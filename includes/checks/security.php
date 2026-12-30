@@ -308,7 +308,7 @@ class GuardNgin_Check_Security {
 		$out = array();
 		$r   = $t::get( home_url( '/' ) );
 		if ( 200 !== $r['code'] ) {
-			$out[] = $t::item( 'security-home-page', 'ask', 'The home page answers ' . ( $r['code'] ? $r['code'] : 'nothing' ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' );
+			$out[] = $t::item( 'security-home-page', 'ask', 'The home page ' . $t::answer( $r ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' );
 			return $out;
 		}
 		$need    = array( 'x-frame-options' => 'X-Frame-Options: SAMEORIGIN', 'x-content-type-options' => 'X-Content-Type-Options: nosniff', 'referrer-policy' => 'Referrer-Policy: strict-origin-when-cross-origin' );

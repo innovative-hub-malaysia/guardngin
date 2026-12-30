@@ -93,3 +93,18 @@ group( '7 a refused update of its own', static function () {
 	same( '7 refused: said once', array( 'ask', 'ok', 'All other plugins are up to date' ), array( $all['updates-itself']['status'], $all['updates-plugins']['status'], $all['updates-plugins']['title'] ) );
 	same( '7 the others are still offered', 'Plugin updates: 1', $offer( GUARDNGIN_BASENAME, 'other/other.php' )['updates-plugins']['title'] );
 } );
+
+group( '8 slow is not broken', static function () {
+	$t    = 'GuardNgin_Tools';
+	$slow = array( 'code' => 0, 'slow' => 12 );
+	same( '8 words', array( 'gives no answer within 12 seconds', 'gives no answer', 'answers 500' ), array( $t::answer( $slow ), $t::answer( array( 'code' => 0, 'slow' => 0 ) ), $t::answer( array( 'code' => 500, 'slow' => 0 ) ) ) );
+	$GLOBALS['http'] = array( 'https://www.example.com/late' => 'cURL error 28: Operation timed out after 12001 milliseconds', 'https://www.example.com/shut' => 'cURL error 7: Connection refused' );
+	same( '8 seen as slow', array( true, 0 ), array( $t::get( home_url( '/late' ) )['slow'] > 0, $t::get( home_url( '/shut' ) )['slow'] ) );
+
+	$job       = new GuardNgin_Job();
+	$job->data = array( 'pages' => array( home_url( '/late' ), home_url( '/shut' ) ), 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'slow' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
+	$all       = array_column( GuardNgin_Check_Content::links( $job ), null, 'id' );
+	same( '8 not a broken link', array( 'Broken pages or links: 1', 'Pages that give no answer within 12 seconds: 1' ), array( $all['content-links']['title'], $all['content-slow']['title'] ) );
+	same( '8 home page', 1, preg_match( '~^The home page gives no answer~', GuardNgin_Check_Security::home_page()[0]['title'] ) );
+	$GLOBALS['http'] = array();
+} );

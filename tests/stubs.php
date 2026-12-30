@@ -408,6 +408,9 @@ $GLOBALS['asked'] = array();
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['asked'][]   = $url;
 	$GLOBALS['last_args'] = $args;
+	if ( isset( $GLOBALS['http'][ $url ] ) && is_string( $GLOBALS['http'][ $url ] ) ) {
+		return new WP_Error( 'x', $GLOBALS['http'][ $url ] );
+	}
 	return isset( $GLOBALS['http'][ $url ] ) ? array( 'code' => $GLOBALS['http'][ $url ][0], 'headers' => array_filter( array( 'Location' => $GLOBALS['http'][ $url ][1] ) ), 'body' => isset( $GLOBALS['http'][ $url ][2] ) ? $GLOBALS['http'][ $url ][2] : '' ) : new WP_Error( 'x', 'no such page' );
 }
 function wp_remote_retrieve_headers( $r ) {

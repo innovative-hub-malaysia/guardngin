@@ -81,7 +81,7 @@ group( 'where: every point is decided', static function () {
 		'house-empty-files', 'house-db-size', 'house-transients', 'house-rows',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
-		'content-media', 'content-pictures', 'content-links', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-tests',
+		'content-media', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-tests',
 		'errors-php', 'errors-timer-lost',
 		'maillog',
 	);

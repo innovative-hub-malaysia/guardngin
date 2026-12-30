@@ -114,12 +114,13 @@ class GuardNgin_Tools {
 	 *
 	 * @param string $url  Address on this site.
 	 * @param array  $args Extra request settings. redirection = how many redirects may be followed.
-	 * @return array code, body, headers (lower case), error.
+	 * @return array code, body, headers (lower case), error, slow (seconds that it waited, 0 = it did not wait in vain).
 	 */
 	public static function get( $url, $args = array() ) {
 		$hops = isset( $args['redirection'] ) ? (int) $args['redirection'] : 3;
 		do {
-			$r = wp_remote_get(
+			$start = microtime( true );
+			$r     = wp_remote_get(
 				$url,
 				array_merge(
 					array(
@@ -131,7 +132,8 @@ class GuardNgin_Tools {
 				)
 			);
 			if ( is_wp_error( $r ) ) {
-				return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $r->get_error_message() );
+				$text = $r->get_error_message();
+				return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => preg_match( '~cURL error 28\b|timed? ?out~i', $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 );
 			}
 			$h    = wp_remote_retrieve_headers( $r );
 			$h    = array_change_key_case( is_object( $h ) ? $h->getAll() : (array) $h );
@@ -140,7 +142,17 @@ class GuardNgin_Tools {
 			$go   = $to && $hops-- > 0 && self::same_site( $to );
 			$url  = $go ? $to : $url;
 		} while ( $go );
-		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '' );
+		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 );
+	}
+
+	/**
+	 * What a page answered, in words.
+	 *
+	 * @param array $r Answer of get().
+	 * @return string Such as "answers 404" or "gives no answer within 12 seconds".
+	 */
+	public static function answer( $r ) {
+		return $r['code'] ? 'answers ' . $r['code'] : 'gives no answer' . ( $r['slow'] ? ' within ' . $r['slow'] . ( 1 === $r['slow'] ? ' second' : ' seconds' ) : '' );
 	}
 
 	/**

@@ -139,10 +139,14 @@ class GuardNgin_Check_Content {
 			$types     = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
 			$ids       = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "') ORDER BY RAND() LIMIT 300" ); // phpcs:ignore WordPress.DB.PreparedSQL -- escaped.
 			$pages     = array_values( array_unique( array_merge( array_values( $t::sample_pages() ), array_filter( array_map( 'get_permalink', $ids ) ) ) ) );
-			$job->data = array( 'pages' => $pages, 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
+			$job->data = array( 'pages' => $pages, 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'slow' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
 		}
 		$d = &$job->data;
 		while ( isset( $d['pages'][ $d['n'] ] ) && $d['seconds'] < 40 ) {
+			// Every page gets its full 12 seconds, or a slow request before it makes this one look slow.
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return null;
+			}
 			$start = microtime( true );
 			$url   = $d['pages'][ $d['n']++ ];
 			$r     = $t::get( $url );
@@ -160,6 +164,8 @@ class GuardNgin_Check_Content {
 				if ( 0 === strpos( $url, 'https://' ) && preg_match( '~<(?:img|script|iframe|source|video|link)\b[^>]*\s(?:src|href)=["\'](http://[^"\'?]+\.(?:jpe?g|png|gif|webp|svg|js|css|mp4|woff2?))["\'?]~i', $r['body'], $m ) ) {
 					$d['plain'][ $m[1] ] = $url;
 				}
+			} elseif ( $r['slow'] ) {
+				$d['slow'][] = $url;
 			} elseif ( $r['code'] < 300 || $r['code'] >= 400 ) {
 				$d['bad'][] = $url . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . ')';
 			}
@@ -189,6 +195,9 @@ class GuardNgin_Check_Content {
 		}
 		$bad = $d['bad'];
 		$out = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( $bad, 6 ) . '. ' : '' ) . $d['n'] . ' of ' . count( $d['pages'] ) . ' pages opened, ' . $d['l'] . ' other links tested.' ) );
+		if ( ! empty( $d['slow'] ) ) {
+			$out[] = $t::item( 'content-slow', 'ask', 'Pages that give no answer within 12 seconds: ' . count( $d['slow'] ), $t::join( $d['slow'], 6 ) . '. These are slow, not broken. Look at the cache and at the newest plugins first, then ask the hosting company.' );
+		}
 		if ( $list ) {
 			$out[] = $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) );
 		}

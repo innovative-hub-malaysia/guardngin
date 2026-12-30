@@ -123,7 +123,7 @@ class GuardNgin_Check_Forms {
 		}
 		$url   = get_permalink( $page );
 		$r     = $t::get( $url );
-		$bad   = 200 === $r['code'] ? self::page_problem( $r['body'] ) : 'the page answers ' . ( $r['code'] ? $r['code'] : 'nothing' );
+		$bad   = 200 === $r['code'] ? self::page_problem( $r['body'] ) : 'the page ' . $t::answer( $r );
 		$out[] = $t::item( 'forms-page-' . $id, $bad ? 'ask' : 'ok', $name . ( $bad ? ': ' . $bad : ' is on the page, with its script' ), $url );
 		return $out;
 	}
