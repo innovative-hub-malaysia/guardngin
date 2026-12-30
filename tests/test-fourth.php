@@ -132,3 +132,20 @@ group( '10 a card with an ignored problem', static function () {
 	same( '10 ignored, but it is fine now', '1 to look at', $note( 'php-modules' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 } );
+
+group( '2 a site without All-In-One Security', static function () {
+	file_put_contents( ABSPATH . 'wp-config.php', 'x' );
+	chmod( ABSPATH . 'wp-config.php', 0644 );
+	$texts = static function ( $plugins ) {
+		$GLOBALS['options']['active_plugins'] = $plugins;
+		$all                                  = array_column( GuardNgin_Check_Security::settings(), 'detail', 'id' );
+		return array( $all['security-file-edit'], $all['security-config-mode'] );
+	};
+	foreach ( $texts( array() ) as $n => $text ) {
+		same( "2 says to install it first $n", 1, preg_match( '~First install the plugin All-In-One Security under Plugins > Add New\. Then ~', $text ) );
+	}
+	foreach ( $texts( array( GuardNgin_Check_Security::AIOS ) ) as $n => $text ) {
+		same( "2 it is there $n", array( 0, 1 ), array( substr_count( $text, 'install' ), substr_count( $text, 'All-In-One Security > File security' ) ) );
+	}
+	unlink( ABSPATH . 'wp-config.php' );
+} );

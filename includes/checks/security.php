@@ -149,6 +149,16 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
+	 * What to do in All-In-One Security. Without that plugin the text starts with installing it.
+	 *
+	 * @param string $what What to do, with a small first letter.
+	 * @return string
+	 */
+	private static function with_aios( $what ) {
+		return GuardNgin_Tools::active( self::AIOS ) ? ucfirst( $what ) : 'First install the plugin All-In-One Security under Plugins > Add New. Then ' . $what;
+	}
+
+	/**
 	 * Registration, roles, wp-config.php.
 	 *
 	 * @return array
@@ -168,7 +178,7 @@ class GuardNgin_Check_Security {
 
 		$aios  = get_option( 'aio_wp_security_configs' );
 		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
-		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : 'Turn it off in All-In-One Security.' );
+		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : self::with_aios( 'turn off PHP file editing in All-In-One Security > File security.' ) );
 		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
 			$out[] = $t::item( 'security-file-mods', 'ask', 'Updates are blocked (DISALLOW_FILE_MODS)', 'This also stops new plugins and an UpdraftPlus restore. Ask the hosting company to remove this line from wp-config.php.' );
 		}
@@ -178,7 +188,7 @@ class GuardNgin_Check_Security {
 		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
 		if ( is_file( $conf ) ) {
 			$mode  = fileperms( $conf ) & 0777;
-			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'Set it to 640 or stricter, because this file holds the database password: All-In-One Security > File security > File permissions.' : '' );
+			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'It must be 640 or stricter, because this file holds the database password. ' . self::with_aios( 'set it in All-In-One Security > File security > File permissions.' ) : '' );
 		}
 		return $out;
 	}
