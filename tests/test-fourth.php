@@ -42,3 +42,16 @@ group( '3 files of WordPress itself are no leftovers', static function () {
 	same( '3 a real leftover', array( 'ask', 0 ), array( GuardNgin_Check_Housekeeping::leftovers_left()[0]['status'], strpos( GuardNgin_Check_Housekeeping::leftovers_left()[0]['detail'], '.litespeed_flag. Ask' ) ) );
 	array_map( 'unlink', array( ABSPATH . 'readme.html', ABSPATH . 'license.txt', ABSPATH . 'wp-config-sample.php', ABSPATH . '.litespeed_flag' ) );
 } );
+
+group( '5 an add-on that came after a good test', static function () {
+	forms_site();
+	new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
+	same( '5 tested by the timer', 'ok', form_item( 9, true )['status'] );
+	same( '5 stays good without an add-on', 'ok', form_item( 9 )['status'] );
+	add_on( 'keeps-entries' );
+	$i = form_item( 9 );
+	same( '5 says at once that it stopped', array( 'ask', 1, 1 ), array( $i['status'], preg_match( '~the automatic test stopped and waits for a click~', $i['title'] ), preg_match( '~keeps-entries~', $i['detail'] ) ) );
+	GuardNgin_Check_Forms::send( 9 );
+	same( '5 good again after a click', 'ok', form_item( 9 )['status'] );
+	forms_site();
+} );

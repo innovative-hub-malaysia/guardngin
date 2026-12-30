@@ -32,7 +32,7 @@ The admin page shows a label, and the alert has these points under their own hea
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
 | `admin/` | Dashboard, Settings, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
-| `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` needs `second` before it). And the read-only run for a site without the plugin. |
+| `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added by itself.
 Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.

@@ -217,13 +217,17 @@ class GuardNgin_Check_Forms {
 		if ( $state['why'] && ( ! $last || $last['time'] < $state['time'] ) ) {
 			return $t::item( $id, 'ask', $name . ': the automatic test was switched off', $state['why'] . ' Send a test by hand. When it works, it can be switched on again if the add-on allows it.' ) + $button;
 		}
+		$next = self::forwarding( $also, $form->id() ) ? ' So it is never sent by itself. Click only when a test entry there is no problem.' : ' So it is not sent by itself. Send one by hand first. When it works, a switch for the automatic test appears here.';
+		// A good test says nothing about an add-on that came later, and the timer does not test this form any more.
+		if ( $last && 'ask' !== $last['item']['status'] && isset( $last['also'] ) && array_diff( $also, $last['also'] ) && ! $state['on'] && GuardNgin_Settings::get( 'form_test' ) ) {
+			return $t::item( $id, 'ask', $name . ': the automatic test stopped and waits for a click', 'New since the test of ' . wp_date( 'Y-m-d H:i', $last['time'] ) . '. ' . $list . $next ) + $button;
+		}
 		if ( $last && $last['time'] > time() - self::SHOW * DAY_IN_SECONDS ) {
 			$item           = $last['item'];
 			$item['detail'] = 'Test of ' . wp_date( 'Y-m-d H:i', $last['time'] ) . '. ' . $item['detail'];
 			return $item + $button;
 		}
 		if ( $also && ! $state['on'] ) {
-			$next = self::forwarding( $also, $form->id() ) ? ' So it is never sent by itself. Click only when a test entry there is no problem.' : ' So it is not sent by itself. Send one by hand first. When it works, a switch for the automatic test appears here.';
 			return $t::item( $id, 'ask', $name . ': the test waits for a click', $list . $next ) + $button;
 		}
 		return $t::item( $id, 'info', $name . ': not tested yet', GuardNgin_Settings::get( 'form_test' ) ? 'The next automatic check sends a test. Or send it now.' : 'The automatic test is off.' ) + $button;
