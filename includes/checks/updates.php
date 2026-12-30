@@ -110,10 +110,12 @@ class GuardNgin_Check_Updates {
 		$out[] = self::itself();
 
 		$list = array();
-		foreach ( array_intersect_key( $new, $all ) as $file => $u ) {
+		// Its own update was refused: the point about that says not to install it by hand.
+		$own = GuardNgin_Updates::failure() ? array( GUARDNGIN_BASENAME => 1 ) : array();
+		foreach ( array_diff_key( array_intersect_key( $new, $all ), $own ) as $file => $u ) {
 			$list[] = $all[ $file ]['Name'] . ' ' . $all[ $file ]['Version'] . ' > ' . ( isset( $u->new_version ) ? $u->new_version : '?' );
 		}
-		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : 'ok', $list ? 'Plugin updates: ' . count( $list ) : 'All ' . count( $all ) . ' plugins are up to date', $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' : '' );
+		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : 'ok', $list ? 'Plugin updates: ' . count( $list ) : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' : '' );
 
 		$silent = array();
 		foreach ( array_diff_key( $all, $new, $same, array( GUARDNGIN_BASENAME => 1 ) ) as $p ) {
