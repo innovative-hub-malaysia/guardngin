@@ -63,7 +63,7 @@ class GuardNgin_Check_Housekeeping {
 				$left[] = $path;
 			}
 		}
-		foreach ( array( '.litespeed_flag', 'lscmData', '.htaccess.bk', 'readme.html', 'license.txt', 'wp-config-sample.php' ) as $name ) {
+		foreach ( array( '.litespeed_flag', 'lscmData', '.htaccess.bk' ) as $name ) {
 			if ( file_exists( ABSPATH . $name ) ) {
 				$left[] = $name;
 			}

@@ -31,3 +31,14 @@ group( '4 the round only asks for versions', static function () {
 	same( '4 nothing is made up', false, isset( $GLOBALS['wp_filter']['wp_maybe_auto_update'] ) );
 	unset( $GLOBALS['wp_filter'] );
 } );
+
+group( '3 files of WordPress itself are no leftovers', static function () {
+	is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR, 0755, true );
+	foreach ( array( 'readme.html', 'license.txt', 'wp-config-sample.php' ) as $f ) {
+		file_put_contents( ABSPATH . $f, 'x' );
+	}
+	same( '3 its own files', 'ok', GuardNgin_Check_Housekeeping::leftovers_left()[0]['status'] );
+	file_put_contents( ABSPATH . '.litespeed_flag', 'x' );
+	same( '3 a real leftover', array( 'ask', 0 ), array( GuardNgin_Check_Housekeeping::leftovers_left()[0]['status'], strpos( GuardNgin_Check_Housekeeping::leftovers_left()[0]['detail'], '.litespeed_flag. Ask' ) ) );
+	array_map( 'unlink', array( ABSPATH . 'readme.html', ABSPATH . 'license.txt', ABSPATH . 'wp-config-sample.php', ABSPATH . '.litespeed_flag' ) );
+} );
