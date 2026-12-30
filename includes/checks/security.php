@@ -1,0 +1,343 @@
+<?php
+/**
+ * Module: users, security settings, SSL and headers
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Check_Security
+ */
+class GuardNgin_Check_Security {
+
+	const AIOS = 'all-in-one-wp-security-and-firewall/wp-security.php';
+
+	/**
+	 * All-In-One Security settings that must be on: name => words for a person.
+	 *
+	 * @return array
+	 */
+	public static function aios_on() {
+		return array(
+			'enable_login_lockdown'               => 'login lockout',
+			'set_generic_login_msg'               => 'same message for a wrong name or password',
+			'enable_rename_login_page'            => 'renamed login page',
+			'enable_login_honeypot'               => 'honeypot on the login page',
+			'enable_registration_honeypot'        => 'honeypot on the registration page',
+			'enable_manual_registration_approval' => 'approve new registrations by hand',
+			'enforce_strong_password'             => 'strong passwords',
+			'hibp_user_profile_update'            => 'refuse leaked passwords',
+			'disable_application_password'        => 'application passwords off',
+			'enable_salt_postfix'                 => 'salt postfix',
+			'disable_file_editing'                => 'PHP file editing off',
+			'auto_delete_default_wp_files'        => 'delete default WordPress files',
+			'enable_automated_fcd_scan'           => 'file change detection',
+			'enable_basic_firewall'               => 'basic firewall',
+			'enable_6g_firewall'                  => '6G firewall',
+			'enable_pingback_firewall'            => 'XML-RPC closed',
+			'block_debug_log_file_access'         => 'debug log blocked',
+			'disable_index_views'                 => 'no folder listing',
+			'disable_trace_and_track'             => 'no trace',
+			'prevent_users_enumeration'           => 'user names hidden',
+			'remove_wp_generator_meta_info'       => 'WordPress version hidden',
+			'prevent_site_display_inside_frame'   => 'site not shown inside a frame',
+		);
+	}
+
+	/**
+	 * Settings that must stay off: name => what goes wrong.
+	 *
+	 * @return array
+	 */
+	public static function aios_off() {
+		return array(
+			'disallow_unauthorized_rest_requests' => 'block REST requests (contact forms stop working)',
+			'ban_post_blank_headers'              => 'ban POST without browser details (can block payment messages)',
+			'deny_bad_query_strings'              => 'deny bad queries (breaks normal addresses)',
+			'advanced_char_string_filter'         => 'advanced character filter (breaks normal addresses)',
+			'block_fake_googlebots'               => 'block fake Googlebots (can block Google)',
+			'enable_404_IP_lockout'               => '404 lockout (locks out visitors)',
+			'enable_forced_logout'                => 'forced logout',
+			'enable_whitelisting'                 => 'login only from listed addresses',
+			'copy_protection'                     => 'copy protection',
+			'prevent_hotlinking'                  => 'hotlink protection',
+			'enable_custom_rules'                 => 'custom rules',
+			'site_lockout'                        => 'visitor lockout',
+			'on_uninstall_delete_configs'         => 'delete settings on uninstall',
+		);
+	}
+
+	/**
+	 * The check.
+	 *
+	 * @return array
+	 */
+	public static function run() {
+		return array_merge( self::users(), self::settings(), self::loaders(), self::aios(), self::website(), self::hidden() );
+	}
+
+	/**
+	 * Administrators straight from the database: a hack can hide a user in wp-admin.
+	 *
+	 * @return array
+	 */
+	private static function users() {
+		global $wpdb;
+		$t    = 'GuardNgin_Tools';
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+		$real = wp_list_pluck( $rows, 'user_login' );
+		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
+		$out  = array();
+		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
+		if ( $hid ) {
+			$out[] = $t::item( 'security-hidden-admin', 'ask', 'An administrator is hidden in wp-admin', $t::join( $hid ) . '. This is a sign of a hack. Save the evidence first.' );
+		}
+		$ok = (array) GuardNgin_Settings::get( 'approved_admins' );
+		if ( ! $ok ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Put the known ones in the GuardNgin settings. From then on a new one gives an alert.' );
+		} else {
+			$bad   = array_udiff( $real, $ok, 'strcasecmp' );
+			$out[] = $t::item( 'security-admins', $bad ? 'ask' : 'ok', $bad ? 'Unknown administrator: ' . $t::join( $bad ) : 'All ' . count( $real ) . ' administrators are known', $bad ? 'Not in the approved list. Find out who made this account, and when.' : '' );
+		}
+		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
+			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator is called "admin"', 'Robots try this name first. Make a new account, move the content to it, then delete this one.' );
+		}
+		$same = array();
+		foreach ( $rows as $u ) {
+			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
+				$same[] = $u->user_login;
+			}
+		}
+		if ( $same ) {
+			$out[] = $t::item( 'security-display-name', 'ask', 'The public name shows the login name: ' . count( $same ), $t::join( $same ) . '. Choose another "Display name publicly as" in the profile.' );
+		}
+		$subs = count_users();
+		$subs = isset( $subs['avail_roles']['subscriber'] ) ? $subs['avail_roles']['subscriber'] : 0;
+		if ( $subs ) {
+			$out[] = $t::item( 'security-subscribers', self::members() ? 'info' : 'ask', 'Subscribers: ' . $subs, self::members() ? 'The site has a shop or members.' : 'This site has no shop or members, so there should be none. Look at them before you delete anything.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Does this site need accounts for visitors?
+	 *
+	 * @return bool
+	 */
+	private static function members() {
+		foreach ( array( 'WooCommerce', 'bbPress', 'BuddyPress', 'SFWD_LMS', 'MeprAppCtrl', 'UM', 'LearnPress', 'Tribe__Tickets__Main' ) as $class ) {
+			if ( class_exists( $class ) ) {
+				return true;
+			}
+		}
+		return defined( 'PMPRO_VERSION' ) || defined( 'RCP_PLUGIN_VERSION' );
+	}
+
+	/**
+	 * Registration, roles, wp-config.php.
+	 *
+	 * @return array
+	 */
+	private static function settings() {
+		$t    = 'GuardNgin_Tools';
+		$out  = array();
+		$open = (bool) get_option( 'users_can_register' );
+		if ( $open && ! self::members() ) {
+			$out[] = $t::item( 'security-registration', 'fix', 'Anyone can register', 'This site has no shop or members. Turn it off, then look at the users.', 'registration-off' );
+		} else {
+			$out[] = $t::item( 'security-registration', $open ? 'info' : 'ok', $open ? 'Registration is on, for the shop or members' : 'Registration is off' );
+		}
+		$role  = (string) get_option( 'default_role', 'subscriber' );
+		$fine  = in_array( $role, array( 'subscriber', 'customer' ), true );
+		$out[] = $t::item( 'security-default-role', $fine ? 'ok' : 'fix', 'Role of new users: ' . $role, $fine ? '' : 'This gives a new user too much. Subscriber (shop: customer) is the standard.', $fine ? '' : 'default-role' );
+
+		$aios  = get_option( 'aio_wp_security_configs' );
+		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
+		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : 'Turn it off in All-In-One Security, or with DISALLOW_FILE_EDIT.' );
+		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
+			$out[] = $t::item( 'security-file-mods', 'ask', 'Updates are blocked (DISALLOW_FILE_MODS)', 'This also stops new plugins and an UpdraftPlus restore. Remove the line.' );
+		}
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			$out[] = $t::item( 'security-debug', 'ask', 'WP_DEBUG is on', defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY ? 'Visitors can see errors. Turn it off on a live site.' : 'Turn it off when the search for the problem is finished.' );
+		}
+		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
+		if ( is_file( $conf ) ) {
+			$mode  = fileperms( $conf ) & 0777;
+			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'Set it to 640 or stricter. This file holds the database password.' : '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * mu-plugins and drop-ins load without a switch in wp-admin.
+	 *
+	 * @return array
+	 */
+	private static function loaders() {
+		$t       = 'GuardNgin_Tools';
+		$out     = array();
+		$unknown = array();
+		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $f ) {
+			if ( is_dir( $f ) || 'php' !== pathinfo( $f, PATHINFO_EXTENSION ) || ( 'index.php' === basename( $f ) && filesize( $f ) < 100 ) ) {
+				continue;
+			}
+			$h         = get_file_data( $f, array( 'name' => 'Plugin Name' ) );
+			$unknown[] = basename( $f ) . ( $h['name'] ? ' (' . $h['name'] . ')' : ' (no name in the file)' );
+		}
+		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : 'No files in mu-plugins', $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner.' : '' );
+		$odd   = array();
+		$known = array();
+		foreach ( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ) as $name ) {
+			$f = WP_CONTENT_DIR . '/' . $name;
+			if ( ! is_file( $f ) ) {
+				continue;
+			}
+			$text  = (string) file_get_contents( $f, false, null, 0, 20000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$owner = '';
+			foreach ( array( 'WP Rocket' => 'wp-rocket/', 'LiteSpeed' => 'litespeed-cache/', 'Redis' => 'redis-cache/', 'Memcache' => '', 'Query Monitor' => 'query-monitor/', 'SQLite' => 'sqlite-database-integration/', 'maintenance/template.phtml' => '' ) as $word => $folder ) {
+				if ( preg_match( '~' . str_replace( ' ', '[ _-]?', preg_quote( $word, '~' ) ) . '~i', $text ) ) {
+					$word  = 'maintenance/template.phtml' === $word ? 'WP Toolkit of the hosting panel' : $word;
+					$owner = $word . ( $folder && ! is_dir( WP_PLUGIN_DIR . '/' . $folder ) ? ', but that plugin is gone' : '' );
+					break;
+				}
+			}
+			if ( $owner && false === strpos( $owner, 'gone' ) ) {
+				$known[] = $name . ' (' . $owner . ')';
+			} else {
+				$odd[] = $name . ( $owner ? ' (' . $owner . ')' : ' (unknown)' );
+			}
+		}
+		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files run on every page.' : $t::join( $known ) );
+		return $out;
+	}
+
+	/**
+	 * All-In-One Security against our list.
+	 *
+	 * @return array
+	 */
+	private static function aios() {
+		$t = 'GuardNgin_Tools';
+		if ( ! $t::active( self::AIOS ) ) {
+			return array( $t::item( 'security-plugin', 'ask', 'All-In-One Security is not active', 'Our standard security plugin is missing.' ) );
+		}
+		$c   = (array) get_option( 'aio_wp_security_configs', array() );
+		$r   = self::compare_aios( $c );
+		$out = array(
+			$t::item( 'security-aios-on', $r['off'] ? 'ask' : 'ok', $r['off'] ? 'All-In-One Security, still off: ' . count( $r['off'] ) : 'All-In-One Security settings', $r['off'] ? implode( ', ', $r['off'] ) . '.' : 'All ' . count( self::aios_on() ) . ' settings of our list are on.' ),
+		);
+		if ( $r['on'] ) {
+			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
+		}
+		$slug = isset( $c['aiowps_login_page_slug'] ) ? (string) $c['aiowps_login_page_slug'] : '';
+		if ( ! empty( $c['aiowps_enable_rename_login_page'] ) && '-admin' !== substr( $slug, -6 ) ) {
+			$out[] = $t::item( 'security-login-name', 'info', 'The login page does not follow our naming', 'The standard is clientname-admin. Tell the client before you change it.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Compare the saved settings with both lists.
+	 *
+	 * @param array $c Settings of the plugin.
+	 * @return array off = should be on, on = should be off.
+	 */
+	public static function compare_aios( $c ) {
+		$r = array( 'off' => array(), 'on' => array() );
+		foreach ( self::aios_on() as $k => $words ) {
+			if ( empty( $c[ 'aiowps_' . $k ] ) && empty( $c[ $k ] ) ) {
+				$r['off'][] = $words;
+			}
+		}
+		foreach ( self::aios_off() as $k => $words ) {
+			if ( ! empty( $c[ 'aiowps_' . $k ] ) || ! empty( $c[ $k ] ) ) {
+				$r['on'][] = $words;
+			}
+		}
+		return $r;
+	}
+
+	/**
+	 * What a visitor gets: SSL, redirect, headers.
+	 *
+	 * @return array
+	 */
+	private static function website() {
+		$t    = 'GuardNgin_Tools';
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$out  = array();
+		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
+			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Install SSL, then change both addresses in Settings > General.' );
+		} else {
+			$days  = self::ssl_days( $host );
+			$out[] = null === $days
+				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
+				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Look in the hosting panel.' );
+			$r     = $t::get( 'http://' . $host . '/', array( 'redirection' => 0 ) );
+			$to    = isset( $r['headers']['location'] ) ? (string) $r['headers']['location'] : '';
+			if ( $r['code'] ) {
+				$good  = 0 === strpos( $to, 'https://' );
+				$out[] = $t::item( 'security-https-redirect', $good ? 'ok' : 'ask', $good ? 'http goes to https' : 'http does not go to https', $good ? '' : 'Visitors can still open the unsafe address.' );
+			}
+		}
+		$r = $t::get( home_url( '/' ) );
+		if ( 200 !== $r['code'] ) {
+			$out[] = $t::item( 'security-headers', 'ask', 'The home page answers ' . ( $r['code'] ? $r['code'] : 'nothing' ), $r['error'] ? $r['error'] : 'Asked by the server itself. Look with a browser too.' );
+			return $out;
+		}
+		$need    = array( 'x-frame-options' => 'X-Frame-Options', 'x-content-type-options' => 'X-Content-Type-Options', 'referrer-policy' => 'Referrer-Policy' );
+		$missing = array_diff_key( $need, $r['headers'] );
+		if ( isset( $missing['x-frame-options'], $r['headers']['content-security-policy'] ) && false !== stripos( (string) wp_json_encode( $r['headers']['content-security-policy'] ), 'frame-ancestors' ) ) {
+			unset( $missing['x-frame-options'] );
+		}
+		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . implode( ', ', $missing ) : 'Security headers', isset( $r['headers']['strict-transport-security'] ) ? 'HSTS is on.' : 'HSTS is not on. Only after SSL has worked for a month: it cannot be undone quickly.' );
+		return $out;
+	}
+
+	/**
+	 * Days left on the certificate.
+	 *
+	 * @param string $host Host name.
+	 * @return int|null
+	 */
+	private static function ssl_days( $host ) {
+		if ( ! function_exists( 'openssl_x509_parse' ) ) {
+			return null;
+		}
+		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
+		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, 8, STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( ! $s ) {
+			return null;
+		}
+		$p    = stream_context_get_params( $s );
+		$cert = isset( $p['options']['ssl']['peer_certificate'] ) ? openssl_x509_parse( $p['options']['ssl']['peer_certificate'] ) : false;
+		fclose( $s ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return isset( $cert['validTo_time_t'] ) ? (int) floor( ( $cert['validTo_time_t'] - time() ) / DAY_IN_SECONDS ) : null;
+	}
+
+	/**
+	 * Places where a hacker leaves a copy: settings with a random name, scripts in the content, remote control keys.
+	 *
+	 * @return array
+	 */
+	private static function hidden() {
+		global $wpdb;
+		$t    = 'GuardNgin_Tools';
+		$out  = array();
+		$odd  = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name REGEXP '^[0-9]{6,}$' OR option_name REGEXP '^[0-9a-f]{32}$' LIMIT 20" );
+		$code = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name NOT LIKE '%transient%' AND ( option_value LIKE '%eval(base64_decode%' OR option_value LIKE '%eval(gzinflate%' OR option_value LIKE '%eval(str_rot13%' OR option_value LIKE '%String.fromCharCode(%,%,%,%,%' OR option_value LIKE '%eval(atob(%' ) LIMIT 20" );
+		$list = array_unique( array_merge( $odd, $code ) );
+		$out[] = $t::item( 'security-odd-options', $list ? 'ask' : 'ok', $list ? 'Settings with a random name or hidden code: ' . count( $list ) : 'No settings with a random name or hidden code', $list ? $t::join( $list ) . '. A hacker can keep a copy here. Save it first, then find out what it is.' : '' );
+		$posts = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_content LIKE '%eval(atob(%' OR post_content LIKE '%String.fromCharCode(%,%,%,%,%' OR post_content LIKE '%display:none%<a %casino%' OR post_content LIKE '%<script%src=%.top/%' ) LIMIT 20" );
+		if ( $posts ) {
+			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $posts ), 'Page numbers ' . $t::join( $posts ) . '.' );
+		}
+		$keys = get_option( 'updraft_central_localkeys' );
+		if ( ! empty( $keys ) ) {
+			$out[] = $t::item( 'security-updraftcentral', 'ask', 'UpdraftCentral can control this site: ' . count( (array) $keys ) . ' key', 'Delete the key in UpdraftPlus > Advanced tools, unless we use it.' );
+		}
+		return $out;
+	}
+}

@@ -1,0 +1,33 @@
+.guardngin { max-width: 960px; }
+.guardngin .gn-top { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin: 20px 0; }
+.guardngin #gn-summary strong { display: block; font-size: 22px; line-height: 1.3; }
+.guardngin #gn-progress { margin: 0 0 16px; }
+.guardngin #gn-progress progress { width: 200px; max-width: 50%; vertical-align: middle; }
+.guardngin #gn-message:empty { display: none; }
+.guardngin #gn-message { margin: 12px 0; padding: 10px 14px; background: #fff; border-left: 4px solid #2271b1; }
+.guardngin #gn-message.gn-error { border-color: #b32d2e; }
+.guardngin .gn-card { background: #fff; border: 1px solid #c3c4c7; border-left: 4px solid #c3c4c7; margin: 0 0 8px; }
+.guardngin .gn-card.gn-ok { border-left-color: #007017; }
+.guardngin .gn-card.gn-fix { border-left-color: #996800; }
+.guardngin .gn-card.gn-ask { border-left-color: #b32d2e; }
+.guardngin .gn-card.gn-busy { opacity: .6; }
+.guardngin .gn-card > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; }
+.guardngin .gn-name { font-weight: 600; }
+.guardngin .gn-note { color: #50575e; margin-left: 8px; }
+.guardngin .gn-card > ul { margin: 0; padding: 0 14px 8px; }
+.guardngin .gn-tools { margin: 0; padding: 0 14px 8px; color: #50575e; }
+.guardngin .gn-item { display: flex; gap: 12px; margin: 0; padding: 10px 0; border-top: 1px solid #f0f0f1; }
+.guardngin .gn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.guardngin .gn-item p { margin: 4px 0 0; }
+.guardngin .gn-label { flex: 0 0 56px; font-weight: 600; color: #50575e; }
+.guardngin .gn-item.gn-ok .gn-label { color: #007017; }
+.guardngin .gn-item.gn-fix .gn-label { color: #996800; }
+.guardngin .gn-item.gn-ask .gn-label { color: #b32d2e; }
+.guardngin .gn-item.gn-skip { opacity: .65; }
+.guardngin .gn-log li { padding: 6px 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+	.guardngin .gn-top .button { width: 100%; text-align: center; }
+	.guardngin .gn-item { display: block; }
+	.guardngin .gn-actions .button { white-space: normal; height: auto; }
+}
+.guardngin .form-table .description + label { display: inline-block; margin-top: 10px; }

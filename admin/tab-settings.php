@@ -1,0 +1,62 @@
+<?php
+/**
+ * Tab: settings.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$guardngin_s     = GuardNgin_Settings::get();
+$guardngin_fixed = defined( 'GUARDNGIN_TEST_EMAIL' ) && is_email( GUARDNGIN_TEST_EMAIL );
+if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- message only.
+	echo '<div class="notice notice-success inline"><p>Saved.</p></div>';
+}
+?>
+<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+	<input type="hidden" name="action" value="guardngin_save">
+	<?php wp_nonce_field( GuardNgin_Admin::NONCE ); ?>
+	<table class="form-table" role="presentation">
+		<tr>
+			<th scope="row"><label for="gn-schedule">Check by itself</label></th>
+			<td><select name="schedule" id="gn-schedule">
+				<?php foreach ( array( 'monthly' => 'Every month', 'weekly' => 'Every week', 'off' => 'Never' ) as $guardngin_k => $guardngin_v ) : ?>
+					<option value="<?php echo esc_attr( $guardngin_k ); ?>" <?php selected( $guardngin_s['schedule'], $guardngin_k ); ?>><?php echo esc_html( $guardngin_v ); ?></option>
+				<?php endforeach; ?>
+			</select></td>
+		</tr>
+		<tr>
+			<th scope="row"><label for="gn-alert">Send alerts to</label></th>
+			<td><input type="email" class="regular-text" name="alert_email" id="gn-alert" value="<?php echo esc_attr( $guardngin_s['alert_email'] ); ?>">
+			<p class="description">One email when a check finds something new. Empty = no emails.</p></td>
+		</tr>
+		<tr>
+			<th scope="row"><label for="gn-test">Send form tests to</label></th>
+			<td><input type="email" class="regular-text" name="test_email" id="gn-test" value="<?php echo esc_attr( $guardngin_s['test_email'] ); ?>" <?php echo $guardngin_fixed ? 'readonly' : ''; ?>>
+			<p class="description"><?php echo $guardngin_fixed ? 'Set in wp-config.php.' : 'A form with a field that is exactly IHTEST sends its email here, not to the client. Empty = that email is not sent at all.'; ?></p>
+			<label><input type="checkbox" name="form_test" value="1" <?php checked( $guardngin_s['form_test'] ); ?>> Test the contact forms by itself in every check</label>
+			<p class="description">Only the email is redirected. A form that also saves entries, or sends them to another system, gets the test entry there.</p></td>
+		</tr>
+		<tr>
+			<th scope="row"><label for="gn-admins">Known administrators</label></th>
+			<td><textarea name="approved_admins" id="gn-admins" rows="4" class="regular-text"><?php echo esc_textarea( implode( "\n", $guardngin_s['approved_admins'] ) ); ?></textarea>
+			<p class="description">User names, one per line. Anybody else with this role gives an alert.</p></td>
+		</tr>
+		<tr>
+			<th scope="row">Fix by itself</th>
+			<td><fieldset>
+				<?php foreach ( GuardNgin_Fixes::all() as $guardngin_k => $guardngin_v ) : ?>
+					<?php if ( $guardngin_v['auto'] ) : ?>
+						<label><input type="checkbox" name="auto_fix[]" value="<?php echo esc_attr( $guardngin_k ); ?>" <?php checked( ! empty( $guardngin_s['auto_fix'][ $guardngin_k ] ) ); ?>> <?php echo esc_html( $guardngin_v['title'] ); ?></label><br>
+					<?php endif; ?>
+				<?php endforeach; ?>
+				<p class="description">Everything else waits for a person. Every fix is written down in History.</p>
+			</fieldset></td>
+		</tr>
+		<tr>
+			<th scope="row">Updates of GuardNgin</th>
+			<td><label><input type="checkbox" name="auto_update" value="1" <?php checked( $guardngin_s['auto_update'] ); ?>> Install new versions by itself</label></td>
+		</tr>
+	</table>
+	<?php submit_button( 'Save' ); ?>
+</form>

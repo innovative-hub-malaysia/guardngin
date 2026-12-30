@@ -1,0 +1,279 @@
+<?php
+/**
+ * The page in wp-admin: dashboard, settings, history.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Admin
+ */
+class GuardNgin_Admin {
+
+	const PAGE  = 'guardngin';
+	const NONCE = 'guardngin_admin';
+	const CAP   = 'manage_options';
+
+	/**
+	 * Hooks.
+	 */
+	public static function init() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'admin_post_guardngin_save', array( __CLASS__, 'save' ) );
+		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
+		foreach ( array( 'check', 'finish', 'fix', 'undo', 'ignore' ) as $name ) {
+			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
+		}
+		// The website tells the command line which PHP it uses. Needs a key that works once.
+		add_action( 'wp_ajax_nopriv_guardngin_php', array( __CLASS__, 'php_values' ) );
+		add_action( 'wp_ajax_guardngin_php', array( __CLASS__, 'php_values' ) );
+	}
+
+	/** Answer for GuardNgin_Check_Php::web_values(). */
+	public static function php_values() {
+		guardngin_load_checks();
+		call_user_func( array( GuardNgin_Runner::load( 'php' ), 'answer' ) );
+	}
+
+	/** Menu. */
+	public static function menu() {
+		add_menu_page( 'GuardNgin', 'GuardNgin', self::CAP, self::PAGE, array( __CLASS__, 'page' ), 'dashicons-shield', 81 );
+	}
+
+	/**
+	 * Link on the Plugins screen.
+	 *
+	 * @param array $links Links.
+	 * @return array
+	 */
+	public static function link( $links ) {
+		array_unshift( $links, '<a href="' . esc_url( self::url() ) . '">Dashboard</a>' );
+		return $links;
+	}
+
+	/**
+	 * Address of a tab.
+	 *
+	 * @param string $tab Tab.
+	 * @return string
+	 */
+	public static function url( $tab = '' ) {
+		return admin_url( 'admin.php?page=' . self::PAGE . ( $tab ? '&tab=' . $tab : '' ) );
+	}
+
+	/**
+	 * Style and script, on our page only.
+	 *
+	 * @param string $hook Screen.
+	 */
+	public static function assets( $hook ) {
+		if ( 'toplevel_page_' . self::PAGE !== $hook ) {
+			return;
+		}
+		guardngin_load_checks();
+		wp_enqueue_style( 'guardngin', GUARDNGIN_URL . 'assets/admin.css', array(), GUARDNGIN_VERSION );
+		wp_enqueue_script( 'guardngin', GUARDNGIN_URL . 'assets/admin.js', array(), GUARDNGIN_VERSION, true );
+		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => GuardNgin_Runner::modules() ) );
+	}
+
+	/** Stop when this is not an administrator who clicked on our page. */
+	private static function allowed() {
+		if ( ! current_user_can( self::CAP ) || ! check_ajax_referer( self::NONCE, 'nonce', false ) ) {
+			wp_send_json_error( 'Not allowed. Load the page again.', 403 );
+		}
+		guardngin_load_checks();
+	}
+
+	/**
+	 * Text from the request.
+	 *
+	 * @param string $key Name.
+	 * @return string
+	 */
+	private static function post( $key ) {
+		return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- after allowed().
+	}
+
+	/** One module. */
+	public static function ajax_check() {
+		self::allowed();
+		$id = self::post( 'module' );
+		if ( ! isset( GuardNgin_Runner::modules()[ $id ] ) ) {
+			wp_send_json_error( 'Unknown module.', 400 );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		GuardNgin_Runner::run( $id );
+		wp_send_json_success( array( 'html' => self::card( $id ), 'summary' => self::summary() ) );
+	}
+
+	/** End of a round from the page. */
+	public static function ajax_finish() {
+		self::allowed();
+		GuardNgin_Runner::finish( false );
+		wp_send_json_success( array( 'html' => self::cards(), 'summary' => self::summary() ) );
+	}
+
+	/** One fix, then the module again. */
+	public static function ajax_fix() {
+		self::allowed();
+		$r  = GuardNgin_Fixes::apply( self::post( 'fix' ) );
+		$id = self::post( 'module' );
+		if ( isset( GuardNgin_Runner::modules()[ $id ] ) ) {
+			GuardNgin_Runner::run( $id );
+		} else {
+			$id = '';
+		}
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'], 'html' => $id ? self::card( $id ) : '', 'summary' => self::summary() ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** Undo. */
+	public static function ajax_undo() {
+		self::allowed();
+		$r = GuardNgin_Fixes::undo( self::post( 'key' ) );
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** Ignore a point, or look at it again. */
+	public static function ajax_ignore() {
+		self::allowed();
+		$item = sanitize_key( self::post( 'item' ) );
+		$list = (array) GuardNgin_Settings::get( 'ignored' );
+		$list = in_array( $item, $list, true ) ? array_diff( $list, array( $item ) ) : array_merge( $list, array( $item ) );
+		GuardNgin_Settings::save( array( 'ignored' => $list ) );
+		$id = self::post( 'module' );
+		wp_send_json_success( array( 'html' => isset( GuardNgin_Runner::modules()[ $id ] ) ? self::card( $id ) : '', 'summary' => self::summary() ) );
+	}
+
+	/** Save the settings. */
+	public static function save() {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( 'Not allowed.', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( self::NONCE );
+		$fix = isset( $_POST['auto_fix'] ) && is_array( $_POST['auto_fix'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['auto_fix'] ) ) : array();
+		GuardNgin_Settings::save(
+			array(
+				'test_email'      => self::post( 'test_email' ),
+				'alert_email'     => self::post( 'alert_email' ),
+				'schedule'        => self::post( 'schedule' ),
+				'form_test'       => self::post( 'form_test' ),
+				'auto_update'     => self::post( 'auto_update' ),
+				'auto_fix'        => array_fill_keys( $fix, 1 ),
+				'approved_admins' => explode( "\n", isset( $_POST['approved_admins'] ) ? sanitize_textarea_field( wp_unslash( $_POST['approved_admins'] ) ) : '' ),
+			)
+		);
+		wp_safe_redirect( self::url( 'settings' ) . '&saved=1' );
+		exit;
+	}
+
+	/** The page. */
+	public static function page() {
+		if ( ! current_user_can( self::CAP ) ) {
+			return;
+		}
+		guardngin_load_checks();
+		$tabs = array( 'dashboard' => 'Dashboard', 'settings' => 'Settings', 'history' => 'History' );
+		$tab  = isset( $_GET['tab'] ) ? sanitize_key( $_GET['tab'] ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- shows a tab only.
+		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'dashboard';
+		echo '<div class="wrap guardngin"><h1>GuardNgin</h1><nav class="nav-tab-wrapper">';
+		foreach ( $tabs as $id => $name ) {
+			printf( '<a class="nav-tab%s" href="%s">%s</a>', $id === $tab ? ' nav-tab-active' : '', esc_url( self::url( $id ) ), esc_html( $name ) );
+		}
+		echo '</nav><div id="gn-message" role="status" aria-live="polite"></div>';
+		require GUARDNGIN_DIR . 'admin/tab-' . $tab . '.php';
+		echo '</div>';
+	}
+
+	/**
+	 * Words for a status.
+	 *
+	 * @return array
+	 */
+	public static function words() {
+		return array( 'ask' => 'Look', 'fix' => 'Fix', 'info' => 'Info', 'ok' => 'OK' );
+	}
+
+	/**
+	 * Numbers at the top.
+	 *
+	 * @return string HTML.
+	 */
+	public static function summary() {
+		$all = GuardNgin_Runner::results();
+		if ( ! $all ) {
+			return '<strong>Not checked yet.</strong>';
+		}
+		$p    = GuardNgin_Runner::problems( $all );
+		$fix  = count( wp_list_filter( $p, array( 'status' => 'fix' ) ) );
+		$time = min( wp_list_pluck( $all, 'time' ) );
+		return sprintf(
+			'<strong>%s</strong> <span>%s%s</span>',
+			$p ? esc_html( count( $p ) . ( 1 === count( $p ) ? ' point needs' : ' points need' ) . ' attention' ) : 'All good',
+			$fix ? esc_html( $fix . ' can be fixed with one click. ' ) : '',
+			esc_html( 'Oldest check: ' . wp_date( 'Y-m-d H:i', $time ) . '.' )
+		);
+	}
+
+	/**
+	 * All modules.
+	 *
+	 * @return string HTML.
+	 */
+	public static function cards() {
+		$html = '';
+		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
+			$html .= self::card( $id );
+		}
+		return $html;
+	}
+
+	/**
+	 * One module.
+	 *
+	 * @param string $id Module.
+	 * @return string HTML, escaped.
+	 */
+	public static function card( $id ) {
+		$title   = GuardNgin_Runner::modules()[ $id ];
+		$results = GuardNgin_Runner::results();
+		$r       = isset( $results[ $id ] ) ? $results[ $id ] : null;
+		$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+		$words   = self::words();
+		$open    = $r ? GuardNgin_Runner::problems( array( $id => $r ) ) : array();
+		$state   = ! $r ? 'none' : ( wp_list_filter( $open, array( 'status' => 'ask' ) ) ? 'ask' : ( $open ? 'fix' : 'ok' ) );
+		$note    = ! $r ? 'not checked yet' : ( $open ? count( $open ) . ' to look at' : 'OK' );
+		$html    = '<details class="gn-card gn-' . $state . '" data-module="' . esc_attr( $id ) . '"' . ( $open ? ' open' : '' ) . '><summary><span class="gn-name">' . esc_html( $title ) . '</span> <span class="gn-note">' . esc_html( $note ) . '</span></summary>';
+		$html   .= '<p class="gn-tools"><button type="button" class="button button-small" data-do="check">Check again</button>' . ( $r ? ' ' . esc_html( wp_date( 'Y-m-d H:i', $r['time'] ) . ', ' . $r['seconds'] . ' s' ) : '' ) . '</p>';
+		if ( $r ) {
+			$items = $r['items'];
+			$order = array_flip( array_keys( $words ) );
+			usort(
+				$items,
+				static function ( $a, $b ) use ( $order ) {
+					return $order[ $a['status'] ] - $order[ $b['status'] ];
+				}
+			);
+			$html .= '<ul>';
+			foreach ( $items as $i ) {
+				$skip  = in_array( $i['id'], $ignored, true );
+				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>';
+				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
+				if ( in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
+					$html .= '<p class="gn-actions">';
+					if ( $i['fix'] && ! $skip ) {
+						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
+					}
+					$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button></p>';
+				}
+				$html .= '</div></li>';
+			}
+			$html .= '</ul>';
+		}
+		return $html . '</details>';
+	}
+}
