@@ -26,7 +26,7 @@ class GuardNgin_Check_Email {
 		}
 		$host = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		if ( ! preg_match( '~\.[a-z][a-z0-9-]+$~i', $host ) ) {
-			return array( $t::item( 'email-mx', 'info', 'This address has no email domain' ) );
+			return array( $t::item( 'email-mx', 'info', 'The address ' . $host . ' has no email domain', 'It is an IP address or a name without a dot, so there are no email records to check.' ) );
 		}
 		$job->data += array( 'dns' => array() );
 		$domain     = $host;

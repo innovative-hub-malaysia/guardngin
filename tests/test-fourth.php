@@ -108,3 +108,15 @@ group( '8 slow is not broken', static function () {
 	same( '8 home page', 1, preg_match( '~^The home page gives no answer~', GuardNgin_Check_Security::home_page()[0]['title'] ) );
 	$GLOBALS['http'] = array();
 } );
+
+group( '9 names that a person knows', static function () {
+	forms_site();
+	new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
+	add_on( 'named-add-on' );
+	file_put_contents( WP_PLUGIN_DIR . '/named-add-on/named-add-on.php', "<?php\n/* Plugin Name: My Nice Add-on */" );
+	same( '9 name of the add-on', 0, strpos( form_item( 9 )['detail'], 'The entry also goes to: My Nice Add-on.' ) );
+	forms_site();
+	$GLOBALS['home'] = 'http://127.0.0.1:8971';
+	same( '9 which address', 'The address 127.0.0.1 has no email domain', GuardNgin_Check_Email::run( new GuardNgin_Job() )[0]['title'] );
+	unset( $GLOBALS['home'] );
+} );

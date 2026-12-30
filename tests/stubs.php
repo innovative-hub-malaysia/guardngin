@@ -43,7 +43,7 @@ function wp_parse_url( $u, $p = -1 ) {
 	return parse_url( $u, $p );
 }
 function home_url( $p = '' ) {
-	return 'https://www.example.com' . $p;
+	return ( isset( $GLOBALS['home'] ) ? $GLOBALS['home'] : 'https://www.example.com' ) . $p;
 }
 function admin_url( $p = '' ) {
 	return 'https://www.example.com/wp-admin/' . $p;

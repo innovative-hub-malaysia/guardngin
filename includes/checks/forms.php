@@ -200,7 +200,7 @@ class GuardNgin_Check_Forms {
 		$id   = 'forms-test-' . $form->id();
 		$name = 'Form "' . $form->title() . '"';
 		$also = self::integrations( $form );
-		$list = $also ? 'The entry also goes to: ' . $t::join( $also ) . '.' : '';
+		$list = $also ? 'The entry also goes to: ' . $t::join( self::titles( $also ) ) . '.' : '';
 		if ( GuardNgin_Runner::readonly() ) {
 			return $t::item( $id, 'info', $name . ': not tested', trim( 'This is a read-only run. ' . $list ) );
 		}
@@ -315,6 +315,16 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
+	 * Names of several add-ons.
+	 *
+	 * @param array $names Folders.
+	 * @return array
+	 */
+	private static function titles( $names ) {
+		return array_map( array( __CLASS__, 'title' ), array_values( $names ) );
+	}
+
+	/**
 	 * May this form with add-ons be tested by itself? Goes off here when the form or its add-ons are not the same any more.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
@@ -333,9 +343,9 @@ class GuardNgin_Check_Forms {
 		$away = self::forwarding( $also, $form->id() );
 		$why  = '';
 		if ( $away ) {
-			$why = 'It is not certain that the add-on keeps quiet: ' . implode( ', ', $away ) . '.';
+			$why = 'It is not certain that the add-on keeps quiet: ' . implode( ', ', self::titles( $away ) ) . '.';
 		} elseif ( $new || $gone ) {
-			$why = 'The add-ons of the form changed.' . ( $new ? ' New: ' . implode( ', ', $new ) . '.' : '' ) . ( $gone ? ' Gone: ' . implode( ', ', $gone ) . '.' : '' );
+			$why = 'The add-ons of the form changed.' . ( $new ? ' New: ' . implode( ', ', self::titles( $new ) ) . '.' : '' ) . ( $gone ? ' Gone: ' . implode( ', ', self::titles( $gone ) ) . '.' : '' );
 		} elseif ( $one['sum'] !== self::sum( $form ) ) {
 			$why = 'The form or its email was changed.';
 		}
@@ -423,7 +433,7 @@ class GuardNgin_Check_Forms {
 			return array( 'info', $fields . ' A person must test it.' );
 		}
 		$late = self::mails_later( $form );
-		return $late ? array( 'info', implode( ', ', array_map( array( __CLASS__, 'title' ), $late ) ) . ' can send an email of its own later, when the test is over: its code has a timer and an email, or cannot be read. GuardNgin cannot stop that email, so the client could get it. A person must test this form, after the client was told.' ) : null;
+		return $late ? array( 'info', implode( ', ', self::titles( $late ) ) . ' can send an email of its own later, when the test is over: its code has a timer and an email, or cannot be read. GuardNgin cannot stop that email, so the client could get it. A person must test this form, after the client was told.' ) : null;
 	}
 
 	/**
