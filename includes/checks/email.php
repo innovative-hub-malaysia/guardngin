@@ -13,57 +13,84 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Check_Email {
 
 	/**
-	 * The check.
+	 * The check. One DNS question can take long and cannot be stopped, so every answer is kept, and a new
+	 * question is asked only in the first seconds of a request.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	public static function run() {
+	public static function run( $job ) {
 		$t = 'GuardNgin_Tools';
 		if ( ! function_exists( 'dns_get_record' ) ) {
 			return array( $t::item( 'email-dns', 'info', 'This server cannot read DNS records' ) );
 		}
-		$host   = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		$domain = $host;
-		$mx     = self::dns( $domain, DNS_MX, 'target' );
+		$host = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( ! preg_match( '~\.[a-z][a-z0-9-]+$~i', $host ) ) {
+			return array( $t::item( 'email-mx', 'info', 'This address has no email domain' ) );
+		}
+		$job->data += array( 'dns' => array() );
+		$domain     = $host;
+		$mx         = self::dns( $job, $domain, 'MX', 'target' );
 		// A site on a subdomain: the email normally belongs to the domain above it.
-		while ( ! $mx && substr_count( $domain, '.' ) > 1 ) {
+		while ( array() === $mx && substr_count( $domain, '.' ) > 1 ) {
 			$domain = substr( $domain, strpos( $domain, '.' ) + 1 );
-			$mx     = self::dns( $domain, DNS_MX, 'target' );
+			$mx     = self::dns( $job, $domain, 'MX', 'target' );
+		}
+		if ( null === $mx ) {
+			return null;
 		}
 		if ( ! $mx ) {
 			return array( $t::item( 'email-mx', 'info', 'No mail server found for ' . $host, 'The domain does not receive email, or DNS did not answer.' ) );
 		}
 		sort( $mx );
-		$who = self::provider( $mx );
-		$out = array( $t::item( 'email-mx', 'info', 'Email of ' . $domain . ': ' . $who['name'], $t::join( $mx, 3 ) . '. Same as last round?' ) );
-		$spf = array_values( preg_grep( '~^v=spf1\b~i', self::dns( $domain, DNS_TXT, 'txt' ) ) );
-		$bad = self::judge_spf( $spf, $who['spf'] );
-		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', $spf ? implode( ' | ', $spf ) : '' );
+		$who   = self::provider( $mx );
+		$txt   = self::dns( $job, $domain, 'TXT', 'txt' );
+		$dmarc = self::dns( $job, '_dmarc.' . $domain, 'TXT', 'txt' );
 		$found = array();
-		foreach ( array_merge( $who['dkim'], array( 'default' ) ) as $name ) {
-			$hostname = $name . '._domainkey.' . $domain;
-			if ( preg_grep( '~\bp=\w~i', self::dns( $hostname, DNS_TXT, 'txt' ) ) || self::dns( $hostname, DNS_CNAME, 'target' ) ) {
+		$names = array_merge( $who['dkim'], array( 'default' ) );
+		foreach ( $names as $name ) {
+			$key   = self::dns( $job, $name . '._domainkey.' . $domain, 'TXT', 'txt' );
+			$alias = $key ? array() : self::dns( $job, $name . '._domainkey.' . $domain, 'CNAME', 'target' );
+			if ( null === $key || null === $alias ) {
+				return null;
+			}
+			if ( preg_grep( '~\bp=\w~i', $key ) || $alias ) {
 				$found[] = $name;
 			}
 		}
+		if ( null === $txt || null === $dmarc ) {
+			return null;
+		}
+		$out   = array( $t::item( 'email-mx', 'info', 'Email of ' . $domain . ': ' . $who['name'], $t::join( $mx, 3 ) . '. Same as last round?' ) );
+		$spf   = array_values( preg_grep( '~^v=spf1\b~i', $txt ) );
+		$bad   = self::judge_spf( $spf, $who['spf'] );
+		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', $spf ? implode( ' | ', $spf ) : '' );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
-		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need ? 'The admin of the client makes this key in ' . $who['name'] . '. It can have another name than the usual one, so read the headers of a real email first.' : '' ) );
-		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', self::dns( '_dmarc.' . $domain, DNS_TXT, 'txt' ) ) );
+		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need ? 'The admin of the domain makes this key in ' . $who['name'] . '. It can have another name than the usual one, so read the headers of a real email first.' : '' ) );
+		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', $dmarc ) );
 		$out[] = $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) : 'Start with v=DMARC1; p=none, and watch for 4 weeks.' );
 		return $out;
 	}
 
 	/**
-	 * Read one kind of record.
+	 * Read one kind of record, once per job.
 	 *
-	 * @param string $name  Host.
-	 * @param int    $type  DNS_ constant.
-	 * @param string $field Field of the answer.
-	 * @return array
+	 * @param GuardNgin_Job $job   Place.
+	 * @param string        $name  Host.
+	 * @param string        $type  MX, TXT or CNAME.
+	 * @param string        $field Field of the answer.
+	 * @return array|null Null = no time left, ask in the next request.
 	 */
-	private static function dns( $name, $type, $field ) {
-		$r = @dns_get_record( $name, $type ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-		return $r ? array_map( 'strval', array_column( $r, $field ) ) : array();
+	private static function dns( $job, $name, $type, $field ) {
+		$key = $type . ' ' . $name;
+		if ( ! isset( $job->data['dns'][ $key ] ) ) {
+			if ( $job->data['dns'] && ! GuardNgin_Job::more( 3 ) ) {
+				return null;
+			}
+			$r                         = @dns_get_record( $name, constant( 'DNS_' . $type ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$job->data['dns'][ $key ] = $r ? array_map( 'strval', array_column( $r, $field ) ) : array();
+		}
+		return $job->data['dns'][ $key ];
 	}
 
 	/**

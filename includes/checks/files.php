@@ -15,51 +15,59 @@ class GuardNgin_Check_Files {
 	const PHP = '~\.(php\d?|phtml|phar|pht|inc\.php|suspected)$~i';
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
-		return array_merge( self::core(), self::plugins(), self::uploads(), self::open_files(), self::owners() );
+	public static function steps() {
+		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'open_files', 'owners' );
 	}
 
 	/**
-	 * WordPress itself.
+	 * WordPress itself: first the official files, then what else is in its folders.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function core() {
-		$t = 'GuardNgin_Tools';
-		require_once ABSPATH . 'wp-admin/includes/update.php';
-		$sums = get_core_checksums( get_bloginfo( 'version' ), get_locale() );
-		if ( ! is_array( $sums ) ) {
-			$sums = get_core_checksums( get_bloginfo( 'version' ), 'en_US' );
-		}
-		if ( ! is_array( $sums ) ) {
+	public static function core( $job ) {
+		$t    = 'GuardNgin_Tools';
+		$sums = self::sums();
+		if ( ! $sums ) {
 			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) );
 		}
-		$has = array();
+		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'wp-admin' => '', 'wp-includes' => '' );
+		$names      = array_keys( $sums );
+		for ( $max = count( $names ); $job->data['n'] < $max; ) {
+			$name = $names[ $job->data['n']++ ];
+			$what = 0 === strpos( $name, 'wp-content/' ) ? '' : self::judge( $name, is_file( ABSPATH . $name ) ? md5_file( ABSPATH . $name ) : false, $sums[ $name ] );
+			if ( $what ) {
+				$job->data[ $what ][] = $name;
+			}
+			if ( ! GuardNgin_Job::more() ) {
+				return null;
+			}
+		}
 		foreach ( array( 'wp-admin', 'wp-includes' ) as $dir ) {
-			$t::walk(
+			$all = $t::walk(
 				ABSPATH . $dir,
-				static function ( $f ) use ( &$has ) {
-					if ( $f->isFile() ) {
-						$has[ GuardNgin_Tools::short( $f->getPathname() ) ] = 1;
+				static function ( $f ) use ( $job, $sums, $names ) {
+					$name = GuardNgin_Tools::short( $f->getPathname() );
+					if ( $f->isFile() && ! isset( $sums[ $name ] ) && count( $job->data['extra'] ) < 2000 ) {
+						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
 					}
 				},
-				15
+				$job->data[ $dir ]
 			);
-		}
-		foreach ( (array) glob( ABSPATH . '*.php' ) as $f ) {
-			$has[ basename( $f ) ] = 1;
-		}
-		$r = self::compare(
-			$sums,
-			$has,
-			static function ( $name ) {
-				return is_file( ABSPATH . $name ) ? md5_file( ABSPATH . $name ) : false;
+			if ( ! $all ) {
+				return null;
 			}
-		);
+		}
+		$r = $job->data;
+		foreach ( (array) glob( ABSPATH . '*.php' ) as $f ) {
+			if ( ! isset( $sums[ basename( $f ) ] ) && 'wp-config.php' !== basename( $f ) ) {
+				$r[ self::is_cut( basename( $f ), $names ) ? 'cut' : 'extra' ][] = basename( $f );
+			}
+		}
 		$out = array();
 		if ( $r['changed'] ) {
 			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Save them first, then put the official files back.' );
@@ -77,162 +85,198 @@ class GuardNgin_Check_Files {
 	}
 
 	/**
-	 * Compare a list of official files with the real ones.
+	 * Official list of this WordPress version.
 	 *
-	 * @param array    $sums Name => md5.
-	 * @param array    $has  Names that exist as keys (without wp-content).
-	 * @param callable $md5  Gives the md5 of a name, false when it is gone.
-	 * @return array changed, missing, extra, cut.
+	 * @return array Name => md5. Empty when wordpress.org did not answer.
 	 */
-	public static function compare( $sums, $has, $md5 ) {
-		$free = array( 'readme.html', 'license.txt', 'wp-config-sample.php' );
-		$r    = array( 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array() );
-		foreach ( $sums as $name => $sum ) {
-			if ( 0 === strpos( $name, 'wp-content/' ) ) {
-				continue;
-			}
-			$is = $md5( $name );
-			if ( false === $is ) {
-				if ( ! in_array( $name, $free, true ) ) {
-					$r['missing'][] = $name;
+	private static function sums() {
+		static $sums = null;
+		if ( null === $sums ) {
+			require_once ABSPATH . 'wp-admin/includes/update.php';
+			$sums = get_core_checksums( get_bloginfo( 'version' ), get_locale() );
+			$sums = is_array( $sums ) ? $sums : get_core_checksums( get_bloginfo( 'version' ), 'en_US' );
+			$sums = is_array( $sums ) ? $sums : array();
+		}
+		return $sums;
+	}
+
+	/**
+	 * Compare one official file with the real one.
+	 *
+	 * @param string       $name Name.
+	 * @param string|false $is   md5 of the real file, false when it is gone.
+	 * @param string       $sum  Official md5.
+	 * @return string changed, missing, or empty.
+	 */
+	public static function judge( $name, $is, $sum ) {
+		if ( $is === $sum || in_array( $name, array( 'readme.html', 'license.txt', 'wp-config-sample.php' ), true ) ) {
+			return '';
+		}
+		return false === $is ? 'missing' : 'changed';
+	}
+
+	/**
+	 * Is this an official name that was cut off?
+	 *
+	 * @param string $name  Name of an extra file.
+	 * @param array  $names Official names.
+	 * @return bool
+	 */
+	public static function is_cut( $name, $names ) {
+		if ( strlen( basename( $name ) ) >= 12 ) {
+			foreach ( $names as $real ) {
+				if ( 0 === strpos( $real, $name ) && dirname( $real ) === dirname( $name ) ) {
+					return true;
 				}
-			} elseif ( $is !== $sum && ! in_array( $name, $free, true ) ) {
-				$r['changed'][] = $name;
 			}
 		}
-		$names = array_keys( $sums );
-		foreach ( array_diff_key( $has, $sums, array( 'wp-config.php' => 1 ) ) as $name => $one ) {
-			$cut = false;
-			if ( strlen( basename( $name ) ) >= 12 ) {
-				foreach ( $names as $real ) {
-					if ( 0 === strpos( $real, $name ) && dirname( $real ) === dirname( $name ) ) {
-						$cut = true;
-						break;
-					}
-				}
-			}
-			$r[ $cut ? 'cut' : 'extra' ][] = $name;
-		}
-		return $r;
+		return false;
 	}
 
 	/**
 	 * Plugins of wordpress.org, file by file.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function plugins() {
+	public static function plugins( $job ) {
 		$t = 'GuardNgin_Tools';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		$end     = microtime( true ) + 20;
-		$bad     = array();
-		$none    = array();
-		$left    = array();
-		$good    = 0;
-		$folders = array();
-		foreach ( get_plugins() as $file => $p ) {
-			$slug             = dirname( $file );
-			$folders[ $slug ] = 1;
-			if ( '.' === $slug || GUARDNGIN_BASENAME === $file ) {
-				continue;
+		$all        = get_plugins();
+		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
+		while ( $job->data['todo'] ) {
+			$file = $job->data['todo'][0];
+			$slug = dirname( $file );
+			$done = true;
+			if ( isset( $all[ $file ] ) && '.' !== $slug && GUARDNGIN_BASENAME !== $file ) {
+				$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $all[ $file ]['Version'] ) . '.json', array( 'timeout' => 8 ) );
+				$json = is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
+				if ( empty( $json['files'] ) ) {
+					$job->data['none'][] = $all[ $file ]['Name'];
+				} else {
+					$done = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'], $job );
+					if ( $done && $job->data['diff'] ) {
+						$job->data['bad'][] = $all[ $file ]['Name'] . ': ' . $t::join( $job->data['diff'], 4 );
+					} elseif ( $done ) {
+						++$job->data['good'];
+					}
+				}
 			}
-			if ( microtime( true ) > $end ) {
-				$left[] = $p['Name'];
-				continue;
+			if ( ! $done ) {
+				return null;
 			}
-			$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $p['Version'] ) . '.json', array( 'timeout' => 8 ) );
-			$json = is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
-			if ( empty( $json['files'] ) ) {
-				$none[] = $p['Name'];
-				continue;
-			}
-			$diff = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'] );
-			if ( $diff ) {
-				$bad[] = $p['Name'] . ': ' . $t::join( $diff, 4 );
-			} else {
-				++$good;
+			array_shift( $job->data['todo'] );
+			$job->data = array_merge( $job->data, array( 'n' => 0, 'at' => '', 'diff' => array() ) );
+			if ( $job->data['todo'] && ! GuardNgin_Job::more() ) {
+				return null;
 			}
 		}
-		$out = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $good, $bad ? implode( ' | ', $bad ) . '. A change can be ours, or a hack. Look before you update, because an update hides it.' : '' ) );
+		$bad  = $job->data['bad'];
+		$none = $job->data['none'];
+		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Look before you update, because an update hides it.' : '' ) );
 		if ( $none ) {
 			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org.' );
-		}
-		if ( $left ) {
-			$out[] = $t::item( 'files-plugins-left', 'info', 'Not compared this time: ' . count( $left ), $t::join( $left ) . '. The time was up. Run this module again alone.' );
-		}
-		$odd = array();
-		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $f ) {
-			$name = basename( $f );
-			if ( is_dir( $f ) ? ! isset( $folders[ $name ] ) : ( 'index.php' !== $name && preg_match( self::PHP, $name ) && ! isset( get_plugins()[ $name ] ) ) ) {
-				$odd[] = $name . ( is_dir( $f ) && ! glob( $f . '/*' ) ? ' (empty)' : '' );
-			}
-		}
-		if ( $odd ) {
-			$out[] = $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these. Look inside.' );
 		}
 		return $out;
 	}
 
 	/**
-	 * Changed files and extra PHP files of one plugin.
+	 * Folders in the plugins folder that WordPress does not know.
 	 *
-	 * @param string $dir   Folder.
-	 * @param array  $files Name => md5 (one or more).
-	 * @return array Names.
+	 * @return array
 	 */
-	private static function plugin_diff( $dir, $files ) {
-		$diff = array();
-		foreach ( $files as $name => $f ) {
+	public static function plugin_folders() {
+		$t = 'GuardNgin_Tools';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$all     = get_plugins();
+		$folders = array_flip( array_map( 'dirname', array_keys( $all ) ) );
+		$odd     = array();
+		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $f ) {
+			$name = basename( $f );
+			if ( is_dir( $f ) ? ! isset( $folders[ $name ] ) : ( 'index.php' !== $name && preg_match( self::PHP, $name ) && ! isset( $all[ $name ] ) ) ) {
+				$odd[] = $name . ( is_dir( $f ) && ! glob( $f . '/*' ) ? ' (empty)' : '' );
+			}
+		}
+		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these. Look inside.' ) ) : array();
+	}
+
+	/**
+	 * Changed files and extra PHP files of one plugin. The findings and the place are kept in the job.
+	 *
+	 * @param string        $dir   Folder.
+	 * @param array         $files Name => md5 (one or more).
+	 * @param GuardNgin_Job $job   Place.
+	 * @return bool True when the whole plugin was read.
+	 */
+	private static function plugin_diff( $dir, $files, $job ) {
+		$names = array_keys( $files );
+		for ( $max = count( $names ); $job->data['n'] < $max; ) {
+			$name = $names[ $job->data['n']++ ];
+			$path = $dir . '/' . $name;
+			$sums = isset( $files[ $name ]['md5'] ) ? (array) $files[ $name ]['md5'] : array();
 			if ( preg_match( '~^(readme|changelog|license)\b~i', basename( $name ) ) ) {
 				continue;
 			}
-			$path = $dir . '/' . $name;
-			$sums = isset( $f['md5'] ) ? (array) $f['md5'] : array();
 			if ( ! is_file( $path ) ) {
 				// A picture that is not there cannot be a hack: some plugins ship without them.
 				if ( ! preg_match( '~\.(png|jpe?g|gif|svg|webp|md|txt|map|scss|less|po|pot)$~i', $name ) ) {
-					$diff[] = $name . ' (gone)';
+					$job->data['diff'][] = $name . ' (gone)';
 				}
 			} elseif ( $sums && ! in_array( md5_file( $path ), $sums, true ) ) {
-				$diff[] = $name . ' (changed)';
+				$job->data['diff'][] = $name . ' (changed)';
+			}
+			if ( ! GuardNgin_Job::more() ) {
+				return false;
 			}
 		}
-		GuardNgin_Tools::walk(
+		return GuardNgin_Tools::walk(
 			$dir,
-			static function ( $f ) use ( &$diff, $files, $dir ) {
+			static function ( $f ) use ( $job, $files, $dir ) {
 				$name = substr( wp_normalize_path( $f->getPathname() ), strlen( wp_normalize_path( $dir ) ) + 1 );
-				if ( $f->isFile() && preg_match( self::PHP, $name ) && ! isset( $files[ $name ] ) ) {
-					$diff[] = $name . ' (extra)';
+				if ( preg_match( self::PHP, $name ) && ! isset( $files[ $name ] ) && $f->isFile() ) {
+					$job->data['diff'][] = $name . ' (extra)';
 				}
 			},
-			5
+			$job->data['at']
 		);
-		return $diff;
 	}
 
 	/**
 	 * Uploads hold pictures and documents, never programs.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function uploads() {
-		$t    = 'GuardNgin_Tools';
-		$dir  = wp_get_upload_dir()['basedir'];
-		$php  = array();
-		$all  = $t::walk(
-			$dir,
-			static function ( $f ) use ( &$php ) {
-				if ( $f->isFile() && preg_match( self::PHP, $f->getFilename() ) && ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
-					$php[] = GuardNgin_Tools::short( $f->getPathname() );
+	public static function uploads( $job ) {
+		$t          = 'GuardNgin_Tools';
+		$job->data += array( 'at' => '', 'php' => array() );
+		$all        = $t::walk(
+			wp_get_upload_dir()['basedir'],
+			static function ( $f ) use ( $job ) {
+				if ( preg_match( self::PHP, $f->getFilename() ) && $f->isFile() && ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
+					$job->data['php'][] = GuardNgin_Tools::short( $f->getPathname() );
 				}
 			},
-			12
+			$job->data['at']
 		);
-		$out  = array( $t::item( 'files-uploads-php', $php ? 'ask' : ( $all ? 'ok' : 'info' ), $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. Save them first, then find out who made them.' : ( $all ? '' : 'Not everything was read, the folder is very big.' ) ) );
-		$rule = is_readable( $dir . '/.htaccess' ) ? (string) file_get_contents( $dir . '/.htaccess' ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( ! $all ) {
+			return null;
+		}
+		$php = $job->data['php'];
+		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. Save them first, then find out who made them.' : '' ) );
+	}
+
+	/**
+	 * The rule that stops PHP in uploads.
+	 *
+	 * @return array
+	 */
+	public static function uploads_rule() {
+		$t    = 'GuardNgin_Tools';
+		$file = wp_get_upload_dir()['basedir'] . '/.htaccess';
+		$rule = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$ok   = (bool) preg_match( '~php~i', $rule ) && (bool) preg_match( '~denied|deny|\[F~i', $rule );
-		$out[] = $t::item( 'files-uploads-rule', $ok ? 'ok' : 'ask', $ok ? 'Uploads has a rule that stops PHP' : 'Uploads has no rule that stops PHP', $ok ? '' : 'Add a rule in uploads/.htaccess, and test it with a real PHP file. On an Nginx server the hosting company must do it.' );
-		return $out;
+		return array( $t::item( 'files-uploads-rule', $ok ? 'ok' : 'ask', $ok ? 'Uploads has a rule that stops PHP' : 'Uploads has no rule that stops PHP', $ok ? '' : 'Add a rule in uploads/.htaccess, and test it with a real PHP file. On an Nginx server the hosting company must do it.' ) );
 	}
 
 	/**
@@ -265,7 +309,7 @@ class GuardNgin_Check_Files {
 	 *
 	 * @return array
 	 */
-	private static function open_files() {
+	public static function open_files() {
 		$t    = 'GuardNgin_Tools';
 		$open = array();
 		foreach ( array( ABSPATH, WP_CONTENT_DIR . '/', WP_CONTENT_DIR . '/uploads/' ) as $dir ) {
@@ -283,7 +327,7 @@ class GuardNgin_Check_Files {
 			}
 		}
 		$more = $other ? array( $t::item( 'files-public-other', 'info', 'Other files in the public folder: ' . count( $other ), $t::join( $other ) . '. Often the proof for a service that the domain is yours. Not needed any more = delete.' ) ) : array();
-		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Save them in Drive, then delete them here.' : '' ) ) );
+		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Save a copy outside this server, then delete them here.' : '' ) ) );
 	}
 
 	/**
@@ -304,7 +348,7 @@ class GuardNgin_Check_Files {
 	 *
 	 * @return array
 	 */
-	private static function owners() {
+	public static function owners() {
 		$t  = 'GuardNgin_Tools';
 		$me = @fileowner( WP_CONTENT_DIR ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( false === $me ) {

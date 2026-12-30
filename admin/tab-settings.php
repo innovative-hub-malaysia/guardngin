@@ -28,14 +28,20 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 		<tr>
 			<th scope="row"><label for="gn-alert">Send alerts to</label></th>
 			<td><input type="email" class="regular-text" name="alert_email" id="gn-alert" value="<?php echo esc_attr( $guardngin_s['alert_email'] ); ?>">
-			<p class="description">One email when a check finds something new. Empty = no emails.</p></td>
+			<p class="description">One email when the automatic check finds something new or fixed a setting. Empty = no emails.</p></td>
 		</tr>
 		<tr>
 			<th scope="row"><label for="gn-test">Send form tests to</label></th>
 			<td><input type="email" class="regular-text" name="test_email" id="gn-test" value="<?php echo esc_attr( $guardngin_s['test_email'] ); ?>" <?php echo $guardngin_fixed ? 'readonly' : ''; ?>>
-			<p class="description"><?php echo $guardngin_fixed ? 'Set in wp-config.php.' : 'A form with a field that is exactly IHTEST sends its email here, not to the client. Empty = that email is not sent at all.'; ?></p>
-			<label><input type="checkbox" name="form_test" value="1" <?php checked( $guardngin_s['form_test'] ); ?>> Test the contact forms by itself in every check</label>
-			<p class="description">Only the email is redirected. A form that also saves entries, or sends them to another system, gets the test entry there.</p></td>
+			<p class="description"><?php echo $guardngin_fixed ? 'Set in wp-config.php.' : 'When a form has a field that is IHTEST or starts with that word, its email comes here and not to the client. Empty = that email is not sent at all. Works for Contact Form 7.'; ?></p>
+			<label><input type="checkbox" name="form_test" value="1" <?php checked( $guardngin_s['form_test'] ); ?>> Test every contact form once a month</label>
+			<p class="description">Only the email is redirected. When a form also saves entries or sends them to another system, the test waits for a click on "Send test".</p></td>
+		</tr>
+		<tr>
+			<th scope="row"><label for="gn-phone">Values for the form test</label></th>
+			<td><label for="gn-phone">Phone</label> <input type="text" name="test_phone" id="gn-phone" value="<?php echo esc_attr( $guardngin_s['test_phone'] ); ?>">
+			<label for="gn-country">Country</label> <input type="text" name="test_country" id="gn-country" value="<?php echo esc_attr( $guardngin_s['test_country'] ); ?>">
+			<p class="description">Fill these in when a form refuses the test.</p></td>
 		</tr>
 		<tr>
 			<th scope="row"><label for="gn-admins">Known administrators</label></th>

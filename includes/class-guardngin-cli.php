@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | log | set
+ * Command line: wp guardngin check | fix | undo | formtest | log | set
  *
  * @package GuardNgin
  */
@@ -13,7 +13,9 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_CLI {
 
 	/**
-	 * Run the checks. Read-only, except that the results are kept.
+	 * Run the checks. Nothing on the website changes, except with --finish. Only GuardNgin's own results are written.
+	 *
+	 * Does not send form tests: see "wp guardngin formtest".
 	 *
 	 * ## OPTIONS
 	 *
@@ -51,7 +53,16 @@ class GuardNgin_CLI {
 			$out[ $id ] = GuardNgin_Runner::run( $id );
 		}
 		if ( ! empty( $assoc['finish'] ) ) {
+			$lock  = GuardNgin_Runner::wait();
+			$again = array();
+			for ( $m = $lock ? GuardNgin_Fixes::next() : null; null !== $m; $m = GuardNgin_Fixes::next() ) {
+				$again = array_merge( $again, $m );
+			}
+			GuardNgin_Lock::give( $lock );
+			array_map( array( 'GuardNgin_Runner', 'run' ), array_unique( $again ) );
+			$lock = GuardNgin_Runner::wait();
 			GuardNgin_Runner::finish( false );
+			GuardNgin_Lock::give( $lock );
 			$out = array_intersect_key( GuardNgin_Runner::results(), $out );
 		}
 		foreach ( $out as $id => $r ) {
@@ -83,7 +94,7 @@ class GuardNgin_CLI {
 	 */
 	public function fix( $args ) {
 		guardngin_load_checks();
-		$this->say( GuardNgin_Fixes::apply( $args[0] ) );
+		$this->say( $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] ) );
 	}
 
 	/**
@@ -98,7 +109,44 @@ class GuardNgin_CLI {
 	 */
 	public function undo( $args ) {
 		guardngin_load_checks();
-		$this->say( GuardNgin_Fixes::undo( $args[0] ) );
+		$this->say( $this->locked( array( 'GuardNgin_Fixes', 'undo' ), $args[0] ) );
+	}
+
+	/**
+	 * Send the test of one form now. The email goes to the test address. Saved entries and other systems get it too.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <form>
+	 * : Number of the Contact Form 7 form.
+	 *
+	 * @param array $args Arguments.
+	 */
+	public function formtest( $args ) {
+		guardngin_load_checks();
+		$item = $this->locked( array( GuardNgin_Runner::load( 'forms' ), 'send' ), (int) $args[0] );
+		if ( empty( $item['id'] ) ) {
+			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'This form is on no page.' );
+		}
+		GuardNgin_Runner::replace( 'forms', $item );
+		WP_CLI::line( strtoupper( $item['status'] ) . ' ' . $item['title'] . '. ' . $item['detail'] );
+	}
+
+	/**
+	 * Do something while no check is running.
+	 *
+	 * @param callable $do  Work.
+	 * @param mixed    $arg Its argument.
+	 * @return mixed
+	 */
+	private function locked( $do, $arg ) {
+		$lock = GuardNgin_Runner::wait();
+		if ( ! $lock ) {
+			return array( 'ok' => false, 'message' => 'A check is running. Try again in two minutes.' );
+		}
+		$r = call_user_func( $do, $arg );
+		GuardNgin_Lock::give( $lock );
+		return $r;
 	}
 
 	/**
@@ -128,7 +176,13 @@ class GuardNgin_CLI {
 	 * : off, weekly or monthly.
 	 *
 	 * [--form_test=<onoff>]
-	 * : 1 = test the contact forms by itself, 0 = not.
+	 * : 1 = test the contact forms once a month, 0 = not.
+	 *
+	 * [--test_phone=<phone>]
+	 * : Phone number for the form test.
+	 *
+	 * [--test_country=<country>]
+	 * : Country for the form test.
 	 *
 	 * [--auto_update=<onoff>]
 	 * : 1 or 0.

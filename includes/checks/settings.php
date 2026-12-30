@@ -33,7 +33,9 @@ class GuardNgin_Check_Settings {
 		if ( ! has_site_icon() && ! ( $t::divi() && ! empty( get_option( 'et_divi' )['divi_favicon'] ) ) ) {
 			$empty[] = 'site icon';
 		}
-		$out[] = $t::item( 'settings-identity', $empty ? 'ask' : 'ok', $empty ? 'Not filled in: ' . implode( ', ', $empty ) : 'Site title, tagline and icon' );
+		$out[] = $empty
+			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'After a yes: Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '. Can you send us what you want there?' )
+			: $t::item( 'settings-identity', 'ok', 'Site title, tagline and icon' );
 
 		$home  = untrailingslashit( (string) get_option( 'home' ) );
 		$site  = untrailingslashit( (string) get_option( 'siteurl' ) );
@@ -42,7 +44,7 @@ class GuardNgin_Check_Settings {
 
 		$out[] = self::admin_email();
 		if ( get_option( 'new_admin_email' ) && get_option( 'new_admin_email' ) !== get_option( 'admin_email' ) ) {
-			$out[] = $t::item( 'settings-admin-email-waiting', 'ask', 'A new administration email waits for confirmation', 'The client must click the link in the email. Until then the old address stays.' );
+			$out[] = $t::item( 'settings-admin-email-waiting', 'ask', 'A new administration email waits for confirmation', 'Somebody must click the link in the email. Until then the old address stays.' );
 		}
 
 		$zone  = (string) get_option( 'timezone_string' );
@@ -65,7 +67,9 @@ class GuardNgin_Check_Settings {
 
 		$pp    = (int) get_option( 'wp_page_for_privacy_policy' );
 		$fine  = $pp && 'publish' === get_post_status( $pp );
-		$out[] = $t::item( 'settings-privacy', $fine ? 'ok' : 'ask', $fine ? 'Privacy policy page is published' : 'No published privacy policy page is chosen', $fine ? '' : 'Settings > Privacy. The page must also be linked in the footer.' );
+		$out[] = $fine
+			? $t::item( 'settings-privacy', 'ok', 'Privacy policy page is published' )
+			: $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it. Do you have a text for it?' );
 
 		$c     = array_filter(
 			array(
@@ -74,12 +78,14 @@ class GuardNgin_Check_Settings {
 				'comments'      => 'open' === get_option( 'default_comment_status' ),
 			)
 		);
-		$out[] = $t::item( 'settings-comments', $c ? 'fix' : 'ok', $c ? 'On for new posts: ' . implode( ', ', array_keys( $c ) ) : 'Comments and pingbacks are off for new posts', $c ? 'Leave comments on only when the client uses them, such as reviews or a blog with readers.' : '', $c ? 'comments-off' : '' );
+		$out[] = $t::item( 'settings-comments', $c ? 'fix' : 'ok', $c ? 'On for new posts: ' . implode( ', ', array_keys( $c ) ) : 'Comments and pingbacks are off for new posts', $c ? 'Only for new posts: pages that exist do not change. Leave it on when readers write comments here.' : '', $c ? 'comments-off' : '' );
 		$open  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')" );
 		$wait  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0' AND comment_type IN ('','comment')" );
-		$out[] = $t::item( 'settings-open-comments', $open ? 'ask' : 'ok', $open ? 'Old posts, pages and files that still accept comments: ' . $open : 'No old post accepts comments', $open ? 'The setting for new posts does not change these.' : '' );
+		$out[] = $open
+			? $t::tip( 'settings-open-comments', 'Old posts, pages and files that still accept comments: ' . $open, 'The comment form is part of the page, so ask first. The setting for new posts does not change these.', 'Visitors can still write comments under ' . $open . ' older posts or pages, and this attracts spam. May we close the comments there?' )
+			: $t::item( 'settings-open-comments', 'ok', 'No old post accepts comments' );
 		if ( $wait ) {
-			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Show the client before you delete anything.' );
+			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Let the owner look before you delete anything.' );
 		}
 		return $out;
 	}
@@ -102,10 +108,10 @@ class GuardNgin_Check_Settings {
 		}
 		$public = array( 'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com' );
 		if ( $part && in_array( $part, array_diff( $ours, $public ), true ) ) {
-			return $t::item( 'settings-admin-email', 'ask', 'The administration email is ours', 'It must be an address of the client. Settings > General.' );
+			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the alert or test address', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
 		}
 		$site = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		$own  = $part === $site || '.' . $part === substr( $site, -strlen( $part ) - 1 );
-		return $t::item( 'settings-admin-email', $own ? 'ok' : 'info', $own ? 'The administration email belongs to the domain' : 'The administration email uses another domain (' . $part . ')', $own ? '' : 'Make sure that it is an address of the client.' );
+		return $t::item( 'settings-admin-email', $own ? 'ok' : 'info', $own ? 'The administration email belongs to the domain' : 'The administration email uses another domain (' . $part . ')', $own ? '' : 'Make sure that it is an address of the owner of the website.' );
 	}
 }

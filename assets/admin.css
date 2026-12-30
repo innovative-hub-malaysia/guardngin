@@ -31,3 +31,8 @@
 	.guardngin .gn-actions .button { white-space: normal; height: auto; }
 }
 .guardngin .form-table .description + label { display: inline-block; margin-top: 10px; }
+.guardngin #gn-tips:not(:empty) { background: #fff; border: 1px solid #c3c4c7; border-left: 4px solid #2271b1; margin: 0 0 16px; padding: 12px 14px 4px; }
+.guardngin #gn-tips h2 { margin: 0 0 4px; font-size: 16px; }
+.guardngin #gn-tips ul { margin: 8px 0 0; }
+.guardngin #gn-tips blockquote { margin: 6px 0; padding: 6px 12px; background: #f6f7f7; }
+.guardngin .form-table #gn-phone, .guardngin .form-table #gn-country { max-width: 160px; margin-right: 12px; }

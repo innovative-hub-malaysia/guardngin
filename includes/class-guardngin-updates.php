@@ -1,6 +1,6 @@
 <?php
 /**
- * Updates from our GitHub releases, through the normal WordPress update flow.
+ * Updates from the GitHub releases, through the normal WordPress update flow.
  *
  * Off per site: the setting, or GUARDNGIN_DISABLE_AUTO_UPDATE in wp-config.php (wins).
  *
@@ -18,6 +18,9 @@ class GuardNgin_Updates {
 
 	const REPO_URL = 'https://github.com/innovative-hub-malaysia/guardngin/';
 
+	/** Only the zip made by bin/build-release.sh, whatever else hangs on a release. */
+	const ASSET = '/^guardngin-[\d.]+\.zip$/';
+
 	/**
 	 * Hooks.
 	 */
@@ -25,7 +28,8 @@ class GuardNgin_Updates {
 		require_once GUARDNGIN_DIR . 'lib/plugin-update-checker/plugin-update-checker.php';
 		$checker = PucFactory::buildUpdateChecker( self::REPO_URL, GUARDNGIN_FILE, 'guardngin' );
 		// The zip attached to the release, never GitHub's source archive (wrong folder name).
-		$checker->getVcsApi()->enableReleaseAssets();
+		$api = $checker->getVcsApi();
+		$api->enableReleaseAssets( self::ASSET, $api::REQUIRE_RELEASE_ASSETS );
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
 	}
 

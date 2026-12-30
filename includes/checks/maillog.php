@@ -22,9 +22,10 @@ class GuardNgin_Check_Maillog {
 		$n = array( 'sent' => 0, 'failed' => 0, 'held' => 0 );
 		$e = '';
 		foreach ( GuardNgin_Maillog::all() as $l ) {
-			if ( $l['time'] > time() - 30 * DAY_IN_SECONDS && isset( $n[ $l['result'] ] ) ) {
-				++$n[ $l['result'] ];
-				$e = 'failed' === $l['result'] ? wp_date( 'Y-m-d H:i', $l['time'] ) . ', "' . $l['subject'] . '": ' . $l['note'] : $e;
+			$kind = strtok( $l['result'], ' ' );
+			if ( $l['time'] > time() - 30 * DAY_IN_SECONDS && isset( $n[ $kind ] ) ) {
+				++$n[ $kind ];
+				$e = 'failed' === $kind ? wp_date( 'Y-m-d H:i', $l['time'] ) . ', to ' . $l['to'] . ': ' . $l['result'] : $e;
 			}
 		}
 		if ( $n['failed'] ) {

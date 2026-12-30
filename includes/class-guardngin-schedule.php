@@ -42,17 +42,44 @@ class GuardNgin_Schedule {
 
 	/**
 	 * Switched on: first round after five minutes.
+	 *
+	 * @param bool $network Switched on for the whole network.
 	 */
-	public static function activate() {
-		self::set();
+	public static function activate( $network = false ) {
+		self::each_site( $network, array( __CLASS__, 'set' ) );
 	}
 
 	/**
 	 * Switched off: no timer stays behind.
+	 *
+	 * @param bool $network Switched off for the whole network.
 	 */
-	public static function deactivate() {
-		wp_clear_scheduled_hook( self::HOOK );
-		wp_clear_scheduled_hook( self::PART );
+	public static function deactivate( $network = false ) {
+		self::each_site(
+			$network,
+			static function () {
+				wp_clear_scheduled_hook( self::HOOK );
+				wp_clear_scheduled_hook( self::PART );
+			}
+		);
+	}
+
+	/**
+	 * Do something on this site, or on every site of a network.
+	 *
+	 * @param bool     $network All sites.
+	 * @param callable $do      Work.
+	 */
+	private static function each_site( $network, $do ) {
+		if ( ! $network || ! is_multisite() ) {
+			$do();
+			return;
+		}
+		foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $id ) {
+			switch_to_blog( $id );
+			$do();
+			restore_current_blog();
+		}
 	}
 
 	/**
@@ -76,22 +103,45 @@ class GuardNgin_Schedule {
 	 */
 	public static function start() {
 		guardngin_load_checks();
-		GuardNgin_Runner::begin();
-		self::part();
+		$lock = GuardNgin_Lock::take();
+		if ( $lock ) {
+			GuardNgin_Runner::begin();
+			self::go( $lock );
+			return;
+		}
+		// Somebody is checking by hand. Try again soon.
+		wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
 	}
 
 	/**
-	 * Do as many checks as fit in 25 seconds, and leave the rest for the next part.
+	 * Go on with the round, one short piece per request.
 	 */
 	public static function part() {
 		guardngin_load_checks();
+		$lock = GuardNgin_Lock::take();
+		if ( $lock ) {
+			self::go( $lock );
+		} elseif ( ! wp_next_scheduled( self::PART ) ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::PART );
+		}
+	}
+
+	/**
+	 * Work with the lock.
+	 *
+	 * @param string $lock Lock.
+	 */
+	private static function go( $lock ) {
+		GuardNgin_Job::clock();
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
 		wp_clear_scheduled_hook( self::PART );
 		wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::PART );
-		if ( ! GuardNgin_Runner::work( 25 ) ) {
-			return;
-		}
+		$done = GuardNgin_Runner::work();
 		wp_clear_scheduled_hook( self::PART );
-		GuardNgin_Runner::finish( true );
+		if ( ! $done ) {
+			wp_schedule_single_event( time() + 10, self::PART );
+		}
+		GuardNgin_Job::clock( null );
+		GuardNgin_Lock::give( $lock );
 	}
 }

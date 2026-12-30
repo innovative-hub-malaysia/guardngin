@@ -1,6 +1,8 @@
 <?php
 /**
- * Email log: time, subject and result. Never the text or the receiver (personal data).
+ * Email log: time, result and masked receiver of the last 200 emails.
+ *
+ * The subject is kept only for the form tests and the emails of GuardNgin itself. Other subjects can hold personal data.
  *
  * @package GuardNgin
  */
@@ -16,6 +18,13 @@ class GuardNgin_Maillog {
 	const MAX    = 200;
 
 	/**
+	 * True while GuardNgin sends its own email.
+	 *
+	 * @var bool
+	 */
+	public static $own = false;
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
@@ -29,7 +38,7 @@ class GuardNgin_Maillog {
 	 * @param array $mail Mail data.
 	 */
 	public static function ok( $mail ) {
-		self::add( isset( $mail['subject'] ) ? $mail['subject'] : '', 'sent' );
+		self::add( 'sent', $mail );
 	}
 
 	/**
@@ -38,33 +47,55 @@ class GuardNgin_Maillog {
 	 * @param WP_Error $error The error, with the mail data in it.
 	 */
 	public static function failed( $error ) {
-		if ( ! is_wp_error( $error ) ) {
-			return;
+		if ( is_wp_error( $error ) ) {
+			self::add( 'failed', $error->get_error_data(), $error->get_error_message() );
 		}
-		$data = $error->get_error_data();
-		self::add( is_array( $data ) && isset( $data['subject'] ) ? $data['subject'] : '', 'failed', $error->get_error_message() );
 	}
 
 	/**
 	 * Add one line and keep the newest 200.
 	 *
-	 * @param string $subject Subject.
-	 * @param string $result  sent, failed or held.
-	 * @param string $note    Reason. Email addresses are removed.
+	 * @param string $result sent, failed or held.
+	 * @param mixed  $mail   Mail data.
+	 * @param string $error  Error text. Only its kind is kept.
 	 */
-	public static function add( $subject, $result, $note = '' ) {
-		$hide  = static function ( $text ) {
-			$text = preg_replace( '/[^\s<>"\']+@[^\s<>"\']+/', '(address)', wp_strip_all_tags( (string) $text ) );
-			return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 160 ) : substr( $text, 0, 160 );
-		};
+	public static function add( $result, $mail, $error = '' ) {
+		$mail  = is_array( $mail ) ? $mail : array();
+		$to    = isset( $mail['to'] ) ? $mail['to'] : array();
+		$to    = is_array( $to ) ? $to : explode( ',', (string) $to );
 		$log   = self::all();
 		$log[] = array(
 			'time'    => time(),
-			'subject' => $hide( $subject ),
-			'result'  => $result,
-			'note'    => $hide( $note ),
+			'result'  => $result . ( $error ? self::kind( $error ) : '' ),
+			'to'      => implode( ', ', array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 ) ),
+			'subject' => ( self::$own || GuardNgin_Formtest::is_test() ) && isset( $mail['subject'] ) ? substr( sanitize_text_field( $mail['subject'] ), 0, 160 ) : '',
 		);
 		update_option( self::OPTION, array_slice( $log, -self::MAX ), false );
+	}
+
+	/**
+	 * First letter and domain of an address.
+	 *
+	 * @param mixed $address Address, also as "Name <address>".
+	 * @return string
+	 */
+	public static function mask( $address ) {
+		return is_string( $address ) && preg_match( '~([^\s<>@,"]+)@([a-z0-9.-]+)~i', $address, $m ) ? $m[1][0] . '***@' . strtolower( $m[2] ) : '';
+	}
+
+	/**
+	 * Kind of error, in fixed words: the text itself can hold addresses.
+	 *
+	 * @param string $error Text.
+	 * @return string
+	 */
+	private static function kind( $error ) {
+		foreach ( array( 'authenticat|login|password' => 'login refused', 'connect|timed? ?out' => 'no connection', 'recipient|address' => 'address refused', 'instantiate' => 'PHP mail does not work' ) as $find => $words ) {
+			if ( preg_match( '~' . $find . '~i', (string) $error ) ) {
+				return ' (' . $words . ')';
+			}
+		}
+		return '';
 	}
 
 	/**

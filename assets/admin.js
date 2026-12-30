@@ -31,23 +31,54 @@
 		} );
 	}
 
+	function wait( seconds ) {
+		return new Promise( function ( ok ) {
+			setTimeout( ok, 1000 * seconds );
+		} );
+	}
+
+	// The same request again while another check has the lock, up to two and a half minutes.
+	function ask( name, data, left ) {
+		left = undefined === left ? 50 : left;
+		return send( name, data ).then( function ( r ) {
+			if ( r.success && r.data.busy ) {
+				return left ? wait( 3 ).then( function () {
+					return ask( name, data, left - 1 );
+				} ) : { success: false, data: 'Another check is running. Try again in a few minutes.' };
+			}
+			return r;
+		} );
+	}
+
 	function show( module, data ) {
 		var card = cards && cards.querySelector( '[data-module="' + module + '"]' );
 		if ( card && data.html ) {
 			card.outerHTML = data.html;
 		}
-		if ( data.summary && document.getElementById( 'gn-summary' ) ) {
-			document.getElementById( 'gn-summary' ).innerHTML = data.summary;
-		}
+		[ 'summary', 'tips' ].forEach( function ( part ) {
+			var box = document.getElementById( 'gn-' + part );
+			if ( box && undefined !== data[ part ] ) {
+				box.innerHTML = data[ part ];
+			}
+		} );
 	}
 
-	function check( module ) {
+	// A module can need several requests. When one of them dies, the next one goes on after it.
+	function check( module, start, bad ) {
 		var card = cards.querySelector( '[data-module="' + module + '"]' );
 		card.classList.add( 'gn-busy' );
-		return send( 'check', { module: module } ).then( function ( r ) {
+		return ask( 'check', { module: module, start: false === start ? '' : 1 } ).then( function ( r ) {
+			if ( r.success && r.data.more ) {
+				return check( module, false, 0 );
+			}
 			if ( r.success ) {
 				show( module, r.data );
 				return true;
+			}
+			if ( ( bad || 0 ) < 3 ) {
+				return wait( 2 ).then( function () {
+					return check( module, false, ( bad || 0 ) + 1 );
+				} );
 			}
 			card.classList.remove( 'gn-busy' );
 			card.querySelector( '.gn-note' ).textContent = 'did not finish: ' + r.data;
@@ -55,36 +86,60 @@
 		} );
 	}
 
-	function all() {
-		var list = Object.keys( gn.modules );
-		var total = list.length;
+	// Modules one after the other. Gives the names that did not finish.
+	function run( list, each ) {
 		var failed = [];
-		var bar = document.getElementById( 'gn-progress' );
-		bar.hidden = false;
-		message( '' );
-		function next() {
-			var id = list.shift();
-			if ( ! id ) {
-				bar.querySelector( 'span' ).textContent = 'Last step';
-				return send( 'finish' ).then( function ( r ) {
-					bar.hidden = true;
-					if ( r.success ) {
-						cards.innerHTML = r.data.html;
-						document.getElementById( 'gn-summary' ).innerHTML = r.data.summary;
-					}
-					message( failed.length || ! r.success ? 'Not finished: ' + ( failed.join( ', ' ) || r.data ) + '. Check these again alone.' : 'All checks are done.', failed.length || ! r.success );
-				} );
-			}
-			bar.querySelector( 'progress' ).value = Math.round( 100 * ( total - list.length - 1 ) / total );
-			bar.querySelector( 'span' ).textContent = gn.modules[ id ];
-			return check( id ).then( function ( ok ) {
+		return list.reduce( function ( before, id, n ) {
+			return before.then( function () {
+				each( id, n );
+				return check( id );
+			} ).then( function ( ok ) {
 				if ( ! ok ) {
 					failed.push( gn.modules[ id ] );
 				}
-				return next();
 			} );
+		}, Promise.resolve() ).then( function () {
+			return failed;
+		} );
+	}
+
+	// The automatic fixes, one per request. Gives the modules that must be checked again.
+	function fixes( again ) {
+		return ask( 'fixes' ).then( function ( r ) {
+			return r.success && r.data.more ? fixes( again.concat( r.data.again ) ) : again.filter( function ( id, n ) {
+				return again.indexOf( id ) === n;
+			} );
+		} );
+	}
+
+	function all() {
+		var list = Object.keys( gn.modules );
+		var bar = document.getElementById( 'gn-progress' );
+		var failed = [];
+		function step( id, n ) {
+			bar.querySelector( 'progress' ).value = Math.round( 100 * n / list.length );
+			bar.querySelector( 'span' ).textContent = gn.modules[ id ];
 		}
-		return next();
+		bar.hidden = false;
+		message( '' );
+		return run( list, step ).then( function ( bad ) {
+			failed = bad;
+			bar.querySelector( 'progress' ).value = 100;
+			bar.querySelector( 'span' ).textContent = 'Last step';
+			return fixes( [] );
+		} ).then( function ( again ) {
+			return run( again, function () {} );
+		} ).then( function ( bad ) {
+			failed = failed.concat( bad );
+			return ask( 'finish' );
+		} ).then( function ( r ) {
+			bar.hidden = true;
+			if ( r.success ) {
+				cards.innerHTML = r.data.html;
+				show( '', { summary: r.data.summary, tips: r.data.tips } );
+			}
+			message( failed.length || ! r.success ? 'Not finished: ' + ( failed.join( ', ' ) || r.data ) + '. Check these again alone.' : 'All checks are done.' + ( r.data.fixes ? ' Fixed by itself: ' + r.data.fixes : '' ), failed.length || ! r.success );
+		} );
 	}
 
 	root.addEventListener( 'click', function ( e ) {
@@ -96,7 +151,7 @@
 		card = button.closest( '[data-module]' );
 		module = card ? card.getAttribute( 'data-module' ) : '';
 		what = button.id ? 'all' : button.getAttribute( 'data-do' );
-		if ( 'fix' === what && ! window.confirm( button.textContent + '?' ) ) {
+		if ( ( 'fix' === what || 'formtest' === what ) && ! window.confirm( button.textContent + '?' ) ) {
 			return;
 		}
 		busy = true;
@@ -106,12 +161,15 @@
 		} else if ( 'check' === what ) {
 			job = check( module );
 		} else {
-			job = send( what, { module: module, fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+			job = ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( r.success ) {
 					show( module, r.data );
 					if ( 'undo' === what ) {
 						button.replaceWith( 'Undone' );
+					}
+					if ( 'fix' === what ) {
+						return check( module );
 					}
 				}
 			} );

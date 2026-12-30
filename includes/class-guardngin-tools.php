@@ -16,14 +16,27 @@ class GuardNgin_Tools {
 	 * One line of a result.
 	 *
 	 * @param string $id     Fixed name of the point, for history and "ignore".
-	 * @param string $status ok, fix, ask or info.
-	 * @param string $title  What was checked.
+	 * @param string $status ok, fix, ask, info or tip.
+	 * @param string $title  What was checked. It can be sent by email: no user names, no paths, no personal data.
 	 * @param string $detail What was found and what to do.
 	 * @param string $fix    Name of a fix, when there is one.
 	 * @return array
 	 */
 	public static function item( $id, $status, $title, $detail = '', $fix = '' ) {
 		return compact( 'id', 'status', 'title', 'detail', 'fix' );
+	}
+
+	/**
+	 * A recommendation: it would change how a page looks or what it says, so only the client can decide. Never a fix.
+	 *
+	 * @param string $id     Fixed name of the point.
+	 * @param string $title  What was seen.
+	 * @param string $detail Where, and what to change after a yes.
+	 * @param string $say    Plain sentence for the client.
+	 * @return array
+	 */
+	public static function tip( $id, $title, $detail, $say ) {
+		return array_merge( self::item( $id, 'tip', $title, $detail ), array( 'say' => $say ) );
 	}
 
 	/**
@@ -38,63 +51,102 @@ class GuardNgin_Tools {
 	}
 
 	/**
-	 * Read a page of this site as a visitor.
+	 * Read a page of this site as a visitor. A redirect is followed only while it stays on this site:
+	 * otherwise a page could send the server to an address inside the network of the hosting.
 	 *
 	 * @param string $url  Address on this site.
-	 * @param array  $args Extra request settings.
+	 * @param array  $args Extra request settings. redirection = how many redirects may be followed.
 	 * @return array code, body, headers (lower case), error.
 	 */
 	public static function get( $url, $args = array() ) {
-		$r = wp_remote_get(
-			$url,
-			array_merge(
-				array(
-					'timeout'     => 12,
-					'redirection' => 3,
-					'user-agent'  => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
-				),
-				$args
-			)
-		);
-		if ( is_wp_error( $r ) ) {
-			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $r->get_error_message() );
-		}
-		$h = wp_remote_retrieve_headers( $r );
-		return array(
-			'code'    => (int) wp_remote_retrieve_response_code( $r ),
-			'body'    => (string) wp_remote_retrieve_body( $r ),
-			'headers' => array_change_key_case( is_object( $h ) ? $h->getAll() : (array) $h ),
-			'error'   => '',
-		);
+		$hops = isset( $args['redirection'] ) ? (int) $args['redirection'] : 3;
+		do {
+			$r = wp_remote_get(
+				$url,
+				array_merge(
+					array(
+						'timeout'    => 12,
+						'user-agent' => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
+					),
+					$args,
+					array( 'redirection' => 0 )
+				)
+			);
+			if ( is_wp_error( $r ) ) {
+				return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $r->get_error_message() );
+			}
+			$h    = wp_remote_retrieve_headers( $r );
+			$h    = array_change_key_case( is_object( $h ) ? $h->getAll() : (array) $h );
+			$code = (int) wp_remote_retrieve_response_code( $r );
+			$to   = $code >= 300 && $code < 400 && ! empty( $h['location'] ) ? WP_Http::make_absolute_url( is_array( $h['location'] ) ? end( $h['location'] ) : $h['location'], $url ) : '';
+			$go   = $to && $hops-- > 0 && self::same_site( $to );
+			$url  = $go ? $to : $url;
+		} while ( $go );
+		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '' );
 	}
 
 	/**
-	 * Walk through a folder, with a limit in time and number.
+	 * Is this an address of this site? With or without www, http or https, but the same port.
 	 *
-	 * @param string   $dir     Folder.
-	 * @param callable $each    Gets SplFileInfo; return false to stop.
-	 * @param int      $seconds Time limit.
+	 * @param string $url Address.
+	 * @return bool
+	 */
+	public static function same_site( $url ) {
+		$a = wp_parse_url( home_url( '/' ) );
+		$b = wp_parse_url( $url );
+		if ( empty( $b['host'] ) || empty( $b['scheme'] ) || ! in_array( strtolower( $b['scheme'] ), array( 'http', 'https' ), true ) || isset( $b['user'] ) ) {
+			return false;
+		}
+		$bare = static function ( $h ) {
+			return preg_replace( '~^www\.~', '', strtolower( $h ) );
+		};
+		return $bare( $a['host'] ) === $bare( $b['host'] ) && ( isset( $a['port'] ) ? $a['port'] : 0 ) === ( isset( $b['port'] ) ? $b['port'] : 0 );
+	}
+
+	/**
+	 * Walk through a folder in a fixed order. It stops when the time of this request is up, and goes on after $at.
+	 *
+	 * @param string   $dir  Folder.
+	 * @param callable $each Gets SplFileInfo.
+	 * @param string   $at   Last path that was read, from the folder. Changed by this function.
 	 * @return bool True when the whole folder was read.
 	 */
-	public static function walk( $dir, $each, $seconds = 10 ) {
-		if ( ! is_dir( $dir ) || ! is_readable( $dir ) ) {
-			return true;
-		}
-		$end = microtime( true ) + $seconds;
-		$it  = new RecursiveIteratorIterator(
-			new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ),
-			RecursiveIteratorIterator::SELF_FIRST,
-			RecursiveIteratorIterator::CATCH_GET_CHILD
-		);
-		foreach ( $it as $f ) {
-			if ( false === $each( $f ) ) {
-				return true;
-			}
-			if ( microtime( true ) > $end ) {
+	public static function walk( $dir, $each, &$at = '' ) {
+		foreach ( self::paths( $dir, '' === $at ? array() : explode( '/', $at ) ) as $path ) {
+			$each( new SplFileInfo( $dir . '/' . $path ) );
+			$at = $path;
+			if ( ! GuardNgin_Job::more() ) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Paths below a folder, a folder before its content. Links are not followed.
+	 *
+	 * @param string $dir   Folder.
+	 * @param array  $after Go on after this path, in parts.
+	 * @param string $in    Path so far.
+	 * @return Generator
+	 */
+	private static function paths( $dir, $after, $in = '' ) {
+		$names = is_dir( $dir ) && is_readable( $dir ) ? scandir( $dir, SCANDIR_SORT_NONE ) : array();
+		$names = array_diff( $names ? $names : array(), array( '.', '..' ) );
+		sort( $names, SORT_STRING );
+		$from = array_shift( $after );
+		foreach ( $names as $name ) {
+			$cmp = null === $from ? 1 : strcmp( $name, $from );
+			if ( $cmp < 0 ) {
+				continue;
+			}
+			if ( $cmp > 0 ) {
+				yield $in . $name;
+			}
+			if ( is_dir( $dir . '/' . $name ) && ! is_link( $dir . '/' . $name ) ) {
+				yield from self::paths( $dir . '/' . $name, 0 === $cmp ? $after : array(), $in . $name . '/' );
+			}
+		}
 	}
 
 	/**

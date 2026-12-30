@@ -7,11 +7,27 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
-foreach ( array( 'settings', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'db_size' ) as $guardngin_name ) {
-	delete_option( 'guardngin_' . $guardngin_name );
+/**
+ * One site.
+ */
+function guardngin_uninstall_site() {
+	foreach ( array( 'settings', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'db_size', 'jobs', 'lock' ) as $name ) {
+		delete_option( 'guardngin_' . $name );
+	}
+	delete_option( 'external_updates-guardngin' );
+	delete_transient( 'guardngin_php_token' );
+	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'puc_cron_check_updates-guardngin' ) as $hook ) {
+		wp_clear_scheduled_hook( $hook );
+	}
 }
-delete_transient( 'guardngin_php_token' );
+
+if ( is_multisite() ) {
+	foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $guardngin_id ) {
+		switch_to_blog( $guardngin_id );
+		guardngin_uninstall_site();
+		restore_current_blog();
+	}
+} else {
+	guardngin_uninstall_site();
+}
 delete_site_option( 'external_updates-guardngin' );
-wp_clear_scheduled_hook( 'guardngin_round' );
-wp_clear_scheduled_hook( 'guardngin_round_part' );
-wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' );

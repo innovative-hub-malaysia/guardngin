@@ -42,22 +42,21 @@ class GuardNgin_Check_Housekeeping {
 	}
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
-		return array_merge( self::files(), self::home(), self::database() );
+	public static function steps() {
+		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'home', 'database' );
 	}
 
 	/**
-	 * Inside the website.
+	 * Known leftovers.
 	 *
 	 * @return array
 	 */
-	private static function files() {
+	public static function leftovers_left() {
 		$t    = 'GuardNgin_Tools';
-		$out  = array();
 		$left = array();
 		foreach ( self::leftovers() as $path => $plugin ) {
 			if ( file_exists( WP_CONTENT_DIR . '/' . $path ) && ( ! $plugin || ! is_dir( WP_PLUGIN_DIR . '/' . $plugin ) ) ) {
@@ -75,54 +74,131 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( array_merge( (array) glob( WP_CONTENT_DIR . '/*-old', GLOB_ONLYDIR ), (array) glob( WP_CONTENT_DIR . '/*-old-*', GLOB_ONLYDIR ) ) as $dir ) {
 			$left[] = basename( $dir );
 		}
-		$out[] = $t::item( 'house-leftovers', $left ? 'ask' : 'ok', $left ? 'Left behind by old plugins or the hosting: ' . count( $left ) : 'No known leftovers in the website', $left ? $t::join( $left, 12 ) . '. Look inside, save a copy, then delete.' : '' );
+		return array( $t::item( 'house-leftovers', $left ? 'ask' : 'ok', $left ? 'Left behind by old plugins or the hosting: ' . count( $left ) : 'No known leftovers in the website', $left ? $t::join( $left, 12 ) . '. Look inside, save a copy, then delete.' : '' ) );
+	}
 
-		$bk = 0;
-		$mb = 0;
-		$t::walk(
-			wp_get_upload_dir()['basedir'],
-			static function ( $f ) use ( &$bk, &$mb ) {
-				if ( $f->isFile() && preg_match( '~\.bk\.(jpe?g|png|gif)$~i', $f->getFilename() ) ) {
-					++$bk;
-					$mb += $f->getSize();
+	/**
+	 * Count files and their size below a folder. Goes on in the next request.
+	 *
+	 * @param GuardNgin_Job $job  Place.
+	 * @param string        $dir  Folder.
+	 * @param callable      $want Gets SplFileInfo, true = count it.
+	 * @return array|null n, size.
+	 */
+	private static function count_files( $job, $dir, $want ) {
+		$job->data += array( 'at' => '', 'n' => 0, 'size' => 0 );
+		$all        = GuardNgin_Tools::walk(
+			$dir,
+			static function ( $f ) use ( $job, $want ) {
+				if ( $f->isFile() && $want( $f ) ) {
+					++$job->data['n'];
+					$job->data['size'] += $f->getSize();
 				}
 			},
-			10
+			$job->data['at']
 		);
-		if ( $bk && ! is_dir( WP_PLUGIN_DIR . '/litespeed-cache' ) ) {
-			$out[] = $t::item( 'house-bk-pictures', 'ask', 'Old picture copies of LiteSpeed Cache: ' . $bk, $t::mb( $mb ) . '. The plugin is gone. Save them in Drive, check the copy, then delete.' );
+		if ( ! $all ) {
+			return null;
 		}
+		$r         = array( 'n' => $job->data['n'], 'size' => $job->data['size'] );
+		$job->data = array_merge( $job->data, array( 'at' => '', 'n' => 0, 'size' => 0 ) );
+		return $r;
+	}
 
-		$forms = array();
-		foreach ( array( 'uploads/advanced-cf7-upload', 'uploads/cfdb7_uploads', 'uploads/wpcf7-submissions', 'uploads/gravity_forms', 'uploads/wpforms', 'uploads/elementor/forms' ) as $path ) {
-			$n = 0;
-			$t::walk(
-				WP_CONTENT_DIR . '/' . $path,
-				static function ( $f ) use ( &$n ) {
-					$n += $f->isFile() && ! in_array( $f->getFilename(), array( 'index.php', 'index.html', '.htaccess' ), true ) ? 1 : 0;
-				},
-				3
-			);
-			if ( $n ) {
-				$forms[] = $path . ' (' . $n . ')';
+	/**
+	 * Copies of pictures, left by LiteSpeed Cache.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function old_copies( $job ) {
+		if ( is_dir( WP_PLUGIN_DIR . '/litespeed-cache' ) ) {
+			return array();
+		}
+		$t = 'GuardNgin_Tools';
+		$r = self::count_files(
+			$job,
+			wp_get_upload_dir()['basedir'],
+			static function ( $f ) {
+				return 1 === preg_match( '~\.bk\.(jpe?g|png|gif)$~i', $f->getFilename() );
+			}
+		);
+		if ( ! $r ) {
+			return null;
+		}
+		return $r['n'] ? array( $t::item( 'house-bk-pictures', 'ask', 'Old picture copies of LiteSpeed Cache: ' . $r['n'], $t::mb( $r['size'] ) . '. The plugin is gone. Save a copy outside this server, check that copy, then delete.' ) ) : array();
+	}
+
+	/**
+	 * Several folders, one after the other.
+	 *
+	 * @param GuardNgin_Job $job  Place.
+	 * @param array         $dirs Name => folder.
+	 * @param callable      $want Gets SplFileInfo.
+	 * @return array|null Name => n, size. Only folders with files.
+	 */
+	private static function count_folders( $job, $dirs, $want ) {
+		$job->data += array( 'found' => array(), 'done' => 0 );
+		foreach ( array_slice( $dirs, $job->data['done'], null, true ) as $name => $dir ) {
+			$r = self::count_files( $job, $dir, $want );
+			if ( ! $r ) {
+				return null;
+			}
+			++$job->data['done'];
+			if ( $r['n'] ) {
+				$job->data['found'][ $name ] = $r;
 			}
 		}
-		if ( $forms ) {
-			$out[] = $t::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . implode( ', ', $forms ), 'Personal data of the client. Never delete it without the word of the client, and check that nobody can open it from outside.' );
-		}
+		return $job->data['found'];
+	}
 
-		$back = WP_CONTENT_DIR . '/upgrade-temp-backup';
-		$old  = 0;
-		$t::walk(
-			$back,
-			static function ( $f ) use ( &$old ) {
-				$old += $f->isFile() && $f->getCTime() < time() - 7 * DAY_IN_SECONDS ? 1 : 0;
-			},
-			3
-		);
-		if ( $old ) {
-			$out[] = $t::item( 'house-temp-backup', 'ask', 'Old files in upgrade-temp-backup: ' . $old, 'WordPress cleans this folder every week by itself. It did not, so the timer of WordPress may not work.' );
+	/**
+	 * Files that visitors sent through a form.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function visitor_files( $job ) {
+		$dirs = array();
+		foreach ( array( 'advanced-cf7-upload', 'cfdb7_uploads', 'wpcf7-submissions', 'gravity_forms', 'wpforms', 'elementor/forms' ) as $name ) {
+			$dirs[ 'uploads/' . $name ] = WP_CONTENT_DIR . '/uploads/' . $name;
 		}
+		$found = self::count_folders(
+			$job,
+			$dirs,
+			static function ( $f ) {
+				return ! in_array( $f->getFilename(), array( 'index.php', 'index.html', '.htaccess' ), true );
+			}
+		);
+		if ( null === $found ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $found as $name => $r ) {
+			$list[] = $name . ' (' . $r['n'] . ')';
+		}
+		return $list ? array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . array_sum( wp_list_pluck( $found, 'n' ) ), implode( ', ', $list ) . '. Personal data. Never delete it without the word of the owner, and check that nobody can open it from outside.' ) ) : array();
+	}
+
+	/**
+	 * Temporary files.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function temp_files( $job ) {
+		$t = 'GuardNgin_Tools';
+		$r = self::count_files(
+			$job,
+			WP_CONTENT_DIR . '/upgrade-temp-backup',
+			static function ( $f ) {
+				return $f->getCTime() < time() - 7 * DAY_IN_SECONDS;
+			}
+		);
+		if ( ! $r ) {
+			return null;
+		}
+		$out = $r['n'] ? array( $t::item( 'house-temp-backup', 'ask', 'Old files in upgrade-temp-backup: ' . $r['n'], 'WordPress cleans this folder every week by itself. It did not, so the timer of WordPress may not work.' ) ) : array();
 		$tmp = array_filter(
 			$t::empty_leftovers(),
 			static function ( $f ) {
@@ -138,9 +214,10 @@ class GuardNgin_Check_Housekeeping {
 	/**
 	 * The home folder of the account, next to the public folder. Often not readable, then nothing is reported.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function home() {
+	public static function home( $job ) {
 		$t    = 'GuardNgin_Tools';
 		$home = '';
 		foreach ( array( (string) getenv( 'HOME' ), dirname( untrailingslashit( ABSPATH ) ), dirname( ABSPATH, 2 ) ) as $dir ) {
@@ -152,25 +229,25 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $home ) {
 			return array();
 		}
-		$list = array();
-		foreach ( array( '.trash' => 'the trash of cPanel', '.wp-cli/cache' => 'downloads of the command line', 'ih-backups' => 'our own copies', 'lscmData' => 'LiteSpeed data' ) as $name => $words ) {
-			$n = 0;
-			$s = 0;
-			$t::walk(
-				$home . '/' . $name,
-				static function ( $f ) use ( &$n, &$s ) {
-					if ( $f->isFile() && '.trash_restore' !== $f->getFilename() ) {
-						++$n;
-						$s += $f->getSize();
-					}
-				},
-				4
-			);
-			if ( $n ) {
-				$list[] = $name . ' (' . $words . ', ' . $n . ' files, ' . $t::mb( $s ) . ')';
-			}
+		$dirs = array( '.trash' => $home . '/.trash', '.wp-cli/cache' => $home . '/.wp-cli/cache', 'lscmData' => $home . '/lscmData' );
+		foreach ( array_merge( (array) glob( $home . '/*backup*', GLOB_ONLYDIR ), (array) glob( $home . '/*-old', GLOB_ONLYDIR ) ) as $dir ) {
+			$dirs[ basename( $dir ) ] = $dir;
 		}
-		return array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Save our own copies in Drive first, then delete.' : '' ) );
+		$found = self::count_folders(
+			$job,
+			$dirs,
+			static function ( $f ) {
+				return '.trash_restore' !== $f->getFilename();
+			}
+		);
+		if ( null === $found ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $found as $name => $r ) {
+			$list[] = $name . ' (' . $r['n'] . ' files, ' . $t::mb( $r['size'] ) . ')';
+		}
+		return array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Save what is needed outside this server, then delete.' : '' ) );
 	}
 
 	/**
@@ -178,7 +255,7 @@ class GuardNgin_Check_Housekeeping {
 	 *
 	 * @return array
 	 */
-	private static function database() {
+	public static function database() {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
@@ -215,7 +292,7 @@ class GuardNgin_Check_Housekeeping {
 
 		$gone = self::old_tables( array_keys( $top ), $wpdb->base_prefix, array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) ) );
 		if ( $gone['data'] ) {
-			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with client data of a plugin that is gone: ' . count( $gone['data'] ), $t::join( $gone['data'] ) . '. Enquiries or orders. Never delete without the word of the client.' );
+			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $gone['data'] ), $t::join( $gone['data'] ) . '. Enquiries or orders. Never delete without the word of the owner.' );
 		}
 		if ( $gone['rest'] ) {
 			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $gone['rest'] ), $t::join( $gone['rest'] ) . '. Look inside, check that the backup holds them, then delete.' );

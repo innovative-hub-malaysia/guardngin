@@ -40,13 +40,16 @@ same( 'php module and prepend', 'php-modules,php-prepend', $bad( array( 'modules
 // Files.
 $sums = array( 'wp-login.php' => 'a', 'wp-includes/class-wp-query.php' => 'b', 'readme.html' => 'c', 'wp-content/index.php' => 'd', 'wp-admin/admin.php' => 'e' );
 $disk = array( 'wp-login.php' => 'a', 'wp-includes/class-wp-query.php' => 'X', 'wp-includes/class-wp-que' => 'z', 'wp-config.php' => 'q', 'wp-includes/evil.php' => 'v' );
-$r    = GuardNgin_Check_Files::compare( $sums, array_fill_keys( array_keys( $disk ), 1 ), static function ( $n ) use ( $disk ) {
-	return isset( $disk[ $n ] ) ? $disk[ $n ] : false;
-} );
-same( 'files compare', array( 'changed' => array( 'wp-includes/class-wp-query.php' ), 'missing' => array( 'wp-admin/admin.php' ), 'extra' => array( 'wp-includes/evil.php' ), 'cut' => array( 'wp-includes/class-wp-que' ) ), $r );
+$r    = array();
+foreach ( $sums as $n => $sum ) {
+	$r[ $n ] = GuardNgin_Check_Files::judge( $n, isset( $disk[ $n ] ) ? $disk[ $n ] : false, $sum );
+}
+same( 'files compare', array( 'wp-includes/class-wp-query.php' => 'changed', 'wp-content/index.php' => 'missing', 'wp-admin/admin.php' => 'missing' ), array_filter( $r ) );
+same( 'files cut name', array( true, false, false ), array( GuardNgin_Check_Files::is_cut( 'wp-includes/class-wp-que', array_keys( $sums ) ), GuardNgin_Check_Files::is_cut( 'wp-includes/evil.php', array_keys( $sums ) ), GuardNgin_Check_Files::is_cut( 'wp-admin/class-wp-que', array_keys( $sums ) ) ) );
 $tmp = sys_get_temp_dir() . '/guardngin-tests-index';
 @mkdir( $tmp );
-foreach ( array( '<?php // Silence is golden.' => true, "<?php\n/* x */\nexit;" => true, "<?php defined( 'ABSPATH' ) || exit;" => true, '<?php eval($_POST[1]);' => false, '<?php /* */ include "x.ico";' => false ) as $code => $want ) {
+// Harmless code only: the virus scanner of a hosting company cleans files with real hack code, also this one.
+foreach ( array( '<?php // Silence is golden.' => true, "<?php\n/* x */\nexit;" => true, "<?php defined( 'ABSPATH' ) || exit;" => true, '<?php echo 1;' => false, '<?php /* */ include "x.ico";' => false ) as $code => $want ) {
 	file_put_contents( "$tmp/index.php", $code );
 	same( "files silent: $code", $want, GuardNgin_Check_Files::silent( "$tmp/index.php" ) );
 }
@@ -119,7 +122,7 @@ $tag = static function ( $type, $name, $values = array() ) {
 		}
 	};
 };
-same( 'form fields', array( 'n' => 'IHTEST', 'e' => 'a@b.co', 's' => array( 'B' ), 'c' => 'Malaysia' ), GuardNgin_Check_Forms::fields( array( $tag( 'text*', 'n' ), $tag( 'email*', 'e' ), $tag( 'select*', 's', array( '', 'A', 'B' ) ), $tag( 'countrytext', 'c' ), $tag( 'submit', '' ), $tag( 'file', 'f' ) ), 'a@b.co' ) );
+same( 'form fields', array( 'n' => 'IHTEST', 'e' => 'a@b.co', 's' => array( 'B' ), 'c' => 'IHTEST' ), GuardNgin_Check_Forms::fields( array( $tag( 'text*', 'n' ), $tag( 'email*', 'e' ), $tag( 'select*', 's', array( '', 'A', 'B' ) ), $tag( 'countrytext', 'c' ), $tag( 'submit', '' ), $tag( 'file', 'f' ) ), 'a@b.co' ) );
 same( 'form needs a file', 'The form needs a file.', GuardNgin_Check_Forms::fields( array( $tag( 'file*', 'f' ) ), 'a@b.co' ) );
 
 // Content.

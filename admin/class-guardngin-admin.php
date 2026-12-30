@@ -24,7 +24,7 @@ class GuardNgin_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_guardngin_save', array( __CLASS__, 'save' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'finish', 'fix', 'undo', 'ignore' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'formtest' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// The website tells the command line which PHP it uses. Needs a key that works once.
@@ -65,7 +65,7 @@ class GuardNgin_Admin {
 	}
 
 	/**
-	 * Style and script, on our page only.
+	 * Style and script, on this page only.
 	 *
 	 * @param string $hook Screen.
 	 */
@@ -79,7 +79,7 @@ class GuardNgin_Admin {
 		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => GuardNgin_Runner::modules() ) );
 	}
 
-	/** Stop when this is not an administrator who clicked on our page. */
+	/** Stop when this is not an administrator who clicked on this page. */
 	private static function allowed() {
 		if ( ! current_user_can( self::CAP ) || ! check_ajax_referer( self::NONCE, 'nonce', false ) ) {
 			wp_send_json_error( 'Not allowed. Load the page again.', 403 );
@@ -97,45 +97,98 @@ class GuardNgin_Admin {
 		return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- after allowed().
 	}
 
-	/** One module. */
+	/**
+	 * Get the lock and start the clock, or tell the page to try again in a moment.
+	 *
+	 * @return string Lock.
+	 */
+	private static function begin() {
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			wp_send_json_success( array( 'busy' => true ) );
+		}
+		GuardNgin_Job::clock();
+		return $lock;
+	}
+
+	/**
+	 * Give the lock back and answer.
+	 *
+	 * @param string $lock Lock.
+	 * @param array  $data Answer.
+	 */
+	private static function done( $lock, $data ) {
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_success( $data + array( 'summary' => self::summary(), 'tips' => self::tips() ) );
+	}
+
+	/** A piece of one module. The page asks again until it is done. */
 	public static function ajax_check() {
 		self::allowed();
 		$id = self::post( 'module' );
 		if ( ! isset( GuardNgin_Runner::modules()[ $id ] ) ) {
 			wp_send_json_error( 'Unknown module.', 400 );
 		}
-		if ( function_exists( 'set_time_limit' ) ) {
-			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$lock = self::begin();
+		if ( self::post( 'start' ) ) {
+			GuardNgin_Job::clear( $id );
 		}
-		GuardNgin_Runner::run( $id );
-		wp_send_json_success( array( 'html' => self::card( $id ), 'summary' => self::summary() ) );
+		if ( ! GuardNgin_Runner::slice( $id ) ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_success( array( 'more' => true ) );
+		}
+		self::done( $lock, array( 'html' => self::card( $id ) ) );
+	}
+
+	/** One automatic fix. The page asks again until nothing is left, and checks the modules again. */
+	public static function ajax_fixes() {
+		self::allowed();
+		$lock  = self::begin();
+		$again = GuardNgin_Fixes::next();
+		self::done( $lock, array( 'more' => null !== $again, 'again' => (array) $again ) );
 	}
 
 	/** End of a round from the page. */
 	public static function ajax_finish() {
 		self::allowed();
+		$lock  = self::begin();
+		$fixes = GuardNgin_Fixes::since();
 		GuardNgin_Runner::finish( false );
-		wp_send_json_success( array( 'html' => self::cards(), 'summary' => self::summary() ) );
+		self::done( $lock, array( 'html' => self::cards(), 'fixes' => implode( ' ', wp_list_pluck( $fixes, 'message' ) ) ) );
 	}
 
-	/** One fix, then the module again. */
+	/** One fix. The page checks the module again. */
 	public static function ajax_fix() {
 		self::allowed();
-		$r  = GuardNgin_Fixes::apply( self::post( 'fix' ) );
-		$id = self::post( 'module' );
-		if ( isset( GuardNgin_Runner::modules()[ $id ] ) ) {
-			GuardNgin_Runner::run( $id );
-		} else {
-			$id = '';
+		$lock = self::begin();
+		$r    = GuardNgin_Fixes::apply( self::post( 'fix' ) );
+		if ( $r['ok'] ) {
+			self::done( $lock, array( 'message' => $r['message'] ) );
 		}
-		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'], 'html' => $id ? self::card( $id ) : '', 'summary' => self::summary() ) ) : wp_send_json_error( $r['message'] );
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( $r['message'] );
 	}
 
 	/** Undo. */
 	public static function ajax_undo() {
 		self::allowed();
-		$r = GuardNgin_Fixes::undo( self::post( 'key' ) );
+		$lock = self::begin();
+		$r    = GuardNgin_Fixes::undo( self::post( 'key' ) );
+		GuardNgin_Lock::give( $lock );
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** Send the test of one form now. */
+	public static function ajax_formtest() {
+		self::allowed();
+		$lock = self::begin();
+		$item = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'send' ), (int) self::post( 'form' ) );
+		if ( $item ) {
+			GuardNgin_Runner::replace( 'forms', $item );
+			self::done( $lock, array( 'message' => $item['title'] . '. ' . $item['detail'], 'html' => self::card( 'forms' ) ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( 'This form is on no page.' );
 	}
 
 	/** Ignore a point, or look at it again. */
@@ -146,7 +199,7 @@ class GuardNgin_Admin {
 		$list = in_array( $item, $list, true ) ? array_diff( $list, array( $item ) ) : array_merge( $list, array( $item ) );
 		GuardNgin_Settings::save( array( 'ignored' => $list ) );
 		$id = self::post( 'module' );
-		wp_send_json_success( array( 'html' => isset( GuardNgin_Runner::modules()[ $id ] ) ? self::card( $id ) : '', 'summary' => self::summary() ) );
+		wp_send_json_success( array( 'html' => isset( GuardNgin_Runner::modules()[ $id ] ) ? self::card( $id ) : '', 'summary' => self::summary(), 'tips' => self::tips() ) );
 	}
 
 	/** Save the settings. */
@@ -162,6 +215,8 @@ class GuardNgin_Admin {
 				'alert_email'     => self::post( 'alert_email' ),
 				'schedule'        => self::post( 'schedule' ),
 				'form_test'       => self::post( 'form_test' ),
+				'test_phone'      => self::post( 'test_phone' ),
+				'test_country'    => self::post( 'test_country' ),
 				'auto_update'     => self::post( 'auto_update' ),
 				'auto_fix'        => array_fill_keys( $fix, 1 ),
 				'approved_admins' => explode( "\n", isset( $_POST['approved_admins'] ) ? sanitize_textarea_field( wp_unslash( $_POST['approved_admins'] ) ) : '' ),
@@ -195,7 +250,7 @@ class GuardNgin_Admin {
 	 * @return array
 	 */
 	public static function words() {
-		return array( 'ask' => 'Look', 'fix' => 'Fix', 'info' => 'Info', 'ok' => 'OK' );
+		return array( 'ask' => 'Look', 'fix' => 'Fix', 'info' => 'Info', 'tip' => 'Idea', 'ok' => 'OK' );
 	}
 
 	/**
@@ -209,14 +264,33 @@ class GuardNgin_Admin {
 			return '<strong>Not checked yet.</strong>';
 		}
 		$p    = GuardNgin_Runner::problems( $all );
+		$tips = count( GuardNgin_Runner::tips( $all ) );
 		$fix  = count( wp_list_filter( $p, array( 'status' => 'fix' ) ) );
 		$time = min( wp_list_pluck( $all, 'time' ) );
 		return sprintf(
 			'<strong>%s</strong> <span>%s%s</span>',
 			$p ? esc_html( count( $p ) . ( 1 === count( $p ) ? ' point needs' : ' points need' ) . ' attention' ) : 'All good',
 			$fix ? esc_html( $fix . ' can be fixed with one click. ' ) : '',
-			esc_html( 'Oldest check: ' . wp_date( 'Y-m-d H:i', $time ) . '.' )
+			esc_html( ( $tips ? 'Recommendations for the client: ' . $tips . '. ' : '' ) . 'Oldest check: ' . wp_date( 'Y-m-d H:i', $time ) . '.' )
 		);
+	}
+
+	/**
+	 * Recommendations: a person asks the client. No button to do them.
+	 *
+	 * @return string HTML, escaped. Empty when there are none.
+	 */
+	public static function tips() {
+		$tips = GuardNgin_Runner::tips( GuardNgin_Runner::results() );
+		if ( ! $tips ) {
+			return '';
+		}
+		$html = '<h2>Recommendations</h2><p class="description">These would change how the website looks or what it says. Ask the client first. GuardNgin never does them by itself.</p><ul>';
+		foreach ( $tips as $i ) {
+			$html .= '<li class="gn-item gn-tip" data-module="' . esc_attr( $i['module'] ) . '"><div><b>' . esc_html( $i['title'] ) . '</b><blockquote>' . esc_html( $i['say'] ) . '</blockquote>';
+			$html .= '<p>' . esc_html( $i['detail'] ) . '</p><p class="gn-actions"><button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">Ignore</button></p></div></li>';
+		}
+		return $html . '</ul>';
 	}
 
 	/**
@@ -260,15 +334,24 @@ class GuardNgin_Admin {
 			);
 			$html .= '<ul>';
 			foreach ( $items as $i ) {
-				$skip  = in_array( $i['id'], $ignored, true );
+				$skip = in_array( $i['id'], $ignored, true );
+				if ( 'tip' === $i['status'] && ! $skip ) {
+					continue;
+				}
 				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>';
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
-				if ( in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
+				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) ) {
 					$html .= '<p class="gn-actions">';
+					if ( ! empty( $i['form'] ) && ! $skip ) {
+						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';
+					}
 					if ( $i['fix'] && ! $skip ) {
 						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
 					}
-					$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button></p>';
+					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] ) {
+						$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button>';
+					}
+					$html .= '</p>';
 				}
 				$html .= '</div></li>';
 			}

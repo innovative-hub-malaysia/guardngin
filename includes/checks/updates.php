@@ -13,16 +13,16 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Check_Updates {
 
 	/**
-	 * Plugins that our clean-up removes: folder => reason.
+	 * Plugins that do the same work twice, or are a risk: folder => reason.
 	 *
 	 * @return array
 	 */
 	public static function not_needed() {
 		return array(
-			'worker'                                 => 'ManageWP is not used any more. Also remove its loader in mu-plugins.',
+			'worker'                                 => 'Remote control by ManageWP. Remove it when nobody uses it, with its loader in mu-plugins.',
 			'http-headers'                           => 'All-In-One Security and GuardNgin cover this.',
 			'disable-admin-notices'                  => 'It also hides important notices.',
-			'duplicate-page'                         => 'Usually left over from the building of the site. Keep it if the client uses it.',
+			'duplicate-page'                         => 'Usually left over from the building of the site. Keep it if somebody uses it.',
 			'wp-sitemap-page'                        => 'An HTML sitemap can show pages that should stay hidden. The XML sitemap stays.',
 			'wp-optimize'                            => 'WP Rocket and GuardNgin clean the database.',
 			'litespeed-cache'                        => 'Only one cache plugin: WP Rocket.',
@@ -40,19 +40,41 @@ class GuardNgin_Check_Updates {
 	}
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
+	public static function steps() {
+		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare' );
+	}
+
+	/** Ask wordpress.org. Three steps, because each one can be slow. */
+	public static function ask_core() {
+		GuardNgin_Runner::readonly() || wp_version_check();
+		return array();
+	}
+
+	/** Plugins. */
+	public static function ask_plugins() {
+		GuardNgin_Runner::readonly() || wp_update_plugins();
+		return array();
+	}
+
+	/** Themes. */
+	public static function ask_themes() {
+		GuardNgin_Runner::readonly() || wp_update_themes();
+		return array();
+	}
+
+	/**
+	 * What is new, not used, or not needed?
+	 *
+	 * @return array
+	 */
+	public static function compare() {
 		$t = 'GuardNgin_Tools';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		require_once ABSPATH . 'wp-admin/includes/update.php';
-		if ( ! GuardNgin_Runner::readonly() ) {
-			wp_version_check();
-			wp_update_plugins();
-			wp_update_themes();
-		}
 		$all    = get_plugins();
 		$offers = get_site_transient( 'update_plugins' );
 		$new    = isset( $offers->response ) ? (array) $offers->response : array();
@@ -115,7 +137,7 @@ class GuardNgin_Check_Updates {
 			}
 		}
 		if ( $go ) {
-			$out[] = $t::item( 'updates-not-needed', 'ask', 'Plugins we normally remove: ' . count( $go ), implode( ' ', $go ) );
+			$out[] = $t::item( 'updates-not-needed', 'ask', 'Plugins that are better removed: ' . count( $go ), implode( ' ', $go ) );
 		}
 		$out[] = self::themes();
 		return $out;

@@ -52,24 +52,12 @@ class GuardNgin_Check_Speed {
 	}
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
-		$t   = 'GuardNgin_Tools';
-		$out = array();
-		$on  = $t::active( 'wp-rocket/wp-rocket.php' );
-		if ( $on ) {
-			$out = array_merge( $out, self::rocket(), self::unused_css() );
-		} else {
-			$out[] = $t::item( 'speed-rocket', 'ask', 'WP Rocket is not active', 'Our speed settings need it.' );
-		}
-		if ( $t::divi() && $on ) {
-			$bad   = self::divi_on( (array) get_option( 'et_divi', array() ) );
-			$out[] = $t::item( 'speed-divi', $bad ? 'ask' : 'ok', $bad ? 'Divi does the same work as WP Rocket: ' . count( $bad ) : 'Divi speed settings fit WP Rocket', $bad ? 'Turn off in Divi > Theme Options > General > Performance: ' . implode( ', ', $bad ) . '. First turn on "Remove unused CSS" in WP Rocket, or the pages become heavier.' : '' );
-		}
-		return array_merge( $out, self::home(), self::pictures(), self::autoload() );
+	public static function steps() {
+		return array( 'rocket', 'unused_css', 'divi', 'animation', 'home', 'pictures', 'autoload' );
 	}
 
 	/**
@@ -77,8 +65,11 @@ class GuardNgin_Check_Speed {
 	 *
 	 * @return array
 	 */
-	private static function rocket() {
-		$t     = 'GuardNgin_Tools';
+	public static function rocket() {
+		$t = 'GuardNgin_Tools';
+		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
+			return array( $t::item( 'speed-rocket', 'info', 'Speed settings not checked', 'GuardNgin knows the settings of WP Rocket only.' ) );
+		}
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
 		$wrong = self::rocket_wrong( $c );
 		$out   = array( $t::item( 'speed-rocket', $wrong ? 'ask' : 'ok', $wrong ? 'WP Rocket settings to change: ' . count( $wrong ) : 'WP Rocket settings', $wrong ? implode( ', ', $wrong ) . '. One group at a time, and look at the site after each one.' : '' ) );
@@ -90,6 +81,59 @@ class GuardNgin_Check_Speed {
 			$out[] = $t::item( 'speed-delay', 'info', 'JavaScript is delayed', 'Menu, first slider, forms, WhatsApp and cookie notice must be excluded. Look at the page before you touch it.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Divi must not do the same work as WP Rocket.
+	 *
+	 * @return array
+	 */
+	public static function divi() {
+		$t = 'GuardNgin_Tools';
+		if ( ! $t::divi() || ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
+			return array();
+		}
+		$bad = self::divi_on( (array) get_option( 'et_divi', array() ) );
+		return array( $t::item( 'speed-divi', $bad ? 'ask' : 'ok', $bad ? 'Divi does the same work as WP Rocket: ' . count( $bad ) : 'Divi speed settings fit WP Rocket', $bad ? 'Turn off in Divi > Theme Options > General > Performance: ' . implode( ', ', $bad ) . '. First turn on "Remove unused CSS" in WP Rocket, or the pages become heavier.' : '' ) );
+	}
+
+	/**
+	 * Divi keeps an animated part invisible until the whole page is loaded. In the first section of the home page
+	 * that is the main picture, so a phone shows nothing for a while. The look of a page belongs to the client.
+	 *
+	 * @return array
+	 */
+	public static function animation() {
+		$t    = 'GuardNgin_Tools';
+		$page = 'page' === get_option( 'show_on_front' ) ? get_post( (int) get_option( 'page_on_front' ) ) : null;
+		if ( ! $t::divi() || ! $page || ! self::first_animated( $page->post_content ) ) {
+			return array();
+		}
+		return array(
+			$t::tip(
+				'speed-animation',
+				'The first part of the home page appears with an animation',
+				'After a yes: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
+				'The first picture on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.'
+			),
+		);
+	}
+
+	/**
+	 * Has the first section that a phone shows an entrance animation (Divi 4)?
+	 *
+	 * @param string $content Page content.
+	 * @return bool
+	 */
+	public static function first_animated( $content ) {
+		preg_match_all( '~\[et_pb_section\b([^\]]*)\](.*?)\[/et_pb_section\]~s', $content, $m, PREG_SET_ORDER );
+		foreach ( $m as $section ) {
+			if ( preg_match( '~\bdisabled="on"|\bdisabled_on="on\|~', $section[1] ) ) {
+				continue;
+			}
+			return 1 === preg_match( '~\banimation_style="(?!none"|")~', $section[0] );
+		}
+		return false;
 	}
 
 	/**
@@ -132,12 +176,12 @@ class GuardNgin_Check_Speed {
 	 *
 	 * @return array
 	 */
-	private static function unused_css() {
+	public static function unused_css() {
 		global $wpdb;
 		$t     = 'GuardNgin_Tools';
 		$table = $wpdb->prefix . 'wpr_rucss_used_css';
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
-		if ( empty( $c['remove_unused_css'] ) || $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) || empty( $c['remove_unused_css'] ) || $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
 			return array();
 		}
 		$n = array();
@@ -158,7 +202,7 @@ class GuardNgin_Check_Speed {
 	 *
 	 * @return array
 	 */
-	private static function home() {
+	public static function home() {
 		$t     = 'GuardNgin_Tools';
 		$start = microtime( true );
 		$r     = $t::get( home_url( '/' ), array( 'decompress' => false, 'headers' => array( 'Accept-Encoding' => 'gzip, br' ) ) );
@@ -176,28 +220,31 @@ class GuardNgin_Check_Speed {
 	/**
 	 * Large pictures without a WebP copy next to them.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function pictures() {
-		$t    = 'GuardNgin_Tools';
-		$n    = 0;
-		$no   = 0;
-		$size = 0;
-		$all  = $t::walk(
+	public static function pictures( $job ) {
+		$t          = 'GuardNgin_Tools';
+		$job->data += array( 'at' => '', 'n' => 0, 'no' => 0, 'size' => 0 );
+		$all        = $t::walk(
 			wp_get_upload_dir()['basedir'],
-			static function ( $f ) use ( &$n, &$no, &$size ) {
-				if ( $f->isFile() && $f->getSize() > 100 * KB_IN_BYTES && preg_match( '~(?<!\.bk)\.(jpe?g|png)$~i', $f->getFilename() ) ) {
-					++$n;
+			static function ( $f ) use ( $job ) {
+				if ( preg_match( '~(?<!\.bk)\.(jpe?g|png)$~i', $f->getFilename() ) && $f->isFile() && $f->getSize() > 100 * KB_IN_BYTES ) {
+					++$job->data['n'];
 					$p = $f->getPathname();
 					if ( ! is_file( $p . '.webp' ) && ! is_file( preg_replace( '~\.\w+$~', '.webp', $p ) ) ) {
-						++$no;
-						$size += $f->getSize();
+						++$job->data['no'];
+						$job->data['size'] += $f->getSize();
 					}
 				}
 			},
-			12
+			$job->data['at']
 		);
-		return array( $t::item( 'speed-webp', $no ? 'info' : 'ok', $no ? 'Large pictures without a WebP copy: ' . $no . ' of ' . $n : 'Large pictures have a WebP copy', ( $no ? $t::mb( $size ) . ' in pictures over 100 KB. ' : '' ) . ( $all ? '' : 'Not everything was read, the folder is very big.' ) ) );
+		if ( ! $all ) {
+			return null;
+		}
+		$no = $job->data['no'];
+		return array( $t::item( 'speed-webp', $no ? 'info' : 'ok', $no ? 'Large pictures without a WebP copy: ' . $no . ' of ' . $job->data['n'] : 'Large pictures have a WebP copy', $no ? $t::mb( $job->data['size'] ) . ' in pictures over 100 KB.' : '' ) );
 	}
 
 	/**
@@ -205,7 +252,7 @@ class GuardNgin_Check_Speed {
 	 *
 	 * @return array
 	 */
-	private static function autoload() {
+	public static function autoload() {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$in   = "autoload IN ('yes','on','auto','auto-on')";

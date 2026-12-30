@@ -32,33 +32,49 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Run the automatic fixes that are switched on and needed.
+	 * Do the next automatic fix that is switched on, needed, and not tried yet in this round.
 	 *
-	 * @param array $problems Item id => item with module and fix.
-	 * @return array Modules that changed.
+	 * @return array|null Modules to check again, null when nothing is left.
 	 */
-	public static function automatic( $problems ) {
-		$on      = (array) GuardNgin_Settings::get( 'auto_fix' );
-		$all     = self::all();
-		$done    = array();
-		$modules = array();
-		foreach ( $problems as $i ) {
-			$id = $i['fix'];
-			if ( 'fix' !== $i['status'] || empty( $all[ $id ]['auto'] ) || empty( $on[ $id ] ) ) {
-				continue;
-			}
-			if ( ! isset( $done[ $id ] ) ) {
-				$done[ $id ] = self::apply( $id, 'automatic' )['ok'];
-			}
-			if ( $done[ $id ] ) {
-				$modules[] = $i['module'];
+	public static function next() {
+		$on    = (array) GuardNgin_Settings::get( 'auto_fix' );
+		$all   = self::all();
+		$tried = array_column( self::since(), 'fix' );
+		$todo  = array();
+		foreach ( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) as $i ) {
+			if ( 'fix' === $i['status'] && ! empty( $all[ $i['fix'] ]['auto'] ) && ! empty( $on[ $i['fix'] ] ) && ! in_array( $i['fix'], $tried, true ) ) {
+				$todo[ $i['fix'] ][] = $i['module'];
 			}
 		}
-		return $modules;
+		if ( ! $todo ) {
+			return null;
+		}
+		$id = key( $todo );
+		return self::apply( $id, 'automatic' )['ok'] ? $todo[ $id ] : array();
 	}
 
 	/**
-	 * Run one fix and write it down.
+	 * Automatic fixes after the end of the last round.
+	 *
+	 * @return array Lines of the log.
+	 */
+	public static function since() {
+		$history = GuardNgin_Runner::history();
+		$key     = $history && isset( end( $history )['log'] ) ? end( $history )['log'] : '';
+		$out     = array();
+		foreach ( self::log() as $l ) {
+			if ( 'automatic' === $l['by'] ) {
+				$out[] = $l;
+			}
+			if ( $l['key'] === $key ) {
+				$out = array();
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Run one fix and write it down, also when it stops with an error.
 	 *
 	 * @param string $id Fix.
 	 * @param string $by Who started it.
@@ -69,21 +85,42 @@ class GuardNgin_Fixes {
 		if ( ! isset( $all[ $id ] ) || GuardNgin_Runner::readonly() ) {
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
-		$r     = call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ) );
-		$log   = self::log();
-		$log[] = array(
+		$line = array(
 			'key'     => wp_generate_password( 12, false ),
 			'time'    => time(),
 			'fix'     => $id,
 			'by'      => $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ),
-			'ok'      => $r['ok'],
-			'message' => $r['message'],
-			'old'     => isset( $r['old'] ) ? $r['old'] : null,
-			'new'     => isset( $r['new'] ) ? $r['new'] : null,
+			'ok'      => false,
+			'message' => 'PHP stopped during this fix.',
+			'old'     => null,
+			'new'     => null,
 			'undone'  => 0,
 		);
-		update_option( self::LOG, array_slice( $log, -self::MAX ), false );
+		// Written before the work: when PHP dies, the line stays, and the fix is not tried for ever.
+		self::write( $line );
+		try {
+			$r = call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ) );
+		} catch ( Throwable $e ) {
+			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
+		}
+		self::write( array_merge( $line, $r ) );
 		return $r;
+	}
+
+	/**
+	 * Add a line to the log, or replace the line with the same key.
+	 *
+	 * @param array $line Line.
+	 */
+	private static function write( $line ) {
+		$log  = self::log();
+		$last = $log ? count( $log ) - 1 : 0;
+		if ( $log && $log[ $last ]['key'] === $line['key'] ) {
+			$log[ $last ] = $line;
+		} else {
+			$log[] = $line;
+		}
+		update_option( self::LOG, array_values( array_slice( $log, -self::MAX ) ), false );
 	}
 
 	/**
@@ -136,14 +173,22 @@ class GuardNgin_Fixes {
 	 */
 	private static function options( $new, $message ) {
 		$old = array();
-		foreach ( $new as $option => $value ) {
-			$old[ $option ] = get_option( $option );
-			update_option( $option, $value );
-		}
-		foreach ( $new as $option => $value ) {
-			if ( (string) get_option( $option ) !== (string) $value ) {
-				return array( 'ok' => false, 'message' => 'WordPress did not keep the new value of ' . $option . '.' );
+		try {
+			foreach ( $new as $option => $value ) {
+				$old[ $option ] = get_option( $option );
+				update_option( $option, $value );
+				if ( (string) get_option( $option ) !== (string) $value ) {
+					throw new RuntimeException( 'WordPress did not keep the new value of ' . $option . '.' );
+				}
 			}
+		} catch ( Throwable $e ) {
+			// All or nothing. A setting that refuses the new value may refuse the old one too.
+			foreach ( $old as $option => $value ) {
+				if ( get_option( $option ) !== $value ) {
+					update_option( $option, $value );
+				}
+			}
+			return array( 'ok' => false, 'message' => $e->getMessage() );
 		}
 		return array( 'ok' => true, 'message' => $message, 'old' => $old, 'new' => $new );
 	}
@@ -170,8 +215,26 @@ class GuardNgin_Fixes {
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
 	}
 
+	/**
+	 * Is this a safe role for new users? Only a role that can change something is corrected by itself.
+	 *
+	 * @param string $role Role.
+	 * @return string ok, fix, or ask.
+	 */
+	public static function judge_role( $role ) {
+		if ( in_array( $role, array( 'subscriber', 'customer' ), true ) ) {
+			return 'ok';
+		}
+		$r     = get_role( $role );
+		$power = array( 'edit_posts', 'edit_pages', 'edit_others_posts', 'publish_posts', 'upload_files', 'unfiltered_html', 'manage_options', 'edit_theme_options', 'activate_plugins', 'install_plugins', 'edit_users', 'create_users', 'promote_users' );
+		return $r && array_intersect( $power, array_keys( array_filter( (array) $r->capabilities ) ) ) ? 'fix' : 'ask';
+	}
+
 	/** Default role. @return array */
 	private static function do_default_role() {
+		if ( 'fix' !== self::judge_role( (string) get_option( 'default_role' ) ) ) {
+			return array( 'ok' => false, 'message' => 'This role cannot change anything, or it is unknown. A person must decide.' );
+		}
 		$role = class_exists( 'WooCommerce' ) && get_role( 'customer' ) ? 'customer' : 'subscriber';
 		return self::options( array( 'default_role' => $role ), 'Default role is now ' . $role . '.' );
 	}

@@ -25,6 +25,8 @@ class GuardNgin_Settings {
 			'alert_email'     => '',
 			'schedule'        => 'monthly',
 			'form_test'       => 1,
+			'test_phone'      => '0123456789',
+			'test_country'    => '',
 			'auto_fix'        => array(
 				'expired-transients' => 1,
 				'rocket-bloat'       => 1,
@@ -84,6 +86,11 @@ class GuardNgin_Settings {
 			$v           = isset( $new[ $k ] ) ? $new[ $k ] : $all[ $k ];
 			$clean[ $k ] = empty( $v ) ? 0 : 1;
 		}
+		foreach ( array( 'test_phone', 'test_country' ) as $k ) {
+			$v           = isset( $new[ $k ] ) && is_scalar( $new[ $k ] ) ? $new[ $k ] : $all[ $k ];
+			$clean[ $k ] = substr( sanitize_text_field( (string) $v ), 0, 60 );
+		}
+		$clean['test_phone'] = '' === $clean['test_phone'] ? self::defaults()['test_phone'] : $clean['test_phone'];
 		update_option( self::OPTION, $clean );
 		return $clean;
 	}

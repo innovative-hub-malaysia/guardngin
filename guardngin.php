@@ -44,6 +44,8 @@ GuardNgin_Schedule::init();
  */
 function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tools.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }

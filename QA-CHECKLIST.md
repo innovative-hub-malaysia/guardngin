@@ -11,8 +11,13 @@
 - [ ] Ignore a point: it leaves the count
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
-- [ ] Form of a normal visitor: the client gets it
+- [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest
+- [ ] Check now sends no form test. The round of the timer sends one per form, the next round none. "Send test" sends one
+- [ ] With Flamingo active: the test waits for a click, also in the round of the timer
+- [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert
+- [ ] Three processes at the same time: one works, one history line, one alert
+- [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
 - [ ] Round by the timer: one alert, the next round without news sends none
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
-- [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays
+- [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] Read-only run: the database is the same before and after

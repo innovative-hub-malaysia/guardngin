@@ -23,10 +23,10 @@ same( 'visitor stays', array( 'to' => 'client@example.com', 'subject' => 'x' ), 
 $_POST = array();
 
 // Email log has no addresses.
-GuardNgin_Maillog::add( 'Hello from anna@example.com', 'failed', 'Could not reach <bob@example.com>' );
-same( 'mail log hides addresses', false, strpos( json_encode( GuardNgin_Maillog::all() ), 'example.com' ) );
+GuardNgin_Maillog::add( 'failed', array( 'to' => 'Anna <anna@example.com>', 'subject' => 'Hello from anna@example.com' ), 'Could not reach <bob@example.com>' );
+same( 'mail log hides addresses', false, strpos( json_encode( GuardNgin_Maillog::all() ), 'anna' ) );
 for ( $i = 0; $i < 210; $i++ ) {
-	GuardNgin_Maillog::add( "m$i", 'sent' );
+	GuardNgin_Maillog::add( 'sent', array( 'to' => "m$i@example.com" ) );
 }
 same( 'mail log is short', 200, count( GuardNgin_Maillog::all() ) );
 
@@ -66,8 +66,9 @@ GuardNgin_Settings::save( array( 'alert_email' => '' ) );
 same( 'alert off', '', $send( $p( 'z-1' ) ) );
 
 // Round: a module that stopped PHP is reported once, not tried for ever.
-$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'started' => time(), 'todo' => array( 'php' ), 'busy' => 'php' );
-same( 'round goes on', true, GuardNgin_Runner::work( 5 ) );
+$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'started' => time(), 'todo' => array( 'php' ), 'stage' => 'again', 'again' => array() );
+$GLOBALS['options'][ GuardNgin_Job::OPTION ]   = array( 'php' => array( 'step' => 0, 'tries' => 2, 'started' => time() ) );
+same( 'round goes on', true, GuardNgin_Runner::work() );
 same( 'round reports it', 'php-not-finished', GuardNgin_Runner::results()['php']['items'][0]['id'] );
 
 // History.

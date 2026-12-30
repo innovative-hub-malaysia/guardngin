@@ -13,62 +13,76 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Check_Content {
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
-		return array_merge( self::pictures(), self::in_pages(), self::links(), self::not_found(), self::robots(), self::tests(), self::videos() );
+	public static function steps() {
+		return array( 'pictures', 'in_pages', 'links', 'not_found', 'robots', 'tests', 'videos' );
 	}
 
 	/**
 	 * Media library entries without their file.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function pictures() {
+	public static function pictures( $job ) {
 		global $wpdb;
-		$t    = 'GuardNgin_Tools';
-		$base = trailingslashit( wp_get_upload_dir()['basedir'] );
-		$n    = 0;
-		$gone = array();
-		foreach ( $wpdb->get_results( "SELECT post_id, meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file'" ) as $r ) {
-			++$n;
-			if ( ! file_exists( $base . $r->meta_value ) && false === strpos( $r->meta_value, '://' ) ) {
-				$gone[] = $r->meta_value;
+		$t          = 'GuardNgin_Tools';
+		$base       = trailingslashit( wp_get_upload_dir()['basedir'] );
+		$job->data += array( 'last' => 0, 'n' => 0, 'gone' => array(), 'gone_n' => 0 );
+		do {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_id > %d ORDER BY meta_id LIMIT 500", $job->data['last'] ) );
+			foreach ( $rows as $r ) {
+				$job->data['last'] = (int) $r->meta_id;
+				++$job->data['n'];
+				if ( false === strpos( $r->meta_value, '://' ) && ! file_exists( $base . $r->meta_value ) ) {
+					++$job->data['gone_n'];
+					if ( count( $job->data['gone'] ) < 20 ) {
+						$job->data['gone'][] = $r->meta_value;
+					}
+				}
 			}
-		}
-		return array( $t::item( 'content-media', $gone ? 'ask' : 'ok', $gone ? 'In the media library, but the file is gone: ' . count( $gone ) : 'All ' . $n . ' media files exist', $gone ? $t::join( $gone, 6 ) . '. Look in an older backup, or ask the client.' : '' ) );
+			if ( count( $rows ) < 500 ) {
+				$n = $job->data['gone_n'];
+				return array( $t::item( 'content-media', $n ? 'ask' : 'ok', $n ? 'In the media library, but the file is gone: ' . $n : 'All ' . $job->data['n'] . ' media files exist', $n ? $t::join( $job->data['gone'], 6 ) . '. Look in an older backup, or ask the owner.' : '' ) );
+			}
+		} while ( GuardNgin_Job::more() );
+		return null;
 	}
 
 	/**
 	 * Pictures that a published page asks for, but that are not on the disk.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function in_pages() {
+	public static function in_pages( $job ) {
 		global $wpdb;
-		$t    = 'GuardNgin_Tools';
-		$up   = wp_get_upload_dir();
-		$path = wp_parse_url( $up['baseurl'], PHP_URL_PATH );
-		$gone = array();
-		$last = 0;
+		$t          = 'GuardNgin_Tools';
+		$up         = wp_get_upload_dir();
+		$path       = wp_parse_url( $up['baseurl'], PHP_URL_PATH );
+		$job->data += array( 'last' => 0, 'gone' => array() );
 		do {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type NOT IN ('revision','nav_menu_item') AND post_content LIKE %s ORDER BY ID LIMIT 100", $last, '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type NOT IN ('revision','nav_menu_item') AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
 			foreach ( $rows as $p ) {
-				$last = (int) $p->ID;
+				$job->data['last'] = (int) $p->ID;
 				foreach ( self::files_in( $p->post_content, $path ) as $f ) {
 					if ( ! file_exists( $up['basedir'] . '/' . $f ) ) {
-						$gone[ $f ] = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
+						$job->data['gone'][ $f ] = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
 					}
 				}
 			}
-		} while ( count( $rows ) === 100 );
-		$list = array();
-		foreach ( $gone as $f => $title ) {
-			$list[] = basename( $f ) . ' (' . $title . ')';
-		}
-		return array( $t::item( 'content-pictures', $gone ? 'ask' : 'ok', $gone ? 'Pages that show a missing file: ' . count( $gone ) : 'No missing pictures in the pages', $gone ? $t::join( $list, 8 ) : '' ) );
+			if ( count( $rows ) < 50 ) {
+				$list = array();
+				foreach ( $job->data['gone'] as $f => $title ) {
+					$list[] = basename( $f ) . ' (' . $title . ')';
+				}
+				return array( $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ) );
+			}
+		} while ( GuardNgin_Job::more() );
+		return null;
 	}
 
 	/**
@@ -86,67 +100,75 @@ class GuardNgin_Check_Content {
 	/**
 	 * Open the pages like a visitor: they must answer, show no missing file, and have no broken links.
 	 *
-	 * @return array
+	 * Random order and a limit in time: a big site is not read completely in one round, but every round sees other pages.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function links() {
+	public static function links( $job ) {
 		global $wpdb;
-		$t     = 'GuardNgin_Tools';
-		$end   = microtime( true ) + 25;
-		$host  = (string) wp_parse_url( home_url(), PHP_URL_HOST );
-		$up    = wp_get_upload_dir();
-		$path  = (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH );
-		$types = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
-		$ids   = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "') ORDER BY RAND() LIMIT 300" ); // phpcs:ignore WordPress.DB.PreparedSQL -- escaped.
-		$pages = array_unique( array_merge( array_values( $t::sample_pages() ), array_filter( array_map( 'get_permalink', $ids ) ) ) );
-		$links = array();
-		$bad   = array();
-		$gone  = array();
-		$plain = array();
-		$seen  = array();
-		foreach ( $pages as $url ) {
-			if ( microtime( true ) > $end - 8 ) {
-				break;
-			}
-			$r              = $t::get( $url );
-			$seen[ $url ]   = 1;
-			if ( 200 !== $r['code'] ) {
-				$bad[] = $url . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . ')';
-				continue;
-			}
-			foreach ( self::links_in( $r['body'], $host ) as $l ) {
-				$links[ $l ] = 1;
-			}
-			foreach ( self::files_in( html_entity_decode( $r['body'] ), $path ) as $f ) {
-				if ( ! file_exists( $up['basedir'] . '/' . $f ) ) {
-					$gone[ $f ] = $url;
+		$t    = 'GuardNgin_Tools';
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$up   = wp_get_upload_dir();
+		$path = (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH );
+		if ( ! isset( $job->data['pages'] ) ) {
+			$types     = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
+			$ids       = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "') ORDER BY RAND() LIMIT 300" ); // phpcs:ignore WordPress.DB.PreparedSQL -- escaped.
+			$pages     = array_values( array_unique( array_merge( array_values( $t::sample_pages() ), array_filter( array_map( 'get_permalink', $ids ) ) ) ) );
+			$job->data = array( 'pages' => $pages, 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
+		}
+		$d = &$job->data;
+		while ( isset( $d['pages'][ $d['n'] ] ) && $d['seconds'] < 40 ) {
+			$start = microtime( true );
+			$url   = $d['pages'][ $d['n']++ ];
+			$r     = $t::get( $url );
+			if ( 200 === $r['code'] ) {
+				foreach ( self::links_in( $r['body'], $host ) as $l ) {
+					if ( count( $d['links'] ) < 500 ) {
+						$d['links'][ $l ] = 1;
+					}
 				}
+				foreach ( self::files_in( html_entity_decode( $r['body'] ), $path ) as $f ) {
+					if ( ! file_exists( $up['basedir'] . '/' . $f ) ) {
+						$d['gone'][ $f ] = $url;
+					}
+				}
+				if ( 0 === strpos( $url, 'https://' ) && preg_match( '~<(?:img|script|iframe|source|video|link)\b[^>]*\s(?:src|href)=["\'](http://[^"\'?]+\.(?:jpe?g|png|gif|webp|svg|js|css|mp4|woff2?))["\'?]~i', $r['body'], $m ) ) {
+					$d['plain'][ $m[1] ] = $url;
+				}
+			} elseif ( $r['code'] < 300 || $r['code'] >= 400 ) {
+				$d['bad'][] = $url . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . ')';
 			}
-			if ( 0 === strpos( $url, 'https://' ) && preg_match( '~<(?:img|script|iframe|source|video|link)\b[^>]*\s(?:src|href)=["\'](http://[^"\']+\.(?:jpe?g|png|gif|webp|svg|js|css|mp4|woff2?)[^"\']*)~i', $r['body'], $m ) ) {
-				$plain[ $m[1] ] = $url;
+			$d['seconds'] += microtime( true ) - $start;
+			if ( ! GuardNgin_Job::more() ) {
+				return null;
 			}
 		}
-		$n = 0;
-		foreach ( array_keys( array_diff_key( $links, $seen ) ) as $l ) {
-			if ( microtime( true ) > $end || $n >= 60 ) {
-				break;
-			}
-			$r = $t::get( $l, array( 'timeout' => 6, 'limit_response_size' => 2048 ) );
-			++$n;
+		$opened = array_slice( $d['pages'], 0, $d['n'] );
+		$other  = array_keys( array_diff_key( $d['links'], array_flip( $opened ) ) );
+		while ( isset( $other[ $d['l'] ] ) && $d['l'] < 60 && $d['seconds'] < 60 ) {
+			$start = microtime( true );
+			$l     = $other[ $d['l']++ ];
+			$r     = $t::get( $l, array( 'timeout' => 6, 'limit_response_size' => 2048 ) );
 			if ( $r['code'] >= 400 && ! in_array( $r['code'], array( 403, 405, 429 ), true ) ) {
-				$bad[] = $l . ' (' . $r['code'] . ')';
+				$d['bad'][] = $l . ' (' . $r['code'] . ')';
+			}
+			$d['seconds'] += microtime( true ) - $start;
+			if ( ! GuardNgin_Job::more() ) {
+				return null;
 			}
 		}
 		$list = array();
-		foreach ( $gone as $f => $url ) {
+		foreach ( $d['gone'] as $f => $url ) {
 			$list[] = basename( $f ) . ' on ' . $url;
 		}
-		$read = count( $seen ) . ' of ' . count( $pages ) . ' pages opened, ' . $n . ' other links tested.';
-		$out  = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( $bad, 6 ) . '. ' : '' ) . $read ) );
-		if ( $gone ) {
-			$out[] = $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $gone ), $t::join( $list, 6 ) );
+		$bad = $d['bad'];
+		$out = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( $bad, 6 ) . '. ' : '' ) . $d['n'] . ' of ' . count( $d['pages'] ) . ' pages opened, ' . $d['l'] . ' other links tested.' ) );
+		if ( $list ) {
+			$out[] = $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) );
 		}
-		if ( $plain ) {
-			$out[] = $t::item( 'content-http', 'ask', 'Pages load a file without https: ' . count( $plain ), $t::join( array_keys( $plain ), 4 ) . '. Browsers may block it.' );
+		if ( $d['plain'] ) {
+			$out[] = $t::item( 'content-http', 'ask', 'Files that pages load without https: ' . count( $d['plain'] ), $t::join( array_keys( $d['plain'] ), 4 ) . '. Browsers may block them.' );
 		}
 		return $out;
 	}
@@ -179,7 +201,7 @@ class GuardNgin_Check_Content {
 	 *
 	 * @return array
 	 */
-	private static function not_found() {
+	public static function not_found() {
 		global $wpdb;
 		$t     = 'GuardNgin_Tools';
 		$table = $wpdb->prefix . 'redirection_404';
@@ -187,12 +209,22 @@ class GuardNgin_Check_Content {
 			return array();
 		}
 		$list = array();
-		foreach ( $wpdb->get_results( "SELECT LEFT(url, 200) u, COUNT(*) n, COUNT(DISTINCT ip) who FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY GROUP BY u HAVING n >= 3 ORDER BY n DESC LIMIT 200" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
+		foreach ( $wpdb->get_results( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, COUNT(*) n, COUNT(DISTINCT ip) who FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY GROUP BY u HAVING n >= 3 ORDER BY n DESC LIMIT 200" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
 			if ( ! self::is_scan( $r->u ) ) {
-				$list[] = $r->u . ' (' . $r->n . ')';
+				$list[] = self::clean_url( $r->u ) . ' (' . $r->n . ')';
 			}
 		}
 		return array( $t::item( 'content-404', $list ? 'ask' : 'ok', $list ? 'Addresses that visitors do not find: ' . count( $list ) : 'No address is asked for often and not found', $list ? $t::join( $list, 8 ) . '. Add a redirect only for a real old page.' : 'Last 30 days, without robots.' ) );
+	}
+
+	/**
+	 * An address without its question part and without email addresses. Both can hold personal data.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	public static function clean_url( $url ) {
+		return preg_replace( '~[^/\s]+(?:@|%40)[^/\s]+~i', '(address)', strtok( $url, '?' ) );
 	}
 
 	/**
@@ -210,7 +242,7 @@ class GuardNgin_Check_Content {
 	 *
 	 * @return array
 	 */
-	private static function robots() {
+	public static function robots() {
 		$t = 'GuardNgin_Tools';
 		$r = $t::get( home_url( '/robots.txt' ) );
 		if ( 200 !== $r['code'] ) {
@@ -237,7 +269,7 @@ class GuardNgin_Check_Content {
 	 *
 	 * @return array
 	 */
-	private static function tests() {
+	public static function tests() {
 		global $wpdb;
 		$t     = 'GuardNgin_Tools';
 		$types = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
@@ -247,7 +279,11 @@ class GuardNgin_Check_Content {
 				$list[] = $p->post_title . ' (' . $p->post_type . ')';
 			}
 		}
-		return array( $t::item( 'content-tests', $list ? 'ask' : 'ok', $list ? 'Test pages that visitors can see: ' . count( $list ) : 'No test pages in public', $t::join( $list ) ) );
+		return array(
+			$list
+				? $t::tip( 'content-tests', 'Test pages that visitors can see: ' . count( $list ), $t::join( $list ) . '. After a yes: set them to draft, do not delete.', 'Your website still has pages that look like a test: ' . $t::join( $list, 5 ) . '. Visitors and Google can see them. May we hide them?' )
+				: $t::item( 'content-tests', 'ok', 'No test pages in public' ),
+		);
 	}
 
 	/**
@@ -265,7 +301,7 @@ class GuardNgin_Check_Content {
 	 *
 	 * @return array
 	 */
-	private static function videos() {
+	public static function videos() {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$base = trailingslashit( wp_get_upload_dir()['basedir'] );
@@ -276,6 +312,6 @@ class GuardNgin_Check_Content {
 				$list[] = basename( $f ) . ' ' . $t::mb( $s );
 			}
 		}
-		return $list ? array( $t::item( 'content-videos', 'info', 'Videos over 10 MB: ' . count( $list ), $t::join( $list ) . '. YouTube is faster. The client decides.' ) ) : array();
+		return $list ? array( $t::tip( 'content-videos', 'Videos over 10 MB: ' . count( $list ), $t::join( $list ) . '. After a yes: upload it to YouTube or Vimeo, and put that player on the page.', 'Your website plays a large video from its own server: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. May we play it from YouTube or Vimeo instead? The player looks a little different.' ) ) : array();
 	}
 }

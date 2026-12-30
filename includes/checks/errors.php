@@ -13,11 +13,20 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Check_Errors {
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
+	public static function steps() {
+		return array( 'logs', 'timer', 'lost_jobs' );
+	}
+
+	/**
+	 * PHP error logs.
+	 *
+	 * @return array
+	 */
+	public static function logs() {
 		$t     = 'GuardNgin_Tools';
 		$out   = array();
 		$files = array_unique( array_filter( array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log', path_is_absolute( (string) ini_get( 'error_log' ) ) ? ini_get( 'error_log' ) : '' ) ) );
@@ -47,7 +56,7 @@ class GuardNgin_Check_Errors {
 		if ( is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
 			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( filesize( WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Read it, then delete it, and turn WP_DEBUG_LOG off.' );
 		}
-		return array_merge( $out, self::timer() );
+		return $out;
 	}
 
 	/**
@@ -79,62 +88,66 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * Many plugins connect their timed job only on some pages. So a job is lost only when no code has its name.
-	 *
-	 * @param array $hooks Names.
-	 * @return array Names that are in no plugin and no theme. Empty when not everything could be read.
-	 */
-	private static function nowhere( $hooks ) {
-		foreach ( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, get_theme_root(), ABSPATH . WPINC ) as $dir ) {
-			$all = GuardNgin_Tools::walk(
-				$dir,
-				static function ( $f ) use ( &$hooks ) {
-					if ( $hooks && $f->isFile() && 'php' === strtolower( $f->getExtension() ) ) {
-						$code  = (string) file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-						$hooks = array_filter(
-							$hooks,
-							static function ( $h ) use ( $code ) {
-								return false === strpos( $code, $h );
-							}
-						);
-					}
-				},
-				8
-			);
-			if ( ! $all && is_dir( $dir ) ) {
-				return array();
-			}
-		}
-		return array_values( $hooks );
-	}
-
-	/**
 	 * Does the timer of WordPress work? Backups, updates and scheduled posts need it.
 	 *
 	 * @return array
 	 */
-	private static function timer() {
+	public static function timer() {
 		$t    = 'GuardNgin_Tools';
 		$late = array();
-		$lost = array();
 		$old  = 0;
 		foreach ( (array) _get_cron_array() as $time => $hooks ) {
-			foreach ( (array) $hooks as $hook => $x ) {
-				if ( $time < time() - HOUR_IN_SECONDS ) {
-					$late[] = $hook;
-					$old    = max( $old, time() - $time );
-				}
-				if ( ! has_action( $hook ) ) {
-					$lost[ $hook ] = 1;
-				}
+			if ( $time < time() - HOUR_IN_SECONDS ) {
+				$late = array_merge( $late, array_keys( (array) $hooks ) );
+				$old  = max( $old, time() - $time );
 			}
 		}
 		$off = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
-		$out = array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) : '' ) );
-		$lost = $lost ? self::nowhere( array_keys( $lost ) ) : array();
-		if ( $lost ) {
-			$out[] = $t::item( 'errors-timer-lost', 'info', 'Timed jobs without a plugin: ' . count( $lost ), $t::join( $lost, 6 ) . '. Usually left by a plugin that is gone. An unknown name can also be a hack.' );
+		return array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) : '' ) );
+	}
+
+	/**
+	 * Timed jobs of plugins that are gone. Many plugins connect their job only on some pages, so a job is
+	 * lost only when no code has its name.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function lost_jobs( $job ) {
+		$t = 'GuardNgin_Tools';
+		if ( ! isset( $job->data['hooks'] ) ) {
+			$job->data = array( 'hooks' => array(), 'dir' => 0, 'at' => '' );
+			foreach ( (array) _get_cron_array() as $hooks ) {
+				foreach ( array_keys( (array) $hooks ) as $hook ) {
+					if ( ! has_action( $hook ) ) {
+						$job->data['hooks'][ $hook ] = $hook;
+					}
+				}
+			}
 		}
-		return $out;
+		$dirs = array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, get_theme_root(), ABSPATH . WPINC );
+		while ( $job->data['hooks'] && isset( $dirs[ $job->data['dir'] ] ) ) {
+			$all = $t::walk(
+				$dirs[ $job->data['dir'] ],
+				static function ( $f ) use ( $job ) {
+					if ( $job->data['hooks'] && 'php' === strtolower( $f->getExtension() ) && $f->isFile() ) {
+						$code = (string) file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+						foreach ( $job->data['hooks'] as $hook ) {
+							if ( false !== strpos( $code, (string) $hook ) ) {
+								unset( $job->data['hooks'][ $hook ] );
+							}
+						}
+					}
+				},
+				$job->data['at']
+			);
+			if ( ! $all ) {
+				return null;
+			}
+			++$job->data['dir'];
+			$job->data['at'] = '';
+		}
+		$lost = $job->data['hooks'];
+		return $lost ? array( $t::item( 'errors-timer-lost', 'info', 'Timed jobs without a plugin: ' . count( $lost ), $t::join( $lost, 6 ) . '. Usually left by a plugin that is gone. An unknown name can also be a hack.' ) ) : array();
 	}
 }

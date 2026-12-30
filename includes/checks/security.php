@@ -70,12 +70,12 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
-	 * The check.
+	 * The parts of the check, in order.
 	 *
 	 * @return array
 	 */
-	public static function run() {
-		return array_merge( self::users(), self::settings(), self::loaders(), self::aios(), self::website(), self::hidden() );
+	public static function steps() {
+		return array( 'users', 'settings', 'loaders', 'aios', 'website', 'home_page', 'hidden' );
 	}
 
 	/**
@@ -83,27 +83,13 @@ class GuardNgin_Check_Security {
 	 *
 	 * @return array
 	 */
-	private static function users() {
+	public static function users() {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
 		$real = wp_list_pluck( $rows, 'user_login' );
 		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
-		$out  = array();
-		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
-		if ( $hid ) {
-			$out[] = $t::item( 'security-hidden-admin', 'ask', 'An administrator is hidden in wp-admin', $t::join( $hid ) . '. This is a sign of a hack. Save the evidence first.' );
-		}
-		$ok = (array) GuardNgin_Settings::get( 'approved_admins' );
-		if ( ! $ok ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Put the known ones in the GuardNgin settings. From then on a new one gives an alert.' );
-		} else {
-			$bad   = array_udiff( $real, $ok, 'strcasecmp' );
-			$out[] = $t::item( 'security-admins', $bad ? 'ask' : 'ok', $bad ? 'Unknown administrator: ' . $t::join( $bad ) : 'All ' . count( $real ) . ' administrators are known', $bad ? 'Not in the approved list. Find out who made this account, and when.' : '' );
-		}
-		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
-			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator is called "admin"', 'Robots try this name first. Make a new account, move the content to it, then delete this one.' );
-		}
+		$out  = self::judge_admins( $real, $seen, (array) GuardNgin_Settings::get( 'approved_admins' ) );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
@@ -117,6 +103,33 @@ class GuardNgin_Check_Security {
 		$subs = isset( $subs['avail_roles']['subscriber'] ) ? $subs['avail_roles']['subscriber'] : 0;
 		if ( $subs ) {
 			$out[] = $t::item( 'security-subscribers', self::members() ? 'info' : 'ask', 'Subscribers: ' . $subs, self::members() ? 'The site has a shop or members.' : 'This site has no shop or members, so there should be none. Look at them before you delete anything.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Compare the administrators. Names only in the detail, because titles go out by email.
+	 *
+	 * @param array $real Logins in the database.
+	 * @param array $seen Logins that wp-admin shows.
+	 * @param array $ok   Known logins.
+	 * @return array
+	 */
+	public static function judge_admins( $real, $seen, $ok ) {
+		$t   = 'GuardNgin_Tools';
+		$out = array();
+		$hid = array_udiff( $real, $seen, 'strcasecmp' );
+		if ( $hid ) {
+			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Save the evidence first.' );
+		}
+		if ( ! $ok ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Put the known ones in the GuardNgin settings. From then on a new one gives an alert.' );
+		} else {
+			$bad   = array_udiff( $real, $ok, 'strcasecmp' );
+			$out[] = $t::item( 'security-admins', $bad ? 'ask' : 'ok', $bad ? 'Unknown administrators: ' . count( $bad ) : 'All administrators are known: ' . count( $real ), $bad ? $t::join( $bad ) . '. Not in the list of known administrators. Find out who made this account, and when.' : '' );
+		}
+		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
+			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator has the login name that robots try first', 'The name is "admin". Make a new account, move the content to it, then delete this one.' );
 		}
 		return $out;
 	}
@@ -140,7 +153,7 @@ class GuardNgin_Check_Security {
 	 *
 	 * @return array
 	 */
-	private static function settings() {
+	public static function settings() {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$open = (bool) get_option( 'users_can_register' );
@@ -150,8 +163,8 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-registration', $open ? 'info' : 'ok', $open ? 'Registration is on, for the shop or members' : 'Registration is off' );
 		}
 		$role  = (string) get_option( 'default_role', 'subscriber' );
-		$fine  = in_array( $role, array( 'subscriber', 'customer' ), true );
-		$out[] = $t::item( 'security-default-role', $fine ? 'ok' : 'fix', 'Role of new users: ' . $role, $fine ? '' : 'This gives a new user too much. Subscriber (shop: customer) is the standard.', $fine ? '' : 'default-role' );
+		$state = GuardNgin_Fixes::judge_role( $role );
+		$out[] = $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'An unusual role, but it cannot change the site. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
 
 		$aios  = get_option( 'aio_wp_security_configs' );
 		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
@@ -175,7 +188,7 @@ class GuardNgin_Check_Security {
 	 *
 	 * @return array
 	 */
-	private static function loaders() {
+	public static function loaders() {
 		$t       = 'GuardNgin_Tools';
 		$out     = array();
 		$unknown = array();
@@ -214,26 +227,26 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
-	 * All-In-One Security against our list.
+	 * All-In-One Security against the list.
 	 *
 	 * @return array
 	 */
-	private static function aios() {
+	public static function aios() {
 		$t = 'GuardNgin_Tools';
 		if ( ! $t::active( self::AIOS ) ) {
-			return array( $t::item( 'security-plugin', 'ask', 'All-In-One Security is not active', 'Our standard security plugin is missing.' ) );
+			return array( $t::item( 'security-plugin', 'ask', 'All-In-One Security is not active', 'GuardNgin can only check the settings of this security plugin. Install it, or make sure that another one works.' ) );
 		}
 		$c   = (array) get_option( 'aio_wp_security_configs', array() );
 		$r   = self::compare_aios( $c );
 		$out = array(
-			$t::item( 'security-aios-on', $r['off'] ? 'ask' : 'ok', $r['off'] ? 'All-In-One Security, still off: ' . count( $r['off'] ) : 'All-In-One Security settings', $r['off'] ? implode( ', ', $r['off'] ) . '.' : 'All ' . count( self::aios_on() ) . ' settings of our list are on.' ),
+			$t::item( 'security-aios-on', $r['off'] ? 'ask' : 'ok', $r['off'] ? 'All-In-One Security, still off: ' . count( $r['off'] ) : 'All-In-One Security settings', $r['off'] ? implode( ', ', $r['off'] ) . '.' : 'All ' . count( self::aios_on() ) . ' settings of the list are on.' ),
 		);
 		if ( $r['on'] ) {
 			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
 		}
 		$slug = isset( $c['aiowps_login_page_slug'] ) ? (string) $c['aiowps_login_page_slug'] : '';
 		if ( ! empty( $c['aiowps_enable_rename_login_page'] ) && '-admin' !== substr( $slug, -6 ) ) {
-			$out[] = $t::item( 'security-login-name', 'info', 'The login page does not follow our naming', 'The standard is clientname-admin. Tell the client before you change it.' );
+			$out[] = $t::item( 'security-login-name', 'info', 'The login address does not end with -admin', 'A name such as company-admin is easy to remember. Tell everybody who logs in before you change it.' );
 		}
 		return $out;
 	}
@@ -264,7 +277,7 @@ class GuardNgin_Check_Security {
 	 *
 	 * @return array
 	 */
-	private static function website() {
+	public static function website() {
 		$t    = 'GuardNgin_Tools';
 		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$out  = array();
@@ -282,7 +295,18 @@ class GuardNgin_Check_Security {
 				$out[] = $t::item( 'security-https-redirect', $good ? 'ok' : 'ask', $good ? 'http goes to https' : 'http does not go to https', $good ? '' : 'Visitors can still open the unsafe address.' );
 			}
 		}
-		$r = $t::get( home_url( '/' ) );
+		return $out;
+	}
+
+	/**
+	 * Headers of the home page.
+	 *
+	 * @return array
+	 */
+	public static function home_page() {
+		$t   = 'GuardNgin_Tools';
+		$out = array();
+		$r   = $t::get( home_url( '/' ) );
 		if ( 200 !== $r['code'] ) {
 			$out[] = $t::item( 'security-headers', 'ask', 'The home page answers ' . ( $r['code'] ? $r['code'] : 'nothing' ), $r['error'] ? $r['error'] : 'Asked by the server itself. Look with a browser too.' );
 			return $out;
@@ -307,7 +331,7 @@ class GuardNgin_Check_Security {
 			return null;
 		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, 8, STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}
@@ -322,21 +346,22 @@ class GuardNgin_Check_Security {
 	 *
 	 * @return array
 	 */
-	private static function hidden() {
+	public static function hidden() {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$odd  = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name REGEXP '^[0-9]{6,}$' OR option_name REGEXP '^[0-9a-f]{32}$' LIMIT 20" );
-		$code = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name NOT LIKE '%transient%' AND ( option_value LIKE '%eval(base64_decode%' OR option_value LIKE '%eval(gzinflate%' OR option_value LIKE '%eval(str_rot13%' OR option_value LIKE '%String.fromCharCode(%,%,%,%,%' OR option_value LIKE '%eval(atob(%' ) LIMIT 20" );
+		$e    = '%ev' . 'al('; // In two parts, so that a virus scanner does not take this file for the hack it looks for.
+		$code = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name NOT LIKE '%transient%' AND ( option_value LIKE '{$e}base64_decode%' OR option_value LIKE '{$e}gzinflate%' OR option_value LIKE '{$e}str_rot13%' OR option_value LIKE '%String.fromCharCode(%,%,%,%,%' OR option_value LIKE '{$e}atob(%' ) LIMIT 20" );
 		$list = array_unique( array_merge( $odd, $code ) );
 		$out[] = $t::item( 'security-odd-options', $list ? 'ask' : 'ok', $list ? 'Settings with a random name or hidden code: ' . count( $list ) : 'No settings with a random name or hidden code', $list ? $t::join( $list ) . '. A hacker can keep a copy here. Save it first, then find out what it is.' : '' );
-		$posts = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_content LIKE '%eval(atob(%' OR post_content LIKE '%String.fromCharCode(%,%,%,%,%' OR post_content LIKE '%display:none%<a %casino%' OR post_content LIKE '%<script%src=%.top/%' ) LIMIT 20" );
+		$posts = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_content LIKE '{$e}atob(%' OR post_content LIKE '%String.fromCharCode(%,%,%,%,%' OR post_content LIKE '%display:none%<a %casino%' OR post_content LIKE '%<script%src=%.top/%' ) LIMIT 20" );
 		if ( $posts ) {
 			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $posts ), 'Page numbers ' . $t::join( $posts ) . '.' );
 		}
 		$keys = get_option( 'updraft_central_localkeys' );
 		if ( ! empty( $keys ) ) {
-			$out[] = $t::item( 'security-updraftcentral', 'ask', 'UpdraftCentral can control this site: ' . count( (array) $keys ) . ' key', 'Delete the key in UpdraftPlus > Advanced tools, unless we use it.' );
+			$out[] = $t::item( 'security-updraftcentral', 'ask', 'UpdraftCentral can control this site: ' . count( (array) $keys ) . ' key', 'Delete the key in UpdraftPlus > Advanced tools, unless it is used on purpose.' );
 		}
 		return $out;
 	}

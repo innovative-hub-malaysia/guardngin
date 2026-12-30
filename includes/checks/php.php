@@ -40,7 +40,7 @@ class GuardNgin_Check_Php {
 		if ( version_compare( $ver, '8.3', '<' ) ) {
 			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is too old', 'Move to 8.3 or 8.4. Before that: backup, and copy the PHP values and modules to the new version, because each version has its own.' );
 		} elseif ( version_compare( $ver, '8.5', '>=' ) ) {
-			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is newer than our standard', 'The standard is 8.3 or 8.4. Test all plugins and the theme.' );
+			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is newer than the recommended version', 'Recommended is 8.3 or 8.4. Test all plugins and the theme.' );
 		} else {
 			$out[] = $t::item( 'php-version', 'ok', 'PHP ' . $ver );
 		}
@@ -117,7 +117,7 @@ class GuardNgin_Check_Php {
 		}
 		$key = wp_generate_password( 40, false );
 		set_transient( self::TOKEN, wp_hash( $key ), MINUTE_IN_SECONDS );
-		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => 15, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
+		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => 15, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
 		delete_transient( self::TOKEN );
 		$v = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		return is_array( $v ) && isset( $v['version'], $v['modules'] ) ? $v : array();
