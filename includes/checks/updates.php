@@ -90,6 +90,8 @@ class GuardNgin_Check_Updates {
 		}
 		$out[] = $t::item( 'updates-core', $next ? 'ask' : 'ok', 'WordPress ' . get_bloginfo( 'version' ), $next ? 'Version ' . $next . ' is ready. Backup first.' : 'Newest version.' );
 
+		$out[] = self::itself();
+
 		$list = array();
 		foreach ( array_intersect_key( $new, $all ) as $file => $u ) {
 			$list[] = $all[ $file ]['Name'] . ' ' . $all[ $file ]['Version'] . ' > ' . ( isset( $u->new_version ) ? $u->new_version : '?' );
@@ -141,6 +143,19 @@ class GuardNgin_Check_Updates {
 		}
 		$out[] = self::themes();
 		return $out;
+	}
+
+	/**
+	 * Could GuardNgin update itself? WordPress does not email anybody about this plugin, so it must be seen here.
+	 *
+	 * @return array
+	 */
+	public static function itself() {
+		$f = GuardNgin_Updates::failure();
+		if ( ! $f ) {
+			return GuardNgin_Tools::item( 'updates-itself', 'ok', 'GuardNgin ' . GUARDNGIN_VERSION );
+		}
+		return GuardNgin_Tools::item( 'updates-itself', 'ask', 'GuardNgin could not update itself', ( $f['version'] ? 'Version ' . $f['version'] . ', ' : '' ) . wp_date( 'Y-m-d H:i', $f['time'] ) . ': ' . rtrim( $f['why'], '. ' ) . '. This website still has version ' . GUARDNGIN_VERSION . '. WordPress tries again by itself. When the signature is missing or wrong, look at the release first and do not install it by hand.' );
 	}
 
 	/**

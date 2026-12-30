@@ -124,7 +124,9 @@ class GuardNgin_CLI {
 	 */
 	public function formtest( $args ) {
 		guardngin_load_checks();
-		$item = $this->locked( array( GuardNgin_Runner::load( 'forms' ), 'send' ), (int) $args[0] );
+		$forms = GuardNgin_Runner::load( 'forms' );
+		WP_CLI::line( $forms::warning( (int) $args[0] ) );
+		$item = $this->locked( array( $forms, 'send' ), (int) $args[0] );
 		if ( empty( $item['id'] ) ) {
 			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'This form is on no page.' );
 		}
@@ -155,7 +157,7 @@ class GuardNgin_CLI {
 			(int) $args[0]
 		);
 		if ( empty( $item['id'] ) ) {
-			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'Not possible for this form. Send a test first. An add-on that keeps or passes on the entries is never tested by itself.' );
+			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'Not possible for this form. Send a test first. Only a form whose add-ons are known to be quiet can have it.' );
 		}
 		GuardNgin_Runner::replace( 'forms', $item );
 		WP_CLI::success( 'Form ' . (int) $args[0] . ': automatic test ' . ( 'on' === $args[1] ? 'on.' : 'off.' ) );

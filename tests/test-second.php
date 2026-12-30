@@ -18,6 +18,8 @@ function forms_site( $plugins = array() ) {
 	$GLOBALS['mailer']        = 'Fake_Mailer';
 	$GLOBALS['wpdb']->actions = array();
 	$GLOBALS['wpdb']->others  = array();
+	$GLOBALS['wpdb']->old     = array();
+	$GLOBALS['wpdb']->broken  = '';
 	WPCF7_ContactForm::$all   = array();
 	GuardNgin_Runner::$timed  = false;
 	GuardNgin_Settings::save( array( 'test_email' => 'test@example.net' ) );
@@ -44,6 +46,17 @@ function add_on( $name, $code = '' ) {
 	if ( ! in_array( "$name/$name.php", $GLOBALS['options']['active_plugins'], true ) ) {
 		$GLOBALS['options']['active_plugins'][] = "$name/$name.php";
 	}
+}
+
+/**
+ * "Redirection for Contact Form 7", which connects only on some pages.
+ *
+ * @param string $version Version.
+ */
+function redirect_add_on( $version = '3.2.21' ) {
+	$dir = WP_PLUGIN_DIR . '/wpcf7-redirect';
+	is_dir( $dir ) || mkdir( $dir, 0777, true );
+	file_put_contents( "$dir/wpcf7-redirect.php", "<?php\n/**\n * Plugin Name:  Redirection for Contact Form 7\n * Version:      $version\n */\n" );
 }
 
 /** Everybody who got an email. */
@@ -214,8 +227,9 @@ group( 'A8', static function () {
 
 group( 'switch', static function () {
 	forms_site( array( 'wpcf7-redirect/wpcf7-redirect.php' ) );
+	redirect_add_on();
 	$form                     = new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
-	$GLOBALS['wpdb']->actions = array( 'redirect', 'FireScript', 'SendMail' );
+	$GLOBALS['wpdb']->actions = array( 'redirect', 'popup' );
 	$i                        = form_item( 9, true );
 	same( 'switch: first no automatic test and no switch', array( 'ask', false, array() ), array( $i['status'], isset( $i['auto'] ), receivers() ) );
 	same( 'switch: cannot be forced', null, GuardNgin_Check_Forms::automate( 9, true ) );
@@ -245,15 +259,11 @@ group( 'switch', static function () {
 	// An add-on comes, and an add-on goes.
 	$age();
 	add_on( 'quiet-thing' );
-	same( 'switch: off when an add-on came', 1, preg_match( '~New: quiet-thing~', form_item( 9, true )['detail'] ) );
+	same( 'switch: off when an add-on came', 1, preg_match( '~switched off.*quiet-thing~', implode( ' ', form_item( 9, true ) ) ) );
 	same( 'switch: nothing sent', array(), receivers() );
-	GuardNgin_Check_Forms::send( 9 );
-	same( 'switch: a quiet add-on may have it', 'on', GuardNgin_Check_Forms::automate( 9, true )['auto'] );
-	$age();
+	same( 'switch: not again with an unknown add-on', array( 'ok', false, null ), array( GuardNgin_Check_Forms::send( 9 )['status'], isset( form_item( 9 )['auto'] ), GuardNgin_Check_Forms::automate( 9, true ) ) );
 	unset( $GLOBALS['wp_filter'] );
-	same( 'switch: an add-on that connects only on some pages is not gone', 'on', form_item( 9 )['auto'] );
 	$GLOBALS['options']['active_plugins'] = array_values( array_diff( $GLOBALS['options']['active_plugins'], array( 'quiet-thing/quiet-thing.php' ) ) );
-	same( 'switch: off when an add-on went', 1, preg_match( '~Gone: quiet-thing~', form_item( 9, true )['detail'] ) );
 	GuardNgin_Check_Forms::send( 9 );
 	GuardNgin_Check_Forms::automate( 9, true );
 	same( 'switch: off by hand', 'off', GuardNgin_Check_Forms::automate( 9, false )['auto'] );
@@ -291,6 +301,7 @@ group( 'switch never', static function () {
 		forms_site( array( "$x[0]/$x[0].php" ) );
 		new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
 		$GLOBALS['wpdb']->actions = $x[1];
+		redirect_add_on();
 		'wpcf7-redirect' === $x[0] || add_on( $x[0], $x[2] );
 		$i = GuardNgin_Check_Forms::send( 9 );
 		same( "switch never: $name", array( 'ok', false, null ), array( $i['status'], isset( $i['auto'] ), GuardNgin_Check_Forms::automate( 9, true ) ) );
@@ -311,8 +322,6 @@ group( 'switch never', static function () {
 	$GLOBALS['mails']         = array();
 	$i                        = form_item( 9, true );
 	same( 'switch never: goes off, with the reason', array( 'ask', 1, array() ), array( $i['status'], preg_match( '~save_lead~', $i['detail'] ), receivers() ) );
-	// Code of the theme cannot be judged.
-	same( 'switch never: a folder that is not there', true, GuardNgin_Check_Forms::reaches_out( WP_PLUGIN_DIR . '/not-there' ) );
 } );
 
 $GLOBALS['uploads'] = isset( $GLOBALS['uploads'] ) ? $GLOBALS['uploads'] : rtrim( ABSPATH, '/' ) . '/uploads';

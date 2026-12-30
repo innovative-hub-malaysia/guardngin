@@ -157,7 +157,7 @@
 		card = button.closest( '[data-module]' );
 		module = card ? card.getAttribute( 'data-module' ) : '';
 		what = button.id ? 'all' : button.getAttribute( 'data-do' );
-		if ( ( 'fix' === what || 'formtest' === what ) && ! window.confirm( button.textContent + '?' ) ) {
+		if ( ( 'fix' === what || 'formtest' === what ) && ! window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) ) {
 			return;
 		}
 		busy = true;

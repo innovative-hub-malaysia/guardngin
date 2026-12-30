@@ -443,7 +443,19 @@ class Fake_Db {
 	public $posts   = 'wp_posts';
 	public $actions = array();
 	public $others  = array();
-	public function get_results() {
+	public $old        = array();
+	public $last_error = '';
+	public $broken     = '';
+	public function get_results( $q = null ) {
+		if ( is_array( $q ) && false !== strpos( $q[0], 'meta_key LIKE' ) ) {
+			$this->last_error = 'old' === $this->broken ? 'no such table' : '';
+			$start            = stripslashes( rtrim( $q[1][1], '%' ) );
+			$out              = array();
+			foreach ( $this->last_error ? array() : $this->old as $k => $v ) {
+				0 === strpos( $k, $start ) && $out[] = (object) array( 'meta_key' => $k, 'meta_value' => $v );
+			}
+			return $out;
+		}
 		$out = array();
 		foreach ( WPCF7_ContactForm::$all as $id => $f ) {
 			$out[] = (object) array( 'ID' => 100 + $id, 'post_type' => 'page', 'post_content' => '[contact-form-7 id="' . $id . '" title="x"]' );
@@ -481,7 +493,9 @@ class Fake_Db {
 	}
 	public function get_col( $q ) {
 		if ( false !== strpos( $q[0], 'wpcf7r_action' ) ) {
-			return $this->actions;
+			// As WordPress: an empty list when the question failed, and the next question forgets the error.
+			$this->last_error = 'new' === $this->broken ? 'no such table' : '';
+			return $this->last_error ? array() : $this->actions;
 		}
 		return array_slice( array_keys( array_filter( $GLOBALS['postmeta'], static function ( $m ) use ( $q ) {
 			return isset( $m[ $q[1][0] ] );
@@ -519,6 +533,41 @@ class GuardNgin_Check_Fake {
 	}
 	public static function b() {
 		return array( GuardNgin_Tools::item( 'fake-b', 'ok', 'b' ) );
+	}
+}
+
+/** The first lines of a plugin file, as WordPress reads them. */
+function get_file_data( $file, $want ) {
+	$text = str_replace( "\r", "\n", (string) file_get_contents( $file, false, null, 0, 8192 ) );
+	foreach ( $want as $k => $name ) {
+		$want[ $k ] = preg_match( '/^(?:[ \t]*<\?php)?[ \t\/*#@]*' . preg_quote( $name, '/' ) . ':(.*)$/mi', $text, $m ) && $m[1] ? trim( preg_replace( '/\s*(?:\*\/|\?>).*/', '', $m[1] ) ) : '';
+	}
+	return $want;
+}
+
+/** The end of the automatic updates, as in WordPress 6.2 to 7.2: who is in the email to the administrator, and which email it is. */
+class WP_Automatic_Updater {
+	protected $update_results = array();
+	public function finish( $results ) {
+		$this->update_results = $results;
+		if ( ! empty( $results['plugin'] ) || ! empty( $results['theme'] ) ) {
+			$this->after_plugin_theme_update( $results );
+		}
+		do_action( 'automatic_updates_complete', $results );
+	}
+	protected function after_plugin_theme_update( $update_results ) {
+		$good = array();
+		$bad  = array();
+		foreach ( array( 'plugin', 'theme' ) as $type ) {
+			if ( ! empty( $update_results[ $type ] ) && apply_filters( "auto_{$type}_update_send_email", true, $update_results[ $type ] ) ) {
+				foreach ( $update_results[ $type ] as $one ) {
+					true === $one->result ? $good[] = $one->name : $bad[] = $one->name;
+				}
+			}
+		}
+		if ( $good || $bad ) {
+			$GLOBALS['wordpress_mails'][] = ( ! $bad ? 'success' : ( ! $good ? 'fail' : 'mixed' ) ) . ': ' . implode( ',', array_merge( $good, $bad ) );
+		}
 	}
 }
 

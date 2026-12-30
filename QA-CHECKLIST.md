@@ -10,12 +10,15 @@
 - [ ] Fix, then Undo in History: the old value is back
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
+- [ ] An automatic update that is refused: the administrator of the site gets no email about GuardNgin, but still one about the other plugins. The dashboard shows it, the alert address gets it once
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
 - [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest
 - [ ] Check now sends no form test. The round of the timer sends one per form, the next round none. "Send test" sends one
 - [ ] With Flamingo active: the test waits for a click, also in the round of the timer, and there is no switch
-- [ ] With Redirection for Contact Form 7: after one test there is a switch. On: the timer sends the test. Change the form: the switch is off, with the reason
+- [ ] With Redirection for Contact Form 7 and only a redirect: after one test there is a switch. On: the timer sends the test. Change the form: the switch is off, with the reason
+- [ ] The same with a second action (send mail, save entry): no switch
+- [ ] "Send test" of a form with an add-on: the question names the add-on
 - [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
 - [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
 - [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert

@@ -357,7 +357,7 @@ class GuardNgin_Admin {
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<p class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
-						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';
+						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">Send test</button> ';
 					}
 					if ( ! empty( $i['auto'] ) && ! $skip ) {
 						$html .= '<label class="gn-switch"><input type="checkbox" data-do="formauto" data-form="' . (int) $i['form'] . '" data-to="' . ( 'on' === $i['auto'] ? 'off' : 'on' ) . '"' . ( 'on' === $i['auto'] ? ' checked' : '' ) . '> Test this form automatically</label> ';

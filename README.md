@@ -13,11 +13,11 @@ Website care for WordPress: one standard, checked every month, on every maintain
 | `includes/checks/*.php` | One file per module, class `GuardNgin_Check_<Name>` with `run()`, or `steps()` when it can take longer. |
 | `includes/class-guardngin-fixes.php` | Automatic and one-click fixes, log, undo. |
 | `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
-| `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. |
+| `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. Failures come to us, not to the client. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
 | `admin/` | Dashboard, Settings, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
-| `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures`. And the read-only run for a site without the plugin. |
+| `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` needs `second` before it). And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`.
 Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.
@@ -39,7 +39,7 @@ Contact Form 7 only, by itself and by hand. Other form plugins are listed on the
 
 There are two kinds of test:
 
-- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved.
+- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read.
 - **A person** fills in a form on the website, with a field that is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not. It counts only while Contact Form 7 is really working on a form, so nobody can use the word to stop a password email.
 
 Every email of a test request goes to the test address only: To is replaced, Cc and Bcc are removed, and the mailer is emptied once more right before sending. An email that cannot be redirected is not sent at all. Without a test address nothing is sent.
@@ -54,8 +54,13 @@ Every email of a test request goes to the test address only: To is replaced, Cc 
 When another plugin or hook also gets the entry, the test is not sent by itself. After one "Send test" that worked, the form gets the switch "Test this form automatically" (`wp guardngin formauto <id> on`).
 
 - It goes off by itself when the form, its email or its list of add-ons changes. The dashboard says why.
-- Never for an add-on that keeps the entry or passes it on: known names (Flamingo, Sheets, Zapier, CRM and so on), code of a theme or outside of plugins, and every plugin with code that calls other servers, writes to the database or to files, or plans a job for later. This reads the code of the plugin for known functions. It is careful, but not a proof.
-- "Redirection for Contact Form 7" is judged by its actions for this form: redirect, email, script and honeypot are fine. Save entry, API and all others are not.
+- Only when every add-on of the form is on a short list of add-ons that are known to be quiet (`GuardNgin_Check_Forms::QUIET`), and only when the settings of that add-on for this form are quiet too. All others never get the switch. The code of an unknown add-on is not judged: there are too many ways to save or send something.
+- On the list: "Redirection for Contact Form 7" (`wpcf7-redirect`), when the form has nothing but a redirect or a thank-you popup. Any other action, also one that is switched off or unknown, means no switch. Both layouts are read: settings on the form (`_wpcf7_redirect_*`, versions 1) and actions as posts (`wpcf7r_action`, versions 2 and 3). Another version, an error of the database or no redirect at all: no switch.
+- To add one to the list, read its source first and write the function that looks at its settings.
+
+Before "Send test" the dashboard asks, with the names of the add-ons: they may still save the entry or send an email of their own.
+
+No test at all, also not by hand, when an add-on of the form can send an email later: its code has a timer (`wp_schedule_`, `as_enqueue_`, `as_schedule_`) and an email (`wp_mail`, `PHPMailer`, `mail(`), or it cannot be read, such as code that is kept in the database. This is a search for words, so it also stops some add-ons that are harmless. "Redirection for Contact Form 7" 2.9.2 and 3.1.0 are stopped because of the licence code in them, 3.2.21 is not.
 
 ## Command line
 
@@ -122,6 +127,12 @@ From the last PHP error the dashboard shows 220 characters: the kind of error an
 
 Change the version in `guardngin.php` (twice) and `readme.txt`, go through `QA-CHECKLIST.md`, then `bin/build-release.sh`. With `--publish` it signs the zip and makes the release.
 A site installs only the asset `guardngin-<version>.zip` of a release, never the source archive of GitHub.
+
+### When an update of GuardNgin fails
+
+WordPress emails the administrator of the site about automatic updates, and that is the client. The result of GuardNgin, good or bad, is taken out of that email. Other plugins and themes keep theirs; when plugins and themes were updated together, that can be two emails.
+A failure is kept in `guardngin_update_failed`. One minute later a timed job puts it on the dashboard (Updates and plugins) with the reason, and sends it to the alert address, once. No alert address: only the dashboard. It goes away after a good update, or after 14 days without a new failure.
+Not covered: the debug email that only development versions of WordPress send.
 
 ### Signature
 

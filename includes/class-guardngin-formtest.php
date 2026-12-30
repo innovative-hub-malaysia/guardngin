@@ -29,6 +29,9 @@ class GuardNgin_Formtest {
 	const TOKEN = 'guardngin_form_token';
 	const VALID = HOUR_IN_SECONDS;
 
+	/** Field with the word in every test of our own, for forms without a text field. */
+	const SPARE = 'guardngin_word';
+
 	/**
 	 * Does this request carry a valid secret? Looked up once: an email can also leave at the very end of a request.
 	 *

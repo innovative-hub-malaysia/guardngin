@@ -193,8 +193,9 @@ class GuardNgin_Runner {
 	 *
 	 * @param string $id   Module.
 	 * @param array  $item Item.
+	 * @param bool   $add  Add it when it is not there yet.
 	 */
-	public static function replace( $id, $item ) {
+	public static function replace( $id, $item, $add = false ) {
 		$all = GuardNgin_Lock::fresh( self::RESULTS, array() );
 		if ( ! isset( $all[ $id ]['items'] ) || self::readonly() ) {
 			return;
@@ -202,7 +203,11 @@ class GuardNgin_Runner {
 		foreach ( $all[ $id ]['items'] as $n => $i ) {
 			if ( $i['id'] === $item['id'] ) {
 				$all[ $id ]['items'][ $n ] = $item;
+				$add                       = false;
 			}
+		}
+		if ( $add ) {
+			$all[ $id ]['items'][] = $item;
 		}
 		update_option( self::RESULTS, $all, false );
 	}

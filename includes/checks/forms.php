@@ -27,8 +27,20 @@ class GuardNgin_Check_Forms {
 	/** Field names of login and password forms. Another plugin could take the test for a login. */
 	const LOGIN = array( 'log', 'pwd', 'user_login', 'user_pass', 'pass1', 'pass2' );
 
-	/** What "Redirection for Contact Form 7" may do in an automatic test. The rest saves the entry or sends it away. */
-	const REDIRECT = array( 'redirect', 'sendmail', 'send_mail', 'firescript', 'fire_script', 'honeypot' );
+	/**
+	 * Add-ons that may have the automatic test, when their own settings for the form are quiet too. Only add-ons whose
+	 * source was read, each with the function that looks at its settings. All others never: code of a stranger cannot be judged.
+	 */
+	const QUIET = array( 'wpcf7-redirect' => 'redirect_does' );
+
+	/** "Redirection for Contact Form 7": actions that happen in the browser of the visitor, a redirect or a thank-you popup. */
+	const REDIRECT = array( 'redirect', 'popup' );
+
+	/** The same for its versions 1.x, which keep the settings on the form itself. All of these only describe the redirect. */
+	const REDIRECT_OLD = array( 'page_id', 'external_url', 'use_external_url', 'open_in_new_tab', 'http_build_query', 'http_build_query_selectively', 'http_build_query_selectively_fields', 'delay_redirect', 'redirect_type', 'blocks' );
+
+	/** Its versions with these two layouts. */
+	const REDIRECT_VERSIONS = array( 1, 2, 3 );
 
 	/**
 	 * The parts of the check, in order.
@@ -220,15 +232,15 @@ class GuardNgin_Check_Forms {
 	/**
 	 * What the dashboard may offer: a test by hand, and the switch for the automatic test.
 	 *
-	 * The switch exists only for a form with an add-on, after a test of this same form worked, and never when an add-on
-	 * keeps or passes on the entries.
+	 * The switch exists only for a form with an add-on, after a test of this same form worked, and only when all its
+	 * add-ons are known to be quiet.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
 	 * @param array             $also Its add-ons.
-	 * @return array form, auto (on or off, missing = no switch).
+	 * @return array form, confirm (the question before a test by hand), auto (on or off, missing = no switch).
 	 */
 	private static function buttons( $form, $also ) {
-		$out = array( 'form' => $form->id() );
+		$out = array( 'form' => $form->id(), 'confirm' => self::question( $also ) );
 		if ( ! $also || self::forwarding( $also, $form->id() ) ) {
 			return $out;
 		}
@@ -239,6 +251,63 @@ class GuardNgin_Check_Forms {
 			$out['auto'] = 'off';
 		}
 		return $out;
+	}
+
+	/**
+	 * What a person must know before a test by hand.
+	 *
+	 * @param array $also Add-ons of the form.
+	 * @return string
+	 */
+	private static function question( $also ) {
+		$text = 'This sends one test entry. The email comes to us, not to the client.';
+		$who  = array();
+		foreach ( $also as $name ) {
+			$who[] = 'theme' === $name ? 'the code of the theme' : ( 'other code' === $name ? 'other code on this website' : 'the add-on ' . self::title( $name ) );
+		}
+		if ( $who ) {
+			$last  = array_pop( $who );
+			$text .= ' ' . ucfirst( $who ? implode( ', ', $who ) . ' and ' . $last : $last ) . ' may still save it or send ' . ( $who ? 'their' : 'its' ) . ' own email.';
+		}
+		return $text;
+	}
+
+	/**
+	 * The same question for the command line.
+	 *
+	 * @param int $id Form.
+	 * @return string
+	 */
+	public static function warning( $id ) {
+		$form = class_exists( 'WPCF7_ContactForm' ) ? wpcf7_contact_form( $id ) : null;
+		return $form ? self::question( self::integrations( $form ) ) : '';
+	}
+
+	/**
+	 * Main file of an active plugin.
+	 *
+	 * @param string $name Folder, or the file of a plugin without one.
+	 * @return string Path, empty when it is not active.
+	 */
+	private static function main_file( $name ) {
+		foreach ( self::active() as $file ) {
+			if ( strtok( (string) $file, '/' ) === $name ) {
+				return WP_PLUGIN_DIR . '/' . $file;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Name of an add-on as the dashboard of WordPress shows it.
+	 *
+	 * @param string $name Folder.
+	 * @return string
+	 */
+	private static function title( $name ) {
+		$file = self::main_file( $name );
+		$head = is_readable( $file ) ? get_file_data( $file, array( 'name' => 'Plugin Name' ) ) : array();
+		return empty( $head['name'] ) ? $name : wp_strip_all_tags( $head['name'] );
 	}
 
 	/**
@@ -260,7 +329,7 @@ class GuardNgin_Check_Forms {
 		$away = self::forwarding( $also, $form->id() );
 		$why  = '';
 		if ( $away ) {
-			$why = 'This add-on may keep the entries or pass them on: ' . implode( ', ', $away ) . '.';
+			$why = 'It is not certain that the add-on keeps quiet: ' . implode( ', ', $away ) . '.';
 		} elseif ( $new || $gone ) {
 			$why = 'The add-ons of the form changed.' . ( $new ? ' New: ' . implode( ', ', $new ) . '.' : '' ) . ( $gone ? ' Gone: ' . implode( ', ', $gone ) . '.' : '' );
 		} elseif ( $one['sum'] !== self::sum( $form ) ) {
@@ -346,7 +415,11 @@ class GuardNgin_Check_Forms {
 			return array( 'ask', $safe );
 		}
 		$fields = self::fields( $form->scan_form_tags(), GuardNgin_Settings::get( 'test_email' ) );
-		return is_string( $fields ) ? array( 'info', $fields . ' A person must test it.' ) : null;
+		if ( is_string( $fields ) ) {
+			return array( 'info', $fields . ' A person must test it.' );
+		}
+		$late = self::mails_later( $form );
+		return $late ? array( 'info', implode( ', ', array_map( array( __CLASS__, 'title' ), $late ) ) . ' can send an email of its own later, when the test is over: its code has a timer and an email, or cannot be read. GuardNgin cannot stop that email, so the client could get it. A person must test this form, after the client was told.' ) : null;
 	}
 
 	/**
@@ -393,6 +466,8 @@ class GuardNgin_Check_Forms {
 			'_wpcf7_locale'         => $form->locale(),
 			'_wpcf7_unit_tag'       => 'wpcf7-f' . $form->id() . '-p' . $page . '-o1',
 			'_wpcf7_container_post' => $page,
+			// The form may have no text field. When the secret cannot be read, the word still marks the test.
+			GuardNgin_Formtest::SPARE => GuardNgin_Formtest::WORD,
 			GuardNgin_Formtest::FIELD => GuardNgin_Formtest::open(),
 		);
 		$sum    = self::sum( $form );
@@ -437,30 +512,57 @@ class GuardNgin_Check_Forms {
 	 * @return array Names.
 	 */
 	private static function integrations( $form ) {
-		$out = self::storing( self::active() );
+		$out = array_map( 'strval', array_keys( self::places( $form ) ) );
+		sort( $out );
+		return $out;
+	}
+
+	/**
+	 * The same, with the place of the code.
+	 *
+	 * @param WPCF7_ContactForm $form Form.
+	 * @return array Name => folders and files. Without one: a service of Contact Form 7 itself.
+	 */
+	private static function places( $form ) {
+		$out   = array();
+		$names = self::storing( self::active() );
 		// It connects its hook only on some pages.
-		if ( in_array( 'wpcf7-redirect', array_map( 'dirname', self::active() ), true ) ) {
-			$out[] = 'wpcf7-redirect';
+		if ( self::main_file( 'wpcf7-redirect' ) ) {
+			$names[] = 'wpcf7-redirect';
 		}
 		if ( class_exists( 'Flamingo_Inbound_Message' ) ) {
-			$out[] = 'flamingo';
+			$names[] = 'flamingo';
+		}
+		foreach ( $names as $name ) {
+			$out[ $name ] = array( WP_PLUGIN_DIR . '/' . $name );
 		}
 		foreach ( self::HOOKS as $hook ) {
 			foreach ( isset( $GLOBALS['wp_filter'][ $hook ] ) ? $GLOBALS['wp_filter'][ $hook ]->callbacks : array() as $list ) {
 				foreach ( $list as $one ) {
-					$out[] = self::owner( self::file_of( $one['function'] ) );
+					$file = wp_normalize_path( self::file_of( $one['function'] ) );
+					$name = self::owner( $file );
+					if ( '' === $name ) {
+						continue;
+					}
+					if ( ! in_array( $name, array( 'theme', 'other code' ), true ) ) {
+						$out[ $name ][] = WP_PLUGIN_DIR . '/' . $name;
+					}
+					if ( 'theme' === $name && preg_match( '~^.*?/themes/[^/]+(?=/)~', $file, $m ) ) {
+						$out[ $name ][] = $m[0];
+					}
+					if ( 'other code' === $name || false !== strpos( $file, "eval()'d code" ) ) {
+						$out[ $name ][] = $file;
+					}
 				}
 			}
 		}
 		foreach ( array( 'sendinblue', 'constant_contact' ) as $service ) {
 			$set = $form->prop( $service );
 			if ( ! empty( $set['enable_contact_list'] ) || ! empty( $set['enable_transactional_email'] ) ) {
-				$out[] = $service;
+				$out[ $service ] = array();
 			}
 		}
-		$out = array_unique( array_filter( $out ) );
-		sort( $out );
-		return $out;
+		return array_map( 'array_unique', $out );
 	}
 
 	/**
@@ -490,72 +592,133 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
-	 * Which of these add-ons keep the entry or pass it on, or could do so without GuardNgin seeing it?
+	 * Which of these add-ons are not known to be quiet for this form?
 	 *
 	 * @param array $also Names from integrations().
 	 * @param int   $id   Form.
-	 * @return array Names.
+	 * @return array Names, with the reason when there is one.
 	 */
 	private static function forwarding( $also, $id ) {
 		$out = array();
 		foreach ( $also as $name ) {
-			if ( 'wpcf7-redirect' === $name ) {
-				$away = array_diff( self::redirect_actions( $id ), self::REDIRECT );
-				if ( $away ) {
-					$out[] = $name . ' (' . implode( ', ', $away ) . ')';
-				}
-			} elseif ( in_array( $name, array( 'theme', 'other code', 'sendinblue', 'constant_contact' ), true ) || self::storing( array( $name . '/x.php' ) ) || self::reaches_out( WP_PLUGIN_DIR . '/' . $name ) ) {
-				$out[] = $name;
+			$why = isset( self::QUIET[ $name ] ) ? call_user_func( array( __CLASS__, self::QUIET[ $name ] ), $id ) : null;
+			if ( '' !== $why ) {
+				$out[] = $name . ( $why ? ' (' . $why . ')' : '' );
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * What "Redirection for Contact Form 7" does after this form. Every action is a post of its own.
+	 * Does "Redirection for Contact Form 7" do anything else after this form than a redirect or a thank-you popup?
+	 *
+	 * Versions 1.x keep the settings on the form (_wpcf7_redirect_*), with one script field. Since 2.x every action is a
+	 * post (wpcf7r_action) with wpcf7_id and action_type. After an update both can be there, so both are read. An action
+	 * that is switched off counts too: one click brings it back.
 	 *
 	 * @param int $id Form.
-	 * @return array Kinds, small letters.
+	 * @return string What else, or why it cannot be read. Empty = quiet.
 	 */
-	private static function redirect_actions( $id ) {
+	private static function redirect_does( $id ) {
 		global $wpdb;
-		return array_values( array_unique( array_map( 'strtolower', $wpdb->get_col( $wpdb->prepare( "SELECT k.meta_value FROM $wpdb->posts p JOIN $wpdb->postmeta f ON f.post_id = p.ID AND f.meta_key = 'wpcf7_id' AND f.meta_value = %s JOIN $wpdb->postmeta k ON k.post_id = p.ID AND k.meta_key = 'action_type' LEFT JOIN $wpdb->postmeta s ON s.post_id = p.ID AND s.meta_key = 'action_status' WHERE p.post_type = 'wpcf7r_action' AND p.post_status <> 'trash' AND COALESCE( s.meta_value, 'on' ) <> 'off'", (string) $id ) ) ) ) );
+		$file = self::main_file( 'wpcf7-redirect' );
+		$head = is_readable( $file ) ? get_file_data( $file, array( 'version' => 'Version' ) ) : array();
+		if ( ! isset( $head['version'] ) || ! in_array( (int) $head['version'], self::REDIRECT_VERSIONS, true ) ) {
+			return 'unknown version';
+		}
+		$kinds = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT COALESCE( k.meta_value, '' ) FROM $wpdb->posts p JOIN $wpdb->postmeta f ON f.post_id = p.ID AND f.meta_key = 'wpcf7_id' AND f.meta_value = %s LEFT JOIN $wpdb->postmeta k ON k.post_id = p.ID AND k.meta_key = 'action_type' WHERE p.post_type = 'wpcf7r_action' AND p.post_status <> 'trash'", (string) $id ) );
+		$error = $wpdb->last_error;
+		$old   = $wpdb->get_results( $wpdb->prepare( "SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id = %d AND meta_key LIKE %s", $id, $wpdb->esc_like( '_wpcf7_redirect_' ) . '%' ) );
+		if ( $error || $wpdb->last_error || ! is_array( $kinds ) || ! is_array( $old ) ) {
+			return 'its settings cannot be read';
+		}
+		$known = false;
+		$else  = array();
+		foreach ( $kinds as $kind ) {
+			if ( in_array( strtolower( $kind ), self::REDIRECT, true ) ) {
+				$known = true;
+			} else {
+				$else[] = $kind ? $kind : 'unknown action';
+			}
+		}
+		foreach ( $old as $row ) {
+			$field = substr( $row->meta_key, strlen( '_wpcf7_redirect_' ) );
+			if ( in_array( trim( (string) $row->meta_value ), array( '', '0' ), true ) ) {
+				continue;
+			}
+			if ( ! in_array( $field, self::REDIRECT_OLD, true ) ) {
+				$else[] = $field;
+			} elseif ( in_array( $field, array( 'page_id', 'external_url' ), true ) ) {
+				$known = true;
+			}
+		}
+		return $else ? implode( ', ', array_unique( $else ) ) : ( $known ? '' : 'no redirect found for this form' );
 	}
 
 	/**
-	 * Can the code of a plugin send something away or save it? When it is not certain, the answer is yes.
+	 * Add-ons of this form that can send an email later, in another request. There GuardNgin does not see any more that
+	 * it was a test, so it could not stop the email.
 	 *
-	 * @param string $path Folder, or the file of a plugin without one.
+	 * @param WPCF7_ContactForm $form Form.
+	 * @return array Names.
+	 */
+	private static function mails_later( $form ) {
+		$out = array();
+		foreach ( self::places( $form ) as $name => $paths ) {
+			if ( self::timer_and_mail( $paths ) ) {
+				$out[] = (string) $name;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Does this code have both, a job for later and an email? Code that cannot be read counts as yes.
+	 *
+	 * @param array $paths Folders and files.
 	 * @return bool
 	 */
-	public static function reaches_out( $path ) {
+	public static function timer_and_mail( $paths ) {
 		static $known = array();
-		if ( isset( $known[ $path ] ) ) {
-			return $known[ $path ];
+		$key = implode( '|', $paths );
+		if ( isset( $known[ $key ] ) ) {
+			return $known[ $key ];
 		}
-		$known[ $path ] = true;
-		if ( ! is_readable( $path ) ) {
-			return true;
-		}
-		if ( is_file( $path ) ) {
-			$files = array( new SplFileInfo( $path ) );
-		} elseif ( is_dir( $path ) ) {
-			$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD );
-		} else {
-			return true;
-		}
-		$n = 0;
-		foreach ( $files as $f ) {
-			if ( ! preg_match( '~\.(php|inc|phtml)$~i', $f->getFilename() ) ) {
-				continue;
-			}
-			$code = ++$n > 500 ? false : @file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
-			if ( false === $code || preg_match( '~wp_(?:safe_)?remote_|curl_|sockopen|stream_socket|SoapClient|Guzzle|WP_Http|https?://[^\s"\']*(?:api|hook)|(?<![\w>:])mail\s*\(|file_put_contents|fputcsv|fwrite|put_contents|wp_insert_|->\s*(?:insert|replace|query)\s*\(|wp_schedule_|as_(?:enqueue|schedule)_~i', $code ) ) {
+		$known[ $key ] = true;
+		$timer         = false;
+		$mail          = false;
+		$n             = 0;
+		foreach ( $paths as $path ) {
+			if ( is_dir( $path ) && is_readable( $path ) ) {
+				$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ) );
+			} elseif ( is_file( $path ) ) {
+				$files = array( new SplFileInfo( $path ) );
+			} elseif ( 0 === strpos( $path, WP_PLUGIN_DIR . '/' ) && ! file_exists( $path ) && false === strpos( $path, "eval()'d code" ) ) {
+				continue; // Still in the list of active plugins, but deleted: it does nothing.
+			} else {
 				return true;
 			}
+			try {
+				foreach ( $files as $f ) {
+					if ( ! preg_match( '~\.(php|inc|phtml)$~i', $f->getFilename() ) ) {
+						continue;
+					}
+					$code = ++$n > 5000 ? false : @file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+					if ( false === $code ) {
+						return true;
+					}
+					$timer = $timer || preg_match( '~wp_schedule_|as_enqueue_|as_schedule_~i', $code );
+					$mail  = $mail || preg_match( '~wp_mail|PHPMailer|(?<![\w>:$-])mail\s*\(~i', $code );
+					if ( $timer && $mail ) {
+						return true;
+					}
+				}
+			} catch ( UnexpectedValueException $e ) {
+				return true; // A folder inside that cannot be opened.
+			}
 		}
-		$known[ $path ] = 0 === $n;
-		return $known[ $path ];
+		$known[ $key ] = false;
+		return false;
 	}
 
 	/**
