@@ -120,3 +120,15 @@ group( '9 names that a person knows', static function () {
 	same( '9 which address', 'The address 127.0.0.1 has no email domain', GuardNgin_Check_Email::run( new GuardNgin_Job() )[0]['title'] );
 	unset( $GLOBALS['home'] );
 } );
+
+group( '10 a card with an ignored problem', static function () {
+	$note = static function ( ...$ignored ) {
+		GuardNgin_Settings::save( array( 'ignored' => $ignored ) );
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'php-version', 'ask', 'old' ), GuardNgin_Tools::item( 'php-modules', 'ok', 'fine' ) ) ) );
+		return preg_match( '~<span class="gn-note">(.*?)</span>~', GuardNgin_Admin::card( 'php' ), $m ) ? $m[1] : '';
+	};
+	same( '10 one ignored', 'OK, 1 ignored', $note( 'php-version' ) );
+	same( '10 nothing ignored', '1 to look at', $note() );
+	same( '10 ignored, but it is fine now', '1 to look at', $note( 'php-modules' ) );
+	GuardNgin_Settings::save( array( 'ignored' => array() ) );
+} );

@@ -347,7 +347,11 @@ class GuardNgin_Admin {
 		$words   = self::words();
 		$open    = $r ? GuardNgin_Runner::problems( array( $id => $r ) ) : array();
 		$state   = ! $r ? 'none' : ( wp_list_filter( $open, array( 'status' => 'ask' ) ) ? 'ask' : ( $open ? 'fix' : 'ok' ) );
-		$note    = ! $r ? 'not checked yet' : ( $open ? count( $open ) . ' to look at' : 'OK' );
+		$hidden  = 0;
+		foreach ( $r ? $r['items'] : array() as $i ) {
+			$hidden += in_array( $i['status'], array( 'fix', 'ask' ), true ) && in_array( $i['id'], $ignored, true ) ? 1 : 0;
+		}
+		$note    = ! $r ? 'not checked yet' : ( $open ? count( $open ) . ' to look at' : 'OK' . ( $hidden ? ', ' . $hidden . ' ignored' : '' ) );
 		$html    = '<details class="gn-card gn-' . $state . '" data-module="' . esc_attr( $id ) . '"' . ( $open ? ' open' : '' ) . '><summary><span class="gn-name">' . esc_html( $title ) . '</span> <span class="gn-note">' . esc_html( $note ) . '</span></summary>';
 		$html   .= '<p class="gn-tools"><button type="button" class="button button-small" data-do="check">Check again</button>' . ( $r ? ' ' . esc_html( wp_date( 'Y-m-d H:i', $r['time'] ) . ', ' . $r['seconds'] . ' s' ) : '' ) . '</p>';
 		if ( $r ) {
