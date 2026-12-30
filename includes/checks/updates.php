@@ -48,9 +48,26 @@ class GuardNgin_Check_Updates {
 		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare' );
 	}
 
-	/** Ask wordpress.org. Three steps, because each one can be slow. */
+	/**
+	 * Ask wordpress.org. Three steps, because each one can be slow.
+	 *
+	 * In a request of the timer wp_version_check() also starts the automatic updates. Here it must only ask: an update in
+	 * the middle of a round can replace the files of GuardNgin itself. The timer of WordPress does the updates as always.
+	 */
 	public static function ask_core() {
-		GuardNgin_Runner::readonly() || wp_version_check();
+		if ( GuardNgin_Runner::readonly() ) {
+			return array();
+		}
+		$hook = 'wp_maybe_auto_update';
+		$keep = isset( $GLOBALS['wp_filter'][ $hook ] ) ? $GLOBALS['wp_filter'][ $hook ] : null;
+		unset( $GLOBALS['wp_filter'][ $hook ] );
+		try {
+			wp_version_check();
+		} finally {
+			if ( $keep ) {
+				$GLOBALS['wp_filter'][ $hook ] = $keep; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- put back as it was.
+			}
+		}
 		return array();
 	}
 
