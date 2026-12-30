@@ -164,7 +164,7 @@ class GuardNgin_Check_Security {
 		}
 		$role  = (string) get_option( 'default_role', 'subscriber' );
 		$state = GuardNgin_Fixes::judge_role( $role );
-		$out[] = $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'An unusual role, but it cannot change the site. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
+		$out[] = 'tip' === $state ? $t::tip( 'security-default-role', 'New users can write on the website: they get the role ' . $role, 'Correct when new users are writers. The normal role is subscriber, in a shop customer.', 'New users of your website can write articles at once. Do you need that? If not, they should only be able to read. May we change that?' ) : $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'GuardNgin does not know this role. Look at what it may do. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
 
 		$aios  = get_option( 'aio_wp_security_configs' );
 		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );

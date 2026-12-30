@@ -14,12 +14,21 @@ class GuardNgin_Check_Forms {
 
 	const LAST = 'guardngin_form_tests';
 
+	/** Forms with an add-on that a person allowed for the automatic test, and why GuardNgin stopped one. */
+	const AUTO = 'guardngin_form_auto';
+
 	/** Days between two automatic tests, and how long a result is shown. */
 	const EVERY = 25;
 	const SHOW  = 35;
 
 	/** Hooks that run when a form of Contact Form 7 is sent. */
 	const HOOKS = array( 'wpcf7_before_send_mail', 'wpcf7_mail_sent', 'wpcf7_mail_failed', 'wpcf7_submit' );
+
+	/** Field names of login and password forms. Another plugin could take the test for a login. */
+	const LOGIN = array( 'log', 'pwd', 'user_login', 'user_pass', 'pass1', 'pass2' );
+
+	/** What "Redirection for Contact Form 7" may do in an automatic test. The rest saves the entry or sends it away. */
+	const REDIRECT = array( 'redirect', 'sendmail', 'send_mail', 'firescript', 'fire_script', 'honeypot' );
 
 	/**
 	 * The parts of the check, in order.
@@ -154,7 +163,7 @@ class GuardNgin_Check_Forms {
 
 	/**
 	 * Is it time for an automatic test? Only in the round of the timer, once a month per form, and never when a
-	 * test entry would also reach another place than the email.
+	 * test entry could also reach another place than the email.
 	 *
 	 * @param bool       $timed        Round of the timer.
 	 * @param bool       $on           Setting.
@@ -187,20 +196,120 @@ class GuardNgin_Check_Forms {
 		if ( $why ) {
 			return $t::item( $id, $why[0], $name . ': not tested', $why[1] );
 		}
-		$last = self::last( $form->id() );
-		if ( self::due( GuardNgin_Runner::$timed, (bool) GuardNgin_Settings::get( 'form_test' ), $also, $last, time() ) ) {
-			return self::submit( $form, $page );
+		$last  = self::last( $form->id() );
+		$state = self::state( $form, $also );
+		if ( self::due( GuardNgin_Runner::$timed, (bool) GuardNgin_Settings::get( 'form_test' ), $state['on'] ? array() : $also, $last, time() ) ) {
+			return self::submit( $form, $page ) + self::buttons( $form, $also );
 		}
-		$button = array( 'form' => $form->id() );
+		$button = self::buttons( $form, $also );
+		if ( $state['why'] && ( ! $last || $last['time'] < $state['time'] ) ) {
+			return $t::item( $id, 'ask', $name . ': the automatic test was switched off', $state['why'] . ' Send a test by hand. When it works, it can be switched on again if the add-on allows it.' ) + $button;
+		}
 		if ( $last && $last['time'] > time() - self::SHOW * DAY_IN_SECONDS ) {
 			$item           = $last['item'];
 			$item['detail'] = 'Test of ' . wp_date( 'Y-m-d H:i', $last['time'] ) . '. ' . $item['detail'];
 			return $item + $button;
 		}
-		if ( $also ) {
-			return $t::item( $id, 'ask', $name . ': the test waits for a click', $list . ' So it is not sent by itself. Click only when a test entry there is no problem.' ) + $button;
+		if ( $also && ! $state['on'] ) {
+			$next = self::forwarding( $also, $form->id() ) ? ' So it is never sent by itself. Click only when a test entry there is no problem.' : ' So it is not sent by itself. Send one by hand first. When it works, a switch for the automatic test appears here.';
+			return $t::item( $id, 'ask', $name . ': the test waits for a click', $list . $next ) + $button;
 		}
 		return $t::item( $id, 'info', $name . ': not tested yet', GuardNgin_Settings::get( 'form_test' ) ? 'The next automatic check sends a test. Or send it now.' : 'The automatic test is off.' ) + $button;
+	}
+
+	/**
+	 * What the dashboard may offer: a test by hand, and the switch for the automatic test.
+	 *
+	 * The switch exists only for a form with an add-on, after a test of this same form worked, and never when an add-on
+	 * keeps or passes on the entries.
+	 *
+	 * @param WPCF7_ContactForm $form Form.
+	 * @param array             $also Its add-ons.
+	 * @return array form, auto (on or off, missing = no switch).
+	 */
+	private static function buttons( $form, $also ) {
+		$out = array( 'form' => $form->id() );
+		if ( ! $also || self::forwarding( $also, $form->id() ) ) {
+			return $out;
+		}
+		$last = self::last( $form->id() );
+		if ( self::state( $form, $also )['on'] ) {
+			$out['auto'] = 'on';
+		} elseif ( $last && 'ok' === $last['item']['status'] && isset( $last['sum'], $last['also'] ) && $last['sum'] === self::sum( $form ) && ! array_diff( $also, $last['also'] ) ) {
+			$out['auto'] = 'off';
+		}
+		return $out;
+	}
+
+	/**
+	 * May this form with add-ons be tested by itself? Goes off here when the form or its add-ons are not the same any more.
+	 *
+	 * @param WPCF7_ContactForm $form Form.
+	 * @param array             $also Its add-ons.
+	 * @return array on, why (the reason when GuardNgin switched it off), time.
+	 */
+	private static function state( $form, $also ) {
+		$all = (array) GuardNgin_Lock::fresh( self::AUTO, array() );
+		$one = isset( $all[ $form->id() ] ) ? $all[ $form->id() ] : array();
+		if ( ! $one || ! empty( $one['why'] ) || ! $also ) {
+			return array( 'on' => false, 'why' => $one && $also && ! empty( $one['why'] ) ? $one['why'] : '', 'time' => $one ? $one['time'] : 0 );
+		}
+		// Some add-ons connect only on some pages, so a missing one is gone only when its plugin is not active any more.
+		$new  = array_diff( $also, $one['also'] );
+		$gone = array_diff( $one['also'], $also, array_map( 'dirname', self::active() ) );
+		$away = self::forwarding( $also, $form->id() );
+		$why  = '';
+		if ( $away ) {
+			$why = 'This add-on may keep the entries or pass them on: ' . implode( ', ', $away ) . '.';
+		} elseif ( $new || $gone ) {
+			$why = 'The add-ons of the form changed.' . ( $new ? ' New: ' . implode( ', ', $new ) . '.' : '' ) . ( $gone ? ' Gone: ' . implode( ', ', $gone ) . '.' : '' );
+		} elseif ( $one['sum'] !== self::sum( $form ) ) {
+			$why = 'The form or its email was changed.';
+		}
+		if ( $why ) {
+			$one                = array( 'why' => $why, 'time' => time(), 'seen' => array_diff( $also, $gone ) );
+			$all[ $form->id() ] = $one;
+			update_option( self::AUTO, $all, false );
+		}
+		return array( 'on' => ! $why, 'why' => $why, 'time' => $one['time'] );
+	}
+
+	/**
+	 * Switch the automatic test of a form with add-ons on or off, after a click.
+	 *
+	 * @param int  $id Form.
+	 * @param bool $on On or off.
+	 * @return array|null Item, null when this form has no such switch.
+	 */
+	public static function automate( $id, $on ) {
+		$pages = class_exists( 'WPCF7_ContactForm' ) ? self::cf7_pages() : array();
+		$form  = isset( $pages[ $id ] ) ? wpcf7_contact_form( $id ) : null;
+		if ( ! $form || GuardNgin_Runner::readonly() ) {
+			return null;
+		}
+		$also = self::integrations( $form );
+		if ( ! isset( self::buttons( $form, $also )['auto'] ) ) {
+			return null;
+		}
+		$all  = (array) GuardNgin_Lock::fresh( self::AUTO, array() );
+		$seen = isset( $all[ $id ]['seen'] ) ? $all[ $id ]['seen'] : array();
+		unset( $all[ $id ] );
+		if ( $on ) {
+			// Also what the timer saw and this page does not see. The person has read about it.
+			$all[ $id ] = array( 'sum' => self::sum( $form ), 'also' => array_values( array_unique( array_merge( $also, $seen ) ) ), 'time' => time() );
+		}
+		update_option( self::AUTO, $all, false );
+		return self::test( $form, $pages[ $id ] );
+	}
+
+	/**
+	 * Fingerprint of a form: its fields, its emails and its extra settings.
+	 *
+	 * @param WPCF7_ContactForm $form Form.
+	 * @return string
+	 */
+	private static function sum( $form ) {
+		return md5( (string) wp_json_encode( array( $form->prop( 'form' ), $form->prop( 'mail' ), $form->prop( 'mail_2' ), $form->prop( 'additional_settings' ) ) ) );
 	}
 
 	/**
@@ -219,7 +328,7 @@ class GuardNgin_Check_Forms {
 		if ( $why ) {
 			return GuardNgin_Tools::item( 'forms-test-' . $id, $why[0], 'Form "' . $form->title() . '": not tested', $why[1] );
 		}
-		return self::submit( $form, $pages[ $id ] ) + array( 'form' => $id );
+		return self::submit( $form, $pages[ $id ] ) + self::buttons( $form, self::integrations( $form ) );
 	}
 
 	/**
@@ -254,13 +363,15 @@ class GuardNgin_Check_Forms {
 	/**
 	 * Keep the last test of a form.
 	 *
-	 * @param int   $id   Form.
-	 * @param array $item Item.
+	 * @param int    $id   Form.
+	 * @param array  $item Item.
+	 * @param string $sum  Fingerprint of the tested form.
+	 * @param array  $also Its add-ons at that time.
 	 * @return array The item.
 	 */
-	private static function keep( $id, $item ) {
+	private static function keep( $id, $item, $sum = '', $also = array() ) {
 		$all        = (array) GuardNgin_Lock::fresh( self::LAST, array() );
-		$all[ $id ] = array( 'time' => time(), 'item' => $item );
+		$all[ $id ] = array( 'time' => time(), 'item' => $item, 'sum' => $sum, 'also' => $also );
 		update_option( self::LAST, $all, false );
 		return $item;
 	}
@@ -282,30 +393,41 @@ class GuardNgin_Check_Forms {
 			'_wpcf7_locale'         => $form->locale(),
 			'_wpcf7_unit_tag'       => 'wpcf7-f' . $form->id() . '-p' . $page . '-o1',
 			'_wpcf7_container_post' => $page,
-			'guardngin_test'        => GuardNgin_Formtest::WORD,
+			GuardNgin_Formtest::FIELD => GuardNgin_Formtest::open(),
 		);
+		$sum    = self::sum( $form );
+		$also   = self::integrations( $form );
 		// Written before the test: when PHP stops half-way, the form is not sent a second time.
 		self::keep( $form->id(), $t::item( $id, 'ask', $name . ': the test did not finish', 'The server did not answer in time. Send the test again.' ) );
 		$start = time();
 		$r     = self::post( rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' ), $fields, get_permalink( $page ) );
+		if ( ! is_wp_error( $r ) ) {
+			GuardNgin_Formtest::close();
+		}
 		$a     = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		$code  = is_wp_error( $r ) ? 'no answer' : wp_remote_retrieve_response_code( $r );
 		$state = isset( $a['status'] ) ? $a['status'] : '';
 		if ( 'mail_sent' === $state ) {
-			$sent = 0;
+			$n = array( 'sent' => 0, 'held' => 0 );
 			foreach ( (array) GuardNgin_Lock::fresh( GuardNgin_Maillog::OPTION, array() ) as $l ) {
-				$sent += $l['time'] >= $start && 'sent' === $l['result'] && 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD ) ? 1 : 0;
+				if ( $l['time'] >= $start && isset( $n[ $l['result'] ] ) && 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD ) ) {
+					++$n[ $l['result'] ];
+				}
 			}
-			$item = $sent
-				? $t::item( $id, 'ok', $name . ': test sent', 'Emails: ' . $sent . ', to the test address. Check that it arrives, and not in Spam.' )
-				: $t::item( $id, 'ask', $name . ': says "sent", but WordPress sent no email', 'Another plugin may send or stop the email. The client may be losing enquiries.' );
+			if ( $n['held'] ) {
+				$item = $t::item( $id, 'ask', $name . ': GuardNgin stopped the email of the test', 'Another plugin changed the receiver again, so the client could have got it. Visitors are not affected. A person must test this form.' );
+			} elseif ( $n['sent'] ) {
+				$item = $t::item( $id, 'ok', $name . ': test sent', 'Emails: ' . $n['sent'] . ', to the test address. Check that it arrives, and not in Spam. The check against spam was skipped for this test, so that check itself was not tested.' );
+			} else {
+				$item = $t::item( $id, 'ask', $name . ': says "sent", but WordPress sent no email', 'Another plugin may send or stop the email. The client may be losing enquiries.' );
+			}
 		} elseif ( 'validation_failed' === $state ) {
 			$item = $t::item( $id, 'info', $name . ': the test was refused by a field', $t::join( wp_list_pluck( isset( $a['invalid_fields'] ) ? (array) $a['invalid_fields'] : array(), 'field' ) ) . '. The form itself answers. It needs a value that GuardNgin does not know. A phone number and a country can be set in the settings.' );
 		} else {
-			$why  = array( 'spam' => 'The test was seen as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.' );
+			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.' );
 			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $code ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );
 		}
-		return self::keep( $form->id(), $item );
+		return self::keep( $form->id(), $item, $sum, $also );
 	}
 
 	/**
@@ -315,7 +437,11 @@ class GuardNgin_Check_Forms {
 	 * @return array Names.
 	 */
 	private static function integrations( $form ) {
-		$out = self::storing( array_merge( (array) get_option( 'active_plugins', array() ), is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) : array() ) );
+		$out = self::storing( self::active() );
+		// It connects its hook only on some pages.
+		if ( in_array( 'wpcf7-redirect', array_map( 'dirname', self::active() ), true ) ) {
+			$out[] = 'wpcf7-redirect';
+		}
 		if ( class_exists( 'Flamingo_Inbound_Message' ) ) {
 			$out[] = 'flamingo';
 		}
@@ -332,7 +458,18 @@ class GuardNgin_Check_Forms {
 				$out[] = $service;
 			}
 		}
-		return array_values( array_unique( array_filter( $out ) ) );
+		$out = array_unique( array_filter( $out ) );
+		sort( $out );
+		return $out;
+	}
+
+	/**
+	 * Active plugins of this site and of its network.
+	 *
+	 * @return array Plugin files.
+	 */
+	private static function active() {
+		return array_merge( (array) get_option( 'active_plugins', array() ), is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) : array() );
 	}
 
 	/**
@@ -345,11 +482,80 @@ class GuardNgin_Check_Forms {
 		$out = array();
 		foreach ( $active as $file ) {
 			$name = strtok( (string) $file, '/' );
-			if ( preg_match( '~^flamingo$|cfdb7|^contact-form-entries|^contact-form-submissions~i', $name ) || ( 'contact-form-7' !== $name && preg_match( '~cf7|contact-form-7|wpcf7~i', $name ) && preg_match( '~sheet|zap|hook|hubspot|crm|mailchimp|salesforce|zoho|pipedrive|sendinblue|brevo|activecampaign|telegram|slack|twilio|sms|whatsapp|airtable|notion|database|\bdb\b|storage|submission|entries|api|integration|connector|redirect~i', $name ) ) ) {
+			if ( preg_match( '~^flamingo$|cfdb7|^contact-form-entries|^contact-form-submissions~i', $name ) || ( 'contact-form-7' !== $name && preg_match( '~cf7|contact-form-7|wpcf7~i', $name ) && preg_match( '~sheet|zap|hook|hubspot|crm|mailchimp|salesforce|zoho|pipedrive|sendinblue|brevo|activecampaign|telegram|slack|twilio|sms|whatsapp|airtable|notion|database|\bdb\b|storage|submission|entries|api|integration|connector~i', $name ) ) ) {
 				$out[] = $name;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Which of these add-ons keep the entry or pass it on, or could do so without GuardNgin seeing it?
+	 *
+	 * @param array $also Names from integrations().
+	 * @param int   $id   Form.
+	 * @return array Names.
+	 */
+	private static function forwarding( $also, $id ) {
+		$out = array();
+		foreach ( $also as $name ) {
+			if ( 'wpcf7-redirect' === $name ) {
+				$away = array_diff( self::redirect_actions( $id ), self::REDIRECT );
+				if ( $away ) {
+					$out[] = $name . ' (' . implode( ', ', $away ) . ')';
+				}
+			} elseif ( in_array( $name, array( 'theme', 'other code', 'sendinblue', 'constant_contact' ), true ) || self::storing( array( $name . '/x.php' ) ) || self::reaches_out( WP_PLUGIN_DIR . '/' . $name ) ) {
+				$out[] = $name;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * What "Redirection for Contact Form 7" does after this form. Every action is a post of its own.
+	 *
+	 * @param int $id Form.
+	 * @return array Kinds, small letters.
+	 */
+	private static function redirect_actions( $id ) {
+		global $wpdb;
+		return array_values( array_unique( array_map( 'strtolower', $wpdb->get_col( $wpdb->prepare( "SELECT k.meta_value FROM $wpdb->posts p JOIN $wpdb->postmeta f ON f.post_id = p.ID AND f.meta_key = 'wpcf7_id' AND f.meta_value = %s JOIN $wpdb->postmeta k ON k.post_id = p.ID AND k.meta_key = 'action_type' LEFT JOIN $wpdb->postmeta s ON s.post_id = p.ID AND s.meta_key = 'action_status' WHERE p.post_type = 'wpcf7r_action' AND p.post_status <> 'trash' AND COALESCE( s.meta_value, 'on' ) <> 'off'", (string) $id ) ) ) ) );
+	}
+
+	/**
+	 * Can the code of a plugin send something away or save it? When it is not certain, the answer is yes.
+	 *
+	 * @param string $path Folder, or the file of a plugin without one.
+	 * @return bool
+	 */
+	public static function reaches_out( $path ) {
+		static $known = array();
+		if ( isset( $known[ $path ] ) ) {
+			return $known[ $path ];
+		}
+		$known[ $path ] = true;
+		if ( ! is_readable( $path ) ) {
+			return true;
+		}
+		if ( is_file( $path ) ) {
+			$files = array( new SplFileInfo( $path ) );
+		} elseif ( is_dir( $path ) ) {
+			$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD );
+		} else {
+			return true;
+		}
+		$n = 0;
+		foreach ( $files as $f ) {
+			if ( ! preg_match( '~\.(php|inc|phtml)$~i', $f->getFilename() ) ) {
+				continue;
+			}
+			$code = ++$n > 500 ? false : @file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+			if ( false === $code || preg_match( '~wp_(?:safe_)?remote_|curl_|sockopen|stream_socket|SoapClient|Guzzle|WP_Http|https?://[^\s"\']*(?:api|hook)|(?<![\w>:])mail\s*\(|file_put_contents|fputcsv|fwrite|put_contents|wp_insert_|->\s*(?:insert|replace|query)\s*\(|wp_schedule_|as_(?:enqueue|schedule)_~i', $code ) ) {
+				return true;
+			}
+		}
+		$known[ $path ] = 0 === $n;
+		return $known[ $path ];
 	}
 
 	/**
@@ -418,13 +624,17 @@ class GuardNgin_Check_Forms {
 			$name = (string) $tag->name;
 			$type = (string) $tag->basetype;
 			$must = '*' === substr( (string) $tag->type, -1 );
-			if ( in_array( $type, array( 'quiz', 'captchar', 'recaptcha', 'turnstile', 'hcaptcha' ), true ) ) {
+			if ( in_array( strtolower( $name ), self::LOGIN, true ) ) {
+				return 'The form has a field with the name of a login field (' . $name . ').';
+			}
+			// reCAPTCHA and Turnstile are part of the check against spam, and that is skipped for our own test.
+			if ( in_array( $type, array( 'quiz', 'captchar', 'hcaptcha' ), true ) ) {
 				return 'The form has a question or captcha against robots.';
 			}
 			if ( 'file' === $type && $must ) {
 				return 'The form needs a file.';
 			}
-			if ( '' === $name || in_array( $type, array( 'submit', 'file', 'honeypot', 'hidden' ), true ) ) {
+			if ( '' === $name || in_array( $type, array( 'submit', 'file', 'honeypot', 'hidden', 'recaptcha', 'turnstile' ), true ) ) {
 				continue;
 			}
 			switch ( $type ) {
@@ -507,7 +717,7 @@ class GuardNgin_Check_Forms {
 		foreach ( array( 'Divi contact form' => '[et_pb_contact_form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
 			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'revision' AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
-				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ': ' . $n, 'The form test is not supported yet for this kind of form. Do not send IHTEST through it: the client could get the email.' );
+				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ': not tested yet by GuardNgin (' . $n . ')', 'The form test works for Contact Form 7 only. A person must test this one. Do not count on the word IHTEST here: the client gets the email.' );
 			}
 		}
 		if ( ! $out && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {

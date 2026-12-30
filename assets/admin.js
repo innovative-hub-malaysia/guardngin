@@ -145,7 +145,13 @@
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '#gn-all, [data-do]' );
 		var card, module, what, job;
-		if ( ! button || busy ) {
+		if ( ! button ) {
+			return;
+		}
+		if ( busy ) {
+			if ( 'checkbox' === button.type ) {
+				e.preventDefault();
+			}
 			return;
 		}
 		card = button.closest( '[data-module]' );
@@ -161,8 +167,11 @@
 		} else if ( 'check' === what ) {
 			job = check( module );
 		} else {
-			job = ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+			job = ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
+				if ( ! r.success && 'checkbox' === button.type ) {
+					button.checked = ! button.checked;
+				}
 				if ( r.success ) {
 					show( module, r.data );
 					if ( 'undo' === what ) {

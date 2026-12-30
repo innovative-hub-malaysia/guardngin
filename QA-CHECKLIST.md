@@ -9,18 +9,24 @@
 - [ ] Dashboard, Settings and History: open, no PHP message, also on a phone
 - [ ] Fix, then Undo in History: the old value is back
 - [ ] Ignore a point: it leaves the count
+- [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
 - [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest
 - [ ] Check now sends no form test. The round of the timer sends one per form, the next round none. "Send test" sends one
-- [ ] With Flamingo active: the test waits for a click, also in the round of the timer
+- [ ] With Flamingo active: the test waits for a click, also in the round of the timer, and there is no switch
+- [ ] With Redirection for Contact Form 7: after one test there is a switch. On: the timer sends the test. Change the form: the switch is off, with the reason
+- [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
+- [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
 - [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert
+- [ ] Network: the administrator of one site cannot open GuardNgin, a new site has the timer
 - [ ] Three processes at the same time: one works, one history line, one alert
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
 - [ ] Round by the timer: one alert, the next round without news sends none
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
+- [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
 - [ ] The same with "make the JPG smaller": same pixels, no extra file. Delete the picture: its copies are gone
 - [ ] Full disk, broken picture: the original is the same, the check reports it
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file

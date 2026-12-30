@@ -33,9 +33,9 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 		<tr>
 			<th scope="row"><label for="gn-test">Send form tests to</label></th>
 			<td><input type="email" class="regular-text" name="test_email" id="gn-test" value="<?php echo esc_attr( $guardngin_s['test_email'] ); ?>" <?php echo $guardngin_fixed ? 'readonly' : ''; ?>>
-			<p class="description"><?php echo $guardngin_fixed ? 'Set in wp-config.php.' : 'When a form has a field that is IHTEST or starts with that word, its email comes here and not to the client. Empty = that email is not sent at all. Works for Contact Form 7.'; ?></p>
-			<label><input type="checkbox" name="form_test" value="1" <?php checked( $guardngin_s['form_test'] ); ?>> Test every contact form once a month</label>
-			<p class="description">Only the email is redirected. When a form also saves entries or sends them to another system, the test waits for a click on "Send test".</p></td>
+			<p class="description"><?php echo $guardngin_fixed ? 'Set in wp-config.php.' : 'When a form has a field that is IHTEST or starts with that word, its email comes here and not to the client. Empty = that email is not sent at all. Contact Form 7 only.'; ?></p>
+			<label><input type="checkbox" name="form_test" value="1" <?php checked( $guardngin_s['form_test'] ); ?>> Test the forms of Contact Form 7 once a month</label>
+			<p class="description">Only the email is redirected. A form with an add-on waits for a click on "Send test". After that worked, it has its own switch on the dashboard. A form that saves entries or sends them to another system is never tested by itself.</p></td>
 		</tr>
 		<tr>
 			<th scope="row"><label for="gn-phone">Values for the form test</label></th>
@@ -68,7 +68,8 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 		</tr>
 		<tr>
 			<th scope="row">Updates of GuardNgin</th>
-			<td><label><input type="checkbox" name="auto_update" value="1" <?php checked( $guardngin_s['auto_update'] ); ?>> Install new versions by itself</label></td>
+			<td><label><input type="checkbox" name="auto_update" value="1" <?php checked( $guardngin_s['auto_update'] ); ?>> Install new versions by itself</label>
+			<p class="description"><?php echo '' === GuardNgin_Updates::PUBLIC_KEY ? 'Off in this copy: it has no key to check new versions. Update it by hand.' : 'Only a version with the right signature is installed, also after a click.'; ?></p></td>
 		</tr>
 	</table>
 	<?php submit_button( 'Save' ); ?>

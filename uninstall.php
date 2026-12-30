@@ -11,11 +11,11 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
  * One site.
  */
 function guardngin_uninstall_site() {
-	foreach ( array( 'settings', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'db_size', 'jobs', 'lock' ) as $name ) {
+	foreach ( array( 'settings', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'clearing', 'db_size', 'jobs', 'lock' ) as $name ) {
 		delete_option( 'guardngin_' . $name );
 	}
 	delete_option( 'external_updates-guardngin' );
-	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed' ) as $key ) {
+	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies' ) as $key ) {
 		delete_post_meta_by_key( $key );
 	}
 	delete_transient( 'guardngin_php_token' );

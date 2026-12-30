@@ -5,19 +5,7 @@
  * @package GuardNgin
  */
 
-$GLOBALS['uploads'] = str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-pictures';
-
-/**
- * Delete the test folder.
- *
- * @param string $dir Folder.
- */
-function wipe( $dir ) {
-	foreach ( is_dir( $dir ) ? array_diff( scandir( $dir ), array( '.', '..' ) ) : array() as $f ) {
-		is_dir( "$dir/$f" ) && ! is_link( "$dir/$f" ) ? wipe( "$dir/$f" ) : unlink( "$dir/$f" );
-	}
-	is_dir( $dir ) && rmdir( $dir );
-}
+$GLOBALS['uploads'] = str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-pictures-' . getmypid();
 
 /**
  * Make a picture with some detail, with the library that this PHP has.
@@ -82,7 +70,13 @@ function pictures( $name, $run ) {
 	mkdir( $GLOBALS['uploads'] );
 	$GLOBALS['postmeta'] = array();
 	$GLOBALS['cron']     = array();
-	group( "pictures $name", $run );
+	group(
+		"pictures $name",
+		static function () use ( $run ) {
+			$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'upload_files' ) );
+			$run();
+		}
+	);
 	wipe( $GLOBALS['uploads'] );
 }
 
@@ -318,4 +312,72 @@ pictures( 'check', static function () use ( $P ) {
 	same( 'pictures the button never runs by itself', false, GuardNgin_Fixes::all()['resmushit-off']['auto'] );
 	$GLOBALS['options']['active_plugins'] = array();
 	same( 'pictures nothing to switch off', false, GuardNgin_Fixes::apply( 'resmushit-off' )['ok'] );
+} );
+
+pictures( 'B4 visitors', static function () use ( $P ) {
+	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
+	$file = picture( 'a.jpg', 900, 700, 97 );
+	$was  = md5_file( $file );
+	foreach ( array( 'a visitor' => array( 0, array(), '0' ), 'a customer' => array( 20, array( 'read' ), '20' ), 'the picture of a visitor, sizes made again by staff' => array( 1, array( 'upload_files' ), '0' ), 'of a customer' => array( 1, array( 'upload_files' ), '20' ), 'a form that writes under the name of staff' => array( 0, array(), '1' ) ) as $name => $x ) {
+		attachment( 5, 'a.jpg' );
+		$GLOBALS['posts'][5]['post_author'] = $x[2];
+		$GLOBALS['stub_user']               = array( 'id' => $x[0], 'caps' => $x[1] );
+		$P::uploaded( array(), 5 );
+		$P::run();
+		same( "pictures B4 $name", array( $was, false, '' ), array( md5_file( $file ), is_file( "$file.webp" ), get_post_meta( 5, $P::QUEUE ) ) );
+	}
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'upload_files' ) );
+	$P::uploaded( array(), 5 );
+	$P::run();
+	same( 'pictures B4 staff', true, is_file( "$file.webp" ) );
+} );
+
+pictures( 'A3 replaced', static function () use ( $P ) {
+	$file = picture( 'a.jpg' );
+	$size = picture( 'a-150x100.jpg', 150, 100 );
+	$meta = array( 'sizes' => array( 's' => array( 'file' => 'a-150x100.jpg' ) ) );
+	attachment( 5, 'a.jpg', $meta );
+	$P::uploaded( $meta, 5 );
+	$P::run();
+	$copy = md5_file( "$file.webp" );
+	$P::uploaded( $meta, 5 );
+	same( 'pictures A3 the same picture keeps its copy', $copy, md5_file( "$file.webp" ) );
+	$P::run();
+	// A month later: another picture with the same name, and a time that is older than the copy.
+	$GLOBALS['posts'][5]['time'] = time() - 30 * 86400;
+	picture( 'a.jpg', 500, 300 );
+	touch( $file, time() - 86400 );
+	clearstatcache();
+	$P::uploaded( $meta, 5 );
+	same( 'pictures A3 the wrong copy is gone at once', array( false, true ), array( is_file( "$file.webp" ), is_file( "$size.webp" ) ) );
+	$P::run();
+	same( 'pictures A3 the new copy shows the new picture', 500, getimagesize( "$file.webp" )[0] );
+	// The new one is so small that no copy is worth it.
+	picture( 'a.jpg', 8, 8, 10 );
+	$P::uploaded( $meta, 5 );
+	$P::run();
+	same( 'pictures A3 no copy is better than a wrong one', true, ! is_file( "$file.webp" ) || 8 === getimagesize( "$file.webp" )[0] );
+
+	// A copy that something else made: only a newer picture counts.
+	$other = picture( 'b.jpg' );
+	file_put_contents( "$other.webp", 'theirs' );
+	touch( $other, time() - 100 );
+	attachment( 6, 'b.jpg', array(), 30 * 86400 );
+	$P::uploaded( array(), 6 );
+	same( 'pictures A3 their copy stays', 'theirs', file_get_contents( "$other.webp" ) );
+	touch( "$other.webp", time() - 200 );
+	clearstatcache();
+	$P::uploaded( array(), 6 );
+	same( 'pictures A3 their old copy goes', false, is_file( "$other.webp" ) );
+
+	// GuardNgin makes the picture itself smaller: that is not "replaced".
+	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
+	$big = picture( 'c.jpg', 900, 700, 97 );
+	attachment( 7, 'c.jpg' );
+	$P::uploaded( array(), 7 );
+	$P::run();
+	touch( "$big.webp", time() - 50 );
+	$was = md5_file( "$big.webp" );
+	$P::uploaded( array(), 7 );
+	same( 'pictures A3 our own smaller picture keeps its copy', $was, is_file( "$big.webp" ) ? md5_file( "$big.webp" ) : '' );
 } );

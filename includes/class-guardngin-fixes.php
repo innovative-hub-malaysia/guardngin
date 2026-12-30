@@ -86,6 +86,9 @@ class GuardNgin_Fixes {
 		if ( ! isset( $all[ $id ] ) || GuardNgin_Runner::readonly() ) {
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
+		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
 		$line = array(
 			'key'     => wp_generate_password( 12, false ),
 			'time'    => time(),
@@ -131,6 +134,9 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	public static function undo( $key ) {
+		if ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
 		$log = self::log();
 		$all = self::all();
 		foreach ( $log as $n => $line ) {
@@ -206,29 +212,36 @@ class GuardNgin_Fixes {
 		if ( ! function_exists( 'rocket_clean_domain' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
+		// Saved pages link these files. When PHP stops half-way, a later request clears the pages: GuardNgin_Schedule::finish_clearing().
+		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		rocket_clean_domain();
 		if ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'do_remove_static_resources' ) ) {
 			ET_Core_PageResource::do_remove_static_resources( 'all', 'all' );
 		}
-		rocket_clean_domain();
 		if ( function_exists( 'rocket_clean_minify' ) ) {
 			rocket_clean_minify();
 		}
+		// Again: a visitor can have opened a page in between.
+		rocket_clean_domain();
+		delete_option( GuardNgin_Schedule::CLEARING );
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
 	}
 
 	/**
-	 * Is this a safe role for new users? Only a role that can change something is corrected by itself.
+	 * Is this a safe role for new users? Only the three known roles with real power are corrected by themselves. A site
+	 * can give its new users the role author or contributor on purpose, so that is a recommendation.
 	 *
 	 * @param string $role Role.
-	 * @return string ok, fix, or ask.
+	 * @return string ok, fix, tip or ask.
 	 */
 	public static function judge_role( $role ) {
 		if ( in_array( $role, array( 'subscriber', 'customer' ), true ) ) {
 			return 'ok';
 		}
-		$r     = get_role( $role );
-		$power = array( 'edit_posts', 'edit_pages', 'edit_others_posts', 'publish_posts', 'upload_files', 'unfiltered_html', 'manage_options', 'edit_theme_options', 'activate_plugins', 'install_plugins', 'edit_users', 'create_users', 'promote_users' );
-		return $r && array_intersect( $power, array_keys( array_filter( (array) $r->capabilities ) ) ) ? 'fix' : 'ask';
+		if ( in_array( $role, array( 'administrator', 'editor', 'shop_manager' ), true ) ) {
+			return 'fix';
+		}
+		return in_array( $role, array( 'author', 'contributor' ), true ) ? 'tip' : 'ask';
 	}
 
 	/**
@@ -254,7 +267,7 @@ class GuardNgin_Fixes {
 	/** Default role. @return array */
 	private static function do_default_role() {
 		if ( 'fix' !== self::judge_role( (string) get_option( 'default_role' ) ) ) {
-			return array( 'ok' => false, 'message' => 'This role cannot change anything, or it is unknown. A person must decide.' );
+			return array( 'ok' => false, 'message' => 'Only administrator, editor and shop manager are corrected. For another role a person must decide.' );
 		}
 		$role = class_exists( 'WooCommerce' ) && get_role( 'customer' ) ? 'customer' : 'subscriber';
 		return self::options( array( 'default_role' => $role ), 'Default role is now ' . $role . '.' );

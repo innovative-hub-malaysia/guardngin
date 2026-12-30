@@ -29,8 +29,12 @@ class GuardNgin_Check_Pictures {
 	public static function plugins() {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
-		$list = GuardNgin_Pictures::others();
-		if ( $list ) {
+		$all  = GuardNgin_Pictures::others();
+		$list = array_diff( $all, GuardNgin_Pictures::WIDER );
+		if ( $all && ! $list ) {
+			// These do much more than pictures, so there is nothing to replace.
+			$out[] = $t::item( 'pictures-new', 'info', 'New pictures are made smaller by ' . implode( ', ', $all ), 'So GuardNgin leaves them alone.' );
+		} elseif ( $list ) {
 			$out[] = $t::tip(
 				'pictures-plugin',
 				'GuardNgin can replace this: ' . implode( ', ', $list ),

@@ -1,12 +1,15 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second]
+ *
+ * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
+ * With names they can run at the same time, each with its own temporary folder.
  *
  * @package GuardNgin
  */
 
 error_reporting( E_ALL );
-define( 'ABSPATH', sys_get_temp_dir() . '/guardngin-tests/' );
+define( 'ABSPATH', str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-' . getmypid() . '/' );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
 define( 'WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins' );
 define( 'WPINC', 'wp-includes' );
@@ -17,7 +20,7 @@ define( 'KB_IN_BYTES', 1024 );
 define( 'MB_IN_BYTES', 1048576 );
 define( 'GUARDNGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
-define( 'GUARDNGIN_VERSION', 'test' );
+define( 'GUARDNGIN_VERSION', '9.0.0' );
 set_error_handler(
 	static function ( $no, $text, $file, $line ) {
 		if ( ! ( error_reporting() & $no ) ) {
@@ -29,6 +32,10 @@ set_error_handler(
 	}
 );
 
+if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
+	// As wp-includes/compat.php does it.
+	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
+}
 require __DIR__ . '/stubs.php';
 foreach ( array( 'settings', 'formtest', 'maillog', 'schedule', 'pictures', 'updates', 'tools', 'lock', 'job', 'fixes', 'runner' ) as $f ) {
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
@@ -56,7 +63,50 @@ function same( $name, $want, $is ) {
 	$GLOBALS['failed']++;
 	echo "FAILED $name\n  want " . json_encode( $want ) . "\n  is   " . json_encode( $is ) . "\n";
 }
-foreach ( array( 'checks', 'plugin', 'review', 'pictures' ) as $f ) {
+
+/**
+ * A group that stops half-way counts as failed.
+ *
+ * @param string   $name Group.
+ * @param callable $run  Tests.
+ */
+function group( $name, $run ) {
+	$_POST                     = array();
+	$_SERVER                   = array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/contact/' );
+	$GLOBALS['stub_admin']     = false;
+	$GLOBALS['stub_ajax']      = false;
+	$GLOBALS['stub_user']      = array( 'id' => 0, 'caps' => array() );
+	$GLOBALS['stub_multisite'] = false;
+	$GLOBALS['pagenow']        = 'index.php';
+	$GLOBALS['mails']          = array();
+	$GLOBALS['options']        = array();
+	$GLOBALS['site_options']   = array();
+	$GLOBALS['hooks']          = array();
+	$GLOBALS['mail_ok']        = true;
+	WPCF7_Submission::$data    = null;
+	request();
+	try {
+		$run();
+	} catch ( Throwable $e ) {
+		$GLOBALS['failed']++;
+		echo "FAILED $name stopped: " . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ")\n";
+	}
+}
+
+/**
+ * A new page load: what the form test remembered about the last one is gone.
+ *
+ * @param array      $post  Submitted data.
+ * @param array|null $fields Fields that Contact Form 7 is working on, null = it is not working on a form.
+ */
+function request( $post = array(), $fields = null ) {
+	$_POST                  = $post;
+	WPCF7_Submission::$data = $fields;
+	$GLOBALS['hooks']       = array();
+	GuardNgin_Formtest::init();
+}
+$parts = array_slice( $argv, 1 );
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

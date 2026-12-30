@@ -14,7 +14,6 @@ class GuardNgin_Admin {
 
 	const PAGE  = 'guardngin';
 	const NONCE = 'guardngin_admin';
-	const CAP   = 'manage_options';
 
 	/**
 	 * Hooks.
@@ -24,7 +23,7 @@ class GuardNgin_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_guardngin_save', array( __CLASS__, 'save' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'formtest' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'formtest', 'formauto' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// The website tells the command line which PHP it uses. Needs a key that works once.
@@ -40,7 +39,7 @@ class GuardNgin_Admin {
 
 	/** Menu. */
 	public static function menu() {
-		add_menu_page( 'GuardNgin', 'GuardNgin', self::CAP, self::PAGE, array( __CLASS__, 'page' ), 'dashicons-shield', 81 );
+		add_menu_page( 'GuardNgin', 'GuardNgin', GuardNgin_Settings::cap(), self::PAGE, array( __CLASS__, 'page' ), 'dashicons-shield', 81 );
 	}
 
 	/**
@@ -81,7 +80,7 @@ class GuardNgin_Admin {
 
 	/** Stop when this is not an administrator who clicked on this page. */
 	private static function allowed() {
-		if ( ! current_user_can( self::CAP ) || ! check_ajax_referer( self::NONCE, 'nonce', false ) ) {
+		if ( ! GuardNgin_Settings::may_change() || ! check_ajax_referer( self::NONCE, 'nonce', false ) ) {
 			wp_send_json_error( 'Not allowed. Load the page again.', 403 );
 		}
 		guardngin_load_checks();
@@ -191,6 +190,19 @@ class GuardNgin_Admin {
 		wp_send_json_error( 'This form is on no page.' );
 	}
 
+	/** Switch the automatic test of one form on or off. */
+	public static function ajax_formauto() {
+		self::allowed();
+		$lock = self::begin();
+		$item = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'automate' ), (int) self::post( 'form' ), 'on' === self::post( 'to' ) );
+		if ( $item ) {
+			GuardNgin_Runner::replace( 'forms', $item );
+			self::done( $lock, array( 'message' => 'on' === self::post( 'to' ) ? 'This form is tested by itself from now on.' : 'This form is not tested by itself any more.', 'html' => self::card( 'forms' ) ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( 'Not possible for this form as it is now. Send a test first, then check again.' );
+	}
+
 	/** Ignore a point, or look at it again. */
 	public static function ajax_ignore() {
 		self::allowed();
@@ -204,7 +216,7 @@ class GuardNgin_Admin {
 
 	/** Save the settings. */
 	public static function save() {
-		if ( ! current_user_can( self::CAP ) ) {
+		if ( ! GuardNgin_Settings::may_change() ) {
 			wp_die( 'Not allowed.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::NONCE );
@@ -230,7 +242,7 @@ class GuardNgin_Admin {
 
 	/** The page. */
 	public static function page() {
-		if ( ! current_user_can( self::CAP ) ) {
+		if ( ! GuardNgin_Settings::may_change() ) {
 			return;
 		}
 		guardngin_load_checks();
@@ -346,6 +358,9 @@ class GuardNgin_Admin {
 					$html .= '<p class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
 						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';
+					}
+					if ( ! empty( $i['auto'] ) && ! $skip ) {
+						$html .= '<label class="gn-switch"><input type="checkbox" data-do="formauto" data-form="' . (int) $i['form'] . '" data-to="' . ( 'on' === $i['auto'] ? 'off' : 'on' ) . '"' . ( 'on' === $i['auto'] ? ' checked' : '' ) . '> Test this form automatically</label> ';
 					}
 					if ( $i['fix'] && ! $skip ) {
 						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';

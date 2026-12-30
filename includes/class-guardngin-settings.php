@@ -42,6 +42,25 @@ class GuardNgin_Settings {
 	}
 
 	/**
+	 * Who may see and use GuardNgin. In a network a site administrator normally cannot touch plugins, so there it is
+	 * the administrator of the network.
+	 *
+	 * @return string Capability.
+	 */
+	public static function cap() {
+		return is_multisite() ? 'manage_network_options' : 'manage_options';
+	}
+
+	/**
+	 * May the current user change something?
+	 *
+	 * @return bool
+	 */
+	public static function may_change() {
+		return current_user_can( self::cap() );
+	}
+
+	/**
 	 * All settings, or one.
 	 *
 	 * @param string|null $key Setting name.

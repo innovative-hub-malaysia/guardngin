@@ -64,15 +64,234 @@ function wp_list_pluck( $l, $f ) {
 		$l
 	);
 }
-function wp_mail( $to, $subject, $body ) {
-	$GLOBALS['mails'][] = compact( 'to', 'subject', 'body' );
-	return $GLOBALS['mail_ok'];
+/**
+ * Delete the test folder.
+ *
+ * @param string $dir Folder.
+ */
+function wipe( $dir ) {
+	foreach ( is_dir( $dir ) ? array_diff( scandir( $dir ), array( '.', '..' ) ) : array() as $f ) {
+		is_dir( "$dir/$f" ) && ! is_link( "$dir/$f" ) ? wipe( "$dir/$f" ) : unlink( "$dir/$f" );
+	}
+	is_dir( $dir ) && rmdir( $dir );
+}
+
+// GuardNgin looks where wp_mail comes from, so it is in the same place as in WordPress.
+foreach ( array( WPINC . '/pluggable.php' => 'function wp_mail( $to, $subject, $body, $headers = "" ) { return stub_mail( $to, $subject, $body, $headers ); }', 'wp-admin/includes/plugin.php' => '' ) as $file => $code ) {
+	is_dir( dirname( ABSPATH . $file ) ) || mkdir( dirname( ABSPATH . $file ), 0777, true );
+	file_put_contents( ABSPATH . $file, '<?php ' . $code );
+}
+require ABSPATH . WPINC . '/pluggable.php';
+register_shutdown_function( static function () {
+	wipe( rtrim( ABSPATH, '/' ) );
+} );
+
+/**
+ * The same steps as wp_mail(): filter, last look, the mailer with Cc and Bcc from the headers, last hook, send.
+ */
+function stub_mail( $to, $subject, $body, $headers = '' ) {
+	$mail = apply_filters( 'wp_mail', compact( 'to', 'subject', 'body', 'headers' ) );
+	$send = apply_filters( 'pre_wp_mail', null, $mail );
+	if ( null !== $send ) {
+		return $send;
+	}
+	$mailer = new $GLOBALS['mailer']();
+	foreach ( (array) $mail['to'] as $a ) {
+		$mailer->addAddress( $a );
+	}
+	foreach ( is_array( $mail['headers'] ) ? $mail['headers'] : explode( "\n", $mail['headers'] ) as $line ) {
+		if ( preg_match( '~^b?cc:\s*(.+)$~i', trim( $line ), $m ) ) {
+			$mailer->addBCC( $m[1] );
+		}
+	}
+	do_action( 'phpmailer_init', $mailer );
+	if ( ! $mailer->list || ! $GLOBALS['mail_ok'] ) {
+		return false;
+	}
+	$GLOBALS['mails'][] = array( 'to' => $mail['to'], 'subject' => $mail['subject'], 'body' => $mail['body'], 'all' => array_keys( $mailer->list ) );
+	GuardNgin_Maillog::ok( $mail );
+	return true;
+}
+
+/** The used part of PHPMailer. */
+class Fake_Mailer {
+	public $list = array();
+	public function addAddress( $a ) {
+		$this->list[ strtolower( $a ) ] = true;
+	}
+	public function addBCC( $a ) {
+		$this->addAddress( $a );
+	}
+	public function clearAllRecipients() {
+		$this->list = array();
+	}
+	public function getAllRecipientAddresses() {
+		return $this->list;
+	}
+}
+$GLOBALS['mailer'] = 'Fake_Mailer';
+
+// Hooks, in the order of WordPress: number, then who came first.
+$GLOBALS['hooks'] = array();
+function add_filter( $h, $f, $p = 10, $n = 1 ) {
+	$GLOBALS['hooks'][ $h ][ $p ][] = array( $f, $n );
+}
+function add_action( $h, $f, $p = 10, $n = 1 ) {
+	add_filter( $h, $f, $p, $n );
+}
+function remove_filter( $h, $f, $p = 10 ) {
+	foreach ( isset( $GLOBALS['hooks'][ $h ][ $p ] ) ? $GLOBALS['hooks'][ $h ][ $p ] : array() as $k => $one ) {
+		if ( $one[0] === $f ) {
+			unset( $GLOBALS['hooks'][ $h ][ $p ][ $k ] );
+		}
+	}
+}
+function remove_action( $h, $f, $p = 10 ) {
+	remove_filter( $h, $f, $p );
+}
+function apply_filters( $h, $v, ...$more ) {
+	$all = isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array();
+	ksort( $all );
+	foreach ( $all as $list ) {
+		foreach ( $list as $one ) {
+			$v = call_user_func_array( $one[0], array_slice( array_merge( array( $v ), $more ), 0, $one[1] ) );
+		}
+	}
+	return $v;
+}
+function do_action( $h, ...$args ) {
+	$all = isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array();
+	ksort( $all );
+	foreach ( $all as $list ) {
+		foreach ( $list as $one ) {
+			call_user_func_array( $one[0], array_slice( $args, 0, $one[1] ) );
+		}
+	}
+}
+
+/** One form of Contact Form 7. */
+class WPCF7_ContactForm {
+	public static $all = array();
+	public $id;
+	public $props;
+	public $tags;
+	public function __construct( $id, $tags, $props = array() ) {
+		$this->id         = $id;
+		$this->tags       = $tags;
+		$this->props      = $props + array( 'form' => implode( ' ', $tags ), 'mail' => array( 'recipient' => 'client@example.com' ) );
+		self::$all[ $id ] = $this;
+	}
+	public static function find() {
+		return array_values( self::$all );
+	}
+	public function id() {
+		return $this->id;
+	}
+	public function title() {
+		return 'Form ' . $this->id;
+	}
+	public function locale() {
+		return 'en_US';
+	}
+	public function prop( $n ) {
+		return isset( $this->props[ $n ] ) ? $this->props[ $n ] : null;
+	}
+	public function scan_form_tags() {
+		return array_map( static function ( $n ) {
+			$type = strtok( $n, ' ' );
+			return (object) array( 'type' => $type, 'basetype' => rtrim( $type, '*' ), 'name' => (string) strtok( ' ' ), 'values' => array() );
+		}, $this->tags );
+	}
+}
+function wpcf7_contact_form( $id ) {
+	return isset( WPCF7_ContactForm::$all[ $id ] ) ? WPCF7_ContactForm::$all[ $id ] : null;
+}
+function rest_url( $p ) {
+	return 'https://www.example.com/wp-json/' . $p;
+}
+function get_permalink( $id ) {
+	return 'https://www.example.com/?p=' . $id;
+}
+function is_post_type_viewable() {
+	return true;
+}
+function is_plugin_active( $f ) {
+	return in_array( $f, (array) get_option( 'active_plugins', array() ), true );
+}
+
+/**
+ * The website receives a form: a new page load with its own hooks, the check against spam, the email, the answer.
+ * $GLOBALS['web'] = code of other plugins in that page load. $GLOBALS['spam'] = answer of reCAPTCHA. $GLOBALS['dead'] = no answer.
+ */
+function wp_remote_post( $url, $args ) {
+	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
+	$post = array_combine( $m[1], $m[2] );
+	$keep = array( $_POST, $GLOBALS['hooks'], WPCF7_Submission::$data );
+	request( $post, array_filter( $post, static function ( $k ) {
+		return '_' !== $k[0];
+	}, ARRAY_FILTER_USE_KEY ) );
+	add_filter( 'wpcf7_spam', static function ( $spam ) {
+		return $spam || $GLOBALS['spam'];
+	}, 9 );
+	if ( $GLOBALS['web'] ) {
+		$GLOBALS['web']();
+	}
+	$spam  = ! apply_filters( 'wpcf7_skip_spam_check', false ) && apply_filters( 'wpcf7_spam', false );
+	$state = $spam ? 'spam' : ( wp_mail( 'client@example.com', 'Enquiry', 'x', "Cc: boss@example.com\nReply-To: v@example.com" ) ? 'mail_sent' : 'mail_failed' );
+	if ( $GLOBALS['late'] ) {
+		$GLOBALS['late']();
+	}
+	request();
+	list( $_POST, $GLOBALS['hooks'], WPCF7_Submission::$data ) = $keep;
+	return $GLOBALS['dead'] ? new WP_Error( 'x', 'timeout' ) : array( 'code' => 200, 'headers' => array(), 'body' => json_encode( array( 'status' => $state ) ) );
+}
+$GLOBALS['web']  = null;
+$GLOBALS['late'] = null;
+$GLOBALS['spam'] = false;
+$GLOBALS['dead'] = false;
+
+/** Contact Form 7: there is a submission only while it works on a form. */
+class WPCF7_Submission {
+	public static $data = null;
+	public static function get_instance() {
+		return null === self::$data ? null : new self();
+	}
+	public function get_posted_data() {
+		return self::$data;
+	}
 }
 function wp_generate_password( $n = 12, $s = true ) {
 	return substr( bin2hex( random_bytes( $n ) ), 0, $n );
 }
+$GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
 function is_user_logged_in() {
-	return false;
+	return $GLOBALS['stub_user']['id'] > 0;
+}
+function wp_get_current_user() {
+	return (object) array( 'user_login' => 'user' . $GLOBALS['stub_user']['id'] );
+}
+function current_user_can( $c ) {
+	return in_array( $c, $GLOBALS['stub_user']['caps'], true );
+}
+/** Users 1 to 9 are staff, the others are customers. */
+function user_can( $id, $c ) {
+	return $id > 0 && $id < 10;
+}
+$GLOBALS['site_options'] = array();
+function get_site_option( $k, $d = false ) {
+	return array_key_exists( $k, $GLOBALS['site_options'] ) ? $GLOBALS['site_options'][ $k ] : $d;
+}
+function get_site_transient( $k ) {
+	return get_site_option( '_site_transient_' . $k );
+}
+function wp_load_alloptions() {
+	return $GLOBALS['options'];
+}
+function wp_json_encode( $v ) {
+	return json_encode( $v );
+}
+function wp_delete_file( $f ) {
+	is_file( $f ) && unlink( $f );
 }
 function get_role( $r ) {
 	$caps = array( 'subscriber' => array( 'read' ), 'customer' => array( 'read' ), 'reader_club' => array( 'read', 'read_private_posts' ), 'editor' => array( 'read', 'edit_posts' ), 'administrator' => array( 'edit_posts', 'manage_options' ) );
@@ -124,15 +343,18 @@ function rest_get_url_prefix() {
 function sanitize_text_field( $v ) {
 	return trim( strip_tags( (string) $v ) );
 }
-function add_filter() {}
-function add_action() {}
-function remove_filter() {}
 function wp_cache_delete() {}
 function wp_cache_get() {
 	return false;
 }
 function wp_cache_set() {}
 function guardngin_load_checks() {}
+function wp_get_schedule( $h ) {
+	return isset( $GLOBALS['cron'][ $h ] ) ? 'guardngin_monthly' : false;
+}
+function wp_schedule_event( $t, $name, $h ) {
+	$GLOBALS['cron'][ $h ] = $t;
+}
 function wp_schedule_single_event( $t, $h ) {
 	$GLOBALS['cron'][ $h ] = $t;
 }
@@ -186,7 +408,7 @@ $GLOBALS['asked'] = array();
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['asked'][]   = $url;
 	$GLOBALS['last_args'] = $args;
-	return isset( $GLOBALS['http'][ $url ] ) ? array( 'code' => $GLOBALS['http'][ $url ][0], 'headers' => array_filter( array( 'Location' => $GLOBALS['http'][ $url ][1] ) ), 'body' => '' ) : new WP_Error( 'x', 'no such page' );
+	return isset( $GLOBALS['http'][ $url ] ) ? array( 'code' => $GLOBALS['http'][ $url ][0], 'headers' => array_filter( array( 'Location' => $GLOBALS['http'][ $url ][1] ) ), 'body' => isset( $GLOBALS['http'][ $url ][2] ) ? $GLOBALS['http'][ $url ][2] : '' ) : new WP_Error( 'x', 'no such page' );
 }
 function wp_remote_retrieve_headers( $r ) {
 	return $r['headers'];
@@ -196,6 +418,16 @@ function wp_remote_retrieve_response_code( $r ) {
 }
 function wp_remote_retrieve_body( $r ) {
 	return $r['body'];
+}
+function wp_safe_remote_get( $url, $args = array() ) {
+	return wp_remote_get( $url, $args );
+}
+/** The zip that a release offers: address => file. */
+$GLOBALS['zips'] = array();
+function download_url( $url ) {
+	$GLOBALS['asked'][] = $url;
+	$to                 = ABSPATH . 'download-' . count( $GLOBALS['asked'] ) . '.tmp';
+	return isset( $GLOBALS['zips'][ $url ] ) && copy( $GLOBALS['zips'][ $url ], $to ) ? $to : new WP_Error( 'x', 'no such file' );
 }
 /** The real one resolves more, this is enough for the tests. */
 class WP_Http {
@@ -208,6 +440,19 @@ class WP_Http {
 class Fake_Db {
 	public $postmeta = 'wp_postmeta';
 	public $options = 'wp_options';
+	public $posts   = 'wp_posts';
+	public $actions = array();
+	public $others  = array();
+	public function get_results() {
+		$out = array();
+		foreach ( WPCF7_ContactForm::$all as $id => $f ) {
+			$out[] = (object) array( 'ID' => 100 + $id, 'post_type' => 'page', 'post_content' => '[contact-form-7 id="' . $id . '" title="x"]' );
+		}
+		return $out;
+	}
+	public function esc_like( $t ) {
+		return addcslashes( $t, '_%\\' );
+	}
 	public $rows    = array();
 	public function prepare( $sql, ...$args ) {
 		return array( $sql, $args );
@@ -235,11 +480,22 @@ class Fake_Db {
 		return 0;
 	}
 	public function get_col( $q ) {
+		if ( false !== strpos( $q[0], 'wpcf7r_action' ) ) {
+			return $this->actions;
+		}
 		return array_slice( array_keys( array_filter( $GLOBALS['postmeta'], static function ( $m ) use ( $q ) {
 			return isset( $m[ $q[1][0] ] );
 		} ) ), 0, $q[1][1] );
 	}
 	public function get_var( $q ) {
+		if ( false !== strpos( $q[0], 'post_content LIKE' ) ) {
+			foreach ( $this->others as $code => $n ) {
+				if ( false !== strpos( stripslashes( $q[1][0] ), $code ) ) {
+					return $n;
+				}
+			}
+			return 0;
+		}
 		if ( false !== strpos( $q[0], '_wp_attached_file' ) ) {
 			return in_array( $q[1][0], array_column( $GLOBALS['postmeta'], '_wp_attached_file' ), true ) ? 1 : null;
 		}
@@ -292,6 +548,9 @@ function get_post_mime_type( $id ) {
 function get_post_time( $f, $gmt, $id ) {
 	return $GLOBALS['posts'][ $id ]['time'];
 }
+function get_post_field( $f, $id ) {
+	return isset( $GLOBALS['posts'][ $id ][ $f ] ) ? $GLOBALS['posts'][ $id ][ $f ] : '1';
+}
 function get_attached_file( $id ) {
 	return $GLOBALS['uploads'] . '/' . get_post_meta( $id, '_wp_attached_file' );
 }
@@ -306,3 +565,9 @@ function wp_get_original_image_path( $id ) {
 	return empty( $m['original_image'] ) ? get_attached_file( $id ) : dirname( get_attached_file( $id ) ) . '/' . $m['original_image'];
 }
 function wp_raise_memory_limit() {}
+function esc_html( $t ) {
+	return htmlspecialchars( (string) $t, ENT_QUOTES );
+}
+function esc_attr( $t ) {
+	return esc_html( $t );
+}

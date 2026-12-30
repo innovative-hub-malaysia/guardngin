@@ -81,10 +81,43 @@ class GuardNgin_Check_Errors {
 			}
 			if ( $time >= $r['last'] ) {
 				$r['last'] = $time;
-				$r['text'] = substr( str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $l[3] ) ), 0, 220 );
+				$r['text'] = substr( self::mask( $l[3] ), 0, 220 );
 			}
 		}
 		return $r;
+	}
+
+	/**
+	 * Error text without personal data: what is left says which code stopped, not on whose data.
+	 *
+	 * @param string $text Text of PHP.
+	 * @return string
+	 */
+	public static function mask( $text ) {
+		$text  = str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $text ) );
+		$rules = array(
+			// A whole path says how the server is set up, and a file in uploads can have the name of a person.
+			'~(?<![\w.:/])(?:[a-z]:)?/(?:[^\s:"\'()<>]+/)?wp-content/~i' => 'wp-content/',
+			'~wp-content/uploads/[^\s:"\'()<>]+~i'                 => 'wp-content/uploads/(file)',
+			'~(?<![\w.:/])(?:[a-z]:)?/(?:[^/\s:"\'()<>]+/)+([^/\s:"\'()<>]+)~i' => '.../$1',
+			'~(https?://[^/\s"\'?#]+)[^\s"\')]*~i'                => '$1/(address)',
+			'~[^\s<>@"\'(]+(?:@|%40)[a-z0-9-]+(?:\.[a-z0-9-]+)+~i' => '(email)',
+			'~(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])~'         => '(ip)',
+			'~(?<![\w:])(?:[0-9a-f]{1,4}:){3,7}:?[0-9a-f:]{0,20}~i' => '(ip)',
+		);
+		$text  = (string) preg_replace( array_keys( $rules ), array_values( $rules ), $text );
+		// The errors of PHP itself have fixed words. An exception of a plugin can say anything, so only its place stays.
+		$text = (string) preg_replace( '~^(Uncaught (?!(?:Error|TypeError|ArgumentCountError|ArithmeticError|DivisionByZeroError|ValueError|UnhandledMatchError|ParseError):)[\w/]+): .*?(?: (in \S+:\d+))?$~s', '$1 $2', $text );
+		// A value in quotes stays only when it is the name of something in the code.
+		$text = (string) preg_replace_callback(
+			'~(\b(?:class|interface|trait|enum|function|method|constant|property|extension|variable|type|opening|open|required|include)\s+)?(["\'])(.*?)\2~i',
+			static function ( $m ) {
+				return ( $m[1] && preg_match( '~^[\w/$.:()-]{1,120}$~', $m[3] ) ) || preg_match( '~^(?:wp-content|wp-includes|wp-admin|\.\.\.)/[\w/.-]+$~', $m[3] ) ? $m[0] : $m[1] . $m[2] . '...' . $m[2];
+			},
+			$text
+		);
+		// Phone, order and card numbers. The sizes in the message about memory stay.
+		return 0 === strpos( $text, 'Allowed memory size' ) ? $text : (string) preg_replace( '~\+?\d[\d -]{4,}\d~', '(number)', $text );
 	}
 
 	/**

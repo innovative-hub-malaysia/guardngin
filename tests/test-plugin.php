@@ -8,19 +8,19 @@
 $t = 'GuardNgin_Tools';
 
 // Form test: only a complete field counts, at any depth.
-same( 'test exact', true, GuardNgin_Formtest::is_test( array( 'your-name' => ' IHTEST ' ) ) );
-same( 'test small letters', true, GuardNgin_Formtest::is_test( array( 'your-name' => 'ihtest' ) ) );
-same( 'test deep', true, GuardNgin_Formtest::is_test( array( 'a' => array( 'b' => array( 'value' => 'IHTEST' ) ) ) ) );
-same( 'test in a sentence', false, GuardNgin_Formtest::is_test( array( 'm' => 'about IHTEST please' ) ) );
-same( 'test nothing', false, GuardNgin_Formtest::is_test( array() ) );
-$_POST = array( 'x' => 'IHTEST' );
+same( 'test exact', true, GuardNgin_Formtest::has_word( array( 'your-name' => ' IHTEST ' ) ) );
+same( 'test small letters', true, GuardNgin_Formtest::has_word( array( 'your-name' => 'ihtest' ) ) );
+same( 'test deep', true, GuardNgin_Formtest::has_word( array( 'a' => array( 'b' => array( 'value' => 'IHTEST' ) ) ) ) );
+same( 'test in a sentence', false, GuardNgin_Formtest::has_word( array( 'm' => 'about IHTEST please' ) ) );
+same( 'test nothing', false, GuardNgin_Formtest::has_word( array() ) );
+request( array( 'x' => 'IHTEST' ), array( 'x' => 'IHTEST' ) );
 same( 'test without address is held', true, GuardNgin_Formtest::hold( null, array( 'subject' => 'x' ) ) );
 GuardNgin_Settings::save( array( 'test_email' => 'test@example.net' ) );
-same( 'test with address is sent', null, GuardNgin_Formtest::hold( null, array( 'subject' => 'x' ) ) );
+same( 'test with address is sent', null, GuardNgin_Formtest::hold( null, array( 'to' => 'test@example.net', 'subject' => 'x' ) ) );
 same( 'test receiver', 'test@example.net', GuardNgin_Formtest::redirect( array( 'to' => array( 'client@example.com' ), 'subject' => 'x' ) )['to'] );
-$_POST = array( 'x' => 'Anna' );
+request( array( 'x' => 'Anna' ), array( 'x' => 'Anna' ) );
 same( 'visitor stays', array( 'to' => 'client@example.com', 'subject' => 'x' ), GuardNgin_Formtest::redirect( array( 'to' => 'client@example.com', 'subject' => 'x' ) ) );
-$_POST = array();
+request();
 
 // Email log has no addresses.
 GuardNgin_Maillog::add( 'failed', array( 'to' => 'Anna <anna@example.com>', 'subject' => 'Hello from anna@example.com' ), 'Could not reach <bob@example.com>' );

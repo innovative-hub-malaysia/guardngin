@@ -15,6 +15,9 @@ class GuardNgin_Schedule {
 	const HOOK = 'guardngin_round';
 	const PART = 'guardngin_round_part';
 
+	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
+	const CLEARING = 'guardngin_clearing';
+
 	/**
 	 * Hooks.
 	 */
@@ -24,6 +27,9 @@ class GuardNgin_Schedule {
 		add_action( self::PART, array( __CLASS__, 'part' ) );
 		add_action( 'update_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'set' ) );
 		add_action( 'add_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'set' ) );
+		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
+		// After WordPress has made the tables of the new site.
+		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
 	}
 
 	/**
@@ -81,6 +87,42 @@ class GuardNgin_Schedule {
 			$do();
 			restore_current_blog();
 		}
+	}
+
+	/**
+	 * A new site in the network gets its timer too, when GuardNgin is active for the whole network.
+	 *
+	 * @param WP_Site $site New site.
+	 */
+	public static function new_site( $site ) {
+		if ( isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ GUARDNGIN_BASENAME ] ) ) {
+			switch_to_blog( $site->blog_id );
+			self::set();
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * PHP stopped while the CSS files were deleted: clear the saved pages now, because they link files that are gone.
+	 *
+	 * Runs in every request, so it asks only the options that WordPress has loaded anyway. The fix itself needs less
+	 * than half a minute, and is not disturbed in that time.
+	 */
+	public static function finish_clearing() {
+		$all = wp_load_alloptions();
+		if ( empty( $all[ self::CLEARING ] ) ) {
+			return;
+		}
+		list( $since, $tries ) = array_map( 'intval', explode( '|', $all[ self::CLEARING ] . '|0' ) );
+		if ( $since > time() - 30 ) {
+			return;
+		}
+		if ( $tries < 5 && function_exists( 'rocket_clean_domain' ) ) {
+			// Not all visitors of this moment do it. When PHP stops again, the mark is still there for the next one.
+			update_option( self::CLEARING, time() . '|' . ( $tries + 1 ), true );
+			rocket_clean_domain();
+		}
+		delete_option( self::CLEARING );
 	}
 
 	/**

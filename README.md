@@ -6,16 +6,18 @@ Website care for WordPress: one standard, checked every month, on every maintain
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads five small files on every request, the checks only when needed. |
+| `guardngin.php` | Start. Loads six small files on every request, the checks only when needed. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (12 rounds), alert email. |
 | `includes/class-guardngin-job.php` | One module in pieces: steps, place, time limits. |
 | `includes/class-guardngin-lock.php` | One check at a time, for the timer, the dashboard and the command line. |
 | `includes/checks/*.php` | One file per module, class `GuardNgin_Check_<Name>` with `run()`, or `steps()` when it can take longer. |
 | `includes/class-guardngin-fixes.php` | Automatic and one-click fixes, log, undo. |
-| `includes/class-guardngin-formtest.php` | IHTEST: no form test reaches the client. |
+| `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
+| `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
 | `admin/` | Dashboard, Settings, History. |
-| `tests/` | `php tests/run.php`, and the read-only run for a site without the plugin. |
+| `bin/` | Build, sign and publish a release. Not in the zip. |
+| `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures`. And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`.
 Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.
@@ -33,14 +35,27 @@ When PHP dies twice in the same step, the step is reported as "did not finish" a
 
 ## Form test
 
-A form test is a form where one field is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not.
-Its email goes to the test address only: To is replaced, Cc and Bcc are removed. Without a test address nothing is sent.
-It counts only for forms on the public website, not in wp-admin and not for login, registration or password forms.
+Contact Form 7 only, by itself and by hand. Other form plugins are listed on the dashboard as "not tested yet by GuardNgin": many of them send their email later, in another request, and then nobody knows any more that it was a test.
 
-GuardNgin sends this test by itself through Contact Form 7, once a month per form, in the round of the timer. "Check now" shows the last result.
-When another plugin or hook also gets the entry (saved entries, CRM, webhook), it is not sent by itself: click "Send test", or `wp guardngin formtest <id>`.
-The test is sent by the server, not by a browser, so scripts for ads or statistics on the page do not run.
-Other form plugins are not supported yet. Do not send IHTEST through them: this was never proven in a real run.
+There are two kinds of test:
+
+- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved.
+- **A person** fills in a form on the website, with a field that is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not. It counts only while Contact Form 7 is really working on a form, so nobody can use the word to stop a password email.
+
+Every email of a test request goes to the test address only: To is replaced, Cc and Bcc are removed, and the mailer is emptied once more right before sending. An email that cannot be redirected is not sent at all. Without a test address nothing is sent.
+
+- Not covered: an add-on that sends its own email later, in another request, or with other means than `wp_mail`. That is one reason why add-ons need a click first.
+- The check against spam (reCAPTCHA, Turnstile, Akismet, word list) is skipped for GuardNgin's own test, and only for that. So the check against spam itself is not tested. The dashboard says so.
+- A form with a field named like a login field (`log`, `pwd`, `user_login`, `user_pass`, `pass1`, `pass2`) is not tested by GuardNgin.
+- The test is sent by the server, not by a browser, so scripts for ads or statistics on the page do not run.
+
+### Forms with an add-on
+
+When another plugin or hook also gets the entry, the test is not sent by itself. After one "Send test" that worked, the form gets the switch "Test this form automatically" (`wp guardngin formauto <id> on`).
+
+- It goes off by itself when the form, its email or its list of add-ons changes. The dashboard says why.
+- Never for an add-on that keeps the entry or passes it on: known names (Flamingo, Sheets, Zapier, CRM and so on), code of a theme or outside of plugins, and every plugin with code that calls other servers, writes to the database or to files, or plans a job for later. This reads the code of the plugin for known functions. It is careful, but not a proof.
+- "Redirection for Contact Form 7" is judged by its actions for this form: redirect, email, script and honeypot are fine. Save entry, API and all others are not.
 
 ## Command line
 
@@ -48,6 +63,7 @@ Other form plugins are not supported yet. Do not send IHTEST through them: this 
 wp guardngin check [--module=php,cache] [--format=json] [--problems] [--finish]
 wp guardngin fix <id>
 wp guardngin formtest <form id>
+wp guardngin formauto <form id> on|off
 wp guardngin log
 wp guardngin undo <key>
 wp guardngin set --test_email=you@example.com --approved_admins=anna,bob
@@ -66,36 +82,61 @@ Not possible this way: PHP values of the website, form test, email log.
 - GuardNgin may change settings. It never changes the content or the look of a page: that is a recommendation.
 - A fix is automatic only when it is safe on every site and does not touch data of the client.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
+- In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
 
 ## Pictures
 
 For new uploads between two rounds. Old pictures are not touched.
 
+- Only uploads of a logged-in user who may upload files, and only when that kind of user is also the author of the picture. Files that visitors send are never touched, also when they land in the media library. Pictures from an import without a user are left out too.
 - An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks.
-- `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more. An existing copy is never overwritten. Setting `webp`, on.
+- `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more. Setting `webp`, on.
+- An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, the wrong copy goes at once and a new one is made. A file that is replaced by FTP is not noticed: delete its `.webp` by hand.
 - The uploaded JPG itself becomes quality 82 with the same pixels, only when its quality was higher and it saves 10% or more. Setting `shrink`, off: it cannot be undone, and no copy of the old file stays on the server. A PNG itself is never changed.
 - Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
 - Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).
 - When a picture is deleted, its `.webp` goes too, but only when the picture is really gone.
 - GuardNgin does not write the `.htaccess` rule that sends the copies. The check asks for a real picture as a new and as an old browser.
+- WP-Optimize, LiteSpeed Cache, Speed Optimizer (SiteGround) and Jetpack Boost do much more than pictures, so their picture switch counts: on = GuardNgin does nothing with new pictures.
 - Another picture plugin is active: GuardNgin does nothing with new pictures and shows a recommendation. "Switch reSmush.it off" only deactivates it.
 - With GD instead of Imagick the EXIF data and an sRGB profile are lost in the new files. A picture with another profile is left out.
+
+### After GuardNgin is deleted
+
+The `.webp` copies stay in uploads, and so does the rule in `.htaccess` that somebody made for them. The pages keep working. But nobody looks after the copies any more: a picture that is replaced under the same name keeps showing its old copy.
+
+There is no button that deletes the copies. To go back completely, first take the rule out of `.htaccess`, clear the page cache, and then delete the copies in the shell, before GuardNgin is deleted. Look at the list first, other plugins use the same names:
+
+```
+find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname '*.png.webp' \) -print
+```
 
 ## Privacy
 
 The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests and GuardNgin's own emails.
 Addresses that were not found are cut at `?`. The alert email has titles and numbers only.
+From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out.
 
 ## Release
 
-Change the version in `guardngin.php` (twice) and `readme.txt`, go through `QA-CHECKLIST.md`, then `bin/build-release.sh`.
+Change the version in `guardngin.php` (twice) and `readme.txt`, go through `QA-CHECKLIST.md`, then `bin/build-release.sh`. With `--publish` it signs the zip and makes the release.
 A site installs only the asset `guardngin-<version>.zip` of a release, never the source archive of GitHub.
+
+### Signature
+
+A release has two files: `guardngin-<version>.zip` and `guardngin-<version>.zip.sig`. Before WordPress unpacks an update, the plugin checks the signature (Ed25519) with `GuardNgin_Updates::PUBLIC_KEY`. Missing or wrong: nothing is installed, by itself or by a click. The version is part of what is signed, so an old zip cannot come back as a new version.
+
+- Once: `php bin/make-key.php | <password store>`. The private key goes to stdout only, the public key to the screen. Put the public key in `PUBLIC_KEY`, before the first site gets the plugin.
+- Every release: `bin/build-release.sh --publish` with the private key in the environment variable `GUARDNGIN_SIGNING_KEY`. Never in a file, never on GitHub.
+- `PUBLIC_KEY` is empty: no updates at all, only "Upload plugin" by hand.
+- Private key lost, or in wrong hands: make a new pair and upload the new version by hand on every site.
+- Not covered: a zip that an administrator uploads by hand is not checked.
 
 ## Later, not in 1.0
 
 - Make WebP copies of old pictures.
 - Write `.htaccess` rules and security headers.
 - A portal with all sites on one page.
-- Form tests for Divi and other form plugins (now they are only listed).
+- Form tests for Divi and other form plugins. Needs a way to know a test again in a later request.
 - Pictures that are missing because a slider is empty: no file is missing, so no check can see it.

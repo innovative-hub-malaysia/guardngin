@@ -23,6 +23,17 @@ class GuardNgin_Pictures {
 	const LEFT   = '_guardngin_left';
 	const FAILED = '_guardngin_failed';
 
+	/** Post meta: size and time of each picture when its copy was made. */
+	const COPIES = '_guardngin_copies';
+
+	/** Plugins that do more than pictures: folder => name. Only their picture switch counts. */
+	const WIDER = array(
+		'litespeed-cache' => 'LiteSpeed Cache',
+		'wp-optimize'     => 'WP-Optimize',
+		'sg-cachepress'   => 'Speed Optimizer',
+		'jetpack-boost'   => 'Jetpack Boost',
+	);
+
 	const SECONDS = 15;
 	const TRIES   = 3;
 	const WEBP    = 80;
@@ -53,7 +64,7 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Other active picture plugins.
+	 * Other active plugins that work on pictures.
 	 *
 	 * @return array Plugin file => name.
 	 */
@@ -74,6 +85,8 @@ class GuardNgin_Pictures {
 			'optimole-wp'                => 'Optimole',
 			'image-optimization'         => 'Image Optimizer',
 			'kraken-image-optimizer'     => 'Kraken',
+			'wp-compress-image-optimizer' => 'WP Compress',
+			'webp-uploads'               => 'Modern Image Formats',
 		);
 		$all   = (array) get_option( 'active_plugins', array() );
 		$all   = is_multisite() ? array_merge( $all, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) ) : $all;
@@ -82,25 +95,130 @@ class GuardNgin_Pictures {
 			$name = strtok( (string) $file, '/' );
 			if ( isset( $known[ $name ] ) ) {
 				$out[ $file ] = $known[ $name ];
+			} elseif ( isset( self::WIDER[ $name ] ) && self::switched_on( $name ) ) {
+				$out[ $file ] = self::WIDER[ $name ];
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * After an upload, when WordPress has made its sizes: put the picture in the queue.
+	 * Does one of the wider plugins work on new pictures here? What cannot be read counts as yes.
+	 *
+	 * @param string $name Folder in WIDER.
+	 * @return bool
+	 */
+	private static function switched_on( $name ) {
+		switch ( $name ) {
+			case 'litespeed-cache':
+				// Its own way to ask: this knows the network and wp-config.php too. Nobody answers = the key itself comes back.
+				return apply_filters( 'litespeed_conf', 'img_optm-auto' ) || apply_filters( 'litespeed_conf', 'img_optm-webp' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+			case 'wp-optimize':
+				$get = is_multisite() ? 'get_site_option' : 'get_option';
+				$pre = is_multisite() ? 'wp-optimize-mu-' : 'wp-optimize-';
+				return $get( $pre . 'autosmush' ) || $get( $pre . 'webp_conversion' );
+			case 'sg-cachepress':
+				return get_option( 'siteground_optimizer_compression_level' ) || get_option( 'siteground_optimizer_optimize_images' ) || get_option( 'siteground_optimizer_webp_support' );
+			case 'jetpack-boost':
+				return (bool) get_option( 'jetpack_boost_status_image-cdn' );
+		}
+		return true;
+	}
+
+	/**
+	 * After an upload, when WordPress has made its sizes: put the picture in the queue. It also runs when a picture was
+	 * replaced under the same name: its old copies go at once, because they show the old picture.
 	 *
 	 * @param array $meta Data of the picture. Not changed.
 	 * @param int   $id   Attachment.
 	 * @return array
 	 */
 	public static function uploaded( $meta, $id ) {
-		$type = get_post_mime_type( $id );
-		if ( in_array( $type, array( 'image/jpeg', 'image/png' ), true ) && ( GuardNgin_Settings::get( 'webp' ) || GuardNgin_Settings::get( 'shrink' ) ) && self::is_new( $id ) && self::engine() && ! self::others() ) {
+		if ( ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) || ! self::from_staff( $id ) || self::others() ) {
+			return $meta;
+		}
+		$new = self::is_new( $id ) && current_user_can( 'upload_files' );
+		$old = self::drop_old_copies( $id, $meta );
+		if ( self::engine() && ( ( GuardNgin_Settings::get( 'webp' ) && ( $new || $old ) ) || ( GuardNgin_Settings::get( 'shrink' ) && $new ) ) ) {
 			update_post_meta( $id, self::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
 			self::plan( MINUTE_IN_SECONDS );
 		}
 		return $meta;
+	}
+
+	/**
+	 * Does this picture belong to somebody who may upload? A file that a visitor sent through a form has no author, or
+	 * a customer as its author. Those are never touched.
+	 *
+	 * @param int $id Attachment.
+	 * @return bool
+	 */
+	private static function from_staff( $id ) {
+		$author = (int) get_post_field( 'post_author', $id );
+		return $author > 0 && user_can( $author, 'upload_files' );
+	}
+
+	/**
+	 * Delete the copies of pictures that are not the same any more.
+	 *
+	 * @param int   $id   Attachment.
+	 * @param array $meta New data of the picture, not saved yet.
+	 * @return int How many.
+	 */
+	private static function drop_old_copies( $id, $meta ) {
+		$made = (array) get_post_meta( $id, self::COPIES, true );
+		$n    = 0;
+		foreach ( self::files( $id, $meta ) as $file ) {
+			$copy = $file . '.webp';
+			$name = basename( $file );
+			clearstatcache();
+			if ( ! is_file( $file ) || ! is_file( $copy ) || is_link( $copy ) || self::is_protected( $copy ) || self::is_upload( $copy ) ) {
+				continue;
+			}
+			// No note: the copy was made by something else. Then only a picture that is newer than its copy counts.
+			if ( isset( $made[ $name ] ) ? self::stamp( $file ) !== $made[ $name ] : filemtime( $file ) > filemtime( $copy ) ) {
+				unlink( $copy ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				++$n;
+			}
+		}
+		return $n;
+	}
+
+	/**
+	 * Size and time of a file.
+	 *
+	 * @param string $file Path.
+	 * @return array
+	 */
+	private static function stamp( $file ) {
+		clearstatcache( true, $file );
+		return array( filesize( $file ), filemtime( $file ) );
+	}
+
+	/**
+	 * Note how the picture looks now, when it has a copy.
+	 *
+	 * @param int    $id   Attachment.
+	 * @param string $file Path.
+	 */
+	private static function remember( $id, $file ) {
+		if ( is_file( $file . '.webp' ) ) {
+			$made                      = array_filter( (array) get_post_meta( $id, self::COPIES, true ) );
+			$made[ basename( $file ) ] = self::stamp( $file );
+			update_post_meta( $id, self::COPIES, $made );
+		}
+	}
+
+	/**
+	 * Did somebody upload a picture with exactly this name?
+	 *
+	 * @param string $copy Path in uploads.
+	 * @return bool
+	 */
+	private static function is_upload( $copy ) {
+		global $wpdb;
+		$base = trailingslashit( wp_normalize_path( wp_get_upload_dir()['basedir'] ) );
+		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", substr( wp_normalize_path( $copy ), strlen( $base ) ) ) );
 	}
 
 	/**
@@ -204,7 +322,9 @@ class GuardNgin_Pictures {
 				++$place['tries'];
 				update_post_meta( $id, self::QUEUE, $place );
 				try {
-					'webp' === $what ? self::webp( $file ) : self::shrink( $file, $id );
+					if ( 'webp' === $what ? self::webp( $file ) : self::shrink( $file, $id ) ) {
+						self::remember( $id, $file );
+					}
 				} catch ( GuardNgin_Write_Error $e ) {
 					// A full disk: later again.
 					return false;
@@ -239,7 +359,7 @@ class GuardNgin_Pictures {
 			}
 		}
 		$original = function_exists( 'wp_get_original_image_path' ) ? wp_get_original_image_path( $id ) : '';
-		if ( GuardNgin_Settings::get( 'shrink' ) && self::is_new( $id ) && $original && preg_match( '~\.jpe?g$~i', $original ) ) {
+		if ( GuardNgin_Settings::get( 'shrink' ) && self::is_new( $id ) && self::from_staff( $id ) && $original && preg_match( '~\.jpe?g$~i', $original ) ) {
 			$out[] = array( 'shrink', $original );
 		}
 		return $out;
@@ -248,12 +368,13 @@ class GuardNgin_Pictures {
 	/**
 	 * The jpg and png files of one attachment.
 	 *
-	 * @param int $id Attachment.
+	 * @param int        $id   Attachment.
+	 * @param array|null $meta Data that is not saved yet.
 	 * @return array Paths.
 	 */
-	public static function files( $id ) {
+	public static function files( $id, $meta = null ) {
 		$main = (string) get_attached_file( $id );
-		$meta = wp_get_attachment_metadata( $id );
+		$meta = $meta ? $meta : wp_get_attachment_metadata( $id );
 		$out  = array( basename( $main ) );
 		foreach ( isset( $meta['sizes'] ) && is_array( $meta['sizes'] ) ? $meta['sizes'] : array() as $size ) {
 			$out[] = isset( $size['file'] ) ? $size['file'] : '';
@@ -685,8 +806,6 @@ class GuardNgin_Pictures {
 	 * Delete the WebP copies of pictures that are really gone. Without the picture nobody can reach the copy.
 	 */
 	public static function deleted() {
-		global $wpdb;
-		$base = trailingslashit( wp_normalize_path( wp_get_upload_dir()['basedir'] ) );
 		foreach ( array_unique( self::$gone ) as $file ) {
 			$copy = wp_normalize_path( $file . '.webp' );
 			clearstatcache( true, $file );
@@ -694,7 +813,7 @@ class GuardNgin_Pictures {
 				continue;
 			}
 			// A picture that somebody uploaded with exactly this name stays.
-			if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", substr( $copy, strlen( $base ) ) ) ) ) {
+			if ( ! self::is_upload( $copy ) ) {
 				unlink( $copy ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			}
 		}

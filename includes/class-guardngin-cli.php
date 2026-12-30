@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | formtest | log | set
+ * Command line: wp guardngin check | fix | undo | formtest | formauto | log | set
  *
  * @package GuardNgin
  */
@@ -130,6 +130,35 @@ class GuardNgin_CLI {
 		}
 		GuardNgin_Runner::replace( 'forms', $item );
 		WP_CLI::line( strtoupper( $item['status'] ) . ' ' . $item['title'] . '. ' . $item['detail'] );
+	}
+
+	/**
+	 * Test a form with add-ons once a month by itself, or not any more. Possible after one test of it worked.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <form>
+	 * : Number of the Contact Form 7 form.
+	 *
+	 * <onoff>
+	 * : on or off.
+	 *
+	 * @param array $args Arguments.
+	 */
+	public function formauto( $args ) {
+		guardngin_load_checks();
+		$forms = GuardNgin_Runner::load( 'forms' );
+		$item  = $this->locked(
+			static function ( $id ) use ( $forms, $args ) {
+				return $forms::automate( $id, 'on' === $args[1] );
+			},
+			(int) $args[0]
+		);
+		if ( empty( $item['id'] ) ) {
+			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'Not possible for this form. Send a test first. An add-on that keeps or passes on the entries is never tested by itself.' );
+		}
+		GuardNgin_Runner::replace( 'forms', $item );
+		WP_CLI::success( 'Form ' . (int) $args[0] . ': automatic test ' . ( 'on' === $args[1] ? 'on.' : 'off.' ) );
 	}
 
 	/**

@@ -5,50 +5,22 @@
  * @package GuardNgin
  */
 
-/**
- * A group that stops half-way counts as failed.
- *
- * @param string   $name Group.
- * @param callable $run  Tests.
- */
-function group( $name, $run ) {
-	$_POST                 = array();
-	$_SERVER               = array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/contact/' );
-	$GLOBALS['stub_admin'] = false;
-	$GLOBALS['stub_ajax']  = false;
-	$GLOBALS['pagenow']    = 'index.php';
-	$GLOBALS['mails']      = array();
-	$GLOBALS['options']    = array();
-	$GLOBALS['mail_ok']    = true;
-	try {
-		$run();
-	} catch ( Throwable $e ) {
-		$GLOBALS['failed']++;
-		echo "FAILED $name stopped: " . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ")\n";
-	}
-}
-
 group( '1', static function () {
-	$json  = '{"id":"1","fields":{"1":{"value":"IHTEST","id":1},"2":{"value":"it\'s \"x\"","id":2}}}';
-	$_POST = array( 'action' => 'nf_ajax_submit', 'formData' => addslashes( $json ) );
-	same( '1 ninja forms', true, GuardNgin_Formtest::is_test() );
-	$_POST = array( 'action' => 'nf_ajax_submit', 'formData' => addslashes( str_replace( 'IHTEST', 'Anna', $json ) ) );
-	same( '1 ninja forms visitor', false, GuardNgin_Formtest::is_test() );
-	$_POST = array( 'action' => 'fluentform_submit', 'data' => 'names%5Bfirst_name%5D=IHTEST&email=a%40b.co&message=hello' );
-	same( '1 fluent forms', true, GuardNgin_Formtest::is_test() );
-	$_POST = array( 'action' => 'fluentform_submit', 'data' => 'names%5Bfirst_name%5D=Anna&message=about+IHTEST' );
-	same( '1 fluent forms visitor', false, GuardNgin_Formtest::is_test() );
-	$_POST = array( 'message' => 'x=IHTEST&y=1' );
-	same( '1 other fields are not decoded', false, GuardNgin_Formtest::is_test() );
-	$_POST = array( 'formData' => '{broken', 'data' => array( 'a' => 'b' ) );
-	same( '1 broken data', false, GuardNgin_Formtest::is_test() );
-	$src = file_get_contents( GUARDNGIN_DIR . 'includes/checks/forms.php' );
-	same( '1 staff is not told to submit IHTEST elsewhere', array( 0, true ), array( substr_count( $src, 'Submit it once with the name IHTEST' ), false !== strpos( $src, 'not supported yet' ) ) );
+	// Only Contact Form 7 is supported. Before, the word also counted in other form plugins, but not in the emails
+	// that those send later in the background.
+	foreach ( array( array( 'action' => 'nf_ajax_submit', 'formData' => '{"fields":{"1":{"value":"IHTEST"}}}' ), array( 'action' => 'fluentform_submit', 'data' => 'names%5Bfirst_name%5D=IHTEST' ), array( 'n' => 'IHTEST' ) ) as $n => $post ) {
+		request( $post );
+		same( "1 another form plugin $n", false, GuardNgin_Formtest::is_test() );
+	}
+	request( array( '_wpcf7' => '4', 'n' => 'IHTEST' ), array( 'n' => 'IHTEST' ) );
+	same( '1 contact form 7', true, GuardNgin_Formtest::is_test() );
+	request( array( '_wpcf7' => '4', 'n' => 'Anna' ), array( 'n' => 'Anna', 'm' => 'about IHTEST' ) );
+	same( '1 contact form 7 visitor', false, GuardNgin_Formtest::is_test() );
 } );
 
 group( '2', static function () {
 	foreach ( array( 'IHTEST' => true, ' ihtest ' => true, 'IHTEST please ignore' => true, "\nIhTest, hello" => true, 'Ihtest2' => false, 'IHTESTER' => false, 'my ihtest later' => false, '' => false ) as $v => $want ) {
-		same( "2 match [$v]", $want, GuardNgin_Formtest::is_test( array( 'f' => $v ) ) );
+		same( "2 match [$v]", $want, GuardNgin_Formtest::has_word( array( 'f' => $v ) ) );
 	}
 } );
 
@@ -69,7 +41,7 @@ group( '3', static function () {
 } );
 
 group( '4', static function () {
-	foreach ( array( 'subscriber' => 'ok', 'customer' => 'ok', 'editor' => 'fix', 'administrator' => 'fix', 'reader_club' => 'ask', 'gone_role' => 'ask' ) as $role => $want ) {
+	foreach ( array( 'subscriber' => 'ok', 'customer' => 'ok', 'editor' => 'fix', 'administrator' => 'fix', 'shop_manager' => 'fix', 'author' => 'tip', 'contributor' => 'tip', 'reader_club' => 'ask', 'gone_role' => 'ask' ) as $role => $want ) {
 		same( "4 role $role", $want, GuardNgin_Fixes::judge_role( $role ) );
 	}
 	$GLOBALS['options']['default_role'] = 'reader_club';
@@ -86,7 +58,7 @@ group( '4', static function () {
 } );
 
 group( '5', static function () {
-	$_POST = array( 'n' => 'IHTEST' );
+	request( array( 'n' => 'IHTEST' ), array( 'n' => 'IHTEST' ) );
 	$mail  = array( 'to' => 'client@example.com', 'subject' => 'x', 'headers' => "From: a@b.co\r\nCc: boss@example.com\r\nbcc: x@example.com,\r\n y@example.com\r\nReply-To: v@example.com" );
 	$r     = GuardNgin_Formtest::redirect( $mail );
 	same( '5 no test address', 1, preg_match( '~\.invalid$~', $r['to'] ) );
@@ -103,7 +75,7 @@ group( '6', static function () {
 	same( '6 masked address', 'a***@example.com', isset( $l['to'] ) ? $l['to'] : '' );
 	GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', 'SMTP Error: could not connect to host for anna.lee@example.com', array( 'to' => array( 'anna.lee@example.com' ), 'subject' => 'Medical' ) ) );
 	same( '6 failed', 0, preg_match( '~Medical|anna\.lee~', json_encode( GuardNgin_Maillog::all() ) ) );
-	$_POST = array( 'n' => 'IHTEST' );
+	request( array( 'n' => 'IHTEST' ), array( 'n' => 'IHTEST' ) );
 	GuardNgin_Maillog::ok( array( 'to' => array( 'test@example.net' ), 'subject' => '[IHTEST x] hello' ) );
 	$all = GuardNgin_Maillog::all();
 	same( '6 test keeps its subject', '[IHTEST x] hello', end( $all )['subject'] );
@@ -146,7 +118,7 @@ group( '8', static function () {
 } );
 
 group( '9', static function () {
-	$root = sys_get_temp_dir() . '/guardngin-tests-walk';
+	$root = ABSPATH . 'walk';
 	$list = array( 'a/1.txt', 'a/b/2.txt', 'a/b.txt', 'a-1/x.txt', 'a.b/y.txt', 'z.txt', '10/n.txt', '9/n.txt' );
 	foreach ( $list as $f ) {
 		is_dir( dirname( "$root/$f" ) ) || mkdir( dirname( "$root/$f" ), 0777, true );
@@ -216,29 +188,13 @@ group( '12', static function () {
 } );
 
 group( '13', static function () {
-	$_POST = array( 'n' => 'IHTEST' );
-	same( '13 front page', true, GuardNgin_Formtest::is_test() );
-	$GLOBALS['stub_admin'] = true;
-	same( '13 wp-admin screen', false, GuardNgin_Formtest::is_test() );
-	$GLOBALS['stub_ajax'] = true;
-	same( '13 ajax of the front page', true, GuardNgin_Formtest::is_test() );
-	$_SERVER['HTTP_REFERER'] = 'https://www.example.com/wp-admin/users.php';
-	same( '13 ajax of wp-admin', false, GuardNgin_Formtest::is_test() );
-	$_SERVER['HTTP_REFERER'] = 'https://www.example.com/contact/';
-	$GLOBALS['stub_admin']   = false;
-	$GLOBALS['stub_ajax']    = false;
-	$GLOBALS['pagenow']      = 'wp-login.php';
-	same( '13 login page', false, GuardNgin_Formtest::is_test() );
-	$GLOBALS['pagenow'] = 'index.php';
-	foreach ( array( 'user_login', 'pwd', 'woocommerce-register-nonce', 'woocommerce-lost-password-nonce', 'wc_reset_password' ) as $k ) {
-		$_POST = array( 'n' => 'IHTEST', $k => 'x' );
-		same( "13 login or registration: $k", false, GuardNgin_Formtest::is_test() );
+	// A stranger adds the word, and what Contact Form 7 sends, to another request. Contact Form 7 is not working on a form.
+	foreach ( array( 'user_login', 'pwd', 'woocommerce-register-nonce', 'wc_reset_password', 'n' ) as $k ) {
+		request( array( 'x' => 'IHTEST', '_wpcf7' => '4', 'guardngin_test' => 'IHTEST', $k => 'x' ) );
+		same( "13 password, registration or another form: $k", false, GuardNgin_Formtest::is_test() );
+		wp_mail( 'user@example.com', 'Your new password', 'x' );
 	}
-	$_POST = array( 'n' => 'IHTEST' );
-	foreach ( array( '/wp-json/wp/v2/users' => false, '/wp-json/contact-form-7/v1/contact-forms/4/feedback' => true, '/index.php?rest_route=/wc/v3/orders' => false ) as $uri => $want ) {
-		$_SERVER['REQUEST_URI'] = $uri;
-		same( "13 rest $uri", $want, GuardNgin_Formtest::is_test() );
-	}
+	same( '13 these emails arrive', array_fill( 0, 5, array( 'user@example.com' ) ), array_column( $GLOBALS['mails'], 'all' ) );
 } );
 
 group( '14', static function () {
