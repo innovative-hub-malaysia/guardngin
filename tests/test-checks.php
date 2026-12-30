@@ -127,6 +127,25 @@ same( 'form needs a file', 'The form needs a file.', GuardNgin_Check_Forms::fiel
 
 // Content.
 same( 'files in a page', array( '2026/01/a b.jpg', 'x.png' ), GuardNgin_Check_Content::files_in( '[x src="https://e.com/wp-content/uploads/2026/01/a%20b.jpg"] url(/wp-content/uploads/x.png)', '/wp-content/uploads' ) );
+$GLOBALS['uploads'] = ABSPATH . 'wp-content/uploads-copy';
+$up = wp_get_upload_dir();
+@mkdir( $up['basedir'] . '/2026', 0755, true );
+foreach ( array( 'a b.jpg.webp', 'c.webp', 'd.pdf.webp' ) as $f ) {
+	file_put_contents( $up['basedir'] . '/2026/' . $f, 'x' );
+}
+$gone = array( '2026/a b.jpg', '2026/c.png', '2026/d.pdf', '2026/e.jpg' );
+$GLOBALS['http'][ $up['baseurl'] . '/2026/a%20b.jpg' ] = array( 200, '' );
+same( 'only the WebP copy is left', array( '2026/a b.jpg', '2026/c.png' ), GuardNgin_Check_Content::only_copy( $gone ) );
+same( 'asks like a browser', 'image/webp,*/*', $GLOBALS['last_args']['headers']['Accept'] );
+$GLOBALS['http'][ $up['baseurl'] . '/2026/a%20b.jpg' ] = array( 404, '' );
+same( 'the server does not send the copy: missing', array(), GuardNgin_Check_Content::only_copy( $gone ) );
+$n = count( $GLOBALS['asked'] );
+same( 'no copy: nothing asked', array( array(), $n ), array( GuardNgin_Check_Content::only_copy( array( '2026/e.jpg' ) ), count( $GLOBALS['asked'] ) ) );
+unset( $GLOBALS['http'][ $up['baseurl'] . '/2026/a%20b.jpg' ] );
+array_map( 'unlink', glob( $up['basedir'] . '/2026/*.webp' ) );
+rmdir( $up['basedir'] . '/2026' );
+rmdir( $up['basedir'] );
+unset( $GLOBALS['uploads'] );
 same( 'links', array( 'https://www.example.com/a/', 'https://www.example.com/b' ), GuardNgin_Check_Content::links_in( '<a href="/a/"></a><a href="https://www.example.com/b#x"></a><a href="https://other.com/"></a><a href="//cdn.com/x"></a><a href="tel:1"></a><a href="/wp-admin/x"></a>', 'www.example.com' ) );
 foreach ( array( '/wp-login.php' => true, '/.env' => true, '/old-product/' => false, '/about-us' => false, '/backup/' => true, '/403.shtml' => true, '/config.js' => true, '/apple-touch-icon.png' => true, '/images/banner4.jpg' => false, '/services/new-roof/' => false, '/wp-content/uploads/2026/a.jpg' => false ) as $u => $want ) {
 	same( "scan $u", $want, GuardNgin_Check_Content::is_scan( $u ) );

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -40,6 +40,9 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 Optional in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.0.1 =
+* A picture of which only the WebP copy is left is no longer called missing, when visitors still see it. It says to keep the copy.
 
 = 1.0.0 =
 * First version.

@@ -76,13 +76,37 @@ class GuardNgin_Check_Content {
 			}
 			if ( count( $rows ) < 50 ) {
 				$list = array();
-				foreach ( $job->data['gone'] as $f => $title ) {
+				$copy = self::only_copy( array_keys( $job->data['gone'] ) );
+				foreach ( array_diff_key( $job->data['gone'], array_flip( $copy ) ) as $f => $title ) {
 					$list[] = basename( $f ) . ' (' . $title . ')';
 				}
 				return array( $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ) );
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
+	}
+
+	/**
+	 * Missing pictures that visitors still see, because the server sends the WebP copy instead.
+	 *
+	 * Asks the website for one of them. When it is not sent, all of them count as missing.
+	 *
+	 * @param array $files Files that are not on the disk, from the uploads folder.
+	 * @return array
+	 */
+	public static function only_copy( $files ) {
+		$up   = wp_get_upload_dir();
+		$copy = array();
+		foreach ( $files as $f ) {
+			if ( preg_match( '~\.(?:jpe?g|png)$~i', $f ) && ( is_file( $up['basedir'] . '/' . $f . '.webp' ) || is_file( $up['basedir'] . '/' . preg_replace( '~\.[^.]+$~', '.webp', $f ) ) ) ) {
+				$copy[] = $f;
+			}
+		}
+		if ( ! $copy ) {
+			return array();
+		}
+		$r = GuardNgin_Tools::get( $up['baseurl'] . '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $copy[0] ) ) ), array( 'timeout' => 6, 'limit_response_size' => 2048, 'headers' => array( 'Accept' => 'image/webp,*/*' ) ) );
+		return 200 === $r['code'] ? $copy : array();
 	}
 
 	/**
@@ -159,13 +183,17 @@ class GuardNgin_Check_Content {
 			}
 		}
 		$list = array();
-		foreach ( $d['gone'] as $f => $url ) {
+		$copy = self::only_copy( array_keys( $d['gone'] ) );
+		foreach ( array_diff_key( $d['gone'], array_flip( $copy ) ) as $f => $url ) {
 			$list[] = basename( $f ) . ' on ' . $url;
 		}
 		$bad = $d['bad'];
 		$out = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( $bad, 6 ) . '. ' : '' ) . $d['n'] . ' of ' . count( $d['pages'] ) . ' pages opened, ' . $d['l'] . ' other links tested.' ) );
 		if ( $list ) {
 			$out[] = $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) );
+		}
+		if ( $copy ) {
+			$out[] = $t::item( 'content-webp-only', 'info', 'Pictures of which only the WebP copy is left: ' . count( $copy ), $t::join( array_map( 'basename', $copy ), 6 ) . '. Visitors see them. Never delete these copies.' );
 		}
 		if ( $d['plain'] ) {
 			$out[] = $t::item( 'content-http', 'ask', 'Files that pages load without https: ' . count( $d['plain'] ), $t::join( array_keys( $d['plain'] ), 4 ) . '. Browsers may block them.' );
