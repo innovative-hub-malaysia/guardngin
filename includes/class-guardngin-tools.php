@@ -77,11 +77,26 @@ class GuardNgin_Tools {
 	 * @param string $title  What was checked. It can be sent by email: no user names, no paths, no personal data.
 	 * @param string $detail What was found and what to do.
 	 * @param string $fix    Name of a fix, when there is one.
-	 * @return array With "where" (hosting or dns) when nobody can solve it inside WordPress. A point with a fix never has it.
+	 * @return array
 	 */
 	public static function item( $id, $status, $title, $detail = '', $fix = '' ) {
-		$item = compact( 'id', 'status', 'title', 'detail', 'fix' );
-		return $fix || ! isset( self::WHERE[ $status ][ $id ] ) ? $item : $item + array( 'where' => self::WHERE[ $status ][ $id ] );
+		return compact( 'id', 'status', 'title', 'detail', 'fix' );
+	}
+
+	/**
+	 * A finished module, with "where" (hosting or dns) on the points that nobody can solve inside WordPress. Added when
+	 * it is read and not saved, so it is right for results of an older version too. A point with a fix never has it.
+	 *
+	 * @param array $result Result of a module.
+	 * @return array
+	 */
+	public static function place( $result ) {
+		foreach ( isset( $result['items'] ) ? $result['items'] : array() as $n => $i ) {
+			if ( ! $i['fix'] && isset( self::WHERE[ $i['status'] ][ $i['id'] ] ) ) {
+				$result['items'][ $n ]['where'] = self::WHERE[ $i['status'] ][ $i['id'] ];
+			}
+		}
+		return $result;
 	}
 
 	/**

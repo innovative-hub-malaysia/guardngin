@@ -34,7 +34,7 @@ The admin page shows a label, and the alert has these points under their own hea
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
 
-A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added by itself.
+A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added when the results are read.
 Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.
 The title can go out by email, so it has no user names, paths or personal data. Those belong in the detail.
 

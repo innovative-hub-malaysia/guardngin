@@ -52,19 +52,29 @@ function points() {
 	return $out;
 }
 
+/**
+ * One item as the dashboard gets it.
+ *
+ * @param array $item Item.
+ * @return array
+ */
+function placed( $item ) {
+	return GuardNgin_Tools::place( array( 'items' => array( $item ) ) )['items'][0];
+}
+
 group( 'where: the map', static function () {
 	$t = 'GuardNgin_Tools';
-	same( 'where hosting', 'hosting', $t::item( 'php-version', 'ask', 'x' )['where'] );
-	same( 'where dns', 'dns', $t::item( 'email-spf', 'ask', 'x' )['where'] );
-	same( 'where inside WordPress', false, isset( $t::item( 'updates-plugins', 'ask', 'x' )['where'] ) );
-	same( 'where ok needs none', false, isset( $t::item( 'php-version', 'ok', 'x' )['where'] ) );
-	same( 'where info', 'hosting', $t::item( 'house-myisam', 'info', 'x' )['where'] );
-	same( 'where a button means inside WordPress', array( false, true ), array( isset( $t::item( 'pictures-resmushit', 'info', 'x', '', 'resmushit-off' )['where'] ), isset( $t::item( 'pictures-resmushit', 'info', 'x' )['where'] ) ) );
+	same( 'where hosting', 'hosting', placed( $t::item( 'php-version', 'ask', 'x' ) )['where'] );
+	same( 'where dns', 'dns', placed( $t::item( 'email-spf', 'ask', 'x' ) )['where'] );
+	same( 'where inside WordPress', false, isset( placed( $t::item( 'updates-plugins', 'ask', 'x' ) )['where'] ) );
+	same( 'where ok needs none', false, isset( placed( $t::item( 'php-version', 'ok', 'x' ) )['where'] ) );
+	same( 'where info', 'hosting', placed( $t::item( 'house-myisam', 'info', 'x' ) )['where'] );
+	same( 'where a button means inside WordPress', array( false, true ), array( isset( placed( $t::item( 'pictures-resmushit', 'info', 'x', '', 'resmushit-off' ) )['where'] ), isset( placed( $t::item( 'pictures-resmushit', 'info', 'x' ) )['where'] ) ) );
 	// The same point can ask for the hosting, or only tell something.
 	foreach ( array( 'php-values', 'security-ssl', 'pictures-new', 'pictures-rule' ) as $id ) {
-		same( "where $id", array( true, false ), array( isset( $t::item( $id, 'ask', 'x' )['where'] ), isset( $t::item( $id, 'info', 'x' )['where'] ) ) );
+		same( "where $id", array( true, false ), array( isset( placed( $t::item( $id, 'ask', 'x' ) )['where'] ), isset( placed( $t::item( $id, 'info', 'x' ) )['where'] ) ) );
 	}
-	same( 'where never on a recommendation', false, isset( $t::tip( 'php-version', 'x', 'x', 'x' )['where'] ) );
+	same( 'where never on a recommendation', false, isset( placed( $t::tip( 'php-version', 'x', 'x', 'x' ) )['where'] ) );
 } );
 
 group( 'where: every point is decided', static function () {
@@ -123,14 +133,14 @@ group( 'where: texts as a person sees them', static function () {
 	$all[] = GuardNgin_Check_Pictures::judge_served( 'other', 'other', false );
 	$all[] = GuardNgin_Check_Security::judge_admins( array( 'anna', 'evil' ), array( 'anna' ), array( 'anna', 'evil' ) )[0];
 	same( 'seen: number', 12, count( $all ) );
-	foreach ( $all as $i ) {
+	foreach ( array_map( 'placed', $all ) as $i ) {
 		same( 'seen: ' . $i['id'], array( 'hosting', 1 ), array( isset( $i['where'] ) ? $i['where'] : '', preg_match( '~hosting company~', $i['detail'] ) ) );
 	}
 
 	$email = static function ( $txt, $dmarc, $key ) {
 		$job       = new GuardNgin_Job();
 		$job->data = array( 'dns' => array( 'MX example.com' => array( 'aspmx.l.google.com' ), 'TXT example.com' => $txt, 'TXT _dmarc.example.com' => $dmarc, 'TXT google._domainkey.example.com' => $key, 'CNAME google._domainkey.example.com' => array(), 'TXT default._domainkey.example.com' => array(), 'CNAME default._domainkey.example.com' => array() ) );
-		return array_column( GuardNgin_Check_Email::run( $job ), null, 'id' );
+		return array_column( array_map( 'placed', GuardNgin_Check_Email::run( $job ) ), null, 'id' );
 	};
 	$bad   = $email( array( 'v=spf1 ?all' ), array(), array() );
 	foreach ( array( 'email-spf', 'email-dkim', 'email-dmarc' ) as $id ) {
@@ -146,7 +156,7 @@ group( 'where: headers and home page', static function () {
 	$url  = home_url( '/' );
 	$page = static function ( $code ) use ( $url ) {
 		$GLOBALS['http'] = array( $url => array( $code, '', 'x' ) );
-		return GuardNgin_Check_Security::home_page()[0];
+		return placed( GuardNgin_Check_Security::home_page()[0] );
 	};
 	$i    = $page( 200 );
 	same( 'headers: title without values', array( 'security-headers', 'hosting', 'Security headers missing: X-Frame-Options, X-Content-Type-Options, Referrer-Policy' ), array( $i['id'], $i['where'], $i['title'] ) );
@@ -187,9 +197,11 @@ group( 'where: dashboard', static function () {
 	GuardNgin_Settings::save( array( 'ignored' => array( 'php-version' ) ) );
 	list( , $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
 	same( 'count without ignored', 0, substr_count( $top, 'of them' ) );
-	// Results of an older version do not have the key.
+	// Results of an older version: the place is looked up when they are shown, and is never saved.
+	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 	list( $card, $top ) = $show( array( 'id' => 'php-version', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
-	same( 'old results', 0, substr_count( $card . $top, 'access' ) );
+	same( 'old results', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $top, '1 of them needs' ) ) );
+	same( 'not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'where' ) );
 } );
 
 group( 'where: alert', static function () {
@@ -197,7 +209,7 @@ group( 'where: alert', static function () {
 	$send = static function ( $items, $fixes = array() ) {
 		$GLOBALS['mails'] = array();
 		unset( $GLOBALS['options'][ GuardNgin_Runner::ALERTED ] );
-		GuardNgin_Runner::alert( GuardNgin_Runner::problems( array( 'php' => array( 'items' => $items ) ) ), $fixes );
+		GuardNgin_Runner::alert( GuardNgin_Runner::problems( array( 'php' => array( 'items' => array_map( 'placed', $items ) ) ) ), $fixes );
 		return $GLOBALS['mails'][0];
 	};
 	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net', 'ignored' => array() ) );

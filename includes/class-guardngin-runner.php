@@ -88,7 +88,7 @@ class GuardNgin_Runner {
 			GuardNgin_Job::clock();
 			$done = self::slice( $id );
 			GuardNgin_Job::clock( null );
-			$result = self::$last;
+			$result = $done ? GuardNgin_Tools::place( self::$last ) : array();
 			if ( ! self::readonly() ) {
 				GuardNgin_Lock::give( $lock );
 			}
@@ -231,7 +231,7 @@ class GuardNgin_Runner {
 	 */
 	public static function results() {
 		$all = get_option( self::RESULTS, array() );
-		return is_array( $all ) ? array_intersect_key( $all, self::modules() ) : array();
+		return is_array( $all ) ? array_map( array( 'GuardNgin_Tools', 'place' ), array_intersect_key( $all, self::modules() ) ) : array();
 	}
 
 	/**
