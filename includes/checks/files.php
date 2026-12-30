@@ -70,16 +70,16 @@ class GuardNgin_Check_Files {
 		}
 		$out = array();
 		if ( $r['changed'] ) {
-			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Save them first, then put the official files back.' );
+			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Ask the hosting company for a copy of these files first, because it can be a hack. Then put the official files back: Dashboard > Updates > Re-install.' );
 		}
 		if ( $r['missing'] ) {
-			$out[] = $t::item( 'files-core-missing', 'ask', 'WordPress files are missing: ' . count( $r['missing'] ), $t::join( $r['missing'] ) . '. Install the same WordPress version again.' );
+			$out[] = $t::item( 'files-core-missing', 'ask', 'WordPress files are missing: ' . count( $r['missing'] ), $t::join( $r['missing'] ) . '. Put them back: Dashboard > Updates > Re-install.' );
 		}
 		if ( $r['cut'] ) {
-			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Compare with the real file, save a copy, then delete.' );
+			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' );
 		}
 		if ( $r['extra'] ) {
-			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Look inside before you do anything.' );
+			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' );
 		}
 		return $out ? $out : array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) );
 	}
@@ -173,7 +173,7 @@ class GuardNgin_Check_Files {
 		}
 		$bad  = $job->data['bad'];
 		$none = $job->data['none'];
-		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Look before you update, because an update hides it.' : '' ) );
+		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) );
 		if ( $none ) {
 			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org.' );
 		}
@@ -197,7 +197,7 @@ class GuardNgin_Check_Files {
 				$odd[] = $name . ( is_dir( $f ) && ! glob( $f . '/*' ) ? ' (empty)' : '' );
 			}
 		}
-		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these. Look inside.' ) ) : array();
+		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these, so they cannot be deleted under Plugins. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) ) : array();
 	}
 
 	/**
@@ -263,7 +263,7 @@ class GuardNgin_Check_Files {
 			return null;
 		}
 		$php = $job->data['php'];
-		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. Save them first, then find out who made them.' : '' ) );
+		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) );
 	}
 
 	/**
@@ -276,7 +276,7 @@ class GuardNgin_Check_Files {
 		$file = wp_get_upload_dir()['basedir'] . '/.htaccess';
 		$rule = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$ok   = (bool) preg_match( '~php~i', $rule ) && (bool) preg_match( '~denied|deny|\[F~i', $rule );
-		return array( $t::item( 'files-uploads-rule', $ok ? 'ok' : 'ask', $ok ? 'Uploads has a rule that stops PHP' : 'Uploads has no rule that stops PHP', $ok ? '' : 'Add a rule in uploads/.htaccess, and test it with a real PHP file. On an Nginx server the hosting company must do it.' ) );
+		return array( $t::item( 'files-uploads-rule', $ok ? 'ok' : 'ask', $ok ? 'Uploads has a rule that stops PHP' : 'Uploads has no rule that stops PHP', $ok ? '' : 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
 	}
 
 	/**
@@ -326,8 +326,8 @@ class GuardNgin_Check_Files {
 				$other[] = $name;
 			}
 		}
-		$more = $other ? array( $t::item( 'files-public-other', 'info', 'Other files in the public folder: ' . count( $other ), $t::join( $other ) . '. Often the proof for a service that the domain is yours. Not needed any more = delete.' ) ) : array();
-		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Save a copy outside this server, then delete them here.' : '' ) ) );
+		$more = $other ? array( $t::item( 'files-public-other', 'info', 'Other files in the public folder: ' . count( $other ), $t::join( $other ) . '. Often the proof for a service that the domain is yours. Ask the hosting company to delete what is not needed any more.' ) ) : array();
+		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Anybody can download them. Ask the hosting company to send you a copy, and then to delete them on the server.' : '' ) ) );
 	}
 
 	/**

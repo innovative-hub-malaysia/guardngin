@@ -13,6 +13,63 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Tools {
 
 	/**
+	 * Points that nobody can solve inside WordPress: status => id => where.
+	 *
+	 * hosting = hosting panel, files outside the media library, PHP settings, database tables. dns = records of the domain.
+	 * A point that is not here can be solved in wp-admin, or asks nothing.
+	 */
+	const WHERE = array(
+		'ask'  => array(
+			'php-version'            => 'hosting',
+			'php-values'             => 'hosting',
+			'php-display-errors'     => 'hosting',
+			'php-log-errors'         => 'hosting',
+			'php-modules'            => 'hosting',
+			'php-xdebug'             => 'hosting',
+			'php-prepend'            => 'hosting',
+			'security-hidden-admin'  => 'hosting',
+			'security-file-mods'     => 'hosting',
+			'security-debug'         => 'hosting',
+			'security-mu-plugins'    => 'hosting',
+			'security-dropins'       => 'hosting',
+			'security-ssl'           => 'hosting',
+			'security-headers'       => 'hosting',
+			'security-odd-options'   => 'hosting',
+			'files-core-cut'         => 'hosting',
+			'files-core-extra'       => 'hosting',
+			'files-plugin-folders'   => 'hosting',
+			'files-uploads-php'      => 'hosting',
+			'files-uploads-rule'     => 'hosting',
+			'files-open-copies'      => 'hosting',
+			'files-owner'            => 'hosting',
+			'speed-compressed'       => 'hosting',
+			'speed-autoload'         => 'hosting',
+			'pictures-new'           => 'hosting',
+			'pictures-rule'          => 'hosting',
+			'pictures-late'          => 'hosting',
+			'house-leftovers'        => 'hosting',
+			'house-bk-pictures'      => 'hosting',
+			'house-visitor-files'    => 'hosting',
+			'house-temp-backup'      => 'hosting',
+			'house-home'             => 'hosting',
+			'house-client-tables'    => 'hosting',
+			'house-old-tables'       => 'hosting',
+			'errors-debug-log'       => 'hosting',
+			'errors-timer'           => 'hosting',
+			'email-spf'              => 'dns',
+			'email-dkim'             => 'dns',
+			'email-dmarc'            => 'dns',
+		),
+		'info' => array(
+			'php-zlib'               => 'hosting',
+			'files-public-other'     => 'hosting',
+			'pictures-resmushit'     => 'hosting',
+			'house-myisam'           => 'hosting',
+			'email-dns'              => 'hosting',
+		),
+	);
+
+	/**
 	 * One line of a result.
 	 *
 	 * @param string $id     Fixed name of the point, for history and "ignore".
@@ -20,10 +77,11 @@ class GuardNgin_Tools {
 	 * @param string $title  What was checked. It can be sent by email: no user names, no paths, no personal data.
 	 * @param string $detail What was found and what to do.
 	 * @param string $fix    Name of a fix, when there is one.
-	 * @return array
+	 * @return array With "where" (hosting or dns) when nobody can solve it inside WordPress. A point with a fix never has it.
 	 */
 	public static function item( $id, $status, $title, $detail = '', $fix = '' ) {
-		return compact( 'id', 'status', 'title', 'detail', 'fix' );
+		$item = compact( 'id', 'status', 'title', 'detail', 'fix' );
+		return $fix || ! isset( self::WHERE[ $status ][ $id ] ) ? $item : $item + array( 'where' => self::WHERE[ $status ][ $id ] );
 	}
 
 	/**

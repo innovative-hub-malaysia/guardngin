@@ -20,6 +20,7 @@
 .guardngin .gn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .guardngin .gn-item p { margin: 4px 0 0; }
 .guardngin .gn-label { flex: 0 0 56px; font-weight: 600; color: #50575e; }
+.guardngin .gn-where { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid #8c8f94; border-radius: 10px; font-size: 12px; color: #50575e; }
 .guardngin .gn-item.gn-ok .gn-label { color: #007017; }
 .guardngin .gn-item.gn-fix .gn-label { color: #996800; }
 .guardngin .gn-item.gn-ask .gn-label { color: #b32d2e; }

@@ -19,7 +19,7 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function not_needed() {
 		return array(
-			'worker'                                 => 'Remote control by ManageWP. Remove it when nobody uses it, with its loader in mu-plugins.',
+			'worker'                                 => 'Remote control by ManageWP. Remove it when nobody uses it.',
 			'http-headers'                           => 'All-In-One Security and GuardNgin cover this.',
 			'disable-admin-notices'                  => 'It also hides important notices.',
 			'duplicate-page'                         => 'Usually left over from the building of the site. Keep it if somebody uses it.',
@@ -30,7 +30,7 @@ class GuardNgin_Check_Updates {
 			'wp-super-cache'                         => 'Only one cache plugin: WP Rocket.',
 			'wp-fastest-cache'                       => 'Only one cache plugin: WP Rocket.',
 			'autoptimize'                            => 'WP Rocket does this already.',
-			'wordfence'                              => 'Only one security plugin: All-In-One Security. Remove the line of wordfence-waf.php first, or the whole site stops.',
+			'wordfence'                              => 'Only one security plugin: All-In-One Security. First Wordfence > Firewall > All Firewall Options > Remove Extended Protection, or the whole site stops.',
 			'better-wp-security'                     => 'Only one security plugin: All-In-One Security.',
 			'sucuri-scanner'                         => 'Only one security plugin: All-In-One Security.',
 			'defender-security'                      => 'Only one security plugin: All-In-One Security.',

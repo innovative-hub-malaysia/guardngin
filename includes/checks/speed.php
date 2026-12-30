@@ -194,7 +194,7 @@ class GuardNgin_Check_Speed {
 		foreach ( array( 'pending', 'in-progress', 'to-submit' ) as $s ) {
 			$stuck += isset( $n[ $s ] ) ? (int) $n[ $s ]->old : 0;
 		}
-		return array( $t::item( 'speed-used-css', $failed + $stuck ? 'ask' : 'ok', 'Reduced CSS is ready for ' . $done . ' pages', $failed + $stuck ? $failed . ' failed and ' . $stuck . ' wait for more than an hour. These pages load all CSS. A firewall may block the service of WP Rocket.' : '' ) );
+		return array( $t::item( 'speed-used-css', $failed + $stuck ? 'ask' : 'ok', 'Reduced CSS is ready for ' . $done . ' pages', $failed + $stuck ? $failed . ' failed and ' . $stuck . ' wait for more than an hour. These pages load all CSS. Clear the used CSS in WP Rocket and wait an hour. If it comes back, ask the hosting company whether a firewall blocks WP Rocket.' : '' ) );
 	}
 
 	/**
@@ -212,8 +212,8 @@ class GuardNgin_Check_Speed {
 		}
 		$zip = isset( $r['headers']['content-encoding'] ) ? (string) $r['headers']['content-encoding'] : '';
 		return array(
-			$t::item( 'speed-compressed', $zip ? 'ok' : 'ask', $zip ? 'Pages arrive compressed (' . $zip . ')' : 'Pages are not compressed', $zip ? '' : 'Turn it on in the hosting panel: Optimize Website > Compress All Content.' ),
-			$t::item( 'speed-answer', $sec > 2 ? 'ask' : 'ok', 'The home page answers in ' . $sec . ' seconds', $sec > 2 ? 'Asked by the server itself. Look at the cache first, then at the hosting.' : '' ),
+			$t::item( 'speed-compressed', $zip ? 'ok' : 'ask', $zip ? 'Pages arrive compressed (' . $zip . ')' : 'Pages are not compressed', $zip ? '' : 'Ask the hosting company to turn on compression (gzip or Brotli). In cPanel it is Optimize Website > Compress All Content.' ),
+			$t::item( 'speed-answer', $sec > 2 ? 'ask' : 'ok', 'The home page answers in ' . $sec . ' seconds', $sec > 2 ? 'Asked by the server itself. Look at the cache first, then ask the hosting company.' : '' ),
 		);
 	}
 
@@ -231,6 +231,6 @@ class GuardNgin_Check_Speed {
 		foreach ( $wpdb->get_results( "SELECT option_name n, LENGTH(option_value) s FROM $wpdb->options WHERE $in ORDER BY s DESC LIMIT 4" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- fixed text.
 			$big[] = $r->n . ' ' . $t::mb( $r->s );
 		}
-		return array( $t::item( 'speed-autoload', $size > 900 * KB_IN_BYTES ? 'ask' : 'ok', 'Settings loaded on every page: ' . $t::mb( $size ), 'Biggest: ' . implode( ', ', $big ) . '.' ) );
+		return array( $t::item( 'speed-autoload', $size > 900 * KB_IN_BYTES ? 'ask' : 'ok', 'Settings loaded on every page: ' . $t::mb( $size ), 'Biggest: ' . implode( ', ', $big ) . '.' . ( $size > 900 * KB_IN_BYTES ? ' Find out which plugin they belong to. When it is gone, make a backup and ask the hosting company to delete these rows of the options table.' : '' ) ) );
 	}
 }

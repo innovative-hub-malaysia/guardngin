@@ -74,7 +74,7 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( array_merge( (array) glob( WP_CONTENT_DIR . '/*-old', GLOB_ONLYDIR ), (array) glob( WP_CONTENT_DIR . '/*-old-*', GLOB_ONLYDIR ) ) as $dir ) {
 			$left[] = basename( $dir );
 		}
-		return array( $t::item( 'house-leftovers', $left ? 'ask' : 'ok', $left ? 'Left behind by old plugins or the hosting: ' . count( $left ) : 'No known leftovers in the website', $left ? $t::join( $left, 12 ) . '. Look inside, save a copy, then delete.' : '' ) );
+		return array( $t::item( 'house-leftovers', $left ? 'ask' : 'ok', $left ? 'Left behind by old plugins or the hosting: ' . count( $left ) : 'No known leftovers in the website', $left ? $t::join( $left, 12 ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' : '' ) );
 	}
 
 	/**
@@ -126,7 +126,7 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $r ) {
 			return null;
 		}
-		return $r['n'] ? array( $t::item( 'house-bk-pictures', 'ask', 'Old picture copies of LiteSpeed Cache: ' . $r['n'], $t::mb( $r['size'] ) . '. The plugin is gone. Save a copy outside this server, check that copy, then delete.' ) ) : array();
+		return $r['n'] ? array( $t::item( 'house-bk-pictures', 'ask', 'Old picture copies of LiteSpeed Cache: ' . $r['n'], $t::mb( $r['size'] ) . '. The plugin is gone. Ask the hosting company for a copy and check that copy. Only then let them delete the files.' ) ) : array();
 	}
 
 	/**
@@ -177,7 +177,7 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( $found as $name => $r ) {
 			$list[] = $name . ' (' . $r['n'] . ')';
 		}
-		return $list ? array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . array_sum( wp_list_pluck( $found, 'n' ) ), implode( ', ', $list ) . '. Personal data. Never delete it without the word of the owner, and check that nobody can open it from outside.' ) ) : array();
+		return $list ? array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . array_sum( wp_list_pluck( $found, 'n' ) ), implode( ', ', $list ) . '. Personal data. Never delete it without the word of the owner. Ask the hosting company to make sure that nobody can open these folders from outside.' ) ) : array();
 	}
 
 	/**
@@ -198,7 +198,7 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $r ) {
 			return null;
 		}
-		$out = $r['n'] ? array( $t::item( 'house-temp-backup', 'ask', 'Old files in upgrade-temp-backup: ' . $r['n'], 'WordPress cleans this folder every week by itself. It did not, so the timer of WordPress may not work.' ) ) : array();
+		$out = $r['n'] ? array( $t::item( 'house-temp-backup', 'ask', 'Old files in upgrade-temp-backup: ' . $r['n'], 'WordPress cleans this folder every week by itself. It did not. Ask the hosting company whether wp-cron.php of this website runs, and whether WordPress may delete files in this folder.' ) ) : array();
 		$tmp = array_filter(
 			$t::empty_leftovers(),
 			static function ( $f ) {
@@ -247,7 +247,7 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( $found as $name => $r ) {
 			$list[] = $name . ' (' . $r['n'] . ' files, ' . $t::mb( $r['size'] ) . ')';
 		}
-		return array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Save what is needed outside this server, then delete.' : '' ) );
+		return array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Ask the hosting company for a copy of what is needed, and then to delete it.' : '' ) );
 	}
 
 	/**
@@ -287,15 +287,15 @@ class GuardNgin_Check_Housekeeping {
 			update_option( self::SIZE, array( 'time' => time(), 'size' => $size ), false );
 		}
 		if ( $isam ) {
-			$out[] = $t::item( 'house-myisam', 'info', 'Tables of the old type MyISAM: ' . count( $isam ), $t::join( $isam, 6 ) . '. InnoDB is safer after a crash. A separate job, with a backup and a test.' );
+			$out[] = $t::item( 'house-myisam', 'info', 'Tables of the old type MyISAM: ' . count( $isam ), $t::join( $isam, 6 ) . '. InnoDB is safer after a crash. Make a backup, ask the hosting company to change these tables to InnoDB, and test the website.' );
 		}
 
 		$gone = self::old_tables( array_keys( $top ), $wpdb->base_prefix, array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) ) );
 		if ( $gone['data'] ) {
-			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $gone['data'] ), $t::join( $gone['data'] ) . '. Enquiries or orders. Never delete without the word of the owner.' );
+			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $gone['data'] ), $t::join( $gone['data'] ) . '. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
 		}
 		if ( $gone['rest'] ) {
-			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $gone['rest'] ), $t::join( $gone['rest'] ) . '. Look inside, check that the backup holds them, then delete.' );
+			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $gone['rest'] ), $t::join( $gone['rest'] ) . '. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
 		}
 
 		$expired = $t::expired_transients();
@@ -304,7 +304,7 @@ class GuardNgin_Check_Housekeeping {
 		$lost  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->postmeta m LEFT JOIN $wpdb->posts p ON p.ID = m.post_id WHERE p.ID IS NULL" );
 		$rev   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'revision'" );
 		$trash = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'trash'" );
-		$out[] = $t::item( 'house-rows', $lost > 100 ? 'ask' : ( $rev > 500 ? 'info' : 'ok' ), 'Old versions: ' . $rev . ', trash: ' . $trash . ', data of deleted posts: ' . $lost, $lost > 100 ? 'Data of deleted posts is not cleaned by WP Rocket. Backup, then clean.' : '' );
+		$out[] = $t::item( 'house-rows', $lost > 100 ? 'ask' : ( $rev > 500 ? 'info' : 'ok' ), 'Old versions: ' . $rev . ', trash: ' . $trash . ', data of deleted posts: ' . $lost, $lost > 100 ? 'Data of deleted posts is not cleaned by WP Rocket. Make a backup, then clean it with the plugin WP-Optimize (Clean post metadata), and delete that plugin again.' : '' );
 		return $out;
 	}
 

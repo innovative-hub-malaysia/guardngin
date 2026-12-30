@@ -22,7 +22,7 @@ class GuardNgin_Check_Email {
 	public static function run( $job ) {
 		$t = 'GuardNgin_Tools';
 		if ( ! function_exists( 'dns_get_record' ) ) {
-			return array( $t::item( 'email-dns', 'info', 'This server cannot read DNS records' ) );
+			return array( $t::item( 'email-dns', 'info', 'This server cannot read DNS records', 'Ask the hosting company to allow the PHP function dns_get_record.' ) );
 		}
 		$host = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		if ( ! preg_match( '~\.[a-z][a-z0-9-]+$~i', $host ) ) {
@@ -64,11 +64,12 @@ class GuardNgin_Check_Email {
 		$out   = array( $t::item( 'email-mx', 'info', 'Email of ' . $domain . ': ' . $who['name'], $t::join( $mx, 3 ) . '. Same as last round?' ) );
 		$spf   = array_values( preg_grep( '~^v=spf1\b~i', $txt ) );
 		$bad   = self::judge_spf( $spf, $who['spf'] );
-		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', $spf ? implode( ' | ', $spf ) : '' );
+		$ask   = 'Ask the company that manages the domain ' . $domain . ' ';
+		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
-		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need ? 'The admin of the domain makes this key in ' . $who['name'] . '. It can have another name than the usual one, so read the headers of a real email first.' : '' ) );
+		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
 		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', $dmarc ) );
-		$out[] = $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) : 'Start with v=DMARC1; p=none, and watch for 4 weeks.' );
+		$out[] = $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) . ( count( $dmarc ) > 1 ? '. ' . $ask . 'to keep only one of them.' : '' ) : $ask . 'to add a TXT record with the name _dmarc and the text v=DMARC1; p=none. Look at it again after 4 weeks.' );
 		return $out;
 	}
 

@@ -44,7 +44,7 @@ class GuardNgin_Check_Pictures {
 		} else {
 			$on    = GuardNgin_Settings::get( 'webp' );
 			$can   = GuardNgin_Pictures::engine();
-			$out[] = $t::item( 'pictures-new', $on && ! $can ? 'ask' : ( $on ? 'ok' : 'info' ), $on ? ( $can ? 'New pictures get a WebP copy' : 'This server cannot make WebP copies' ) : 'New pictures get no WebP copy: the setting is off', $on && ! $can ? 'It needs the PHP module imagick or gd with WebP. Turn it on in the hosting panel.' : '' );
+			$out[] = $t::item( 'pictures-new', $on && ! $can ? 'ask' : ( $on ? 'ok' : 'info' ), $on ? ( $can ? 'New pictures get a WebP copy' : 'This server cannot make WebP copies' ) : 'New pictures get no WebP copy: the setting is off', $on && ! $can ? 'It needs the PHP module imagick or gd with WebP. Ask the hosting company to turn it on.' : '' );
 		}
 		return $out;
 	}
@@ -115,7 +115,7 @@ class GuardNgin_Check_Pictures {
 		}
 		$active = in_array( 'reSmush.it', GuardNgin_Pictures::others(), true );
 		if ( $d['old'] || $active ) {
-			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: save them outside this server before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
+			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: ask the hosting company for a copy before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
 		}
 		return $out;
 	}
@@ -150,7 +150,7 @@ class GuardNgin_Check_Pictures {
 	public static function judge_served( $new, $old, $rule ) {
 		$t = 'GuardNgin_Tools';
 		if ( 'webp' === $old ) {
-			return $t::item( 'pictures-rule', 'ask', 'Old browsers get a WebP picture too, and cannot show it', 'The rule must look at the Accept header, and a CDN or cache must keep the two apart (Vary: Accept).' );
+			return $t::item( 'pictures-rule', 'ask', 'Old browsers get a WebP picture too, and cannot show it', 'Ask the hosting company to correct the rule: it must look at the Accept header of the browser, and a CDN or cache must keep the two apart (Vary: Accept).' );
 		}
 		if ( 'webp' === $new ) {
 			return $t::item( 'pictures-rule', 'ok', 'Browsers get the WebP copies' );
@@ -158,7 +158,7 @@ class GuardNgin_Check_Pictures {
 		if ( 'error' === $new ) {
 			return $t::item( 'pictures-rule', 'info', 'It could not be tested whether browsers get the WebP copies' );
 		}
-		return $t::item( 'pictures-rule', 'ask', $rule ? 'The rule for WebP is there, but browsers do not get the copies' : 'WebP copies exist, but nothing sends them to browsers', $rule ? 'On an Nginx server the hosting company must add it. Also clear the cache or CDN.' : 'Add the rule for WebP in uploads/.htaccess. A page cache that writes WebP addresses in the pages works too.' );
+		return $t::item( 'pictures-rule', 'ask', $rule ? 'The rule for WebP is there, but browsers do not get the copies' : 'WebP copies exist, but nothing sends them to browsers', $rule ? 'Clear the cache or CDN first. If that does not help, ask the hosting company to add the rule to the web server: Nginx does not read .htaccess.' : 'Ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' );
 	}
 
 	/**
@@ -196,7 +196,7 @@ class GuardNgin_Check_Pictures {
 		}
 		$late = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_date_gmt < %s", GuardNgin_Pictures::QUEUE, gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
 		if ( $late ) {
-			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work.' );
+			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work. Ask the hosting company whether wp-cron.php of this website runs.' );
 		}
 		return $out;
 	}

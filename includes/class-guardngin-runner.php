@@ -137,7 +137,8 @@ class GuardNgin_Runner {
 			$out  = null;
 			if ( $job->tries >= GuardNgin_Job::TRIES || $job->slices >= GuardNgin_Job::SLICES ) {
 				// PHP died here again and again, or it never ends: report it and go on with the next step.
-				$out = array( GuardNgin_Tools::item( $name, 'ask', 'A part of this check did not finish', $job->slices >= GuardNgin_Job::SLICES ? 'It takes too long on this site.' : 'PHP stopped during this check, usually because of the memory limit. Look in the error log of the hosting.' ) );
+				$long = $job->slices >= GuardNgin_Job::SLICES;
+				$out  = array( GuardNgin_Tools::item( $name, 'ask', 'A part of this check did not finish', $long ? 'It takes too long on this site.' : 'PHP stopped during this check, usually because of the memory limit. Ask the hosting company to raise memory_limit to 256M, and to send you the last lines of the PHP error log.' ) + ( $long ? array() : array( 'where' => 'hosting' ) ) );
 			} else {
 				++$job->tries;
 				$job->save( $id );
@@ -415,18 +416,18 @@ class GuardNgin_Runner {
 		if ( $new || $news ) {
 			$titles = self::modules();
 			$text   = 'Website: ' . home_url( '/' ) . "\n";
-			if ( $new ) {
-				$text .= "\nNew since the last alert:\n";
-				foreach ( $new as $i ) {
-					$text .= '- ' . $titles[ $i['module'] ] . ': ' . $i['title'] . "\n";
-				}
+			$lines  = array( 0 => '', 1 => '' );
+			foreach ( $new as $i ) {
+				$lines[ empty( $i['where'] ) ? 0 : 1 ] .= '- ' . $titles[ $i['module'] ] . ': ' . $i['title'] . "\n";
 			}
+			$text .= $lines[0] ? "\nNew since the last alert:\n" . $lines[0] : '';
 			if ( $fixes ) {
 				$text .= "\nFixes:\n";
 				foreach ( $fixes as $l ) {
 					$text .= '- ' . ( isset( $all[ $l['fix'] ] ) ? $all[ $l['fix'] ]['title'] : $l['fix'] ) . ( $l['ok'] ? '. ' . $l['message'] : '. This did not work.' ) . "\n";
 				}
 			}
+			$text .= $lines[1] ? "\nAlso new, but not possible inside WordPress. These need the hosting company or the domain:\n" . $lines[1] : '';
 			$host = wp_parse_url( home_url(), PHP_URL_HOST );
 			$what = array_filter( array( $new ? count( $new ) . ' new' : '', $fixes ? count( $fixes ) . ' fixed' : '' ) );
 

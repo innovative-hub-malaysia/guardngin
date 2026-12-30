@@ -2,6 +2,21 @@
 
 Website care for WordPress: one standard, checked every month, on every maintained site.
 
+## Plugin and dashboard
+
+Not every website comes with SSH. The plugin does only what is possible inside WordPress, and is complete without SSH: everything on the command line is also on its admin page. What needs the server or the domain belongs to a dashboard outside the website (not built yet). Without that access, those points are a question to the hosting company.
+
+| | Plugin | Dashboard |
+|---|---|---|
+| Works with | WordPress only | SSH, SFTP, hosting panel, DNS |
+| Checks | all 15 modules | reads them with `wp guardngin check --format=json` |
+| Solved there, by a fix or by a person | settings, plugins, themes, media library, pages | PHP version and values, files outside the media library, `.htaccess`, `wp-config.php`, database tables, cron job, DNS records |
+| Website without SSH | everything | not possible: the text of the point says what to ask the hosting company for |
+
+A point that nobody can solve inside WordPress has the key `where`: `hosting` or `dns`. The list is `GuardNgin_Tools::WHERE`, by status and id. No key = it can be solved in wp-admin, or there is nothing to do.
+A new point goes in that list, or in the list of `tests/test-where.php`. Its text says what to ask the hosting company for, without a command line.
+The admin page shows a label, and the alert has these points under their own heading at the end.
+
 ## Parts
 
 | Path | What |
@@ -19,7 +34,7 @@ Website care for WordPress: one standard, checked every month, on every maintain
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` needs `second` before it). And the read-only run for a site without the plugin. |
 
-A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`.
+A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added by itself.
 Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.
 The title can go out by email, so it has no user names, paths or personal data. Those belong in the detail.
 
@@ -63,6 +78,8 @@ Before "Send test" the dashboard asks, with the names of the add-ons: they may s
 No test at all, also not by hand, when an add-on of the form can send an email later: its code has a timer (`wp_schedule_`, `as_enqueue_`, `as_schedule_`) and an email (`wp_mail`, `PHPMailer`, `mail(`), or it cannot be read, such as code that is kept in the database. This is a search for words, so it also stops some add-ons that are harmless. "Redirection for Contact Form 7" 2.9.2 and 3.1.0 are stopped because of the licence code in them, 3.2.21 is not.
 
 ## Command line
+
+Optional. The dashboard, Settings and History have the same functions, and "Check for updates" on the Plugins screen looks for a new version of GuardNgin.
 
 ```
 wp guardngin check [--module=php,cache] [--format=json] [--problems] [--finish]
@@ -111,7 +128,7 @@ For new uploads between two rounds. Old pictures are not touched.
 
 The `.webp` copies stay in uploads, and so does the rule in `.htaccess` that somebody made for them. The pages keep working. But nobody looks after the copies any more: a picture that is replaced under the same name keeps showing its old copy.
 
-There is no button that deletes the copies. To go back completely, first take the rule out of `.htaccess`, clear the page cache, and then delete the copies in the shell, before GuardNgin is deleted. Look at the list first, other plugins use the same names:
+There is no button that deletes the copies. To go back completely, first take the rule out of `.htaccess`, clear the page cache, and then delete the copies, before GuardNgin is deleted. This needs access to the server: without it, ask the hosting company. Look at the list first, other plugins use the same names:
 
 ```
 find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname '*.png.webp' \) -print
@@ -147,7 +164,6 @@ A release has two files: `guardngin-<version>.zip` and `guardngin-<version>.zip.
 ## Later, not in 1.0
 
 - Make WebP copies of old pictures.
-- Write `.htaccess` rules and security headers.
-- A portal with all sites on one page.
+- The dashboard: all sites on one page, and the points with `where`.
 - Form tests for Divi and other form plugins. Needs a way to know a test again in a later request.
 - Pictures that are missing because a slider is empty: no file is missing, so no check can see it.

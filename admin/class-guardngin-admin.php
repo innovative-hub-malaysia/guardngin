@@ -268,6 +268,17 @@ class GuardNgin_Admin {
 	}
 
 	/**
+	 * Label of a point that cannot be solved inside WordPress.
+	 *
+	 * @param array $i Item.
+	 * @return string HTML, escaped.
+	 */
+	private static function where( $i ) {
+		$words = array( 'hosting' => 'Needs hosting access', 'dns' => 'Needs domain access' );
+		return isset( $i['where'], $words[ $i['where'] ] ) ? ' <span class="gn-where">' . $words[ $i['where'] ] . '</span>' : '';
+	}
+
+	/**
 	 * Numbers at the top.
 	 *
 	 * @return string HTML.
@@ -280,10 +291,12 @@ class GuardNgin_Admin {
 		$p    = GuardNgin_Runner::problems( $all );
 		$tips = count( GuardNgin_Runner::tips( $all ) );
 		$fix  = count( wp_list_filter( $p, array( 'status' => 'fix' ) ) );
+		$out  = count( array_filter( array_column( $p, 'where' ) ) );
 		$time = min( wp_list_pluck( $all, 'time' ) );
 		return sprintf(
-			'<strong>%s</strong> <span>%s%s</span>',
+			'<strong>%s</strong> <span>%s%s%s</span>',
 			$p ? esc_html( count( $p ) . ( 1 === count( $p ) ? ' point needs' : ' points need' ) . ' attention' ) : 'All good',
+			$out ? esc_html( $out . ' of them ' . ( 1 === $out ? 'needs' : 'need' ) . ' hosting or domain access. ' ) : '',
 			$fix ? esc_html( $fix . ' can be fixed with one click. ' ) : '',
 			esc_html( ( $tips ? 'Recommendations for the client: ' . $tips . '. ' : '' ) . 'Oldest check: ' . wp_date( 'Y-m-d H:i', $time ) . '.' )
 		);
@@ -352,7 +365,7 @@ class GuardNgin_Admin {
 				if ( 'tip' === $i['status'] && ! $skip ) {
 					continue;
 				}
-				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>';
+				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>' . self::where( $i );
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<p class="gn-actions">';

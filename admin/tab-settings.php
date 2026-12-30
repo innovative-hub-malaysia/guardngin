@@ -69,7 +69,7 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 		<tr>
 			<th scope="row">Updates of GuardNgin</th>
 			<td><label><input type="checkbox" name="auto_update" value="1" <?php checked( $guardngin_s['auto_update'] ); ?>> Install new versions by itself</label>
-			<p class="description"><?php echo '' === GuardNgin_Updates::PUBLIC_KEY ? 'Off in this copy: it has no key to check new versions. Update it by hand.' : 'Only a version with the right signature is installed, also after a click.'; ?></p></td>
+			<p class="description"><?php echo '' === GuardNgin_Updates::PUBLIC_KEY ? 'Off in this copy: it has no key to check new versions. Update it by hand.' : 'Only a version with the right signature is installed, also after a click. To look for a new version now: <a href="' . esc_url( network_admin_url( 'plugins.php' ) ) . '">Plugins</a>, then "Check for updates" in the line of GuardNgin.'; ?></p></td>
 		</tr>
 	</table>
 	<?php submit_button( 'Save' ); ?>

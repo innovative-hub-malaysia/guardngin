@@ -277,7 +277,7 @@ class GuardNgin_Check_Content {
 			return array( $t::item( 'content-robots', 'info', 'No robots.txt', 'The address answers ' . $r['code'] . '.' ) );
 		}
 		if ( preg_match( '~^\s*Disallow:\s*/\s*$~mi', $r['body'] ) && preg_match( '~User-agent:\s*\*\s*[\r\n]+(?:(?!User-agent).)*?Disallow:\s*/\s*$~mis', $r['body'] ) ) {
-			return array( $t::item( 'content-robots', 'ask', 'robots.txt closes the whole site for Google' ) );
+			return array( $t::item( 'content-robots', 'ask', 'robots.txt closes the whole site for Google', 'Look in the SEO plugin. When there is a real file robots.txt in the public folder, ask the hosting company to delete it.' ) );
 		}
 		preg_match_all( '~^\s*Sitemap:\s*(\S+)~mi', $r['body'], $m );
 		$wrong = array_filter(

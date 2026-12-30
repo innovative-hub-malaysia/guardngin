@@ -120,7 +120,7 @@ class GuardNgin_Check_Security {
 		$out = array();
 		$hid = array_udiff( $real, $seen, 'strcasecmp' );
 		if ( $hid ) {
-			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Save the evidence first.' );
+			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' );
 		}
 		if ( ! $ok ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Put the known ones in the GuardNgin settings. From then on a new one gives an alert.' );
@@ -168,17 +168,17 @@ class GuardNgin_Check_Security {
 
 		$aios  = get_option( 'aio_wp_security_configs' );
 		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
-		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : 'Turn it off in All-In-One Security, or with DISALLOW_FILE_EDIT.' );
+		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : 'Turn it off in All-In-One Security.' );
 		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
-			$out[] = $t::item( 'security-file-mods', 'ask', 'Updates are blocked (DISALLOW_FILE_MODS)', 'This also stops new plugins and an UpdraftPlus restore. Remove the line.' );
+			$out[] = $t::item( 'security-file-mods', 'ask', 'Updates are blocked (DISALLOW_FILE_MODS)', 'This also stops new plugins and an UpdraftPlus restore. Ask the hosting company to remove this line from wp-config.php.' );
 		}
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-			$out[] = $t::item( 'security-debug', 'ask', 'WP_DEBUG is on', defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY ? 'Visitors can see errors. Turn it off on a live site.' : 'Turn it off when the search for the problem is finished.' );
+			$out[] = $t::item( 'security-debug', 'ask', 'WP_DEBUG is on', defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY ? 'Visitors can see errors. Ask the hosting company to set WP_DEBUG to false in wp-config.php.' : 'When the search for the problem is finished, ask the hosting company to set WP_DEBUG to false in wp-config.php.' );
 		}
 		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
 		if ( is_file( $conf ) ) {
 			$mode  = fileperms( $conf ) & 0777;
-			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'Set it to 640 or stricter. This file holds the database password.' : '' );
+			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'Set it to 640 or stricter, because this file holds the database password: All-In-One Security > File security > File permissions.' : '' );
 		}
 		return $out;
 	}
@@ -199,7 +199,7 @@ class GuardNgin_Check_Security {
 			$h         = get_file_data( $f, array( 'name' => 'Plugin Name' ) );
 			$unknown[] = basename( $f ) . ( $h['name'] ? ' (' . $h['name'] . ')' : ' (no name in the file)' );
 		}
-		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : 'No files in mu-plugins', $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner.' : '' );
+		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : 'No files in mu-plugins', $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : '' );
 		$odd   = array();
 		$known = array();
 		foreach ( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ) as $name ) {
@@ -222,7 +222,7 @@ class GuardNgin_Check_Security {
 				$odd[] = $name . ( $owner ? ' (' . $owner . ')' : ' (unknown)' );
 			}
 		}
-		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files run on every page.' : $t::join( $known ) );
+		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) );
 		return $out;
 	}
 
@@ -282,17 +282,17 @@ class GuardNgin_Check_Security {
 		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$out  = array();
 		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
-			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Install SSL, then change both addresses in Settings > General.' );
+			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Ask the hosting company to install an SSL certificate. Then change both addresses in Settings > General.' );
 		} else {
 			$days  = self::ssl_days( $host );
 			$out[] = null === $days
 				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
-				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Look in the hosting panel.' );
+				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' );
 			$r     = $t::get( 'http://' . $host . '/', array( 'redirection' => 0 ) );
 			$to    = isset( $r['headers']['location'] ) ? (string) $r['headers']['location'] : '';
 			if ( $r['code'] ) {
 				$good  = 0 === strpos( $to, 'https://' );
-				$out[] = $t::item( 'security-https-redirect', $good ? 'ok' : 'ask', $good ? 'http goes to https' : 'http does not go to https', $good ? '' : 'Visitors can still open the unsafe address.' );
+				$out[] = $t::item( 'security-https-redirect', $good ? 'ok' : 'ask', $good ? 'http goes to https' : 'http does not go to https', $good ? '' : 'Visitors can still open the unsafe address. The plugin Redirection can do it: Tools > Redirection > Site > Force a redirect from HTTP to HTTPS. Or ask the hosting company.' );
 			}
 		}
 		return $out;
@@ -308,15 +308,15 @@ class GuardNgin_Check_Security {
 		$out = array();
 		$r   = $t::get( home_url( '/' ) );
 		if ( 200 !== $r['code'] ) {
-			$out[] = $t::item( 'security-headers', 'ask', 'The home page answers ' . ( $r['code'] ? $r['code'] : 'nothing' ), $r['error'] ? $r['error'] : 'Asked by the server itself. Look with a browser too.' );
+			$out[] = $t::item( 'security-home-page', 'ask', 'The home page answers ' . ( $r['code'] ? $r['code'] : 'nothing' ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' );
 			return $out;
 		}
-		$need    = array( 'x-frame-options' => 'X-Frame-Options', 'x-content-type-options' => 'X-Content-Type-Options', 'referrer-policy' => 'Referrer-Policy' );
+		$need    = array( 'x-frame-options' => 'X-Frame-Options: SAMEORIGIN', 'x-content-type-options' => 'X-Content-Type-Options: nosniff', 'referrer-policy' => 'Referrer-Policy: strict-origin-when-cross-origin' );
 		$missing = array_diff_key( $need, $r['headers'] );
 		if ( isset( $missing['x-frame-options'], $r['headers']['content-security-policy'] ) && false !== stripos( (string) wp_json_encode( $r['headers']['content-security-policy'] ), 'frame-ancestors' ) ) {
 			unset( $missing['x-frame-options'] );
 		}
-		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . implode( ', ', $missing ) : 'Security headers', isset( $r['headers']['strict-transport-security'] ) ? 'HSTS is on.' : 'HSTS is not on. Only after SSL has worked for a month: it cannot be undone quickly.' );
+		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) . ( isset( $r['headers']['strict-transport-security'] ) ? 'HSTS is on.' : 'HSTS is not on. Only after SSL has worked for a month: it cannot be undone quickly.' ) );
 		return $out;
 	}
 
@@ -354,7 +354,7 @@ class GuardNgin_Check_Security {
 		$e    = '%ev' . 'al('; // In two parts, so that a virus scanner does not take this file for the hack it looks for.
 		$code = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name NOT LIKE '%transient%' AND ( option_value LIKE '{$e}base64_decode%' OR option_value LIKE '{$e}gzinflate%' OR option_value LIKE '{$e}str_rot13%' OR option_value LIKE '%String.fromCharCode(%,%,%,%,%' OR option_value LIKE '{$e}atob(%' ) LIMIT 20" );
 		$list = array_unique( array_merge( $odd, $code ) );
-		$out[] = $t::item( 'security-odd-options', $list ? 'ask' : 'ok', $list ? 'Settings with a random name or hidden code: ' . count( $list ) : 'No settings with a random name or hidden code', $list ? $t::join( $list ) . '. A hacker can keep a copy here. Save it first, then find out what it is.' : '' );
+		$out[] = $t::item( 'security-odd-options', $list ? 'ask' : 'ok', $list ? 'Settings with a random name or hidden code: ' . count( $list ) : 'No settings with a random name or hidden code', $list ? $t::join( $list ) . '. A hacker can keep a copy here. Ask the hosting company for a copy of these rows of the options table, to see what they are, before anybody deletes them.' : '' );
 		$posts = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_content LIKE '{$e}atob(%' OR post_content LIKE '%String.fromCharCode(%,%,%,%,%' OR post_content LIKE '%display:none%<a %casino%' OR post_content LIKE '%<script%src=%.top/%' ) LIMIT 20" );
 		if ( $posts ) {
 			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $posts ), 'Page numbers ' . $t::join( $posts ) . '.' );

@@ -54,7 +54,7 @@ class GuardNgin_Check_Errors {
 			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', $sum['last'] ? 'Last one ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' );
 		}
 		if ( is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
-			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( filesize( WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Read it, then delete it, and turn WP_DEBUG_LOG off.' );
+			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( filesize( WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
 		}
 		return $out;
 	}
@@ -136,7 +136,7 @@ class GuardNgin_Check_Errors {
 			}
 		}
 		$off = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
-		return array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) : '' ) );
+		return array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) . ( $old > DAY_IN_SECONDS ? ' Ask the hosting company for a cron job that opens wp-cron.php of this website every 15 minutes.' : '' ) : '' ) );
 	}
 
 	/**
@@ -181,6 +181,6 @@ class GuardNgin_Check_Errors {
 			$job->data['at'] = '';
 		}
 		$lost = $job->data['hooks'];
-		return $lost ? array( $t::item( 'errors-timer-lost', 'info', 'Timed jobs without a plugin: ' . count( $lost ), $t::join( $lost, 6 ) . '. Usually left by a plugin that is gone. An unknown name can also be a hack.' ) ) : array();
+		return $lost ? array( $t::item( 'errors-timer-lost', 'info', 'Timed jobs without a plugin: ' . count( $lost ), $t::join( $lost, 6 ) . '. Usually left by a plugin that is gone. An unknown name can also be a hack. The plugin WP Crontrol can show and delete them.' ) ) : array();
 	}
 }

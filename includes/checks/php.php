@@ -38,9 +38,9 @@ class GuardNgin_Check_Php {
 		$t   = 'GuardNgin_Tools';
 		$ver = $v['version'];
 		if ( version_compare( $ver, '8.3', '<' ) ) {
-			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is too old', 'Move to 8.3 or 8.4. Before that: backup, and copy the PHP values and modules to the new version, because each version has its own.' );
+			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is too old', 'Make a backup, then ask the hosting company to change this website to PHP 8.3 or 8.4. Ask them to keep the PHP values and modules the same, because each version has its own.' );
 		} elseif ( version_compare( $ver, '8.5', '>=' ) ) {
-			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is newer than the recommended version', 'Recommended is 8.3 or 8.4. Test all plugins and the theme.' );
+			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is newer than the recommended version', 'Recommended is 8.3 or 8.4. Test all plugins and the theme, or ask the hosting company to change the version.' );
 		} else {
 			$out[] = $t::item( 'php-version', 'ok', 'PHP ' . $ver );
 		}
@@ -57,23 +57,23 @@ class GuardNgin_Check_Php {
 				$low[] = "$k $is (needs $min)";
 			}
 		}
-		$out[] = $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Change them in the hosting panel, for the PHP version the website uses.' : 'Memory ' . $v['memory_limit'] . ', upload ' . $v['upload_max_filesize'] . '.' );
+		$out[] = $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Memory ' . $v['memory_limit'] . ', upload ' . $v['upload_max_filesize'] . '.' );
 
 		$on = static function ( $x ) {
 			return in_array( strtolower( trim( (string) $x ) ), array( '1', 'on', 'yes', 'true', 'stdout' ), true );
 		};
-		$out[] = $t::item( 'php-display-errors', $on( $v['display_errors'] ) ? 'ask' : 'ok', $on( $v['display_errors'] ) ? 'PHP errors are shown to visitors' : 'PHP errors are hidden from visitors', $on( $v['display_errors'] ) ? 'Set display_errors to Off.' : '' );
-		$out[] = $t::item( 'php-log-errors', $on( $v['log_errors'] ) ? 'ok' : 'ask', $on( $v['log_errors'] ) ? 'PHP errors are written to a log' : 'PHP errors are not written to a log', $on( $v['log_errors'] ) ? '' : 'Set log_errors to On, or problems stay invisible.' );
+		$out[] = $t::item( 'php-display-errors', $on( $v['display_errors'] ) ? 'ask' : 'ok', $on( $v['display_errors'] ) ? 'PHP errors are shown to visitors' : 'PHP errors are hidden from visitors', $on( $v['display_errors'] ) ? 'Ask the hosting company to set display_errors to Off.' : '' );
+		$out[] = $t::item( 'php-log-errors', $on( $v['log_errors'] ) ? 'ok' : 'ask', $on( $v['log_errors'] ) ? 'PHP errors are written to a log' : 'PHP errors are not written to a log', $on( $v['log_errors'] ) ? '' : 'Ask the hosting company to set log_errors to On, or problems stay invisible.' );
 		if ( $on( $v['zlib.output_compression'] ) ) {
-			$out[] = $t::item( 'php-zlib', 'info', 'PHP compresses the pages itself', 'Turn zlib.output_compression off when the web server already compresses.' );
+			$out[] = $t::item( 'php-zlib', 'info', 'PHP compresses the pages itself', 'Ask the hosting company whether the web server compresses them already. If it does, they can turn zlib.output_compression off.' );
 		}
 		$missing = array_diff( array( 'imagick', 'opcache', 'igbinary', 'sodium' ), $v['modules'] );
-		$out[]   = $t::item( 'php-modules', $missing ? 'ask' : 'ok', $missing ? 'PHP modules missing: ' . implode( ', ', $missing ) : 'PHP modules', $missing ? 'Turn them on in the hosting panel.' : 'imagick, opcache, igbinary and sodium are on.' );
+		$out[]   = $t::item( 'php-modules', $missing ? 'ask' : 'ok', $missing ? 'PHP modules missing: ' . implode( ', ', $missing ) : 'PHP modules', $missing ? 'Ask the hosting company to turn them on. Many hosting panels have a page for this.' : 'imagick, opcache, igbinary and sodium are on.' );
 		if ( in_array( 'xdebug', $v['modules'], true ) ) {
-			$out[] = $t::item( 'php-xdebug', 'ask', 'xdebug is on', 'This is a tool for developers. It makes a live website slow.' );
+			$out[] = $t::item( 'php-xdebug', 'ask', 'xdebug is on', 'This is a tool for developers. It makes a live website slow. Ask the hosting company to turn it off.' );
 		}
 		if ( $v['prepend'] ) {
-			$out[] = $t::item( 'php-prepend', 'ask', 'A file is loaded before every page', basename( $v['prepend'] ) . ' (auto_prepend_file). Usually a firewall, but a hacker can use this too. Check what it is.' );
+			$out[] = $t::item( 'php-prepend', 'ask', 'A file is loaded before every page', basename( $v['prepend'] ) . ' (auto_prepend_file). Usually a firewall, but a hacker can use this too. Ask the hosting company what is in this file, and who made it.' );
 		}
 		return $out;
 	}

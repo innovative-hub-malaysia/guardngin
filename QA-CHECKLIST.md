@@ -22,6 +22,8 @@
 - [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
 - [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
 - [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert
+- [ ] A site without SSH: every point with "Needs hosting access" or "Needs domain access" says what to ask for, and no other point needs the server
+- [ ] Plugins screen: "Check for updates" in the line of GuardNgin works
 - [ ] Network: the administrator of one site cannot open GuardNgin, a new site has the timer
 - [ ] Three processes at the same time: one works, one history line, one alert
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
