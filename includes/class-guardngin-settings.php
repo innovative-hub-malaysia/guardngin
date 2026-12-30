@@ -36,6 +36,8 @@ class GuardNgin_Settings {
 			'approved_admins' => array(),
 			'ignored'         => array(),
 			'auto_update'     => 1,
+			'webp'            => 1,
+			'shrink'          => 0,
 		);
 	}
 
@@ -82,7 +84,7 @@ class GuardNgin_Settings {
 		$clean['approved_admins'] = array_values( array_unique( array_filter( array_map( array( __CLASS__, 'login' ), $admins ) ) ) );
 		$ignored                  = isset( $new['ignored'] ) ? (array) $new['ignored'] : (array) $all['ignored'];
 		$clean['ignored']         = array_values( array_unique( array_filter( array_map( 'sanitize_key', $ignored ) ) ) );
-		foreach ( array( 'auto_update', 'form_test' ) as $k ) {
+		foreach ( array( 'auto_update', 'form_test', 'webp', 'shrink' ) as $k ) {
 			$v           = isset( $new[ $k ] ) ? $new[ $k ] : $all[ $k ];
 			$clean[ $k ] = empty( $v ) ? 0 : 1;
 		}

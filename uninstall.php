@@ -15,8 +15,11 @@ function guardngin_uninstall_site() {
 		delete_option( 'guardngin_' . $name );
 	}
 	delete_option( 'external_updates-guardngin' );
+	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed' ) as $key ) {
+		delete_post_meta_by_key( $key );
+	}
 	delete_transient( 'guardngin_php_token' );
-	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'puc_cron_check_updates-guardngin' ) as $hook ) {
+	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'puc_cron_check_updates-guardngin' ) as $hook ) {
 		wp_clear_scheduled_hook( $hook );
 	}
 }

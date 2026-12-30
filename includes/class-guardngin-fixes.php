@@ -27,6 +27,7 @@ class GuardNgin_Fixes {
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
+			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 		);
 	}
@@ -228,6 +229,26 @@ class GuardNgin_Fixes {
 		$r     = get_role( $role );
 		$power = array( 'edit_posts', 'edit_pages', 'edit_others_posts', 'publish_posts', 'upload_files', 'unfiltered_html', 'manage_options', 'edit_theme_options', 'activate_plugins', 'install_plugins', 'edit_users', 'create_users', 'promote_users' );
 		return $r && array_intersect( $power, array_keys( array_filter( (array) $r->capabilities ) ) ) ? 'fix' : 'ask';
+	}
+
+	/**
+	 * reSmush.it. Only switched off: the plugin, its settings and its files stay.
+	 *
+	 * @return array
+	 */
+	private static function do_resmushit_off() {
+		$file = array_search( 'reSmush.it', GuardNgin_Pictures::others(), true );
+		if ( ! $file ) {
+			return array( 'ok' => false, 'message' => 'reSmush.it is not active.' );
+		}
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		if ( is_plugin_active_for_network( $file ) ) {
+			return array( 'ok' => false, 'message' => 'reSmush.it is active for the whole network. Switch it off in the network admin.' );
+		}
+		deactivate_plugins( $file );
+		return is_plugin_active( $file )
+			? array( 'ok' => false, 'message' => 'reSmush.it is still active.' )
+			: array( 'ok' => true, 'message' => 'reSmush.it is off. Nothing was deleted. To go back, activate it under Plugins.' );
 	}
 
 	/** Default role. @return array */

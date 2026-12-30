@@ -13,6 +13,7 @@ Website care for WordPress: one standard, checked every month, on every maintain
 | `includes/checks/*.php` | One file per module, class `GuardNgin_Check_<Name>` with `run()`, or `steps()` when it can take longer. |
 | `includes/class-guardngin-fixes.php` | Automatic and one-click fixes, log, undo. |
 | `includes/class-guardngin-formtest.php` | IHTEST: no form test reaches the client. |
+| `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
 | `admin/` | Dashboard, Settings, History. |
 | `tests/` | `php tests/run.php`, and the read-only run for a site without the plugin. |
 
@@ -67,6 +68,20 @@ Not possible this way: PHP values of the website, form test, email log.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
 
+## Pictures
+
+For new uploads between two rounds. Old pictures are not touched.
+
+- An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks.
+- `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more. An existing copy is never overwritten. Setting `webp`, on.
+- The uploaded JPG itself becomes quality 82 with the same pixels, only when its quality was higher and it saves 10% or more. Setting `shrink`, off: it cannot be undone, and no copy of the old file stays on the server. A PNG itself is never changed.
+- Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
+- Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).
+- When a picture is deleted, its `.webp` goes too, but only when the picture is really gone.
+- GuardNgin does not write the `.htaccess` rule that sends the copies. The check asks for a real picture as a new and as an old browser.
+- Another picture plugin is active: GuardNgin does nothing with new pictures and shows a recommendation. "Switch reSmush.it off" only deactivates it.
+- With GD instead of Imagick the EXIF data and an sRGB profile are lost in the new files. A picture with another profile is left out.
+
 ## Privacy
 
 The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests and GuardNgin's own emails.
@@ -79,7 +94,7 @@ A site installs only the asset `guardngin-<version>.zip` of a release, never the
 
 ## Later, not in 1.0
 
-- Make WebP copies of pictures.
+- Make WebP copies of old pictures.
 - Write `.htaccess` rules and security headers.
 - A portal with all sites on one page.
 - Form tests for Divi and other form plugins (now they are only listed).

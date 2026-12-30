@@ -57,7 +57,7 @@ class GuardNgin_Check_Speed {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'rocket', 'unused_css', 'divi', 'animation', 'home', 'pictures', 'autoload' );
+		return array( 'rocket', 'unused_css', 'divi', 'animation', 'home', 'autoload' );
 	}
 
 	/**
@@ -215,36 +215,6 @@ class GuardNgin_Check_Speed {
 			$t::item( 'speed-compressed', $zip ? 'ok' : 'ask', $zip ? 'Pages arrive compressed (' . $zip . ')' : 'Pages are not compressed', $zip ? '' : 'Turn it on in the hosting panel: Optimize Website > Compress All Content.' ),
 			$t::item( 'speed-answer', $sec > 2 ? 'ask' : 'ok', 'The home page answers in ' . $sec . ' seconds', $sec > 2 ? 'Asked by the server itself. Look at the cache first, then at the hosting.' : '' ),
 		);
-	}
-
-	/**
-	 * Large pictures without a WebP copy next to them.
-	 *
-	 * @param GuardNgin_Job $job Place.
-	 * @return array|null
-	 */
-	public static function pictures( $job ) {
-		$t          = 'GuardNgin_Tools';
-		$job->data += array( 'at' => '', 'n' => 0, 'no' => 0, 'size' => 0 );
-		$all        = $t::walk(
-			wp_get_upload_dir()['basedir'],
-			static function ( $f ) use ( $job ) {
-				if ( preg_match( '~(?<!\.bk)\.(jpe?g|png)$~i', $f->getFilename() ) && $f->isFile() && $f->getSize() > 100 * KB_IN_BYTES ) {
-					++$job->data['n'];
-					$p = $f->getPathname();
-					if ( ! is_file( $p . '.webp' ) && ! is_file( preg_replace( '~\.\w+$~', '.webp', $p ) ) ) {
-						++$job->data['no'];
-						$job->data['size'] += $f->getSize();
-					}
-				}
-			},
-			$job->data['at']
-		);
-		if ( ! $all ) {
-			return null;
-		}
-		$no = $job->data['no'];
-		return array( $t::item( 'speed-webp', $no ? 'info' : 'ok', $no ? 'Large pictures without a WebP copy: ' . $no . ' of ' . $job->data['n'] : 'Large pictures have a WebP copy', $no ? $t::mb( $job->data['size'] ) . ' in pictures over 100 KB.' : '' ) );
 	}
 
 	/**

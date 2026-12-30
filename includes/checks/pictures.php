@@ -1,0 +1,199 @@
+<?php
+/**
+ * Module: pictures. WebP copies, the rule that sends them, large originals, and other picture plugins.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Check_Pictures
+ */
+class GuardNgin_Check_Pictures {
+
+	/**
+	 * The parts of the check, in order.
+	 *
+	 * @return array
+	 */
+	public static function steps() {
+		return array( 'plugins', 'uploads', 'problems' );
+	}
+
+	/**
+	 * Other picture plugins, and what this server can do.
+	 *
+	 * @return array
+	 */
+	public static function plugins() {
+		$t    = 'GuardNgin_Tools';
+		$out  = array();
+		$list = GuardNgin_Pictures::others();
+		if ( $list ) {
+			$out[] = $t::tip(
+				'pictures-plugin',
+				'GuardNgin can replace this: ' . implode( ', ', $list ),
+				'While it is active, GuardNgin leaves new pictures alone, so that no picture is compressed twice. First make sure that the WebP copies and the rule for them are there. A plugin that also sends the pictures from its own servers does more than GuardNgin.',
+				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make pictures smaller. The maintenance of the website can do this now. May we switch that plugin off? The pictures stay as they are.'
+			);
+		} else {
+			$on    = GuardNgin_Settings::get( 'webp' );
+			$can   = GuardNgin_Pictures::engine();
+			$out[] = $t::item( 'pictures-new', $on && ! $can ? 'ask' : ( $on ? 'ok' : 'info' ), $on ? ( $can ? 'New pictures get a WebP copy' : 'This server cannot make WebP copies' ) : 'New pictures get no WebP copy: the setting is off', $on && ! $can ? 'It needs the PHP module imagick or gd with WebP. Turn it on in the hosting panel.' : '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Walk through uploads: pictures without a copy, the biggest ones, and the copies of reSmush.it.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function uploads( $job ) {
+		$t          = 'GuardNgin_Tools';
+		$job->data += array( 'at' => '', 'n' => 0, 'no' => 0, 'big_no' => 0, 'size' => 0, 'pair' => '', 'big' => array(), 'old' => 0, 'old_size' => 0, 'tested' => false );
+		$d          = &$job->data;
+		if ( ! $d['tested'] ) {
+			$all = $t::walk(
+				wp_get_upload_dir()['basedir'],
+				static function ( $f ) use ( &$d ) {
+					$old = false !== stripos( $f->getFilename(), '-unsmushed.' );
+					if ( ( ! $old && ! preg_match( '~\.(jpe?g|png)$~i', $f->getFilename() ) ) || ! $f->isFile() ) {
+						return;
+					}
+					if ( $old ) {
+						++$d['old'];
+						$d['old_size'] += $f->getSize();
+						return;
+					}
+					$p = $f->getPathname();
+					if ( GuardNgin_Pictures::is_protected( $p ) ) {
+						return;
+					}
+					++$d['n'];
+					if ( $f->getSize() > MB_IN_BYTES ) {
+						$d['big'][ GuardNgin_Tools::short( $p ) ] = $f->getSize();
+						arsort( $d['big'] );
+						$d['big'] = array_slice( $d['big'], 0, 10, true );
+					}
+					if ( is_file( $p . '.webp' ) ) {
+						$d['pair'] = $d['pair'] ? $d['pair'] : $p;
+					} elseif ( ! is_file( preg_replace( '~\.\w+$~', '.webp', $p ) ) ) {
+						++$d['no'];
+						if ( $f->getSize() > 100 * KB_IN_BYTES ) {
+							++$d['big_no'];
+							$d['size'] += $f->getSize();
+						}
+					}
+				},
+				$d['at']
+			);
+			$d['tested'] = $all;
+			if ( ! $all || ! GuardNgin_Job::more( 4 ) ) {
+				return null;
+			}
+		}
+		$out   = array();
+		$out[] = $t::item( 'pictures-webp', $d['big_no'] ? 'info' : 'ok', 'Pictures without a WebP copy: ' . $d['no'] . ' of ' . $d['n'], $d['big_no'] ? $d['big_no'] . ' of them are over 100 KB, together ' . $t::mb( $d['size'] ) . '. No copy is made when it would save less than 10%.' : '' );
+		if ( $d['pair'] ) {
+			$out[] = self::served( $d['pair'] );
+		} elseif ( ! self::rule() ) {
+			$out[] = $t::item( 'pictures-rule', 'info', 'No rule for WebP copies in .htaccess', 'Not needed before there are copies.' );
+		}
+		if ( $d['big'] ) {
+			$list = array();
+			foreach ( array_slice( $d['big'], 0, 5, true ) as $name => $size ) {
+				$list[] = $name . ' ' . $t::mb( $size );
+			}
+			$out[] = $t::item( 'pictures-big', 'info', 'Biggest picture: ' . $t::mb( reset( $d['big'] ) ), implode( ', ', $list ) );
+		}
+		$active = in_array( 'reSmush.it', GuardNgin_Pictures::others(), true );
+		if ( $d['old'] || $active ) {
+			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: save them outside this server before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Does a browser really get the WebP copy, and an old browser the picture itself?
+	 *
+	 * @param string $file Picture with a copy.
+	 * @return array
+	 */
+	private static function served( $file ) {
+		$t   = 'GuardNgin_Tools';
+		$up  = wp_get_upload_dir();
+		$url = $up['baseurl'] . str_replace( '%2F', '/', rawurlencode( substr( wp_normalize_path( $file ), strlen( wp_normalize_path( $up['basedir'] ) ) ) ) );
+		$is  = array();
+		foreach ( array( 'image/webp,*/*', 'image/png,image/jpeg' ) as $accept ) {
+			$r    = $t::get( $url, array( 'timeout' => 6, 'headers' => array( 'Accept' => $accept ), 'limit_response_size' => 2048 ) );
+			$type = isset( $r['headers']['content-type'] ) ? $r['headers']['content-type'] : '';
+			$is[] = 200 === $r['code'] ? ( false !== strpos( is_array( $type ) ? end( $type ) : $type, 'webp' ) ? 'webp' : 'other' ) : 'error';
+		}
+		return self::judge_served( $is[0], $is[1], self::rule() );
+	}
+
+	/**
+	 * Result of the two requests.
+	 *
+	 * @param string $new  Answer for a new browser: webp, other or error.
+	 * @param string $old  Answer for an old browser.
+	 * @param bool   $rule A rule is in .htaccess.
+	 * @return array
+	 */
+	public static function judge_served( $new, $old, $rule ) {
+		$t = 'GuardNgin_Tools';
+		if ( 'webp' === $old ) {
+			return $t::item( 'pictures-rule', 'ask', 'Old browsers get a WebP picture too, and cannot show it', 'The rule must look at the Accept header, and a CDN or cache must keep the two apart (Vary: Accept).' );
+		}
+		if ( 'webp' === $new ) {
+			return $t::item( 'pictures-rule', 'ok', 'Browsers get the WebP copies' );
+		}
+		if ( 'error' === $new ) {
+			return $t::item( 'pictures-rule', 'info', 'It could not be tested whether browsers get the WebP copies' );
+		}
+		return $t::item( 'pictures-rule', 'ask', $rule ? 'The rule for WebP is there, but browsers do not get the copies' : 'WebP copies exist, but nothing sends them to browsers', $rule ? 'On an Nginx server the hosting company must add it. Also clear the cache or CDN.' : 'Add the rule for WebP in uploads/.htaccess. A page cache that writes WebP addresses in the pages works too.' );
+	}
+
+	/**
+	 * Is there a rule for WebP copies in .htaccess?
+	 *
+	 * @return bool
+	 */
+	private static function rule() {
+		foreach ( array( wp_get_upload_dir()['basedir'], WP_CONTENT_DIR, untrailingslashit( ABSPATH ) ) as $dir ) {
+			$text = is_readable( $dir . '/.htaccess' ) ? (string) file_get_contents( $dir . '/.htaccess' ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( preg_match( '~^\s*RewriteRule\s.*\.webp~mi', $text ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Pictures that failed, were left out, or wait too long.
+	 *
+	 * @return array
+	 */
+	public static function problems() {
+		global $wpdb;
+		$t   = 'GuardNgin_Tools';
+		$out = array();
+		foreach ( array( GuardNgin_Pictures::FAILED => array( 'pictures-failed', 'ask', 'New pictures that failed', 'A picture that cannot be read is broken: upload it again.' ), GuardNgin_Pictures::LEFT => array( 'pictures-left', 'info', 'New pictures that were left out', 'They work, but have no copy.' ) ) as $key => $say ) {
+			$list = array();
+			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id DESC LIMIT 100", $key ) ) as $value ) {
+				$list = array_merge( $list, (array) maybe_unserialize( $value ) );
+			}
+			if ( $list ) {
+				$out[] = $t::item( $say[0], $say[1], $say[2] . ': ' . count( $list ), $t::join( $list, 8 ) . '. ' . $say[3] );
+			}
+		}
+		$late = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_date_gmt < %s", GuardNgin_Pictures::QUEUE, gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
+		if ( $late ) {
+			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work.' );
+		}
+		return $out;
+	}
+}

@@ -206,6 +206,7 @@ class WP_Http {
 
 /** The options table for the lock: INSERT IGNORE, UPDATE and DELETE with the old value, as MySQL does it. */
 class Fake_Db {
+	public $postmeta = 'wp_postmeta';
 	public $options = 'wp_options';
 	public $rows    = array();
 	public function prepare( $sql, ...$args ) {
@@ -233,7 +234,15 @@ class Fake_Db {
 		}
 		return 0;
 	}
+	public function get_col( $q ) {
+		return array_slice( array_keys( array_filter( $GLOBALS['postmeta'], static function ( $m ) use ( $q ) {
+			return isset( $m[ $q[1][0] ] );
+		} ) ), 0, $q[1][1] );
+	}
 	public function get_var( $q ) {
+		if ( false !== strpos( $q[0], '_wp_attached_file' ) ) {
+			return in_array( $q[1][0], array_column( $GLOBALS['postmeta'], '_wp_attached_file' ), true ) ? 1 : null;
+		}
 		return isset( $this->rows[ $q[1][0] ] ) ? $this->rows[ $q[1][0] ] : null;
 	}
 }
@@ -256,3 +265,44 @@ class GuardNgin_Check_Fake {
 		return array( GuardNgin_Tools::item( 'fake-b', 'ok', 'b' ) );
 	}
 }
+
+// Posts and pictures.
+$GLOBALS['postmeta'] = array();
+$GLOBALS['posts']    = array();
+function wp_get_upload_dir() {
+	return array( 'basedir' => $GLOBALS['uploads'], 'baseurl' => 'https://www.example.com/wp-content/uploads' );
+}
+function get_post_meta( $id, $k, $one = false ) {
+	return isset( $GLOBALS['postmeta'][ $id ][ $k ] ) ? $GLOBALS['postmeta'][ $id ][ $k ] : '';
+}
+function update_post_meta( $id, $k, $v ) {
+	$GLOBALS['postmeta'][ $id ][ $k ] = $v;
+}
+function delete_post_meta( $id, $k ) {
+	unset( $GLOBALS['postmeta'][ $id ][ $k ] );
+}
+function delete_post_meta_by_key( $k ) {
+	foreach ( $GLOBALS['postmeta'] as $id => $m ) {
+		unset( $GLOBALS['postmeta'][ $id ][ $k ] );
+	}
+}
+function get_post_mime_type( $id ) {
+	return $GLOBALS['posts'][ $id ]['type'];
+}
+function get_post_time( $f, $gmt, $id ) {
+	return $GLOBALS['posts'][ $id ]['time'];
+}
+function get_attached_file( $id ) {
+	return $GLOBALS['uploads'] . '/' . get_post_meta( $id, '_wp_attached_file' );
+}
+function wp_get_attachment_metadata( $id, $raw = false ) {
+	return get_post_meta( $id, '_wp_attachment_metadata' );
+}
+function wp_update_attachment_metadata( $id, $m ) {
+	update_post_meta( $id, '_wp_attachment_metadata', $m );
+}
+function wp_get_original_image_path( $id ) {
+	$m = wp_get_attachment_metadata( $id );
+	return empty( $m['original_image'] ) ? get_attached_file( $id ) : dirname( get_attached_file( $id ) ) . '/' . $m['original_image'];
+}
+function wp_raise_memory_limit() {}

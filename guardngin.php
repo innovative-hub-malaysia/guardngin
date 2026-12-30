@@ -27,17 +27,19 @@ define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
 
-// Loaded on every request, so kept small: settings, self-update, form test, email log, schedule.
+// Loaded on every request, so kept small: settings, self-update, form test, email log, schedule, new pictures.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-settings.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-updates.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-formtest.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-maillog.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-pictures.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
 GuardNgin_Maillog::init();
 GuardNgin_Schedule::init();
+GuardNgin_Pictures::init();
 
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.

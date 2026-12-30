@@ -218,6 +218,8 @@ class GuardNgin_Admin {
 				'test_phone'      => self::post( 'test_phone' ),
 				'test_country'    => self::post( 'test_country' ),
 				'auto_update'     => self::post( 'auto_update' ),
+				'webp'            => self::post( 'webp' ),
+				'shrink'          => self::post( 'shrink' ),
 				'auto_fix'        => array_fill_keys( $fix, 1 ),
 				'approved_admins' => explode( "\n", isset( $_POST['approved_admins'] ) ? sanitize_textarea_field( wp_unslash( $_POST['approved_admins'] ) ) : '' ),
 			)
@@ -340,7 +342,7 @@ class GuardNgin_Admin {
 				}
 				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>';
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
-				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) ) {
+				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<p class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
 						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';

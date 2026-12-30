@@ -12,13 +12,14 @@ Checks a WordPress website against one maintenance standard, fixes the safe thin
 
 == Description ==
 
-GuardNgin looks at 14 parts of a website: backup, PHP, cache, updates, security, files, speed, settings, clean-up, email records, contact forms, content, errors and the email log.
+GuardNgin looks at 15 parts of a website: backup, PHP, cache, updates, security, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors and the email log.
 
 Every point is OK, Info, Fix (one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, each has its own switch, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself.
 * Contact Form 7 forms are tested once a month. When a field is IHTEST or starts with that word, the email goes to your own test address, not to the client. Without a test address that email is not sent. When another plugin also saves or passes on the entries, the test waits for a click.
+* New JPG and PNG uploads get a WebP copy. It can also make the uploaded JPG smaller: off at first, because that cannot be undone. Quiet while another picture plugin is active.
 * One email when something new is found or a setting was fixed. No email when nothing changed.
 * The email log keeps time, result and a masked address. The subject only for form tests and its own emails.
 

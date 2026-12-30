@@ -60,6 +60,13 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 			</fieldset></td>
 		</tr>
 		<tr>
+			<th scope="row">New pictures</th>
+			<td><label><input type="checkbox" name="webp" value="1" <?php checked( $guardngin_s['webp'] ); ?>> Make a WebP copy of every new JPG and PNG</label>
+			<p class="description">A few minutes after the upload. The picture itself does not change. Quiet while another picture plugin is active.</p>
+			<label><input type="checkbox" name="shrink" value="1" <?php checked( $guardngin_s['shrink'] ); ?>> Also make the uploaded JPG itself smaller</label>
+			<p class="description"><strong>This cannot be undone.</strong> The uploaded file is replaced by a version with quality 82 and the same number of pixels. No copy of the old file stays on the server.</p></td>
+		</tr>
+		<tr>
 			<th scope="row">Updates of GuardNgin</th>
 			<td><label><input type="checkbox" name="auto_update" value="1" <?php checked( $guardngin_s['auto_update'] ); ?>> Install new versions by itself</label></td>
 		</tr>

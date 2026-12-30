@@ -5,7 +5,7 @@
 - [ ] Description in the header: 200 characters or less
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
-- [ ] Check now: all 14 modules finish
+- [ ] Check now: all 15 modules finish
 - [ ] Dashboard, Settings and History: open, no PHP message, also on a phone
 - [ ] Fix, then Undo in History: the old value is back
 - [ ] Ignore a point: it leaves the count
@@ -20,4 +20,9 @@
 - [ ] Round by the timer: one alert, the next round without news sends none
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
+- [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
+- [ ] The same with "make the JPG smaller": same pixels, no extra file. Delete the picture: its copies are gone
+- [ ] Full disk, broken picture: the original is the same, the check reports it
+- [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
+- [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after

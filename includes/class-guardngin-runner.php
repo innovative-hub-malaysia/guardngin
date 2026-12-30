@@ -34,6 +34,7 @@ class GuardNgin_Runner {
 			'security'     => 'Security',
 			'files'        => 'Files',
 			'speed'        => 'Speed',
+			'pictures'     => 'Pictures',
 			'settings'     => 'WordPress settings',
 			'housekeeping' => 'Housekeeping',
 			'email'        => 'Email records',

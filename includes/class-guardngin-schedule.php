@@ -60,6 +60,7 @@ class GuardNgin_Schedule {
 			static function () {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
+				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 			}
 		);
 	}

@@ -20,6 +20,9 @@ define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
 define( 'GUARDNGIN_VERSION', 'test' );
 set_error_handler(
 	static function ( $no, $text, $file, $line ) {
+		if ( ! ( error_reporting() & $no ) ) {
+			return true; // Silenced on purpose with @.
+		}
 		echo "PHP: $text in " . basename( $file ) . ":$line\n";
 		$GLOBALS['failed']++;
 		return true;
@@ -27,12 +30,12 @@ set_error_handler(
 );
 
 require __DIR__ . '/stubs.php';
-foreach ( array( 'settings', 'formtest', 'maillog', 'schedule', 'updates', 'tools', 'lock', 'job', 'fixes', 'runner' ) as $f ) {
+foreach ( array( 'settings', 'formtest', 'maillog', 'schedule', 'pictures', 'updates', 'tools', 'lock', 'job', 'fixes', 'runner' ) as $f ) {
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
 }
-foreach ( array( 'backup', 'php', 'security', 'files', 'speed', 'housekeeping', 'email', 'forms', 'content', 'errors' ) as $f ) {
+foreach ( array( 'backup', 'php', 'security', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors' ) as $f ) {
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
 
@@ -53,7 +56,7 @@ function same( $name, $want, $is ) {
 	$GLOBALS['failed']++;
 	echo "FAILED $name\n  want " . json_encode( $want ) . "\n  is   " . json_encode( $is ) . "\n";
 }
-foreach ( array( 'checks', 'plugin', 'review' ) as $f ) {
+foreach ( array( 'checks', 'plugin', 'review', 'pictures' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

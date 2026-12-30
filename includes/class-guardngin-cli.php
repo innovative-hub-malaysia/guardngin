@@ -187,6 +187,12 @@ class GuardNgin_CLI {
 	 * [--auto_update=<onoff>]
 	 * : 1 or 0.
 	 *
+	 * [--webp=<onoff>]
+	 * : 1 = make a WebP copy of new pictures, 0 = not.
+	 *
+	 * [--shrink=<onoff>]
+	 * : 1 = also replace a new JPG by a smaller one. Cannot be undone.
+	 *
 	 * [--approved_admins=<logins>]
 	 * : User names of the known administrators, with a comma.
 	 *
