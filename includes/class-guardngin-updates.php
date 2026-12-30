@@ -24,7 +24,7 @@ class GuardNgin_Updates {
 	/**
 	 * Public key of the releases (Ed25519, base64). Made by bin/make-key.php. Empty = no updates at all.
 	 */
-	const PUBLIC_KEY = '';
+	const PUBLIC_KEY = 'MKZAOxkaoIEmvlnHNmPo6AXb8LH+hJkvQHo0mKKNn7w=';
 
 	/** Only the zip made by bin/build-release.sh, whatever else hangs on a release. */
 	const ASSET = '/^guardngin-[\d.]+\.zip$/';
@@ -35,7 +35,7 @@ class GuardNgin_Updates {
 	public static function init() {
 		add_filter( 'upgrader_pre_download', array( __CLASS__, 'download' ), PHP_INT_MAX, 4 );
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
-		if ( '' === self::PUBLIC_KEY ) {
+		if ( '' === static::PUBLIC_KEY ) {
 			return;
 		}
 		require_once GUARDNGIN_DIR . 'lib/plugin-update-checker/plugin-update-checker.php';

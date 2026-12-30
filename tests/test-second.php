@@ -476,8 +476,14 @@ class Signed_Updates extends GuardNgin_Updates {
 	const PUBLIC_KEY = TEST_PUBLIC_KEY;
 }
 
+/** Without a key. */
+class Unsigned_Updates extends GuardNgin_Updates {
+	const PUBLIC_KEY = '';
+}
+
 group( 'A1', static function () {
-	same( 'A1 no key in the plugin: no updates', array( '', false ), array( GuardNgin_Updates::PUBLIC_KEY, GuardNgin_Updates::auto_update( true, (object) array( 'plugin' => GUARDNGIN_BASENAME ) ) ) );
+	same( 'A1 the plugin has a real key', 32, strlen( (string) base64_decode( GuardNgin_Updates::PUBLIC_KEY, true ) ) );
+	same( 'A1 no key in the plugin: no updates', array( '', false ), array( Unsigned_Updates::PUBLIC_KEY, Unsigned_Updates::auto_update( true, (object) array( 'plugin' => GUARDNGIN_BASENAME ) ) ) );
 	same( 'A1 other plugins are not touched', true, GuardNgin_Updates::auto_update( true, (object) array( 'plugin' => 'x/x.php' ) ) );
 } );
 
@@ -520,8 +526,9 @@ group( 'A1 signature', static function () use ( $pair ) {
 	file_put_contents( ABSPATH . 'other.zip', 'bad code' );
 	same( 'A1 a file that another plugin downloaded', 'its signature is wrong', $try( $zip, $sign( $zip, '9.1.0' ), '9.1.0', array( 'plugin' => GUARDNGIN_BASENAME ), ABSPATH . 'other.zip' ) );
 	same( 'A1 another plugin is not our business', false, $try( $zip, null, '9.1.0', array( 'plugin' => 'x/x.php' ) ) );
-	same( 'A1 plugin without a key takes nothing', false, GuardNgin_Updates::signed( $zip, '9.1.0', $sign( $zip, '9.1.0' ) ) );
-	GuardNgin_Updates::init();
+	same( 'A1 plugin without a key takes nothing', false, Unsigned_Updates::signed( $zip, '9.1.0', $sign( $zip, '9.1.0' ) ) );
+	same( 'A1 the real key does not take a stranger', false, GuardNgin_Updates::signed( $zip, '9.1.0', $sign( $zip, '9.1.0' ) ) );
+	Unsigned_Updates::init();
 	same( 'A1 connected, also without a key', array( true, true ), array( ! empty( $GLOBALS['hooks']['upgrader_pre_download'][ PHP_INT_MAX ] ), ! empty( $GLOBALS['hooks']['auto_update_plugin'] ) ) );
 } );
 
