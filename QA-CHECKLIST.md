@@ -103,3 +103,12 @@
 - [ ] The editor opens and shows its buttons with `wp-includes/.htaccess` in place
 - [ ] An administrator with a login of 8 days: gone the next night, one line in History, a login of today stays
 - [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
+- [ ] Apache or LiteSpeed with WP Rocket: after the first round a `.php` file in `wp-content/cache` answers 403, also as `x.php/a`, and the home page, its CSS and a saved page are as before. "Clear cache" and one more night: the rule is there again, no second line in History
+- [ ] Autoptimize without static files: a question that names it, nothing by itself
+- [ ] A server that ignores `.htaccess`: no rule and no test folder stay in the cache folders, the text asks for the hosting company
+- [ ] Kill PHP during that test: two minutes later the first visitor takes the rule out
+- [ ] `chmod 644 wp-config.php`, `chmod 666 index.php`, `chmod 777 wp-content/uploads`: after the next complete round 640, 644, 755, the website works, two lines in History, and Undo gives the same rights back. The same with `wp-config.php` one folder higher
+- [ ] A website whose files are as they should be: no fix runs, no line in History
+- [ ] PHP as another user than the owner of the files (`www-data`): nothing is changed, the point says what to ask for
+- [ ] 501 files with 664: a question first, 500 for one click
+- [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo

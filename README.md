@@ -10,7 +10,7 @@ Not every website comes with SSH. The plugin does only what is possible inside W
 |---|---|---|
 | Works with | WordPress only | SSH, SFTP, hosting panel, DNS |
 | Checks | all 16 modules | reads them with `wp guardngin check --format=json` |
-| Solved there, by a fix or by a person | settings, plugins, themes, media library, pages, two rules in `uploads/.htaccess` | PHP version and values, files outside the media library, every other `.htaccess`, `wp-config.php`, database tables, cron job, DNS records |
+| Solved there, by a fix or by a person | settings, plugins, themes, media library, pages, rules in the `.htaccess` of uploads, the cache folders, the public folder and wp-includes, rights of files where PHP runs as their owner | PHP version and values, files outside the media library, every other `.htaccess`, the text of `wp-config.php`, database tables, cron job, DNS records |
 | Website without SSH | everything | not possible: the text of the point says what to ask the hosting company for |
 
 A point that nobody can solve inside WordPress has the key `where`: `hosting` or `dns`. The list is `GuardNgin_Tools::WHERE`, by status and id. No key = it can be solved in wp-admin, or there is nothing to do.
@@ -40,6 +40,8 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
 | `includes/class-guardngin-htaccess.php` | Safe change of a `.htaccess` outside uploads: trial folder, kept old content, test, way back. |
+| `includes/class-guardngin-cache-rule.php` | The rule in the cache folders: no PHP file opens there. |
+| `includes/class-guardngin-rights.php` | Who on the server may change the files, and read `wp-config.php`. |
 | `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
@@ -85,7 +87,7 @@ Emails of WordPress about automatic updates that went well are stopped, for all 
 
 ## Schedule
 
-Every night between 1 and 5 o'clock, in the time zone of the website, there is a round. The minute and the day of the weekly round come from the address of the website, so not all websites work at the same moment.
+Every night between 1 and 5 o'clock at the website there is a round (`GuardNgin_Schedule::here()`: the time zone of WordPress when somebody has set it, else the one of the server, see "What is night" under Rules). The minute and the day of the weekly round come from the address of the website, so not all websites work at the same moment.
 
 - Daily: what is quick and can be urgent. Weekly: everything. The table is `GuardNgin_Runner::RHYTHM`, by module or by `module.step`; what is not in it is weekly.
 - A daily round has as many short pieces as it needs. Normally all of them together take less than a minute; 300 seconds of work is the limit. What is left then waits for the weekly round.
@@ -169,8 +171,8 @@ Not possible this way: PHP values of the website, form test, email log.
 - `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo. The next rounds take the weekly timer out once more, when a request of the same moment has planned it again. WP Rocket without a working cache (no `advanced-cache.php`, or `WP_CACHE` off) is no reason: there is no point then.
 - WP Rocket clears its pages only once in a request, a second `rocket_clean_domain()` does nothing, and it remembers the folders of the first time. `GuardNgin_Fixes::rocket_pages()` clears them every time: use only this.
 - `careful` in `GuardNgin_Fixes::all()`: a fix that people notice, here because everybody has to log in again. By itself it runs only in the round of the timer, between 1 and 6 o'clock at the website, not for an ignored point, and once: when somebody changes it back by hand, the point has a button and says why. The button and Undo ask first.
-- What is night: `GuardNgin_Schedule::is_quiet()`, only for careful fixes. The time zone of WordPress when somebody has set it, as a city or as hours. Else the one of the server when it is not UTC: PHP says it, or the database. Else nobody knows it, and there is only the button. The rounds and the old pictures go by the time zone of WordPress alone (`is_night()`): on a website where nobody has set it they run from 1 to 6 o'clock UTC, and that can be the middle of the day there.
-- A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, or stopped by an error, three times: the old value comes back without a test. When that stops three times as well, the line is closed and a person reads it. Until then the point says that GuardNgin is still testing. Nobody ends an open line without the lock, also not `deactivate()`: when another request has it, the note stays. `aios-keys`, `visitor-files` and `innodb` do this. The rules in uploads (`guardngin_rules_open`), and the lines in .htaccess of the public folder and of wp-includes (`guardngin_htaccess_open`, `GuardNgin_Fixes::FILES`), have their own way back, and a fix never has both, and `cache-keys` is simply done again.
+- What is night: `GuardNgin_Schedule::is_quiet()`, only for careful fixes. The time zone of WordPress when somebody has set it, as a city or as hours. Else the one of the server when it is not UTC: PHP says it, or the database. Else nobody knows it, and there is only the button. Since 1.3.6 the rounds and the old pictures go by the same time zone (`is_night()`). Only when nobody knows it they run from 1 to 6 o'clock UTC, and that can be the middle of the day there.
+- A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, or stopped by an error, three times: the old value comes back without a test. When that stops three times as well, the line is closed and a person reads it. Until then the point says that GuardNgin is still testing. Nobody ends an open line without the lock, also not `deactivate()`: when another request has it, the note stays. `aios-keys`, `visitor-files`, `innodb`, `config-rights` and `file-rights` do this. The rules in uploads (`guardngin_rules_open`), the rule in the cache folders (`guardngin_cache_open`), and the lines in .htaccess of the public folder and of wp-includes (`guardngin_htaccess_open`, `GuardNgin_Fixes::FILES`), have their own way back, and a fix never has both, and `cache-keys` is simply done again.
 - Well-known plugins that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
@@ -235,13 +237,43 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - A server may follow a changed `.htaccess` late: LiteSpeed needed 6 seconds. After writing, GuardNgin asks every second until the answer is right, 12 seconds at most (`SLOW`); an error of the server ends that at once. All questions of one test together have 25 seconds (`LIMIT`): when the ones before took too long, the result is "could not be tested", never "this server does not follow". In the first 12 seconds after a rule was taken out, a check draws no conclusion and comes back in the next request.
 - `Header set Content-Type image/webp env=(REDIRECT_)GNWEBP`: LiteSpeed remembers one type per address, so after an old browser it called the copy jpeg. The plain address is asked as a new, an old and again a new browser, and a picture without a copy must stay what it is. A block from before 1.3.1 that passes this complete test stays byte by byte as it is, also when the rule for PHP files comes or goes beside it. Only when it fails, now or in a later check, the new lines go in. The older lines can be right now and then, so a good answer counts only after `SLOW` seconds there. When the new lines fail, the older block comes back and stays, and it is tried again after 90 days. Five minutes after the update to 1.3.1 GuardNgin tests an older block once; a complete round follows only when it fails.
 - WebP is tested with one real picture and its copy, as a new and as an old browser, and the files must be the same bytes. Without a copy one is made for the test. It goes again when the rule does not work.
-- PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written.
+- PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written in uploads.
 - What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself, and neither does one that a cache mixed up.
 - Cache or CDN: a header of one in an answer (`cf-cache-status`, `x-cache`, `age` with `via` and others) = the rule for WebP is not written. After writing, the plain address is asked too, first as a new browser, then as an old one. When a later check sees an old browser get WebP twice while our rule is in, the rule goes out by itself (`webp-out` in History).
 - In a network only the main site writes. Its rules count for all sites.
 - With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, and redirects that ask only for https or the name of the website. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed. The 5G and 6G firewall rules of All-In-One Security count as harmless, but they stop working for uploads too: they refuse odd requests, and in uploads there are only files that the server sends as they are.
 - The rule for PHP files also refuses everything in a folder whose name ends in `.php`, pictures too. When uploads has such a folder, or too many folders to look at all, GuardNgin writes the rule only after a person has read that.
 - A point with a question for a person (`confirm`) never runs by itself, also when an older version kept it as `fix`: `GuardNgin_Fixes::judge()`.
+
+## Rule in the cache folders
+
+`cache-no-php`, by itself: no PHP file opens in `cache`, `et-cache`, `litespeed`, `boost-cache` and `wphb-cache` in wp-content. Everything else in them opens as before.
+
+- The rule stands between `# BEGIN GuardNgin` and `# END GuardNgin` in the `.htaccess` of each folder. It goes by the name of the file, so a saved page in a folder `index.php` still opens.
+- Before that GuardNgin looks whether somebody needs PHP there: Autoptimize without static files, the address of a PHP file in a cache folder in the code of an active plugin or theme or on the front page, a deeper `.htaccess` that opens PHP, or a log of the server that says somebody opened one. Then it is a question for a person, and it names the reason.
+- Test: a new folder `guardngin-test-...` in the cache folder, with a small PHP file that only prints a word and a text file. First with the rule in this test folder: the PHP file must be refused (`x.php/a` too), the text file must open. Then with the rule in the real folder: the same, and the home page with its CSS and up to four real files of the cache must open as before. This is the only place where GuardNgin writes a PHP file. It is there for some seconds.
+- Not good, or no clear answer = the rule goes out again. PHP was killed: the first request after 90 seconds takes it out (`guardngin_cache_open`). A server that does not follow the rule is asked again after 90 days, and only one folder is tested there.
+- "Clear cache" can delete the rule together with the files. The next daily round writes it again. While the first line in History still has its Undo there is no second one.
+- After Undo it stays out. PHP files in these folders that nobody knows are a point, `files-cache-php`: nothing is deleted.
+
+## Rights of files
+
+`GuardNgin_Rights` only takes rights away, never the owner's right to read and write. It never changes an owner, a link, or a file of somebody else.
+
+| Fix | What it does | By itself |
+|---|---|---|
+| `config-rights` | `wp-config.php` to 640 or stricter, also one folder higher. The copies that All-In-One Security makes of it to 600 | yes |
+| `file-rights` | nobody but the owner may change files and folders: 666 and 664 to 644, 777 and 775 to 755 | yes, up to 500 of each kind |
+
+- First the website is asked, in a request of its own, as which user its PHP runs (`posix_geteuid()`, or the owner of a new file) and whether it can open `wp-config.php`. Only when that is the owner of `wp-config.php` something is changed. Another user, or no clear answer: a person is asked, with the words for the hosting company. When only the group may write there, it is no point: the website can need that.
+- After the change the same question again, twice when one answer is lost. No good answer = the old rights come back. Saved code of PHP would hide that `wp-config.php` cannot be read any more, so it is really opened.
+- What is looked at: the folder of WordPress itself with the files in it, `wp-admin`, `wp-includes` and wp-content. Other folders beside them can be other websites. Folders of backups (by name, and the one of UpdraftPlus) and folders with their own `wp-load.php` or `wp-config.php` are left alone, and counted when everybody may change them. In cache folders the right of the group does not count, those files are new every day.
+- The group writes on purpose when a person put `FS_CHMOD_...` in `wp-config.php`, or when the main folder or wp-content gives its group to new files (2775). Then only "everybody" loses the right.
+- What everybody may change is closed again whenever it comes back. When the group has its right back within 60 days, the server or a plugin gives it, and it is only information.
+- More than 500 of one kind: a person clicks, 500 for each click, each with its own Undo. The list has folders, rights and names, about 6 KB for 500 files, and is in the option `guardngin_rights` and in the line in History.
+- The check runs once a week, in portions. 37,000 files took 0.4 seconds on a computer with a fast disk.
+- What everybody could change is one line in History, with the number and at most three names: somebody else on the server may have used it.
+- Undo gives back the old rights of each file that still has the ones from GuardNgin. When GuardNgin is switched off or deleted the stricter rights stay. Not on Windows, and in a network only by the main site.
 
 ## Lines in the .htaccess of the public folder
 

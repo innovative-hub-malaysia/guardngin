@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.4
+Stable tag: 1.3.6
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,14 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.3.6 =
+* PHP files cannot be opened in the cache folders any more (WP Rocket, Divi, LiteSpeed Cache, Jetpack Boost, Hummingbird). GuardNgin writes the rule by itself, tests it on the website, and takes it out again when something is not as before. When a plugin needs PHP files there, a person decides. With Undo.
+* wp-config.php: other accounts on the server cannot read it any more. GuardNgin sets stricter rights by itself, also for the copies that All-In-One Security makes. When the website does not answer after it, the old rights come back at once. With Undo.
+* Files and folders that everybody on the server may change: GuardNgin takes this right away, and tests the website. Only the rights change, never what is in a file. For more than 500 files a person clicks. With Undo.
+* When PHP runs as another user than the owner of the files, GuardNgin changes no rights, and says what to ask the hosting company for.
+* The check at night uses the time zone of the server when nobody has set one in WordPress. Before that it could run in the middle of the day.
+* A very large robots.txt or sitemap cannot fill the memory any more. GuardNgin reads the first part and says so.
 
 = 1.3.4 =
 * All-In-One Security with a page cache: GuardNgin switches "Enable salt postfix" off by itself, at night, and clears the page cache. With new login keys every week, forms on saved pages did not work. It tests this on the website and puts the setting back when something is wrong. Everybody has to log in once more after it. With Undo. Only with WP Rocket, for other page caches there is a button.
