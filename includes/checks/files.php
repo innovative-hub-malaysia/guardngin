@@ -40,7 +40,7 @@ class GuardNgin_Check_Files {
 		if ( ! $sums ) {
 			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) );
 		}
-		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'false' => array(), 'wp-admin' => '', 'wp-includes' => '' );
+		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'wp-admin' => '', 'wp-includes' => '' );
 		$names      = array_keys( $sums );
 		for ( $max = count( $names ); $job->data['n'] < $max; ) {
 			$name = $names[ $job->data['n']++ ];
@@ -59,12 +59,7 @@ class GuardNgin_Check_Files {
 					$name = GuardNgin_Tools::short( $f->getPathname() );
 					if ( ( $f->isFile() || $f->isLink() ) && ! isset( $sums[ $name ] ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) && count( $job->data['extra'] ) < 2000 ) {
 						if ( GuardNgin_Leftovers::kind( $name ) ) {
-							$look = GuardNgin_Leftovers::look( $name );
-							if ( 'odd' !== $look['is'] ) {
-								return; // A known kind of file, and it is what its name says: a point of "Housekeeping".
-							}
-							$job->data['false'][] = $name . ' is called ' . basename( $name ) . ', but ' . $look['why'];
-							return;
+							return; // A point of "Housekeeping", which looks inside. That works without the list of wordpress.org too.
 						}
 						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
 					}
@@ -90,9 +85,6 @@ class GuardNgin_Check_Files {
 		}
 		if ( $r['cut'] ) {
 			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' );
-		}
-		if ( $r['false'] ) {
-			$out[] = $t::item( 'files-false-name', 'ask', 'Files that are not what their name says: ' . count( $r['false'] ), $t::join( $r['false'] ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' );
 		}
 		if ( $r['extra'] ) {
 			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' );

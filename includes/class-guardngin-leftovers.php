@@ -111,7 +111,7 @@ class GuardNgin_Leftovers {
 	 *
 	 * @param string   $name Path in the folder of WordPress.
 	 * @param int|null $now  Time.
-	 * @return array is = odd (a person must look inside), used, grows, new or good, why = reason, and for a good one size,
+	 * @return array is = none, odd (a person must look inside), used, grows, new or good, why = reason, and for a good one size,
 	 *               time, sum.
 	 */
 	public static function look( $name, $now = null ) {
@@ -122,14 +122,11 @@ class GuardNgin_Leftovers {
 			return array( 'is' => 'odd', 'why' => $why );
 		};
 		clearstatcache( true, $path );
-		if ( ! $kind ) {
-			return $odd( 'not known' );
-		}
-		if ( ! is_link( $path ) && ! file_exists( $path ) ) {
-			return $odd( 'not there any more' );
+		if ( ! $kind || ( ! is_link( $path ) && ! file_exists( $path ) ) ) {
+			return array( 'is' => 'none', 'why' => $kind ? 'not there any more' : 'not known' );
 		}
 		if ( is_link( $path ) || ! is_file( $path ) || realpath( $path ) !== realpath( ABSPATH ) . '/' . $name ) {
-			return $odd( 'a link, or not a file' );
+			return $odd( 'is a link, or not a file' );
 		}
 		$stat = lstat( $path );
 		if ( ! $stat || 1 !== (int) $stat['nlink'] ) {
@@ -460,14 +457,13 @@ class GuardNgin_Leftovers {
 					}
 				);
 			}
-			if ( 'log' === self::kind( $name ) && 'odd' !== $look['is'] ) {
+			if ( 'log' === self::kind( $name ) && ! in_array( $look['is'], array( 'odd', 'none' ), true ) ) {
 				if ( 'go' === $look['is'] ) {
 					$job->data['says'] += count( $job->data['says'] ) < 3 ? array( $name => self::tell( $name ) ) : array();
 				} elseif ( count( $job->data['open'] ) < 5 ) {
 					$job->data['open'][ $name ] = self::is_open( $name );
 				}
 			}
-			// An odd one is a point of "Files".
 			$job->data['found'][ $look['is'] ][ $name ] = 'go' === $look['is'] ? $look['sum'] : $look['why'];
 			array_shift( $job->data['todo'] );
 			if ( $job->data['todo'] && ! GuardNgin_Job::more() ) {
@@ -475,7 +471,6 @@ class GuardNgin_Leftovers {
 			}
 		}
 		$found = $job->data['found'];
-		unset( $found['odd'] );
 		$go = isset( $found['go'] ) ? array_slice( $found['go'], 0, self::MOST, true ) : array();
 		if ( ! GuardNgin_Runner::readonly() ) {
 			$go ? update_option( self::OPTION, array( 'time' => time(), 'files' => $go ), false ) : delete_option( self::OPTION );
@@ -512,6 +507,13 @@ class GuardNgin_Leftovers {
 		$list = static function ( $is ) use ( $found ) {
 			return isset( $found[ $is ] ) ? $found[ $is ] : array();
 		};
+		$odd = array();
+		foreach ( $list( 'odd' ) as $name => $why ) {
+			$odd[] = $name . ' is called ' . basename( $name ) . ', but ' . $why;
+		}
+		if ( $odd ) {
+			$out[] = $t::item( 'house-files-false', 'ask', 'Files that are not what their name says: ' . count( $odd ), $t::join( $odd, 6 ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' );
+		}
 		$read = array_keys( array_filter( $open ) );
 		if ( $read ) {
 			$out[] = $t::item( 'house-files-open', 'ask', 'Visitors can read a log of PHP errors: ' . count( $read ), $t::join( $read, 6 ) . '. It says a lot about the website and the server. Ask the hosting company to refuse every address that ends with error_log.' );

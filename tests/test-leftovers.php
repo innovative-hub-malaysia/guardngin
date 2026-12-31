@@ -213,17 +213,17 @@ leftover_group( 'leftovers: what a file is', static function () {
 	unlink( ABSPATH . $log );
 	lay( 'elsewhere.log', a_log() );
 	symlink( ABSPATH . 'elsewhere.log', ABSPATH . $log );
-	same( 'a link', 'odd a link, or not a file', state( $log ) );
+	same( 'a link', 'odd is a link, or not a file', state( $log ) );
 	unlink( ABSPATH . $log );
 	symlink( ABSPATH . 'nowhere', ABSPATH . $log );
-	same( 'a link to nothing', array( 'odd a link, or not a file', array( $log ) ), array( state( $log ), array_values( array_diff( GuardNgin_Leftovers::find(), array( 'wp-admin/.rnd' ) ) ) ) );
+	same( 'a link to nothing', array( 'odd is a link, or not a file', array( $log ) ), array( state( $log ), array_values( array_diff( GuardNgin_Leftovers::find(), array( 'wp-admin/.rnd' ) ) ) ) );
 	unlink( ABSPATH . $log );
 	link( ABSPATH . 'elsewhere.log', ABSPATH . $log );
 	clearstatcache();
 	same( 'a second name', 'odd has a second name', state( $log ) );
 	unlink( ABSPATH . $log );
-	same( 'gone', 'odd not there any more', state( $log ) );
-	same( 'a folder behind a link', 'odd a link, or not a file', call_user_func( static function () {
+	same( 'gone', 'none not there any more', state( $log ) );
+	same( 'a folder behind a link', 'odd is a link, or not a file', call_user_func( static function () {
 		lay( 'elsewhere/error_log', a_log() );
 		symlink( ABSPATH . 'elsewhere', ABSPATH . 'wp-admin/linked' );
 		$r = state( 'wp-admin/linked/error_log' );
@@ -357,7 +357,7 @@ leftover_group( 'leftovers: they go', static function () {
 		return 'A leftover file was deleted' === $e['title'];
 	} );
 	same( 'one event for each file, none of them is an alarm', array( 3, array( 'info' ) ), array( count( $events ), array_values( array_unique( array_column( $events, 'status' ) ) ) ) );
-	same( 'nothing left for the next check', array(), left_points() );
+	same( 'only the odd one is left for the next check', array( 'house-files-false' ), array_keys( left_points() ) );
 
 	foreach ( array( 3, 5, 8 ) as $slow ) {
 		$make();
@@ -456,10 +456,15 @@ leftover_group( 'leftovers: the point of the files of WordPress', static functio
 	$say = '';
 	foreach ( $out as $i ) {
 		$say .= 'files-core-extra' === $i['id'] ? $i['detail'] : '';
-		$false = 'files-false-name' === $i['id'] ? $i : ( isset( $false ) ? $false : null );
 	}
 	same( 'other files stay a point of their own', array( 1, 0 ), array( substr_count( $say, 'wp-admin/odd.php' ), substr_count( $say, 'error_log' ) + substr_count( $say, '.rnd' ) ) );
-	same( 'a false name is urgent, with the reason in the sentence', array( 'ask', 'Files that are not what their name says: 2', '', 1, 1, 0, 1, true, 'hosting' ), array( $false['status'], $false['title'], $false['fix'], substr_count( $false['detail'], 'wp-admin/includes/error_log is called error_log, but has PHP code in it' ), substr_count( $false['detail'], 'wp-admin/.rnd is called .rnd, but has not the size of a file of OpenSSL' ), substr_count( $false['detail'], 'widgets/error_log' ), substr_count( $false['detail'], 'Do not delete it' ), in_array( 'files-false-name', GuardNgin_Events::URGENT, true ), GuardNgin_Tools::place( array( 'items' => array( $false ) ) )['items'][0]['where'] ) );
+	// Also when wordpress.org does not answer.
+	$job = new GuardNgin_Job();
+	do {
+		$out = GuardNgin_Check_Housekeeping::known_files( $job );
+	} while ( null === $out );
+	$false = $out[ array_search( 'house-files-false', array_column( $out, 'id' ), true ) ];
+	same( 'a false name is urgent, with the reason in the sentence', array( 'house-files-false', 'ask', 'Files that are not what their name says: 2', '', 1, 1, 0, 1, true, 'hosting' ), array( $false['id'], $false['status'], $false['title'], $false['fix'], substr_count( $false['detail'], 'wp-admin/includes/error_log is called error_log, but has PHP code in it' ), substr_count( $false['detail'], 'wp-admin/.rnd is called .rnd, but has not the size of a file of OpenSSL' ), substr_count( $false['detail'], 'widgets/error_log' ), substr_count( $false['detail'], 'Do not delete it' ), in_array( 'house-files-false', GuardNgin_Events::URGENT, true ), GuardNgin_Tools::place( array( 'items' => array( $false ) ) )['items'][0]['where'] ) );
 	unlink( ABSPATH . 'wp-admin/index.php' );
 	$had || unlink( ABSPATH . 'wp-admin/includes/update.php' );
 } );
@@ -477,7 +482,7 @@ leftover_group( 'leftovers: a name that only looks alike', static function () {
 	lay( 'wp-admin/error_log/x', a_log() );
 	lay( 'wp-includes/widgets/error_log', a_log() );
 	same( 'found', array( 'wp-includes/widgets/error_log' ), GuardNgin_Leftovers::find() );
-	same( 'a folder with this name', 'odd a link, or not a file', state( 'wp-admin/error_log' ) );
+	same( 'a folder with this name', 'odd is a link, or not a file', state( 'wp-admin/error_log' ) );
 	left_points( true );
 	$GLOBALS['options']['guardngin_leftovers']['files'] += array( 'wp-admin/error_log' => 'x', 'wp-admin/includes/error.log' => hash( 'sha256', a_log() ) );
 	sweep_up();
@@ -527,7 +532,7 @@ leftover_group( 'leftovers: something hidden in the middle of a log', static fun
 	// Such a file never goes, whatever is in the option.
 	lay( $log, $head . $b64 . "\n" . a_log() );
 	left_points( true );
-	same( 'no point of this check, and nothing kept', array( array(), false ), array( left_points(), get_option( 'guardngin_leftovers' ) ) );
+	same( 'only the urgent point, and nothing kept', array( array( 'house-files-false' ), false ), array( array_keys( left_points() ), get_option( 'guardngin_leftovers' ) ) );
 	update_option( 'guardngin_leftovers', array( 'time' => time(), 'files' => array( $log => hash_file( 'sha256', ABSPATH . $log ) ) ) );
 	$r = GuardNgin_Fixes::apply( 'known-files' );
 	same( 'also not by a click', array( false, true, 1, array() ), array( $r['ok'], is_file( ABSPATH . $log ), preg_match( '~error_log \(has packed data in it\)~', $r['message'] ), GuardNgin_Copies::all() ) );

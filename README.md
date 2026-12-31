@@ -303,7 +303,7 @@ A file there that the server does not accept answers 500 for everything, and the
 
 ## Leftover files in the folders of WordPress
 
-`GuardNgin_Leftovers`, point `house-files` in "Housekeeping", fix `known-files`. Everything else that does not belong there stays in `files-core-extra` for a person, because it can be a hack.
+`GuardNgin_Leftovers`, point `house-files` in "Housekeeping", fix `known-files`. A file with another name that does not belong there stays in `files-core-extra` for a person, because it can be a hack.
 
 | File | It goes only when |
 |---|---|
@@ -311,7 +311,7 @@ A file there that the server does not accept answers 500 for everything, and the
 | `wp-admin/.rnd` | Exactly 1,024 bytes, no PHP code, and no PHP file of WordPress, the plugins, must-use plugins and themes names it |
 
 - Both: a real file without a second name, no link on the way, the same owner as `wp-load.php`, not larger than 64 MB.
-- The name alone says nothing. What a log never has (`SIGNS`): PHP code, bytes that are no text, more than 500 letters and numbers in one piece or 8 lines of them, a piece of more than 2,000 characters without a space, or more than half of the lines without a date and not of a stack trace. Measured on 13 real logs: at most 81 and 167 characters, and 11% of the lines. Such a file is the point `files-false-name`, urgent, with the reason. No fix and no click deletes it.
+- The name alone says nothing. What a log never has (`SIGNS`): PHP code, bytes that are no text, more than 500 letters and numbers in one piece or 8 lines of them, a piece of more than 2,000 characters without a space, or more than half of the lines without a date and not of a stack trace. Measured on 13 real logs: at most 81 and 167 characters, and 11% of the lines. Such a file is the point `house-files-false`, urgent, with the reason. No fix and no click deletes it.
 - 7 days and not 1, because "Errors" counts the last 7 days with these logs. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first. When visitors can read a log that stays, `house-files-open` says so, and that is urgent.
 - `GuardNgin_Copies` makes the copy: gzip, name, rights, time and SHA-256, in one option for each file (`guardngin_copy_...`, not loaded at the start). It is read back, unpacked and compared before the file goes. Limits: 5 MB, 1 MB packed, 20 copies, and what `max_allowed_packet` allows. After 30 days the copy is deleted at the end of a round, with a line in History. Deleting GuardNgin deletes the copies too.
 - A file that cannot have a copy must be in the newest complete backup of UpdraftPlus on the server, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. `house-files-backup` says why not. The free UpdraftPlus has no files of WordPress in its backup.
