@@ -78,10 +78,16 @@ group( 'schedule: the table', static function () {
 	}
 	// A new step must be decided: put it in GuardNgin_Runner::RHYTHM.
 	same( 'table: steps without a row', array(), array_values( array_diff( $want, array_keys( $R::RHYTHM ) ) ) );
-	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want ) ) );
+	// The first four come with the known holes.
+	$later = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
+	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want, $later ) ) );
+	same( 'table: the known holes are daily', array( 'daily' ), array_values( array_unique( array_map( static function ( $s ) use ( $R ) {
+		return $R::rhythm( 'updates', substr( $s, 8 ) );
+	}, $later ) ) ) );
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
-	same( 'table: a daily round', array( 'backup:run', 'updates:compare', 'security:users,settings,loaders,home_page', 'errors:logs,timer', 'maillog:run', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
+	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page', 'errors:logs,timer', 'maillog:run', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -253,7 +259,8 @@ group( 'schedule: rounds', static function () {
 	$R::begin( 'weekly' );
 	same( 'rounds: a weekly one goes on', array( 'weekly', 14 ), $todo() );
 
-	// A daily round stops after 20 seconds of work, also over several requests.
+	// A daily round has several pieces, but does not go on for ever.
+	same( 'rounds: one piece is short, a night can have many', true, GuardNgin_Job::HARD <= 20 && $R::DAILY >= 5 * GuardNgin_Job::HARD );
 	$GLOBALS['options'] = array( $R::ROUND => array( 'started' => time(), 'kind' => 'daily', 'used' => $R::DAILY + 1, 'todo' => array( 'rhythm:one' ), 'stage' => 'check', 'again' => array(), 'left' => array() ) );
 	GuardNgin_Check_Rhythm::$ran = array();
 	same( 'rounds: out of time', array( true, array() ), array( $R::work(), GuardNgin_Check_Rhythm::$ran ) );

@@ -19,8 +19,11 @@ class GuardNgin_Runner {
 	const HISTORY = 'guardngin_history';
 	const ROUNDS  = 30;
 
-	/** Seconds of work in a daily round. What is left then waits for the weekly one. */
-	const DAILY = 20;
+	/**
+	 * Seconds of work in all pieces of a daily round together. One piece is never longer than GuardNgin_Job::HARD. What is
+	 * left then waits for the weekly round.
+	 */
+	const DAILY = 300;
 
 	/**
 	 * How often the timer looks at each part: "module" (all its steps) or "module.step".
@@ -37,6 +40,11 @@ class GuardNgin_Runner {
 		'updates.ask_plugins'  => 'weekly',
 		'updates.ask_themes'   => 'weekly',
 		'updates.compare'      => 'daily',
+		// Closed plugins, known holes, and updates outside WordPress: updates-closed-*, updates-hole-*, updates-holes*.
+		'updates.ask_org'      => 'daily',
+		'updates.ask_list'     => 'daily',
+		'updates.holes'        => 'daily',
+		'updates.record'       => 'daily',
 		// Administrators, also hidden ones.
 		'security.users'       => 'daily',
 		// Registration, role of new users, rights of wp-config.php.
