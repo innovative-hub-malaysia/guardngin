@@ -422,7 +422,7 @@ class GuardNgin_Check_Forms {
 	 */
 	private static function refuse( $form ) {
 		if ( ! GuardNgin_Settings::get( 'test_email' ) ) {
-			return array( 'info', 'Fill in the test address in the GuardNgin settings. Then the form is tested once a month, and the client does not get the email.' );
+			return array( 'info', 'There is no address for tests. Put GUARDNGIN_TEST_EMAIL in wp-config.php, then the form is tested once a month, and the client does not get the email.' );
 		}
 		$safe = self::safe();
 		if ( $safe ) {

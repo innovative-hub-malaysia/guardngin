@@ -123,7 +123,7 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' );
 		}
 		if ( ! $ok ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Put the known ones in the GuardNgin settings. From then on a new one gives an alert.' );
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' );
 		} else {
 			$bad   = array_udiff( $real, $ok, 'strcasecmp' );
 			$out[] = $t::item( 'security-admins', $bad ? 'ask' : 'ok', $bad ? 'Unknown administrators: ' . count( $bad ) : 'All administrators are known: ' . count( $real ), $bad ? $t::join( $bad ) . '. Not in the list of known administrators. Find out who made this account, and when.' : '' );
