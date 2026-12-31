@@ -764,3 +764,25 @@ webp_rules( 'a block with other comments', static function () {
 	server( 'ignore' );
 	same( 'comments: it is still ours, and goes out', array( false, null ), array( GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'], htaccess() ) );
 } );
+
+webp_rules( 'last details', static function () {
+	mixing();
+	same( 'details: the log names the cache', GuardNgin_Rules::MIXED . ' uploads/.htaccess is as before.', GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['message'] );
+	delete_option( GuardNgin_Rules::STATE );
+	server( 'follow' );
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	$above = dirname( $GLOBALS['uploads'] ) . '/.htaccess';
+	try {
+		file_put_contents( $above, "RewriteEngine On\nRewriteRule \\.jpg$ - [F]\n" );
+		same( 'details: our other rule is in already, so nothing more is lost', true, GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'] );
+	} finally {
+		unlink( $above );
+	}
+	$code = file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' );
+	preg_match( "~foreach \( array\( ([^)]+) \) as .name \)~", $code, $m );
+	preg_match_all( '~function ajax_(\w+)~', $code, $all );
+	$on = explode( ', ', str_replace( "'", '', $m[1] ) );
+	sort( $on );
+	sort( $all[1] );
+	same( 'details: every answer for the page is connected', $all[1], $on );
+} );
