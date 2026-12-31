@@ -17,7 +17,7 @@ class GuardNgin_Schedule {
 	const HOOK = 'guardngin_round';
 	const PART = 'guardngin_round_part';
 
-	/** Option: when a round of each kind ended by itself, kind => time. */
+	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one. */
 	const LAST = 'guardngin_last';
 
 	/** Option: version that has put its timers and settings in order. */
@@ -263,6 +263,11 @@ class GuardNgin_Schedule {
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
 			self::forget_leftovers();
+			$was = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
+			if ( version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server() ) {
+				$last = get_option( self::LAST, array() );
+				update_option( self::LAST, array( 'again' => 1 ) + ( is_array( $last ) ? $last : array() ), false );
+			}
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() ) {
@@ -365,7 +370,7 @@ class GuardNgin_Schedule {
 	 */
 	public static function kind( $now = null ) {
 		$now  = null === $now ? time() : $now;
-		$last = self::last( 'weekly' );
+		$last = self::last( 'again' ) ? 0 : self::last( 'weekly' );
 		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() )->setTime( 12, 0 );
 		for ( $n = 0; $n < 8; $n++ ) {
 			$at = self::night( $day )->getTimestamp();
@@ -397,6 +402,9 @@ class GuardNgin_Schedule {
 		$all          = get_option( self::LAST, array() );
 		$all          = is_array( $all ) ? $all : array();
 		$all[ $kind ] = time();
+		if ( 'weekly' === $kind ) {
+			unset( $all['again'] );
+		}
 		update_option( self::LAST, $all, false );
 	}
 

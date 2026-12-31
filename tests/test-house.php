@@ -441,7 +441,7 @@ group( 'one card: a fix that stops PHP', static function () {
 group( 'one card: the page and the command line', static function () {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
 	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
-	same( 'page: "Check again" runs them', 1, preg_match( "~if \( 'check' === what \) \{\s+message\( '' \);\s+return alone\( module \);~", $js ) );
+	same( 'page: "Check again" runs them', 1, preg_match( "~if \( 'check' === what \) \{\s+message\( slow \);\s+return alone\( module \);~", $js ) );
 	// Without --finish nothing on the website changes.
 	$code = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-cli.php' );
 	same( 'command line: only with --finish', array( 1, 1 ), array( preg_match( "~if \( ! empty\( .assoc\['finish'\] \) \) \{.*?\n\t\t\}~s", $code, $m ), substr_count( $code, 'GuardNgin_Fixes::next()' ) === substr_count( $m[0], 'GuardNgin_Fixes::next()' ) ? 1 : 0 ) );

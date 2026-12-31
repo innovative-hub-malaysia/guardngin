@@ -295,9 +295,12 @@ class GuardNgin_Check_Files {
 	/**
 	 * The rule that stops PHP in uploads.
 	 *
-	 * @return array
+	 * @return array|null Null = go on in the next request.
 	 */
 	public static function uploads_rule() {
+		if ( ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
+			return null;
+		}
 		$out    = self::php_rule();
 		$missed = GuardNgin_Rules::missed();
 		if ( $missed ) {

@@ -4,6 +4,8 @@
 	var cards = document.getElementById( 'gn-cards' );
 	var root = document.querySelector( '.guardngin' );
 	var busy = false;
+	// A fix can wait for the server: nobody may think that the page hangs.
+	var slow = 'Working. This can take up to half a minute.';
 	if ( ! gn || ! root ) {
 		return;
 	}
@@ -199,9 +201,10 @@
 				return all();
 			}
 			if ( 'check' === what ) {
-				message( '' );
+				message( slow );
 				return alone( module );
 			}
+			message( slow );
 			return ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
@@ -220,6 +223,9 @@
 			} );
 		} );
 		job.then( function () {
+			if ( slow === document.getElementById( 'gn-message' ).textContent ) {
+				message( '' );
+			}
 			busy = false;
 			button.disabled = false;
 		} );

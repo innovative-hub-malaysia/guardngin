@@ -49,6 +49,17 @@ foreach ( array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictu
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
 
+// Nobody waits for real: a pause moves this clock on.
+$GLOBALS['slept']       = 0;
+GuardNgin_Rules::$clock = array(
+	static function () {
+		return microtime( true ) + $GLOBALS['slept'];
+	},
+	static function ( $seconds ) {
+		$GLOBALS['slept'] += $seconds;
+	},
+);
+
 $passed = 0;
 $failed = 0;
 /**
@@ -87,6 +98,7 @@ function group( $name, $run ) {
 	$GLOBALS['site_options']   = array();
 	$GLOBALS['hooks']          = array();
 	$GLOBALS['mail_ok']        = true;
+	$GLOBALS['slept']          = 0;
 	WPCF7_Submission::$data    = null;
 	request();
 	try {

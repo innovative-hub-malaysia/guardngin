@@ -98,6 +98,9 @@ class GuardNgin_Check_Pictures {
 				return null;
 			}
 		}
+		if ( $d['pair'] && GuardNgin_Rules::settling() ) {
+			return null;
+		}
 		$rule = GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ? self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] ) : array();
 		$out  = array();
 		// After the test: now it is known whether browsers get the copies. When they do, progress() says how far it is.
@@ -209,6 +212,9 @@ class GuardNgin_Check_Pictures {
 		$bad = $served && 'ask' === $served['status'];
 		if ( $ok || $bad ) {
 			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone', 'cdn', 'cache' ), true ) ? 'no' : null ) );
+		}
+		if ( ! GuardNgin_Rules::stuck() && GuardNgin_Rules::is_behind() && ! ( $bad && ! empty( $served['old'] ) ) ) {
+			return $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies is from an older version', 'Some servers call the copies jpeg with it. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' );
 		}
 		if ( $ok || ( ! $bad && 'yes' === GuardNgin_Rules::sending() ) ) {
 			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : '' );

@@ -10,6 +10,38 @@ $GLOBALS['uploads'] = ABSPATH . 'wp-content/uploads-rules';
 is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR );
 
 /**
+ * The rules that the server follows now. $GLOBALS['slow'] = it reads the file again only after so many seconds.
+ *
+ * @param string $text The file.
+ * @return string
+ */
+function followed( $text ) {
+	$slow = isset( $GLOBALS['slow'] ) ? $GLOBALS['slow'] : null;
+	if ( ! $slow ) {
+		return $text;
+	}
+	$now = GuardNgin_Rules::$clock[0]();
+	if ( $now >= $slow['read'] + $slow['seconds'] ) {
+		$GLOBALS['slow'] = array( 'read' => $now, 'text' => $text ) + $slow;
+	}
+	return $GLOBALS['slow']['text'];
+}
+
+/** From now on the server needs so many seconds for a changed file. */
+function slow_server( $seconds ) {
+	$GLOBALS['slow'] = array( 'seconds' => $seconds, 'text' => (string) htaccess(), 'read' => GuardNgin_Rules::$clock[0]() );
+}
+
+/** The type that the server names. $GLOBALS['types'] = it keeps the first one of each address, as LiteSpeed does. */
+function type_of( $name, $type, $text ) {
+	if ( ! isset( $GLOBALS['types'] ) ) {
+		return $type;
+	}
+	$GLOBALS['types'] += array( $name => $type );
+	return 'image/webp' === $type && strpos( $text, 'Header set Content-Type image/webp env=GNWEBP' ) ? $type : $GLOBALS['types'][ $name ];
+}
+
+/**
  * Start the web server.
  *
  * @param string $how follow = reads .htaccess, ignore = does not, error = answers 500 for everything when there is a rule.
@@ -19,7 +51,7 @@ function server( $how ) {
 		$GLOBALS['hits'] = isset( $GLOBALS['hits'] ) ? $GLOBALS['hits'] + 1 : 1;
 		$name            = rawurldecode( preg_replace( '~^.*/wp-content/uploads/|\?.*$~', '', $url ) );
 		$file            = $GLOBALS['uploads'] . '/' . $name;
-		$text            = is_file( $GLOBALS['uploads'] . '/.htaccess' ) ? file_get_contents( $GLOBALS['uploads'] . '/.htaccess' ) : '';
+		$text            = followed( is_file( $GLOBALS['uploads'] . '/.htaccess' ) ? file_get_contents( $GLOBALS['uploads'] . '/.htaccess' ) : '' );
 		$say             = static function ( $code, $body = '', $type = 'text/html' ) {
 			return array( 'code' => $code, 'headers' => array( 'content-type' => $type ) + ( isset( $GLOBALS['front'] ) ? $GLOBALS['front'] : array() ), 'body' => $body );
 		};
@@ -42,9 +74,9 @@ function server( $how ) {
 			return $say( 403 );
 		}
 		if ( 'follow' === $how && strpos( $text, 'T=image/webp' ) && false !== strpos( $args['headers']['Accept'], 'image/webp' ) && preg_match( '~\.(png|jpe?g)$~i', $name ) && is_file( "$file.webp" ) ) {
-			return $say( 200, file_get_contents( "$file.webp" ), 'image/webp' );
+			return $say( 200, file_get_contents( "$file.webp" ), type_of( $name, 'image/webp', $text ) );
 		}
-		return is_file( $file ) ? $say( 200, file_get_contents( $file ), 'image/jpeg' ) : $say( 404 );
+		return is_file( $file ) ? $say( 200, file_get_contents( $file ), type_of( $name, 'image/jpeg', $text ) ) : $say( 404 );
 	};
 }
 
@@ -63,7 +95,7 @@ function rules( $name, $run ) {
 	attachment( 5, 'a b.jpg' );
 	server( 'follow' );
 	group( "rules $name", $run );
-	unset( $GLOBALS['server'], $GLOBALS['during'], $GLOBALS['main_site'] );
+	unset( $GLOBALS['server'], $GLOBALS['during'], $GLOBALS['main_site'], $GLOBALS['slow'], $GLOBALS['types'] );
 	wipe( $GLOBALS['uploads'] );
 }
 
@@ -78,7 +110,10 @@ function htaccess( $text = false ) {
 
 /** The point about PHP in uploads: status, fix and place. @return array */
 function uploads_point() {
-	$i = GuardNgin_Tools::place( array( 'items' => GuardNgin_Check_Files::uploads_rule() ) )['items'][0];
+	do {
+		$list = GuardNgin_Check_Files::uploads_rule();
+	} while ( null === $list );
+	$i = GuardNgin_Tools::place( array( 'items' => $list ) )['items'][0];
 	return array( $i['status'], $i['fix'], isset( $i['where'] ) ? $i['where'] : '' );
 }
 
@@ -98,6 +133,8 @@ RewriteRule \.(png|jpe?g)$ %{REQUEST_URI}.webp [T=image/webp,E=GNWEBP:1,L,NC]
 <FilesMatch "(?i)\.(png|jpe?g|webp)$">
 Header append Vary Accept
 </FilesMatch>
+Header set Content-Type image/webp env=GNWEBP
+Header set Content-Type image/webp env=REDIRECT_GNWEBP
 </IfModule>
 AddType image/webp .webp
 # END GuardNgin
@@ -327,7 +364,10 @@ webp_rules( 'PHP stops', static function () {
 /** The point about the rule, after a walk through uploads. @return array id, status, fix, where */
 function webp_point() {
 	$job = new GuardNgin_Job( array() );
-	foreach ( GuardNgin_Tools::place( array( 'items' => GuardNgin_Check_Pictures::uploads( $job ) ) )['items'] as $i ) {
+	do {
+		$list = GuardNgin_Check_Pictures::uploads( $job );
+	} while ( null === $list );
+	foreach ( GuardNgin_Tools::place( array( 'items' => $list ) )['items'] as $i ) {
 		if ( in_array( $i['id'], array( 'pictures-rule', 'pictures-not-sent', 'pictures-cdn' ), true ) ) {
 			return array( $i['id'], $i['status'], $i['fix'], isset( $i['where'] ) ? $i['where'] : '' );
 		}
@@ -815,4 +855,189 @@ rules( 'folders with a name like a PHP file', static function () {
 	same( 'folders: and then it stays red', array( 'ask', '', 'hosting' ), uploads_point() );
 	rmdir( "$up/2026/12/shop.php" );
 	same( 'folders: gone, all is well', 'ok', uploads_point()[0] );
+} );
+
+/** Run a fix and say how long it waited. @return array ok, message, seconds */
+function patience( $fix, $by = 'automatic' ) {
+	$from = $GLOBALS['slept'];
+	$r    = GuardNgin_Fixes::apply( $fix, $by );
+	return array( $r['ok'], $r['message'], $GLOBALS['slept'] - $from );
+}
+
+webp_rules( 'a server that needs some seconds for a new file', static function () {
+	slow_server( 6 );
+	list( $ok, $say, $time ) = patience( 'webp-rule' );
+	same( 'slow: it waits, and the rule stays', array( true, array( 'webp' ), 'yes', true ), array( $ok, GuardNgin_Rules::here(), GuardNgin_Rules::sending(), $time >= 5 && $time <= 7 ) );
+	same( 'slow: nothing waits after a rule that works', false, GuardNgin_Rules::settling() );
+	list( $ok, $say, $time ) = patience( 'uploads-no-php' );
+	same( 'slow: the rule for PHP too', array( true, array( 'php', 'webp' ), true ), array( $ok, GuardNgin_Rules::here(), $time >= 5 && $time <= 7 ) );
+	// Out by a person. The website still refuses PHP for some seconds: that is not "a rule is there".
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	same( 'slow: right after Undo the check gives no answer yet', null, GuardNgin_Check_Files::uploads_rule() );
+	same( 'slow: and then the right one', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	same( 'slow: a click right after Undo writes it again', array( true, array( 'php', 'webp' ) ), array( patience( 'uploads-no-php', 'x' )[0], GuardNgin_Rules::here() ) );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'slow: the pictures after Undo', array( 'pictures-rule', 'info', 'webp-rule', '' ), webp_point() );
+} );
+
+webp_rules( 'a server that never follows, or much too late', static function () {
+	slow_server( 40 );
+	list( $ok, $say, $time ) = patience( 'webp-rule' );
+	same( 'late: it gives up after about 12 seconds, and nothing stays', array( false, null, 'server', true ), array( $ok, htaccess(), GuardNgin_Rules::why_not( 'webp' ), $time >= 11 && $time <= 14 ) );
+	$wait = patience( 'uploads-no-php' );
+	same( 'late: the rule for PHP the same, also right after the other one', array( false, null, true ), array( $wait[0], htaccess(), $wait[2] <= GuardNgin_Rules::LIMIT ) );
+	unset( $GLOBALS['slow'] );
+	server( 'error' );
+	$GLOBALS['slept'] += GuardNgin_Rules::SLOW;
+	same( 'late: a server that fails with the rule is not left like that for 12 seconds', 0, (int) patience( 'webp-rule' )[2] );
+} );
+
+webp_rules( 'no time left for the wait', static function () {
+	slow_server( 6 );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		$GLOBALS['slept'] += null === htaccess() ? 7 : 0;
+		return $real( $url, $args );
+	};
+	list( $ok, , $time ) = patience( 'webp-rule' );
+	same( 'no time: that says nothing about the server', array( false, null, '', '', true ), array( $ok, htaccess(), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending(), $time <= GuardNgin_Rules::LIMIT + 3 ) );
+} );
+
+webp_rules( 'a visitor and a dead PHP during the long wait', static function () {
+	slow_server( 40 );
+	htaccess( "# mine\n" );
+	$seen              = array();
+	$GLOBALS['during'] = static function () use ( &$seen ) {
+		if ( GuardNgin_Rules::here() ) {
+			GuardNgin_Rules::finish();
+			$seen[] = GuardNgin_Rules::here();
+			$seen['keep'] = array( htaccess(), get_option( GuardNgin_Rules::OPEN ) );
+		}
+	};
+	patience( 'webp-rule' );
+	unset( $GLOBALS['during'] );
+	$keep = $seen['keep'];
+	unset( $seen['keep'] );
+	same( 'wait: a visitor does not take the rule out while it is tested', array( array( 'webp' ) ), array_values( array_unique( $seen, SORT_REGULAR ) ) );
+	same( 'wait: many questions', true, count( $seen ) > 10 );
+	// PHP dies in the last second of the wait.
+	htaccess( $keep[0] );
+	update_option( GuardNgin_Rules::OPEN, $keep[1] );
+	$GLOBALS['slept'] += GuardNgin_Rules::WAIT + 1;
+	GuardNgin_Rules::finish();
+	same( 'wait: after a dead PHP the next visitor puts it back', array( "# mine\n", false ), array( htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+} );
+
+/** The block as versions 1.1 to 1.3.0 wrote it. */
+function block_130( $rules = array( 'webp' ) ) {
+	return "# BEGIN GuardNgin\n" . implode( "\n", array_diff( GuardNgin_Rules::lines( $rules ), GuardNgin_Rules::TYPE ) ) . "\n# END GuardNgin\n";
+}
+
+webp_rules( 'a server that remembers the type', static function () {
+	$copy             = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
+	$ask              = static function ( $accept, $name = '2026/a b.jpg' ) {
+		$r = $GLOBALS['server']( 'https://www.example.com/wp-content/uploads/' . rawurlencode( $name ), array( 'headers' => array( 'Accept' => $accept ) ) );
+		return $r['headers']['content-type'] . ' ' . ( 'RIFF' === substr( $r['body'], 0, 4 ) ? 'copy' : 'picture' );
+	};
+	$GLOBALS['types'] = array();
+	same( 'type: the rule stays', array( true, array( 'webp' ) ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::here() ) );
+	foreach ( array( 'old browser first' => array( 'image/png', 'image/webp', 'image/png' ), 'new browser first' => array( 'image/webp', 'image/png', 'image/webp' ) ) as $n => $order ) {
+		$GLOBALS['types'] = array();
+		$got              = array_map( $ask, $order );
+		same( "type: $n, the copy is called webp", array( 'image/webp copy' ), array_values( array_unique( preg_grep( '~copy~', $got ) ) ) );
+	}
+	same( 'type: a picture without a copy', 'image/jpeg picture', $ask( 'image/webp', 'a b.jpg' ) );
+	// The older lines on such a server.
+	unlink( $copy );
+	picture( '2026/a b.jpg' );
+	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
+	$was = "Options -Indexes\r\n" . block_130( array( 'php', 'webp' ) );
+	htaccess( $was );
+	$GLOBALS['types'] = array( '2026/a b.jpg' => 'image/jpeg' );
+	update_option( GuardNgin_Rules::STATE, array( 'sends' => 'yes' ) );
+	same( 'type: the older lines are found', array( 'pictures-rule', 'fix', 'webp-rule', '' ), webp_point() );
+	slow_server( 6 );
+	$r = patience( 'webp-rule' );
+	same( 'type: the newer lines come by themselves', array( true, str_replace( "</FilesMatch>\n", "</FilesMatch>\n" . implode( "\n", GuardNgin_Rules::TYPE ) . "\n", $was ), 'yes', false ), array( $r[0], htaccess(), GuardNgin_Rules::sending(), GuardNgin_Rules::is_behind() ) );
+	same( 'type: and all is well', array( 'pictures-rule', 'ok', '', '' ), webp_point() );
+	$log = GuardNgin_Fixes::log();
+	same( 'type: this step has no Undo of its own', false, GuardNgin_Fixes::undo( end( $log )['key'] )['ok'] );
+} );
+
+webp_rules( 'the newer lines do not work', static function () {
+	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
+	$was = str_replace( array( '(/|$)', '(?i)' ), array( '$', '' ), block_130( array( 'php', 'webp' ) ) );
+	htaccess( $was );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		return strpos( (string) htaccess(), 'Header set Content-Type' ) ? array( 'code' => 500, 'headers' => array(), 'body' => '' ) : $real( $url, $args );
+	};
+	$r = patience( 'webp-rule' );
+	same( 'newer: the older lines are back, byte by byte', array( false, $was, 'The newer lines for WebP copies do not work here. The lines from before are back.' ), array( $r[0], htaccess(), $r[1] ) );
+	same( 'newer: the copies still count, and it is not tried every night', array( array( 'pictures-rule', 'ok', '', '' ), 'yes', '' ), array( webp_point(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ) ) );
+	$GLOBALS['server'] = $real;
+	delete_option( GuardNgin_Rules::STATE );
+	same( 'newer: lines by hand keep their own way to write it', array( true, true, array( 'php', 'webp' ), 2 ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::is_older(), GuardNgin_Rules::here(), preg_match_all( '~^Header set Content-Type~m', htaccess() ) ) );
+	// Not one of our older blocks: somebody else has written in it.
+	htaccess( str_replace( '# END', "Header set X 1\n# END", $was ) );
+	same( 'newer: not when somebody else has lines there', false, GuardNgin_Rules::is_behind() );
+	htaccess( $was );
+	server( 'ignore' );
+	same( 'newer: older lines that the server does not follow go out as before', array( false, array( 'php' ) ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::here() ) );
+} );
+
+webp_rules( 'a picture without a copy is called webp', static function () {
+	attachment( 7, 'a b.jpg' );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		$r = $real( $url, $args );
+		if ( strpos( (string) htaccess(), 'Header set' ) && strpos( $url, 'uploads/a' ) ) {
+			$r['headers']['content-type'] = 'image/webp';
+		}
+		return $r;
+	};
+	same( 'plain: then the rule does not stay', array( false, null ), array( patience( 'webp-rule' )[0], htaccess() ) );
+} );
+
+webp_rules( 'after the update to 1.3.1', static function () {
+	$S                     = 'GuardNgin_Schedule';
+	$GLOBALS['stub_admin'] = true;
+	$start                 = static function ( $version, $state ) use ( $S ) {
+		update_option( $S::VERSION, $version );
+		update_option( $S::LAST, array( 'weekly' => time(), 'daily' => time() ) );
+		update_option( GuardNgin_Rules::STATE, $state );
+		$S::upgrade();
+		return array( GuardNgin_Rules::why_not( 'php' ), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending(), $S::kind() );
+	};
+	$no                    = array( 'why' => 'server', 'time' => time() - 5 );
+	same( 'update: "server" is forgotten, and the next round is a complete one', array( '', '', '', 'weekly' ), $start( '1.3.0', array( 'php' => $no, 'webp' => $no, 'sends' => 'no' ) ) );
+	same( 'update: the timer writes the rule then', array( 'pictures-rule', 'fix', 'webp-rule', '' ), webp_point() );
+	$S::ended( 'weekly' );
+	same( 'update: only one complete round', array( 'daily', array( 'weekly', 'daily' ) ), array( $S::kind(), array_keys( get_option( $S::LAST ) ) ) );
+	same( 'update: a later update does not try again', array( 'server', 'server', 'no', 'daily' ), $start( '1.3.1', array( 'php' => $no, 'webp' => $no, 'sends' => 'no' ) ) );
+	foreach ( array( 'undone', 'cdn', 'cache' ) as $why ) {
+		same( "update: $why stays", array( '', $why, 'no', 'daily' ), $start( '1.3.0', array( 'webp' => array( 'why' => $why ) + $no, 'sends' => 'no' ) ) );
+	}
+	same( 'update: all is well, so no complete round', array( '', '', 'yes', 'daily' ), $start( '1.3.0', array( 'sends' => 'yes' ) ) );
+	htaccess( block_130() );
+	same( 'update: older lines', array( '', '', 'yes', 'weekly' ), $start( '1.2.1', array( 'sends' => 'yes' ) ) );
+} );
+
+group( 'a fix late in a request', static function () {
+	$R     = 'GuardNgin_Runner';
+	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
+	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
+	$t = 'GuardNgin_Tools';
+	update_option( $R::RESULTS, array( 'pictures' => array( 'time' => time(), 'seconds' => 1, 'items' => array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) ) ) );
+	update_option( $R::ROUND, array( 'todo' => array(), 'stage' => 'check', 'again' => array(), 'start' => time() ) );
+	$clock->setValue( null, array( microtime( true ) - 6, 10 ) );
+	$done = $R::work();
+	same( 'late fix: it waits for a request of its own', array( false, array() ), array( $done, GuardNgin_Fixes::log() ) );
+	$clock->setValue( null, null );
+	$R::work();
+	same( 'late fix: which does it', 1, count( GuardNgin_Fixes::log() ) );
 } );

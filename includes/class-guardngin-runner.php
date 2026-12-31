@@ -570,6 +570,10 @@ class GuardNgin_Runner {
 				}
 				array_shift( $round['todo'] );
 			} elseif ( 'check' === $round['stage'] ) {
+				if ( ! GuardNgin_Job::more( 4 ) ) {
+					// A fix can wait up to half a minute for the server. It gets a request of its own.
+					break;
+				}
 				$parts = GuardNgin_Fixes::next();
 				if ( null === $parts ) {
 					$round['todo']  = array_values( array_unique( $round['again'] ) );
