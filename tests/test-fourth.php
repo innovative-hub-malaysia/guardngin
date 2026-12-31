@@ -149,3 +149,21 @@ group( '2 a site without All-In-One Security', static function () {
 	}
 	unlink( ABSPATH . 'wp-config.php' );
 } );
+
+group( '6 test fields are not stored', static function () {
+	forms_site();
+	$token = GuardNgin_Formtest::open();
+	$all   = array( 'your-name' => 'x', 'guardngin_test' => $token, 'guardngin_word' => 'IHTEST' );
+
+	$_REQUEST = $all;
+	request( $all );
+	same( '6 only the fields of the form are left', array( array( 'your-name' => 'x' ), array( 'your-name' => 'x' ) ), array( $_POST, $_REQUEST ) );
+	same( '6 still our test', true, GuardNgin_Formtest::is_test() );
+	// The secret cannot be read any more: the word still stops the email from going to a client.
+	delete_option( GuardNgin_Formtest::TOKEN );
+	request( $all, array( 'your-name' => 'x' ) );
+	same( '6 the word alone is enough while the form is worked on', array( array( 'your-name' => 'x' ), true ), array( $_POST, GuardNgin_Formtest::is_test() ) );
+	request( array( 'your-name' => 'x' ), array( 'your-name' => 'x' ) );
+	same( '6 the next request is a normal one', false, GuardNgin_Formtest::is_test() );
+	$_REQUEST = array();
+} );

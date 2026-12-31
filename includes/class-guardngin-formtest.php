@@ -40,11 +40,19 @@ class GuardNgin_Formtest {
 	private static $ours = null;
 
 	/**
+	 * Did this request have the word in the spare field?
+	 *
+	 * @var bool
+	 */
+	private static $word = false;
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
 		self::$ours = null;
 		self::ours();
+		self::take_out();
 		self::last_in_line();
 		add_filter( 'wp_mail', array( __CLASS__, 'redirect' ), PHP_INT_MAX );
 		// The test comes from the server and cannot answer a check against robots.
@@ -60,6 +68,18 @@ class GuardNgin_Formtest {
 		add_filter( 'pre_wp_mail', array( __CLASS__, 'hold' ), PHP_INT_MAX, 2 );
 		remove_action( 'phpmailer_init', array( __CLASS__, 'only_us' ), PHP_INT_MAX );
 		add_action( 'phpmailer_init', array( __CLASS__, 'only_us' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * Remember our two fields and take them out of the request, so that no plugin that stores entries saves them.
+	 */
+	private static function take_out() {
+		// phpcs:disable WordPress.Security.NonceVerification -- read only, compared with a constant.
+		self::$word = isset( $_POST[ self::SPARE ] ) && self::has_word( $_POST[ self::SPARE ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		foreach ( array( self::FIELD, self::SPARE ) as $field ) {
+			unset( $_POST[ $field ], $_REQUEST[ $field ] );
+		}
+		// phpcs:enable
 	}
 
 	/**
@@ -107,7 +127,7 @@ class GuardNgin_Formtest {
 			return true;
 		}
 		$form = class_exists( 'WPCF7_Submission', false ) ? WPCF7_Submission::get_instance() : null;
-		return $form && ( self::has_word( $form->get_posted_data() ) || self::has_word( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- read only, compared with a constant.
+		return $form && ( self::$word || self::has_word( $form->get_posted_data() ) || self::has_word( $_POST ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- read only, compared with a constant.
 	}
 
 	/**
