@@ -36,7 +36,7 @@ class GuardNgin_Schedule {
 	public static function init() {
 		add_action( self::HOOK, array( __CLASS__, 'start' ) );
 		add_action( self::PART, array( __CLASS__, 'part' ) );
-		add_action( 'init', array( __CLASS__, 'upgrade' ), 1 );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'upgrade' ) ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
@@ -115,7 +115,8 @@ class GuardNgin_Schedule {
 	 * PHP stopped while the CSS files were deleted: clear the saved pages now, because they link files that are gone.
 	 *
 	 * Runs in every request, so it asks only the options that WordPress has loaded anyway. The fix itself needs less
-	 * than half a minute, and is not disturbed in that time.
+	 * than half a minute, and is not disturbed in that time. When the mark cannot be written nothing is cleared: else every
+	 * visitor would do it.
 	 */
 	public static function finish_clearing() {
 		$all = wp_load_alloptions();
@@ -128,10 +129,26 @@ class GuardNgin_Schedule {
 		}
 		if ( $tries < 5 && function_exists( 'rocket_clean_domain' ) ) {
 			// Not all visitors of this moment do it. When PHP stops again, the mark is still there for the next one.
-			update_option( self::CLEARING, time() . '|' . ( $tries + 1 ), true );
-			rocket_clean_domain();
+			$marked = GuardNgin_Quiet::run(
+				static function () use ( $tries ) {
+					return update_option( self::CLEARING, time() . '|' . ( $tries + 1 ), true );
+				}
+			);
+			if ( ! $marked ) {
+				return;
+			}
+			try {
+				rocket_clean_domain();
+			} catch ( Throwable $e ) {
+				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
+				return;
+			}
 		}
-		delete_option( self::CLEARING );
+		GuardNgin_Quiet::run(
+			static function () {
+				delete_option( self::CLEARING );
+			}
+		);
 	}
 
 	/**

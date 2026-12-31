@@ -88,7 +88,7 @@ class GuardNgin_Rules {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_action( 'init', array( __CLASS__, 'finish' ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'finish' ) ), PHP_INT_MAX );
 	}
 
 	/**

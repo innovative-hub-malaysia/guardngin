@@ -110,6 +110,23 @@ class GuardNgin_Events {
 		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
 			return;
 		}
+		GuardNgin_Quiet::run(
+			static function () use ( $type, $id, $status, $title, $data ) {
+				self::write( $type, $id, $status, $title, $data );
+			}
+		);
+	}
+
+	/**
+	 * See add().
+	 *
+	 * @param string $type   One of TYPES.
+	 * @param string $id     What it is about.
+	 * @param string $status urgent, todo or info.
+	 * @param string $title  Short plain sentence.
+	 * @param array  $data   More about it.
+	 */
+	private static function write( $type, $id, $status, $title, $data ) {
 		$size   = strlen( (string) wp_json_encode( $data ) );
 		// Found by a check: whoever is logged in at that moment did not do it.
 		$found  = in_array( $type, array( 'problem', 'solved' ), true ) || ( isset( $data['found'] ) && 'check' === $data['found'] );

@@ -9,6 +9,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
+require_once __DIR__ . '/class-guardngin-quiet.php';
+
 /**
  * Class GuardNgin_Lock
  */
@@ -23,6 +26,19 @@ class GuardNgin_Lock {
 	 * @return string Value to give back, or empty when another process has it.
 	 */
 	public static function take() {
+		return (string) GuardNgin_Quiet::run(
+			static function () {
+				return self::get();
+			}
+		);
+	}
+
+	/**
+	 * See take().
+	 *
+	 * @return string
+	 */
+	private static function get() {
 		global $wpdb;
 		$mine = ( time() + self::SECONDS ) . '|' . wp_generate_password( 20, false );
 		if ( 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::NAME, $mine ) ) ) {
@@ -42,9 +58,13 @@ class GuardNgin_Lock {
 	 * @param string $mine Value of take().
 	 */
 	public static function give( $mine ) {
-		global $wpdb;
 		if ( $mine ) {
-			$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->options WHERE option_name = %s AND option_value = %s", self::NAME, $mine ) );
+			GuardNgin_Quiet::run(
+				static function () use ( $mine ) {
+					global $wpdb;
+					$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->options WHERE option_name = %s AND option_value = %s", self::NAME, $mine ) );
+				}
+			);
 		}
 	}
 

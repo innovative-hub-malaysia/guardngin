@@ -53,13 +53,28 @@ class GuardNgin_Maillog {
 	}
 
 	/**
-	 * Add one line and keep the newest 200.
+	 * Add one line and keep the newest 200. Whatever happens here, the email and the form of a visitor go on.
 	 *
 	 * @param string $result sent, failed or held.
 	 * @param mixed  $mail   Mail data.
 	 * @param string $error  Error text. Only its kind is kept.
 	 */
 	public static function add( $result, $mail, $error = '' ) {
+		GuardNgin_Quiet::run(
+			static function () use ( $result, $mail, $error ) {
+				self::write( $result, $mail, $error );
+			}
+		);
+	}
+
+	/**
+	 * See add().
+	 *
+	 * @param string $result sent, failed or held.
+	 * @param mixed  $mail   Mail data.
+	 * @param string $error  Error text.
+	 */
+	private static function write( $result, $mail, $error ) {
 		$mail  = is_array( $mail ) ? $mail : array();
 		$to    = isset( $mail['to'] ) ? $mail['to'] : array();
 		$to    = is_array( $to ) ? $to : explode( ',', (string) $to );

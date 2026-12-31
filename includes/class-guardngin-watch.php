@@ -89,26 +89,26 @@ class GuardNgin_Watch {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_action( 'update_user_meta', array( __CLASS__, 'before_rights' ), 10, 3 );
-		add_action( 'updated_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
-		add_action( 'added_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
-		add_action( 'granted_super_admin', array( __CLASS__, 'super_admin' ) );
-		add_action( 'revoked_super_admin', array( __CLASS__, 'super_admin_gone' ) );
-		add_action( 'deleted_user', array( __CLASS__, 'user_gone' ) );
-		add_action( 'profile_update', array( __CLASS__, 'profile' ), 10, 2 );
-		add_action( 'wp_set_password', array( __CLASS__, 'password' ), 10, 3 );
-		add_action( 'activated_plugin', array( __CLASS__, 'plugin_on' ) );
-		add_action( 'deactivated_plugin', array( __CLASS__, 'plugin_off' ) );
-		add_action( 'deleted_plugin', array( __CLASS__, 'plugin_deleted' ), 10, 2 );
-		add_action( 'upgrader_process_complete', array( __CLASS__, 'plugin_installed' ), 10, 2 );
-		add_action( 'update_option_users_can_register', array( __CLASS__, 'registration' ), 10, 2 );
-		add_action( 'update_site_option_registration', array( __CLASS__, 'network_registration' ), 10, 3 );
-		add_action( 'update_option_aio_wp_security_configs', array( __CLASS__, 'editor' ), 10, 2 );
-		add_action( 'update_option_siteurl', array( __CLASS__, 'address' ), 10, 3 );
-		add_action( 'update_option_home', array( __CLASS__, 'address' ), 10, 3 );
-		add_action( 'update_option_admin_email', array( __CLASS__, 'site_email' ), 10, 2 );
+		add_action( 'update_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'before_rights' ) ), 10, 3 );
+		add_action( 'updated_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'rights' ) ), 10, 4 );
+		add_action( 'added_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'rights' ) ), 10, 4 );
+		add_action( 'granted_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin' ) ) );
+		add_action( 'revoked_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin_gone' ) ) );
+		add_action( 'deleted_user', GuardNgin_Quiet::hook( array( __CLASS__, 'user_gone' ) ) );
+		add_action( 'profile_update', GuardNgin_Quiet::hook( array( __CLASS__, 'profile' ) ), 10, 2 );
+		add_action( 'wp_set_password', GuardNgin_Quiet::hook( array( __CLASS__, 'password' ) ), 10, 3 );
+		add_action( 'activated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_on' ) ) );
+		add_action( 'deactivated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_off' ) ) );
+		add_action( 'deleted_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_deleted' ) ), 10, 2 );
+		add_action( 'upgrader_process_complete', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_installed' ) ), 10, 2 );
+		add_action( 'update_option_users_can_register', GuardNgin_Quiet::hook( array( __CLASS__, 'registration' ) ), 10, 2 );
+		add_action( 'update_site_option_registration', GuardNgin_Quiet::hook( array( __CLASS__, 'network_registration' ) ), 10, 3 );
+		add_action( 'update_option_aio_wp_security_configs', GuardNgin_Quiet::hook( array( __CLASS__, 'editor' ) ), 10, 2 );
+		add_action( 'update_option_siteurl', GuardNgin_Quiet::hook( array( __CLASS__, 'address' ) ), 10, 3 );
+		add_action( 'update_option_home', GuardNgin_Quiet::hook( array( __CLASS__, 'address' ) ), 10, 3 );
+		add_action( 'update_option_admin_email', GuardNgin_Quiet::hook( array( __CLASS__, 'site_email' ) ), 10, 2 );
 		add_filter( 'pre_update_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'approvals' ), 10, 2 );
-		add_filter( 'rocket_advanced_cache_file', array( __CLASS__, 'rocket_file' ), PHP_INT_MAX );
+		add_filter( 'rocket_advanced_cache_file', GuardNgin_Quiet::hook( array( __CLASS__, 'rocket_file' ) ), PHP_INT_MAX );
 	}
 
 	/**

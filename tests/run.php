@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules auto watch join house]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules auto watch join house quiet]
  *
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
@@ -9,6 +9,7 @@
  */
 
 error_reporting( E_ALL );
+ini_set( 'log_errors', '0' ); // What GuardNgin_Quiet logs. Its own tests switch it on.
 define( 'ABSPATH', str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-' . getmypid() . '/' );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
 define( 'WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins' );
@@ -39,7 +40,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'fixes', 'parents', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'fixes', 'parents', 'runner' ) as $f ) {
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
@@ -108,7 +109,7 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'auto', 'watch', 'join', 'house' ) as $f ) {
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'auto', 'watch', 'join', 'house', 'quiet' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

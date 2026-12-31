@@ -57,10 +57,10 @@ class GuardNgin_Pictures {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_filter( 'wp_generate_attachment_metadata', array( __CLASS__, 'uploaded' ), PHP_INT_MAX, 2 );
+		add_filter( 'wp_generate_attachment_metadata', GuardNgin_Quiet::hook( array( __CLASS__, 'uploaded' ) ), PHP_INT_MAX, 2 );
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );
-		add_action( 'delete_attachment', array( __CLASS__, 'deleting' ) );
-		add_action( 'shutdown', array( __CLASS__, 'deleted' ) );
+		add_action( 'delete_attachment', GuardNgin_Quiet::hook( array( __CLASS__, 'deleting' ) ) );
+		add_action( 'shutdown', GuardNgin_Quiet::hook( array( __CLASS__, 'deleted' ) ) );
 	}
 
 	/**

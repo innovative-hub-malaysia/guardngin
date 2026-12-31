@@ -58,13 +58,13 @@ class GuardNgin_Record {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_action( 'pre_auto_update', array( __CLASS__, 'automatic' ) );
-		add_filter( 'upgrader_package_options', array( __CLASS__, 'start' ), PHP_INT_MAX );
-		add_filter( 'upgrader_pre_download', array( __CLASS__, 'start_core' ), PHP_INT_MAX, 3 );
-		add_filter( 'upgrader_source_selection', array( __CLASS__, 'start_zip' ), PHP_INT_MAX, 4 );
-		add_filter( 'upgrader_install_package_result', array( __CLASS__, 'result' ), PHP_INT_MAX, 2 );
-		add_action( '_core_updated_successfully', array( __CLASS__, 'core_done' ) );
-		add_action( 'automatic_updates_complete', array( __CLASS__, 'automatic_done' ), 5 );
+		add_action( 'pre_auto_update', GuardNgin_Quiet::hook( array( __CLASS__, 'automatic' ) ) );
+		add_filter( 'upgrader_package_options', GuardNgin_Quiet::hook( array( __CLASS__, 'start' ) ), PHP_INT_MAX );
+		add_filter( 'upgrader_pre_download', GuardNgin_Quiet::hook( array( __CLASS__, 'start_core' ) ), PHP_INT_MAX, 3 );
+		add_filter( 'upgrader_source_selection', GuardNgin_Quiet::hook( array( __CLASS__, 'start_zip' ) ), PHP_INT_MAX, 4 );
+		add_filter( 'upgrader_install_package_result', GuardNgin_Quiet::hook( array( __CLASS__, 'result' ) ), PHP_INT_MAX, 2 );
+		add_action( '_core_updated_successfully', GuardNgin_Quiet::hook( array( __CLASS__, 'core_done' ) ) );
+		add_action( 'automatic_updates_complete', GuardNgin_Quiet::hook( array( __CLASS__, 'automatic_done' ) ), 5 );
 	}
 
 	/**
@@ -224,7 +224,7 @@ class GuardNgin_Record {
 		}
 		if ( ! self::$mine ) {
 			// After WordPress has put a broken plugin back (10), before it throws the copy away (100).
-			add_action( 'shutdown', array( __CLASS__, 'shutdown' ), 50 );
+			add_action( 'shutdown', GuardNgin_Quiet::hook( array( __CLASS__, 'shutdown' ) ), 50 );
 		}
 		$person             = function_exists( 'is_user_logged_in' ) && is_user_logged_in() ? (string) wp_get_current_user()->user_login : '';
 		self::$mine[ $key ] = array(

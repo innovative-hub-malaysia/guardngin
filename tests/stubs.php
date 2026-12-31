@@ -17,12 +17,18 @@ function update_option( $k, $v, $a = null ) {
 		throw new RuntimeException( 'another plugin stopped' );
 	}
 	$v = apply_filters( 'pre_update_option_' . $k, $v, get_option( $k ), $k );
+	if ( db_fails( "UPDATE wp_options $k" ) ) {
+		return false;
+	}
 	// WordPress gives numbers back as text after a new page load.
 	$GLOBALS['options'][ $k ] = is_scalar( $v ) ? (string) $v : $v;
 	do_action( 'update_option_' . $k );
 	return true;
 }
 function delete_option( $k ) {
+	if ( db_fails( "DELETE wp_options $k" ) ) {
+		return false;
+	}
 	unset( $GLOBALS['options'][ $k ] );
 	return true;
 }
@@ -364,7 +370,7 @@ function wp_doing_ajax() {
 	return $GLOBALS['stub_ajax'];
 }
 function wp_doing_cron() {
-	return false;
+	return ! empty( $GLOBALS['stub_timer'] );
 }
 function wp_unslash( $v ) {
 	return is_array( $v ) ? array_map( 'wp_unslash', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v );
@@ -389,6 +395,9 @@ function wp_schedule_event( $t, $name, $h ) {
 	$GLOBALS['cron_names'][ $h ] = $name;
 }
 function wp_schedule_single_event( $t, $h ) {
+	if ( db_fails( "UPDATE wp_options cron $h" ) ) {
+		return false;
+	}
 	$GLOBALS['cron'][ $h ] = $t;
 	unset( $GLOBALS['cron_names'][ $h ] );
 }
@@ -486,6 +495,25 @@ class WP_Http {
 
 /** The options table for the lock: INSERT IGNORE, UPDATE and DELETE with the old value, as MySQL does it. */
 class Fake_Db {
+	/** Nothing can be written, as with a full table. */
+	public $full        = false;
+	public $show_errors = false;
+	public $logged      = array();
+	public function show_errors( $show = true ) {
+		$was               = $this->show_errors;
+		$this->show_errors = $show;
+		return $was;
+	}
+	public function hide_errors() {
+		return $this->show_errors( false );
+	}
+	public function print_error( $query ) {
+		$this->last_error = 'The table is full';
+		$this->logged[]   = $query;
+		if ( $this->show_errors ) {
+			echo "<div id=\"error\">WordPress database error: [The table is full] $query</div>";
+		}
+	}
 	public $postmeta = 'wp_postmeta';
 	public $options = 'wp_options';
 	public $posts   = 'wp_posts';
@@ -531,6 +559,9 @@ class Fake_Db {
 	}
 	public function query( $q ) {
 		list( $sql, $a ) = $q;
+		if ( db_fails( $sql ) ) {
+			return false;
+		}
 		if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) {
 			if ( isset( $this->rows[ $a[0] ] ) ) {
 				return 0;
@@ -583,6 +614,21 @@ class Fake_Db {
 	}
 }
 $GLOBALS['wpdb'] = new Fake_Db();
+
+/**
+ * Does this write fail now? WordPress prints the error when errors are shown.
+ *
+ * @param string $query What is written.
+ * @return bool
+ */
+function db_fails( $query ) {
+	$db = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+	if ( ! $db instanceof Fake_Db || ! $db->full ) {
+		return false;
+	}
+	$db->print_error( $query );
+	return true;
+}
 
 /** A module with a slow first step. */
 class GuardNgin_Check_Fake {
@@ -647,6 +693,9 @@ function get_post_meta( $id, $k, $one = false ) {
 	return isset( $GLOBALS['postmeta'][ $id ][ $k ] ) ? $GLOBALS['postmeta'][ $id ][ $k ] : '';
 }
 function update_post_meta( $id, $k, $v ) {
+	if ( db_fails( "INSERT wp_postmeta $k" ) ) {
+		return false;
+	}
 	$GLOBALS['postmeta'][ $id ][ $k ] = $v;
 }
 function delete_post_meta( $id, $k ) {

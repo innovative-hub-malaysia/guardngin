@@ -76,15 +76,32 @@ class GuardNgin_Updates {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), PHP_INT_MAX, 2 );
 		add_filter( 'plugin_auto_update_setting_html', array( __CLASS__, 'column' ), PHP_INT_MAX, 2 );
 		add_filter( 'puc_request_update_result-guardngin', array( __CLASS__, 'answered' ) );
+		add_filter( 'puc_check_now-guardngin', array( __CLASS__, 'not_by_visitors' ), PHP_INT_MAX );
 		add_filter( 'puc_vcs_update_detection_strategies-guardngin', array( __CLASS__, 'only_releases' ), PHP_INT_MAX );
 		if ( '' === static::PUBLIC_KEY ) {
 			return;
 		}
 		require_once GUARDNGIN_DIR . 'lib/plugin-update-checker/plugin-update-checker.php';
-		$checker = PucFactory::buildUpdateChecker( self::REPO_URL, GUARDNGIN_FILE, 'guardngin' );
-		// The zip attached to the release, never GitHub's source archive (wrong folder name).
-		$api = $checker->getVcsApi();
-		$api->enableReleaseAssets( self::ASSET, $api::REQUIRE_RELEASE_ASSETS );
+		// It also plans its timer here, in any request where that one is missing.
+		GuardNgin_Quiet::run(
+			static function () {
+				$checker = PucFactory::buildUpdateChecker( self::REPO_URL, GUARDNGIN_FILE, 'guardngin' );
+				// The zip attached to the release, never GitHub's source archive (wrong folder name).
+				$api = $checker->getVcsApi();
+				$api->enableReleaseAssets( self::ASSET, $api::REQUIRE_RELEASE_ASSETS );
+			}
+		);
+	}
+
+	/**
+	 * The library asks GitHub in every request to wp-admin when it is time. admin-ajax.php is one too, and there it can be
+	 * the form of a visitor. The timer does it, or a person who may update plugins.
+	 *
+	 * @param bool $now Is it time?
+	 * @return bool
+	 */
+	public static function not_by_visitors( $now ) {
+		return $now && ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || current_user_can( 'update_plugins' ) );
 	}
 
 	/**

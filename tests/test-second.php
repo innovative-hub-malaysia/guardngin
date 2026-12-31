@@ -442,9 +442,8 @@ group( 'B5', static function () {
 	$GLOBALS['steps']   = array();
 	for ( $n = 0; $n < 9; $n++ ) {
 		$GLOBALS['stop_at'] = count( $GLOBALS['steps'] ) + 1;
-		try {
-			GuardNgin_Schedule::finish_clearing();
-		} catch ( RuntimeException $e ) {
+		GuardNgin_Schedule::finish_clearing();
+		if ( isset( $GLOBALS['options']['guardngin_clearing'] ) ) {
 			$GLOBALS['options']['guardngin_clearing'] = preg_replace( '~^\d+~', time() - 31, $GLOBALS['options']['guardngin_clearing'] );
 		}
 	}
