@@ -548,7 +548,7 @@ class GuardNgin_Check_Housekeeping {
 		}
 		$out = array();
 		if ( $forms ) {
-			$out[] = $t::item( 'house-old-enquiries', 'info', 'Old enquiries of a plugin that is gone', $t::join( $forms ) . '. The plugin was Advanced CF7 DB. Nothing is deleted: they stay here until Innovative Hub has moved them into Form Vault.' );
+			$out[] = $t::item( 'house-old-enquiries', 'info', 'Old enquiries of a plugin that is gone', $t::join( $forms ) . '. The plugin was Advanced CF7 DB. Nothing is deleted. They can be moved into the list of another form plugin, such as Form Vault, and stay here until then.' );
 		}
 		if ( $data ) {
 			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );

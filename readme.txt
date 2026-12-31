@@ -51,8 +51,10 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * robots.txt and the sitemap are two points now. The sitemap is opened, its addresses are counted, and a few of them are tried.
 * New point: picture files that are no pictures, such as a saved error page with the name logo.png. Nothing is changed or deleted.
 * Addresses that visitors do not find: what robots guess does not count any more. A broken link on the website always counts.
-* Serious PHP errors: errors of commands on the server and of other programs do not count any more. The point says when the last one on the website was, and when all of them are from the time of an update.
-* Emails that could not be sent: a refused login is only an information as soon as emails go out again. Every other failure stays a question.
+* Serious PHP errors: errors of other programs on the server, and of commands that somebody typed there, do not count any more. The point says when the last one on the website was, and when all of them are from the time of an update.
+* Emails that could not be sent: a refused login is only an information as soon as emails go out again. When enquiries came in that time, it is a question with their number. Every other failure stays a question.
+* When PHP is stopped by the server in the middle of a fix, GuardNgin tests the change some minutes later. It keeps it with Undo, or puts the old value back.
+* The page cache of WP Rocket is really cleared a second time after a change: a page that a visitor opened in between had old files or an old form key.
 * Leftover folders: a folder is not "in use" any more only because another plugin knows the plugin with the same name.
 * Plugins that cannot be compared, and plugins without update information: well-known plugins that are not on wordpress.org are counted, not named.
 * Undo of the change to InnoDB names the tables that are not there any more.

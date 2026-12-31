@@ -80,11 +80,14 @@
 - [ ] The same, by day: "Check again" changes nothing, the card says "in the next night". After the night the setting is off, its weekly timer is gone, one line in History, everybody has to log in again, and no point about changes made outside WordPress, also without security keys in `wp-config.php`
 - [ ] The same with the button: it asks first, and the card is right without a new login. Undo: the setting and its timer are back, the next night leaves them. Switched on by hand after the fix: the next night leaves it, the point says why
 - [ ] The same with another page cache: only the button, and the answer says where to clear the cache
+- [ ] The same with `WP_CACHE` off: no point. With "UTC+0" under Settings > General on a server that is on UTC: the point has a button and says that no time zone was chosen
+- [ ] Kill PHP during the test of "salt postfix" (`kill -9`, a second after the setting is off): two minutes later the timer has tested it, History has one line with Undo
+- [ ] A Divi or Contact Form 7 page that a visitor opens during the change: its form works afterwards
 - [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
 - [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is
 - [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP picture with the name `.jpg`: no point
-- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are
-- [ ] Mail login refused, then an email that goes out: the refused ones are an Info line. An address that was refused after that is still a question
+- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts
+- [ ] Mail login refused, then an email that goes out: the refused ones are an Info line, and one line in History. An address that was refused after that is still a question. A form was sent while it was refused: a question with the number of enquiries, and Form Vault or Flamingo has them
 - [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick

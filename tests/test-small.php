@@ -485,10 +485,10 @@ group( 'not found: robots that guess', static function () {
 	$fine = 'ok No address is asked for often and not found | Last 30 days, without robots.';
 	foreach ( array( '/sitemap.txt', '/news-sitemap.xml', '/news_sitemap.xml', '/sitemap-index.xml', '/sitemap.html', '/blog/sitemap1.xml' ) as $url ) {
 		same( "not found: $url without a link", $fine, $look( array( $url, '', 9 ) ) );
-		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com.my/', 1 ) ) ) );
+		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com/', 1 ) ) ) );
 		same( "not found: $url from a page of this website", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}
-	foreach ( array( '/tel:+60312345678', '/about/mailto:x@example.com', '/tel%3A0312345678', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
+	foreach ( array( '/tel:+12025550123', '/about/mailto:x@example.com', '/tel%3A2025550123', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
 		same( "not found: $url is a guess", $fine, $look( array( $url, '', 9 ), array( $url, 'https://other.example.net/', 9 ) ) );
 		same( "not found: $url with a link here is a broken link", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}

@@ -162,9 +162,12 @@ Not possible this way: PHP values of the website, form test, email log.
 - Tables for enquiries and orders without a single row in any table of that plugin are ordinary old tables: nobody has to be asked about them.
 - Only posts that a visitor can open count (`GuardNgin_Tools::seen_types()`): posts of a plugin that is gone stay in the database.
 - When the login keys change (wp-config.php, or All-In-One Security with "salt postfix"), saved pages hold old form keys. Every request compares a sum of the keys, and the timed job `guardngin_keys` clears the cache of WP Rocket once, at most three times a day. When PHP stops in the middle, the timed job does it again; the request of a visitor never clears anything. For another page cache there is a line in History.
-- `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo.
+- `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo. The next rounds take the weekly timer out once more, when a request of the same moment has planned it again. WP Rocket without a working cache (no `advanced-cache.php`, or `WP_CACHE` off) is no reason: there is no point then.
+- WP Rocket clears its pages only once in a request, a second `rocket_clean_domain()` does nothing. `GuardNgin_Fixes::rocket_pages()` clears them every time: use only this.
 - `careful` in `GuardNgin_Fixes::all()`: a fix that people notice, here because everybody has to log in again. By itself it runs only in the round of the timer, between 1 and 6 o'clock at the website, not for an ignored point, and once: when somebody changes it back by hand, the point has a button and says why. The button and Undo ask first.
-- Plugins of our standard set that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
+- What is night: `GuardNgin_Schedule::is_quiet()`, only for careful fixes. The time zone of WordPress when somebody has set it, as a city or as hours. Else the one of the server when it is not UTC: PHP says it, or the database. Else nobody knows it, and there is only the button. The rounds and the old pictures go by the time zone of WordPress alone (`is_night()`): on a website where nobody has set it they run from 1 to 6 o'clock UTC, in Malaysia that is 9 to 14 o'clock.
+- A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, three times: the old value comes back without a test. `aios-keys`, `visitor-files` and `innodb` do this. The rules in uploads have their own way (`guardngin_rules_open`), and `cache-keys` is simply done again.
+- Well-known plugins that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
@@ -253,9 +256,11 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 ## Privacy
 
-The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests.
+The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests. An email that a form sends (Contact Form 7, Divi) also gets six random letters, the same for all emails of one request: they only count how many enquiries did not arrive. In Form Vault and Flamingo GuardNgin counts the enquiries of a time, and reads nothing of them.
 Addresses that were not found are cut at `?`. The title of an event has no names, addresses and paths.
-From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out. Errors of commands on the server and of programs outside of the website do not count: no visitor saw them.
+From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out.
+
+Which PHP errors count: the place decides, never a word in the text. Every file of the website, its libraries and `wp-config.php` counts, also when it is not there any more. Not counted: programs outside of the website, and commands by clear marks (typed code, WP-CLI as a phar file, a start in the own folder of WP-CLI). In doubt it counts. The point says of the others only that they look like maintenance work.
 
 ## Release
 
@@ -283,6 +288,8 @@ Before a file changes, GuardNgin looks at the signature and that the version is 
 | by the timer | 6.6 and newer | WordPress opens the home page after the update. An error or no answer: it puts the version before back. |
 | by the timer | 6.2 to 6.5 | nothing comes back by itself |
 | by a click, or with WP-CLI | all | nothing comes back by itself: look at the website after the click |
+
+Going back to 1.3.2 or older on a website without security keys in `wp-config.php`: those versions sign with the login keys together with what All-In-One Security adds to them. While "Enable salt postfix" is on there, they take everything that 1.3.4 has signed for changed: an urgent alarm "Changes made outside WordPress", and all administrators have to be confirmed once more. Nothing was changed, and with that setting off, or with own security keys, nothing happens.
 
 Also not covered: a version that breaks only wp-admin or the login, and PHP that is killed during the update. Then the folder of the plugin must be replaced by SFTP or by the hosting company.
 
