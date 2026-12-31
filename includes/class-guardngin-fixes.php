@@ -806,9 +806,15 @@ class GuardNgin_Fixes {
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
 	}
 
-	/** The saved pages of WP Rocket. It does this once in a request and then never again, so its note of the first time goes. */
+	/**
+	 * The saved pages of WP Rocket. It does this once in a request and then never again, so its note of the first time goes.
+	 * It also remembers which folders there were the first time: a folder that a visitor makes in between would stay.
+	 */
 	public static function rocket_pages() {
 		unset( $GLOBALS['wp_actions']['rocket_after_clean_domain'] );
+		if ( function_exists( '_rocket_get_cache_dirs' ) ) {
+			_rocket_get_cache_dirs( '', '', true );
+		}
 		rocket_clean_domain();
 	}
 

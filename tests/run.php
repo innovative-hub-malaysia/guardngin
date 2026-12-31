@@ -121,6 +121,7 @@ function request( $post = array(), $fields = null ) {
 	$GLOBALS['hooks']       = array();
 	$GLOBALS['memory']      = array();
 	$GLOBALS['wp_actions']  = array();
+	$GLOBALS['rocket_dirs'] = null;
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );

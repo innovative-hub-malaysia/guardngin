@@ -13,12 +13,25 @@ function step( $name ) {
 		throw new RuntimeException( 'PHP stopped' );
 	}
 }
-/** As the real one since 3.x: once in a request, and never again while WordPress counts its action. */
+/** The folders with saved pages. As the real one, it looks once and remembers what was there, until it is told to forget. */
+function _rocket_get_cache_dirs( $host, $path = '', $forget = false ) {
+	if ( $forget ) {
+		$GLOBALS['rocket_dirs'] = null;
+		return;
+	}
+	if ( ! isset( $GLOBALS['rocket_dirs'] ) ) {
+		$GLOBALS['rocket_dirs'] = $GLOBALS['saved'] ? array( $host ) : array();
+	}
+	return $GLOBALS['rocket_dirs'];
+}
+/** As the real one: once in a request, and never again while WordPress counts its action. */
 function rocket_clean_domain() {
 	if ( ! empty( $GLOBALS['wp_actions']['rocket_after_clean_domain'] ) ) {
 		return;
 	}
 	step( 'pages' );
-	$GLOBALS['saved'] = array();
+	if ( _rocket_get_cache_dirs( 'www.example.com' ) ) {
+		$GLOBALS['saved'] = array();
+	}
 	$GLOBALS['wp_actions']['rocket_after_clean_domain'] = 1;
 }
