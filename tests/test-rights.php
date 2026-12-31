@@ -181,7 +181,8 @@ group( 'rights: a healthy website', static function () {
 	same( 'healthy: each one once', count( $was ), (int) $m[1] );
 	$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 	same( 'healthy: nothing to do', array( true, 'These files have the right rights already.', $was ), array( $r['ok'], $r['message'], rights_all() ) );
-	same( 'healthy: wp-config.php', array( 'ok', '' ), array( rights_config()['status'], rights_config()['fix'] ) );
+	$GLOBALS['questions'] = 0;
+	same( 'healthy: wp-config.php, also without a question', array( 'ok', '', 0 ), array( rights_config()['status'], rights_config()['fix'], $GLOBALS['questions'] ) );
 	$r = GuardNgin_Fixes::apply( 'config-rights', 'automatic' );
 	same( 'healthy: nothing to do for wp-config.php', array( true, $was ), array( $r['ok'], rights_all() ) );
 
@@ -314,6 +315,10 @@ group( 'rights: open files are closed', static function () {
 	$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 	same( 'old list: what is there now counts', array( true, array( '604', '644' ), '666', 1 ), array( $r['ok'], rights_of( 'b.php', 'd.php' ), decoct( fileperms( $beside ) & 0777 ), preg_match( '~any more: 2, such as~', $r['message'] ) ) );
 	unlink( $beside );
+	chmod( ABSPATH . 'b.php', 0600 );
+	unlink( ABSPATH . 'd.php' );
+	$r = rights_undo();
+	same( 'Undo: nothing is as GuardNgin left it', array( false, true, '600' ), array( $r['ok'], rights_says( $r['message'], 'Nothing was put back.' ), rights_of( 'b.php' )[0] ) );
 } );
 
 group( 'rights: as which user does PHP run', static function () {
@@ -341,6 +346,9 @@ group( 'rights: as which user does PHP run', static function () {
 		rights_site( array( 'wp-content/uploads/' => 0775 ) );
 		rights_php( $more, $before );
 		same( "$who: only the group", 'ok', rights_point()['status'] );
+		rights_site( array( 'wp-content/updraft/' => 0777 ) );
+		rights_php( $more, $before );
+		same( "$who: only a folder that is left alone", array( 'ask', true ), array( rights_point()['status'], rights_says( rights_point()['detail'], $says ) ) );
 	}
 	// The answer was lost before the change. The timer tries it again after some days, and History gets one line only.
 	rights_site( $open );
@@ -386,6 +394,8 @@ group( 'rights: what is left alone', static function () {
 			'shop/'                                   => 0777,
 			'shop/index.php'                          => 0666,
 			'mail/letter.txt'                         => 0666,
+			// Only the group: that is not worth a word.
+			'wp-content/uploads/snapshots/'           => 0775,
 		)
 	);
 	$GLOBALS['options']['updraft_dir'] = 'elsewhere';
@@ -398,6 +408,10 @@ group( 'rights: what is left alone', static function () {
 	same( 'left: a person hears how many', array( 'ask', '', true, true ), array( $i['status'], $i['fix'], rights_says( $i['detail'], 'to a backup or to another website: 2.' ), rights_says( $i['detail'], 'For example: wp-content/' ) ) );
 	same( 'left: nothing is changed', array( 'These files have the right rights already.', $was ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], rights_all() ) );
 	same( 'left: files behind a link', array( '777', '666' ), array( decoct( fileperms( $beside ) & 0777 ), decoct( fileperms( "$beside/x.php" ) & 0777 ) ) );
+	// Beside such a folder, with a name that begins like it. And wp-content itself, also with a file of that name in it.
+	rights_site( array( 'wp-content/updraft/' => 0755, 'wp-content/updraft-notes.txt' => 0666, 'wp-content/updraft.txt' => 0666, 'wp-content/wp-config.php' => 0644 ) );
+	rights_night();
+	same( 'left: but not what lies beside it', array( '644', '644' ), rights_of( 'wp-content/updraft-notes.txt', 'wp-content/updraft.txt' ) );
 	// A plugin that makes backups is code like the others.
 	rights_site( array( 'wp-content/plugins/my-backup/my-backup.php' => 0666, 'wp-content/themes/duplicator/style.css' => 0666, 'wp-includes/backup/a.php' => 0666 ) );
 	rights_night();
@@ -445,8 +459,7 @@ group( 'rights: what is left alone', static function () {
 		$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 		exec( 'chflags nouchg ' . escapeshellarg( ABSPATH . 'index.php' ) );
 		same( 'left: one of two', array( true, true, array( '666', '644' ), true ), array( $r['ok'], rights_says( $r['message'], 'did not allow it or they changed in the meantime: 1.' ), rights_of( 'index.php', '.htaccess' ), rights_says( $r['message'], 'any more: 1, such as .htaccess.' ) ) );
-		rights_undo();
-		same( 'left: Undo knows only that one', array( '666', '666' ), rights_of( 'index.php', '.htaccess' ) );
+		same( 'left: Undo knows only that one', array( 'Files and folders that have their old rights again: 1.', array( '666', '666' ) ), array( rights_undo()['message'], rights_of( 'index.php', '.htaccess' ) ) );
 	}
 } );
 
@@ -501,6 +514,23 @@ group( 'rights: many files', static function () {
 	$i = rights_point();
 	GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 	same( 'many: also when everybody may change them a person decides', array( 'ask', true, 501, 'Files and folders that everybody on the server could change: 501' ), array( $i['status'], '' !== $i['confirm'], rights_count( 0666 ), rights_events()[0]['title'] ) );
+	$job = new GuardNgin_Job();
+	GuardNgin_Check_Files::rights( $job );
+	same( 'many: nothing long is kept between two requests', array( $max, 3 ), array( count( $job->data['all'] ), count( $job->data['names'] ) ) );
+	// And one for the group, that has lost this right before.
+	chmod( ABSPATH . 'index.php', 0664 );
+	$GLOBALS['options'][ GuardNgin_Rights::STATE ]['taken'] = time() - DAY_IN_SECONDS;
+	$i = rights_point();
+	same( 'many: nothing here is done by itself', array( 'ask', true ), array( $i['status'], '' !== $i['confirm'] ) );
+
+	// Together they are too many, but neither of the two is.
+	rights_site( array( 'index.php' => 0666, '.htaccess' => 0666 ) );
+	rights_many( $max );
+	rights_night();
+	same( 'many: at most 500 at once', array( array( '644', '644' ), 2 ), array( rights_of( 'index.php', '.htaccess' ), rights_count( 0664 ) ) );
+	same( 'many: the last two come the next time', array( 'fix', true, 0 ), array( rights_point()['status'], GuardNgin_Fixes::apply( 'file-rights', 'automatic' )['ok'], rights_count( 0664 ) ) );
+	chmod( ABSPATH . 'index.php', 0664 );
+	same( 'many: only then it counts as done', 'info', rights_point()['status'] );
 } );
 
 group( 'rights: the group', static function () {
@@ -530,6 +560,9 @@ group( 'rights: the group', static function () {
 		rights_night();
 		same( "group: the group works here ($dir)", array( '2775', '664', '664', 'ok' ), array_merge( rights_of( $dir, 'index.php', '.htaccess' ), array( rights_point()['status'] ) ) );
 	}
+	rights_site( array( './' => 02755, 'index.php' => 0664 ) );
+	rights_night();
+	same( 'group: the mark alone, and the group may not write there', array( '2755', '644' ), rights_of( '', 'index.php' ) );
 	rights_site( array( 'wp-content/uploads/' => 02775 ) );
 	rights_night();
 	same( 'group: the mark on another folder does not say that', '2755', rights_of( 'wp-content/uploads' )[0] );

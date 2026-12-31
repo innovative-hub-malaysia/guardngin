@@ -268,9 +268,6 @@ class GuardNgin_Rights {
 			} else {
 				$many[] = $path;
 			}
-			if ( ! ( $two[0] & 02 ) && 020 === ( $two[0] & ~$two[1] ) ) {
-				$taken = true;
-			}
 		}
 		if ( $many ) {
 			$say[] = 'Files and folders that others on the server cannot change any more: ' . count( $many ) . ', such as ' . implode( ', ', self::names( $many ) ) . '.';
@@ -278,9 +275,12 @@ class GuardNgin_Rights {
 		if ( count( $done ) < count( $plan ) ) {
 			$say[] = 'Left as they were, because the server did not allow it or they changed in the meantime: ' . ( count( $plan ) - count( $done ) ) . '.';
 		}
-		$k = self::state();
-		// Not while the group still has it for other files, more than one time can do: they did not come back.
-		if ( $many && ! empty( $taken ) && ( empty( $k['many']['group'] ) || $k['many']['group'] <= self::MAX ) ) {
+		$group = static function ( $two ) {
+			return 020 === ( $two[0] & ~$two[1] );
+		};
+		$k     = self::state();
+		// Only when this was all of them: what waits for the next time did not come back.
+		if ( $many && array_filter( $done, $group ) && count( array_filter( $plan, $group ) ) >= ( isset( $k['many']['group'] ) ? $k['many']['group'] : 0 ) ) {
 			update_option( self::STATE, array( 'taken' => time() ) + $k, false );
 		}
 		return array( 'ok' => true, 'message' => implode( ' ', $say ) . ' The website was tested after it.', 'old' => self::pack( $done ), 'new' => array( 'files' => count( $done ) ) );
