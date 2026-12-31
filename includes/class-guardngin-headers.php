@@ -210,7 +210,7 @@ class GuardNgin_Headers {
 			return 'Another website is in a folder of this one, and the line would count for that one too.';
 		}
 		$days = call_user_func( self::$days ? self::$days : array( GuardNgin_Runner::load( 'security' ), 'ssl_days' ), $url['host'] );
-		if ( ( null !== $days && $days < self::DAYS ) || ( ! $home['code'] && preg_match( '~cURL error (35|51|60)\b|certificate|SSL~i', $home['error'] ) ) ) {
+		if ( ( null !== $days && $days < self::DAYS ) || ( ! $home['code'] && preg_match( '~cURL error (51|60)\b|certificate~i', $home['error'] ) ) ) {
 			self::remember( array( 'bad' => time() ) );
 			return 'The SSL certificate is not in order, or ends in less than ' . self::DAYS . ' days.';
 		}
@@ -458,6 +458,7 @@ class GuardNgin_Headers {
 	 * @return array ok, message, old, new.
 	 */
 	public static function hsts() {
+		$from = GuardNgin_Htaccess::now();
 		$age  = self::here( GuardNgin_Htaccess::read( self::file() ) )['hsts'];
 		$home = GuardNgin_Htaccess::ask( home_url( '/' ), 1 );
 		$wait = self::not_ready( $home );
@@ -469,6 +470,9 @@ class GuardNgin_Headers {
 		}
 		if ( $wait ) {
 			return array( 'ok' => false, 'message' => 'Nothing was changed. ' . $wait, 'later' => 1 );
+		}
+		if ( GuardNgin_Htaccess::now() - $from > 10 ) {
+			return self::say( 'unsure' ); // The test after the change needs time too, and PHP may be stopped.
 		}
 		$next = self::after( $age );
 		$r    = self::write( array( 'hsts' => $next ) );

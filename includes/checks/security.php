@@ -7,6 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
+}
+
 /**
  * Class GuardNgin_Check_Security
  */

@@ -200,10 +200,12 @@ class GuardNgin_Htaccess {
 			// PHP was killed during an earlier trial.
 			filemtime( $left ) < time() - HOUR_IN_SECONDS && self::sweep( $left );
 		}
-		$name      = self::TRY_DIR . strtolower( wp_generate_password( 12, false ) );
-		$word      = strtolower( wp_generate_password( 20, false ) );
+		$name = self::TRY_DIR . strtolower( wp_generate_password( 12, false ) );
+		$word = strtolower( wp_generate_password( 20, false ) );
 		self::$dir = $up['basedir'] . '/' . $name;
-		$text      = implode( "\n", array_merge( $lines, array( '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try ' . $word, '</IfModule>', '' ) ) );
+		// The sign that the server reads this file. Not for lines without headers: a server can allow these and no headers.
+		$sign = $good ? array( '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try ' . $word, '</IfModule>' ) : array();
+		$text = implode( "\n", array_merge( $lines, $sign, array( '' ) ) );
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is looked at.
 		$there = @mkdir( self::$dir, 0755 ) && strlen( $text ) === @file_put_contents( self::$dir . '/.htaccess', $text ) && strlen( $word ) === @file_put_contents( self::$dir . '/test.txt', $word );
 		// phpcs:enable

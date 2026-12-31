@@ -549,6 +549,16 @@ site( 'HSTS waits', static function () {
 	$GLOBALS['days']           = 13;
 	heads();
 	$GLOBALS['days'] = 60;
+	$GLOBALS['options']     = array();
+	$GLOBALS['W']['during'] = static function () {
+		$GLOBALS['slept'] += 4;
+	};
+	same( 'wait: a slow website', array( false, ROOT ), array( GuardNgin_Fixes::apply( 'hsts', 'automatic' )['ok'], root() ) );
+	unset( $GLOBALS['W']['during'] );
+	$GLOBALS['options'] = array();
+	$GLOBALS['days']    = 13;
+	heads();
+	$GLOBALS['days'] = 60;
 	same( 'wait: a problem in the last week', 'info', heads()['hsts'] );
 	days_go( 7 );
 	same( 'wait: control', 'fix hsts', heads()['hsts'] );
