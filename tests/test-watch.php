@@ -89,6 +89,8 @@ group( 'watch: files of the firewall', static function () {
 	same( 'firewall: only the comments are right', '', $is( "<?php\n// Begin AIOWPSEC Firewall\n\$x = 1;\n// End AIOWPSEC Firewall\n" ) );
 	same( 'firewall: another file is loaded', '', $is( str_replace( 'wp-security-firewall.php', 'other.php', aios_boot() ) ) );
 	same( 'firewall: rules in another place', '', $is( str_replace( 'aios/firewall-rules', '2020/01', aios_boot() ) ) );
+	same( 'firewall: WordPress is loaded from another folder', '', $is( str_replace( "'ABSPATH' => '" . ABSPATH, "'ABSPATH' => '/tmp/.cache/", aios_boot() ) ) );
+	same( 'firewall: no folder for WordPress', '', $is( str_replace( "'ABSPATH' => '" . ABSPATH, "'ABSPATH' => '", aios_boot() ) ) );
 	same( 'firewall: empty', '', $is( '' ) );
 
 	$waf = ABSPATH . 'wordfence-waf.php';

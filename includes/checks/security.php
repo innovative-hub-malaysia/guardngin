@@ -387,9 +387,10 @@ class GuardNgin_Check_Security {
 			if ( preg_match( '~^<\?php ' . $load . 'include_once\(\1\);\}$~', $code, $m ) ) {
 				return self::same_path( $real( $m[1] ), $boot ) && ! self::same_path( $file, $boot ) && ( ! file_exists( $boot ) || self::firewall_of( $boot, $deep ) ) ? 'All-In-One Security' : '';
 			}
-			if ( preg_match( '~^<\?php (?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>\'[^\'\\\\]*\',\);' . $load . 'include_once\(\3\);\}$~', $code, $m ) ) {
+			if ( preg_match( '~^<\?php (?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);' . $load . 'include_once\(\4\);\}$~', $code, $m ) ) {
+				// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.
 				$rules = preg_replace( '~/sites/\d+/?$~', '', wp_get_upload_dir()['basedir'] ) . '/aios/firewall-rules';
-				return self::same_path( $real( $m[3] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] ) ? 'All-In-One Security' : '';
+				return self::same_path( $real( $m[3] ), ABSPATH ) && self::same_path( $real( $m[4] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] ) ? 'All-In-One Security' : '';
 			}
 		}
 		if ( $t::active( 'wordfence/wordfence.php' ) && preg_match( '~^<\?php (?:' . $load . 'include_once\1;\})?' . $load . 'define\("WFWAF_LOG_PATH",' . $path . '\);include_once\2;\}(?:\?>)?$~', $code, $m ) ) {
