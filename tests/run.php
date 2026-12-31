@@ -37,7 +37,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'settings', 'formtest', 'maillog', 'schedule', 'pictures', 'updates', 'tools', 'lock', 'job', 'fixes', 'runner' ) as $f ) {
+foreach ( array( 'settings', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'updates', 'tools', 'lock', 'job', 'fixes', 'runner' ) as $f ) {
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
@@ -106,7 +106,7 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'fourth' ) as $f ) {
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'fourth', 'rules' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

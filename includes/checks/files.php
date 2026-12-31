@@ -272,11 +272,20 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function uploads_rule() {
-		$t    = 'GuardNgin_Tools';
-		$file = wp_get_upload_dir()['basedir'] . '/.htaccess';
-		$rule = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$ok   = (bool) preg_match( '~php~i', $rule ) && (bool) preg_match( '~denied|deny|\[F~i', $rule );
-		return array( $t::item( 'files-uploads-rule', $ok ? 'ok' : 'ask', $ok ? 'Uploads has a rule that stops PHP' : 'Uploads has no rule that stops PHP', $ok ? '' : 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
+		$t     = 'GuardNgin_Tools';
+		$file  = wp_get_upload_dir()['basedir'] . '/.htaccess';
+		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
+		$works = GuardNgin_Rules::stops_php();
+		if ( $works || ( null === $works && $rule ) ) {
+			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) );
+		}
+		$title = $rule ? 'Uploads has a rule that stops PHP, but the server does not follow it' : 'Uploads has no rule that stops PHP';
+		$no    = GuardNgin_Rules::blocked();
+		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
+			return array( $t::item( 'files-uploads-rule', 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.', 'uploads-no-php' ) );
+		}
+		return array( $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
 	}
 
 	/**

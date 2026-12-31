@@ -15,6 +15,9 @@ class GuardNgin_Fixes {
 	const LOG = 'guardngin_fix_log';
 	const MAX = 100;
 
+	/** Fixes that write a rule in uploads/.htaccess. */
+	const RULES = array( 'uploads-no-php' => 'php' );
+
 	/**
 	 * All fixes. auto = may run by itself (setting), undo = the old value can come back.
 	 *
@@ -29,6 +32,7 @@ class GuardNgin_Fixes {
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
+			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => false, 'undo' => true ),
 		);
 	}
 
@@ -145,6 +149,14 @@ class GuardNgin_Fixes {
 			}
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ! is_array( $line['old'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
+			}
+			if ( isset( self::RULES[ $line['fix'] ] ) ) {
+				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
+				if ( $r['ok'] ) {
+					$log[ $n ]['undone'] = time();
+					update_option( self::LOG, $log, false );
+				}
+				return $r;
 			}
 			foreach ( $line['new'] as $option => $value ) {
 				if ( (string) get_option( $option ) !== (string) $value ) {
@@ -288,6 +300,11 @@ class GuardNgin_Fixes {
 	/** Registration. @return array */
 	private static function do_registration_off() {
 		return self::options( array( 'users_can_register' => '0' ), 'Registration is off.' );
+	}
+
+	/** No PHP in uploads. @return array */
+	private static function do_uploads_no_php() {
+		return GuardNgin_Rules::add_php();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */
