@@ -46,6 +46,17 @@ class Site_Db extends Fake_Db {
 		if ( is_array( $q ) && preg_match( '~SELECT option_value FROM \S+ WHERE option_id~', $q[0] ) ) {
 			return $this->table[ $q[1][0] ][1];
 		}
+		if ( is_array( $q ) && preg_match( '~^SELECT post_title FROM wp_posts .*post_type <> \'(\w+)\'~', $q[0], $m ) ) {
+			// Which page has one of these texts in it?
+			foreach ( $this->all as $p ) {
+				foreach ( $q[1] as $text ) {
+					if ( $m[1] !== $p[0] && false !== strpos( $p[2], stripslashes( trim( $text, '%' ) ) ) ) {
+						return $p[1];
+					}
+				}
+			}
+			return null;
+		}
 		if ( is_array( $q ) && false !== strpos( $q[0], 'SELECT COUNT(*) FROM wp_posts' ) ) {
 			$n = 0;
 			foreach ( $this->get_results( $q[0] ) as $p ) {
@@ -140,6 +151,22 @@ group( 'site: posts of a plugin that is gone', static function () {
 	$GLOBALS['types']['product'] = true;
 	same( 'gone type: the shop is back', 'Pages that show a missing file: 70', $in()['title'] );
 	unset( $GLOBALS['types']['product'] );
+
+	// A layout in the library of Divi: a visitor sees it only when a page uses it.
+	$GLOBALS['types']['et_pb_layout'] = true;
+	unset( $db->all[90] );
+	$db->all[85] = array( 'et_pb_layout', 'Header of 2019', $img( 'h1' ) . $img( 'h2' ) );
+	$db->all[86] = array( 'et_pb_layout', 'Another layout', '[et_pb_section global_module="85"]' );
+	same( 'layout: nobody uses it', array( 'ok', '' ), array( $in()['status'], $in()['detail'] ) );
+	foreach ( array( 'Divi 4' => '[et_pb_section global_module="85" saved_tabs="all"][/et_pb_section]', 'Divi 5' => '<!-- wp:divi/global-layout {"globalModule":"85"} /-->', 'by its number' => '[showmodule id="85"]' ) as $what => $text ) {
+		$db->all[91] = array( 'page', 'Prices', $text );
+		same( "layout, $what: a page uses it, and is named", array( 'Pages that show a missing file: 2', 'h1.jpg (Prices), h2.jpg (Prices)' ), array( $in()['title'], $in()['detail'] ) );
+	}
+	$db->all[91] = array( 'page', 'Prices', '[et_pb_section global_module="850"] id="185"' );
+	same( 'layout: another number is another layout', 'ok', $in()['status'] );
+	$GLOBALS['types'] = array_diff_key( $GLOBALS['types'], array( 'et_pb_layout' => 1 ) );
+	unset( $db->all[85], $db->all[86], $db->all[91] );
+	$db->all[90] = array( 'page', 'Our work', $img( 'x' ) );
 
 	same( 'gone type: no test pages', 'ok', GuardNgin_Check_Content::tests()[0]['status'] );
 	for ( $i = 100; $i < 250; $i++ ) {

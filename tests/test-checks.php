@@ -147,7 +147,7 @@ rmdir( $up['basedir'] . '/2026' );
 rmdir( $up['basedir'] );
 unset( $GLOBALS['uploads'] );
 same( 'links', array( 'https://www.example.com/a/', 'https://www.example.com/b' ), GuardNgin_Check_Content::links_in( '<a href="/a/"></a><a href="https://www.example.com/b#x"></a><a href="https://other.com/"></a><a href="//cdn.com/x"></a><a href="tel:1"></a><a href="/wp-admin/x"></a>', 'www.example.com' ) );
-foreach ( array( '/wp-login.php' => true, '/.env' => true, '/old-product/' => false, '/about-us' => false, '/backup/' => true, '/403.shtml' => true, '/config.js' => true, '/apple-touch-icon.png' => true, '/images/banner4.jpg' => false, '/services/new-roof/' => false, '/wp-content/uploads/2026/a.jpg' => false ) as $u => $want ) {
+foreach ( array( '/wp-login.php' => true, '/.env' => true, '/old-product/' => false, '/about-us' => false, '/backup/' => true, '/403.shtml' => true, '/config.js' => true, '/apple-touch-icon.png' => true, '/images/banner4.jpg' => false, '/services/new-roof/' => false, '/wp-content/uploads/2026/a.jpg' => false, '/-/-/-/' => true, '/%20-%20/' => true, '//' => true, '/...' => true, '/' => false, '/2024/' => false, '/%E8%81%94/' => false, '/联/' => false ) as $u => $want ) {
 	same( "scan $u", $want, GuardNgin_Check_Content::is_scan( $u ) );
 }
 foreach ( array( 'Hello world!' => true, 'Test' => true, 'Test page 2' => true, 'Test for form' => true, 'Water Testing Services' => false, 'Latest news' => false, 'Test Equipment' => false ) as $title => $want ) {

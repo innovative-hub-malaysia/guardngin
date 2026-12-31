@@ -130,10 +130,18 @@ class GuardNgin_Check_Content {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
 			foreach ( $rows as $p ) {
 				$job->data['last'] = (int) $p->ID;
-				foreach ( self::files_in( $p->post_content, $path ) as $f ) {
-					if ( ! file_exists( $up['basedir'] . '/' . $f ) ) {
-						$job->data['gone'][ $f ] = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
+				$title = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
+				$gone  = array_filter(
+					self::files_in( $p->post_content, $path ),
+					static function ( $f ) use ( $up ) {
+						return ! file_exists( $up['basedir'] . '/' . $f );
 					}
+				);
+				if ( $gone && 'et_pb_layout' === $p->post_type ) {
+					$title = self::page_with( (int) $p->ID, $title );
+				}
+				foreach ( '' === $title ? array() : $gone as $f ) {
+					$job->data['gone'][ $f ] = $title;
 				}
 			}
 			if ( count( $rows ) < 50 ) {
@@ -146,6 +154,24 @@ class GuardNgin_Check_Content {
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
+	}
+
+	/**
+	 * A layout in the library of Divi is no page. Which page shows it?
+	 *
+	 * @param int    $id    Layout.
+	 * @param string $title Its title, for a page without one.
+	 * @return string Title of the page, empty = no page uses it.
+	 */
+	private static function page_with( $id, $title ) {
+		global $wpdb;
+		$texts = array();
+		// As a part that many pages share, in Divi 4 and 5, and by its number in a shortcode.
+		foreach ( array( 'global_module="%d"', '"globalModule":"%d"', '"globalModule":%d,', '"globalModule":%d}', ' id="%d"' ) as $text ) {
+			$texts[] = '%' . $wpdb->esc_like( sprintf( $text, $id ) ) . '%';
+		}
+		$page = $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'et_pb_layout' AND ( post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s ) LIMIT 1", ...$texts ) );
+		return null === $page ? '' : ( $page ? $page : $title );
 	}
 
 	/**
@@ -315,57 +341,116 @@ class GuardNgin_Check_Content {
 		}
 		$from = array();
 		if ( $all ) {
-			// Where they came from.
+			// Where they came from, and when that was the last time.
 			$urls = array_map( 'strval', array_keys( $all ) );
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, SUBSTRING_INDEX(referrer, '?', 1) r, COUNT(*) n FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND LEFT(SUBSTRING_INDEX(url, '?', 1), 200) IN (" . implode( ',', array_fill( 0, count( $urls ), '%s' ) ) . ') GROUP BY u, r ORDER BY n DESC LIMIT 5000', ...$urls ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, SUBSTRING_INDEX(referrer, '?', 1) r, COUNT(*) n, MAX(created) last FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND LEFT(SUBSTRING_INDEX(url, '?', 1), 200) IN (" . implode( ',', array_fill( 0, count( $urls ), '%s' ) ) . ') GROUP BY u, r ORDER BY n DESC LIMIT 5000', ...$urls ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
 			foreach ( (array) $rows as $r ) {
 				// The database does not look at large and small letters.
-				$from[ strtolower( $r->u ) ][ (string) $r->r ] = (int) $r->n;
+				$from[ strtolower( $r->u ) ][ (string) $r->r ] = array( (int) $r->n, (string) $r->last );
 			}
 		}
+		$broken = array();
+		$up     = wp_get_upload_dir();
+		$path   = wp_parse_url( $up['baseurl'], PHP_URL_PATH ) . '/';
 		foreach ( $all as $url => $n ) {
-			$n = self::real_visits( (string) $url, $n, isset( $from[ strtolower( $url ) ] ) ? $from[ strtolower( $url ) ] : array() );
-			if ( $n >= 3 ) {
-				$list[] = self::clean_url( (string) $url ) . ' (' . $n . ')';
+			$url  = (string) $url;
+			$file = rawurldecode( $url );
+			if ( 0 === strpos( $file, $path ) && is_file( $up['basedir'] . '/' . substr( $file, strlen( $path ) ) ) ) {
+				continue; // It is there again.
+			}
+			$is = self::real_visits( $url, $n, isset( $from[ strtolower( $url ) ] ) ? $from[ strtolower( $url ) ] : array() );
+			if ( $is['n'] < 3 ) {
+				continue;
+			}
+			if ( '' === $is['page'] ) {
+				$list[] = self::clean_url( $url ) . ' (' . $is['n'] . ')';
+			} else {
+				$broken[] = self::broken( $url, $is['page'] ) . ' (' . $is['n'] . ' times, last on ' . substr( $is['last'], 0, 10 ) . ')';
 			}
 		}
-		return array( $t::item( 'content-404', $list ? 'ask' : 'ok', $list ? 'Addresses that visitors do not find: ' . count( $list ) : 'No address is asked for often and not found', $list ? $t::join( $list, 8 ) . '. Add a redirect only for a real old page.' : 'Last 30 days, without robots.' ) );
+		$out = array();
+		if ( $list || ! $broken ) {
+			$out[] = $t::item( 'content-404', $list ? 'ask' : 'ok', $list ? 'Addresses that visitors do not find: ' . count( $list ) : 'No address is asked for often and not found', $list ? $t::join( $list, 8 ) . '. Add a redirect only for a real old page.' : 'Last 30 days, without robots.' );
+		}
+		if ( $broken ) {
+			$n     = count( $broken );
+			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $broken, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right picture or link there. A redirect does not help a missing picture. When you have corrected it after that date, it is done.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * What is broken on a page of this website, in words.
+	 *
+	 * @param string $url  Address that is not there.
+	 * @param string $page Page that visitors came from, only its path.
+	 * @return string
+	 */
+	private static function broken( $url, $page ) {
+		$read = static function ( $text ) {
+			$plain = rawurldecode( $text );
+			return self::clean_url( preg_match( '~^[^\x00-\x1f]*$~u', $plain ) ? $plain : $text );
+		};
+		$url  = $read( $url );
+		$page = $read( $page );
+		$name = preg_replace( '~^.*/~s', '', $url );
+		$what = preg_match( '~\.(?:jpe?g|png|gif|webp|svg|avif|bmp|ico)$~i', $name ) ? 'picture' : ( preg_match( '~\.(?:pdf|mp[34]|webm|mov|css|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|txt|xml)$~i', $name ) ? 'file' : '' );
+		if ( $what && preg_match( '~([^/]+\.css)$~i', $page, $m ) ) {
+			return 'The styles of the website (' . $m[1] . ') ask for a ' . $what . ' that is missing: ' . $name;
+		}
+		$page = '' === trim( $page, '/' ) ? 'the home page' : 'the page ' . $page;
+		return $what ? 'A ' . $what . ' on ' . $page . ' is missing: ' . $name : 'Visitors came from ' . $page . ' to ' . $url . ', and nothing is there';
 	}
 
 	/**
 	 * How many of the visits to an address that does not exist can be people? A link on this website, or a visit from a
 	 * search engine, is a broken link: then all of them count. Robots call an address that names itself as the page before,
-	 * and they guess names of sitemaps, and addresses made of a phone link.
+	 * and they guess names of sitemaps, and addresses made of a phone link. Work in the dashboard is no visit.
+	 *
+	 * When most of them, or at least three, came from a page of this website, something is broken on that page.
 	 *
 	 * @param string $url  Address, without its question part.
 	 * @param int    $n    Visits.
-	 * @param array  $from Page before => visits.
-	 * @return int
+	 * @param array  $from Page before => visits, last time.
+	 * @return array n = visits, page = path of the page of this website with the most of them, or empty, last = last time from a page of this website.
 	 */
 	public static function real_visits( $url, $n, $from ) {
-		$path  = static function ( $url ) {
-			return strtolower( trim( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' ) );
+		$name  = static function ( $path ) {
+			return strtolower( trim( rawurldecode( $path ), '/' ) );
 		};
-		$me    = strtolower( trim( rawurldecode( $url ), '/' ) );
-		$self  = 0;
-		$other = 0;
-		foreach ( $from as $page => $visits ) {
+		$self   = 0;
+		$other  = 0;
+		$search = 0;
+		$own    = array();
+		$last   = '';
+		foreach ( $from as $page => list( $visits, $time ) ) {
 			$page = (string) $page;
 			if ( GuardNgin_Tools::same_site( $page ) ) {
-				if ( $path( $page ) !== $me ) {
-					return $n;
+				$path = (string) wp_parse_url( $page, PHP_URL_PATH );
+				if ( $name( $path ) === $name( $url ) ) {
+					$self += $visits;
+				} elseif ( false !== strpos( $path, '/wp-admin/' ) ) {
+					$n -= $visits;
+				} else {
+					$path         = '' === $path ? '/' : $path;
+					$own[ $path ] = $visits + ( isset( $own[ $path ] ) ? $own[ $path ] : 0 );
+					$last         = max( $last, $time );
 				}
-				$self += $visits;
 			} elseif ( preg_match( '~(^|\.)(google|bing|yahoo|duckduckgo|ecosia|baidu|yandex|qwant|brave|startpage|naver)\.[a-z.]+$~i', (string) wp_parse_url( $page, PHP_URL_HOST ) ) ) {
-				return $n;
+				$search += $visits;
 			} elseif ( '' !== $page ) {
 				$other += $visits;
 			}
 		}
-		if ( preg_match( '~/(tel|mailto|sms|callto|javascript)(:|%3a)|(/-){2,}/?$~i', $url ) || ( ! $other && preg_match( '~/[^/]*site[-_]?map[^/]*\.(xml|txt|html?)$~i', $url ) ) ) {
-			return 0;
+		if ( $own || $search ) {
+			arsort( $own );
+			$here = array_sum( $own );
+			return array( 'n' => $n, 'page' => $own && ( $here >= 3 || 2 * $here >= $n - $self ) ? (string) key( $own ) : '', 'last' => $last );
 		}
-		return $n - $self;
+		if ( preg_match( '~/(tel|mailto|sms|callto|javascript)(:|%3a)~i', $url ) || ( ! $other && preg_match( '~/[^/]*site[-_]?map[^/]*\.(xml|txt|html?)$~i', $url ) ) ) {
+			$n = 0;
+		}
+		return array( 'n' => $n - $self, 'page' => '', 'last' => '' );
 	}
 
 	/**
@@ -385,6 +470,9 @@ class GuardNgin_Check_Content {
 	 * @return bool
 	 */
 	public static function is_scan( $url ) {
+		if ( strlen( $url ) > 1 && ! preg_match( '~[a-z0-9\x80-\xff]~i', rawurldecode( $url ) ) ) {
+			return true; // Only signs, such as /-/-/-/.
+		}
 		return 1 === preg_match( '~\.(php\d?|env|sql|zip|gz|tar|rar|bak|old|git|ya?ml|json|aspx?|jsp|cgi|ini|log|sh|swp|shtml|js|map|action|do)\b|/\.|/(wp-admin|wp-includes|wp-json|wp-login|wp-content/plugins|wp-content/themes|xmlrpc|cgi-bin|vendor|phpmyadmin|administrator|admin|backup|wordpress|wp|old|new|blog/wp|\w*wlwmanifest\.xml)(/|$)|wlwmanifest|apple-touch-icon|browserconfig|(ads|app-ads|llms|security)\.txt|author=|<|%3C|%00~i', $url );
 	}
 

@@ -487,7 +487,7 @@ group( 'sitemap: a point of its own', static function () {
 	unset( $GLOBALS['server'] );
 } );
 
-/** The table of the Redirection plugin: url, referrer, how often. It answers the two questions of the check as MySQL does. */
+/** The table of the Redirection plugin: url, referrer, how often, the last time. It answers the two questions of the check as MySQL does. */
 class Small_404 extends Fake_Db {
 	public $prefix = 'wp_';
 	public $rows   = array();
@@ -504,7 +504,7 @@ class Small_404 extends Fake_Db {
 			if ( is_array( $q ) && ! in_array( $url, $q[1], true ) ) {
 				continue;
 			}
-			$by[ $key ]    = isset( $by[ $key ] ) ? $by[ $key ] : (object) array( 'u' => $url, 'r' => explode( '?', $r[1] )[0], 'n' => 0 );
+			$by[ $key ]    = isset( $by[ $key ] ) ? $by[ $key ] : (object) array( 'u' => $url, 'r' => explode( '?', $r[1] )[0], 'n' => 0, 'last' => isset( $r[3] ) ? $r[3] : '2026-12-20 10:00:00' );
 			$by[ $key ]->n += $r[2];
 		}
 		return array_values( is_array( $q ) ? $by : array_filter( $by, static function ( $r ) {
@@ -518,7 +518,9 @@ group( 'not found: robots that guess', static function () {
 	$look = static function ( ...$rows ) {
 		$GLOBALS['wpdb']       = new Small_404();
 		$GLOBALS['wpdb']->rows = $rows;
-		return in_words( GuardNgin_Check_Content::not_found() )['content-404'];
+		$is = in_words( GuardNgin_Check_Content::not_found() );
+		same( 'not found: one of the two points says it', 1, count( $is ) );
+		return current( $is );
 	};
 	$fine = 'ok No address is asked for often and not found | Last 30 days, without robots.';
 	foreach ( array( '/sitemap.txt', '/news-sitemap.xml', '/news_sitemap.xml', '/sitemap-index.xml', '/sitemap.html', '/blog/sitemap1.xml' ) as $url ) {
@@ -526,7 +528,8 @@ group( 'not found: robots that guess', static function () {
 		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com/', 1 ) ) ) );
 		same( "not found: $url from a page of this website", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}
-	foreach ( array( '/tel:+12025550123', '/about/mailto:x@example.com', '/tel%3A2025550123', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
+	same( 'not found: only signs, a robot also when it names a page of this website', $fine, $look( array( '/-/-/-/', "$h/contact/", 9 ), array( '/-/-/-/-/', '', 9 ), array( '/-/-/-/', 'https://www.google.com/', 9 ) ) );
+	foreach ( array( '/tel:+12025550123', '/about/mailto:x@example.com', '/tel%3A2025550123' ) as $url ) {
 		same( "not found: $url is a guess", $fine, $look( array( $url, '', 9 ), array( $url, 'https://other.example.net/', 9 ) ) );
 		same( "not found: $url with a link here is a broken link", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}
@@ -535,7 +538,7 @@ group( 'not found: robots that guess', static function () {
 	same( 'not found: also without the slash, with a question or www', $fine, $look( array( '/old-page/', 'http://example.com/old-page', 5 ), array( '/old-page/?x=1', "$h/old-page/?x=1", 5 ) ) );
 	same( 'not found: a name with other letters', $fine, $look( array( '/%E8%81%94/', "$h/%e8%81%94/", 9 ) ) );
 	same( 'not found: the rest still counts, without these', 1, preg_match( '~^ask Addresses that visitors do not find: 1 \| /old-page/ \(4\)\.~', $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', '', 4 ) ) ) );
-	same( 'not found: one real link counts, with all of its visits', 1, preg_match( '~^ask .*: 1 \| /old-page/ \(10\)\.~', $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', "$h/blog/", 1 ) ) ) );
+	same( 'not found: one real link counts, with all of its visits', 1, preg_match( '~^ask .*: 1 \| .* /old-page/, .*\(10 times~', $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', "$h/blog/", 1 ) ) ) );
 	// As before.
 	same( 'not found: an old address without a referrer', 1, preg_match( '~^ask .*: 2 \| /promo/ \(7\), /shop/x \(3\)\.~', $look( array( '/promo/', '', 7 ), array( '/shop/x', 'https://other.example.net/', 3 ), array( '/rare/', '', 2 ) ) ) );
 	same( 'not found: robots that look for holes stay out', $fine, $look( array( '/wp-login.php', "$h/", 9 ), array( '/.env', '', 9 ) ) );
@@ -544,6 +547,53 @@ group( 'not found: robots that guess', static function () {
 		$look();
 		return $GLOBALS['wpdb']->asked;
 	} )() ) );
+} );
+
+group( 'not found: something is broken on a page of this website', static function () {
+	$h    = home_url();
+	$up   = wp_get_upload_dir();
+	$all  = static function ( ...$rows ) {
+		$GLOBALS['wpdb']       = new Small_404();
+		$GLOBALS['wpdb']->rows = $rows;
+		return in_words( GuardNgin_Check_Content::not_found() );
+	};
+	$look = static function ( ...$rows ) use ( $all ) {
+		$is = $all( ...$rows );
+		return isset( $is['content-404-page'] ) ? $is['content-404-page'] : 'none: ' . implode( ' ', array_keys( $is ) );
+	};
+	$say = $look( array( '/wp-content/uploads/2026/team photo.jpg', "$h/our-team/", 12, '2026-12-28 09:30:00' ), array( '/wp-content/uploads/2026/team photo.jpg', '', 2, '2026-12-29 09:30:00' ) );
+	same( 'broken: a picture, with the page and the date', 'ask Missing on pages of this website: 1 | A picture on the page /our-team/ is missing: team photo.jpg (14 times, last on 2026-12-28). Open the page, and put the right picture or link there. A redirect does not help a missing picture. When you have corrected it after that date, it is done.', $say );
+	same( 'broken: no word about an old address', array( 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 3 ) ) ) );
+	same( 'broken: both kinds', array( 'content-404', 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 3 ), array( '/promo/', '', 7 ) ) ) );
+	foreach ( array(
+		'the home page'        => array( '/x/a.webp', "$h/", '~A picture on the home page is missing: a\.webp~' ),
+		'the page with most'   => array( '/x/a.webp', "$h/b/", '~on the page /a/ is missing~', array( '/x/a.webp', "$h/a/", 9 ), array( '/x/a.webp', "$h/c/", 4 ) ),
+		'old letters'          => array( '/caf%E9.jpg', "$h/men%FC/", '~on the page /men%FC/ is missing: caf%E9\.jpg \(~u' ),
+		'a style sheet'        => array( '/x/a.svg', "$h/wp-content/themes/club/style.css", '~The styles of the website \(style\.css\) ask for a picture that is missing: a\.svg~' ),
+		'another file'         => array( '/x/price list.pdf', "$h/prices/", '~A file on the page /prices/ is missing: price list\.pdf~' ),
+		'a link'               => array( '/old-page/', "$h/blog/", '~Visitors came from the page /blog/ to /old-page/, and nothing is there \(3 times~' ),
+		'an email address'     => array( '/gone/', "$h/u/anna%40example.com/", '~from the page /u/\(address\)/ to /gone/~' ),
+		'a question in it'     => array( '/gone/?token=abc', "$h/blog/?key=secret", '~from the page /blog/ to /gone/,~' ),
+		'the same page, www'   => array( '/a.jpg', 'http://example.com/b/', '~on the page /b/~' ),
+		'letters of the world' => array( '/%E8%81%94.jpg', "$h/%E8%81%94/", '~on the page /联/ is missing: 联\.jpg~u' ),
+	) as $what => $r ) {
+		same( "broken: $what", 1, preg_match( $r[2], $look( array( $r[0], $r[1], 3 ), ...array_slice( $r, 3 ) ) ) );
+	}
+	same( 'broken: nothing secret', 0, preg_match( '~secret|abc|anna~', $look( array( '/gone/?token=abc', "$h/blog/?key=secret", 3 ), array( '/gone2/', "$h/u/anna%40example.com/", 3 ) ) ) );
+	// An old address that search engines and old links still have: one visit from a page here changes nothing.
+	same( 'broken: mostly from outside', array( 'content-404' ), array_keys( $all( array( '/old-page/', "$h/blog/", 1 ), array( '/old-page/', 'https://www.google.com/', 20 ) ) ) );
+	same( 'broken: enough from a page here too', array( 'content-404-page' ), array_keys( $all( array( '/old-page/', "$h/blog/", 3 ), array( '/old-page/', 'https://www.google.com/', 20 ) ) ) );
+	// Somebody works in the dashboard: no visitor has seen that.
+	same( 'broken: in the dashboard', 'ok', strtok( $all( array( '/x/a.webp', "$h/wp-admin/upload.php", 30 ), array( '/x/a.webp', '', 2 ) )['content-404'], ' ' ) );
+	// The file is there again.
+	is_dir( $up['basedir'] . '/2026' ) || mkdir( $up['basedir'] . '/2026', 0777, true );
+	file_put_contents( $up['basedir'] . '/2026/new name.jpg', 'x' );
+	same( 'broken: uploaded again', 'none: content-404', $look( array( '/wp-content/uploads/2026/new%20name.jpg', "$h/our-team/", 12 ) ) );
+	same( 'broken: uploaded again, without a page before', 'ok', strtok( $all( array( '/wp-content/uploads/2026/new%20name.jpg', '', 12 ) )['content-404'], ' ' ) );
+	unlink( $up['basedir'] . '/2026/new name.jpg' );
+	same( 'broken: many', 1, preg_match( '~^ask Missing on pages of this website: 9 \| (?:A picture on the page /our-team/ is missing: \d\.png \(5 times, last on [\d-]+\)\. ){6}And 3 more\. Open~', $look( ...array_map( static function ( $n ) use ( $h ) {
+		return array( "/x/$n.png", "$h/our-team/", 5 );
+	}, range( 1, 9 ) ) ) ) );
 } );
 
 /** The media library: names of the originals. */
