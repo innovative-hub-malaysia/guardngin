@@ -13,8 +13,9 @@
 - [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once
 - [ ] Automatic updates that all went well: no email, History has them
 - [ ] The column of the Plugins screen says "Updates itself". The timer does not install a new version before its time, a click does
-- [ ] A signed test version with an error in its main file: by the timer and by a click the version before comes back, the point is red, and the timer does not try it again
-- [ ] The same with a website that cannot reach itself: the new version stays, History says it was not checked
+- [ ] A signed test version with an error in its main file, by the timer, WordPress 6.6 or newer: WordPress puts the version before back, the point is red and says not to install it by hand, the timer does not try it again
+- [ ] A good version on a website that cannot reach itself, by the timer: WordPress takes it back, the point says that the server cannot open its own website. A click installs it
+- [ ] Form without a test address: the timer tests it, no email leaves, the point says that sending was not tested
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
 - [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest

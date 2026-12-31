@@ -663,6 +663,10 @@ group( 'WordPress took it back', static function () {
 	same( 'back: the version is to blame', array( 'ask', 1 ), array( $point['status'], preg_match( '~do not install version 99\.1\.0 by hand~', $point['detail'] ) ) );
 	same( 'back: History does not say that it was updated', array( 'WordPress took the new version of GuardNgin back' ), $titles );
 	same( 'back: not twice a day again', false, $again );
+	$GLOBALS['options'][ $U::FAILED ]['time'] -= 20 * DAY_IN_SECONDS;
+	$GLOBALS['doing'] = 'wp_maybe_auto_update';
+	same( 'back: also not after two weeks', array( false, 'ask' ), array( $U::auto_update( null, $item ), $U::point()['status'] ) );
+	$GLOBALS['doing'] = '';
 	foreach ( array( 'no answer' => 'cURL error 7: refused', 'an error' => array( 500, '' ) ) as $n => $home ) {
 		$point = $go( $home )[1];
 		same( "back: the server gets $n from its own website", array( 0, 1 ), array( preg_match( '~by hand~', $point['detail'] ), preg_match( '~update GuardNgin under Plugins~', $point['detail'] ) ) );

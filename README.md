@@ -32,7 +32,6 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-fixes.php` | Automatic and one-click fixes, log, undo. |
 | `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature, always by itself. Emails of WordPress about updates. |
-| `includes/class-guardngin-way-back.php` | Puts the version before back when the website does not answer after an update of GuardNgin. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
@@ -50,9 +49,9 @@ A real bug (broken picture, link, form, an error) stays a normal problem.
 
 ## No settings, no emails
 
-There is no Settings page. What should be on is on, on every website: the automatic fixes, WebP copies, the form test as soon as there is a test address, and the update of GuardNgin itself. Values that an older version saved for these are ignored and removed.
+There is no Settings page. What should be on is on, on every website: the automatic fixes, WebP copies, the form test, and the update of GuardNgin itself. Values that an older version saved for these are ignored and removed.
 
-- Test address: the constant `GUARDNGIN_TEST_EMAIL` in `wp-config.php` wins, then the address that an older version saved.
+- Test address: the constant `GUARDNGIN_TEST_EMAIL` in `wp-config.php` wins, then the address that an older version saved. Without one a form is tested up to its email, the email is held, and the point says that sending was not tested.
 - Known administrators: the button "I know this person" on the dashboard. It is in History, with who clicked, and can be undone there.
 - A point can be ignored on the dashboard.
 - An automatic fix that a person took out with Undo stays out.
@@ -65,7 +64,7 @@ Emails of WordPress about automatic updates that went well are stopped, for all 
 Every night between 1 and 5 o'clock, in the time zone of the website, there is a round. The minute and the day of the weekly round come from the address of the website, so not all websites work at the same moment.
 
 - Daily: what is quick and can be urgent. Weekly: everything. The table is `GuardNgin_Runner::RHYTHM`, by module or by `module.step`; what is not in it is weekly.
-- A daily round has as many short pieces as it needs, 300 seconds of work at most. What is left waits for the weekly round.
+- A daily round has as many short pieces as it needs. Normally all of them together take less than a minute; 300 seconds of work is the limit. What is left then waits for the weekly round.
 - The next night is planned anew each time, so summer time does not move it.
 - "Check now" checks everything.
 
@@ -74,7 +73,7 @@ Every night between 1 and 5 o'clock, in the time zone of the website, there is a
 `GuardNgin_Events::all( $since )` gives what happened, newest first, for 90 days: a new problem, a problem that is gone, a fix, an update, an administrator. `wp guardngin log --events --since=<time>` gives the same as JSON.
 Status: `urgent`, `todo` or `info`. The ids that are urgent are in `GuardNgin_Events::URGENT`. A title never has a name, an address or a path.
 
-`GuardNgin_Events::own( $do, $why )` runs a piece of GuardNgin's own work: a fix, an undo, a form test, putting a version back. `is_own()` is true only inside that call, so our own changes make no noise. There is no option, constant or request field for it.
+`GuardNgin_Events::own( $do, $why )` runs a piece of GuardNgin's own work: a fix, an undo, a form test. `is_own()` is true only inside that call, so our own changes make no noise. There is no option, constant or request field for it.
 
 ## Time
 
@@ -198,6 +197,7 @@ From the last PHP error the dashboard shows 220 characters: the kind of error an
 
 Change the version in `guardngin.php` (twice) and `readme.txt`, go through `QA-CHECKLIST.md`, then `bin/build-release.sh`. With `--publish` it signs the zip and makes the release.
 A site installs only the asset `guardngin-<version>.zip` of a release, never the source archive of GitHub.
+The header `Update URI` is our repository, so WordPress never takes a plugin with the same name from wordpress.org for this one.
 
 ### GuardNgin always updates itself
 
@@ -208,19 +208,23 @@ There is no switch for it. On the Plugins screen the column says "Updates itself
 - `bin/build-release.sh --publish --urgent`: no website waits. They ask twice a day, so it still takes up to 12 hours.
 - A click on "update now" never waits.
 
-It is a red point (`updates-itself`) when an update was refused or failed, when automatic updates or changes of files are switched off, when the folder is not writable, when GitHub gave no answer for 3 days, when a version waits for more than 7 days, and when a version was put back.
+It is a red point (`updates-itself`) when an update was refused or failed, when automatic updates or changes of files are switched off, when the folder is not writable, when GitHub gave no answer for 3 days, when a version waits for more than 7 days, and when WordPress put the version before back.
 
-### The way back
+### When a new version breaks the website
 
-The request that installs a new version still has the old code in memory. That code is the judge, so it works also when the new version cannot load.
+Before a file changes, GuardNgin looks at the signature and that the version is newer, and WordPress at the versions of WordPress and PHP that it needs. Whether it works on this website is known only afterwards.
 
-1. After the signature is good, and before a file changes, the folder of the plugin is copied to `wp-content/guardngin-before`. No complete copy: the timer does not update, a click does.
-2. After the update it asks the home page and then the login. An error of the server (500 and up), no answer or an empty page twice in a row is bad. 404 or 403 is an answer: the login can be hidden.
-3. Bad: the two versions change places, and it asks again. The website works now: the new version is to blame, the old one stays, and the new one is not tried again by itself. It still does not work: something else is wrong, or the server cannot reach itself. The new version comes back, and History says that it could not be checked.
-4. PHP stopped in between: the end of the request does it, or a timer 10 minutes later.
+| Update | WordPress | What happens |
+|---|---|---|
+| by the timer | 6.6 and newer | WordPress opens the home page after the update. An error or no answer: it puts the version before back. |
+| by the timer | 6.2 to 6.5 | nothing comes back by itself |
+| by a click, or with WP-CLI | all | nothing comes back by itself: look at the website after the click |
 
-Not covered: the process is killed in these seconds and the new version cannot load either. WordPress 6.6 and newer also asks the home page after an automatic update and puts the old version back; that is a red point too.
-The judge is always the version before. So the first update that is protected is the one after 1.2.0.
+Also not covered: a version that breaks only wp-admin or the login, and PHP that is killed during the update. Then the folder of the plugin must be replaced by SFTP or by the hosting company.
+
+When WordPress put the version before back, the point is red, that version is not tried by the timer again, and the next one is. WordPress gives the same answer for a broken version and for a server that cannot open its own website. So a minute later GuardNgin opens the home page, now with the version before, and the point says which of the two it is.
+
+This is why the websites wait 48 hours at most, and why our first site has `GUARDNGIN_EARLY`: look at that one first.
 
 ### Signature
 

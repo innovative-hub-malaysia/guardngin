@@ -35,7 +35,7 @@ class GuardNgin_Updates {
 	/** Timed job that looks at the result in a new request, with the files that are on the server then. */
 	const RESULT = 'guardngin_update_result';
 
-	/** Days a failure is shown. WordPress tries twice a day, so an older one is over. */
+	/** Days a failure is shown. WordPress tries twice a day, so an older one is over. Not for a version that it took back. */
 	const SHOW = 14;
 
 	/** Option: what is known about the newest version. version, seen, time, urgent, ok (last answer of GitHub). */
@@ -332,7 +332,7 @@ class GuardNgin_Updates {
 	 */
 	public static function failure() {
 		$f = get_option( self::FAILED );
-		if ( ! is_array( $f ) || $f['time'] < time() - self::SHOW * DAY_IN_SECONDS || ( '' !== $f['version'] && version_compare( GUARDNGIN_VERSION, $f['version'], '>=' ) ) ) {
+		if ( ! is_array( $f ) || ( empty( $f['back'] ) && $f['time'] < time() - self::SHOW * DAY_IN_SECONDS ) || ( '' !== $f['version'] && version_compare( GUARDNGIN_VERSION, $f['version'], '>=' ) ) ) {
 			return null;
 		}
 		return $f;
