@@ -84,6 +84,7 @@ group( 'where: every point is decided', static function () {
 		'cache-works', 'cache-bloat', 'cache-divi',
 		'updates-core', 'updates-itself', 'updates-plugins', 'updates-unknown', 'updates-themes', 'updates-inactive', 'updates-not-needed', 'updates-extra-themes',
 		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-config-mode', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-login-name', 'security-https-redirect', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
+		'security-aios-firewall',
 		'files-core', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
 		'speed-rocket', 'speed-cache-life', 'speed-delay', 'speed-divi', 'speed-used-css', 'speed-answer',
 		'pictures-webp', 'pictures-big',
