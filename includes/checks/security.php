@@ -7,6 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
+}
+
 /**
  * Class GuardNgin_Check_Security
  */
@@ -74,7 +79,7 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden' );
+		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden', 'response', 'includes', 'logins' );
 	}
 
 	/**
@@ -567,7 +572,7 @@ class GuardNgin_Check_Security {
 		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
 			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Ask the hosting company to install an SSL certificate. Then change both addresses in Settings > General.' );
 		} else {
-			$days  = self::ssl_days( $host );
+			$days  = self::ssl_days( $host, (int) wp_parse_url( home_url(), PHP_URL_PORT ) ?: 443 );
 			$out[] = null === $days
 				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
 				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' );
@@ -599,22 +604,55 @@ class GuardNgin_Check_Security {
 		if ( isset( $missing['x-frame-options'], $r['headers']['content-security-policy'] ) && false !== stripos( (string) wp_json_encode( $r['headers']['content-security-policy'] ), 'frame-ancestors' ) ) {
 			unset( $missing['x-frame-options'] );
 		}
-		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) . ( isset( $r['headers']['strict-transport-security'] ) ? 'HSTS is on.' : 'HSTS is not on. Only after SSL has worked for a month: it cannot be undone quickly.' ) );
+		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) );
 		return $out;
+	}
+
+	/**
+	 * Does the website show the version of PHP, and is HSTS on?
+	 *
+	 * @return array
+	 */
+	public static function response() {
+		return GuardNgin_Headers::points();
+	}
+
+	/**
+	 * Do PHP files in wp-includes open directly?
+	 *
+	 * @return array
+	 */
+	public static function includes() {
+		return GuardNgin_Includes::points();
+	}
+
+	/**
+	 * Old logins of administrators.
+	 *
+	 * @return array
+	 */
+	public static function logins() {
+		return GuardNgin_Logins::points();
 	}
 
 	/**
 	 * Days left on the certificate.
 	 *
 	 * @param string $host Host name.
+	 * @param int    $port Port of the address.
 	 * @return int|null
 	 */
-	private static function ssl_days( $host ) {
+	public static function ssl_days( $host, $port = 443 ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
+		// The connection and the talk about the certificate each have this limit.
+		$time = GuardNgin_Htaccess::cap( GuardNgin_Job::cap( 8 ) ) / 2;
+		if ( $time < 0.3 ) {
+			return null;
+		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . $host . ':' . (int) $port, $no, $err, $time, STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}

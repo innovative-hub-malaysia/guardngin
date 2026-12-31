@@ -553,7 +553,12 @@ class GuardNgin_Rules {
 	 * anyway, does not disturb a test that is still running, and gives up after five tries. Then the checks go on with it.
 	 */
 	public static function finish() {
-		$all  = wp_load_alloptions();
+		$all = wp_load_alloptions();
+		if ( ! empty( $all['guardngin_htaccess_open'] ) ) {
+			// The same for the .htaccess of the public folder and of wp-includes.
+			guardngin_load_checks();
+			GuardNgin_Htaccess::finish();
+		}
 		$keep = empty( $all[ self::OPEN ] ) ? null : maybe_unserialize( $all[ self::OPEN ] );
 		if ( ! is_array( $keep ) || ( isset( $keep['next'] ) ? $keep['next'] : $keep['time'] + self::WAIT ) > self::now() || ( isset( $keep['tries'] ) && $keep['tries'] >= 5 ) ) {
 			return;

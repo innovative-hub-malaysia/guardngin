@@ -308,7 +308,7 @@ group( 'email log: an email of a form', static function () {
  *
  * @param array $web Path => answer.
  */
-function website( $web ) {
+function small_web( $web ) {
 	$GLOBALS['asked']  = array();
 	$GLOBALS['sizes']  = array();
 	$GLOBALS['server'] = static function ( $url, $args = array() ) use ( $web ) {
@@ -337,7 +337,7 @@ function sitemap( $list, $kind = 'urlset' ) {
 group( 'robots.txt: only robots.txt', static function () {
 	$GLOBALS['options'] = array( 'blog_public' => '1' );
 	$look               = static function ( $web ) {
-		website( $web );
+		small_web( $web );
 		return in_words( GuardNgin_Check_Content::robots() );
 	};
 	$open = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
@@ -357,7 +357,7 @@ group( 'sitemap: a point of its own', static function () {
 	$h                  = home_url();
 	same( 'sitemap: a step of its own, after robots.txt', 1, array_search( 'sitemap', GuardNgin_Check_Content::steps(), true ) - array_search( 'robots', GuardNgin_Check_Content::steps(), true ) );
 	$look = static function ( $web, $time = null ) {
-		website( $web );
+		small_web( $web );
 		$out = in_pieces( array( 'GuardNgin_Check_Content', 'sitemap' ), $time );
 		same( 'sitemap: one point, never more than 10 requests, never another website', array( array( 'content-sitemap' ), true, array() ), array( array_keys( $out ), count( $GLOBALS['asked'] ) <= 10, array_values( array_filter( $GLOBALS['asked'], static function ( $url ) {
 			return ! GuardNgin_Tools::same_site( $url );
@@ -614,7 +614,7 @@ group( 'plugins that cannot be compared', static function () {
 		foreach ( $files as $file => $name ) {
 			$GLOBALS['plugins'][ $name[0] ] = array( 'Name' => $name[1], 'Version' => '1.2' );
 		}
-		website( array() );
+		small_web( array() );
 		$out = in_pieces( array( 'GuardNgin_Check_Files', 'plugins' ) );
 		unset( $GLOBALS['server'] );
 		return $out['files-plugins-unknown'];

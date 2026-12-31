@@ -60,6 +60,14 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Undo of the change to InnoDB names the tables that are not there any more.
 * The address in the text of a PHP error is always cut out.
 
+= 1.3.3 =
+* The website does not show its PHP version any more. GuardNgin takes it out of every answer.
+* HSTS: browsers remember that the website has https, and never open it without. GuardNgin starts with 1 day, and makes it longer after 7 and after 30 more days without a problem with the certificate. HSTS of the server or of a plugin is left alone: when it comes later, the line of GuardNgin goes. A server that cannot do this safely gets no HSTS from GuardNgin. Undo tells the browsers for 30 days to forget it.
+* Both are lines in the file .htaccess of the website. GuardNgin tries them in a folder of their own first, then tests the home page, another page and the login. When something is not as before, the old file comes back at once.
+* PHP files of WordPress in wp-includes cannot be opened directly any more. Tested on the website. With Undo.
+* Logins of administrators that are older than 7 days end at night. They log in again.
+* When GuardNgin is switched off, it takes all of these lines and files out again.
+
 = 1.3.2 =
 * Files that visitors sent: when the form plugin that kept them is gone, GuardNgin closes the folder, so that nobody can open them from outside. It tests this on the website. No file is deleted. With Undo.
 * Database: tables of the old type MyISAM are changed to InnoDB by GuardNgin, some seconds each night, only with a complete backup. Tables with a full-text search and large ones stay as they are. With Undo.

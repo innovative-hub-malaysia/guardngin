@@ -56,6 +56,7 @@ class GuardNgin_Schedule {
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_fix' ) ), PHP_INT_MAX );
+		add_filter( 'upgrader_source_selection', GuardNgin_Quiet::hook( array( __CLASS__, 'new_version' ) ), 5 );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
 		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
@@ -110,6 +111,7 @@ class GuardNgin_Schedule {
 				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
+				self::leave();
 			}
 		);
 		// The last line in History. After this the same process can delete GuardNgin.
@@ -119,6 +121,48 @@ class GuardNgin_Schedule {
 			}
 		);
 		GuardNgin_Quiet::over( true );
+	}
+
+	/**
+	 * A change of a .htaccess that is not proven goes back at once, because the version changes: an older one does not know
+	 * how to do that.
+	 */
+	private static function finish_change() {
+		if ( false !== get_option( 'guardngin_htaccess_open' ) ) {
+			guardngin_load_checks();
+			GuardNgin_Htaccess::back();
+		}
+	}
+
+	/**
+	 * Another version of GuardNgin takes the place of this one, also an older one from a zip file.
+	 *
+	 * @param mixed $source Folder of the new files.
+	 * @return mixed Not changed.
+	 */
+	public static function new_version( $source ) {
+		if ( is_string( $source ) && basename( untrailingslashit( $source ) ) === dirname( GUARDNGIN_BASENAME ) ) {
+			self::finish_change();
+		}
+		return $source;
+	}
+
+	/**
+	 * Take the lines in the public folder and the file in wp-includes away.
+	 */
+	private static function leave() {
+		$r = GuardNgin_Headers::leave();
+		if ( $r['left'] ) {
+			GuardNgin_Events::add( 'guard', 'left', 'todo', 'Lines of GuardNgin are still in a file', array( 'what' => 'WordPress could not change the file ' . $r['left'] . '. Ask the hosting company to take everything out from "# BEGIN GuardNgin headers" to "# END GuardNgin headers", but not what somebody else wrote in between. No page breaks because of these lines.' . ( $r['age'] ? ' One of them is HSTS, so browsers go on to open this website only with https.' : '' ) ) );
+		} elseif ( $r['age'] ) {
+			GuardNgin_Events::add( 'guard', 'hsts', 'info', 'HSTS ended together with GuardNgin', array( 'what' => 'Browsers can remember it until ' . wp_date( 'Y-m-d', time() + $r['age'] ) . '. Keep https working.' ) );
+		}
+		if ( $r['others'] ) {
+			GuardNgin_Events::add( 'guard', 'others', 'info', 'Somebody else wrote lines between the lines of GuardNgin', array( 'what' => 'They stay in the file .htaccess of the public folder. Only the lines of GuardNgin ' . ( $r['left'] ? 'should go.' : 'are out.' ) ) );
+		}
+		if ( ! ( is_multisite() && ! is_main_site() ) && GuardNgin_Includes::is_ours() && ! GuardNgin_Includes::open()['ok'] ) {
+			GuardNgin_Events::add( 'guard', 'left-includes', 'todo', 'A file of GuardNgin is still there', array( 'what' => 'WordPress could not delete the file ' . GuardNgin_Includes::file() . '. It only closes PHP files that nobody needs to open. Ask the hosting company to delete it.' ) );
+		}
 	}
 
 	/**
@@ -331,6 +375,7 @@ class GuardNgin_Schedule {
 				delete_option( $name );
 			}
 			wp_clear_scheduled_hook( self::PART );
+			self::finish_change();
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
 			GuardNgin_Watch::sign_again();
