@@ -185,3 +185,348 @@ group( 'watch: the copy of wp-config.php', static function () {
 	same( 'copy: rights', 1, preg_match( '~rights 644~', GuardNgin_Check_Security::config_copy()[0]['detail'] ) );
 	wipe( WP_CONTENT_DIR . '/aiowps_backups' );
 } );
+
+// ---- Changes at once -------------------------------------------------------------------------------------------------
+
+if ( ! class_exists( 'GuardNgin_Events', false ) && ! is_file( GUARDNGIN_DIR . 'includes/class-guardngin-events.php' ) ) {
+	/** As in lane auto: only what these tests need. */
+	class GuardNgin_Events {
+		public static $own = false;
+		public static function add( string $type, string $id, string $status, string $title, array $data = array() ) {
+			$list   = get_option( 'guardngin_events', array() );
+			$list[] = compact( 'type', 'id', 'status', 'title', 'data' ) + array( 'time' => time(), 'user' => is_user_logged_in() ? wp_get_current_user()->user_login : '' );
+			update_option( 'guardngin_events', $list );
+		}
+		public static function all( int $since = 0, int $limit = 200 ) {
+			return array_slice( array_reverse( get_option( 'guardngin_events', array() ) ), 0, $limit );
+		}
+		public static function own( callable $do, string $why = '' ) {
+			self::$own = true;
+			try {
+				return $do();
+			} finally {
+				self::$own = false;
+			}
+		}
+		public static function is_own() {
+			return self::$own;
+		}
+	}
+}
+$GLOBALS['people'] = array();
+foreach ( array(
+	'get_userdata'    => 'return isset( $GLOBALS["people"][ $a ] ) ? clone $GLOBALS["people"][ $a ] : false;',
+	'get_user_meta'   => 'return isset( $GLOBALS["people"][ $a ] ) ? array_fill_keys( $GLOBALS["people"][ $a ]->roles, true ) : "";',
+	'wp_check_password' => 'return $b === "hash of " . $a;',
+	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
+	'is_super_admin'  => 'return false;',
+	'get_theme_root'  => 'return WP_CONTENT_DIR . "/themes";',
+) as $name => $code ) {
+	if ( ! function_exists( $name ) ) {
+		eval( "function $name( \$a = null, \$b = null, \$c = null ) { $code }" ); // phpcs:ignore -- short stubs of WordPress.
+	}
+}
+
+/** Users and options as the comparison reads them, and rows for the search. */
+class Watch_Db extends Fake_Db {
+	public $usermeta = 'wp_usermeta';
+	public $users    = 'wp_users';
+	public $down     = false;
+	public $table    = array();
+	public function get_blog_prefix() {
+		return 'wp_';
+	}
+	public function get_results( $q = null ) {
+		$sql              = is_array( $q ) ? $q[0] : $q;
+		$this->last_error = $this->down ? 'gone away' : '';
+		if ( $this->down ) {
+			return array();
+		}
+		if ( false !== strpos( $sql, 'wp_usermeta' ) ) {
+			return array_values( array_filter( $GLOBALS['people'], static function ( $u ) {
+				return in_array( 'administrator', $u->roles, true );
+			} ) );
+		}
+		if ( false !== strpos( $sql, "option_name IN ( 'siteurl'" ) ) {
+			$out = array();
+			foreach ( $GLOBALS['options'] as $k => $v ) {
+				$out[] = (object) array( 'option_name' => $k, 'option_value' => is_array( $v ) ? serialize( $v ) : (string) $v );
+			}
+			return $out;
+		}
+		foreach ( array( 'FROM wp_options' => 0, 'FROM wp_posts' => 1, 'FROM wp_postmeta' => 2 ) as $from => $n ) {
+			if ( false !== strpos( $sql, $from ) ) {
+				$out = array();
+				foreach ( isset( $this->table[ $n ] ) ? $this->table[ $n ] : array() as $id => $row ) {
+					if ( $id > $q[1][1] && count( $out ) < 10 ) {
+						$out[] = (object) array( 'id' => (string) $id, 'name' => $row[0], 'size' => (string) strlen( $row[1] ), 'text' => substr( $row[1], 0, $q[1][0] ) );
+					}
+				}
+				return $out;
+			}
+		}
+		return array();
+	}
+	public function get_var( $q ) {
+		if ( false !== strpos( $q[0], 'SUBSTRING' ) ) {
+			return substr( $this->table[ false !== strpos( $q[0], 'wp_options' ) ? 0 : 1 ][ $q[1][2] ][1], $q[1][0] - 1, $q[1][1] );
+		}
+		return parent::get_var( $q );
+	}
+}
+
+/**
+ * A person of the website.
+ *
+ * @param int    $id    Number.
+ * @param string $login Name.
+ * @param array  $roles Roles.
+ */
+function person( $id, $login, $roles = array( 'administrator' ) ) {
+	$GLOBALS['people'][ $id ] = (object) array( 'ID' => $id, 'user_login' => $login, 'user_email' => $login . '@example.com', 'user_pass' => 'hash of ' . $login, 'roles' => $roles );
+}
+
+/** A new page load for the watch: it forgets what it has reported. */
+function watch_request() {
+	$done = new ReflectionProperty( 'GuardNgin_Watch', 'done' );
+	PHP_VERSION_ID < 80100 && $done->setAccessible( true );
+	$done->setValue( null, array() );
+	$GLOBALS['hooks'] = array();
+	GuardNgin_Watch::init();
+}
+
+/**
+ * New events since the last call: "id status" each.
+ *
+ * @return array
+ */
+function news() {
+	$out = array();
+	foreach ( array_reverse( GuardNgin_Events::all() ) as $e ) {
+		$out[] = $e['id'] . ' ' . $e['status'];
+	}
+	delete_option( 'guardngin_events' );
+	watch_request();
+	return $out;
+}
+
+/** What the daily check does. */
+function daily() {
+	GuardNgin_Check_Hacked::picture();
+	$job = new GuardNgin_Job();
+	GuardNgin_Check_Hacked::uploads( $job );
+	return GuardNgin_Check_Hacked::changed()[0];
+}
+
+/** A website that was looked at once. */
+function watched_site() {
+	$GLOBALS['wpdb']      = new Watch_Db();
+	$GLOBALS['main_site'] = true;
+	$GLOBALS['people']    = array();
+	$GLOBALS['uploads']   = WP_CONTENT_DIR . '/uploads';
+	wipe( WP_CONTENT_DIR );
+	put( WP_CONTENT_DIR . '/uploads/2026/12/a.jpg' );
+	put( WP_PLUGIN_DIR . '/one/one.php', "<?php\n/* Plugin Name: One */" );
+	person( 1, 'anna' );
+	$GLOBALS['options'] = array( 'siteurl' => 'https://www.example.com', 'home' => 'https://www.example.com', 'admin_email' => 'owner@example.com', 'users_can_register' => '0', 'active_plugins' => array( 'one/one.php', GuardNgin_Watch::SECURITY ), 'aio_wp_security_configs' => array( 'aiowps_disable_file_editing' => '1' ), 'guardngin_settings' => array( 'approved_admins' => array( 'anna', 'ben' ) ) );
+	watch_request();
+	daily();
+	news();
+}
+
+/** Somebody makes an administrator, with the hooks of WordPress. */
+function make_admin( $id, $login ) {
+	person( $id, $login );
+	do_action( 'added_user_meta', 9, $id, 'wp_capabilities', array( 'administrator' => true ) );
+}
+$GLOBALS['old_db'] = $GLOBALS['wpdb'];
+
+group( 'watch: hooks', static function () {
+	watched_site();
+	same( 'first look: nothing is reported', array(), news() );
+	make_admin( 2, 'evil' );
+	do_action( 'added_user_meta', 9, 2, 'wp_capabilities', array( 'administrator' => true ) );
+	same( 'an unknown administrator, once', array( 'watch-admin-new urgent' ), news() );
+	make_admin( 3, 'Ben' );
+	same( 'a known one', array( 'watch-admin-known info' ), news() );
+	person( 4, 'carl', array( 'editor' ) );
+	do_action( 'added_user_meta', 9, 4, 'wp_capabilities', array( 'editor' => true ) );
+	do_action( 'added_user_meta', 9, 4, 'nickname', 'administrator' );
+	same( 'an editor is no news', array(), news() );
+	do_action( 'update_user_meta', 9, 4, 'wp_capabilities', array( 'administrator' => true ) );
+	$GLOBALS['people'][4]->roles = array( 'administrator' );
+	do_action( 'updated_user_meta', 9, 4, 'wp_capabilities', array( 'administrator' => true ) );
+	same( 'the editor becomes administrator', array( 'watch-admin-new urgent' ), news() );
+	do_action( 'update_user_meta', 9, 4, 'wp_capabilities', array( 'administrator' => true ) );
+	do_action( 'updated_user_meta', 9, 4, 'wp_capabilities', array( 'administrator' => true, 'x' => true ) );
+	same( 'was administrator before', array(), news() );
+	same( 'the next day: all of it went through WordPress', 'ok', daily()['status'] );
+	same( 'the next day: no event', array(), news() );
+
+	$old = clone $GLOBALS['people'][1];
+	$GLOBALS['people'][1]->user_email = 'new@example.net';
+	do_action( 'profile_update', 1, $old );
+	$e = GuardNgin_Events::all()[0];
+	same( 'email: masked, and nothing of it in the title', array( 'a***@example.com', 'n***@example.net', 0 ), array( $e['data']['from'], $e['data']['to'], preg_match( '~@|anna~', $e['title'] ) ) );
+	same( 'email', array( 'watch-admin-email todo' ), news() );
+	$old = clone $GLOBALS['people'][1];
+	$GLOBALS['people'][1]->user_pass = 'hash of new';
+	do_action( 'wp_set_password', 'new', 1, $old );
+	do_action( 'profile_update', 1, $old );
+	same( 'password, once', array( 'watch-admin-password todo' ), news() );
+	do_action( 'wp_set_password', 'new', 1, $GLOBALS['people'][1] );
+	same( 'the same password in a newer way', array(), news() );
+	$GLOBALS['doing'] = 'authenticate';
+	do_action( 'wp_set_password', 'new', 1 );
+	$GLOBALS['doing'] = '';
+	same( 'at a login, WordPress before 6.7', array(), news() );
+	same( 'no password is kept anywhere', false, strpos( serialize( $GLOBALS['options'] ), 'hash of' ) );
+
+	// Plugins and settings.
+	do_action( 'activated_plugin', 'two/two.php' );
+	do_action( 'deactivated_plugin', 'two/two.php' );
+	do_action( 'deleted_plugin', 'two/two.php', true );
+	do_action( 'deleted_plugin', 'three/three.php', false );
+	do_action( 'upgrader_process_complete', (object) array( 'result' => array( 'destination_name' => 'four' ) ), array( 'type' => 'plugin', 'action' => 'install' ) );
+	do_action( 'upgrader_process_complete', (object) array( 'result' => array( 'destination_name' => 'five' ) ), array( 'type' => 'plugin', 'action' => 'update' ) );
+	do_action( 'upgrader_process_complete', (object) array( 'result' => null ), array( 'type' => 'plugin', 'action' => 'install' ) );
+	same( 'plugins', array( 'watch-plugin-on todo', 'watch-plugin-off todo', 'watch-plugin-deleted todo', 'watch-plugin-installed todo' ), news() );
+	do_action( 'deactivated_plugin', GuardNgin_Watch::SECURITY );
+	same( 'the security plugin', array( 'watch-security-off urgent' ), news() );
+	do_action( 'update_option_users_can_register', '0', '1' );
+	do_action( 'update_option_aio_wp_security_configs', array( 'aiowps_disable_file_editing' => '1' ), array( 'aiowps_disable_file_editing' => '' ) );
+	do_action( 'update_option_admin_email', 'a@example.com', 'b@example.com' );
+	do_action( 'update_option_siteurl', 'https://www.example.com', 'https://evil.example.net', 'siteurl' );
+	do_action( 'update_option_home', 'https://www.example.com', 'https://evil.example.net', 'home' );
+	same( 'settings', array( 'watch-registration-on todo', 'watch-editor-on todo', 'watch-site-email todo', 'watch-address urgent' ), news() );
+	do_action( 'update_option_users_can_register', '1', '0' );
+	do_action( 'update_option_aio_wp_security_configs', array( 'aiowps_disable_file_editing' => '' ), array( 'aiowps_disable_file_editing' => '1' ) );
+	do_action( 'update_option_home', 'http://example.com/', 'https://www.example.com', 'home' );
+	same( 'switched off again, and https: no news', array(), news() );
+	foreach ( GuardNgin_Watch::EVENTS as $id => $e ) {
+		same( "title of $id", array( 0, true ), array( preg_match( '~[/@\\\\]|\.php~', $e[2] ), 'urgent' !== $e[1] || in_array( $id, GuardNgin_Watch::URGENT, true ) ) );
+	}
+} );
+
+group( 'watch: own work and known people make no noise', static function () {
+	watched_site();
+	$all = static function () {
+		do_action( 'activated_plugin', 'two/two.php' );
+		do_action( 'update_option_users_can_register', '0', '1' );
+	};
+	GuardNgin_Events::own( $all, 'test' );
+	same( 'own work', array( 'watch-plugin-on info', 'watch-registration-on info' ), news() );
+	$all();
+	same( 'after it', array( 'watch-plugin-on todo', 'watch-registration-on todo' ), news() );
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array() );
+	$all();
+	same( 'somebody who is not in the list', array( 'watch-plugin-on todo', 'watch-registration-on todo' ), news() );
+	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'user1';
+	$all();
+	same( 'a known administrator', array( 'watch-plugin-on info', 'watch-registration-on info' ), news() );
+	$urgent = static function () {
+		make_admin( 7, 'evil' );
+		do_action( 'deactivated_plugin', GuardNgin_Watch::SECURITY );
+		do_action( 'update_option_home', 'https://www.example.com', 'https://evil.example.net', 'home' );
+	};
+	$urgent();
+	same( 'three stay urgent for a known one', array( 'watch-admin-new urgent', 'watch-security-off urgent', 'watch-address urgent' ), news() );
+	$GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
+	GuardNgin_Events::own( $urgent, 'test' );
+	same( 'three stay urgent in own work', array( 'watch-admin-new urgent', 'watch-security-off urgent', 'watch-address urgent' ), news() );
+
+	// Own work and a hack in the same minute.
+	watched_site();
+	GuardNgin_Events::own( static function () {
+		put( WP_PLUGIN_DIR . '/new/new.php', '<?php' );
+		do_action( 'upgrader_process_complete', (object) array( 'result' => array( 'destination_name' => 'new' ) ), array( 'type' => 'plugin', 'action' => 'install' ) );
+		put( WP_PLUGIN_DIR . '/one/more.php', '<?php' );
+		do_action( 'upgrader_process_complete', (object) array( 'result' => array( 'destination_name' => 'one' ) ), array( 'type' => 'plugin', 'action' => 'update' ) );
+	}, 'test' );
+	news();
+	same( 'own installation and update: no alarm the next day', array( 'ok', array() ), array( daily()['status'], news() ) );
+	GuardNgin_Events::own( static function () {
+		put( WP_PLUGIN_DIR . '/newer/newer.php', '<?php' );
+		do_action( 'upgrader_process_complete', (object) array( 'result' => array( 'destination_name' => 'newer' ) ), array( 'type' => 'plugin', 'action' => 'install' ) );
+	}, 'test' );
+	put( WP_CONTENT_DIR . '/uploads/2026/12/x.php', '<?php echo 1;' );
+	put( WPMU_PLUGIN_DIR . '/x.php', '<?php echo 1;' );
+	put( WP_PLUGIN_DIR . '/strange/strange.php', '<?php' );
+	news();
+	$point = daily();
+	same( 'files of somebody else are found', array( 'ask', 'Changes that nobody made in WordPress: 3', 0 ), array( $point['status'], $point['title'], substr_count( $point['detail'], 'newer' ) ) );
+	same( 'and reported once', array( 'watch-plugin-installed todo', 'watch-file-mu todo', 'watch-file-uploads todo' ), news() );
+	same( 'the point stays, the event does not come again', array( 'ask', array() ), array( daily()['status'], news() ) );
+} );
+
+group( 'watch: past WordPress', static function () {
+	watched_site();
+	$GLOBALS['options']['active_plugins'] = array( 'one/one.php' );
+	$GLOBALS['options']['siteurl']        = 'https://evil.example.net';
+	person( 8, 'evil' );
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array() );
+	$p                    = daily();
+	$e                    = GuardNgin_Events::all()[3];
+	same( 'the event says that the check found it', array( 'check', array( 'evil' ), 1 ), array( $e['data']['found'], $e['data']['what'], preg_match( '~, not through WordPress$~', $e['title'] ) ) );
+	same( 'database', array( 'watch-admin-new urgent', 'watch-address urgent', 'watch-editor-on todo', 'watch-security-off urgent' ), news() );
+	same( 'database: the point', 1, preg_match( '~known ones: evil \(\d{4}-\d\d-\d\d\)\. ~', $p['detail'] ) );
+	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'evil';
+	same( 'confirmed: that line goes', false, strpos( daily()['detail'], 'evil (' ) );
+	news();
+
+	// The same person changed in WordPress, and then again in the database.
+	watched_site();
+	$old = clone $GLOBALS['people'][1];
+	$GLOBALS['people'][1]->user_email = 'new@example.com';
+	do_action( 'profile_update', 1, $old );
+	news();
+	$GLOBALS['people'][1]->user_email = 'evil@example.net';
+	daily();
+	same( 'a note covers only its own value', array( 'watch-admin-email todo' ), news() );
+	$GLOBALS['people'][1]->user_pass = 'hash of other';
+	daily();
+	same( 'password in the database', array( 'watch-admin-password todo' ), news() );
+
+	// Back to normal, gone, too old.
+	watched_site();
+	$f = put( WPMU_PLUGIN_DIR . '/x.php', '<?php echo 1;' );
+	same( 'mu', 'ask', daily()['status'] );
+	unlink( $f );
+	same( 'mu is gone', 'ok', daily()['status'] );
+	put( $f, '<?php echo 1;' );
+	daily();
+	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['open']['mu:x.php']['time'] -= 31 * DAY_IN_SECONDS;
+	same( 'after 30 days', 'ok', daily()['status'] );
+	put( $f, '<?php echo 2;' );
+	same( 'changed again', 'ask', daily()['status'] );
+	GuardNgin_Watch::known();
+	same( 'known', 'ok', daily()['status'] );
+
+	// A question that failed never becomes the new picture.
+	watched_site();
+	person( 8, 'evil' );
+	$GLOBALS['wpdb']->down = true;
+	$i                     = GuardNgin_Check_Hacked::picture()[0];
+	same( 'no answer is not ok', array( 'hacked-not-compared', 'ask', 1 ), array( $i['id'], $i['status'], preg_match( '~administrators, settings, active plugins~', $i['detail'] ) ) );
+	same( 'no answer: no event', array(), news() );
+	$GLOBALS['wpdb']->down = false;
+	daily();
+	same( 'found when it answers again', array( 'watch-admin-new urgent' ), news() );
+
+	// WP Rocket writes its loader file itself.
+	watched_site();
+	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
+	GuardNgin_Watch::plugin_on( 'wp-rocket/wp-rocket.php' );
+	news();
+	$cache = put( WP_CONTENT_DIR . '/advanced-cache.php', "<?php\ndefined( 'ABSPATH' ) || exit;\ndefine( 'WP_ROCKET_ADVANCED_CACHE', true );\n" );
+	same( 'loader of WP Rocket', 'ok', daily()['status'] );
+	put( $cache, "<?php\ndefine( 'WP_ROCKET_ADVANCED_CACHE', true );\n\$x = \$_POST['x'];" );
+	same( 'loader of WP Rocket with more in it', 'ask', daily()['status'] );
+	news();
+
+	// The first look compares nothing.
+	watched_site();
+	unset( $GLOBALS['options'][ GuardNgin_Watch::OPTION ] );
+	same( 'first look is not ok', 'info', daily()['status'] );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );

@@ -35,6 +35,7 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-maillog.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-pictures.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rules.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-watch.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -42,6 +43,7 @@ GuardNgin_Maillog::init();
 GuardNgin_Schedule::init();
 GuardNgin_Pictures::init();
 GuardNgin_Rules::init();
+GuardNgin_Watch::init();
 
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.

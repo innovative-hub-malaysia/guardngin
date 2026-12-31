@@ -32,6 +32,7 @@ class GuardNgin_Runner {
 			'cache'        => 'Cache',
 			'updates'      => 'Updates and plugins',
 			'security'     => 'Security',
+			'hacked'       => 'Signs of a hack',
 			'files'        => 'Files',
 			'speed'        => 'Speed',
 			'pictures'     => 'Pictures',
