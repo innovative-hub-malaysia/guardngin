@@ -288,6 +288,7 @@ group( 'quiet: every hook', static function () {
 		'guardngin_round',
 		'guardngin_round_part',
 		'guardngin_update_result',
+		'guardngin_used_css',
 		'init',
 		'phpmailer_init',
 		'plugin_auto_update_setting_html',

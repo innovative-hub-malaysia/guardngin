@@ -172,29 +172,14 @@ class GuardNgin_Check_Speed {
 	}
 
 	/**
-	 * WP Rocket makes the reduced CSS on its own server. A page that waits too long loads all CSS.
+	 * WP Rocket makes the reduced CSS on its own server. A page that waits too long loads all CSS, and is started again.
 	 *
 	 * @return array
 	 */
 	public static function unused_css() {
-		global $wpdb;
-		$t     = 'GuardNgin_Tools';
-		$table = $wpdb->prefix . 'wpr_rucss_used_css';
-		$c     = (array) get_option( 'wp_rocket_settings', array() );
-		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) || empty( $c['remove_unused_css'] ) || $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
-			return array();
-		}
-		$n = array();
-		foreach ( $wpdb->get_results( "SELECT status, COUNT(*) n, SUM( modified < UTC_TIMESTAMP() - INTERVAL 1 HOUR ) old FROM `$table` GROUP BY status" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
-			$n[ $r->status ] = $r;
-		}
-		$done   = isset( $n['completed'] ) ? (int) $n['completed']->n : 0;
-		$failed = isset( $n['failed'] ) ? (int) $n['failed']->n : 0;
-		$stuck  = 0;
-		foreach ( array( 'pending', 'in-progress', 'to-submit' ) as $s ) {
-			$stuck += isset( $n[ $s ] ) ? (int) $n[ $s ]->old : 0;
-		}
-		return array( $t::item( 'speed-used-css', $failed + $stuck ? 'ask' : 'ok', 'Reduced CSS is ready for ' . $done . ' pages', $failed + $stuck ? $failed . ' failed and ' . $stuck . ' wait for more than an hour. These pages load all CSS. Clear the used CSS in WP Rocket and wait an hour. If it comes back, ask the hosting company whether a firewall blocks WP Rocket.' : '' ) );
+		// In the request that updates GuardNgin the older version has loaded its own list of files.
+		require_once dirname( __DIR__ ) . '/class-guardngin-used-css.php';
+		return GuardNgin_Used_Css::point();
 	}
 
 	/**

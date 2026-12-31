@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,11 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.3.1 =
+* WebP copies and the rule for PHP files in uploads: some servers follow a new rule only after some seconds. GuardNgin waits for that now, up to 12 seconds. Websites where it gave up too early are tried once more by themselves.
+* WebP copies: some servers called a copy jpeg. The rule has two new lines for that. GuardNgin adds them to the rule of before, tests them, and puts the old lines back when they do not work.
+* Reduced CSS of WP Rocket: pages that failed or were lost on the way are started again by GuardNgin, up to three times, one day apart. Only when that does not help it asks you to look, with the names of the pages.
 
 = 1.3.0 =
 * New part: signs of a hack. Changes made outside WordPress, hidden code and spam links in the database, doubtful timed jobs, another page for Google, foreign addresses in robots.txt or the sitemap.

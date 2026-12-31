@@ -33,6 +33,9 @@ class GuardNgin_Schedule {
 	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
 	const KEYS = 'guardngin_keys';
 
+	/** Option and timer of GuardNgin_Used_Css. */
+	const CSS = 'guardngin_used_css';
+
 	/** The page cache is cleared for new keys so many times a day at most: a plugin could give other keys every time. */
 	const KEYS_A_DAY = 3;
 
@@ -46,6 +49,7 @@ class GuardNgin_Schedule {
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
+		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
 	}
@@ -82,6 +86,7 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
 				wp_clear_scheduled_hook( self::KEYS );
+				wp_clear_scheduled_hook( self::CSS );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
@@ -244,6 +249,14 @@ class GuardNgin_Schedule {
 		} finally {
 			GuardNgin_Lock::give( $lock );
 		}
+	}
+
+	/**
+	 * Pages that wait too long for the reduced CSS of WP Rocket.
+	 */
+	public static function used_css() {
+		guardngin_load_checks();
+		GuardNgin_Used_Css::run();
 	}
 
 	/**

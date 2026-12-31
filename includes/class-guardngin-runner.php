@@ -79,7 +79,13 @@ class GuardNgin_Runner {
 		'files.uploads_rule'   => 'weekly',
 		'files.open_files'     => 'weekly',
 		'files.owners'         => 'weekly',
-		'speed'                => 'weekly',
+		'speed.rocket'         => 'weekly',
+		// Pages that WP Rocket has lost. Only reads the database.
+		'speed.unused_css'     => 'daily',
+		'speed.divi'           => 'weekly',
+		'speed.animation'      => 'weekly',
+		'speed.home'           => 'weekly',
+		'speed.autoload'       => 'weekly',
 		'pictures.plugins'     => 'weekly',
 		'pictures.uploads'     => 'weekly',
 		// How far the copies of old pictures are. Only reads the database.

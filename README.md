@@ -38,7 +38,8 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature, always by itself. Emails of WordPress about updates. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
-| `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
+| `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
+| `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `admin/` | Dashboard, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
@@ -51,6 +52,15 @@ The title goes in an event and later to the portal, so it has no user names, pat
 `GuardNgin_Tools::tip( id, title, detail, say )` is a recommendation: it would change how a page looks or what it says.
 It has its own list on the dashboard with a sentence for the client. No fix button, not a problem, not an event.
 A real bug (broken picture, link, form, an error) stays a normal problem.
+
+## Reduced CSS of WP Rocket
+
+Read in WP Rocket 3.24. A row `in-progress` is only taken further by one job in its queue (`rocket_saas_job_check_status`). When that job is lost, nothing looks at the row again: no cron, no visitor, and "Clear used CSS" keeps it. `failed` rows are started again by WP Rocket after three days.
+
+- `GuardNgin_Used_Css` takes rows that are `failed`, `pending` or `in-progress` for more than an hour, unless `next_retry_time` is later or the queue still has their job. `to-submit` is WP Rocket's own queue: such a row is never touched, only counted after a day.
+- It calls `add_url_to_the_queue()` of WP Rocket for one page. Where that does not exist, it makes the same change with one UPDATE for this id and status.
+- 10 pages per run, 3 tries per page, one day apart. When 10 pages had their hour and none got through, no new page is started.
+- When a page is ready, only its saved copy is cleared. One event says how many pages got their CSS. Rows are never deleted.
 
 ## No settings, no emails
 
@@ -210,6 +220,8 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - Every other byte stays, also CRLF and a last line without an end. The new content goes in a file beside it and takes the place in one step, so a full disk cannot empty the file.
 - The old content is forgotten only when the file reads as before. Otherwise it is tried again after 1 and 10 minutes, 1 and 10 hours, then only by the checks. The point `files-htaccess` is red, and no other rule is written.
 - One test takes 25 seconds at most. The rule counts only when the old content is still ours at the end: another request may have put it back.
+- A server may follow a changed `.htaccess` late: LiteSpeed needed 6 seconds. After writing, GuardNgin asks every second until the answer is right, 12 seconds at most (`SLOW`); an error of the server ends that at once. All questions of one test together have 25 seconds (`LIMIT`): when the ones before took too long, the result is "could not be tested", never "this server does not follow". In the first 12 seconds after a rule was taken out, a check draws no conclusion and comes back in the next request.
+- `Header set Content-Type image/webp env=(REDIRECT_)GNWEBP`: LiteSpeed remembers one type per address, so after an old browser it called the copy jpeg. The plain address is asked as a new, an old and again a new browser, and a picture without a copy must stay what it is. A block from before 1.3.1 gets these lines by itself. When that test fails, the older block comes back and stays, and it is tried again after 90 days.
 - WebP is tested with one real picture and its copy, as a new and as an old browser, and the files must be the same bytes. Without a copy one is made for the test. It goes again when the rule does not work.
 - PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written.
 - What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself, and neither does one that a cache mixed up.

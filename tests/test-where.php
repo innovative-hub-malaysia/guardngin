@@ -42,7 +42,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php' ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
