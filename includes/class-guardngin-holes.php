@@ -115,10 +115,10 @@ class GuardNgin_Holes {
 			$uri          = isset( $p['UpdateURI'] ) ? (string) $p['UpdateURI'] : '';
 			$one['org']   = $org;
 			$one['other'] = ( $offer && ! $org ) || ( '' !== $uri && ! preg_match( '~^(https?://)?(www\.)?(wordpress\.org|w\.org)/~i', $uri ) );
-			// Nobody offers it to others, so it is made for this website, often with the name of the client in it. Its name
-			// goes nowhere, unless wordpress.org had it before: then it can be closed now.
+			// No sign that others have it too: made for this website, often with the name of the client in it. Its name goes
+			// nowhere. An update offer is not enough as a sign, because wordpress.org sends none for a closed plugin.
 			$had        = isset( $kept[ 'org/' . $one['slug'] ]['state'] ) && 'none' !== $kept[ 'org/' . $one['slug'] ]['state'];
-			$one['ask'] = $one['ask'] && ( $offer || $had || self::elsewhere( $uri ) || self::elsewhere( isset( $p['PluginURI'] ) ? $p['PluginURI'] : '' ) );
+			$one['ask'] = $one['ask'] && ( $offer || $had || self::elsewhere( $uri ) || self::elsewhere( isset( $p['PluginURI'] ) ? $p['PluginURI'] : '' ) || self::elsewhere( isset( $p['AuthorURI'] ) ? $p['AuthorURI'] : '' ) || self::readme( $file ) );
 			$out[]      = $one;
 		}
 		$offers = self::offers( 'update_themes' );
@@ -133,6 +133,23 @@ class GuardNgin_Holes {
 			$out[] = $one;
 		}
 		return $out;
+	}
+
+	/**
+	 * Has the plugin a readme.txt as wordpress.org wants it?
+	 *
+	 * @param string $file Main file of the plugin.
+	 * @return bool
+	 */
+	private static function readme( $file ) {
+		$folder = dirname( $file );
+		foreach ( '.' === $folder ? array() : array( 'readme.txt', 'README.txt', 'README.TXT', 'Readme.txt' ) as $name ) {
+			$path = WP_PLUGIN_DIR . '/' . $folder . '/' . $name;
+			if ( is_file( $path ) && is_readable( $path ) && preg_match( '~^\W*(stable tag|contributors)\s*:~mi', (string) file_get_contents( $path, false, null, 0, 8192 ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -402,7 +419,7 @@ class GuardNgin_Holes {
 	}
 
 	/**
-	 * Compare two versions. 5.0 and 5.0.0 are the same, and 5.0.0-RC1 comes before both of them.
+	 * Compare two versions. 5.0, 5.0.0 and 5.0+build7 are the same, and 5.0.0-RC1 comes before them.
 	 *
 	 * @param string $a   Version.
 	 * @param string $b   Version.
@@ -412,7 +429,7 @@ class GuardNgin_Holes {
 	public static function cmp( $a, $b, $how ) {
 		$bare = static function ( $v ) {
 			// Only the zeros at the end of the number itself, also when a word such as -RC1 follows.
-			return preg_replace( '~^(\d+(?:\.\d+)*?)(?:\.0+)+(?![\d.]*\d)~', '$1', ltrim( trim( (string) $v ), 'vV' ) );
+			return preg_replace( '~^(\d+(?:\.\d+)*?)(?:\.0+)+(?![\d.]*\d)~', '$1', ltrim( trim( strtok( $v . '+', '+' ) ), 'vV' ) );
 		};
 		return version_compare( $bare( $a ), $bare( $b ), $how );
 	}
@@ -435,7 +452,7 @@ class GuardNgin_Holes {
 	/**
 	 * Compare everything on this website with the kept answers.
 	 *
-	 * @return array Things, each with state: hit, ok, unlisted, numbers, unclear, unasked. A hit also has fix (version
+	 * @return array Things, each with state: hit, ok, unlisted, private (never asked), numbers, unclear, unasked. A hit also has fix (version
 	 *               that solves it, empty = none), after (true = only a version after that one), ids and org.
 	 */
 	public static function compare() {
@@ -470,7 +487,7 @@ class GuardNgin_Holes {
 	 */
 	private static function judge( $x, $list, $org ) {
 		if ( ! $x['ask'] ) {
-			return array( 'state' => 'unlisted' );
+			return array( 'state' => 'core' === $x['kind'] ? 'unclear' : 'private' );
 		}
 		if ( ! $list ) {
 			return array( 'state' => 'unasked' );

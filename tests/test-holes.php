@@ -210,7 +210,7 @@ group( 'holes: WordPress and themes', static function () {
 	$all = holes_round();
 	same( 'core hit', array( 'Known security hole: WordPress 6.4.1', 0 ), array( $all['updates-hole-core-7-2']['title'], strpos( $all['updates-hole-core-7-2']['detail'], 'Update to 7.2: Dashboard > Updates.' ) ) );
 	same( 'theme hit', 0, strpos( $all['updates-hole-theme-divi-5-12-0']['detail'], 'Solved in version 5.12.0. WordPress does not offer it here.' ) );
-	same( 'child theme: its name goes nowhere', array( false, 0 ), array( strpos( implode( ' ', $GLOBALS['asked'] ), 'client' ), strpos( $all['updates-holes-unlisted']['detail'], 'Client Child 1.0.' ) ) );
+	same( 'child theme: its name goes nowhere', array( false, 0 ), array( strpos( implode( ' ', $GLOBALS['asked'] ), 'client' ), strpos( $all['updates-holes-private']['detail'], 'Client Child 1.0.' ) ) );
 	// After the update the old answer does not count: it was about another version.
 	$GLOBALS['wp_is'] = '7.2';
 	$now              = array_column( GuardNgin_Check_Updates::holes(), null, 'id' );
@@ -310,7 +310,7 @@ group( 'holes: test versions', static function () {
 	foreach ( array( '4.0.0-RC1' => '4.0.0', '3.0-beta1' => '3.0', '2.0b' => '2.0', '6.0-rc2' => '6.0', '10.0.0-dev' => '10.0.0', '4.0-RC1' => '4.0.0', '3.1-beta1' => '3.1' ) as $test => $final ) {
 		same( "test version $test", array( true, false, true ), array( GuardNgin_Holes::cmp( $test, $final, 'lt' ), GuardNgin_Holes::cmp( $final, $test, 'le' ), GuardNgin_Holes::cmp( $test, '1.9', 'gt' ) ) );
 	}
-	foreach ( array( array( '5.0', '5.0.0', 'eq' ), array( '5.0.0-RC1', '5.0-RC1', 'eq' ), array( '5.0.0.1', '5.0', 'gt' ), array( '10.0', '1', 'gt' ), array( '20.0.10', '20.0.1', 'gt' ), array( '1.10', '1.9', 'gt' ) ) as $c ) {
+	foreach ( array( array( '2.0.0+build5', '2.0', 'eq' ), array( '2.0+7', '2.0.1', 'lt' ), array( '2.0', '2.0.0+build5', 'ge' ), array( '2.0.0-RC1+build5', '2.0', 'lt' ), array( '5.0', '5.0.0', 'eq' ), array( '5.0.0-RC1', '5.0-RC1', 'eq' ), array( '5.0.0.1', '5.0', 'gt' ), array( '10.0', '1', 'gt' ), array( '20.0.10', '20.0.1', 'gt' ), array( '1.10', '1.9', 'gt' ) ) as $c ) {
 		same( 'version ' . implode( ' ', $c ), true, GuardNgin_Holes::cmp( ...$c ) );
 	}
 	$GLOBALS['lists'] = array( 'p' => array( array( null, null, '4.0.0', 'lt', '0' ) ) );
@@ -350,13 +350,16 @@ group( 'holes: an answer that is too big', static function () {
 } );
 
 group( 'holes: plugins made for one client', static function () {
-	$sent = static function ( $plugin, $uri, $update = '', $offer = null ) {
+	$sent = static function ( $plugin, $uri, $update = '', $offer = null, $author = '' ) {
 		holes_site( array( "$plugin/x.php" => array( 'Special', '1.0', $offer ) ) );
 		$GLOBALS['plugins'][ "$plugin/x.php" ]['PluginURI'] = $uri;
 		$GLOBALS['plugins'][ "$plugin/x.php" ]['UpdateURI'] = $update;
-		$all = holes_round();
-		same( "private: $uri $update $offer is in no good number", 'Special 1.0.', substr( $all['updates-holes-unlisted']['detail'], 0, 12 ) );
-		return (bool) strpos( implode( ' ', $GLOBALS['asked'] ), $plugin );
+		$GLOBALS['plugins'][ "$plugin/x.php" ]['AuthorURI'] = $author;
+		$all  = holes_round();
+		$sent = (bool) strpos( implode( ' ', $GLOBALS['asked'] ), $plugin );
+		$id   = $sent ? 'updates-holes-unlisted' : 'updates-holes-private';
+		same( "private: '$uri' $update $offer $author is in the right line", array( 'info', 'Special 1.0.', false ), array( $all[ $id ]['status'], substr( $all[ $id ]['detail'], 0, 12 ), isset( $all[ $sent ? 'updates-holes-private' : 'updates-holes-unlisted' ] ) ) );
+		return $sent;
 	};
 	foreach ( array( '', 'https://www.example.com/', 'http://example.com/plugin', 'https://dev.example.com/', 'example.com', 'no address' ) as $uri ) {
 		same( "private: '$uri' goes nowhere", false, $sent( 'client-special', $uri ) );
@@ -366,6 +369,31 @@ group( 'holes: plugins made for one client', static function () {
 	same( 'sold: a name that only ends the same', true, $sent( 'client-special', 'https://notexample.com/' ) );
 	same( 'sold: Update URI', true, $sent( 'client-special', '', 'https://maker.example.org/x' ) );
 	same( 'sold: an offer of its maker', true, $sent( 'client-special', '', '', 'own' ) );
+
+	same( 'sold: Author URI', true, $sent( 'client-special', '', '', null, 'https://maker.example.org/' ) );
+	same( 'private: Author URI of the website itself', false, $sent( 'client-special', '', '', null, 'https://www.example.com/' ) );
+	$readme = static function ( $text, $name = 'readme.txt' ) use ( $sent ) {
+		wipe( WP_PLUGIN_DIR . '/client-special' );
+		mkdir( WP_PLUGIN_DIR . '/client-special', 0777, true );
+		file_put_contents( WP_PLUGIN_DIR . "/client-special/$name", $text );
+		$is = $sent( 'client-special', '' );
+		wipe( WP_PLUGIN_DIR . '/client-special' );
+		return $is;
+	};
+	same( 'sold: readme with a stable tag', true, $readme( "=== X ===\r\nStable tag: 1.0\r\n" ) );
+	same( 'sold: readme with contributors', true, $readme( "=== X ===\nContributors: anna\n" ) );
+	same( 'private: a readme of another kind', false, $readme( "Made for the client.\nThe contributors: see the contract, no stable tag: none" ) );
+
+	// Closed plugin, no offer, no address: only its readme says that it is public.
+	holes_site( array( 'display-widgets/x.php' => array( 'Display Widgets', '2.7' ) ) );
+	$GLOBALS['plugins']['display-widgets/x.php']['PluginURI'] = '';
+	same( 'closed without any sign: never "nobody has reported"', array( 1, 0 ), (static function ( $all ) {
+		return array( preg_match( '~^Not checked, looks made for this website: 1$~', $all['updates-holes-private']['title'] ), preg_match( '~Nobody has reported~', implode( ' ', array_column( $all, 'detail' ) ) ) );
+	})( holes_round() ) );
+	mkdir( WP_PLUGIN_DIR . '/display-widgets', 0777, true );
+	file_put_contents( WP_PLUGIN_DIR . '/display-widgets/readme.txt', "=== Display Widgets ===\nStable tag: 2.7\n" );
+	same( 'closed: found by its readme', true, isset( holes_round()['updates-closed-display-widgets-security'] ) );
+	wipe( WP_PLUGIN_DIR . '/display-widgets' );
 
 	// It was on wordpress.org last week, has no address in its head, and is closed now: no offer any more.
 	holes_site( array( 'display-widgets/x.php' => array( 'Display Widgets', '2.7' ) ) );

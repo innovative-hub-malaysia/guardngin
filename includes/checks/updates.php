@@ -311,7 +311,7 @@ class GuardNgin_Check_Updates {
 	public static function holes() {
 		$t    = 'GuardNgin_Tools';
 		$next = self::next_core();
-		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
+		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'private' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
 		$out  = array();
 		foreach ( GuardNgin_Holes::compare() as $x ) {
 			$by[ $x['state'] ][] = 'hit' === $x['state'] ? $x : trim( $x['name'] . ' ' . $x['version'] );
@@ -337,6 +337,9 @@ class GuardNgin_Check_Updates {
 		}
 		if ( $by['unlisted'] ) {
 			$out[] = $t::item( 'updates-holes-unlisted', 'info', 'Not in the list of known holes: ' . count( $by['unlisted'] ), $t::join( $by['unlisted'], 12 ) . '. Nobody has reported a hole there, or nobody has looked.' );
+		}
+		if ( $by['private'] ) {
+			$out[] = $t::item( 'updates-holes-private', 'info', 'Not checked, looks made for this website: ' . count( $by['private'] ), $t::join( $by['private'], 12 ) . '. The names were not sent to the public lists. Look who made them. A plugin from wordpress.org is only here when it has no readme.' );
 		}
 		$odd = array_merge( $by['numbers'], $by['unclear'] );
 		if ( $odd ) {

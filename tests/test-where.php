@@ -86,6 +86,7 @@ group( 'where: every point is decided', static function () {
 		'updates-hole-',
 		'updates-holes',
 		'updates-holes-unlisted',
+		'updates-holes-private',
 		'updates-holes-numbers',
 		'updates-holes-unasked',
 		'updates-closed-',
