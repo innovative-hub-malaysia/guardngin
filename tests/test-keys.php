@@ -396,14 +396,42 @@ group( 'keys: what is night here', static function () {
 		$zone( $name, $offset, $php, $db );
 		same( "night: $what", array( $night, $utc ), array( $S::is_quiet( $at ), $S::is_quiet( $day ) ) );
 	}
-	// The round itself goes by the time of WordPress. When that is not at night, a person decides.
+	// The round goes by the same time. Round and old pictures work at some night anyway, also when nobody knows the right one.
+	$local = static function ( $offset ) use ( $S, $at ) {
+		$next = $S::next( $at + 12 * HOUR_IN_SECONDS );
+		return array( (int) gmdate( 'G', $next + $offset * HOUR_IN_SECONDS ) >= 1 && (int) gmdate( 'G', $next + $offset * HOUR_IN_SECONDS ) < 6, $S::is_night( $next ), $S::is_quiet( $next ) );
+	};
+	$zone( 'Asia/Kuala_Lumpur', 8, 'UTC', 0 );
+	$when = $S::next( $at );
+	foreach ( array( 'only hours, as on most websites' => array( '', 8, 'UTC', 0 ), 'only hours, and the server has others' => array( '', 8, 'Europe/Berlin', 60 ), 'nobody set it, only the server knows' => array( '', 0, 'UTC', 480 ), 'nobody set it, PHP knows' => array( '', 0, 'Asia/Kuala_Lumpur', 0 ) ) as $what => $c ) {
+		$zone( ...$c );
+		same( "round: $what", array( $when, array( true, true, true ) ), array( $S::next( $at ), $local( 8 ) ) );
+	}
+	$zone( '', 0, 'UTC', 0 );
+	same( 'round: nobody knows it, then the night of WordPress as before', array( true, true, false ), $local( 0 ) );
+	$week = static function () use ( $S, $when ) {
+		$out = '';
+		for ( $n = 0; $n < 7; $n++ ) {
+			$out .= $S::kind( $when + $n * DAY_IN_SECONDS )[0];
+		}
+		return $out;
+	};
+	update_option( $S::LAST, array( 'weekly' => $when - DAY_IN_SECONDS ) );
+	$zone( '', 8, 'UTC', 0 );
+	update_option( $S::LAST, array( 'weekly' => $when - DAY_IN_SECONDS ) );
+	$one = $week();
 	$zone( '', 0, 'UTC', 480 );
+	update_option( $S::LAST, array( 'weekly' => $when - DAY_IN_SECONDS ) );
+	same( 'round: the complete one on the same day', array( 1, $one ), array( preg_match( '~w~', $one ), $week() ) );
+	$zone( '', 0, 'UTC', 480 );
+	same( 'night: the round comes at night there, so it is done by itself', 'fix', keys_point()['status'] );
+	// Nobody knows it: a person decides.
+	$zone( '', 0, 'UTC', 0 );
 	$i = keys_point();
-	same( 'night: the round comes by day there, so there is a button', array( 'ask', 'aios-keys', 1 ), array( $i['status'], $i['fix'], preg_match( '~Settings > General~', $i['detail'] ) ) );
+	same( 'night: nobody knows it, so there is a button', array( 'ask', 'aios-keys', 1 ), array( $i['status'], $i['fix'], preg_match( '~Settings > General~', $i['detail'] ) ) );
 	keys_night();
 	same( 'night: and nothing by itself', array( true, array() ), array( keys_on(), GuardNgin_Fixes::log() ) );
 	$zone( '', 0, 'UTC', 0 );
-	same( 'night: nobody knows it, a button too', 'ask', keys_point()['status'] );
 	same( 'night: the button works', array( true, false ), array( GuardNgin_Fixes::apply( 'aios-keys' )['ok'], keys_on() ) );
 	// A point of the version before, which did not know this: the time of WordPress says night, and nobody has set it.
 	$zone( '', 0, 'UTC', 0 );

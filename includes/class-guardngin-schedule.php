@@ -439,7 +439,7 @@ class GuardNgin_Schedule {
 	/**
 	 * Time of the round in the night of a day.
 	 *
-	 * @param DateTimeImmutable $day Any time on that day, in the time zone of the website.
+	 * @param DateTimeImmutable $day Any time on that day, in the time zone of here().
 	 * @return DateTimeImmutable
 	 */
 	private static function night( $day ) {
@@ -454,24 +454,29 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	public static function is_night( $now = null ) {
-		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( wp_timezone() )->format( 'G' );
+		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( self::here() )->format( 'G' );
 		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
 	}
 
 	/**
-	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): a website whose
-	 * time zone was never set has the one of London, and its night can be the middle of the day here.
+	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): when nobody knows
+	 * the time zone, the night of WordPress is the one of London, and that can be the middle of the day here.
 	 *
 	 * @param int|null $now Time.
 	 * @return bool False also when nobody knows it.
 	 */
 	public static function is_quiet( $now = null ) {
+		return self::zone() && self::is_night( $now );
+	}
+
+	/**
+	 * The time zone for the round, for slow work and for days of the week.
+	 *
+	 * @return DateTimeZone The one of WordPress when nobody knows a better one.
+	 */
+	private static function here() {
 		$zone = self::zone();
-		if ( ! $zone ) {
-			return false;
-		}
-		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( $zone )->format( 'G' );
-		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+		return $zone ? $zone : wp_timezone();
 	}
 
 	/**
@@ -505,7 +510,7 @@ class GuardNgin_Schedule {
 	 */
 	public static function next( $now = null ) {
 		$now = null === $now ? time() : $now;
-		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() );
+		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() );
 		$at  = self::night( $day )->getTimestamp();
 		return $at > $now ? $at : self::night( $day->setTime( 12, 0 )->modify( '+1 day' ) )->getTimestamp();
 	}
@@ -520,7 +525,7 @@ class GuardNgin_Schedule {
 	public static function kind( $now = null ) {
 		$now  = null === $now ? time() : $now;
 		$last = self::last( 'again' ) ? 0 : self::last( 'weekly' );
-		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() )->setTime( 12, 0 );
+		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() )->setTime( 12, 0 );
 		for ( $n = 0; $n < 8; $n++ ) {
 			$at = self::night( $day )->getTimestamp();
 			if ( $at <= $now && self::share( 'weekday', 7 ) === (int) $day->format( 'w' ) ) {

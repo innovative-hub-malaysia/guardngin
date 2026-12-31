@@ -304,7 +304,7 @@ class GuardNgin_Check_Security {
 		$keys  = 'GuardNgin_Login_Keys';
 		$cache = $keys::cache();
 		if ( $cache && $keys::is_on() ) {
-			// The round goes by the clock of WordPress. When that is not the one of the people here, it comes at their day.
+			// When nobody knows the time zone, the round can come by day.
 			$night = GuardNgin_Schedule::is_quiet( GuardNgin_Schedule::next() );
 			$out[] = $t::item( 'security-aios-keys', $keys::can_clear() && $night ? 'fix' : 'ask', 'All-In-One Security changes the login keys, and that does not go together with a page cache', ( wp_next_scheduled( $keys::TIMER ) ? 'It does this every week.' : 'It can do this at any time, although its timer for every week is not there at the moment.' ) . ' The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. ' . ( $keys::can_clear() ? '' : 'GuardNgin cannot clear this page cache by itself, so clear it directly after the button. ' ) . ( $night || ! $keys::can_clear() ? '' : 'GuardNgin does this by itself only at night, and it does not know when it is night here, because no time zone was chosen: Settings > General. Choose it, or use the button at a quiet time. ' ) . 'The setting is WP Security > User Security > Salt, "Enable salt postfix". When it is switched off, everybody who is logged in has to log in once more.', 'aios-keys' );
 		}
