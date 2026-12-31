@@ -658,6 +658,9 @@ class GuardNgin_Check_Security {
 		return isset( $cert['validTo_time_t'] ) ? (int) floor( ( $cert['validTo_time_t'] - time() ) / DAY_IN_SECONDS ) : null;
 	}
 
+	/** A certificate with the right name and time that is refused. */
+	const CHAIN = 'Nobody whom browsers know has signed it, or a part of its chain is missing on the server.';
+
 	/**
 	 * What the certificate says. Nobody has looked yet if it is right.
 	 *
@@ -687,10 +690,11 @@ class GuardNgin_Check_Security {
 	 * @param string $host Host name.
 	 * @param int    $port Port of the address.
 	 * @param string $ip   See ssl().
+	 * @param string $said Text of the error of the question before, in case the certificate cannot be read.
 	 * @return string
 	 */
-	public static function ssl_problem( $host, $port = 443, $ip = '' ) {
-		return self::problem_of( self::ssl( $host, $port, $ip ), $host );
+	public static function ssl_problem( $host, $port = 443, $ip = '', $said = '' ) {
+		return self::problem_of( self::ssl( $host, $port, $ip ), $host, $said );
 	}
 
 	/**
@@ -698,11 +702,17 @@ class GuardNgin_Check_Security {
 	 *
 	 * @param array|null $cert See ssl().
 	 * @param string     $host Host name.
+	 * @param string     $said See ssl_problem().
 	 * @return string
 	 */
-	public static function problem_of( $cert, $host ) {
+	public static function problem_of( $cert, $host, $said = '' ) {
 		if ( ! $cert ) {
-			return 'The server says that it is not right.';
+			foreach ( array( 'expired' => 'It has ended.', 'not yet valid' => 'Its first day is still to come.', 'subject name|does not match' => 'It is for another name, not for ' . $host . '.', 'self.signed|issuer|verify the first' => self::CHAIN ) as $words => $why ) {
+				if ( preg_match( "~$words~i", $said ) ) {
+					return $why;
+				}
+			}
+			return 'The server does not say what is wrong with it.';
 		}
 		if ( isset( $cert['validTo_time_t'] ) && $cert['validTo_time_t'] < time() ) {
 			return 'It ended on ' . wp_date( 'Y-m-d', $cert['validTo_time_t'] ) . '.';
@@ -715,7 +725,7 @@ class GuardNgin_Check_Security {
 		foreach ( $names as $name ) {
 			// "*" stands for one part of the name, not for two and not for none.
 			if ( preg_match( '~^' . str_replace( '\\*', '[^.]+', preg_quote( $name, '~' ) ) . '$~i', $host ) ) {
-				return 'Nobody whom browsers know has signed it, or a part of its chain is missing on the server.';
+				return self::CHAIN;
 			}
 		}
 		return 'It is for ' . ( $names ? implode( ', ', array_slice( $names, 0, 4 ) ) : 'another name' ) . ', not for ' . $host . '.';

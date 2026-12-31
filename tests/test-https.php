@@ -482,6 +482,13 @@ web( 'the certificate', static function () {
 	};
 	same( 'certificate: ended', 1, preg_match( '~^It ended on ~', call_user_func( $why, $cert( array( 'www.example.com' ), -90, -1 ), 'www.example.com' ) ) );
 	same( 'certificate: not yet', 1, preg_match( '~^It starts on ~', call_user_func( $why, $cert( array( 'www.example.com' ), 2 ), 'www.example.com' ) ) );
+	$said = static function ( $text ) use ( $why ) {
+		return call_user_func( $why, null, 'www.example.com', 'cURL error 60: ' . $text );
+	};
+	same( 'certificate: it cannot be read, but the question said why', array( 'It has ended.', 'Its first day is still to come.', 'It is for another name, not for www.example.com.', 'It is for another name, not for www.example.com.', GuardNgin_Check_Security::CHAIN, GuardNgin_Check_Security::CHAIN, 'The server does not say what is wrong with it.' ), array(
+		$said( 'SSL certificate problem: certificate has expired' ), $said( 'SSL certificate problem: certificate is not yet valid or the system clock is incorrect' ), $said( "SSL: no alternative certificate subject name matches target host name 'www.example.com'" ), $said( "SSL: certificate subject name 'x' does not match target host name" ),
+		$said( 'SSL certificate problem: self-signed certificate' ), $said( 'SSL certificate problem: unable to get local issuer certificate' ), $said( 'x' ),
+	) );
 	same( 'certificate: names', array( 'Nobody 0', 'Nobody 0', 'It 1', 'It 1', 'It 1', 'Nobody 0', 'The 0' ), array(
 		$is( $cert( array( 'www.example.com' ) ) ), $is( $cert( array( '*.example.com', 'example.com' ) ) ), $is( $cert( array( '*.example.com' ) ), 'example.com' ), $is( $cert( array( '*.example.com' ) ), 'a.b.example.com' ),
 		$is( $cert( array( 'other.example.net' ) ) ), $is( $cert( array() ), 'cn.example.com' ), $is( null ),

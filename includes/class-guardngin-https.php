@@ -212,7 +212,7 @@ class GuardNgin_Https {
 						return array( 'is' => 'ok', 'days' => $days ) + $out;
 					}
 					if ( self::is_untrusted( $r ) ) {
-						return array( 'is' => 'bad', 'why' => call_user_func( array( GuardNgin_Runner::load( 'security' ), 'ssl_problem' ), self::host(), $port, $ip ) ) + $out;
+						return array( 'is' => 'bad', 'why' => call_user_func( array( GuardNgin_Runner::load( 'security' ), 'ssl_problem' ), self::host(), $port, $ip, $r['error'] ) ) + $out;
 					}
 					// Only when http opens it is https that is missing, and not the way from this server to itself. A website with
 					// https in its address has it already.
