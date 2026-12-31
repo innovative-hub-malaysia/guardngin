@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Forms are tested also without a test address: up to the email, which is held.
 * A red point when GuardNgin cannot update itself, with the reason.
 * WordPress sends no email any more about automatic updates that went well. One about a failed update stays.
+* The files of the firewall of All-In-One Security and Wordfence are known by their code, and no longer reported.
 * The option to make an uploaded JPG smaller is gone. The uploaded picture is never changed.
 
 = 1.1.0 =
