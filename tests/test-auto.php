@@ -792,3 +792,17 @@ group( 'the way back', static function () use ( $auto_pair ) {
 	$GLOBALS['wp_filesystem'] = null;
 	$B::$pause = 3;
 } );
+
+// The alert email is gone. What it said must be on the dashboard, in full.
+group( 'the dashboard says all', static function () {
+	$show = static function ( $item ) {
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'updates' => array( 'time' => time(), 'seconds' => 1, 'items' => array( $item ) ) );
+		return GuardNgin_Admin::card( 'updates' );
+	};
+	$card = $show( GuardNgin_Tools::item( 'forms-send', 'ask', 'Form without address', 'It goes to office@example.com, page https://www.example.com/contact/' ) );
+	same( 'all: address and page', array( 1, 1 ), array( substr_count( $card, 'office@example.com' ), substr_count( $card, 'https://www.example.com/contact/' ) ) );
+	$GLOBALS['no_file_mods'] = true;
+	$card                    = $show( Auto_Updates::point() );
+	unset( $GLOBALS['no_file_mods'] );
+	same( 'all: who can solve it, given by the point itself', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $card, 'Ask the hosting company to remove that line' ) ) );
+} );

@@ -35,7 +35,7 @@ class GuardNgin_CLI {
 	 * : Only what needs something.
 	 *
 	 * [--finish]
-	 * : End the round as well: automatic fixes, history. No email.
+	 * : End the round as well: automatic fixes, history, events.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.

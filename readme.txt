@@ -16,13 +16,14 @@ GuardNgin looks at 15 parts of a website: backup, PHP, cache, updates, security,
 
 Every point is OK, Info, Fix (one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
-* Automatic fixes are few and safe, each has its own switch, and each one is written down. Changed settings can be put back.
+* Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself.
 * Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
-* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. It can also make the uploaded JPG smaller: off at first, because that cannot be undone. Quiet while another picture plugin is active.
+* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
-* One email when something new is found or a setting was fixed. No email when nothing changed.
-* The email log keeps time, result and a masked address. The subject only for form tests and its own emails.
+* A check every night, everything once a week. No emails: the dashboard shows what is wrong, and History what happened.
+* It updates itself, and puts the version before back when the website does not answer any more.
+* The email log keeps time, result and a masked address. The subject only for form tests.
 
 It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact Form 7 and Divi. Other sites work too, with fewer checks.
 
@@ -35,12 +36,22 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 == Installation ==
 
 1. Upload the zip in Plugins > Add New, and activate it.
-2. GuardNgin > Settings: test address, alert address, known administrators.
-3. GuardNgin > Dashboard > Check now.
+2. GuardNgin > Dashboard > Check now.
+3. Click "I know this person" for the administrators you know.
 
-Optional in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
+For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.2.0 =
+* No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.
+* No alert emails. The dashboard shows what is wrong, and History what happened.
+* A check every night, everything once a week, at a time of its own for each website.
+* New button: I know this person, for an administrator that is not confirmed yet.
+* GuardNgin always updates itself, spread over 48 hours. When the website does not answer afterwards, the version before comes back.
+* A red point when GuardNgin cannot update itself, with the reason.
+* WordPress sends no email any more about automatic updates that went well. One about a failed update stays.
+* The option to make an uploaded JPG smaller is gone. The uploaded picture is never changed.
 
 = 1.1.0 =
 * WebP works by itself: GuardNgin writes the rule that sends the copies to browsers, tests it with a real picture, and takes it out again when the server does not follow it. Then it makes no copies either.

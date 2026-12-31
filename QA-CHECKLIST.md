@@ -6,11 +6,15 @@
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
 - [ ] Check now: all 15 modules finish
-- [ ] Dashboard, Settings and History: open, no PHP message, also on a phone
+- [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
 - [ ] Fix, then Undo in History: the old value is back
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
-- [ ] An automatic update that is refused: the administrator of the site gets no email about GuardNgin, but still one about the other plugins. The dashboard shows it, the alert address gets it once
+- [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once
+- [ ] Automatic updates that all went well: no email, History has them
+- [ ] The column of the Plugins screen says "Updates itself". The timer does not install a new version before its time, a click does
+- [ ] A signed test version with an error in its main file: by the timer and by a click the version before comes back, the point is red, and the timer does not try it again
+- [ ] The same with a website that cannot reach itself: the new version stays, History says it was not checked
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
 - [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest
@@ -22,18 +26,19 @@
 - [ ] With Flamingo or "Save Entry": the saved entry of a test has no `guardngin_` field
 - [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
 - [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
-- [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert
+- [ ] Recommendations have their own list, no Fix button, and are not in the count or in the events
 - [ ] A site without SSH: every point with "Needs hosting access" or "Needs domain access" says what to ask for, and no other point needs the server
 - [ ] Plugins screen: "Check for updates" in the line of GuardNgin works
 - [ ] Network: the administrator of one site cannot open GuardNgin, a new site has the timer
-- [ ] Three processes at the same time: one works, one history line, one alert
+- [ ] Three processes at the same time: one works, one history line, one event
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
-- [ ] Round by the timer: one alert, the next round without news sends none
+- [ ] Round by the timer with a new problem: one event, no email. The next round without news: no event
+- [ ] "I know this person": asks first, is in History with who clicked, Undo there takes it back
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
 - [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
-- [ ] The same with "make the JPG smaller": same pixels, no extra file. Delete the picture: its copies are gone
+- [ ] Delete the picture: its copies are gone
 - [ ] Full disk, broken picture: the original is the same, the check reports it
 - [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
 - [ ] "Refuse PHP files in uploads": a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other
