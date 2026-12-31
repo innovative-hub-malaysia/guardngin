@@ -18,6 +18,9 @@ class GuardNgin_Pictures {
 
 	const HOOK = 'guardngin_pictures';
 
+	/** Timed job for old pictures. The round of the night starts it when it is done. */
+	const NIGHT = 'guardngin_old_pictures';
+
 	/** Post meta: place in the queue, pictures that were left out, pictures that failed. */
 	const QUEUE  = '_guardngin_queue';
 	const LEFT   = '_guardngin_left';
@@ -69,6 +72,7 @@ class GuardNgin_Pictures {
 	public static function init() {
 		add_filter( 'wp_generate_attachment_metadata', array( __CLASS__, 'uploaded' ), PHP_INT_MAX, 2 );
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );
+		add_action( self::NIGHT, array( __CLASS__, 'night' ) );
 		add_action( 'delete_attachment', array( __CLASS__, 'deleting' ) );
 		add_action( 'shutdown', array( __CLASS__, 'deleted' ) );
 	}
@@ -89,10 +93,28 @@ class GuardNgin_Pictures {
 	}
 
 	/**
+	 * The timed job for old pictures: one part, then a pause of a minute, until all is done or the night is over.
+	 */
+	public static function night() {
+		wp_clear_scheduled_hook( self::NIGHT );
+		if ( ! GuardNgin_Schedule::is_night() ) {
+			return;
+		}
+		// Planned before the work: when PHP is stopped half-way, the night still goes on.
+		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
+		$more = self::old( time() + 45 );
+		wp_clear_scheduled_hook( self::NIGHT );
+		if ( $more ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::NIGHT );
+		}
+	}
+
+	/**
 	 * What the copies save for visitors. Never disk space: the copies need extra space.
 	 *
-	 * @return array done, all (pictures of the media library, null = not known), before, after (bytes that visitors get, all sizes),
-	 *               copies (pictures with a copy), disk (bytes of the copies), sent (do browsers get them?).
+	 * @return array done, all (pictures that can get a copy), left (left out: no author, or one who may not upload any
+	 *               more), these three are null when the database gave no answer; before, after (bytes that visitors
+	 *               get, all sizes), copies (pictures with a copy), disk (bytes of the copies), sent (do browsers get them?).
 	 */
 	public static function saved() {
 		guardngin_load_checks();
@@ -209,7 +231,7 @@ class GuardNgin_Pictures {
 		$n    = 0;
 		foreach ( self::files( $id, $meta ) as $file ) {
 			$copy = $file . '.webp';
-			$name = basename( $file );
+			$name = wp_basename( $file );
 			clearstatcache();
 			if ( ! is_file( $file ) || ! is_file( $copy ) || is_link( $copy ) || self::is_protected( $copy ) || self::is_upload( $copy ) ) {
 				continue;
@@ -243,7 +265,7 @@ class GuardNgin_Pictures {
 	private static function remember( $id, $file ) {
 		if ( is_file( $file . '.webp' ) ) {
 			$made                      = array_filter( (array) get_post_meta( $id, self::COPIES, true ) );
-			$made[ basename( $file ) ] = self::stamp( $file );
+			$made[ wp_basename( $file ) ] = self::stamp( $file );
 			update_post_meta( $id, self::COPIES, $made );
 		}
 	}
@@ -275,7 +297,7 @@ class GuardNgin_Pictures {
 	 *
 	 * @param int $seconds From now.
 	 */
-	private static function plan( $seconds ) {
+	public static function plan( $seconds ) {
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time() + $seconds, self::HOOK );
 		}
@@ -398,7 +420,7 @@ class GuardNgin_Pictures {
 				}
 			}
 			if ( $why && is_file( $file ) ) {
-				self::note( $id, $key, basename( $file ) . ': ' . $why );
+				self::note( $id, $key, wp_basename( $file ) . ': ' . $why );
 			}
 			++$place['n'];
 			$place['tries'] = 0;
@@ -421,7 +443,7 @@ class GuardNgin_Pictures {
 	public static function files( $id, $meta = null ) {
 		$main = (string) get_attached_file( $id );
 		$meta = $meta ? $meta : wp_get_attachment_metadata( $id );
-		$out  = array( basename( $main ) );
+		$out  = array( wp_basename( $main ) );
 		foreach ( isset( $meta['sizes'] ) && is_array( $meta['sizes'] ) ? $meta['sizes'] : array() as $size ) {
 			$out[] = isset( $size['file'] ) ? $size['file'] : '';
 		}
@@ -431,7 +453,7 @@ class GuardNgin_Pictures {
 		$out[] = isset( $meta['original_image'] ) ? $meta['original_image'] : '';
 		$list  = array();
 		foreach ( array_unique( $out ) as $name ) {
-			if ( $main && basename( $name ) === $name && preg_match( '~\.(jpe?g|png)$~i', $name ) ) {
+			if ( $main && wp_basename( $name ) === $name && preg_match( '~\.(jpe?g|png)$~i', $name ) ) {
 				$list[] = dirname( $main ) . '/' . $name;
 			}
 		}

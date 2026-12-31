@@ -5,6 +5,8 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/tools-pictures.php';
+
 /** Answers the questions of the job from the arrays of the tests. */
 class Oldpics_Db extends Fake_Db {
 	/** Pictures of staff. @return array */
@@ -16,11 +18,6 @@ class Oldpics_Db extends Fake_Db {
 		return $out;
 	}
 	public function get_var( $q ) {
-		if ( is_string( $q ) && strpos( $q, 'COUNT( DISTINCT CAST' ) ) {
-			return count( array_unique( array_map( static function ( $id ) {
-				return get_post_meta( $id, '_wp_attached_file' );
-			}, $this->pictures() ) ) );
-		}
 		if ( is_array( $q ) && strpos( $q[0], 's.meta_id IS NULL' ) ) {
 			$todo = array_filter( $this->pictures(), static function ( $id ) {
 				return '' === get_post_meta( $id, '_guardngin_saved' );
@@ -40,11 +37,6 @@ class Oldpics_Db extends Fake_Db {
 				return get_post_field( 'post_author', $id );
 			}, array_keys( $GLOBALS['posts'] ) ) );
 		}
-		if ( is_array( $q ) && strpos( $q[0], 's.meta_value' ) ) {
-			return array_values( array_filter( array_map( static function ( $id ) {
-				return get_post_meta( $id, '_guardngin_saved' );
-			}, array_keys( $GLOBALS['posts'] ) ) ) );
-		}
 		if ( is_array( $q ) && strpos( $q[0], 'post_id > %d' ) ) {
 			$ids = array_filter( array_keys( $GLOBALS['postmeta'] ), static function ( $id ) use ( $q ) {
 				return $id > $q[1][1] && '' !== get_post_meta( $id, '_guardngin_saved' );
@@ -55,6 +47,17 @@ class Oldpics_Db extends Fake_Db {
 		return parent::get_col( $q );
 	}
 	public function get_results( $q = null ) {
+		if ( is_array( $q ) && strpos( $q[0], 'AS author' ) ) {
+			$out = array();
+			foreach ( $this->last_error ? array() : array_keys( $GLOBALS['posts'] ) as $id ) {
+				if ( $id > $q[1][1] ) {
+					$out[ $id ] = (object) array( 'id' => (string) $id, 'author' => (string) get_post_field( 'post_author', $id ), 'file' => get_post_meta( $id, '_wp_attached_file' ), 'saved' => isset( $GLOBALS['postmeta'][ $id ]['_guardngin_saved'] ) ? $GLOBALS['postmeta'][ $id ]['_guardngin_saved'] : null );
+				}
+			}
+			ksort( $out );
+			// Two at a time.
+			return array_slice( $out, 0, 2 );
+		}
 		if ( ! is_array( $q ) || ! strpos( $q[0], 'AS saved' ) ) {
 			return parent::get_results( $q );
 		}
@@ -124,6 +127,62 @@ function copies_made() {
 }
 
 $P = 'GuardNgin_Pictures';
+
+// These need no engine for WebP.
+$O  = 'GuardNgin_Old_Pictures';
+$gb = 1024 * MB_IN_BYTES;
+same( 'old: free space', array( true, false, false, false, false ), array( $O::short( $gb / 2, 50 * $gb ), $O::short( 9 * $gb, 50 * $gb ), $O::short( false, false ), $O::short( 0, 50 * $gb ), $O::short( $gb / 2, $gb / 4 ) ) );
+same( 'old: a trial is needed on a shared disk, and when nothing is known', array( true, false, false, false, false ), array( $O::plenty( 9 * $gb, 50 * $gb ), $O::plenty( 900 * $gb, 4000 * $gb ), $O::plenty( 1.5 * $gb, 50 * $gb ), $O::plenty( false, false ), $O::plenty( 60 * $gb, 50 * $gb ) ) );
+same( 'old: much slower than usual', array( true, false, false, false ), array( $O::is_slow( 7, 7, 2 ), $O::is_slow( 5, 5, 2 ), $O::is_slow( 1, 1, 0.1 ), $O::is_slow( 9, 9, 0 ) ) );
+
+group( 'old trial', static function () use ( $O ) {
+	is_dir( $GLOBALS['uploads'] ) || mkdir( $GLOBALS['uploads'], 0777, true );
+	$up = $GLOBALS['uploads'];
+	same( 'old: the trial leaves nothing', array( true, array() ), array( $O::trial( $up ), glob( "$up/*.tmp" ) ) );
+	same( 'old: a trial in a folder that is not there', false, @$O::trial( "$up/none" ) );
+	file_put_contents( $up . $O::TMP, 'x' );
+	GuardNgin_Rules::set_sending( 'no' );
+	GuardNgin_Pictures::old( time() + 45 );
+	same( 'old: what a killed trial left is gone, also when there is no work', false, is_file( $up . $O::TMP ) );
+	wipe( $up );
+} );
+
+group( 'old totals', static function () use ( $P ) {
+	$db                 = $GLOBALS['wpdb'];
+	$GLOBALS['wpdb']    = new Oldpics_Db();
+	$GLOBALS['posts']   = array();
+	$GLOBALS['postmeta'] = array();
+	foreach ( array( 1 => '5', 2 => '1', 3 => '1', 4 => '0', 5 => '77', 6 => '1' ) as $id => $author ) {
+		attachment( $id, 6 === $id ? '2.jpg' : "$id.jpg" );
+		$GLOBALS['posts'][ $id ]['post_author'] = $author;
+	}
+	$n = static function () use ( $P ) {
+		$s = $P::saved();
+		return array( $s['done'], $s['all'], $s['left'], $s['before'], $s['after'], $s['disk'], $s['copies'] );
+	};
+	same( 'totals: nothing done, one file with two entries is one', array( 0, 3, 2, 0, 0, 0, 0 ), $n() );
+	update_post_meta( 1, $P::SAVED, '100|40|50|2' );
+	$GLOBALS['posts'][1]['post_author'] = '77';
+	same( 'totals: done, then its author may not upload any more', array( 1, 3, 2, 100, 40, 50, 1 ), $n() );
+	update_post_meta( 2, $P::SAVED, '10|10|0|0' );
+	update_post_meta( 6, $P::SAVED, '-' );
+	same( 'totals: one still waits', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
+	same( 'totals: and the line says so', array( 'info', '1 of 3 pictures have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
+	$GLOBALS['wpdb']->last_error = 'gone away';
+	same( 'totals: no answer of the database is not "all done"', array( null, null, null ), array_slice( $n(), 0, 3 ) );
+	$GLOBALS['wpdb'] = $db;
+} );
+
+same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures have a WebP copy' ), array( 'pictures-space', 'info', 'Copies of old pictures wait: there is not enough free space' ), array( 'pictures-saved', 'ok', 'Pictures are 60% smaller for visitors' ) ), array_map( static function ( $i ) {
+	return array( $i['id'], $i['status'], $i['title'] );
+}, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
+same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
+same( 'old: dashboard, no answer', array( 'ask' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'all' => null ), array() ), 'status' ) );
+same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: nobody knows who sent them' ) ), array_map( static function ( $i ) {
+	return array( $i['id'], $i['title'] );
+}, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 7, 'done' => 3, 'all' => 3, 'copies' => 3, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ) ) );
+same( 'old: dashboard, only pictures of nobody', array( 'pictures-nobody' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 1, 'done' => 0, 'all' => 0, 'copies' => 0, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ), 'id' ) );
+
 if ( ! $P::engine() ) {
 	return;
 }
@@ -173,7 +232,8 @@ oldpics( 'who may not', static function () use ( $P ) {
 	same( 'old: somebody else works, later', array( true, 0 ), array( night(), copies_made() ) );
 	GuardNgin_Lock::give( $lock );
 	update_post_meta( 11, $P::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
-	same( 'old: new uploads go first', array( true, 0 ), array( night(), copies_made() ) );
+	$GLOBALS['cron'] = array();
+	same( 'old: new uploads go first, and get their timer back', array( true, 0, true ), array( night(), copies_made(), (bool) wp_next_scheduled( $P::HOOK ) ) );
 	delete_post_meta( 11, $P::QUEUE );
 	$GLOBALS['posts'][12]['post_author'] = 0;
 	$GLOBALS['posts'][13]['post_author'] = 77;
@@ -184,10 +244,6 @@ oldpics( 'who may not', static function () use ( $P ) {
 oldpics( 'space', static function () use ( $P ) {
 	$O  = 'GuardNgin_Old_Pictures';
 	$up = $GLOBALS['uploads'];
-	$gb = 1024 * MB_IN_BYTES;
-	same( 'old: free space', array( true, false, false, false, false ), array( $O::short( $gb / 2, 50 * $gb ), $O::short( 9 * $gb, 50 * $gb ), $O::short( false, false ), $O::short( 0, 50 * $gb ), $O::short( $gb / 2, $gb / 4 ) ) );
-	same( 'old: the trial leaves nothing', array( true, array() ), array( $O::trial( $up ), glob( "$up/*.tmp" ) ) );
-	same( 'old: a trial in a folder that is not there', false, @$O::trial( "$up/none" ) );
 	old_state( array( 'last' => time(), 'night' => time(), 'bytes' => $O::NIGHT ) );
 	same( 'old: enough for one night', array( false, 'limit', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
 	old_state( array( 'bytes' => 0 ) );
@@ -235,21 +291,15 @@ oldpics( 'lines', static function () use ( $P ) {
 		do {
 			$items = GuardNgin_Check_Pictures::uploads( $job );
 		} while ( null === $items );
-		return array_column( $items, 'title', 'id' )['pictures-webp'];
+		return array_column( array_merge( $items, GuardNgin_Check_Pictures::progress() ), 'title', 'id' )['pictures-webp'];
 	};
-	server( 'follow' );
 	same( 'old: line while the copies are made', '0 of 3 pictures have a WebP copy', $line() );
 	GuardNgin_Rules::set_sending( 'no' );
 	same( 'old: line when nobody gets them', 'Pictures without a WebP copy: 6 of 6', $line() );
-	$db              = $GLOBALS['wpdb'];
-	$GLOBALS['wpdb'] = new Fake_Db();
-	same( 'old: no answer of the database is not "all done"', null, $P::saved()['all'] );
-	$GLOBALS['wpdb'] = $db;
 } );
 
 oldpics( 'busy', static function () {
 	$O = 'GuardNgin_Old_Pictures';
-	same( 'old: much slower than usual', array( true, false, false, false ), array( $O::is_slow( 7, 7, 2 ), $O::is_slow( 5, 5, 2 ), $O::is_slow( 1, 1, 0.1 ), $O::is_slow( 9, 9, 0 ) ) );
 	$GLOBALS['server'] = static function () {
 		return array( 'code' => 503, 'headers' => array(), 'body' => '' );
 	};
@@ -332,8 +382,70 @@ oldpics( 'weekly count', static function () use ( $P ) {
 	same( 'count: and not those from before', true, $now['before'] < $all['before'] && 3 === $now['done'] );
 } );
 
-same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures have a WebP copy' ), array( 'pictures-space', 'info', 'Copies of old pictures wait: there is not enough free space' ), array( 'pictures-saved', 'ok', 'Pictures are 60% smaller for visitors' ) ), array_map( static function ( $i ) {
-	return array( $i['id'], $i['status'], $i['title'] );
-}, GuardNgin_Check_Pictures::progress( array( 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
-same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::progress( array( 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
-same( 'old: dashboard, the database gave no answer', array(), GuardNgin_Check_Pictures::progress( array( 'all' => null ), array() ) );
+
+oldpics( 'time', static function () {
+	$asked             = array();
+	$GLOBALS['server'] = static function ( $url, $args ) use ( &$asked ) {
+		$asked[] = $args['timeout'];
+		return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
+	};
+	same( 'time: too little, nothing is asked', array( true, array(), 0 ), array( night( 10 ), $asked, copies_made() ) );
+	night( 16 );
+	same( 'time: the question and one redirect end in time', true, 1 === count( $asked ) && $asked[0] <= 8 );
+	night( 100 );
+	same( 'time: ten seconds at most', array( 10 ), array_values( array_unique( array_slice( $asked, 1 ) ) ) + array( 10 ) );
+} );
+
+oldpics( 'names', static function () use ( $P ) {
+	// Many servers run PHP without a language. There basename() of PHP 7.4 drops letters at the start of a name.
+	$was   = setlocale( LC_ALL, '0' );
+	$up    = $GLOBALS['uploads'];
+	$names = array( 21 => '中文 图片', 22 => 'a b 100%', 23 => '50%25 off', 24 => "it's (1)", 25 => 'é%2Fà' );
+	setlocale( LC_ALL, 'C' );
+	foreach ( $names as $id => $n ) {
+		picture( "2020/$n.jpg", 900, 700 );
+		picture( "2020/$n-300x200.jpg", 300, 200 );
+		attachment( $id, "2020/$n.jpg", array( 'sizes' => array( 'medium' => array( 'file' => "$n-300x200.jpg" ) ) ), 900 * DAY_IN_SECONDS );
+	}
+	for ( $i = 0; $i < 9 && night(); $i++ ) {
+		continue;
+	}
+	foreach ( $names as $id => $n ) {
+		$is = array_map( 'intval', explode( '|', get_post_meta( $id, $P::SAVED ) ) );
+		same( "names: $n", array( true, true, 2, filesize( "$up/2020/$n.jpg" ) + filesize( "$up/2020/$n-300x200.jpg" ), 2 ), array( is_file( "$up/2020/$n.jpg.webp" ), is_file( "$up/2020/$n-300x200.jpg.webp" ), count( $P::files( $id ) ), $is[0], $is[3] ) );
+		same( "names: $n, the note about its copies", array( "$n.jpg", "$n-300x200.jpg" ), array_keys( get_post_meta( $id, $P::COPIES ) ) );
+	}
+	setlocale( LC_ALL, $was );
+} );
+
+oldpics( 'timer', static function () use ( $P ) {
+	$S    = 'GuardNgin_Schedule';
+	$hour = static function ( $h ) use ( $S ) {
+		return $S::is_night( ( new DateTimeImmutable( "2026-12-31 $h", wp_timezone() ) )->getTimestamp() );
+	};
+	same( 'timer: the night', array( false, true, true, false, false ), array( $hour( '00:59' ), $hour( '01:00' ), $hour( '05:59' ), $hour( '06:00' ), $hour( '13:00' ) ) );
+	$at  = static function ( $h ) {
+		// A time zone in which it is this hour now.
+		$GLOBALS['zone'] = sprintf( '%+03d:00', ( $h - (int) gmdate( 'G' ) + 36 ) % 24 - 12 );
+	};
+	$at( 13 );
+	$P::night();
+	same( 'timer: nothing by day', array( 0, false ), array( copies_made(), wp_next_scheduled( $P::NIGHT ) ) );
+	$at( 3 );
+	$lock = GuardNgin_Lock::take();
+	$P::night();
+	same( 'timer: more to do, again after a minute', true, abs( wp_next_scheduled( $P::NIGHT ) - time() - 60 ) < 3 );
+	GuardNgin_Lock::give( $lock );
+	$P::night();
+	same( 'timer: all done, no timer any more', array( 6, false ), array( copies_made(), wp_next_scheduled( $P::NIGHT ) ) );
+	unset( $GLOBALS['zone'] );
+	// The round of the timer starts it.
+	delete_option( GuardNgin_Runner::ROUND );
+	$S::part();
+	same( 'timer: comes after the round', true, (bool) wp_next_scheduled( $P::NIGHT ) );
+} );
+
+// The function of WordPress for names of any language, everywhere in these files.
+foreach ( array( 'class-guardngin-pictures.php', 'class-guardngin-old-pictures.php', 'checks/pictures.php' ) as $file ) {
+	same( "names: $file", 0, preg_match( '~(?<!wp_)basename\(|pathinfo\(~', file_get_contents( GUARDNGIN_DIR . 'includes/' . $file ) ) );
+}

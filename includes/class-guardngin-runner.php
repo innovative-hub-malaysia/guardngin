@@ -64,7 +64,11 @@ class GuardNgin_Runner {
 		'files.open_files'     => 'weekly',
 		'files.owners'         => 'weekly',
 		'speed'                => 'weekly',
-		'pictures'             => 'weekly',
+		'pictures.plugins'     => 'weekly',
+		'pictures.uploads'     => 'weekly',
+		// How far the copies of old pictures are. Only reads the database.
+		'pictures.progress'    => 'daily',
+		'pictures.problems'    => 'weekly',
 		'settings'             => 'weekly',
 		'housekeeping'         => 'weekly',
 		'email'                => 'weekly',

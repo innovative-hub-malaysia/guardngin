@@ -26,6 +26,10 @@ class GuardNgin_Old_Pictures {
 	const NIGHT = 200 * MB_IN_BYTES;
 	const FREE  = 1024 * MB_IN_BYTES;
 	const TRIAL = 20 * MB_IN_BYTES;
+	const TMP   = '/guardngin-space.tmp';
+
+	/** A disk up to this size belongs to this website alone. A larger one is shared, and then only a trial knows the limit. */
+	const OWN = 100 * GB_IN_BYTES;
 
 	/** So many times slower than usual = the server is busy. */
 	const SLOW = 3;
@@ -40,15 +44,23 @@ class GuardNgin_Old_Pictures {
 	 * @return bool More to do tonight?
 	 */
 	public static function run( $until ) {
-		if ( ! self::may() ) {
+		if ( GuardNgin_Runner::readonly() ) {
 			return false;
 		}
 		$lock = GuardNgin_Lock::take();
 		if ( ! $lock ) {
 			return true;
 		}
-		$s = self::state();
+		$s    = self::state();
+		$file = wp_get_upload_dir()['basedir'] . self::TMP;
 		try {
+			if ( is_file( $file ) ) {
+				// PHP was stopped while it tried the space.
+				unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+			if ( ! self::may() ) {
+				return false;
+			}
 			$go        = self::part( $s, $until );
 			$s['last'] = time();
 			update_option( self::STATE, $s, false );
@@ -101,7 +113,9 @@ class GuardNgin_Old_Pictures {
 			return false;
 		}
 		if ( GuardNgin_Pictures::queue( 1 ) ) {
-			// New uploads go first. They have their own timer.
+			// New uploads go first. They have their own timer. When that is lost, for example in a copy of the website, it
+			// would never come again by itself.
+			GuardNgin_Pictures::plan( MINUTE_IN_SECONDS );
 			return true;
 		}
 		$next = self::next();
@@ -109,7 +123,10 @@ class GuardNgin_Old_Pictures {
 		if ( ! $next && ! $due ) {
 			return false;
 		}
-		$s['stop'] = self::busy( $s );
+		if ( $until - time() < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		$s['stop'] = self::busy( $s, $until );
 		if ( $s['stop'] ) {
 			return false;
 		}
@@ -142,12 +159,13 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * Does the website answer slowly at this moment? Asks the home page past the page cache.
 	 *
-	 * @param array $s State, changed here.
+	 * @param array $s     State, changed here.
+	 * @param int   $until Unix time. The question has no more time than this, with one redirect.
 	 * @return string site, or empty.
 	 */
-	private static function busy( &$s ) {
+	private static function busy( &$s, $until ) {
 		$start = microtime( true );
-		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), array( 'timeout' => 10, 'redirection' => 1 ) );
+		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), array( 'timeout' => max( 1, min( 10, ( $until - time() ) / 2 ) ), 'redirection' => 1 ) );
 		$time  = microtime( true ) - $start;
 		if ( ! $r['code'] || $r['code'] >= 500 ) {
 			return 'site';
@@ -208,8 +226,15 @@ class GuardNgin_Old_Pictures {
 			return 'limit';
 		}
 		$dir = wp_get_upload_dir()['basedir'];
-		if ( self::short( function_exists( 'disk_free_space' ) ? @disk_free_space( $dir ) : false, function_exists( 'disk_total_space' ) ? @disk_total_space( $dir ) : false ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- can be closed for PHP.
+		// phpcs:disable WordPress.PHP.NoSilencedErrors -- can be closed for PHP.
+		$free = function_exists( 'disk_free_space' ) ? @disk_free_space( $dir ) : false;
+		$all  = function_exists( 'disk_total_space' ) ? @disk_total_space( $dir ) : false;
+		// phpcs:enable
+		if ( self::short( $free, $all ) ) {
 			return 'space';
+		}
+		if ( self::plenty( $free, $all ) ) {
+			return '';
 		}
 		if ( $s['tried'] < 0 || $s['bytes'] - $s['tried'] >= self::TRIAL ) {
 			if ( ! self::trial( $dir ) ) {
@@ -232,6 +257,17 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
+	 * Are the numbers of the server good enough, so that no trial is needed? Only on a disk that is not shared.
+	 *
+	 * @param float|false $free Free bytes.
+	 * @param float|false $all  Bytes of the disk.
+	 * @return bool
+	 */
+	public static function plenty( $free, $all ) {
+		return $all > 0 && $all <= self::OWN && $free <= $all && $free >= 2 * self::FREE;
+	}
+
+	/**
 	 * Write a file and delete it again. The numbers of the server know nothing about the limit of a hosting account, and
 	 * the copies must never take the last space of a website.
 	 *
@@ -239,7 +275,7 @@ class GuardNgin_Old_Pictures {
 	 * @return bool Is there room for TRIAL bytes?
 	 */
 	public static function trial( $dir ) {
-		$file = $dir . '/guardngin-space.tmp';
+		$file = $dir . self::TMP;
 		if ( is_link( $file ) ) {
 			return false;
 		}
@@ -303,25 +339,6 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Number of pictures that can get a copy. Some plugins for languages have several entries for one file: that is one
-	 * picture. As binary: "A.jpg" and "a.jpg" are two files.
-	 *
-	 * @return int|null Null = the database gave no answer.
-	 */
-	private static function total() {
-		global $wpdb;
-		$staff = self::staff();
-		// phpcs:disable WordPress.DB.PreparedSQL -- $staff has only numbers.
-		$n = $wpdb->get_var(
-			"SELECT COUNT( DISTINCT CAST( m.meta_value AS BINARY ) ) FROM $wpdb->posts p
-			JOIN $wpdb->postmeta m ON m.post_id = p.ID AND m.meta_key = '_wp_attached_file'
-			WHERE p.post_type = 'attachment' AND p.post_mime_type IN ( 'image/jpeg', 'image/png' ) AND p.post_author IN ( $staff )"
-		);
-		// phpcs:enable
-		return null === $n ? null : (int) $n;
-	}
-
-	/**
 	 * Note the numbers of one picture: bytes that visitors get without and with copies, bytes of all its copies, and how
 	 * many of its files have one.
 	 *
@@ -363,7 +380,7 @@ class GuardNgin_Old_Pictures {
 	 */
 	private static function measure( $id ) {
 		$meta = wp_get_attachment_metadata( $id, true );
-		$seen = array( basename( (string) get_attached_file( $id ) ) );
+		$seen = array( wp_basename( (string) get_attached_file( $id ) ) );
 		foreach ( isset( $meta['sizes'] ) && is_array( $meta['sizes'] ) ? $meta['sizes'] : array() as $size ) {
 			$seen[] = isset( $size['file'] ) ? $size['file'] : '';
 		}
@@ -378,7 +395,7 @@ class GuardNgin_Old_Pictures {
 			$copy = is_file( $file . '.webp' ) ? filesize( $file . '.webp' ) : 0;
 			$new  = $copy ? $copy : $old;
 			// The large original and sizes from before an edit are on no page.
-			if ( in_array( basename( $file ), $seen, true ) ) {
+			if ( in_array( wp_basename( $file ), $seen, true ) ) {
 				$out[0] += $old;
 				// A little smaller counts as the same. Larger, made by something else, counts as it is.
 				$out[1] += $new > GuardNgin_Pictures::GAIN * $old ? max( $old, $new ) : $new;
@@ -445,7 +462,7 @@ class GuardNgin_Old_Pictures {
 	private static function lacks( $id ) {
 		$made = (array) get_post_meta( $id, GuardNgin_Pictures::COPIES, true );
 		foreach ( GuardNgin_Pictures::files( $id ) as $file ) {
-			if ( isset( $made[ basename( $file ) ] ) && ! file_exists( $file . '.webp' ) ) {
+			if ( isset( $made[ wp_basename( $file ) ] ) && ! file_exists( $file . '.webp' ) ) {
 				return true;
 			}
 		}
@@ -455,23 +472,52 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * The totals. They are added up from the numbers of the pictures each time, so a deleted picture is never in them.
 	 *
+	 * All = pictures that have numbers, or may get them. So a finished picture stays in both, also when its author may not
+	 * upload any more. Some plugins for languages have several entries for one file: that is one picture.
+	 *
 	 * @return array See GuardNgin_Pictures::saved().
 	 */
 	public static function saved() {
 		global $wpdb;
-		$out = array( 'done' => 0, 'all' => 0, 'before' => 0, 'after' => 0, 'copies' => 0, 'disk' => 0, 'sent' => 'yes' === GuardNgin_Rules::sending() );
-		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT s.meta_value FROM $wpdb->postmeta s JOIN $wpdb->posts p ON p.ID = s.post_id AND p.post_type = 'attachment' WHERE s.meta_key = %s", GuardNgin_Pictures::SAVED ) ) as $row ) {
-			$row = array_map( 'intval', explode( '|', $row ) );
-			if ( 4 === count( $row ) ) {
-				++$out['done'];
-				$out['before'] += $row[0];
-				$out['after']  += $row[1];
-				$out['disk']   += $row[2];
-				$out['copies'] += $row[3] ? 1 : 0;
+		$out   = array( 'done' => 0, 'all' => 0, 'left' => 0, 'before' => 0, 'after' => 0, 'copies' => 0, 'disk' => 0, 'sent' => 'yes' === GuardNgin_Rules::sending() );
+		$staff = explode( ',', self::staff() );
+		$files = array();
+		$last  = 0;
+		do {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT p.ID AS id, p.post_author AS author, f.meta_value AS file, s.meta_value AS saved FROM $wpdb->posts p
+					JOIN $wpdb->postmeta f ON f.post_id = p.ID AND f.meta_key = '_wp_attached_file'
+					LEFT JOIN $wpdb->postmeta s ON s.post_id = p.ID AND s.meta_key = %s
+					WHERE p.post_type = 'attachment' AND p.post_mime_type IN ( 'image/jpeg', 'image/png' ) AND p.ID > %d
+					ORDER BY p.ID LIMIT 2000",
+					GuardNgin_Pictures::SAVED,
+					$last
+				)
+			);
+			if ( $wpdb->last_error ) {
+				return array( 'done' => null, 'all' => null, 'left' => null ) + $out;
 			}
-		}
-		$all        = self::total();
-		$out['all'] = null === $all ? null : max( $out['done'], $all );
+			foreach ( $rows as $row ) {
+				$key = md5( $row->file, true );
+				$is  = null !== $row->saved ? 2 : ( in_array( (string) $row->author, $staff, true ) ? 1 : 0 );
+				// The same entry two times, when something wrote its file name twice.
+				$again         = $last === (int) $row->id;
+				$last          = (int) $row->id;
+				$files[ $key ] = max( $is, isset( $files[ $key ] ) ? $files[ $key ] : 0 );
+				$n             = array_map( 'intval', explode( '|', (string) $row->saved ) );
+				if ( 4 === count( $n ) && ! $again ) {
+					$out['before'] += $n[0];
+					$out['after']  += $n[1];
+					$out['disk']   += $n[2];
+					$out['copies'] += $n[3] ? 1 : 0;
+				}
+			}
+		} while ( $rows );
+		$n           = array_count_values( $files ) + array( 0, 0, 0 );
+		$out['done'] = $n[2];
+		$out['all']  = $n[1] + $n[2];
+		$out['left'] = $n[0];
 		return $out;
 	}
 }

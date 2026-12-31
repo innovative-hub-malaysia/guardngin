@@ -73,6 +73,7 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
+				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				wp_clear_scheduled_hook( 'guardngin_open_update' );
 				// Nobody looks after it any more.
@@ -194,6 +195,17 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Is it night at the website? Until an hour after the last minute at which a round can start. Slow work stops then.
+	 *
+	 * @param int|null $now Time.
+	 * @return bool
+	 */
+	public static function is_night( $now = null ) {
+		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( wp_timezone() )->format( 'G' );
+		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+	}
+
+	/**
 	 * The next night.
 	 *
 	 * @param int|null $now Time.
@@ -308,6 +320,9 @@ class GuardNgin_Schedule {
 		wp_clear_scheduled_hook( self::PART );
 		if ( ! $done ) {
 			wp_schedule_single_event( time() + 10, self::PART );
+		} elseif ( ! wp_next_scheduled( GuardNgin_Pictures::NIGHT ) ) {
+			// The checks come first, then the old pictures have the rest of the night.
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, GuardNgin_Pictures::NIGHT );
 		}
 		GuardNgin_Job::clock( null );
 		GuardNgin_Lock::give( $lock );

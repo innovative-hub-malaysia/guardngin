@@ -34,6 +34,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature, always by itself. Emails of WordPress about updates. |
 | `includes/class-guardngin-way-back.php` | Puts the version before back when the website does not answer after an update of GuardNgin. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
+| `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `admin/` | Dashboard, History. |
@@ -122,6 +123,7 @@ wp guardngin formtest <form id>
 wp guardngin formauto <form id> on|off
 wp guardngin log [--events] [--since=<time>] [--limit=<number>]
 wp guardngin undo <key>
+wp guardngin pictures
 wp guardngin set --approved_admins=anna,bob
 ```
 
@@ -143,12 +145,12 @@ Not possible this way: PHP values of the website, form test, email log.
 
 ## Pictures
 
-For new uploads between two rounds. Old pictures are not touched.
+New uploads get their copy between two rounds, old pictures at night. See "Old pictures" below.
 
-- Only uploads of a logged-in user who may upload files, and only when that kind of user is also the author of the picture. Files that visitors send are never touched, also when they land in the media library. Pictures from an import without a user are left out too.
+- Only uploads of a logged-in user who may upload files, and only when that kind of user is also the author of the picture. Files that visitors send are never touched, also when they land in the media library. Pictures from an import without a user are left out too: the dashboard gives their number.
 - An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks.
 - `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more.
-- An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, the wrong copy goes at once and a new one is made. A file that is replaced by FTP is not noticed: delete its `.webp` by hand.
+- An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, the wrong copy goes at once and a new one is made. A file that is replaced by FTP keeps its old copy until the weekly count, which notices another size.
 - The uploaded picture itself is never changed.
 - Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
 - Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).
@@ -157,6 +159,16 @@ For new uploads between two rounds. Old pictures are not touched.
 - WP-Optimize, LiteSpeed Cache, Speed Optimizer (SiteGround) and Jetpack Boost do much more than pictures, so their picture switch counts: on = GuardNgin does nothing with new pictures.
 - Another picture plugin is active: GuardNgin does nothing with new pictures and shows a recommendation. "Switch reSmush.it off" only deactivates it.
 - With GD instead of Imagick the EXIF data and an sRGB profile are lost in the new files. A picture with another profile is left out.
+
+### Old pictures
+
+- The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part of 15 seconds at most, then a minute of pause. Same rules and same function as for new uploads, which always go first.
+- Only while browsers really get the copies, and while no other picture plugin is active. There is no switch.
+- A finished picture has its numbers in `_guardngin_saved`: bytes that visitors get before and after, bytes of its copies, number of copies. A picture without that note is still to do, so the job goes on where it stopped, whatever was added, deleted or made again.
+- It stops for the night when the home page or the work is three times slower than usual, after 200 MB of copies, with less than 1 GB free, or when a file cannot be written. On a disk that may be shared it first writes 20 MB and deletes them again, because the limit of a hosting account is in no number that PHP can read.
+- Once a week all finished pictures are measured again.
+- `GuardNgin_Pictures::saved()` and `wp guardngin pictures` give the totals. "Before" is what a visitor would get without WebP. The copies need extra space, so nothing here is saved space on the server.
+- WordPress starts timed jobs when somebody opens the website. Without visitors at night it takes more nights, or a real cron job of the hosting company.
 
 ### After GuardNgin is deleted
 
@@ -236,7 +248,6 @@ A release has three files: `guardngin-<version>.zip`, `guardngin-<version>.zip.s
 
 ## Later, not in 1.0
 
-- Make WebP copies of old pictures.
 - The dashboard: all sites on one page, and the points with `where`.
 - Form tests for Divi and other form plugins. Needs a way to know a test again in a later request.
 - Pictures that are missing because a slider is empty: no file is missing, so no check can see it.

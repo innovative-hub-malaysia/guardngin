@@ -720,3 +720,6 @@ function esc_html( $t ) {
 function esc_attr( $t ) {
 	return esc_html( $t );
 }
+function wp_basename( $path, $suffix = '' ) {
+	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
+}
