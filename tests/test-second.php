@@ -287,6 +287,30 @@ group( 'switch', static function () {
 	same( 'switch: then no test', array(), receivers() );
 } );
 
+group( 'switch: Form Vault', static function () {
+	foreach ( array( 'form-vault', 'divi-form-vault' ) as $name ) {
+		foreach ( array( '2.0.0' => 'off', '1.2.0' => 'none', '3.0.0' => 'none', '' => 'none' ) as $version => $want ) {
+			forms_site( array( "$name/$name.php" ) );
+			new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
+			add_on( $name );
+			unset( $GLOBALS['options'][ GuardNgin_Check_Forms::AUTO ], $GLOBALS['options'][ GuardNgin_Check_Forms::LAST ] );
+			file_put_contents( WP_PLUGIN_DIR . "/$name/$name.php", "<?php\n/**\n * Plugin Name: Form Vault\n" . ( $version ? " * Version: $version\n" : '' ) . " */\n" );
+			$i = GuardNgin_Check_Forms::send( 9 );
+			same( "vault: $name $version", array( 'ok', $want ), array( $i['status'], isset( $i['auto'] ) ? $i['auto'] : 'none' ) );
+			if ( 'off' === $want ) {
+				same( "vault: $name can be switched on", 'on', GuardNgin_Check_Forms::automate( 9, true )['auto'] );
+				$GLOBALS['options'][ GuardNgin_Check_Forms::LAST ][9]['time'] -= 100;
+				add_action( 'dfv_test_captured', 'strlen' );
+				$i = form_item( 9 );
+				same( "vault: $name, somebody listens to tests", array( false, 1 ), array( isset( $i['auto'] ), preg_match( '~switched off~', $i['title'] ) ) );
+				unset( $GLOBALS['hooks']['dfv_test_captured'] );
+			}
+			unset( $GLOBALS['wp_filter'] );
+			wipe( WP_PLUGIN_DIR . "/$name" );
+		}
+	}
+} );
+
 group( 'switch on the page', static function () {
 	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 	$html = static function ( $more ) {

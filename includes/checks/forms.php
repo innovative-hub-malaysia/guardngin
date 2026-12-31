@@ -31,7 +31,12 @@ class GuardNgin_Check_Forms {
 	 * Add-ons that may have the automatic test, when their own settings for the form are quiet too. Only add-ons whose
 	 * source was read, each with the function that looks at its settings. All others never: code of a stranger cannot be judged.
 	 */
-	const QUIET = array( 'wpcf7-redirect' => 'redirect_does' );
+	const QUIET = array(
+		'wpcf7-redirect'  => 'redirect_does',
+		// The same plugin: websites that had it before keep the old folder.
+		'form-vault'      => 'vault_does',
+		'divi-form-vault' => 'vault_does',
+	);
 
 	/** "Redirection for Contact Form 7": actions that happen in the browser of the visitor, a redirect or a thank-you popup. */
 	const REDIRECT = array( 'redirect', 'popup' );
@@ -625,7 +630,7 @@ class GuardNgin_Check_Forms {
 	private static function forwarding( $also, $id ) {
 		$out = array();
 		foreach ( $also as $name ) {
-			$why = isset( self::QUIET[ $name ] ) ? call_user_func( array( __CLASS__, self::QUIET[ $name ] ), $id ) : null;
+			$why = isset( self::QUIET[ $name ] ) ? call_user_func( array( __CLASS__, self::QUIET[ $name ] ), $id, $name ) : null;
 			if ( '' !== $why ) {
 				$out[] = $name . ( $why ? ' (' . $why . ')' : '' );
 			}
@@ -677,6 +682,23 @@ class GuardNgin_Check_Forms {
 			}
 		}
 		return $else ? implode( ', ', array_unique( $else ) ) : ( $known ? '' : 'no redirect found for this form' );
+	}
+
+	/**
+	 * Does Form Vault do anything else with a test than keep it in its own list? Version 2 marks it as a test: no lead, no
+	 * event for Google, no email, and it is deleted by itself. Only its hook for tests is left, for code of others.
+	 *
+	 * @param int    $id   Form. Not used: it does the same with every form.
+	 * @param string $name Folder.
+	 * @return string What else, or why it cannot be read. Empty = quiet.
+	 */
+	private static function vault_does( $id, $name ) {
+		$file = self::main_file( $name );
+		$head = is_readable( $file ) ? get_file_data( $file, array( 'version' => 'Version' ) ) : array();
+		if ( ! isset( $head['version'] ) || 2 !== (int) $head['version'] ) {
+			return 'unknown version';
+		}
+		return has_action( 'dfv_test_captured' ) ? 'other code does something with its tests' : '';
 	}
 
 	/**

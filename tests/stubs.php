@@ -147,6 +147,9 @@ function add_filter( $h, $f, $p = 10, $n = 1 ) {
 function add_action( $h, $f, $p = 10, $n = 1 ) {
 	add_filter( $h, $f, $p, $n );
 }
+function has_action( $h ) {
+	return ! empty( $GLOBALS['hooks'][ $h ] );
+}
 function remove_filter( $h, $f, $p = 10 ) {
 	foreach ( isset( $GLOBALS['hooks'][ $h ][ $p ] ) ? $GLOBALS['hooks'][ $h ][ $p ] : array() as $k => $one ) {
 		if ( $one[0] === $f ) {
