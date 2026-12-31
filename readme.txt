@@ -47,7 +47,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 = 1.3.9 =
 * Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night when nothing uses them. Before that GuardNgin makes a copy in the database, reads it back and compares it. The website is tested, and Undo in History puts the files back for 30 days. A file over 5 MB must be in the newest complete backup on the server.
 * Before such a log goes, the point and History say what is in it: how many messages, from when, the most frequent ones, and refused messages for the remote control of UpdraftPlus. Without personal data.
-* A file that is called error_log but is not a log, because it has PHP code, packed data or something else in it, is never deleted. A person has to look at it first.
+* A file that is called error_log and has PHP code in it is never deleted, and an urgent point says so. One that GuardNgin cannot judge, for example with packed data or larger than 64 MB, stays too, without an alarm.
 * A new point says when visitors can read such a log.
 
 = 1.3.8 =

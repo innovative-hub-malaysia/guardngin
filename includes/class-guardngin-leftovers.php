@@ -57,12 +57,20 @@ class GuardNgin_Leftovers {
 	const KNOWN = '~^(?:\[\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}[^\]\n]*\]|(?:PHP )?Stack trace:|PHP +\d+\. |#\d+ |  thrown in |\s*$)~m';
 
 	/**
-	 * What a log never has, and what somebody hides in one. In real logs the longest run of letters and numbers was 81, and the
-	 * longest piece without a space 167.
+	 * What a log never has, and what somebody hides in one: a real sign of a hack. With short_open_tag PHP runs what comes after
+	 * each <? also without a space. Only <?xml version= is always a mistake for it, see DOUBTS.
 	 */
 	const SIGNS = array(
-		'has PHP code in it'                    => '~<\?(?:php|=|\s)|<script[^>]+php~i',
-		'has bytes in it that are no text'      => '~[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]~',
+		'has PHP code in it'               => '~<\?(?!xml\s+version=)|<script\s+language\s*=\s*["\']?php~i',
+		'has bytes in it that are no text' => '~[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]~',
+	);
+
+	/**
+	 * What can hide something, but ordinary messages of plugins have it too. Such a log stays, and nobody is alarmed. In real
+	 * logs the longest run of letters and numbers was 81, and the longest piece without a space 167.
+	 */
+	const DOUBTS = array(
+		'has XML or a script in it'             => '~<\?|<script[^>]+php~i',
 		'has packed data in it'                 => '~[A-Za-z0-9+/=_-]{501}|(?:^[A-Za-z0-9+/=_-]{40,500}\r?\n){8}~m',
 		'has a very long piece without a space' => '~[^\s]{2001}~',
 	);
@@ -114,8 +122,8 @@ class GuardNgin_Leftovers {
 	 *
 	 * @param string   $name Path in the folder of WordPress.
 	 * @param int|null $now  Time.
-	 * @return array is = none, odd (a person must look inside), used, grows, new or good, why = reason, and for a good one size,
-	 *               time, sum.
+	 * @return array is = none, odd (a sign of a hack, a person must look inside), unsure (it cannot be judged), used, grows, new
+	 *               or good, why = reason, and for a good one size, time, sum.
 	 */
 	public static function look( $name, $now = null ) {
 		$now  = null === $now ? time() : $now;
@@ -123,6 +131,9 @@ class GuardNgin_Leftovers {
 		$kind = self::kind( $name );
 		$odd  = static function ( $why ) {
 			return array( 'is' => 'odd', 'why' => $why );
+		};
+		$unsure = static function ( $why ) {
+			return array( 'is' => 'unsure', 'why' => $why );
 		};
 		clearstatcache( true, $path );
 		if ( ! $kind || ( ! is_link( $path ) && ! file_exists( $path ) ) ) {
@@ -139,27 +150,34 @@ class GuardNgin_Leftovers {
 			return $odd( 'has another owner than WordPress' );
 		}
 		if ( 'random' === $kind && self::RANDOM !== $stat['size'] ) {
-			return $odd( 'has not the size of a file of OpenSSL' );
+			return $unsure( 'has not the size of a file of OpenSSL' );
 		}
 		if ( $stat['size'] > self::MAX ) {
-			return $odd( 'too large to look inside' );
+			return $unsure( 'too large to look inside' );
 		}
 		$read = self::read( $path );
 		if ( ! $read || $read['size'] !== $stat['size'] ) {
-			return $odd( 'cannot be read' );
+			return $unsure( 'cannot be read' );
 		}
-		if ( $read['sign'] && ( 'log' === $kind || key( self::SIGNS ) === $read['sign'] ) ) {
-			return $odd( $read['sign'] );
+		if ( 'random' === $kind && key( self::SIGNS ) === $read['sign'] ) {
+			// One of 64 real ones has these two characters by chance, but no words after them.
+			return preg_match( '~<\?[\t\r\n -\x7e]{6}|<script~i', $read['end'] ) ? $odd( $read['sign'] ) : $unsure( 'has the characters <? in it' );
+		}
+		if ( $read['sign'] && 'log' === $kind ) {
+			return isset( self::SIGNS[ $read['sign'] ] ) ? $odd( $read['sign'] ) : $unsure( $read['sign'] );
+		}
+		if ( $read['lost'] ) {
+			return $unsure( 'PHP could not search all of it' );
 		}
 		$good = array( 'is' => 'good', 'why' => '', 'size' => $stat['size'], 'time' => $stat['mtime'], 'sum' => $read['sum'] );
 		if ( 'random' === $kind ) {
 			return $good;
 		}
 		if ( ! preg_match( self::LINE, $read['first'], $m, PREG_OFFSET_CAPTURE ) || $m[0][1] ) {
-			return $odd( 'does not begin like a log of PHP' );
+			return $unsure( 'does not begin like a log of PHP' );
 		}
 		if ( $read['other'] > $read['lines'] / 2 ) {
-			return $odd( 'has mostly lines that are not those of a log of PHP' );
+			return $unsure( 'has mostly lines that are not those of a log of PHP' );
 		}
 		$ini = function_exists( 'ini_get' ) ? ini_get( 'error_log' ) : null;
 		if ( null === $ini ) {
@@ -170,7 +188,7 @@ class GuardNgin_Leftovers {
 		}
 		$last = self::last_line( $read['end'] );
 		if ( ! $last ) {
-			return $odd( 'its last lines are not those of a log of PHP' );
+			return $unsure( 'its last lines are not those of a log of PHP' );
 		}
 		$last = max( $last, $stat['mtime'] );
 		if ( $last > $now - self::QUIET ) {
@@ -210,11 +228,12 @@ class GuardNgin_Leftovers {
 	 * Size, sum and content of an open file.
 	 *
 	 * @param resource $h File.
-	 * @return array size, sum, first and end = text, sign = what a log never has, lines, other = lines that are not of a log.
+	 * @return array size, sum, first and end = text, sign = see SIGNS and DOUBTS, lost = PHP gave up a search, lines,
+	 *               other = lines that are not of a log.
 	 */
 	private static function sum( $h ) {
 		$hash  = hash_init( 'sha256' );
-		$r     = array( 'size' => 0, 'sum' => '', 'first' => '', 'end' => '', 'sign' => '', 'lines' => 0, 'other' => 0 );
+		$r     = array( 'size' => 0, 'sum' => '', 'first' => '', 'end' => '', 'sign' => '', 'lost' => false, 'lines' => 0, 'other' => 0 );
 		$start = true;
 		while ( ! feof( $h ) ) {
 			$text = fread( $h, MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -230,9 +249,11 @@ class GuardNgin_Leftovers {
 			$r['other'] += max( 0, $lines - (int) preg_match_all( self::KNOWN, $start ? $text : 'x' . $text ) );
 			$start       = "\n" === substr( $text, -1 );
 			$text        = $r['end'] . $text; // The end of the piece before: code can stand across the border.
-			foreach ( self::SIGNS as $why => $sign ) {
-				// The first one in the list says the most. Also when PHP gives up the search: then nobody knows.
-				if ( $why === $r['sign'] || 0 !== preg_match( $sign, $text ) ) {
+			foreach ( self::SIGNS + self::DOUBTS as $why => $sign ) {
+				// The first one in the list says the most.
+				$is        = $why === $r['sign'] ? 1 : preg_match( $sign, $text );
+				$r['lost'] = $r['lost'] || false === $is;
+				if ( $is ) {
 					$r['sign'] = $why;
 					break;
 				}
@@ -435,11 +456,11 @@ class GuardNgin_Leftovers {
 	 */
 	private static function is_open( $name ) {
 		$r    = GuardNgin_Tools::get( site_url( '/' . $name ), array( 'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 300 ) );
-		$text = (string) file_get_contents( ABSPATH . $name, false, null, 0, 100 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		if ( ! $r['code'] || $r['code'] >= 500 || 429 === $r['code'] ) {
+		$text = is_readable( ABSPATH . $name ) ? (string) file_get_contents( ABSPATH . $name, false, null, 0, 100 ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( '' === $text || ! $r['code'] || $r['code'] >= 500 || 429 === $r['code'] ) {
 			return null;
 		}
-		return '' !== $text && 0 === strpos( $r['body'], $text );
+		return 0 === strpos( $r['body'], $text );
 	}
 
 	/**
@@ -531,6 +552,16 @@ class GuardNgin_Leftovers {
 		if ( $odd ) {
 			$out[] = $t::item( 'house-files-false', 'ask', 'Files that are not what their name says: ' . count( $odd ), $t::join( $odd, 6 ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' );
 		}
+		$unsure = $list( 'unsure' );
+		if ( $unsure ) {
+			$say = array();
+			foreach ( $unsure as $name => $why ) {
+				$say[] = $name . ' (' . $why . ')';
+			}
+			$one   = 1 === count( $unsure );
+			$only  = isset( $unsure['wp-admin/.rnd'] ) ? 'what ' . ( $one ? 'its name says' : 'their names say' ) : ( $one ? 'a log' : 'logs' );
+			$out[] = $t::item( 'house-files-unsure', 'info', 'Leftover files that GuardNgin does not touch: ' . count( $unsure ), $t::join( $say, 6 ) . '. GuardNgin cannot tell that ' . ( $one ? 'this is' : 'these are' ) . ' only ' . $only . ', so ' . ( $one ? 'it stays' : 'they stay' ) . '. There is nothing to do.' );
+		}
 		$read = array_keys( array_filter( $open ) );
 		if ( $read ) {
 			$out[] = $t::item( 'house-files-open', 'ask', 'Visitors can read a log of PHP errors: ' . count( $read ), $t::join( $read, 6 ) . '. It says a lot about the website and the server. Ask the hosting company to refuse every address that ends with error_log.' );
@@ -565,7 +596,7 @@ class GuardNgin_Leftovers {
 	}
 
 	/**
-	 * Last error in a log, without personal data.
+	 * Last error of PHP in a log. Other messages can hold anything, also a key, so their text is left out as in tell().
 	 *
 	 * @param string $name File.
 	 * @return string
@@ -573,12 +604,11 @@ class GuardNgin_Leftovers {
 	private static function last_error( $name ) {
 		$errors = GuardNgin_Runner::load( 'errors' );
 		$text   = GuardNgin_Tools::tail( ABSPATH . $name, self::END );
-		$last   = $errors::messages( $text, 0 )['text']; // Not one of a command on the server.
-		if ( '' === $last ) {
-			preg_match_all( '~^\[[^\]\n]+\] (.+)$~m', $text, $m );
-			$last = (string) end( $m[1] );
+		$r      = $errors::messages( $text, 0 ); // Not one of a command on the server.
+		if ( $r['php'] ) {
+			return self::words( $r['php'] ) . ' (' . wp_date( 'Y-m-d', $r['time'] ) . ').';
 		}
-		return '' !== $last ? rtrim( substr( $errors::mask( preg_replace( '~^PHP [\w ]+:\s+~', '', $last ) ), 0, 220 ), '.' ) . '.' : 'it could not be read.';
+		return $r['n'] ? self::words( $r['text'] ) . '.' : 'it could not be read.';
 	}
 
 	/**
@@ -778,20 +808,24 @@ class GuardNgin_Leftovers {
 	 * Undo: the files come back from their copies.
 	 *
 	 * @param array $files Name => see drop().
-	 * @return array ok, message.
+	 * @return array ok, message, open = files that are not back although their copy is still there, as in $files.
 	 */
 	public static function undo( $files ) {
 		$back = array();
-		$left = array();
+		$open = array();
+		$lost = array();
 		foreach ( $files as $name => $was ) {
 			if ( self::back( $name, $was ) ) {
 				$back[] = $name;
+			} elseif ( $was['key'] && GuardNgin_Copies::load( $was['key'] ) ) {
+				$open[ $name ] = $was;
 			} else {
-				$left[] = $name;
+				$lost[] = $name;
 			}
 		}
-		$no = $left ? ' Not put back: ' . GuardNgin_Tools::join( $left, 6 ) . '. The copy is older than 30 days, or there is another file with this name.' : '';
-		return array( 'ok' => (bool) $back, 'message' => ( $back ? 'The files are back: ' . GuardNgin_Tools::join( $back, 6 ) . '.' : 'Nothing was put back.' ) . $no );
+		$no  = $open ? ' Not put back: ' . GuardNgin_Tools::join( array_keys( $open ), 6 ) . '. There is another file with this name, or the server did not allow it. The copy stays until it is 30 days old: move the other file away and click Undo again.' : '';
+		$no .= $lost ? ' Not put back: ' . GuardNgin_Tools::join( $lost, 6 ) . '. There is no copy of it any more, they are deleted after 30 days.' : '';
+		return array( 'ok' => (bool) $back, 'message' => ( $back ? 'The files are back: ' . GuardNgin_Tools::join( $back, 6 ) . '.' : 'Nothing was put back.' ) . $no, 'open' => $open );
 	}
 
 	/**

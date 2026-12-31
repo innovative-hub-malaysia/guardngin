@@ -131,11 +131,11 @@ class GuardNgin_Check_Errors {
 	 *
 	 * @param string $log   Text.
 	 * @param int    $since Time.
-	 * @return array n = messages since then, text = the last one that is of the website, empty when there is none, from = time
-	 *               of the first one in the text.
+	 * @return array n = messages since then, text = the last one that is of the website, empty when there is none, php = the
+	 *               last one of these that PHP itself wrote, time = its time, from = time of the first one in the text.
 	 */
 	public static function messages( $log, $since ) {
-		$r     = array( 'n' => 0, 'text' => '', 'from' => 0 );
+		$r     = array( 'n' => 0, 'text' => '', 'php' => '', 'time' => 0, 'from' => 0 );
 		$roots = self::roots();
 		foreach ( preg_split( '~^(?=\[\d{2}-\w{3}-\d{4} )~m', $log ) as $one ) {
 			$time = preg_match( '~^\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] (.*)~', $one, $m ) ? (int) strtotime( $m[1] . ' ' . ( $m[2] ? $m[2] : 'UTC' ) ) : 0;
@@ -145,7 +145,13 @@ class GuardNgin_Check_Errors {
 			$r['from'] = $r['from'] ? $r['from'] : $time;
 			if ( $time > $since ) {
 				++$r['n'];
-				$r['text'] = self::is_ours( rtrim( $one ), $roots ) ? $m[3] : $r['text'];
+				if ( self::is_ours( rtrim( $one ), $roots ) ) {
+					$r['text'] = $m[3];
+					if ( preg_match( '~^PHP [A-Z][\w ]*:\s+\S~', $m[3] ) ) {
+						$r['php']  = $m[3];
+						$r['time'] = $time;
+					}
+				}
 			}
 		}
 		return $r;

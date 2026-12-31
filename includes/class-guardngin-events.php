@@ -33,7 +33,6 @@ class GuardNgin_Events {
 		'files-uploads-php',
 		'files-core-changed',
 		'house-files-false',
-		'house-files-open',
 		'security-odd-content',
 		'hacked-google',
 		'hacked-spam',

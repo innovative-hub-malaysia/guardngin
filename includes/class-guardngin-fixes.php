@@ -930,7 +930,16 @@ class GuardNgin_Fixes {
 			}
 			if ( GuardNgin_Leftovers::FIX === $line['fix'] ) {
 				$r = GuardNgin_Leftovers::undo( $line['old']['files'] );
-				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+				if ( ! $r['ok'] || ! $r['open'] ) {
+					return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+				}
+				// The line stays open for the others: their copies are still there, and only this line leads to them.
+				$log[ $n ]['old']['files'] = $r['open'];
+				$log[ $n ]['message']     .= ' Undo of ' . wp_date( 'Y-m-d' ) . ': ' . $r['message'];
+				update_option( self::LOG, $log, false );
+				self::stop( $line['fix'], 'undone' );
+				GuardNgin_Events::add( 'fix', $line['fix'], 'info', 'Taken back, but not for all files: ' . $all[ $line['fix'] ]['title'], array( 'by' => self::who() ) );
+				return array( 'ok' => true, 'message' => $r['message'] );
 			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
 				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );

@@ -114,7 +114,7 @@ group( 'where: every point is decided', static function () {
 		'pictures-saved',
 		'pictures-nobody',
 		'settings-identity', 'settings-address', 'settings-admin-email', 'settings-admin-email-waiting', 'settings-timezone', 'settings-home', 'settings-search', 'settings-permalinks', 'settings-privacy', 'settings-comments', 'settings-open-comments', 'settings-waiting-comments',
-		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread', 'house-files', 'house-files-log', 'house-files-backup', 'house-files-wait',
+		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread', 'house-files', 'house-files-log', 'house-files-backup', 'house-files-wait', 'house-files-unsure',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
 		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-404-page', 'content-robots', 'content-sitemap', 'content-tests',
