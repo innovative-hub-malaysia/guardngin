@@ -152,17 +152,19 @@ class GuardNgin_Cache_Rule {
 	 * What the last look has found.
 	 *
 	 * @return array open = PHP files open in these folders, shut, dark = could not be tested, no = folder => why no rule can be
-	 *               written there, doubt = reasons for a question, php = PHP files that nobody knows.
+	 *               written there, doubt = reasons for a question, php = PHP files that nobody knows, but =
+	 *               folders in them with a .htaccess that lets PHP open.
 	 */
 	public static function known() {
-		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array() );
+		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'but' => array() );
 		$all = self::state();
 		foreach ( self::folders() as $name ) {
 			$s     = isset( $all[ $name ] ) ? $all[ $name ] : array();
 			$is    = isset( $s['runs'] ) ? $s['runs'] : null;
 			$out[ null === $is ? 'dark' : ( $is ? 'open' : 'shut' ) ][] = $name;
-			$out['doubt'] = array_merge( $out['doubt'], isset( $s['doubt'] ) ? $s['doubt'] : array() );
-			$out['php']   = array_merge( $out['php'], isset( $s['php'] ) ? $s['php'] : array() );
+			foreach ( array( 'doubt', 'php', 'but' ) as $what ) {
+				$out[ $what ] = array_merge( $out[ $what ], isset( $s[ $what ] ) ? $s[ $what ] : array() );
+			}
 			if ( $is ) {
 				$no = self::blocked( $name );
 				$no = $no ? $no : ( isset( $s['why'] ) && $s['until'] > time() ? $s['why'] : '' );
@@ -173,6 +175,9 @@ class GuardNgin_Cache_Rule {
 		}
 		if ( ! empty( $all['code']['hit'] ) ) {
 			$out['doubt'][] = $all['code']['hit'];
+		}
+		if ( $out['but'] ) {
+			$out['doubt'][] = 'In ' . GuardNgin_Tools::join( $out['but'], 3 ) . ' a .htaccess lets PHP files open.';
 		}
 		$out['doubt'] = array_values( array_unique( $out['doubt'] ) );
 		return $out;
@@ -724,7 +729,7 @@ class GuardNgin_Cache_Rule {
 		if ( ! isset( $job->data['todo'] ) ) {
 			GuardNgin_Runner::readonly() || self::finish();
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'doubt' => array(), 'code' => null, 'hit' => '' );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
 				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) ) {
@@ -745,9 +750,8 @@ class GuardNgin_Cache_Rule {
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			$doubt = array_merge( $job->data['doubt'], self::opened( $name ) );
-			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => $doubt, 'php' => $job->data['php'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
-			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'doubt' => array() ) );
+			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
+			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'but' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
 		while ( $job->data['gone'] ) {
@@ -779,8 +783,8 @@ class GuardNgin_Cache_Rule {
 				}
 				if ( '.htaccess' === $file ) {
 					$text = (string) @file_get_contents( $path, false, null, 0, 100000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-					if ( preg_match( '~<Files(Match)?\b[^>]*ph[^>]*>(?:(?!</Files).)*(\bgranted\b|Allow\s+from\s+all)~is', $text ) ) {
-						$job->data['doubt'][] = self::names( array( $name ) ) . ' has a .htaccess in a folder that lets PHP files open.';
+					if ( count( $job->data['but'] ) < 50 && self::lets_in( $text ) ) {
+						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
 					}
 				} elseif ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file ) && count( $job->data['php'] ) < 50 && ! self::harmless( $path ) ) {
 					$job->data['php'][] = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
@@ -788,6 +792,31 @@ class GuardNgin_Cache_Rule {
 			},
 			$job->data['at']
 		);
+	}
+
+	/**
+	 * Does a .htaccess let PHP files open, although one above it refuses them? Only lines for files are stronger than ours.
+	 *
+	 * @param string $text Its content.
+	 * @return bool
+	 */
+	private static function lets_in( $text ) {
+		$text = (string) preg_replace( '~^\s*#.*$~m', '', $text );
+		if ( preg_match( '~^\s*(AddHandler|SetHandler|AddType|ForceType)\b.*php~mi', $text ) ) {
+			return true;
+		}
+		preg_match_all( '~<Files(Match)?\s+(\~\s*)?(["\']?)([^>]*?)\3\s*>(.*?)</Files~is', $text, $m, PREG_SET_ORDER );
+		foreach ( $m as $one ) {
+			if ( ! preg_match( '~\bgranted\b|\bAllow\s+from\s+all\b~i', $one[5] ) ) {
+				continue;
+			}
+			foreach ( array( 'x.php', 'index.php', 'x.phtml', 'x.phar' ) as $file ) {
+				if ( $one[1] || $one[2] ? @preg_match( '~' . str_replace( '~', '\~', $one[4] ) . '~', $file ) : fnmatch( $one[4], $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- somebody else wrote it.
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

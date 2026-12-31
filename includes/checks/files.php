@@ -386,7 +386,7 @@ class GuardNgin_Check_Files {
 		} elseif ( $k['dark'] ) {
 			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' );
 		} elseif ( $k['shut'] ) {
-			$out[] = $t::item( 'files-cache-rule', 'ok', 'PHP files are refused in the cache folders', GuardNgin_Cache_Rule::names( $k['shut'] ) . '. Tested on the website.' . ( $k['doubt'] ? ' ' . implode( ' ', $k['doubt'] ) . ' When a page misses its look, use Undo in History.' : '' ) );
+			$out[] = $k['but'] ? $t::item( 'files-cache-rule', 'info', 'PHP files are refused in the cache folders, but not in every folder in them', implode( ' ', $k['doubt'] ) . ' Autoptimize needs that. If you do not use it, show this folder to the hosting company.' ) : $t::item( 'files-cache-rule', 'ok', 'PHP files are refused in the cache folders', GuardNgin_Cache_Rule::names( $k['shut'] ) . '. Tested on the website.' . ( $k['doubt'] ? ' ' . implode( ' ', $k['doubt'] ) . ' When a page misses its look, use Undo in History.' : '' ) );
 		}
 		return $out;
 	}

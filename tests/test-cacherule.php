@@ -377,10 +377,33 @@ group( 'cache rule: somebody needs PHP there', static function () {
 	cache_site();
 	same( 'the front page has only CSS', 'fix', cache_point()[0] );
 
-	cache_site( array( 'cache/js/.htaccess' => "<Files *.php>\nRequire all granted\n</Files>\n" ) );
-	same( 'a deeper file lets PHP in', 'ask', cache_point()[0] );
-	cache_site( array( 'cache/js/.htaccess' => "<Files *.php>\nRequire all denied\n</Files>\n<Files *.css>\nRequire all granted\n</Files>\n" ) );
-	same( 'a deeper file refuses it', 'fix', cache_point()[0] );
+	// A .htaccess in a folder of the cache is stronger than the rule above it.
+	foreach ( array(
+		'Files'       => array( "<Files *.php>\nRequire all granted\n</Files>\n", 'ask' ),
+		'old Apache'  => array( "<IfModule x.c>\n  <Files \"*.php\">\n    Order allow,deny\n    Allow from all\n  </Files>\n</IfModule>\n", 'ask' ),
+		'everything'  => array( "<FilesMatch \".*\">\nRequire all granted\n</FilesMatch>\n", 'ask' ),
+		'one name'    => array( "<Files index.php>\nRequire all granted\n</Files>\n", 'ask' ),
+		'with ~'      => array( "<Files ~ \"\\.ph\">\nRequire all granted\n</Files>\n", 'ask' ),
+		'a handler'   => array( "AddHandler application/x-httpd-php .css\n", 'ask' ),
+		'a type'      => array( "<FilesMatch \"\\.jpg$\">\nSetHandler application/x-httpd-php\n</FilesMatch>\n", 'ask' ),
+		'refused'     => array( "<Files *.php>\nRequire all denied\n</Files>\n<Files *.css>\nRequire all granted\n</Files>\n", 'fix' ),
+		'only CSS'    => array( "<FilesMatch \"\\.(css|js)$\">\nRequire all granted\n</FilesMatch>\n", 'fix' ),
+		'no Files'    => array( "Require all granted\n", 'fix' ),
+		'broken'      => array( "<FilesMatch \"(\">\nRequire all granted\n</FilesMatch>\n", 'fix' ),
+		'a comment'   => array( "# AddHandler application/x-httpd-php .css\n# <Files *.php>\n# Require all granted\n# </Files>\n", 'fix' ),
+	) as $what => list( $text, $is ) ) {
+		cache_site( array( 'cache/js/.htaccess' => $text ) );
+		same( "a deeper file, $what", $is, cache_point()[0] );
+	}
+	// The rule is in, and such a file comes later: that is not "all is refused".
+	cache_site();
+	cache_point();
+	cache_night();
+	mkdir( WP_CONTENT_DIR . '/cache/js/deep', 0755, true );
+	file_put_contents( WP_CONTENT_DIR . '/cache/js/deep/.htaccess', "<Files *.php>\nRequire all granted\n</Files>\n" );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
+	$i = cache_points()['files-cache-rule'];
+	same( 'a deeper file comes later', array( 'info', 1, 1 ), array( $i['status'], preg_match( '~not in every folder~', $i['title'] ), preg_match( '~wp-content/cache/js/deep~', $i['detail'] ) ) );
 } );
 
 group( 'cache rule: PHP files that are there', static function () {
