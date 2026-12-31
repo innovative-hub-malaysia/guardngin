@@ -37,6 +37,56 @@ class GuardNgin_Events {
 	const TYPES = array( 'problem', 'solved', 'fix', 'update', 'user', 'plugin', 'file', 'login', 'guard' );
 
 	/**
+	 * Reasons of the pieces of own work that run now, the inner one last. Private, and only in this request: nothing from
+	 * outside can switch it on.
+	 *
+	 * @var array
+	 */
+	private static $own = array();
+
+	/**
+	 * Do a piece of GuardNgin's own work: a fix, an undo, a form test, its update. What changes meanwhile is no alarm.
+	 *
+	 * @param callable $do  Work.
+	 * @param string   $why Reason, for the event.
+	 * @return mixed What the work gives back. An error of it goes on to the caller.
+	 */
+	public static function own( callable $do, string $why ) {
+		$before = self::$own;
+		// "exit" in the work skips "finally", and then the end of the request would still count as own work.
+		add_action( 'shutdown', array( __CLASS__, 'own_ends' ), PHP_INT_MIN );
+		self::$own[] = $why;
+		try {
+			return $do();
+		} finally {
+			self::$own = $before;
+		}
+	}
+
+	/** Nothing is own work any more. */
+	public static function own_ends() {
+		self::$own = array();
+	}
+
+	/**
+	 * Is GuardNgin itself at work at this moment?
+	 *
+	 * @return bool
+	 */
+	public static function is_own(): bool {
+		return (bool) self::$own;
+	}
+
+	/**
+	 * Why is it at work?
+	 *
+	 * @return string Empty when it is not.
+	 */
+	public static function own_reason(): string {
+		return self::$own ? (string) end( self::$own ) : '';
+	}
+
+	/**
 	 * Write one event down.
 	 *
 	 * @param string $type   One of TYPES.

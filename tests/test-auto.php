@@ -289,3 +289,43 @@ group( 'events of a round', static function () {
 	same( 'round: ignored is not solved', array( 'solved security-admins info' ), $news( $http ) );
 	same( 'round: comes back', array( 'problem security-admins urgent' ), $news( $adm ) );
 } );
+
+group( 'own work', static function () {
+	$E = 'GuardNgin_Events';
+	same( 'own: not at first', array( false, '' ), array( $E::is_own(), $E::own_reason() ) );
+	$in = $E::own( static function () use ( $E ) {
+		$inner = $E::own( static function () use ( $E ) {
+			return array( $E::is_own(), $E::own_reason() );
+		}, 'inner' );
+		return array( $inner, $E::is_own(), $E::own_reason() );
+	}, 'outer' );
+	same( 'own: inside, also after an inner call', array( array( true, 'inner' ), true, 'outer' ), $in );
+	same( 'own: off afterwards', array( false, '' ), array( $E::is_own(), $E::own_reason() ) );
+	$said = '';
+	$mid  = null;
+	try {
+		$E::own( static function () use ( $E, &$mid ) {
+			try {
+				$E::own( static function () {
+					throw new Error( 'inner' );
+				}, 'b' );
+			} catch ( Error $e ) {
+				$mid = $E::own_reason();
+			}
+			throw new RuntimeException( 'outer' );
+		}, 'a' );
+	} catch ( RuntimeException $e ) {
+		$said = $e->getMessage();
+	}
+	same( 'own: errors go on, and it is off again', array( 'a', 'outer', false ), array( $mid, $said, $E::is_own() ) );
+	// "exit" in the work: the hooks at the end of the request are not own work.
+	$end = null;
+	$E::own( static function () use ( $E, &$end ) {
+		do_action( 'shutdown' );
+		$end = $E::is_own();
+	}, 'x' );
+	same( 'own: off at the end of the request', false, $end );
+	same( 'own: nothing from outside', array(), array_filter( ( new ReflectionClass( $E ) )->getProperties(), static function ( $p ) {
+		return ! $p->isPrivate();
+	} ) );
+} );
