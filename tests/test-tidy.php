@@ -221,10 +221,26 @@ group( 'visitors: subfolders, a new server, the time', static function () {
 	same( 'again: no clear answer, the old one counts', array( 'info', 7 ), array( visitor_point()['status'], $age() ) );
 	$old( 31 );
 	same( 'again: but not for ever', 'fix', visitor_point()['status'] );
+	// Then the rule is tried again. A rule that worked stays as long as nobody knows that it does not.
+	foreach ( array( 'refuses', 'down', 'elsewhere', 'dies' ) as $kind ) {
+		$old( 31 );
+		tidy_server( $kind );
+		$r = GuardNgin_Tidy::close();
+		same( "again, $kind: the rule stays", array( false, true, true, 1 ), array( $r['ok'], ! empty( $r['unsure'] ), is_file( "$dir/.htaccess" ), substr_count( $r['message'], 'the rule is there, but the website gave no clear answer' ) ) );
+	}
+	tidy_server( 'follows' );
+	same( 'again: and counts as soon as the website answers', array( true, 'info', 0 ), array( GuardNgin_Tidy::close()['ok'], visitor_point()['status'], $age() ) );
+	// A server that says "not found" for "forbidden" is asked again as well.
+	foreach ( array( 6, 6, 6 ) as $days ) {
+		$old( $days );
+		tidy_server( 'notfound' );
+		same( 'again: not found is closed', array( 'info', 0, true ), array( visitor_point()['status'], $age(), is_file( "$dir/.htaccess" ) ) );
+	}
 	$old( 7 );
 	tidy_server( 'deaf' );
 	same( 'again: a new server does not follow', array( 'fix', null ), array( visitor_point()['status'], $age() ) );
 	GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+	same( 'again: a rule that does nothing goes', false, is_file( "$dir/.htaccess" ) );
 	same( 'again: then a person', 'ask', GuardNgin_Fixes::judge( visitor_point() )['status'] );
 	same( 'again: no test file stays', array( array( '.', '..', 'a.pdf' ), array( '.', '..', 'cfdb7_uploads' ) ), array( scandir( $dir ), scandir( WP_CONTENT_DIR . '/uploads' ) ) );
 

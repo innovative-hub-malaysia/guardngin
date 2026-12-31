@@ -46,6 +46,9 @@ class GuardNgin_Tidy {
 	/** After so many seconds no other folder is started, it waits for the next night. */
 	const START = 8;
 
+	/** So many seconds one folder may take. */
+	const LIMIT = 22;
+
 	/** More subfolders with an own .htaccess than this are not tested one by one: then a person looks. */
 	const PLACES = 6;
 
@@ -215,21 +218,23 @@ class GuardNgin_Tidy {
 					self::know( $name, self::sum( $name ) );
 					return $say( '', false, $mine );
 				}
-				if ( null === $is && ! $mine ) {
-					return $say( 'the website gave no clear answer.', true );
+				if ( null === $is ) {
+					// An own rule from before stays: it worked when it was tested, and the files of visitors are behind it.
+					return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'the website gave no clear answer.', true );
 				}
 				if ( $had && ! $mine ) {
 					return $say( 'there is a .htaccess of somebody else, and it does not close the folder. GuardNgin does not change it.' );
 				}
-				// Until it is proven, the file goes when PHP stops.
-				self::$open[] = $file;
+				if ( ! $mine ) {
+					// Until it is proven, the file goes when PHP stops.
+					self::$open[] = $file;
+				}
 				if ( ! $mine && strlen( self::DENY ) !== @file_put_contents( $file, self::DENY, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 					return $say( 'WordPress may not write there.' );
 				}
-				$was = true === $is;
 				$end = microtime( true ) + self::WAIT * self::$pause;
 				do {
-					$is = $ask( $was );
+					$is = $ask();
 					if ( false === $is ) {
 						self::$open = array_diff( self::$open, array( $file ) );
 						self::know( $name, self::sum( $name ) );
@@ -237,9 +242,11 @@ class GuardNgin_Tidy {
 					}
 					usleep( (int) ( self::$pause * 1000000 ) );
 				} while ( microtime( true ) < $end );
-				return null === $is
-					? $say( 'with the new rule the website gave no clear answer, so it was taken out again.', true )
-					: $say( 'the website still gives the files out with the rule, so it was taken out again. Ask the hosting company to close the folder.' );
+				if ( null === $is ) {
+					return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'with the new rule the website gave no clear answer, so it was taken out again.', true );
+				}
+				self::$open[] = $file;
+				return $say( 'the website still gives the files out with the rule, so it was taken out again. Ask the hosting company to close the folder.' );
 			}
 		);
 		return $r ? $r : $say( 'WordPress may not write there.' );
@@ -286,10 +293,11 @@ class GuardNgin_Tidy {
 					return null;
 				}
 			}
+			$stop = microtime( true ) + self::LIMIT;
 			return $do(
-				static function ( $was = false ) use ( $all, $word ) {
+				static function () use ( $all, $word, $stop ) {
 					foreach ( array_slice( $all, 1 ) as $one ) {
-						$is = self::opens( $one, $word, $was );
+						$is = microtime( true ) < $stop ? self::opens( $one, $word ) : null;
 						if ( false !== $is ) {
 							return $is;
 						}
@@ -342,15 +350,15 @@ class GuardNgin_Tidy {
 	 *
 	 * @param string $file Test file, from uploads on.
 	 * @param string $word What is in it.
-	 * @param bool   $was  It opened a moment ago. Only then "not found" means closed: some servers say that instead of "forbidden".
-	 * @return bool|null Null when it cannot be said: no answer, or an error of the server.
+	 * @return bool|null False = refused, or "not found", as some servers say instead: the file is there, and the one beside
+	 *                   the folder has to open. Null when it cannot be said: no answer, or an error of the server.
 	 */
-	private static function opens( $file, $word, $was = false ) {
+	private static function opens( $file, $word ) {
 		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), content_url( 'uploads/' . implode( '/', array_map( 'rawurlencode', explode( '/', $file ) ) ) ) ), array( 'timeout' => 5, 'redirection' => 1 ) );
 		if ( false !== strpos( $r['body'], $word ) ) {
 			return true;
 		}
-		return in_array( $r['code'], array( 401, 403 ), true ) || ( $was && in_array( $r['code'], array( 404, 410 ), true ) ) ? false : null;
+		return in_array( $r['code'], array( 401, 403, 404, 410 ), true ) ? false : null;
 	}
 
 	/**
