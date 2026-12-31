@@ -185,7 +185,7 @@ oldpics( 'space', static function () use ( $P ) {
 	$O  = 'GuardNgin_Old_Pictures';
 	$up = $GLOBALS['uploads'];
 	$gb = 1024 * MB_IN_BYTES;
-	same( 'old: free space', array( true, false, false, false, false ), array( $O::short( $gb / 2, 50 * $gb ), $O::short( 9 * $gb, 50 * $gb ), $O::short( false, false ), $O::short( 0, 0 ), $O::short( $gb / 2, $gb / 4 ) ) );
+	same( 'old: free space', array( true, false, false, false, false ), array( $O::short( $gb / 2, 50 * $gb ), $O::short( 9 * $gb, 50 * $gb ), $O::short( false, false ), $O::short( 0, 50 * $gb ), $O::short( $gb / 2, $gb / 4 ) ) );
 	same( 'old: the trial leaves nothing', array( true, array() ), array( $O::trial( $up ), glob( "$up/*.tmp" ) ) );
 	same( 'old: a trial in a folder that is not there', false, @$O::trial( "$up/none" ) );
 	old_state( array( 'last' => time(), 'night' => time(), 'bytes' => $O::NIGHT ) );
@@ -219,6 +219,34 @@ oldpics( 'disk full', static function () use ( $P ) {
 	same( 'old: the next night makes all', array( false, 6 ), array( night(), copies_made() ) );
 } );
 
+oldpics( 'closed folder', static function () use ( $P ) {
+	$up = $GLOBALS['uploads'];
+	chmod( "$up/2020", 0555 );
+	if ( ! is_writable( "$up/2020" ) ) {
+		same( 'old: a folder that is closed for PHP does not stop the rest', array( false, '' ), array( night(), GuardNgin_Old_Pictures::state()['stop'] ) );
+		same( 'old: and it is listed', '11.jpg: PHP may not write in its folder', get_post_meta( 11, $P::LEFT )[0] );
+	}
+	chmod( "$up/2020", 0777 );
+} );
+
+oldpics( 'lines', static function () use ( $P ) {
+	$line = static function () {
+		$job = new GuardNgin_Job();
+		do {
+			$items = GuardNgin_Check_Pictures::uploads( $job );
+		} while ( null === $items );
+		return array_column( $items, 'title', 'id' )['pictures-webp'];
+	};
+	server( 'follow' );
+	same( 'old: line while the copies are made', '0 of 3 pictures have a WebP copy', $line() );
+	GuardNgin_Rules::set_sending( 'no' );
+	same( 'old: line when nobody gets them', 'Pictures without a WebP copy: 6 of 6', $line() );
+	$db              = $GLOBALS['wpdb'];
+	$GLOBALS['wpdb'] = new Fake_Db();
+	same( 'old: no answer of the database is not "all done"', null, $P::saved()['all'] );
+	$GLOBALS['wpdb'] = $db;
+} );
+
 oldpics( 'busy', static function () {
 	$O = 'GuardNgin_Old_Pictures';
 	same( 'old: much slower than usual', array( true, false, false, false ), array( $O::is_slow( 7, 7, 2 ), $O::is_slow( 5, 5, 2 ), $O::is_slow( 1, 1, 0.1 ), $O::is_slow( 9, 9, 0 ) ) );
@@ -240,17 +268,27 @@ oldpics( 'numbers', static function () use ( $P ) {
 	$all = $P::saved();
 	$one = explode( '|', get_post_meta( 12, $P::SAVED ) );
 	unset( $GLOBALS['posts'][12], $GLOBALS['postmeta'][12] );
+	update_post_meta( 11, $P::OLD, array( 'n' => 1, 'tries' => 0 ) );
 	$s = $P::saved();
 	same( 'numbers: a deleted picture is out', array( 2, 2, $all['before'] - $one[0], $all['after'] - $one[1] ), array( $s['done'], $s['all'], $s['before'], $s['after'] ) );
 	// Sizes made again: out until its copies are checked.
 	$P::uploaded( get_post_meta( 11, '_wp_attachment_metadata' ), 11 );
-	same( 'numbers: made again', array( 1, 2 ), array( $P::saved()['done'], $P::saved()['all'] ) );
+	same( 'numbers: made again, from the start', array( 1, 2, '' ), array( $P::saved()['done'], $P::saved()['all'], get_post_meta( 11, $P::OLD ) ) );
 	night();
 	same( 'numbers: and counted again', $s, $P::saved() );
 	// Another entry for the same file.
 	attachment( 15, '2020/11.jpg', get_post_meta( 11, '_wp_attachment_metadata' ), 900 * DAY_IN_SECONDS );
 	night();
 	same( 'numbers: one file with two entries counts once', $s, $P::saved() );
+	attachment( 19, '2020/11.JPG', array(), 900 * DAY_IN_SECONDS );
+	GuardNgin_Old_Pictures::count( 19 );
+	same( 'numbers: A.JPG is not a.jpg', false, '-' === get_post_meta( 19, $P::SAVED ) );
+	unset( $GLOBALS['posts'][19], $GLOBALS['postmeta'][19] );
+	update_post_meta( 11, $P::SAVED, '-' );
+	GuardNgin_Old_Pictures::count( 15 );
+	same( 'numbers: one of the two always counts', false, '-' === get_post_meta( 15, $P::SAVED ) );
+	unset( $GLOBALS['posts'][15], $GLOBALS['postmeta'][15] );
+	GuardNgin_Old_Pictures::count( 11 );
 	// A copy that something else made, larger than the picture, and one that is only a little smaller.
 	file_put_contents( picture( '2020/16.jpg', 200, 200 ) . '.webp', str_repeat( 'x', 90000 ) );
 	attachment( 16, '2020/16.jpg', array(), 900 * DAY_IN_SECONDS );
@@ -283,8 +321,10 @@ oldpics( 'weekly count', static function () use ( $P ) {
 	night();
 	same( 'count: not before a week', array( 5, $old ), array( copies_made(), md5_file( "$up/2020/13.jpg.webp" ) ) );
 	old_state( array( 'counted' => time() - 8 * DAY_IN_SECONDS ) );
+	$GLOBALS['postmeta'][90] = array( '_wp_attached_file' => 'x.jpg', $P::SAVED => '9|9|9|1' );
 	same( 'count: no time, later', array( true, 0 ), array( night( -60 ), $O::state()['place'] ) );
 	same( 'count: in one part', false, night() );
+	same( 'count: numbers without a picture go', '', get_post_meta( 90, $P::SAVED ) );
 	same( 'count: the lost copy is there again', 6, copies_made() );
 	same( 'count: the picture that was replaced has a new copy', 500, getimagesize( "$up/2020/13.jpg.webp" )[0] );
 	$now = $P::saved();

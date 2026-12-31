@@ -43,6 +43,7 @@ same( 'parents a rule that refuses, in the block of WP Rocket', array( 'block "W
 $private = array( 'RewriteCond %{HTTP_COOKIE} !wordpress_logged_in', 'RewriteRule ^wp-content/uploads/private/ /login [R,L]' );
 foreach ( array( 'WP Rocket v3', 'All In One WP Security', 'GuardNgin' ) as $name ) {
 	same( "parents $name without its end", implode( ' | ', $private ), array_slice( parents( "# BEGIN $name", 'RewriteRule .* x [L]', ...$private ), -1 )[0] );
+	same( "parents $name, twice, one end", 1, count( parents( "# BEGIN $name", 'RewriteRule .* x [L]', "# BEGIN $name", 'RewriteRule .* x [L]', "# END $name" ) ) );
 	same( "parents $name, and another block before its end", 2, count( parents( "# BEGIN $name", 'RewriteRule .* x [L]', '# BEGIN Private', ...array_merge( $private, array( '# END Private', "# END $name" ) ) ) ) );
 }
 foreach ( array( GuardNgin_Parents::CONFIRM, file_get_contents( GUARDNGIN_DIR . 'README.md' ) ) as $n => $text ) {

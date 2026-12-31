@@ -228,7 +228,7 @@ class GuardNgin_Old_Pictures {
 	 * @return bool
 	 */
 	public static function short( $free, $all ) {
-		return $free > 0 && $all >= $free && $all > 2 * self::FREE && $free < self::FREE;
+		return $free > 0 && $all > 2 * self::FREE && $free < self::FREE;
 	}
 
 	/**
@@ -437,7 +437,7 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Was there a copy that is gone now, while its picture is still there?
+	 * Was there a copy that is gone now?
 	 *
 	 * @param int $id Attachment.
 	 * @return bool
@@ -445,7 +445,7 @@ class GuardNgin_Old_Pictures {
 	private static function lacks( $id ) {
 		$made = (array) get_post_meta( $id, GuardNgin_Pictures::COPIES, true );
 		foreach ( GuardNgin_Pictures::files( $id ) as $file ) {
-			if ( isset( $made[ basename( $file ) ] ) && is_file( $file ) && ! file_exists( $file . '.webp' ) ) {
+			if ( isset( $made[ basename( $file ) ] ) && ! file_exists( $file . '.webp' ) ) {
 				return true;
 			}
 		}
