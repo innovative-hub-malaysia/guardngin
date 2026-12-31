@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-holes.php';
+
 /**
  * Class GuardNgin_Check_Updates
  */
@@ -45,7 +47,7 @@ class GuardNgin_Check_Updates {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare' );
+		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', 'ask_org', 'ask_list', 'holes' );
 	}
 
 	/**
@@ -84,6 +86,26 @@ class GuardNgin_Check_Updates {
 	}
 
 	/**
+	 * Ask wordpress.org which plugins are closed or old.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function ask_org( $job ) {
+		return GuardNgin_Holes::ask( 'org', $job );
+	}
+
+	/**
+	 * Ask the public list of known holes.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function ask_list( $job ) {
+		return GuardNgin_Holes::ask( 'list', $job );
+	}
+
+	/**
 	 * What is new, not used, or not needed?
 	 *
 	 * @return array
@@ -98,13 +120,7 @@ class GuardNgin_Check_Updates {
 		$same   = isset( $offers->no_update ) ? (array) $offers->no_update : array();
 		$out    = array();
 
-		$core = get_site_transient( 'update_core' );
-		$next = '';
-		foreach ( isset( $core->updates ) ? (array) $core->updates : array() as $u ) {
-			if ( 'upgrade' === $u->response && version_compare( $u->current, get_bloginfo( 'version' ), '>' ) ) {
-				$next = version_compare( $u->current, $next ? $next : '0', '>' ) ? $u->current : $next;
-			}
-		}
+		$next  = self::next_core();
 		$out[] = $t::item( 'updates-core', $next ? 'ask' : 'ok', 'WordPress ' . get_bloginfo( 'version' ), $next ? 'Version ' . $next . ' is ready. Backup first.' : 'Newest version.' );
 
 		$out[] = self::itself();
@@ -162,6 +178,107 @@ class GuardNgin_Check_Updates {
 		}
 		$out[] = self::themes();
 		return $out;
+	}
+
+	/**
+	 * Newest version of WordPress that this website can get.
+	 *
+	 * @return string Empty = it has the newest one.
+	 */
+	private static function next_core() {
+		$core = get_site_transient( 'update_core' );
+		$next = '';
+		foreach ( isset( $core->updates ) ? (array) $core->updates : array() as $u ) {
+			if ( 'upgrade' === $u->response && version_compare( $u->current, get_bloginfo( 'version' ), '>' ) ) {
+				$next = version_compare( $u->current, $next ? $next : '0', '>' ) ? $u->current : $next;
+			}
+		}
+		return $next;
+	}
+
+	/**
+	 * Known holes. One point for each plugin or theme, with the version that solves it in its name: when somebody ignores
+	 * a hole, the next one in the same plugin is seen again.
+	 *
+	 * @return array
+	 */
+	public static function holes() {
+		$t    = 'GuardNgin_Tools';
+		$next = self::next_core();
+		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
+		$out  = array();
+		foreach ( GuardNgin_Holes::compare() as $x ) {
+			$by[ $x['state'] ][] = 'hit' === $x['state'] ? $x : trim( $x['name'] . ' ' . $x['version'] );
+		}
+		foreach ( $by['hit'] as $x ) {
+			$fix = 'core' === $x['kind'] ? $next : $x['fix'];
+			$ids = $x['ids'] ? ' Number of the hole: ' . $t::join( $x['ids'], 3 ) . '.' : '';
+			$say = 'No version that solves this is known yet. Switch it off or replace it.';
+			if ( 'core' === $x['kind'] ) {
+				$say = $fix ? 'Update to ' . $fix . ': Dashboard > Updates. Backup first.' : 'No newer version is ready yet. Look at Dashboard > Updates every day.';
+			} elseif ( $fix ) {
+				$get = $x['new'] && GuardNgin_Holes::cmp( $x['new'], $fix, $x['after'] ? 'gt' : 'ge' );
+				$say = ( $x['after'] ? 'It needs a version newer than ' . $fix : 'Solved in version ' . $fix ) . '. ' . ( $get ? 'Version ' . $x['new'] . ' is ready: Dashboard > Updates. Backup first.' : 'WordPress does not offer it here. Get it from the maker, or switch this off.' );
+			}
+			$out[] = $t::item( 'updates-hole-' . sanitize_key( str_replace( '.', '-', $x['kind'] . '-' . ( 'core' === $x['kind'] ? '' : $x['slug'] . '-' ) . ( $fix ? $fix : 'no-fix' ) ) ), 'ask', 'Known security hole: ' . $x['name'] . ' ' . $x['version'], $say . $ids );
+		}
+		if ( ! $by['hit'] && $by['ok'] ) {
+			$out[] = $t::item( 'updates-holes', 'ok', 'No known security holes in ' . count( $by['ok'] ) . ' that could be compared', 'WordPress, plugins and themes, also switched-off ones. Public list: wpvulnerability.net.' );
+		}
+		if ( $by['unlisted'] ) {
+			$out[] = $t::item( 'updates-holes-unlisted', 'info', 'Not in the list of known holes: ' . count( $by['unlisted'] ), $t::join( $by['unlisted'], 12 ) . '. Nobody has reported a hole there, or nobody has looked.' );
+		}
+		$odd = array_merge( $by['numbers'], $by['unclear'] );
+		if ( $odd ) {
+			$out[] = $t::item( 'updates-holes-numbers', 'info', 'Known holes cannot be compared: ' . count( $odd ), $t::join( $odd, 12 ) . '. The version numbers here are not the ones in the list, often because it is the paid version. Look at the website of the maker.' );
+		}
+		if ( $by['unasked'] ) {
+			$out[] = self::silent( $t::item( 'updates-holes-unasked', 'ask', 'Not checked for known holes: ' . count( $by['unasked'] ), $t::join( $by['unasked'], 12 ) . '. ' ), 'list', 'The public list (wpvulnerability.net) or wordpress.org' );
+		}
+		return array_merge( $out, self::alone() );
+	}
+
+	/**
+	 * Plugins that nobody looks after.
+	 *
+	 * @return array
+	 */
+	private static function alone() {
+		$t   = 'GuardNgin_Tools';
+		$a   = GuardNgin_Holes::alone();
+		$out = array();
+		foreach ( $a['closed'] as $x ) {
+			$bad   = $x['same'] && 'security-issue' === $x['info']['why'];
+			$say   = 'Closed' . ( $x['info']['since'] ? ' since ' . $x['info']['since'] : '' ) . '. Reason: ' . ( $x['info']['say'] ? $x['info']['say'] : 'not published yet, it can be a security hole' ) . '. ';
+			$out[] = $t::item( 'updates-closed-' . sanitize_key( str_replace( '.', '-', $x['slug'] . ( $bad ? '-security' : '' ) ) ), 'ask', ( $bad ? 'Closed for a security reason: ' : 'Closed on wordpress.org: ' ) . $x['name'], $say . ( $x['same'] ? 'It gets no updates any more. Replace it, then delete it.' : 'There it is called ' . $x['info']['name'] . '. When this is another plugin with the same folder name, ignore this point.' ) );
+		}
+		$old = array();
+		foreach ( $a['old'] as $x ) {
+			$old[] = $x['name'] . ' (' . wp_date( 'Y-m-d', $x['info']['changed'] ) . ')';
+		}
+		if ( $old ) {
+			$out[] = $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: ' . count( $old ), $t::join( $old, 12 ) . '. Look for a plugin that somebody still looks after.' );
+		} elseif ( $a['fine'] ) {
+			$out[] = $t::item( 'updates-old', 'ok', 'Plugins from wordpress.org that somebody looks after: ' . $a['fine'] );
+		}
+		if ( $a['unasked'] ) {
+			$out[] = self::silent( $t::item( 'updates-old-unasked', 'ask', 'Not known if somebody looks after them: ' . count( $a['unasked'] ), $t::join( $a['unasked'], 12 ) . '. ' ), 'org', 'wordpress.org' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Add to a point that a server did not answer, and since when.
+	 *
+	 * @param array  $item  Point.
+	 * @param string $which list or org.
+	 * @param string $who   Server.
+	 * @return array
+	 */
+	private static function silent( $item, $which, $who ) {
+		$last            = GuardNgin_Holes::last( $which );
+		$item['detail'] .= $who . ' did not answer. Last answer: ' . ( $last ? wp_date( 'Y-m-d', $last ) : 'never' ) . '. The next round asks again. When this stays, ask the hosting company if the server may call other websites.';
+		return $item;
 	}
 
 	/**
