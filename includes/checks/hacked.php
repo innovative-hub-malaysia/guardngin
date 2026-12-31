@@ -21,6 +21,12 @@ class GuardNgin_Check_Hacked {
 	/** Characters of a text that are read at once. */
 	const PIECE = 300000;
 
+	/** Name of an option that is only a sum. */
+	const SUM = '~^[0-9a-f]{32}$~D';
+
+	/** Longest value of such an option that is read at once, to see what it is. */
+	const WHOLE = 3000000;
+
 	/** Rows of a table that one question may go through. */
 	const ROWS = 1000;
 
@@ -733,22 +739,54 @@ class GuardNgin_Check_Hacked {
 	}
 
 	/**
+	 * Is this the answer about a new version that a paid plugin keeps under a sum as name? The updater of EDD Software
+	 * Licensing does that, in many plugins: exactly timeout and value, and value is JSON with new_version and slug, or "false".
+	 *
+	 * With code or a coded piece in it, it is not. The download link has a long key, so addresses do not count.
+	 *
+	 * @param string $value The complete value.
+	 * @return bool
+	 */
+	public static function is_update_cache( $value ) {
+		$all = @unserialize( $value, array( 'allowed_classes' => false ) ); // phpcs:ignore
+		if ( ! is_array( $all ) || 2 !== count( $all ) || ! isset( $all['timeout'], $all['value'] ) || ! is_int( $all['timeout'] ) || ! is_string( $all['value'] ) ) {
+			return false;
+		}
+		if ( 'false' === $all['value'] ) {
+			return true;
+		}
+		$json = json_decode( $all['value'], true );
+		if ( ! is_array( $json ) || ! isset( $json['new_version'], $json['slug'] ) || ! is_string( $json['new_version'] ) || ! is_string( $json['slug'] ) ) {
+			return false;
+		}
+		// Written again, so that no letter hides behind its number.
+		$text = (string) wp_json_encode( $json, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		$text = preg_replace( '~https?://[^\s"\\\\<>]{1,2000}+(?![^\s"\\\\<>])~i', ' ', $text );
+		return is_string( $text ) && 0 === preg_match( '~<\?(?:php|=)|\bev' . 'al\s*\(|[A-Za-z0-9+/=_-]{200}~i', $text );
+	}
+
+	/**
 	 * Judge one option.
 	 *
-	 * @param string $name  Name.
-	 * @param string $value Value as it is in the database.
-	 * @param array  $own   Hosts of this website.
-	 * @param string $about What the website is about.
-	 * @return array As judge(), and odd = a random name with a large coded value.
+	 * @param string    $name  Name.
+	 * @param string    $value Value as it is in the database, or a piece of it.
+	 * @param array     $own   Hosts of this website.
+	 * @param string    $about What the website is about.
+	 * @param bool|null $cache Is the complete value the answer about a new version? Null = this is the complete value.
+	 * @return array As judge(), and odd = a random name: always when it is a sum, else with a large coded value.
 	 */
-	public static function judge_option( $name, $value, $own, $about = '' ) {
+	public static function judge_option( $name, $value, $own, $about = '', $cache = null ) {
 		$none = array( 'code' => '', 'spam' => '', 'script' => '', 'weak' => array(), 'hosts' => array(), 'unread' => false, 'odd' => false );
 		// Our own results and events show what was found, so they would be found again. News of other websites is not ours.
 		if ( in_array( $name, array( 'guardngin_results', 'guardngin_jobs', 'guardngin_events', 'guardngin_history' ), true ) || preg_match( '~^_(?:site_)?transient_(?:timeout_|feed_|dash_)~', $name ) ) {
 			return $none;
 		}
 		$r        = self::judge( $value, $own, $about );
-		$r['odd'] = self::random_name( $name ) && ( $r['code'] || self::is_coded( $value ) );
+		if ( preg_match( self::SUM, $name ) ) {
+			$r['odd'] = $r['code'] || ! ( null === $cache ? self::is_update_cache( $value ) : $cache );
+		} else {
+			$r['odd'] = self::random_name( $name ) && ( $r['code'] || self::is_coded( $value ) );
+		}
 		if ( 0 === strpos( $name, '_transient_' ) || 0 === strpos( $name, '_site_transient_' ) ) {
 			// Answers of other servers, kept for a short time: only hidden code counts.
 			$r = array_merge( $none, array( 'code' => $r['code'], 'unread' => $r['unread'] ) );
@@ -839,8 +877,13 @@ class GuardNgin_Check_Hacked {
 
 		$label = 0 === $from ? ( 0 === strpos( $row->name, 'widget_' ) ? 'widgets (' . $row->name . ')' : 'setting ' . substr( $row->name, 0, 80 ) ) : ( 1 === $from ? $row->name . ' ' . $row->id : $row->name );
 		$step  = self::PIECE - 5000;
+		$cache = null;
+		if ( 0 === $from && (int) $row->size > self::PIECE && preg_match( self::SUM, $row->name ) ) {
+			// One piece alone does not say what it is.
+			$cache = (int) $row->size <= self::WHOLE && self::is_update_cache( (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_id = %d", $row->id ) ) );
+		}
 		for ( $at = 0, $part = (string) $row->text; ; ) {
-			$r = 0 === $from ? self::judge_option( $row->name, $part, $own, $about ) : self::judge( $part, $own, $about ) + array( 'odd' => false );
+			$r = 0 === $from ? self::judge_option( $row->name, $part, $own, $about, $cache ) : self::judge( $part, $own, $about ) + array( 'odd' => false );
 			if ( $r['odd'] || ( 0 === $from && $r['code'] ) ) {
 				$job->data['odd'][ $label ] = $r['code'];
 			} elseif ( $r['code'] ) {

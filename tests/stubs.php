@@ -17,7 +17,7 @@ function update_option( $k, $v, $a = null ) {
 		throw new RuntimeException( 'another plugin stopped' );
 	}
 	$v = apply_filters( 'pre_update_option_' . $k, $v, get_option( $k ), $k );
-	if ( db_fails( "UPDATE wp_options $k" ) ) {
+	if ( ( isset( $GLOBALS['refuse'] ) && $k === $GLOBALS['refuse'] ) || db_fails( "UPDATE wp_options $k" ) ) {
 		return false;
 	}
 	// WordPress gives numbers back as text after a new page load.
@@ -76,7 +76,7 @@ function get_current_blog_id() {
 	return 1;
 }
 function wp_salt() {
-	return 'wp_salt of the tests, not from wp-config.php';
+	return 'wp_salt of the tests, not from wp-config.php' . ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' );
 }
 /**
  * Delete the test folder.
@@ -238,8 +238,16 @@ function rest_url( $p ) {
 function get_permalink( $id ) {
 	return 'https://www.example.com/?p=' . $id;
 }
-function is_post_type_viewable() {
-	return true;
+function is_post_type_viewable( $type ) {
+	return ! isset( $GLOBALS['types'] ) || ! empty( $GLOBALS['types'][ $type ] );
+}
+/** $GLOBALS['types'] = registered types: name => can visitors open them? All of them say that they are public. */
+function esc_sql( $t ) {
+	return addslashes( $t );
+}
+function get_post_types( $args = array() ) {
+	$all = array_keys( isset( $GLOBALS['types'] ) ? $GLOBALS['types'] : array( 'post' => 1, 'page' => 1, 'attachment' => 1 ) );
+	return array_combine( $all, $all );
 }
 function is_plugin_active( $f ) {
 	return in_array( $f, (array) get_option( 'active_plugins', array() ), true );
@@ -325,8 +333,8 @@ function wp_rand() {
 function add_query_arg( $k, $v, $url ) {
 	return $url . ( strpos( $url, '?' ) ? '&' : '?' ) . "$k=$v";
 }
-function wp_json_encode( $v ) {
-	return json_encode( $v );
+function wp_json_encode( $v, $flags = 0 ) {
+	return json_encode( $v, $flags );
 }
 function wp_delete_file( $f ) {
 	is_file( $f ) && unlink( $f );

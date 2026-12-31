@@ -1022,7 +1022,7 @@ group( 'hacked: normal contents stay quiet', static function () {
 		'woocommerce_some_settings'        => serialize( array( 'logo' => 'data:image/png;base64,' . $png ) ),
 		'elementor_pro_license_data'       => $json,
 		// Paid plugins keep the answer about new versions under a sum as name.
-		md5( 'plugin of a shop' )          => serialize( array( 'timeout' => 1, 'value' => json_encode( array( 'new_version' => '1.2', 'sections' => array( 'changelog' => str_repeat( '<li>Fix for the slider</li>', 60 ) ) ) ) ) ),
+		md5( 'plugin of a shop' )          => serialize( array( 'timeout' => 1, 'value' => json_encode( array( 'new_version' => '1.2', 'slug' => 'slider', 'sections' => array( 'changelog' => str_repeat( '<li>Fix for the slider</li>', 60 ) ) ) ) ) ),
 		'20261231'                         => '1',
 		'_transient_feed_' . md5( 'x' )    => '<script src="http://203.0.113.5/a.js"></script>',
 		'_site_transient_update_plugins'   => '<iframe src="https://news.example.net/" width="0" height="0"></iframe>',
