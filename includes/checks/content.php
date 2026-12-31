@@ -53,7 +53,8 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * Pictures that a published page asks for, but that are not on the disk.
+	 * Pictures that a published page asks for, but that are not on the disk. Only what a visitor can open: the products
+	 * of a shop plugin that is gone are still in the database.
 	 *
 	 * @param GuardNgin_Job $job Place.
 	 * @return array|null
@@ -65,7 +66,7 @@ class GuardNgin_Check_Content {
 		$path       = wp_parse_url( $up['baseurl'], PHP_URL_PATH );
 		$job->data += array( 'last' => 0, 'gone' => array() );
 		do {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type NOT IN ('revision','nav_menu_item') AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
 			foreach ( $rows as $p ) {
 				$job->data['last'] = (int) $p->ID;
 				foreach ( self::files_in( $p->post_content, $path ) as $f ) {
@@ -136,8 +137,7 @@ class GuardNgin_Check_Content {
 		$up   = wp_get_upload_dir();
 		$path = (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH );
 		if ( ! isset( $job->data['pages'] ) ) {
-			$types     = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
-			$ids       = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "') ORDER BY RAND() LIMIT 300" ); // phpcs:ignore WordPress.DB.PreparedSQL -- escaped.
+			$ids       = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . $t::sql_types( true ) . ') ORDER BY RAND() LIMIT 300' ); // phpcs:ignore WordPress.DB.PreparedSQL -- escaped.
 			$pages     = array_values( array_unique( array_merge( array_values( $t::sample_pages() ), array_filter( array_map( 'get_permalink', $ids ) ) ) ) );
 			$job->data = array( 'pages' => $pages, 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'slow' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
 		}
@@ -308,11 +308,10 @@ class GuardNgin_Check_Content {
 	 */
 	public static function tests() {
 		global $wpdb;
-		$t     = 'GuardNgin_Tools';
-		$types = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
-		$list  = array();
-		foreach ( $wpdb->get_results( "SELECT post_title, post_type FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND ( post_title LIKE '%test%' OR post_title LIKE '%sample page%' OR post_title LIKE '%hello world%' OR post_title LIKE '%dummy%' OR post_title LIKE '%lorem%' ) LIMIT 100" ) as $p ) {
-			if ( in_array( $p->post_type, $types, true ) && self::is_test( $p->post_title ) ) {
+		$t    = 'GuardNgin_Tools';
+		$list = array();
+		foreach ( $wpdb->get_results( "SELECT post_title, post_type FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . $t::sql_types( true ) . ") AND ( post_title LIKE '%test%' OR post_title LIKE '%sample page%' OR post_title LIKE '%hello world%' OR post_title LIKE '%dummy%' OR post_title LIKE '%lorem%' ) LIMIT 100" ) as $p ) {
+			if ( self::is_test( $p->post_title ) ) {
 				$list[] = $p->post_title . ' (' . $p->post_type . ')';
 			}
 		}

@@ -141,10 +141,7 @@ class GuardNgin_Check_Forms {
 	private static function cf7_pages() {
 		global $wpdb;
 		$out = array();
-		foreach ( $wpdb->get_results( "SELECT ID, post_type, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'revision' AND ( post_content LIKE '%[contact-form-7 %' OR post_content LIKE '%wp:contact-form-7/%' ) ORDER BY post_type = 'page' DESC LIMIT 200" ) as $p ) {
-			if ( ! is_post_type_viewable( $p->post_type ) ) {
-				continue;
-			}
+		foreach ( $wpdb->get_results( "SELECT ID, post_type, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . GuardNgin_Tools::sql_types() . ") AND ( post_content LIKE '%[contact-form-7 %' OR post_content LIKE '%wp:contact-form-7/%' ) ORDER BY post_type = 'page' DESC LIMIT 200" ) as $p ) {
 			preg_match_all( '~\[contact-form-7[^\]]*?\bid=["\']?([0-9a-f]+)|wp:contact-form-7/[^{]*\{[^}]*"(?:id|hash)":"?([0-9a-f]+)~i', $p->post_content, $m );
 			foreach ( array_filter( array_merge( $m[1], $m[2] ) ) as $id ) {
 				$form = function_exists( 'wpcf7_get_contact_form_by_hash' ) ? wpcf7_get_contact_form_by_hash( $id ) : null;
@@ -924,7 +921,7 @@ class GuardNgin_Check_Forms {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
 		foreach ( array( 'Divi contact form' => '[et_pb_contact_form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
-			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'revision' AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
+			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
 				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ': not tested yet by GuardNgin (' . $n . ')', 'The form test works for Contact Form 7 only. A person must test this one. Do not count on the word IHTEST here: the client gets the email.' );
 			}

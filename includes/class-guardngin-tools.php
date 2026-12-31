@@ -297,14 +297,48 @@ class GuardNgin_Tools {
 	}
 
 	/**
+	 * Kinds of posts that a visitor can open. Posts of a plugin that is gone stay in the database, but their kind is not
+	 * registered any more, and their address answers 404.
+	 *
+	 * @param bool $public Only those that are meant to be found.
+	 * @return array Names, without attachments.
+	 */
+	public static function seen_types( $public = false ) {
+		return array_values( array_filter( array_diff( get_post_types( $public ? array( 'public' => true ) : array() ), array( 'attachment' ) ), 'is_post_type_viewable' ) );
+	}
+
+	/**
+	 * The same, for a question to the database.
+	 *
+	 * @param bool $public See seen_types().
+	 * @return string Such as 'page','post'. Escaped.
+	 */
+	public static function sql_types( $public = false ) {
+		return "'" . implode( "','", array_map( 'esc_sql', self::seen_types( $public ) ) ) . "'";
+	}
+
+	/**
+	 * The page cache of this website.
+	 *
+	 * @return string Name, empty = none that a plugin makes.
+	 */
+	public static function page_cache() {
+		foreach ( array( 'wp-rocket/wp-rocket.php' => 'WP Rocket', 'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache', 'w3-total-cache/w3-total-cache.php' => 'W3 Total Cache', 'wp-super-cache/wp-cache.php' => 'WP Super Cache', 'wp-fastest-cache/wpFastestCache.php' => 'WP Fastest Cache', 'sg-cachepress/sg-cachepress.php' => 'Speed Optimizer' ) as $file => $name ) {
+			if ( self::active( $file ) ) {
+				return $name;
+			}
+		}
+		return defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? 'the cache plugin' : '';
+	}
+
+	/**
 	 * Published pages to test: home, plus one of each kind.
 	 *
 	 * @return array Name => address.
 	 */
 	public static function sample_pages() {
-		$out   = array( 'home' => home_url( '/' ) );
-		$types = array_diff( get_post_types( array( 'public' => true ) ), array( 'attachment' ) );
-		foreach ( $types as $type ) {
+		$out = array( 'home' => home_url( '/' ) );
+		foreach ( self::seen_types( true ) as $type ) {
 			$p = get_posts( array( 'post_type' => $type, 'post_status' => 'publish', 'numberposts' => 1, 'orderby' => 'modified', 'has_password' => false, 'suppress_filters' => true ) );
 			if ( $p ) {
 				$out[ $type ] = get_permalink( $p[0] );
