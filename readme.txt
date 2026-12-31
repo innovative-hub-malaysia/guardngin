@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,8 +43,11 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
-= 1.2.0 =
+= 1.2.1 =
 * Old pictures get a WebP copy too, a few at a time every night. The dashboard shows how far it is, and how much smaller the pictures are for visitors.
+* Before a night of copies it proves that at least 50 MB stay free for emails and orders. Not enough space, or a server that is too slow: no copies, and the dashboard says why.
+
+= 1.2.0 =
 * No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.
 * No alert emails. The dashboard shows what is wrong, and History what happened.
 * A check every night, everything once a week, at a time of its own for each website.
