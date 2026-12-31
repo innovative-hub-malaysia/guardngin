@@ -245,3 +245,62 @@ group( 'sitemap: a point of its own', static function () {
 	same( 'sitemap: packed files are not read, and no problem', 'info', strtok( $look( array( '/robots.txt' => "Sitemap: $h/map.xml.gz\n", '/map.xml.gz' => "\x1f\x8b" ) ), ' ' ) );
 	unset( $GLOBALS['server'] );
 } );
+
+/** The table of the Redirection plugin: url, referrer, how often. It answers the two questions of the check as MySQL does. */
+class Small_404 extends Fake_Db {
+	public $prefix = 'wp_';
+	public $rows   = array();
+	public $asked  = array();
+	public function get_var( $q ) {
+		return 'wp_redirection_404';
+	}
+	public function get_results( $q = null ) {
+		$this->asked[] = $q;
+		$by            = array();
+		foreach ( $this->rows as $r ) {
+			$url = substr( explode( '?', $r[0] )[0], 0, 200 );
+			$key = is_array( $q ) ? $url . '|' . explode( '?', $r[1] )[0] : $url;
+			if ( is_array( $q ) && ! in_array( $url, $q[1], true ) ) {
+				continue;
+			}
+			$by[ $key ]    = isset( $by[ $key ] ) ? $by[ $key ] : (object) array( 'u' => $url, 'r' => explode( '?', $r[1] )[0], 'n' => 0 );
+			$by[ $key ]->n += $r[2];
+		}
+		return array_values( is_array( $q ) ? $by : array_filter( $by, static function ( $r ) {
+			return $r->n >= 3;
+		} ) );
+	}
+}
+
+group( 'not found: robots that guess', static function () {
+	$h    = home_url();
+	$look = static function ( ...$rows ) {
+		$GLOBALS['wpdb']       = new Small_404();
+		$GLOBALS['wpdb']->rows = $rows;
+		return in_words( GuardNgin_Check_Content::not_found() )['content-404'];
+	};
+	$fine = 'ok No address is asked for often and not found | Last 30 days, without robots.';
+	foreach ( array( '/sitemap.txt', '/news-sitemap.xml', '/news_sitemap.xml', '/sitemap-index.xml', '/sitemap.html', '/blog/sitemap1.xml' ) as $url ) {
+		same( "not found: $url without a link", $fine, $look( array( $url, '', 9 ) ) );
+		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com.my/', 1 ) ) ) );
+		same( "not found: $url from a page of this website", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
+	}
+	foreach ( array( '/tel:+60312345678', '/about/mailto:x@example.com', '/tel%3A0312345678', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
+		same( "not found: $url is a guess", $fine, $look( array( $url, '', 9 ), array( $url, 'https://other.example.net/', 9 ) ) );
+		same( "not found: $url with a link here is a broken link", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
+	}
+	// The address names itself: no page has such a link.
+	same( 'not found: the address comes from itself', $fine, $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', '', 2 ) ) );
+	same( 'not found: also without the slash, with a question or www', $fine, $look( array( '/old-page/', 'http://example.com/old-page', 5 ), array( '/old-page/?x=1', "$h/old-page/?x=1", 5 ) ) );
+	same( 'not found: a name with other letters', $fine, $look( array( '/%E8%81%94/', "$h/%e8%81%94/", 9 ) ) );
+	same( 'not found: the rest still counts, without these', 1, preg_match( '~^ask Addresses that visitors do not find: 1 \| /old-page/ \(4\)\.~', $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', '', 4 ) ) ) );
+	same( 'not found: one real link counts, with all of its visits', 1, preg_match( '~^ask .*: 1 \| /old-page/ \(10\)\.~', $look( array( '/old-page/', "$h/old-page/", 9 ), array( '/old-page/', "$h/blog/", 1 ) ) ) );
+	// As before.
+	same( 'not found: an old address without a referrer', 1, preg_match( '~^ask .*: 2 \| /promo/ \(7\), /shop/x \(3\)\.~', $look( array( '/promo/', '', 7 ), array( '/shop/x', 'https://other.example.net/', 3 ), array( '/rare/', '', 2 ) ) ) );
+	same( 'not found: robots that look for holes stay out', $fine, $look( array( '/wp-login.php', "$h/", 9 ), array( '/.env', '', 9 ) ) );
+	same( 'not found: a sitemap page is a page', 1, preg_match( '~^ask ~', $look( array( '/sitemap/', '', 4 ) ) ) );
+	same( 'not found: no address, no second question', 1, count( ( static function () use ( $look ) {
+		$look();
+		return $GLOBALS['wpdb']->asked;
+	} )() ) );
+} );

@@ -234,7 +234,7 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * The 404 list of the Redirection plugin, without the robots that look for holes.
+	 * The 404 list of the Redirection plugin, without the robots that look for holes, and without those that guess names.
 	 *
 	 * @return array
 	 */
@@ -246,12 +246,65 @@ class GuardNgin_Check_Content {
 			return array();
 		}
 		$list = array();
-		foreach ( $wpdb->get_results( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, COUNT(*) n, COUNT(DISTINCT ip) who FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY GROUP BY u HAVING n >= 3 ORDER BY n DESC LIMIT 200" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
+		$all  = array();
+		foreach ( $wpdb->get_results( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, COUNT(*) n FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY GROUP BY u HAVING n >= 3 ORDER BY n DESC LIMIT 200" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
 			if ( ! self::is_scan( $r->u ) ) {
-				$list[] = self::clean_url( $r->u ) . ' (' . $r->n . ')';
+				$all[ $r->u ] = (int) $r->n;
+			}
+		}
+		$from = array();
+		if ( $all ) {
+			// Where they came from.
+			$urls = array_map( 'strval', array_keys( $all ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, SUBSTRING_INDEX(referrer, '?', 1) r, COUNT(*) n FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND LEFT(SUBSTRING_INDEX(url, '?', 1), 200) IN (" . implode( ',', array_fill( 0, count( $urls ), '%s' ) ) . ') GROUP BY u, r ORDER BY n DESC LIMIT 5000', ...$urls ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
+			foreach ( (array) $rows as $r ) {
+				// The database does not look at large and small letters.
+				$from[ strtolower( $r->u ) ][ (string) $r->r ] = (int) $r->n;
+			}
+		}
+		foreach ( $all as $url => $n ) {
+			$n = self::real_visits( (string) $url, $n, isset( $from[ strtolower( $url ) ] ) ? $from[ strtolower( $url ) ] : array() );
+			if ( $n >= 3 ) {
+				$list[] = self::clean_url( (string) $url ) . ' (' . $n . ')';
 			}
 		}
 		return array( $t::item( 'content-404', $list ? 'ask' : 'ok', $list ? 'Addresses that visitors do not find: ' . count( $list ) : 'No address is asked for often and not found', $list ? $t::join( $list, 8 ) . '. Add a redirect only for a real old page.' : 'Last 30 days, without robots.' ) );
+	}
+
+	/**
+	 * How many of the visits to an address that does not exist can be people? A link on this website, or a visit from a
+	 * search engine, is a broken link: then all of them count. Robots call an address that names itself as the page before,
+	 * and they guess names of sitemaps, and addresses made of a phone link.
+	 *
+	 * @param string $url  Address, without its question part.
+	 * @param int    $n    Visits.
+	 * @param array  $from Page before => visits.
+	 * @return int
+	 */
+	public static function real_visits( $url, $n, $from ) {
+		$path  = static function ( $url ) {
+			return strtolower( trim( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ), '/' ) );
+		};
+		$me    = strtolower( trim( rawurldecode( $url ), '/' ) );
+		$self  = 0;
+		$other = 0;
+		foreach ( $from as $page => $visits ) {
+			$page = (string) $page;
+			if ( GuardNgin_Tools::same_site( $page ) ) {
+				if ( $path( $page ) !== $me ) {
+					return $n;
+				}
+				$self += $visits;
+			} elseif ( preg_match( '~(^|\.)(google|bing|yahoo|duckduckgo|ecosia|baidu|yandex|qwant|brave|startpage|naver)\.[a-z.]+$~i', (string) wp_parse_url( $page, PHP_URL_HOST ) ) ) {
+				return $n;
+			} elseif ( '' !== $page ) {
+				$other += $visits;
+			}
+		}
+		if ( preg_match( '~/(tel|mailto|sms|callto|javascript)(:|%3a)|(/-){2,}/?$~i', $url ) || ( ! $other && preg_match( '~/[^/]*site[-_]?map[^/]*\.(xml|txt|html?)$~i', $url ) ) ) {
+			return 0;
+		}
+		return $n - $self;
 	}
 
 	/**
