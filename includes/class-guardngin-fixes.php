@@ -306,8 +306,8 @@ class GuardNgin_Fixes {
 	}
 
 	/** No PHP in uploads. @return array */
-	private static function do_uploads_no_php() {
-		return GuardNgin_Rules::add_php();
+	private static function do_uploads_no_php( $auto ) {
+		return GuardNgin_Rules::add_php( $auto );
 	}
 
 	/** The check has seen an old browser get WebP. @return array */

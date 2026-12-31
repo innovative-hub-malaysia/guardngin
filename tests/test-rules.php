@@ -797,3 +797,19 @@ rules( 'files of other processes', static function () {
 	same( 'temp: the rule is written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
 	same( 'temp: only an old leftover goes', array( '.htaccess', '.htaccess.2.gn-tmp', '.htaccess.old', 'a b.jpg', 'x.gn-tmp' ), array_values( array_diff( scandir( $up ), array( '.', '..' ) ) ) );
 } );
+
+rules( 'folders with a name like a PHP file', static function () {
+	$up = $GLOBALS['uploads'];
+	mkdir( "$up/2026/12/shop.php", 0777, true );
+	mkdir( "$up/my.php-guide" );
+	mkdir( "$up/a.jpg" );
+	touch( "$up/2026/12/x.php" );
+	same( 'folders: found, files and other names not', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'folders: a person is asked, with the name', array( 'ask', 'uploads-no-php', 2 ), array( $i['status'], $i['fix'], substr_count( $i['detail'] . $i['confirm'], '2026/12/shop.php' ) ) );
+	same( 'folders: never by itself', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+	same( 'folders: after a click', array( true, array( 'php' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
+	same( 'folders: and then it stays red', array( 'ask', '', 'hosting' ), uploads_point() );
+	rmdir( "$up/2026/12/shop.php" );
+	same( 'folders: gone, all is well', 'ok', uploads_point()[0] );
+} );
