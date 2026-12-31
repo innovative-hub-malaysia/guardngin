@@ -280,7 +280,8 @@ class GuardNgin_Schedule {
 			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
-			$again && self::mark( 'again' );
+			// 1.3.2 does by itself what the kept points of housekeeping ask a person to do: look at everything again next night.
+			( $again || version_compare( $was, '1.3.2', '<' ) ) && self::mark( 'again' );
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.

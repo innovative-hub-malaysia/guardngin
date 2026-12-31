@@ -1,0 +1,322 @@
+<?php
+/**
+ * Tests: folders with files of visitors are closed, old downloads go, MyISAM tables become InnoDB.
+ *
+ * @package GuardNgin
+ */
+
+if ( ! class_exists( 'House_Db' ) ) {
+	require __DIR__ . '/test-house.php';
+}
+if ( ! function_exists( 'content_url' ) ) {
+	function content_url( $p = '' ) {
+		return 'https://www.example.com/wp-content/' . ltrim( $p, '/' );
+	}
+}
+GuardNgin_Tidy::$pause = 0.001;
+
+/** A database whose tables have a type. */
+class Tidy_Db extends House_Db {
+	public $type   = array(); // Name => MyISAM or InnoDB.
+	public $size   = array();
+	public $text   = array(); // With a full-text index.
+	public $no     = array(); // Name => what the database says.
+	public $inno   = 'DEFAULT';
+	public $asked  = array();
+	public $quiet  = false;
+	public $slow   = 0;
+	public $sees   = null;
+	public function suppress_errors( $s = true ) {
+		$was         = $this->quiet;
+		$this->quiet = $s;
+		return $was;
+	}
+	public function get_results( $q = null ) {
+		$out = array();
+		foreach ( $this->type as $name => $type ) {
+			$out[] = (object) array( 'Name' => $name, 'Engine' => $type, 'Data_length' => isset( $this->size[ $name ] ) ? $this->size[ $name ] : 1000, 'Index_length' => 24, 'Data_free' => 0, 'Rows' => 1 );
+		}
+		return is_array( $q ) && 0 === strpos( $q[0], 'SHOW TABLE STATUS' ) ? $out : array();
+	}
+	public function get_row( $q ) {
+		$name = stripslashes( $q[1][0] );
+		return isset( $this->type[ $name ] ) ? (object) array( 'Name' => $name, 'Engine' => $this->type[ $name ] ) : null;
+	}
+	public function get_var( $q ) {
+		return is_string( $q ) && false !== strpos( $q, 'information_schema.ENGINES' ) ? $this->inno : parent::get_var( $q );
+	}
+	public function get_col( $q ) {
+		$this->last_error = '';
+		return is_string( $q ) && false !== strpos( $q, 'FULLTEXT' ) ? $this->text : parent::get_col( $q );
+	}
+	public function query( $q ) {
+		if ( ! is_string( $q ) ) {
+			return parent::query( $q );
+		}
+		$this->asked[]    = $q;
+		$this->last_error = '';
+		if ( preg_match( '~^ALTER TABLE `((?:[^`]|``)+)` ENGINE = (InnoDB|MyISAM)$~', $q, $m ) ) {
+			$name = str_replace( '``', '`', $m[1] );
+			usleep( $this->slow );
+			if ( isset( $this->no[ $name ] ) ) {
+				$this->last_error = $this->no[ $name ];
+				return false;
+			}
+			$this->type[ $name ] = $m[2];
+		}
+		return true;
+	}
+}
+
+/** A web server that looks at the real files. follows, deaf (ignores .htaccess), down, notfound (says 404 for forbidden), text (only that file type). */
+function server( $kind ) {
+	$GLOBALS['looked'] = 0;
+	$GLOBALS['server'] = static function ( $url ) use ( $kind ) {
+		$GLOBALS['looked']++;
+		$path = ABSPATH . rawurldecode( ltrim( strtok( substr( $url, strlen( 'https://www.example.com' ) ), '?' ), '/' ) );
+		$say  = static function ( $code, $body = '' ) {
+			return array( 'code' => $code, 'headers' => array(), 'body' => $body );
+		};
+		if ( 'down' === $kind || 'dies' === $kind && is_file( dirname( $path ) . '/.htaccess' ) ) {
+			return new WP_Error( 'x', 'no answer' );
+		}
+		if ( 'elsewhere' === $kind || ! is_file( $path ) ) {
+			return $say( 404, 'not here' );
+		}
+		$rule   = is_file( dirname( $path ) . '/.htaccess' ) ? file_get_contents( dirname( $path ) . '/.htaccess' ) : '';
+		$closed = 'closed' === $kind || 'deaf' !== $kind && false !== strpos( $rule, 'denied' ) && ( 'slow' !== $kind || $GLOBALS['looked'] > 4 );
+		return $closed ? $say( 'notfound' === $kind ? 404 : 403, 'no' ) : $say( 200, file_get_contents( $path ) );
+	};
+}
+
+/** Files in uploads. */
+function sent( $files, $plugins = array() ) {
+	wipe( WP_CONTENT_DIR . '/uploads' );
+	$all = array( 'plugins/hello/hello.php' => '<?php' );
+	foreach ( $files as $f => $text ) {
+		$all[ is_int( $f ) ? "uploads/$text" : "uploads/$f" ] = is_int( $f ) ? 'private' : $text;
+	}
+	foreach ( $plugins as $p ) {
+		$all[ "plugins/$p/x.php" ] = '<?php';
+	}
+	house( $all, array() );
+}
+function visitor_point() {
+	$job = new GuardNgin_Job();
+	do {
+		$out = GuardNgin_Check_Housekeeping::visitor_files( $job );
+	} while ( null === $out );
+	return $out ? $out[0] : null;
+}
+
+group( 'visitors: a folder is closed', static function () {
+	$dir = WP_CONTENT_DIR . '/uploads/advanced-cf7-upload';
+	foreach ( array( 'follows', 'slow', 'notfound' ) as $kind ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'advanced-cf7-upload/a.pdf', 'advanced-cf7-upload/2/b.jpg', 'advanced-cf7-upload/index.html' ) );
+		server( $kind );
+		$p = visitor_point();
+		same( "$kind: before", array( 'fix', 'visitor-files', 'Files sent by visitors, not closed yet: 2' ), array( $p['status'], $p['fix'], $p['title'] ) );
+		$r = GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+		same( "$kind: closed", array( true, true, 1 ), array( $r['ok'], is_file( "$dir/.htaccess" ), preg_match( '~^Nobody can open the files of visitors from outside any more: uploads/advanced-cf7-upload\. Tested~', $r['message'] ) ) );
+		same( "$kind: nothing else changed", array( 'private', array( '.htaccess', '2', 'a.pdf', 'index.html' ) ), array( file_get_contents( "$dir/a.pdf" ), array_values( array_diff( scandir( $dir ), array( '.', '..' ) ) ) ) );
+		$p = visitor_point();
+		same( "$kind: after", array( 'info', 'Files sent by visitors: 2, closed' ), array( $p['status'], $p['title'] ) );
+		same( "$kind: once is enough", 'There is no folder to close.', GuardNgin_Tidy::close()['message'] );
+	}
+	// Somebody takes the file away or changes it: it is news again.
+	file_put_contents( "$dir/.htaccess", 'Options -Indexes' );
+	same( 'changed: open again', 'fix', visitor_point()['status'] );
+	unlink( "$dir/.htaccess" );
+	same( 'gone: open again', 'fix', visitor_point()['status'] );
+	// No file of a visitor was ever asked for.
+	server( 'follows' );
+	$GLOBALS['asked'] = array();
+	GuardNgin_Tidy::close();
+	same( 'only the test file was asked for', count( $GLOBALS['asked'] ), count( preg_grep( '~/advanced-cf7-upload/guardngin-test-[a-z0-9]+\.pdf\?~', $GLOBALS['asked'] ) ) );
+} );
+
+group( 'visitors: it does not work', static function () {
+	$dir = WP_CONTENT_DIR . '/uploads/cfdb7_uploads';
+	foreach ( array( 'deaf' => array( 'does not follow the rule', false ), 'down' => array( 'no clear answer', true ), 'dies' => array( 'no clear answer, so it was taken out', true ), 'elsewhere' => array( 'no clear answer', true ) ) as $kind => $want ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'cfdb7_uploads/a.pdf' ) );
+		server( $kind );
+		$r = GuardNgin_Tidy::close();
+		same( "$kind: no", array( false, 1, $want[1] ), array( $r['ok'], substr_count( $r['message'], $want[0] ), ! empty( $r['later'] ) ) );
+		same( "$kind: all as before", array( '.', '..', 'a.pdf' ), scandir( $dir ) );
+		GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+		$p = GuardNgin_Fixes::judge( visitor_point() );
+		same( "$kind: a person", array( 'ask', 1 ), array( $p['status'], substr_count( $p['detail'], 'It did not work: Not closed: uploads/cfdb7_uploads' ) ) );
+	}
+	// A .htaccess of somebody else.
+	foreach ( array( 'Require all denied' => true, 'Options -Indexes' => false ) as $text => $good ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'cfdb7_uploads/a.pdf' => 'private', 'cfdb7_uploads/.htaccess' => $text ) );
+		server( 'follows' );
+		$r = GuardNgin_Tidy::close();
+		same( "foreign file: $text", array( $good, $text, $good ? 'info' : 'fix' ), array( $r['ok'], file_get_contents( "$dir/.htaccess" ), visitor_point()['status'] ) );
+		same( "foreign file: no Undo of it, $text", false, isset( $r['new'] ) );
+	}
+	// The server closes it without any file.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	server( 'closed' );
+	same( 'closed already', array( true, false, 'info' ), array( GuardNgin_Tidy::close()['ok'], is_file( "$dir/.htaccess" ), visitor_point()['status'] ) );
+	// Left by an earlier test that stopped, never counted as a file of a visitor.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' => 'x', 'cfdb7_uploads/guardngin-test-old.pdf' => 'word' ) );
+	server( 'follows' );
+	same( 'old test file is not counted', 'Files sent by visitors, not closed yet: 1', visitor_point()['title'] );
+	GuardNgin_Tidy::close();
+	same( 'old test file is gone', array( '.', '..', '.htaccess', 'a.pdf' ), scandir( $dir ) );
+} );
+
+group( 'visitors: the plugin is still there', static function () {
+	foreach ( array( 'gravity_forms' => 'gravityforms', 'wpforms' => 'wpforms-lite', 'elementor/forms' => 'elementor-pro', 'advanced-cf7-upload' => 'advanced-cf7-db' ) as $folder => $plugin ) {
+		$GLOBALS['options'] = array();
+		sent( array( "$folder/a.pdf" ), array( $plugin ) );
+		server( 'follows' );
+		$p = visitor_point();
+		same( "$plugin: a person decides", array( 'ask', '', false, false ), array( $p['status'], $p['fix'], GuardNgin_Tidy::close()['ok'], is_file( WP_CONTENT_DIR . "/uploads/$folder/.htaccess" ) ) );
+		same( "$plugin: nobody was asked", 0, $GLOBALS['looked'] );
+	}
+	// One of two: only that one is closed, and the other one stays a question.
+	$GLOBALS['options'] = array();
+	sent( array( 'wpforms/a.pdf', 'cfdb7_uploads/b.pdf' ), array( 'wpforms' ) );
+	server( 'follows' );
+	same( 'two: first', array( 'fix', true, 'ask' ), array( visitor_point()['status'], GuardNgin_Tidy::close()['ok'], visitor_point()['status'] ) );
+	same( 'two: which', array( false, true ), array( is_file( WP_CONTENT_DIR . '/uploads/wpforms/.htaccess' ), is_file( WP_CONTENT_DIR . '/uploads/cfdb7_uploads/.htaccess' ) ) );
+	sent( array( '2026/12/a.jpg' ) );
+	same( 'nothing there', null, visitor_point() );
+} );
+
+group( 'visitors: Undo', static function () {
+	$file = WP_CONTENT_DIR . '/uploads/wpforms/.htaccess';
+	foreach ( array( 'own' => true, 'changed' => false ) as $kind => $good ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'wpforms/a.pdf' ) );
+		server( 'follows' );
+		GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+		$good || file_put_contents( $file, "\n# mine", FILE_APPEND );
+		$log = GuardNgin_Fixes::log();
+		$r   = GuardNgin_Fixes::undo( end( $log )['key'] );
+		same( "undo $kind", array( $good, ! $good ), array( $r['ok'], is_file( $file ) ) );
+	}
+	$GLOBALS['options'] = array();
+	sent( array( 'wpforms/a.pdf' ) );
+	GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	same( 'undo: not again by itself', 'ask', GuardNgin_Fixes::judge( visitor_point() )['status'] );
+	same( 'undo: a name from nowhere does nothing', array( true, true ), array( GuardNgin_Tidy::open( array( '../../plugins/hello' ) )['ok'], is_file( WP_PLUGIN_DIR . '/hello/hello.php' ) ) );
+} );
+unset( $GLOBALS['server'] );
+
+group( 'downloads in the home folder', static function () {
+	$home = dirname( untrailingslashit( ABSPATH ) ) . '/gn-home-' . getmypid();
+	wipe( $home );
+	foreach ( array( '.wp-cli/cache/plugin/a.zip', '.wp-cli/cache/core/b.zip', '.wp-cli/cache/new.zip', '.wp-cli/config.yml', 'outside.zip', 'public_html/x' ) as $f ) {
+		is_dir( dirname( "$home/$f" ) ) || mkdir( dirname( "$home/$f" ), 0777, true );
+		file_put_contents( "$home/$f", 'x' );
+	}
+	symlink( "$home/outside.zip", "$home/.wp-cli/cache/link.zip" );
+	// The time of the last change of a file cannot be set back in a test, so the clock of the list is asked with a fake one.
+	same( 'files of today stay', array(), old_downloads( $home, 0 ) );
+	same( 'only the files in the cache, no link', array( '/.wp-cli/cache/core/b.zip', '/.wp-cli/cache/new.zip', '/.wp-cli/cache/plugin/a.zip' ), old_downloads( $home, 2 * DAY_IN_SECONDS ) );
+	rename( "$home/.wp-cli/cache", "$home/real" );
+	symlink( "$home/real", "$home/.wp-cli/cache" );
+	same( 'a cache that is a link is not touched', array(), old_downloads( $home, 2 * DAY_IN_SECONDS ) );
+	same( 'no home folder', array(), GuardNgin_Tidy::downloads( '' ) );
+	unlink( "$home/.wp-cli/cache" );
+	rename( "$home/real", "$home/.wp-cli/cache" );
+	$r = GuardNgin_Tidy::drop_downloads( $home, time() + 2 * DAY_IN_SECONDS );
+	same( 'deleted', array( true, 1, array(), true, true, true ), array( $r['ok'], preg_match( '~^Deleted 3 old downloads~', $r['message'] ), old_downloads( $home, 2 * DAY_IN_SECONDS ), is_file( "$home/outside.zip" ), is_file( "$home/.wp-cli/config.yml" ), is_file( "$home/public_html/x" ) ) );
+	same( 'nothing left to delete', false, GuardNgin_Tidy::drop_downloads( $home, time() + 2 * DAY_IN_SECONDS )['ok'] );
+	unlink( "$home/.wp-cli/cache/link.zip" );
+	wipe( $home );
+} );
+function old_downloads( $home, $later ) {
+	$list = array_keys( GuardNgin_Tidy::downloads( $home, time() + $later ) );
+	sort( $list );
+	return array_map( static function ( $f ) use ( $home ) {
+		return substr( $f, strlen( $home ) );
+	}, $list );
+}
+
+function isam( $types, $more = array() ) {
+	$GLOBALS['wpdb'] = new Tidy_Db();
+	$GLOBALS['wpdb']->type = $types;
+	foreach ( $more as $k => $v ) {
+		$GLOBALS['wpdb']->$k = $v;
+	}
+	return $GLOBALS['wpdb'];
+}
+
+group( 'tables: which ones', static function () {
+	$I = 'MyISAM';
+	isam( array( 'ab_posts' => $I, 'ab_options' => $I, 'ab_big' => $I, 'ab_new' => 'InnoDB', 'ab_find' => $I, 'ab_bad' => $I, 'ab_view' => null ), array( 'size' => array( 'ab_posts' => 5000, 'ab_options' => 90, 'ab_big' => 60 * MB_IN_BYTES ), 'text' => array( 'ab_find' ) ) );
+	update_option( GuardNgin_Tidy::STAYS, array( 'ab_bad' => array( 'time' => time() - DAY_IN_SECONDS, 'why' => 'the database said no: x' ) ) );
+	$t = GuardNgin_Tidy::tables();
+	same( 'small ones first', array( 'ab_options', 'ab_posts' ), $t['change'] );
+	same( 'the others, with the reason', array( 'ab_find' => 'it has a full-text search, and that finds other things with InnoDB', 'ab_bad' => 'the database said no: x', 'ab_big' => 'it is large (60 MB)' ), array_replace( array_flip( array( 'ab_find', 'ab_bad', 'ab_big' ) ), $t['stay'] ) );
+	update_option( GuardNgin_Tidy::STAYS, array( 'ab_bad' => array( 'time' => time() - 31 * DAY_IN_SECONDS, 'why' => 'x' ) ) );
+	same( 'a month later it is tried again', true, in_array( 'ab_bad', GuardNgin_Tidy::tables()['change'], true ) );
+	isam( array( 'ab_posts' => $I ), array( 'inno' => 'NO' ) );
+	same( 'no InnoDB', array( array(), array( 'ab_posts' => 'this server has no InnoDB' ) ), array_values( GuardNgin_Tidy::tables() ) );
+	// Two websites in one database: ab_ and ab_shop_. One table with a similar name is no website.
+	isam( array( 'ab_users' => $I, 'ab_options' => $I, 'ab_usermeta' => $I, 'ab_shop_users' => $I, 'ab_shop_usermeta' => $I, 'ab_shop_options' => $I, 'ab_shop_posts' => $I, 'ab_bp_users' => $I, 'ab_bp_x' => $I ) );
+	$t = GuardNgin_Tidy::tables();
+	same( 'the other website is not touched', array( array( 'ab_users', 'ab_options', 'ab_usermeta', 'ab_bp_users', 'ab_bp_x' ), 4 ), array( $t['change'], count( $t['stay'] ) ) );
+	isam( array( 'ab_posts' => 'InnoDB' ) );
+	same( 'all are new', array( array(), array() ), array_values( GuardNgin_Tidy::tables() ) );
+} );
+
+group( 'tables: the change', static function () {
+	$I  = 'MyISAM';
+	$db = isam( array( 'ab_a' => $I, 'ab_b' => $I, 'ab_c' => $I, 'ab_od`d' => $I ), array( 'no' => array( 'ab_b' => 'Row size too large' ) ) );
+	same( 'no backup, no change', array( false, true, array() ), array( GuardNgin_Tidy::to_innodb( 0 )['ok'], ! empty( GuardNgin_Tidy::to_innodb( time() - 41 * DAY_IN_SECONDS )['later'] ), $db->asked ) );
+	$r = GuardNgin_Tidy::to_innodb( time() - DAY_IN_SECONDS );
+	same( 'changed', array( true, array( 'ab_a', 'ab_c', 'ab_od`d' ), 'Tables changed to InnoDB: 3. Not possible: ab_b. They work as before.' ), array( $r['ok'], $r['new']['tables'], $r['message'] ) );
+	same( 'one that failed keeps its type', $I, $db->type['ab_b'] );
+	same( 'errors are not shown, and the setting is as before', false, $db->quiet );
+	same( 'a table is not waited for a long time', array( 'SET SESSION lock_wait_timeout = 5', 'SET SESSION lock_wait_timeout = DEFAULT' ), array( $db->asked[0], end( $db->asked ) ) );
+	$t = GuardNgin_Tidy::tables();
+	same( 'the failed one is not tried every night', array( array(), 'the database said no: Row size too large' ), array( $t['change'], $t['stay']['ab_b'] ) );
+	// Busy is no failure.
+	$db = isam( array( 'ab_a' => $I, 'ab_c' => $I ), array( 'no' => array( 'ab_a' => 'Lock wait timeout exceeded; try restarting transaction' ) ) );
+	delete_option( GuardNgin_Tidy::STAYS );
+	$r = GuardNgin_Tidy::to_innodb( time() );
+	same( 'busy: the next night', array( true, 'Tables changed to InnoDB: 1. The other 1 follow in the next nights.', array( 'ab_a' ) ), array( $r['ok'], $r['message'], GuardNgin_Tidy::tables()['change'] ) );
+	$db = isam( array( 'ab_a' => $I ), array( 'no' => array( 'ab_a' => 'MySQL server has gone away' ) ) );
+	$r  = GuardNgin_Tidy::to_innodb( time() );
+	same( 'gone away: later', array( false, true, array( 'ab_a' ) ), array( $r['ok'], ! empty( $r['later'] ), GuardNgin_Tidy::tables()['change'] ) );
+	// Undo.
+	$db = isam( array( 'ab_a' => 'InnoDB', 'ab_b' => 'InnoDB', 'ab_c' => $I ) );
+	same( 'undo: only the named ones that are there', array( true, array( 'ab_a' => $I, 'ab_b' => 'InnoDB', 'ab_c' => $I ) ), array( GuardNgin_Tidy::to_myisam( array( 'ab_a', 'ab_gone', 'ab_c' ) )['ok'], $db->type ) );
+	$db = isam( array( 'ab_a' => 'InnoDB' ), array( 'no' => array( 'ab_a' => 'x' ) ) );
+	same( 'undo: says when it did not work', false, GuardNgin_Tidy::to_myisam( array( 'ab_a' ) )['ok'] );
+} );
+
+group( 'tables: the point', static function () {
+	$point = static function () {
+		foreach ( GuardNgin_Check_Housekeeping::database() as $i ) {
+			if ( 'house-myisam' === $i['id'] ) {
+				return $i;
+			}
+		}
+		return null;
+	};
+	isam( array( 'ab_a' => 'MyISAM', 'ab_b' => 'InnoDB' ) );
+	same( 'point: GuardNgin does it', array( 'fix', 'innodb', 'Tables of the old type MyISAM: 1' ), array( $point()['status'], $point()['fix'], $point()['title'] ) );
+	isam( array( 'ab_a' => 'MyISAM' ), array( 'text' => array( 'ab_a' ) ) );
+	same( 'point: they stay', array( 'info', 'Tables that stay MyISAM: 1' ), array( $point()['status'], $point()['title'] ) );
+	isam( array( 'ab_b' => 'InnoDB' ) );
+	same( 'point: none', null, $point() );
+	// Enquiries of a plugin that is gone are nobody's work now.
+	house( array( 'plugins/hello/hello.php' => '<?php' ), array( 'ab_cf7_vdata' => 5, 'ab_cf7_vdata_entry' => 9, 'ab_gf_entry' => 2 ) );
+	$say = tables();
+	same( 'old enquiries', array( 1, 1 ), array( preg_match( '~^info Old enquiries of a plugin that is gone \| ab_cf7_vdata, ab_cf7_vdata_entry\. ~', $say['house-old-enquiries'] ), preg_match( '~: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ) ) );
+} );
+wipe( WP_CONTENT_DIR . '/uploads' );
+$GLOBALS['wpdb'] = new Fake_Db();

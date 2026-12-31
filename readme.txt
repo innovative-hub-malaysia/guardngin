@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,12 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.3.2 =
+* Files that visitors sent: when the form plugin that kept them is gone, GuardNgin closes the folder, so that nobody can open them from outside. It tests this on the website. No file is deleted. With Undo.
+* Database: tables of the old type MyISAM are changed to InnoDB by GuardNgin, some seconds each night, only with a complete backup. Tables with a full-text search and large ones stay as they are. With Undo.
+* Old downloads from maintenance work in the home folder are deleted by themselves after a day.
+* Old enquiries of the plugin Advanced CF7 DB are no work for the owner any more: they stay until they are in Form Vault.
 
 = 1.3.1 =
 * WebP copies and the rule for PHP files in uploads: some servers follow a new rule only after some seconds. GuardNgin waits for that now, up to 12 seconds. Websites where it gave up too early are tried once more by themselves.

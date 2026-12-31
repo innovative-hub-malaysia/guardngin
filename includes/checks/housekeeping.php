@@ -270,24 +270,44 @@ class GuardNgin_Check_Housekeeping {
 	 */
 	public static function visitor_files( $job ) {
 		$dirs = array();
-		foreach ( array( 'advanced-cf7-upload', 'cfdb7_uploads', 'wpcf7-submissions', 'gravity_forms', 'wpforms', 'elementor/forms' ) as $name ) {
-			$dirs[ 'uploads/' . $name ] = WP_CONTENT_DIR . '/uploads/' . $name;
+		foreach ( array_keys( GuardNgin_Tidy::FOLDERS ) as $name ) {
+			$dirs[ $name ] = GuardNgin_Tidy::path( $name );
 		}
 		$found = self::count_folders(
 			$job,
 			$dirs,
 			static function ( $f ) {
-				return ! in_array( $f->getFilename(), array( 'index.php', 'index.html', '.htaccess' ), true );
+				return ! GuardNgin_Tidy::is_ours( $f->getFilename() );
 			}
 		);
 		if ( null === $found ) {
 			return null;
 		}
 		$list = array();
+		$open = array();
+		$used = array();
 		foreach ( $found as $name => $r ) {
-			$list[] = $name . ' (' . $r['n'] . ')';
+			$list[] = 'uploads/' . $name . ' (' . $r['n'] . ')';
+			if ( ! GuardNgin_Tidy::is_closed( $name ) ) {
+				if ( GuardNgin_Tidy::in_use( $name ) ) {
+					$used[] = $name;
+				} else {
+					$open[] = $name;
+				}
+			}
 		}
-		return $list ? array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . array_sum( wp_list_pluck( $found, 'n' ) ), implode( ', ', $list ) . '. Personal data. Never delete it without the word of the owner. Ask the hosting company to make sure that nobody can open these folders from outside.' ) ) : array();
+		if ( ! $list ) {
+			return array();
+		}
+		$n    = array_sum( wp_list_pluck( $found, 'n' ) );
+		$list = implode( ', ', $list );
+		if ( $open ) {
+			return array( GuardNgin_Tools::item( 'house-visitor-files', 'fix', 'Files sent by visitors, not closed yet: ' . $n, $list . '. Personal data. Everybody who knows the address can perhaps open them. GuardNgin closes the folder and tests it. No file is deleted or opened.', 'visitor-files' ) );
+		}
+		if ( $used ) {
+			return array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . $n, $list . '. Personal data. The plugin that keeps them is still installed, and links in its emails may lead there, so GuardNgin does not close the folder by itself. Ask the hosting company to make sure that nobody can open these folders from outside.' ) );
+		}
+		return array( GuardNgin_Tools::item( 'house-visitor-files', 'info', 'Files sent by visitors: ' . $n . ', closed', $list . '. Nobody can open them from outside, tested on the website. They stay until the owner of the website decides about them.' ) );
 	}
 
 	/**
@@ -329,17 +349,11 @@ class GuardNgin_Check_Housekeeping {
 	 */
 	public static function home( $job ) {
 		$t    = 'GuardNgin_Tools';
-		$home = '';
-		foreach ( array( (string) getenv( 'HOME' ), dirname( untrailingslashit( ABSPATH ) ), dirname( ABSPATH, 2 ) ) as $dir ) {
-			if ( $dir && '/' !== $dir && 0 === strpos( wp_normalize_path( ABSPATH ), trailingslashit( wp_normalize_path( $dir ) ) ) && @is_readable( $dir . '/public_html' ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-				$home = $dir;
-				break;
-			}
-		}
+		$home = GuardNgin_Tidy::home();
 		if ( ! $home ) {
 			return array();
 		}
-		$dirs = array( '.trash' => $home . '/.trash', '.wp-cli/cache' => $home . '/.wp-cli/cache', 'lscmData' => $home . '/lscmData' );
+		$dirs = array( '.trash' => $home . '/.trash', 'lscmData' => $home . '/lscmData' );
 		foreach ( array_merge( (array) glob( $home . '/*backup*', GLOB_ONLYDIR ), (array) glob( $home . '/*-old', GLOB_ONLYDIR ) ) as $dir ) {
 			$dirs[ basename( $dir ) ] = $dir;
 		}
@@ -357,7 +371,9 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( $found as $name => $r ) {
 			$list[] = $name . ' (' . $r['n'] . ' files, ' . $t::mb( $r['size'] ) . ')';
 		}
-		return array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Ask the hosting company for a copy of what is needed, and then to delete it.' : '' ) );
+		$old = GuardNgin_Tidy::downloads();
+		$out = $old ? array( $t::item( 'house-downloads', 'fix', 'Old downloads in the home folder: ' . count( $old ), '.wp-cli/cache, ' . $t::mb( array_sum( $old ) ) . '. Copies of plugins and WordPress from maintenance work. Nothing needs them.', 'old-downloads' ) ) : array();
+		return array_merge( $out, array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Ask the hosting company for a copy of what is needed, and then to delete it.' : '' ) ) );
 	}
 
 	/**
@@ -371,16 +387,13 @@ class GuardNgin_Check_Housekeeping {
 		$out  = array();
 		$size = 0;
 		$free = 0;
-		$isam = array();
 		$top  = array();
-		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) ) as $r ) {
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
+		foreach ( $rows as $r ) {
 			$s                 = (int) $r->Data_length + (int) $r->Index_length;
 			$size             += $s;
 			$free             += 'InnoDB' === $r->Engine && $r->Data_free < 8 * MB_IN_BYTES ? 0 : (int) $r->Data_free;
 			$top[ $r->Name ]   = $s;
-			if ( 'MyISAM' === $r->Engine ) {
-				$isam[] = $r->Name;
-			}
 		}
 		if ( ! $size ) {
 			return array( $t::item( 'house-db-size', 'info', 'The size of the database could not be read' ) );
@@ -396,8 +409,15 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! GuardNgin_Runner::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
 			update_option( self::SIZE, array( 'time' => time(), 'size' => $size ), false );
 		}
-		if ( $isam ) {
-			$out[] = $t::item( 'house-myisam', 'info', 'Tables of the old type MyISAM: ' . count( $isam ), $t::join( $isam, 6 ) . '. InnoDB is safer after a crash. Make a backup, ask the hosting company to change these tables to InnoDB, and test the website.' );
+		$isam = GuardNgin_Tidy::tables( $rows );
+		if ( $isam['change'] ) {
+			$out[] = $t::item( 'house-myisam', 'fix', 'Tables of the old type MyISAM: ' . count( $isam['change'] ), $t::join( $isam['change'], 6 ) . '. InnoDB is safer after a crash. GuardNgin changes them, the small ones first, some seconds each night. The website works as before.', 'innodb' );
+		} elseif ( $isam['stay'] ) {
+			$why = array();
+			foreach ( array_slice( $isam['stay'], 0, 4, true ) as $name => $text ) {
+				$why[] = $name . ': ' . $text;
+			}
+			$out[] = $t::item( 'house-myisam', 'info', 'Tables that stay MyISAM: ' . count( $isam['stay'] ), implode( '. ', $why ) . '.' . ( count( $isam['stay'] ) > 4 ? ' And ' . ( count( $isam['stay'] ) - 4 ) . ' more.' : '' ) . ' They work. Nobody has to do anything now.' );
 		}
 
 		$expired = $t::expired_transients();
@@ -464,9 +484,12 @@ class GuardNgin_Check_Housekeeping {
 		$has  = array_column( $full, 1 );
 		$data = array();
 		$rest = array();
+		$forms = array();
 		$none = 0;
 		foreach ( $full as $table => $o ) {
-			if ( 'data' === $o[0] ) {
+			if ( 'advanced-cf7-db' === $o[1] ) {
+				$forms[] = $table;
+			} elseif ( 'data' === $o[0] ) {
 				$data[] = $table;
 			} else {
 				$rest[] = $table;
@@ -480,6 +503,9 @@ class GuardNgin_Check_Housekeeping {
 			}
 		}
 		$out = array();
+		if ( $forms ) {
+			$out[] = $t::item( 'house-old-enquiries', 'info', 'Old enquiries of a plugin that is gone', $t::join( $forms ) . '. The plugin was Advanced CF7 DB. Nothing is deleted: they stay here until Innovative Hub has moved them into Form Vault.' );
+		}
 		if ( $data ) {
 			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
 		}

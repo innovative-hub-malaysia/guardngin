@@ -72,7 +72,6 @@ class GuardNgin_Tools {
 			'files-public-other'     => 'hosting',
 			'pictures-resmushit'     => 'hosting',
 			'pictures-not-sent'      => 'hosting',
-			'house-myisam'           => 'hosting',
 			'email-dns'              => 'hosting',
 		),
 	);

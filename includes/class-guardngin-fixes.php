@@ -34,6 +34,9 @@ class GuardNgin_Fixes {
 			'cache-keys'         => array( 'title' => 'Clear the page cache after a change of the login keys', 'auto' => true, 'undo' => false ),
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
+			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
+			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
+			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
@@ -518,6 +521,10 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( in_array( $line['fix'], array( 'visitor-files', 'innodb' ), true ) ) {
+				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -723,6 +730,21 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_webp_rule( $auto ) {
 		return GuardNgin_Rules::add_webp( $auto );
+	}
+
+	/** Files of visitors: nobody opens them from outside. @return array */
+	private static function do_visitor_files() {
+		return GuardNgin_Tidy::close();
+	}
+
+	/** Copies that WP-CLI keeps in the home folder. @return array */
+	private static function do_old_downloads() {
+		return GuardNgin_Tidy::drop_downloads();
+	}
+
+	/** Tables of the old type. @return array */
+	private static function do_innodb() {
+		return GuardNgin_Tidy::to_innodb();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

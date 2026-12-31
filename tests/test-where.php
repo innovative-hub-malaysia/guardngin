@@ -68,7 +68,7 @@ group( 'where: the map', static function () {
 	same( 'where dns', 'dns', placed( $t::item( 'email-spf', 'ask', 'x' ) )['where'] );
 	same( 'where inside WordPress', false, isset( placed( $t::item( 'updates-plugins', 'ask', 'x' ) )['where'] ) );
 	same( 'where ok needs none', false, isset( placed( $t::item( 'php-version', 'ok', 'x' ) )['where'] ) );
-	same( 'where info', 'hosting', placed( $t::item( 'house-myisam', 'info', 'x' ) )['where'] );
+	same( 'where info', 'hosting', placed( $t::item( 'php-zlib', 'info', 'x' ) )['where'] );
 	same( 'where a button means inside WordPress', array( false, true ), array( isset( placed( $t::item( 'pictures-resmushit', 'info', 'x', '', 'resmushit-off' ) )['where'] ), isset( placed( $t::item( 'pictures-resmushit', 'info', 'x' ) )['where'] ) ) );
 	// The same point can ask for the hosting, or only tell something.
 	foreach ( array( 'php-values', 'security-ssl', 'pictures-new', 'pictures-rule' ) as $id ) {
@@ -110,7 +110,7 @@ group( 'where: every point is decided', static function () {
 		'pictures-saved',
 		'pictures-nobody',
 		'settings-identity', 'settings-address', 'settings-admin-email', 'settings-admin-email-waiting', 'settings-timezone', 'settings-home', 'settings-search', 'settings-permalinks', 'settings-privacy', 'settings-comments', 'settings-open-comments', 'settings-waiting-comments',
-		'house-empty-files', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread',
+		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
 		'content-media', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-tests',
@@ -206,7 +206,7 @@ group( 'where: dashboard', static function () {
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items ) );
 		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary() );
 	};
-	list( $card, $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'house-myisam', 'info', 'isam' ) );
+	list( $card, $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
 	same( 'label hosting', 1, preg_match( '~<b>old</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
 	same( 'label domain', 1, preg_match( '~<b>spf</b> <span class="gn-where">Needs domain access</span>~', $card ) );
 	same( 'label info', 1, preg_match( '~<b>isam</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
@@ -214,7 +214,7 @@ group( 'where: dashboard', static function () {
 	same( 'count', 1, preg_match( '~<strong>3 points need attention</strong> <span>2 of them need hosting or domain access\. ~', $top ) );
 	list( , $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
 	same( 'count one', 1, preg_match( '~<strong>2 points need attention</strong> <span>1 of them needs hosting or domain access\. ~', $top ) );
-	list( , $top ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'house-myisam', 'info', 'isam' ) );
+	list( , $top ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
 	same( 'count none', 0, substr_count( $top, 'of them' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'php-version' ) ) );
 	list( , $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
