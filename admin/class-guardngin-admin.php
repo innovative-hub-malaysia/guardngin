@@ -138,16 +138,31 @@ class GuardNgin_Admin {
 		self::done( $lock, array( 'html' => self::card( $id ) ) );
 	}
 
-	/** One automatic fix. The page asks again until nothing is left, and checks the modules again. */
+	/**
+	 * One automatic fix. The page asks again until nothing is left, and checks the modules again. With a module: only what
+	 * this card needs.
+	 */
 	public static function ajax_fixes() {
 		self::allowed();
+		$id = self::post( 'module' );
+		if ( $id && ! isset( GuardNgin_Runner::modules()[ $id ] ) ) {
+			wp_send_json_error( 'Unknown module.', 400 );
+		}
 		$lock  = self::begin();
-		$again = GuardNgin_Fixes::next();
+		$again = GuardNgin_Fixes::next( $id );
 		$names = array();
 		foreach ( (array) $again as $part ) {
 			$names[] = GuardNgin_Runner::split( $part )[0];
 		}
-		self::done( $lock, array( 'more' => null !== $again, 'again' => $names ) );
+		$data = array( 'more' => null !== $again, 'again' => $names );
+		if ( $id ) {
+			$data['html'] = self::card( $id );
+			$log          = GuardNgin_Fixes::log();
+			if ( $data['more'] && end( $log )['ok'] ) {
+				$data['message'] = 'Fixed by itself: ' . end( $log )['message'];
+			}
+		}
+		self::done( $lock, $data );
 	}
 
 	/** End of a round from the page. */
@@ -368,12 +383,15 @@ class GuardNgin_Admin {
 		$p    = GuardNgin_Runner::problems( $all );
 		$tips = count( GuardNgin_Runner::tips( $all ) );
 		$fix  = count( wp_list_filter( $p, array( 'status' => 'fix' ) ) );
+		$auto = count( array_filter( wp_list_filter( $p, array( 'status' => 'fix' ) ), array( __CLASS__, 'by_itself' ) ) );
+		$fix -= $auto;
 		$out  = count( array_filter( array_column( $p, 'where' ) ) );
 		$time = min( wp_list_pluck( $all, 'time' ) );
 		return sprintf(
-			'<strong>%s</strong> <span>%s%s%s</span>',
+			'<strong>%s</strong> <span>%s%s%s%s</span>',
 			$p ? esc_html( count( $p ) . ( 1 === count( $p ) ? ' point needs' : ' points need' ) . ' attention' ) : 'All good',
 			$out ? esc_html( $out . ' of them ' . ( 1 === $out ? 'needs' : 'need' ) . ' hosting or domain access. ' ) : '',
+			$auto ? esc_html( $auto . ' of them GuardNgin fixes by itself. ' ) : '',
 			$fix ? esc_html( $fix . ' can be fixed with one click. ' ) : '',
 			esc_html( ( $tips ? 'Recommendations for the client: ' . $tips . '. ' : '' ) . 'Oldest check: ' . wp_date( 'Y-m-d H:i', $time ) . '.' )
 		);
@@ -411,6 +429,16 @@ class GuardNgin_Admin {
 	}
 
 	/**
+	 * Does the fix of this point run without a person?
+	 *
+	 * @param array $i Item.
+	 * @return bool
+	 */
+	private static function by_itself( $i ) {
+		return 'fix' === $i['status'] && ! empty( GuardNgin_Fixes::all()[ $i['fix'] ]['auto'] );
+	}
+
+	/**
 	 * One module.
 	 *
 	 * @param string $id Module.
@@ -429,8 +457,10 @@ class GuardNgin_Admin {
 			$hidden += in_array( $i['status'], array( 'fix', 'ask' ), true ) && in_array( $i['id'], $ignored, true ) ? 1 : 0;
 		}
 		$note    = ! $r ? 'not checked yet' : ( $open ? count( $open ) . ' to look at' : 'OK' . ( $hidden ? ', ' . $hidden . ' ignored' : '' ) );
-		$html    = '<details class="gn-card gn-' . $state . '" data-module="' . esc_attr( $id ) . '"' . ( $open ? ' open' : '' ) . '><summary><span class="gn-name">' . esc_html( $title ) . '</span> <span class="gn-note">' . esc_html( $note ) . '</span></summary>';
+		$fixed   = $r ? GuardNgin_Fixes::done_for( $id, $r['time'] ) : array();
+		$html    = '<details class="gn-card gn-' . $state . '" data-module="' . esc_attr( $id ) . '"' . ( $open || $fixed ? ' open' : '' ) . '><summary><span class="gn-name">' . esc_html( $title ) . '</span> <span class="gn-note">' . esc_html( $note ) . '</span></summary>';
 		$html   .= '<p class="gn-tools"><button type="button" class="button button-small" data-do="check">Check again</button>' . ( $r ? ' ' . esc_html( wp_date( 'Y-m-d H:i', $r['time'] ) . ', ' . $r['seconds'] . ' s' . ( isset( $r['part'] ) ? '. Important points: ' . wp_date( 'Y-m-d H:i', $r['part'] ) : '' ) ) : '' ) . '</p>';
+		$html   .= $fixed ? '<p class="gn-fixed"><b>Fixed by itself:</b> ' . esc_html( implode( ' ', $fixed ) ) . '</p>' : '';
 		if ( $r ) {
 			$items = $r['items'];
 			$order = array_flip( array_keys( $words ) );
@@ -450,6 +480,13 @@ class GuardNgin_Admin {
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
 				$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
+				$auto  = ! $skip && self::by_itself( $i );
+				$bad   = $auto ? GuardNgin_Fixes::failed( $i['fix'] ) : null;
+				if ( $bad ) {
+					$html .= '<p>' . esc_html( 'GuardNgin tried this by itself on ' . wp_date( 'Y-m-d', $bad['time'] ) . '. It did not work: ' . $bad['message'] . ' It tries again in the next round.' ) . '</p>';
+				} elseif ( $auto ) {
+					$html .= '<p>GuardNgin does this by itself in the next round. To have it now, press "Check again".</p>';
+				}
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<div class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
@@ -458,7 +495,7 @@ class GuardNgin_Admin {
 					if ( ! empty( $i['auto'] ) && ! $skip ) {
 						$html .= '<label class="gn-switch"><input type="checkbox" data-do="formauto" data-form="' . (int) $i['form'] . '" data-to="' . ( 'on' === $i['auto'] ? 'off' : 'on' ) . '"' . ( 'on' === $i['auto'] ? ' checked' : '' ) . '> Test this form automatically</label> ';
 					}
-					if ( $i['fix'] && ! $skip ) {
+					if ( $i['fix'] && ! $skip && ( ! $auto || $bad ) ) {
 						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
 					}
 					if ( 'security-admins' === $i['id'] && ! $skip ) {

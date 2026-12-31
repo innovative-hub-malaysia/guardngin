@@ -200,4 +200,167 @@ group( 'tables: the wrong point of 1.2 goes at the update', static function () {
 	same( 'update: it is called', 1, preg_match( '~function upgrade\(\).*?self::forget_tables\(\);.*?\n\t\}~s', file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ) ) );
 } );
 
+/**
+ * Ask as the page does.
+ *
+ * @param string $name Action.
+ * @param array  $post Fields.
+ * @return array ok, data.
+ */
+function page_asks( $name, $post = array() ) {
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
+	$_POST                = $post;
+	try {
+		call_user_func( array( 'GuardNgin_Admin', 'ajax_' . $name ) );
+	} catch ( Answer $a ) {
+		$_POST = array();
+		return array( $a->ok, $a->data );
+	}
+	return array( null, null );
+}
+
+/**
+ * A module as it was checked a moment ago.
+ *
+ * @param string $id    Module.
+ * @param array  $items Items.
+ * @param int    $time  When.
+ */
+function card_checked( $id, $items, $time = 0 ) {
+	$time = $time ? $time : time();
+	$all  = get_option( 'guardngin_results', array() );
+	foreach ( $items as $n => $i ) {
+		$items[ $n ] = $i + array( 'step' => 'run', 'time' => $time );
+	}
+	$all[ $id ] = array( 'time' => $time, 'seconds' => 1, 'items' => $items );
+	update_option( 'guardngin_results', $all );
+}
+
+group( 'one card: no button for what happens by itself', static function () {
+	$t        = 'GuardNgin_Tools';
+	$button   = static function ( $id ) {
+		return substr_count( GuardNgin_Admin::card( $id ), 'data-do="fix"' );
+	};
+	$role     = $t::item( 'security-default-role', 'fix', 'Role', 'Detail.', 'default-role' );
+	$register = $t::item( 'security-registration', 'fix', 'Anyone', 'Detail.', 'registration-off' );
+	card_checked( 'security', array( $role ) );
+	same( 'button: none', array( 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press &quot;Check again&quot;.' ) + substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press "Check again".' ) ) );
+	same( 'button: the top does not promise a click', array( 1, 0 ), array( substr_count( GuardNgin_Admin::summary(), '1 of them GuardNgin fixes by itself. ' ), substr_count( GuardNgin_Admin::summary(), 'one click' ) ) );
+	card_checked( 'security', array( $register ) );
+	same( 'button: a person decides', array( 1, 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'by itself' ), substr_count( GuardNgin_Admin::summary(), '1 can be fixed with one click. ' ) ) );
+	foreach ( GuardNgin_Fixes::all() as $id => $fix ) {
+		card_checked( 'php', array( $t::item( 'x', 'fix', 'X', '', $id ) ) );
+		same( "button: $id", $fix['auto'] ? 0 : 1, $button( 'php' ) );
+	}
+	// The point asks a person, also for a fix that is automatic elsewhere.
+	card_checked( 'pictures', array( $t::item( 'pictures-rule', 'ask', 'x', '', 'webp-rule' ) + array( 'confirm' => 'Really?' ) ) );
+	same( 'button: the point itself asks', 1, $button( 'pictures' ) );
+	card_checked( 'pictures', array( $t::item( 'pictures-rule', 'info', 'x', 'Somebody used Undo. The button writes the rule again.', 'webp-rule' ) ) );
+	same( 'button: the rule was taken back', 1, $button( 'pictures' ) );
+
+	// It was tried and could not be tested: the point stays, and says why.
+	update_option( 'active_plugins', array( 'imagify/imagify.php' ) );
+	card_checked( 'pictures', array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) );
+	same( 'button: not tried yet', 0, $button( 'pictures' ) );
+	GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
+	same( 'button: tried, with the reason', array( 1, 1 ), array( $button( 'pictures' ), preg_match( '~GuardNgin tried this by itself on \d{4}-\d\d-\d\d\. It did not work: GuardNgin makes no WebP copies here.* It tries again in the next round\.~', GuardNgin_Admin::card( 'pictures' ) ) ) );
+} );
+
+group( 'one card: the fixes run at once', static function () {
+	$t               = 'GuardNgin_Tools';
+	$GLOBALS['wpdb'] = new House_Db();
+	$many            = $t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' );
+	$role            = $t::item( 'security-default-role', 'fix', 'Role', 'Detail.', 'default-role' );
+	$GLOBALS['options']['default_role'] = 'editor';
+	$GLOBALS['wpdb']->expired           = 30;
+	card_checked( 'housekeeping', array( $many ), time() - 5 );
+	card_checked( 'security', array( $role ), time() - 5 );
+	list( $ok, $r ) = page_asks( 'fixes', array( 'module' => 'housekeeping' ) );
+	same( 'at once: done, and what must be checked again', array( true, true, array( 'housekeeping' ), 0, 'Fixed by itself: Deleted 30 expired entries.' ), array( $ok, $r['more'], $r['again'], $GLOBALS['wpdb']->expired, $r['message'] ) );
+	same( 'at once: only this card', 'editor', get_option( 'default_role' ) );
+	same( 'at once: the lock is free again', true, (bool) GuardNgin_Lock::take() );
+	$GLOBALS['wpdb']->rows = array();
+	$l                     = GuardNgin_Fixes::log();
+	$e                     = GuardNgin_Events::all()[0];
+	same( 'at once: log and History', array( 1, 'automatic', true, 'fix', 'expired-transients' ), array( count( $l ), $l[0]['by'], $l[0]['ok'], $e['type'], $e['id'] ) );
+	list( , $r ) = page_asks( 'fixes', array( 'module' => 'housekeeping' ) );
+	same( 'at once: one try', array( false, array(), 1 ), array( $r['more'], $r['again'], count( GuardNgin_Fixes::log() ) ) );
+
+	// After the check that follows.
+	card_checked( 'housekeeping', array( $t::item( 'house-transients', 'ok', 'Expired temporary data: 0' ) ) );
+	$card = GuardNgin_Admin::card( 'housekeeping' );
+	same( 'at once: the card says it, and is open', array( 1, 1, 0 ), array( substr_count( $card, '<b>Fixed by itself:</b> Deleted 30 expired entries.' ), preg_match( '~^<details [^>]* open>~', $card ), substr_count( GuardNgin_Admin::card( 'security' ), 'Fixed by itself' ) ) );
+	card_checked( 'housekeeping', array( $t::item( 'house-transients', 'ok', 'Expired temporary data: 0' ) ), time() + HOUR_IN_SECONDS );
+	same( 'at once: not for ever', 0, substr_count( GuardNgin_Admin::card( 'housekeeping' ), 'Fixed by itself' ) );
+
+	// It has its own round: the night and the next click do it again.
+	$GLOBALS['wpdb']->expired = 40;
+	card_checked( 'housekeeping', array( $many ), time() + 10 );
+	same( 'own round: the next click', array( 'housekeeping:run' ), GuardNgin_Fixes::next( 'housekeeping' ) );
+	$GLOBALS['wpdb']->expired = 50;
+	card_checked( 'housekeeping', array( $many ), time() );
+	same( 'own round: the night too', array( array( 'housekeeping:run' ), 0 ), array( GuardNgin_Fixes::next(), $GLOBALS['wpdb']->expired ) );
+	same( 'own round: the night counts only its own', 1, count( GuardNgin_Fixes::since() ) );
+	same( 'at once: unknown card', false, page_asks( 'fixes', array( 'module' => 'nothing' ) )[0] );
+	page_asks( 'fixes' );
+	same( 'at once: without a card it is the round of all', 'subscriber', get_option( 'default_role' ) );
+	GuardNgin_Lock::take();
+	same( 'at once: not while a check runs', array( true, array( 'busy' => true ) ), page_asks( 'fixes', array( 'module' => 'housekeeping' ) ) );
+	$GLOBALS['wpdb']->rows = array();
+
+	// The same files are a point in two cards.
+	$empty = $t::item( 'x-empty', 'fix', 'Empty', '', 'empty-temp-files' );
+	card_checked( 'housekeeping', array( $empty ), time() - 5 );
+	card_checked( 'backup', array( $empty ), time() - 5 );
+	mkdir( WP_CONTENT_DIR . '/updraft-x' );
+	rmdir( WP_CONTENT_DIR . '/updraft-x' );
+	list( , $r ) = page_asks( 'fixes', array( 'module' => 'backup' ) );
+	same( 'at once: failed, so the card asks a person and says why', array( true, array(), 1, 1 ), array( $r['more'], $r['again'], substr_count( $r['html'], 'data-fix="empty-temp-files"' ), preg_match( '~It did not work: No complete backup~', $r['html'] ) ) );
+	same( 'at once: failed is not "Fixed by itself"', array( false, 0 ), array( isset( $r['message'] ), substr_count( $r['html'], 'Fixed by itself' ) ) );
+} );
+
+group( 'one card: taken back stays taken back', static function () {
+	$t               = 'GuardNgin_Tools';
+	$GLOBALS['wpdb'] = new House_Db();
+	$role            = $t::item( 'security-default-role', 'fix', 'Role', 'Detail.', 'default-role' );
+	$GLOBALS['options']['default_role'] = 'editor';
+	card_checked( 'security', array( $role ), time() - 5 );
+	page_asks( 'fixes', array( 'module' => 'security' ) );
+	same( 'back: it was done', 'subscriber', get_option( 'default_role' ) );
+	page_asks( 'undo', array( 'key' => GuardNgin_Fixes::log()[0]['key'] ) );
+	card_checked( 'security', array( $role ) );
+	list( , $r ) = page_asks( 'fixes', array( 'module' => 'security' ) );
+	same( 'back: "Check again" does not do it again', array( false, 'editor', 1 ), array( $r['more'], get_option( 'default_role' ), count( GuardNgin_Fixes::log() ) ) );
+	same( 'back: a button, and why', array( 1, 1, 0 ), array( substr_count( $r['html'], 'data-fix="default-role"' ), substr_count( $r['html'], 'Somebody took this fix back on' ), substr_count( $r['html'], 'Fixed by itself' ) ) );
+	page_asks( 'fix', array( 'fix' => 'default-role' ) );
+	same( 'back: a click does it', 'subscriber', get_option( 'default_role' ) );
+} );
+
+group( 'one card: a fix that stops PHP', static function () {
+	$t                           = 'GuardNgin_Tools';
+	$GLOBALS['wpdb']             = new House_Db();
+	$GLOBALS['wpdb']->expired    = 30;
+	$GLOBALS['stuck_transients'] = true;
+	card_checked( 'housekeeping', array( $t::item( 'house-transients', 'fix', 'x', '', 'expired-transients' ) ), time() - 5 );
+	list( , $r )                 = page_asks( 'fixes', array( 'module' => 'housekeeping' ) );
+	$GLOBALS['stuck_transients'] = false;
+	same( 'stops: a person, with the reason', array( 1, 1 ), array( substr_count( $r['html'], 'data-fix="expired-transients"' ), substr_count( $r['html'], 'the database said no' ) ) );
+	card_checked( 'housekeeping', array( $t::item( 'house-transients', 'fix', 'x', '', 'expired-transients' ) ), time() + 5 );
+	same( 'stops: the next click does not try it for ever', null, GuardNgin_Fixes::next( 'housekeeping' ) );
+} );
+
+group( 'one card: the page and the command line', static function () {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
+	same( 'page: "Check again" runs them', 1, preg_match( "~if \( 'check' === what \) \{\s+message\( '' \);\s+return alone\( module \);~", $js ) );
+	// Without --finish nothing on the website changes.
+	$code = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-cli.php' );
+	same( 'command line: only with --finish', array( 1, 1 ), array( preg_match( "~if \( ! empty\( .assoc\['finish'\] \) \) \{.*?\n\t\t\}~s", $code, $m ), substr_count( $code, 'GuardNgin_Fixes::next()' ) === substr_count( $m[0], 'GuardNgin_Fixes::next()' ) ? 1 : 0 ) );
+	$GLOBALS['wpdb']          = new House_Db();
+	$GLOBALS['wpdb']->expired = 30;
+	WP_CLI::$out              = '';
+	$GLOBALS['cron']          = array();
+	( new GuardNgin_CLI() )->check( array(), array( 'module' => 'errors', 'format' => 'json' ) );
+	same( 'command line: nothing was fixed', array( 30, array() ), array( $GLOBALS['wpdb']->expired, GuardNgin_Fixes::log() ) );
+} );
 $GLOBALS['wpdb'] = new Fake_Db();

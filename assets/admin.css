@@ -16,6 +16,7 @@
 .guardngin .gn-note { color: #50575e; margin-left: 8px; }
 .guardngin .gn-card > ul { margin: 0; padding: 0 14px 8px; }
 .guardngin .gn-tools { margin: 0; padding: 0 14px 8px; color: #50575e; }
+.guardngin .gn-fixed { margin: 0; padding: 0 14px 8px; color: #007017; }
 .guardngin .gn-item { display: flex; gap: 12px; margin: 0; padding: 10px 0; border-top: 1px solid #f0f0f1; }
 .guardngin .gn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .guardngin .gn-item p { margin: 4px 0 0; }

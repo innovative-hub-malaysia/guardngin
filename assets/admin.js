@@ -103,12 +103,30 @@
 		} );
 	}
 
-	// The automatic fixes, one per request. Gives the modules that must be checked again.
-	function fixes( again ) {
-		return ask( 'fixes' ).then( function ( r ) {
-			return r.success && r.data.more ? fixes( again.concat( r.data.again ) ) : again.filter( function ( id, n ) {
+	// The automatic fixes, one per request, of all modules or of one. Gives the modules that must be checked again.
+	function fixes( again, module ) {
+		return ask( 'fixes', { module: module || '' } ).then( function ( r ) {
+			if ( module && r.success ) {
+				show( module, r.data );
+				if ( r.data.message ) {
+					message( r.data.message );
+				}
+			} else if ( module ) {
+				// The server stopped during a fix: the point says it now.
+				again = again.concat( module );
+			}
+			return r.success && r.data.more ? fixes( again.concat( r.data.again ), module ) : again.filter( function ( id, n ) {
 				return again.indexOf( id ) === n;
 			} );
+		} );
+	}
+
+	// One card, for a person: its automatic fixes run at once, and then it is checked once more.
+	function alone( module ) {
+		return check( module ).then( function ( ok ) {
+			return ok ? fixes( [], module ) : [];
+		} ).then( function ( again ) {
+			return run( again, function () {} );
 		} );
 	}
 
@@ -181,7 +199,8 @@
 				return all();
 			}
 			if ( 'check' === what ) {
-				return check( module );
+				message( '' );
+				return alone( module );
 			}
 			return ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
@@ -194,9 +213,9 @@
 						button.replaceWith( 'Undone' );
 					}
 				}
-				// Also when it did not work: then the point can say something else now.
+				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
 				if ( 'fix' === what || 'know' === what || 'knowall' === what ) {
-					return check( module );
+					return r.success ? alone( module ) : check( module );
 				}
 			} );
 		} );

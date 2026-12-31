@@ -47,25 +47,80 @@ class GuardNgin_Fixes {
 	 * Do the next automatic fix that is needed and not tried yet in this round. Also for a point that a person ignores:
 	 * that hides the point, it does not switch the fix off.
 	 *
+	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
+	 * does not count it.
+	 *
+	 * @param string $card Only what this module needs, after a person checked it alone.
 	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
-	public static function next() {
+	public static function next( $card = '' ) {
 		$all   = self::all();
-		$tried = array_column( self::since(), 'fix' );
+		$tried = $card ? array() : array_column( self::since(), 'fix' );
 		$todo  = array();
+		$id    = '';
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( 'fix' === $i['status'] && ! empty( $all[ $i['fix'] ]['auto'] ) && ! in_array( $i['fix'], $tried, true ) ) {
-					$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
+				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) ) {
+					continue;
+				}
+				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
+				if ( ! $id && ( ! $card || ( $card === $module && ! self::tried_after( $i['fix'], isset( $i['time'] ) ? $i['time'] : $r['time'] ) ) ) ) {
+					$id = $i['fix'];
 				}
 			}
 		}
-		if ( ! $todo ) {
+		if ( ! $id ) {
 			return null;
 		}
-		$id = key( $todo );
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		return self::apply( $id, 'automatic' )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
+		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
+	}
+
+	/**
+	 * Did an automatic fix run after this check?
+	 *
+	 * @param string $id   Fix.
+	 * @param int    $time Time of the check.
+	 * @return bool
+	 */
+	private static function tried_after( $id, $time ) {
+		foreach ( self::log() as $l ) {
+			if ( $l['fix'] === $id && 'automatic' === $l['by'] && $l['time'] >= $time ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What happened by itself after the check of this card, for the card.
+	 *
+	 * @param string $card Module.
+	 * @param int    $time Time of its result: it was checked once more after the fix.
+	 * @return array Messages.
+	 */
+	public static function done_for( $card, $time ) {
+		$out = array();
+		foreach ( self::log() as $l ) {
+			if ( isset( $l['card'] ) && $l['card'] === $card && $l['ok'] && ! $l['undone'] && $l['time'] > $time - 10 * MINUTE_IN_SECONDS ) {
+				$out[] = $l['message'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The last try of an automatic fix, when it did not work and is tried again: then a person can do it too.
+	 *
+	 * @param string $id Fix.
+	 * @return array|null Line of the log.
+	 */
+	public static function failed( $id ) {
+		$last = null;
+		foreach ( self::log() as $l ) {
+			$last = $l['fix'] === $id ? $l : $last;
+		}
+		return $last && 'automatic' === $last['by'] && ! $last['ok'] ? $last : null;
 	}
 
 	/**
@@ -123,7 +178,7 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Automatic fixes after the end of the last round.
+	 * Automatic fixes after the end of the last round, without those after the check of one card.
 	 *
 	 * @return array Lines of the log.
 	 */
@@ -132,7 +187,7 @@ class GuardNgin_Fixes {
 		$key     = $history && isset( end( $history )['log'] ) ? end( $history )['log'] : '';
 		$out     = array();
 		foreach ( self::log() as $l ) {
-			if ( 'automatic' === $l['by'] ) {
+			if ( 'automatic' === $l['by'] && empty( $l['card'] ) ) {
 				$out[] = $l;
 			}
 			if ( $l['key'] === $key ) {
@@ -147,9 +202,10 @@ class GuardNgin_Fixes {
 	 *
 	 * @param string $id Fix.
 	 * @param string $by Who started it.
+	 * @param string $card Module, when it runs by itself after the check of this one.
 	 * @return array ok, message.
 	 */
-	public static function apply( $id, $by = '' ) {
+	public static function apply( $id, $by = '', $card = '' ) {
 		$all = self::all();
 		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Runner::readonly() ) {
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
@@ -157,7 +213,7 @@ class GuardNgin_Fixes {
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
-		$line = self::line( $id, $by );
+		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		self::stop( $id, 'failed', $line['message'] );
