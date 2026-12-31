@@ -5,6 +5,7 @@
  *
  * So the new lines are tried in a folder of their own in uploads first. Then the old content is kept in an option and in a
  * file, the new one takes its place in one step, and the website is tested. Anything but a clear yes puts the old one back.
+ * On a slow website all this needs several requests: see GuardNgin_Steps.
  *
  * @package GuardNgin
  */
@@ -29,23 +30,24 @@ class GuardNgin_Htaccess {
 	const TRIED = 'guardngin_htaccess_tried';
 
 	/**
-	 * Seconds: everything in one request, a trial, how late a server follows a new file, what a change needs at least, and
-	 * after how long another request puts it back. Some hosts stop PHP after 30.
+	 * Seconds: everything in one request, one question, a trial, how late a server follows a new file, what a change needs at
+	 * least in one request, and after how long another request puts it back. Some hosts stop PHP after 30.
 	 */
 	const LIMIT = 18;
+	const ASK   = 12;
 	const TRIAL = 10;
 	const SLOW  = 12;
 	const LEAST = 9;
 	const WAIT  = 60;
+
+	/** Why a change does not begin. See GuardNgin_Steps::is_seldom(). */
+	const SELDOM = 'The website is slow, so its test needs several requests, and the timer of WordPress comes too seldom for that. Nothing was changed.';
 
 	/** A larger file is not the usual one: a person looks first. */
 	const MAX = 200 * KB_IN_BYTES;
 
 	/** Key of the change that this process makes. @var string */
 	private static $mine = '';
-
-	/** Did this request need a trial? @var bool */
-	private static $trial = false;
 
 	/** What this process wrote: file, was (content before), text. Empty = nothing. @var array */
 	private static $wrote = array();
@@ -76,16 +78,22 @@ class GuardNgin_Htaccess {
 	 * @param float $seconds Seconds.
 	 */
 	private static function pause( $seconds ) {
-		GuardNgin_Rules::$clock ? call_user_func( GuardNgin_Rules::$clock[1], $seconds ) : usleep( (int) ( 1000000 * $seconds ) );
+		GuardNgin_Steps::step(
+			'pause',
+			static function () use ( $seconds ) {
+				GuardNgin_Rules::$clock ? call_user_func( GuardNgin_Rules::$clock[1], $seconds ) : usleep( (int) ( 1000000 * $seconds ) );
+			}
+		);
 	}
 
 	/**
 	 * Do a change with a limit for all its questions together. PHP goes on when the browser does not wait any more.
 	 *
-	 * @param callable $do Work.
+	 * @param callable $do    Work.
+	 * @param float    $limit Seconds.
 	 * @return mixed What it gives back.
 	 */
-	public static function timed( $do ) {
+	public static function timed( $do, $limit = self::LIMIT ) {
 		if ( self::$until ) {
 			return $do(); // A part of a work that has its limit already.
 		}
@@ -94,10 +102,10 @@ class GuardNgin_Htaccess {
 			$ready = true;
 			// Also when PHP stops with an error or after its last second.
 			register_shutdown_function( array( __CLASS__, 'end' ) );
+			register_shutdown_function( array( 'GuardNgin_Https', 'end' ) );
 		}
 		$ignore      = ignore_user_abort( true );
-		self::$until = self::now() + self::LIMIT;
-		self::$trial = false;
+		self::$until = self::now() + $limit;
 		try {
 			return $do();
 		} finally {
@@ -127,12 +135,56 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
-	 * Did a trial take so much of the time that the change must wait for the next request? That one needs no trial any more.
+	 * Do a change in as many requests as it needs. Each one has the limit.
 	 *
-	 * @return bool
+	 * @param string   $fix Fix.
+	 * @param callable $do  Work, made of steps.
+	 * @return array ok, message. With half: it goes on in the next request.
 	 */
-	public static function is_half() {
-		return self::$trial && self::left() < self::LEAST;
+	public static function work( $fix, $do ) {
+		return self::timed(
+			static function () use ( $fix, $do ) {
+				return GuardNgin_Steps::run( $fix, $do );
+			},
+			self::share()
+		);
+	}
+
+	/**
+	 * Seconds for one request of a work. On a slow website WordPress needs some of them before it starts.
+	 *
+	 * @return float Enough for the longest step at least.
+	 */
+	private static function share() {
+		$from = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
+		return $from ? max( self::ASK + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
+	}
+
+	/**
+	 * The time of this request is over: the change stays without a proof until the next one, which goes on with the test.
+	 *
+	 * @return bool False = somebody wrote into the old file in the meantime. Then the change went back.
+	 */
+	public static function hold() {
+		if ( self::$mine && null !== self::lost() ) {
+			self::end();
+			return false;
+		}
+		self::$dir   = '';
+		self::$mine  = '';
+		self::$wrote = array();
+		self::shut();
+		return true;
+	}
+
+	/**
+	 * A work ended before its proof: put its change back.
+	 *
+	 * @param string $key Key of its note.
+	 */
+	public static function drop( $key ) {
+		$keep = self::kept();
+		$keep && $keep['key'] === $key && self::back();
 	}
 
 	/** Whatever is not finished goes back. Only what this process wrote itself. */
@@ -160,16 +212,58 @@ class GuardNgin_Htaccess {
 	/**
 	 * Ask the website for an address, past every cache.
 	 *
-	 * @param string $url  Address.
-	 * @param int    $hops Redirects on this website that may be followed.
+	 * @param string $url   Address.
+	 * @param int    $hops  Redirects on this website that may be followed.
+	 * @param bool   $as_is Ask for exactly this address, as a visitor does.
 	 * @return array See GuardNgin_Tools::get().
 	 */
-	public static function ask( $url, $hops = 0 ) {
-		$time = self::$until ? min( 6, self::left() / ( 1 + $hops ) ) : 6;
+	public static function ask( $url, $hops = 0, $as_is = false ) {
+		$time = self::$until ? min( self::ASK, self::left() / ( 1 + $hops ) ) : self::ASK;
 		if ( $time < 0.5 ) {
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => $hops, 'sslverify' => true ) );
+		return GuardNgin_Tools::get( $as_is ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => $hops, 'sslverify' => true ) );
+	}
+
+	/**
+	 * Ask for a page as a step of a work. A website can be slow for a moment, so a question without an answer is asked twice.
+	 *
+	 * @param string        $url   Address.
+	 * @param callable|null $say   Gets the answer, gives what is needed from it. The page itself is not kept.
+	 * @param int           $hops  Redirects on this website that are followed.
+	 * @param bool          $as_is See ask().
+	 * @return array code, headers (those that somebody looks at), error, slow, say.
+	 */
+	public static function page( $url, $say = null, $hops = 0, $as_is = false ) {
+		while ( true ) {
+			$r = null;
+			for ( $n = 0; $n < ( GuardNgin_Steps::is_on() ? 2 : 1 ) && ( ! $r || ( ! $r['code'] && $r['slow'] ) ); $n++ ) {
+				$r = GuardNgin_Steps::step(
+					'ask',
+					static function () use ( $url, $say, $as_is ) {
+						$from = self::now();
+						$r    = self::ask( $url, 0, $as_is );
+						if ( $r['code'] || $r['slow'] ) {
+							GuardNgin_Steps::took( self::now() - $from );
+						}
+						return array(
+							'code'    => $r['code'],
+							'headers' => array_intersect_key( $r['headers'], array_flip( array( 'location', 'content-type', 'x-powered-by', 'strict-transport-security', 'x-guardngin-try', 'x-guardngin-keep' ) ) ),
+							'error'   => $r['error'],
+							'slow'    => $r['slow'],
+							'say'     => $say ? $say( $r ) : null,
+						);
+					},
+					self::ASK + 1
+				);
+			}
+			$to = $r['code'] >= 300 && $r['code'] < 400 ? self::header( $r, 'location' ) : array();
+			$to = $to ? WP_Http::make_absolute_url( end( $to ), $url ) : '';
+			if ( ! $to || $hops-- < 1 || ! GuardNgin_Tools::same_site( $to ) ) {
+				return $r;
+			}
+			$url = $to;
+		}
 	}
 
 	/**
@@ -189,13 +283,20 @@ class GuardNgin_Htaccess {
 	 * @param array|null    $was  What it was before: then it stops at the first page that is worse.
 	 * @param callable|null $good Gets the home page: has it what the new file gives? Without that the server still follows
 	 *                            the old file, and then the other pages say nothing.
+	 * @param callable|null $more Gets the home page with its text, gives what else is needed from it: home => more.
 	 * @return array|bool|string|null Before: home, title, pages (address => code), null when there is nothing to compare with.
 	 *                         After: true = as good as before, false = a page has an error now, "wait" = the server does not
 	 *                         follow yet, null = it cannot be said.
 	 */
-	public static function look( $was = null, $good = null ) {
-		$home  = self::ask( home_url( '/' ), 1 );
-		$title = self::title( $home );
+	public static function look( $was = null, $good = null, $more = null ) {
+		$home  = self::page(
+			home_url( '/' ),
+			static function ( $r ) use ( $more ) {
+				return array( self::title( $r ), $more ? $more( $r ) : null );
+			},
+			1
+		);
+		$title = $home['say'][0];
 		if ( $was && ( 200 !== $home['code'] || $title !== $was['title'] ) ) {
 			return $home['code'] >= 500 ? false : null;
 		}
@@ -203,16 +304,21 @@ class GuardNgin_Htaccess {
 			return null;
 		}
 		if ( ! $was ) {
-			$pages = array( wp_login_url() );
-			foreach ( GuardNgin_Tools::sample_pages() as $name => $url ) {
-				if ( 'home' !== $name && untrailingslashit( home_url( '/' ) ) !== untrailingslashit( $url ) ) {
-					array_unshift( $pages, $url );
-					break;
+			$home['more'] = $home['say'][1];
+			$was          = array( 'home' => $home, 'title' => $title, 'pages' => array() );
+			$pages        = GuardNgin_Steps::step(
+				'pages',
+				static function () {
+					foreach ( GuardNgin_Tools::sample_pages() as $name => $url ) {
+						if ( 'home' !== $name && untrailingslashit( home_url( '/' ) ) !== untrailingslashit( $url ) ) {
+							return array( $url, wp_login_url() );
+						}
+					}
+					return array( wp_login_url() );
 				}
-			}
-			$was = array( 'home' => $home, 'title' => $title, 'pages' => array() );
+			);
 			foreach ( $pages as $url ) {
-				$was['pages'][ $url ] = self::ask( $url )['code'];
+				$was['pages'][ $url ] = self::page( $url )['code'];
 				if ( ! $was['pages'][ $url ] ) {
 					return null; // Afterwards an error of this page could not be told from "as before".
 				}
@@ -223,7 +329,7 @@ class GuardNgin_Htaccess {
 			return 'wait';
 		}
 		foreach ( $was['pages'] as $url => $code ) {
-			$now = self::ask( $url )['code'];
+			$now = self::page( $url )['code'];
 			if ( $now !== $code && $code < 500 ) {
 				return $now >= 500 ? false : null;
 			}
@@ -242,8 +348,7 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
-	 * What an earlier trial of the same lines showed. A server that reads new files late has no time left for the change in
-	 * the same request, so the next one goes on from here.
+	 * What an earlier trial of the same lines showed.
 	 *
 	 * @param array     $lines Lines.
 	 * @param bool|null $is    Remember this.
@@ -275,40 +380,66 @@ class GuardNgin_Htaccess {
 	 * @param array         $lines Lines.
 	 * @param callable|null $good  Gets the answer for the file: is it as wanted? It says null when that has another reason
 	 *                             than the server. Without this function: lines that close files, they need no headers.
+	 * @param callable|null $test  Asks for the file itself. Gets its address and its text, gives the same as this function.
 	 * @return bool|null True = this server accepts and follows them, false = it does not, null = it cannot be said.
 	 */
-	public static function try_lines( $lines, $good = null ) {
+	public static function try_lines( $lines, $good = null, $test = null ) {
 		$up = wp_get_upload_dir();
 		foreach ( (array) glob( $up['basedir'] . '/' . self::TRY_DIR . '*', GLOB_ONLYDIR ) as $left ) {
 			// PHP was killed during an earlier trial.
 			filemtime( $left ) < time() - HOUR_IN_SECONDS && self::sweep( $left );
 		}
-		$is = self::known( $lines );
+		// What the file itself answers depends on a proxy before the server too, so that is asked each time.
+		$is = $test ? null : GuardNgin_Steps::step(
+			'known',
+			static function () use ( $lines ) {
+				return self::known( $lines );
+			}
+		);
 		if ( null !== $is ) {
 			return $is;
 		}
-		self::$trial = true;
-		$url  = set_url_scheme( $up['baseurl'], (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
-		$name = self::TRY_DIR . strtolower( wp_generate_password( 12, false ) );
-		$word = strtolower( wp_generate_password( 20, false ) );
-		self::$dir = $up['basedir'] . '/' . $name;
 		$sign = $good
-			? array( '<IfModule mod_mime.c>', 'AddType text/x-guardngin .txt', '</IfModule>', '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try ' . $word, '</IfModule>' )
+			? array( '<IfModule mod_mime.c>', 'AddType text/x-guardngin .txt', '</IfModule>', '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try %s', '</IfModule>' )
 			: array( '<Files "closed.txt">', '<IfModule mod_authz_core.c>', 'Require all denied', '</IfModule>', '<IfModule !mod_authz_core.c>', 'Order allow,deny', 'Deny from all', '</IfModule>', '</Files>' );
-		$text = implode( "\n", array_merge( $lines, $sign, array( '' ) ) );
-		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is looked at.
-		$there = @mkdir( self::$dir, 0755 );
-		foreach ( array( '.htaccess' => $text, 'test.txt' => $word, 'closed.txt' => $word ) as $file => $content ) {
-			$there = $there && strlen( $content ) === @file_put_contents( self::$dir . '/' . $file, $content );
-		}
-		// phpcs:enable
-		$end = self::now() + ( self::$until ? min( self::TRIAL, self::left() - 1 ) : self::TRIAL );
-		while ( $there ) {
-			$late = self::now() >= $end;
-			$r    = self::ask( $url . '/' . $name . '/test.txt' );
+		list( $name, $word, $there, $since ) = GuardNgin_Steps::step(
+			'trial',
+			static function () use ( $up, $lines, $sign ) {
+				$name      = self::TRY_DIR . strtolower( wp_generate_password( 12, false ) );
+				$word      = strtolower( wp_generate_password( 20, false ) );
+				self::$dir = $up['basedir'] . '/' . $name;
+				$text      = implode( "\n", array_merge( $lines, str_replace( '%s', $word, $sign ), array( '' ) ) );
+				// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is looked at.
+				$there = @mkdir( self::$dir, 0755 );
+				foreach ( array( '.htaccess' => $text, 'test.txt' => $word, 'closed.txt' => $word ) as $file => $content ) {
+					$there = $there && strlen( $content ) === @file_put_contents( self::$dir . '/' . $file, $content );
+				}
+				// phpcs:enable
+				return array( $name, $word, $there, self::now() );
+			}
+		);
+		self::$dir = $up['basedir'] . '/' . $name;
+		$url       = set_url_scheme( $up['baseurl'], (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) ) . '/' . $name;
+		$end       = $since + ( self::$until && ! GuardNgin_Steps::is_on() ? min( self::TRIAL, self::left() - 1 ) : self::TRIAL );
+		for ( $n = 1; $there; $n++ ) {
+			$late = self::is_late( $end, $n );
+			if ( $test ) {
+				$is = $test( $url . '/test.txt', $word );
+				if ( $is || $late ) {
+					break;
+				}
+				self::pause( 1 );
+				continue;
+			}
+			$r = self::page(
+				$url . '/test.txt',
+				static function ( $r ) {
+					return substr( trim( $r['body'] ), 0, 50 );
+				}
+			);
 			if ( 500 === $r['code'] ) {
 				$is = false; // The others, like 503 and 508, say that the server has too much work.
-			} elseif ( 200 === $r['code'] && $word === trim( $r['body'] ) ) {
+			} elseif ( 200 === $r['code'] && $word === $r['say'] ) {
 				if ( $good ) {
 					$sent = array( $word ) === self::header( $r, 'x-guardngin-try' );
 					if ( $sent || 0 === strpos( implode( self::header( $r, 'content-type' ) ), 'text/x-guardngin' ) ) {
@@ -318,7 +449,7 @@ class GuardNgin_Htaccess {
 						}
 					}
 				} else {
-					$code = self::ask( $url . '/' . $name . '/closed.txt' )['code'];
+					$code = self::page( $url . '/closed.txt' )['code'];
 					$is   = in_array( $code, array( 401, 403, 404 ), true ) ? true : ( 500 === $code ? false : null );
 				}
 			}
@@ -329,8 +460,24 @@ class GuardNgin_Htaccess {
 		}
 		self::sweep( self::$dir );
 		self::$dir = '';
-		null === $is || self::known( $lines, $is );
+		null === $is || $test || self::known( $lines, $is );
 		return $is;
+	}
+
+	/**
+	 * Is the time over in which a server must follow a new file? On a slow website not before the third try.
+	 *
+	 * @param float $end Time.
+	 * @param int   $n   Number of this try.
+	 * @return bool
+	 */
+	private static function is_late( $end, $n ) {
+		return GuardNgin_Steps::step(
+			'late',
+			static function () use ( $end, $n ) {
+				return self::now() >= $end && ( $n > 2 || ! GuardNgin_Steps::is_on() );
+			}
+		);
 	}
 
 	/**
@@ -400,29 +547,34 @@ class GuardNgin_Htaccess {
 	 * @param string|null $text New content. Null = delete the file.
 	 * @param callable    $test Gives true, false = an error, null = it cannot be said, "wait" = the server may follow later.
 	 * @param bool        $new  Is a good answer a proof of the new file? Else it only counts after the time that a slow server needs.
-	 * @return string Empty = it stays. busy (somebody else changes it, nothing written), write, error, unsure, deaf (the server does not follow), left (the old content could not come back).
+	 * @return string Empty = it stays. busy (somebody else changes it, nothing written), write, error, unsure, deaf (the server
+	 *                does not follow), seldom (see SELDOM), left (the old content could not come back).
 	 */
 	public static function change( $file, $was, $text, $test, $new = true ) {
-		if ( self::stuck() || self::left() < ( $new ? self::LEAST : self::SLOW + 2 ) ) {
-			return self::kept() ? 'busy' : 'unsure';
+		// With time for the first question: when the website is broken now, it goes back in this same request.
+		$done = GuardNgin_Steps::step(
+			'change',
+			static function () use ( $file, $was, $text, $new ) {
+				return self::begin( $file, $was, $text, $new );
+			},
+			self::ASK + 3
+		);
+		if ( ! is_array( $done ) ) {
+			return $done;
 		}
-		self::$wrote = array();
-		self::$mine  = wp_generate_password( 20, false );
-		$keep       = array( 'time' => (int) self::now(), 'key' => self::$mine, 'file' => $file, 'was' => null === $was ? null : base64_encode( $was ), 'sum' => null === $text ? '' : md5( $text ), 'set' => self::set( $file, $was, $text ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
-		if ( 0 === self::claim( $keep ) ) {
-			self::$mine = '';
-			return 'busy'; // Another process was faster.
+		if ( self::$mine !== $done['key'] ) {
+			// A later request of the same work.
+			$keep = self::kept();
+			if ( ! $keep || $keep['key'] !== $done['key'] ) {
+				// The next step came too late, and the old content is back. With the new content it was proven already, and PHP
+				// stopped right after that.
+				return ! $keep && self::read( $file ) === $text ? '' : 'unsure';
+			}
+			self::$mine  = $done['key'];
+			self::$wrote = array( 'file' => $file, 'was' => $was, 'sum' => null === $text ? '' : md5( $text ), 'set' => self::set( $file, $was, $text ) );
 		}
-		if ( self::kept() !== $keep || ( null !== $was && ! self::beside( $file, $was ) ) ) {
-			return self::stop( 'write' );
-		}
-		$done = self::put( $file, $text, $was, true );
-		if ( ! $done ) {
-			return self::stop( self::read( $file ) === $was ? 'write' : 'busy' );
-		}
-		$end = self::now() + self::SLOW;
-		while ( true ) {
-			$late = self::now() >= $end;
+		for ( $n = 1; true; $n++ ) {
+			$late = self::is_late( $done['time'] + self::SLOW, $n );
 			$is   = $test();
 			if ( 'wait' !== $is && ( true !== $is || $new || $late ) ) {
 				break;
@@ -430,7 +582,7 @@ class GuardNgin_Htaccess {
 			if ( $late ) {
 				return self::stop( 'deaf' );
 			}
-			if ( self::left() < 2 ) {
+			if ( ! GuardNgin_Steps::is_on() && self::left() < 2 ) {
 				return self::stop( 'unsure' );
 			}
 			self::pause( $new ? 1 : 3 );
@@ -448,6 +600,39 @@ class GuardNgin_Htaccess {
 		self::$wrote = array();
 		self::shut();
 		return '';
+	}
+
+	/**
+	 * The first step of a change: keep the old content, and write the new one.
+	 *
+	 * @param string      $file See change().
+	 * @param string|null $was  See change().
+	 * @param string|null $text See change().
+	 * @param bool        $new  See change().
+	 * @return array|string key and time of the change, or why there is none.
+	 */
+	private static function begin( $file, $was, $text, $new ) {
+		if ( GuardNgin_Steps::is_seldom() ) {
+			return 'seldom';
+		}
+		if ( self::stuck() || ( ! GuardNgin_Steps::is_on() && self::left() < ( $new ? self::LEAST : self::SLOW + 2 ) ) ) {
+			return self::kept() ? 'busy' : 'unsure';
+		}
+		self::$wrote = array();
+		self::$mine  = wp_generate_password( 20, false );
+		$keep       = array( 'time' => (int) self::now(), 'key' => self::$mine, 'file' => $file, 'was' => null === $was ? null : base64_encode( $was ), 'sum' => null === $text ? '' : md5( $text ), 'set' => self::set( $file, $was, $text ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
+		if ( 0 === self::claim( $keep ) ) {
+			self::$mine = '';
+			return 'busy'; // Another process was faster.
+		}
+		if ( self::kept() !== $keep || ( null !== $was && ! self::beside( $file, $was ) ) ) {
+			return self::stop( 'write' );
+		}
+		GuardNgin_Steps::open( self::$mine );
+		if ( ! self::put( $file, $text, $was, true ) ) {
+			return self::stop( self::read( $file ) === $was ? 'write' : 'busy' );
+		}
+		return array( 'key' => self::$mine, 'time' => self::now() );
 	}
 
 	/**
@@ -485,10 +670,11 @@ class GuardNgin_Htaccess {
 	 * @param string      $file Path.
 	 * @param string|null $was  Content before.
 	 * @param string|null $text New content.
-	 * @return array|null Lines before and after, see GuardNgin_Headers::here(). Null = another file.
+	 * @return array|null Lines before and after, see GuardNgin_Headers::here(), and did the rule for https come? Null =
+	 *                    another file.
 	 */
 	private static function set( $file, $was, $text ) {
-		return GuardNgin_Headers::file() === $file ? array( GuardNgin_Headers::here( (string) $was ), GuardNgin_Headers::here( (string) $text ) ) : null;
+		return GuardNgin_Headers::file() === $file ? array( GuardNgin_Headers::here( (string) $was ), GuardNgin_Headers::here( (string) $text ), GuardNgin_Https::with( (string) $was, false ) === $was && GuardNgin_Https::with( (string) $text, false ) !== $text ) : null;
 	}
 
 	/**
@@ -507,6 +693,10 @@ class GuardNgin_Htaccess {
 			return $now;
 		}
 		$set = empty( $change['set'] ) ? array( GuardNgin_Headers::here( (string) $change['was'] ), GuardNgin_Headers::here( $now ) ) : $change['set'];
+		$now = empty( $set[2] ) ? $now : GuardNgin_Https::with( $now, false );
+		if ( ! empty( $set[2] ) && GuardNgin_Https::has_core( $now ) ) {
+			return false;
+		}
 		return GuardNgin_Headers::back_to( $now, $set[0], $set[1], (string) $change['was'] );
 	}
 
@@ -637,7 +827,7 @@ class GuardNgin_Htaccess {
 		if ( ! $keep || GuardNgin_Runner::readonly() ) {
 			return (bool) $keep;
 		}
-		return isset( $keep['next'] ) || $keep['time'] < self::now() - self::WAIT ? ! self::back() : true;
+		return isset( $keep['next'] ) || ( $keep['time'] < self::now() - self::WAIT && ! GuardNgin_Steps::holds( $keep['key'] ) ) ? ! self::back() : true;
 	}
 
 	/**
@@ -686,7 +876,7 @@ class GuardNgin_Htaccess {
 
 	/**
 	 * PHP was killed during a change: another request puts the old content back. Does not disturb a change that is still
-	 * running, and gives up after five tries. Then the checks go on with it.
+	 * running, or that waits for its next request, and gives up after five tries. Then the checks go on with it.
 	 */
 	public static function finish() {
 		$keep = self::kept();
@@ -694,7 +884,7 @@ class GuardNgin_Htaccess {
 			delete_option( self::OPEN ); // Nothing that can be used. It must not be looked at in every request.
 			return;
 		}
-		if ( ( isset( $keep['next'] ) ? $keep['next'] : $keep['time'] + self::WAIT ) <= self::now() && ( ! isset( $keep['tries'] ) || $keep['tries'] < 5 ) ) {
+		if ( ( isset( $keep['next'] ) ? $keep['next'] : $keep['time'] + self::WAIT ) <= self::now() && ( ! isset( $keep['tries'] ) || $keep['tries'] < 5 ) && ( isset( $keep['next'] ) || ! GuardNgin_Steps::holds( $keep['key'] ) ) ) {
 			self::back();
 		}
 	}

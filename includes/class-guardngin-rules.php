@@ -559,6 +559,14 @@ class GuardNgin_Rules {
 			guardngin_load_checks();
 			GuardNgin_Htaccess::finish();
 		}
+		if ( ! empty( $all['guardngin_https_open'] ) ) {
+			guardngin_load_checks();
+			GuardNgin_Https::finish();
+		}
+		if ( ! empty( $all['guardngin_leftovers_open'] ) ) {
+			guardngin_load_checks();
+			GuardNgin_Leftovers::finish();
+		}
 		$keep = empty( $all[ self::OPEN ] ) ? null : maybe_unserialize( $all[ self::OPEN ] );
 		if ( ! is_array( $keep ) || ( isset( $keep['next'] ) ? $keep['next'] : $keep['time'] + self::WAIT ) > self::now() || ( isset( $keep['tries'] ) && $keep['tries'] >= 5 ) ) {
 			return;

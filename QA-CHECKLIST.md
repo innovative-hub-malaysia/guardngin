@@ -121,3 +121,18 @@
 - [ ] 501 files with 664: a question first, 500 for one click, the last one with the next click, also without a new check
 - [ ] GuardNgin new on a website, no check yet: `wp guardngin fix cache-no-php` and `wp guardngin fix file-rights` do the work or say why not. "already" only when `wp-content/cache/x.php` really answers 403 and the rights are right
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
+- [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
+- [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
+- [ ] After it: canonical, og:url and schema of a page from the page cache say https, on http and on https. A form on a saved page can be sent
+- [ ] Undo of both, with a browser that knows HSTS: website and login open, no loop
+- [ ] Certificate that ended, for another name, or self-signed: "Not valid" with the reason, nothing is changed. No certificate: the point asks for the hosting company
+- [ ] A proxy that brings every visit over http ("Flexible"): nothing is changed, the point says why
+- [ ] Kill PHP (`kill -9`) right after the addresses changed: a minute later the first visitor brings the old ones back
+- [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request over 18 seconds. 10 seconds: "only up to 8 seconds", and the files are not touched
+- [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
+- [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
+- [ ] http website with a good certificate, robots.txt names the sitemap with https: only `security-https-address` speaks of it, and nobody is sent to the hosting company
+- [ ] An old `wp-admin/error_log` and `wp-admin/.rnd`: gone after the night, two options `guardngin_copy_...` with autoload off, History says what was in the log. Undo: both are back with the same time and rights
+- [ ] `error_log` with `<?php`, with 600 characters of base64 in the middle, as a link, or with a line of today: it stays, and a point says why. The first two are urgent
+- [ ] `wp-admin/error_log` opens in the browser and has a line of today: `house-files-open`. With a rule against it: only `house-files-log`
+- [ ] Take one marker out of the part of GuardNgin in `.htaccess`: the point, Undo and History say so

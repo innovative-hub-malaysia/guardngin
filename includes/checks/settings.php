@@ -37,10 +37,7 @@ class GuardNgin_Check_Settings {
 			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'After a yes: Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '. Can you send us what you want there?' )
 			: $t::item( 'settings-identity', 'ok', 'Site title, tagline and icon' );
 
-		$home  = untrailingslashit( (string) get_option( 'home' ) );
-		$site  = untrailingslashit( (string) get_option( 'siteurl' ) );
-		$good  = $home === $site && 0 === strpos( $home, 'https://' );
-		$out[] = $t::item( 'settings-address', $good ? 'ok' : 'ask', 'Site address: ' . $home, $good ? '' : 'WordPress address: ' . $site . '. Both should be the same and start with https.' );
+		$out[] = self::address();
 
 		$out[] = self::admin_email();
 		if ( get_option( 'new_admin_email' ) && get_option( 'new_admin_email' ) !== get_option( 'admin_email' ) ) {
@@ -88,6 +85,25 @@ class GuardNgin_Check_Settings {
 			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Let the owner look before you delete anything.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Are both addresses of the website the same?
+	 *
+	 * @return array
+	 */
+	public static function address() {
+		$t    = 'GuardNgin_Tools';
+		$home = untrailingslashit( (string) get_option( 'home' ) );
+		$site = untrailingslashit( (string) get_option( 'siteurl' ) );
+		$good = $home === $site;
+		if ( preg_replace( '~^https?:~i', '', $home ) !== preg_replace( '~^https?:~i', '', $site ) ) {
+			return $t::item( 'settings-address', 'ask', 'Site address: ' . $home, 'WordPress address: ' . $site . '. Both should be the same.' );
+		}
+		if ( ! $good ) {
+			return $t::item( 'settings-address', 'ok', 'Site address: ' . $home, 'WordPress address: ' . $site . '. In one of them only https is missing. "Security" says what happens with it.' );
+		}
+		return $t::item( 'settings-address', 'ok', 'Site address: ' . $home, 0 === stripos( $home, 'http:' ) ? 'Still with http. "Security" says what happens with https.' : '' );
 	}
 
 	/**

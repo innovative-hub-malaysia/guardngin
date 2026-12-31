@@ -569,10 +569,11 @@ class GuardNgin_Check_Content {
 			foreach ( array_filter( array_unique( $m[1] ), array( $t, 'same_site' ) ) as $one ) {
 				if ( preg_match( '~\.gz$~i', $one ) ) {
 					++$d['packed'];
-				} elseif ( 0 !== strpos( $one, home_url( '/' ) ) ) {
+				} elseif ( 0 !== strpos( preg_replace( '~^https?:~i', '', $one ), preg_replace( '~^https?:~i', '', home_url( '/' ) ) ) ) {
 					$d['wrong'][] = $one;
 				} elseif ( count( $d['todo'] ) < 2 ) {
-					$d['todo'][] = array( 'named', $one );
+					// Only http instead of https is a matter of the point about https. So it is opened as the website is.
+					$d['todo'][] = array( 'named', set_url_scheme( $one, wp_parse_url( home_url(), PHP_URL_SCHEME ) ) );
 				}
 			}
 			$d['named'] = $d['todo'] || $d['packed'];

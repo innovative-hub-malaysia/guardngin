@@ -477,7 +477,9 @@ group( 'sitemap: a point of its own', static function () {
 	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => '<html>Hello</html>' ) );
 	same( 'sitemap: a page in its place', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( '~is not a sitemap~', $say ) ) );
 	same( 'sitemap: empty', 1, preg_match( '~^info The sitemap is empty~', $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array() ) ) ) ) );
-	$other = str_replace( 'https://', 'http://', $h );
+	$say = $look( array( '/robots.txt' => 'Sitemap: ' . str_replace( 'https://', 'http://', $h ) . "/map.xml\n", '/map.xml' => sitemap( array( '/a/' ) ) ) + $pages );
+	same( 'sitemap: only http instead of https is a matter of another point', array( 'ok', 0 ), array( strtok( $say, ' ' ), preg_match( '~another address~', $say ) ) );
+	$other = str_replace( '//www.', '//', $h );
 	$say   = $look( array( '/robots.txt' => "Sitemap: $other/map.xml\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
 	same( 'sitemap: the old address of the website', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( "~another address.*$other/map\.xml~", $say ) ) );
 	// Another website: the part about a hack says that. Here it is only not opened.
@@ -903,25 +905,16 @@ group( 'PHP logs in the folders of WordPress', static function () {
 		return in_pieces( array( 'GuardNgin_Check_Files', 'core' ) );
 	};
 	same( 'log: all files are official', array( 'files-core' ), array_keys( $look() ) );
-	$old = "[03-Feb-2024 10:00:00 UTC] PHP Warning:  x in /a.php on line 1\n[04-Mar-2025 23:30:00 UTC] PHP Fatal error:  y in /b.php:3\nStack trace:\n#0 {main}\n";
-	$put( 'wp-admin/error_log', $old );
-	same( 'log: an old one, with its last day', array( 'files-core-log' => 'info Old PHP logs in the folders of WordPress: 1 | wp-admin/error_log, last line of 2025-03-04. PHP wrote its errors there. After a look the hosting company can delete it, nobody needs it.', 'files-core' => 'ok WordPress files are the official ones | ' . count( $GLOBALS['sums'] ) . ' files compared.' ), $look() );
-	$put( 'wp-includes/evil.php', '<?php' );
-	$say = $look();
-	same( 'log: beside a real question', array( 1, 'ask Files that do not belong to WordPress: 1 | wp-includes/evil.php.' ), array( preg_match( '~^info Old PHP logs~', $say['files-core-log'] ), substr( $say['files-core-extra'], 0, 68 ) ) );
-	unlink( ABSPATH . 'wp-includes/evil.php' );
-	// PHP writes in it today.
-	$put( 'wp-admin/error_log', $old . '[' . gmdate( 'd-M-Y H:i:s' ) . " Asia/Tokyo] PHP Warning:  z in /c.php on line 1\n" );
-	same( 'log: a new one is not called old', 1, preg_match( '~^info PHP logs in the folders of WordPress: 1 \| wp-admin/error_log, last line of ' . gmdate( 'Y-m-d' ) . '\.~', $look()['files-core-log'] ) );
-	$put( 'wp-admin/error_log', $old );
-	$put( 'wp-includes/error_log', $old );
-	same( 'log: two', 1, preg_match( '~WordPress: 2 \| wp-admin/error_log, last line of 2025-03-04, wp-includes/error_log, last line of ~', $look()['files-core-log'] ) );
-	unlink( ABSPATH . 'wp-includes/error_log' );
-	// The name alone says nothing.
-	foreach ( array( 'code' => '<?php echo 1;', 'code before the log' => "<?php /*\n$old", 'code in the log' => "$old<?php echo 1;", 'empty' => '', 'something else' => "hello\n" ) as $what => $text ) {
+	$old  = "[03-Feb-2024 10:00:00 UTC] PHP Warning:  x in /a.php on line 1\n[04-Mar-2025 23:30:00 UTC] PHP Fatal error:  y in /b.php:3\nStack trace:\n#0 {main}\n";
+	$fine = $look();
+	// "Housekeeping" says all about these files, whatever is in them. Two cards about one file would not agree one day.
+	foreach ( array( 'an old one' => $old, 'one of today' => $old . '[' . gmdate( 'd-M-Y H:i:s' ) . " UTC] PHP Warning:  z in /c.php on line 1\n", 'code' => '<?php echo 1;', 'code in the log' => "$old<?php echo 1;", 'empty' => '', 'something else' => "hello\n" ) as $what => $text ) {
 		$put( 'wp-admin/error_log', $text );
-		same( "log: only the name, $what", array( false, 1 ), array( isset( $look()['files-core-log'] ), preg_match( '~: 1 \| wp-admin/error_log\. Ask the hosting company for a copy~', $look()['files-core-extra'] ) ) );
+		same( "log: Files says nothing about it, $what", $fine, $look() );
 	}
+	$put( 'wp-includes/evil.php', '<?php' );
+	same( 'log: beside a real question', array( array( 'files-core-extra' ), 'ask Files that do not belong to WordPress: 1 | wp-includes/evil.php.' ), array( array_keys( $look() ), substr( $look()['files-core-extra'], 0, 68 ) ) );
+	unlink( ABSPATH . 'wp-includes/evil.php' );
 	unlink( ABSPATH . 'wp-admin/error_log' );
 	$put( 'wp-includes/notes.txt', $old );
 	same( 'log: only the text, under another name', array( 'files-core-extra' ), array_keys( $look() ) );

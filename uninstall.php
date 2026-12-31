@@ -17,7 +17,11 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 	 * One site.
 	 */
 	function guardngin_uninstall_site() {
-		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'cache_rule', 'cache_open', 'rights' ) as $name ) {
+		// Copies of deleted files, each in an option of its own.
+		foreach ( array_keys( (array) get_option( 'guardngin_copies', array() ) ) as $key ) {
+			delete_option( 'guardngin_copy_' . $key );
+		}
+		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		delete_option( 'external_updates-guardngin' );
@@ -35,12 +39,13 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 
 // Normally switching off has done this already: the lines in the public folder and the file in wp-includes go. First, because
 // the options say what is not finished.
-foreach ( array( 'rules', 'htaccess', 'headers', 'includes' ) as $guardngin_name ) {
+foreach ( array( 'rules', 'steps', 'htaccess', 'headers', 'https', 'includes' ) as $guardngin_name ) {
 	if ( ! class_exists( 'GuardNgin_' . ucfirst( $guardngin_name ), false ) && is_file( __DIR__ . '/includes/class-guardngin-' . $guardngin_name . '.php' ) ) {
 		require_once __DIR__ . '/includes/class-guardngin-' . $guardngin_name . '.php';
 	}
 }
 if ( class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Includes', false ) ) {
+	class_exists( 'GuardNgin_Https', false ) && GuardNgin_Https::leave();
 	GuardNgin_Headers::leave();
 	GuardNgin_Includes::is_ours() && GuardNgin_Includes::open();
 }

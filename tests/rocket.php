@@ -33,5 +33,6 @@ function rocket_clean_domain() {
 	if ( _rocket_get_cache_dirs( 'www.example.com' ) ) {
 		$GLOBALS['saved'] = array();
 	}
+	do_action( 'rocket_after_clean_domain' );
 	$GLOBALS['wp_actions']['rocket_after_clean_domain'] = 1;
 }

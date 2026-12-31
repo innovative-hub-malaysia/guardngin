@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.8
+Stable tag: 1.3.9
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,7 @@ GuardNgin looks at 16 parts of a website: backup, PHP, cache, updates, security,
 Every point is OK, Info, Fix (by itself, or one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
-* Nothing of the client is ever deleted by itself.
+* Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
 * Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
@@ -44,6 +44,12 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
+= 1.3.9 =
+* Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night when nothing uses them. Before that GuardNgin makes a copy in the database, reads it back and compares it. The website is tested, and Undo in History puts the files back for 30 days. A file over 5 MB must be in the newest complete backup on the server.
+* Before such a log goes, the point and History say what is in it: how many messages, from when, the most frequent ones, and refused messages for the remote control of UpdraftPlus. Without personal data.
+* A file that is called error_log but is not a log, because it has PHP code, packed data or something else in it, is never deleted. A person has to look at it first.
+* A new point says when visitors can read such a log.
+
 = 1.3.8 =
 * PHP files in the cache folders: on some websites the rule was taken out again although it worked, because the first page came slowly and the next one from the page cache. GuardNgin compares the right pages now, and tries it once more on these websites. After a real failure it tries again a week later, and not only after 90 days.
 * "Already in order" is only said after GuardNgin has looked at that moment. Before that a fix could say it on a website that nobody had checked yet.
@@ -58,6 +64,15 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * A point can be ignored with a reason from the command line. The dashboard shows the reason.
 * Rights of files: folders that hand on their group to new files stay as they are when the server would take that away. When wp-config.php is a link, the point says so.
 * When PHP is stopped in the middle of a test, the test files go some minutes later, and what was finished before has its Undo.
+
+= 1.3.7 =
+* https for the whole website. When the certificate is there and the website still uses http, GuardNgin changes both addresses of WordPress to https at night. The next night every visit with http leads to https. Everybody logs in once more.
+* Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, a picture and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
+* When GuardNgin may not change it, the point says why.
+* A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
+* Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
+* One cause, one point: when only https is missing, the point about https says so and what GuardNgin does. The address in "Settings", HSTS and the sitemap in robots.txt do not repeat it.
+* The point about the SSL certificate says what is wrong with it: ended, for another name, or not signed by somebody that browsers know.
 
 = 1.3.6 =
 * PHP files cannot be opened in the cache folders any more (WP Rocket, Divi, LiteSpeed Cache, Jetpack Boost, Hummingbird). GuardNgin writes the rule by itself, tests it on the website, and takes it out again when something is not as before. When a plugin needs PHP files there, a person decides. With Undo.

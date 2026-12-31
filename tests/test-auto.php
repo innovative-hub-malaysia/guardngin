@@ -62,7 +62,7 @@ group( 'events: for the portal', static function () {
 		same( "events: title $in", $out, $E::all( 0, 1 )[0]['title'] );
 	}
 	// Every urgent id is a point that exists.
-	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php' ) ) ) );
+	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ) ) ) );
 	same( 'events: urgent ids', array(), array_values( array_filter( $E::URGENT, static function ( $id ) use ( $code ) {
 		return false === strpos( $code, "'$id'" );
 	} ) ) );
@@ -86,7 +86,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 

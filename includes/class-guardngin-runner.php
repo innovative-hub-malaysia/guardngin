@@ -68,6 +68,9 @@ class GuardNgin_Runner {
 		// An update of WordPress can remove the file that closes wp-includes. The website itself is asked once a week.
 		'security.includes'    => 'daily',
 		'security.logins'      => 'daily',
+		// The fixes for it run at night, one step each night.
+		'security.https'       => 'daily',
+		'security.old_addresses' => 'weekly',
 		// Changes past WordPress: administrators, plugins, loader files, settings, PHP files in uploads.
 		'hacked.picture'       => 'daily',
 		'hacked.uploads'       => 'daily',
@@ -528,7 +531,7 @@ class GuardNgin_Runner {
 	 */
 	public static function begin( $kind = 'weekly' ) {
 		$round = GuardNgin_Lock::fresh( self::ROUND );
-		if ( is_array( $round ) && $round['started'] > time() - 3 * DAY_IN_SECONDS && ( 'weekly' !== $kind || self::of( $round ) === $kind ) ) {
+		if ( is_array( $round ) && $round['started'] > time() - 3 * DAY_IN_SECONDS && '' !== self::of( $round ) && ( 'weekly' !== $kind || self::of( $round ) === $kind ) ) {
 			return;
 		}
 		foreach ( is_array( $round ) ? $round['todo'] : array() as $part ) {
@@ -554,7 +557,7 @@ class GuardNgin_Runner {
 	 * Kind of a round.
 	 *
 	 * @param array $round Round.
-	 * @return string
+	 * @return string Empty = only the points of a change that a person started.
 	 */
 	private static function of( $round ) {
 		return isset( $round['kind'] ) ? $round['kind'] : 'weekly';
@@ -569,6 +572,22 @@ class GuardNgin_Runner {
 	 */
 	public static function work() {
 		$round = GuardNgin_Lock::fresh( self::ROUND );
+		$going = GuardNgin_Steps::going();
+		if ( $going && GuardNgin_Fixes::is_mine( $going ) ) {
+			// A change that needs several requests: it cannot wait for the checks. A person can have started it.
+			$parts = (array) GuardNgin_Fixes::next();
+			if ( GuardNgin_Steps::going() ) {
+				return false;
+			}
+			if ( ! is_array( $round ) && ! $parts ) {
+				return true;
+			}
+			$round           = is_array( $round ) ? $round : array( 'started' => time(), 'kind' => '', 'todo' => array(), 'stage' => 'again', 'again' => array() );
+			$list            = 'check' === $round['stage'] ? 'again' : 'todo';
+			$round[ $list ]  = array_values( array_unique( array_merge( $round[ $list ], $parts ) ) );
+			update_option( self::ROUND, $round, false );
+			return false;
+		}
 		if ( ! is_array( $round ) ) {
 			return true;
 		}
@@ -693,6 +712,7 @@ class GuardNgin_Runner {
 		foreach ( $solved as $id => $title ) {
 			GuardNgin_Events::add( 'solved', $id, 'info', $title );
 		}
+		GuardNgin_Copies::expire();
 		if ( $kind ) {
 			GuardNgin_Schedule::ended( $kind );
 		}

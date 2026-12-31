@@ -53,6 +53,9 @@ function wp_strip_all_tags( $t ) {
 function wp_parse_url( $u, $p = -1 ) {
 	return parse_url( $u, $p );
 }
+function site_url( $p = '' ) {
+	return home_url( '/' . ltrim( $p, '/' ) );
+}
 function home_url( $p = '' ) {
 	return ( isset( $GLOBALS['home'] ) ? $GLOBALS['home'] : 'https://www.example.com' ) . $p;
 }
@@ -277,6 +280,9 @@ function is_plugin_active( $f ) {
  * $GLOBALS['web'] = code of other plugins in that page load. $GLOBALS['spam'] = answer of reCAPTCHA. $GLOBALS['dead'] = no answer.
  */
 function wp_remote_post( $url, $args ) {
+	if ( ! empty( $GLOBALS['post_server'] ) ) {
+		return $GLOBALS['post_server']( $url, $args );
+	}
 	if ( is_array( $args['body'] ) ) {
 		return isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax']( $url, $args ) : new WP_Error( 'x', 'no answer' );
 	}
@@ -850,4 +856,7 @@ function esc_attr( $t ) {
 }
 function wp_basename( $path, $suffix = '' ) {
 	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
+}
+function set_url_scheme( $url, $scheme = null ) {
+	return preg_replace( '~^\w+://~', ( $scheme ? $scheme : 'https' ) . '://', $url );
 }

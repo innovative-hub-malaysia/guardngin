@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -56,8 +56,11 @@ class GuardNgin_Fixes {
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
 
-	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
-	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes' );
+	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files' );
+
+	/** Two steps of one thing, only by the timer: the first one ends every login, also the one of a person who checks now. */
+	const HTTPS = array( 'https-address', 'force-https' );
 
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back, retry = tried again after some days when PHP
@@ -76,9 +79,12 @@ class GuardNgin_Fixes {
 			'cache-keys'         => array( 'title' => 'Clear the page cache after a change of the login keys', 'auto' => true, 'undo' => false ),
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
+			'known-files'        => array( 'title' => 'Delete files that PHP and OpenSSL left in the folders of WordPress', 'auto' => true, 'undo' => true ),
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
+			'https-address'      => array( 'title' => 'The addresses of the website start with https', 'auto' => true, 'undo' => true ),
+			'force-https'        => array( 'title' => 'Every visit with http leads to https', 'auto' => true, 'undo' => true ),
 			'hide-php'           => array( 'title' => 'Do not show the version of PHP', 'auto' => true, 'undo' => true ),
 			'hsts'               => array( 'title' => 'Browsers open the website only with https (HSTS)', 'auto' => true, 'undo' => true ),
 			'hsts-end'           => array( 'title' => 'Take the line for HSTS out', 'auto' => true, 'undo' => false ),
@@ -117,29 +123,28 @@ class GuardNgin_Fixes {
 	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
 	 * does not count it.
 	 *
+	 * A change that needs several requests comes first until it ends: nothing else happens on the website in the meantime.
+	 *
 	 * @param string $card Only what this module needs, after a person checked it alone.
 	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
 	public static function next( $card = '' ) {
 		$all   = self::all();
-		$tried = array();
-		$half  = array();
-		foreach ( $card ? array() : self::since() as $l ) {
-			// A slow server: the trial needed the whole time of one request, and the change is the next one. Only once.
-			if ( ! empty( $l['half'] ) && ! in_array( $l['fix'], $half, true ) ) {
-				$half[] = $l['fix'];
-			} else {
-				$tried[] = $l['fix'];
-			}
+		$tried = array_column( $card ? array() : self::since(), 'fix' );
+		$going = GuardNgin_Steps::going();
+		if ( $going && ! self::is_mine( $going ) ) {
+			return null; // The timer goes on with it.
 		}
 		$todo  = array();
-		$id    = '';
+		$id    = $going;
 		// Also without a card a person can have started this.
 		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
 		$ignored = GuardNgin_Runner::ignored();
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) ) {
+				// The one that goes on counts as "not working" until it ends, so its point does not say "fix" now.
+				$on = $going && isset( $i['fix'] ) && $going === $i['fix'];
+				if ( ! $on && ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ! self::is_mine( $i['fix'] ) ) ) {
 					continue;
 				}
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
@@ -159,7 +164,11 @@ class GuardNgin_Fixes {
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ? $todo[ $id ] : array();
+		$r = self::apply( $id, 'automatic', $card );
+		if ( ! empty( $r['half'] ) ) {
+			return array();
+		}
+		return ( $r['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ) && isset( $todo[ $id ] ) ? $todo[ $id ] : array();
 	}
 
 	/**
@@ -330,12 +339,26 @@ class GuardNgin_Fixes {
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
+		$going = GuardNgin_Steps::going();
+		if ( $going !== $id && self::busy() ) {
+			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
+			return array( 'ok' => false, 'message' => self::busy() );
+		}
 		$open = self::open_lines();
 		if ( isset( $open[ $id ] ) ) {
 			return self::finish( $open[ $id ], self::KILLED );
 		}
-		$line       = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
-		self::$line = $line;
+		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
+		foreach ( self::log() as $l ) {
+			if ( ! empty( $l['half'] ) && $l['fix'] === $id && $going === $id ) {
+				// The next request of the same change. A person can have started it.
+				$line = array_diff_key( $l, array( 'half' => 1 ) );
+			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
+				self::write( array( 'message' => 'The next steps of the test did not come in time, so everything is as before.' ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+			}
+		}
+		$line['message'] = 'PHP stopped during this fix.';
+		self::$line      = $line;
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		self::stop( $id, 'failed', $line['message'], empty( $all[ $id ]['retry'] ) ? 0 : time() + 6 * DAY_IN_SECONDS );
@@ -355,10 +378,11 @@ class GuardNgin_Fixes {
 		}
 		self::$line = null;
 		if ( ! empty( $r['half'] ) ) {
-			// Only the trial is done, the change comes in the next request.
+			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
-			self::stop( $id, '' );
+			self::stop( $id, 'failed', 'The next steps of the test did not come in time, so everything is as before.', time() + 6 * DAY_IN_SECONDS );
+			GuardNgin_Schedule::go_on();
 			return $r;
 		}
 		return self::close( $line, $r );
@@ -807,6 +831,27 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * May this request do this fix by itself? The two steps for https are only for the timer.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	public static function is_mine( $id ) {
+		return ! in_array( $id, self::HTTPS, true ) || wp_doing_cron();
+	}
+
+	/**
+	 * Is a change waiting for its next step? Then no other one may come in between.
+	 *
+	 * @return string Words for a person, empty when there is none.
+	 */
+	private static function busy() {
+		$going = GuardNgin_Steps::going();
+		$all   = self::all();
+		return isset( $all[ $going ] ) ? 'GuardNgin is still testing another change: ' . $all[ $going ]['title'] . '. Try again in some minutes.' : '';
+	}
+
+	/**
 	 * The work of undo().
 	 *
 	 * @param string $key Key of the log line.
@@ -825,6 +870,10 @@ class GuardNgin_Fixes {
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
 			}
+			$busy = 'known-admin' === $line['fix'] ? '' : self::busy();
+			if ( $busy ) {
+				return array( 'ok' => false, 'message' => $busy );
+			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -832,6 +881,21 @@ class GuardNgin_Fixes {
 			if ( in_array( $line['fix'], array( 'visitor-files', 'innodb' ), true ) ) {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( in_array( $line['fix'], self::HTTPS, true ) ) {
+				$r = GuardNgin_Https::undo();
+				if ( ! $r['ok'] ) {
+					return $r;
+				}
+				// Both steps are gone, and neither comes back by itself.
+				foreach ( self::HTTPS as $id ) {
+					self::stop( $id, 'undone' );
+				}
+				foreach ( $log as $k => $one ) {
+					$log[ $k ]['undone'] = in_array( $one['fix'], self::HTTPS, true ) && $one['ok'] && ! $one['undone'] ? time() : $one['undone'];
+				}
+				update_option( self::LOG, $log, false );
+				return self::undone( $n, $r['message'] );
 			}
 			if ( 'cache-no-php' === $line['fix'] ) {
 				$r = GuardNgin_Cache_Rule::open( $line['new']['folders'] );
@@ -843,6 +907,10 @@ class GuardNgin_Fixes {
 			}
 			if ( 'aios-keys' === $line['fix'] ) {
 				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( GuardNgin_Leftovers::FIX === $line['fix'] ) {
+				$r = GuardNgin_Leftovers::undo( $line['old']['files'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
@@ -937,7 +1005,7 @@ class GuardNgin_Fixes {
 	}
 
 	/** Page cache, minified files and Divi CSS belong together: clearing only one breaks the look. @return array */
-	private static function do_rocket_bloat() {
+	public static function do_rocket_bloat() {
 		if ( ! function_exists( 'rocket_clean_domain' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
@@ -1118,9 +1186,24 @@ class GuardNgin_Fixes {
 		return GuardNgin_Login_Keys::off( $auto );
 	}
 
+	/** Files that PHP and OpenSSL left in the folders of WordPress. @return array */
+	private static function do_known_files() {
+		return GuardNgin_Leftovers::delete();
+	}
+
 	/** Tables of the old type. @return array */
 	private static function do_innodb() {
 		return GuardNgin_Tidy::to_innodb();
+	}
+
+	/** Addresses with https. @return array */
+	private static function do_https_address() {
+		return GuardNgin_Https::addresses();
+	}
+
+	/** http leads to https. @return array */
+	private static function do_force_https() {
+		return GuardNgin_Https::rule();
 	}
 
 	/** Version of PHP. @return array */
