@@ -442,7 +442,7 @@ function cached_option( $k, $d ) {
 	return $c[ $k ];
 }
 function wp_cache_delete( $k, $group = '' ) {
-	unset( $GLOBALS['cache'][ $k ] );
+	unset( $GLOBALS['cache'][ $k ], $GLOBALS['cron_seen'][ $k ] );
 }
 function wp_cache_get( $k, $group = '' ) {
 	return isset( $GLOBALS['cache'][ $k ] ) ? $GLOBALS['cache'][ $k ] : false;
@@ -471,6 +471,11 @@ function wp_timezone() {
 	return new DateTimeZone( isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC' );
 }
 function wp_clear_scheduled_hook( $h ) {
+	foreach ( isset( $GLOBALS['cron_seen'] ) ? $GLOBALS['cron_seen'] : array() as $list ) {
+		if ( ! isset( $list[ $h ] ) ) {
+			return; // This request has read the list of timers before another one has put this timer in it.
+		}
+	}
 	unset( $GLOBALS['cron'][ $h ] );
 }
 function wp_next_scheduled( $h ) {

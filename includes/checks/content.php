@@ -167,10 +167,10 @@ class GuardNgin_Check_Content {
 		global $wpdb;
 		$texts = array();
 		// As a part that many pages share, in Divi 4 and 5, and by its number in a shortcode.
-		foreach ( array( 'global_module="%d"', '"globalModule":"%d"', '"globalModule":%d,', '"globalModule":%d}', ' id="%d"' ) as $text ) {
+		foreach ( array( 'global_module="%d"', '"globalModule":"%d"', '"globalModule":%d,', '"globalModule":%d}', ' id="%d"', " id='%d'", ' id=%d]', ' id=%d ', ' id=%d/' ) as $text ) {
 			$texts[] = '%' . $wpdb->esc_like( sprintf( $text, $id ) ) . '%';
 		}
-		$page = $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'et_pb_layout' AND ( post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s OR post_content LIKE %s ) LIMIT 1", ...$texts ) );
+		$page = $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'et_pb_layout' AND ( post_content LIKE %s" . str_repeat( ' OR post_content LIKE %s', count( $texts ) - 1 ) . ' ) LIMIT 1', ...$texts ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- only more of the same.
 		return null === $page ? '' : ( $page ? $page : $title );
 	}
 

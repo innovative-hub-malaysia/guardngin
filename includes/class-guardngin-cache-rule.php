@@ -169,17 +169,17 @@ class GuardNgin_Cache_Rule {
 	 * What the last look has found.
 	 *
 	 * @return array open = PHP files open in these folders, shut, dark = could not be tested, no = folder => why no rule can be
-	 *               written there, doubt = reasons for a question, php = PHP files that nobody knows, but =
-	 *               folders in them with a .htaccess that lets PHP open.
+	 *               written there, doubt = reasons for a question, php = PHP files that nobody knows, tpl = folder => the first file in
+	 *               it that looks like a template, and how many there are, but = folders in them with a .htaccess that lets PHP open.
 	 */
 	public static function known() {
-		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'but' => array() );
+		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'tpl' => array(), 'but' => array() );
 		$all = self::state();
 		foreach ( self::folders() as $name ) {
 			$s     = isset( $all[ $name ] ) ? $all[ $name ] : array();
 			$is    = isset( $s['runs'] ) ? $s['runs'] : null;
 			$out[ null === $is ? 'dark' : ( $is ? 'open' : 'shut' ) ][] = $name;
-			foreach ( array( 'doubt', 'php', 'but' ) as $what ) {
+			foreach ( array( 'doubt', 'php', 'tpl', 'but' ) as $what ) {
 				$out[ $what ] = array_merge( $out[ $what ], isset( $s[ $what ] ) ? $s[ $what ] : array() );
 			}
 			if ( $is ) {
@@ -867,16 +867,17 @@ class GuardNgin_Cache_Rule {
 	 * @return bool False = go on in the next request.
 	 */
 	public static function look( $job ) {
+		GuardNgin_Runner::load( 'files' ); // For harmless(). A fix from the command line comes here before any check.
 		if ( ! isset( $job->data['todo'] ) ) {
 			if ( ! GuardNgin_Runner::readonly() ) {
 				self::finish();
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
-				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) ) {
+				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) || self::is_past( $s ) ) {
 					$job->data['todo'][] = $name;
 				} elseif ( ! empty( $s['own'] ) && ! self::is_there( $name ) ) {
 					$job->data['gone'][] = $name;
@@ -894,8 +895,8 @@ class GuardNgin_Cache_Rule {
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
-			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'but' => array() ) );
+			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
+			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
 		while ( $job->data['gone'] ) {
@@ -907,6 +908,27 @@ class GuardNgin_Cache_Rule {
 			null === $is || self::note( $name, array( 'runs' => $is ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Is something gone that the last look has found? Then the whole folder is looked at again: a point about it must not stay
+	 * for days, and more than the first ones were never noted.
+	 *
+	 * @param array $s What is remembered about a folder.
+	 * @return bool
+	 */
+	private static function is_past( $s ) {
+		$all = array_merge( isset( $s['php'] ) ? $s['php'] : array(), isset( $s['tpl'] ) ? array_column( $s['tpl'], 0 ) : array() );
+		foreach ( isset( $s['but'] ) ? $s['but'] : array() as $dir ) {
+			$all[] = $dir . '/.htaccess';
+		}
+		clearstatcache();
+		foreach ( $all as $path ) {
+			if ( ! file_exists( WP_CONTENT_DIR . substr( $path, 10 ) ) ) { // Without "wp-content".
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -931,7 +953,18 @@ class GuardNgin_Cache_Rule {
 						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
 					}
 				} elseif ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file ) && count( $job->data['php'] ) < 50 && ! self::harmless( $path ) ) {
-					$job->data['php'][] = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
+					$in = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
+					if ( ! self::is_template( $path ) ) {
+						$job->data['php'][] = $in;
+						return;
+					}
+					// Twig makes hundreds of folders. The first one in the cache says whose they are.
+					$dir = implode( '/', array_slice( explode( '/', $in ), 0, min( 3, substr_count( $in, '/' ) ) ) );
+					if ( isset( $job->data['tpl'][ $dir ] ) ) {
+						$job->data['tpl'][ $dir ][1]++;
+					} elseif ( count( $job->data['tpl'] ) < 50 ) {
+						$job->data['tpl'][ $dir ] = array( $in, 1 );
+					}
 				}
 			},
 			$job->data['at']
@@ -975,33 +1008,78 @@ class GuardNgin_Cache_Rule {
 		}
 		$code = (string) file_get_contents( $path, false, null, 0, 2000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
-		if ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) || self::is_template( $path ) ) {
-			return true;
-		}
 		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
 	}
 
 	/**
-	 * Is this a compiled template of Smarty or Blade (themes made with Sage)? Only other code includes it.
+	 * Does this look like a compiled template of Smarty, Twig (Timber) or Blade (themes made with Sage)? Only other code includes those.
 	 *
-	 * Their signs are easy to copy, so the name of the file must fit too, the file that Blade made it from must be there, and
-	 * nothing may stand in it that a page has no need for.
+	 * That is no proof: everybody can copy their first and last lines, and no list of words knows every way in. So such a file is
+	 * never harmless, and it is a point of its own. With something in it that a page has no need for it is a file that nobody knows.
 	 *
 	 * @param string $path File.
 	 * @return bool
 	 */
 	private static function is_template( $path ) {
-		$smarty = 1 === preg_match( '~^[0-9a-f]{40}_\d+\.\w+[._].+\.php$~', basename( $path ) );
-		if ( ( ! $smarty && ! preg_match( '~^[0-9a-f]{32,40}\.php$~', basename( $path ) ) ) || filesize( $path ) > MB_IN_BYTES ) {
-			return false;
+		if ( filesize( $path ) > 300 * KB_IN_BYTES ) {
+			return false; // Reading code in pieces needs up to a hundred times its size.
 		}
+		$name = basename( $path );
 		$code = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		if ( $smarty ) {
+		if ( preg_match( '~^[0-9a-f]{40}_\d+\.\w+[._].+\.php$~', $name ) ) {
 			$is = preg_match( '~\A<\?php\s+/\* Smarty version \d[^\n]*, created on [^\n]+\s+from \'[^\n]+\' \*/\s+/\* @var \\\\?Smarty~', $code );
+		} elseif ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) ) {
+			$is = true;
 		} else {
-			$is = preg_match( '~<\?php /\*\*PATH (\S[^\n]*\.blade\.php) ENDPATH\*\*/ \?>\s*\z~', $code, $m ) && @is_file( $m[1] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$is = preg_match( '~^[0-9a-f]{32,40}\.php$~', $name ) && preg_match( '~<\?php /\*\*PATH (\S[^\n]*\.blade\.php) ENDPATH\*\*/ \?>\s*\z~', $code, $m ) && @is_file( $m[1] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
-		return $is && ! preg_match( '~`|\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|php://|\b(?:eval|assert|create_function|call_user_func\w*|base64_decode|gz\w+|str_rot13|(?:shell_)?exec|system|passthru|popen|proc_open|pcntl_\w+|curl_\w+|fopen|fwrite|file_(?:get|put)_contents|move_uploaded_file)\s*\(~i', $code );
+		return $is && ! self::does_more( $code );
+	}
+
+	/**
+	 * Is there something in this code that a template has no need for: a command, a request, a file, a function whose name is a
+	 * value? Only code counts, not the text of the page that is in it.
+	 *
+	 * @param string $code Content of a PHP file.
+	 * @return bool True also when this server cannot tell code from text.
+	 */
+	private static function does_more( $code ) {
+		if ( ! function_exists( 'token_get_all' ) ) {
+			return true;
+		}
+		$text = '';
+		foreach ( token_get_all( $code ) as $t ) {
+			$is = is_array( $t ) ? $t[0] : 0;
+			if ( T_CONSTANT_ENCAPSED_STRING === $is ) {
+				// The name of a function, the path of a file of PHP, or a text.
+				$text .= preg_match( '~^.[\w\\\\]+.$~', $t[1] ) ? '"n"' : ( preg_match( '~^.[^:]+\.php.$~', $t[1] ) ? '"p"' : '""' );
+			} elseif ( in_array( $is, array( T_WHITESPACE, T_INLINE_HTML, T_COMMENT, T_DOC_COMMENT, T_ENCAPSED_AND_WHITESPACE ), true ) ) {
+				$text .= ' ';
+			} else {
+				$text .= $is ? $t[1] : $t;
+			}
+		}
+		$text = (string) preg_replace(
+			array(
+				'~\s*(->|::|[()\[\],;])\s*~',
+				// So Twig and Smarty call a function that the theme has given to them.
+				'~\$this->env->get(?:Function|Filter|Test)\("n"\)->getCallable\(\)(?=[(,])~',
+				'~\$_smarty_tpl->(?:(?:smarty->)?registered_plugins\[(?:"n"|Smarty::\w+)\]\["n"\]\[0\]|getSmarty\(\)->getModifierCallback\("n"\))(?=[(,])~',
+				'~\bcall_user_func_array\(own,~',
+				// The file with a function of Smarty.
+				'~\b(?:include|require)(?:_once)?\s*\(?"p"~',
+			),
+			array( '$1', 'own', 'own', 'own(', '' ),
+			$text
+		);
+		$bad  = 'eval|assert|include|include_once|require|require_once|call_user_func\w*|func_get_args?|create_function|forward_static_call\w*|register_\w+'
+			. '|base64_\w+|hex2bin|gz\w+|str_rot13|unserialize|(?:shell_)?exec|system|passthru|popen|proc_open|pcntl_\w+|dl|putenv|ini_set|mail|filter_input\w*|getallheaders|apache_\w+|getenv|parse_str'
+			. '|curl_\w+|p?fsockopen|stream_\w+|socket_\w+|f(?:open|write|puts)|file|file_\w+|readfile|move_uploaded_file|copy|rename|unlink|mkdir|ch(?:mod|own)|symlink|wp_(?:insert|update|create|delete|set|remote|safe_remote)_\w+|update_\w+|add_(?:action|filter|option)';
+		return 1 === preg_match( '~`|\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER|ENV)\b|\$[${]|(?<![\w>:$])(?<!function )(?:' . $bad . ')\b(?=\s*[("$])~i', $text )
+			// $a( 1 ), $a[0]( 1 ), ( $a )( 1 ), "a"( 1 ), new $a( 1 ).
+			|| 1 === preg_match( '~(?:\$\w+|[\]}"]|(?<!\})\))\(~', $text )
+			|| 1 === preg_match( '~\b(?:array_(?:map|filter|walk\w*|reduce|u\w+|\w+_u\w+)|u[ak]?sort|preg_replace_callback\w*|iterator_apply|ob_start|set_\w+_handler)\([^;]*"n"~i', $text )
+			|| 1 === preg_match( '~\b(?:Reflection\w+|Spl(?:Temp)?FileObject|FFI)\b~i', $text );
 	}
 
 	/**

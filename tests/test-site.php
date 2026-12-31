@@ -158,11 +158,11 @@ group( 'site: posts of a plugin that is gone', static function () {
 	$db->all[85] = array( 'et_pb_layout', 'Header of 2019', $img( 'h1' ) . $img( 'h2' ) );
 	$db->all[86] = array( 'et_pb_layout', 'Another layout', '[et_pb_section global_module="85"]' );
 	same( 'layout: nobody uses it', array( 'ok', '' ), array( $in()['status'], $in()['detail'] ) );
-	foreach ( array( 'Divi 4' => '[et_pb_section global_module="85" saved_tabs="all"][/et_pb_section]', 'Divi 5' => '<!-- wp:divi/global-layout {"globalModule":"85"} /-->', 'by its number' => '[showmodule id="85"]' ) as $what => $text ) {
+	foreach ( array( 'Divi 4' => '[et_pb_section global_module="85" saved_tabs="all"][/et_pb_section]', 'Divi 5' => '<!-- wp:divi/global-layout {"globalModule":"85"} /-->', 'by its number' => '[showmodule id="85"]', 'single quotes' => "[showmodule id='85']", 'no quotes' => '[showmodule id=85]', 'no quotes, more behind it' => '[showmodule id=85 a=1]', 'no quotes, closed' => '[showmodule id=85/]' ) as $what => $text ) {
 		$db->all[91] = array( 'page', 'Prices', $text );
 		same( "layout, $what: a page uses it, and is named", array( 'Pages that show a missing file: 2', 'h1.jpg (Prices), h2.jpg (Prices)' ), array( $in()['title'], $in()['detail'] ) );
 	}
-	$db->all[91] = array( 'page', 'Prices', '[et_pb_section global_module="850"] id="185"' );
+	$db->all[91] = array( 'page', 'Prices', '[et_pb_section global_module="850"] id="185" [x id=185] [x id=850] [x id=\'850\']' );
 	same( 'layout: another number is another layout', 'ok', $in()['status'] );
 	$GLOBALS['types'] = array_diff_key( $GLOBALS['types'], array( 'et_pb_layout' => 1 ) );
 	unset( $db->all[85], $db->all[86], $db->all[91] );

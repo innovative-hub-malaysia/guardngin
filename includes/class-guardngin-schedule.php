@@ -106,6 +106,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 					wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 					wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
+					wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' ); // Of the update checker.
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -121,7 +122,9 @@ class GuardNgin_Schedule {
 				GuardNgin_Cache_Rule::finish( true );
 				self::leave();
 				// All this takes some seconds, and it asks the website. GuardNgin still worked in those requests, and in the ones
-				// of visitors, so timers can be there again.
+				// of visitors, so timers can be there again. This request still has the list of timers from its beginning.
+				wp_cache_delete( 'alloptions', 'options' );
+				wp_cache_delete( 'cron', 'options' );
 				$timers();
 			}
 		);

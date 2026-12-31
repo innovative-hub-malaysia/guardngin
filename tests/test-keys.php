@@ -417,16 +417,19 @@ group( 'keys: PHP is killed after the change', static function () {
 	$inner           = $GLOBALS['ajax'];
 	$visits          = 0;
 	$early           = null;
-	$GLOBALS['cron'] = array( $S::HOOK => 5, $S::PART => 5 ) + $GLOBALS['cron'];
+	$GLOBALS['cron'] = array( $S::HOOK => 5, $S::PART => 5, 'puc_cron_check_updates-guardngin' => 5 ) + $GLOBALS['cron'];
 	$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner, &$visits, &$early, $S ) {
-		$early = $visits++ ? $early : preg_grep( '~^guardngin~', array_keys( $GLOBALS['cron'] ) );
-		foreach ( array( $S::FIX_OPEN, $S::KEYS, $S::PART, $S::HOOK ) as $h ) {
+		$early = $visits++ ? $early : preg_grep( '~guardngin~', array_keys( $GLOBALS['cron'] ) );
+		// The request that switches GuardNgin off has the list from its beginning in both places where WordPress keeps it.
+		$GLOBALS['cron_seen'] = array( 'alloptions' => array(), 'cron' => array() );
+		foreach ( array( $S::FIX_OPEN, $S::KEYS, $S::PART, $S::HOOK, 'puc_cron_check_updates-guardngin' ) as $h ) {
 			$GLOBALS['cron'][ $h ] = time();
 		}
 		return $inner( $url, $args );
 	};
 	$S::deactivate();
-	same( 'GuardNgin is switched off: no timer starts something while it is tested, and none stays', array( array(), array() ), array( $early, preg_grep( '~^guardngin~', array_keys( $GLOBALS['cron'] ) ) ) );
+	same( 'GuardNgin is switched off: no timer starts something while it is tested, and none stays', array( array(), array() ), array( $early, preg_grep( '~guardngin~', array_keys( $GLOBALS['cron'] ) ) ) );
+	unset( $GLOBALS['cron_seen'] );
 	same( 'GuardNgin is switched off: first the test', array( true, false, false ), array( GuardNgin_Fixes::log()[0]['ok'], isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ), isset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] ) ) );
 	GuardNgin_Quiet::over( false );
 	// Another request is in the middle of this test at the same moment.

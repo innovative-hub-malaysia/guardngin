@@ -424,6 +424,9 @@ class GuardNgin_Check_Files {
 		$t     = 'GuardNgin_Tools';
 		$k     = GuardNgin_Cache_Rule::known();
 		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) ) : array();
+		if ( $k['tpl'] ) {
+			$out[] = $t::item( 'files-cache-templates', 'info', 'Template files in the folder for saved pages: ' . array_sum( array_column( $k['tpl'], 1 ) ), 'They look like files of Smarty, Twig or Blade. GuardNgin cannot prove it. They are in ' . $t::join( array_keys( $k['tpl'] ), 5 ) . '. Usually a theme or a plugin makes them, and only that one opens them.' );
+		}
 		$title = 'PHP files can open in the cache folders';
 		$todo  = array_values( array_diff( $k['open'], array_keys( $k['no'] ) ) );
 		if ( $todo ) {
