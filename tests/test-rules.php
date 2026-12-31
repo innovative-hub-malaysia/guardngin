@@ -1010,8 +1010,11 @@ webp_rules( 'after the update to 1.3.1', static function () {
 		update_option( $S::VERSION, $version );
 		update_option( $S::LAST, array( 'weekly' => time(), 'daily' => time() ) );
 		update_option( GuardNgin_Rules::STATE, $state );
+		update_option( GuardNgin_Watch::OPTION, array( 'x' => 1 ) );
+		$GLOBALS['cron'] = array();
 		$S::upgrade();
-		return array( GuardNgin_Rules::why_not( 'php' ), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending(), $S::kind() );
+		$soon = wp_next_scheduled( $S::HOOK ) < time() + 301;
+		return array( GuardNgin_Rules::why_not( 'php' ), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending(), $soon || 'daily' !== $S::kind() ? ( $soon ? '' : 'late ' ) . $S::kind() : 'daily' );
 	};
 	$no                    = array( 'why' => 'server', 'time' => time() - 5 );
 	same( 'update: "server" is forgotten, and the next round is a complete one', array( '', '', '', 'weekly' ), $start( '1.3.0', array( 'php' => $no, 'webp' => $no, 'sends' => 'no' ) ) );

@@ -59,7 +59,7 @@ Read in WP Rocket 3.24. A row `in-progress` is only taken further by one job in 
 
 - `GuardNgin_Used_Css` takes rows that are `failed`, `pending` or `in-progress` for more than an hour, unless `next_retry_time` is later or the queue still has their job. `to-submit` is WP Rocket's own queue: such a row is never touched, only counted after a day.
 - It calls `add_url_to_the_queue()` of WP Rocket for one page. Where that does not exist, it makes the same change with one UPDATE for this id and status.
-- 10 pages per run, 3 tries per page, one day apart. When 10 pages had their hour and none got through, no new page is started.
+- 10 pages per run, 3 tries per page, one day apart. The next 10 only come after one of the first got through.
 - When a page is ready, only its saved copy is cleared. One event says how many pages got their CSS. Rows are never deleted.
 
 ## No settings, no emails

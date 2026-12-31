@@ -161,13 +161,9 @@ class GuardNgin_Used_Css {
 	 * @return array wait, now, lost: id => row.
 	 */
 	private static function sort( $s, $rows ) {
-		$out  = array( 'wait' => array(), 'now' => array(), 'lost' => array() );
-		$seen = 0;
-		foreach ( $s['pages'] as $p ) {
-			$seen += $p['time'] < time() - HOUR_IN_SECONDS ? 1 : 0;
-		}
-		// So many pages had their time and none got through: more of them would only load the server of WP Rocket.
-		$stop = $seen >= self::RUN && $s['last'] < time() - self::TRIES * DAY_IN_SECONDS;
+		$out = array( 'wait' => array(), 'now' => array(), 'lost' => array() );
+		// So many pages are started and none got through yet: more of them would only load the server of WP Rocket.
+		$stop = count( $s['pages'] ) >= self::RUN && $s['last'] < time() - self::TRIES * DAY_IN_SECONDS;
 		foreach ( $rows as $id => $row ) {
 			$p = isset( $s['pages'][ $id ] ) ? $s['pages'][ $id ] : null;
 			if ( $p && self::gave_up( $p, $row ) ) {
@@ -204,7 +200,7 @@ class GuardNgin_Used_Css {
 			self::plan( MINUTE_IN_SECONDS );
 		}
 		$ready = 'Reduced CSS is ready for ' . self::pages( $done );
-		$more  = $wait ? ' GuardNgin is working on ' . self::pages( $wait ) . ( $lost ? ' more.' : '.' ) : '';
+		$more  = $wait ? ' More pages that wait: ' . $wait . '.' : '';
 		if ( ! $lost ) {
 			return array( $t::item( 'speed-used-css', 'ok', $ready . ( $wait ? ', and GuardNgin is working on ' . $wait . ' more' : '' ), $wait ? 'WP Rocket did not finish them. GuardNgin starts them again by itself. Until then they load all CSS and work as before.' : '' ) );
 		}
@@ -212,7 +208,7 @@ class GuardNgin_Used_Css {
 		foreach ( $sort['lost'] as $row ) {
 			$list[] = self::name( $row->url ) . ( $row->is_mobile ? ' (phone)' : '' );
 		}
-		$say = 'They work, but load all CSS: ' . $t::join( $list, 5 ) . '. GuardNgin started them again ' . self::TRIES . ' times, one day apart.';
+		$say = 'These load all CSS, and work as before: ' . $t::join( $list, 5 ) . '. GuardNgin started them again ' . self::TRIES . ' times, one day apart.';
 		if ( ! $done || ( $lost >= 5 && ! $s['last'] ) ) {
 			return array( array( 'where' => 'hosting' ) + $t::item( 'speed-used-css', 'ask', 'WP Rocket gets no reduced CSS for this website', $say . $more . ' Nothing got through. First look at the Dashboard of WP Rocket: is the licence valid? If it is, send this to the hosting company: "WP Rocket cannot make the reduced CSS (Remove Unused CSS) for ' . wp_parse_url( home_url(), PHP_URL_HOST ) . '. Please check whether a firewall, ModSecurity or a bot protection stops the server from reaching saas.wp-rocket.me, or stops the visits of WP Rocket to the pages of the website, and allow both."' ) );
 		}

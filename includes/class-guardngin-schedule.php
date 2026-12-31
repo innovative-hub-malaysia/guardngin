@@ -276,14 +276,15 @@ class GuardNgin_Schedule {
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
 			self::forget_leftovers();
-			$was = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
-			if ( version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server() ) {
+			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
+			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
+			if ( $again ) {
 				$last = get_option( self::LAST, array() );
 				update_option( self::LAST, array( 'again' => 1 ) + ( is_array( $last ) ? $last : array() ), false );
 			}
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
-			if ( ! GuardNgin_Watch::first_look() ) {
+			if ( ! GuardNgin_Watch::first_look() || $again ) {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
 			}

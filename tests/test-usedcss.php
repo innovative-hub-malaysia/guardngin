@@ -204,10 +204,20 @@ used_css( 'nothing gets through', static function () {
 		css_later( 1 );
 		$all += count( css_run() );
 	}
-	same( 'css none: not all pages three times', true, $all <= 60 );
+	same( 'css none: only these, three times', 30, $all );
 	list( $status, , $detail ) = css_point();
 	$i = GuardNgin_Check_Speed::unused_css()[0];
+	same( 'css none: the others are named too', true, false !== strpos( $detail, 'More pages that wait: 30.' ) );
 	same( 'css none: with the message for the hosting company', array( 'ask', 'hosting', true ), array( $status, $i['where'], false !== strpos( $detail, 'for www.example.com. Please check whether a firewall' ) ) );
+} );
+
+used_css( 'many pages', static function () {
+	for ( $i = 1; $i <= 25; $i++ ) {
+		css_row( $i, 'in-progress', 5 );
+	}
+	same( 'css many: ten, and no more before one got through', array( 10, 0 ), array( count( css_run() ), count( css_run() ) ) );
+	$GLOBALS['wpdb']->css[1]['status'] = 'completed';
+	same( 'css many: then the next ones', array( 10, 5, 0 ), array( count( css_run() ), count( css_run() ), count( css_run() ) ) );
 } );
 
 used_css( 'WP Rocket is the owner', static function () {
