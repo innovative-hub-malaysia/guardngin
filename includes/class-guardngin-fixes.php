@@ -328,12 +328,14 @@ class GuardNgin_Fixes {
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
 		// The same for something that is only put back, such as a rule that went with the cache.
-		$again = 'automatic' === $by && ( ! empty( $r['quiet'] ) || ( ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] ) ) );
+		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
+		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
+		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id );
 		unset( $r['quiet'] );
-		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
+		$same ? self::drop( $line['key'] ) : self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
 		self::settled();
-		$again || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
 	}
 
@@ -417,6 +419,36 @@ class GuardNgin_Fixes {
 		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() ) {
 			delete_option( GuardNgin_Schedule::FIX_OPEN );
 		}
+	}
+
+	/**
+	 * Take a line out of the log.
+	 *
+	 * @param string $key Its key.
+	 */
+	private static function drop( $key ) {
+		$log = array_filter(
+			self::log(),
+			static function ( $l ) use ( $key ) {
+				return $l['key'] !== $key;
+			}
+		);
+		update_option( self::LOG, array_values( $log ), false );
+	}
+
+	/**
+	 * Does an earlier line have an Undo for this fix?
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function has_undo( $id ) {
+		foreach ( self::log() as $l ) {
+			if ( $l['fix'] === $id && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

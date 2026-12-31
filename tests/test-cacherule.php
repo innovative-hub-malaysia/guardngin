@@ -455,7 +455,7 @@ group( 'cache rule: the cache is cleared', static function () {
 	}
 	same( 'cleared: no new line in History', $n, $events() );
 	$log = GuardNgin_Fixes::log();
-	same( 'cleared: the log knows it, and hides it', array( 4, 3 ), array( count( $log ), count( array_filter( array_column( $log, 'again' ) ) ) ) );
+	same( 'cleared: the log keeps the first line only, the ones of other fixes stay in it', array( 1, true ), array( count( $log ), $log[0]['ok'] ) );
 	same( 'cleared: Undo of the first line takes it out', array( true, null ), array( GuardNgin_Fixes::undo( $log[0]['key'] )['ok'], cache_htaccess() ) );
 	same( 'cleared: and it stays out', 'ask', GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] )['status'] );
 	// The whole folder is gone, and new.
@@ -474,6 +474,28 @@ group( 'cache rule: the cache is cleared', static function () {
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
 	cache_server( 'deaf' );
 	same( 'cleared: a new server does not follow it any more', 'fix', cache_point()[0] );
+
+	// GuardNgin was deleted and installed again, or a copy of the database came back: the rule in the file says it.
+	cache_site();
+	cache_point();
+	cache_night();
+	$GLOBALS['options'] = array_diff_key( $GLOBALS['options'], array( GuardNgin_Cache_Rule::STATE => 1, GuardNgin_Fixes::LOG => 1, GuardNgin_Events::OPTION => 1 ) );
+	same( 'state lost: still closed, and nothing to do', array( 'ok', 1 ), array( cache_point()[0], preg_match( '~^This website refuses PHP files .* already~', cache_night()['message'] ) ) );
+	$n = $events();
+	unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+	same( 'state lost, then cleared: seen, and back again', array( 'fix', true, CACHE_PART ), array( cache_point()[0], cache_night()['ok'], cache_htaccess() ) );
+	same( 'state lost, then cleared: one line, so that somebody can take it back', array( $n + 1, true ), array( $events(), GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[1]['key'] )['ok'] ) );
+	cache_site();
+	cache_point();
+	cache_night();
+	// Other fixes pushed the line with the Undo out of the log.
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array();
+	for ( $day = 1; $day < 4; $day++ ) {
+		unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+		cache_point();
+		cache_night();
+	}
+	same( 'cleared, and no Undo is left: one new line, and then quiet again', array( 2, 1, true ), array( $events(), count( GuardNgin_Fixes::log() ), GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'] ) );
 } );
 
 group( 'cache rule: PHP stops half-way', static function () {

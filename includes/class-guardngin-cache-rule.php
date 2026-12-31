@@ -746,7 +746,7 @@ class GuardNgin_Cache_Rule {
 				return false;
 			}
 			$doubt = array_merge( $job->data['doubt'], self::opened( $name ) );
-			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => $doubt, 'php' => $job->data['php'] ) );
+			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => $doubt, 'php' => $job->data['php'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
 			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'doubt' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
