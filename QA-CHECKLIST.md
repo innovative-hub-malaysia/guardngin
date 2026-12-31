@@ -71,6 +71,7 @@
 - [ ] Full disk during the test: the file is never empty, one red point, and it is put back when there is space again
 - [ ] Behind a CDN: no rule for WebP, one calm point. "Refuse PHP files in uploads" also stops `x.php/a`
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
+- [ ] The options table cannot be written, `WP_DEBUG_DISPLAY` is on: a Contact Form 7 form still answers, and its JSON has no `wpdberror`
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after
