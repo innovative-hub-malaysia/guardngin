@@ -14,7 +14,10 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Runner {
 
-	/** Points that nobody can ignore. */
+	/**
+	 * The same as GuardNgin_Settings::FIRM. In the request of an update this file can be the new one while the settings are
+	 * still the old ones in memory, so it does not ask there.
+	 */
 	const FIRM = array( 'security-admins', 'hacked-changed' );
 
 	const RESULTS = 'guardngin_results';

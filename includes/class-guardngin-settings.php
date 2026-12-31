@@ -30,6 +30,12 @@ class GuardNgin_Settings {
 		'auto_fix'     => array( 'webp-rule' => 1 ),
 	);
 
+	/** Points that nobody can ignore. They have a button of their own, and a hacker could use the list to hide. */
+	const FIRM = array( 'security-admins', 'hacked-changed' );
+
+	/** Option: such a point that this website ignored with an older version => when it came back. */
+	const BACK = 'guardngin_back';
+
 	/**
 	 * What is stored: the lists that a person fills on the dashboard, and the old address for the form tests.
 	 *
@@ -100,7 +106,7 @@ class GuardNgin_Settings {
 		$admins                   = isset( $new['approved_admins'] ) ? (array) $new['approved_admins'] : (array) $all['approved_admins'];
 		$clean['approved_admins'] = array_values( array_unique( array_filter( array_map( array( __CLASS__, 'login' ), $admins ) ) ) );
 		$ignored                  = isset( $new['ignored'] ) ? (array) $new['ignored'] : (array) $all['ignored'];
-		$clean['ignored']         = array_values( array_unique( array_filter( array_map( 'sanitize_key', $ignored ) ) ) );
+		$clean['ignored']         = array_values( array_unique( array_diff( array_filter( array_map( 'sanitize_key', $ignored ) ), self::FIRM ) ) );
 		update_option( self::OPTION, $clean );
 		return $clean;
 	}
@@ -120,8 +126,23 @@ class GuardNgin_Settings {
 	 */
 	public static function upgrade() {
 		if ( is_array( get_option( self::OPTION ) ) ) {
+			$back = array_intersect( self::get( 'ignored' ), self::FIRM );
+			if ( $back ) {
+				update_option( self::BACK, array_fill_keys( $back, time() ), false );
+			}
 			self::save( array() );
 		}
+	}
+
+	/**
+	 * Was this point ignored until a month ago or less? Then the dashboard says why it is back.
+	 *
+	 * @param string $id Point.
+	 * @return bool
+	 */
+	public static function came_back( $id ) {
+		$all = in_array( $id, self::FIRM, true ) ? get_option( self::BACK, array() ) : array();
+		return isset( $all[ $id ] ) && (int) $all[ $id ] > time() - 30 * DAY_IN_SECONDS;
 	}
 
 	/**

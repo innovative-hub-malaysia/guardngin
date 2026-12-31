@@ -448,6 +448,7 @@ class GuardNgin_Admin {
 				}
 				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>' . self::where( $i );
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
+				$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<div class="gn-actions">';
@@ -466,7 +467,7 @@ class GuardNgin_Admin {
 					if ( 'hacked-changed' === $i['id'] && ! $skip ) {
 						$html .= self::changed( $i );
 					}
-					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] && ! in_array( $i['id'], GuardNgin_Runner::FIRM, true ) ) {
+					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] && ! in_array( $i['id'], GuardNgin_Settings::FIRM, true ) ) {
 						$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button>';
 					}
 					$html .= '</div>';
