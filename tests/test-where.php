@@ -87,6 +87,7 @@ group( 'where: every point is decided', static function () {
 		'files-core', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
 		'speed-rocket', 'speed-cache-life', 'speed-delay', 'speed-divi', 'speed-used-css', 'speed-answer',
 		'pictures-webp', 'pictures-big',
+		'pictures-saved',
 		'settings-identity', 'settings-address', 'settings-admin-email', 'settings-admin-email-waiting', 'settings-timezone', 'settings-home', 'settings-search', 'settings-permalinks', 'settings-privacy', 'settings-comments', 'settings-open-comments', 'settings-waiting-comments',
 		'house-empty-files', 'house-db-size', 'house-transients', 'house-rows',
 		'email-mx',

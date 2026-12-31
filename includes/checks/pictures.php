@@ -41,13 +41,9 @@ class GuardNgin_Check_Pictures {
 				'While it is active, GuardNgin leaves new pictures alone, so that no picture is compressed twice. First make sure that the WebP copies and the rule for them are there. A plugin that also sends the pictures from its own servers does more than GuardNgin.',
 				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make pictures smaller. The maintenance of the website can do this now. May we switch that plugin off? The pictures stay as they are.'
 			);
-		} else {
-			$on  = GuardNgin_Settings::get( 'webp' );
-			$can = GuardNgin_Pictures::engine();
-			// With both, the walk through uploads says it: there it is known whether browsers get the copies.
-			if ( ! $on || ! $can ) {
-				$out[] = $t::item( 'pictures-new', $on ? 'ask' : 'info', $on ? 'This server cannot make WebP copies' : 'New pictures get no WebP copy: the setting is off', $on ? 'It needs the PHP module imagick or gd with WebP. Ask the hosting company to turn it on.' : '' );
-			}
+		} elseif ( ! GuardNgin_Pictures::engine() ) {
+			// With an engine, the walk through uploads says it: there it is known whether browsers get the copies.
+			$out[] = $t::item( 'pictures-new', 'ask', 'This server cannot make WebP copies', 'It needs the PHP module imagick or gd with WebP. Ask the hosting company to turn it on.' );
 		}
 		return $out;
 	}
@@ -102,10 +98,14 @@ class GuardNgin_Check_Pictures {
 				return null;
 			}
 		}
-		$out   = array();
-		$out[] = $t::item( 'pictures-webp', $d['big_no'] ? 'info' : 'ok', 'Pictures without a WebP copy: ' . $d['no'] . ' of ' . $d['n'], $d['big_no'] ? $d['big_no'] . ' of them are over 100 KB, together ' . $t::mb( $d['size'] ) . '. No copy is made when it would save less than 10%.' : '' );
-		if ( GuardNgin_Settings::get( 'webp' ) && GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ) {
-			$out[] = self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
+		$rule = GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ? self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] ) : array();
+		// After the test: now it is known whether browsers get the copies.
+		$out = GuardNgin_Old_Pictures::may() ? self::progress( GuardNgin_Pictures::saved(), GuardNgin_Old_Pictures::state() ) : array();
+		if ( ! $out ) {
+			$out[] = $t::item( 'pictures-webp', $d['big_no'] ? 'info' : 'ok', 'Pictures without a WebP copy: ' . $d['no'] . ' of ' . $d['n'], $d['big_no'] ? $d['big_no'] . ' of them are over 100 KB, together ' . $t::mb( $d['size'] ) . '. No copy is made when it would save less than 10%.' : '' );
+		}
+		if ( $rule ) {
+			$out[] = $rule;
 		} elseif ( $d['pair'] ) {
 			$out[] = self::served( $d['pair'] );
 		} elseif ( ! self::rule() ) {
@@ -121,6 +121,33 @@ class GuardNgin_Check_Pictures {
 		$active = in_array( 'reSmush.it', GuardNgin_Pictures::others(), true );
 		if ( $d['old'] || $active ) {
 			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: ask the hosting company for a copy before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
+		}
+		return $out;
+	}
+
+	/**
+	 * How far the copies are, and what they save for visitors.
+	 *
+	 * @param array $n Numbers of GuardNgin_Pictures::saved().
+	 * @param array $s State of the job at night.
+	 * @return array
+	 */
+	public static function progress( $n, $s ) {
+		$t    = 'GuardNgin_Tools';
+		$wait = $n['all'] - $n['done'];
+		$none = $n['done'] - $n['copies'];
+		$text = $wait ? $wait . ' wait. GuardNgin makes their copies at night, a few at a time.' : '';
+		if ( $wait && in_array( $s['stop'], array( 'site', 'slow' ), true ) ) {
+			$text .= ' The last time it stopped early, because the server was slower than usual.';
+		}
+		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the picture was left out.' : '';
+		$out   = array( $t::item( 'pictures-webp', $wait ? 'info' : 'ok', $n['copies'] . ' of ' . $n['all'] . ' pictures have a WebP copy', trim( $text ) ) );
+		if ( $wait && 'space' === $s['stop'] ) {
+			$out[] = $t::item( 'pictures-space', 'info', 'Copies of old pictures wait: there is not enough free space', 'The website works as before, and GuardNgin tries again the next night. Ask the hosting company for more space, or what fills it.' );
+		}
+		$less = $n['before'] ? (int) round( 100 * ( 1 - $n['after'] / $n['before'] ) ) : 0;
+		if ( $less > 0 ) {
+			$out[] = $t::item( 'pictures-saved', 'ok', 'Pictures are ' . $less . '% smaller for visitors', 'All sizes of ' . $n['done'] . ' pictures together: ' . $t::mb( $n['before'] ) . ' before, ' . $t::mb( $n['after'] ) . ' now. The original pictures stay, so the copies use ' . $t::mb( $n['disk'] ) . ' more space on the server.' );
 		}
 		return $out;
 	}
@@ -251,7 +278,7 @@ class GuardNgin_Check_Pictures {
 		global $wpdb;
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		foreach ( array( GuardNgin_Pictures::FAILED => array( 'pictures-failed', 'ask', 'New pictures that failed', 'A picture that cannot be read is broken: upload it again.' ), GuardNgin_Pictures::LEFT => array( 'pictures-left', 'info', 'New pictures that were left out', 'They work, but have no copy.' ) ) as $key => $say ) {
+		foreach ( array( GuardNgin_Pictures::FAILED => array( 'pictures-failed', 'ask', 'Pictures that failed', 'A picture that cannot be read is broken: upload it again.' ), GuardNgin_Pictures::LEFT => array( 'pictures-left', 'info', 'Pictures that were left out', 'They work, but have no copy.' ) ) as $key => $say ) {
 			$list = array();
 			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id DESC LIMIT 100", $key ) ) as $value ) {
 				$list = array_merge( $list, (array) maybe_unserialize( $value ) );

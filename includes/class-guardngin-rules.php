@@ -780,8 +780,8 @@ class GuardNgin_Rules {
 
 	/** The work of add_webp(). @return array */
 	private static function try_webp() {
-		if ( ! GuardNgin_Settings::get( 'webp' ) || GuardNgin_Pictures::others() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: the setting is off, or another plugin works on the pictures.' );
+		if ( GuardNgin_Pictures::others() ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: another plugin works on the pictures.' );
 		}
 		list( $file, $copy ) = self::pair();
 		if ( ! $file ) {

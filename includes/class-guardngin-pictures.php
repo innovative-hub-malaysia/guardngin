@@ -1,6 +1,6 @@
 <?php
 /**
- * Pictures: a WebP copy for new uploads, and a smaller uploaded original when that is switched on.
+ * Pictures: a WebP copy for every picture. The uploaded picture itself is never changed.
  *
  * The upload itself only puts the picture in a queue. A timed job does the work, a few files per run and never more
  * than SECONDS, with the same lock as the checks. Quiet while another picture plugin is active, so that no picture
@@ -26,6 +26,10 @@ class GuardNgin_Pictures {
 	/** Post meta: size and time of each picture when its copy was made. */
 	const COPIES = '_guardngin_copies';
 
+	/** Post meta: place in an old picture that is being worked on, and the bytes before and after of a finished one. */
+	const OLD   = '_guardngin_old';
+	const SAVED = '_guardngin_saved';
+
 	/** Plugins that do more than pictures: folder => name. Only their picture switch counts. */
 	const WIDER = array(
 		'litespeed-cache' => 'LiteSpeed Cache',
@@ -37,7 +41,6 @@ class GuardNgin_Pictures {
 	const SECONDS = 15;
 	const TRIES   = 3;
 	const WEBP    = 80;
-	const JPEG    = 82;
 	const GAIN    = 0.9;
 
 	/** Folders in uploads with files that visitors sent. */
@@ -45,6 +48,13 @@ class GuardNgin_Pictures {
 
 	/** Seconds for one million pixels, on the slow side. */
 	const PACE = 0.4;
+
+	/**
+	 * What this request has done: bytes of new copies, files, millions of pixels, seconds, and whether the disk refused.
+	 *
+	 * @var array
+	 */
+	public static $did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false );
 
 	/**
 	 * Pictures of deleted attachments.
@@ -61,6 +71,32 @@ class GuardNgin_Pictures {
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );
 		add_action( 'delete_attachment', array( __CLASS__, 'deleting' ) );
 		add_action( 'shutdown', array( __CLASS__, 'deleted' ) );
+	}
+
+	/**
+	 * Copies for old pictures: one part of the night. The timer calls this again and again, with a pause between.
+	 *
+	 * It takes the lock itself, so the caller must not have it. One call works SECONDS at most, also when $until is
+	 * later. Give it 30 seconds or more, or large pictures never get their turn. PHP can stop in the middle of a
+	 * picture: plan the next call before this one.
+	 *
+	 * @param int $until Unix time.
+	 * @return bool True = there is more to do tonight, call again. False = nothing more tonight.
+	 */
+	public static function old( $until ) {
+		guardngin_load_checks();
+		return GuardNgin_Old_Pictures::run( (int) $until );
+	}
+
+	/**
+	 * What the copies save for visitors. Never disk space: the copies need extra space.
+	 *
+	 * @return array done, all (pictures of the media library), before, after (bytes that visitors get, all sizes),
+	 *               copies (pictures with a copy), disk (bytes of the copies), sent (do browsers get them?).
+	 */
+	public static function saved() {
+		guardngin_load_checks();
+		return GuardNgin_Old_Pictures::saved();
 	}
 
 	/**
@@ -134,13 +170,15 @@ class GuardNgin_Pictures {
 	 * @return array
 	 */
 	public static function uploaded( $meta, $id ) {
+		// Its sizes are new, so its numbers are not right any more. They come again with the next work on it.
+		delete_post_meta( $id, self::SAVED );
+		delete_post_meta( $id, self::OLD );
 		if ( ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) || ! self::from_staff( $id ) || self::others() ) {
 			return $meta;
 		}
-		$new  = self::is_new( $id ) && current_user_can( 'upload_files' );
-		$old  = self::drop_old_copies( $id, $meta );
-		$webp = GuardNgin_Settings::get( 'webp' ) && 'no' !== GuardNgin_Rules::sending();
-		if ( self::engine() && ( ( $webp && ( $new || $old ) ) || ( GuardNgin_Settings::get( 'shrink' ) && $new ) ) ) {
+		$new = self::is_new( $id ) && current_user_can( 'upload_files' );
+		$old = self::drop_old_copies( $id, $meta );
+		if ( self::engine() && 'no' !== GuardNgin_Rules::sending() && ( $new || $old ) ) {
 			update_post_meta( $id, self::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
 			self::plan( MINUTE_IN_SECONDS );
 		}
@@ -154,7 +192,7 @@ class GuardNgin_Pictures {
 	 * @param int $id Attachment.
 	 * @return bool
 	 */
-	private static function from_staff( $id ) {
+	public static function from_staff( $id ) {
 		$author = (int) get_post_field( 'post_author', $id );
 		return $author > 0 && user_can( $author, 'upload_files' );
 	}
@@ -162,11 +200,11 @@ class GuardNgin_Pictures {
 	/**
 	 * Delete the copies of pictures that are not the same any more.
 	 *
-	 * @param int   $id   Attachment.
-	 * @param array $meta New data of the picture, not saved yet.
+	 * @param int        $id   Attachment.
+	 * @param array|null $meta New data of the picture, not saved yet.
 	 * @return int How many.
 	 */
-	private static function drop_old_copies( $id, $meta ) {
+	public static function drop_old_copies( $id, $meta = null ) {
 		$made = (array) get_post_meta( $id, self::COPIES, true );
 		$n    = 0;
 		foreach ( self::files( $id, $meta ) as $file ) {
@@ -223,7 +261,7 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Uploaded in the last two days? Rebuilding the sizes of an old picture must not compress it again.
+	 * Uploaded in the last two days? When the sizes of all old pictures are made again, their copies come at night.
 	 *
 	 * @param int $id Attachment.
 	 * @return bool
@@ -249,7 +287,7 @@ class GuardNgin_Pictures {
 	 * @param int $max How many.
 	 * @return array Ids.
 	 */
-	private static function queue( $max ) {
+	public static function queue( $max ) {
 		global $wpdb;
 		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id LIMIT %d", self::QUEUE, $max ) ) );
 	}
@@ -272,7 +310,7 @@ class GuardNgin_Pictures {
 		$start = microtime( true );
 		wp_raise_memory_limit( 'image' );
 		try {
-			if ( '' === GuardNgin_Rules::sending() && self::queue( 1 ) && GuardNgin_Settings::get( 'webp' ) && ! empty( GuardNgin_Settings::get( 'auto_fix' )['webp-rule'] ) ) {
+			if ( '' === GuardNgin_Rules::sending() && self::queue( 1 ) ) {
 				// Nobody has tested yet whether browsers get the copies.
 				GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
 				if ( 'yes' === GuardNgin_Rules::sending() ) {
@@ -297,19 +335,28 @@ class GuardNgin_Pictures {
 	/**
 	 * Go on with one attachment.
 	 *
-	 * @param int   $id    Attachment.
-	 * @param float $start Start of this run.
+	 * @param int    $id    Attachment.
+	 * @param float  $start Start of this run.
+	 * @param string $row   QUEUE = new upload, OLD = old picture.
 	 * @return bool False when the time of this run is up.
 	 */
-	public static function work( $id, $start ) {
-		$place = get_post_meta( $id, self::QUEUE, true );
-		$jobs  = self::jobs( $id );
+	public static function work( $id, $start, $row = self::QUEUE ) {
+		$place = get_post_meta( $id, $row, true );
+		$files = 'yes' === GuardNgin_Rules::sending() ? self::files( $id ) : array(); // Copies that nobody gets only fill the disk.
 		$place = is_array( $place ) ? $place : array( 'n' => 0, 'tries' => 0 );
-		while ( isset( $jobs[ $place['n'] ] ) ) {
-			list( $what, $file ) = $jobs[ $place['n'] ];
-			$name                = basename( $file );
-			$why                 = self::leave_out( $file );
-			$key                 = self::LEFT;
+		while ( isset( $files[ $place['n'] ] ) ) {
+			$file = $files[ $place['n'] ];
+			if ( is_file( $file . '.webp' ) ) {
+				// There already, also when something else made it.
+				++$place['n'];
+				$place['tries'] = 0;
+				continue;
+			}
+			$why = self::leave_out( $file );
+			$key = self::LEFT;
+			if ( ! $why && self::OLD === $row && ! is_writable( dirname( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$why = 'PHP may not write in its folder';
+			}
 			if ( ! $why && self::too_big( $file ) ) {
 				$why = 'too many pixels for this server';
 			}
@@ -317,10 +364,8 @@ class GuardNgin_Pictures {
 				$why = 'PHP stopped, or the file could not be written';
 				$key = self::FAILED;
 				// PHP can stop between writing and moving.
-				foreach ( array( $file . '.gn-tmp', $file . '.webp.gn-tmp' ) as $tmp ) {
-					if ( is_file( $tmp ) ) {
-						unlink( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-					}
+				if ( is_file( $file . '.webp.gn-tmp' ) ) {
+					unlink( $file . '.webp.gn-tmp' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 				}
 			}
 			if ( ! $why ) {
@@ -330,50 +375,40 @@ class GuardNgin_Pictures {
 				}
 				// Written before the work: when PHP dies here, this file is not tried for ever.
 				++$place['tries'];
-				update_post_meta( $id, self::QUEUE, $place );
+				update_post_meta( $id, $row, $place );
+				$time = microtime( true );
 				try {
-					if ( 'webp' === $what ? self::webp( $file ) : self::shrink( $file, $id ) ) {
+					if ( self::webp( $file ) ) {
 						self::remember( $id, $file );
 					}
 				} catch ( GuardNgin_Write_Error $e ) {
 					// A full disk: later again.
+					self::$did['full'] = true;
+					return false;
+				} catch ( GuardNgin_Changed $e ) {
+					// Somebody replaced or deleted it at this moment: later again.
 					return false;
 				} catch ( Throwable $e ) {
 					$why = 'cannot be read';
 					$key = self::FAILED;
+				} finally {
+					++self::$did['files'];
+					self::$did['size']    += self::size( $file );
+					self::$did['seconds'] += microtime( true ) - $time;
 				}
 			}
 			if ( $why && is_file( $file ) ) {
-				self::note( $id, $key, $name . ': ' . $why );
+				self::note( $id, $key, basename( $file ) . ': ' . $why );
 			}
 			++$place['n'];
 			$place['tries'] = 0;
-			update_post_meta( $id, self::QUEUE, $place );
+			update_post_meta( $id, $row, $place );
 		}
-		delete_post_meta( $id, self::QUEUE );
+		delete_post_meta( $id, $row );
+		if ( 'yes' === GuardNgin_Rules::sending() ) {
+			GuardNgin_Old_Pictures::count( $id );
+		}
 		return true;
-	}
-
-	/**
-	 * What to do for one attachment: copies first, the original last.
-	 *
-	 * @param int $id Attachment.
-	 * @return array Lists of webp|shrink and file.
-	 */
-	private static function jobs( $id ) {
-		$out   = array();
-		$files = self::files( $id );
-		// No copies while nothing sends them: they would only fill the disk.
-		if ( GuardNgin_Settings::get( 'webp' ) && 'yes' === GuardNgin_Rules::sending() ) {
-			foreach ( $files as $f ) {
-				$out[] = array( 'webp', $f );
-			}
-		}
-		$original = function_exists( 'wp_get_original_image_path' ) ? wp_get_original_image_path( $id ) : '';
-		if ( GuardNgin_Settings::get( 'shrink' ) && self::is_new( $id ) && self::from_staff( $id ) && $original && preg_match( '~\.jpe?g$~i', $original ) ) {
-			$out[] = array( 'shrink', $original );
-		}
-		return $out;
 	}
 
 	/**
@@ -498,44 +533,32 @@ class GuardNgin_Pictures {
 	 *
 	 * @param string $file Path.
 	 * @return bool Made or not.
+	 * @throws GuardNgin_Changed When the picture was replaced or deleted in the meantime.
 	 */
 	public static function webp( $file ) {
 		$to = $file . '.webp';
 		if ( file_exists( $to ) || is_link( $to ) ) {
 			return false;
 		}
-		return self::save( $file, $to, self::encode( $file, 'webp', self::WEBP ) );
+		$was  = self::stamp( $file );
+		$made = self::save( $file, $to, self::encode( $file ) );
+		clearstatcache( true, $file );
+		if ( ! is_file( $file ) || self::stamp( $file ) !== $was ) {
+			if ( $made ) {
+				unlink( $to ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- it shows the picture from before.
+			}
+			throw new GuardNgin_Changed( 'changed' );
+		}
+		self::$did['bytes'] += $made ? filesize( $to ) : 0;
+		return $made;
 	}
 
 	/**
-	 * Make the uploaded JPEG smaller: same pixels, quality 82. Cannot be undone.
+	 * Write the copy, look at the result, then move it to its place in one step.
 	 *
-	 * @param string $file Path.
-	 * @param int    $id   Attachment.
-	 * @return bool Replaced or not.
-	 */
-	public static function shrink( $file, $id = 0 ) {
-		$head = self::jpeg( $file );
-		if ( ! $head['quality'] || $head['quality'] <= self::JPEG ) {
-			return false;
-		}
-		if ( ! self::save( $file, $file, self::encode( $file, 'jpeg', self::JPEG ) ) ) {
-			return false;
-		}
-		$meta = $id ? wp_get_attachment_metadata( $id, true ) : array();
-		if ( isset( $meta['filesize'] ) && basename( (string) get_attached_file( $id ) ) === basename( $file ) ) {
-			$meta['filesize'] = filesize( $file );
-			wp_update_attachment_metadata( $id, $meta );
-		}
-		return true;
-	}
-
-	/**
-	 * Write next to the picture, look at the result, then move it to its place in one step.
-	 *
-	 * @param string $from Source.
-	 * @param string $to   Target.
-	 * @param string $data New picture.
+	 * @param string $from Picture.
+	 * @param string $to   Its copy.
+	 * @param string $data Content of the copy.
 	 * @return bool False when it is not at least 10% smaller.
 	 * @throws GuardNgin_Write_Error When the disk does not take it.
 	 * @throws RuntimeException When the new picture is not right.
@@ -554,7 +577,7 @@ class GuardNgin_Pictures {
 			}
 			self::same_size( $from, $tmp );
 			chmod( $tmp, fileperms( $from ) & 0777 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			if ( $from !== $to && file_exists( $to ) ) {
+			if ( file_exists( $to ) ) {
 				return false;
 			}
 			if ( ! rename( $tmp, $to ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -612,15 +635,13 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Read a picture completely and write it in another way.
+	 * Read a picture completely and make WebP of it.
 	 *
-	 * @param string $file    Path.
-	 * @param string $type    webp or jpeg.
-	 * @param int    $quality Quality.
-	 * @return string New picture.
+	 * @param string $file Path.
+	 * @return string WebP.
 	 * @throws RuntimeException When it cannot be read.
 	 */
-	private static function encode( $file, $type, $quality ) {
+	private static function encode( $file ) {
 		$engine = self::engine();
 		$source = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( ! self::complete( $source ) ) {
@@ -629,14 +650,12 @@ class GuardNgin_Pictures {
 		if ( 'imagick' === $engine ) {
 			$i = new Imagick();
 			$i->readImageBlob( $source );
-			$i->setImageFormat( $type );
-			$i->setImageCompressionQuality( $quality );
-			if ( 'webp' === $type ) {
-				$icc = $i->getImageProfiles( 'icc', true );
-				$i->stripImage();
-				foreach ( $icc as $name => $profile ) {
-					$i->profileImage( $name, $profile );
-				}
+			$i->setImageFormat( 'webp' );
+			$i->setImageCompressionQuality( self::WEBP );
+			$icc = $i->getImageProfiles( 'icc', true );
+			$i->stripImage();
+			foreach ( $icc as $name => $profile ) {
+				$i->profileImage( $name, $profile );
 			}
 			$data = $i->getImageBlob();
 			$i->clear();
@@ -665,7 +684,7 @@ class GuardNgin_Pictures {
 		imagealphablending( $i, false );
 		imagesavealpha( $i, true );
 		ob_start();
-		$ok   = 'webp' === $type ? imagewebp( $i, null, $quality ) : imagejpeg( $i, null, $quality );
+		$ok   = imagewebp( $i, null, self::WEBP );
 		$data = (string) ob_get_clean();
 		return $ok ? $data : '';
 	}
@@ -686,14 +705,14 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Head of a JPEG: quality, rotation and colour profile. No PHP extension is needed for it.
+	 * Head of a JPEG: rotation and colour profile. No PHP extension is needed for it.
 	 *
 	 * @param string $file    Path, or the picture itself.
 	 * @param bool   $is_data It is the picture itself.
-	 * @return array quality (0 = unknown), turn, icc, scan (start of the picture itself, 0 = none).
+	 * @return array turn, icc, scan (start of the picture itself, 0 = none).
 	 */
 	public static function jpeg( $file, $is_data = false ) {
-		$out  = array( 'quality' => 0, 'turn' => 1, 'icc' => '', 'scan' => 0 );
+		$out  = array( 'turn' => 1, 'icc' => '', 'scan' => 0 );
 		$data = $is_data ? $file : (string) file_get_contents( $file, false, null, 0, 8 * MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$max  = strlen( $data );
 		for ( $at = 2; $at + 4 <= $max && "\xFF" === $data[ $at ]; ) {
@@ -708,14 +727,7 @@ class GuardNgin_Pictures {
 			}
 			$n    = unpack( 'n', substr( $data, $at + 2, 2 ) )[1];
 			$part = substr( $data, $at + 4, max( 0, $n - 2 ) );
-			if ( 0xDB === $mark ) {
-				for ( $p = 0; $p + 65 <= strlen( $part ); $p += $wide ? 129 : 65 ) {
-					$wide = ord( $part[ $p ] ) >> 4;
-					if ( 0 === ( ord( $part[ $p ] ) & 15 ) && ! $wide ) {
-						$out['quality'] = self::quality( array_values( unpack( 'C64', substr( $part, $p + 1, 64 ) ) ) );
-					}
-				}
-			} elseif ( 0xE1 === $mark && 0 === strpos( $part, "Exif\0\0" ) ) {
+			if ( 0xE1 === $mark && 0 === strpos( $part, "Exif\0\0" ) ) {
 				$out['turn'] = self::turn( substr( $part, 6 ) );
 			} elseif ( 0xE2 === $mark && 0 === strpos( $part, "ICC_PROFILE\0" ) ) {
 				$out['icc'] .= str_replace( "\0", '', substr( $part, 14 ) );
@@ -772,26 +784,6 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Quality of a JPEG from its table of numbers: the setting with the nearest table of the standard library.
-	 *
-	 * @param array $table 64 numbers.
-	 * @return int 1 to 100.
-	 */
-	public static function quality( $table ) {
-		$base = array( 16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40, 26, 24, 22, 22, 24, 49, 35, 37, 29, 40, 58, 51, 61, 60, 57, 51, 56, 55, 64, 72, 92, 78, 64, 68, 87, 69, 55, 56, 80, 109, 81, 87, 95, 98, 103, 104, 103, 62, 77, 113, 121, 112, 100, 120, 92, 101, 103, 99 );
-		$best = array( INF, 0 );
-		for ( $q = 1; $q <= 100; $q++ ) {
-			$scale = $q < 50 ? intdiv( 5000, $q ) : 200 - 2 * $q;
-			$far   = 0;
-			foreach ( $base as $k => $b ) {
-				$far += abs( log( max( 1, $table[ $k ] ) / min( max( intdiv( $b * $scale + 50, 100 ), 1 ), 255 ) ) );
-			}
-			$best = $far < $best[0] ? array( $far, $q ) : $best;
-		}
-		return $best[1];
-	}
-
-	/**
 	 * Remember a picture that was left out or failed.
 	 *
 	 * @param int    $id   Attachment.
@@ -836,3 +828,8 @@ class GuardNgin_Pictures {
  * The disk did not take a file.
  */
 class GuardNgin_Write_Error extends RuntimeException {}
+
+/**
+ * The picture is not the same any more.
+ */
+class GuardNgin_Changed extends RuntimeException {}
