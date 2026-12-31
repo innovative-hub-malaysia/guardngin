@@ -13,6 +13,11 @@ if ( ! function_exists( 'content_url' ) ) {
 		return 'https://www.example.com/wp-content/' . ltrim( $p, '/' );
 	}
 }
+if ( ! function_exists( 'path_is_absolute' ) ) {
+	function path_is_absolute( $p ) {
+		return '' !== $p && '/' === $p[0];
+	}
+}
 GuardNgin_Tidy::$pause = 0.001;
 
 /** A database whose tables have a type. */
@@ -26,6 +31,7 @@ class Tidy_Db extends House_Db {
 	public $quiet  = false;
 	public $slow   = 0;
 	public $sees   = null;
+	public $before = null;
 	public function suppress_errors( $s = true ) {
 		$was         = $this->quiet;
 		$this->quiet = $s;
@@ -57,6 +63,7 @@ class Tidy_Db extends House_Db {
 		$this->last_error = '';
 		if ( preg_match( '~^ALTER TABLE `((?:[^`]|``)+)` ENGINE = (InnoDB|MyISAM)$~', $q, $m ) ) {
 			$name = str_replace( '``', '`', $m[1] );
+			$this->before && call_user_func( $this->before );
 			usleep( $this->slow );
 			if ( isset( $this->no[ $name ] ) ) {
 				$this->last_error = $this->no[ $name ];
@@ -445,3 +452,118 @@ group( 'an update looks again', static function () {
 } );
 wipe( WP_CONTENT_DIR . '/uploads' );
 $GLOBALS['wpdb'] = new Fake_Db();
+
+/**
+ * PHP is killed while GuardNgin changes something: the options and the files stay as they are at this moment.
+ *
+ * @param string   $fix Fix.
+ * @param callable $now Is this the moment? Asked at every question to the website, or before every change of a table.
+ * @param array    $files Files to keep.
+ */
+function tidy_killed( $fix, $now, $files = array() ) {
+	$state = null;
+	$inner = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
+	$stop  = static function () use ( &$state, $now, $files ) {
+		if ( ! $state && $now() ) {
+			$state = array( $GLOBALS['options'], array() );
+			foreach ( $files as $f ) {
+				is_file( $f ) && $state[1][ $f ] = file_get_contents( $f );
+			}
+		}
+		if ( $state ) {
+			throw new Error( 'killed' );
+		}
+	};
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, $stop ) {
+		$stop();
+		return $inner( $url );
+	};
+	if ( $GLOBALS['wpdb'] instanceof Tidy_Db ) {
+		$GLOBALS['wpdb']->before = $stop;
+	}
+	GuardNgin_Fixes::apply( $fix, 'automatic' );
+	$GLOBALS['server'] = $inner;
+	if ( $GLOBALS['wpdb'] instanceof Tidy_Db ) {
+		$GLOBALS['wpdb']->before = null;
+	}
+	same( "$fix: PHP was really killed", true, (bool) $state );
+	$GLOBALS['options'] = $state[0];
+	foreach ( $state[1] as $f => $text ) {
+		file_put_contents( $f, $text );
+	}
+}
+
+group( 'PHP is killed while folders are closed', static function () {
+	$up    = WP_CONTENT_DIR . '/uploads';
+	$rule  = array( "$up/advanced-cf7-upload/.htaccess", "$up/wpforms/.htaccess" );
+	$there = static function () use ( $rule ) {
+		return array_map( 'is_file', $rule );
+	};
+	// At the first one, and at the second one, when the first is proven.
+	foreach ( array( 0, 1 ) as $n ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'advanced-cf7-upload/a.pdf', 'wpforms/b.pdf' ) );
+		tidy_server( 'follows' );
+		$both = $n ? array( 'advanced-cf7-upload', 'wpforms' ) : array( 'advanced-cf7-upload' );
+		tidy_killed( 'visitor-files', static function () use ( $rule, $n ) {
+			return is_file( $rule[ $n ] );
+		}, $rule );
+		$line = GuardNgin_Fixes::log()[0];
+		same( "killed at folder $n: the rule stays, and the line knows it", array( true, array( 'folders' => $both ), false ), array( is_file( $rule[ $n ] ), $line['new'], $line['ok'] ) );
+		GuardNgin_Schedule::finish_fix();
+		$line = GuardNgin_Fixes::log()[0];
+		same( "killed at folder $n: tested later, with Undo", array( true, array( 'folders' => $both ), 1, false, false ), array( $line['ok'], $line['new'], preg_match( '~^PHP stopped during this fix, so GuardNgin tested it again later\\. Nobody can open~', $line['message'] ), isset( $line['open'] ), get_option( GuardNgin_Schedule::FIX_OPEN ) ) );
+		same( "killed at folder $n: Undo", array( true, array( false, false ) ), array( GuardNgin_Fixes::undo( $line['key'] )['ok'], $there() ) );
+	}
+	// The server does not follow the rule: only the proven one stays.
+	$GLOBALS['options'] = array();
+	sent( array( 'advanced-cf7-upload/a.pdf', 'wpforms/b.pdf' ) );
+	tidy_server( 'follows' );
+	tidy_killed( 'visitor-files', static function () use ( $rule ) {
+		return is_file( $rule[1] );
+	}, $rule );
+	tidy_server( 'deaf' );
+	GuardNgin_Schedule::finish_fix();
+	$line = GuardNgin_Fixes::log()[0];
+	same( 'killed, not proven: out again, and it says so', array( array( true, false ), array( 'folders' => array( 'advanced-cf7-upload' ) ), 1 ), array( $there(), $line['new'], preg_match( '~Not closed: uploads/wpforms\\..* taken out again~', $line['message'] ) ) );
+	foreach ( array( 'down', 'never' ) as $kind ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'advanced-cf7-upload/a.pdf' ) );
+		tidy_server( 'follows' );
+		tidy_killed( 'visitor-files', static function () use ( $rule ) {
+			return is_file( $rule[0] );
+		}, $rule );
+		if ( 'never' === $kind ) {
+			$log            = GuardNgin_Fixes::log();
+			$log[0]['open'] = GuardNgin_Fixes::TRIES;
+			update_option( GuardNgin_Fixes::LOG, $log );
+			$GLOBALS['looked'] = 0;
+		} else {
+			tidy_server( $kind );
+		}
+		GuardNgin_Schedule::finish_fix();
+		$line = GuardNgin_Fixes::log()[0];
+		same( "killed, $kind: out again, tried again another day", array( false, false, null, true ), array( $there()[0], $line['ok'], $line['new'], GuardNgin_Fixes::off( 'visitor-files' )['until'] > time() ) );
+		'never' === $kind && same( 'killed for ever: no question any more', 0, $GLOBALS['looked'] );
+	}
+	$GLOBALS['server'] = null;
+} );
+
+group( 'PHP is killed while tables are changed', static function () {
+	$I = 'MyISAM';
+	foreach ( array( 1 => 'the first', 2 => 'the second' ) as $at => $what ) {
+		// A complete backup in another place.
+		$GLOBALS['options'] = array( 'updraft_backup_history' => array( time() - DAY_IN_SECONDS => array_fill_keys( array( 'db', 'plugins', 'themes', 'uploads', 'others' ), 'x.zip' ) + array( 'service' => 'dropbox' ) ) );
+		$db                 = isam( array( 'ab_a' => $I, 'ab_b' => $I, 'ab_c' => $I ), array( 'size' => array( 'ab_a' => 1, 'ab_b' => 2, 'ab_c' => 3 ) ) );
+		tidy_killed( 'innodb', static function () use ( $at ) {
+			static $n = 0;
+			return ++$n === $at;
+		} );
+		$line = GuardNgin_Fixes::log()[0];
+		same( "tables, before $what: the line knows it", array_slice( array( 'ab_a', 'ab_b' ), 0, $at ), $line['new']['tables'] );
+		GuardNgin_Schedule::finish_fix();
+		$line = GuardNgin_Fixes::log()[0];
+		same( "tables, before $what: Undo for what was changed", 1 === $at ? array( false, null ) : array( true, array( 'tables' => array( 'ab_a' ) ) ), array( $line['ok'], $line['new'] ) );
+	}
+	same( 'tables: Undo', array( true, $I ), array( GuardNgin_Fixes::undo( $line['key'] )['ok'], $db->type['ab_a'] ) );
+} );

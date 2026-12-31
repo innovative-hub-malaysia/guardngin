@@ -16,7 +16,7 @@ if ( is_callable( array( 'GuardNgin_Quiet', 'over' ) ) ) {
  * One site.
  */
 function guardngin_uninstall_site() {
-	foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam' ) as $name ) {
+	foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open' ) as $name ) {
 		delete_option( 'guardngin_' . $name );
 	}
 	delete_option( 'external_updates-guardngin' );
@@ -26,7 +26,7 @@ function guardngin_uninstall_site() {
 		delete_post_meta_by_key( $key );
 	}
 	delete_transient( 'guardngin_php_token' );
-	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'guardngin_old_pictures', 'guardngin_update_result', 'guardngin_keys', 'guardngin_used_css', 'puc_cron_check_updates-guardngin' ) as $hook ) {
+	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'guardngin_old_pictures', 'guardngin_update_result', 'guardngin_keys', 'guardngin_used_css', 'guardngin_fix_open', 'puc_cron_check_updates-guardngin' ) as $hook ) {
 		wp_clear_scheduled_hook( $hook );
 	}
 }

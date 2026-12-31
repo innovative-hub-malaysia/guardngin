@@ -21,6 +21,22 @@ class GuardNgin_Fixes {
 	/** Fixes that write a rule in uploads/.htaccess. */
 	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
 
+	/** Fixes that write down their old and new value before the change, see note(), and who ends them when PHP was killed. */
+	const FINISH = array(
+		'aios-keys'     => array( 'GuardNgin_Login_Keys', 'finish' ),
+		'visitor-files' => array( 'GuardNgin_Tidy', 'finish_folders' ),
+		'innodb'        => array( 'GuardNgin_Tidy', 'finish_tables' ),
+	);
+
+	/** Start of the message then. */
+	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
+
+	/** When PHP is killed so many times in the later test too, the old value comes back without one. */
+	const TRIES = 3;
+
+	/** The line of the fix that runs now. @var array|null */
+	private static $line = null;
+
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back.
 	 *
@@ -254,7 +270,12 @@ class GuardNgin_Fixes {
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
-		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
+		$open = self::open_lines();
+		if ( isset( $open[ $id ] ) ) {
+			return self::finish( $open[ $id ], self::KILLED );
+		}
+		$line       = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
+		self::$line = $line;
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		self::stop( $id, 'failed', $line['message'] );
@@ -266,16 +287,128 @@ class GuardNgin_Fixes {
 				'fix ' . $id
 			);
 		} catch ( Throwable $e ) {
-			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
+			$r    = array( 'ok' => false, 'message' => self::stopped( $e ) );
+			$open = self::open_lines();
+			if ( isset( $open[ $id ] ) ) {
+				return self::finish( $open[ $id ], self::stopped( $e ) . ' So GuardNgin tested it once more. ' );
+			}
 		}
+		self::$line = null;
+		return self::close( $line, $r );
+	}
+
+	/**
+	 * An error in words, as a complete sentence.
+	 *
+	 * @param Throwable $e Error.
+	 * @return string
+	 */
+	private static function stopped( $e ) {
+		$text = 'It stopped with an error: ' . trim( $e->getMessage() );
+		return preg_match( '~[.!?]$~', $text ) ? $text : $text . '.';
+	}
+
+	/**
+	 * Write the end of a fix in its line, and what follows from it.
+	 *
+	 * @param array $line Line as it was before the work.
+	 * @param array $r    Answer of the fix.
+	 * @return array ok, message.
+	 */
+	private static function close( $line, $r ) {
+		$id    = $line['fix'];
+		$by    = $line['by'];
 		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
 		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
-		$again || GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		self::settled();
+		$again || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
+	}
+
+	/**
+	 * For a fix that changes something and then tests it: write the old and the new value in its line before the change.
+	 * When PHP is killed after it, the change stays, and nothing of this request can put it back. A later one tests it then,
+	 * and closes the line: GuardNgin_Schedule::look_at_fix().
+	 *
+	 * @param array $old For Undo.
+	 * @param array $new For Undo.
+	 * @return bool Is it saved? Without this nothing may be changed.
+	 */
+	public static function note( $old, $new ) {
+		if ( ! self::$line ) {
+			// A later request has the line already.
+			return true;
+		}
+		$line = array_merge( self::$line, array( 'message' => 'PHP stopped during this fix. GuardNgin tests it again in some minutes.', 'old' => $old, 'new' => $new, 'open' => 0 ) );
+		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		self::write( $line );
+		$open = self::open_lines();
+		return isset( $open[ $line['fix'] ] ) && $open[ $line['fix'] ]['new'] === $new && GuardNgin_Lock::fresh( GuardNgin_Schedule::FIX_OPEN );
+	}
+
+	/**
+	 * Lines of fixes that made a change and did not come to their end.
+	 *
+	 * @return array Fix => line.
+	 */
+	private static function open_lines() {
+		$log = GuardNgin_Lock::fresh( self::LOG );
+		$out = array();
+		foreach ( is_array( $log ) ? $log : array() as $l ) {
+			if ( isset( $l['open'], self::FINISH[ $l['fix'] ] ) ) {
+				$out[ $l['fix'] ] = $l;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * End the fixes in which PHP was killed after the change. The caller has the lock.
+	 */
+	public static function finish_open() {
+		foreach ( self::open_lines() as $line ) {
+			self::finish( $line, self::KILLED );
+		}
+		self::settled();
+	}
+
+	/**
+	 * Test a change that is there already. It stays, with Undo, or the old value comes back.
+	 *
+	 * @param array  $line Its line.
+	 * @param string $say  Start of the message.
+	 * @return array ok, message.
+	 */
+	private static function finish( $line, $say ) {
+		$tries      = (int) $line['open'];
+		self::$line = null;
+		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
+		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		self::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );
+		try {
+			$r = GuardNgin_Events::own(
+				static function () use ( $line, $tries ) {
+					return call_user_func( self::FINISH[ $line['fix'] ], $line['old'], $line['new'], $tries >= self::TRIES );
+				},
+				'fix ' . $line['fix']
+			);
+		} catch ( Throwable $e ) {
+			return array( 'ok' => false, 'message' => self::stopped( $e ) . ' GuardNgin tests it again in some minutes.' );
+		}
+		unset( $line['open'] );
+		$r['message'] = $say . $r['message'];
+		return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), $r );
+	}
+
+	/** No line is open any more: the mark for it goes. */
+	private static function settled() {
+		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() ) {
+			delete_option( GuardNgin_Schedule::FIX_OPEN );
+		}
 	}
 
 	/**
@@ -505,12 +638,12 @@ class GuardNgin_Fixes {
 	 * @param array $line Line.
 	 */
 	private static function write( $line ) {
-		$log  = self::log();
-		$last = $log ? count( $log ) - 1 : 0;
-		if ( $log && $log[ $last ]['key'] === $line['key'] ) {
-			$log[ $last ] = $line;
-		} else {
+		$log = self::log();
+		$n   = array_search( $line['key'], array_column( $log, 'key' ), true );
+		if ( false === $n ) {
 			$log[] = $line;
+		} else {
+			$log[ $n ] = $line;
 		}
 		update_option( self::LOG, array_values( array_slice( $log, -self::MAX ) ), false );
 	}

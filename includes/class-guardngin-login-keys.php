@@ -101,20 +101,63 @@ class GuardNgin_Login_Keys {
 		}
 		GuardNgin_Watch::sign_again();
 		$next = (int) wp_next_scheduled( self::TIMER );
+		if ( ! GuardNgin_Fixes::note( array( 'next' => $next ), array( 'on' => false ) ) ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin could not write down the old value, so nothing was changed.', 'later' => true );
+		}
 		if ( ! self::set( false ) ) {
 			return array( 'ok' => false, 'message' => 'All-In-One Security did not keep the new value.' );
 		}
+		return self::test( $next );
+	}
+
+	/**
+	 * PHP was killed after the setting was switched off: test it now.
+	 *
+	 * @param array $old  Next time of its timer.
+	 * @param array $new  Not used.
+	 * @param bool  $back The test breaks off every time: only switch it on again.
+	 * @return array ok, message, old, new, later.
+	 */
+	public static function finish( $old, $new, $back ) {
+		$next = (int) $old['next'];
+		if ( ! self::is_here() ) {
+			return array( 'ok' => true, 'message' => 'All-In-One Security is not active any more, so there was nothing to test. Its setting is off.', 'old' => $old, 'new' => $new );
+		}
+		if ( self::is_on() ) {
+			return array( 'ok' => false, 'message' => 'The setting is on, as before.', 'later' => true );
+		}
+		return $back ? self::refuse( $next, 'The test broke off every time.' ) : self::test( $next );
+	}
+
+	/**
+	 * It is switched off. Does the website go on with it?
+	 *
+	 * @param int $next When its timer was due, 0 = it had none.
+	 * @return array ok, message, old, new, later.
+	 */
+	private static function test( $next ) {
 		wp_clear_scheduled_hook( self::TIMER );
 		self::follow( false );
 		self::clear();
 		$bad = self::bad();
 		$bad = $bad ? self::bad() : $bad;
 		if ( $bad ) {
-			$back = self::back( $next );
-			self::clear();
-			return array( 'ok' => false, 'message' => $bad['why'] . ( $back ? ' So the setting is on again, as before.' : ' The setting could not be switched on again. Do this in All-In-One Security: WP Security > User Security > Salt.' ) ) + ( $bad['unsure'] ? array( 'later' => true ) : array() );
+			return self::refuse( $next, $bad['why'] ) + ( $bad['unsure'] ? array( 'later' => true ) : array() );
 		}
 		return array( 'ok' => true, 'message' => 'All-In-One Security does not add anything to the login keys any more.' . self::cleared() . self::LOGIN, 'old' => array( 'next' => $next ), 'new' => array( 'on' => false ) );
+	}
+
+	/**
+	 * Switch it on again, because the website does not go on with the change.
+	 *
+	 * @param int    $next When its timer was due, 0 = it had none.
+	 * @param string $why  Reason.
+	 * @return array ok, message.
+	 */
+	private static function refuse( $next, $why ) {
+		$back = self::back( $next );
+		self::clear();
+		return array( 'ok' => false, 'message' => $why . ( $back ? ' So the setting is on again, as before.' : ' The setting could not be switched on again. Do this in All-In-One Security: WP Security > User Security > Salt.' ) );
 	}
 
 	/**

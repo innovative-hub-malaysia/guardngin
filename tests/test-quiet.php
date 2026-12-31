@@ -282,6 +282,7 @@ group( 'quiet: every hook', static function () {
 		'auto_theme_update_send_email',
 		'auto_update_plugin',
 		'automatic_updates_complete',
+		'guardngin_fix_open',
 		'guardngin_keys',
 		'guardngin_old_pictures',
 		'guardngin_pictures',

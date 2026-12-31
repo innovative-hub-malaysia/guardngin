@@ -622,7 +622,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 		}
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'] ); // Fields of a form.
-	same( 'kept: found', array( true, 7 ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 8 ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );

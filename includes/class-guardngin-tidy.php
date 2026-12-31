@@ -166,6 +166,10 @@ class GuardNgin_Tidy {
 				continue;
 			}
 			$end = $end ? $end : microtime( true ) + $seconds;
+			if ( ! GuardNgin_Fixes::note( array(), array( 'folders' => array_merge( array_keys( array_filter( $done ) ), array( $name ) ) ) ) ) {
+				$wait[] = 'uploads/' . $name . ': GuardNgin could not write down what it does.';
+				continue;
+			}
 			$r = self::close_one( $name );
 			if ( '' === $r['why'] ) {
 				$done[ $name ] = $r['new'];
@@ -195,6 +199,31 @@ class GuardNgin_Tidy {
 			$out += array( 'later' => true ) + ( $no ? array() : array( 'unsure' => true ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * PHP was killed while folders were closed: test the last one again. The others were tested before that.
+	 *
+	 * @param array $old  Not used.
+	 * @param array $new  Folders.
+	 * @param bool  $back The test breaks off every time: only take out the rule that was not tested.
+	 * @return array ok, message, old, new, later.
+	 */
+	public static function finish_folders( $old, $new, $back ) {
+		$in  = array();
+		$out = array();
+		foreach ( array_intersect( (array) $new['folders'], array_keys( self::FOLDERS ) ) as $name ) {
+			$file = self::path( $name ) . '/.htaccess';
+			if ( ! self::is_closed( $name ) && ( $back || '' !== self::close_one( $name )['why'] ) ) {
+				self::open( array( $name ) );
+				$out[] = $name;
+			} elseif ( is_file( $file ) && self::DENY === file_get_contents( $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$in[] = $name;
+			}
+		}
+		$say  = $in ? 'Nobody can open the files of visitors from outside any more: uploads/' . implode( ', uploads/', $in ) . '. Tested on the website. No file was deleted.' : '';
+		$say .= $out ? ' Not closed: uploads/' . implode( ', uploads/', $out ) . '. The test did not show that the rule works there, so it was taken out again.' : '';
+		return array( 'ok' => ! $out || $in, 'message' => $say ? trim( $say ) : 'The folder is closed already. Nothing was changed.' ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $out ? array( 'later' => true ) : array() );
 	}
 
 	/**
@@ -571,6 +600,26 @@ class GuardNgin_Tidy {
 	}
 
 	/**
+	 * PHP was killed while tables were changed: which of them are new now? A half table does not exist.
+	 *
+	 * @param array $old Not used.
+	 * @param array $new Tables.
+	 * @return array ok, message, old, new, later.
+	 */
+	public static function finish_tables( $old, $new ) {
+		global $wpdb;
+		$done = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) ) as $row ) {
+			if ( 'InnoDB' === $row->Engine && in_array( $row->Name, (array) $new['tables'], true ) ) {
+				$done[] = $row->Name;
+			}
+		}
+		return $done
+			? array( 'ok' => true, 'message' => 'Tables changed to InnoDB: ' . count( $done ) . '.', 'old' => array(), 'new' => array( 'tables' => $done ) )
+			: array( 'ok' => false, 'message' => 'No table was changed.', 'later' => true );
+	}
+
+	/**
 	 * Undo: change them back.
 	 *
 	 * @param array $names Tables.
@@ -619,6 +668,9 @@ class GuardNgin_Tidy {
 		try {
 			foreach ( $names as $name ) {
 				if ( microtime( true ) >= $end ) {
+					break;
+				}
+				if ( ! GuardNgin_Fixes::note( array(), array( 'tables' => array_merge( $out['done'], array( $name ) ) ) ) ) {
 					break;
 				}
 				$table = '`' . str_replace( '`', '``', $name ) . '`';
