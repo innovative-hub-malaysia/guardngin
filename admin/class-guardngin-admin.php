@@ -23,7 +23,7 @@ class GuardNgin_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_guardngin_save', array( __CLASS__, 'save' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'formtest', 'formauto' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'formask', 'formtest', 'formauto' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// The website tells the command line which PHP it uses. Needs a key that works once.
@@ -175,6 +175,13 @@ class GuardNgin_Admin {
 		$r    = GuardNgin_Fixes::undo( self::post( 'key' ) );
 		GuardNgin_Lock::give( $lock );
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** The question before a test: the add-ons as they are at this moment, not at the last check. */
+	public static function ajax_formask() {
+		self::allowed();
+		$text = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'warning' ), (int) self::post( 'form' ) );
+		$text ? wp_send_json_success( array( 'message' => $text ) ) : wp_send_json_error( 'This form does not exist any more. Check again.' );
 	}
 
 	/** Send the test of one form now. */
@@ -375,13 +382,13 @@ class GuardNgin_Admin {
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<p class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
-						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">Send test</button> ';
+						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';
 					}
 					if ( ! empty( $i['auto'] ) && ! $skip ) {
 						$html .= '<label class="gn-switch"><input type="checkbox" data-do="formauto" data-form="' . (int) $i['form'] . '" data-to="' . ( 'on' === $i['auto'] ? 'off' : 'on' ) . '"' . ( 'on' === $i['auto'] ? ' checked' : '' ) . '> Test this form automatically</label> ';
 					}
 					if ( $i['fix'] && ! $skip ) {
-						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) && empty( $i['form'] ) ? $i['confirm'] : '' ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
+						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
 					}
 					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] ) {
 						$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button>';

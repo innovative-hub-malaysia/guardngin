@@ -241,10 +241,10 @@ class GuardNgin_Check_Forms {
 	 *
 	 * @param WPCF7_ContactForm $form Form.
 	 * @param array             $also Its add-ons.
-	 * @return array form, confirm (the question before a test by hand), auto (on or off, missing = no switch).
+	 * @return array form, auto (on or off, missing = no switch).
 	 */
 	private static function buttons( $form, $also ) {
-		$out = array( 'form' => $form->id(), 'confirm' => self::question( $also ) );
+		$out = array( 'form' => $form->id() );
 		if ( ! $also || self::forwarding( $also, $form->id() ) ) {
 			return $out;
 		}
@@ -277,7 +277,7 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
-	 * The same question for the command line.
+	 * The question before a test by hand of this form, with its add-ons of this moment.
 	 *
 	 * @param int $id Form.
 	 * @return string

@@ -142,6 +142,20 @@
 		} );
 	}
 
+	// The question before a button does something. For a form test the server says it now: add-ons can have changed
+	// since the last check. Gives true or false.
+	function sure( what, button ) {
+		if ( 'formtest' !== what ) {
+			return Promise.resolve( 'fix' !== what || window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) );
+		}
+		return send( 'formask', { form: button.getAttribute( 'data-form' ) } ).then( function ( r ) {
+			if ( ! r.success ) {
+				message( r.data, true );
+			}
+			return r.success && window.confirm( r.data.message );
+		} );
+	}
+
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '#gn-all, [data-do]' );
 		var card, module, what, job;
@@ -157,17 +171,19 @@
 		card = button.closest( '[data-module]' );
 		module = card ? card.getAttribute( 'data-module' ) : '';
 		what = button.id ? 'all' : button.getAttribute( 'data-do' );
-		if ( ( 'fix' === what || 'formtest' === what ) && ! window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) ) {
-			return;
-		}
 		busy = true;
 		button.disabled = true;
-		if ( 'all' === what ) {
-			job = all();
-		} else if ( 'check' === what ) {
-			job = check( module );
-		} else {
-			job = ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+		job = sure( what, button ).then( function ( yes ) {
+			if ( ! yes ) {
+				return;
+			}
+			if ( 'all' === what ) {
+				return all();
+			}
+			if ( 'check' === what ) {
+				return check( module );
+			}
+			return ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
 					button.checked = ! button.checked;
@@ -183,7 +199,7 @@
 					return check( module );
 				}
 			} );
-		}
+		} );
 		job.then( function () {
 			busy = false;
 			button.disabled = false;
