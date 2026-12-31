@@ -22,10 +22,16 @@ class GuardNgin_Old_Pictures {
 	/** After this pause it is another night. Also after 20 hours, when something calls us all day. */
 	const PAUSE = 4 * HOUR_IN_SECONDS;
 
-	/** Bytes: new copies in one night, and free space that must stay when the server gives a number for it. */
-	const NIGHT = 50 * MB_IN_BYTES;
+	/** Bytes: free space that must stay when the server gives a number for it: on a large disk, and on any disk. */
 	const FREE  = 1024 * MB_IN_BYTES;
 	const SMALL = 100 * MB_IN_BYTES;
+
+	/**
+	 * Bytes: what is proved to be free before the first copy of a night, and what the copies of that night leave alone.
+	 * The rest is the limit of the night. See large().
+	 */
+	const LARGE = 100 * MB_IN_BYTES;
+	const KEEP  = 50 * MB_IN_BYTES;
 
 	/** Bytes that are proved to be free before each part: at least and at most. The part writes half of it. See prove(). */
 	const LEAST = 4 * MB_IN_BYTES;
@@ -36,12 +42,11 @@ class GuardNgin_Old_Pictures {
 	const NIGHTS = 3;
 
 	/**
-	 * Seconds of the proof: after the first number it stops when it has enough, after the second in any case. Other
-	 * numbers only in tests.
+	 * Only for tests: writes the file of prove() and has a clock of its own.
 	 *
-	 * @var array
+	 * @var object|null
 	 */
-	public static $seconds = array( 4, 10 );
+	public static $disk = null;
 
 	/** So many times slower than usual = the server is busy. */
 	const SLOW = 3;
@@ -71,15 +76,33 @@ class GuardNgin_Old_Pictures {
 			if ( ! self::may() ) {
 				return false;
 			}
-			$s         = self::state();
-			$go        = self::part( $s, $until );
-			$s['last'] = time();
-			$s['seen'] = GuardNgin_Schedule::is_night() ? $s['last'] : $s['seen'];
-			update_option( self::STATE, $s, false );
+			$s  = self::state();
+			$go = self::part( $s, $until );
+			self::save( $s );
 			return $go;
 		} finally {
 			GuardNgin_Lock::give( $lock );
 		}
+	}
+
+	/**
+	 * Save the state after a part, and before work that can take PHP down.
+	 *
+	 * @param array $s State, changed here.
+	 */
+	private static function save( &$s ) {
+		$s['last'] = time();
+		$s['seen'] = GuardNgin_Schedule::is_night() ? $s['last'] : $s['seen'];
+		update_option( self::STATE, $s, false );
+	}
+
+	/**
+	 * Time.
+	 *
+	 * @return float
+	 */
+	private static function now() {
+		return self::$disk ? self::$disk->now() : microtime( true );
 	}
 
 	/**
@@ -120,16 +143,18 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * What is stored about the job.
 	 *
-	 * @return array night, last, seen, bytes, need, stop, wait, pace, site, counted, place.
+	 * @return array night, last, seen, limit, tries, bytes, need, stop, wait, pace, site, counted, place.
 	 */
 	public static function state() {
 		return (array) get_option( self::STATE, array() ) + array(
 			'night'   => 0,  // Start of this night.
 			'last'    => 0,  // End of the last part.
 			'seen'    => 0,  // When it last ran at night.
+			'limit'   => 0,  // Bytes that this night may write. 0 = the large proof was not made yet.
+			'tries'   => 0,  // Large proofs that were begun in this night.
 			'bytes'   => 0,  // New copies of this night.
 			'need'    => 0,  // A copy was larger than its part had proved: the next one proves this much.
-			'stop'    => '', // Why it stopped for this night: space, folder, limit, disk, slow, site, down. Empty = not stopped.
+			'stop'    => '', // Why it stopped for this night: space, folder, limit, disk, killed, slow, site, down. Empty = not stopped.
 			'wait'    => 0,  // The disk was full: nothing is written before this time.
 			'pace'    => 0,  // Usual seconds for a million pixels.
 			'site'    => 0,  // Usual seconds for the home page.
@@ -146,8 +171,10 @@ class GuardNgin_Old_Pictures {
 	 * @return bool
 	 */
 	private static function part( &$s, $until ) {
-		if ( $s['last'] < time() - self::PAUSE || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
-			$s = array( 'night' => time(), 'bytes' => 0, 'stop' => '' ) + $s;
+		// Space that was proved and not used yet is good until the next night, also when nobody comes for some hours.
+		$ready = $s['limit'] && ! $s['bytes'] && ! $s['stop'];
+		if ( ( $s['last'] < time() - self::PAUSE && ! $ready ) || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
+			$s = array( 'night' => time(), 'limit' => 0, 'tries' => 0, 'bytes' => 0, 'stop' => '' ) + $s;
 		}
 		if ( $s['stop'] ) {
 			return false;
@@ -170,8 +197,13 @@ class GuardNgin_Old_Pictures {
 		if ( $s['stop'] ) {
 			return false;
 		}
-		$start = min( microtime( true ), $until - GuardNgin_Pictures::SECONDS );
-		if ( $due && ! self::recount( $s, $start ) ) {
+		if ( $until - self::now() < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		if ( $next && ! $s['limit'] && ! self::space( $s ) ) {
+			return self::large( $s, $until );
+		}
+		if ( $due && ! self::recount( $s, min( self::now(), $until - GuardNgin_Pictures::SECONDS ) ) ) {
 			return true;
 		}
 		// The count can find a copy that is gone.
@@ -183,7 +215,11 @@ class GuardNgin_Old_Pictures {
 		if ( $s['stop'] ) {
 			return false;
 		}
-		$n = self::prove( $s['need'] );
+		$left = $until - self::now();
+		if ( ! $s['limit'] || $left < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		$n = self::prove( max( self::LEAST, $s['need'] ), self::MOST, min( 10, $left / 2 ), 4 );
 		if ( false === $n ) {
 			$s['stop'] = 'space';
 			$s['wait'] = time() + WEEK_IN_SECONDS;
@@ -193,12 +229,14 @@ class GuardNgin_Old_Pictures {
 			$s['stop'] = 'disk';
 			return false;
 		}
+		// Never more than half of the proof, and never more than what is left of this night.
+		$rest = $s['limit'] - $s['bytes'];
 		wp_raise_memory_limit( 'image' );
-		GuardNgin_Pictures::$did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => $n / 2, 'asked' => $s['need'], 'need' => 0 );
+		GuardNgin_Pictures::$did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => min( $n / 2, $rest ), 'last' => $rest < $n / 2, 'asked' => $s['need'], 'need' => 0 );
 		$did                     = &GuardNgin_Pictures::$did;
 		$before                  = $s['bytes'];
-		// The proof has its own time.
-		$start = min( microtime( true ), $until - GuardNgin_Pictures::SECONDS );
+		// work() counts from here, and has less time when the rest of this part took long.
+		$start = microtime( true ) - max( 0, GuardNgin_Pictures::SECONDS - ( $until - self::now() ) );
 		do {
 			$done       = GuardNgin_Pictures::work( $next, $start, GuardNgin_Pictures::OLD );
 			$s['bytes'] = $before + $did['bytes'];
@@ -206,13 +244,46 @@ class GuardNgin_Old_Pictures {
 			if ( $did['full'] ) {
 				$s['stop'] = 'space';
 				$s['wait'] = time() + WEEK_IN_SECONDS;
+			} elseif ( $s['need'] / 2 > $s['limit'] - $s['bytes'] ) {
+				$s['stop'] = 'limit';
 			}
 			$next = $done ? self::next() : $next;
-		} while ( $done && $next && $s['bytes'] < self::NIGHT && microtime( true ) - $start < GuardNgin_Pictures::SECONDS / 2 );
+		} while ( $done && $next && $s['bytes'] < $s['limit'] && microtime( true ) - $start < GuardNgin_Pictures::SECONDS / 2 );
 		// A new upload has no such limit.
 		$did['room'] = null;
-		$s['stop'] = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
+		$s['stop']   = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
 		return $next && ! $s['stop'];
+	}
+
+	/**
+	 * The first part of a night makes no copies. It proves how much space there is, because the limit of a hosting account
+	 * is in no number that PHP can read. KEEP bytes of it stay free for updates, backups, orders and emails. The rest is
+	 * for the copies of this night.
+	 *
+	 * @param array $s     State, changed here.
+	 * @param int   $until Unix time.
+	 * @return bool More to do tonight?
+	 */
+	private static function large( &$s, $until ) {
+		if ( $s['tries'] > 1 ) {
+			// The server stops PHP each time. Not again and again all night.
+			$s['stop'] = 'killed';
+			return false;
+		}
+		++$s['tries'];
+		self::save( $s );
+		$least = self::KEEP + self::MOST / 2;
+		$time  = min( 40, $until - self::now() - 2 );
+		$n     = self::prove( $least + 1, self::LARGE, $time, $time );
+		if ( false === $n ) {
+			$s['stop'] = 'space';
+			$s['wait'] = time() + WEEK_IN_SECONDS;
+		} elseif ( $n <= $least ) {
+			$s['stop'] = 'disk';
+		} else {
+			$s['limit'] = $n - self::KEEP;
+		}
+		return ! $s['stop'];
 	}
 
 	/**
@@ -282,7 +353,7 @@ class GuardNgin_Old_Pictures {
 	 *                empty = go on.
 	 */
 	private static function space( $s ) {
-		if ( $s['bytes'] >= self::NIGHT ) {
+		if ( $s['limit'] && $s['bytes'] >= $s['limit'] ) {
 			return 'limit';
 		}
 		$dir = wp_get_upload_dir()['basedir'];
@@ -309,35 +380,36 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Prove that there is space for the next part. The limit of a hosting account is in no number that PHP can read, so
-	 * a file has to become that large. It goes at once. The copies then take half of it at most.
+	 * Prove that there is space: a file has to become that large. It goes at once, and is never held between two parts.
 	 *
 	 * An account may write only 1 or 2 MB a second on many shared servers, and its visitors wait for the same disk. So
-	 * a slow disk proves less, and then the part also writes less.
+	 * the time has a limit, and it stops early when it is clear that the time is not enough.
 	 *
-	 * @param int $need Bytes that are needed at least. More than MOST is never written.
-	 * @param int $most Bytes that are enough.
+	 * @param int   $need Bytes that are needed at least.
+	 * @param int   $most Bytes that are enough. More is never written.
+	 * @param float $time Seconds at most.
+	 * @param float $soon Seconds after which the needed bytes are enough.
 	 * @return int|false Bytes, less than needed when the disk is too slow. False = there is not enough space.
 	 */
-	public static function prove( $need = 0, $most = self::MOST ) {
+	public static function prove( $need = 0, $most = self::MOST, $time = 10, $soon = 4 ) {
 		$file = wp_get_upload_dir()['basedir'] . self::TMP;
 		if ( is_link( $file ) ) {
 			return false;
 		}
 		$need  = min( $most, max( min( $most, self::LEAST ), $need ) );
-		$part  = random_bytes( MB_IN_BYTES );
-		$began = microtime( true );
+		$part  = random_bytes( MB_IN_BYTES / 4 );
+		$began = self::now();
 		$n     = 0;
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the size is compared.
 		$f  = @fopen( $file, 'wb' );
 		$ok = (bool) $f;
 		while ( $ok && $n < $most ) {
-			$used = microtime( true ) - $began;
-			if ( $used > self::$seconds[1] || ( $n >= $need && $used > self::$seconds[0] ) ) {
+			$used = self::now() - $began;
+			if ( $used >= $time || ( $n >= $need && $used >= $soon ) || ( $used >= 10 && $n / $used * $time < $need ) ) {
 				break;
 			}
-			$ok = MB_IN_BYTES === @fwrite( $f, $part );
-			$n += MB_IN_BYTES;
+			$ok = self::$disk ? self::$disk->write( $f, $part ) : strlen( $part ) === @fwrite( $f, $part );
+			$n += strlen( $part );
 		}
 		$ok = $ok && @fflush( $f );
 		$ok = $f && @fclose( $f ) && $ok;
@@ -480,7 +552,7 @@ class GuardNgin_Old_Pictures {
 			$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 50", GuardNgin_Pictures::SAVED, $s['place'] ) ) );
 			_prime_post_caches( $ids, false, true );
 			foreach ( $ids as $id ) {
-				if ( microtime( true ) - $start > GuardNgin_Pictures::SECONDS / 2 ) {
+				if ( self::now() - $start > GuardNgin_Pictures::SECONDS / 2 ) {
 					return false;
 				}
 				$gone = 'attachment' !== get_post_type( $id );

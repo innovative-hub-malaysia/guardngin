@@ -161,11 +161,12 @@ New uploads get their copy between two rounds, old pictures at night. See "Old p
 
 ### Old pictures
 
-- The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part of 15 seconds at most, then a minute of pause. Same rules and same function as for new uploads, which always go first.
+- The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part of 45 seconds at most (15 of them for the pictures), then a minute of pause. Same rules and same function as for new uploads, which always go first.
 - Only while browsers really get the copies, and while no other picture plugin is active. There is no switch.
 - A finished picture has its numbers in `_guardngin_saved`: bytes that visitors get before and after, bytes of its copies, number of copies. A picture without that note is still to do, so the job goes on where it stopped, whatever was added, deleted or made again.
-- It stops for the night when the home page or the work is three times slower than usual, when the home page does not answer, after 50 MB of copies, or with less than 1 GB free on the disk (100 MB on a small one).
-- The limit of a hosting account is in no number that PHP can read. So before each part the file `uploads/guardngin-space.tmp` must grow to 20 MB, and it goes at once. The copies of that part take half of it at most. After four seconds a smaller proof is enough (at least 4 MB), and then the part writes less: a server with 2 MB a second proves about 8 MB. Nothing is held between two parts.
+- It stops for the night when the home page or the work is three times slower than usual, when the home page does not answer, at the limit of the night, or with less than 1 GB free on the disk (100 MB on a small one).
+- The limit of a hosting account is in no number that PHP can read. So the first part of a night makes no copies: the file `uploads/guardngin-space.tmp` must grow to 100 MB in at most 40 seconds, and goes at once. 50 MB of that always stay free. The rest is the limit of this night, 50 MB at most: a server with 2 MB a second proves about 80 MB, and then may write 30 MB. With 60 MB or less in that time the server is too slow, and there are no copies in this night. That is seen after 10 seconds.
+- Before each other part the same file must grow to 20 MB, and the copies of that part take half of it at most. After four seconds a smaller proof is enough (at least 4 MB). Nothing is held between two parts.
 - One copy that is larger than half of the proof waits for the next part, which proves enough for it. Copies over 10 MB are left out.
 - The proof fails, or a copy cannot be written: nothing is written for a week, and the dashboard says that the space is nearly full. A full disk never counts as a fault of the picture. New uploads then try again every hour.
 - When nothing ran for three nights, because nobody opens the website then, it works by day in the same way, with five minutes of pause, and only in the background request of WordPress (not with `ALTERNATE_WP_CRON`).

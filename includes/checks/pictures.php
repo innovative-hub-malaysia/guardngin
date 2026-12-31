@@ -187,10 +187,11 @@ class GuardNgin_Check_Pictures {
 		}
 		$text = $s['last'] > $s['seen'] && $s['seen'] ? 'Nobody opened the website in the last nights, so GuardNgin works by day, a few at a time.' : 'GuardNgin makes their copies at night, a few at a time.';
 		$why  = array(
-			'site' => 'the home page was slower than usual',
-			'down' => 'the home page did not answer',
-			'slow' => 'the server was slower than usual',
-			'disk' => 'the server writes files very slowly',
+			'site'   => 'the home page was slower than usual',
+			'down'   => 'the home page did not answer',
+			'slow'   => 'the server was slower than usual',
+			'disk'   => 'the server is too slow to make sure that enough space stays free',
+			'killed' => 'the server stopped PHP while it looked for free space',
 		);
 		return $text . ( isset( $why[ $s['stop'] ] ) ? ' The last time it stopped early, because ' . $why[ $s['stop'] ] . '.' : '' );
 	}

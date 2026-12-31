@@ -57,12 +57,12 @@ class GuardNgin_Pictures {
 
 	/**
 	 * What this request has done: bytes of new copies, files, millions of pixels, seconds, and whether the disk refused.
-	 * And for old pictures: room = bytes that may be written, null = no limit; asked = bytes that this part had to prove
-	 * for one large copy; need = bytes that the next part must prove.
+	 * And for old pictures: room = bytes that may be written, null = no limit; last = that is the rest of this night;
+	 * asked = bytes that this part had to prove for one large copy; need = bytes that the next part must prove.
 	 *
 	 * @var array
 	 */
-	public static $did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => null, 'asked' => 0, 'need' => 0 );
+	public static $did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => null, 'last' => false, 'asked' => 0, 'need' => 0 );
 
 	/**
 	 * Pictures of deleted attachments.
@@ -86,7 +86,7 @@ class GuardNgin_Pictures {
 	 * Copies for old pictures: one part of the night. The timer calls this again and again, with a pause between.
 	 *
 	 * It takes the lock itself, so the caller must not have it. One call makes pictures for SECONDS at most.
-	 * Before that it asks the home page and proves that there is space, so give it 45 seconds. PHP can stop in the middle of a
+	 * Before that it asks the home page and proves that there is space, so give it 45 seconds. It is never longer than $until. PHP can stop in the middle of a
 	 * picture: plan the next call before this one.
 	 *
 	 * @param int $until Unix time.
@@ -435,7 +435,7 @@ class GuardNgin_Pictures {
 					return false;
 				} catch ( GuardNgin_No_Room $e ) {
 					$need = 2 * $e->getCode();
-					if ( $need <= GuardNgin_Old_Pictures::MOST && ( self::$did['bytes'] || self::$did['asked'] < $need ) ) {
+					if ( $need <= GuardNgin_Old_Pictures::MOST && ( self::$did['bytes'] || self::$did['last'] || self::$did['asked'] < $need ) ) {
 						// The next part starts with it, and proves enough space.
 						self::$did['need'] = $need;
 						--$place['tries'];
