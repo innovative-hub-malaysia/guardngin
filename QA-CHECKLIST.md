@@ -77,6 +77,14 @@
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] The options table cannot be written, `WP_DEBUG_DISPLAY` is on: a Contact Form 7 form still answers, and its JSON has no `wpdberror`
 - [ ] WP Rocket on, "salt postfix" of All-In-One Security switched on: a point in Security. A minute later the page cache is new, one line in History, and a Divi contact form on a saved page works
+- [ ] The same, by day: "Check again" changes nothing, the card says "in the next night". After the night the setting is off, its weekly timer is gone, one line in History, everybody has to log in again, and no point about changes made outside WordPress, also without security keys in `wp-config.php`
+- [ ] The same with the button: it asks first, and the card is right without a new login. Undo: the setting and its timer are back, the next night leaves them. Switched on by hand after the fix: the next night leaves it, the point says why
+- [ ] The same with another page cache: only the button, and the answer says where to clear the cache
+- [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
+- [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is
+- [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP picture with the name `.jpg`: no point
+- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are
+- [ ] Mail login refused, then an email that goes out: the refused ones are an Info line. An address that was refused after that is still a question
 - [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick

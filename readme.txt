@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,20 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.3.4 =
+* All-In-One Security with a page cache: GuardNgin switches "Enable salt postfix" off by itself, at night, and clears the page cache. With new login keys every week, forms on saved pages did not work. It tests this on the website and puts the setting back when something is wrong. Everybody has to log in once more after it. With Undo. Only with WP Rocket, for other page caches there is a button.
+* The rule against PHP files in uploads is written by GuardNgin itself, when nobody has to decide anything. It is tested as before. After Undo it stays out.
+* Websites without security keys in wp-config.php: no false alarm "Changes made outside WordPress" any more when All-In-One Security changes the login keys.
+* robots.txt and the sitemap are two points now. The sitemap is opened, its addresses are counted, and a few of them are tried.
+* New point: picture files that are no pictures, such as a saved error page with the name logo.png. Nothing is changed or deleted.
+* Addresses that visitors do not find: what robots guess does not count any more. A broken link on the website always counts.
+* Serious PHP errors: errors of commands on the server and of other programs do not count any more. The point says when the last one on the website was, and when all of them are from the time of an update.
+* Emails that could not be sent: a refused login is only an information as soon as emails go out again. Every other failure stays a question.
+* Leftover folders: a folder is not "in use" any more only because another plugin knows the plugin with the same name.
+* Plugins that cannot be compared, and plugins without update information: well-known plugins that are not on wordpress.org are counted, not named.
+* Undo of the change to InnoDB names the tables that are not there any more.
+* The address in the text of a PHP error is always cut out.
 
 = 1.3.2 =
 * Files that visitors sent: when the form plugin that kept them is gone, GuardNgin closes the folder, so that nobody can open them from outside. It tests this on the website. No file is deleted. With Undo.

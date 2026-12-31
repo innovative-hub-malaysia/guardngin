@@ -40,6 +40,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
+| `includes/class-guardngin-login-keys.php` | Stops All-In-One Security from changing the login keys, and starts it again with Undo. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `admin/` | Dashboard, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
@@ -72,6 +73,7 @@ There is no Settings page. What should be on is on, on every website: the automa
 - "This is known", for changes made outside WordPress. It closes what is shown at that moment, a new change is reported again. It never confirms an administrator, and never closes the alarm that somebody changed what GuardNgin compares with.
 - A point can be ignored on the dashboard, but not "Unknown administrators" and "Changes made outside WordPress". An id that somebody writes into the ignore list in the database is reported. When a website ignored one of the two with an older version, the update takes it out of the list, and the card says for 30 days why the point is back.
 - An automatic fix that a person took out with Undo stays out.
+- An ignored point hides, it does not switch its automatic fix off. Only a `careful` fix (see Rules) stays away then.
 - An automatic fix has no button. It runs at the end of every round, and at once after "Check again" of one card: only for that card, and it is a round of its own, so the next night does not count it as tried. The card says "Fixed by itself". A button is there only when a person took the fix back, or when it did not work, and the point says why.
 
 GuardNgin sends no email at all, only the tests of forms. Everything is on the dashboard, in History and in the events.
@@ -160,6 +162,9 @@ Not possible this way: PHP values of the website, form test, email log.
 - Tables for enquiries and orders without a single row in any table of that plugin are ordinary old tables: nobody has to be asked about them.
 - Only posts that a visitor can open count (`GuardNgin_Tools::seen_types()`): posts of a plugin that is gone stay in the database.
 - When the login keys change (wp-config.php, or All-In-One Security with "salt postfix"), saved pages hold old form keys. Every request compares a sum of the keys, and the timed job `guardngin_keys` clears the cache of WP Rocket once, at most three times a day. When PHP stops in the middle, the timed job does it again; the request of a visitor never clears anything. For another page cache there is a line in History.
+- `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo.
+- `careful` in `GuardNgin_Fixes::all()`: a fix that people notice, here because everybody has to log in again. By itself it runs only in the round of the timer, between 1 and 6 o'clock at the website, not for an ignored point, and once: when somebody changes it back by hand, the point has a button and says why. The button and Undo ask first.
+- Plugins of our standard set that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
@@ -235,7 +240,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 - **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the picture for the comparison is lost, everybody has to be confirmed once. A confirmation is for the account that has the name then: an account with the same name that comes later past WordPress is unknown. That it logs in, or gets a new password, explains nothing.
 - GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. It has the number of the last picture, so an old one that is put back is seen. When `wp-content` cannot be written there is none. Then an old picture is not seen, and a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
-- The signatures use the security keys of `wp-config.php`. New keys, or a database that was put back, give an urgent alarm. From then on nobody counts as known. It ends only when all administrators are confirmed again, one by one, and the check runs once more. What was changed before the alarm cannot be compared any more, so the point says what to look at (site address, administration email, security plugin, passwords of the administrators), and History keeps the values with which the comparison starts again.
+- The signatures use the security keys of `wp-config.php`. Without them, the login keys that WordPress made itself, and never what a security plugin adds to them. New keys, or a database that was put back, give an urgent alarm. From then on nobody counts as known. It ends only when all administrators are confirmed again, one by one, and the check runs once more. What was changed before the alarm cannot be compared any more, so the point says what to look at (site address, administration email, security plugin, passwords of the administrators), and History keeps the values with which the comparison starts again.
 - Somebody who can log in as an administrator can also confirm administrators. By a person who is not known that is urgent in History.
 - Somebody who can run PHP on the server can change everything, also GuardNgin. These checks find traces, they do not protect.
 - Changes made outside WordPress are found by the next daily check, not at once. Before WordPress 6.7, a password that was changed in the database is not found when that person asks for a new password before the check.
@@ -250,7 +255,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests.
 Addresses that were not found are cut at `?`. The title of an event has no names, addresses and paths.
-From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out.
+From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out. Errors of commands on the server and of programs outside of the website do not count: no visitor saw them.
 
 ## Release
 
