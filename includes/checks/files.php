@@ -83,10 +83,43 @@ class GuardNgin_Check_Files {
 		if ( $r['cut'] ) {
 			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' );
 		}
+		$logs = array();
+		foreach ( $r['extra'] as $name ) {
+			$last = 'error_log' === basename( $name ) ? self::last_line( ABSPATH . $name ) : 0;
+			if ( $last ) {
+				$logs[ $name ] = $last;
+			}
+		}
+		$r['extra'] = array_values( array_diff( $r['extra'], array_keys( $logs ) ) );
+		if ( $logs ) {
+			$list = array();
+			foreach ( $logs as $name => $last ) {
+				$list[] = $name . ', last line of ' . wp_date( 'Y-m-d', $last );
+			}
+			$out[] = $t::item( 'files-core-log', 'info', ( max( $logs ) < time() - 30 * DAY_IN_SECONDS ? 'Old PHP logs' : 'PHP logs' ) . ' in the folders of WordPress: ' . count( $logs ), $t::join( $list ) . '. PHP wrote its errors there. After a look the hosting company can delete it, nobody needs it.' );
+		}
 		if ( $r['extra'] ) {
 			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' );
 		}
-		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
+		return count( $out ) > ( $fire ? 1 : 0 ) + ( $logs ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
+	}
+
+	/**
+	 * The last line of a log of PHP errors. The name alone proves nothing: the file has to begin like a log, and there may be
+	 * no code in it.
+	 *
+	 * @param string $file Path.
+	 * @return int Time, 0 = this is no such log.
+	 */
+	private static function last_line( $file ) {
+		$line = '\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\]';
+		$head = is_file( $file ) && is_readable( $file ) ? (string) file_get_contents( $file, false, null, 0, 100 ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$text = preg_match( '~^' . $line . '~', $head ) ? GuardNgin_Tools::tail( $file, MB_IN_BYTES ) : '';
+		if ( '' === $text || false !== strpos( $text, '<?' ) || ! preg_match_all( '~^' . $line . '~m', $text, $m, PREG_SET_ORDER ) ) {
+			return 0;
+		}
+		$m = end( $m );
+		return (int) strtotime( $m[1] . ' ' . ( isset( $m[2] ) ? $m[2] : 'UTC' ) );
 	}
 
 	/**
@@ -286,12 +319,22 @@ class GuardNgin_Check_Files {
 	 */
 	public static function uploads( $job ) {
 		$t          = 'GuardNgin_Tools';
-		$job->data += array( 'at' => '', 'php' => array() );
+		$job->data += array( 'at' => '', 'php' => array(), 'known' => array(), 'known_n' => 0, 'aios' => 0 );
 		$all        = $t::walk(
 			wp_get_upload_dir()['basedir'],
 			static function ( $f ) use ( $job ) {
-				if ( preg_match( self::PHP, $f->getFilename() ) && $f->isFile() && ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
-					$job->data['php'][] = GuardNgin_Tools::short( $f->getPathname() );
+				if ( ! preg_match( self::PHP, $f->getFilename() ) || ! $f->isFile() ) {
+					return;
+				}
+				$name = GuardNgin_Tools::short( $f->getPathname() );
+				if ( ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
+					$job->data['php'][] = $name;
+					return;
+				}
+				++$job->data['known_n'];
+				$job->data['aios'] += strpos( $name, '/aios/' ) ? 1 : 0;
+				if ( count( $job->data['known'] ) < 4 ) {
+					$job->data['known'][] = $name;
 				}
 			},
 			$job->data['at']
@@ -299,7 +342,11 @@ class GuardNgin_Check_Files {
 		if ( ! $all ) {
 			return null;
 		}
-		$php = $job->data['php'];
+		$php   = $job->data['php'];
+		$known = $job->data['known_n'];
+		if ( ! $php && $known ) {
+			return array( $t::item( 'files-uploads-php', 'ok', 'Only known PHP files in uploads: ' . $known . ( $known === $job->data['aios'] ? ' (All-In-One Security)' : '' ), 'They do nothing when somebody opens them: empty index.php files, or data after a stop. ' . implode( ', ', $job->data['known'] ) . ( $known > 4 ? ' and ' . ( $known - 4 ) . ' more' : '' ) . '.' ) );
+		}
 		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) );
 	}
 

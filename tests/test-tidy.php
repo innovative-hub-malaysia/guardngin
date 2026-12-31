@@ -427,6 +427,42 @@ group( 'tables: the point', static function () {
 	$say = tables();
 	same( 'old enquiries', array( 1, 1 ), array( preg_match( '~^info Old enquiries of a plugin that is gone \| ab_cf7_vdata, ab_cf7_vdata_entry\. ~', $say['house-old-enquiries'] ), preg_match( '~: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ) ) );
 } );
+group( 'the size of the database after a change of the type', static function () {
+	$S    = GuardNgin_Check_Housekeeping::SIZE;
+	$MB   = MB_IN_BYTES;
+	$look = static function () {
+		$i = array_column( GuardNgin_Check_Housekeeping::database(), null, 'id' )['house-db-size'];
+		return array( $i['status'], preg_match( '~^It was (\d+) MB on ~', $i['detail'], $m ) ? $m[1] : preg_match( '~the comparison starts again~', $i['detail'] ) );
+	};
+	$was  = static function ( $days, $size, $isam = null ) use ( $S ) {
+		$GLOBALS['options'] = array( $S => array( 'time' => time() - $days * DAY_IN_SECONDS, 'size' => $size ) + ( null === $isam ? array() : array( 'isam' => $isam ) ) );
+	};
+	$size = array( 'size' => array( 'ab_a' => 20 * $MB, 'ab_b' => 11 * $MB ) );
+	isam( array( 'ab_a' => 'InnoDB', 'ab_b' => 'MyISAM' ), $size );
+	$was( 5, 20 * $MB, array( 'ab_b' ) );
+	same( 'size: it grew', array( 'ask', '20' ), $look() );
+	same( 'size: and it is still a question on the next day', array( 'ask', '20' ), $look() );
+	$was( 5, 20 * $MB, array( 'ab_a', 'ab_b', 'ab_gone' ) );
+	same( 'size: a table has the new type', array( 'ok', 1 ), $look() );
+	same( 'size: compared with now from then on', array( 31, array( 'ab_b' ), array( 'ok', 0 ) ), array( (int) round( get_option( $S )['size'] / $MB ), get_option( $S )['isam'], $look() ) );
+	$GLOBALS['wpdb']->size['ab_b'] = 40 * $MB;
+	same( 'size: it grows after that', array( 'ask', '31' ), $look() );
+	// Noted by a version before 1.3.8, which did not write the types down.
+	$was( 5, 20 * $MB );
+	same( 'size: older note, nothing was changed by GuardNgin', array( 'ask', '20' ), $look() );
+	$line = static function ( $days, $ok = true ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time() - $days * DAY_IN_SECONDS, 'fix' => 'innodb', 'by' => 'automatic', 'ok' => $ok, 'message' => 'x', 'old' => array(), 'new' => array( 'tables' => array( 'ab_a' ) ), 'undone' => 0 ) );
+	};
+	$line( 9 );
+	same( 'size: older note, changed before it', array( 'ask', '20' ), $look() );
+	$line( 2, false );
+	same( 'size: older note, the change did not work', array( 'ask', '20' ), $look() );
+	$line( 2 );
+	same( 'size: older note, changed after it', array( 'ok', 1 ), $look() );
+	same( 'size: only once', array( 'ok', 0 ), $look() );
+	$GLOBALS['wpdb'] = new Fake_Db();
+} );
+
 group( 'an update looks again', static function () {
 	$S     = 'GuardNgin_Schedule';
 	$GLOBALS['stub_admin'] = true;

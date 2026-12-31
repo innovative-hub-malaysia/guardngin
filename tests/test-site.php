@@ -176,7 +176,7 @@ group( 'site: posts of a plugin that is gone', static function () {
 	same( 'gone type: they do not hide a real test page', 'Test pages that visitors can see: 1', GuardNgin_Check_Content::tests()[0]['title'] );
 	same( 'gone type: forms of others', 'forms-none', GuardNgin_Check_Forms::others()[0]['id'] );
 	$db->all[301] = array( 'page', 'Contact', '[wpforms id="1"]' );
-	same( 'gone type: a form on a page', 'WPForms: not tested yet by GuardNgin (1)', GuardNgin_Check_Forms::others()[0]['title'] );
+	same( 'gone type: a form on a page', 'WPForms on 1 page: not tested yet by GuardNgin', GuardNgin_Check_Forms::others()[0]['title'] );
 	// Public, but without an address of its own: every address of it answers 404.
 	$GLOBALS['types'] = array( 'post' => true, 'page' => true, 'attachment' => true, 'slide' => false );
 	same( 'gone type: the pages to open', array( 'post', 'page' ), GuardNgin_Tools::seen_types( true ) );

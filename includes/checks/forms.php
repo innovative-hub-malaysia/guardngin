@@ -923,7 +923,7 @@ class GuardNgin_Check_Forms {
 		foreach ( array( 'Divi contact form' => '[et_pb_contact_form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
 			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
-				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ': not tested yet by GuardNgin (' . $n . ')', 'The form test works for Contact Form 7 only. A person must test this one. Do not count on the word IHTEST here: the client gets the email.' );
+				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 only. A person must test this one. The email of the test goes to the client.' );
 			}
 		}
 		if ( ! $out && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {

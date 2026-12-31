@@ -161,7 +161,7 @@ class GuardNgin_Check_Pictures {
 		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the picture was left out.' : '';
 		$out   = array();
 		if ( $n['all'] || ! $n['left'] ) {
-			$out[] = $t::item( 'pictures-webp', $wait ? 'info' : 'ok', $n['copies'] . ' of ' . $n['all'] . ' pictures have a WebP copy', trim( $text ) );
+			$out[] = $t::item( 'pictures-webp', $wait ? 'info' : 'ok', $n['copies'] . ' of ' . $n['all'] . ' pictures in the media library have a WebP copy', trim( 'Each picture counts once, with all its sizes. ' . $text ) );
 		}
 		if ( $n['left'] ) {
 			$out[] = $t::item( 'pictures-nobody', 'info', $n['left'] . ( 1 === $n['left'] ? ' picture is' : ' pictures are' ) . ' left out: nobody knows who sent them', 'They have no author, or one who may not upload files any more. That can be a visitor, so GuardNgin does not touch them. Pictures from an import often have no author either.' );

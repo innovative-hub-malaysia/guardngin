@@ -83,6 +83,8 @@
 - [ ] The same with `WP_CACHE` off: no point. With "UTC+0" under Settings > General on a server that is on UTC: the point has a button and says that no time zone was chosen
 - [ ] Kill PHP during the test of "salt postfix" (`kill -9`, a second after the setting is off): two minutes later the timer has tested it, History has one line with Undo
 - [ ] A Divi or Contact Form 7 page that a visitor opens during the change: its form works afterwards
+- [ ] Email: "No change since", no question. Change a letter in the option `guardngin_mail_servers`: a question with the old and the new mail server and both dates
+- [ ] All-In-One Security with its firewall: "Only known PHP files in uploads: 2 (All-In-One Security)", no question
 - [ ] Redirection plugin, a picture taken out of uploads, its page opened four times: the point names the page and the picture, and there is no word about a redirect for it. Picture back: gone after "Check again"
 - [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
 - [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is

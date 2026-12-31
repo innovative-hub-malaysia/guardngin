@@ -299,7 +299,7 @@ group( 'old totals', static function () use ( $P ) {
 	update_post_meta( 2, $P::SAVED, '10|10|0|0' );
 	update_post_meta( 6, $P::SAVED, '-' );
 	same( 'totals: one still waits', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
-	same( 'totals: and the line says so', array( 'info', '1 of 3 pictures have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
+	same( 'totals: and the line says so', array( 'info', '1 of 3 pictures in the media library have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
 	$GLOBALS['wpdb']->twice = 1;
 	same( 'totals: a file name that is stored twice', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
 	$GLOBALS['wpdb']->last_error = 'gone away';
@@ -307,12 +307,13 @@ group( 'old totals', static function () use ( $P ) {
 	$GLOBALS['wpdb'] = $db;
 } );
 
-same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures have a WebP copy' ), array( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait' ), array( 'pictures-saved', 'ok', 'Pictures are 60% smaller for visitors' ) ), array_map( static function ( $i ) {
+same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures in the media library have a WebP copy' ), array( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait' ), array( 'pictures-saved', 'ok', 'Pictures are 60% smaller for visitors' ) ), array_map( static function ( $i ) {
 	return array( $i['id'], $i['status'], $i['title'] );
 }, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
 same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
+same( 'old: dashboard, what one picture is', array( 1, 1 ), array( preg_match( '~^Each picture counts once, with all its sizes\. 2 wait\. ~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ), preg_match( '~^Each picture counts once, with all its sizes\.$~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ) ) );
 same( 'old: dashboard, no answer', array( 'ask' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'all' => null ), array() ), 'status' ) );
-same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: nobody knows who sent them' ) ), array_map( static function ( $i ) {
+same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures in the media library have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: nobody knows who sent them' ) ), array_map( static function ( $i ) {
 	return array( $i['id'], $i['title'] );
 }, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 7, 'done' => 3, 'all' => 3, 'copies' => 3, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ) ) );
 same( 'old: dashboard, only pictures of nobody', array( 'pictures-nobody' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 1, 'done' => 0, 'all' => 0, 'copies' => 0, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ), 'id' ) );
@@ -428,7 +429,7 @@ oldpics( 'lines', static function () use ( $P ) {
 		same( 'old: only one step has this line', 1, count( array_keys( array_column( array_merge( $items, GuardNgin_Check_Pictures::progress() ), 'id' ), 'pictures-webp', true ) ) );
 		return array_column( array_merge( $items, GuardNgin_Check_Pictures::progress() ), 'title', 'id' )['pictures-webp'];
 	};
-	same( 'old: line while the copies are made', '0 of 3 pictures have a WebP copy', $line() );
+	same( 'old: line while the copies are made', '0 of 3 pictures in the media library have a WebP copy', $line() );
 	GuardNgin_Rules::set_sending( 'no' );
 	same( 'old: line when nobody gets them', 'Pictures without a WebP copy: 6 of 6', $line() );
 } );

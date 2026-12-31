@@ -421,6 +421,21 @@ class GuardNgin_Check_Housekeeping {
 	}
 
 	/**
+	 * Has GuardNgin given tables another type since then? For a note of the size that a version before 1.3.8 has written.
+	 *
+	 * @param int $time Time.
+	 * @return bool
+	 */
+	private static function changed_since( $time ) {
+		foreach ( GuardNgin_Fixes::log() as $l ) {
+			if ( 'innodb' === $l['fix'] && $l['ok'] && $l['time'] >= $time ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Database.
 	 *
 	 * @return array
@@ -432,12 +447,19 @@ class GuardNgin_Check_Housekeeping {
 		$size = 0;
 		$free = 0;
 		$top  = array();
+		$inno = array();
+		$old  = array();
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
 		foreach ( $rows as $r ) {
 			$s                 = (int) $r->Data_length + (int) $r->Index_length;
 			$size             += $s;
 			$free             += 'InnoDB' === $r->Engine && $r->Data_free < 8 * MB_IN_BYTES ? 0 : (int) $r->Data_free;
 			$top[ $r->Name ]   = $s;
+			if ( 'InnoDB' === $r->Engine ) {
+				$inno[] = $r->Name;
+			} else {
+				$old[] = $r->Name;
+			}
 		}
 		if ( ! $size ) {
 			return array( $t::item( 'house-db-size', 'info', 'The size of the database could not be read' ) );
@@ -448,10 +470,13 @@ class GuardNgin_Check_Housekeeping {
 			$big[] = $name . ' ' . $t::mb( $s );
 		}
 		$before = get_option( self::SIZE );
+		// A table needs more space as InnoDB. That is no growth, so a new type starts the comparison again.
+		$new    = is_array( $before ) && ( isset( $before['isam'] ) ? array_intersect( $before['isam'], $inno ) : self::changed_since( $before['time'] ) );
+		$before = $new ? null : $before;
 		$jump   = is_array( $before ) && $before['size'] > 5 * MB_IN_BYTES && $size > 1.5 * $before['size'];
-		$out[]  = $t::item( 'house-db-size', $jump ? 'ask' : 'ok', 'Database: ' . $t::mb( $size ), ( $jump ? 'It was ' . $t::mb( $before['size'] ) . ' on ' . wp_date( 'Y-m-d', $before['time'] ) . '. Find out what grows. ' : '' ) . 'Biggest: ' . implode( ', ', $big ) . '. Free space inside: ' . $t::mb( $free ) . '.' );
+		$out[]  = $t::item( 'house-db-size', $jump ? 'ask' : 'ok', 'Database: ' . $t::mb( $size ), ( $jump ? 'It was ' . $t::mb( $before['size'] ) . ' on ' . wp_date( 'Y-m-d', $before['time'] ) . '. Find out what grows. ' : '' ) . ( $new ? 'Tables have another type now and need more space for the same data, so the comparison starts again. ' : '' ) . 'Biggest: ' . implode( ', ', $big ) . '. Free space inside: ' . $t::mb( $free ) . '.' );
 		if ( ! GuardNgin_Runner::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
-			update_option( self::SIZE, array( 'time' => time(), 'size' => $size ), false );
+			update_option( self::SIZE, array( 'time' => time(), 'size' => $size, 'isam' => $old ), false );
 		}
 		$isam = GuardNgin_Tidy::tables( $rows );
 		if ( $isam['change'] ) {

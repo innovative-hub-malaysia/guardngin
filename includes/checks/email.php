@@ -12,6 +12,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Check_Email {
 
+	/** Option: the mail servers of the last round, for each domain. */
+	const SEEN = 'guardngin_mail_servers';
+
 	/**
 	 * The check. One DNS question can take long and cannot be stopped, so every answer is kept, and a new
 	 * question is asked only in the first seconds of a request.
@@ -42,6 +45,9 @@ class GuardNgin_Check_Email {
 		if ( ! $mx ) {
 			return array( $t::item( 'email-mx', 'info', 'No mail server found for ' . $host, 'The domain does not receive email, or DNS did not answer.' ) );
 		}
+		$mx = array_values( array_unique( array_map( static function ( $name ) {
+			return rtrim( strtolower( $name ), '.' );
+		}, $mx ) ) );
 		sort( $mx );
 		$who   = self::provider( $mx );
 		$txt   = self::dns( $job, $domain, 'TXT', 'txt' );
@@ -61,16 +67,50 @@ class GuardNgin_Check_Email {
 		if ( null === $txt || null === $dmarc ) {
 			return null;
 		}
-		$out   = array( $t::item( 'email-mx', 'info', 'Email of ' . $domain . ': ' . $who['name'], $t::join( $mx, 3 ) . '. Same as last round?' ) );
+		$is    = self::compare( $domain, $mx );
+		$ask   = 'Ask the company that manages the domain ' . $domain . ' ';
+		$out   = array( $t::item( 'email-mx', 'info', 'Email of ' . $domain . ': ' . $who['name'], $t::join( $mx, 3 ) . '.' . ( $is['since'] ? ' No change since ' . wp_date( 'Y-m-d', $is['since'] ) . '.' : '' ) ) );
+		if ( $is['before'] ) {
+			$out[] = $t::item( 'email-mx-changed', 'ask', 'The mail server of the domain has changed', $domain . ': before ' . $t::join( $is['before']['mx'], 3 ) . ' (seen until ' . wp_date( 'Y-m-d', $is['before']['last'] ) . '), now ' . $t::join( $mx, 3 ) . ' (since ' . wp_date( 'Y-m-d', $is['since'] ) . '). Did somebody of you change the email provider? Then all is well. If nobody did: ' . lcfirst( $ask ) . 'at once, because another person could read your email.' );
+		}
 		$spf   = array_values( preg_grep( '~^v=spf1\b~i', $txt ) );
 		$bad   = self::judge_spf( $spf, $who['spf'] );
-		$ask   = 'Ask the company that manages the domain ' . $domain . ' ';
 		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
 		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
 		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', $dmarc ) );
 		$out[] = $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) . ( count( $dmarc ) > 1 ? '. ' . $ask . 'to keep only one of them.' : '' ) : $ask . 'to add a TXT record with the name _dmarc and the text v=DMARC1; p=none. Look at it again after 4 weeks.' );
 		return $out;
+	}
+
+	/**
+	 * Compare the mail servers with those of the last round, and remember them. Only a real answer comes here.
+	 *
+	 * @param string $domain Domain.
+	 * @param array  $mx     Mail servers, sorted.
+	 * @return array since = time of the first look with this answer, 0 = this is the first look. before = mx and last of the
+	 *               other answer, for a month after the change, else null.
+	 */
+	private static function compare( $domain, $mx ) {
+		$all = get_option( self::SEEN );
+		$all = is_array( $all ) ? $all : array();
+		$now = time();
+		$was = isset( $all[ $domain ] ) ? $all[ $domain ] : null;
+		$is  = $was;
+		if ( ! $was ) {
+			$is = array( 'mx' => $mx, 'since' => $now, 'last' => $now, 'before' => null );
+		} elseif ( $was['mx'] === $mx ) {
+			$is['last'] = $now;
+		} elseif ( $was['before'] && $was['before']['mx'] === $mx ) {
+			$is = array( 'last' => $now, 'before' => null ) + $was['before']; // Back again.
+		} else {
+			$is = array( 'mx' => $mx, 'since' => $now, 'last' => $now, 'before' => array_diff_key( $was, array( 'before' => 1 ) ) );
+		}
+		if ( ! GuardNgin_Runner::readonly() ) {
+			unset( $all[ $domain ] );
+			update_option( self::SEEN, array_slice( array( $domain => $is ) + $all, 0, 3, true ), false );
+		}
+		return array( 'since' => $was ? $is['since'] : 0, 'before' => $is['since'] > $now - 30 * DAY_IN_SECONDS ? $is['before'] : null );
 	}
 
 	/**

@@ -880,3 +880,129 @@ group( 'PHP errors: only those of the website', static function () {
 	same( 'errors: an update whose time nobody knows', 0, preg_match( $words, $look( $page ) ) );
 	unlink( $log );
 } );
+
+group( 'PHP logs in the folders of WordPress', static function () {
+	foreach ( array( 'get_core_checksums' => 'return $GLOBALS["sums"];', 'get_locale' => 'return "en_US";', 'get_bloginfo' => 'return "7.2";' ) as $name => $code ) {
+		function_exists( $name ) || eval( "function $name() { $code }" );
+	}
+	is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0777, true );
+	is_dir( ABSPATH . 'wp-includes' ) || mkdir( ABSPATH . 'wp-includes', 0777, true );
+	$put = static function ( $name, $text ) {
+		file_put_contents( ABSPATH . $name, $text );
+	};
+	is_file( ABSPATH . 'wp-admin/includes/update.php' ) || $put( 'wp-admin/includes/update.php', '<?php' );
+	$GLOBALS['sums'] = array();
+	$all             = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( rtrim( ABSPATH, '/' ), FilesystemIterator::SKIP_DOTS ) );
+	foreach ( $all as $f ) {
+		$name = substr( $f->getPathname(), strlen( ABSPATH ) );
+		if ( $f->isFile() && ! $f->isLink() && 0 !== strpos( $name, 'wp-content/' ) ) {
+			$GLOBALS['sums'][ $name ] = md5_file( $f->getPathname() );
+		}
+	}
+	$look = static function () {
+		return in_pieces( array( 'GuardNgin_Check_Files', 'core' ) );
+	};
+	same( 'log: all files are official', array( 'files-core' ), array_keys( $look() ) );
+	$old = "[03-Feb-2024 10:00:00 UTC] PHP Warning:  x in /a.php on line 1\n[04-Mar-2025 23:30:00 UTC] PHP Fatal error:  y in /b.php:3\nStack trace:\n#0 {main}\n";
+	$put( 'wp-admin/error_log', $old );
+	same( 'log: an old one, with its last day', array( 'files-core-log' => 'info Old PHP logs in the folders of WordPress: 1 | wp-admin/error_log, last line of 2025-03-04. PHP wrote its errors there. After a look the hosting company can delete it, nobody needs it.', 'files-core' => 'ok WordPress files are the official ones | ' . count( $GLOBALS['sums'] ) . ' files compared.' ), $look() );
+	$put( 'wp-includes/evil.php', '<?php' );
+	$say = $look();
+	same( 'log: beside a real question', array( 1, 'ask Files that do not belong to WordPress: 1 | wp-includes/evil.php.' ), array( preg_match( '~^info Old PHP logs~', $say['files-core-log'] ), substr( $say['files-core-extra'], 0, 68 ) ) );
+	unlink( ABSPATH . 'wp-includes/evil.php' );
+	// PHP writes in it today.
+	$put( 'wp-admin/error_log', $old . '[' . gmdate( 'd-M-Y H:i:s' ) . " Asia/Tokyo] PHP Warning:  z in /c.php on line 1\n" );
+	same( 'log: a new one is not called old', 1, preg_match( '~^info PHP logs in the folders of WordPress: 1 \| wp-admin/error_log, last line of ' . gmdate( 'Y-m-d' ) . '\.~', $look()['files-core-log'] ) );
+	$put( 'wp-admin/error_log', $old );
+	$put( 'wp-includes/error_log', $old );
+	same( 'log: two', 1, preg_match( '~WordPress: 2 \| wp-admin/error_log, last line of 2025-03-04, wp-includes/error_log, last line of ~', $look()['files-core-log'] ) );
+	unlink( ABSPATH . 'wp-includes/error_log' );
+	// The name alone says nothing.
+	foreach ( array( 'code' => '<?php echo 1;', 'code before the log' => "<?php /*\n$old", 'code in the log' => "$old<?php echo 1;", 'empty' => '', 'something else' => "hello\n" ) as $what => $text ) {
+		$put( 'wp-admin/error_log', $text );
+		same( "log: only the name, $what", array( false, 1 ), array( isset( $look()['files-core-log'] ), preg_match( '~: 1 \| wp-admin/error_log\. Ask the hosting company for a copy~', $look()['files-core-extra'] ) ) );
+	}
+	unlink( ABSPATH . 'wp-admin/error_log' );
+	$put( 'wp-includes/notes.txt', $old );
+	same( 'log: only the text, under another name', array( 'files-core-extra' ), array_keys( $look() ) );
+	unlink( ABSPATH . 'wp-includes/notes.txt' );
+} );
+
+group( 'uploads: known PHP files are counted', static function () {
+	$up = $GLOBALS['uploads'];
+	is_dir( $up ) && wipe( $up );
+	mkdir( $up, 0777, true );
+	$look = static function ( $files, $time = null ) use ( $up ) {
+		wipe( $up );
+		foreach ( $files as $name => $text ) {
+			is_dir( dirname( "$up/$name" ) ) || mkdir( dirname( "$up/$name" ), 0777, true );
+			file_put_contents( "$up/$name", $text );
+		}
+		is_dir( $up ) || mkdir( $up );
+		return in_pieces( array( 'GuardNgin_Check_Files', 'uploads' ), $time )['files-uploads-php'];
+	};
+	$data  = '<?php __halt_compiler();{"a":1}';
+	$empty = '<?php // Silence is golden.';
+	$aios  = array( 'aios/firewall-rules/settings.php' => $data, 'aios/sessions_x1/index.php' => $empty );
+	same( 'known: none at all', 'ok No PHP files in uploads', $look( array( '2026/a.jpg' => 'x' ) ) );
+	$say = $look( $aios );
+	same( 'known: two of All-In-One Security', 'ok Only known PHP files in uploads: 2 (All-In-One Security)', trim( strtok( $say, '|' ) ) );
+	same( 'known: their names, and why they are no danger', 1, preg_match( '~\| They do nothing when somebody opens them: empty index\.php files, or data after a stop\. .*aios/firewall-rules/settings\.php~', $say ) );
+	same( 'known: in many requests', $say, $look( $aios, 0 ) );
+	$say = $look( $aios + array( 'forms/index.php' => $empty ) );
+	same( 'known: others too, so no single name', 'ok Only known PHP files in uploads: 3', trim( strtok( $say, '|' ) ) );
+	$say = $look( $aios + array( 'forms/x.php' => '<?php echo 1;' ) );
+	same( 'known: one that nobody knows is the question, and only that one', array( 'ask PHP files in uploads: 1', 0 ), array( trim( strtok( $say, '|' ) ), preg_match( '~aios~', $say ) ) );
+	same( 'known: a real program in that folder is no known one', 'ask PHP files in uploads: 1', trim( strtok( $look( array( 'aios/a.php' => '<?php echo 1;' ) ), '|' ) ) );
+	wipe( $up );
+} );
+
+group( 'email: another mail server', static function () {
+	$O    = 'guardngin_mail_servers';
+	$look = static function ( $mx, $host = 'example.com' ) {
+		$job            = new GuardNgin_Job();
+		$job->data      = array( 'dns' => array( "MX $host" => $mx, "TXT $host" => array(), "TXT _dmarc.$host" => array() ) );
+		foreach ( array( 'google', 'selector1', 'selector2', 'default' ) as $k ) {
+			$job->data['dns'][ "TXT $k._domainkey.$host" ]   = array( 'p=x' );
+			$job->data['dns'][ "CNAME $k._domainkey.$host" ] = array();
+		}
+		$GLOBALS['home'] = "https://www.$host/";
+		return in_words( GuardNgin_Check_Email::run( $job ) );
+	};
+	$back = static function ( $days ) use ( $O ) {
+		array_walk_recursive( $GLOBALS['options'][ $O ], static function ( &$v ) use ( $days ) {
+			$v = is_int( $v ) ? $v - $days * DAY_IN_SECONDS : $v;
+		} );
+	};
+	$day                = static function ( $days ) {
+		return wp_date( 'Y-m-d', time() - $days * DAY_IN_SECONDS );
+	};
+	$GLOBALS['options'] = array();
+	same( 'mail: the first time', 'info Email of example.com: the mail server of the hosting, or another company | mx1.example.com, mx2.example.com.', $look( array( 'mx1.example.com', 'mx2.example.com' ) )['email-mx'] );
+	$back( 7 );
+	$say = $look( array( 'MX2.example.com', 'mx1.example.com.' ) );
+	same( 'mail: the same, in another order and other letters', array( 'info Email of example.com: the mail server of the hosting, or another company | mx1.example.com, mx2.example.com. No change since ' . $day( 7 ) . '.', false ), array( $say['email-mx'], isset( $say['email-mx-changed'] ) ) );
+	same( 'mail: nobody is asked what GuardNgin knows', 0, preg_match( '~\?~', $say['email-mx'] ) );
+	same( 'mail: no answer is no change', array( 'email-mx' ), array_keys( $look( array() ) ) );
+	same( 'mail: and it does not forget', false, isset( $look( array( 'mx1.example.com', 'mx2.example.com' ) )['email-mx-changed'] ) );
+	$back( 1 );
+	$say = $look( array( 'mx.evil.example.net' ) );
+	same( 'mail: changed', 'ask The mail server of the domain has changed | example.com: before mx1.example.com, mx2.example.com (seen until ' . $day( 1 ) . '), now mx.evil.example.net (since ' . $day( 0 ) . '). Did somebody of you change the email provider? Then all is well. If nobody did: ask the company that manages the domain example.com at once, because another person could read your email.', $say['email-mx-changed'] );
+	$back( 7 );
+	same( 'mail: still a question a week later, with the same dates', 1, preg_match( '~seen until ' . $day( 8 ) . '\), now mx\.evil\.example\.net \(since ' . $day( 7 ) . '\)~', $look( array( 'mx.evil.example.net' ) )['email-mx-changed'] ) );
+	$back( 24 );
+	same( 'mail: after a month it is the usual one', array( false, 1 ), array( isset( $look( array( 'mx.evil.example.net' ) )['email-mx-changed'] ), preg_match( '~No change since ' . $day( 31 ) . '\.~', $look( array( 'mx.evil.example.net' ) )['email-mx'] ) ) );
+	$look( array( 'mx1.example.com' ) );
+	same( 'mail: back again within a day', false, isset( $look( array( 'mx.evil.example.net' ) )['email-mx-changed'] ) );
+	// Another domain is another question.
+	$look( array( 'mx.other.example.org' ), 'other.example.org' );
+	same( 'mail: another address of the website', false, isset( $look( array( 'mx.other.example.org' ), 'other.example.org' )['email-mx-changed'] ) );
+	same( 'mail: one note for each domain, and only one step back', array( array( 'other.example.org', 'example.com' ), false, true ), array( array_keys( get_option( $O ) ), isset( get_option( $O )['example.com']['before']['before'] ), isset( get_option( $O )['example.com'] ) ) );
+	foreach ( array( 'a', 'b', 'c' ) as $n ) {
+		$look( array( 'mx1.example.net' ), "$n.example.net" );
+		$look( array( 'mx2.example.net' ), "$n.example.net" );
+		$look( array( 'mx3.example.net' ), "$n.example.net" );
+	}
+	same( 'mail: not more than three, and they stay small', array( 3, false ), array( count( get_option( $O ) ), isset( get_option( $O )['c.example.net']['before']['before'] ) ) );
+	unset( $GLOBALS['options'][ $O ], $GLOBALS['home'] );
+} );

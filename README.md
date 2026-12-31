@@ -109,7 +109,7 @@ When PHP dies twice in the same step, the step is reported as "did not finish" a
 
 ## Form test
 
-Contact Form 7 only, by itself and by hand. Other form plugins are listed on the dashboard as "not tested yet by GuardNgin": many of them send their email later, in another request, and then nobody knows any more that it was a test.
+Contact Form 7 only, by itself and by hand. Other form plugins are listed on the dashboard as "not tested yet by GuardNgin", with the number of pages: many of them send their email later, in another request, and then nobody knows any more that it was a test.
 
 There are two kinds of test:
 
@@ -168,6 +168,8 @@ Not possible this way: PHP values of the website, form test, email log.
 - Tables for enquiries and orders without a single row in any table of that plugin are ordinary old tables: nobody has to be asked about them.
 - Only posts that a visitor can open count (`GuardNgin_Tools::seen_types()`): posts of a plugin that is gone stay in the database.
 - An address that is not found is one of two things. Most visitors, or at least three, came from a page of this website: something is broken there, `content-404-page` names the page and the date. Else it is an old address, `content-404`. A robot names itself as the page before, or asks for an address of signs only. Work in the dashboard is no visit, and a file in uploads that is there again is done.
+- The mail servers of the domain are in the option `guardngin_mail_servers`, and GuardNgin compares them itself. Another order, other letters or no answer is no change. A change is a question for 30 days, with both answers and their dates.
+- The size of the database is compared with an older one. When a table has changed from MyISAM to InnoDB since then, it needs more space for the same data, so the comparison starts again.
 - A layout in the library of Divi is a page only when a published post uses it, and then that post is named.
 - When the login keys change (wp-config.php, or All-In-One Security with "salt postfix"), saved pages hold old form keys. Every request compares a sum of the keys, and the timed job `guardngin_keys` clears the cache of WP Rocket once, at most three times a day. When PHP stops in the middle, the timed job does it again; the request of a visitor never clears anything. For another page cache there is a line in History.
 - `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo. The next rounds take the weekly timer out once more, when a request of the same moment has planned it again. WP Rocket without a working cache (no `advanced-cache.php`, or `WP_CACHE` off) is no reason: there is no point then.
