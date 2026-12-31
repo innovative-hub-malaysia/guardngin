@@ -277,6 +277,19 @@ group( 'cache rule: other servers', static function () {
 		same( "server $kind: now the hosting company", array( 'ask', '', 'hosting' ), array( $i['status'], $i['fix'], placed_cache( $i ) ) );
 		same( "server $kind: the site is as before", array( 200, 'body{color:red}' ), cache_get( 'cache/min/1/a.css' ) );
 	}
+	// Two folders on such a server: one test is enough, and one sentence.
+	cache_site( array( 'et-cache/a.css' => 'b{}' ), 'deaf' );
+	cache_point();
+	$inner             = $GLOBALS['server'];
+	$asked             = array();
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$asked ) {
+		$asked[ strpos( $url, 'et-cache/' ) ? 'second' : 'first' ] = true;
+		return $inner( $url );
+	};
+	$say = cache_night()['message'];
+	same( 'server deaf: the second folder is not asked', array( 'first' ), array_keys( $asked ) );
+	$i = cache_points()['files-cache-rule'];
+	same( 'server deaf: two folders, tested once, said once', array( 1, 1, 'ask', 1, 1 ), array( substr_count( $say, 'does not follow' ), preg_match( '~^Not possible: [^:]*\.htaccess\.$~', $say ), $i['status'], substr_count( $i['detail'], 'does not follow' ), preg_match( '~run in wp-content/cache, wp-content/et-cache,~', $i['detail'] ) ) );
 	// With an error in the first test folder the real folder is never touched.
 	cache_site( array(), 'dies' );
 	cache_point();

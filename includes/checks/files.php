@@ -382,7 +382,7 @@ class GuardNgin_Check_Files {
 			$out[] = ( $why ? array( 'confirm' => implode( ' ', $why ) . ' When a plugin needs PHP files there, parts of the pages can miss their look. Refuse them all the same?' ) : array() ) +
 				$t::item( 'files-cache-rule', $why ? 'ask' : 'fix', $title, 'A PHP file that somebody gets into ' . GuardNgin_Cache_Rule::names( $todo ) . ' could run. ' . ( $why ? 'The button' : 'GuardNgin' ) . ' writes a rule in the .htaccess of the folder, tests it on the website, and takes it out again when it does not work. Saved pages and all other files open as before.' . ( $why ? ' Read this first: ' . implode( ' ', $why ) : '' ), 'cache-no-php' );
 		} elseif ( $k['no'] ) {
-			$out[] = array( 'rule' => implode( "\n", GuardNgin_Cache_Rule::LINES ) ) + $t::item( 'files-cache-rule', 'ask', $title, implode( ' ', $k['no'] ) . ' Ask the hosting company for a rule that no PHP file can run in ' . GuardNgin_Cache_Rule::names( array_keys( $k['no'] ) ) . ', and to test it with a real PHP file.' );
+			$out[] = array( 'rule' => implode( "\n", GuardNgin_Cache_Rule::LINES ) ) + $t::item( 'files-cache-rule', 'ask', $title, implode( ' ', array_unique( $k['no'] ) ) . ' Ask the hosting company for a rule that no PHP file can run in ' . GuardNgin_Cache_Rule::names( array_keys( $k['no'] ) ) . ', and to test it with a real PHP file.' );
 		} elseif ( $k['dark'] ) {
 			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' );
 		} elseif ( $k['shut'] ) {

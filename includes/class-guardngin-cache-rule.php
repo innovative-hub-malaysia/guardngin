@@ -43,6 +43,9 @@ class GuardNgin_Cache_Rule {
 	/** Our part of the file, with its line end. */
 	const PART = '~^[ \t]*# BEGIN GuardNgin\b.*?^[ \t]*# END GuardNgin\b[^\r\n]*(\r?\n|\z)~ms';
 
+	/** A reason that is true for every folder of the same server. */
+	const DEAF = 'The server does not follow a rule in .htaccess.';
+
 	/** Start of the name of a test folder. It is there for some seconds. */
 	const PROBE = 'guardngin-test-';
 
@@ -298,7 +301,6 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	private static function is_open() {
-		wp_cache_delete( 'alloptions', 'options' );
 		return is_array( GuardNgin_Lock::fresh( self::OPEN ) );
 	}
 
@@ -595,13 +597,19 @@ class GuardNgin_Cache_Rule {
 				$wait[] = $name;
 			} else {
 				$no[] = $why;
-				self::note( $name, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
+				// The other folders need no test of up to WAIT seconds each: they get the same answer.
+				foreach ( self::DEAF === $why ? array_diff( $known['open'], $done ) : array( $name ) as $one ) {
+					self::note( $one, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
+				}
+				if ( self::DEAF === $why ) {
+					break;
+				}
 			}
 		}
 		$say = array_filter(
 			array(
 				$done ? 'PHP files are refused now in ' . self::names( $done ) . '. Tested on the website: saved pages and files of the cache open as before.' : '',
-				$no ? 'Not possible: ' . implode( ' ', $no ) : '',
+				$no ? 'Not possible: ' . implode( ' ', array_unique( $no ) ) : '',
 				$wait ? 'The website gave no clear answer for ' . self::names( $wait ) . '. Nothing was changed there.' : '',
 				$rest ? 'Folders for the next time: ' . $rest . '.' : '',
 			)
@@ -626,7 +634,6 @@ class GuardNgin_Cache_Rule {
 		if ( ! $is ) {
 			return false === $is ? true : null;
 		}
-		$say = 'The server does not follow the rule in ' . self::names( array( $name ) ) . '. The hosting company must set it.';
 		// First in a folder where nobody is.
 		$try = self::make( $name, true );
 		if ( ! $try ) {
@@ -634,7 +641,7 @@ class GuardNgin_Cache_Rule {
 		}
 		$is = self::until( $try, $end );
 		if ( false !== $is || ! self::says( $try ) ) {
-			return true !== $is && self::is_ill( $try ) ? null : $say;
+			return true !== $is && self::is_ill( $try ) ? null : self::DEAF;
 		}
 		$was = self::visit( $name );
 		if ( 200 !== $was[''][0] ) {
@@ -651,7 +658,7 @@ class GuardNgin_Cache_Rule {
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
 		$is = self::until( $test, max( $end, microtime( true ) + self::START * self::$pause ) );
 		if ( false !== $is || ! self::says( $test ) ) {
-			return true !== $is && self::is_ill( $test ) ? null : $say;
+			return true !== $is && self::is_ill( $test ) ? null : self::DEAF;
 		}
 		$as = self::same( $was, self::visit( $name, $was ) );
 		if ( ! $as ) {
