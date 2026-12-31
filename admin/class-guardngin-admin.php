@@ -37,9 +37,9 @@ class GuardNgin_Admin {
 		call_user_func( array( GuardNgin_Runner::load( 'php' ), 'answer' ) );
 	}
 
-	/** Menu. */
+	/** Menu: between Plugins (65) and Users (70). */
 	public static function menu() {
-		add_menu_page( 'GuardNgin', 'GuardNgin', GuardNgin_Settings::cap(), self::PAGE, array( __CLASS__, 'page' ), 'dashicons-shield', 81 );
+		add_menu_page( 'GuardNgin', 'GuardNgin', GuardNgin_Settings::cap(), self::PAGE, array( __CLASS__, 'page' ), 'dashicons-shield', 66 );
 	}
 
 	/**

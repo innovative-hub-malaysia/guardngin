@@ -52,6 +52,7 @@ Optional in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );
 * Entries that other plugins save of a form test have no fields of GuardNgin in them.
 * A slow page is called slow, not broken.
 * The files readme.html, license.txt and wp-config-sample.php of WordPress are not called leftovers any more.
+* GuardNgin stands between Plugins and Users in the menu.
 * Clearer: names of add-ons, email addresses without a domain, a card where a problem is ignored, and a refused update of GuardNgin.
 
 = 1.0.1 =
