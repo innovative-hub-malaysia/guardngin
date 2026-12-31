@@ -103,6 +103,12 @@ group( '8 slow is not broken', static function () {
 
 	$job       = new GuardNgin_Job();
 	$job->data = array( 'pages' => array( home_url( '/late' ), home_url( '/shut' ) ), 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'slow' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
+	// Seven seconds of this request are gone: a page would not get its twelve seconds any more.
+	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
+	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
+	$clock->setValue( null, array( microtime( true ) - 7, 10 ) );
+	same( '8 the next page waits for the next request', array( null, 0 ), array( GuardNgin_Check_Content::links( $job ), $job->data['n'] ) );
+	GuardNgin_Job::clock( null );
 	$all       = array_column( GuardNgin_Check_Content::links( $job ), null, 'id' );
 	same( '8 not a broken link', array( 'Broken pages or links: 1', 'Pages that give no answer within 12 seconds: 1' ), array( $all['content-links']['title'], $all['content-slow']['title'] ) );
 	same( '8 home page', 1, preg_match( '~^The home page gives no answer~', GuardNgin_Check_Security::home_page()[0]['title'] ) );

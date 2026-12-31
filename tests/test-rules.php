@@ -22,7 +22,7 @@ function server( $how ) {
 		if ( isset( $GLOBALS['during'] ) ) {
 			$GLOBALS['during']( $text );
 		}
-		if ( 'dead' === $how && $text ) {
+		if ( 'silent' === $how || ( 'dead' === $how && $text ) ) {
 			return new WP_Error( 'x', 'cURL error 28: timed out' );
 		}
 		if ( 'error' === $how && $text ) {
@@ -30,6 +30,9 @@ function server( $how ) {
 		}
 		if ( 'follow' === $how && strpos( $text, '[F,L,NC]' ) && preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $name ) ) {
 			return $say( 403 );
+		}
+		if ( 'always' === $how && $text && is_file( "$file.webp" ) ) {
+			return $say( 200, file_get_contents( "$file.webp" ), 'image/webp' );
 		}
 		if ( 'closed' === $how ) {
 			return $say( 403 );
@@ -251,6 +254,16 @@ foreach ( array( 'ignore' => array( 'no', 'server' ), 'error' => array( 'no', 's
 
 webp_rules( 'only when it is safe', static function () {
 	$up = $GLOBALS['uploads'];
+	server( 'silent' );
+	same( 'webp no answer says nothing about the server', array( false, false, array(), '', '', false ), webp_state() );
+	server( 'always' );
+	same( 'webp an old browser gets the copy too: the rule does not stay', array( false, false, array(), 'no', 'server', false ), webp_state() );
+	file_put_contents( "$up/2026/a b.jpg.webp", 'x' );
+	htaccess( '# of somebody else' );
+	same( 'webp check: old browsers cannot show it', array( array( 'pictures-rule', 'ask', '', 'hosting' ), 'no' ), array( webp_point(), GuardNgin_Rules::sending() ) );
+	unlink( "$up/.htaccess" );
+	unlink( "$up/2026/a b.jpg.webp" );
+	delete_option( GuardNgin_Rules::STATE );
 	server( 'closed' );
 	same( 'webp the website does not send the picture itself', array( false, false, array(), 'no', 'server', false ), webp_state() );
 	server( 'follow' );
