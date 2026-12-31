@@ -278,7 +278,7 @@ function is_plugin_active( $f ) {
  */
 function wp_remote_post( $url, $args ) {
 	if ( is_array( $args['body'] ) ) {
-		return $GLOBALS['ajax']( $url, $args );
+		return isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax']( $url, $args ) : new WP_Error( 'x', 'no answer' );
 	}
 	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
 	$post = array_combine( $m[1], $m[2] );

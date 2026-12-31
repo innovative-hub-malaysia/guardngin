@@ -81,6 +81,7 @@ class GuardNgin_Runner {
 		'files.cache_rule'     => 'daily',
 		'files.open_files'     => 'weekly',
 		'files.owners'         => 'weekly',
+		'files.rights'         => 'weekly',
 		'speed.rocket'         => 'weekly',
 		// Pages that WP Rocket has lost. Only reads the database.
 		'speed.unused_css'     => 'daily',

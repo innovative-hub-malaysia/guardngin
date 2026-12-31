@@ -93,7 +93,7 @@ group( 'where: every point is decided', static function () {
 		'updates-old',
 		'updates-old-unasked',
 		'updates-need-wordpress',
-		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-config-mode', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-redirect', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
+		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-redirect', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
 		'security-aios-firewall',
 		'hacked-changed',
 		'hacked-not-compared',

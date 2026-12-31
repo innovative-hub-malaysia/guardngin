@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin the list of classes is still the one of the version before.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
+
 /**
  * Class GuardNgin_Check_Php
  */
@@ -150,7 +153,8 @@ class GuardNgin_Check_Php {
 	 * Ask the website in a new request.
 	 *
 	 * @param int $seconds Wait so long.
-	 * @return array Values, and login_keys = does All-In-One Security add something to the login keys? Empty = no answer.
+	 * @return array Values, login_keys = does All-In-One Security add something to the login keys?, and rights = as which user
+	 *               does PHP run, see GuardNgin_Rights::me(). Empty = no answer.
 	 */
 	public static function ask( $seconds = 15 ) {
 		$key = wp_generate_password( 40, false );
@@ -172,6 +176,6 @@ class GuardNgin_Check_Php {
 			wp_die( '', '', array( 'response' => 403 ) );
 		}
 		// ask() deletes the key when it has the answer. Deleted here, it would not notice that, and could not ask again.
-		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works() ) );
+		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me() ) );
 	}
 }

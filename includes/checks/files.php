@@ -9,6 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin the list of classes is still the one of the version before.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
 
 /**
  * Class GuardNgin_Check_Files
@@ -23,7 +24,7 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'cache_rule', 'open_files', 'owners' );
+		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'cache_rule', 'open_files', 'owners', 'rights' );
 	}
 
 	/**
@@ -475,5 +476,49 @@ class GuardNgin_Check_Files {
 			}
 		}
 		return array( $t::item( 'files-owner', $odd ? 'ask' : 'ok', $odd ? 'Files that belong to another user: ' . count( $odd ) : 'All files belong to the hosting account', $odd ? $t::join( $odd ) . '. Ask the hosting company to correct the owner.' : '' ) );
+	}
+
+	/**
+	 * Which files may others on the server change?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Null = go on in the next request.
+	 */
+	public static function rights( $job ) {
+		if ( ! is_main_site() || '\\' === DIRECTORY_SEPARATOR ) {
+			// In a network all sites have the same files. Windows has other rights.
+			return array();
+		}
+		$k = GuardNgin_Rights::look( $job );
+		if ( ! $k ) {
+			return null;
+		}
+		$t     = 'GuardNgin_Tools';
+		$all   = $k['many']['all'];
+		$group = $k['many']['group'];
+		$title = 'Others on the server may change files of this website';
+		$found = implode( ' ', array_filter( array( $all ? 'Files and folders that everybody on the server may change: ' . $all . '.' : '', $group ? 'Files and folders that the group of the account may change: ' . $group . '.' : '', $k['names'] ? 'For example: ' . implode( ', ', $k['names'] ) . '.' : '' ) ) );
+		$steps = 'folders to 755, files to 644';
+		$left  = $k['left'] ? 'Files and folders that everybody may change, but that belong to another user, to a backup or to another website: ' . $k['left'] . '. GuardNgin leaves them alone.' : '';
+		if ( 'own' !== $k['by'] && ( $all || $k['left'] ) ) {
+			return array( $t::item( 'files-rights', 'ask', $title, trim( $found . ' ' . $left ) . ( 'other' === $k['by'] ? ' PHP runs here as another user than the owner of the files. So GuardNgin changes nothing: the website could not save anything any more.' : ' It is not known as which user PHP runs here, so GuardNgin changes nothing.' ) . ' Ask the hosting company to let PHP run as the owner of the files, and then to set ' . $steps . '.' ) );
+		}
+		if ( 'own' !== $k['by'] || ( ! $all && ! $group && ! $left ) ) {
+			return array( $t::item( 'files-rights', 'ok', 'Not everybody on the server may change files of this website', 'Files and folders looked at: ' . $k['n'] . '.' . ( $group ? ' The group of the account may change some of them. ' . ( 'other' === $k['by'] ? 'The website needs that here, because PHP runs as another user than the owner of the files.' : 'It is not known whether the website needs that.' ) : '' ) ) );
+		}
+		if ( ! $all && $group && $k['back'] ) {
+			return array( $t::item( 'files-rights', $left ? 'ask' : 'info', $left ? $title : 'The group of the account may change files of this website again', $found . ' GuardNgin took this right away on ' . wp_date( 'Y-m-d', $k['back'] ) . ', and new files have it again, so the server or a plugin gives it to them. On most servers nobody else is in this group. ' . trim( $left . ' Ask the hosting company when you want to be sure.' ) ) );
+		}
+		if ( ! $all && ! $group ) {
+			return array( $t::item( 'files-rights', 'ask', $title, $left . ' For example: ' . implode( ', ', $k['names'] ) . '. Ask the hosting company to look at them, and to set ' . $steps . '.' ) );
+		}
+		$max  = GuardNgin_Rights::MAX;
+		$does = ' GuardNgin takes this right away, tests the website, and writes down the old rights for Undo. The website works as before, because it runs as the owner of the files.';
+		// What is too much for one time waits until a person says yes. The rest is done before.
+		$few  = ( $all && $all <= $max ) || ( $group && $group <= $max && ! $k['back'] );
+		return array(
+			( $few ? array() : array( 'confirm' => 'These are many files. Each click changes at most ' . $max . ' of them, and each has its own Undo in History. Go on?' ) ) +
+			$t::item( 'files-rights', $few ? 'fix' : 'ask', $title, $found . ' ' . trim( $left . ( $few ? $does : ' That is too much for one time, so the button changes at most ' . $max . ' of them.' . $does . ' Or ask the hosting company to do it in one step: ' . $steps . '.' ) ), 'file-rights' ),
+		);
 	}
 }

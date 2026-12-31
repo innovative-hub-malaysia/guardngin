@@ -168,7 +168,7 @@ group( '2 a site without All-In-One Security', static function () {
 	$texts = static function ( $plugins ) {
 		$GLOBALS['options']['active_plugins'] = $plugins;
 		$all                                  = array_column( GuardNgin_Check_Security::settings(), 'detail', 'id' );
-		return array( $all['security-file-edit'], $all['security-config-mode'] );
+		return array( $all['security-file-edit'] );
 	};
 	foreach ( $texts( array() ) as $n => $text ) {
 		same( "2 says to install it first $n", 1, preg_match( '~First install the plugin All-In-One Security under Plugins > Add New\. Then ~', $text ) );

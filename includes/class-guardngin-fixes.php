@@ -26,6 +26,8 @@ class GuardNgin_Fixes {
 		'aios-keys'     => array( 'GuardNgin_Login_Keys', 'finish' ),
 		'visitor-files' => array( 'GuardNgin_Tidy', 'finish_folders' ),
 		'innodb'        => array( 'GuardNgin_Tidy', 'finish_tables' ),
+		'config-rights' => array( 'GuardNgin_Rights', 'finish' ),
+		'file-rights'   => array( 'GuardNgin_Rights', 'finish' ),
 	);
 
 	/** Start of the message then. */
@@ -65,6 +67,8 @@ class GuardNgin_Fixes {
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
 			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
+			'config-rights'      => array( 'title' => 'Set stricter rights for wp-config.php', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
@@ -735,6 +739,10 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Cache_Rule::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( in_array( $line['fix'], array( 'config-rights', 'file-rights' ), true ) ) {
+				$r = GuardNgin_Rights::undo( $line['old'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'aios-keys' === $line['fix'] ) {
 				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -950,6 +958,21 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_cache_no_php( $auto ) {
 		return GuardNgin_Cache_Rule::close( $auto );
+	}
+
+	/** wp-config.php and its copies. @return array */
+	private static function do_config_rights() {
+		return GuardNgin_Rights::close_config();
+	}
+
+	/**
+	 * Files that others may change.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_file_rights( $auto ) {
+		return GuardNgin_Rights::tighten( $auto );
 	}
 
 	/** The check has seen an old browser get WebP. @return array */

@@ -397,10 +397,11 @@ class GuardNgin_Schedule {
 	private static function has_old_points( $was ) {
 		$all = get_option( 'guardngin_results' );
 		foreach ( array(
-			'housekeeping' => array( '1.3.2', array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ) ),
-			'files'        => array( '1.3.4', array( 'files-uploads-rule' ) ),
-			'security'     => array( '1.3.4', array( 'security-aios-keys' ) ),
-		) as $module => list( $since, $ids ) ) {
+			array( '1.3.2', 'housekeeping', array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ) ),
+			array( '1.3.4', 'files', array( 'files-uploads-rule' ) ),
+			array( '1.3.4', 'security', array( 'security-aios-keys' ) ),
+			array( '1.3.6', 'security', array( 'security-config-mode', 'security-config-copy' ) ),
+		) as list( $since, $module, $ids ) ) {
 			foreach ( version_compare( $was, $since, '<' ) && ! empty( $all[ $module ]['items'] ) ? $all[ $module ]['items'] : array() as $i ) {
 				if ( 'ask' === $i['status'] && in_array( $i['id'], $ids, true ) ) {
 					return true;
