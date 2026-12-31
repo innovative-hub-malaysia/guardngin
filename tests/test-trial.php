@@ -61,3 +61,36 @@ group( 'trial: what hides behind an update cache', static function () {
 		same( "cache, still a point: $what", true, $odd( $value ) );
 	}
 } );
+
+group( 'trial: a visitor never clears the page cache for new keys', static function () {
+	$S                  = 'GuardNgin_Schedule';
+	$GLOBALS['wpdb']    = new Fake_Db();
+	$GLOBALS['cron']    = array();
+	$GLOBALS['steps']   = array();
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), $S::KEYS => 'old' );
+	$visit              = static function () {
+		request();
+		GuardNgin_Schedule::init();
+		do_action( 'init' );
+	};
+	// PHP stops in the middle of the clearing, each time.
+	for ( $n = 1; $n < 7; $n++ ) {
+		$visit();
+		same( "keys: visitor $n clears nothing", min( $n - 1, 3 ), count( $GLOBALS['steps'] ) );
+		same( "keys: no mark $n", false, get_option( $S::CLEARING ) );
+		same( "keys: the timer is planned $n", true, isset( $GLOBALS['cron'][ $S::KEYS ] ) );
+		unset( $GLOBALS['cron'][ $S::KEYS ] );
+		$GLOBALS['stop_at'] = count( $GLOBALS['steps'] ) + 1;
+		$S::new_keys();
+		$GLOBALS['stop_at'] = 0;
+	}
+	same( 'keys: three times a day at most, also when it breaks off', 3, count( $GLOBALS['steps'] ) );
+	// A day later it works.
+	foreach ( $GLOBALS['options']['guardngin_fix_log'] as $n => $l ) {
+		$GLOBALS['options']['guardngin_fix_log'][ $n ]['time'] -= DAY_IN_SECONDS;
+	}
+	$GLOBALS['cron'] = array();
+	$S::new_keys();
+	$visit();
+	same( 'keys: done, and it is over', array( 4, false ), array( count( $GLOBALS['steps'] ), isset( $GLOBALS['cron'][ $S::KEYS ] ) ) );
+} );

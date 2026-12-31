@@ -612,10 +612,9 @@ class GuardNgin_Fixes {
 		if ( ! function_exists( 'rocket_clean_domain' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
-		// When PHP stops here, a later request goes on: GuardNgin_Schedule::finish_clearing().
-		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		// No mark for finish_clearing(), which runs in the request of a visitor: the pages still work, only their forms do
+		// not. When PHP stops here, the timer does it again: GuardNgin_Schedule::new_keys().
 		rocket_clean_domain();
-		delete_option( GuardNgin_Schedule::CLEARING );
 		return array( 'ok' => true, 'message' => 'The login keys of WordPress changed, so the page cache was cleared: saved pages had old form keys. It fills again by itself.' );
 	}
 

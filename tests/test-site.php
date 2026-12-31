@@ -226,14 +226,17 @@ group( 'site: new keys clear the page cache', static function () {
 	}
 	same( 'new keys: three times a day at most, then later', array( '', true ), array( $last, isset( $GLOBALS['cron'][ $S::KEYS ] ) && $GLOBALS['cron'][ $S::KEYS ] > time() + 20 * HOUR_IN_SECONDS ) );
 
-	// PHP or WP Rocket stops: the mark stays, and finish_clearing() goes on.
+	// PHP or WP Rocket stops: the timer does it again, never a visitor.
 	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), $S::KEYS => 'old' );
 	$GLOBALS['cron']    = array();
 	$visit();
 	$GLOBALS['stop_at'] = 1;
 	$job();
 	$GLOBALS['stop_at'] = 0;
-	same( 'new keys: stopped half-way, the mark is there', true, is_string( get_option( $S::CLEARING ) ) );
+	same( 'new keys: stopped half-way, no mark for the next visitor', false, get_option( $S::CLEARING ) );
+	unset( $GLOBALS['cron'][ $S::KEYS ] );
+	$visit();
+	same( 'new keys: the timer is planned again', true, isset( $GLOBALS['cron'][ $S::KEYS ] ) );
 
 	// Without WP Rocket.
 	$GLOBALS['options'] = array( 'active_plugins' => array(), $S::KEYS => 'old' );

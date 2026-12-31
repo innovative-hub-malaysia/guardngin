@@ -214,13 +214,23 @@ class GuardNgin_Schedule {
 				wp_schedule_single_event( min( $done ) + DAY_IN_SECONDS + MINUTE_IN_SECONDS, self::KEYS );
 				return;
 			}
-			// First noted, then cleared: whatever happens now, it is not done again and again.
+			if ( 'WP Rocket' === $cache ) {
+				// "open" is the sum of no keys: when PHP stops now, the next request plans this job again. Only when that can
+				// be saved, because then the log can be too, and it counts how often this was tried.
+				if ( 'open' !== GuardNgin_Lock::fresh( self::KEYS ) && ! update_option( self::KEYS, 'open', true ) ) {
+					return;
+				}
+				if ( GuardNgin_Fixes::apply( 'cache-keys', 'automatic', 'cache' )['ok'] ) {
+					update_option( self::KEYS, $now, true );
+				} else {
+					wp_schedule_single_event( time() + 10 * MINUTE_IN_SECONDS, self::KEYS );
+				}
+				return;
+			}
 			if ( ! update_option( self::KEYS, $now, true ) || ! $cache ) {
 				return;
 			}
-			if ( 'WP Rocket' === $cache ) {
-				GuardNgin_Fixes::apply( 'cache-keys', 'automatic', 'cache' );
-			} elseif ( ! in_array( 'cache-keys', array_column( GuardNgin_Events::all( time() - DAY_IN_SECONDS, 0 ), 'id' ), true ) ) {
+			if ( ! in_array( 'cache-keys', array_column( GuardNgin_Events::all( time() - DAY_IN_SECONDS, 0 ), 'id' ), true ) ) {
 				GuardNgin_Events::add( 'guard', 'cache-keys', 'todo', 'The login keys of WordPress changed: clear the page cache', array( 'what' => 'The saved pages have old form keys, so their forms do not work. Clear the cache in ' . $cache ) );
 			}
 		} finally {
