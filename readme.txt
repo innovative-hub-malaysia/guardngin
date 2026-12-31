@@ -22,7 +22,7 @@ Every point is OK, Info, Fix (one click) or Look (a person decides). What would 
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
 * A check every night, everything once a week. No emails: the dashboard shows what is wrong, and History what happened.
-* It updates itself, and puts the version before back when the website does not answer any more.
+* It updates itself, only with the right signature.
 * The email log keeps time, result and a masked address. The subject only for form tests.
 
 It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact Form 7 and Divi. Other sites work too, with fewer checks.
@@ -49,7 +49,8 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * No alert emails. The dashboard shows what is wrong, and History what happened.
 * A check every night, everything once a week, at a time of its own for each website.
 * New button: I know this person, for an administrator that is not confirmed yet.
-* GuardNgin always updates itself, spread over 48 hours. When the website does not answer afterwards, the version before comes back.
+* GuardNgin always updates itself, spread over 48 hours. When WordPress puts the version before back, because the home page did not answer after an automatic update, a red point says so.
+* Forms are tested also without a test address: up to the email, which is held.
 * A red point when GuardNgin cannot update itself, with the reason.
 * WordPress sends no email any more about automatic updates that went well. One about a failed update stays.
 * The option to make an uploaded JPG smaller is gone. The uploaded picture is never changed.

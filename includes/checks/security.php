@@ -75,7 +75,7 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'users', 'settings', 'loaders', 'aios', 'website', 'home_page', 'hidden' );
+		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden' );
 	}
 
 	/**
@@ -202,14 +202,20 @@ class GuardNgin_Check_Security {
 		$t       = 'GuardNgin_Tools';
 		$out     = array();
 		$unknown = array();
+		$loaders = array();
 		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $f ) {
 			if ( is_dir( $f ) || 'php' !== pathinfo( $f, PATHINFO_EXTENSION ) || ( 'index.php' === basename( $f ) && filesize( $f ) < 100 ) ) {
+				continue;
+			}
+			$whose = self::firewall_of( $f );
+			if ( $whose ) {
+				$loaders[] = basename( $f ) . ' (' . $whose . ')';
 				continue;
 			}
 			$h         = get_file_data( $f, array( 'name' => 'Plugin Name' ) );
 			$unknown[] = basename( $f ) . ( $h['name'] ? ' (' . $h['name'] . ')' : ' (no name in the file)' );
 		}
-		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : 'No files in mu-plugins', $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : '' );
+		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : ( $loaders ? 'Only known files in mu-plugins' : 'No files in mu-plugins' ), $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : $t::join( $loaders ) );
 		$odd   = array();
 		$known = array();
 		foreach ( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ) as $name ) {
@@ -259,6 +265,221 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-login-name', 'info', 'The login address does not end with -admin', 'A name such as company-admin is easy to remember. Tell everybody who logs in before you change it.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Folders where the server looks for .htaccess and .user.ini of this website: the public folder, and the folder of
+	 * WordPress when that is another one.
+	 *
+	 * @return array With a slash at the end, the public folder first.
+	 */
+	public static function roots() {
+		$abs  = trailingslashit( wp_normalize_path( ABSPATH ) );
+		$home = trim( (string) wp_parse_url( (string) get_option( 'home' ), PHP_URL_PATH ), '/' );
+		$site = trim( (string) wp_parse_url( (string) get_option( 'siteurl' ), PHP_URL_PATH ), '/' );
+		$sub  = '' === $home ? $site : ( 0 === strpos( $site, $home . '/' ) ? substr( $site, strlen( $home ) + 1 ) : '' );
+		return '' !== $sub && '/' . $sub . '/' === substr( $abs, -strlen( $sub ) - 2 ) ? array( substr( $abs, 0, -strlen( $sub ) - 1 ), $abs ) : array( $abs );
+	}
+
+	/**
+	 * Files that PHP must load before every page, as the settings files in the public folder say it.
+	 *
+	 * @return array Path => name of the settings file.
+	 */
+	public static function prepends() {
+		$out = array();
+		foreach ( self::roots() as $dir ) {
+			foreach ( array( '.user.ini' => '=', 'php.ini' => '=', '.htaccess' => '' ) as $name => $is ) {
+				$text = is_file( $dir . $name ) && is_readable( $dir . $name ) ? (string) file_get_contents( $dir . $name ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$line = $is ? '~^[ \t]*auto_prepend_file[ \t]*=[ \t]*(?:"([^"\r\n]*)"|\'([^\'\r\n]*)\'|([^;\s]*))~mi' : '~^[ \t]*php_(?:admin_)?value[ \t]+auto_prepend_file[ \t]+(?:"([^"\r\n]*)"|\'([^\'\r\n]*)\'|(\S*))~mi';
+				preg_match_all( $line, $text, $m, PREG_SET_ORDER );
+				foreach ( $m as $one ) {
+					$path = end( $one );
+					if ( '' !== $path && 'none' !== strtolower( $path ) ) {
+						$out += array( $path => $name );
+					}
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is there a file? PHP may not look everywhere on the server.
+	 *
+	 * @param string $path Path.
+	 * @return bool|null Null when PHP may not look there.
+	 */
+	public static function there( $path ) {
+		$base = (string) ini_get( 'open_basedir' );
+		if ( @file_exists( $path ) || ( ! path_is_absolute( $path ) && stream_resolve_include_path( $path ) ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			return true;
+		}
+		foreach ( $base ? explode( PATH_SEPARATOR, $base ) : array() as $dir ) {
+			$dir = wp_normalize_path( $dir );
+			if ( $dir && 0 === strpos( wp_normalize_path( $path ), $dir ) ) {
+				$base = '';
+			}
+		}
+		return $base ? null : false;
+	}
+
+	/**
+	 * Code without comments and spaces, to compare what it does.
+	 *
+	 * @param string $text PHP.
+	 * @return string
+	 */
+	private static function code( $text ) {
+		$out = '';
+		foreach ( function_exists( 'token_get_all' ) ? token_get_all( $text ) : array() as $t ) {
+			if ( ! is_array( $t ) ) {
+				$out .= $t;
+			} elseif ( ! in_array( $t[0], array( T_COMMENT, T_DOC_COMMENT, T_WHITESPACE ), true ) ) {
+				$out .= T_OPEN_TAG === $t[0] ? '<?php ' : trim( $t[1] );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is this the same file or folder?
+	 *
+	 * @param string $a Path.
+	 * @param string $b Path.
+	 * @return bool
+	 */
+	private static function same_path( $a, $b ) {
+		$a = untrailingslashit( wp_normalize_path( $a ) );
+		$b = untrailingslashit( wp_normalize_path( $b ) );
+		return $a === $b || ( @realpath( $a ) && @realpath( $a ) === @realpath( $b ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	}
+
+	/**
+	 * The firewall that a loader file belongs to. Every line of code must be one that this firewall writes: a name or
+	 * a comment proves nothing, and one line more is enough to hide a hack.
+	 *
+	 * @param string $file Path of the file.
+	 * @param bool   $deep Also judge a second file that this one loads.
+	 * @return string Name of the firewall, or empty.
+	 */
+	public static function firewall_of( $file, $deep = true ) {
+		$t = 'GuardNgin_Tools';
+		if ( ! @is_file( $file ) || ! @is_readable( $file ) || filesize( $file ) > 20000 ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			return '';
+		}
+		$code = self::code( (string) file_get_contents( $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$path = '((?:__DIR__\.)?\'[^\'\\\\]+\')';
+		$load = 'if\(file_exists\(' . $path . '\)\)\{';
+		$real = static function ( $text ) use ( $file ) {
+			return 0 === strpos( $text, '__DIR__.' ) ? dirname( $file ) . trim( substr( $text, 8 ), "'" ) : trim( $text, "'" );
+		};
+		// Another file that was loaded before the firewall came must be a firewall too.
+		$fine = static function ( $text ) use ( $real, $deep ) {
+			return '' === $text || false === self::there( $real( $text ) ) || ( $deep && '' !== self::firewall_of( $real( $text ), false ) );
+		};
+		if ( $t::active( self::AIOS ) ) {
+			$boot = self::roots()[0] . 'aios-bootstrap.php';
+			if ( preg_match( '~^<\?php ' . $load . 'include_once\(\1\);\}$~', $code, $m ) ) {
+				return self::same_path( $real( $m[1] ), $boot ) && ! self::same_path( $file, $boot ) && ( ! file_exists( $boot ) || self::firewall_of( $boot, $deep ) ) ? 'All-In-One Security' : '';
+			}
+			if ( preg_match( '~^<\?php (?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);' . $load . 'include_once\(\4\);\}$~', $code, $m ) ) {
+				// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.
+				$rules = preg_replace( '~/sites/\d+/?$~', '', wp_get_upload_dir()['basedir'] ) . '/aios/firewall-rules';
+				return self::same_path( $real( $m[3] ), ABSPATH ) && self::same_path( $real( $m[4] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] ) ? 'All-In-One Security' : '';
+			}
+		}
+		if ( $t::active( 'wordfence/wordfence.php' ) && preg_match( '~^<\?php (?:' . $load . 'include_once\(?\1\)?;\})?' . $load . 'define\(["\']WFWAF_LOG_PATH["\'],' . $path . '\);include_once\(?\2\)?;\}(?:\?>)?$~', $code, $m ) ) {
+			return self::same_path( $real( $m[2] ), WP_PLUGIN_DIR . '/wordfence/waf/bootstrap.php' ) && self::same_path( $real( $m[3] ), WP_CONTENT_DIR . '/wflogs' ) && $fine( $m[1] ) ? 'Wordfence' : '';
+		}
+		return '';
+	}
+
+	/**
+	 * The firewall of All-In-One Security: is it set up?
+	 *
+	 * @return array
+	 */
+	public static function firewall() {
+		if ( ! GuardNgin_Tools::active( self::AIOS ) || ! is_main_site() ) {
+			return array();
+		}
+		$boot = self::roots()[0] . 'aios-bootstrap.php';
+		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
+		$late = is_file( WPMU_PLUGIN_DIR . '/aios-firewall-loader.php' ) || ( is_readable( $conf ) && false !== strpos( (string) file_get_contents( $conf ), 'aios-bootstrap.php' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$all  = 'cli' === PHP_SAPI ? array_keys( self::prepends() ) : array( (string) ini_get( 'auto_prepend_file' ) );
+		$soon = false;
+		foreach ( array_filter( $all ) as $path ) {
+			$soon = $soon || self::same_path( $path, $boot );
+		}
+		return array( self::judge_firewall( is_file( $boot ), '' !== self::firewall_of( $boot ), $soon, $late ) );
+	}
+
+	/**
+	 * The state of that firewall, in words.
+	 *
+	 * @param bool $file  Its file is there.
+	 * @param bool $clean Only the code of the firewall is in it.
+	 * @param bool $soon  PHP loads it before every page.
+	 * @param bool $late  WordPress loads it.
+	 * @return array
+	 */
+	public static function judge_firewall( $file, $clean, $soon, $late ) {
+		$t = 'GuardNgin_Tools';
+		if ( $file && ! $clean ) {
+			return $t::item( 'security-aios-firewall', 'ask', 'The firewall file of All-In-One Security is not as the plugin writes it', 'aios-bootstrap.php in the public folder. It can be old, from before a move to another server, or changed by a hacker. Ask the hosting company for a copy and look inside. When it is only old: AIOS > Firewall > Advanced settings, "Downgrade firewall", then "Set up firewall".' ) + array( 'where' => 'hosting' );
+		}
+		if ( ! $file || ( ! $soon && ! $late ) ) {
+			return $t::item( 'security-aios-firewall', 'ask', 'The firewall of All-In-One Security is not set up', 'It protects much less now. Click AIOS > Firewall > Advanced settings > Set up firewall. Then open the website and check that it works.' );
+		}
+		return $soon
+			? $t::item( 'security-aios-firewall', 'ok', 'The firewall of All-In-One Security runs before every page' )
+			: $t::item( 'security-aios-firewall', 'info', 'The firewall of All-In-One Security starts together with WordPress, not before it', 'It works, but not for PHP files outside WordPress. Open AIOS > Firewall: when there is a button "Upgrade your protection now", click it. Some servers do not allow more.' );
+	}
+
+	/**
+	 * Setting up that firewall leaves a copy of wp-config.php, with the password of the database in it.
+	 *
+	 * The copy itself is never opened: the server would run it. Another file in the same folder shows whether the folder is closed.
+	 *
+	 * @return array
+	 */
+	public static function config_copy() {
+		$dir  = WP_CONTENT_DIR . '/aiowps_backups/';
+		$list = array_filter( (array) glob( $dir . '*wp-config.php*' ), 'is_file' );
+		if ( ! $list ) {
+			return array();
+		}
+		$mode = 0;
+		foreach ( $list as $f ) {
+			$mode |= fileperms( $f ) & 0777;
+		}
+		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
+		$url = set_url_scheme( content_url( 'aiowps_backups/index.html' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
+		$r   = GuardNgin_Tools::get( $url, array( 'redirection' => 0 ) );
+		return array( self::judge_copy( $mode, $r['code'], is_file( $dir . 'index.html' ) ) );
+	}
+
+	/**
+	 * Is the copy safe?
+	 *
+	 * @param int  $mode  Rights of the file.
+	 * @param int  $code  Answer for a file in the same folder.
+	 * @param bool $there That file exists.
+	 * @return array
+	 */
+	public static function judge_copy( $mode, $code, $there ) {
+		$t      = 'GuardNgin_Tools';
+		$closed = in_array( $code, array( 401, 403 ), true ) || ( $there && in_array( $code, array( 404, 410 ), true ) );
+		$open   = $there && 200 === $code;
+		$loose  = (bool) ( $mode & 0077 );
+		$why    = array_filter(
+			array(
+				$open ? 'The folder is open for visitors.' : ( $closed ? '' : 'It could not be checked whether visitors can open the folder.' ),
+				$loose ? 'Other accounts on the server may read the file: rights ' . decoct( $mode ) . '.' : '',
+			)
+		);
+		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $open || $loose ? 'A copy of wp-config.php is not protected well enough' : ( $why ? 'Is the copy of wp-config.php protected? It could not be checked' : 'The copy of wp-config.php is protected' ), $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' );
 	}
 
 	/**
