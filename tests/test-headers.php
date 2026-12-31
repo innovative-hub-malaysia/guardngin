@@ -319,7 +319,19 @@ site( 'another page, or the login, is worse', static function () {
 		$GLOBALS['W']['title'] = false === strpos( root(), 'GuardNgin' ) ? 'Home' : 'Error in the database';
 	};
 	same( 'worse: another title', array( false, ROOT ), array( GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'], root() ) );
-	unset( $GLOBALS['W']['during'], $GLOBALS['W']['title'] );
+	unset( $GLOBALS['W']['title'] );
+	// The login gives no answer before the change. An error after it could then not be told from "as before".
+	$GLOBALS['options']     = array();
+	$GLOBALS['W']['codes']  = array( '/wp-login.php' => 500 );
+	$node                   = fileinode( ABSPATH . '.htaccess' );
+	$GLOBALS['W']['during'] = static function ( $url ) {
+		$GLOBALS['W']['dead'] = strpos( $url, 'wp-login' ) && ROOT === root() ? 'cURL error 28: Operation timed out' : '';
+	};
+	$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	same( 'worse: no answer before, so nothing is written', array( false, ROOT, $node, 1 ), array( $r['ok'], root(), fileinode( ABSPATH . '.htaccess' ), preg_match( '~no clear answer~', $r['message'] ) ) );
+	unset( $GLOBALS['W']['during'], $GLOBALS['W']['dead'] );
+	$GLOBALS['W']['codes'] = array();
+	$GLOBALS['options']    = array();
 	same( 'worse: control, it works', true, GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'] );
 } );
 

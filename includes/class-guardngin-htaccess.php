@@ -161,6 +161,9 @@ class GuardNgin_Htaccess {
 			$was = array( 'home' => $home, 'title' => $title, 'pages' => array() );
 			foreach ( $pages as $url ) {
 				$was['pages'][ $url ] = self::ask( $url )['code'];
+				if ( ! $was['pages'][ $url ] ) {
+					return null; // Afterwards an error of this page could not be told from "as before".
+				}
 			}
 			return $was;
 		}
@@ -169,7 +172,7 @@ class GuardNgin_Htaccess {
 		}
 		foreach ( $was['pages'] as $url => $code ) {
 			$now = self::ask( $url )['code'];
-			if ( $now !== $code && $code && $code < 500 ) {
+			if ( $now !== $code && $code < 500 ) {
 				return $now >= 500 ? false : null;
 			}
 		}
