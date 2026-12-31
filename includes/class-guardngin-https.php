@@ -1319,7 +1319,7 @@ class GuardNgin_Https {
 	public static function points() {
 		return self::outside(
 			static function () {
-				return self::is_on() ? array( GuardNgin_Tools::item( 'security-https-address', 'ok', 'The addresses of the website start with https' ), self::rule_point() ) : array( self::address_point() );
+				return self::is_on() ? array( GuardNgin_Tools::item( 'security-https-address', 'ok', 'The addresses of the website start with https' ), self::rule_point() ) : array_values( array_filter( array( self::address_point() ) ) );
 			}
 		);
 	}
@@ -1327,15 +1327,15 @@ class GuardNgin_Https {
 	/**
 	 * The addresses.
 	 *
-	 * @return array Item.
+	 * @return array|null Item, null when the point about the certificate says it all.
 	 */
 	private static function address_point() {
 		$t     = 'GuardNgin_Tools';
 		$title = 'The certificate is there, but the website still uses http';
 		$ssl   = self::ssl();
 		if ( 'ok' !== $ssl['is'] ) {
-			// What there is to do, and by whom, is in the point about the certificate. Not twice.
-			return $t::item( 'security-https-address', 'info', 'The website still uses http', 'unknown' === $ssl['is'] ? 'It could not be tested now if https works here. GuardNgin looks again next night.' : 'First the SSL certificate must be right. After that GuardNgin changes the website to https.' );
+			// What there is to do, and by whom, is in the point about the certificate. One cause, one point.
+			return 'unknown' === $ssl['is'] ? $t::item( 'security-https-address', 'info', 'The website still uses http', 'It could not be tested now if https works here. GuardNgin looks again next night.' ) : null;
 		}
 		$why = self::person();
 		$was = $why ? $why : self::survey();

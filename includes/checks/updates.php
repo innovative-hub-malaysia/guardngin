@@ -153,11 +153,19 @@ class GuardNgin_Check_Updates {
 		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' );
 
 		$silent = array();
-		foreach ( array_diff_key( $all, $new, $same, array( GUARDNGIN_BASENAME => 1 ) ) as $p ) {
-			$silent[] = $p['Name'] . ' ' . $p['Version'];
+		$known  = 0;
+		foreach ( array_diff_key( $all, $new, $same, array( GUARDNGIN_BASENAME => 1 ) ) as $file => $p ) {
+			if ( in_array( $file, $t::KNOWN, true ) ) {
+				++$known;
+			} else {
+				$silent[] = $p['Name'] . ' ' . $p['Version'];
+			}
 		}
+		$known = $known ? 'WordPress also gets no word about updates for ' . $t::known( $known ) . '. A person may have to install new versions of these.' : '';
 		if ( $silent ) {
-			$out[] = $t::item( 'updates-unknown', 'info', 'No update information: ' . count( $silent ), $t::join( $silent, 12 ) . '. Paid plugin without a valid licence, or removed from wordpress.org. Compare with the website of the maker.' );
+			$out[] = $t::item( 'updates-unknown', 'info', 'No update information: ' . count( $silent ), trim( $t::join( $silent, 12 ) . '. Paid plugin without a valid licence, or removed from wordpress.org. Compare with the website of the maker. ' . $known ) );
+		} elseif ( $known ) {
+			$out[] = $t::item( 'updates-unknown', 'ok', 'No unknown plugin without update information', str_replace( 'WordPress also gets', 'WordPress gets', $known ) );
 		}
 
 		$themes = array();

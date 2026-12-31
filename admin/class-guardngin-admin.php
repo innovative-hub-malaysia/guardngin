@@ -178,7 +178,13 @@ class GuardNgin_Admin {
 	public static function ajax_fix() {
 		self::allowed();
 		$lock = self::begin();
-		$r    = GuardNgin_Fixes::apply( self::post( 'fix' ) );
+		$fix  = self::post( 'fix' );
+		$r    = GuardNgin_Fixes::apply( $fix );
+		if ( $r['ok'] && 'aios-keys' === $fix ) {
+			// The login of this page is over, and its next request would be refused. So its card is checked here.
+			GuardNgin_Runner::slice( 'security:aios' );
+			self::done( $lock, array( 'message' => $r['message'], 'login' => true, 'html' => self::card( 'security' ) ) );
+		}
 		if ( $r['ok'] || ! empty( $r['half'] ) ) {
 			self::done( $lock, array( 'message' => $r['message'], 'more' => ! empty( $r['half'] ) ) );
 		}
@@ -482,8 +488,11 @@ class GuardNgin_Admin {
 				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
 				$auto  = ! $skip && self::by_itself( $i );
 				$bad   = $auto ? GuardNgin_Fixes::failed( $i['fix'] ) : null;
+				$sure  = GuardNgin_Fixes::question( $i['fix'] );
 				if ( $bad ) {
 					$html .= '<p>' . esc_html( 'GuardNgin tried this by itself on ' . wp_date( 'Y-m-d', $bad['time'] ) . '. It did not work: ' . $bad['message'] . ' It tries again in the next round.' ) . '</p>';
+				} elseif ( $auto && $sure ) {
+					$html .= '<p>GuardNgin does this by itself in the next night. To have it now, press the button.</p>';
 				} elseif ( $auto ) {
 					$html .= '<p>GuardNgin does this by itself in the next round. To have it now, press "Check again".</p>';
 				}
@@ -495,8 +504,8 @@ class GuardNgin_Admin {
 					if ( ! empty( $i['auto'] ) && ! $skip ) {
 						$html .= '<label class="gn-switch"><input type="checkbox" data-do="formauto" data-form="' . (int) $i['form'] . '" data-to="' . ( 'on' === $i['auto'] ? 'off' : 'on' ) . '"' . ( 'on' === $i['auto'] ? ' checked' : '' ) . '> Test this form automatically</label> ';
 					}
-					if ( $i['fix'] && ! $skip && ( ! $auto || $bad ) ) {
-						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
+					if ( $i['fix'] && ! $skip && ( ! $auto || $bad || $sure ) ) {
+						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : $sure ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
 					}
 					if ( 'security-admins' === $i['id'] && ! $skip ) {
 						$html .= self::people();

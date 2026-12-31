@@ -31,8 +31,17 @@ class GuardNgin_Schedule {
 	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
 	const CLEARING = 'guardngin_clearing';
 
+	/** Option while the rule for PHP files stands in a cache folder and is not proven yet, see GuardNgin_Cache_Rule. */
+	const CACHE_OPEN = 'guardngin_cache_open';
+
 	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
 	const KEYS = 'guardngin_keys';
+
+	/** Option: time of a change that is not tested yet, see GuardNgin_Fixes::note(). Also the name of the timer that tests it. */
+	const FIX_OPEN = 'guardngin_fix_open';
+
+	/** A fix comes to its end in this time. After it, PHP was killed. */
+	const FIX_TIME = 90;
 
 	/** Option and timer of GuardNgin_Used_Css. */
 	const CSS = 'guardngin_used_css';
@@ -48,9 +57,12 @@ class GuardNgin_Schedule {
 		add_action( self::PART, array( __CLASS__, 'part' ) );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'upgrade' ) ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'finish_cache_rule' ) ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_fix' ) ), PHP_INT_MAX );
 		add_filter( 'upgrader_source_selection', GuardNgin_Quiet::hook( array( __CLASS__, 'new_version' ) ), 5 );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
+		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
@@ -88,15 +100,23 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
 				wp_clear_scheduled_hook( self::KEYS );
+				wp_clear_scheduled_hook( self::FIX_OPEN );
 				wp_clear_scheduled_hook( self::CSS );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				// Nobody looks after these any more.
 				guardngin_load_checks();
+				GuardNgin_Steps::cancel();
+				$lock = GuardNgin_Lock::take();
+				if ( $lock ) {
+					GuardNgin_Fixes::finish_open();
+					GuardNgin_Lock::give( $lock );
+				}
+				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
-				GuardNgin_Steps::cancel();
+				GuardNgin_Cache_Rule::finish( true );
 				self::leave();
 			}
 		);
@@ -194,6 +214,20 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * PHP stopped while the rule in a cache folder was tested: take the rule out again.
+	 *
+	 * Runs in every request, so it asks only the options that WordPress has loaded anyway.
+	 */
+	public static function finish_cache_rule() {
+		$all  = wp_load_alloptions();
+		$open = empty( $all[ self::CACHE_OPEN ] ) ? null : maybe_unserialize( $all[ self::CACHE_OPEN ] );
+		if ( is_array( $open ) && $open['time'] < time() - 90 ) {
+			guardngin_load_checks();
+			GuardNgin_Cache_Rule::finish();
+		}
+	}
+
+	/**
 	 * PHP stopped while the CSS files were deleted: clear the saved pages now, because they link files that are gone.
 	 *
 	 * Runs in every request, so it asks only the options that WordPress has loaded anyway. The fix itself needs less
@@ -219,8 +253,10 @@ class GuardNgin_Schedule {
 			if ( ! $marked ) {
 				return;
 			}
+			require_once __DIR__ . '/class-guardngin-fixes.php';
 			try {
-				rocket_clean_domain();
+				// Something else can have cleared them in this request already, before the files were gone.
+				GuardNgin_Fixes::rocket_pages();
 			} catch ( Throwable $e ) {
 				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
 				return;
@@ -256,6 +292,15 @@ class GuardNgin_Schedule {
 		} elseif ( self::keys() !== $all[ self::KEYS ] && ! wp_next_scheduled( self::KEYS ) ) {
 			wp_schedule_single_event( time(), self::KEYS );
 		}
+	}
+
+	/**
+	 * The page cache was cleared for the keys of now: new_keys() has nothing to do.
+	 */
+	public static function keys_known() {
+		update_option( self::KEYS, self::keys(), true );
+		// Planned by a visitor between the change and now.
+		wp_clear_scheduled_hook( self::KEYS );
 	}
 
 	/**
@@ -309,6 +354,38 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Was PHP killed in a fix after its change and before the end of its test? Asks only what WordPress has loaded anyway;
+	 * the timer does the work.
+	 */
+	public static function look_at_fix() {
+		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
+			return;
+		}
+		$all = wp_load_alloptions();
+		if ( ! empty( $all[ self::FIX_OPEN ] ) && (int) $all[ self::FIX_OPEN ] <= time() - self::FIX_TIME && ! wp_next_scheduled( self::FIX_OPEN ) ) {
+			wp_schedule_single_event( time(), self::FIX_OPEN );
+		}
+	}
+
+	/**
+	 * Test the change of such a fix.
+	 */
+	public static function finish_fix() {
+		guardngin_load_checks();
+		// Not in the middle of a change that needs several requests either: both test the website.
+		$lock = GuardNgin_Steps::going() ? '' : GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::FIX_OPEN );
+			return;
+		}
+		try {
+			GuardNgin_Fixes::finish_open();
+		} finally {
+			GuardNgin_Lock::give( $lock );
+		}
+	}
+
+	/**
 	 * Pages that wait too long for the reduced CSS of WP Rocket.
 	 */
 	public static function used_css() {
@@ -333,13 +410,14 @@ class GuardNgin_Schedule {
 			self::finish_change();
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
-			$house = self::has_old_points();
-			self::forget_leftovers();
+			GuardNgin_Watch::sign_again();
 			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
+			$house = self::has_old_points( $was );
+			self::forget_leftovers();
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
-			// 1.3.2 does by itself what the kept points of housekeeping ask a person to do: look at everything again next night.
-			( $again || ( $house && version_compare( $was, '1.3.2', '<' ) ) ) && self::mark( 'again' );
+			// This version does by itself what a kept point asks a person to do: look at everything again next night.
+			( $again || $house ) && self::mark( 'again' );
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
@@ -374,15 +452,23 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Does a kept point ask a person for something that GuardNgin does by itself since 1.3.2?
+	 * Does a kept point ask a person for something that GuardNgin does by itself since then?
 	 *
+	 * @param string $was The version before.
 	 * @return bool
 	 */
-	private static function has_old_points() {
+	private static function has_old_points( $was ) {
 		$all = get_option( 'guardngin_results' );
-		foreach ( empty( $all['housekeeping']['items'] ) ? array() : $all['housekeeping']['items'] as $i ) {
-			if ( 'ask' === $i['status'] && in_array( $i['id'], array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ), true ) ) {
-				return true;
+		foreach ( array(
+			array( '1.3.2', 'housekeeping', array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ) ),
+			array( '1.3.4', 'files', array( 'files-uploads-rule' ) ),
+			array( '1.3.4', 'security', array( 'security-aios-keys' ) ),
+			array( '1.3.6', 'security', array( 'security-config-mode', 'security-config-copy' ) ),
+		) as list( $since, $module, $ids ) ) {
+			foreach ( version_compare( $was, $since, '<' ) && ! empty( $all[ $module ]['items'] ) ? $all[ $module ]['items'] : array() as $i ) {
+				if ( 'ask' === $i['status'] && in_array( $i['id'], $ids, true ) ) {
+					return true;
+				}
 			}
 		}
 		return false;
@@ -417,7 +503,7 @@ class GuardNgin_Schedule {
 	/**
 	 * Time of the round in the night of a day.
 	 *
-	 * @param DateTimeImmutable $day Any time on that day, in the time zone of the website.
+	 * @param DateTimeImmutable $day Any time on that day, in the time zone of here().
 	 * @return DateTimeImmutable
 	 */
 	private static function night( $day ) {
@@ -432,8 +518,52 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	public static function is_night( $now = null ) {
-		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( wp_timezone() )->format( 'G' );
+		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( self::here() )->format( 'G' );
 		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+	}
+
+	/**
+	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): when nobody knows
+	 * the time zone, the night of WordPress is the one of London, and that can be the middle of the day here.
+	 *
+	 * @param int|null $now Time.
+	 * @return bool False also when nobody knows it.
+	 */
+	public static function is_quiet( $now = null ) {
+		return self::zone() && self::is_night( $now );
+	}
+
+	/**
+	 * The time zone for the round, for slow work and for days of the week.
+	 *
+	 * @return DateTimeZone The one of WordPress when nobody knows a better one.
+	 */
+	private static function here() {
+		$zone = self::zone();
+		return $zone ? $zone : wp_timezone();
+	}
+
+	/**
+	 * The time zone of WordPress when somebody has set it: a city, or a number of hours. Else the one of the server, when
+	 * that is not UTC: PHP says it, or the database. Often PHP says UTC on a server that has another one.
+	 *
+	 * @return DateTimeZone|null Null = nobody knows it.
+	 */
+	private static function zone() {
+		global $wpdb;
+		if ( get_option( 'timezone_string' ) || (float) get_option( 'gmt_offset' ) ) {
+			return wp_timezone();
+		}
+		$name = (string) ini_get( 'date.timezone' );
+		if ( $name && ! preg_match( '~^(Etc/)?(UTC|UCT|GMT([+-]?0)?|Greenwich|Universal|Zulu)$~i', $name ) ) {
+			try {
+				return new DateTimeZone( $name );
+			} catch ( Exception $e ) {
+				$name = '';
+			}
+		}
+		$minutes = (int) $wpdb->get_var( 'SELECT TIMESTAMPDIFF( MINUTE, UTC_TIMESTAMP(), NOW() )' );
+		return $minutes && abs( $minutes ) <= 14 * 60 ? new DateTimeZone( sprintf( '%s%02d:%02d', $minutes < 0 ? '-' : '+', intdiv( abs( $minutes ), 60 ), abs( $minutes ) % 60 ) ) : null;
 	}
 
 	/**
@@ -444,7 +574,7 @@ class GuardNgin_Schedule {
 	 */
 	public static function next( $now = null ) {
 		$now = null === $now ? time() : $now;
-		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() );
+		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() );
 		$at  = self::night( $day )->getTimestamp();
 		return $at > $now ? $at : self::night( $day->setTime( 12, 0 )->modify( '+1 day' ) )->getTimestamp();
 	}
@@ -459,7 +589,7 @@ class GuardNgin_Schedule {
 	public static function kind( $now = null ) {
 		$now  = null === $now ? time() : $now;
 		$last = self::last( 'again' ) ? 0 : self::last( 'weekly' );
-		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() )->setTime( 12, 0 );
+		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() )->setTime( 12, 0 );
 		for ( $n = 0; $n < 8; $n++ ) {
 			$at = self::night( $day )->getTimestamp();
 			if ( $at <= $now && self::share( 'weekday', 7 ) === (int) $day->format( 'w' ) ) {

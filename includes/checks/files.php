@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -25,7 +25,7 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'open_files', 'owners' );
+		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'cache_rule', 'open_files', 'owners', 'rights' );
 	}
 
 	/**
@@ -174,12 +174,14 @@ class GuardNgin_Check_Files {
 		$t = 'GuardNgin_Tools';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$all        = get_plugins();
-		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
+		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'known' => 0, 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
 		while ( $job->data['todo'] ) {
 			$file = $job->data['todo'][0];
 			$slug = dirname( $file );
 			$done = true;
-			if ( isset( $all[ $file ] ) && '.' !== $slug && GUARDNGIN_BASENAME !== $file ) {
+			if ( isset( $all[ $file ] ) && in_array( $file, $t::KNOWN, true ) ) {
+				++$job->data['known'];
+			} elseif ( isset( $all[ $file ] ) && '.' !== $slug ) {
 				$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $all[ $file ]['Version'] ) . '.json', array( 'timeout' => 8 ) );
 				$json = is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 				if ( empty( $json['files'] ) ) {
@@ -205,8 +207,12 @@ class GuardNgin_Check_Files {
 		$bad  = $job->data['bad'];
 		$none = $job->data['none'];
 		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) );
+		// Never in silence: nobody compares the files of the known ones either.
+		$known = $job->data['known'] ? 'There is also no official list for ' . $t::known( $job->data['known'] ) . ', so changes in their files are not seen here.' : '';
 		if ( $none ) {
-			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org.' );
+			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), trim( $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org. ' . $known ) );
+		} elseif ( $known ) {
+			$out[] = $t::item( 'files-plugins-unknown', 'ok', 'No unknown plugin without an official list', str_replace( 'There is also no', 'There is no', $known ) );
 		}
 		return $out;
 	}
@@ -346,13 +352,45 @@ class GuardNgin_Check_Files {
 			$many = 'Uploads has too many folders to look at all of them. When the name of one ends in .php, the pictures in it will be refused.';
 			$ask  = $dirs ? 'Everything in these folders will be refused, pictures too: ' . $t::join( $dirs, 5 ) . '. ' : ( null === $dirs ? $many . ' ' : '' );
 			$ask .= $lost ? GuardNgin_Parents::CONFIRM : ( $ask ? 'Go on?' : '' );
+			// By itself only when there is no question for a person, and nobody took the rule out.
+			$out  = 'undone' === GuardNgin_Rules::why_not( 'php' );
+			$auto = ! $ask && ! $out;
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', array() === $dirs ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. ' . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );
 		return array( $rule + $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
+	}
+
+	/**
+	 * Is PHP refused in the folders of a cache, such as wp-content/cache?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Null = go on in the next request.
+	 */
+	public static function cache_rule( $job ) {
+		if ( ! GuardNgin_Cache_Rule::look( $job ) ) {
+			return null;
+		}
+		$t     = 'GuardNgin_Tools';
+		$k     = GuardNgin_Cache_Rule::known();
+		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) ) : array();
+		$title = 'PHP files can open in the cache folders';
+		$todo  = array_values( array_diff( $k['open'], array_keys( $k['no'] ) ) );
+		if ( $todo ) {
+			$why   = array_merge( $k['doubt'], $k['php'] ? array( 'There are PHP files that nobody knows.' ) : array() );
+			$out[] = ( $why ? array( 'confirm' => implode( ' ', $why ) . ' When a plugin needs PHP files there, parts of the pages can miss their look. Refuse them all the same?' ) : array() ) +
+				$t::item( 'files-cache-rule', $why ? 'ask' : 'fix', $title, 'A PHP file that somebody gets into ' . GuardNgin_Cache_Rule::names( $todo ) . ' could run. ' . ( $why ? 'The button' : 'GuardNgin' ) . ' writes a rule in the .htaccess of the folder, tests it on the website, and takes it out again when it does not work. Saved pages and all other files open as before.' . ( $why ? ' Read this first: ' . implode( ' ', $why ) : '' ), 'cache-no-php' );
+		} elseif ( $k['no'] ) {
+			$out[] = array( 'rule' => implode( "\n", GuardNgin_Cache_Rule::LINES ) ) + $t::item( 'files-cache-rule', 'ask', $title, implode( ' ', array_unique( $k['no'] ) ) . ' Ask the hosting company for a rule that no PHP file can run in ' . GuardNgin_Cache_Rule::names( array_keys( $k['no'] ) ) . ', and to test it with a real PHP file.' );
+		} elseif ( $k['dark'] ) {
+			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' );
+		} elseif ( $k['shut'] ) {
+			$out[] = $k['but'] ? $t::item( 'files-cache-rule', 'info', 'PHP files are refused in the cache folders, but not in every folder in them', implode( ' ', $k['doubt'] ) . ' Autoptimize needs that. If you do not use it, show this folder to the hosting company.' ) : $t::item( 'files-cache-rule', 'ok', 'PHP files are refused in the cache folders', GuardNgin_Cache_Rule::names( $k['shut'] ) . '. Tested on the website.' . ( $k['doubt'] ? ' ' . implode( ' ', $k['doubt'] ) . ' When a page misses its look, use Undo in History.' : '' ) );
+		}
+		return $out;
 	}
 
 	/**
@@ -439,5 +477,49 @@ class GuardNgin_Check_Files {
 			}
 		}
 		return array( $t::item( 'files-owner', $odd ? 'ask' : 'ok', $odd ? 'Files that belong to another user: ' . count( $odd ) : 'All files belong to the hosting account', $odd ? $t::join( $odd ) . '. Ask the hosting company to correct the owner.' : '' ) );
+	}
+
+	/**
+	 * Which files may others on the server change?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Null = go on in the next request.
+	 */
+	public static function rights( $job ) {
+		if ( ! is_main_site() || '\\' === DIRECTORY_SEPARATOR ) {
+			// In a network all sites have the same files. Windows has other rights.
+			return array();
+		}
+		$k = GuardNgin_Rights::look( $job );
+		if ( ! $k ) {
+			return null;
+		}
+		$t     = 'GuardNgin_Tools';
+		$all   = $k['many']['all'];
+		$group = $k['many']['group'];
+		$title = 'Others on the server may change files of this website';
+		$found = implode( ' ', array_filter( array( $all ? 'Files and folders that everybody on the server may change: ' . $all . '.' : '', $group ? 'Files and folders that the group of the account may change: ' . $group . '.' : '', $k['names'] ? 'For example: ' . implode( ', ', $k['names'] ) . '.' : '' ) ) );
+		$steps = 'folders to 755, files to 644';
+		$left  = $k['left'] ? 'Files and folders that everybody may change, but that belong to another user, to a backup or to another website: ' . $k['left'] . '. GuardNgin leaves them alone.' : '';
+		if ( 'own' !== $k['by'] && ( $all || $k['left'] ) ) {
+			return array( $t::item( 'files-rights', 'ask', $title, trim( $found . ' ' . $left ) . ( 'other' === $k['by'] ? ' PHP runs here as another user than the owner of the files. So GuardNgin changes nothing: the website could not save anything any more.' : ' It is not known as which user PHP runs here, so GuardNgin changes nothing.' ) . ' Ask the hosting company to let PHP run as the owner of the files, and then to set ' . $steps . '.' ) );
+		}
+		if ( 'own' !== $k['by'] || ( ! $all && ! $group && ! $left ) ) {
+			return array( $t::item( 'files-rights', 'ok', 'Not everybody on the server may change files of this website', 'Files and folders looked at: ' . $k['n'] . '.' . ( $group ? ' The group of the account may change some of them. ' . ( 'other' === $k['by'] ? 'The website needs that here, because PHP runs as another user than the owner of the files.' : 'It is not known whether the website needs that.' ) : '' ) ) );
+		}
+		if ( ! $all && $group && $k['back'] ) {
+			return array( $t::item( 'files-rights', $left ? 'ask' : 'info', $left ? $title : 'The group of the account may change files of this website again', $found . ' GuardNgin took this right away on ' . wp_date( 'Y-m-d', $k['back'] ) . ', and new files have it again, so the server or a plugin gives it to them. On most servers nobody else is in this group. ' . trim( $left . ' Ask the hosting company when you want to be sure.' ) ) );
+		}
+		if ( ! $all && ! $group ) {
+			return array( $t::item( 'files-rights', 'ask', $title, $left . ' For example: ' . implode( ', ', $k['names'] ) . '. Ask the hosting company to look at them, and to set ' . $steps . '.' ) );
+		}
+		$max  = GuardNgin_Rights::MAX;
+		$does = ' GuardNgin takes this right away, tests the website, and writes down the old rights for Undo. The website works as before, because it runs as the owner of the files.';
+		// What is too much for one time waits until a person says yes. The rest is done before.
+		$few  = ( $all && $all <= $max ) || ( $group && $group <= $max && ! $k['back'] );
+		return array(
+			( $few ? array() : array( 'confirm' => 'These are many files. Each click changes at most ' . $max . ' of them, and each has its own Undo in History. Go on?' ) ) +
+			$t::item( 'files-rights', $few ? 'fix' : 'ask', $title, $found . ' ' . trim( $left . ( $few ? $does : ' That is too much for one time, so the button changes at most ' . $max . ' of them.' . $does . ' Or ask the hosting company to do it in one step: ' . $steps . '.' ) ), 'file-rights' ),
+		);
 	}
 }

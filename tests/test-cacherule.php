@@ -1,0 +1,668 @@
+<?php
+/**
+ * Tests: no PHP file opens in the folders of a cache, and everything else in them opens as before.
+ *
+ * The pretend server reads the real .htaccess files as Apache does it. That Apache really does it is proven by hand, see
+ * QA-CHECKLIST.md: these tests are about what GuardNgin does with the answers.
+ *
+ * @package GuardNgin
+ */
+
+if ( ! class_exists( 'House_Db' ) ) {
+	require __DIR__ . '/test-house.php';
+}
+foreach ( array(
+	'content_url'              => 'return "https://www.example.com/wp-content/" . ltrim( $a, "/" );',
+	'includes_url'             => 'return "https://www.example.com/wp-includes/" . ltrim( $a, "/" );',
+	'set_url_scheme'           => 'return $a;',
+	'get_template_directory'   => 'return WP_CONTENT_DIR . "/themes/parent";',
+	'get_stylesheet_directory' => 'return WP_CONTENT_DIR . "/themes/child";',
+) as $cache_name => $cache_code ) {
+	if ( ! function_exists( $cache_name ) ) {
+		eval( "function $cache_name( \$a = '', \$b = null ) { $cache_code }" );
+	}
+}
+GuardNgin_Cache_Rule::$pause = 0.002;
+GuardNgin_Cache_Rule::$logs  = array();
+
+const CACHE_FILES = array(
+	'cache/wp-rocket/www.example.com/index.html'                => '<html>Home</html>',
+	'cache/wp-rocket/www.example.com/index.php/post/index.html' => '<html>Post</html>',
+	'cache/min/1/a.css'                                         => 'body{color:red}',
+	'cache/min/1/a.js'                                          => 'var a = 1;',
+);
+
+/**
+ * A web server that reads the real files.
+ *
+ * @param string $kind good, deaf (does not follow .htaccess), dies (an error with FilesMatch in .htaccess), slow (follows
+ *                     a file that is some questions old), down, wall (refuses this server), shut (refuses PHP by itself),
+ *                     breaks (with the rule in the real folder CSS is sent as text), late (dies only in the real folder),
+ *                     nophp (sends the text of PHP files), half (refuses x.php by itself, but not x.php/a), all (with the
+ *                     rule it refuses every file), gone (404 for the whole folder), clears (somebody clears the cache in
+ *                     the middle of the test).
+ */
+function cache_server( $kind ) {
+	$GLOBALS['cache_seen'] = array();
+	$GLOBALS['server']     = static function ( $url ) use ( $kind ) {
+		$say  = static function ( $code, $body = '', $type = 'text/html' ) {
+			return array( 'code' => $code, 'headers' => array( 'Content-Type' => $type ), 'body' => $body );
+		};
+		$path = rawurldecode( ltrim( strtok( substr( $url, strlen( 'https://www.example.com' ) ), '?' ), '/' ) );
+		if ( 'down' === $kind ) {
+			return new WP_Error( 'x', 'no answer' );
+		}
+		if ( 'wall' === $kind ) {
+			return $say( 403, 'no robots' );
+		}
+		if ( '' === $path ) {
+			if ( 'clears' === $kind && cache_htaccess() ) {
+				unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+			}
+			return $say( isset( $GLOBALS['cache_home_code'] ) ? $GLOBALS['cache_home_code'] : 200, isset( $GLOBALS['cache_home'] ) ? $GLOBALS['cache_home'] : '<html>Home</html>' );
+		}
+		if ( 'gone' === $kind && 0 === strpos( $path, 'wp-content/' ) ) {
+			return $say( 404, 'not here' );
+		}
+		if ( 0 === strpos( $path, 'wp-includes/' ) ) {
+			return $say( 200, 'a{}', 'text/css' );
+		}
+		// The file, and what comes after it as in x.php/a.
+		$file = ABSPATH;
+		$dirs = array();
+		foreach ( explode( '/', $path ) as $part ) {
+			$file .= ( ABSPATH === $file ? '' : '/' ) . $part;
+			if ( is_file( $file ) ) {
+				break;
+			}
+			$dirs[] = $file;
+		}
+		$name = basename( $file );
+		$no   = ( 'shut' === $kind && preg_match( '~\.php$~', $name ) ) || ( 'half' === $kind && preg_match( '~\.php$~', $path ) );
+		foreach ( $dirs as $dir ) {
+			$text = is_file( "$dir/.htaccess" ) ? file_get_contents( "$dir/.htaccess" ) : '';
+			if ( 'slow' === $kind && $text ) {
+				$n = &$GLOBALS['cache_seen'][ md5( $dir . $text ) ];
+				if ( ++$n < 4 ) {
+					continue;
+				}
+			}
+			$real = false === strpos( $dir, 'guardngin-test-' );
+			if ( ( 'dies' === $kind || ( 'late' === $kind && $real ) ) && false !== strpos( $text, '<FilesMatch' ) ) {
+				return $say( 500, 'Internal Server Error' );
+			}
+			if ( 'deaf' === $kind ) {
+				continue;
+			}
+			// The last word has the deepest folder.
+			preg_match_all( '~<Files(Match)? "?([^">]+)"?>(.*?)</Files~s', $text, $m, PREG_SET_ORDER );
+			foreach ( $m as $r ) {
+				if ( $r[1] ? preg_match( '~' . $r[2] . '~', $name ) : fnmatch( $r[2], $name ) ) {
+					$no = false !== strpos( $r[3], 'denied' );
+				}
+				$no = $no || 'all' === $kind;
+			}
+			if ( 'breaks' === $kind && $real && false !== strpos( $text, '<FilesMatch' ) && '.css' === substr( $name, -4 ) ) {
+				return $say( 200, file_get_contents( $file ), 'text/plain' );
+			}
+		}
+		if ( $no ) {
+			return $say( 403, 'Forbidden' );
+		}
+		if ( ! is_file( $file ) ) {
+			return $say( 404, 'not here' );
+		}
+		if ( preg_match( '~\.php$~', $name ) && 'nophp' !== $kind ) {
+			ob_start();
+			include $file;
+			return $say( 200, ob_get_clean() );
+		}
+		$types = array( 'css' => 'text/css', 'js' => 'text/javascript', 'html' => 'text/html' );
+		$end   = pathinfo( $name, PATHINFO_EXTENSION );
+		return $say( 200, file_get_contents( $file ), isset( $types[ $end ] ) ? $types[ $end ] : 'text/plain' );
+	};
+}
+
+/** A website with these files in wp-content, and nothing remembered. */
+function cache_site( $files = array(), $kind = 'good' ) {
+	foreach ( GuardNgin_Cache_Rule::FOLDERS as $dir ) {
+		is_link( WP_CONTENT_DIR . '/' . $dir ) ? unlink( WP_CONTENT_DIR . '/' . $dir ) : wipe( WP_CONTENT_DIR . '/' . $dir );
+	}
+	house( $files + CACHE_FILES + array( 'plugins/hello/hello.php' => '<?php // Hello.' ), array() );
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'hello/hello.php' ) );
+	unset( $GLOBALS['cache_home'], $GLOBALS['cache_home_code'] );
+	cache_server( $kind );
+}
+
+/** The points of the check, in as many requests as it wants. */
+function cache_points() {
+	$job = new GuardNgin_Job();
+	for ( $n = 0; $n < 300; $n++ ) {
+		$out = GuardNgin_Check_Files::cache_rule( $job );
+		// Between two requests everything goes through the database.
+		$job->data = unserialize( serialize( $job->data ) );
+		if ( null !== $out ) {
+			$GLOBALS['cache_pieces'] = $n + 1;
+			return array_column( $out, null, 'id' );
+		}
+	}
+	return array( 'files-cache-rule' => array( 'status' => 'never ends', 'fix' => '', 'detail' => '', 'title' => '' ) );
+}
+
+/** The point about the rule: status and fix. */
+function cache_point() {
+	$i = cache_points();
+	return isset( $i['files-cache-rule'] ) ? array( $i['files-cache-rule']['status'], $i['files-cache-rule']['fix'] ) : array();
+}
+
+/** The .htaccess of the cache folder. */
+function cache_htaccess( $dir = 'cache' ) {
+	clearstatcache();
+	return is_file( WP_CONTENT_DIR . "/$dir/.htaccess" ) ? file_get_contents( WP_CONTENT_DIR . "/$dir/.htaccess" ) : null;
+}
+
+/** Everything that a test may leave behind: test folders, files beside .htaccess, an open mark. */
+function cache_left() {
+	$out = array();
+	foreach ( GuardNgin_Cache_Rule::FOLDERS as $dir ) {
+		foreach ( is_dir( WP_CONTENT_DIR . "/$dir" ) ? scandir( WP_CONTENT_DIR . "/$dir" ) : array() as $f ) {
+			if ( preg_match( '~^guardngin-test-|^\.htaccess.+~', $f ) ) {
+				$out[] = "$dir/$f";
+			}
+		}
+	}
+	return get_option( GuardNgin_Cache_Rule::OPEN ) ? array_merge( $out, array( 'open' ) ) : $out;
+}
+
+/** What a visitor gets for a file in wp-content. */
+function cache_get( $path ) {
+	$r = GuardNgin_Tools::get( 'https://www.example.com/wp-content/' . $path );
+	return array( $r['code'], $r['body'] );
+}
+
+/** Run the fix as the timer does. */
+function cache_night() {
+	return GuardNgin_Fixes::apply( 'cache-no-php', 'automatic' );
+}
+
+const CACHE_PART = "# BEGIN GuardNgin\n# A cache needs no PHP files: none may open here\n<FilesMatch \"\\.(?i:php[0-9]?|phtml|phar)$\">\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n</FilesMatch>\n# END GuardNgin\n";
+
+group( 'cache rule: the normal case', static function () {
+	cache_site( array( 'et-cache/12/et-core.css' => 'a{}', 'cache/x.php' => '<?php echo "it runs";' ) );
+	same( 'cache: before, PHP runs there', array( 200, 'it runs' ), cache_get( 'cache/x.php' ) );
+	unlink( WP_CONTENT_DIR . '/cache/x.php' );
+	same( 'cache: a point that repairs itself', array( 'fix', 'cache-no-php' ), cache_point() );
+	same( 'cache: the check leaves nothing', array( array(), null ), array( cache_left(), cache_htaccess() ) );
+	$r = cache_night();
+	same( 'cache: done', array( true, CACHE_PART, CACHE_PART ), array( $r['ok'], cache_htaccess(), cache_htaccess( 'et-cache' ) ) );
+	same( 'cache: names both folders', 1, preg_match( '~wp-content/cache, wp-content/et-cache~', $r['message'] ) );
+	same( 'cache: nothing is left', array(), cache_left() );
+	same( 'cache: ok now', array( 'ok', '' ), cache_point() );
+	file_put_contents( WP_CONTENT_DIR . '/cache/x.php', '<?php echo "it runs";' );
+	file_put_contents( WP_CONTENT_DIR . '/cache/min/1/Y.PHP', '<?php echo "it runs";' );
+	same( 'cache: PHP is refused', array( 403, 403, 403 ), array( cache_get( 'cache/x.php' )[0], cache_get( 'cache/x.php/a' )[0], cache_get( 'cache/min/1/Y.PHP' )[0] ) );
+	same( 'cache: a page below a folder index.php opens', array( 200, '<html>Post</html>' ), cache_get( 'cache/wp-rocket/www.example.com/index.php/post/index.html' ) );
+	same( 'cache: CSS opens', array( 200, 'body{color:red}' ), cache_get( 'cache/min/1/a.css' ) );
+	$line = GuardNgin_Fixes::log()[0];
+	same( 'cache: Undo', array( true, null, null ), array( GuardNgin_Fixes::undo( $line['key'] )['ok'], cache_htaccess(), cache_htaccess( 'et-cache' ) ) );
+	same( 'cache: PHP opens again', array( 200, 'it runs' ), cache_get( 'cache/x.php' ) );
+	unlink( WP_CONTENT_DIR . '/cache/x.php' );
+	unlink( WP_CONTENT_DIR . '/cache/min/1/Y.PHP' );
+	$i = GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] );
+	same( 'cache: after Undo a person decides', array( 'ask', 1 ), array( $i['status'], preg_match( '~took this fix back~', $i['detail'] ) ) );
+} );
+
+group( 'cache rule: which folders', static function () {
+	cache_site();
+	wipe( WP_CONTENT_DIR . '/cache' );
+	same( 'folders: none, no point', array(), cache_points() );
+	mkdir( WP_CONTENT_DIR . '/elsewhere' );
+	file_put_contents( WP_CONTENT_DIR . '/elsewhere/a.css', 'a{}' );
+	symlink( WP_CONTENT_DIR . '/elsewhere', WP_CONTENT_DIR . '/cache' );
+	same( 'folders: a link is not followed', array(), cache_points() );
+	unlink( WP_CONTENT_DIR . '/cache' );
+	wipe( WP_CONTENT_DIR . '/elsewhere' );
+	cache_site();
+	$GLOBALS['stub_multisite'] = true;
+	$GLOBALS['main_site']      = false;
+	same( 'folders: another site of a network does nothing', array(), cache_points() );
+	$GLOBALS['main_site'] = true;
+	same( 'folders: the main site does', array( 'fix', 'cache-no-php' ), cache_point() );
+	unset( $GLOBALS['main_site'] );
+} );
+
+group( 'cache rule: lines of somebody else', static function () {
+	foreach ( array(
+		'lines'        => "Options -Indexes\n",
+		'windows'      => "Options -Indexes\r\nHeader set X-A b\r\n",
+		'no end'       => "# BEGIN supercache\nOptions -Indexes\n# END supercache",
+		'windows, no'  => "A\r\nB",
+		'empty lines'  => "\n\n  Options -Indexes\n\n\n",
+		'only a space' => ' ',
+	) as $n => $text ) {
+		cache_site( array( 'cache/.htaccess' => $text ) );
+		cache_point();
+		same( "foreign $n: written", true, cache_night()['ok'] );
+		$now = cache_htaccess();
+		same( "foreign $n: the lines stay in front", array( 0, 1, false ), array( strpos( $now, $text ), substr_count( $now, '# BEGIN GuardNgin' ), "\r\n" === substr( $text, -2 ) && preg_match( '~(?<!\r)\n~', $now ) > 0 ) );
+		same( "foreign $n: known as ours", true, GuardNgin_Cache_Rule::is_there( 'cache' ) );
+		GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+		same( "foreign $n: every byte is back", $text, cache_htaccess() );
+	}
+	// Somebody adds lines after ours.
+	cache_site();
+	cache_point();
+	cache_night();
+	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', "Header set X-A b\n", FILE_APPEND );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'foreign after: they stay', "Header set X-A b\n", cache_htaccess() );
+	// What GuardNgin does not write in.
+	foreach ( array(
+		'half'       => array( "# BEGIN GuardNgin\nOptions -Indexes\n", 'markers of GuardNgin' ),
+		'mixed'      => array( str_replace( '</FilesMatch>', "</FilesMatch>\nOptions -Indexes", str_replace( 'denied', 'granted', str_replace( 'FilesMatch "', 'FilesMatch "x', CACHE_PART ) ) ), 'markers of GuardNgin' ),
+		'litespeed'  => array( "# LSCACHE_STATIC_PROTECT_V3\nOptions -Indexes\n", 'LiteSpeed Cache' ),
+	) as $n => list( $text, $say ) ) {
+		cache_site( array( 'cache/.htaccess' => $text ) );
+		$i = cache_points()['files-cache-rule'];
+		same( "blocked $n: a person must ask the hosting", array( 'ask', '', 1, 1 ), array( $i['status'], $i['fix'], preg_match( '~' . $say . '~', $i['detail'] ), preg_match( '~Ask the hosting company~', $i['detail'] ) ) );
+		same( "blocked $n: not written", array( false, $text, array() ), array( GuardNgin_Fixes::apply( 'cache-no-php', 'anna' )['ok'], cache_htaccess(), cache_left() ) );
+	}
+	cache_site();
+	file_put_contents( WP_CONTENT_DIR . '/rules', 'Options -Indexes' );
+	symlink( WP_CONTENT_DIR . '/rules', WP_CONTENT_DIR . '/cache/.htaccess' );
+	same( 'blocked link', array( 'ask', '' ), cache_point() );
+	same( 'blocked link: not written', array( false, 'Options -Indexes', true ), array( GuardNgin_Fixes::apply( 'cache-no-php', 'anna' )['ok'], cache_htaccess(), is_link( WP_CONTENT_DIR . '/cache/.htaccess' ) ) );
+	unlink( WP_CONTENT_DIR . '/rules' );
+} );
+
+group( 'cache rule: other servers', static function () {
+	$was = "Options -Indexes\n";
+	foreach ( array( 'deaf' => 'does not follow', 'dies' => 'does not follow', 'late' => 'does not follow', 'breaks' => 'as before' ) as $kind => $say ) {
+		cache_site( array( 'cache/.htaccess' => $was ), $kind );
+		same( "server $kind: a point", array( 'fix', 'cache-no-php' ), cache_point() );
+		$r    = cache_night();
+		same( "server $kind: did not work, nothing is left", array( false, 1, $was, array() ), array( $r['ok'], preg_match( "~$say~", $r['message'] ), cache_htaccess(), cache_left() ) );
+		$i = cache_points()['files-cache-rule'];
+		same( "server $kind: now the hosting company", array( 'ask', '', 'hosting' ), array( $i['status'], $i['fix'], placed_cache( $i ) ) );
+		same( "server $kind: the site is as before", array( 200, 'body{color:red}' ), cache_get( 'cache/min/1/a.css' ) );
+	}
+	// Two folders on such a server: one test is enough, and one sentence.
+	cache_site( array( 'et-cache/a.css' => 'b{}' ), 'deaf' );
+	cache_point();
+	$inner             = $GLOBALS['server'];
+	$asked             = array();
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$asked ) {
+		$asked[ strpos( $url, 'et-cache/' ) ? 'second' : 'first' ] = true;
+		return $inner( $url );
+	};
+	$say = cache_night()['message'];
+	same( 'server deaf: the second folder is not asked', array( 'first' ), array_keys( $asked ) );
+	$i = cache_points()['files-cache-rule'];
+	same( 'server deaf: two folders, tested once, said once', array( 1, 1, 'ask', 1, 1 ), array( substr_count( $say, 'does not follow' ), preg_match( '~^Not possible: [^:]*\.htaccess\.$~', $say ), $i['status'], substr_count( $i['detail'], 'does not follow' ), preg_match( '~run in wp-content/cache, wp-content/et-cache,~', $i['detail'] ) ) );
+	// With an error in the first test folder the real folder is never touched.
+	foreach ( array( 'dies', 'all' ) as $kind ) {
+		cache_site( array(), $kind );
+		cache_point();
+		$GLOBALS['cache_wrote'] = false;
+		$inner                  = $GLOBALS['server'];
+		$GLOBALS['server']      = static function ( $url ) use ( $inner ) {
+			$GLOBALS['cache_wrote'] = $GLOBALS['cache_wrote'] || null !== cache_htaccess();
+			return $inner( $url );
+		};
+		cache_night();
+		same( "server $kind: the real folder never had the rule", false, $GLOBALS['cache_wrote'] );
+	}
+
+	cache_site( array(), 'slow' );
+	cache_point();
+	same( 'server slow: waits for it', array( true, CACHE_PART, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+
+	cache_site( array(), 'nophp' );
+	same( 'server nophp: the text of PHP files is open', array( 'fix', 'cache-no-php' ), cache_point() );
+
+	cache_site( array(), 'shut' );
+	same( 'server shut: nothing to do', array( 'ok', '' ), cache_point() );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	same( 'server shut: nothing is written', array( true, null, 1 ), array( $r['ok'], cache_htaccess(), preg_match( '~already~', $r['message'] ) ) );
+
+	cache_site( array(), 'half' );
+	same( 'server half: x.php/a opens, so it is not refused', array( 'fix', 'cache-no-php' ), cache_point() );
+	same( 'server half: the rule', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+
+	cache_site( array(), 'all' );
+	cache_point();
+	same( 'server all: other files must open, so no rule', array( false, null, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+
+	cache_site( array(), 'gone' );
+	same( 'server gone: 404 for everything says nothing', array( 'info', '' ), cache_point() );
+
+	cache_site( array(), 'clears' );
+	cache_point();
+	$r = cache_night();
+	same( 'server clears: the rule is not there, so it is not done', array( false, 1, null, array() ), array( $r['ok'], preg_match( '~no clear answer~', $r['message'] ), cache_htaccess(), cache_left() ) );
+	cache_server( 'good' );
+	same( 'server clears: the next time', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+
+	// The time is over after the first folder.
+	cache_site( array( 'et-cache/a.css' => 'b{}' ) );
+	cache_point();
+	GuardNgin_Cache_Rule::$start = 0.0;
+	$r                           = cache_night();
+	GuardNgin_Cache_Rule::$start = 8.0;
+	same( 'time: one folder now, the other the next time', array( true, 1, CACHE_PART, null, array( 'fix', 'cache-no-php' ) ), array( $r['ok'], preg_match( '~Folders for the next time: 1\.~', $r['message'] ), cache_htaccess(), cache_htaccess( 'et-cache' ), cache_point() ) );
+
+	foreach ( array( 'down', 'wall' ) as $kind ) {
+		cache_site( array(), $kind );
+		same( "server $kind: it is not known", array( 'info', '' ), cache_point() );
+		// It was open yesterday, and today the website does not answer.
+		cache_server( 'good' );
+		cache_site();
+		cache_point();
+		cache_server( $kind );
+		$r = cache_night();
+		same( "server $kind: nothing is changed", array( false, null, array(), 1 ), array( $r['ok'], cache_htaccess(), cache_left(), preg_match( '~no clear answer~', $r['message'] ) ) );
+	}
+	$e = count( get_option( GuardNgin_Events::OPTION, array() ) );
+	cache_night();
+	same( 'server wall: the second time without a line in History', $e, count( get_option( GuardNgin_Events::OPTION, array() ) ) );
+
+	cache_site();
+	cache_point();
+	$GLOBALS['cache_home_code'] = 503;
+	same( 'server: a website that is ill is left alone', array( false, null, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+} );
+
+group( 'cache rule: somebody needs PHP there', static function () {
+	// Autoptimize without static files.
+	cache_site( array( 'plugins/autoptimize/autoptimize.php' => '<?php' ) );
+	$GLOBALS['options']['active_plugins'][] = 'autoptimize/autoptimize.php';
+	$i = cache_points()['files-cache-rule'];
+	same( 'needs: Autoptimize, a person decides', array( 'ask', 'cache-no-php', 1, 1 ), array( $i['status'], $i['fix'], preg_match( '~Autoptimize~', $i['confirm'] ), preg_match( '~Autoptimize~', $i['detail'] ) ) );
+	same( 'needs: never by itself', array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
+	same( 'needs: with the button it is done', array( true, CACHE_PART ), array( GuardNgin_Fixes::apply( 'cache-no-php', 'anna' )['ok'], cache_htaccess() ) );
+	cache_site( array( 'plugins/autoptimize/autoptimize.php' => '<?php' ) );
+	$GLOBALS['options']['active_plugins'][]          = 'autoptimize/autoptimize.php';
+	$GLOBALS['options']['autoptimize_cache_nogzip'] = 'on';
+	same( 'needs: Autoptimize with static files does not', array( 'fix', 'cache-no-php' ), cache_point() );
+
+	foreach ( array(
+		"content_url( '/cache/thumb/show.php' )"                 => true,
+		"WP_CONTENT_URL . '/cache/x/' . \$hash . '.php'"          => true,
+		"'https://www.example.com/wp-content/cache/a/b.php?x=1'" => true,
+		"\"/wp-content/et-cache/css.php\""                       => true,
+		"WP_CONTENT_DIR . '/cache/config.php'"                   => false,
+		"content_url( '/cache/min/a.css' )"                      => false,
+		"plugins_url( 'cache/show.php' )"                        => false,
+		"content_url( '/cache/' ) . \$x; include 'a.php'"         => false,
+	) as $code => $want ) {
+		cache_site( array( 'plugins/hello/inc/a.php' => "<?php\n\$u = $code;\n" ) );
+		same( "address $code", $want ? 'ask' : 'fix', cache_point()[0] );
+	}
+	cache_site( array( 'plugins/hello/a.php' => "<?php\n// Was content_url( '/cache/thumb/show.php' ) before.\n" ) );
+	same( 'address in a comment', 'fix', cache_point()[0] );
+	cache_site( array( 'plugins/asleep/a.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
+	same( 'address in a plugin that is off', 'fix', cache_point()[0] );
+	// A new version of a plugin has such an address.
+	cache_site();
+	cache_point();
+	$again = static function () {
+		$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
+		return cache_point()[0];
+	};
+	$file  = WP_CONTENT_DIR . '/plugins/hello/hello.php';
+	file_put_contents( WP_CONTENT_DIR . '/plugins/hello/b.js', 'var u = "https://www.example.com/wp-content/cache/thumb/show.php";' );
+	same( 'address in a new version: the same version is not read again', 'fix', $again() );
+	touch( $file, filemtime( $file ) + 60 );
+	same( 'address in a new version', 'ask', $again() );
+	cache_site( array( 'themes/child/functions.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
+	same( 'address in the theme', 'ask', cache_point()[0] );
+	cache_site( array( 'mu-plugins/x.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
+	same( 'address in a must-use plugin', 'ask', cache_point()[0] );
+
+	cache_site();
+	$GLOBALS['cache_home'] = '<html><script src="https://www.example.com/wp-content/cache/js/all.php?a=1"></script></html>';
+	same( 'the front page has such an address', 'ask', cache_point()[0] );
+	$GLOBALS['cache_home'] = '<html><link href="https://www.example.com/wp-content/cache/min/1/a.css"></html>';
+	cache_site();
+	same( 'the front page has only CSS', 'fix', cache_point()[0] );
+
+	// A .htaccess in a folder of the cache is stronger than the rule above it.
+	foreach ( array(
+		'Files'       => array( "<Files *.php>\nRequire all granted\n</Files>\n", 'ask' ),
+		'old Apache'  => array( "<IfModule x.c>\n  <Files \"*.php\">\n    Order allow,deny\n    Allow from all\n  </Files>\n</IfModule>\n", 'ask' ),
+		'everything'  => array( "<FilesMatch \".*\">\nRequire all granted\n</FilesMatch>\n", 'ask' ),
+		'one name'    => array( "<Files index.php>\nRequire all granted\n</Files>\n", 'ask' ),
+		'with ~'      => array( "<Files ~ \"\\.ph\">\nRequire all granted\n</Files>\n", 'ask' ),
+		'a handler'   => array( "AddHandler application/x-httpd-php .css\n", 'ask' ),
+		'a type'      => array( "<FilesMatch \"\\.jpg$\">\nSetHandler application/x-httpd-php\n</FilesMatch>\n", 'ask' ),
+		'refused'     => array( "<Files *.php>\nRequire all denied\n</Files>\n<Files *.css>\nRequire all granted\n</Files>\n", 'fix' ),
+		'only CSS'    => array( "<FilesMatch \"\\.(css|js)$\">\nRequire all granted\n</FilesMatch>\n", 'fix' ),
+		'no Files'    => array( "Require all granted\n", 'fix' ),
+		'broken'      => array( "<FilesMatch \"(\">\nRequire all granted\n</FilesMatch>\n", 'fix' ),
+		'a comment'   => array( "# AddHandler application/x-httpd-php .css\n# <Files *.php>\n# Require all granted\n# </Files>\n", 'fix' ),
+	) as $what => list( $text, $is ) ) {
+		cache_site( array( 'cache/js/.htaccess' => $text ) );
+		same( "a deeper file, $what", $is, cache_point()[0] );
+	}
+	// The rule is in, and such a file comes later: that is not "all is refused".
+	cache_site();
+	cache_point();
+	cache_night();
+	mkdir( WP_CONTENT_DIR . '/cache/js/deep', 0755, true );
+	file_put_contents( WP_CONTENT_DIR . '/cache/js/deep/.htaccess', "<Files *.php>\nRequire all granted\n</Files>\n" );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
+	$i = cache_points()['files-cache-rule'];
+	same( 'a deeper file comes later', array( 'info', 1, 1 ), array( $i['status'], preg_match( '~not in every folder~', $i['title'] ), preg_match( '~wp-content/cache/js/deep~', $i['detail'] ) ) );
+} );
+
+group( 'cache rule: PHP files that are there', static function () {
+	$fine = array(
+		'boost'     => "<?php die();\n/*\n * Configuration data. Do not edit.\n",
+		'w3tc'      => '<?php exit; ?>{"a":1}',
+		'wpo'       => "<?php\nif (!defined('ABSPATH')) die('No direct access allowed');\n\n\$GLOBALS['wpo_cache_config'] = 1;\n",
+		'guard or'  => "<?php\n// A file.\ndefined( 'ABSPATH' ) || exit;\nfunction a() {}\n",
+		'guard {'   => "<?php\n/** A. */\nif ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n",
+		'twig'      => "<?php\n\nuse Twig\\Environment;\n\n/* index.twig */\nclass __TwigTemplate_ab12 extends Template\n{\n}\n",
+		'empty'     => '',
+	);
+	foreach ( $fine as $n => $text ) {
+		cache_site( array( 'cache/a/x.php' => $text ) );
+		$i = cache_points();
+		same( "there $n: no question", array( array( 'files-cache-rule' ), 'fix' ), array( array_keys( $i ), $i['files-cache-rule']['status'] ) );
+	}
+	foreach ( array(
+		'hack'     => '<?php eval( $_POST["a"] );',
+		'hidden'   => "<?php\n// die();\nsystem( \$_GET['a'] );",
+		'late die' => "<?php\nsystem( \$_GET['a'] ); die();",
+		'no guard' => "<?php\nif ( defined( 'ABSPATH' ) ) { exit; }\nsystem( \$_GET['a'] );",
+	) as $n => $text ) {
+		cache_site( array( 'cache/a/x.php' => $text, 'cache/index.php' => '<?php // Silence is golden.' ) );
+		$i = cache_points();
+		same( "there $n: a person looks", array( 'ask', 1, 'ask', 1 ), array( $i['files-cache-php']['status'], preg_match( '~wp-content/cache/a/x\.php\. ~', $i['files-cache-php']['detail'] ), $i['files-cache-rule']['status'], preg_match( '~nobody knows~', $i['files-cache-rule']['confirm'] ) ) );
+		same( "there $n: no name in the title", false, strpos( $i['files-cache-php']['title'], 'x.php' ) );
+		same( "there $n: not by itself", array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
+	}
+} );
+
+group( 'cache rule: the log of the server', static function () {
+	// Where the logs are is proven on the real website of QA-CHECKLIST.md.
+	GuardNgin_Cache_Rule::$logs = array( ABSPATH . 'access.log' );
+	$log                        = static function ( $lines ) {
+		file_put_contents( ABSPATH . 'access.log', implode( "\n", $lines ) . "\n" );
+	};
+	$line                       = static function ( $path, $code ) {
+		return '192.0.2.1 - - [31/Dec/2026:01:00:00 +0000] "GET ' . $path . ' HTTP/1.1" ' . $code . ' 100 "-" "x"';
+	};
+	foreach ( array(
+		'opened'          => array( '/wp-content/cache/js/all.php?a=1', 200, 'ask' ),
+		'not found'       => array( '/wp-content/cache/js/all.php', 404, 'fix' ),
+		'another folder'  => array( '/wp-content/plugins/x/cache/all.php', 200, 'fix' ),
+		'an empty index'  => array( '/wp-content/cache/index.php', 200, 'fix' ),
+		'our own test'    => array( '/wp-content/cache/guardngin-test-abc/x.php', 200, 'fix' ),
+		'a page'          => array( '/index.php/post/', 200, 'fix' ),
+	) as $n => list( $path, $code, $want ) ) {
+		cache_site();
+		$log( array( $line( '/', 200 ), $line( $path, $code ) ) );
+		same( "log $n", $want, cache_point()[0] );
+	}
+	GuardNgin_Cache_Rule::$logs = array();
+	unlink( ABSPATH . 'access.log' );
+} );
+
+group( 'cache rule: the cache is cleared', static function () {
+	cache_site();
+	cache_point();
+	cache_night();
+	$events = static function () {
+		return count( get_option( GuardNgin_Events::OPTION, array() ) );
+	};
+	$n = $events();
+	same( 'cleared: one line in History', 1, $n );
+	$GLOBALS['asked'] = array();
+	same( 'cleared: nothing happened, the website is not asked', array( 'ok', array() ), array( cache_point()[0], $GLOBALS['asked'] ) );
+	for ( $day = 1; $day < 4; $day++ ) {
+		unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+		same( "cleared $day: seen", array( 'fix', 'cache-no-php' ), cache_point() );
+		same( "cleared $day: back", array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+	}
+	same( 'cleared: no new line in History', $n, $events() );
+	$log = GuardNgin_Fixes::log();
+	same( 'cleared: the log keeps the first line only, the ones of other fixes stay in it', array( 1, true ), array( count( $log ), $log[0]['ok'] ) );
+	same( 'cleared: Undo of the first line takes it out', array( true, null ), array( GuardNgin_Fixes::undo( $log[0]['key'] )['ok'], cache_htaccess() ) );
+	same( 'cleared: and it stays out', 'ask', GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] )['status'] );
+	// The whole folder is gone, and new.
+	cache_site();
+	cache_point();
+	cache_night();
+	wipe( WP_CONTENT_DIR . '/cache' );
+	same( 'cleared: no folder, no point', array(), cache_points() );
+	mkdir( WP_CONTENT_DIR . '/cache' );
+	same( 'cleared: a new folder', array( array( 'fix', 'cache-no-php' ), true, CACHE_PART ), array( cache_point(), cache_night()['ok'], cache_htaccess() ) );
+	// A second folder comes later: that is news.
+	mkdir( WP_CONTENT_DIR . '/et-cache' );
+	$n = $events();
+	same( 'cleared: Divi comes later', array( array( 'fix', 'cache-no-php' ), true, $n + 1 ), array( cache_point(), cache_night()['ok'], $events() ) );
+	// After some days everything is looked at again.
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
+	cache_server( 'deaf' );
+	same( 'cleared: a new server does not follow it any more', 'fix', cache_point()[0] );
+
+	// GuardNgin was deleted and installed again, or a copy of the database came back: the rule in the file says it.
+	cache_site();
+	cache_point();
+	cache_night();
+	$GLOBALS['options'] = array_diff_key( $GLOBALS['options'], array( GuardNgin_Cache_Rule::STATE => 1, GuardNgin_Fixes::LOG => 1, GuardNgin_Events::OPTION => 1 ) );
+	same( 'state lost: still closed, and nothing to do', array( 'ok', 1 ), array( cache_point()[0], preg_match( '~^This website refuses PHP files .* already~', cache_night()['message'] ) ) );
+	$n = $events();
+	unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+	same( 'state lost, then cleared: seen, and back again', array( 'fix', true, CACHE_PART ), array( cache_point()[0], cache_night()['ok'], cache_htaccess() ) );
+	same( 'state lost, then cleared: one line, so that somebody can take it back', array( $n + 1, true ), array( $events(), GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[1]['key'] )['ok'] ) );
+	cache_site();
+	cache_point();
+	cache_night();
+	// Other fixes pushed the line with the Undo out of the log.
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array();
+	for ( $day = 1; $day < 4; $day++ ) {
+		unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+		cache_point();
+		cache_night();
+	}
+	same( 'cleared, and no Undo is left: one new line, and then quiet again', array( 2, 1, true ), array( $events(), count( GuardNgin_Fixes::log() ), GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'] ) );
+} );
+
+group( 'cache rule: PHP stops half-way', static function () {
+	$was = "Options -Indexes\n";
+	cache_site( array( 'cache/.htaccess' => $was ) );
+	cache_point();
+	$inner             = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url ) use ( $inner ) {
+		if ( get_option( GuardNgin_Cache_Rule::OPEN ) ) {
+			throw new RuntimeException( 'killed' );
+		}
+		return $inner( $url );
+	};
+	same( 'stops: an error takes it out at once', array( false, $was, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+	// Killed without a last word: the file and the mark stay.
+	cache_server( 'good' );
+	$with = $was . CACHE_PART;
+	foreach ( array( 10 => $with, 100 => $was ) as $age => $want ) {
+		file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
+		$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() - $age );
+		GuardNgin_Schedule::finish_cache_rule();
+		same( "stops: $age seconds later", array( $want, $want === $with ), array( cache_htaccess(), (bool) get_option( GuardNgin_Cache_Rule::OPEN ) ) );
+	}
+	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() );
+	same( 'stops: another test is running, no second one', array( false, $with ), array( cache_night()['ok'], cache_htaccess() ) );
+	GuardNgin_Cache_Rule::finish( true );
+	same( 'stops: switched off in the middle', array( $was, array() ), array( cache_htaccess(), cache_left() ) );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => '../uploads', 'time' => 1 );
+	GuardNgin_Schedule::finish_cache_rule();
+	same( 'stops: an odd name only goes', false, get_option( GuardNgin_Cache_Rule::OPEN ) );
+	// The same from the beginning, with everything that is there at the moment of the kill.
+	cache_site( array( 'cache/.htaccess' => $was ) );
+	cache_point();
+	$inner             = $GLOBALS['server'];
+	$at                = null;
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$at ) {
+		if ( ! $at && get_option( GuardNgin_Cache_Rule::OPEN ) && cache_htaccess() ) {
+			$at = $GLOBALS['options'];
+		}
+		return $inner( $url );
+	};
+	cache_night();
+	$GLOBALS['options'] = $at;
+	mkdir( WP_CONTENT_DIR . '/cache/guardngin-test-left' );
+	file_put_contents( WP_CONTENT_DIR . '/cache/guardngin-test-left/x.php', '<?php' );
+	touch( WP_CONTENT_DIR . '/cache/guardngin-test-left', time() - 200 );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ]['time'] -= 100;
+	GuardNgin_Schedule::finish_cache_rule();
+	same( 'killed: the file is as before, and the test folder is gone', array( $was, array() ), array( cache_htaccess(), cache_left() ) );
+	$i = GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] );
+	same( 'killed: a button, and why', array( 'ask', 'cache-no-php', 1 ), array( $i['status'], $i['fix'], preg_match( '~PHP stopped during this fix~', $i['detail'] ) ) );
+	same( 'killed: not for ever', true, $GLOBALS['options'][ GuardNgin_Fixes::OFF ]['cache-no-php']['until'] > time() );
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ]['cache-no-php']['until'] -= 7 * DAY_IN_SECONDS;
+	same( 'killed: after a week it is tried again by itself', array( 'fix', true, $was . CACHE_PART ), array( GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] )['status'], cache_night()['ok'], cache_htaccess() ) );
+	// An old test folder goes, one of another request stays.
+	cache_site();
+	cache_point();
+	foreach ( array( 'old' => 7200, 'new' => 5 ) as $n => $age ) {
+		file_put_contents( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", 'x' );
+		touch( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", time() - $age );
+		mkdir( WP_CONTENT_DIR . "/cache/guardngin-test-$n" );
+		file_put_contents( WP_CONTENT_DIR . "/cache/guardngin-test-$n/x.php", '<?php' );
+		touch( WP_CONTENT_DIR . "/cache/guardngin-test-$n", time() - $age );
+	}
+	cache_point();
+	same( 'stops: old test folders go, also when the website is not asked', array( 'cache/.htaccess.new.gn-tmp', 'cache/guardngin-test-new' ), cache_left() );
+} );
+
+group( 'cache rule: small pieces, and a run that may not write', static function () {
+	$many = array();
+	for ( $n = 0; $n < 40; $n++ ) {
+		$many[ "plugins/hello/inc/$n.php" ] = '<?php // ' . $n;
+		$many[ "cache/a/$n.html" ]          = 'x';
+	}
+	$many['plugins/hello/inc/zz.php'] = "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n";
+	$many['cache/a/zz.php']           = '<?php eval( 1 );';
+	cache_site( $many );
+	GuardNgin_Job::clock( 0 );
+	$job = new GuardNgin_Job();
+	for ( $n = 0; $n < 500; $n++ ) {
+		GuardNgin_Job::clock( 2 === $n % 3 ? 60 : 0 ); // Every third request has time.
+		$out       = GuardNgin_Check_Files::cache_rule( $job );
+		$job->data = unserialize( serialize( $job->data ) );
+		if ( null !== $out ) {
+			break;
+		}
+	}
+	GuardNgin_Job::clock( null );
+	$out = array_column( (array) $out, null, 'id' );
+	same( 'pieces: both are found', array( true, 1, 1 ), array( $n > 1, count( $out ) - 1, preg_match( '~hello uses~', $out['files-cache-rule']['confirm'] ) ) );
+} );
+
+/** Where a person must go for this point. */
+function placed_cache( $i ) {
+	$i = GuardNgin_Tools::place( array( 'items' => array( $i ) ) )['items'][0];
+	return isset( $i['where'] ) ? $i['where'] : '';
+}

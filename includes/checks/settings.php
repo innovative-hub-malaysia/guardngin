@@ -101,7 +101,7 @@ class GuardNgin_Check_Settings {
 			return $t::item( 'settings-address', 'ask', 'Site address: ' . $home, 'WordPress address: ' . $site . '. Both should be the same.' );
 		}
 		if ( ! $good ) {
-			return $t::item( 'settings-address', 'info', 'Site address: ' . $home, 'WordPress address: ' . $site . '. In one of them only https is missing. "Security" says what happens with it.' );
+			return $t::item( 'settings-address', 'ok', 'Site address: ' . $home, 'WordPress address: ' . $site . '. In one of them only https is missing. "Security" says what happens with it.' );
 		}
 		return $t::item( 'settings-address', 'ok', 'Site address: ' . $home, 0 === stripos( $home, 'http:' ) ? 'Still with http. "Security" says what happens with https.' : '' );
 	}

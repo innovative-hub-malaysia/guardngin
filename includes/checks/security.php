@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -231,12 +231,32 @@ class GuardNgin_Check_Security {
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			$out[] = $t::item( 'security-debug', 'ask', 'WP_DEBUG is on', defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY ? 'Visitors can see errors. Ask the hosting company to set WP_DEBUG to false in wp-config.php.' : 'When the search for the problem is finished, ask the hosting company to set WP_DEBUG to false in wp-config.php.' );
 		}
-		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
-		if ( is_file( $conf ) ) {
-			$mode  = fileperms( $conf ) & 0777;
-			$out[] = $t::item( 'security-config-mode', ( $mode & 0007 ) || ( $mode & 0020 ) ? 'ask' : 'ok', 'wp-config.php rights: ' . decoct( $mode ), ( $mode & 0007 ) || ( $mode & 0020 ) ? 'It must be 640 or stricter, because this file holds the database password. ' . self::with_aios( 'set it in All-In-One Security > File security > File permissions.' ) : '' );
+		$conf = GuardNgin_Rights::config();
+		if ( $conf ) {
+			$s     = GuardNgin_Rights::stat( $conf );
+			$mode  = $s ? $s['mode'] : fileperms( ( '../wp-config.php' === $conf ? dirname( ABSPATH ) . '/' : ABSPATH ) . 'wp-config.php' ) & 0777;
+			$out[] = self::judge_config( $mode, $s && ( $mode & 0027 ) ? GuardNgin_Rights::by( GuardNgin_Rights::who() ) : '' );
 		}
 		return $out;
+	}
+
+	/**
+	 * May others read or change wp-config.php?
+	 *
+	 * @param int    $mode Its rights.
+	 * @param string $by   Does PHP run as its owner? See GuardNgin_Rights::by().
+	 * @return array Item.
+	 */
+	public static function judge_config( $mode, $by ) {
+		$t     = 'GuardNgin_Tools';
+		$title = 'wp-config.php rights: ' . decoct( $mode );
+		if ( ! ( $mode & 0027 ) ) {
+			return $t::item( 'security-config-mode', 'ok', $title );
+		}
+		$ask = 'It must be 640 or stricter, because this file holds the password of the database. ' . ( 'other' === $by ? 'PHP runs here as another user than the owner of the file. So GuardNgin changes nothing: with a wrong group the website would stop. Ask the hosting company to set it to 640, with the group that PHP runs in, and to open the website after it.' : 'It is not known as which user PHP runs here, so GuardNgin changes nothing. Ask the hosting company to set it to 640, and to open the website after it.' );
+		return 'own' === $by
+			? $t::item( 'security-config-mode', 'fix', $title, 'This file holds the password of the database, and others on the server may read it. GuardNgin sets it to 640 or stricter and tests the website. When the website does not answer, the old rights come back.', 'config-rights' )
+			: $t::item( 'security-config-mode', 'ask', $title, $ask );
 	}
 
 	/**
@@ -306,10 +326,12 @@ class GuardNgin_Check_Security {
 		if ( $r['on'] ) {
 			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
 		}
-		$cache = $t::page_cache();
-		// In a network the setting of the main site counts for all.
-		if ( $cache && ! empty( $c['aiowps_enable_salt_postfix'] ) && is_main_site() ) {
-			$out[] = $t::item( 'security-aios-keys', 'ask', 'All-In-One Security makes new login keys every week, together with a page cache', 'The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. Switch it off: WP Security > User Security > Salt, "Enable salt postfix". Everybody who is logged in has to log in again after that.' );
+		$keys  = 'GuardNgin_Login_Keys';
+		$cache = $keys::cache();
+		if ( $cache && $keys::is_on() ) {
+			// When nobody knows the time zone, the round can come by day.
+			$night = GuardNgin_Schedule::is_quiet( GuardNgin_Schedule::next() );
+			$out[] = $t::item( 'security-aios-keys', $keys::can_clear() && $night ? 'fix' : 'ask', 'All-In-One Security changes the login keys, and that does not go together with a page cache', ( wp_next_scheduled( $keys::TIMER ) ? 'It does this every week.' : 'It can do this at any time, although its timer for every week is not there at the moment.' ) . ' The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. ' . ( $keys::can_clear() ? '' : 'GuardNgin cannot clear this page cache by itself, so clear it directly after the button. ' ) . ( $night || ! $keys::can_clear() ? '' : 'GuardNgin does this by itself only at night, and it does not know when it is night here, because no time zone was chosen: Settings > General. Choose it, or use the button at a quiet time. ' ) . 'The setting is WP Security > User Security > Salt, "Enable salt postfix". When it is switched off, everybody who is logged in has to log in once more.', 'aios-keys' );
 		}
 		$slug = isset( $c['aiowps_login_page_slug'] ) ? (string) $c['aiowps_login_page_slug'] : '';
 		if ( ! empty( $c['aiowps_enable_rename_login_page'] ) && '-admin' !== substr( $slug, -6 ) ) {
@@ -512,7 +534,8 @@ class GuardNgin_Check_Security {
 		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
 		$url = set_url_scheme( content_url( 'aiowps_backups/index.html' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
 		$r   = GuardNgin_Tools::get( $url, array( 'redirection' => 0 ) );
-		return array( self::judge_copy( $mode, $r['code'], is_file( $dir . 'index.html' ) ) );
+		$own = ( $mode & 0077 ) && GuardNgin_Rights::copies() && 'own' === GuardNgin_Rights::by( GuardNgin_Rights::who() );
+		return array( self::judge_copy( $mode, $r['code'], is_file( $dir . 'index.html' ), $own ) );
 	}
 
 	/**
@@ -521,9 +544,10 @@ class GuardNgin_Check_Security {
 	 * @param int  $mode  Rights of the file.
 	 * @param int  $code  Answer for a file in the same folder.
 	 * @param bool $there That file exists.
+	 * @param bool $own   GuardNgin can set the rights itself.
 	 * @return array
 	 */
-	public static function judge_copy( $mode, $code, $there ) {
+	public static function judge_copy( $mode, $code, $there, $own = false ) {
 		$t      = 'GuardNgin_Tools';
 		$closed = in_array( $code, array( 401, 403 ), true ) || ( $there && in_array( $code, array( 404, 410 ), true ) );
 		$open   = $there && 200 === $code;
@@ -534,6 +558,10 @@ class GuardNgin_Check_Security {
 				$loose ? 'Other accounts on the server may read the file: rights ' . decoct( $mode ) . '.' : '',
 			)
 		);
+		if ( $loose && $own ) {
+			// The next check says what is left, such as an open folder.
+			return $t::item( 'security-config-copy', 'fix', 'A copy of wp-config.php is not protected well enough', implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. GuardNgin sets the rights of the file to 600.', 'config-rights' );
+		}
 		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $open || $loose ? 'A copy of wp-config.php is not protected well enough' : ( $why ? 'Is the copy of wp-config.php protected? It could not be checked' : 'The copy of wp-config.php is protected' ), $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' );
 	}
 
@@ -573,7 +601,7 @@ class GuardNgin_Check_Security {
 			return array( $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate', 'https does not open when the server asks for it. When it does not open in a browser either, ask the hosting company to install a certificate. After that GuardNgin changes the website to https.' ) );
 		}
 		if ( 'bad' === $r['is'] ) {
-			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid', $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' ) );
+			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid', $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' . ( GuardNgin_Https::is_on() ? '' : ' After that GuardNgin changes the website to https.' ) ) );
 		}
 		if ( 'ok' !== $r['is'] || null === $r['days'] ) {
 			return array( $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' ) );

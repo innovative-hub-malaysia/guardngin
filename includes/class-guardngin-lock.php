@@ -88,6 +88,11 @@ class GuardNgin_Lock {
 	 */
 	public static function fresh( $name, $none = false ) {
 		wp_cache_delete( $name, 'options' );
+		$all = wp_cache_get( 'alloptions', 'options' );
+		if ( is_array( $all ) && isset( $all[ $name ] ) ) {
+			// It was loaded at the start, in one piece with many others.
+			wp_cache_delete( 'alloptions', 'options' );
+		}
 		$not = wp_cache_get( 'notoptions', 'options' );
 		if ( is_array( $not ) && isset( $not[ $name ] ) ) {
 			unset( $not[ $name ] );

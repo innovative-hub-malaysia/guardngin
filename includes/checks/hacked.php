@@ -1318,8 +1318,8 @@ class GuardNgin_Check_Hacked {
 	public static function sitemap( $job ) {
 		$own = self::own_hosts();
 		if ( ! isset( $job->data['todo'] ) ) {
-			$r         = GuardNgin_Tools::get( home_url( '/robots.txt' ) );
-			$job->data = array( 'todo' => array(), 'guess' => array(), 'bad' => array(), 'spam' => array(), 'related' => array(), 'read' => 0, 'unread' => array(), 'n' => 0 );
+			$r         = GuardNgin_Tools::robots();
+			$job->data = array( 'todo' => array(), 'guess' => array(), 'bad' => array(), 'spam' => array(), 'related' => array(), 'read' => 0, 'unread' => array(), 'n' => 0, 'cut' => false );
 			$s         = self::seen( array( 'body' => '' ) + $r, $own );
 			if ( $s['to'] ) {
 				$job->data['bad'][] = 'robots.txt goes to ' . $s['to'];
@@ -1347,7 +1347,7 @@ class GuardNgin_Check_Hacked {
 		while ( $job->data['todo'] || ( ! $job->data['read'] && $job->data['guess'] ) ) {
 			$sure = (bool) $job->data['todo'];
 			$url  = $sure ? array_shift( $job->data['todo'] ) : array_shift( $job->data['guess'] );
-			$r    = GuardNgin_Tools::get( $url );
+			$r    = GuardNgin_Tools::sitemap( $url );
 			$name = basename( (string) wp_parse_url( $url, PHP_URL_PATH ) );
 			$to   = self::seen( array( 'body' => '' ) + $r, $own )['to'];
 			if ( $to ) {
@@ -1360,6 +1360,7 @@ class GuardNgin_Check_Hacked {
 				}
 				$job->data['spam'] = array_slice( array_merge( $job->data['spam'], $found['spam'] ), 0, 100 );
 				$job->data['n']   += $found['n'];
+				$job->data['cut']  = $job->data['cut'] || $r['cut'];
 
 				$job->data['related'] = array_slice( array_merge( $job->data['related'], $found['related'] ), 0, 100 );
 				if ( 'sitemapindex' === strtolower( $kind[1] ) ) {
@@ -1450,6 +1451,7 @@ class GuardNgin_Check_Hacked {
 		if ( $weak ) {
 			return $t::item( 'hacked-sitemap', 'info', 'The sitemap has some pages about a subject that spam likes', $weak . '. Look whether the website really writes about this.' );
 		}
-		return $d['read'] ? $t::item( 'hacked-sitemap', 'ok', 'robots.txt and the sitemap name only this website', $d['n'] . ' addresses looked at.' ) : $t::item( 'hacked-sitemap', 'info', 'No sitemap found', 'Nothing in robots.txt leads to another website.' );
+		$n = ( empty( $d['cut'] ) ? '' : 'More than ' ) . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . ' looked at.' . ( empty( $d['cut'] ) ? '' : ' GuardNgin read only the first ' . $t::mb( $t::SITEMAP ) . ' of a very large file.' );
+		return $d['read'] ? $t::item( 'hacked-sitemap', 'ok', 'robots.txt and the sitemap name only this website', $n ) : $t::item( 'hacked-sitemap', 'info', 'No sitemap found', 'Nothing in robots.txt leads to another website.' );
 	}
 }

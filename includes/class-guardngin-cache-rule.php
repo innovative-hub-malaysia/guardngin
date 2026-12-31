@@ -1,0 +1,1004 @@
+<?php
+/**
+ * No PHP file opens in the folders of a cache, such as wp-content/cache. A cache holds saved pages, CSS and pictures.
+ *
+ * The rule is first tried in an own test folder. Only when it works there, it goes in the .htaccess of the cache folder:
+ * the server sends visitors saved pages from there, so an error of the server would be seen by everybody.
+ *
+ * It looks at the file name only, not at folders and not at other rules: a saved page of /index.php/news/ has a folder
+ * index.php in its path, and the rewrite rules above keep working. See README, "Rule in the cache folders".
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Cache_Rule
+ */
+class GuardNgin_Cache_Rule {
+
+	/** Option: folder => runs, time, own = our rule is in, why, until. And "code" => sum of the plugins that were read, and what was found. */
+	const STATE = 'guardngin_cache_rule';
+
+	/** Option while the rule stands in a real folder and is not proven yet: folder and time. */
+	const OPEN = GuardNgin_Schedule::CACHE_OPEN;
+
+	/** Folders in wp-content that belong to a cache: WP Rocket and most others, Divi, LiteSpeed Cache, Jetpack Boost, Hummingbird. */
+	const FOLDERS = array( 'cache', 'et-cache', 'litespeed', 'boost-cache', 'wphb-cache' );
+
+	const LINES = array(
+		'# A cache needs no PHP files: none may open here',
+		'<FilesMatch "\.(?i:php[0-9]?|phtml|phar)$">',
+		'<IfModule mod_authz_core.c>',
+		'Require all denied',
+		'</IfModule>',
+		'<IfModule !mod_authz_core.c>',
+		'Order allow,deny',
+		'Deny from all',
+		'</IfModule>',
+		'</FilesMatch>',
+	);
+
+	/** Our part of the file, with its line end. */
+	const PART = '~^[ \t]*# BEGIN GuardNgin\b.*?^[ \t]*# END GuardNgin\b[^\r\n]*(\r?\n|\z)~ms';
+
+	/** A reason that is true for every folder of the same server. */
+	const DEAF = 'The server does not follow a rule in .htaccess.';
+
+	/** Start of the name of a test folder. It is there for some seconds. */
+	const PROBE = 'guardngin-test-';
+
+	/** So many seconds a server may need until it follows a new file, and one folder may take. */
+	const WAIT  = 12;
+	const LIMIT = 25;
+
+	/** Seconds after which another request takes a rule out that is not proven. */
+	const LOST = 90;
+
+	/** The website is asked again after so many days, and a rule that did not work is tried again after so many. */
+	const DAYS  = 6;
+	const AGAIN = 90;
+
+	/** Read at most so much of the end of a log, and so many logs. */
+	const LOG  = 2 * MB_IN_BYTES;
+	const LOGS = 6;
+
+	/** Seconds between two questions. Only the tests change it. @var float */
+	public static $pause = 1.0;
+
+	/** After so many seconds no other folder is started. Only the tests change it. @var float */
+	public static $start = 8.0;
+
+	/** Logs of the web server. Null = look for them. Only the tests change it. @var array|null */
+	public static $logs = null;
+
+	/** Test folders of now. They go when PHP stops. @var array */
+	private static $tests = array();
+
+	/** Folder with a rule that is not proven yet. @var string */
+	private static $open = '';
+
+	/** What a read-only run knows: it may not save. @var array */
+	private static $memory = array();
+
+	// ---------------------------------------------------------------- What is known.
+
+	/**
+	 * Cache folders that exist here. In a network the main site takes care of them.
+	 *
+	 * @return array Names in wp-content.
+	 */
+	public static function folders() {
+		if ( is_multisite() && ! is_main_site() ) {
+			return array();
+		}
+		return array_values(
+			array_filter(
+				self::FOLDERS,
+				static function ( $name ) {
+					return is_dir( self::path( $name ) ) && ! is_link( self::path( $name ) );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Path of a cache folder.
+	 *
+	 * @param string $name Name in wp-content.
+	 * @return string
+	 */
+	private static function path( $name ) {
+		return WP_CONTENT_DIR . '/' . $name;
+	}
+
+	/**
+	 * Name of the folders for a person.
+	 *
+	 * @param array $names Names.
+	 * @return string
+	 */
+	public static function names( $names ) {
+		return $names ? 'wp-content/' . implode( ', wp-content/', $names ) : '';
+	}
+
+	/**
+	 * Everything that is remembered.
+	 *
+	 * @return array
+	 */
+	private static function state() {
+		$all = GuardNgin_Runner::readonly() ? self::$memory : get_option( self::STATE );
+		return is_array( $all ) ? $all : array();
+	}
+
+	/**
+	 * Remember something about a folder.
+	 *
+	 * @param string     $name Folder, or "code".
+	 * @param array|null $what New values, they are added to the ones of before. Null = forget it.
+	 */
+	private static function note( $name, $what ) {
+		$all          = self::state();
+		$all[ $name ] = null === $what ? null : $what + ( isset( $all[ $name ] ) ? $all[ $name ] : array() );
+		$all          = array_filter( $all );
+		if ( GuardNgin_Runner::readonly() ) {
+			self::$memory = $all;
+		} else {
+			update_option( self::STATE, $all, false );
+		}
+	}
+
+	/**
+	 * What the last look has found.
+	 *
+	 * @return array open = PHP files open in these folders, shut, dark = could not be tested, no = folder => why no rule can be
+	 *               written there, doubt = reasons for a question, php = PHP files that nobody knows, but =
+	 *               folders in them with a .htaccess that lets PHP open.
+	 */
+	public static function known() {
+		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'but' => array() );
+		$all = self::state();
+		foreach ( self::folders() as $name ) {
+			$s     = isset( $all[ $name ] ) ? $all[ $name ] : array();
+			$is    = isset( $s['runs'] ) ? $s['runs'] : null;
+			$out[ null === $is ? 'dark' : ( $is ? 'open' : 'shut' ) ][] = $name;
+			foreach ( array( 'doubt', 'php', 'but' ) as $what ) {
+				$out[ $what ] = array_merge( $out[ $what ], isset( $s[ $what ] ) ? $s[ $what ] : array() );
+			}
+			if ( $is ) {
+				$no = self::blocked( $name );
+				$no = $no ? $no : ( isset( $s['why'] ) && $s['until'] > time() ? $s['why'] : '' );
+				if ( $no ) {
+					$out['no'][ $name ] = $no;
+				}
+			}
+		}
+		if ( ! empty( $all['code']['hit'] ) ) {
+			$out['doubt'][] = $all['code']['hit'];
+		}
+		if ( $out['but'] ) {
+			$out['doubt'][] = 'In ' . GuardNgin_Tools::join( $out['but'], 3 ) . ' a .htaccess lets PHP files open.';
+		}
+		$out['doubt'] = array_values( array_unique( $out['doubt'] ) );
+		return $out;
+	}
+
+	// ---------------------------------------------------------------- The file.
+
+	/**
+	 * The .htaccess of a cache folder.
+	 *
+	 * @param string $name Folder.
+	 * @return string
+	 */
+	private static function file( $name ) {
+		return self::path( $name ) . '/.htaccess';
+	}
+
+	/**
+	 * Its content.
+	 *
+	 * @param string $name Folder.
+	 * @return string|null Null when there is none.
+	 */
+	private static function read( $name ) {
+		clearstatcache( true, self::file( $name ) );
+		return is_file( self::file( $name ) ) ? (string) @file_get_contents( self::file( $name ) ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+	}
+
+	/**
+	 * Is the rule in the file?
+	 *
+	 * @param string $name Folder.
+	 * @return bool
+	 */
+	public static function is_there( $name ) {
+		return 1 === preg_match( self::PART, (string) self::read( $name ), $m ) && array_values( array_filter( array_map( 'trim', explode( "\n", $m[0] ) ) ) ) === array_merge( array( '# BEGIN GuardNgin' ), self::LINES, array( '# END GuardNgin' ) );
+	}
+
+	/**
+	 * The content with or without our part. Every other byte stays, also CRLF and a last line without an end.
+	 *
+	 * @param string|null $text Content.
+	 * @param bool        $on   With our part.
+	 * @return string|null Null when nothing is left.
+	 */
+	public static function with( $text, $on ) {
+		$text = (string) $text;
+		$old  = preg_match( self::PART, $text, $m, PREG_OFFSET_CAPTURE );
+		$eol  = false !== strpos( $old ? $m[0][0] : $text, "\r\n" ) ? "\r\n" : "\n";
+		$part = implode( $eol, array_merge( array( '# BEGIN GuardNgin' ), self::LINES, array( '# END GuardNgin' ) ) );
+		if ( $old ) {
+			$head = substr( $text, 0, $m[0][1] );
+			$tail = substr( $text, $m[0][1] + strlen( $m[0][0] ) );
+			// Our part is the end of the file and has no line end: then the line end before it came with it.
+			$text = $on ? $head . $part . $m[1][0] . $tail : ( '' === $m[1][0] ? preg_replace( '~\r?\n\z~', '', $head ) : $head ) . $tail;
+		} elseif ( $on ) {
+			$text .= '' === $text || "\n" === substr( $text, -1 ) ? $part . $eol : $eol . $part;
+		}
+		return '' === $text ? null : $text;
+	}
+
+	/**
+	 * Why can no rule be written in this folder?
+	 *
+	 * @param string $name Folder.
+	 * @return string Empty when it is possible.
+	 */
+	private static function blocked( $name ) {
+		$file = self::file( $name );
+		$text = self::read( $name );
+		$say  = self::names( array( $name ) ) . '/.htaccess ';
+		if ( is_link( $file ) ) {
+			return $say . 'is a link to another file.';
+		}
+		if ( false !== strpos( (string) $text, 'LSCACHE_STATIC_PROTECT' ) ) {
+			return $say . 'belongs to LiteSpeed Cache, which takes out every other line.';
+		}
+		// With only one of the two markers nobody knows where our part ends. And lines of somebody else can stand in it.
+		if ( preg_match( '~# (BEGIN|END) GuardNgin\b~', (string) self::with( $text, false ) ) || ( preg_match( self::PART, (string) $text ) && ! self::is_there( $name ) ) ) {
+			return $say . 'has lines of somebody else between the markers of GuardNgin.';
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions
+		return is_writable( self::path( $name ) ) && ( null === $text || ( is_readable( $file ) && is_writable( $file ) ) ) ? '' : 'WordPress may not write ' . trim( $say ) . '.';
+	}
+
+	/**
+	 * Write the file, or delete it. The new content goes in a file beside it and takes the place in one step: on a full
+	 * disk the file is never empty or cut off.
+	 *
+	 * @param string      $name Folder.
+	 * @param string|null $text Content.
+	 * @return bool Does the file have this content now?
+	 */
+	private static function put( $name, $text ) {
+		$file = self::file( $name );
+		$tmp  = $file . GuardNgin_Rules::tail();
+		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
+		if ( null === $text ) {
+			is_file( $file ) && @unlink( $file );
+		} else {
+			if ( strlen( $text ) === @file_put_contents( $tmp, $text ) ) {
+				@chmod( $tmp, is_file( $file ) ? fileperms( $file ) & 0777 : 0644 );
+				@rename( $tmp, $file );
+			}
+			clearstatcache();
+			is_file( $tmp ) && @unlink( $tmp );
+		}
+		// phpcs:enable
+		return self::read( $name ) === $text;
+	}
+
+	/**
+	 * Take the rule out.
+	 *
+	 * @param string $name Folder.
+	 * @return bool Is it out?
+	 */
+	private static function strip( $name ) {
+		$text = self::read( $name );
+		return null === $text || is_link( self::file( $name ) ) || self::with( $text, false ) === $text || self::put( $name, self::with( $text, false ) );
+	}
+
+	/**
+	 * Is a rule being tried now? Not from memory: another process can have started or finished it.
+	 *
+	 * @return bool
+	 */
+	private static function is_open() {
+		return is_array( GuardNgin_Lock::fresh( self::OPEN ) );
+	}
+
+	/**
+	 * PHP was killed before the rule was proven: take it out again.
+	 *
+	 * @param bool $now Do not wait.
+	 */
+	public static function finish( $now = false ) {
+		if ( ! $now && ! self::is_open() ) {
+			return;
+		}
+		$open = get_option( self::OPEN );
+		if ( ! is_array( $open ) || ( ! $now && $open['time'] > time() - self::LOST ) ) {
+			return;
+		}
+		array_map( array( __CLASS__, 'sweep' ), self::folders() );
+		if ( ! in_array( $open['name'], self::FOLDERS, true ) || self::strip( $open['name'] ) ) {
+			delete_option( self::OPEN );
+		} else {
+			update_option( self::OPEN, array( 'time' => time() + HOUR_IN_SECONDS ) + $open, true );
+		}
+	}
+
+	// ---------------------------------------------------------------- Questions to the website.
+
+	/**
+	 * Take the test folders away, also those of a test that was killed, and a rule that is not proven.
+	 */
+	public static function clear() {
+		foreach ( self::$tests as $dir ) {
+			self::drop( $dir );
+		}
+		self::$tests = array();
+		if ( self::$open ) {
+			self::strip( self::$open ) && delete_option( self::OPEN );
+			self::$open = '';
+		}
+	}
+
+	/**
+	 * Delete what a test left that was killed: its folders, and a file beside the .htaccess.
+	 *
+	 * @param string $name Cache folder.
+	 */
+	private static function sweep( $name ) {
+		foreach ( (array) glob( self::path( $name ) . '/' . self::PROBE . '*', GLOB_ONLYDIR ) as $old ) {
+			if ( ! in_array( $old, self::$tests, true ) && filemtime( $old ) < time() - self::LOST ) {
+				self::drop( $old );
+			}
+		}
+		foreach ( (array) glob( self::file( $name ) . '.*.gn-tmp' ) as $old ) {
+			if ( filemtime( $old ) < time() - HOUR_IN_SECONDS ) {
+				wp_delete_file( $old );
+			}
+		}
+	}
+
+	/**
+	 * Delete one test folder. Only files that a test makes.
+	 *
+	 * @param string $dir Path.
+	 */
+	private static function drop( $dir ) {
+		foreach ( array( 'x.php', 'w.txt', '.htaccess' ) as $file ) {
+			is_file( "$dir/$file" ) && wp_delete_file( "$dir/$file" );
+		}
+		is_dir( $dir ) && @rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+	}
+
+	/**
+	 * Make a test folder: a PHP file that says one word, a text file, and the rule when it is asked for.
+	 *
+	 * @param string $name Cache folder.
+	 * @param bool   $rule With the rule in it.
+	 * @return array|null Path from wp-content and the word. Null when it cannot be written.
+	 */
+	private static function make( $name, $rule ) {
+		static $ready = false;
+		if ( ! $ready ) {
+			$ready = true;
+			register_shutdown_function( array( __CLASS__, 'clear' ) );
+		}
+		self::sweep( $name );
+		$path          = $name . '/' . self::PROBE . strtolower( wp_generate_password( 12, false ) );
+		$dir           = WP_CONTENT_DIR . '/' . $path;
+		$word          = strtolower( wp_generate_password( 20, false ) );
+		self::$tests[] = $dir;
+		$files         = array( 'w.txt' => $word, 'x.php' => "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( '$word' );\n" ) + ( $rule ? array( '.htaccess' => self::with( null, true ) ) : array() );
+		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result counts.
+		if ( ! @mkdir( $dir ) ) {
+			return null;
+		}
+		@chmod( $dir, 0755 );
+		foreach ( $files as $file => $text ) {
+			if ( strlen( $text ) !== @file_put_contents( "$dir/$file", $text ) ) {
+				return null;
+			}
+			@chmod( "$dir/$file", 0644 );
+		}
+		// phpcs:enable
+		return array( $path, $word );
+	}
+
+	/**
+	 * Address of a file in wp-content, as visitors use it.
+	 *
+	 * @param string $path Path from wp-content.
+	 * @return string
+	 */
+	private static function url( $path ) {
+		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
+		return set_url_scheme( content_url( implode( '/', array_map( 'rawurlencode', explode( '/', $path ) ) ) ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
+	}
+
+	/**
+	 * Ask the website once.
+	 *
+	 * @param string $url  Address.
+	 * @param bool   $page As visitors ask it. Else no cache in front may answer.
+	 * @return array See GuardNgin_Tools::get().
+	 */
+	private static function ask( $url, $page = false ) {
+		return GuardNgin_Tools::get( $page ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => 5, 'redirection' => 1 ) );
+	}
+
+	/**
+	 * Does the PHP file of a test folder open?
+	 *
+	 * @param array $test See make().
+	 * @return bool|null False = refused, also as x.php/a. True = it runs, or the server shows its text. Null = it cannot be said.
+	 */
+	private static function opens( $test ) {
+		list( $path, $word ) = $test;
+		foreach ( array( '/x.php', '/x.php/a' ) as $file ) {
+			$r = self::ask( self::url( $path . $file ) );
+			if ( false !== strpos( $r['body'], strrev( $word ) ) || false !== strpos( $r['body'], $word ) ) {
+				return true;
+			}
+			// "Not found" is a way to say no: the file is there. The text file beside it shows that the website answers.
+			if ( ! in_array( $r['code'], array( 401, 403, 404, 410 ), true ) ) {
+				return null;
+			}
+			$no = $r['code'];
+		}
+		if ( self::says( $test ) ) {
+			return false;
+		}
+		// The whole folder is closed? Then a file of WordPress itself still opens. If not, the website refuses this server.
+		return in_array( $no, array( 401, 403 ), true ) && 200 === self::ask( set_url_scheme( includes_url( 'css/buttons.min.css' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) ) )['code'] ? false : null;
+	}
+
+	/**
+	 * Does the text file of a test folder open?
+	 *
+	 * @param array $test See make().
+	 * @return bool
+	 */
+	private static function says( $test ) {
+		$r = self::ask( self::url( $test[0] . '/w.txt' ) );
+		return 200 === $r['code'] && $test[1] === trim( $r['body'] );
+	}
+
+	/**
+	 * Does the website give no answer now, or is it too busy? Then a test says nothing about the rule. Another error, such
+	 * as 500, comes from the rule.
+	 *
+	 * @param array $test See make().
+	 * @return bool
+	 */
+	private static function is_ill( $test ) {
+		return in_array( self::ask( self::url( $test[0] . '/w.txt' ) )['code'], array( 0, 429, 502, 503, 504 ), true );
+	}
+
+	/**
+	 * Do PHP files open in this cache folder?
+	 *
+	 * @param string $name Folder.
+	 * @return bool|null Null when it cannot be said.
+	 */
+	private static function runs( $name ) {
+		if ( GuardNgin_Runner::readonly() ) {
+			// Nothing may be written. With a rule the server refuses a name that does not exist too.
+			$code = self::ask( self::url( $name . '/' . self::PROBE . strtolower( wp_generate_password( 12, false ) ) . '.php' ) )['code'];
+			return $code && $code < 500 ? 403 !== $code : null;
+		}
+		try {
+			$test = self::make( $name, false );
+			return $test ? self::opens( $test ) : null;
+		} finally {
+			self::clear();
+		}
+	}
+
+	/**
+	 * What visitors get from this folder and on the front page: kind of answer, and its content for the files.
+	 *
+	 * @param array|null $before Answer of before: ask the same again. Files that are gone since do not count.
+	 * @param string     $name   Folder.
+	 * @return array Address => what it answers.
+	 */
+	private static function visit( $name, $before = null ) {
+		$list = array();
+		foreach ( null === $before ? self::samples( $name ) : array_keys( $before ) as $path ) {
+			if ( '' !== $path && is_file( WP_CONTENT_DIR . '/' . $path ) ) {
+				$list[ $path ] = md5_file( WP_CONTENT_DIR . '/' . $path );
+			}
+		}
+		$out  = array();
+		$head = static function ( $r, $key ) {
+			$v = isset( $r['headers'][ $key ] ) ? $r['headers'][ $key ] : '';
+			return strtolower( is_array( $v ) ? (string) end( $v ) : (string) $v );
+		};
+		foreach ( $list as $path => $sum ) {
+			$r            = self::ask( self::url( $path ) );
+			$out[ $path ] = array( $r['code'], $head( $r, 'content-type' ), $head( $r, 'content-encoding' ), $sum, md5( $r['body'] ) );
+		}
+		// Without a number at the end: only then a saved page comes, straight from the cache folder.
+		$r       = self::ask( home_url( '/' ), true );
+		$out[''] = array( $r['code'], $head( $r, 'content-type' ), '' !== trim( $r['body'] ) );
+		return $out;
+	}
+
+	/**
+	 * Some real files of this folder, one of each kind, for the test.
+	 *
+	 * @param string $name Folder.
+	 * @return array Paths from wp-content.
+	 */
+	private static function samples( $name ) {
+		$out  = array();
+		$left = 3000;
+		foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( self::path( $name ), FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD ) as $f ) {
+			if ( --$left < 0 || count( $out ) >= 4 ) {
+				break;
+			}
+			if ( preg_match( '~\.(css|js|html|html_gzip|gz|woff2|json|svg|png|jpe?g|webp)$~i', $f->getFilename(), $m ) && ! isset( $out[ $m[1] ] ) && $f->isFile() && ! $f->isLink() && $f->getSize() && $f->getSize() < MB_IN_BYTES ) {
+				$out[ $m[1] ] = $name . substr( wp_normalize_path( $f->getPathname() ), strlen( wp_normalize_path( self::path( $name ) ) ) );
+			}
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * Are the answers with the rule as good as before? A page or file that was made new in between is not worse.
+	 *
+	 * @param array $was See visit().
+	 * @param array $now See visit().
+	 * @return bool|null Null = no answer.
+	 */
+	private static function same( $was, $now ) {
+		foreach ( $now as $path => $a ) {
+			$b = $was[ $path ];
+			if ( ! $a[0] ) {
+				return $b[0] ? null : true;
+			}
+			if ( array_slice( $a, 0, 3 ) !== array_slice( $b, 0, 3 ) || ( isset( $a[4] ) && $a[3] === $b[3] && $a[4] !== $b[4] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// ---------------------------------------------------------------- The fix.
+
+	/**
+	 * Fix: write the rule in all cache folders where PHP files open.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array ok, message, old, new. quiet = only put back what somebody had cleared away with the cache.
+	 */
+	public static function close( $auto = false ) {
+		self::finish();
+		$known = self::known();
+		$state = self::state();
+		$done  = array();
+		$no    = array();
+		$wait  = array();
+		$rest  = 0;
+		$quiet = $auto;
+		$end   = microtime( true ) + self::$start;
+		if ( self::is_open() ) {
+			return array( 'ok' => false, 'later' => true, 'message' => 'An earlier test of this rule is not finished yet. Nothing was changed.' );
+		}
+		if ( $auto && ( $known['doubt'] || $known['php'] ) ) {
+			return array( 'ok' => false, 'later' => true, 'message' => 'A person must look at the PHP files in the cache folders first. Nothing was changed.' );
+		}
+		foreach ( $known['open'] as $name ) {
+			if ( isset( $known['no'][ $name ] ) && ( $auto || self::blocked( $name ) ) ) {
+				$no[] = $known['no'][ $name ];
+				continue;
+			}
+			if ( ( $done || $wait || $no ) && microtime( true ) >= $end ) {
+				++$rest;
+				continue;
+			}
+			try {
+				$why = self::close_one( $name );
+			} finally {
+				self::clear();
+			}
+			if ( true === $why ) {
+				self::note( $name, array( 'runs' => false, 'time' => time() ) );
+			} elseif ( '' === $why ) {
+				$done[] = $name;
+				$quiet  = $quiet && ! empty( $state[ $name ]['own'] );
+				self::note( $name, array( 'runs' => false, 'time' => time(), 'own' => true, 'why' => null, 'until' => 0 ) );
+			} elseif ( null === $why ) {
+				$wait[] = $name;
+			} else {
+				$no[] = $why;
+				// The other folders need no test of up to WAIT seconds each: they get the same answer.
+				foreach ( self::DEAF === $why ? array_diff( $known['open'], $done ) : array( $name ) as $one ) {
+					self::note( $one, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
+				}
+				if ( self::DEAF === $why ) {
+					break;
+				}
+			}
+		}
+		$say = array_filter(
+			array(
+				$done ? 'PHP files are refused now in ' . self::names( $done ) . '. Tested on the website: saved pages and files of the cache open as before.' : '',
+				$no ? 'Not possible: ' . implode( ' ', array_unique( $no ) ) : '',
+				$wait ? 'The website gave no clear answer for ' . self::names( $wait ) . '. Nothing was changed there.' : '',
+				$rest ? 'Folders for the next time: ' . $rest . '.' : '',
+			)
+		);
+		$out = array( 'ok' => (bool) $done || ! ( $no || $wait || $rest ), 'message' => $say ? implode( ' ', $say ) : 'This website refuses PHP files in the cache folders already. Nothing was changed.' );
+		if ( $done ) {
+			$out += array( 'old' => array(), 'new' => array( 'folders' => $done ) ) + ( $quiet ? array( 'quiet' => true ) : array() );
+		}
+		return $out + ( $out['ok'] ? array() : array( 'later' => true ) ) + ( ! $out['ok'] && $wait && ! $no ? array( 'unsure' => true ) : array() );
+	}
+
+	/**
+	 * Close one folder. The caller clears up.
+	 *
+	 * @param string $name Folder.
+	 * @return string|bool|null Empty = the rule is in and works, true = closed already, text = why not, null = no clear answer.
+	 */
+	private static function close_one( $name ) {
+		$end  = microtime( true ) + self::LIMIT * self::$pause;
+		$test = self::make( $name, false );
+		$is   = $test ? self::opens( $test ) : null;
+		if ( ! $is ) {
+			return false === $is ? true : null;
+		}
+		// First in a folder where nobody is.
+		$try = self::make( $name, true );
+		if ( ! $try ) {
+			return null;
+		}
+		$is = self::until( $try, $end );
+		if ( false !== $is || ! self::says( $try ) ) {
+			return true !== $is && self::is_ill( $try ) ? null : self::DEAF;
+		}
+		$was = self::visit( $name );
+		if ( 200 !== $was[''][0] ) {
+			return null;
+		}
+		if ( microtime( true ) >= $end ) {
+			return null;
+		}
+		update_option( self::OPEN, array( 'name' => $name, 'time' => time() ), true );
+		self::$open = $name;
+		if ( ! self::put( $name, self::with( self::read( $name ), true ) ) ) {
+			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
+		}
+		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
+		$is = self::until( $test, max( $end, microtime( true ) + self::$start * self::$pause ) );
+		if ( false !== $is || ! self::says( $test ) ) {
+			return true !== $is && self::is_ill( $test ) ? null : self::DEAF;
+		}
+		$as = self::same( $was, self::visit( $name, $was ) );
+		if ( ! $as ) {
+			return null === $as ? null : 'With the rule the website did not give out the files in ' . self::names( array( $name ) ) . ' as before, so it was taken out again.';
+		}
+		if ( ! self::is_there( $name ) ) {
+			return null; // The cache was cleared at this moment.
+		}
+		self::$open = '';
+		delete_option( self::OPEN );
+		return '';
+	}
+
+	/**
+	 * Ask until the PHP file is refused, but not longer than a slow server needs to follow a new file.
+	 *
+	 * @param array $test See make().
+	 * @param float $end  Stop at this time.
+	 * @return bool|null See opens(). An error of the server ends it at once.
+	 */
+	private static function until( $test, $end ) {
+		$end = min( $end, microtime( true ) + self::WAIT * self::$pause );
+		while ( true ) {
+			$is = self::opens( $test );
+			if ( true !== $is || microtime( true ) >= $end ) {
+				return $is;
+			}
+			usleep( (int) ( 1000000 * self::$pause ) );
+		}
+	}
+
+	/**
+	 * Undo: take the rule out.
+	 *
+	 * @param array $names Folders.
+	 * @return array ok, message.
+	 */
+	public static function open( $names ) {
+		$left = array();
+		foreach ( array_intersect( self::FOLDERS, (array) $names ) as $name ) {
+			if ( self::strip( $name ) ) {
+				self::note( $name, null );
+			} else {
+				$left[] = $name;
+			}
+		}
+		return $left
+			? array( 'ok' => false, 'message' => 'WordPress may not write the .htaccess in ' . self::names( $left ) . '. The rule is still there.' )
+			: array( 'ok' => true, 'message' => 'The rule is out. PHP files in the cache folders open again.' );
+	}
+
+	// ---------------------------------------------------------------- The look before it.
+
+	/**
+	 * Look at the cache folders: does PHP open there, and does anything need that? Goes on in the next request.
+	 *
+	 * The complete look is done again after some days. In between only the file is read: "Clear cache" can take it away.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return bool False = go on in the next request.
+	 */
+	public static function look( $job ) {
+		if ( ! isset( $job->data['todo'] ) ) {
+			if ( ! GuardNgin_Runner::readonly() ) {
+				self::finish();
+				array_map( array( __CLASS__, 'sweep' ), self::folders() );
+			}
+			$state     = self::state();
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
+			foreach ( self::folders() as $name ) {
+				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
+				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) ) {
+					$job->data['todo'][] = $name;
+				} elseif ( ! empty( $s['own'] ) && ! self::is_there( $name ) ) {
+					$job->data['gone'][] = $name;
+				}
+			}
+		}
+		// Which plugins and themes work here? Their code is read again when one is new or has another version.
+		if ( $job->data['todo'] && ! self::read_code( $job ) ) {
+			return false;
+		}
+		while ( $job->data['todo'] ) {
+			$name              = $job->data['todo'][0];
+			$job->data['read'] = $job->data['read'] || self::read_folder( $name, $job );
+			// A test asks the website some times: not at the end of this request.
+			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return false;
+			}
+			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
+			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'but' => array() ) );
+			array_shift( $job->data['todo'] );
+		}
+		while ( $job->data['gone'] ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return false;
+			}
+			$name = array_shift( $job->data['gone'] );
+			$is   = self::runs( $name );
+			null === $is || self::note( $name, array( 'runs' => $is ) );
+		}
+		return true;
+	}
+
+	/**
+	 * PHP files that are in the folder now, and .htaccess files in it that let PHP open.
+	 *
+	 * @param string        $name Folder.
+	 * @param GuardNgin_Job $job  Place.
+	 * @return bool False = go on in the next request.
+	 */
+	private static function read_folder( $name, $job ) {
+		return GuardNgin_Tools::walk(
+			self::path( $name ),
+			static function ( $f ) use ( $name, $job ) {
+				$file = $f->getFilename();
+				$path = wp_normalize_path( $f->getPathname() );
+				if ( false !== strpos( $path, '/' . self::PROBE ) || ! $f->isFile() ) {
+					return;
+				}
+				if ( '.htaccess' === $file ) {
+					$text = (string) @file_get_contents( $path, false, null, 0, 100000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+					if ( count( $job->data['but'] ) < 50 && self::lets_in( $text ) ) {
+						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
+					}
+				} elseif ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file ) && count( $job->data['php'] ) < 50 && ! self::harmless( $path ) ) {
+					$job->data['php'][] = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
+				}
+			},
+			$job->data['at']
+		);
+	}
+
+	/**
+	 * Does a .htaccess let PHP files open, although one above it refuses them? Only lines for files are stronger than ours.
+	 *
+	 * @param string $text Its content.
+	 * @return bool
+	 */
+	private static function lets_in( $text ) {
+		$text = (string) preg_replace( '~^\s*#.*$~m', '', $text );
+		if ( preg_match( '~^\s*(AddHandler|SetHandler|AddType|ForceType)\b.*php~mi', $text ) ) {
+			return true;
+		}
+		preg_match_all( '~<Files(Match)?\s+(\~\s*)?(["\']?)([^>]*?)\3\s*>(.*?)</Files~is', $text, $m, PREG_SET_ORDER );
+		foreach ( $m as $one ) {
+			if ( ! preg_match( '~\bgranted\b|\bAllow\s+from\s+all\b~i', $one[5] ) ) {
+				continue;
+			}
+			foreach ( array( 'x.php', 'index.php', 'x.phtml', 'x.phar' ) as $file ) {
+				if ( $one[1] || $one[2] ? @preg_match( '~' . str_replace( '~', '\~', $one[4] ) . '~', $file ) : fnmatch( $one[4], $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- somebody else wrote it.
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A PHP file that visitors never need: it stops before it does anything, or only gives values to another file.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	public static function harmless( $path ) {
+		if ( ! is_readable( $path ) || 0 === filesize( $path ) || GuardNgin_Check_Files::silent( $path ) || preg_match( '~^wphb-cache(\.backup)?\.php$~', basename( $path ) ) ) {
+			return true;
+		}
+		$code = (string) file_get_contents( $path, false, null, 0, 2000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
+		if ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) ) {
+			return true;
+		}
+		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
+	}
+
+	/**
+	 * Has the front page an address of a PHP file in this folder, or did somebody open one, as far as the log can be read?
+	 *
+	 * @param string $name Folder.
+	 * @return array Reasons for a question.
+	 */
+	private static function opened( $name ) {
+		$out  = array();
+		$path = '/' . preg_quote( $name, '~' ) . '/[^\s"\'<>?]*\.(?:php[0-9]?|phtml|phar)\b';
+		$dir  = preg_quote( basename( WP_CONTENT_DIR ), '~' );
+		$body = self::ask( home_url( '/' ) )['body'];
+		if ( preg_match( '~' . $dir . $path . '~i', $body ) ) {
+			$out[] = 'The front page has the address of a PHP file in ' . self::names( array( $name ) ) . '.';
+		}
+		foreach ( self::logs() as $log ) {
+			if ( preg_match_all( '~"[A-Z]+ [^"\s]*' . $dir . '(' . $path . ')[^"\s]* HTTP/[\d.]+" 200 ~i', GuardNgin_Tools::tail( $log, self::LOG ), $m ) ) {
+				// Robots open the empty index.php of every folder.
+				$seen = array_filter(
+					array_unique( preg_grep( '~/' . self::PROBE . '~', $m[1], PREG_GREP_INVERT ) ),
+					static function ( $file ) {
+						$file = WP_CONTENT_DIR . rawurldecode( $file );
+						return is_file( $file ) ? ! self::harmless( $file ) : 'index.php' !== basename( $file );
+					}
+				);
+				if ( $seen ) {
+					$out[] = 'The log of the server says that somebody opened PHP files there: ' . GuardNgin_Tools::join( array_map( 'basename', $seen ), 3 ) . '.';
+					break;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Logs of the web server that the hosting puts beside the website. Most often there are none, or PHP may not read them.
+	 *
+	 * @return array Paths, newest first.
+	 */
+	private static function logs() {
+		if ( null !== self::$logs ) {
+			return self::$logs;
+		}
+		$out = array();
+		foreach ( array_unique( array_filter( array( GuardNgin_Tidy::home(), dirname( ABSPATH ) ) ) ) as $dir ) {
+			foreach ( array( '/access-logs/*', '/logs/*access*', '/logs/*/*access*' ) as $where ) {
+				foreach ( (array) @glob( untrailingslashit( $dir ) . $where ) as $file ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- outside the folder that PHP may read.
+					if ( ! preg_match( '~\.(gz|bz2|zip)$~', $file ) && @is_file( $file ) && @is_readable( $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+						$out[ $file ] = (int) filemtime( $file );
+					}
+				}
+			}
+		}
+		arsort( $out );
+		return array_slice( array_keys( $out ), 0, self::LOGS );
+	}
+
+	/**
+	 * Folders and files with the code that works on this website.
+	 *
+	 * @return array Path => name.
+	 */
+	private static function code() {
+		$out = array();
+		foreach ( array_unique( array_merge( (array) get_option( 'active_plugins', array() ), is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) : array() ) ) as $file ) {
+			$dir                                 = false === strpos( $file, '/' ) ? $file : strtok( $file, '/' );
+			$out[ WP_PLUGIN_DIR . '/' . $dir ] = $dir;
+		}
+		unset( $out[ WP_PLUGIN_DIR . '/' . dirname( GUARDNGIN_BASENAME ) ] );
+		$out[ WPMU_PLUGIN_DIR ]                  = 'mu-plugins';
+		$out[ get_template_directory() ]   = 'the theme';
+		$out[ get_stylesheet_directory() ] = 'the theme';
+		return array_filter( $out, 'file_exists', ARRAY_FILTER_USE_KEY );
+	}
+
+	/**
+	 * Does a plugin or the theme use the address of a PHP file in a cache folder?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return bool False = go on in the next request.
+	 */
+	private static function read_code( $job ) {
+		$known = self::state();
+		$all   = self::code();
+		if ( null === $job->data['code'] ) {
+			$sum = '';
+			foreach ( array_keys( $all ) as $dir ) {
+				// A new version has a new main file, whatever its name is.
+				$sum .= $dir . implode( ',', array_map( 'filemtime', is_dir( $dir ) ? array_merge( (array) glob( $dir . '/*.php' ), (array) glob( $dir . '/*.css' ) ) : array( $dir ) ) );
+			}
+			$sum               = md5( $sum . GUARDNGIN_VERSION );
+			$job->data['code'] = isset( $known['code']['sum'] ) && $sum === $known['code']['sum'] ? array() : array_keys( $all );
+			$job->data['sum']  = $sum;
+		}
+		if ( ! $job->data['code'] ) {
+			return true;
+		}
+		while ( $job->data['code'] ) {
+			$dir  = $job->data['code'][0];
+			$name = isset( $all[ $dir ] ) ? $all[ $dir ] : '';
+			$each = static function ( $f ) use ( $job, $name ) {
+				if ( ! $job->data['hit'] && self::has_address( $f->getPathname() ) ) {
+					$job->data['hit'] = $name . ' uses the address of a PHP file in a cache folder (' . $f->getFilename() . ').';
+				}
+			};
+			if ( is_file( $dir ) ) {
+				$each( new SplFileInfo( $dir ) );
+			} elseif ( ! GuardNgin_Tools::walk( $dir, $each, $job->data['at'] ) ) {
+				return false;
+			}
+			$job->data['at'] = '';
+			array_shift( $job->data['code'] );
+		}
+		if ( ! $job->data['hit'] && GuardNgin_Tools::active( 'autoptimize/autoptimize.php' ) && ! get_option( 'autoptimize_cache_nogzip' ) ) {
+			// Its names are made of parts, so the search does not find them.
+			$job->data['hit'] = 'Autoptimize sends its CSS and JavaScript through PHP files. The setting "Save aggregated script/css as static files" changes that.';
+		}
+		self::note( 'code', null );
+		self::note( 'code', array( 'sum' => $job->data['sum'], 'hit' => $job->data['hit'] ) );
+		return GuardNgin_Job::more();
+	}
+
+	/**
+	 * Does this file of a plugin have such an address? Paths on the server do not count: including a file still works.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	public static function has_address( $path ) {
+		if ( ! preg_match( '~\.(php\d?|phtml|inc|js)$~i', $path ) || ! is_file( $path ) || ! is_readable( $path ) || filesize( $path ) > 3 * MB_IN_BYTES ) {
+			return false;
+		}
+		$text = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$dirs = '/(?:' . implode( '|', array_map( 'preg_quote', self::FOLDERS ) ) . ')/';
+		if ( ! preg_match( '~' . $dirs . '~', $text ) ) {
+			return false;
+		}
+		$file = '[^\s"\'<>;*)]*\.(?:php\d?|phtml|phar)\b';
+		foreach ( explode( "\n", $text ) as $line ) {
+			if ( preg_match( '~' . $dirs . '~', $line ) && ! preg_match( '~^\s*(\*|//|#|/\*)~', $line ) && preg_match( '~(?:content_url|WP_CONTENT_URL|site_url|home_url|siteurl)\b.{0,120}?' . $dirs . '(?:' . $file . '|[^\s"\'<>;*)]*["\']\s*\..{0,80}?\.(?:php\d?|phtml|phar)[\'"])|(?:https?:[^\s"\'<>]*|["\'(])/wp-content' . $dirs . $file . '~', $line ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

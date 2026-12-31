@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.5
+Stable tag: 1.3.7
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,13 +44,38 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
-= 1.3.5 =
+= 1.3.7 =
 * https for the whole website. When the certificate is there and the website still uses http, GuardNgin changes both addresses of WordPress to https at night. The next night every visit with http leads to https. Everybody logs in once more.
 * Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, a picture and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
 * When GuardNgin may not change it, the point says why.
 * A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
 * Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
+* One cause, one point: when only https is missing, the point about https says so and what GuardNgin does. The address in "Settings", HSTS and the sitemap in robots.txt do not repeat it.
 * The point about the SSL certificate says what is wrong with it: ended, for another name, or not signed by somebody that browsers know.
+
+= 1.3.6 =
+* PHP files cannot be opened in the cache folders any more (WP Rocket, Divi, LiteSpeed Cache, Jetpack Boost, Hummingbird). GuardNgin writes the rule by itself, tests it on the website, and takes it out again when something is not as before. When a plugin needs PHP files there, a person decides. With Undo.
+* wp-config.php: other accounts on the server cannot read it any more. GuardNgin sets stricter rights by itself, also for the copies that All-In-One Security makes. When the website does not answer after it, the old rights come back at once. With Undo.
+* Files and folders that everybody on the server may change: GuardNgin takes this right away, and tests the website. Only the rights change, never what is in a file. For more than 500 files a person clicks. With Undo.
+* When PHP runs as another user than the owner of the files, GuardNgin changes no rights, and says what to ask the hosting company for.
+* The check at night uses the time zone of the server when nobody has set one in WordPress. Before that it could run in the middle of the day.
+* A very large robots.txt or sitemap cannot fill the memory any more. GuardNgin reads the first part and says so.
+
+= 1.3.4 =
+* All-In-One Security with a page cache: GuardNgin switches "Enable salt postfix" off by itself, at night, and clears the page cache. With new login keys every week, forms on saved pages did not work. It tests this on the website and puts the setting back when something is wrong. Everybody has to log in once more after it. With Undo. Only with WP Rocket, for other page caches there is a button.
+* The rule against PHP files in uploads is written by GuardNgin itself, when nobody has to decide anything. It is tested as before. After Undo it stays out.
+* Websites without security keys in wp-config.php: no false alarm "Changes made outside WordPress" any more when All-In-One Security changes the login keys.
+* robots.txt and the sitemap are two points now. The sitemap is opened, its addresses are counted, and a few of them are tried.
+* New point: picture files that are no pictures, such as a saved error page with the name logo.png. Nothing is changed or deleted.
+* Addresses that visitors do not find: what robots guess does not count any more. A broken link on the website always counts.
+* Serious PHP errors: errors of other programs on the server, and of commands that somebody typed there, do not count any more. The point says when the last one on the website was, and when all of them are from the time of an update.
+* Emails that could not be sent: a refused login is only an information as soon as emails go out again. When enquiries came in that time, it is a question with their number. Every other failure stays a question.
+* When PHP is stopped by the server in the middle of a fix, GuardNgin tests the change some minutes later. It keeps it with Undo, or puts the old value back.
+* The page cache of WP Rocket is really cleared a second time after a change: a page that a visitor opened in between had old files or an old form key.
+* Leftover folders: a folder is not "in use" any more only because another plugin knows the plugin with the same name.
+* Plugins that cannot be compared, and plugins without update information: well-known plugins that are not on wordpress.org are counted, not named.
+* Undo of the change to InnoDB names the tables that are not there any more.
+* The address in the text of a PHP error is always cut out.
 
 = 1.3.3 =
 * The website does not show its PHP version any more. GuardNgin takes it out of every answer.

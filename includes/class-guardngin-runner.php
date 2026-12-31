@@ -85,8 +85,11 @@ class GuardNgin_Runner {
 		// PHP files in uploads. The longest one, so it is the last one of the day.
 		'files.uploads'        => 'daily',
 		'files.uploads_rule'   => 'weekly',
+		// "Clear cache" can take the rule away. Most days this only reads the file.
+		'files.cache_rule'     => 'daily',
 		'files.open_files'     => 'weekly',
 		'files.owners'         => 'weekly',
+		'files.rights'         => 'weekly',
 		'speed.rocket'         => 'weekly',
 		// Pages that WP Rocket has lost. Only reads the database.
 		'speed.unused_css'     => 'daily',
@@ -454,7 +457,13 @@ class GuardNgin_Runner {
 	 */
 	private static function judged( $result ) {
 		if ( isset( $result['items'] ) ) {
-			$result['items'] = array_map( array( 'GuardNgin_Fixes', 'judge' ), $result['items'] );
+			$time            = isset( $result['time'] ) ? (int) $result['time'] : 0;
+			$result['items'] = array_map(
+				static function ( $i ) use ( $time ) {
+					return GuardNgin_Fixes::judge( $i, isset( $i['time'] ) ? (int) $i['time'] : $time );
+				},
+				$result['items']
+			);
 		}
 		return GuardNgin_Tools::place( $result );
 	}
@@ -528,6 +537,7 @@ class GuardNgin_Runner {
 		foreach ( is_array( $round ) ? $round['todo'] : array() as $part ) {
 			GuardNgin_Job::clear( $part );
 		}
+		self::readonly() || GuardNgin_Login_Keys::look_again();
 		update_option(
 			self::ROUND,
 			array(

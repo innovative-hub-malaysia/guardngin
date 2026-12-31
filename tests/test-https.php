@@ -413,6 +413,8 @@ web( 'the website that waits for it', static function () {
 	}
 	same( 'site: no word about a certificate', array( 'ssl' => 'ok', 'https-address' => 'fix https-address' ), look_https() );
 	same( 'site: the words', 1, preg_match( '~^The certificate is there, but the website still uses http \| .*GuardNgin changes this tonight~', look_https( 'security-https-address' ) ) );
+	$one = GuardNgin_Check_Settings::address();
+	same( 'site: one cause, one point, and nobody is sent to the hosting company', array( 'ok', 0 ), array( $one['status'], preg_match( '~hosting company~', look_https( 'security-https-address' ) . look_https( 'security-ssl' ) . $one['detail'] ) ) );
 	same( 'site: HSTS is seen and left alone', array( 'ok', 1, 1 ), array( GuardNgin_Headers::points()[1]['status'], preg_match( '~max-age=31536000; includeSubDomains; preload\.~', GuardNgin_Headers::points()[1]['detail'] ), preg_match( '~only with https already~', GuardNgin_Headers::points()[1]['detail'] ) ) );
 	same( 'site: two nights, and never HSTS', array( 'https-address', 'force-https' ), nights() );
 	same( 'site: the foreign lines are the same', array( HSTS_BY_HAND . WWW_BY_HAND . PLAIN_WP, 0 ), array( GuardNgin_Https::with( rootfile(), false ), substr_count( rootfile(), 'GuardNgin headers' ) ) );
@@ -466,10 +468,10 @@ web( 'the certificate', static function () {
 	same( 'certificate: 48 days are enough', 'fix https-address', $ready( array( 'days' => 48 ) )['https-address'] );
 	same( 'certificate: not for the other name, which leads here', 'ask', $ready( array( 'cert' => array( 'www.example.com' ) ) )['https-address'] );
 	same( 'certificate: not for the other name, and there is none', 'fix https-address', $ready( array( 'cert' => array( 'www.example.com' ), 'www' => null ) )['https-address'] );
-	same( 'certificate: none', array( 'ssl' => 'ask', 'https-address' => 'info' ), $ready( array( 'cert' => array() ) ) );
+	same( 'certificate: none, one point', array( 'ssl' => 'ask' ), $ready( array( 'cert' => array() ) ) );
 	same( 'certificate: none, whom to ask', 1, preg_match( '~hosting company~', look_https( 'security-ssl' ) ) );
-	same( 'certificate: a bad one', array( 'ssl' => 'ask', 'https-address' => 'info' ), $ready( array( 'trust' => false ) ) );
-	same( 'certificate: a bad one, the words', 1, preg_match( '~^The SSL certificate is not valid \| ~', look_https( 'security-ssl' ) ) );
+	same( 'certificate: a bad one, one point', array( 'ssl' => 'ask' ), $ready( array( 'trust' => false ) ) );
+	same( 'certificate: a bad one, the words', 1, preg_match( '~^The SSL certificate is not valid \| .* After that GuardNgin changes the website to https\.$~', look_https( 'security-ssl' ) ) );
 	same( 'certificate: a bad one, nothing is changed', array( false, 'http://www.example.com' ), array( run_https( 'https-address' )[0], get_option( 'home' ) ) );
 	same( 'certificate: neither http nor https opens from here', array( 'ssl' => 'info', 'https-address' => 'info' ), $ready( array( 'cert' => array(), 'during' => static function () {
 		$GLOBALS['slept'] += 99;
@@ -1036,7 +1038,7 @@ web( 'the address in the settings', static function () {
 		$i = call_user_func( array( GuardNgin_Runner::load( 'settings' ), 'address' ) );
 		return $i['status'] . ( preg_match( '~hosting|certificate~', $i['title'] . $i['detail'] ) ? ' !' : '' );
 	};
-	same( 'settings: http, and the way to https is in Security', array( 'ok', 'info', 'ok', 'ask' ), array(
+	same( 'settings: http, and the way to https is in Security', array( 'ok', 'ok', 'ok', 'ask' ), array(
 		$is( 'http://www.example.com', 'http://www.example.com' ), $is( 'https://www.example.com', 'http://www.example.com' ), $is( 'https://www.example.com', 'https://www.example.com' ), $is( 'https://www.example.com', 'https://example.com' ),
 	) );
 } );

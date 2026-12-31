@@ -156,6 +156,6 @@ foreach ( array( 'Hello world!' => true, 'Test' => true, 'Test page 2' => true, 
 
 // Error log.
 $now = strtotime( '2026-12-30 12:00:00 UTC' );
-$log = "[30-Dec-2026 11:00:00 UTC] PHP Fatal error:  Allowed memory size of 1 bytes exhausted in /x.php on line 1\n[30-Dec-2026 11:30:00 UTC] PHP Warning:  x\n[28-Dec-2026 11:00:00 Asia/Kuala_Lumpur] PHP Fatal error:  Uncaught Error in /y.php\n[01-Dec-2026 11:00:00 UTC] PHP Fatal error:  old\n";
+$log = "[30-Dec-2026 11:00:00 UTC] PHP Fatal error:  Allowed memory size of 1 bytes exhausted in " . ABSPATH . "x.php on line 1\n[30-Dec-2026 11:30:00 UTC] PHP Warning:  x\n[28-Dec-2026 11:00:00 Asia/Kuala_Lumpur] PHP Fatal error:  Uncaught Error in " . ABSPATH . "y.php\n[01-Dec-2026 11:00:00 UTC] PHP Fatal error:  old\n";
 $r   = GuardNgin_Check_Errors::read( $log, $now );
 same( 'error log', array( 1, 2, 1, 1798628400 ), array( $r['day'], $r['week'], $r['memory'], $r['last'] ) );

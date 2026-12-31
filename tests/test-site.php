@@ -165,11 +165,18 @@ group( 'site: All-In-One Security changes the login keys', static function () {
 	same( 'keys: not in the list of what must be on', false, isset( $c::aios_on()['enable_salt_postfix'] ) );
 	same( 'keys: without a page cache nothing to say', false, isset( $ids()['security-aios-keys'] ) );
 	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
+	$GLOBALS['options']['gmt_offset']       = 8;
+	$GLOBALS['main_site']                   = true;
+	$GLOBALS['zone']                        = '+08:00';
+	defined( 'WP_CACHE' ) || define( 'WP_CACHE', true );
+	file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', "<?php // WP Rocket.\n" );
 	$item                                   = array_column( $c::aios(), null, 'id' );
-	same( 'keys: with one it is a point', 'ask', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
+	same( 'keys: with one it is a point', 'fix', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
 	same( 'keys: with the reason and the click path', 1, preg_match( '~WP Rocket.*refresh the page.*WP Security > User Security > Salt~s', $item['security-aios-keys']['detail'] ) );
 	$GLOBALS['options']['aio_wp_security_configs'] = array( 'aiowps_enable_salt_postfix' => '' );
 	same( 'keys: off is right', false, isset( $ids()['security-aios-keys'] ) );
+	unlink( WP_CONTENT_DIR . '/advanced-cache.php' );
+	$GLOBALS['zone'] = 'UTC';
 } );
 
 group( 'site: new keys clear the page cache', static function () {
@@ -290,7 +297,7 @@ group( 'site: the mailbox refuses the login', static function () {
 	same( 'mail login: what to do', 1, preg_match( '~password of the mailbox.*mail plugin.*hosting company~s', $item[0]['detail'] ) );
 	same( 'mail login: since when, and how many', 1, preg_match( '~Since ' . wp_date( 'Y-m-d H:i', time() - 96400 ) . '.*: 2\b~', $item[0]['detail'] ) );
 	same( 'mail login: urgent', true, in_array( 'maillog-login', GuardNgin_Events::URGENT, true ) );
-	same( 'mail login: it works again', array( 'maillog', 'Emails that could not be sent: 1' ), array( $log( $no, 'sent' )[0]['id'], $log( $no, 'sent' )[0]['title'] ) );
+	same( 'mail login: it works again', array( 'maillog', 'ok' ), array( $log( $no, 'sent' )[0]['id'], $log( $no, 'sent' )[0]['status'] ) );
 	same( 'mail login: another reason since', 'maillog', $log( $no, 'failed (no connection)' )[0]['id'] );
 	foreach ( array( 'easy-wp-smtp/easy-wp-smtp.php' => 'Easy WP SMTP', 'wp-mail-smtp/wp_mail_smtp.php' => 'WP Mail SMTP', 'wp-mail-smtp-pro/wp_mail_smtp.php' => 'WP Mail SMTP', 'fluent-smtp/fluent-smtp.php' => 'FluentSMTP', 'post-smtp/postman-smtp.php' => 'Post SMTP' ) as $file => $name ) {
 		$GLOBALS['options']['active_plugins'] = array( 'other/other.php', $file );

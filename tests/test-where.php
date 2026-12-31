@@ -93,7 +93,7 @@ group( 'where: every point is decided', static function () {
 		'updates-old',
 		'updates-old-unasked',
 		'updates-need-wordpress',
-		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-config-mode', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-address', 'security-https-old', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
+		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-address', 'security-https-old', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
 		'security-aios-firewall',
 		'security-old-logins',
 		'hacked-changed',
@@ -114,9 +114,9 @@ group( 'where: every point is decided', static function () {
 		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
-		'content-media', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-tests',
+		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-sitemap', 'content-tests',
 		'errors-php', 'errors-timer-lost',
-		'maillog', 'maillog-login',
+		'maillog', 'maillog-login', 'maillog-enquiries',
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );

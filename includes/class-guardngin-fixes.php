@@ -26,6 +26,27 @@ class GuardNgin_Fixes {
 	/** Fixes that write a rule in uploads/.htaccess. */
 	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
 
+	/** Fixes that write down their old and new value before the change, see note(), and who ends them when PHP was killed. */
+	const FINISH = array(
+		'aios-keys'     => array( 'GuardNgin_Login_Keys', 'finish' ),
+		'visitor-files' => array( 'GuardNgin_Tidy', 'finish_folders' ),
+		'innodb'        => array( 'GuardNgin_Tidy', 'finish_tables' ),
+		'config-rights' => array( 'GuardNgin_Rights', 'finish' ),
+		'file-rights'   => array( 'GuardNgin_Rights', 'finish' ),
+	);
+
+	/** Start of the message then. */
+	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
+
+	/**
+	 * When the later test ends so many times with an error, or because PHP was killed, the old value comes back without one.
+	 * When that ends so too, as many times, the line is closed and a person reads it.
+	 */
+	const TRIES = 3;
+
+	/** The line of the fix that runs now. @var array|null */
+	private static $line = null;
+
 	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
 	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https' );
 
@@ -33,7 +54,11 @@ class GuardNgin_Fixes {
 	const HTTPS = array( 'https-address', 'force-https' );
 
 	/**
-	 * All fixes. auto = always runs by itself, undo = the old value can come back.
+	 * All fixes. auto = always runs by itself, undo = the old value can come back, retry = tried again after some days when PHP
+	 * was killed, because everything is as before then.
+	 *
+	 * careful = people notice it, and this is the question before the button. By itself such a fix runs only in the round
+	 * of the timer, at night, not for a point that a person ignores, and never a second time.
 	 *
 	 * @return array
 	 */
@@ -60,15 +85,30 @@ class GuardNgin_Fixes {
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
-			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => false, 'undo' => true ),
+			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
+			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
+			'config-rights'      => array( 'title' => 'Set stricter rights for wp-config.php', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
 	}
 
 	/**
+	 * The question before the button of a careful fix, and before its Undo.
+	 *
+	 * @param string $id Fix.
+	 * @return string Empty = it is not a careful one.
+	 */
+	public static function question( $id ) {
+		$all = self::all();
+		return isset( $all[ $id ]['careful'] ) ? $all[ $id ]['careful'] : '';
+	}
+
+	/**
 	 * Do the next automatic fix that is needed and not tried yet in this round. Also for a point that a person ignores:
-	 * that hides the point, it does not switch the fix off.
+	 * that hides the point, it does not switch the fix off. Only a careful one stays away then.
 	 *
 	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
 	 * does not count it.
@@ -85,13 +125,19 @@ class GuardNgin_Fixes {
 		if ( $going && ! self::is_mine( $going ) ) {
 			return null; // The timer goes on with it.
 		}
-		$todo = array();
-		$id   = $going;
+		$todo  = array();
+		$id    = $going;
+		// Also without a card a person can have started this.
+		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
+		$ignored = GuardNgin_Runner::ignored();
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				// The one that goes on counts as "not working" until it ends, so its point does not say "fix" now.
 				$on = $going && isset( $i['fix'] ) && $going === $i['fix'];
 				if ( ! $on && ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ! self::is_mine( $i['fix'] ) ) ) {
+					continue;
+				}
+				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
 				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
@@ -165,15 +211,34 @@ class GuardNgin_Fixes {
 	/**
 	 * A point whose automatic fix does not run here any more: a person must look, and reads why.
 	 *
-	 * @param array $i Item.
+	 * A result can be older than this version, or than the Undo of a rule: a point with a question for a person, and a rule
+	 * that a person took out, never run by themselves.
+	 *
+	 * @param array $i    Item.
+	 * @param int   $time When this was checked, 0 = now.
 	 * @return array
 	 */
-	public static function judge( $i ) {
+	public static function judge( $i, $time = 0 ) {
+		if ( $i['fix'] && self::is_open( $i['fix'] ) ) {
+			return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
+		}
+		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
+			$i['status'] = 'ask';
+		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
 		if ( $off ) {
-			$day         = wp_date( 'Y-m-d', $off['time'] );
+			$day = wp_date( 'Y-m-d', $off['time'] );
+			if ( 'done' === $off['why'] && $time && $time <= $off['time'] ) {
+				// What this point says is from before the fix.
+				return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => 'GuardNgin did this on ' . $day . '. The next check looks at it again. Before that: ' . $i['detail'] ) );
+			}
 			$i['status'] = 'ask';
-			$i['detail'] = trim( ( 'undone' === $off['why'] ? 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.' : 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'] ) . ' ' . $i['detail'] );
+			$say         = array(
+				'undone' => 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.',
+				'done'   => 'GuardNgin did this on ' . $day . ', and somebody changed it back. So GuardNgin does not do it again by itself.',
+				'failed' => 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'],
+			);
+			$i['detail'] = trim( $say[ $off['why'] ] . ' ' . $i['detail'] );
 		}
 		return $i;
 	}
@@ -184,7 +249,7 @@ class GuardNgin_Fixes {
 	 * The rules in uploads/.htaccess are not here: GuardNgin_Rules remembers that itself, and the point says it.
 	 *
 	 * @param string $id Fix.
-	 * @return array|null why (undone, failed), time, message. Null = it runs.
+	 * @return array|null why (undone, failed, done = a careful one that worked), time, message. Null = it runs.
 	 */
 	public static function off( $id ) {
 		$all = get_option( self::OFF, array() );
@@ -196,7 +261,7 @@ class GuardNgin_Fixes {
 	 * Remember that an automatic fix does not run here any more, or that it does again.
 	 *
 	 * @param string $id      Fix.
-	 * @param string $why     undone, failed, or empty: it works.
+	 * @param string $why     undone, failed, done, or empty: it works.
 	 * @param string $message Reason.
 	 * @param int    $until   Try again after this time. 0 = only when a person clicks.
 	 */
@@ -253,8 +318,13 @@ class GuardNgin_Fixes {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$going = GuardNgin_Steps::going();
-		if ( $going !== $id && in_array( $id, self::FILES, true ) && self::busy() ) {
+		if ( $going !== $id && self::busy() ) {
+			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
 			return array( 'ok' => false, 'message' => self::busy() );
+		}
+		$open = self::open_lines();
+		if ( isset( $open[ $id ] ) ) {
+			return self::finish( $open[ $id ], self::KILLED );
 		}
 		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
 		foreach ( self::log() as $l ) {
@@ -266,9 +336,10 @@ class GuardNgin_Fixes {
 			}
 		}
 		$line['message'] = 'PHP stopped during this fix.';
+		self::$line      = $line;
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
-		self::stop( $id, 'failed', $line['message'] );
+		self::stop( $id, 'failed', $line['message'], empty( $all[ $id ]['retry'] ) ? 0 : time() + 6 * DAY_IN_SECONDS );
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $id, $by ) {
@@ -277,24 +348,190 @@ class GuardNgin_Fixes {
 				'fix ' . $id
 			);
 		} catch ( Throwable $e ) {
-			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
+			$r    = array( 'ok' => false, 'message' => self::stopped( $e ) );
+			$open = self::open_lines();
+			if ( isset( $open[ $id ] ) ) {
+				return self::finish( $open[ $id ], self::stopped( $e ) . ' So GuardNgin tested it once more. ' );
+			}
 		}
+		self::$line = null;
 		if ( ! empty( $r['half'] ) ) {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
+			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
 			self::stop( $id, 'failed', 'The next steps of the test did not come in time, so everything is as before.', time() + 6 * DAY_IN_SECONDS );
 			GuardNgin_Schedule::go_on();
 			return $r;
 		}
+		return self::close( $line, $r );
+	}
+
+	/**
+	 * An error in words, as a complete sentence.
+	 *
+	 * @param Throwable $e Error.
+	 * @return string
+	 */
+	private static function stopped( $e ) {
+		$text = 'It stopped with an error: ' . trim( $e->getMessage() );
+		return preg_match( '~[.!?]$~', $text ) ? $text : $text . '.';
+	}
+
+	/**
+	 * Write the end of a fix in its line, and what follows from it.
+	 *
+	 * @param array $line Line as it was before the work.
+	 * @param array $r    Answer of the fix.
+	 * @return array ok, message.
+	 */
+	private static function close( $line, $r ) {
+		$id    = $line['fix'];
+		$by    = $line['by'];
 		// Days until the next try by itself. true = the usual ones.
 		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
+		// The same for something that is only put back, such as a rule that went with the cache.
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
-		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
-		self::stop( $id, $r['ok'] ? '' : 'failed', $r['message'], $later );
-		$again || GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
+		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id );
+		unset( $r['quiet'] );
+		$same ? self::drop( $line['key'] ) : self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
+		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
+		self::settled();
+		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
+	}
+
+	/**
+	 * For a fix that changes something and then tests it: write the old and the new value in its line before the change.
+	 * When PHP is killed after it, the change stays, and nothing of this request can put it back. A later one tests it then,
+	 * and closes the line: GuardNgin_Schedule::look_at_fix().
+	 *
+	 * @param array $old For Undo.
+	 * @param array $new For Undo.
+	 * @return bool Is it saved? Without this nothing may be changed.
+	 */
+	public static function note( $old, $new ) {
+		if ( ! self::$line ) {
+			// A later request has the line already.
+			return true;
+		}
+		$line = array_merge( self::$line, array( 'message' => 'PHP stopped during this fix. GuardNgin tests it again in some minutes.', 'old' => $old, 'new' => $new, 'open' => 0 ) );
+		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		self::write( $line );
+		$open = self::open_lines();
+		return isset( $open[ $line['fix'] ] ) && $open[ $line['fix'] ]['new'] === $new && GuardNgin_Lock::fresh( GuardNgin_Schedule::FIX_OPEN );
+	}
+
+	/**
+	 * Lines of fixes that made a change and did not come to their end.
+	 *
+	 * @return array Fix => line.
+	 */
+	private static function open_lines() {
+		$log = GuardNgin_Lock::fresh( self::LOG );
+		$out = array();
+		foreach ( is_array( $log ) ? $log : array() as $l ) {
+			if ( isset( $l['open'], self::FINISH[ $l['fix'] ] ) ) {
+				$out[ $l['fix'] ] = $l;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Did this fix make a change that is not tested to the end? Only for what a person reads.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function is_open( $id ) {
+		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
+			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * End the fixes in which PHP was killed after the change. The caller has the lock.
+	 */
+	public static function finish_open() {
+		foreach ( self::open_lines() as $line ) {
+			self::finish( $line, self::KILLED );
+		}
+		self::settled();
+	}
+
+	/**
+	 * Test a change that is there already. It stays, with Undo, or the old value comes back.
+	 *
+	 * @param array  $line Its line.
+	 * @param string $say  Start of the message.
+	 * @return array ok, message.
+	 */
+	private static function finish( $line, $say ) {
+		$tries      = (int) $line['open'];
+		self::$line = null;
+		if ( $tries >= 2 * self::TRIES ) {
+			unset( $line['open'] );
+			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at this point and at the website once.' ) );
+		}
+		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
+		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		self::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );
+		try {
+			$r = GuardNgin_Events::own(
+				static function () use ( $line, $tries ) {
+					return call_user_func( self::FINISH[ $line['fix'] ], $line['old'], $line['new'], $tries >= self::TRIES );
+				},
+				'fix ' . $line['fix']
+			);
+		} catch ( Throwable $e ) {
+			return array( 'ok' => false, 'message' => self::stopped( $e ) . ' GuardNgin tests it again in some minutes.' );
+		}
+		unset( $line['open'] );
+		$r['message'] = $say . $r['message'];
+		return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), $r );
+	}
+
+	/** No line is open any more: the mark for it goes. */
+	private static function settled() {
+		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() ) {
+			delete_option( GuardNgin_Schedule::FIX_OPEN );
+		}
+	}
+
+	/**
+	 * Take a line out of the log.
+	 *
+	 * @param string $key Its key.
+	 */
+	private static function drop( $key ) {
+		$log = array_filter(
+			self::log(),
+			static function ( $l ) use ( $key ) {
+				return $l['key'] !== $key;
+			}
+		);
+		update_option( self::LOG, array_values( $log ), false );
+	}
+
+	/**
+	 * Does an earlier line have an Undo for this fix?
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function has_undo( $id ) {
+		foreach ( self::log() as $l ) {
+			if ( $l['fix'] === $id && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -589,7 +826,7 @@ class GuardNgin_Fixes {
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
 			}
-			$busy = in_array( $line['fix'], self::FILES, true ) ? self::busy() : '';
+			$busy = 'known-admin' === $line['fix'] ? '' : self::busy();
 			if ( $busy ) {
 				return array( 'ok' => false, 'message' => $busy );
 			}
@@ -615,6 +852,18 @@ class GuardNgin_Fixes {
 				}
 				update_option( self::LOG, $log, false );
 				return self::undone( $n, $r['message'] );
+			}
+			if ( 'cache-no-php' === $line['fix'] ) {
+				$r = GuardNgin_Cache_Rule::open( $line['new']['folders'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( in_array( $line['fix'], array( 'config-rights', 'file-rights' ), true ) ) {
+				$r = GuardNgin_Rights::undo( $line['old'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( 'aios-keys' === $line['fix'] ) {
+				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
 				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
@@ -727,9 +976,15 @@ class GuardNgin_Fixes {
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
 	}
 
-	/** The saved pages of WP Rocket. It does this once in a request and then never again, so its note of the first time goes. */
-	private static function rocket_pages() {
+	/**
+	 * The saved pages of WP Rocket. It does this once in a request and then never again, so its note of the first time goes.
+	 * It also remembers which folders there were the first time: a folder that a visitor makes in between would stay.
+	 */
+	public static function rocket_pages() {
 		unset( $GLOBALS['wp_actions']['rocket_after_clean_domain'] );
+		if ( function_exists( '_rocket_get_cache_dirs' ) ) {
+			_rocket_get_cache_dirs( '', '', true );
+		}
 		rocket_clean_domain();
 	}
 
@@ -740,7 +995,7 @@ class GuardNgin_Fixes {
 		}
 		// No mark for finish_clearing(), which runs in the request of a visitor: the pages still work, only their forms do
 		// not. When PHP stops here, the timer does it again: GuardNgin_Schedule::new_keys().
-		rocket_clean_domain();
+		self::rocket_pages();
 		return array( 'ok' => true, 'message' => 'The login keys of WordPress changed, so the page cache was cleared: saved pages had old form keys. It fills again by itself.' );
 	}
 
@@ -817,6 +1072,31 @@ class GuardNgin_Fixes {
 		return GuardNgin_Rules::add_php( $auto );
 	}
 
+	/**
+	 * No PHP in the folders of a cache.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_cache_no_php( $auto ) {
+		return GuardNgin_Cache_Rule::close( $auto );
+	}
+
+	/** wp-config.php and its copies. @return array */
+	private static function do_config_rights() {
+		return GuardNgin_Rights::close_config();
+	}
+
+	/**
+	 * Files that others may change.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_file_rights( $auto ) {
+		return GuardNgin_Rights::tighten( $auto );
+	}
+
 	/** The check has seen an old browser get WebP. @return array */
 	private static function do_webp_out() {
 		$r = GuardNgin_Rules::undo( 'webp', 'cache' );
@@ -841,6 +1121,16 @@ class GuardNgin_Fixes {
 	/** Copies that WP-CLI keeps in the home folder. @return array */
 	private static function do_old_downloads() {
 		return GuardNgin_Tidy::drop_downloads();
+	}
+
+	/**
+	 * The login keys do not change any more.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_aios_keys( $auto ) {
+		return GuardNgin_Login_Keys::off( $auto );
 	}
 
 	/** Tables of the old type. @return array */

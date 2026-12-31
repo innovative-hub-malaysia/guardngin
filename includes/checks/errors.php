@@ -30,7 +30,7 @@ class GuardNgin_Check_Errors {
 		$t     = 'GuardNgin_Tools';
 		$out   = array();
 		$files = array_unique( array_filter( array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log', path_is_absolute( (string) ini_get( 'error_log' ) ) ? ini_get( 'error_log' ) : '' ) ) );
-		$sum   = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '' );
+		$sum   = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array() );
 		$read  = 0;
 		foreach ( $files as $f ) {
 			if ( ! @is_readable( $f ) || ! is_file( $f ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
@@ -38,20 +38,22 @@ class GuardNgin_Check_Errors {
 			}
 			++$read;
 			$r = self::read( $t::tail( $f, 3 * MB_IN_BYTES ), time() );
-			foreach ( array( 'day', 'week', 'memory' ) as $k ) {
+			foreach ( array( 'day', 'week', 'memory', 'other' ) as $k ) {
 				$sum[ $k ] += $r[ $k ];
 			}
+			$sum['times'] = array_merge( $sum['times'], $r['times'] );
 			if ( $r['last'] > $sum['last'] ) {
 				$sum['last'] = $r['last'];
 				$sum['text'] = $r['text'];
 			}
 		}
+		$other = $sum['other'] ? ' Other errors, not counted: ' . $sum['other'] . '. They look like maintenance work on the server.' : '';
 		if ( ! $read ) {
 			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' );
 		} elseif ( $sum['week'] ) {
-			$out[] = $t::item( 'errors-php', $sum['day'] ? 'ask' : 'info', 'Serious PHP errors: ' . $sum['day'] . ' in 24 hours, ' . $sum['week'] . ' in 7 days', ( $sum['memory'] ? $sum['memory'] . ' because the memory was full. ' : '' ) . 'Last one ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . ': ' . $sum['text'] );
+			$out[] = $t::item( 'errors-php', $sum['day'] ? 'ask' : 'info', 'Serious PHP errors: ' . $sum['day'] . ' in 24 hours, ' . $sum['week'] . ' in 7 days', ( $sum['memory'] ? $sum['memory'] . ' because the memory was full. ' : '' ) . 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . ': ' . $sum['text'] . ( self::during_update( $sum['times'] ) ? ' All of them are from the time of an update, and none came after it.' : '' ) . $other );
 		} else {
-			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', $sum['last'] ? 'Last one ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' );
+			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', trim( ( $sum['last'] ? 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' ) . $other ) );
 		}
 		if ( is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
 			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( filesize( WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
@@ -60,22 +62,59 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * Count the fatal errors in a log.
+	 * Are all these errors from the minutes of an update that went through WordPress? Then the website was half old and half
+	 * new for a moment.
+	 *
+	 * @param array $times Times of the errors.
+	 * @return bool
+	 */
+	private static function during_update( $times ) {
+		$spans = array();
+		foreach ( $times ? GuardNgin_Events::all( min( $times ), 0 ) : array() as $e ) {
+			// Of an update from outside only the day is known, and one that broke off is noted much later.
+			if ( 'update' === $e['type'] && ! empty( $e['data']['time'] ) && ( ! isset( $e['data']['how'] ) || 'outside' !== $e['data']['how'] ) ) {
+				$spans[] = array( $e['data']['time'] - MINUTE_IN_SECONDS, min( $e['time'], $e['data']['time'] + 15 * MINUTE_IN_SECONDS ) + 2 * MINUTE_IN_SECONDS );
+			}
+		}
+		foreach ( $times as $time ) {
+			$in = false;
+			foreach ( $spans as $s ) {
+				$in = $in || ( $time >= $s[0] && $time <= $s[1] );
+			}
+			if ( ! $in ) {
+				return false;
+			}
+		}
+		return (bool) $spans;
+	}
+
+	/**
+	 * Count the fatal errors in a log. Those that look like commands on the server, or like other programs, count apart.
 	 *
 	 * @param string $log Text.
 	 * @param int    $now Time.
-	 * @return array day, week, memory, last, text.
+	 * @return array day, week, memory, last, text, times (of the week), other (in the week, not of the website).
 	 */
 	public static function read( $log, $now ) {
-		$r = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '' );
-		preg_match_all( '~^\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] PHP (?:Fatal|Parse|Recoverable fatal) error:\s+(.*)$~m', $log, $m, PREG_SET_ORDER );
+		$r     = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array() );
+		$roots = self::roots();
+		preg_match_all( '~^\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] PHP (?:Fatal|Parse|Recoverable fatal) error:\s+(.*)$~m', $log, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 		foreach ( $m as $l ) {
+			$at   = $l[0][1];
+			$l    = array_column( $l, 0 );
 			$time = strtotime( $l[1] . ' ' . ( $l[2] ? $l[2] : 'UTC' ) );
 			if ( ! $time ) {
 				continue;
 			}
+			// The lines below belong to it, until the next one with a time.
+			$end = preg_match( '~\n\[\d{2}-\w{3}-\d{4} ~', $log, $next, PREG_OFFSET_CAPTURE, $at ) ? $next[0][1] : strlen( $log );
+			if ( ! self::is_ours( substr( $log, $at, min( $end - $at, 100000 ) ), $roots ) ) {
+				$r['other'] += $time > $now - WEEK_IN_SECONDS ? 1 : 0;
+				continue;
+			}
 			if ( $time > $now - WEEK_IN_SECONDS ) {
 				++$r['week'];
+				$r['times'][] = $time;
 				$r['day']    += $time > $now - DAY_IN_SECONDS ? 1 : 0;
 				$r['memory'] += false !== strpos( $l[3], 'Allowed memory size' ) ? 1 : 0;
 			}
@@ -88,13 +127,127 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
+	 * The folders of this website, as they are named and where they really are. PHP names the real place of a linked folder.
+	 *
+	 * @return array
+	 */
+	private static function roots() {
+		$all = array( ABSPATH, WP_CONTENT_DIR, WP_PLUGIN_DIR, WPMU_PLUGIN_DIR );
+		if ( get_option( 'home' ) !== get_option( 'siteurl' ) ) {
+			$all[] = dirname( ABSPATH ); // WordPress in a folder of its own, the first index.php is above it.
+		}
+		foreach ( get_included_files() as $file ) {
+			// Libraries that the website keeps outside its own folder, often one folder higher.
+			if ( 0 !== strpos( $file, 'phar://' ) && preg_match( '~[/\\\\]composer[/\\\\]autoload_real\.php$~', $file ) ) {
+				$all[] = dirname( $file, 2 );
+			}
+		}
+		foreach ( array( ABSPATH, WP_CONTENT_DIR, WP_CONTENT_DIR . '/themes', WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) as $dir ) {
+			$all = array_merge( $all, array_filter( (array) glob( untrailingslashit( $dir ) . '/*' ), 'is_link' ) );
+		}
+		$out = array();
+		foreach ( $all as $dir ) {
+			foreach ( array( $dir, @realpath( $dir ) ) as $one ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+				$one = $one ? untrailingslashit( wp_normalize_path( $one ) ) : '';
+				if ( '' !== $one ) {
+					$out[ $one ] = $one . '/';
+				}
+			}
+		}
+		// WordPress looks for wp-config.php one folder higher when there is none in its own.
+		foreach ( is_file( ABSPATH . 'wp-config.php' ) ? array() : array( dirname( ABSPATH ), @realpath( dirname( ABSPATH ) ) ) as $dir ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$dir ? $out[] = untrailingslashit( wp_normalize_path( $dir ) ) . '/wp-config.php' : null;
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * Does this error come from the website? Not from a command on the server, and not from a program somewhere else on it.
+	 * In doubt it does.
+	 *
+	 * Only places count: the file that stopped, and the files that called it. Never a word in the message or in a name: a
+	 * plugin can have the folder wp-client-reports, and bring a part of WP-CLI along.
+	 *
+	 * @param string $entry Error with the lines below it.
+	 * @param array  $roots See roots().
+	 * @return bool
+	 */
+	private static function is_ours( $entry, $roots ) {
+		$entry = str_replace( '\\', '/', $entry ); // Not wp_normalize_path(): that breaks phar://.
+		// A file, also a packed one. "a.php(39) : eval()'d code" is code that a.php runs.
+		$file = '(?:((?:phar://|/|[a-z]:/)[^\n]+?)(?:\(\d+\) : eval\(\)\'d code)*|(?:Command line|Standard input) code)';
+		preg_match_all( '~^#\d+ ' . $file . '\(\d+\): ~mi', $entry, $calls );
+		$end = '(?::\d+| on line \d+)[ \r]*$~mi';
+		$place = null;
+		if ( preg_match( '~^\s+thrown in ' . $file . $end, $entry, $m ) || preg_match( '~^\[[^\n]* in ' . $file . $end, $entry, $m ) ) {
+			$place = isset( $m[1] ) ? $m[1] : ''; // Empty = code that was typed.
+		}
+		if ( self::is_command( null === $place ? $calls[1] : array_merge( array( $place ), $calls[1] ) ) ) {
+			return false;
+		}
+		if ( null === $place || self::is_inside( $place, $roots ) ) {
+			return true;
+		}
+		foreach ( $calls[1] as $call ) {
+			if ( self::is_inside( $call, $roots ) ) {
+				return true; // A library somewhere else on the server, but a file of the website has called it.
+			}
+		}
+		// A file that is not there: the server may see the website under another path.
+		return 0 !== strpos( $place, 'phar://' ) && ! @realpath( $place ) && 1 === preg_match( '~/wp-(?:content|includes|admin)/|/(?:wp-[a-z-]+|xmlrpc)\.php$~', $place ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+	}
+
+	/**
+	 * Was this a command on the server? Only clear marks count: code that somebody typed, the packed WP-CLI, or a start in
+	 * the first file of WP-CLI.
+	 *
+	 * @param array $files The file that stopped, and those that called it. The last one is the start. Empty = typed code.
+	 * @return bool
+	 */
+	private static function is_command( $files ) {
+		$own = 'phar://' . wp_normalize_path( WP_CONTENT_DIR ) . '/';
+		foreach ( $files as $file ) {
+			// The packed file can have any name, such as "wp". One inside a plugin belongs to that plugin.
+			if ( '' === $file || ( preg_match( '~^phar://(?:.*/)?(?:wp-cli[^/]*\.phar|vendor/wp-cli)/~i', $file ) && 0 !== strpos( $file, $own ) ) ) {
+				return true;
+			}
+		}
+		return $files && 1 === preg_match( '~/wp-cli/php/(?:boot-fs|boot-phar|wp-cli)\.php$~', end( $files ) );
+	}
+
+	/**
+	 * Is this a file of the website?
+	 *
+	 * @param string $file  Path.
+	 * @param array  $roots See roots().
+	 * @return bool
+	 */
+	private static function is_inside( $file, $roots ) {
+		$file = (string) preg_replace( '~^phar://(?=/|[a-z]:/)~i', '', $file ); // A packed library of a plugin.
+		$in   = static function ( $file ) use ( $roots ) {
+			foreach ( $roots as $root ) {
+				if ( 0 === strpos( $file, $root ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		if ( $in( $file ) ) {
+			return true;
+		}
+		$real = @realpath( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+		return $real && $in( wp_normalize_path( $real ) );
+	}
+
+	/**
 	 * Error text without personal data: what is left says which code stopped, not on whose data.
 	 *
 	 * @param string $text Text of PHP.
 	 * @return string
 	 */
 	public static function mask( $text ) {
-		$text  = str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $text ) );
+		// Not wp_normalize_path() for the text: that makes https:/ of https://, and the address would stay.
+		$text  = str_replace( wp_normalize_path( ABSPATH ), '', str_replace( '\\', '/', $text ) );
 		$rules = array(
 			// A whole path says how the server is set up, and a file in uploads can have the name of a person.
 			'~(?<![\w.:/])(?:[a-z]:)?/(?:[^\s:"\'()<>]+/)?wp-content/~i' => 'wp-content/',

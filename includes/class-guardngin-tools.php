@@ -13,6 +13,13 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Tools {
 
 	/**
+	 * So much of robots.txt and of one file of the sitemap is loaded. WordPress and the SEO plugins make files of 1,000 or
+	 * 2,000 addresses, far below.
+	 */
+	const ROBOTS  = 512 * KB_IN_BYTES;
+	const SITEMAP = 5 * MB_IN_BYTES;
+
+	/**
 	 * Points that nobody can solve inside WordPress: status => id => where.
 	 *
 	 * hosting = hosting panel, files outside the media library, PHP settings, database tables. dns = records of the domain.
@@ -43,15 +50,19 @@ class GuardNgin_Tools {
 			'security-includes'      => 'hosting',
 			'security-odd-options'   => 'hosting',
 			'security-config-copy'   => 'hosting',
+			'security-config-mode'   => 'hosting',
 			'hacked-no-keys'         => 'hosting',
 			'files-core-cut'         => 'hosting',
 			'files-core-extra'       => 'hosting',
 			'files-plugin-folders'   => 'hosting',
 			'files-uploads-php'      => 'hosting',
 			'files-uploads-rule'     => 'hosting',
+			'files-cache-rule'       => 'hosting',
+			'files-cache-php'        => 'hosting',
 			'files-htaccess'         => 'hosting',
 			'files-open-copies'      => 'hosting',
 			'files-owner'            => 'hosting',
+			'files-rights'           => 'hosting',
 			'speed-compressed'       => 'hosting',
 			'speed-autoload'         => 'hosting',
 			'pictures-new'           => 'hosting',
@@ -170,6 +181,36 @@ class GuardNgin_Tools {
 			$url  = $go ? $to : $url;
 		} while ( $go );
 		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 );
+	}
+
+	/**
+	 * Read robots.txt of this site, but not more than the start of a very large file.
+	 *
+	 * @return array See get().
+	 */
+	public static function robots() {
+		$r = self::get( home_url( '/robots.txt' ), array( 'limit_response_size' => self::ROBOTS ) );
+		if ( strlen( $r['body'] ) >= self::ROBOTS ) {
+			// The last line can be half of one, and half an address looks like another website.
+			$r['body'] = substr( $r['body'], 0, (int) strrpos( $r['body'], "\n" ) );
+		}
+		return $r;
+	}
+
+	/**
+	 * Read a sitemap of this site, but not more than the start of a very large file.
+	 *
+	 * @param string $url Address.
+	 * @return array See get(). cut = there is more.
+	 */
+	public static function sitemap( $url ) {
+		$r        = self::get( $url, array( 'limit_response_size' => self::SITEMAP ) );
+		$r['cut'] = strlen( $r['body'] ) >= self::SITEMAP;
+		if ( $r['cut'] ) {
+			// The last address can be half of one.
+			$r['body'] = substr( $r['body'], 0, (int) strripos( $r['body'], '</loc>' ) );
+		}
+		return $r;
 	}
 
 	/**
@@ -323,17 +364,54 @@ class GuardNgin_Tools {
 	}
 
 	/**
+	 * Plugins that are on many websites with GuardNgin and are not on wordpress.org, so there is no list of their files and
+	 * often no word about updates. No riddle, so nobody has to read their names. Folder and main file: a name alone can lie.
+	 */
+	const KNOWN = array( GUARDNGIN_BASENAME, 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php', 'wp-rocket/wp-rocket.php', 'wp-schema-pro/wp-schema-pro.php' );
+
+	/**
+	 * How many of the known plugins, in words.
+	 *
+	 * @param int $n Number.
+	 * @return string
+	 */
+	public static function known( $n ) {
+		return $n . ( 1 === $n ? ' plugin' : ' plugins' ) . ' that GuardNgin knows';
+	}
+
+	/**
 	 * The page cache of this website.
 	 *
 	 * @return string Name, empty = none that a plugin makes.
 	 */
 	public static function page_cache() {
+		$all = self::page_caches();
+		return $all ? $all[0] : '';
+	}
+
+	/**
+	 * All page caches of this website: some have two.
+	 *
+	 * @return array Names.
+	 */
+	public static function page_caches() {
+		$out = array();
 		foreach ( array( 'wp-rocket/wp-rocket.php' => 'WP Rocket', 'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache', 'w3-total-cache/w3-total-cache.php' => 'W3 Total Cache', 'wp-super-cache/wp-cache.php' => 'WP Super Cache', 'wp-fastest-cache/wpFastestCache.php' => 'WP Fastest Cache', 'sg-cachepress/sg-cachepress.php' => 'Speed Optimizer' ) as $file => $name ) {
 			if ( self::active( $file ) ) {
-				return $name;
+				$out[] = $name;
 			}
 		}
-		return defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? 'the cache plugin' : '';
+		return ! $out && defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? array( 'the cache plugin' ) : $out;
+	}
+
+	/**
+	 * Does WP Rocket save pages here? It can be active without that, and then no page has anything old in it.
+	 *
+	 * @return bool
+	 */
+	public static function rocket_works() {
+		$file = WP_CONTENT_DIR . '/advanced-cache.php';
+		return is_file( $file ) && false !== stripos( (string) file_get_contents( $file ), 'rocket' ) && defined( 'WP_CACHE' ) && WP_CACHE; // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 
 	/**

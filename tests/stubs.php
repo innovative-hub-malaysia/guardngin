@@ -10,6 +10,9 @@ $GLOBALS['mails']   = array();
 $GLOBALS['mail_ok'] = true;
 
 function get_option( $k, $d = false ) {
+	if ( isset( $GLOBALS['cache'] ) ) {
+		return cached_option( $k, $d );
+	}
 	return array_key_exists( $k, $GLOBALS['options'] ) ? $GLOBALS['options'][ $k ] : $d;
 }
 function update_option( $k, $v, $a = null ) {
@@ -59,8 +62,12 @@ function home_url( $p = '' ) {
 function admin_url( $p = '' ) {
 	return 'https://www.example.com/wp-admin/' . $p;
 }
+/** As in WordPress: two slashes become one, also in the middle of a text. */
 function wp_normalize_path( $p ) {
-	return str_replace( '\\', '/', $p );
+	$at      = strpos( $p, '://' );
+	$wrapper = false !== $at && in_array( substr( $p, 0, $at ), stream_get_wrappers(), true ) ? substr( $p, 0, $at + 3 ) : '';
+	$p       = preg_replace( '|(?<=.)/+|', '/', str_replace( '\\', '/', substr( $p, strlen( $wrapper ) ) ) );
+	return $wrapper . ( ':' === substr( $p, 1, 1 ) ? ucfirst( $p ) : $p );
 }
 function wp_list_filter( $l, $want ) {
 	return array_filter( $l, static function ( $i ) use ( $want ) {
@@ -78,8 +85,12 @@ function wp_list_pluck( $l, $f, $by = null ) {
 function get_current_blog_id() {
 	return 1;
 }
-function wp_salt() {
-	return 'wp_salt of the tests, not from wp-config.php' . ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' );
+/** As in WordPress: other plugins can add something each time, that is not kept. */
+function wp_salt( $scheme = 'auth' ) {
+	return apply_filters( 'salt', 'wp_salt of the tests, not from wp-config.php' . ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' ) . $scheme, $scheme );
+}
+function wp_hash( $data, $scheme = 'auth' ) {
+	return hash_hmac( 'md5', $data, wp_salt( $scheme ) );
 }
 /**
  * Delete the test folder.
@@ -150,6 +161,14 @@ $GLOBALS['mailer'] = 'Fake_Mailer';
 
 // Hooks, in the order of WordPress: number, then who came first.
 $GLOBALS['hooks'] = array();
+function has_filter( $h, $f ) {
+	foreach ( isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array() as $p => $list ) {
+		if ( in_array( $f, array_column( $list, 0 ), true ) ) {
+			return $p;
+		}
+	}
+	return false;
+}
 function add_filter( $h, $f, $p = 10, $n = 1 ) {
 	$GLOBALS['hooks'][ $h ][ $p ][] = array( $f, $n );
 }
@@ -263,6 +282,9 @@ function is_plugin_active( $f ) {
 function wp_remote_post( $url, $args ) {
 	if ( ! empty( $GLOBALS['post_server'] ) ) {
 		return $GLOBALS['post_server']( $url, $args );
+	}
+	if ( is_array( $args['body'] ) ) {
+		return isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax']( $url, $args ) : new WP_Error( 'x', 'no answer' );
 	}
 	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
 	$post = array_combine( $m[1], $m[2] );
@@ -398,11 +420,44 @@ function rest_get_url_prefix() {
 function sanitize_text_field( $v ) {
 	return trim( strip_tags( (string) $v ) );
 }
-function wp_cache_delete() {}
-function wp_cache_get() {
-	return false;
+/**
+ * What a request of WordPress remembers of the options: all that load at the start in one piece ('alloptions'), the others
+ * one by one, and a list of those that do not exist. Only while $GLOBALS['cache'] is an array. $GLOBALS['at_start'] = names
+ * that load at the start.
+ */
+$GLOBALS['cache']    = null;
+$GLOBALS['at_start'] = array();
+function cached_option( $k, $d ) {
+	$c = &$GLOBALS['cache'];
+	if ( ! isset( $c['alloptions'] ) ) {
+		$c['alloptions'] = array_intersect_key( $GLOBALS['options'], array_flip( $GLOBALS['at_start'] ) );
+	}
+	if ( isset( $c['alloptions'][ $k ] ) ) {
+		return $c['alloptions'][ $k ];
+	}
+	if ( isset( $c['notoptions'][ $k ] ) ) {
+		return $d;
+	}
+	if ( ! isset( $c[ $k ] ) ) {
+		if ( ! array_key_exists( $k, $GLOBALS['options'] ) ) {
+			$c['notoptions'][ $k ] = true;
+			return $d;
+		}
+		$c[ $k ] = $GLOBALS['options'][ $k ];
+	}
+	return $c[ $k ];
 }
-function wp_cache_set() {}
+function wp_cache_delete( $k, $group = '' ) {
+	unset( $GLOBALS['cache'][ $k ] );
+}
+function wp_cache_get( $k, $group = '' ) {
+	return isset( $GLOBALS['cache'][ $k ] ) ? $GLOBALS['cache'][ $k ] : false;
+}
+function wp_cache_set( $k, $v, $group = '' ) {
+	if ( isset( $GLOBALS['cache'] ) ) {
+		$GLOBALS['cache'][ $k ] = $v;
+	}
+}
 function guardngin_load_checks() {}
 function wp_get_schedule( $h ) {
 	return isset( $GLOBALS['cron'][ $h ], $GLOBALS['cron_names'][ $h ] ) ? $GLOBALS['cron_names'][ $h ] : false;
@@ -440,7 +495,31 @@ function switch_to_blog( $b ) {
 function restore_current_blog() {
 	switch_to_blog( 1 );
 }
-function delete_transient() {}
+/**
+ * Kept with the options. As in WordPress, a request remembers what it has read or written ($GLOBALS['memory']): when another
+ * request has deleted the row, this one does not know that. Then it deletes nothing, and writes a row that is not there.
+ */
+$GLOBALS['memory'] = array();
+function set_transient( $name, $value, $seconds = 0 ) {
+	if ( false !== get_transient( $name ) && false === get_option( '_transient_' . $name ) ) {
+		return false;
+	}
+	$GLOBALS['memory'][ $name ] = $value;
+	return update_option( '_transient_' . $name, $value );
+}
+function get_transient( $name ) {
+	if ( ! isset( $GLOBALS['memory'][ $name ] ) ) {
+		$GLOBALS['memory'][ $name ] = get_option( '_transient_' . $name );
+	}
+	return $GLOBALS['memory'][ $name ];
+}
+function delete_transient( $name ) {
+	if ( false === get_option( '_transient_' . $name ) ) {
+		return false;
+	}
+	unset( $GLOBALS['memory'][ $name ] );
+	return delete_option( '_transient_' . $name );
+}
 function delete_site_option() {}
 function is_wp_error( $e ) {
 	return $e instanceof WP_Error;
@@ -532,6 +611,10 @@ class Fake_Db {
 		}
 	}
 	public $postmeta = 'wp_postmeta';
+	public $prefix   = 'wp_';
+	public function suppress_errors( $suppress = true ) {
+		return false;
+	}
 	public $options = 'wp_options';
 	public $posts   = 'wp_posts';
 	public $users    = 'wp_users';
@@ -623,7 +706,12 @@ class Fake_Db {
 			return isset( $m[ $q[1][0] ] );
 		} ) ), 0, isset( $q[1][1] ) ? $q[1][1] : null );
 	}
+	/** Minutes between the clock of the server and UTC, null = it does not say. */
+	public $minutes = 0;
 	public function get_var( $q ) {
+		if ( is_string( $q ) && false !== strpos( $q, 'UTC_TIMESTAMP' ) ) {
+			return $this->minutes;
+		}
 		if ( in_array( $q[1][0], array( 'guardngin_rules_open', 'guardngin_htaccess_open' ), true ) ) {
 			return get_option( $q[1][0], null );
 		}
@@ -765,4 +853,7 @@ function esc_attr( $t ) {
 }
 function wp_basename( $path, $suffix = '' ) {
 	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
+}
+function set_url_scheme( $url, $scheme = null ) {
+	return preg_replace( '~^\w+://~', ( $scheme ? $scheme : 'https' ) . '://', $url );
 }

@@ -645,6 +645,31 @@ site( 'PHP is killed between the change and the test', static function () {
 		GuardNgin_Rules::finish();
 		same( 'killed: the second time it works', ROOT, root() );
 	}
+	// Another fix was killed too: that one has its note in its line, and is tested later. Each one goes its own way.
+	same( 'two notes: no fix has both', array(), array_intersect( array_keys( GuardNgin_Fixes::FINISH ), array_merge( GuardNgin_Fixes::FILES, array_keys( GuardNgin_Fixes::RULES ) ) ) );
+	foreach ( array( 'the .htaccess first', 'the line first', 'switched off' ) as $n => $what ) {
+		$killed();
+		$line = array( 'key' => 'k', 'time' => time() - 200, 'fix' => 'innodb', 'by' => 'automatic', 'ok' => false, 'message' => 'PHP stopped during this fix.', 'old' => array(), 'new' => array( 'tables' => array( 'wp_a' ) ), 'undone' => 0, 'open' => 0 );
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( $line );
+		$GLOBALS['options'][ GuardNgin_Schedule::FIX_OPEN ] = time() - 200;
+		$GLOBALS['wpdb'] = new class() extends Fake_Db {
+			public $base_prefix = 'wp_';
+			public function get_results( $q = null ) {
+				return array( (object) array( 'Name' => 'wp_a', 'Engine' => 'InnoDB' ) );
+			}
+		};
+		if ( 2 === $n ) {
+			GuardNgin_Schedule::deactivate();
+			GuardNgin_Quiet::over( false );
+		} else {
+			$n || GuardNgin_Rules::finish();
+			GuardNgin_Schedule::finish_fix();
+			$n && GuardNgin_Rules::finish();
+		}
+		$l = GuardNgin_Fixes::log();
+		same( "two notes, $what: both end, each once", array( ROOT, false, 1, true, array( 'tables' => array( 'wp_a' ) ), false, false ), array( root(), get_option( 'guardngin_htaccess_open' ), count( $l ), $l[0]['ok'], $l[0]['new'], isset( $l[0]['open'] ), get_option( GuardNgin_Schedule::FIX_OPEN ) ) );
+	}
+	$GLOBALS['wpdb']    = new Fake_Db();
 	$GLOBALS['options'] = array( 'guardngin_htaccess_open' => array( 'x' ) );
 	GuardNgin_Rules::finish();
 	same( 'killed: an option that says nothing goes', array(), $GLOBALS['options'] );
@@ -800,7 +825,7 @@ site( 'HSTS waits', static function () {
 	$wait( 'http stays http', 'http does not go to the same name with https' );
 	unset( $GLOBALS['W']['plain'] );
 	$GLOBALS['home'] = 'http://www.example.com';
-	same( 'wait: http address', array( 'info', 1 ), array( heads()['hsts'], preg_match( '~still uses http\.~', said( 'hsts' ) ) ) );
+	same( 'wait: http address, that has a point of its own', array( false, 1 ), array( isset( heads()['hsts'] ), preg_match( '~still uses http\.~', GuardNgin_Fixes::apply( 'hsts' )['message'] ) ) );
 	unset( $GLOBALS['home'] );
 	mkdir( ABSPATH . 'other.example.net' );
 	$wait( 'another website in a folder', 'Another website' );
@@ -1432,6 +1457,13 @@ site( 'a change that waits, and everybody else', static function () {
 	until_open( 'hide-php' );
 	$now = root();
 	same( 'others: another change waits', array( false, 1 ), array( ( $r = GuardNgin_Fixes::apply( 'hsts' ) )['ok'], preg_match( '~still testing another change: Do not show the version~', $r['message'] ) ) );
+	foreach ( array( 'cache-no-php', 'config-rights', 'file-rights', 'aios-keys', 'cache-keys', 'expired-transients' ) as $other ) {
+		$r = GuardNgin_Fixes::apply( $other, 'automatic' );
+		same( "others: $other waits, and leaves no line", array( false, 1, array() ), array( $r['ok'], preg_match( '~still testing~', $r['message'] ), array_keys( array_column( GuardNgin_Fixes::log(), 'fix' ), $other, true ) ) );
+	}
+	$GLOBALS['cron'] = array();
+	GuardNgin_Schedule::finish_fix();
+	same( 'others: the end of a killed fix waits too', true, isset( $GLOBALS['cron'][ GuardNgin_Schedule::FIX_OPEN ] ) );
 	same( 'others: Undo waits', array( false, 1, true ), array( ( $r = GuardNgin_Fixes::undo( key_of( 'close-includes' ) ) )['ok'], preg_match( '~still testing~', $r['message'] ), GuardNgin_Includes::is_ours() ) );
 	same( 'others: the change is still there, and gets ready', array( $now, true ), array( root(), whole( 'hide-php' )['ok'] ) );
 	// Another version of GuardNgin, and GuardNgin goes.

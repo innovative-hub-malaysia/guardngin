@@ -489,7 +489,7 @@ class GuardNgin_Headers {
 		$home = GuardNgin_Htaccess::page( home_url( '/' ), null, 1 );
 		$here = self::here( GuardNgin_Htaccess::read( self::file() ) );
 		$no   = self::blocked();
-		return array_merge( array( self::php_point( $home, $here, $no ), self::hsts_point( $home, $here, $no ) ), self::damage() );
+		return array_merge( array_values( array_filter( array( self::php_point( $home, $here, $no ), self::hsts_point( $home, $here, $no ) ) ) ), self::damage() );
 	}
 
 	/**
@@ -540,7 +540,7 @@ class GuardNgin_Headers {
 	 * @param array  $home Answer of the home page.
 	 * @param array  $here See here().
 	 * @param string $no   Why nothing can be written.
-	 * @return array Item.
+	 * @return array|null Item.
 	 */
 	private static function hsts_point( $home, $here, $no ) {
 		$t    = 'GuardNgin_Tools';
@@ -559,6 +559,9 @@ class GuardNgin_Headers {
 			$line = 200 === $home['code'] ? self::in_file() : '';
 			if ( '' !== $line ) {
 				return $t::item( 'security-hsts', 'info', 'There is an HSTS line in .htaccess, but the website does not send it', $what . 'The line says: ' . $line . '. It is not from GuardNgin, so it stays as it is, and GuardNgin adds none of its own.' );
+			}
+			if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
+				return null; // One cause, one point: the website still uses http.
 			}
 			$wait = self::not_ready( $home );
 			if ( $wait ) {

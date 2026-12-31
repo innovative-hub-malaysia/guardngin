@@ -14,6 +14,7 @@
 - [ ] All-In-One Security active, WP-Optimize deleted: no point about `tm_tasks`. Both deleted: a point, with "(no rows)" for an empty table
 - [ ] WooCommerce deleted, all its tables empty: no words about orders. One order left: the point asks for the word of the owner
 - [ ] A folder `wp-content/wflogs` without Wordfence: a point. With a plugin that has `'/wflogs/'` in a PHP file: one Info line, in use
+- [ ] WP Rocket active, Autoptimize deleted, a folder `wp-content/cache/autoptimize`: a point. WP Rocket names the plugin, not the folder
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
 - [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once
@@ -66,7 +67,7 @@
 - [ ] Delete the picture: its copies are gone
 - [ ] Full disk, broken picture: the original is the same, the check reports it
 - [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
-- [ ] "Refuse PHP files in uploads": a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other
+- [ ] "Refuse PHP files in uploads" runs by itself in the round: a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other, and the next round does not write it again: the point has a button and says why
 - [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
 - [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
 - [ ] A rule against hotlinks in the main `.htaccess`: the first round writes nothing, the point names the lines, the button asks first
@@ -76,6 +77,17 @@
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] The options table cannot be written, `WP_DEBUG_DISPLAY` is on: a Contact Form 7 form still answers, and its JSON has no `wpdberror`
 - [ ] WP Rocket on, "salt postfix" of All-In-One Security switched on: a point in Security. A minute later the page cache is new, one line in History, and a Divi contact form on a saved page works
+- [ ] The same, by day: "Check again" changes nothing, the card says "in the next night". After the night the setting is off, its weekly timer is gone, one line in History, everybody has to log in again, and no point about changes made outside WordPress, also without security keys in `wp-config.php`
+- [ ] The same with the button: it asks first, and the card is right without a new login. Undo: the setting and its timer are back, the next night leaves them. Switched on by hand after the fix: the next night leaves it, the point says why
+- [ ] The same with another page cache: only the button, and the answer says where to clear the cache
+- [ ] The same with `WP_CACHE` off: no point. With "UTC+0" under Settings > General on a server that is on UTC: the point has a button and says that no time zone was chosen
+- [ ] Kill PHP during the test of "salt postfix" (`kill -9`, a second after the setting is off): two minutes later the timer has tested it, History has one line with Undo
+- [ ] A Divi or Contact Form 7 page that a visitor opens during the change: its form works afterwards
+- [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
+- [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is
+- [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP picture with the name `.jpg`: no point
+- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts
+- [ ] Mail login refused, then an email that goes out: the refused ones are an Info line, and one line in History. An address that was refused after that is still a question. A form was sent while it was refused: a question with the number of enquiries, and Form Vault or Flamingo has them
 - [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
@@ -91,6 +103,15 @@
 - [ ] The editor opens and shows its buttons with `wp-includes/.htaccess` in place
 - [ ] An administrator with a login of 8 days: gone the next night, one line in History, a login of today stays
 - [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
+- [ ] Apache or LiteSpeed with WP Rocket: after the first round a `.php` file in `wp-content/cache` answers 403, also as `x.php/a`, and the home page, its CSS and a saved page are as before. "Clear cache" and one more night: the rule is there again, no second line in History
+- [ ] Autoptimize without static files: a question that names it, nothing by itself
+- [ ] A server that ignores `.htaccess`: no rule and no test folder stay in the cache folders, the text asks for the hosting company
+- [ ] Kill PHP during that test: two minutes later the first visitor takes the rule out
+- [ ] `chmod 644 wp-config.php`, `chmod 666 index.php`, `chmod 777 wp-content/uploads`: after the next complete round 640, 644, 755, the website works, two lines in History, and Undo gives the same rights back. The same with `wp-config.php` one folder higher
+- [ ] A website whose files are as they should be: no fix runs, no line in History
+- [ ] PHP as another user than the owner of the files (`www-data`): nothing is changed, the point says what to ask for
+- [ ] 501 files with 664: a question first, 500 for one click
+- [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
 - [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
 - [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
 - [ ] After it: canonical, og:url and schema of a page from the page cache say https, on http and on https. A form on a saved page can be sent
@@ -101,4 +122,5 @@
 - [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request over 18 seconds. 10 seconds: "only up to 8 seconds", and the files are not touched
 - [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
 - [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
+- [ ] http website with a good certificate, robots.txt names the sitemap with https: only `security-https-address` speaks of it, and nobody is sent to the hosting company
 - [ ] Take one marker out of the part of GuardNgin in `.htaccess`: the point, Undo and History say so
