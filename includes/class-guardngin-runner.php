@@ -409,7 +409,8 @@ class GuardNgin_Runner {
 		$news  = array_filter(
 			$fixes,
 			static function ( $l ) use ( $all ) {
-				return ! $l['ok'] || ! empty( $all[ $l['fix'] ]['undo'] );
+				// A server without the rule for WebP copies is no news: the pictures work as before.
+				return $l['ok'] ? ! empty( $all[ $l['fix'] ]['undo'] ) : 'webp-rule' !== $l['fix'];
 			}
 		);
 		$sent = false;

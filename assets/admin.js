@@ -177,9 +177,10 @@
 					if ( 'undo' === what ) {
 						button.replaceWith( 'Undone' );
 					}
-					if ( 'fix' === what ) {
-						return check( module );
-					}
+				}
+				// Also when it did not work: then the point can say something else now.
+				if ( 'fix' === what ) {
+					return check( module );
 				}
 			} );
 		}

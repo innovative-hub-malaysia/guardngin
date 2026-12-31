@@ -74,6 +74,7 @@ function pictures( $name, $run ) {
 		"pictures $name",
 		static function () use ( $run ) {
 			$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'upload_files' ) );
+			GuardNgin_Rules::set_sending( 'yes' );
 			$run();
 		}
 	);

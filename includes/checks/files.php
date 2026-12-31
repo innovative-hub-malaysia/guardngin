@@ -285,7 +285,8 @@ class GuardNgin_Check_Files {
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
 			return array( $t::item( 'files-uploads-rule', 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.', 'uploads-no-php' ) );
 		}
-		return array( $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
+		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );
+		return array( $rule + $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
 	}
 
 	/**

@@ -120,12 +120,21 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * Is this a site of a network, but not its main site? The rules of the main site count here too.
+	 *
+	 * @return bool
+	 */
+	public static function is_part() {
+		return is_multisite() && ! is_main_site();
+	}
+
+	/**
 	 * Why can no rule be written here?
 	 *
 	 * @return string Reason, empty when it is possible.
 	 */
 	public static function blocked() {
-		if ( is_multisite() && ! is_main_site() ) {
+		if ( self::is_part() ) {
 			return 'In a network the main site takes care of it, for all sites.';
 		}
 		$text = (string) self::read();
@@ -262,7 +271,7 @@ class GuardNgin_Rules {
 	 * Why is this rule not there, as far as GuardNgin knows?
 	 *
 	 * @param string $rule php or webp.
-	 * @return string server = it did not work here, undone = a person took it out, empty = not tried.
+	 * @return string server = it did not work here, undone = a person took it out, picture = nothing to test with, empty = not tried.
 	 */
 	public static function why_not( $rule ) {
 		$s = self::state( $rule );
@@ -455,6 +464,7 @@ class GuardNgin_Rules {
 		}
 		list( $file, $copy ) = self::pair();
 		if ( ! $file ) {
+			self::remember( 'webp', array( 'why' => 'picture', 'time' => time() ) );
 			return array( 'ok' => false, 'message' => 'There is no picture yet that can be used for a test. Nothing was changed.' );
 		}
 		$ok   = null;

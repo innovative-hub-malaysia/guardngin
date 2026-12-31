@@ -64,6 +64,7 @@ class GuardNgin_Tools {
 			'php-zlib'               => 'hosting',
 			'files-public-other'     => 'hosting',
 			'pictures-resmushit'     => 'hosting',
+			'pictures-not-sent'      => 'hosting',
 			'house-myisam'           => 'hosting',
 			'email-dns'              => 'hosting',
 		),

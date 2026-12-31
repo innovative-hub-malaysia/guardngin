@@ -56,7 +56,8 @@ class GuardNgin_Fixes {
 			return null;
 		}
 		$id = key( $todo );
-		return self::apply( $id, 'automatic' )['ok'] ? $todo[ $id ] : array();
+		// A rule that this server does not follow changes the point too: then it says whom to ask.
+		return self::apply( $id, 'automatic' )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
 	}
 
 	/**

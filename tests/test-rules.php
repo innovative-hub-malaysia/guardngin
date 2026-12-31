@@ -283,3 +283,77 @@ webp_rules( 'PHP stops', static function () {
 	GuardNgin_Rules::finish();
 	same( 'webp the rule and the copy for the test are gone', array( null, false ), array( htaccess(), is_file( $GLOBALS['uploads'] . '/2026/a b.jpg.webp' ) ) );
 } );
+
+/** The point about the rule, after a walk through uploads. @return array id, status, fix, where */
+function webp_point() {
+	$job = new GuardNgin_Job( array() );
+	foreach ( GuardNgin_Tools::place( array( 'items' => GuardNgin_Check_Pictures::uploads( $job ) ) )['items'] as $i ) {
+		if ( in_array( $i['id'], array( 'pictures-rule', 'pictures-not-sent' ), true ) ) {
+			return array( $i['id'], $i['status'], $i['fix'], isset( $i['where'] ) ? $i['where'] : '' );
+		}
+	}
+}
+
+webp_rules( 'check', static function () {
+	$copy = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
+	$fix  = array( 'pictures-rule', 'fix', 'webp-rule', '' );
+	$ok   = array( 'pictures-rule', 'ok', '', '' );
+	$calm = array( 'pictures-not-sent', 'info', '', 'hosting' );
+	same( 'webp check: nothing yet', $fix, webp_point() );
+	webp_state();
+	same( 'webp check: works', $ok, webp_point() );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'webp check: taken out by a person, so it does not come back by itself', array( 'pictures-rule', 'info', 'webp-rule', '' ), webp_point() );
+	server( 'ignore' );
+	webp_state();
+	same( 'webp check: calm, also with copies that we made before', array( true, $calm, 'no' ), array( is_file( $copy ), webp_point(), GuardNgin_Rules::sending() ) );
+	// The hosting company has set a rule of its own.
+	server( 'follow' );
+	htaccess( BY_HAND );
+	same( 'webp check: the hosting company did it', array( $ok, 'yes' ), array( webp_point(), GuardNgin_Rules::sending() ) );
+	// It worked, and now it does not.
+	unlink( $GLOBALS['uploads'] . '/.htaccess' );
+	update_option( GuardNgin_Rules::STATE, array( 'sends' => 'yes' ) );
+	same( 'webp check: the rule is gone, so it is written again', array( $fix, '' ), array( webp_point(), GuardNgin_Rules::sending() ) );
+	unlink( $copy );
+	update_option( GuardNgin_Rules::STATE, array( 'webp' => array( 'why' => 'server', 'time' => time() ) ) );
+	$GLOBALS['stub_multisite'] = true;
+	same( 'webp check: part of a network', array( 'pictures-rule', 'info', '', '' ), webp_point() );
+} );
+
+webp_rules( 'new pictures', static function () {
+	$P                    = 'GuardNgin_Pictures';
+	$copy                 = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'upload_files' ) );
+	$queue                = static function () use ( $P ) {
+		return isset( $GLOBALS['postmeta'][6][ $P::QUEUE ] );
+	};
+	server( 'ignore' );
+	$P::uploaded( array(), 6 );
+	same( 'webp new: waits for the first test', true, $queue() );
+	$P::run();
+	same( 'webp new: nothing sends it, so no copy', array( false, false, 'no' ), array( is_file( $copy ), $queue(), GuardNgin_Rules::sending() ) );
+	$P::uploaded( array(), 6 );
+	same( 'webp new: not even in the queue', false, $queue() );
+	server( 'follow' );
+	delete_option( GuardNgin_Rules::STATE );
+	GuardNgin_Settings::save( array( 'auto_fix' => array() ) );
+	$P::uploaded( array(), 6 );
+	$P::run();
+	same( 'webp new: the fix is not on, so nothing is written', array( null, false, false ), array( htaccess(), is_file( $copy ), $queue() ) );
+	GuardNgin_Settings::save( array( 'auto_fix' => array( 'webp-rule' => 1 ) ) );
+	$P::uploaded( array(), 6 );
+	$P::run();
+	same( 'webp new: tested with the first picture', array( array( 'webp' ), true ), array( GuardNgin_Rules::here(), is_file( $copy ) ) );
+	$P::run();
+	same( 'webp new: then the queue goes on', false, $queue() );
+} );
+
+group( 'webp round', static function () {
+	$t = 'GuardNgin_Tools';
+	update_option( 'guardngin_results', array( 'pictures' => array( 'items' => array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) ) ) );
+	GuardNgin_Settings::save( array( 'webp' => 0, 'alert_email' => 'alert@example.net' ) );
+	same( 'webp round: the module is checked again, also when it did not work', array( 'pictures' ), GuardNgin_Fixes::next() );
+	same( 'webp round: once per round', null, GuardNgin_Fixes::next() );
+	same( 'webp round: a server without it is no news', array( false, array() ), array( GuardNgin_Runner::alert( array(), GuardNgin_Fixes::log() ), $GLOBALS['mails'] ) );
+} );

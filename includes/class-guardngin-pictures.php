@@ -137,9 +137,10 @@ class GuardNgin_Pictures {
 		if ( ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) || ! self::from_staff( $id ) || self::others() ) {
 			return $meta;
 		}
-		$new = self::is_new( $id ) && current_user_can( 'upload_files' );
-		$old = self::drop_old_copies( $id, $meta );
-		if ( self::engine() && ( ( GuardNgin_Settings::get( 'webp' ) && ( $new || $old ) ) || ( GuardNgin_Settings::get( 'shrink' ) && $new ) ) ) {
+		$new  = self::is_new( $id ) && current_user_can( 'upload_files' );
+		$old  = self::drop_old_copies( $id, $meta );
+		$webp = GuardNgin_Settings::get( 'webp' ) && 'no' !== GuardNgin_Rules::sending();
+		if ( self::engine() && ( ( $webp && ( $new || $old ) ) || ( GuardNgin_Settings::get( 'shrink' ) && $new ) ) ) {
 			update_post_meta( $id, self::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
 			self::plan( MINUTE_IN_SECONDS );
 		}
@@ -271,6 +272,15 @@ class GuardNgin_Pictures {
 		$start = microtime( true );
 		wp_raise_memory_limit( 'image' );
 		try {
+			if ( '' === GuardNgin_Rules::sending() && self::queue( 1 ) && GuardNgin_Settings::get( 'webp' ) && ! empty( GuardNgin_Settings::get( 'auto_fix' )['webp-rule'] ) ) {
+				// Nobody has tested yet whether browsers get the copies.
+				GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
+				if ( 'yes' === GuardNgin_Rules::sending() ) {
+					// The test took its time. The pictures come in the next run.
+					self::plan( MINUTE_IN_SECONDS );
+					return;
+				}
+			}
 			foreach ( self::queue( 20 ) as $id ) {
 				if ( ! self::work( $id, $start ) || microtime( true ) - $start > self::SECONDS / 2 ) {
 					break;
@@ -353,7 +363,8 @@ class GuardNgin_Pictures {
 	private static function jobs( $id ) {
 		$out   = array();
 		$files = self::files( $id );
-		if ( GuardNgin_Settings::get( 'webp' ) ) {
+		// No copies while nothing sends them: they would only fill the disk.
+		if ( GuardNgin_Settings::get( 'webp' ) && 'yes' === GuardNgin_Rules::sending() ) {
 			foreach ( $files as $f ) {
 				$out[] = array( 'webp', $f );
 			}

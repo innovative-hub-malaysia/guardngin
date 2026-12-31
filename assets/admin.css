@@ -37,3 +37,4 @@
 .guardngin #gn-tips ul { margin: 8px 0 0; }
 .guardngin #gn-tips blockquote { margin: 6px 0; padding: 6px 12px; background: #f6f7f7; }
 .guardngin .form-table #gn-phone, .guardngin .form-table #gn-country { max-width: 160px; margin-right: 12px; }
+.guardngin .gn-item pre { overflow-x: auto; max-width: 100%; padding: 8px; background: #f6f7f7; }

@@ -42,9 +42,12 @@ class GuardNgin_Check_Pictures {
 				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make pictures smaller. The maintenance of the website can do this now. May we switch that plugin off? The pictures stay as they are.'
 			);
 		} else {
-			$on    = GuardNgin_Settings::get( 'webp' );
-			$can   = GuardNgin_Pictures::engine();
-			$out[] = $t::item( 'pictures-new', $on && ! $can ? 'ask' : ( $on ? 'ok' : 'info' ), $on ? ( $can ? 'New pictures get a WebP copy' : 'This server cannot make WebP copies' ) : 'New pictures get no WebP copy: the setting is off', $on && ! $can ? 'It needs the PHP module imagick or gd with WebP. Ask the hosting company to turn it on.' : '' );
+			$on  = GuardNgin_Settings::get( 'webp' );
+			$can = GuardNgin_Pictures::engine();
+			// With both, the walk through uploads says it: there it is known whether browsers get the copies.
+			if ( ! $on || ! $can ) {
+				$out[] = $t::item( 'pictures-new', $on ? 'ask' : 'info', $on ? 'This server cannot make WebP copies' : 'New pictures get no WebP copy: the setting is off', $on ? 'It needs the PHP module imagick or gd with WebP. Ask the hosting company to turn it on.' : '' );
+			}
 		}
 		return $out;
 	}
@@ -101,7 +104,9 @@ class GuardNgin_Check_Pictures {
 		}
 		$out   = array();
 		$out[] = $t::item( 'pictures-webp', $d['big_no'] ? 'info' : 'ok', 'Pictures without a WebP copy: ' . $d['no'] . ' of ' . $d['n'], $d['big_no'] ? $d['big_no'] . ' of them are over 100 KB, together ' . $t::mb( $d['size'] ) . '. No copy is made when it would save less than 10%.' : '' );
-		if ( $d['pair'] ) {
+		if ( GuardNgin_Settings::get( 'webp' ) && GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ) {
+			$out[] = self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
+		} elseif ( $d['pair'] ) {
 			$out[] = self::served( $d['pair'] );
 		} elseif ( ! self::rule() ) {
 			$out[] = $t::item( 'pictures-rule', 'info', 'No rule for WebP copies in .htaccess', 'Not needed before there are copies.' );
@@ -118,6 +123,47 @@ class GuardNgin_Check_Pictures {
 			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: ask the hosting company for a copy before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Do new pictures get a copy, and do browsers get it? Only for a website where GuardNgin makes the copies.
+	 *
+	 * @param array|null $served Result of the test with a picture that has a copy. Null = there is none.
+	 * @param int        $n      Pictures in uploads.
+	 * @return array
+	 */
+	public static function copies( $served, $n ) {
+		$t   = 'GuardNgin_Tools';
+		$ok  = $served ? 'ok' === $served['status'] : null;
+		$bad = $served && 'ask' === $served['status'];
+		if ( $ok || $bad ) {
+			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone' ), true ) ? 'no' : null ) );
+		}
+		if ( $ok || ( ! $bad && 'yes' === GuardNgin_Rules::sending() ) ) {
+			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : '' );
+		}
+		if ( $bad && ! empty( $served['old'] ) ) {
+			// Old browsers get a picture that they cannot show. No rule of ours does that, and no copy may be added.
+			GuardNgin_Rules::set_sending( 'no' );
+			return $served;
+		}
+		$why = GuardNgin_Rules::why_not( 'webp' );
+		if ( 'undone' === $why ) {
+			return $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy: the rule for browsers was taken out', 'Somebody used Undo. The button writes the rule again.', 'webp-rule' );
+		}
+		if ( 'server' === $why ) {
+			if ( GuardNgin_Rules::is_part() ) {
+				return $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy until the main site of this network has the rule for it' );
+			}
+			return array_merge(
+				$t::item( 'pictures-not-sent', 'info', 'New pictures get no WebP copy here, because this server does not send them', trim( GuardNgin_Rules::blocked() . ' The pictures work as before. For smaller pictures ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' ) ),
+				array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'webp' ) ) ) )
+			);
+		}
+		if ( ! $n || 'picture' === $why ) {
+			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies comes with the first picture that can be used for a test' );
+		}
+		return $t::item( 'pictures-rule', 'fix', 'Browsers do not get WebP copies of the pictures yet', 'GuardNgin writes a rule in uploads/.htaccess, tests it on the website with one picture, and takes it out again when it does not work.', 'webp-rule' );
 	}
 
 	/**
@@ -150,7 +196,7 @@ class GuardNgin_Check_Pictures {
 	public static function judge_served( $new, $old, $rule ) {
 		$t = 'GuardNgin_Tools';
 		if ( 'webp' === $old ) {
-			return $t::item( 'pictures-rule', 'ask', 'Old browsers get a WebP picture too, and cannot show it', 'Ask the hosting company to correct the rule: it must look at the Accept header of the browser, and a CDN or cache must keep the two apart (Vary: Accept).' );
+			return array( 'old' => true ) + $t::item( 'pictures-rule', 'ask', 'Old browsers get a WebP picture too, and cannot show it', 'Ask the hosting company to correct the rule: it must look at the Accept header of the browser, and a CDN or cache must keep the two apart (Vary: Accept).' );
 		}
 		if ( 'webp' === $new ) {
 			return $t::item( 'pictures-rule', 'ok', 'Browsers get the WebP copies' );

@@ -153,7 +153,7 @@ class GuardNgin_Admin {
 		$lock  = self::begin();
 		$fixes = GuardNgin_Fixes::since();
 		GuardNgin_Runner::finish( false );
-		self::done( $lock, array( 'html' => self::cards(), 'fixes' => implode( ' ', wp_list_pluck( $fixes, 'message' ) ) ) );
+		self::done( $lock, array( 'html' => self::cards(), 'fixes' => implode( ' ', wp_list_pluck( wp_list_filter( $fixes, array( 'ok' => true ) ), 'message' ) ) ) );
 	}
 
 	/** One fix. The page checks the module again. */
@@ -371,6 +371,7 @@ class GuardNgin_Admin {
 				}
 				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>' . self::where( $i );
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
+				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
 					$html .= '<p class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
