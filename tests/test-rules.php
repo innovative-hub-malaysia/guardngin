@@ -433,7 +433,7 @@ rules( 'every byte stays', static function () {
 
 rules( 'the disk is full', static function () {
 	// A folder with the name of the new file: nothing can be written there, as on a full disk.
-	$full = $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp';
+	$full = $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail();
 	$was  = "Options -Indexes\r\n";
 	htaccess( $was );
 	mkdir( $full );
@@ -679,10 +679,10 @@ webp_rules( 'the server stops following', static function () {
 	server( 'follow' );
 	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
 	server( 'ignore' );
-	mkdir( $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp' );
+	mkdir( $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail() );
 	$run();
 	same( 'stops: still there, and the log says so', array( array( 'webp' ), true, false ), array( GuardNgin_Rules::here(), false !== strpos( $message(), 'The rule is still in uploads/.htaccess.' ), strpos( $message(), 'taken out' ) ) );
-	rmdir( $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp' );
+	rmdir( $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail() );
 	// A cache came in between.
 	mixing();
 	same( 'stops: mixed up, found by the fix itself', array( false, $was, 'cache' ), array( $run()[0], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
@@ -781,7 +781,7 @@ webp_rules( 'last details', static function () {
 
 rules( 'files of other processes', static function () {
 	$up  = $GLOBALS['uploads'];
-	$all = array( '.htaccess.gn-tmp' => 7200, '.htaccess.1.gn-tmp' => 7200, '.htaccess.2.gn-tmp' => 60, '.htaccess.old' => 7200, 'x.gn-tmp' => 7200 );
+	$all = array( '.htaccess.gn-tmp' => 7200, '.htaccess.1.gn-tmp' => 7200, '.htaccess' . preg_replace( '~[0-9]~', 'a', GuardNgin_Rules::tail() ) => 7200, '.htaccess.2.gn-tmp' => 60, '.htaccess.old' => 7200, 'x.gn-tmp' => 7200 );
 	foreach ( $all as $name => $age ) {
 		file_put_contents( "$up/$name", 'x' );
 		touch( "$up/$name", time() - $age );

@@ -270,6 +270,17 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * End of the name of the file beside it. Every process has its own. No function for it that a server can switch off.
+	 *
+	 * @return string
+	 */
+	public static function tail() {
+		static $tail = '';
+		$tail = $tail ? $tail : '.' . bin2hex( random_bytes( 6 ) ) . '.gn-tmp';
+		return $tail;
+	}
+
+	/**
 	 * Write the file, or delete it. The new content goes in a file beside it, is read again, and takes the place in one
 	 * step: on a full disk the file is never empty or cut off.
 	 *
@@ -278,12 +289,12 @@ class GuardNgin_Rules {
 	 */
 	private static function put( $text ) {
 		$file = self::file();
-		$tmp  = $file . '.' . ( function_exists( 'getmypid' ) ? getmypid() : wp_rand() ) . '.gn-tmp';
+		$tmp  = $file . self::tail();
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
 		foreach ( (array) @scandir( dirname( $file ) ) as $name ) {
 			$left = dirname( $file ) . '/' . $name;
 			// Left by a process that was killed. A new one can belong to a process that works at this moment.
-			if ( preg_match( '~^\.htaccess(\.\d+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
+			if ( preg_match( '~^\.htaccess(\.\w+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
 				@unlink( $left );
 			}
 		}
