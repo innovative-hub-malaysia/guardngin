@@ -335,7 +335,7 @@ The email log keeps time, result and a masked address (`a***@example.com`). The 
 Addresses that were not found are cut at `?`. The title of an event has no names, addresses and paths.
 From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out.
 
-Which PHP errors count: the place decides, never a word in the text. Every file of the website, its libraries and `wp-config.php` counts, also when it is not there any more. Not counted: programs outside of the website, and commands by clear marks (typed code, WP-CLI as a phar file, a start in the own folder of WP-CLI). In doubt it counts. The point says of the others only that they look like maintenance work.
+Which PHP errors count: the place decides, never a word in the text. Every file of the website, its libraries and `wp-config.php` counts, also when it is not there any more. Not counted: programs outside of the website, and commands by clear marks (typed code, or a file of WP-CLI in the list of callers, packed or not). What a plugin brings along of WP-CLI is no such mark, and a timed job of the website counts also when the server starts it with WP-CLI. The libraries of the WP-CLI that runs the check are no part of the website. In doubt it counts. The point says of the others only that they look like maintenance work.
 
 ## Release
 

@@ -139,7 +139,11 @@ class GuardNgin_Check_Errors {
 		foreach ( get_included_files() as $file ) {
 			// Libraries that the website keeps outside its own folder, often one folder higher.
 			if ( 0 !== strpos( $file, 'phar://' ) && preg_match( '~[/\\\\]composer[/\\\\]autoload_real\.php$~', $file ) ) {
-				$all[] = dirname( $file, 2 );
+				$dir = dirname( $file, 2 );
+				// This check can run through WP-CLI, and that has libraries of its own. Only when the website is in the same project they are shared.
+				if ( ! is_dir( $dir . '/wp-cli/wp-cli' ) || 0 === strpos( wp_normalize_path( ABSPATH ), trailingslashit( wp_normalize_path( dirname( $dir ) ) ) ) ) {
+					$all[] = $dir;
+				}
 			}
 		}
 		foreach ( array( ABSPATH, WP_CONTENT_DIR, WP_CONTENT_DIR . '/themes', WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) as $dir ) {
@@ -198,17 +202,30 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * Was this a command on the server? Only clear marks count: code that somebody typed, the packed WP-CLI, or a start in
-	 * the first file of WP-CLI.
+	 * Was this a command on the server? Only clear marks count: code that somebody typed, or a file of WP-CLI, packed or
+	 * not, anywhere in the list. The start can be missing: older PHP cuts the text off, and the hosting company can have a
+	 * file of its own that starts WP-CLI.
+	 *
+	 * A timed job of the website is no command, also when the server starts it with WP-CLI: the same error would come there
+	 * without it.
 	 *
 	 * @param array $files The file that stopped, and those that called it. The last one is the start. Empty = typed code.
 	 * @return bool
 	 */
 	private static function is_command( $files ) {
-		$own = 'phar://' . wp_normalize_path( WP_CONTENT_DIR ) . '/';
+		$has = static function ( $file ) use ( $files ) {
+			return (bool) preg_grep( '~/' . $file . '\.php$~', $files );
+		};
+		if ( $has( 'ActionScheduler_WPCLI_QueueRunner' ) || ( $has( 'cron-command/src/Cron_Event_Command' ) && $has( 'wp-includes/class-wp-hook' ) ) ) {
+			return false;
+		}
+		$plugins = '~/(?:wp-content|' . preg_quote( basename( WP_CONTENT_DIR ), '~' ) . ')/~';
 		foreach ( $files as $file ) {
-			// The packed file can have any name, such as "wp". One inside a plugin belongs to that plugin.
-			if ( '' === $file || ( preg_match( '~^phar://(?:.*/)?(?:wp-cli[^/]*\.phar|vendor/wp-cli)/~i', $file ) && 0 !== strpos( $file, $own ) ) ) {
+			if ( '' === $file ) {
+				return true;
+			}
+			// The packed file can have any name, such as "wp". What a plugin brings along belongs to that plugin.
+			if ( preg_match( '~^phar://(?:.*/)?(?:wp-cli[^/]*\.phar|vendor/wp-cli)/|/wp-cli/(?:php|[a-z0-9-]+-command/src)/~i', $file ) && ! preg_match( $plugins, $file ) ) {
 				return true;
 			}
 		}

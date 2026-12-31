@@ -86,7 +86,7 @@
 - [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
 - [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is
 - [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP picture with the name `.jpg`: no point
-- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts
+- [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts, and one in a timed job that `wp cron event run` started. The same with WP-CLI as plain files (WP Toolkit of cPanel)
 - [ ] Mail login refused, then an email that goes out: the refused ones are an Info line, and one line in History. An address that was refused after that is still a question. A form was sent while it was refused: a question with the number of enquiries, and Form Vault or Flamingo has them
 - [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file

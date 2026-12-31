@@ -673,7 +673,28 @@ group( 'PHP errors: only those of the website', static function () {
 	};
 	$page = $at( 7000 ) . "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 {main}\n  thrown in $in on line 12";
 	same( 'errors: a page', array( 1, 0, 7000 ), $read( $page ) );
+	// WP-CLI as plain files, as the WP Toolkit of cPanel has it. The lines are from the real program, only the folder is another.
+	$kit    = '/usr/local/cpanel/3rdparty/wp-toolkit/plib/vendor/wp-cli/vendor/wp-cli';
+	$runner = "#3 $kit/wp-cli/php/WP_CLI/Dispatcher/CommandFactory.php(123): call_user_func(Array, Array, Array)\n#7 $kit/wp-cli/php/WP_CLI/Runner.php(493): WP_CLI\\Runner->run_command(Array, Array)\n#12 $kit/wp-cli/php/wp-cli.php(35): WP_CLI\\bootstrap()\n#13 $kit/wp-cli/php/boot-fs.php(17): require_once('/usr/local/cpan...')\n";
+	$typed  = "Fatal error:  Uncaught Error: Object of class stdClass could not be converted to string in $kit/eval-command/src/Eval_Command.php(44) : eval()'d code:3\nStack trace:\n#0 $kit/eval-command/src/Eval_Command.php(44): eval()\n#2 [internal function]: Eval_Command->__invoke(Array, Array)\n";
+	$inner  = "Fatal error:  Uncaught Error: Class \"Club_Tools\" not found in $in:89\nStack trace:\n#0 [internal function]: Club->look(Object(Club_Job))\n#1 $kit/eval-command/src/Eval_Command.php(44) : eval()'d code(1): call_user_func(Array)\n#2 $kit/eval-command/src/Eval_Command.php(44): eval()\n";
+	$event  = static function ( $first, $dir ) use ( $runner ) {
+		return "Fatal error:  Uncaught Error: Call to undefined function x() in $first:12\nStack trace:\n#0 " . ABSPATH . "wp-includes/class-wp-hook.php(324): club_send()\n#1 " . ABSPATH . "wp-includes/plugin.php(565): WP_Hook->do_action(Array)\n#2 $dir/cron-command/src/Cron_Event_Command.php(357): do_action_ref_array('club_send', Array)\n#3 $dir/cron-command/src/Cron_Event_Command.php(269): Cron_Event_Command::run_event(Object(stdClass))\n$runner#14 {main}\n  thrown in $first on line 12";
+	};
 	foreach ( array(
+		'cPanel, typed code'             => "$typed$runner#14 {main}\n  thrown in $kit/eval-command/src/Eval_Command.php(44) : eval()'d code on line 3",
+		'cPanel, started by a file'      => "$typed$runner#14 /usr/local/cpanel/3rdparty/wp-toolkit/bin/run.php(8): include('/usr/local/cpan...')\n#15 {main}\n  thrown in $kit/eval-command/src/Eval_Command.php(44) : eval()'d code on line 3",
+		// Older PHP writes only the first 1024 letters.
+		'cPanel, cut off'                => $typed . substr( $runner, 0, 150 ),
+		'cPanel, in a plugin'            => "$inner$runner#14 {main}\n  thrown in $in on line 89",
+		'cPanel, in a plugin, by a file' => "$inner$runner#14 /usr/local/cpanel/3rdparty/wp-toolkit/bin/run.php(8): include('/usr/local/cpan...')\n#15 {main}\n  thrown in $in on line 89",
+		'cPanel, in a plugin, cut off'   => $inner . substr( $runner, 0, 150 ),
+		'cPanel, cut off very early'     => $inner,
+		'the list of timed jobs'         => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 $kit/cron-command/src/Cron_Event_Command.php(100): club_list()\n$runner",
+		'a command inside wp-content'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-content/tools/vendor/wp-cli/wp-cli/php/boot-fs.php(17): include()\n#1 {main}\n  thrown in $in on line 12",
+		'cPanel, one line'               => "Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in $kit/wp-cli/php/utils.php on line 900",
+		'a project with its own program' => "$inner#3 " . dirname( ABSPATH ) . "/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(493): x()\n",
+		'the plugin stops at the start'  => 'Fatal error:  Uncaught Error: x in ' . "$in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 $kit/cron-command/src/x.php(3): x()\n$runner",
 		'code typed in a command'        => "Fatal error:  Uncaught Error: Call to undefined function x() in $cli(39) : eval()'d code:1\nStack trace:\n#0 $cli(39): eval()\n#1 {main}\n  thrown in $cli(39) : eval()'d code on line 1",
 		'parse error in such a command'  => "Parse error:  syntax error, unexpected end of file in $cli(39) : eval()'d code on line 1",
 		'a plugin stops during a command' => "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(1): require()\n#2 {main}\n  thrown in $in on line 12",
@@ -695,6 +716,14 @@ group( 'PHP errors: only those of the website', static function () {
 		same( "errors: not a page, $name", array( 1, 1, 7000 ), $read( $page, $at( 60 ) . $text ) );
 	}
 	foreach ( array(
+		// A timed job of the website. Some hosting companies start these with WP-CLI, and nobody typed anything.
+		'a timed job through WP-CLI'       => $event( $in, $kit ),
+		'the same, packed'                 => $event( $in, 'phar:///usr/local/bin/wp/vendor/wp-cli' ),
+		'the same, cut off'                => substr( $event( $in, $kit ), 0, 600 ),
+		'the queue of WooCommerce'         => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-content/plugins/woocommerce/packages/action-scheduler/classes/WP_CLI/ActionScheduler_WPCLI_QueueRunner.php(105): ActionScheduler_Abstract_QueueRunner->process_action(12, 'WP CLI')\n$runner#14 {main}\n  thrown in $in on line 12",
+		'a plugin with parts of WP-CLI'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-content/plugins/tool/vendor/wp-cli/wp-cli/php/utils.php(20): x()\n#1 " . ABSPATH . "index.php(17): require()\n#2 {main}\n  thrown in $in on line 12",
+		'the same under another path'      => "Fatal error:  Uncaught Error: x in /home2/user/www/wp-content/plugins/club/a.php:12\nStack trace:\n#0 /home2/user/www/wp-content/plugins/tool/vendor/wp-cli/search-replace-command/src/x.php(20): x()\n#1 {main}\n  thrown in /home2/user/www/wp-content/plugins/club/a.php on line 12",
+		'a text that names the program'    => "Fatal error:  Uncaught Exception: see $kit/wp-cli/php/WP_CLI/Runner.php(3): in $in:12\nStack trace:\n#0 " . ABSPATH . "index.php(17): x('$kit/wp-cli/php...')\n#1 {main}\n  thrown in $in on line 12",
 		'a server path with another start' => 'Fatal error:  Uncaught Error: x in /home2/user/www/wp-content/plugins/club/a.php:12',
 		'WordPress itself'                 => 'Fatal error:  Uncaught Error: x in /home2/user/www/wp-includes/class-wpdb.php:12',
 		'a packed library of a plugin'     => 'Fatal error:  Uncaught Error: x in phar://' . ABSPATH . 'wp-content/plugins/club/lib.phar/a.php:3',
@@ -746,6 +775,26 @@ group( 'PHP errors: only those of the website', static function () {
 	include "$far/vendor/composer/autoload_real.php";
 	same( 'errors: a library outside that it loads, one line', array( 1, 0, 60 ), $read( $broken ) );
 	wipe( "$far/vendor" );
+	// The program that runs this check has libraries too, and they are no part of the website.
+	mkdir( "$far/cli/vendor/composer", 0777, true );
+	mkdir( "$far/cli/vendor/wp-cli/wp-cli", 0777, true );
+	mkdir( "$far/cli/vendor/mustache" );
+	file_put_contents( "$far/cli/vendor/mustache/a.php", '<?php' );
+	file_put_contents( "$far/cli/vendor/composer/autoload_real.php", '<?php' );
+	include "$far/cli/vendor/composer/autoload_real.php";
+	$library = $at( 60 ) . "Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in $far/cli/vendor/mustache/a.php on line 3";
+	same( 'errors: the libraries of WP-CLI, which runs this check', array( 0, 1, null ), $read( $library ) );
+	wipe( "$far/cli" );
+	// A project that has WP-CLI among its own libraries: these belong to the website.
+	$own = $up . '/guardngin-vendor-' . getmypid();
+	mkdir( "$own/composer", 0777, true );
+	mkdir( "$own/wp-cli/wp-cli", 0777, true );
+	mkdir( "$own/mustache" );
+	file_put_contents( "$own/mustache/a.php", '<?php' );
+	file_put_contents( "$own/composer/autoload_real.php", '<?php' );
+	include "$own/composer/autoload_real.php";
+	same( 'errors: a project with WP-CLI beside its libraries', array( 1, 0, 60 ), $read( str_replace( "$far/cli/vendor", $own, $library ) ) );
+	wipe( "$own" );
 	same( 'errors: a library one folder higher, for a plugin', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:3\nStack trace:\n#0 $in(3): a()\n#1 {main}\n  thrown in $far/a.php on line 3" ) );
 	mkdir( "$far/wp-content" );
 	rename( "$far/a.php", "$far/wp-content/a.php" );
