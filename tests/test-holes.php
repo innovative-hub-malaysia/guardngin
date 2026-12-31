@@ -90,6 +90,13 @@ function holes_site( $plugins, $down = array() ) {
 			}
 		}
 		if ( preg_match( '~^https://www\.wpvulnerability\.net/(plugin|theme|core)/([^/]+)/$~', $url, $m ) ) {
+			if ( isset( $GLOBALS['lists'][ $m[2] ] ) ) {
+				$all = array();
+				foreach ( $GLOBALS['lists'][ $m[2] ] as $o ) {
+					$all[] = array( 'operator' => array_combine( array( 'min_version', 'min_operator', 'max_version', 'max_operator', 'unfixed' ), $o ), 'source' => array() );
+				}
+				return array( 'code' => 200, 'headers' => array(), 'body' => json_encode( array( 'error' => 0, 'data' => array( 'name' => 'x', $m[1] => $m[2], 'vulnerability' => $all ) ) ) );
+			}
 			$file = __DIR__ . '/samples/list-' . ( 'core' === $m[1] ? 'core-' : '' ) . $m[2] . '.json';
 			$body = is_file( $file ) ? file_get_contents( $file ) : str_replace( array( 'zz-no-such-plugin-zz', '"plugin"' ), array( $m[2], '"' . $m[1] . '"' ), file_get_contents( __DIR__ . '/samples/list-unknown.json' ) );
 			return array( 'code' => 200, 'headers' => array(), 'body' => $body );
@@ -123,7 +130,8 @@ function holes_round() {
 	}
 	return array_column( $out, null, 'id' );
 }
-$GLOBALS['org'] = array(
+$GLOBALS['lists'] = array();
+$GLOBALS['org']   = array(
 	'contact-form-7-datepicker' => array( 'name' => 'Contact Form 7 Datepicker', 'version' => '2.6.0', 'last_updated' => '2013-09-09 7:39am GMT' ),
 	'updraftplus'               => array( 'name' => 'UpdraftPlus: WP Backup &amp; Migration Plugin', 'version' => '1.26.17', 'last_updated' => '2026-12-08 12:06pm GMT' ),
 	'hello-dolly'               => array( 'name' => 'Hello Dolly', 'version' => '1.7.2', 'last_updated' => gmdate( 'Y-m-d g:ia', time() - 100 * DAY_IN_SECONDS ) . ' GMT' ),
@@ -228,13 +236,13 @@ group( 'holes: the servers are down', static function () {
 	$GLOBALS['down']  = array( 'http' );
 	$GLOBALS['asked'] = array();
 	same( 'down for two days: the last answers still count', array( 'updates-holes', 'updates-old' ), array_keys( holes_round() ) );
-	same( 'down: asked again, three calls and no more', 3, count( $GLOBALS['asked'] ) );
+	same( 'down: asked again', 3, count( $GLOBALS['asked'] ) );
 	$age( 4 * DAY_IN_SECONDS );
 	$all = holes_round();
 	same( 'down for days: one line, with the date', array( array( 'updates-holes-unasked', 'updates-old' ), 1 ), array( array_keys( $all ), preg_match( '~Last answer: ' . gmdate( 'Y-m-d', time() - 4 * DAY_IN_SECONDS ) . '\.~', $all['updates-holes-unasked']['detail'] ) ) );
 
 	// A page of a firewall, an answer about something else, and half an answer are no answers.
-	foreach ( array( 'a page' => '<html>no</html>', 'another one' => file_get_contents( __DIR__ . '/samples/list-divi.json' ), 'half' => '{"error":0,"data":{"plugin":"contact-form-7","name":"x"}}' ) as $n => $body ) {
+	foreach ( array( 'a page' => '<html>no</html>', 'another one' => file_get_contents( __DIR__ . '/samples/list-updraftplus.json' ), 'half' => '{"error":0,"data":{"plugin":"contact-form-7","name":"x"}}' ) as $n => $body ) {
 		holes_site( $sites );
 		$real              = $GLOBALS['server'];
 		$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $body ) {
@@ -242,6 +250,60 @@ group( 'holes: the servers are down', static function () {
 		};
 		same( "down: $n is no answer", 'Not checked for known holes: 1', holes_round()['updates-holes-unasked']['title'] );
 	}
+} );
+
+group( 'holes: which server is asked, and how often', static function () {
+	$many = array();
+	for ( $i = 1; $i < 9; $i++ ) {
+		$many[ "p$i/p$i.php" ] = array( "P$i", '1.0' );
+	}
+	holes_site( $many, array( 'http' ) );
+	holes_round();
+	same( 'stop: three calls to each dead server', 6, count( $GLOBALS['asked'] ) );
+	// Two that fail, one that works, again and again: the server is not dead.
+	holes_site( $many, array( 'p1/', 'p2/', 'p4/', 'p5/', 'p7/', 'p8/' ) );
+	$job = new GuardNgin_Job();
+	GuardNgin_Check_Updates::ask_list( $job );
+	same( 'stop: only calls in a row count', 9, count( $GLOBALS['asked'] ) );
+	// The oldest answer first.
+	$GLOBALS['down']  = array();
+	$GLOBALS['asked'] = array();
+	$old              = array();
+	foreach ( array( 'p1' => 2, 'p2' => 5, 'p3' => 3 ) as $slug => $days ) {
+		$old[ "plugin/$slug" ] = array( 'time' => time() - $days * DAY_IN_SECONDS, 'known' => false, 'holes' => array() );
+	}
+	holes_site( array_slice( $many, 0, 3 ) );
+	$old['core/7.2'] = array( 'time' => time(), 'known' => true, 'holes' => array() );
+	$GLOBALS['options'][ GuardNgin_Holes::OPTION ] = $old;
+	GuardNgin_Check_Updates::ask_list( new GuardNgin_Job() );
+	same( 'order: the oldest answer first', 'p2 p3 p1', implode( ' ', array_map( 'basename', $GLOBALS['asked'] ) ) );
+} );
+
+group( 'holes: ranges', static function () {
+	$ids = static function ( $version, $ranges, $name = 'P', $slug = 'p' ) {
+		$GLOBALS['lists'] = array( $slug => $ranges );
+		holes_site( array( "$slug/p.php" => array( $name, $version, 'updraftplus' === $slug ? 'own' : null ) ) );
+		$all = holes_round();
+		return implode( ' ', preg_grep( '~^updates-hole~', array_keys( $all ) ) ) . ( isset( $all['updates-hole-plugin-p-1-5'] ) ? ': ' . strtok( $all['updates-hole-plugin-p-1-5']['detail'], '.' ) : '' );
+	};
+	same( 'range: up to and with 1.5', 'updates-hole-plugin-p-1-5: It needs a version newer than 1', $ids( '1.5', array( array( null, null, '1.5', 'le', '0' ) ) ) );
+	same( 'range: the stricter end wins', 'updates-hole-plugin-p-1-5: It needs a version newer than 1', $ids( '1.2', array( array( null, null, '1.5', 'lt', '0' ), array( null, null, '1.5', 'le', '0' ) ) ) );
+	same( 'range: not yet', 'updates-holes', $ids( '1.2', array( array( '1.3', 'ge', '1.5', 'lt', '0' ) ) ) );
+	same( 'range: all versions, no fix', 'updates-hole-plugin-p-no-fix', $ids( '1.2', array( array( null, null, null, null, '1' ) ) ) );
+	same( 'range: an end nobody knows', 'updates-hole-plugin-p-no-fix', $ids( '1.2', array( array( '1.0', 'ge', null, null, '0' ) ) ) );
+	same( 'range: says nothing, so it is not ok', 'updates-holes updates-holes-numbers', $ids( '1.2', array( array( null, null, null, null, '0' ) ) ) );
+	same( 'range: a sign that nobody knows is not ok', 'updates-holes updates-holes-numbers', $ids( '1.2', array( array( null, null, '1.5', 'about', '0' ) ) ) );
+	same( 'range: paid, up to and with 1.26.12', 'updates-hole-plugin-updraftplus-2-26-12', $ids( '2.26.12.5', array( array( null, null, '1.26.12', 'le', '0' ) ), 'UpdraftPlus - Backup/Restore', 'updraftplus' ) );
+	$GLOBALS['lists'] = array();
+
+	// Is it the plugin on wordpress.org at all? Without an answer nobody knows.
+	holes_site( array( 'wp-rocket/wp-rocket.php' => array( 'WP Rocket', '3.99' ) ), array( 'api.wordpress.org' ) );
+	same( 'which plugin is this: not known', 0, strpos( holes_round()['updates-holes-unasked']['detail'], 'WP Rocket 3.99.' ) );
+	holes_site( array( $GLOBALS['holes_cf7'] => array( 'Contact Form 7', '5.0' ) ) );
+	$GLOBALS['plugins'][ $GLOBALS['holes_cf7'] ]['UpdateURI'] = 'https://example.com/updates/';
+	same( 'its maker says it is another plugin', true, isset( holes_round()['updates-holes-numbers'] ) );
+	$GLOBALS['plugins'][ $GLOBALS['holes_cf7'] ]['UpdateURI'] = 'https://wordpress.org/plugins/contact-form-7/';
+	same( 'its maker says it is this plugin', true, isset( holes_round()['updates-hole-plugin-contact-form-7-6-2-5'] ) );
 } );
 
 group( 'holes: in small pieces', static function () {
@@ -283,6 +345,14 @@ group( 'plugins that nobody looks after', static function () {
 	// The free plugin with this folder name is old, but ours comes from somewhere else.
 	holes_site( array( 'contact-form-7-datepicker/x.php' => array( 'Datepicker of the Agency', '9.0', 'own' ) ) );
 	same( 'old: not ours', false, isset( holes_round()['updates-old'] ) );
+
+	holes_site( array( 'display-widgets/x.php' => array( 'Display Widgets', '9.0', 'own' ) ) );
+	same( 'closed: not ours', false, isset( holes_round()['updates-closed-display-widgets-security'] ) );
+	$keep = $GLOBALS['org']['hello-dolly'];
+	$GLOBALS['org']['hello-dolly']['last_updated'] = 'soon';
+	holes_site( array( 'hello-dolly/hello.php' => array( 'Hello Dolly', '1.7.2', 'org' ) ) );
+	same( 'old: no date is not fine', array( false, true ), array( isset( holes_round()['updates-old'] ), isset( holes_round()['updates-old-unasked'] ) ) );
+	$GLOBALS['org']['hello-dolly'] = $keep;
 
 	holes_site( array( 'hello-dolly/hello.php' => array( 'Hello Dolly', '1.7.2', 'org' ) ), array( 'api.wordpress.org' ) );
 	$all = holes_round();
@@ -537,6 +607,14 @@ group( 'record: it did not work', static function () {
 
 	record_site();
 	wp_run( $plugin, static function () {
+		on_disk( 'plugin', '2.0' );
+		return new WP_Error( 'x', 'Half of the files.' );
+	} );
+	do_action( 'shutdown' );
+	same( 'record: half done is failed', array( 'todo Update failed: My Shop has version 2.0 now' ), record_events() );
+
+	record_site();
+	wp_run( $plugin, static function () {
 		on_disk( 'plugin', '' );
 		return new WP_Error( 'x', 'x' );
 	} );
@@ -616,6 +694,13 @@ group( 'record: found by the round', static function () {
 	record_events();
 	GuardNgin_Check_Updates::record();
 	same( 'record: the round does not repeat an update of WordPress', array(), record_events() );
+
+	$GLOBALS['stub_multisite'] = array( 1, 2 );
+	on_disk( 'theme', '3.1' );
+	GuardNgin_Check_Updates::record();
+	same( 'record: only the main site of a network looks', array(), record_events() );
+	$GLOBALS['stub_multisite'] = false;
+	on_disk( 'theme', '3.0' );
 
 	// PHP was killed in the middle.
 	$dead = static function ( $age, $from, $to ) {
