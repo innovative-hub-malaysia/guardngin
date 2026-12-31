@@ -163,6 +163,9 @@ class GuardNgin_Parents {
 			return ! $referer;
 		}
 		// A redirect to https or to the right name of the website: pictures are asked for with the right address anyway.
+		if ( preg_match( '~^RewriteRule \S*uploads~i', $line ) ) {
+			return false;
+		}
 		$address = preg_grep( self::ADDRESS, $if );
 		return $address && count( $address ) + count( preg_grep( self::CERTIFICATE, $if ) ) === count( $if ) && preg_match( '~^RewriteRule \S+ "?(https?:|%\{)\S* \[([^\]]*,)?R(=30\d)?(,[^\]]*)?\]$~i', $line );
 	}

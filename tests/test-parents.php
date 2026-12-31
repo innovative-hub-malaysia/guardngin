@@ -31,6 +31,7 @@ foreach ( array(
 	'refuses'        => array( 'RewriteCond %{HTTP_HOST} evil', 'RewriteRule .* - [F]' ),
 	'other question' => array( 'RewriteCond %{HTTPS} off', 'RewriteCond %{REMOTE_ADDR} ^1', 'RewriteRule .* https://www.example.com/ [R]' ),
 	'no question'    => array( 'RewriteRule ^wp-content/uploads/(.*)$ https://cdn.example.com/$1 [R=302,L]' ),
+	'names uploads'  => array( 'RewriteCond %{HTTP_HOST} ^www', 'RewriteRule ^wp-content/uploads/(.*)$ https://www.example.com/dl.php?f=$1 [R=302,L]' ),
 	'not a redirect' => array( 'RewriteCond %{HTTP_HOST} x', 'RewriteRule .* /login.php [L]' ),
 	'small letters'  => array( 'rewriterule .* - [F]' ),
 	'two lines'      => array( 'RewriteRule \\', '.* - [F]' ),
