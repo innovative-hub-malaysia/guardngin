@@ -274,18 +274,44 @@ class GuardNgin_Https {
 		return preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '[ \t]*\r?\n.*?^[ \t]*# END ' . self::MARK . '[ \t]*(\r?\n|\z)~ms', (string) $text, $m ) ? $m[0] : '';
 	}
 
+	/** The rule with its conditions, whatever the name of the website was then. */
+	const CORE = '~^[ \t]*RewriteCond %\{REQUEST_METHOD\} \^\(GET\|HEAD\)\$[ \t]*\r?\n(?:[ \t]*RewriteCond [^\n]*\n)+[ \t]*RewriteRule \^ https://[^\s%]*%\{REQUEST_URI\} \[R=301,L\][ \t]*(?:\r?\n|\z)~m';
+
 	/**
 	 * Is the rule in the file?
 	 *
 	 * @return bool
 	 */
 	public static function has_rule() {
-		return '' !== self::part( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );
+		return self::has_core( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );
+	}
+
+	/**
+	 * Is the last line of the rule in a content, whatever is around it?
+	 *
+	 * @param string $text Content.
+	 * @return bool
+	 */
+	public static function has_core( $text ) {
+		return 1 === preg_match( '~^[ \t]*RewriteRule \^ https://[^\s%]*%\{REQUEST_URI\} \[R=301,L\][ \t]*\r?$~m', (string) $text );
+	}
+
+	/**
+	 * Are the markers not one pair, or is there nothing of the rule between them any more?
+	 *
+	 * @param string $text Content.
+	 * @return bool
+	 */
+	public static function is_damaged( $text ) {
+		$part = self::part( $text );
+		$n    = '' === $part ? 0 : 1;
+		return substr_count( $text, '# BEGIN ' . self::MARK ) !== $n || substr_count( $text, '# END ' . self::MARK ) !== $n || ( $n && ! preg_match( self::CORE, $part ) );
 	}
 
 	/**
 	 * The content without the own part, or with it as the first one: the rules of WordPress and of the page cache end the
-	 * work of the server, so a rule after them is never reached. Every other byte stays.
+	 * work of the server, so a rule after them is never reached. Every other byte stays, also what somebody else wrote
+	 * between the markers: then only the rule itself goes.
 	 *
 	 * @param string $text Content.
 	 * @param bool   $on   With the rule?
@@ -293,7 +319,8 @@ class GuardNgin_Https {
 	 */
 	public static function with( $text, $on ) {
 		$old  = self::part( $text );
-		$text = '' === $old ? $text : substr_replace( $text, '', strpos( $text, $old ), strlen( $old ) );
+		$rest = array_diff( array_filter( array_map( 'trim', explode( "\n", (string) preg_replace( self::CORE, '', $old, 1 ) ) ) ), array( '# BEGIN ' . self::MARK, '<IfModule mod_rewrite.c>', 'RewriteEngine On', '</IfModule>', '# END ' . self::MARK ) );
+		$text = '' === $old || $rest ? (string) preg_replace( self::CORE, '', $text, 1 ) : substr_replace( $text, '', strpos( $text, $old ), strlen( $old ) );
 		$eol  = false !== strpos( $text, "\r\n" ) ? "\r\n" : "\n";
 		return $on ? implode( $eol, array_merge( array( '# BEGIN ' . self::MARK ), self::lines(), array( '# END ' . self::MARK, '' ) ) ) . $text : $text;
 	}
@@ -329,7 +356,7 @@ class GuardNgin_Https {
 		if ( GuardNgin_Htaccess::stuck() ) {
 			return 'An earlier change of the file .htaccess is not finished yet.';
 		}
-		if ( substr_count( $text, '# BEGIN ' . self::MARK ) !== ( '' === self::part( $text ) ? 0 : 1 ) || substr_count( $text, '# END ' . self::MARK ) !== ( '' === self::part( $text ) ? 0 : 1 ) ) {
+		if ( self::is_damaged( $text ) ) {
 			return 'The markers "BEGIN GuardNgin https" and "END GuardNgin https" in the file .htaccess are not one pair.';
 		}
 		if ( "\xEF\xBB\xBF" === substr( $text, 0, 3 ) ) {
@@ -982,6 +1009,7 @@ class GuardNgin_Https {
 			'refused' => array( 'This server does not follow the rule as it should. GuardNgin tried it in a folder of its own, and did not touch the file .htaccess of the website.', 90 ),
 			'deaf'    => array( 'The server does not follow the rule in the file .htaccess of the website. The old file is back.', 90 ),
 			'error'   => array( 'The website was not as good as before with the rule. The old file .htaccess came back at once.', 90 ),
+			'left'    => array( 'The website was not as good as before with the rule, and the old file .htaccess could not come back completely. GuardNgin tries again. See the point about .htaccess in Security.', 6 ),
 			'write'   => array( 'WordPress could not save the change. Everything is as before.', 6 ),
 			'busy'    => array( 'Another change of the same settings or of the file .htaccess is not finished yet. GuardNgin tries again later.', 1 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so everything is as before. GuardNgin tries again later.', 6 ),
@@ -1234,7 +1262,11 @@ class GuardNgin_Https {
 		GuardNgin_Htaccess::back();
 		$file = GuardNgin_Headers::file();
 		$text = GuardNgin_Htaccess::read( $file );
-		return ! is_string( $text ) || '' === self::part( $text ) || ( ! is_link( $file ) && GuardNgin_Htaccess::put( $file, self::with( $text, false ), $text ) );
+		if ( ! is_string( $text ) ) {
+			return true;
+		}
+		$new = self::with( $text, false );
+		return ! self::has_core( $new ) && ( $new === $text || ( ! is_link( $file ) && GuardNgin_Htaccess::put( $file, $new, $text ) ) );
 	}
 
 	// ---------------------------------------------------------------- The points.
@@ -1273,7 +1305,7 @@ class GuardNgin_Https {
 		if ( ! $was ) {
 			return $t::item( 'security-https-address', 'info', $title, 'It could not be tested now, because the website gave no clear answer. GuardNgin looks again next night.' );
 		}
-		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. GuardNgin changes this tonight and tests the website. After that everybody must log in once more.', 'https-address' );
+		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. ' . ( GuardNgin_Fixes::off( 'https-address' ) ? 'The button changes this' : 'GuardNgin changes this tonight' ) . ' and tests the website. After that everybody must log in once more.', 'https-address' );
 	}
 
 	/**
@@ -1305,7 +1337,7 @@ class GuardNgin_Https {
 		}
 		return $why
 			? $t::item( 'security-https-redirect', 'ask', 'http does not lead to https', $why . ' Ask the hosting company to lead every visit with http to https (301), but not the folder .well-known.' )
-			: $t::item( 'security-https-redirect', 'fix', 'http does not lead to https', 'Visitors can still open the unsafe address. GuardNgin adds a rule in the file .htaccess at night, and tests the website after that.', 'force-https' );
+			: $t::item( 'security-https-redirect', 'fix', 'http does not lead to https', 'Visitors can still open the unsafe address. ' . ( $off ? 'The button adds a rule in the file .htaccess' : 'GuardNgin adds a rule in the file .htaccess at night' ) . ', and tests the website after that.', 'force-https' );
 	}
 
 	/**

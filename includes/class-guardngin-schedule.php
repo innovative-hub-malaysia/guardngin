@@ -136,8 +136,12 @@ class GuardNgin_Schedule {
 	 * Take the lines in the public folder and the file in wp-includes away.
 	 */
 	private static function leave() {
-		if ( GuardNgin_Https::has_rule() && GuardNgin_Https::leave() ) {
-			GuardNgin_Events::add( 'guard', 'https', 'info', 'The rule for https ended together with GuardNgin', array( 'what' => 'http does not lead to https any more. The addresses of the website still start with https.' ) );
+		if ( GuardNgin_Https::has_rule() ) {
+			if ( GuardNgin_Https::leave() ) {
+				GuardNgin_Events::add( 'guard', 'https', 'info', 'The rule for https ended together with GuardNgin', array( 'what' => 'http does not lead to https any more. The addresses of the website still start with https.' ) );
+			} else {
+				GuardNgin_Events::add( 'guard', 'left-https', 'todo', 'The rule of GuardNgin for https is still in a file', array( 'what' => 'WordPress could not take it out of the file ' . GuardNgin_Headers::file() . '. It leads http to https, and that is right as long as https works. When it must go, ask the hosting company to take out everything from "# BEGIN GuardNgin https" to "# END GuardNgin https".' ) );
+			}
 		}
 		$r = GuardNgin_Headers::leave();
 		if ( $r['left'] ) {

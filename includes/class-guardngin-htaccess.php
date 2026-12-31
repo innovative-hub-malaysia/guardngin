@@ -117,6 +117,16 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
+	 * Seconds that one question may take.
+	 *
+	 * @param float $want Seconds.
+	 * @return float Never more than what is left for the work that is running.
+	 */
+	public static function cap( $want ) {
+		return self::$until ? min( $want, max( 0, self::left() ) ) : $want;
+	}
+
+	/**
 	 * Did a trial take so much of the time that the change must wait for the next request? That one needs no trial any more.
 	 *
 	 * @return bool
@@ -137,7 +147,7 @@ class GuardNgin_Htaccess {
 				// Another process has the note now, and it holds what that one knows. This one takes its own lines out.
 				$now  = self::read( self::$wrote['file'] );
 				$goal = self::before( self::$wrote, $now );
-				$now === $goal || self::put( self::$wrote['file'], $goal, $now );
+				$now === $goal || false === $goal || self::put( self::$wrote['file'], $goal, $now );
 			}
 		}
 		self::$mine  = '';
@@ -401,7 +411,7 @@ class GuardNgin_Htaccess {
 	 * @param string|null $text New content. Null = delete the file.
 	 * @param callable    $test Gives true, false = an error, null = it cannot be said, "wait" = the server may follow later.
 	 * @param bool        $new  Is a good answer a proof of the new file? Else it only counts after the time that a slow server needs.
-	 * @return string Empty = it stays. busy (somebody else changes it, nothing written), write, error, unsure, deaf (the server does not follow).
+	 * @return string Empty = it stays. busy (somebody else changes it, nothing written), write, error, unsure, deaf (the server does not follow), left (the old content could not come back).
 	 */
 	public static function change( $file, $was, $text, $test, $new = true ) {
 		if ( self::stuck() || self::left() < ( $new ? self::LEAST : self::SLOW + 2 ) ) {
@@ -455,11 +465,13 @@ class GuardNgin_Htaccess {
 	 * The change does not stay.
 	 *
 	 * @param string $why Reason.
-	 * @return string The same.
+	 * @return string The same, or left: it could not go back.
 	 */
 	private static function stop( $why ) {
+		$key = self::$mine;
 		self::end();
-		return $why;
+		$keep = self::kept();
+		return $keep && $keep['key'] === $key && isset( $keep['tries'] ) ? 'left' : $why;
 	}
 
 	/**
@@ -497,7 +509,7 @@ class GuardNgin_Htaccess {
 	 *
 	 * @param array             $change file, was, text or sum, set.
 	 * @param string|null|false $now    Content of now.
-	 * @return string|null|false
+	 * @return string|null|false False = it cannot be told what belongs to the change.
 	 */
 	private static function before( $change, $now ) {
 		if ( ( is_string( $now ) ? md5( $now ) : '' ) === $change['sum'] ) {
@@ -508,7 +520,10 @@ class GuardNgin_Htaccess {
 		}
 		$set = empty( $change['set'] ) ? array( GuardNgin_Headers::here( (string) $change['was'] ), GuardNgin_Headers::here( $now ) ) : $change['set'];
 		$now = empty( $set[2] ) ? $now : GuardNgin_Https::with( $now, false );
-		return GuardNgin_Headers::back_to( $now, $set[0], $set[1] );
+		if ( ! empty( $set[2] ) && GuardNgin_Https::has_core( $now ) ) {
+			return false;
+		}
+		return GuardNgin_Headers::back_to( $now, $set[0], $set[1], (string) $change['was'] );
 	}
 
 	/**
@@ -655,7 +670,8 @@ class GuardNgin_Htaccess {
 		$lost = self::lost();
 		$now  = self::read( $keep['file'] );
 		$goal = null !== $lost && is_string( $now ) && md5( $now ) === $keep['sum'] ? $lost : self::before( array( 'was' => $was ) + $keep, $now );
-		if ( $now === $goal || self::put( $keep['file'], $goal, $now ) ) {
+		// A file that was there before is never deleted.
+		if ( $now === $goal || ( false !== $goal && ( null !== $goal || null === $was ) && self::put( $keep['file'], $goal, $now ) ) ) {
 			self::forget( $keep );
 			return true;
 		}
@@ -663,6 +679,15 @@ class GuardNgin_Htaccess {
 		$keep['next']  = (int) self::now() + array( 1, 10, 60, 600, 1440 )[ min( 4, $keep['tries'] - 1 ) ] * MINUTE_IN_SECONDS;
 		update_option( self::OPEN, $keep, true );
 		return false;
+	}
+
+	/**
+	 * Did the way back fail? The note stays, and it is tried again.
+	 *
+	 * @return bool
+	 */
+	public static function is_left() {
+		return isset( self::kept()['tries'] );
 	}
 
 	/**

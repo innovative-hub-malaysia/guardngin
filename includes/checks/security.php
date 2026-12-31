@@ -673,8 +673,13 @@ class GuardNgin_Check_Security {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
+		// The connection and the talk about the certificate each have this limit.
+		$time = GuardNgin_Htaccess::cap( GuardNgin_Job::cap( 8 ) ) / 2;
+		if ( $time < 0.3 ) {
+			return null;
+		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . ( $ip ? $ip : $host ) . ':' . (int) $port, $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . ( $ip ? $ip : $host ) . ':' . (int) $port, $no, $err, $time, STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}

@@ -425,9 +425,10 @@ web( 'the website that waits for it', static function () {
 		same( "site: canonical and schema, $as, from the cache too", array( '', '' ), array( GuardNgin_Https::told( net( "$as://www.example.com/", array( 'timeout' => 5 ) )['body'] ), GuardNgin_Https::told( net( 'https://www.example.com/', array( 'timeout' => 5 ) )['body'] ) ) );
 	}
 	same( 'site: all is right', array( 'ssl' => 'ok', 'https-address' => 'ok', 'https-redirect' => 'ok' ), look_https() );
-	same( 'site: the watch sees no copy', array(), array_filter( array_column( GuardNgin_Events::all( 0, 0 ), 'level' ), static function ( $l ) {
+	same( 'site: the watch sees no copy', array(), array_filter( array_column( GuardNgin_Events::all( 0, 0 ), 'status' ), static function ( $l ) {
 		return 'info' !== $l;
 	} ) );
+	same( 'site: both changes are in History', array( 'force-https', 'https-address' ), array_values( array_intersect( array( 'force-https', 'https-address' ), array_column( GuardNgin_Events::all( 0, 0 ), 'id' ) ) ) );
 	// Undo: with a browser that keeps to https because of the foreign HSTS.
 	$r = GuardNgin_Fixes::undo( array_values( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
 		return 'force-https' === $l['fix'] && $l['ok'];
@@ -435,6 +436,7 @@ web( 'the website that waits for it', static function () {
 	same( 'site: undo', array( true, 'http://www.example.com', 'http://www.example.com', HSTS_BY_HAND . WWW_BY_HAND . PLAIN_WP ), array( $r['ok'], get_option( 'home' ), get_option( 'siteurl' ), rootfile() ) );
 	same( 'site: undo, no loop for a browser with HSTS', array( array( 200 ), array( 200 ), array( 200 ) ), array( walk( 'http://www.example.com/', true ), walk( 'http://www.example.com/wp-login.php', true ), walk( 'http://www.example.com/' ) ) );
 	same( 'site: undo, it does not come back by itself', array( 'ssl' => 'ok', 'https-address' => 'ask https-address' ), look_https() );
+	same( 'site: undo, and the text does not promise it', array( 0, 1 ), array( preg_match( '~tonight~', look_https( 'security-https-address' ) ), preg_match( '~The button changes this~', look_https( 'security-https-address' ) ) ) );
 	same( 'site: undo, every line of the log', array(), array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
 		return $l['ok'] && ! $l['undone'];
 	} ) );
@@ -695,6 +697,61 @@ web( 'the rule in the file', static function () {
 	}
 	half_way( array( 'www' => 'server' ) );
 	same( 'rule: control', true, run_https( 'force-https' )[0] );
+} );
+
+web( 'somebody writes into the part with the rule', static function () {
+	$during = static function ( $change ) {
+		$done = false;
+		half_way( array( 'during' => static function () use ( $change, &$done ) {
+			if ( ! $done && strpos( rootfile(), 'GuardNgin https' ) ) {
+				$done = true;
+				file_put_contents( ABSPATH . '.htaccess', $change( rootfile() ) );
+				$GLOBALS['N']['codes'] = array( 'https Page' => 500 );
+			}
+		} ) );
+		return run_https( 'force-https' );
+	};
+	$left = static function () {
+		return GuardNgin_Https::has_core( rootfile() ) || strpos( rootfile(), 'RewriteCond' ) ? 'rule' : '';
+	};
+	$damage = static function () {
+		return in_array( 'security-htaccess', array_column( GuardNgin_Headers::points(), 'id' ), true );
+	};
+	$r = $during( static function ( $t ) {
+		return $t . '# more';
+	} );
+	same( 'into: at the end of the file', array( false, PLAIN_WP . '# more', false ), array( $r[0], rootfile(), $damage() ) );
+	$during( static function ( $t ) {
+		return str_replace( '# END GuardNgin https', "FileETag None\n# END GuardNgin https", $t );
+	} );
+	same( 'into: a line between the markers stays, the rule goes, and it is said', array( '', 1, 1, true ), array( $left(), substr_count( rootfile(), 'FileETag None' ), substr_count( rootfile(), PLAIN_WP ), $damage() ) );
+	$during( static function ( $t ) {
+		return preg_replace( '~# (BEGIN|END) GuardNgin https\n~', '', $t );
+	} );
+	same( 'into: the markers are gone, and the rule too', array( '', 1 ), array( $left(), substr_count( rootfile(), PLAIN_WP ) ) );
+	$r = $during( static function ( $t ) {
+		return str_replace( 'RewriteCond %{SERVER_PORT}', "FileETag None\nRewriteCond %{SERVER_PORT}", $t );
+	} );
+	same( 'into: it cannot be told, so it is kept and said', array( false, 1, true, true ), array( $r[0], preg_match( '~could not come back~', $r[1] ), isset( get_option( 'guardngin_htaccess_open' )['tries'] ), $damage() ) );
+	unset( $GLOBALS['options']['guardngin_htaccess_open'] );
+	@unlink( ABSPATH . '.htaccess.guardngin' );
+	// GuardNgin leaves, and somebody has a line there.
+	half_way();
+	run_https( 'force-https' );
+	same( 'into: control', false, $damage() );
+	file_put_contents( ABSPATH . '.htaccess', str_replace( '# END GuardNgin https', "FileETag None\n# END GuardNgin https", rootfile() ) );
+	same( 'into: a working rule with a line of somebody else is no damage', false, $damage() );
+	GuardNgin_Schedule::deactivate();
+	GuardNgin_Quiet::over( false );
+	same( 'into: leave', array( '', 1 ), array( $left(), substr_count( rootfile(), 'FileETag None' ) ) );
+	half_way();
+	file_put_contents( ABSPATH . '.htaccess', implode( "\n", GuardNgin_Https::lines() ) . "\n" . PLAIN_WP );
+	same( 'into: leave without markers', array( true, 1 ), array( GuardNgin_Https::leave(), substr_count( rootfile(), PLAIN_WP ) ) );
+	file_put_contents( ABSPATH . '.htaccess', "# mine\n" . GuardNgin_Https::lines()[ count( GuardNgin_Https::lines() ) - 2 ] . "\n" );
+	same( 'into: leave says when it cannot', false, GuardNgin_Https::leave() );
+	GuardNgin_Schedule::deactivate();
+	GuardNgin_Quiet::over( false );
+	same( 'into: in History too', 1, count( array_keys( array_column( GuardNgin_Events::all( 0, 0 ), 'id' ), 'left-https', true ) ) );
 } );
 
 // ---------------------------------------------------------------- Time.
