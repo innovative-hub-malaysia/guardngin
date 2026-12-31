@@ -46,6 +46,7 @@ class GuardNgin_Settings {
 			'test_email'      => '',
 			'approved_admins' => array(),
 			'ignored'         => array(),
+			'reasons'         => array(),
 		);
 	}
 
@@ -77,7 +78,7 @@ class GuardNgin_Settings {
 	public static function get( $key = null ) {
 		$saved = get_option( self::OPTION, array() );
 		$all   = array_merge( self::defaults(), is_array( $saved ) ? array_intersect_key( $saved, self::defaults() ) : array() );
-		foreach ( array( 'approved_admins', 'ignored' ) as $list ) {
+		foreach ( array( 'approved_admins', 'ignored', 'reasons' ) as $list ) {
 			$all[ $list ] = is_array( $all[ $list ] ) ? $all[ $list ] : array();
 		}
 		foreach ( array( defined( 'GUARDNGIN_TEST_EMAIL' ) ? GUARDNGIN_TEST_EMAIL : '', $all['test_email'], self::TEST_EMAIL ) as $email ) {
@@ -107,6 +108,9 @@ class GuardNgin_Settings {
 		$clean['approved_admins'] = array_values( array_unique( array_filter( array_map( array( __CLASS__, 'login' ), $admins ) ) ) );
 		$ignored                  = isset( $new['ignored'] ) ? (array) $new['ignored'] : (array) $all['ignored'];
 		$clean['ignored']         = array_values( array_unique( array_diff( array_filter( array_map( 'sanitize_key', $ignored ) ), self::FIRM ) ) );
+		// Point => why somebody ignores it. It goes together with the point.
+		$reasons          = (array) ( isset( $new['reasons'] ) ? $new['reasons'] : $all['reasons'] );
+		$clean['reasons'] = array_filter( array_map( 'sanitize_text_field', array_intersect_key( $reasons, array_flip( $clean['ignored'] ) ) ) );
 		update_option( self::OPTION, $clean );
 		return $clean;
 	}

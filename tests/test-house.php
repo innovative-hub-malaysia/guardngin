@@ -475,6 +475,47 @@ group( 'one card: the page and the command line', static function () {
 	}, array( 1, 2, 3, 4 ) );
 	same( 'command line: the log', array( array( 'k4', 'k3', 'k2', 'k1' ), array( 'k4', 'k3' ), array( 'k4' ), array( 'k4', 'k3', 'k2', 'k1' ) ), array( $list( array() ), $list( array( 'limit' => '2' ) ), $list( array( 'since' => '1700000004' ) ), $list( array( 'limit' => '0' ) ) ) );
 	unset( $GLOBALS['options'][ GuardNgin_Fixes::LOG ] );
+	// Keep a point, with the reason: the same list and the same limits as the button.
+	$t    = 'GuardNgin_Tools';
+	$S    = 'GuardNgin_Settings';
+	$keep = static function ( $id, $why ) {
+		WP_CLI::$out = '';
+		try {
+			( new GuardNgin_CLI() )->keep( array( $id, $why ) );
+		} catch ( Exception $e ) {
+			return 'no: ' . $e->getMessage();
+		}
+		return WP_CLI::$out;
+	};
+	$S::save( array( 'ignored' => array( 'x-1' ) ) );
+	$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array(
+		'php'      => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'php-version', 'ask', 'PHP is old', 'Detail.' ), $t::item( 'php-memory', 'ok', 'Fine', '' ), $t::item( 'php-tip', 'tip', 'A tip', '' ), $t::item( 'php-info', 'info', 'An info', '' ) ) ),
+		'security' => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'security-admins', 'ask', 'Unknown', '' ) ) ),
+	);
+	$n = count( get_option( GuardNgin_Events::OPTION, array() ) );
+	same( 'keep: done', 'GuardNgin does not ask about this any more: PHP is old', $keep( 'php-version', ' The <b>shop</b> needs it until June. ' ) );
+	same( 'keep: in the list, beside the others', array( array( 'x-1', 'php-version' ), array( 'php-version' => 'The shop needs it until June.' ), array( 'php-version' ) ), array( $S::get( 'ignored' ), $S::get( 'reasons' ), array_values( array_diff( array( 'php-version', 'security-admins' ), array_keys( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) ) ) ) ) );
+	$e = GuardNgin_Events::all()[0];
+	same( 'keep: in History, with the reason', array( $n + 1, 'point-kept', 1 ), array( count( get_option( GuardNgin_Events::OPTION, array() ) ), $e['id'], preg_match( '~PHP is old.*until June~', wp_json_encode( $e ) ) ) );
+	$keep( 'php-version', 'Until July.' );
+	$keep( 'php-tip', 'Not now.' );
+	same( 'keep: once more with another reason, and a tip', array( array( 'x-1', 'php-version', 'php-tip' ), array( 'php-version' => 'Until July.', 'php-tip' => 'Not now.' ) ), array( $S::get( 'ignored' ), $S::get( 'reasons' ) ) );
+	$list = array( $S::get( 'ignored' ), $S::get( 'reasons' ) );
+	foreach ( array( 'security-admins' => 'Nobody can ignore this point', 'hacked-changed' => 'Nobody can ignore this point', 'php-memory' => 'The last check has no such point', 'php-info' => 'The last check has no such point', 'nonsense' => 'The last check has no such point', '' => 'The last check has no such point' ) as $id => $say ) {
+		same( "keep: not $id", 1, preg_match( "~^no: $say~", $keep( $id, 'Because.' ) ) );
+	}
+	same( 'keep: not without a reason', 1, preg_match( '~^no: Say why~', $keep( 'php-version', '  ' ) ) );
+	same( 'keep: nothing else was changed', $list, array( $S::get( 'ignored' ), $S::get( 'reasons' ) ) );
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+	same( 'keep: the dashboard says why', array( 1, 1 ), array( preg_match( '~Ignored</span><div><b>PHP is old</b>.*?<p>Why it is ignored: Until July\.</p>~s', GuardNgin_Admin::card( 'php' ) ), substr_count( GuardNgin_Admin::card( 'php' ), 'Until July.' ) ) );
+	$S::save( array( 'ignored' => array( 'x-1', 'php-tip' ) ) );
+	same( 'keep: "Look at this again" forgets the reason', array( 'php-tip' => 'Not now.' ), $S::get( 'reasons' ) );
+	$S::save( array( 'approved_admins' => array( 'anna' ) ) );
+	same( 'keep: another change does not', array( 'php-tip' => 'Not now.' ), $S::get( 'reasons' ) );
+	$GLOBALS['options'][ $S::OPTION ]['reasons'] = 'nonsense';
+	same( 'keep: a broken value', array(), $S::get( 'reasons' ) );
+	$S::save( array( 'ignored' => array(), 'approved_admins' => array() ) );
+	unset( $GLOBALS['options'][ GuardNgin_Runner::RESULTS ] );
 	$GLOBALS['wpdb']          = new House_Db();
 	$GLOBALS['wpdb']->expired = 30;
 	WP_CLI::$out              = '';

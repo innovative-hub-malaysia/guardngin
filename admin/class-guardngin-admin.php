@@ -455,6 +455,7 @@ class GuardNgin_Admin {
 		$results = GuardNgin_Runner::results();
 		$r       = isset( $results[ $id ] ) ? $results[ $id ] : null;
 		$ignored = GuardNgin_Runner::ignored();
+		$reasons = (array) GuardNgin_Settings::get( 'reasons' );
 		$words   = self::words();
 		$open    = $r ? GuardNgin_Runner::problems( array( $id => $r ) ) : array();
 		$state   = ! $r ? 'none' : ( wp_list_filter( $open, array( 'status' => 'ask' ) ) ? 'ask' : ( $open ? 'fix' : 'ok' ) );
@@ -484,6 +485,7 @@ class GuardNgin_Admin {
 				}
 				$html .= '<li class="gn-item gn-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-label">' . esc_html( $skip ? 'Ignored' : $words[ $i['status'] ] ) . '</span><div><b>' . esc_html( $i['title'] ) . '</b>' . self::where( $i );
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
+				$html .= isset( $reasons[ $i['id'] ] ) ? '<p>' . esc_html( 'Why it is ignored: ' . $reasons[ $i['id'] ] ) . '</p>' : '';
 				$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
 				$auto  = ! $skip && self::by_itself( $i );

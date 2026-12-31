@@ -12,6 +12,9 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 		public static function line( $t ) {
 			self::$out .= $t;
 		}
+		public static function success( $t ) {
+			self::$out .= $t;
+		}
 		public static function error( $t ) {
 			throw new Exception( $t );
 		}
@@ -246,6 +249,7 @@ group( 'where: command line and page', static function () {
 		'log'      => 'page', // Tab History.
 		'pictures' => 'page', // Points pictures-webp and pictures-saved.
 		'set'      => 'ajax_ignore', // And ajax_know.
+		'keep'     => 'ajax_ignore', // The reason comes only from here, and the page shows it.
 	);
 	$has  = array_map( static function ( $m ) {
 		return $m->getName();

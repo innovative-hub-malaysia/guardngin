@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | formtest | formauto | log | pictures | set
+ * Command line: wp guardngin check | fix | undo | keep | formtest | formauto | log | pictures | set
  *
  * @package GuardNgin
  */
@@ -111,6 +111,48 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		$this->say( $this->locked( array( 'GuardNgin_Fixes', 'undo' ), $args[0] ) );
 	}
+	/**
+	 * Keep a point as it is, with the reason. The same as the button "Ignore" on the dashboard, which takes it back too.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Point, as "wp guardngin check --format=json" shows it.
+	 *
+	 * <reason>
+	 * : Why, in one sentence. The dashboard shows it with the point.
+	 *
+	 * @param array $args Arguments.
+	 */
+	public function keep( $args ) {
+		guardngin_load_checks();
+		$id  = sanitize_key( $args[0] );
+		$why = sanitize_text_field( $args[1] );
+		if ( in_array( $id, GuardNgin_Settings::FIRM, true ) ) {
+			WP_CLI::error( 'Nobody can ignore this point: a hacker could hide that way. It has its own button on the dashboard.' );
+		}
+		$is = null;
+		foreach ( GuardNgin_Runner::results() as $r ) {
+			foreach ( $r['items'] as $i ) {
+				$is = $id === $i['id'] && in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) ? $i : $is;
+			}
+		}
+		if ( ! $is ) {
+			WP_CLI::error( 'The last check has no such point, or it needs nothing.' );
+		}
+		if ( '' === $why ) {
+			WP_CLI::error( 'Say why, so that the next person knows it.' );
+		}
+		GuardNgin_Settings::save(
+			array(
+				'ignored' => array_merge( (array) GuardNgin_Settings::get( 'ignored' ), array( $id ) ),
+				'reasons' => array_merge( (array) GuardNgin_Settings::get( 'reasons' ), array( $id => $why ) ),
+			)
+		);
+		GuardNgin_Events::add( 'guard', 'point-kept', 'info', 'A point is ignored from now on, with a reason', array( 'what' => $is['title'] . '. Why: ' . $why ) );
+		WP_CLI::success( 'GuardNgin does not ask about this any more: ' . $is['title'] );
+	}
+
 
 	/**
 	 * Send the test of one form now. The email goes to the test address. Saved entries and other systems get it too.

@@ -32,7 +32,7 @@ same( 'mail log is short', 200, count( GuardNgin_Maillog::all() ) );
 
 // Settings.
 $s = GuardNgin_Settings::save( array( 'schedule' => 'hourly', 'alert_email' => 'team@example.net', 'auto_fix' => array( 'default-role' => 0 ), 'approved_admins' => array( ' anna ', 'anna', '', 'b<b>o</b>b' ), 'ignored' => array( 'x-y', '<script>' ) ) );
-same( 'settings: only these are stored', array( 'test_email', 'approved_admins', 'ignored' ), array_keys( $s ) );
+same( 'settings: only these are stored', array( 'test_email', 'approved_admins', 'ignored', 'reasons' ), array_keys( $s ) );
 same( 'settings keep others', 'test@example.net', $s['test_email'] );
 same( 'settings bad email', '', GuardNgin_Settings::save( array( 'test_email' => 'nonsense' ) )['test_email'] );
 GuardNgin_Settings::save( array( 'test_email' => 'test@example.net' ) );

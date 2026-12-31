@@ -97,14 +97,17 @@ class GuardNgin_Schedule {
 		self::each_site(
 			$network,
 			static function () {
-				wp_clear_scheduled_hook( self::HOOK );
-				wp_clear_scheduled_hook( self::PART );
-				wp_clear_scheduled_hook( self::KEYS );
-				wp_clear_scheduled_hook( self::FIX_OPEN );
-				wp_clear_scheduled_hook( self::CSS );
-				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
-				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
-				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
+				$timers = static function () {
+					wp_clear_scheduled_hook( self::HOOK );
+					wp_clear_scheduled_hook( self::PART );
+					wp_clear_scheduled_hook( self::KEYS );
+					wp_clear_scheduled_hook( self::FIX_OPEN );
+					wp_clear_scheduled_hook( self::CSS );
+					wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
+					wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
+					wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
+				};
+				$timers();
 				// Nobody looks after these any more.
 				guardngin_load_checks();
 				$lock = GuardNgin_Lock::take();
@@ -117,6 +120,9 @@ class GuardNgin_Schedule {
 				GuardNgin_Rules::back();
 				GuardNgin_Cache_Rule::finish( true );
 				self::leave();
+				// All this takes some seconds, and it asks the website. GuardNgin still worked in those requests, and in the ones
+				// of visitors, so timers can be there again.
+				$timers();
 			}
 		);
 		// The last line in History. After this the same process can delete GuardNgin.

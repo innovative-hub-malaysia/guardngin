@@ -148,9 +148,12 @@ wp guardngin formtest <form id>
 wp guardngin formauto <form id> on|off
 wp guardngin log [--events] [--since=<time>] [--limit=<number>]
 wp guardngin undo <key>
+wp guardngin keep <id> "<reason>"
 wp guardngin pictures
 wp guardngin set --approved_admins=anna,bob
 ```
+
+`keep` puts a point on the list of the button "Ignore", with the same limits: only a point of the last check that asks for something, and never `security-admins` or `hacked-changed`. The reason is only possible here. The dashboard shows it with the point, History has it too, and "Look at this again" forgets it.
 
 The website can use another PHP than the command line. Then the PHP values come from the website, through a key that works once.
 

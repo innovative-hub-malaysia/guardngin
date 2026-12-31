@@ -358,7 +358,7 @@ group( 'no settings', static function () {
 	$s = GuardNgin_Settings::get();
 	same( 'settings: switches of 1.x do not count', array( 1, '0123456789', 1, false, false, false ), array( $s['form_test'], $s['test_phone'], $s['webp'], isset( $s['shrink'] ), isset( $s['alert_email'] ), isset( $s['auto_update'] ) ) );
 	GuardNgin_Settings::upgrade();
-	same( 'settings: and are gone after the update', array( 'test_email' => 'test@example.net', 'approved_admins' => array( 'anna' ), 'ignored' => array( 'x-1' ) ), get_option( GuardNgin_Settings::OPTION ) );
+	same( 'settings: and are gone after the update', array( 'test_email' => 'test@example.net', 'approved_admins' => array( 'anna' ), 'ignored' => array( 'x-1' ), 'reasons' => array() ), get_option( GuardNgin_Settings::OPTION ) );
 	same( 'settings: the test address stays', 'test@example.net', GuardNgin_Settings::get( 'test_email' ) );
 	delete_option( GuardNgin_Settings::OPTION );
 	same( 'settings: none is built in yet', '', GuardNgin_Settings::get( 'test_email' ) );

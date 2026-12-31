@@ -375,7 +375,29 @@ group( 'keys: PHP is killed after the change', static function () {
 	}
 	$GLOBALS['wpdb'] = new Fake_Db();
 	$line            = GuardNgin_Fixes::log()[0];
-	same( 'an error every time, also when it is put back: it ends, and says it', array( 7, 6, false, false, 1, false ), array( $n, $tries, $line['ok'], isset( $line['open'] ), preg_match( '~could not put the old value back~', $line['message'] ), get_option( $S::FIX_OPEN ) ) );
+	same( 'an error every time, also when it is put back: it ends, and says it', array( 7, 6, false, false, 1, false ), array( $n, $tries, $line['ok'], isset( $line['open'] ), preg_match( '~could not put the old value back\. Look at the type of these tables in the database: wp_a\. And open the website once\.$~', $line['message'] ), get_option( $S::FIX_OPEN ) ) );
+	// The sentence says for every fix what a person has to look at.
+	foreach ( array(
+		'aios-keys'     => array( array( 'next' => 0 ), array( 'on' => false ), 'the setting of All-In-One Security: WP Security > User Security > Salt' ),
+		'visitor-files' => array( array(), array( 'folders' => array( 'wpforms', 'elementor' ) ), 'the file .htaccess in these folders: uploads/wpforms, uploads/elementor' ),
+		'innodb'        => array( array(), array( 'tables' => array( 'wp_a', 'wp_b' ) ), 'the type of these tables in the database: wp_a, wp_b' ),
+		'config-rights' => array( array(), array( 'files' => 1 ), 'the rights of the file wp-config.php' ),
+		'file-rights'   => array( array(), array( 'files' => 3 ), 'the rights of the files and folders of WordPress' ),
+	) as $id => list( $old, $new, $say ) ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time(), 'fix' => $id, 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'old' => $old, 'new' => $new, 'undone' => 0, 'open' => 2 * GuardNgin_Fixes::TRIES ) );
+		GuardNgin_Fixes::finish_open();
+		$line = GuardNgin_Fixes::log()[0];
+		same( "six stops, $id: it names the place", array( false, 1 ), array( isset( $line['open'] ), preg_match( '~ Look at ' . preg_quote( $say, '~' ) . '\. And open~', $line['message'] ) ) );
+	}
+	same( 'six stops: every fix that can stay open has its sentence', array_keys( GuardNgin_Fixes::FINISH ), array_keys( GuardNgin_Fixes::LOOK ) );
+	// The page History: a line that is still open is no failure.
+	foreach ( array( 'open' => array( array( 'open' => 1 ), 0 ), 'closed' => array( array(), 1 ), 'done' => array( array( 'ok' => true ), 0 ) ) as $what => list( $more, $want ) ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( $more + array( 'key' => 'k', 'time' => time(), 'fix' => 'innodb', 'by' => 'automatic', 'ok' => false, 'message' => 'The message of it.', 'old' => null, 'new' => null, 'undone' => 0 ) );
+		ob_start();
+		require GUARDNGIN_DIR . 'admin/tab-history.php';
+		$html = ob_get_clean();
+		same( "History, a line that is $what", array( 1, $want ), array( substr_count( $html, 'The message of it.' ), preg_match( '~automatic\. Failed: The message of it~', $html ) ) );
+	}
 	// Before the change nothing is open.
 	keys_site();
 	$GLOBALS['refuse'] = GuardNgin_Fixes::LOG;
@@ -391,7 +413,20 @@ group( 'keys: PHP is killed after the change', static function () {
 	keys_site();
 	keys_killed( $do, $off );
 	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
+	// Visitors come while it is tested, and their requests plan what they see: other keys, and an old open line.
+	$inner           = $GLOBALS['ajax'];
+	$visits          = 0;
+	$early           = null;
+	$GLOBALS['cron'] = array( $S::HOOK => 5, $S::PART => 5 ) + $GLOBALS['cron'];
+	$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner, &$visits, &$early, $S ) {
+		$early = $visits++ ? $early : preg_grep( '~^guardngin~', array_keys( $GLOBALS['cron'] ) );
+		foreach ( array( $S::FIX_OPEN, $S::KEYS, $S::PART, $S::HOOK ) as $h ) {
+			$GLOBALS['cron'][ $h ] = time();
+		}
+		return $inner( $url, $args );
+	};
 	$S::deactivate();
+	same( 'GuardNgin is switched off: no timer starts something while it is tested, and none stays', array( array(), array() ), array( $early, preg_grep( '~^guardngin~', array_keys( $GLOBALS['cron'] ) ) ) );
 	same( 'GuardNgin is switched off: first the test', array( true, false, false ), array( GuardNgin_Fixes::log()[0]['ok'], isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ), isset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] ) ) );
 	GuardNgin_Quiet::over( false );
 	// Another request is in the middle of this test at the same moment.

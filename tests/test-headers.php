@@ -1206,9 +1206,17 @@ site( 'another version of GuardNgin comes', static function () {
 		root( ROOT . H1 );
 	};
 	$open();
-	same( 'version: another plugin', array( '/tmp/x/other/', ROOT . H1 ), array( GuardNgin_Schedule::new_version( '/tmp/x/other/' ), root() ) );
-	same( 'version: an error passes', true, is_wp_error( GuardNgin_Schedule::new_version( new WP_Error( 'x', 'y' ) ) ) );
-	same( 'version: the open change goes back before the files change', array( '/tmp/x/guardngin/', ROOT, false ), array( GuardNgin_Schedule::new_version( '/tmp/x/guardngin/' ), root(), get_option( 'guardngin_htaccess_open' ) ) );
+	// As WordPress asks it before the new files take the place of the old ones.
+	$hooks            = isset( $GLOBALS['hooks'] ) ? $GLOBALS['hooks'] : array();
+	$GLOBALS['hooks'] = array();
+	GuardNgin_Schedule::init();
+	$ask = static function ( $source ) {
+		return apply_filters( 'upgrader_source_selection', $source );
+	};
+	same( 'version: another plugin', array( '/tmp/x/other/', ROOT . H1 ), array( $ask( '/tmp/x/other/' ), root() ) );
+	same( 'version: an error passes', true, is_wp_error( $ask( new WP_Error( 'x', 'y' ) ) ) );
+	same( 'version: the open change goes back before the files change', array( '/tmp/x/guardngin/', ROOT, false ), array( $ask( '/tmp/x/guardngin/' ), root(), get_option( 'guardngin_htaccess_open' ) ) );
+	$GLOBALS['hooks'] = $hooks;
 	$open();
 	$GLOBALS['options']['guardngin_version'] = '1.3.2';
 	$GLOBALS['stub_admin']                   = true;

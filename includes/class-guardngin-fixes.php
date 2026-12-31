@@ -35,6 +35,15 @@ class GuardNgin_Fixes {
 		'file-rights'   => array( 'GuardNgin_Rights', 'finish' ),
 	);
 
+	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
+	const LOOK = array(
+		'aios-keys'     => 'the setting of All-In-One Security: WP Security > User Security > Salt',
+		'visitor-files' => 'the file .htaccess in these folders: %s',
+		'innodb'        => 'the type of these tables in the database: %s',
+		'config-rights' => 'the rights of the file wp-config.php',
+		'file-rights'   => 'the rights of the files and folders of WordPress',
+	);
+
 	/** Start of the message then. */
 	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
 
@@ -484,7 +493,8 @@ class GuardNgin_Fixes {
 		self::$line = null;
 		if ( $tries >= 2 * self::TRIES ) {
 			unset( $line['open'] );
-			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at this point and at the website once.' ) );
+			$names = isset( $line['new']['folders'] ) ? preg_filter( '~^~', 'uploads/', $line['new']['folders'] ) : ( isset( $line['new']['tables'] ) ? $line['new']['tables'] : array() );
+			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at ' . sprintf( self::LOOK[ $line['fix'] ], implode( ', ', $names ) ) . '. And open the website once.' ) );
 		}
 		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
 		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
