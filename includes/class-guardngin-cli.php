@@ -199,10 +199,10 @@ class GuardNgin_CLI {
 	 * : New problems, solved ones, fixes and updates, as JSON.
 	 *
 	 * [--since=<time>]
-	 * : Events from this time on, in seconds since 1970.
+	 * : Only what happened from this time on, in seconds since 1970.
 	 *
 	 * [--limit=<number>]
-	 * : How many events at most. Without this: 200, or all of them with --since.
+	 * : How many lines at most, the newest ones. Without this: all fixes, and 200 events, or all of them with --since.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
@@ -216,6 +216,9 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		$rows = array();
 		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
+			if ( ( isset( $assoc['since'] ) && $l['time'] < (int) $assoc['since'] ) || ( ! empty( $assoc['limit'] ) && count( $rows ) >= (int) $assoc['limit'] ) ) {
+				break;
+			}
 			$rows[] = array( 'key' => $l['key'], 'time' => wp_date( 'Y-m-d H:i', $l['time'] ), 'fix' => $l['fix'], 'by' => $l['by'], 'ok' => $l['ok'] ? 'yes' : 'no', 'undone' => $l['undone'] ? 'yes' : '', 'message' => $l['message'] );
 		}
 		$rows ? WP_CLI\Utils\format_items( 'table', $rows, array( 'key', 'time', 'fix', 'by', 'ok', 'undone', 'message' ) ) : WP_CLI::line( 'No fixes yet.' );

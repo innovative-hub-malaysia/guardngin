@@ -446,7 +446,9 @@ group( 'fixes are always on', static function () {
 	// PHP died in the middle: the line before the work counts.
 	$GLOBALS['options'][ $F::OFF ] = array( 'default-role' => array( 'why' => 'failed', 'time' => time(), 'message' => 'x', 'until' => time() - 1 ) );
 	same( 'fixes: a reason that can pass is tried again later', null, $F::off( 'default-role' ) );
+	touch( ABSPATH . 'temp-write-test-auto', time() - 3 * DAY_IN_SECONDS );
 	$F::apply( 'empty-temp-files', 'automatic' );
+	unlink( ABSPATH . 'temp-write-test-auto' );
 	same( 'fixes: no backup yet is such a reason', true, $F::off( 'empty-temp-files' )['until'] > time() + 5 * DAY_IN_SECONDS );
 	same( 'fixes: own work', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php' ), "'fix ' . \$id" ) );
 } );

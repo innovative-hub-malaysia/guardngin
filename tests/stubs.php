@@ -521,6 +521,9 @@ function is_wp_error( $e ) {
 function untrailingslashit( $p ) {
 	return rtrim( $p, '/' );
 }
+function path_is_absolute( $p ) {
+	return '' !== $p && '/' === $p[0];
+}
 
 /** As in WordPress, only the used parts. */
 class WP_Error {

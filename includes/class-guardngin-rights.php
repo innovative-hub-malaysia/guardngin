@@ -140,12 +140,55 @@ class GuardNgin_Rights {
 	}
 
 	/**
-	 * Take the right to change files away from others: the files that the last check found.
+	 * Take the right to change files away from others: the files that the last check found. When there was no check, or
+	 * all of these are done, all files are looked at now: an empty list alone does not say that everything is in order.
 	 *
 	 * @param bool $auto No person has clicked: too many files, or a right that comes back, are left alone.
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function tighten( $auto ) {
+		$no = is_main_site() ? self::refused() : array( 'ok' => false, 'message' => 'The main site of this network takes care of the files. Nothing was changed.' );
+		if ( $no ) {
+			return $no;
+		}
+		$list = self::found( $auto );
+		$plan = self::plan( $list );
+		$k    = self::state();
+		$left = 0;
+		if ( ! $plan ) {
+			$job = new GuardNgin_Job();
+			do {
+				$now = self::look( $job );
+				if ( ! $now && ! GuardNgin_Job::more() ) {
+					return array( 'ok' => false, 'message' => 'GuardNgin must look at all files first, and that takes longer than one click. Nothing was changed. Press "Check again" in the part Files, and then the button there.', 'later' => true );
+				}
+			} while ( ! $now );
+			$list = self::found( $auto );
+			$plan = self::plan( $list );
+			$k    = self::state();
+			$left = $now['left'];
+		}
+		$more = array_sum( $k['many'] ) - count( $list );
+		if ( ! $plan && $more > 0 ) {
+			return array( 'ok' => false, 'message' => 'A person must decide about these files. Nothing was changed.', 'later' => true );
+		}
+		if ( ! $plan && $left ) {
+			return array( 'ok' => false, 'message' => 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website: ' . $left . '. GuardNgin leaves them alone, so nothing was changed.', 'later' => true );
+		}
+		$r = self::start( $plan );
+		if ( $r['ok'] && $more > 0 ) {
+			$r['message'] .= ' Files and folders for the next time: ' . $more . '.';
+		}
+		return $r;
+	}
+
+	/**
+	 * The files that the last look has found, at most as many as are changed at once.
+	 *
+	 * @param bool $auto See tighten().
+	 * @return array Paths.
+	 */
+	private static function found( $auto ) {
 		$k    = self::state();
 		$list = array();
 		foreach ( array( 'all', 'group' ) as $kind ) {
@@ -154,7 +197,7 @@ class GuardNgin_Rights {
 			}
 			$list += self::unpack( $k[ $kind ] );
 		}
-		return self::change( array_keys( array_slice( $list, 0, self::MAX, true ) ) );
+		return array_keys( array_slice( $list, 0, self::MAX, true ) );
 	}
 
 	/**
@@ -163,22 +206,47 @@ class GuardNgin_Rights {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function close_config() {
-		return self::change( array_filter( array_merge( array( self::config() ), self::copies() ) ) );
+		$no = self::refused();
+		return $no ? $no : self::start( self::plan( array_filter( array_merge( array( self::config() ), self::copies() ) ) ) );
 	}
 
 	/**
-	 * Take rights away, and test the website.
+	 * Why may nothing be changed here? The website is asked now.
+	 *
+	 * @return array|null ok, message, later. Null = it may.
+	 */
+	private static function refused() {
+		if ( null === self::owner() ) {
+			return array( 'ok' => false, 'message' => self::no_owner() . ' Nothing was changed.' );
+		}
+		$by = self::by( self::who() );
+		if ( 'own' === $by ) {
+			return null;
+		}
+		return 'other' === $by
+			? array( 'ok' => false, 'message' => 'PHP runs here as another user than the owner of the files. Nothing was changed.' )
+			: array( 'ok' => false, 'message' => 'The website gave no clear answer as which user PHP runs. Nothing was changed.', 'later' => true, 'unsure' => true );
+	}
+
+	/**
+	 * The owner of wp-config.php is the owner of the website. Why is that not known here?
+	 *
+	 * @return string Empty = it is known.
+	 */
+	public static function no_owner() {
+		if ( null !== self::owner() ) {
+			return '';
+		}
+		return self::config() ? 'wp-config.php is only a link to another file here, so GuardNgin leaves the rights of the files alone.' : 'GuardNgin did not find wp-config.php, so it leaves the rights of the files alone.';
+	}
+
+	/**
+	 * What would change? Only files of the owner of the website.
 	 *
 	 * @param array $paths Paths.
-	 * @return array ok, message, old, new, later.
+	 * @return array Path => old and new rights.
 	 */
-	private static function change( $paths ) {
-		$by = self::by( self::who() );
-		if ( 'own' !== $by ) {
-			return 'other' === $by
-				? array( 'ok' => false, 'message' => 'PHP runs here as another user than the owner of the files. Nothing was changed.' )
-				: array( 'ok' => false, 'message' => 'The website gave no clear answer as which user PHP runs. Nothing was changed.', 'later' => true, 'unsure' => true );
-		}
+	private static function plan( $paths ) {
 		$wanted = self::is_group_wanted();
 		$owner  = self::owner();
 		$plan   = array();
@@ -189,6 +257,16 @@ class GuardNgin_Rights {
 				$plan[ $path ] = array( $s['mode'], $new );
 			}
 		}
+		return $plan;
+	}
+
+	/**
+	 * Take rights away, and test the website.
+	 *
+	 * @param array $plan Path => old and new rights. The caller has looked at the files just now.
+	 * @return array ok, message, old, new, later.
+	 */
+	private static function start( $plan ) {
 		if ( ! $plan ) {
 			return array( 'ok' => true, 'message' => 'These files have the right rights already.' );
 		}

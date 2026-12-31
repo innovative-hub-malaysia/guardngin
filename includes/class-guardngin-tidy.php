@@ -180,6 +180,21 @@ class GuardNgin_Tidy {
 			}
 		}
 		$say = array();
+		if ( ! $done && ! $no && ! $wait ) {
+			// Closed folders are only remembered. Before anybody says that nothing is to do, they are asked again.
+			$still = self::still( $end ? $end : microtime( true ) + $seconds );
+			if ( $still['open'] ) {
+				return self::close( $seconds );
+			}
+			if ( $still['closed'] ) {
+				$say[] = 'Nobody can open the files of visitors from outside: uploads/' . implode( ', uploads/', $still['closed'] ) . '. Tested on the website just now. Nothing was changed.';
+			}
+			$wait = $still['wait'];
+			$rest += $still['rest'];
+			if ( ! $wait && ! $rest && $say ) {
+				return array( 'ok' => true, 'message' => $say[0] );
+			}
+		}
 		if ( $done ) {
 			$say[] = 'Nobody can open the files of visitors from outside any more: uploads/' . implode( ', uploads/', array_keys( $done ) ) . '. Tested on the website. No file was deleted.';
 		}
@@ -197,6 +212,38 @@ class GuardNgin_Tidy {
 		if ( ! $done && ( $wait || $rest ) ) {
 			// Tried again in some days. One line in History is enough when the website never answers itself.
 			$out += array( 'later' => true ) + ( $no ? array() : array( 'unsure' => true ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Ask the website about the folders that are remembered as closed.
+	 *
+	 * @param float $end After this time no other folder is asked.
+	 * @return array closed = names, open = names (forgotten now), wait = texts, rest = number of the ones without a question.
+	 */
+	private static function still( $end ) {
+		$out = array( 'closed' => array(), 'open' => array(), 'wait' => array(), 'rest' => 0 );
+		foreach ( array_keys( self::FOLDERS ) as $name ) {
+			if ( ! is_dir( self::path( $name ) ) || is_link( self::path( $name ) ) || ! self::is_closed( $name ) || self::in_use( $name ) ) {
+				continue;
+			}
+			if ( microtime( true ) >= $end ) {
+				++$out['rest'];
+				continue;
+			}
+			$is = self::with_files(
+				$name,
+				static function ( $ask ) {
+					return $ask();
+				}
+			);
+			if ( is_bool( $is ) ) {
+				self::know( $name, $is ? '' : self::sum( $name ) );
+				$out[ $is ? 'open' : 'closed' ][] = $name;
+			} else {
+				$out['wait'][] = 'uploads/' . $name . ': ' . ( $is ? $is['why'] : 'the website gave no clear answer whether it is still closed.' );
+			}
 		}
 		return $out;
 	}
@@ -223,7 +270,7 @@ class GuardNgin_Tidy {
 		}
 		$say  = $in ? 'Nobody can open the files of visitors from outside any more: uploads/' . implode( ', uploads/', $in ) . '. Tested on the website. No file was deleted.' : '';
 		$say .= $out ? ' Not closed: uploads/' . implode( ', uploads/', $out ) . '. The test did not show that the rule works there, so it was taken out again.' : '';
-		return array( 'ok' => ! $out || $in, 'message' => $say ? trim( $say ) : 'The folder is closed already. Nothing was changed.' ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $out ? array( 'later' => true ) : array() );
+		return array( 'ok' => ! $out || $in, 'message' => $say ? trim( $say ) : 'The test before that has shown that the folder is closed. Nothing was changed.' ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $out ? array( 'later' => true ) : array() );
 	}
 
 	/**
@@ -488,7 +535,11 @@ class GuardNgin_Tidy {
 	public static function drop_downloads( $home = null, $now = null ) {
 		$n    = 0;
 		$size = 0;
-		foreach ( self::downloads( $home, $now ) as $file => $s ) {
+		$list = self::downloads( $home, $now );
+		if ( ! $list ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin found no old downloads in the home folder. Nothing was deleted.', 'later' => true );
+		}
+		foreach ( $list as $file => $s ) {
 			wp_delete_file( $file );
 			clearstatcache( true, $file );
 			if ( ! file_exists( $file ) ) {
@@ -583,7 +634,10 @@ class GuardNgin_Tidy {
 			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so no table was changed.', 'later' => true );
 		}
 		$list = self::tables()['change'];
-		$r    = self::turn( $list, 'InnoDB', self::NIGHT );
+		if ( ! $list ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin found no table of the old type that it can change. Nothing was changed.', 'later' => true );
+		}
+		$r = self::turn( $list, 'InnoDB', self::NIGHT );
 		if ( $r['failed'] ) {
 			$known = get_option( self::STAYS );
 			$known = is_array( $known ) ? $known : array();

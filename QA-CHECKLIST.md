@@ -110,5 +110,6 @@
 - [ ] `chmod 644 wp-config.php`, `chmod 666 index.php`, `chmod 777 wp-content/uploads`: after the next complete round 640, 644, 755, the website works, two lines in History, and Undo gives the same rights back. The same with `wp-config.php` one folder higher
 - [ ] A website whose files are as they should be: no fix runs, no line in History
 - [ ] PHP as another user than the owner of the files (`www-data`): nothing is changed, the point says what to ask for
-- [ ] 501 files with 664: a question first, 500 for one click
+- [ ] 501 files with 664: a question first, 500 for one click, the last one with the next click, also without a new check
+- [ ] GuardNgin new on a website, no check yet: `wp guardngin fix cache-no-php` and `wp guardngin fix file-rights` do the work or say why not. "already" only when `wp-content/cache/x.php` really answers 403 and the rights are right
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo

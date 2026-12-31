@@ -47,6 +47,15 @@ class GuardNgin_Logins {
 	}
 
 	/**
+	 * The same, when their logins are where WordPress keeps them.
+	 *
+	 * @return array|null Ids. Null = the database did not answer, or a plugin keeps the logins in another place.
+	 */
+	private static function readable() {
+		return 'WP_User_Meta_Session_Tokens' === apply_filters( 'session_token_manager', 'WP_User_Meta_Session_Tokens' ) ? self::people() : null;
+	}
+
+	/**
 	 * Their saved logins.
 	 *
 	 * @param int $id User.
@@ -91,8 +100,8 @@ class GuardNgin_Logins {
 	 */
 	public static function points() {
 		$t      = 'GuardNgin_Tools';
-		$people = self::people();
-		if ( null === $people || 'WP_User_Meta_Session_Tokens' !== apply_filters( 'session_token_manager', 'WP_User_Meta_Session_Tokens' ) ) {
+		$people = self::readable();
+		if ( null === $people ) {
 			return array( $t::item( 'security-old-logins', 'info', 'Old logins of administrators could not be read', 'A plugin may keep the logins in another place. Then GuardNgin does not end them.' ) );
 		}
 		$n = 0;
@@ -115,9 +124,13 @@ class GuardNgin_Logins {
 	 */
 	public static function end() {
 		global $wpdb;
-		$n    = 0;
-		$left = 0;
-		foreach ( (array) self::people() as $id ) {
+		$n      = 0;
+		$left   = 0;
+		$people = self::readable();
+		if ( null === $people ) {
+			return array( 'ok' => false, 'message' => 'The logins of administrators could not be read. Nothing was changed.', 'later' => 1 );
+		}
+		foreach ( $people as $id ) {
 			foreach ( array_keys( self::saved( $id ) ) as $row ) {
 				for ( $try = 0; $try < 3; $try++ ) {
 					$now                = self::saved( $id );

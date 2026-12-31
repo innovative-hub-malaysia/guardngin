@@ -7,9 +7,8 @@
  */
 
 foreach ( array(
-	'path_is_absolute' => 'return "/" === substr( $a, 0, 1 );',
-	'content_url'      => 'return "https://www.example.com/wp-content/" . ltrim( $a, "/" );',
-	'set_url_scheme'   => 'return $a;',
+	'content_url'    => 'return "https://www.example.com/wp-content/" . ltrim( $a, "/" );',
+	'set_url_scheme' => 'return $a;',
 ) as $rights_name => $rights_code ) {
 	if ( ! function_exists( $rights_name ) ) {
 		eval( "function $rights_name( \$a = '', \$b = null ) { $rights_code }" );
@@ -406,7 +405,7 @@ group( 'rights: what is left alone', static function () {
 	$i   = rights_point();
 	// updraft and my-backups themselves. Nobody looks into them, or into another website, or behind a link.
 	same( 'left: a person hears how many', array( 'ask', '', true, true ), array( $i['status'], $i['fix'], rights_says( $i['detail'], 'to a backup or to another website: 2.' ), rights_says( $i['detail'], 'For example: wp-content/' ) ) );
-	same( 'left: nothing is changed', array( 'These files have the right rights already.', $was ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], rights_all() ) );
+	same( 'left: nothing is changed', array( 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website: 2. GuardNgin leaves them alone, so nothing was changed.', $was ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], rights_all() ) );
 	same( 'left: files behind a link', array( '777', '666' ), array( decoct( fileperms( $beside ) & 0777 ), decoct( fileperms( "$beside/x.php" ) & 0777 ) ) );
 	// Beside such a folder, with a name that begins like it. And wp-content itself, also with a file of that name in it.
 	rights_site( array( 'wp-content/updraft/' => 0755, 'wp-content/updraft-notes.txt' => 0666, 'wp-content/updraft.txt' => 0666, 'wp-content/wp-config.php' => 0644 ) );
@@ -444,7 +443,10 @@ group( 'rights: what is left alone', static function () {
 		same( 'left: a folder of another user', array( 1, 1, array(), array() ), array( $data['open'], $data['left'], $data['all'], $data['group'] ) );
 		rights_point();
 		$GLOBALS['options'][ GuardNgin_Rights::STATE ]['all'] = GuardNgin_Rights::pack( array( $tmp => 01777 ) );
-		same( 'left: such a folder in an old list', array( 'These files have the right rights already.', 0 ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], $GLOBALS['questions'] - 2 ) );
+		$was = fileperms( realpath( '/tmp' ) );
+		same( 'left: such a folder in an old list, so all are looked at again', array( 1, '644' ), array( preg_match( '~: 1, such as index\.php\.~', GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'] ), rights_of( 'index.php' )[0] ) );
+		clearstatcache();
+		same( 'left: the folder of the server stays as it is', $was, fileperms( realpath( '/tmp' ) ) );
 	}
 	if ( 'Darwin' === PHP_OS_FAMILY ) {
 		// The server does not allow it. On a Mac a file can have such a lock.

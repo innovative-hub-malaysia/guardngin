@@ -18,11 +18,6 @@ if ( ! function_exists( 'set_url_scheme' ) ) {
 		return preg_replace( '~^\w+://~', $scheme . '://', $url );
 	}
 }
-if ( ! function_exists( 'path_is_absolute' ) ) {
-	function path_is_absolute( $p ) {
-		return '' !== $p && '/' === $p[0];
-	}
-}
 
 /**
  * Write a file for a test, with its folder.

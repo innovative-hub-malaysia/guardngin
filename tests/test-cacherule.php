@@ -509,6 +509,40 @@ group( 'cache rule: the log of the server', static function () {
 	unlink( ABSPATH . 'access.log' );
 } );
 
+/** The lines that History shows. */
+function cache_shown() {
+	return array_values( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+		return empty( $l['again'] );
+	} ) );
+}
+
+/** The end of a round: it knows the last line of the log. */
+function cache_round() {
+	$log = GuardNgin_Fixes::log();
+	$GLOBALS['options'][ GuardNgin_Runner::HISTORY ][] = array( 'time' => time(), 'problems' => array(), 'new' => array(), 'solved' => array(), 'log' => $log ? end( $log )['key'] : '' );
+}
+
+group( 'cache rule: one try in a night, also when it only puts something back', static function () {
+	cache_site();
+	$R = 'GuardNgin_Runner';
+	for ( $night = 1; $night < 6; $night++ ) {
+		is_file( WP_CONTENT_DIR . '/cache/.htaccess' ) && unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+		$GLOBALS['options'][ $R::RESULTS ] = array( 'files' => array( 'time' => time(), 'items' => array_values( cache_points() ) ) );
+		$GLOBALS['asked']                  = array();
+		$first = GuardNgin_Fixes::next();
+		same( "night $night: done", array( true, CACHE_PART, true ), array( null !== $first, cache_htaccess(), array() !== $GLOBALS['asked'] ) );
+		// The point has the old text until the end of the round.
+		$GLOBALS['asked'] = array();
+		same( "night $night: not once more", array( null, array() ), array( GuardNgin_Fixes::next(), $GLOBALS['asked'] ) );
+		same( "night $night: one line in History, and the log does not grow", array( 1, true ), array( count( cache_shown() ), count( GuardNgin_Fixes::log() ) <= 3 ) );
+		same( "night $night: only what this night has done counts as tried", 1, count( GuardNgin_Fixes::since() ) );
+		cache_round();
+		same( "night $night: the next one begins at zero", array(), GuardNgin_Fixes::since() );
+	}
+	same( 'nights: Undo is still there', array( true, null ), array( GuardNgin_Fixes::undo( cache_shown()[0]['key'] )['ok'], cache_htaccess() ) );
+	unset( $GLOBALS['options'][ $R::RESULTS ], $GLOBALS['options'][ $R::HISTORY ] );
+} );
+
 group( 'cache rule: the cache is cleared', static function () {
 	cache_site();
 	cache_point();
@@ -527,7 +561,7 @@ group( 'cache rule: the cache is cleared', static function () {
 	}
 	same( 'cleared: no new line in History', $n, $events() );
 	$log = GuardNgin_Fixes::log();
-	same( 'cleared: the log keeps the first line only, the ones of other fixes stay in it', array( 1, true ), array( count( $log ), $log[0]['ok'] ) );
+	same( 'cleared: History shows the first line only, and one hidden one says when it was the last time', array( 1, array( true, false ), 2 ), array( count( cache_shown() ), array_column( $log, 'ok' ) === array( true, true ) ? array( true, isset( $log[1]['old'] ) ) : $log, count( $log ) ) );
 	same( 'cleared: Undo of the first line takes it out', array( true, null ), array( GuardNgin_Fixes::undo( $log[0]['key'] )['ok'], cache_htaccess() ) );
 	same( 'cleared: and it stays out', 'ask', GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] )['status'] );
 	// The whole folder is gone, and new.
@@ -567,7 +601,7 @@ group( 'cache rule: the cache is cleared', static function () {
 		cache_point();
 		cache_night();
 	}
-	same( 'cleared, and no Undo is left: one new line, and then quiet again', array( 2, 1, true ), array( $events(), count( GuardNgin_Fixes::log() ), GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'] ) );
+	same( 'cleared, and no Undo is left: one new line, and then quiet again', array( 2, 1, true ), array( $events(), count( cache_shown() ), GuardNgin_Fixes::undo( cache_shown()[0]['key'] )['ok'] ) );
 } );
 
 group( 'cache rule: PHP stops half-way', static function () {

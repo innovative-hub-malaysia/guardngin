@@ -1,0 +1,377 @@
+<?php
+/**
+ * Tests: what a fix says is what it has seen itself, in the same call.
+ *
+ * Every fix runs on a website where nothing was checked before, and once more where GuardNgin remembers that everything
+ * is in order, but it is not so any more. In both cases the thing is not in order. So afterwards it is, or the answer is
+ * no. "Already in order" may never come out of a list that is empty because nobody has looked.
+ *
+ * A new fix needs a line here, or the first test fails.
+ *
+ * @package GuardNgin
+ */
+
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers' ) as $fresh_name => $fresh_file ) {
+	if ( ! function_exists( $fresh_name ) ) {
+		require __DIR__ . "/test-$fresh_file.php";
+	}
+}
+
+/** Sentences that say: there is nothing to do. */
+const FRESH_DONE = '~\balready\b|\bnothing to\b|\bno (?:folder|file|table|cache)\b.*\bto (?:close|delete|change)\b|^There (?:is|are) no\b~i';
+
+/** Run it in a folder of its own: the files of other tests stay as they are. */
+function fresh_aside( $do ) {
+	$dir = rtrim( ABSPATH, '/' );
+	rename( $dir, "$dir-aside" );
+	try {
+		$do();
+	} finally {
+		rights_free( $dir );
+		wipe( $dir );
+		rename( "$dir-aside", $dir );
+		unset( $GLOBALS['ajax'], $GLOBALS['questions'] );
+		$GLOBALS['main_site'] = null;
+	}
+}
+
+/**
+ * Run one fix, and look at its answer.
+ *
+ * @param string   $id   Fix.
+ * @param string   $what Which website.
+ * @param callable $is   Is the thing in order now?
+ */
+function fresh_try( $id, $what, $is ) {
+	$GLOBALS['fresh'][ $id ] = true;
+	same( "fresh $id, $what: something is to do", false, $is() );
+	$r = GuardNgin_Fixes::apply( $id, 'anna' );
+	if ( $is() ) {
+		same( "fresh $id, $what: done, and it says so", array( true, 0, $r['message'] ), array( $r['ok'], preg_match( FRESH_DONE, $r['message'] ), $r['message'] ) );
+	} else {
+		same( "fresh $id, $what: not done, and it does not say that all is well", array( false, 0, $r['message'] ), array( $r['ok'], preg_match( FRESH_DONE, $r['message'] ), $r['message'] ) );
+	}
+	return $r;
+}
+
+$GLOBALS['fresh'] = array();
+
+group( 'fresh: options', static function () {
+	foreach ( array(
+		'default-role'     => array( array( 'default_role' => 'administrator' ), array( 'default_role' => 'subscriber' ) ),
+		'registration-off' => array( array( 'users_can_register' => '1' ), array( 'users_can_register' => '0' ) ),
+		'comments-off'     => array( array( 'default_comment_status' => 'open', 'default_ping_status' => 'open', 'default_pingback_flag' => '1' ), array( 'default_comment_status' => 'closed', 'default_ping_status' => 'closed', 'default_pingback_flag' => '0' ) ),
+	) as $id => list( $bad, $good ) ) {
+		$GLOBALS['options'] = $bad;
+		fresh_try( $id, 'never checked', static function () use ( $good ) {
+			return $good === array_intersect_key( $GLOBALS['options'], $good ) || array() === array_diff_assoc( $good, $GLOBALS['options'] );
+		} );
+	}
+} );
+
+group( 'fresh: temporary data', static function () {
+	$GLOBALS['wpdb']          = new House_Db();
+	$GLOBALS['wpdb']->expired = 30;
+	$r = fresh_try( 'expired-transients', 'never checked', static function () {
+		return 0 === $GLOBALS['wpdb']->expired;
+	} );
+	same( 'fresh expired-transients: how many', 1, preg_match( '~\b30\b~', $r['message'] ) );
+	$GLOBALS['wpdb'] = new Fake_Db();
+} );
+
+group( 'fresh: the page cache', static function () {
+	// Without WP Rocket the answer is no. In the run of all tests its functions are there, from tests/rocket.php.
+	foreach ( array( 'rocket-bloat', 'cache-keys' ) as $id ) {
+		$GLOBALS['steps'] = array();
+		fresh_try( $id, 'never checked', static function () {
+			return in_array( 'pages', (array) $GLOBALS['steps'], true );
+		} );
+	}
+} );
+
+group( 'fresh: empty files', static function () {
+	$file = ABSPATH . 'temp-write-test-1';
+	$gone = static function () use ( $file ) {
+		clearstatcache();
+		return ! file_exists( $file );
+	};
+	touch( $file, time() - 3 * DAY_IN_SECONDS );
+	$GLOBALS['options'] = array();
+	$r                  = fresh_try( 'empty-temp-files', 'no backup', $gone );
+	same( 'fresh empty-temp-files: without a backup nothing is deleted', array( false, 1 ), array( $gone(), preg_match( '~^No complete backup~', $r['message'] ) ) );
+	$GLOBALS['options'] = array( 'updraft_backup_history' => array( time() - DAY_IN_SECONDS => array_fill_keys( array( 'db', 'plugins', 'themes', 'uploads', 'others' ), 'x.zip' ) + array( 'service' => 'dropbox' ) ) );
+	fresh_try( 'empty-temp-files', 'never checked', $gone );
+	// And when there is none, nobody "may own them".
+	$r = GuardNgin_Fixes::apply( 'empty-temp-files', 'anna' );
+	same( 'fresh empty-temp-files: none, and nobody is blamed', array( false, 0 ), array( $r['ok'], preg_match( '~hosting company|own~', $r['message'] ) ) );
+	is_file( $file ) && unlink( $file );
+} );
+
+group( 'fresh: folders with files of visitors', static function () {
+	$dir  = WP_CONTENT_DIR . '/uploads/advanced-cf7-upload';
+	$open = static function () use ( $dir ) {
+		return 403 === $GLOBALS['server']( 'https://www.example.com/wp-content/uploads/advanced-cf7-upload/a.pdf' )['code'];
+	};
+	$GLOBALS['options'] = array();
+	sent( array( 'advanced-cf7-upload/a.pdf' ) );
+	tidy_server( 'follows' );
+	fresh_try( 'visitor-files', 'never checked', $open );
+	// The old server closed the folder by itself, the new one does not.
+	$GLOBALS['options'] = array();
+	sent( array( 'advanced-cf7-upload/a.pdf' ) );
+	tidy_server( 'closed' );
+	GuardNgin_Tidy::close();
+	same( 'fresh visitor-files: it is remembered as closed', true, GuardNgin_Tidy::is_closed( 'advanced-cf7-upload' ) );
+	tidy_server( 'follows' );
+	fresh_try( 'visitor-files', 'remembered', $open );
+	// Still closed: then it can say so, because it has asked.
+	$GLOBALS['looked'] = 0;
+	$r = GuardNgin_Fixes::apply( 'visitor-files', 'anna' );
+	same( 'fresh visitor-files: still closed, asked now', array( true, true, null ), array( $r['ok'], $GLOBALS['looked'] > 0, isset( $r['new'] ) ? $r['new'] : null ) );
+	wipe( WP_CONTENT_DIR . '/uploads' );
+	unset( $GLOBALS['server'] );
+	$GLOBALS['wpdb'] = new Fake_Db();
+} );
+
+group( 'fresh: old downloads', static function () {
+	$home = ABSPATH . 'home-fresh';
+	$real = getenv( 'HOME' );
+	// Never the real home folder: this one has no such files, and the public folder of the test is not in it.
+	mkdir( $home, 0777, true );
+	putenv( "HOME=$home" );
+	same( 'fresh old-downloads: the test does not know the real home folder', '', GuardNgin_Tidy::home() );
+	$r                                   = GuardNgin_Fixes::apply( 'old-downloads', 'anna' );
+	$GLOBALS['fresh']['old-downloads'] = true;
+	same( 'fresh old-downloads: nothing there, and nobody else is blamed', array( false, 0 ), array( $r['ok'], preg_match( '~Another user~', $r['message'] ) ) );
+	putenv( false === $real ? 'HOME' : "HOME=$real" );
+	wipe( $home );
+} );
+
+group( 'fresh: tables', static function () {
+	$GLOBALS['wpdb']       = new Tidy_Db();
+	$GLOBALS['wpdb']->type = array( 'wp_old' => 'MyISAM' );
+	fresh_try( 'innodb', 'never checked', static function () {
+		return 'InnoDB' === $GLOBALS['wpdb']->type['wp_old'];
+	} );
+	$GLOBALS['wpdb'] = new Fake_Db();
+} );
+
+group( 'fresh: reSmush.it', static function () {
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'resmushit-image-optimizer/resmushit.php' ) );
+	fresh_try( 'resmushit-off', 'never checked', static function () {
+		return ! in_array( 'resmushit-image-optimizer/resmushit.php', get_option( 'active_plugins' ), true );
+	} );
+} );
+
+site( 'fresh', static function () {
+	$bare = static function ( $W = array(), $text = ROOT ) {
+		$GLOBALS['options'] = array();
+		$GLOBALS['W']       = $W + array( 'how' => 'ok', 'php' => 'PHP/8.1.2', 'seen' => array(), 'asked' => array(), 'first' => ROOT . "\n" );
+		root( $text );
+	};
+	$php  = static function () {
+		return array() === shown( 'x-powered-by' );
+	};
+	$hsts = static function () {
+		return array() !== shown( 'strict-transport-security' );
+	};
+	$bare();
+	fresh_try( 'hide-php', 'never checked', $php );
+	root( ROOT );
+	fresh_try( 'hide-php', 'remembered', $php );
+	$bare();
+	fresh_try( 'hsts', 'never checked', $hsts );
+	root( ROOT );
+	fresh_try( 'hsts', 'remembered', $hsts );
+	// Its line is there, and another place sends HSTS too.
+	$bare( array( 'own' => 'max-age=100' ), GuardNgin_Headers::with( ROOT, array( 'php' => false, 'hsts' => 86400 ) ) );
+	fresh_try( 'hsts-end', 'never checked', static function () {
+		return null === GuardNgin_Headers::here( root() )['hsts'];
+	} );
+	$bare();
+	same( 'fresh hsts-end: no line, so it is not "too early"', array( false, 0 ), array( GuardNgin_Fixes::apply( 'hsts-end', 'anna' )['ok'], preg_match( '~too early~', GuardNgin_Fixes::apply( 'hsts-end', 'anna' )['message'] ) ) );
+	$bare();
+	$in = static function () {
+		return 403 === code( 'version.php' );
+	};
+	fresh_try( 'close-includes', 'never checked', $in );
+	closed();
+	unlink( ABSPATH . 'wp-includes/.htaccess' );
+	fresh_try( 'close-includes', 'remembered', $in );
+	// Logins.
+	$bare();
+	$GLOBALS['wpdb']             = new Login_Db();
+	$GLOBALS['wpdb']->tokens     = array( 5 => tokens( array( 'old' => 30 ) ) );
+	$GLOBALS['user_can']         = array( 5 );
+	$ended = static function () {
+		return array() === unserialize( $GLOBALS['wpdb']->tokens[5] );
+	};
+	$GLOBALS['wpdb']->broken = 'people';
+	fresh_try( 'end-old-logins', 'the database does not answer', $ended );
+	$GLOBALS['wpdb']->broken = '';
+	fresh_try( 'end-old-logins', 'never checked', $ended );
+} );
+
+webp_rules( 'fresh', static function () {
+	$has = static function ( $rule ) {
+		return static function () use ( $rule ) {
+			return in_array( $rule, GuardNgin_Rules::here(), true );
+		};
+	};
+	foreach ( array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' ) as $id => $rule ) {
+		fresh_try( $id, 'never checked', $has( $rule ) );
+		unlink( $GLOBALS['uploads'] . '/.htaccess' );
+		fresh_try( $id, 'remembered', $has( $rule ) );
+	}
+	$GLOBALS['options'] = array();
+	fresh_try( 'webp-out', 'never checked', static function () use ( $has ) {
+		return ! $has( 'webp' )();
+	} );
+} );
+
+group( 'fresh: the cache folders', static function () {
+	$closed = static function ( $dir = 'cache' ) {
+		file_put_contents( WP_CONTENT_DIR . "/$dir/z.php", '<?php echo "it runs";' );
+		$code = $GLOBALS['server']( "https://www.example.com/wp-content/$dir/z.php" )['code'];
+		unlink( WP_CONTENT_DIR . "/$dir/z.php" );
+		return 403 === $code;
+	};
+	cache_site();
+	fresh_try( 'cache-no-php', 'never checked', $closed );
+	same( 'fresh cache-no-php: nothing is left behind', array(), cache_left() );
+	// Closed by the old server, not by the new one.
+	cache_site( array(), 'shut' );
+	cache_point();
+	cache_server( 'good' );
+	fresh_try( 'cache-no-php', 'remembered', $closed );
+	// Somebody took the file away.
+	unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+	fresh_try( 'cache-no-php', 'taken away', $closed );
+	// A folder that came after the last look, beside one that is in order.
+	mkdir( WP_CONTENT_DIR . '/et-cache' );
+	fresh_try( 'cache-no-php', 'a new folder', static function () use ( $closed ) {
+		return $closed( 'et-cache' );
+	} );
+	// In order, and it has asked: only then it may say so.
+	$GLOBALS['asked'] = array();
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	same( 'fresh cache-no-php: "already" is true, for each folder', array( true, 1, 2 ), array( $r['ok'], preg_match( '~already~', $r['message'] ), count( array_unique( array_map( static function ( $url ) {
+		return strtok( substr( $url, strlen( 'https://www.example.com/wp-content/' ) ), '/' );
+	}, preg_grep( '~/x\.php\?~', $GLOBALS['asked'] ) ) ) ) ) );
+	// The night has something to do in one folder: it does not ask about the others too.
+	unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+	cache_points();
+	$GLOBALS['asked'] = array();
+	same( 'fresh cache-no-php: by itself only what is open', array( true, array(), true ), array( GuardNgin_Fixes::apply( 'cache-no-php', 'automatic' )['ok'], preg_grep( '~/et-cache/~', $GLOBALS['asked'] ), $closed() ) );
+	// Open again since the last look, and nobody may write there. A link would be replaced, and lines of others lost.
+	foreach ( array( 'a link' => '', 'LiteSpeed Cache' => "# LSCACHE_STATIC_PROTECT\n" ) as $what => $text ) {
+		cache_site( array(), 'shut' );
+		cache_point();
+		cache_server( 'good' );
+		$file = WP_CONTENT_DIR . '/cache/.htaccess';
+		$text ? file_put_contents( $file, $text ) : symlink( ABSPATH . 'other.txt', $file );
+		fresh_try( 'cache-no-php', $what, $closed );
+		same( "fresh cache-no-php, $what: it stays as it is", array( '' === $text, (string) $text ), array( is_link( $file ), is_file( $file ) ? file_get_contents( $file ) : '' ) );
+		unlink( $file );
+	}
+	// The new server does not follow such a rule: the same words as after a check, and no button that cannot work.
+	cache_site( array(), 'shut' );
+	cache_point();
+	cache_server( 'deaf' );
+	fresh_try( 'cache-no-php', 'a deaf server', $closed );
+	same( 'fresh cache-no-php, a deaf server: a question for a person', array( 'ask', '' ), array( cache_points()['files-cache-rule']['status'], cache_points()['files-cache-rule']['fix'] ) );
+	cache_site();
+	cache_point();
+	// No answer is no "already".
+	cache_server( 'down' );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	same( 'fresh cache-no-php: the website does not answer', array( false, 0 ), array( $r['ok'], preg_match( '~already~', $r['message'] ) ) );
+	// Nothing to close at all.
+	cache_site();
+	wipe( WP_CONTENT_DIR . '/cache' );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	same( 'fresh cache-no-php: no such folder', array( true, 'There is no cache folder on this website. Nothing was changed.' ), array( $r['ok'], $r['message'] ) );
+	// The look finds something that a person has to read first. The next click is the yes.
+	cache_site( array( 'cache/odd.php' => '<?php eval( $_POST["x"] );' ) );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	same( 'fresh cache-no-php: first the question', array( false, 1, null ), array( $r['ok'], preg_match( '~odd\.php~', $r['message'] ), cache_htaccess() ) );
+	same( 'fresh cache-no-php: then it is done', array( true, CACHE_PART ), array( GuardNgin_Fixes::apply( 'cache-no-php', 'anna' )['ok'], cache_htaccess() ) );
+	// The time of a click is not enough for the look.
+	cache_site();
+	GuardNgin_Job::clock( 0 );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
+	GuardNgin_Job::clock( null );
+	same( 'fresh cache-no-php: no time to look', array( false, 0, null ), array( $r['ok'], preg_match( FRESH_DONE, $r['message'] ), cache_htaccess() ) );
+	cache_site();
+	wipe( WP_CONTENT_DIR . '/cache' );
+	unset( $GLOBALS['server'] );
+} );
+
+group( 'fresh: All-In-One Security', static function () {
+	keys_site();
+	keys_request();
+	fresh_try( 'aios-keys', 'never checked', static function () {
+		return ! keys_on();
+	} );
+	unset( $GLOBALS['ajax'], $GLOBALS['home_says'] );
+	$GLOBALS['aio_wp_security'] = null;
+	$GLOBALS['main_site']       = null;
+} );
+
+fresh_aside( static function () {
+	group( 'fresh: rights', static function () {
+		$is = static function ( $path, $mode ) {
+			return static function () use ( $path, $mode ) {
+				return array( $mode ) === rights_of( $path );
+			};
+		};
+		rights_site( array( 'index.php' => 0666 ) );
+		fresh_try( 'file-rights', 'never checked', $is( 'index.php', '644' ) );
+		chmod( ABSPATH . 'index.php', 0666 );
+		fresh_try( 'file-rights', 'done before', $is( 'index.php', '644' ) );
+		rights_site();
+		rights_point();
+		chmod( ABSPATH . 'wp-load.php', 0666 );
+		fresh_try( 'file-rights', 'remembered', $is( 'wp-load.php', '644' ) );
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'anna' );
+		same( 'fresh file-rights: now it is true', array( true, 1 ), array( $r['ok'], preg_match( '~already~', $r['message'] ) ) );
+		// More than one click can do: the second one works without a new check.
+		rights_site();
+		rights_many( 520 );
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'anna' );
+		same( 'fresh file-rights: many, the first click', array( true, 20, 1 ), array( $r['ok'], rights_count( 0664 ), preg_match( '~\b20\b~', $r['message'] ) ) );
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'anna' );
+		same( 'fresh file-rights: many, the second click', array( true, 0, 0 ), array( $r['ok'], rights_count( 0664 ), preg_match( '~already~', $r['message'] ) ) );
+		// By itself: too many for one night, so a person decides. That is no "already" either.
+		rights_site();
+		rights_many( 501 );
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
+		same( 'fresh file-rights: many, by itself', array( false, 501, 0 ), array( $r['ok'], rights_count( 0664 ), preg_match( FRESH_DONE, $r['message'] ) ) );
+		// Somebody did a part of it by hand: the rest is done, and the number that is said is right.
+		rights_site();
+		rights_many( 30 );
+		rights_point();
+		for ( $i = 1; $i <= 10; $i++ ) {
+			chmod( ABSPATH . sprintf( 'wp-content/uploads/2026/f%04d.jpg', $i ), 0644 );
+		}
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'anna' );
+		same( 'fresh file-rights: a part was done by hand', array( true, 0, 1, 0 ), array( $r['ok'], rights_count( 0664 ), preg_match( '~: 20, such as~', $r['message'] ), preg_match( '~next time~', $r['message'] ) ) );
+		// No time for it.
+		rights_site( array( 'index.php' => 0666 ) );
+		GuardNgin_Job::clock( 0 );
+		$r = GuardNgin_Fixes::apply( 'file-rights', 'anna' );
+		GuardNgin_Job::clock( null );
+		same( 'fresh file-rights: no time to look', array( false, 0, array( '666' ) ), array( $r['ok'], preg_match( FRESH_DONE, $r['message'] ), rights_of( 'index.php' ) ) );
+		rights_site( array( 'wp-config.php' => 0644 ) );
+		fresh_try( 'config-rights', 'never checked', $is( 'wp-config.php', '640' ) );
+		chmod( ABSPATH . 'wp-config.php', 0644 );
+		fresh_try( 'config-rights', 'done before', $is( 'wp-config.php', '640' ) );
+		// A link: GuardNgin leaves it alone, so it cannot say that all is well.
+		rename( ABSPATH . 'wp-config.php', ABSPATH . 'real.php' );
+		chmod( ABSPATH . 'real.php', 0666 );
+		symlink( ABSPATH . 'real.php', ABSPATH . 'wp-config.php' );
+		fresh_try( 'config-rights', 'a link', $is( 'real.php', '640' ) );
+	} );
+} );
+
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) ) ) );

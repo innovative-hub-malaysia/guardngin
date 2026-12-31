@@ -813,8 +813,11 @@ class GuardNgin_Headers {
 	public static function hsts_end() {
 		return GuardNgin_Htaccess::timed(
 			static function () {
-				$age  = self::here( GuardNgin_Htaccess::read( self::file() ) )['hsts'];
-				$else = null === $age ? array() : self::others( GuardNgin_Htaccess::ask( home_url( '/' ), 1 ) );
+				$age = self::here( GuardNgin_Htaccess::read( self::file() ) )['hsts'];
+				if ( null === $age ) {
+					return array( 'ok' => false, 'message' => 'GuardNgin found no line of its own for HSTS in the file .htaccess. Nothing was changed.' );
+				}
+				$else = self::others( GuardNgin_Htaccess::ask( home_url( '/' ), 1 ) );
 				if ( ! $else && ( 0 !== $age || self::state( 'zero' ) > time() - self::OUT * DAY_IN_SECONDS ) ) {
 					return array( 'ok' => false, 'message' => 'It is too early for that.', 'later' => 1 );
 				}

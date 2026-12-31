@@ -401,9 +401,9 @@ group( 'one card: the fixes run at once', static function () {
 	$empty = $t::item( 'x-empty', 'fix', 'Empty', '', 'empty-temp-files' );
 	card_checked( 'housekeeping', array( $empty ), time() - 5 );
 	card_checked( 'backup', array( $empty ), time() - 5 );
-	mkdir( WP_CONTENT_DIR . '/updraft-x' );
-	rmdir( WP_CONTENT_DIR . '/updraft-x' );
+	touch( ABSPATH . 'temp-write-test-house', time() - 3 * DAY_IN_SECONDS );
 	list( , $r ) = page_asks( 'fixes', array( 'module' => 'backup' ) );
+	same( 'at once: failed, the file is still there', true, unlink( ABSPATH . 'temp-write-test-house' ) );
 	same( 'at once: failed, so the card asks a person and says why', array( true, array(), 1, 1 ), array( $r['more'], $r['again'], substr_count( $r['html'], 'data-fix="empty-temp-files"' ), preg_match( '~It did not work: No complete backup~', $r['html'] ) ) );
 	same( 'at once: failed is not "Fixed by itself"', array( false, 0 ), array( isset( $r['message'] ), substr_count( $r['html'], 'Fixed by itself' ) ) );
 } );
@@ -463,6 +463,18 @@ group( 'one card: the page and the command line', static function () {
 	// Without --finish nothing on the website changes.
 	$code = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-cli.php' );
 	same( 'command line: only with --finish', array( 1, 1 ), array( preg_match( "~if \( ! empty\( .assoc\['finish'\] \) \) \{.*?\n\t\t\}~s", $code, $m ), substr_count( $code, 'GuardNgin_Fixes::next()' ) === substr_count( $m[0], 'GuardNgin_Fixes::next()' ) ? 1 : 0 ) );
+	// The newest first, and not more than somebody wants.
+	function_exists( 'WP_CLI\\Utils\\format_items' ) || eval( 'namespace WP_CLI\\Utils; function format_items( $as, $rows, $names ) { $GLOBALS["rows"] = $rows; }' );
+	$list = static function ( $assoc ) {
+		$GLOBALS['rows'] = array();
+		( new GuardNgin_CLI() )->log( array(), $assoc );
+		return array_column( $GLOBALS['rows'], 'key' );
+	};
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array_map( static function ( $n ) {
+		return array( 'key' => "k$n", 'time' => 1700000000 + $n, 'fix' => 'hsts', 'by' => 'anna', 'ok' => true, 'message' => 'x', 'old' => null, 'new' => null, 'undone' => 0 );
+	}, array( 1, 2, 3, 4 ) );
+	same( 'command line: the log', array( array( 'k4', 'k3', 'k2', 'k1' ), array( 'k4', 'k3' ), array( 'k4' ), array( 'k4', 'k3', 'k2', 'k1' ) ), array( $list( array() ), $list( array( 'limit' => '2' ) ), $list( array( 'since' => '1700000004' ) ), $list( array( 'limit' => '0' ) ) ) );
+	unset( $GLOBALS['options'][ GuardNgin_Fixes::LOG ] );
 	$GLOBALS['wpdb']          = new House_Db();
 	$GLOBALS['wpdb']->expired = 30;
 	WP_CLI::$out              = '';

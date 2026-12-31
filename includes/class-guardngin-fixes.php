@@ -373,7 +373,12 @@ class GuardNgin_Fixes {
 		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
 		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id );
 		unset( $r['quiet'] );
-		$same ? self::drop( $line['key'] ) : self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
+		if ( $same ) {
+			// Not in History, but in the log: without it the same round would try the fix once more. One such line is enough.
+			self::drop( $id );
+			$r = array_diff_key( $r, array( 'old' => 1, 'new' => 1 ) );
+		}
+		self::write( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
 		self::settled();
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
@@ -482,15 +487,17 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Take a line out of the log.
+	 * Take the lines out of the log that only say: it was put back. Not the one where the last round ended, since() needs it.
 	 *
-	 * @param string $key Its key.
+	 * @param string $id Fix.
 	 */
-	private static function drop( $key ) {
-		$log = array_filter(
+	private static function drop( $id ) {
+		$history = GuardNgin_Runner::history();
+		$key     = $history && isset( end( $history )['log'] ) ? end( $history )['log'] : '';
+		$log     = array_filter(
 			self::log(),
-			static function ( $l ) use ( $key ) {
-				return $l['key'] !== $key;
+			static function ( $l ) use ( $id, $key ) {
+				return $l['fix'] !== $id || empty( $l['quiet'] ) || $l['key'] === $key;
 			}
 		);
 		update_option( self::LOG, array_values( $log ), false );
@@ -1034,10 +1041,15 @@ class GuardNgin_Fixes {
 		return GuardNgin_Rights::tighten( $auto );
 	}
 
-	/** The check has seen an old browser get WebP. @return array */
-	private static function do_webp_out() {
+	/**
+	 * The rule for WebP goes out.
+	 *
+	 * @param bool $auto The check has seen an old browser get WebP right now. After a click nobody knows whether that is still so.
+	 * @return array
+	 */
+	private static function do_webp_out( $auto ) {
 		$r = GuardNgin_Rules::undo( 'webp', 'cache' );
-		return $r['ok'] ? array( 'ok' => true, 'message' => GuardNgin_Rules::MIXED . ' ' . $r['message'] ) : $r;
+		return $r['ok'] ? array( 'ok' => true, 'message' => ( $auto ? GuardNgin_Rules::MIXED . ' ' : '' ) . $r['message'] ) : $r;
 	}
 
 	/**
@@ -1102,12 +1114,16 @@ class GuardNgin_Fixes {
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */
 	private static function do_empty_temp_files() {
+		$list = GuardNgin_Tools::empty_leftovers();
+		if ( ! $list ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin found no empty leftover files. Nothing was deleted.', 'later' => true );
+		}
 		GuardNgin_Runner::load( 'backup' );
 		if ( GuardNgin_Check_Backup::last_complete() < time() - 40 * DAY_IN_SECONDS ) {
 			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so nothing was deleted.', 'later' => true );
 		}
 		$gone = array();
-		foreach ( GuardNgin_Tools::empty_leftovers() as $file ) {
+		foreach ( $list as $file ) {
 			clearstatcache( true, $file );
 			if ( is_file( $file ) && ! is_link( $file ) && 0 === filesize( $file ) && wp_delete_file( $file ) !== false && ! file_exists( $file ) ) {
 				$gone[] = GuardNgin_Tools::short( $file );

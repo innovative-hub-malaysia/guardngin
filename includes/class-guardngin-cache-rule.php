@@ -576,11 +576,25 @@ class GuardNgin_Cache_Rule {
 	/**
 	 * Fix: write the rule in all cache folders where PHP files open.
 	 *
+	 * What the last look has found is only a start: a folder can be new, or on another server since then. So "refuses them
+	 * already" is only said when every folder was asked in this call.
+	 *
 	 * @param bool $auto No person has clicked.
 	 * @return array ok, message, old, new. quiet = only put back what somebody had cleared away with the cache.
 	 */
 	public static function close( $auto = false ) {
 		self::finish();
+		if ( self::is_open() ) {
+			return array( 'ok' => false, 'later' => true, 'message' => 'An earlier test of this rule is not finished yet. Nothing was changed.' );
+		}
+		$all = self::folders();
+		if ( ! $all ) {
+			return array( 'ok' => true, 'message' => ( is_multisite() && ! is_main_site() ? 'The main site of this network takes care of the cache folders.' : 'There is no cache folder on this website.' ) . ' Nothing was changed.' );
+		}
+		$new = self::look_first( $all );
+		if ( null === $new ) {
+			return array( 'ok' => false, 'later' => true, 'message' => 'GuardNgin must look at the cache folders first, and that takes longer than one click. Nothing was changed. Press "Check again" in the part Files, and then the button there.' );
+		}
 		$known = self::known();
 		$state = self::state();
 		$done  = array();
@@ -589,13 +603,38 @@ class GuardNgin_Cache_Rule {
 		$rest  = 0;
 		$quiet = $auto;
 		$end   = microtime( true ) + self::$start;
-		if ( self::is_open() ) {
-			return array( 'ok' => false, 'later' => true, 'message' => 'An earlier test of this rule is not finished yet. Nothing was changed.' );
-		}
 		if ( $auto && ( $known['doubt'] || $known['php'] ) ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'A person must look at the PHP files in the cache folders first. Nothing was changed.' );
 		}
-		foreach ( $known['open'] as $name ) {
+		if ( $new && ( $known['doubt'] || $known['php'] ) ) {
+			// Nobody has read this yet. The next time it is known, as after a check.
+			return array( 'ok' => false, 'later' => true, 'message' => 'Read this first: ' . implode( ' ', array_merge( $known['doubt'], $known['php'] ? array( 'There are PHP files that nobody knows: ' . GuardNgin_Tools::join( $known['php'], 5 ) . '.' ) : array() ) ) . ' When a plugin needs PHP files there, parts of the pages can miss their look. Nothing was changed. To refuse them all the same, start this once more.' );
+		}
+		foreach ( array_merge( $known['open'], array_diff( $all, $known['open'] ) ) as $name ) {
+			if ( ! in_array( $name, $known['open'], true ) ) {
+				// Closed, as far as anybody remembers. By itself this is only asked when there was nothing else to do.
+				if ( $auto && ( $done || $no || $wait || $rest ) ) {
+					break;
+				}
+				if ( microtime( true ) >= $end ) {
+					++$rest;
+					continue;
+				}
+				$is = in_array( $name, $new, true ) ? ( in_array( $name, $known['shut'], true ) ? false : null ) : self::runs( $name );
+				if ( null === $is ) {
+					$wait[] = $name;
+					continue;
+				}
+				self::note( $name, array( 'runs' => $is ) );
+				if ( ! $is ) {
+					continue;
+				}
+				$why = self::blocked( $name );
+				if ( $why ) {
+					$no[] = $why;
+					continue;
+				}
+			}
 			if ( isset( $known['no'][ $name ] ) && ( $auto || self::blocked( $name ) ) ) {
 				$no[] = $known['no'][ $name ];
 				continue;
@@ -620,7 +659,7 @@ class GuardNgin_Cache_Rule {
 			} else {
 				$no[] = $why;
 				// The other folders need no test of up to WAIT seconds each: they get the same answer.
-				foreach ( self::DEAF === $why ? array_diff( $known['open'], $done ) : array( $name ) as $one ) {
+				foreach ( self::DEAF === $why ? array_diff( array_merge( $known['open'], array( $name ) ), $done ) : array( $name ) as $one ) {
 					self::note( $one, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
 				}
 				if ( self::DEAF === $why ) {
@@ -636,11 +675,35 @@ class GuardNgin_Cache_Rule {
 				$rest ? 'Folders for the next time: ' . $rest . '.' : '',
 			)
 		);
-		$out = array( 'ok' => (bool) $done || ! ( $no || $wait || $rest ), 'message' => $say ? implode( ' ', $say ) : 'This website refuses PHP files in the cache folders already. Nothing was changed.' );
+		$out = array( 'ok' => (bool) $done || ! ( $no || $wait || $rest ), 'message' => $say ? implode( ' ', $say ) : 'This website refuses PHP files in the cache folders already, tested just now. Nothing was changed.' );
 		if ( $done ) {
 			$out += array( 'old' => array(), 'new' => array( 'folders' => $done ) ) + ( $quiet ? array( 'quiet' => true ) : array() );
 		}
 		return $out + ( $out['ok'] ? array() : array( 'later' => true ) ) + ( ! $out['ok'] && $wait && ! $no ? array( 'unsure' => true ) : array() );
+	}
+
+	/**
+	 * Look at the folders that nobody has looked at yet. Before a check nothing is known about them, also not what needs
+	 * PHP files there.
+	 *
+	 * @param array $all Folders.
+	 * @return array|null The folders that were looked at now. Null = there was not enough time.
+	 */
+	private static function look_first( $all ) {
+		$state = self::state();
+		$new   = array_filter(
+			$all,
+			static function ( $name ) use ( $state ) {
+				return ! isset( $state[ $name ]['time'] );
+			}
+		);
+		$job   = new GuardNgin_Job();
+		while ( $new && ! self::look( $job ) ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return null;
+			}
+		}
+		return $new;
 	}
 
 	/**

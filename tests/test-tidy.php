@@ -13,11 +13,6 @@ if ( ! function_exists( 'content_url' ) ) {
 		return 'https://www.example.com/wp-content/' . ltrim( $p, '/' );
 	}
 }
-if ( ! function_exists( 'path_is_absolute' ) ) {
-	function path_is_absolute( $p ) {
-		return '' !== $p && '/' === $p[0];
-	}
-}
 GuardNgin_Tidy::$pause = 0.001;
 
 /** A database whose tables have a type. */
@@ -136,7 +131,7 @@ group( 'visitors: a folder is closed', static function () {
 		same( "$kind: nothing else changed", array( 'private', array( '.htaccess', '2', 'a.pdf', 'index.html' ) ), array( file_get_contents( "$dir/a.pdf" ), array_values( array_diff( scandir( $dir ), array( '.', '..' ) ) ) ) );
 		$p = visitor_point();
 		same( "$kind: after", array( 'info', 'Files sent by visitors: 2, closed' ), array( $p['status'], $p['title'] ) );
-		same( "$kind: once is enough", 'There is no folder to close.', GuardNgin_Tidy::close()['message'] );
+		same( "$kind: once is enough", 'Nobody can open the files of visitors from outside: uploads/advanced-cf7-upload. Tested on the website just now. Nothing was changed.', GuardNgin_Tidy::close()['message'] );
 	}
 	// Somebody takes the file away or changes it: it is news again.
 	file_put_contents( "$dir/.htaccess", 'Options -Indexes' );

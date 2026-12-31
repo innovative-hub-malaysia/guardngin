@@ -629,11 +629,6 @@ if ( ! function_exists( 'get_plugins' ) ) {
 		return $GLOBALS['plugins'];
 	}
 }
-if ( ! function_exists( 'path_is_absolute' ) ) {
-	function path_is_absolute( $p ) {
-		return '' !== $p && '/' === $p[0];
-	}
-}
 
 group( 'plugins that cannot be compared', static function () {
 	wipe( WP_PLUGIN_DIR );
