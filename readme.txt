@@ -50,7 +50,9 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Known security holes in WordPress, plugins and themes, also switched-off ones. Plugins that were closed on wordpress.org, or had no update for two years.
 * Every update is in History, by a click or by itself, with the version before. An update that failed says so.
 * Known administrators have to be confirmed once more, with one click for all: the list is now protected from somebody who can write into the database.
-* New button: This is known, for changes made outside WordPress that are all right.
+* New button: This is known, for changes made outside WordPress that are all right. It does not close an alarm about administrators, or about what GuardNgin compares with.
+* Unknown administrators and changes made outside WordPress cannot be ignored any more.
+* No answer of GitHub is not shown as a failed update.
 * Form test: Form Vault 2 is known to be quiet.
 
 = 1.2.0 =

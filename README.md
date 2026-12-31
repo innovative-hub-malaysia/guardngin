@@ -57,8 +57,8 @@ There is no Settings page. What should be on is on, on every website: the automa
 - Test address: the constant `GUARDNGIN_TEST_EMAIL` in `wp-config.php` wins, then the address that an older version saved. Without one a form is tested up to its email, the email is held, and the point says that sending was not tested.
 - Known administrators: the button "I know this person" on the dashboard. It is in History, with who clicked, and can be undone there.
 - A website that comes from 1.1 or 1.2 has a list of known administrators already. A name counts now only when a person confirmed it, because whoever can write into the database could have added one. So the first check asks once: one point, never urgent, one button for all names of the old list. `wp guardngin set --approved_admins=...` does the same. An administrator who is not in the old list is urgent, and not in that button. When the picture was deleted or changed there is no button for all.
-- "This is known", for changes made outside WordPress. It closes what is shown at that moment, a new change is reported again. It never confirms an administrator.
-- A point can be ignored on the dashboard.
+- "This is known", for changes made outside WordPress. It closes what is shown at that moment, a new change is reported again. It never confirms an administrator, and never closes the alarm that somebody changed what GuardNgin compares with.
+- A point can be ignored on the dashboard, but not "Unknown administrators" and "Changes made outside WordPress". An id that somebody writes into the ignore list in the database is reported.
 - An automatic fix that a person took out with Undo stays out.
 
 GuardNgin sends no email at all, only the tests of forms. Everything is on the dashboard, in History and in the events.
@@ -195,9 +195,10 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 ## Limits of "Signs of a hack"
 
-- **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the picture for the comparison is lost, everybody has to be confirmed once.
-- GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. When `wp-content` cannot be written there is none. Then a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
-- The signatures use the security keys of `wp-config.php`. New keys, or a database that was put back, give one urgent event. The point goes away when all administrators are confirmed again.
+- **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the picture for the comparison is lost, everybody has to be confirmed once. A confirmation is for the account that has the name then: an account with the same name that comes later past WordPress is unknown.
+- GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. It has the number of the last picture, so an old one that is put back is seen. When `wp-content` cannot be written there is none. Then an old picture is not seen, and a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
+- The signatures use the security keys of `wp-config.php`. New keys, or a database that was put back, give an urgent alarm. From then on nobody counts as known. It ends only when all administrators are confirmed again, one by one, and the check runs once more. What was changed before the alarm cannot be compared any more, so the point says what to look at (site address, administration email, security plugin, passwords of the administrators), and History keeps the values with which the comparison starts again.
+- Somebody who can log in as an administrator can also confirm administrators. By a person who is not known that is urgent in History.
 - Somebody who can run PHP on the server can change everything, also GuardNgin. These checks find traces, they do not protect.
 - Changes made outside WordPress are found by the next daily check, not at once.
 - The database: settings, contents and the common page builders. Not comments, not the tables of other plugins, not what is only in the files of a theme.
@@ -249,6 +250,8 @@ This is why the websites wait 48 hours at most, and why our first site has `GUAR
 ### Signature
 
 A release has three files: `guardngin-<version>.zip`, `guardngin-<version>.zip.sig` and `guardngin-<version>.zip.info`. Before WordPress unpacks an update, the plugin checks the signature (Ed25519) with `GuardNgin_Updates::PUBLIC_KEY`. Missing or wrong: nothing is installed, by itself or by a click. The version is part of what is signed, so an old zip cannot come back as a new version.
+
+Only a release counts, never a tag or a branch. When GitHub does not answer the question for the release, or the offer is not the zip of a release, that is no answer: nothing is tried and nothing is red, the next look decides. After three days without an answer the point says so.
 
 - `.info` has the time of the release and "urgent", with a signature of its own. It only says when a website installs, never whether a zip is good. Missing or wrong: not urgent, and the waiting time starts when the website saw the version.
 - Once: `php bin/make-key.php | <password store>`. The private key goes to stdout only, the public key to the screen. Put the public key in `PUBLIC_KEY`, before the first site gets the plugin.

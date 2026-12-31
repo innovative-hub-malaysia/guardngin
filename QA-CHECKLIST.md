@@ -39,6 +39,9 @@
 - [ ] The same, and a third administrator was made meanwhile: urgent, and not in the button for all
 - [ ] New administrator, made in wp-admin by a known person: in History at once, urgent. Security plugin off: the same
 - [ ] A new file in mu-plugins by SFTP: after the check "Changes made outside WordPress". "This is known" closes it, the next check stays quiet, another change of the file is reported again
+- [ ] Change one letter in the option `guardngin_watch` in the database: both points are urgent, no "This is known", no "Ignore", no button for all. Confirm every administrator, "Check again": over, and History says what was not compared
+- [ ] The same with `guardngin_watch_notes`
+- [ ] Add an administrator in the database whose name is in the old list: urgent in Security and in Signs of a hack
 - [ ] Our own fix, update and form test: no point and nothing urgent
 - [ ] Update of a plugin by a click and by the timer: one line each in History, with both versions
 - [ ] An old plugin version with a known hole: a point with the version that solves it. After the update it is gone at once or after "Check again"
