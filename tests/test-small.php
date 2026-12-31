@@ -382,3 +382,36 @@ group( 'pictures that are no pictures', static function () {
 	same( 'no picture: it is a step of the check', true, in_array( 'no_pictures', GuardNgin_Check_Content::steps(), true ) );
 	wipe( $up );
 } );
+
+if ( ! function_exists( 'get_plugins' ) ) {
+	function get_plugins() {
+		return $GLOBALS['plugins'];
+	}
+}
+
+group( 'plugins that cannot be compared', static function () {
+	wipe( WP_PLUGIN_DIR );
+	mkdir( WP_PLUGIN_DIR, 0777, true );
+	$look = static function ( ...$files ) {
+		$GLOBALS['plugins'] = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0' ) );
+		foreach ( $files as $file => $name ) {
+			$GLOBALS['plugins'][ $name[0] ] = array( 'Name' => $name[1], 'Version' => '1.2' );
+		}
+		website( array() );
+		$out = in_pieces( array( 'GuardNgin_Check_Files', 'plugins' ) );
+		unset( $GLOBALS['server'] );
+		return $out['files-plugins-unknown'];
+	};
+	$rocket = array( 'wp-rocket/wp-rocket.php', 'WP Rocket' );
+	$schema = array( 'wp-schema-pro/wp-schema-pro.php', 'Schema Pro' );
+	$vault  = array( 'form-vault/form-vault.php', 'Form Vault' );
+	$old    = array( 'divi-form-vault/divi-form-vault.php', 'Divi Form Vault' );
+	$say    = $look( $rocket, $schema, $vault, $old );
+	same( 'compared: only known ones, an ok line with the number and without names', array( 0, 1, 0 ), array( strpos( $say, 'ok ' ), preg_match( '~\b5 plugins\b~', $say ), preg_match( '~Rocket|Schema|Vault~', $say ) ) );
+	same( 'compared: nobody is asked for a list that does not exist', array(), array_values( preg_grep( '~plugin-checksums~', $GLOBALS['asked'] ) ) );
+	$say = $look( $rocket, array( 'paid/paid.php', 'Paid Thing' ) );
+	same( 'compared: another one is named, the known ones are a number', array( 0, 1 ), array( strpos( $say, 'info Plugins that cannot be compared: 1 | Paid Thing. ' ), preg_match( '~\b2 plugins that GuardNgin knows\b~', $say ) ) );
+	$say = $look( array( 'evil/evil.php', 'WP Rocket' ), array( 'wp-rocket/evil.php', 'WP Rocket' ) );
+	same( 'compared: the name alone proves nothing, nor the folder alone', 0, strpos( $say, 'info Plugins that cannot be compared: 2 | WP Rocket, WP Rocket. ' ) );
+	same( 'compared: only GuardNgin itself', 1, preg_match( '~^ok .*\b1 plugin\b~', $look() ) );
+} );

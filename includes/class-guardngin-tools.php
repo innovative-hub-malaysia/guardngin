@@ -318,6 +318,22 @@ class GuardNgin_Tools {
 	}
 
 	/**
+	 * Plugins that are on many websites with GuardNgin and are not on wordpress.org, so there is no list of their files and
+	 * often no word about updates. No riddle, so nobody has to read their names. Folder and main file: a name alone can lie.
+	 */
+	const KNOWN = array( GUARDNGIN_BASENAME, 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php', 'wp-rocket/wp-rocket.php', 'wp-schema-pro/wp-schema-pro.php' );
+
+	/**
+	 * How many of the known plugins, in words.
+	 *
+	 * @param int $n Number.
+	 * @return string
+	 */
+	public static function known( $n ) {
+		return $n . ( 1 === $n ? ' plugin' : ' plugins' ) . ' that GuardNgin knows';
+	}
+
+	/**
 	 * The page cache of this website.
 	 *
 	 * @return string Name, empty = none that a plugin makes.

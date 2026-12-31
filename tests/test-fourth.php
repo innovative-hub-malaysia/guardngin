@@ -98,6 +98,25 @@ group( '7 a refused update of its own', static function () {
 	same( '7 the others are still offered', 'Plugin updates: 1', $offer( GUARDNGIN_BASENAME, 'other/other.php' )['updates-plugins']['title'] );
 } );
 
+group( '7 no update information, and it is no riddle', static function () {
+	$look = static function ( ...$files ) {
+		$GLOBALS['plugins'] = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0' ) );
+		foreach ( $files as $file ) {
+			$GLOBALS['plugins'][ $file ] = array( 'Name' => 'Name of ' . $file, 'Version' => '1.2' );
+		}
+		$GLOBALS['site_options']['_site_transient_update_plugins'] = (object) array( 'response' => array(), 'no_update' => array() );
+		$all = array_column( GuardNgin_Check_Updates::compare(), null, 'id' );
+		return isset( $all['updates-unknown'] ) ? array( $all['updates-unknown']['status'], $all['updates-unknown']['title'] . ' | ' . $all['updates-unknown']['detail'] ) : array();
+	};
+	same( '7 only GuardNgin: no point', array(), $look() );
+	list( $status, $say ) = $look( 'wp-rocket/wp-rocket.php', 'wp-schema-pro/wp-schema-pro.php', 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php' );
+	same( '7 plugins that GuardNgin knows: an ok line with the number, no names, no blame', array( 'ok', 1, 0 ), array( $status, preg_match( '~\b4 plugins\b~', $say ), preg_match( '~Name of|licence|removed~', $say ) ) );
+	list( $status, $say ) = $look( 'wp-rocket/wp-rocket.php', 'paid/paid.php' );
+	same( '7 beside another one: only that one is named', array( 'info', 1, 1 ), array( $status, preg_match( '~^No update information: 1 \| Name of paid/paid\.php 1\.2\. Paid plugin~', $say ), preg_match( '~\b1 plugin that GuardNgin knows\b~', $say ) ) );
+	list( $status, $say ) = $look( 'wp-rocket-2/wp-rocket.php', 'wp-rocket/other.php' );
+	same( '7 another folder or another file is not that plugin', array( 'info', 1 ), array( $status, preg_match( '~: 2 \|~', $say ) ) );
+} );
+
 group( '8 slow is not broken', static function () {
 	$t    = 'GuardNgin_Tools';
 	$slow = array( 'code' => 0, 'slow' => 12 );

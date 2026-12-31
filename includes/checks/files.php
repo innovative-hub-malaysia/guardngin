@@ -169,12 +169,14 @@ class GuardNgin_Check_Files {
 		$t = 'GuardNgin_Tools';
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$all        = get_plugins();
-		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
+		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'known' => 0, 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
 		while ( $job->data['todo'] ) {
 			$file = $job->data['todo'][0];
 			$slug = dirname( $file );
 			$done = true;
-			if ( isset( $all[ $file ] ) && '.' !== $slug && GUARDNGIN_BASENAME !== $file ) {
+			if ( isset( $all[ $file ] ) && in_array( $file, $t::KNOWN, true ) ) {
+				++$job->data['known'];
+			} elseif ( isset( $all[ $file ] ) && '.' !== $slug ) {
 				$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $all[ $file ]['Version'] ) . '.json', array( 'timeout' => 8 ) );
 				$json = is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 				if ( empty( $json['files'] ) ) {
@@ -200,8 +202,12 @@ class GuardNgin_Check_Files {
 		$bad  = $job->data['bad'];
 		$none = $job->data['none'];
 		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) );
+		// Never in silence: nobody compares the files of the known ones either.
+		$known = $job->data['known'] ? 'There is also no official list for ' . $t::known( $job->data['known'] ) . ', so changes in their files are not seen here.' : '';
 		if ( $none ) {
-			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org.' );
+			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), trim( $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org. ' . $known ) );
+		} elseif ( $known ) {
+			$out[] = $t::item( 'files-plugins-unknown', 'ok', 'No unknown plugin without an official list', str_replace( 'There is also no', 'There is no', $known ) );
 		}
 		return $out;
 	}
