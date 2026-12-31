@@ -130,9 +130,12 @@ class GuardNgin_Check_Pictures {
 	 *
 	 * @param array $n Numbers of GuardNgin_Pictures::saved().
 	 * @param array $s State of the job at night.
-	 * @return array
+	 * @return array Empty = not known.
 	 */
 	public static function progress( $n, $s ) {
+		if ( null === $n['all'] ) {
+			return array();
+		}
 		$t    = 'GuardNgin_Tools';
 		$wait = $n['all'] - $n['done'];
 		$none = $n['done'] - $n['copies'];

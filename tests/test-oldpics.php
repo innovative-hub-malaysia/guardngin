@@ -16,7 +16,7 @@ class Oldpics_Db extends Fake_Db {
 		return $out;
 	}
 	public function get_var( $q ) {
-		if ( is_string( $q ) && strpos( $q, 'COUNT( DISTINCT MD5' ) ) {
+		if ( is_string( $q ) && strpos( $q, 'COUNT( DISTINCT CAST' ) ) {
 			return count( array_unique( array_map( static function ( $id ) {
 				return get_post_meta( $id, '_wp_attached_file' );
 			}, $this->pictures() ) ) );
@@ -296,3 +296,4 @@ same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures 
 	return array( $i['id'], $i['status'], $i['title'] );
 }, GuardNgin_Check_Pictures::progress( array( 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
 same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::progress( array( 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
+same( 'old: dashboard, the database gave no answer', array(), GuardNgin_Check_Pictures::progress( array( 'all' => null ), array() ) );

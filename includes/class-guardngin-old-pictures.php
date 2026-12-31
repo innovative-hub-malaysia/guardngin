@@ -304,20 +304,21 @@ class GuardNgin_Old_Pictures {
 
 	/**
 	 * Number of pictures that can get a copy. Some plugins for languages have several entries for one file: that is one
-	 * picture.
+	 * picture. As binary: "A.jpg" and "a.jpg" are two files.
 	 *
-	 * @return int
+	 * @return int|null Null = the database gave no answer.
 	 */
 	private static function total() {
 		global $wpdb;
 		$staff = self::staff();
 		// phpcs:disable WordPress.DB.PreparedSQL -- $staff has only numbers.
-		return (int) $wpdb->get_var(
-			"SELECT COUNT( DISTINCT MD5( m.meta_value ) ) FROM $wpdb->posts p
+		$n = $wpdb->get_var(
+			"SELECT COUNT( DISTINCT CAST( m.meta_value AS BINARY ) ) FROM $wpdb->posts p
 			JOIN $wpdb->postmeta m ON m.post_id = p.ID AND m.meta_key = '_wp_attached_file'
 			WHERE p.post_type = 'attachment' AND p.post_mime_type IN ( 'image/jpeg', 'image/png' ) AND p.post_author IN ( $staff )"
 		);
 		// phpcs:enable
+		return null === $n ? null : (int) $n;
 	}
 
 	/**
@@ -469,7 +470,8 @@ class GuardNgin_Old_Pictures {
 				$out['copies'] += $row[3] ? 1 : 0;
 			}
 		}
-		$out['all'] = max( $out['done'], self::total() );
+		$all        = self::total();
+		$out['all'] = null === $all ? null : max( $out['done'], $all );
 		return $out;
 	}
 }

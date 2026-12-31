@@ -91,7 +91,7 @@ class GuardNgin_Pictures {
 	/**
 	 * What the copies save for visitors. Never disk space: the copies need extra space.
 	 *
-	 * @return array done, all (pictures of the media library), before, after (bytes that visitors get, all sizes),
+	 * @return array done, all (pictures of the media library, null = not known), before, after (bytes that visitors get, all sizes),
 	 *               copies (pictures with a copy), disk (bytes of the copies), sent (do browsers get them?).
 	 */
 	public static function saved() {
