@@ -14,4 +14,5 @@ function step( $name ) {
 }
 function rocket_clean_domain() {
 	step( 'pages' );
+	do_action( 'rocket_after_clean_domain' );
 }

@@ -23,10 +23,19 @@ class GuardNgin_Https {
 	/** Option: a change of the addresses that is not proven yet. */
 	const OPEN = 'guardngin_https_open';
 
+	/**
+	 * Option: what was seen before a change, because the questions before it and after it do not fit in one request.
+	 * time, sum = what it belongs to, and for the addresses: was, done; for the rule: was, renewal, both, slow.
+	 */
+	const SEEN = 'guardngin_https_seen';
+
 	const MARK = 'GuardNgin https';
 
 	/** Days that the certificate must be valid. Many hosts renew one of 90 days late, but none in the last week. */
 	const DAYS = 8;
+
+	/** Seconds that a change needs with its test at least. */
+	const NEED = 12;
 
 	/** Where the name leads to, for the tests: gets the name, gives array( addresses from outside, address on this server ). @var callable|null */
 	public static $dns = null;
@@ -36,6 +45,15 @@ class GuardNgin_Https {
 
 	/** Does the name with www, or the one without, lead here too? See certificate(). @var bool */
 	private static $both = false;
+
+	/** Did this request ask questions before the change? @var bool */
+	private static $asked = false;
+
+	/** An address with http that a page from a cache still tells. See after(). @var string */
+	private static $old_page = '';
+
+	/** Result of ssl() in this request. @var array|null */
+	private static $ssl = null;
 
 	/** Key of the change of the addresses that this process makes. @var string */
 	private static $mine = '';
@@ -154,15 +172,54 @@ class GuardNgin_Https {
 	 * @return mixed
 	 */
 	private static function outside( $do ) {
-		self::$way  = array();
-		self::$both = false;
+		static $busy = false;
+		if ( $busy ) {
+			return $do(); // A part of a work that goes this way already.
+		}
+		$busy = true;
+		self::$way   = array();
+		self::$both  = false;
+		self::$asked = false;
 		self::way( self::host() );
 		add_action( 'http_api_curl', array( __CLASS__, 'pin' ) );
 		try {
 			return GuardNgin_Htaccess::timed( $do );
 		} finally {
+			$busy = false;
 			remove_action( 'http_api_curl', array( __CLASS__, 'pin' ) );
 		}
+	}
+
+	/**
+	 * Does https open with a certificate that browsers accept: right name, right time, signed by somebody they know? It does
+	 * not matter if the addresses of the website start with https.
+	 *
+	 * @param bool $again Not the result of before in this request.
+	 * @return array is = ok, bad, none (https does not open, http does) or unknown; days, why.
+	 */
+	public static function ssl( $again = false ) {
+		if ( null === self::$ssl || $again ) {
+			self::$ssl = self::outside(
+				static function () {
+					$url  = wp_parse_url( (string) get_option( 'home' ) );
+					$safe = isset( $url['scheme'], $url['port'] ) && 'https' === $url['scheme'];
+					$port = $safe ? (int) $url['port'] : 443;
+					$r    = GuardNgin_Htaccess::ask( 'https://' . self::host() . ( $safe ? ':' . $port : '' ) . '/' );
+					$ip   = (string) self::way( self::host() );
+					$out  = array( 'is' => 'unknown', 'days' => null, 'why' => '' );
+					if ( $r['code'] ) {
+						$days = call_user_func( GuardNgin_Headers::$days ? GuardNgin_Headers::$days : array( GuardNgin_Runner::load( 'security' ), 'ssl_days' ), self::host(), $port, $ip );
+						return array( 'is' => 'ok', 'days' => $days ) + $out;
+					}
+					if ( self::is_untrusted( $r ) ) {
+						return array( 'is' => 'bad', 'why' => call_user_func( array( GuardNgin_Runner::load( 'security' ), 'ssl_problem' ), self::host(), $port, $ip ) ) + $out;
+					}
+					// Only when http opens it is https that is missing, and not the way from this server to itself.
+					return ! $r['slow'] && ! $safe && GuardNgin_Htaccess::ask( 'http://' . self::host() . '/' )['code'] ? array( 'is' => 'none' ) + $out : $out;
+				}
+			);
+		}
+		return self::$ssl;
 	}
 
 	// ---------------------------------------------------------------- The rule.
@@ -371,6 +428,21 @@ class GuardNgin_Https {
 	}
 
 	/**
+	 * Go to an address as a visitor does, through at most three redirects. Each question has the time that is left: one call
+	 * for the whole way would give a fourth of it to each step.
+	 *
+	 * @param string $url Address.
+	 * @return array The last answer.
+	 */
+	private static function visit( $url ) {
+		$r = GuardNgin_Htaccess::ask( $url, 0, true );
+		for ( $n = 0; $n < 3 && preg_match( '~^https?://~i', self::to( $r ) ); $n++ ) {
+			$r = GuardNgin_Htaccess::ask( self::to( $r ), 0, true );
+		}
+		return $r;
+	}
+
+	/**
 	 * Pages to test: home, another one, and one with a form.
 	 *
 	 * @return array Addresses with https.
@@ -521,59 +593,137 @@ class GuardNgin_Https {
 	}
 
 	/**
-	 * Look at the pages with https and with http.
+	 * What was seen a short time ago, for the same change.
 	 *
-	 * @return array|string|null What they are like now (pages, picture, http), a reason against it, or null = it cannot be said.
+	 * @param string $for  What it belongs to.
+	 * @param array  $save Remember this.
+	 * @return array Empty = nothing.
 	 */
-	private static function before() {
-		$was = array( 'pages' => array(), 'picture' => '', 'http' => 0 );
+	private static function seen( $for, $save = array() ) {
+		$sum = md5( $for . '|' . get_option( 'home' ) . '|' . get_option( 'siteurl' ) . '|' . implode( self::lines() ) );
+		if ( $save ) {
+			$save = array( 'time' => (int) GuardNgin_Htaccess::now(), 'sum' => $sum ) + $save;
+			GuardNgin_Runner::readonly() || update_option( self::SEEN, $save, false );
+			return $save;
+		}
+		$all = get_option( self::SEEN );
+		return is_array( $all ) && isset( $all['time'], $all['sum'] ) && $all['sum'] === $sum && $all['time'] > GuardNgin_Htaccess::now() - 30 * MINUTE_IN_SECONDS ? $all : array();
+	}
+
+	/**
+	 * Look at the pages with https and with http. A slow website needs more than one request for it: the next call goes on.
+	 *
+	 * @param bool $fresh Start again.
+	 * @return array|string|bool|null What they are like now (pages, picture, http), a reason against the change, true = all
+	 *                                right until now but there is no time for the rest, or null = it cannot be said.
+	 */
+	private static function before( $fresh = false ) {
 		if ( null === self::way( self::host() ) ) {
 			return 'The server does not find this website from outside, so nothing can be tested the way that a visitor comes.';
 		}
-		foreach ( self::pages() as $n => $url ) {
-			$safe = GuardNgin_Htaccess::ask( $url );
-			if ( self::is_untrusted( $safe ) ) {
-				return 'There is no valid SSL certificate for ' . self::host() . '.';
+		$seen = $fresh ? array() : self::seen( 'addresses' );
+		$was  = isset( $seen['was'] ) ? $seen['was'] : array( 'pages' => array(), 'picture' => '', 'http' => 0, 'slow' => 0 );
+		if ( ! empty( $seen['done'] ) ) {
+			return $was;
+		}
+		$pages       = self::pages();
+		self::$asked = true;
+		foreach ( $pages as $n => $url ) {
+			if ( isset( $was['pages'][ $url ] ) ) {
+				continue;
 			}
-			if ( ! $safe['code'] ) {
-				return null;
+			if ( $was['pages'] && GuardNgin_Htaccess::left() < 2 + 2 * $was['slow'] ) {
+				return true;
 			}
-			$to = self::to( $safe );
-			if ( $to ) {
-				return 0 === stripos( $to, 'http://' ) ? 'With https ' . self::name( $url ) . ' leads back to http.' : 'With https ' . self::name( $url ) . ' leads to another address.';
+			$from = GuardNgin_Htaccess::now();
+			$no   = self::compare( $url, $was );
+			if ( '' !== $no ) {
+				return $no;
 			}
-			if ( 200 !== $safe['code'] ) {
-				return 'With https ' . self::name( $url ) . ' answers ' . $safe['code'] . '.';
-			}
-			foreach ( self::refused( $safe['body'], self::host() ) as $bad ) {
-				if ( strtolower( (string) wp_parse_url( $bad, PHP_URL_HOST ) ) !== self::host() ) {
-					return 'A browser would refuse a file on ' . self::name( $url ) . ', because it comes with http from another website: ' . $bad . '.';
-				}
-			}
-			$plain = GuardNgin_Htaccess::ask( self::with_scheme( $url, 'http' ) );
-			$to    = self::to( $plain );
-			if ( 200 === $plain['code'] ) {
-				if ( self::face( $plain ) !== self::face( $safe ) || '' === self::face( $safe )['title'] ) {
-					return 'With https ' . self::name( $url ) . ' is not the same as with http.';
-				}
-				$was['http'] = 200;
-			} elseif ( 0 !== stripos( $to, 'https://' ) ) {
-				return null;
+			$was['slow'] = max( $was['slow'], ( GuardNgin_Htaccess::now() - $from ) / 2 );
+			$no          = self::too_slow( $was['slow'], count( $pages ) + 4 );
+			if ( $no ) {
+				return $no;
 			}
 			if ( ! $n ) {
-				$seen = self::is_seen( $safe );
-				if ( $seen || null === $seen ) {
-					return $seen;
-				}
-				$no = self::certificate( self::face( $safe )['title'] );
-				if ( $no || null === $no ) {
+				$safe = $was['home'];
+				unset( $was['home'] );
+				$no = self::is_seen( $safe );
+				$no = '' === $no ? self::certificate( self::face( $safe )['title'] ) : $no;
+				if ( '' !== $no ) {
 					return $no;
 				}
 				$was['picture'] = preg_match( '~https?://' . preg_quote( self::host(), '~' ) . '/[^"\'\s()<>?&]+\.(?:png|jpe?g|webp|gif|svg)\b~i', $safe['body'], $m ) ? self::with_scheme( $m[0] ) : '';
 			}
-			$was['pages'][ $url ] = self::face( $safe );
+			self::seen( 'addresses', array( 'was' => $was ) );
 		}
+		self::seen( 'addresses', array( 'was' => $was, 'done' => true ) );
 		return $was;
+	}
+
+	/**
+	 * Seconds for the change and its test.
+	 *
+	 * @param float $slow  Seconds for one page.
+	 * @param int   $pages Pages that WordPress has to make in the test.
+	 * @return float
+	 */
+	private static function need( $slow, $pages ) {
+		return max( self::NEED, $slow * $pages + 3 );
+	}
+
+	/**
+	 * A change whose test does not fit in one request would come back every time.
+	 *
+	 * @param float $slow  See need().
+	 * @param int   $pages See need().
+	 * @return string Reason, empty when there is time enough.
+	 */
+	private static function too_slow( $slow, $pages ) {
+		return self::need( $slow, $pages ) < GuardNgin_Htaccess::LIMIT - 0.5 ? '' : 'A page needs ' . (int) ceil( $slow ) . ' seconds without a cache. That is too slow to test the website after the change. Look in "Speed" first.';
+	}
+
+	/**
+	 * Is a page the same with https and with http?
+	 *
+	 * @param string $url Address with https.
+	 * @param array  $was What was seen: this page comes into it, and the answer for the home page.
+	 * @return string|null Reason against the change, empty when everything is right. Null = it cannot be said.
+	 */
+	private static function compare( $url, &$was ) {
+		$safe = GuardNgin_Htaccess::ask( $url );
+		if ( self::is_untrusted( $safe ) ) {
+			return 'There is no valid SSL certificate for ' . self::host() . '.';
+		}
+		if ( ! $safe['code'] ) {
+			return null;
+		}
+		$to = self::to( $safe );
+		if ( $to ) {
+			return 0 === stripos( $to, 'http://' ) ? 'With https ' . self::name( $url ) . ' leads back to http.' : 'With https ' . self::name( $url ) . ' leads to another address.';
+		}
+		if ( 200 !== $safe['code'] ) {
+			return 'With https ' . self::name( $url ) . ' answers ' . $safe['code'] . '.';
+		}
+		foreach ( self::refused( $safe['body'], self::host() ) as $bad ) {
+			if ( strtolower( (string) wp_parse_url( $bad, PHP_URL_HOST ) ) !== self::host() ) {
+				return 'A browser would refuse a file on ' . self::name( $url ) . ', because it comes with http from another website: ' . $bad . '.';
+			}
+		}
+		$plain = GuardNgin_Htaccess::ask( self::with_scheme( $url, 'http' ) );
+		if ( 200 === $plain['code'] ) {
+			if ( self::face( $plain ) !== self::face( $safe ) || '' === self::face( $safe )['title'] ) {
+				return 'With https ' . self::name( $url ) . ' is not the same as with http.';
+			}
+			$was['http'] = 200;
+		} elseif ( 0 !== stripos( self::to( $plain ), 'https://' ) ) {
+			return null;
+		}
+		if ( ! $was['pages'] ) {
+			$was['home'] = $safe;
+		}
+		$was['pages'][ $url ] = self::face( $safe );
+		return '';
 	}
 
 	// ---------------------------------------------------------------- The addresses.
@@ -633,7 +783,9 @@ class GuardNgin_Https {
 				return $n ? 'The administration leads to itself again and again.' : 'The login page leads to itself again and again.';
 			}
 		}
-		$plain = GuardNgin_Htaccess::ask( self::with_scheme( trailingslashit( (string) get_option( 'home' ) ), 'http' ), 3, true );
+		$plain = self::visit( self::with_scheme( trailingslashit( (string) get_option( 'home' ) ), 'http' ) );
+		// The page as a visitor gets it. GuardNgin cleared every cache that it knows.
+		self::$old_page = self::told( $plain['body'] );
 		return 200 === $plain['code'] ? '' : ( $plain['code'] ? 'With http the home page leads nowhere.' : null );
 	}
 
@@ -659,22 +811,37 @@ class GuardNgin_Https {
 				if ( is_string( $was ) ) {
 					return array( 'ok' => false, 'message' => 'Nothing was changed. ' . $was, 'later' => 1 );
 				}
-				// Is it really the same folder, and not a website that looks like this one? A file with a random word knows it.
-				$same = $was ? GuardNgin_Htaccess::try_lines(
-					array(),
-					null,
-					static function ( $url, $word ) {
-						$r = GuardNgin_Htaccess::ask( self::with_scheme( $url ) );
-						return 200 === $r['code'] && trim( $r['body'] ) === $word ? true : ( $r['code'] ? false : null );
+				if ( true === $was ) {
+					return self::say( 'half' );
+				}
+				$seen = $was ? self::seen( 'addresses' ) : array();
+				if ( $was && empty( $seen['same'] ) ) {
+					self::$asked = true;
+					// Is it really the same folder, and not a website that looks like this one? A file with a random word knows it.
+					$same = GuardNgin_Htaccess::try_lines(
+						array(),
+						null,
+						static function ( $url, $word ) {
+							$r = GuardNgin_Htaccess::ask( self::with_scheme( $url ) );
+							return 200 === $r['code'] && trim( $r['body'] ) === $word ? true : ( $r['code'] ? false : null );
+						}
+					);
+					if ( false === $same ) {
+						return array( 'ok' => false, 'message' => 'Nothing was changed. With https the server shows another folder than with http.', 'later' => 6 );
 					}
-				) : null;
-				if ( false === $same ) {
-					return array( 'ok' => false, 'message' => 'Nothing was changed. With https the server shows another folder than with http.', 'later' => 6 );
+					$was = $same ? $was : null;
+					$same && self::seen( 'addresses', array( 'was' => $was, 'done' => true, 'same' => true ) );
 				}
 				// The test after the change needs time too.
-				if ( ! $same || GuardNgin_Htaccess::left() < 11 ) {
+				if ( ! $was || GuardNgin_Htaccess::left() < self::need( $was['slow'], count( $was['pages'] ) + 4 ) ) {
+					return self::say( $was && self::$asked ? 'half' : 'unsure' );
+				}
+				$home = trailingslashit( self::with_scheme( get_option( 'home' ) ) );
+				if ( ! self::$asked && self::face( GuardNgin_Htaccess::ask( $home ) ) !== $was['pages'][ $home ] ) {
+					delete_option( self::SEEN ); // Somebody changed the home page in the last minutes: look again.
 					return self::say( 'unsure' );
 				}
+				delete_option( self::SEEN );
 				$old = array( 'home' => (string) get_option( 'home' ), 'siteurl' => (string) get_option( 'siteurl' ) );
 				if ( ! self::begin( $old ) ) {
 					return self::say( 'write' );
@@ -691,13 +858,11 @@ class GuardNgin_Https {
 						? array( 'ok' => false, 'message' => 'The addresses had https for some seconds, and the old ones are back: ' . $bad, 'later' => 30 )
 						: self::say( 'unsure' );
 				}
-				// The page as a visitor gets it. GuardNgin cleared every cache that it knows.
-				$old_page   = self::told( GuardNgin_Htaccess::ask( trailingslashit( (string) get_option( 'home' ) ), 0, true )['body'] );
 				$new        = array( 'home' => (string) get_option( 'home' ), 'siteurl' => (string) get_option( 'siteurl' ) );
 				self::$mine = '';
 				delete_option( self::OPEN );
 				self::remember( $old );
-				return array( 'ok' => true, 'message' => 'The addresses of the website start with https now. Tested on the website. Everybody who was logged in must log in once more.' . ( $old_page ? ' A cache before the website still holds an old page (' . $old_page . '). Clear the cache of the hosting company or of Cloudflare.' : '' ), 'old' => $old, 'new' => $new );
+				return array( 'ok' => true, 'message' => 'The addresses of the website start with https now. Tested on the website. Everybody who was logged in must log in once more.' . ( self::$old_page ? ' A cache before the website still holds an old page (' . self::$old_page . '). Clear the cache of the hosting company or of Cloudflare.' : '' ), 'old' => $old, 'new' => $new );
 			}
 		);
 	}
@@ -819,8 +984,9 @@ class GuardNgin_Https {
 			'write'   => array( 'WordPress could not save the change. Everything is as before.', 6 ),
 			'busy'    => array( 'Another change of the same settings or of the file .htaccess is not finished yet. GuardNgin tries again later.', 1 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so everything is as before. GuardNgin tries again later.', 6 ),
+			'half'    => array( 'Everything is right until now. The questions needed the time of this request, so the change itself is the next step.', 1 ),
 		);
-		return array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( 'unsure' === $why ? array( 'unsure' => true ) : array() );
+		return array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( 'unsure' === $why ? array( 'unsure' => true ) : array() ) + ( 'half' === $why ? array( 'half' => true ) : array() );
 	}
 
 	// ---------------------------------------------------------------- http leads to https.
@@ -911,34 +1077,49 @@ class GuardNgin_Https {
 					$no = 'The server does not find this website from outside, so the rule cannot be tested.';
 				}
 				$home = 'http://' . self::host() . '/';
-				$was  = null;
 				if ( ! $no ) {
 					$is = self::leads( $home );
 					if ( true === $is ) {
 						return array( 'ok' => true, 'message' => 'http leads to https already. Nothing was changed.' );
 					}
+					if ( null === $is ) {
+						return self::say( 'unsure' );
+					}
 					// Somebody else leads http to another place: two rules for the same thing can make a loop.
-					$no  = false === $is ? 'http leads to another address.' : '';
-					$was = 'no' === $is ? GuardNgin_Htaccess::look() : null;
+					$no = false === $is ? 'http leads to another address.' : '';
 				}
-				if ( $was ) {
-					$no = self::is_seen( GuardNgin_Htaccess::ask( self::with_scheme( $home ) ) );
-					$no = '' === $no ? self::certificate( $was['title'] ) : $no;
+				$seen = $no ? array() : self::seen( 'rule' );
+				if ( ! $no && ! $seen ) {
+					self::$asked = true;
+					$from        = GuardNgin_Htaccess::now();
+					$was         = GuardNgin_Htaccess::look();
+					$slow        = $was ? ( GuardNgin_Htaccess::now() - $from ) / ( 1 + count( $was['pages'] ) ) : 0;
+					$no          = $was ? self::too_slow( $slow, 7 ) : null; // One more than below: the first question, about http.
+					$no          = '' === $no ? self::is_seen( $was['home'] ) : $no;
+					$no          = '' === $no ? self::certificate( $was['title'] ) : $no;
+					$renewal     = '' === $no ? self::renewal() : null;
+					if ( null === $no || ( '' === $no && null === $renewal ) ) {
+						return self::say( 'unsure' );
+					}
+					$try = $no ? null : self::try_rule();
+					if ( ! $no && true !== $try ) {
+						return self::say( false === $try ? 'refused' : 'unsure' );
+					}
+					if ( ! $no ) {
+						unset( $was['home'] );
+						$seen = self::seen( 'rule', array( 'was' => $was, 'renewal' => $renewal, 'both' => self::$both, 'slow' => $slow ) );
+					}
 				}
 				if ( $no ) {
 					return array( 'ok' => false, 'message' => 'Nothing was changed. ' . $no, 'later' => 1 );
 				}
-				if ( ! $was || null === $no ) {
-					return self::say( 'unsure' );
+				if ( GuardNgin_Htaccess::left() < self::need( $seen['slow'], 6 ) ) {
+					return self::say( self::$asked ? 'half' : 'unsure' );
 				}
-				$renewal = self::renewal();
-				if ( null === $renewal ) {
-					return self::say( 'unsure' );
-				}
-				$try = self::try_rule();
-				if ( true !== $try ) {
-					return self::say( false === $try ? 'refused' : 'unsure' );
-				}
+				self::$both = $seen['both'];
+				$was        = $seen['was'];
+				$renewal    = $seen['renewal'];
+				delete_option( self::SEEN );
 				$why = GuardNgin_Htaccess::change(
 					$file,
 					$text,
@@ -990,7 +1171,7 @@ class GuardNgin_Https {
 			// A rule of somebody else before this one can lead to the right name first. Then it takes two steps, and that is fine.
 			$url = 'http://' . self::other() . '/';
 			$is  = self::leads( $url, self::with_scheme( $home ) );
-			$is  = false === $is ? 200 === GuardNgin_Htaccess::ask( $url, 3, true )['code'] : $is;
+			$is  = false === $is ? 200 === self::visit( $url )['code'] : $is;
 			if ( true !== $is ) {
 				return null === $is ? null : false;
 			}
@@ -1077,16 +1258,21 @@ class GuardNgin_Https {
 	 */
 	private static function address_point() {
 		$t     = 'GuardNgin_Tools';
-		$title = 'The addresses of the website do not start with https';
-		$why   = self::person();
-		$was   = $why ? $why : self::before();
+		$title = 'The certificate is there, but the website still uses http';
+		$ssl   = self::ssl();
+		if ( 'ok' !== $ssl['is'] ) {
+			// What there is to do, and by whom, is in the point about the certificate. Not twice.
+			return $t::item( 'security-https-address', 'info', 'The website still uses http', 'unknown' === $ssl['is'] ? 'It could not be tested now if https works here. GuardNgin looks again next night.' : 'First the SSL certificate must be right. After that GuardNgin changes the website to https.' );
+		}
+		$why = self::person();
+		$was = $why ? $why : self::before( true );
 		if ( is_string( $was ) ) {
-			return $t::item( 'security-https-address', 'ask', $title, 'GuardNgin does not change them now: ' . $was );
+			return $t::item( 'security-https-address', 'ask', $title, 'GuardNgin does not change it now: ' . $was );
 		}
 		if ( ! $was ) {
 			return $t::item( 'security-https-address', 'info', $title, 'It could not be tested now, because the website gave no clear answer. GuardNgin looks again next night.' );
 		}
-		return $t::item( 'security-https-address', 'fix', $title, 'Without https others can read what visitors write in a form. GuardNgin changes both addresses at night and tests the website. After that everybody must log in once more.', 'https-address' );
+		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. GuardNgin changes this tonight and tests the website. After that everybody must log in once more.', 'https-address' );
 	}
 
 	/**

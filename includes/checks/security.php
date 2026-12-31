@@ -564,18 +564,18 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function website() {
-		$t    = 'GuardNgin_Tools';
-		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
-		$out  = array();
-		$days = self::ssl_days( $host, (int) wp_parse_url( home_url(), PHP_URL_PORT ) ?: 443 );
-		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) && null === $days ) {
-			$out[] = $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate that can be read', 'Ask the hosting company to install one. After that GuardNgin changes the website to https.' );
-		} else {
-			$out[] = null === $days
-				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
-				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' );
+		$t = 'GuardNgin_Tools';
+		$r = GuardNgin_Https::ssl();
+		if ( 'none' === $r['is'] ) {
+			return array( $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate', 'https does not open when the server asks for it. When it does not open in a browser either, ask the hosting company to install a certificate. After that GuardNgin changes the website to https.' ) );
 		}
-		return $out;
+		if ( 'bad' === $r['is'] ) {
+			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid', $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' ) );
+		}
+		if ( 'ok' !== $r['is'] || null === $r['days'] ) {
+			return array( $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' ) );
+		}
+		return array( $t::item( 'security-ssl', $r['days'] > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $r['days'] . ' days', $r['days'] > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' ) );
 	}
 
 	/**
@@ -654,6 +654,19 @@ class GuardNgin_Check_Security {
 	 * @return int|null
 	 */
 	public static function ssl_days( $host, $port = 443, $ip = '' ) {
+		$cert = self::ssl( $host, $port, $ip );
+		return isset( $cert['validTo_time_t'] ) ? (int) floor( ( $cert['validTo_time_t'] - time() ) / DAY_IN_SECONDS ) : null;
+	}
+
+	/**
+	 * What the certificate says. Nobody has looked yet if it is right.
+	 *
+	 * @param string $host Host name.
+	 * @param int    $port Port of the address.
+	 * @param string $ip   Ask this address for it. Empty = as the server finds it.
+	 * @return array|null See openssl_x509_parse().
+	 */
+	private static function ssl( $host, $port, $ip ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
@@ -663,9 +676,49 @@ class GuardNgin_Check_Security {
 			return null;
 		}
 		$p    = stream_context_get_params( $s );
-		$cert = isset( $p['options']['ssl']['peer_certificate'] ) ? openssl_x509_parse( $p['options']['ssl']['peer_certificate'] ) : false;
+		$cert = isset( $p['options']['ssl']['peer_certificate'] ) ? openssl_x509_parse( $p['options']['ssl']['peer_certificate'] ) : null;
 		fclose( $s ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		return isset( $cert['validTo_time_t'] ) ? (int) floor( ( $cert['validTo_time_t'] - time() ) / DAY_IN_SECONDS ) : null;
+		return is_array( $cert ) ? $cert : null;
+	}
+
+	/**
+	 * Why does a browser refuse this certificate?
+	 *
+	 * @param string $host Host name.
+	 * @param int    $port Port of the address.
+	 * @param string $ip   See ssl().
+	 * @return string
+	 */
+	public static function ssl_problem( $host, $port = 443, $ip = '' ) {
+		return self::problem_of( self::ssl( $host, $port, $ip ), $host );
+	}
+
+	/**
+	 * See ssl_problem().
+	 *
+	 * @param array|null $cert See ssl().
+	 * @param string     $host Host name.
+	 * @return string
+	 */
+	public static function problem_of( $cert, $host ) {
+		if ( ! $cert ) {
+			return 'The server says that it is not right.';
+		}
+		if ( isset( $cert['validTo_time_t'] ) && $cert['validTo_time_t'] < time() ) {
+			return 'It ended on ' . wp_date( 'Y-m-d', $cert['validTo_time_t'] ) . '.';
+		}
+		if ( isset( $cert['validFrom_time_t'] ) && $cert['validFrom_time_t'] > time() ) {
+			return 'It starts on ' . wp_date( 'Y-m-d', $cert['validFrom_time_t'] ) . '.';
+		}
+		preg_match_all( '~DNS:([^,\s]+)~i', isset( $cert['extensions']['subjectAltName'] ) ? $cert['extensions']['subjectAltName'] : '', $m );
+		$names = $m[1] ? $m[1] : (array) ( isset( $cert['subject']['CN'] ) ? $cert['subject']['CN'] : array() );
+		foreach ( $names as $name ) {
+			// "*" stands for one part of the name, not for two and not for none.
+			if ( preg_match( '~^' . str_replace( '\\*', '[^.]+', preg_quote( $name, '~' ) ) . '$~i', $host ) ) {
+				return 'Nobody whom browsers know has signed it, or a part of its chain is missing on the server.';
+			}
+		}
+		return 'It is for ' . ( $names ? implode( ', ', array_slice( $names, 0, 4 ) ) : 'another name' ) . ', not for ' . $host . '.';
 	}
 
 	/**

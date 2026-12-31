@@ -258,6 +258,9 @@ function is_plugin_active( $f ) {
  * $GLOBALS['web'] = code of other plugins in that page load. $GLOBALS['spam'] = answer of reCAPTCHA. $GLOBALS['dead'] = no answer.
  */
 function wp_remote_post( $url, $args ) {
+	if ( ! empty( $GLOBALS['post_server'] ) ) {
+		return $GLOBALS['post_server']( $url, $args );
+	}
 	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
 	$post = array_combine( $m[1], $m[2] );
 	$keep = array( $_POST, $GLOBALS['hooks'], WPCF7_Submission::$data );

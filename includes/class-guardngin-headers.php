@@ -330,7 +330,7 @@ class GuardNgin_Headers {
 	private static function not_ready( $home ) {
 		$url = wp_parse_url( home_url( '/' ) );
 		if ( 'https' !== $url['scheme'] ) {
-			return 'The address of this website is not https.';
+			return 'The website still uses http. That comes first.';
 		}
 		if ( GuardNgin_Https::since() > time() - WEEK_IN_SECONDS ) {
 			return 'The website has https on every page for less than 7 days.';
@@ -439,7 +439,7 @@ class GuardNgin_Headers {
 		$else = self::others( $home );
 		if ( null === $age ) {
 			if ( $else ) {
-				return $t::item( 'security-hsts', 'ok', 'HSTS is on', $what . ( self::state( 'took' ) ? 'Another place sends it now, so GuardNgin took its own line out: ' : 'Another place sends it already, so GuardNgin leaves it alone: ' ) . implode( ' and ', $else ) . '.' );
+				return $t::item( 'security-hsts', 'ok', 'HSTS is on', $what . ( self::state( 'took' ) ? 'Another place sends it now, so GuardNgin took its own line out: ' : 'Another place sends it already, so GuardNgin leaves it alone: ' ) . implode( ' and ', $else ) . '.' . ( 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ) ? '' : ' Browsers that know it open this website only with https already.' ) );
 			}
 			$wait = self::not_ready( $home );
 			if ( $wait ) {

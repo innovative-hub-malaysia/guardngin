@@ -685,7 +685,7 @@ site( 'HSTS waits', static function () {
 	$wait( 'http stays http', 'http does not go to the same name with https' );
 	unset( $GLOBALS['W']['plain'] );
 	$GLOBALS['home'] = 'http://www.example.com';
-	same( 'wait: http address', array( 'info', 1 ), array( heads()['hsts'], preg_match( '~is not https~', said( 'hsts' ) ) ) );
+	same( 'wait: http address', array( 'info', 1 ), array( heads()['hsts'], preg_match( '~still uses http\.~', said( 'hsts' ) ) ) );
 	unset( $GLOBALS['home'] );
 	mkdir( ABSPATH . 'other.example.net' );
 	$wait( 'another website in a folder', 'Another website' );
