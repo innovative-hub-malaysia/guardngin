@@ -69,7 +69,7 @@ class Tidy_Db extends House_Db {
 }
 
 /** A web server that looks at the real files. follows, deaf (ignores .htaccess), down, notfound (says 404 for forbidden), text (only that file type). */
-function server( $kind ) {
+function tidy_server( $kind ) {
 	$GLOBALS['looked'] = 0;
 	$GLOBALS['server'] = static function ( $url ) use ( $kind ) {
 		$GLOBALS['looked']++;
@@ -114,7 +114,7 @@ group( 'visitors: a folder is closed', static function () {
 	foreach ( array( 'follows', 'slow', 'notfound' ) as $kind ) {
 		$GLOBALS['options'] = array();
 		sent( array( 'advanced-cf7-upload/a.pdf', 'advanced-cf7-upload/2/b.jpg', 'advanced-cf7-upload/index.html' ) );
-		server( $kind );
+		tidy_server( $kind );
 		$p = visitor_point();
 		same( "$kind: before", array( 'fix', 'visitor-files', 'Files sent by visitors, not closed yet: 2' ), array( $p['status'], $p['fix'], $p['title'] ) );
 		$r = GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
@@ -130,7 +130,7 @@ group( 'visitors: a folder is closed', static function () {
 	unlink( "$dir/.htaccess" );
 	same( 'gone: open again', 'fix', visitor_point()['status'] );
 	// No file of a visitor was ever asked for.
-	server( 'follows' );
+	tidy_server( 'follows' );
 	$GLOBALS['asked'] = array();
 	GuardNgin_Tidy::close();
 	same( 'only the test file was asked for', count( $GLOBALS['asked'] ), count( preg_grep( '~/advanced-cf7-upload/guardngin-test-[a-z0-9]+\.pdf\?~', $GLOBALS['asked'] ) ) );
@@ -141,7 +141,7 @@ group( 'visitors: it does not work', static function () {
 	foreach ( array( 'deaf' => array( 'does not follow the rule', false ), 'down' => array( 'no clear answer', true ), 'dies' => array( 'no clear answer, so it was taken out', true ), 'elsewhere' => array( 'no clear answer', true ) ) as $kind => $want ) {
 		$GLOBALS['options'] = array();
 		sent( array( 'cfdb7_uploads/a.pdf' ) );
-		server( $kind );
+		tidy_server( $kind );
 		$r = GuardNgin_Tidy::close();
 		same( "$kind: no", array( false, 1, $want[1] ), array( $r['ok'], substr_count( $r['message'], $want[0] ), ! empty( $r['later'] ) ) );
 		same( "$kind: all as before", array( '.', '..', 'a.pdf' ), scandir( $dir ) );
@@ -153,7 +153,7 @@ group( 'visitors: it does not work', static function () {
 	foreach ( array( 'Require all denied' => true, 'Options -Indexes' => false ) as $text => $good ) {
 		$GLOBALS['options'] = array();
 		sent( array( 'cfdb7_uploads/a.pdf' => 'private', 'cfdb7_uploads/.htaccess' => $text ) );
-		server( 'follows' );
+		tidy_server( 'follows' );
 		$r = GuardNgin_Tidy::close();
 		same( "foreign file: $text", array( $good, $text, $good ? 'info' : 'fix' ), array( $r['ok'], file_get_contents( "$dir/.htaccess" ), visitor_point()['status'] ) );
 		same( "foreign file: no Undo of it, $text", false, isset( $r['new'] ) );
@@ -161,12 +161,12 @@ group( 'visitors: it does not work', static function () {
 	// The server closes it without any file.
 	$GLOBALS['options'] = array();
 	sent( array( 'cfdb7_uploads/a.pdf' ) );
-	server( 'closed' );
+	tidy_server( 'closed' );
 	same( 'closed already', array( true, false, 'info' ), array( GuardNgin_Tidy::close()['ok'], is_file( "$dir/.htaccess" ), visitor_point()['status'] ) );
 	// Left by an earlier test that stopped, never counted as a file of a visitor.
 	$GLOBALS['options'] = array();
 	sent( array( 'cfdb7_uploads/a.pdf' => 'x', 'cfdb7_uploads/guardngin-test-old.pdf' => 'word' ) );
-	server( 'follows' );
+	tidy_server( 'follows' );
 	same( 'old test file is not counted', 'Files sent by visitors, not closed yet: 1', visitor_point()['title'] );
 	GuardNgin_Tidy::close();
 	same( 'old test file is gone', array( '.', '..', '.htaccess', 'a.pdf' ), scandir( $dir ) );
@@ -176,7 +176,7 @@ group( 'visitors: the plugin is still there', static function () {
 	foreach ( array( 'gravity_forms' => 'gravityforms', 'wpforms' => 'wpforms-lite', 'elementor/forms' => 'elementor-pro', 'advanced-cf7-upload' => 'advanced-cf7-db' ) as $folder => $plugin ) {
 		$GLOBALS['options'] = array();
 		sent( array( "$folder/a.pdf" ), array( $plugin ) );
-		server( 'follows' );
+		tidy_server( 'follows' );
 		$p = visitor_point();
 		same( "$plugin: a person decides", array( 'ask', '', false, false ), array( $p['status'], $p['fix'], GuardNgin_Tidy::close()['ok'], is_file( WP_CONTENT_DIR . "/uploads/$folder/.htaccess" ) ) );
 		same( "$plugin: nobody was asked", 0, $GLOBALS['looked'] );
@@ -184,7 +184,7 @@ group( 'visitors: the plugin is still there', static function () {
 	// One of two: only that one is closed, and the other one stays a question.
 	$GLOBALS['options'] = array();
 	sent( array( 'wpforms/a.pdf', 'cfdb7_uploads/b.pdf' ), array( 'wpforms' ) );
-	server( 'follows' );
+	tidy_server( 'follows' );
 	same( 'two: first', array( 'fix', true, 'ask' ), array( visitor_point()['status'], GuardNgin_Tidy::close()['ok'], visitor_point()['status'] ) );
 	same( 'two: which', array( false, true ), array( is_file( WP_CONTENT_DIR . '/uploads/wpforms/.htaccess' ), is_file( WP_CONTENT_DIR . '/uploads/cfdb7_uploads/.htaccess' ) ) );
 	sent( array( '2026/12/a.jpg' ) );
@@ -196,7 +196,7 @@ group( 'visitors: Undo', static function () {
 	foreach ( array( 'own' => true, 'changed' => false ) as $kind => $good ) {
 		$GLOBALS['options'] = array();
 		sent( array( 'wpforms/a.pdf' ) );
-		server( 'follows' );
+		tidy_server( 'follows' );
 		GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
 		$good || file_put_contents( $file, "\n# mine", FILE_APPEND );
 		$log = GuardNgin_Fixes::log();
@@ -317,6 +317,22 @@ group( 'tables: the point', static function () {
 	house( array( 'plugins/hello/hello.php' => '<?php' ), array( 'ab_cf7_vdata' => 5, 'ab_cf7_vdata_entry' => 9, 'ab_gf_entry' => 2 ) );
 	$say = tables();
 	same( 'old enquiries', array( 1, 1 ), array( preg_match( '~^info Old enquiries of a plugin that is gone \| ab_cf7_vdata, ab_cf7_vdata_entry\. ~', $say['house-old-enquiries'] ), preg_match( '~: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ) ) );
+} );
+group( 'an update looks again', static function () {
+	$S     = 'GuardNgin_Schedule';
+	$GLOBALS['stub_admin'] = true;
+	$start = static function ( $version, $items ) use ( $S ) {
+		$GLOBALS['options']      = array( $S::VERSION => $version, 'guardngin_results' => array( 'housekeeping' => array( 'time' => time(), 'items' => $items ) ) );
+		$GLOBALS['cron']         = array();
+		$S::ended( 'weekly' );
+		$S::upgrade();
+		return $S::kind();
+	};
+	$t = 'GuardNgin_Tools';
+	same( 'old question: a complete round', 'weekly', $start( '1.3.1', array( $t::item( 'house-myisam', 'ask', 'x' ) ) ) );
+	same( 'nothing asked: no complete round', 'daily', $start( '1.3.1', array( $t::item( 'house-myisam', 'info', 'x' ), $t::item( 'house-rows', 'ask', 'x' ) ) ) );
+	same( 'a later update: no complete round', 'daily', $start( '1.3.2', array( $t::item( 'house-visitor-files', 'ask', 'x' ) ) ) );
+	$GLOBALS['stub_admin'] = false;
 } );
 wipe( WP_CONTENT_DIR . '/uploads' );
 $GLOBALS['wpdb'] = new Fake_Db();

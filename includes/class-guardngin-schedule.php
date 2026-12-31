@@ -276,12 +276,13 @@ class GuardNgin_Schedule {
 			wp_clear_scheduled_hook( self::PART );
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
+			$house = self::has_old_points();
 			self::forget_leftovers();
 			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
 			// 1.3.2 does by itself what the kept points of housekeeping ask a person to do: look at everything again next night.
-			( $again || version_compare( $was, '1.3.2', '<' ) ) && self::mark( 'again' );
+			( $again || ( $house && version_compare( $was, '1.3.2', '<' ) ) ) && self::mark( 'again' );
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
@@ -313,6 +314,21 @@ class GuardNgin_Schedule {
 			$all[ $module ]['items'] = $items;
 			update_option( 'guardngin_results', $all, false );
 		}
+	}
+
+	/**
+	 * Does a kept point ask a person for something that GuardNgin does by itself since 1.3.2?
+	 *
+	 * @return bool
+	 */
+	private static function has_old_points() {
+		$all = get_option( 'guardngin_results' );
+		foreach ( empty( $all['housekeeping']['items'] ) ? array() : $all['housekeeping']['items'] as $i ) {
+			if ( 'ask' === $i['status'] && in_array( $i['id'], array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ), true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
