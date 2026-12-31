@@ -357,3 +357,10 @@ group( 'webp round', static function () {
 	same( 'webp round: once per round', null, GuardNgin_Fixes::next() );
 	same( 'webp round: a server without it is no news', array( false, array() ), array( GuardNgin_Runner::alert( array(), GuardNgin_Fixes::log() ), $GLOBALS['mails'] ) );
 } );
+
+// The run on a site without the plugin loads its own list of files.
+preg_match_all( "~includes/class-guardngin-([a-z]+)\.php~", file_get_contents( GUARDNGIN_DIR . 'guardngin.php' ), $files );
+$list = file_get_contents( GUARDNGIN_DIR . 'tests/readonly-run.php' );
+same( 'read-only run loads every class', array(), array_values( array_filter( $files[1], static function ( $f ) use ( $list ) {
+	return 'cli' !== $f && false === strpos( $list, "'$f'" );
+} ) ) );

@@ -19,6 +19,7 @@
 - [ ] With Redirection for Contact Form 7 and only a redirect: after one test there is a switch. On: the timer sends the test. Change the form: the switch is off, with the reason
 - [ ] The same with a second action (send mail, save entry): no switch
 - [ ] "Send test" of a form with an add-on: the question names the add-on
+- [ ] With Flamingo or "Save Entry": the saved entry of a test has no `guardngin_` field
 - [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
 - [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
 - [ ] Recommendations have their own list, no Fix button, and are not in the count or the alert
@@ -34,6 +35,11 @@
 - [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
 - [ ] The same with "make the JPG smaller": same pixels, no extra file. Delete the picture: its copies are gone
 - [ ] Full disk, broken picture: the original is the same, the check reports it
+- [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
+- [ ] "Refuse PHP files in uploads": a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other
+- [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
+- [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
+- [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after

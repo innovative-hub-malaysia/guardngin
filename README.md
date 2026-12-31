@@ -10,7 +10,7 @@ Not every website comes with SSH. The plugin does only what is possible inside W
 |---|---|---|
 | Works with | WordPress only | SSH, SFTP, hosting panel, DNS |
 | Checks | all 15 modules | reads them with `wp guardngin check --format=json` |
-| Solved there, by a fix or by a person | settings, plugins, themes, media library, pages | PHP version and values, files outside the media library, `.htaccess`, `wp-config.php`, database tables, cron job, DNS records |
+| Solved there, by a fix or by a person | settings, plugins, themes, media library, pages, two rules in `uploads/.htaccess` | PHP version and values, files outside the media library, every other `.htaccess`, `wp-config.php`, database tables, cron job, DNS records |
 | Website without SSH | everything | not possible: the text of the point says what to ask the hosting company for |
 
 A point that nobody can solve inside WordPress has the key `where`: `hosting` or `dns`. The list is `GuardNgin_Tools::WHERE`, by status and id. No key = it can be solved in wp-admin, or there is nothing to do.
@@ -21,7 +21,7 @@ The admin page shows a label, and the alert has these points under their own hea
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads six small files on every request, the checks only when needed. |
+| `guardngin.php` | Start. Loads seven small files on every request, the checks only when needed. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (12 rounds), alert email. |
 | `includes/class-guardngin-job.php` | One module in pieces: steps, place, time limits. |
 | `includes/class-guardngin-lock.php` | One check at a time, for the timer, the dashboard and the command line. |
@@ -30,6 +30,7 @@ The admin page shows a label, and the alert has these points under their own hea
 | `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. Failures come to us, not to the client. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
+| `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
 | `admin/` | Dashboard, Settings, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
@@ -54,7 +55,7 @@ Contact Form 7 only, by itself and by hand. Other form plugins are listed on the
 
 There are two kinds of test:
 
-- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read.
+- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read. Both fields are taken out of the request before Contact Form 7 reads it, so an add-on that saves entries does not save them.
 - **A person** fills in a form on the website, with a field that is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not. It counts only while Contact Form 7 is really working on a form, so nobody can use the word to stop a password email.
 
 Every email of a test request goes to the test address only: To is replaced, Cc and Bcc are removed, and the mailer is emptied once more right before sending. An email that cannot be redirected is not sent at all. Without a test address nothing is sent.
@@ -119,20 +120,36 @@ For new uploads between two rounds. Old pictures are not touched.
 - Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
 - Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).
 - When a picture is deleted, its `.webp` goes too, but only when the picture is really gone.
-- GuardNgin does not write the `.htaccess` rule that sends the copies. The check asks for a real picture as a new and as an old browser.
+- No copies while nothing sends them to browsers. See the next part. Before the first test a new picture waits in the queue, and the timed job does the test itself.
 - WP-Optimize, LiteSpeed Cache, Speed Optimizer (SiteGround) and Jetpack Boost do much more than pictures, so their picture switch counts: on = GuardNgin does nothing with new pictures.
 - Another picture plugin is active: GuardNgin does nothing with new pictures and shows a recommendation. "Switch reSmush.it off" only deactivates it.
 - With GD instead of Imagick the EXIF data and an sRGB profile are lost in the new files. A picture with another profile is left out.
 
 ### After GuardNgin is deleted
 
-The `.webp` copies stay in uploads, and so does the rule in `.htaccess` that somebody made for them. The pages keep working. But nobody looks after the copies any more: a picture that is replaced under the same name keeps showing its old copy.
+The `.webp` copies stay in uploads, and so do the rules in `uploads/.htaccess`. The pages keep working. But nobody looks after the copies any more: a picture that is replaced under the same name keeps showing its old copy.
 
-There is no button that deletes the copies. To go back completely, first take the rule out of `.htaccess`, clear the page cache, and then delete the copies, before GuardNgin is deleted. This needs access to the server: without it, ask the hosting company. Look at the list first, other plugins use the same names:
+There is no button that deletes the copies. To go back completely, first use Undo in History for the rule, clear the page cache, and then delete the copies, before GuardNgin is deleted. The last part needs access to the server: without it, ask the hosting company. Look at the list first, other plugins use the same names:
 
 ```
 find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname '*.png.webp' \) -print
 ```
+
+## Rules in uploads/.htaccess
+
+| Fix | What it does | By itself |
+|---|---|---|
+| `webp-rule` | sends `photo.jpg.webp` for `photo.jpg` to browsers that accept WebP | yes |
+| `uploads-no-php` | refuses PHP files in uploads (403) | no, one click |
+
+- Both stand between `# BEGIN GuardNgin` and `# END GuardNgin`. All other lines stay. Undo of one keeps the other. The same block written by hand counts, and is left alone when it works.
+- Lines of somebody else between the markers, or markers that are not one pair: GuardNgin does not write.
+- Order: ask the website first (it may work already), keep the old content in the option `guardngin_rules_open`, write, ask again. Not good = the old content comes back, byte by byte. When PHP was killed, the first request after a minute does that.
+- WebP is tested with one real picture and its copy, as a new and as an old browser, and the files must be the same bytes. Without a copy one is made for the test. It goes again when the rule does not work.
+- PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written.
+- What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself.
+- In a network only the main site writes. Its rules count for all sites.
+- With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. When one of those refused PHP files, the test sees it and the new rule goes out again. Other rules from above, such as one against hotlinks, are not tested.
 
 ## Privacy
 

@@ -262,6 +262,9 @@ class GuardNgin_Rules {
 	 * @param mixed  $value Null = forget.
 	 */
 	private static function remember( $key, $value ) {
+		if ( GuardNgin_Runner::readonly() ) {
+			return;
+		}
 		$all         = (array) get_option( self::STATE, array() );
 		$all[ $key ] = $value;
 		update_option( self::STATE, array_filter( $all ), false );
