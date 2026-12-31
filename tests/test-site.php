@@ -290,7 +290,7 @@ group( 'site: the mailbox refuses the login', static function () {
 	same( 'mail login: what to do', 1, preg_match( '~password of the mailbox.*mail plugin.*hosting company~s', $item[0]['detail'] ) );
 	same( 'mail login: since when, and how many', 1, preg_match( '~Since ' . wp_date( 'Y-m-d H:i', time() - 96400 ) . '.*: 2\b~', $item[0]['detail'] ) );
 	same( 'mail login: urgent', true, in_array( 'maillog-login', GuardNgin_Events::URGENT, true ) );
-	same( 'mail login: it works again', array( 'maillog', 'Emails that could not be sent: 1' ), array( $log( $no, 'sent' )[0]['id'], $log( $no, 'sent' )[0]['title'] ) );
+	same( 'mail login: it works again', array( 'maillog', 'ok' ), array( $log( $no, 'sent' )[0]['id'], $log( $no, 'sent' )[0]['status'] ) );
 	same( 'mail login: another reason since', 'maillog', $log( $no, 'failed (no connection)' )[0]['id'] );
 	foreach ( array( 'easy-wp-smtp/easy-wp-smtp.php' => 'Easy WP SMTP', 'wp-mail-smtp/wp_mail_smtp.php' => 'WP Mail SMTP', 'wp-mail-smtp-pro/wp_mail_smtp.php' => 'WP Mail SMTP', 'fluent-smtp/fluent-smtp.php' => 'FluentSMTP', 'post-smtp/postman-smtp.php' => 'Post SMTP' ) as $file => $name ) {
 		$GLOBALS['options']['active_plugins'] = array( 'other/other.php', $file );

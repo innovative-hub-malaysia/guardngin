@@ -104,3 +104,34 @@ group( 'leftovers: the plugin or its folder', static function () {
 		return in_array( basename( $path ), array_merge( ...array_values( GuardNgin_Check_Housekeeping::leftovers() ) ), true );
 	} ), $plugins ) ) );
 } );
+
+group( 'email log: a login that works again', static function () {
+	GuardNgin_Runner::load( 'maillog' );
+	$at  = strtotime( '-3 days 08:00' );
+	$log = static function ( ...$list ) use ( $at ) {
+		$GLOBALS['options']['guardngin_mail_log'] = array();
+		foreach ( $list as $n => $one ) {
+			$GLOBALS['options']['guardngin_mail_log'][] = array( 'time' => $at + 3600 * $n, 'result' => $one, 'to' => "a$n***@example.com", 'subject' => '' );
+		}
+		return in_words( GuardNgin_Check_Maillog::run() );
+	};
+	$when = static function ( $n ) use ( $at ) {
+		return wp_date( 'Y-m-d H:i', $at + 3600 * $n );
+	};
+	$no    = 'failed (login refused)';
+	$other = 'failed (no connection)';
+	$all   = $log( 'sent', $no, $no, 'sent', 'sent' );
+	same( 'refused before: no question, the good point and one line', array( 'maillog', 'maillog-login' ), array_keys( $all ) );
+	same( 'refused before: the good point', 0, strpos( $all['maillog'], 'ok Emails sent in 30 days: 3' ) );
+	same( 'refused before: an info line, with the time and since when it works', array( 0, 1 ), array( strpos( $all['maillog-login'], 'info ' ), preg_match( '~: 2 \| .*' . $when( 1 ) . '.*' . $when( 2 ) . '.* again since ' . $when( 3 ) . '~', $all['maillog-login'] ) ) );
+	$all = $log( $no, $other, 'sent', $no, 'held', 'sent' );
+	same( 'another failure stays a question, with the right number and the right last one', 'ask Emails that could not be sent: 1 | Last one ' . $when( 1 ) . ', to a1***@example.com: ' . $other . '. Sent: 2.', $all['maillog'] );
+	same( 'and the refused ones are a line of their own', array( 0, 1 ), array( strpos( $all['maillog-login'], 'info ' ), preg_match( '~: 2 \|.* again since ' . $when( 5 ) . '~', $all['maillog-login'] ) ) );
+	same( 'refused after the last email that went out: all is still a question', array( 'maillog-login' ), array_keys( $log( 'sent', $no ) ) );
+	same( 'the same, and it was refused earlier too', 1, preg_match( '~^ask .* Since ' . $when( 2 ) . ', emails that did not go out: 1\.~', $log( $no, 'sent', $no )['maillog-login'] ) );
+	same( 'refused, then another failure, and nothing went out: both count', array( 'maillog' => 'ask Emails that could not be sent: 2 | Last one ' . $when( 1 ) . ', to a1***@example.com: ' . $other . '. Sent: 0.' ), $log( $no, $other ) );
+	same( 'a held test proves nothing', array( 'maillog-login' ), array_keys( $log( $no, 'held' ) ) );
+	$all = $log( $no, 'sent', $other );
+	same( 'refused, works, and then another failure', array( 'maillog', 'maillog-login', 0, 0 ), array( array_keys( $all )[0], array_keys( $all )[1], strpos( $all['maillog'], 'ask Emails that could not be sent: 1 ' ), strpos( $all['maillog-login'], 'info ' ) ) );
+	same( 'nothing refused: no such line', array( 'maillog' ), array_keys( $log( 'sent', $other, 'sent' ) ) );
+} );
