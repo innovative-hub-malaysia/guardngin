@@ -308,10 +308,12 @@ class GuardNgin_Check_Files {
 		$no    = GuardNgin_Rules::blocked();
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
 			$lost = GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
-			$ask  = trim( ( $dirs ? 'Everything in these folders will be refused, pictures too: ' . $t::join( $dirs, 5 ) . '. ' : '' ) . ( $lost ? GuardNgin_Parents::CONFIRM : ( $dirs ? 'Go on?' : '' ) ) );
+			$many = 'Uploads has too many folders to look at all of them. When the name of one ends in .php, the pictures in it will be refused.';
+			$ask  = $dirs ? 'Everything in these folders will be refused, pictures too: ' . $t::join( $dirs, 5 ) . '. ' : ( null === $dirs ? $many . ' ' : '' );
+			$ask .= $lost ? GuardNgin_Parents::CONFIRM : ( $ask ? 'Go on?' : '' );
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', $dirs ? 'ask' : 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : '' ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', array() === $dirs ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );

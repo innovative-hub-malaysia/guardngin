@@ -797,6 +797,10 @@ rules( 'folders with a name like a PHP file', static function () {
 	mkdir( "$up/a.jpg" );
 	touch( "$up/2026/12/x.php" );
 	same( 'folders: found, files and other names not', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
+	same( 'folders: too many is not "none"', array( null, array( '2026/12/shop.php' ) ), array( GuardNgin_Rules::folders( 2 ), GuardNgin_Rules::folders( 5 ) ) );
+	mkdir( "$up/sites/2/2026/12/x.php", 0777, true );
+	same( 'folders: a site of a network too', true, in_array( 'sites/2/2026/12/x.php', GuardNgin_Rules::folders(), true ) );
+	rmdir( "$up/sites/2/2026/12/x.php" );
 	$i = GuardNgin_Check_Files::uploads_rule()[0];
 	same( 'folders: a person is asked, with the name', array( 'ask', 'uploads-no-php', 2 ), array( $i['status'], $i['fix'], substr_count( $i['detail'] . $i['confirm'], '2026/12/shop.php' ) ) );
 	same( 'folders: never by itself', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );

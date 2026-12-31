@@ -672,18 +672,22 @@ class GuardNgin_Rules {
 	/**
 	 * Folders in uploads that the rule for PHP files would close, with every picture in them: their name ends in .php.
 	 *
-	 * @return array Names in uploads. Looks four levels deep.
+	 * @param int $most Look in so many folders at most.
+	 * @return array|null Names in uploads. Null = more folders than that, and none found until there.
 	 */
-	public static function folders() {
+	public static function folders( $most = 5000 ) {
 		$base = wp_normalize_path( wp_get_upload_dir()['basedir'] );
 		$out  = array();
 		$all  = array( '' );
-		for ( $deep = 0; $all && $deep < 4; $deep++ ) {
+		while ( $all ) {
 			$next = array();
 			foreach ( $all as $dir ) {
+				if ( --$most < 0 ) {
+					return $out ? $out : null;
+				}
 				foreach ( (array) @scandir( $base . $dir ) as $name ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a folder can be closed for PHP.
 					// A name with another ending is a file: that saves a question to the disk for every picture.
-					if ( ! $name || '.' === $name[0] || ( preg_match( '~\.(jpe?g|png|gif|webp|avif|svg|pdf|mp4|zip)$~i', $name ) ) || ! is_dir( "$base$dir/$name" ) ) {
+					if ( ! $name || '.' === $name[0] || ( preg_match( '~\.(jpe?g|png|gif|webp|avif|svg|pdf|mp4|zip)$~i', $name ) ) || is_link( "$base$dir/$name" ) || ! is_dir( "$base$dir/$name" ) ) {
 						continue;
 					}
 					if ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $name ) ) {
@@ -732,8 +736,9 @@ class GuardNgin_Rules {
 		if ( $works ) {
 			return array( 'ok' => true, 'message' => 'This website refuses PHP files in uploads already. Nothing was changed.' );
 		}
-		if ( self::$auto && self::folders() ) {
-			return array( 'ok' => false, 'message' => 'A folder in uploads has a name that ends in .php. A person must decide. Nothing was changed.' );
+		$dirs = self::$auto ? self::folders() : array();
+		if ( array() !== $dirs ) {
+			return array( 'ok' => false, 'message' => ( $dirs ? 'A folder in uploads has a name that ends in .php.' : 'Uploads has too many folders to look for one with a name that ends in .php.' ) . ' A person must decide. Nothing was changed.' );
 		}
 		$list = self::pictures();
 		$file = $list ? $list[0] : '';
