@@ -17,7 +17,8 @@ class GuardNgin_Schedule {
 	const HOOK = 'guardngin_round';
 	const PART = 'guardngin_round_part';
 
-	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one. */
+	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one, "look" = first
+	 * test the older rule for WebP copies. */
 	const LAST = 'guardngin_last';
 
 	/** Option: version that has put its timers and settings in order. */
@@ -278,13 +279,12 @@ class GuardNgin_Schedule {
 			self::forget_leftovers();
 			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
-			if ( $again ) {
-				$last = get_option( self::LAST, array() );
-				update_option( self::LAST, array( 'again' => 1 ) + ( is_array( $last ) ? $last : array() ), false );
-			}
+			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
+			$again && self::mark( 'again' );
+			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
-			if ( ! GuardNgin_Watch::first_look() || $again ) {
+			if ( ! GuardNgin_Watch::first_look() || $again || $look ) {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
 			}
@@ -437,6 +437,35 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Note something for the next round.
+	 *
+	 * @param string $what again or look.
+	 * @param int    $is   0 = forget it.
+	 */
+	private static function mark( $what, $is = 1 ) {
+		$all = get_option( self::LAST, array() );
+		update_option( self::LAST, array_filter( array( $what => $is ) + ( is_array( $all ) ? $all : array() ) ), false );
+	}
+
+	/**
+	 * After the update to 1.3.1: does the older rule for WebP copies pass the test? The caller has the lock.
+	 *
+	 * @return bool Is a round needed now?
+	 */
+	private static function looked() {
+		// Forgotten first: when PHP stops in the test, the next night goes on as always.
+		self::mark( 'look', 0 );
+		if ( GuardNgin_Rules::older_fails() ) {
+			self::mark( 'again' );
+			wp_clear_scheduled_hook( self::HOOK );
+			wp_schedule_single_event( time() + 10, self::HOOK );
+			return false;
+		}
+		// All is well. This timer can also be the one of a night that was missed.
+		return max( self::last( 'daily' ), self::last( 'weekly' ) ) < time() - 20 * HOUR_IN_SECONDS;
+	}
+
+	/**
 	 * Start a round.
 	 */
 	public static function start() {
@@ -445,6 +474,10 @@ class GuardNgin_Schedule {
 		self::set();
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
+			if ( self::last( 'look' ) && ! self::looked() ) {
+				GuardNgin_Lock::give( $lock );
+				return;
+			}
 			GuardNgin_Runner::begin( self::kind() );
 			self::go( $lock );
 			return;

@@ -235,10 +235,27 @@ class GuardNgin_Fixes {
 		}
 		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
 		unset( $r['later'] );
-		self::write( array_merge( $line, $r ) );
+		// Tried again and again without an answer of the website: one line in History is enough.
+		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
+		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? '' : 'failed', $r['message'], $later );
-		GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		$again || GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
+	}
+
+	/**
+	 * Did the last try of this fix before this one end without an answer too?
+	 *
+	 * @param string $id  Fix.
+	 * @param string $key Line of now.
+	 * @return bool
+	 */
+	private static function was_unsure( $id, $key ) {
+		$last = array();
+		foreach ( self::log() as $l ) {
+			$last = $l['fix'] === $id && $l['key'] !== $key ? $l : $last;
+		}
+		return ! empty( $last['unsure'] );
 	}
 
 	/**

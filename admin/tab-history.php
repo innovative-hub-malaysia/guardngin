@@ -8,7 +8,9 @@
 defined( 'ABSPATH' ) || exit;
 
 $guardngin_rounds = array_reverse( GuardNgin_Runner::history() );
-$guardngin_log    = array_reverse( GuardNgin_Fixes::log() );
+$guardngin_log    = array_reverse( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+	return empty( $l['again'] );
+} ) );
 $guardngin_fixes  = GuardNgin_Fixes::all();
 $guardngin_news   = GuardNgin_Events::all( 0, 100 );
 $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 50 );

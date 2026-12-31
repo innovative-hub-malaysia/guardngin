@@ -46,7 +46,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 = 1.3.1 =
 * WebP copies and the rule for PHP files in uploads: some servers follow a new rule only after some seconds. GuardNgin waits for that now, up to 12 seconds. Websites where it gave up too early are tried once more by themselves.
-* WebP copies: some servers called a copy jpeg. The rule has two new lines for that. GuardNgin adds them to the rule of before, tests them, and puts the old lines back when they do not work.
+* WebP copies: some servers called a copy jpeg. The rule has two new lines for that. A rule of before that works is not touched. Only when it fails the test, GuardNgin adds the new lines, tests them, and puts the old ones back when they do not work.
 * Reduced CSS of WP Rocket: pages that failed or were lost on the way are started again by GuardNgin, up to three times, one day apart. Only when that does not help it asks you to look, with the names of the pages.
 
 = 1.3.0 =

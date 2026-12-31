@@ -325,7 +325,7 @@ webp_rules( 'only when it is safe', static function () {
 	server( 'always' );
 	same( 'webp an old browser gets the copy too: the rule does not stay', array( false, false, array(), 'no', 'cache', false ), webp_state() );
 	delete_option( GuardNgin_Rules::STATE );
-	file_put_contents( "$up/2026/a b.jpg.webp", 'x' );
+	file_put_contents( "$up/2026/a b.jpg.webp", 'RIFFxxxxWEBPx' );
 	htaccess( '# of somebody else' );
 	same( 'webp check: old browsers cannot show it', array( array( 'pictures-rule', 'ask', '', 'hosting' ), 'no' ), array( webp_point(), GuardNgin_Rules::sending() ) );
 	unlink( "$up/.htaccess" );
@@ -972,6 +972,7 @@ webp_rules( 'the newer lines do not work', static function () {
 	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
 	$was = str_replace( array( '(/|$)', '(?i)' ), array( '$', '' ), block_130( array( 'php', 'webp' ) ) );
 	htaccess( $was );
+	$GLOBALS['types']  = array( '2026/a b.jpg' => 'image/jpeg' );
 	$real              = $GLOBALS['server'];
 	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
 		return strpos( (string) htaccess(), 'Header set Content-Type' ) ? array( 'code' => 500, 'headers' => array(), 'body' => '' ) : $real( $url, $args );
@@ -979,7 +980,9 @@ webp_rules( 'the newer lines do not work', static function () {
 	$r = patience( 'webp-rule' );
 	same( 'newer: the older lines are back, byte by byte', array( false, $was, 'The newer lines for WebP copies do not work here. The lines from before are back.' ), array( $r[0], htaccess(), $r[1] ) );
 	same( 'newer: the copies still count, and it is not tried every night', array( array( 'pictures-rule', 'ok', '', '' ), 'yes', '' ), array( webp_point(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ) ) );
+	same( 'newer: a click does not take the older lines out', array( false, $was, 'yes' ), array( patience( 'webp-rule', 'x' )[0], htaccess(), GuardNgin_Rules::sending() ) );
 	$GLOBALS['server'] = $real;
+	$GLOBALS['types']  = array( '2026/a b.jpg' => 'image/jpeg' );
 	delete_option( GuardNgin_Rules::STATE );
 	same( 'newer: lines by hand keep their own way to write it', array( true, true, array( 'php', 'webp' ), 2 ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::is_older(), GuardNgin_Rules::here(), preg_match_all( '~^Header set Content-Type~m', htaccess() ) ) );
 	// Not one of our older blocks: somebody else has written in it.
@@ -1027,7 +1030,145 @@ webp_rules( 'after the update to 1.3.1', static function () {
 	}
 	same( 'update: all is well, so no complete round', array( '', '', 'yes', 'daily' ), $start( '1.3.0', array( 'sends' => 'yes' ) ) );
 	htaccess( block_130() );
-	same( 'update: older lines', array( '', '', 'yes', 'weekly' ), $start( '1.2.1', array( 'sends' => 'yes' ) ) );
+	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
+	$run = static function () use ( $S ) {
+		$GLOBALS['cron'] = array();
+		$S::start();
+		return array( $S::kind(), wp_next_scheduled( $S::HOOK ) < time() + 60, (bool) $S::last( 'look' ), (bool) get_option( GuardNgin_Runner::ROUND ) );
+	};
+	same( 'update: older lines, only a look is planned', array( '', '', 'yes', 'daily' ), $start( '1.2.1', array( 'sends' => 'yes' ) ) );
+	same( 'update: the look is planned', array( true, true ), array( (bool) $S::last( 'look' ), wp_next_scheduled( $S::HOOK ) < time() + 301 ) );
+	same( 'update: they work, so no round', array( 'daily', false, false, false ), $run() );
+	$GLOBALS['types'] = array( '2026/a b.jpg' => 'image/jpeg' );
+	$start( '1.3.0', array( 'sends' => 'yes' ) );
+	same( 'update: they fail, so a complete round comes at once', array( 'weekly', true, false, false ), $run() );
+} );
+
+webp_rules( 'an older block on a slow server', static function () {
+	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
+	attachment( 7, 'a b.jpg' );
+	$was  = "Options -Indexes\r\n" . block_130( array( 'php', 'webp' ) );
+	$real = $GLOBALS['server'];
+	$new  = 'Header set Content-Type image/webp env=GNWEBP';
+	$bad  = array(
+		'500' => static function ( $r ) {
+			return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+		},
+		'env' => static function ( $r ) {
+			$r['headers']['content-type'] = 'image/webp';
+			return $r;
+		},
+	);
+	// It works: nothing is written, whatever the newer lines would do here.
+	foreach ( $bad as $name => $change ) {
+		foreach ( array( false, true ) as $mixed ) {
+			htaccess( $was );
+			delete_option( GuardNgin_Rules::STATE );
+			unset( $GLOBALS['types'] );
+			$mixed && $GLOBALS['types'] = array( '2026/a b.jpg' => 'image/jpeg' );
+			$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $change, $new ) {
+				$r = $real( $url, $args );
+				return isset( $GLOBALS['slow'] ) && strpos( $GLOBALS['slow']['text'], $new ) ? $change( $r ) : $r;
+			};
+			slow_server( 6 );
+			$writes = 0;
+			if ( ! $mixed ) {
+				same( "older $name: it works, so the check is quiet", array( 'pictures-rule', 'ok', '', '' ), webp_point() );
+				$GLOBALS['during'] = static function () use ( &$writes, $was ) {
+					$writes += htaccess() === $was ? 0 : 1;
+				};
+			}
+			$r = patience( 'webp-rule' );
+			unset( $GLOBALS['during'] );
+			same( "older $name: " . ( $mixed ? 'new lines that do harm go out again' : 'it stays as it is' ), array( ! $mixed, $was, 0 ), array( $r[0], htaccess(), $writes ) );
+			foreach ( array( 30, 30 ) as $wait ) {
+				GuardNgin_Rules::$clock[1]( $wait );
+				$r = $GLOBALS['server']( 'https://www.example.com/wp-content/uploads/a%20b.jpg', array( 'headers' => array( 'Accept' => 'image/webp' ) ) );
+			}
+			same( "older $name: later a picture is a picture", array( 200, 'image/jpeg' ), array( $r['code'], $r['headers']['content-type'] ) );
+		}
+	}
+	// The older lines answer right now and then: that is no proof of the new ones.
+	htaccess( $was );
+	delete_option( GuardNgin_Rules::STATE );
+	unset( $GLOBALS['types'] );
+	$asked             = 0;
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $bad, $new, &$asked ) {
+		$r = $real( $url, $args );
+		if ( strpos( $GLOBALS['slow']['text'], $new ) ) {
+			return $bad['500']( $r );
+		}
+		if ( ++$asked < 4 && 'RIFF' === substr( $r['body'], 0, 4 ) ) {
+			$r['headers']['content-type'] = 'image/jpeg';
+		}
+		return $r;
+	};
+	slow_server( 6 );
+	same( 'older: a good answer of the old lines proves nothing', array( false, $was ), array( patience( 'webp-rule' )[0], htaccess() ) );
+	// The rule for PHP comes beside an older block, or goes: the lines for the copies stay.
+	$GLOBALS['server'] = $real;
+	htaccess( block_130() );
+	delete_option( GuardNgin_Rules::STATE );
+	slow_server( 6 );
+	same( 'older: the rule for PHP leaves its lines alone', array( true, block_130( array( 'php', 'webp' ) ) ), array( patience( 'uploads-no-php' )[0], htaccess() ) );
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	same( 'older: Undo of it too', block_130(), htaccess() );
+} );
+
+webp_rules( 'an older block, and answers that say little', static function () {
+	GuardNgin_Pictures::webp( $GLOBALS['uploads'] . '/2026/a b.jpg' );
+	$was  = block_130();
+	$real = $GLOBALS['server'];
+	htaccess( $was );
+	$GLOBALS['types'] = array( '2026/a b.jpg' => 'image/webp' );
+	same( 'older: an old browser gets the picture, called webp', array( 'pictures-rule', 'fix', 'webp-rule', '' ), webp_point() );
+	unset( $GLOBALS['types'] );
+	// The plain address gives no answer.
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		return strpos( $url, '?' ) ? $real( $url, $args ) : new WP_Error( 'x', 'cURL error 28: timed out' );
+	};
+	$r = patience( 'webp-rule' );
+	same( 'older: half a test is no test', array( false, 'It could not be tested on the website. The rule is still in uploads/.htaccess.', $was ), array( $r[0], $r[1], htaccess() ) );
+} );
+
+rules( 'the server reads the new file in the middle of the test', static function () {
+	$real              = $GLOBALS['server'];
+	$asked             = 0;
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, &$asked ) {
+		if ( ! htaccess() ) {
+			return $real( $url, $args );
+		}
+		// The first question for a PHP file is the first one that sees the rule. Pictures break with it.
+		$php    = false !== strpos( $url, '.php' );
+		$asked += $php ? 1 : 0;
+		return array( 'code' => $php ? 403 : ( $asked ? 500 : 200 ), 'headers' => array(), 'body' => '' );
+	};
+	same( 'middle: a picture that opened before the rule proves nothing', array( false, null ), array( patience( 'uploads-no-php' )[0], htaccess() ) );
+} );
+
+webp_rules( 'it could not be tested, again and again', static function () {
+	server( 'silent' );
+	$see = static function () {
+		$GLOBALS['stub_admin'] = true;
+		ob_start();
+		include GUARDNGIN_DIR . 'admin/tab-history.php';
+		$events = array_filter( GuardNgin_Events::all( 0, 100 ), static function ( $e ) {
+			return 'fix' === $e['type'];
+		} );
+		return array( substr_count( ob_get_clean(), 'It could not be tested' ), count( $events ), count( GuardNgin_Fixes::log() ) );
+	};
+	patience( 'webp-rule' );
+	$one = $see();
+	patience( 'webp-rule' );
+	patience( 'webp-rule' );
+	same( 'again: one event, and all tries in the log', array( $one[1], 1, 3 ), array( $see()[1], $one[1], $see()[2] ) );
+	same( 'again: nothing more on the History tab', array( $one[0], true ), array( $see()[0], $one[0] > 0 ) );
+	patience( 'webp-rule', 'x' );
+	same( 'again: a click has its line', 2, $see()[1] );
+	server( 'follow' );
+	patience( 'webp-rule' );
+	same( 'again: and the success too', 3, $see()[1] );
 } );
 
 group( 'a fix late in a request', static function () {

@@ -100,6 +100,13 @@ class GuardNgin_Rules {
 	private static $until = 0;
 
 	/**
+	 * Do the newer lines go in the block now? Otherwise a block that works keeps the lines it has.
+	 *
+	 * @var bool
+	 */
+	private static $renew = false;
+
+	/**
 	 * Clock for the tests: array( time now, wait so many seconds ).
 	 *
 	 * @var array|null
@@ -148,22 +155,25 @@ class GuardNgin_Rules {
 	 * Ask until the website follows the new file, but not longer than a slow server needs.
 	 *
 	 * @param callable $test Gives true or false when that is sure, null when it cannot be said, "wait" when it may come.
+	 * @param bool     $new  Is a good answer a proof of the new file? When the old file could give it too, a good answer
+	 *                       only counts after the time that a slow server needs. A bad one counts at once.
 	 * @return bool|null
 	 */
-	private static function patient( $test ) {
+	private static function patient( $test, $new = true ) {
 		$end = self::now() + self::SLOW;
 		while ( true ) {
-			$ok = $test();
-			if ( 'wait' !== $ok ) {
+			$late = self::now() >= $end;
+			$ok   = $test();
+			if ( 'wait' !== $ok && ( true !== $ok || $new || $late ) ) {
 				return $ok;
 			}
-			if ( self::now() >= $end ) {
+			if ( $late ) {
 				return false;
 			}
 			if ( self::$until - self::now() < 2 ) {
 				return null; // The questions before took too long: that says nothing about the server.
 			}
-			self::pause( 1 );
+			self::pause( $new ? 1 : max( 1, min( 3, $end - self::now() ) ) );
 		}
 	}
 
@@ -196,6 +206,10 @@ class GuardNgin_Rules {
 			$webp ? self::TYPE : array(),
 			$webp ? array( '</IfModule>', 'AddType image/webp .webp' ) : array()
 		);
+		if ( ! self::$renew && in_array( self::WEBP[2], $keep, true ) ) {
+			// A block from before 1.3.1 that works stays as it is, also when the other rule comes or goes.
+			$lines = array_values( array_diff( $lines, array_diff( self::TYPE, $keep ) ) );
+		}
 		foreach ( $lines as $n => $line ) {
 			$lines[ $n ] = isset( $older[ $line ] ) ? $older[ $line ] : $line;
 		}
@@ -212,13 +226,31 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * Is the rule for WebP copies there without the lines for the type? Then GuardNgin brings it up to date by itself.
+	 * Can the rule for WebP copies get the lines for the type? See older_fails().
 	 *
 	 * @return bool False also when the newer lines did not work here in the last months, or nobody may write the file.
 	 */
 	public static function is_behind() {
+		return self::lacks_types() && (int) self::state( 'newer' ) < time() - self::AGAIN && ! self::blocked();
+	}
+
+	/**
+	 * Did the older lines stay because the newer ones do not work here?
+	 *
+	 * @return bool
+	 */
+	public static function is_kept() {
+		return self::lacks_types() && (int) self::state( 'newer' ) >= time() - self::AGAIN;
+	}
+
+	/**
+	 * Is the rule for WebP copies there without the lines for the type?
+	 *
+	 * @return bool
+	 */
+	private static function lacks_types() {
 		$text = self::read();
-		return in_array( 'webp', self::here( $text ), true ) && array_diff( self::TYPE, self::ours( $text ) ) && (int) self::state( 'newer' ) < time() - self::AGAIN && ! self::blocked();
+		return in_array( 'webp', self::here( $text ), true ) && array_diff( self::TYPE, self::ours( $text ) );
 	}
 
 	/**
@@ -661,8 +693,8 @@ class GuardNgin_Rules {
 	 * @param string $file  Picture.
 	 * @param bool   $plain The address as visitors use it. Then the new browser asks before and after the old one: a server or
 	 *                      cache can remember one of the two for the address.
-	 * @return array For a new and an old browser: copy, picture, half (the copy, called jpeg or png), other (another file),
-	 *               error or none (no answer).
+	 * @return array For a new and an old browser: copy, picture, half (the right one of the two with the wrong type), other
+	 *               (another file), error or none (no answer).
 	 */
 	private static function sends( $file, $plain = false ) {
 		$out  = array();
@@ -673,14 +705,67 @@ class GuardNgin_Rules {
 			if ( 200 === $r['code'] && $text['copy'] === $r['body'] ) {
 				// For an old browser the name does not matter: it cannot show this.
 				$is = 1 === $n || self::is_webp( $r ) ? 'copy' : 'half';
-			} elseif ( 200 === $r['code'] && ! self::is_webp( $r ) && $text['picture'] === $r['body'] ) {
-				$is = 'picture';
+			} elseif ( 200 === $r['code'] && $text['picture'] === $r['body'] ) {
+				$is = self::is_webp( $r ) ? ( 1 === $n ? 'half' : 'other' ) : 'picture';
 			}
 			if ( 2 !== $n || 'copy' === $out[0] ) {
 				$out[ $n % 2 ] = $is;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The complete test of the rule for WebP: a new, an old and again a new browser, and a picture without a copy.
+	 *
+	 * @param string $file Picture with a copy.
+	 * @param string $one  Picture without a copy, or empty.
+	 * @return bool|null|string True, false, null when it cannot be said, "wait" when the answers are not right, "mixed" when
+	 *                          an old browser gets a copy.
+	 */
+	private static function complete( $file, $one ) {
+		$good = array( 'copy', 'picture' );
+		$now  = self::sends( $file );
+		if ( $good === $now ) {
+			// The same address for both, as visitors ask it. A cache that ignores Vary mixes them up here.
+			$now = self::sends( $file, true );
+		}
+		if ( 'copy' === $now[1] ) {
+			return 'mixed';
+		}
+		if ( in_array( 'none', $now, true ) ) {
+			return null;
+		}
+		if ( $good !== $now ) {
+			return in_array( 'error', $now, true ) ? false : 'wait';
+		}
+		// A picture without a copy stays what it is.
+		$r = $one ? self::ask( self::path( $one ), 'image/webp,*/*' ) : null;
+		return $r ? ( $r['code'] ? 200 === $r['code'] && ! self::is_webp( $r ) : null ) : true;
+	}
+
+	/**
+	 * Is there a block from before 1.3.1 that does not pass the complete test? Only then the newer lines go in: what works
+	 * is never touched.
+	 *
+	 * @param string $file Picture with a copy. Empty = look for one.
+	 * @return bool
+	 */
+	public static function older_fails( $file = '' ) {
+		if ( ! self::is_behind() || self::stuck() || GuardNgin_Pictures::others() ) {
+			return false;
+		}
+		$list = $file ? array( $file ) : array_values( array_filter( self::pictures(), array( __CLASS__, 'has_copy' ) ) );
+		if ( ! $list ) {
+			return false;
+		}
+		$was         = self::$until;
+		self::$until = self::now() + self::SLOW;
+		try {
+			return in_array( self::complete( $list[0], self::single() ), array( false, 'wait' ), true );
+		} finally {
+			self::$until = $was;
+		}
 	}
 
 	/**
@@ -700,15 +785,16 @@ class GuardNgin_Rules {
 	 * @param string   $rule php or webp.
 	 * @param callable $test See patient().
 	 * @param string   $copy Copy of a picture that was made for the test.
+	 * @param bool     $new  See patient().
 	 * @return bool|null Answer of the test.
 	 */
-	private static function add( $rule, $test, $copy = '' ) {
+	private static function add( $rule, $test, $copy = '', $new = true ) {
 		$ok = null;
 		if ( ! self::open( $copy ) ) {
 			return $ok;
 		}
 		try {
-			$ok = self::write( array_values( array_intersect( array( 'php', 'webp' ), array_merge( self::here(), array( $rule ) ) ) ) ) ? self::patient( $test ) : null;
+			$ok = self::write( array_values( array_intersect( array( 'php', 'webp' ), array_merge( self::here(), array( $rule ) ) ) ) ) ? self::patient( $test, $new ) : null;
 		} finally {
 			// Not done = another request has put the old content back, or it took too long.
 			if ( ! $ok || ! self::done() || ! in_array( $rule, self::here(), true ) ) {
@@ -771,7 +857,7 @@ class GuardNgin_Rules {
 		} else {
 			$end = $had ? 'The rule was taken out of uploads/.htaccess.' : 'uploads/.htaccess is as before.';
 		}
-		return array( 'ok' => false, 'message' => ( $say ? $say : ( false === $ok ? 'This server does not follow the rule. The hosting company must set it.' : 'It could not be tested on the website.' ) ) . ' ' . $end );
+		return array( 'ok' => false, 'unsure' => null === $ok, 'message' => ( $say ? $say : ( false === $ok ? 'This server does not follow the rule. The hosting company must set it.' : 'It could not be tested on the website.' ) ) . ' ' . $end );
 	}
 
 	/**
@@ -848,6 +934,19 @@ class GuardNgin_Rules {
 		}
 	}
 
+	/**
+	 * The result of sends() without the types: they are not the business of the rule for PHP.
+	 *
+	 * @param array $sends See sends().
+	 * @return array
+	 */
+	private static function bodies( $sends ) {
+		foreach ( array( 'copy', 'picture' ) as $n => $right ) {
+			$sends[ $n ] = isset( $sends[ $n ] ) && 'half' === $sends[ $n ] ? $right : ( isset( $sends[ $n ] ) ? $sends[ $n ] : '' );
+		}
+		return $sends;
+	}
+
 	/** The work of add_php(). @return array */
 	private static function try_php() {
 		$no = self::blocked();
@@ -884,7 +983,14 @@ class GuardNgin_Rules {
 					return $picture ? false : null;
 				}
 				$ok = self::stops_php();
-				if ( $ok && $pair && ! in_array( self::sends( $pair[0] ), array( $was, array( 'copy', 'picture' ) ), true ) ) {
+				if ( $ok ) {
+					// Asked once more: the answer before can be from the old file, and this one is not.
+					$picture = $ask();
+					if ( 200 !== $picture ) {
+						return $picture ? false : null;
+					}
+				}
+				if ( $ok && $pair && ! in_array( self::bodies( self::sends( $pair[0] ) ), array( self::bodies( $was ), array( 'copy', 'picture' ) ), true ) ) {
 					$ok = false;
 				}
 				return false === $ok ? 'wait' : $ok;
@@ -938,12 +1044,19 @@ class GuardNgin_Rules {
 		$good = array( 'copy', 'picture' );
 		$had  = in_array( 'webp', self::here(), true );
 		$now  = self::sends( $file );
-		// Older lines that do their work: whatever the test of the newer ones says, these do not go out.
-		$old = self::is_behind() && 'picture' === $now[1] && in_array( $now[0], array( 'copy', 'half' ), true );
-		if ( 'copy' === $now[1] || ( $good === $now && 'copy' === self::sends( $file, true )[1] ) ) {
+		$one  = self::single();
+		$full = $good === $now ? self::complete( $file, $one ) : null;
+		// Older lines that do their work, but not with the right types: the newer ones go in. When those do not work, these stay.
+		$old = self::is_behind() && $good === self::bodies( $now ) && ( $good !== $now || in_array( $full, array( false, 'wait' ), true ) );
+		if ( 'copy' === $now[1] || 'mixed' === $full ) {
 			$ok        = false;
 			self::$why = $had ? 'cache' : 'cdn';
 			$say       = self::MIXED;
+		} elseif ( $good === $now && null === $full && self::is_behind() ) {
+			$say = ''; // No answer in the middle of the test: that is no reason to touch the older lines.
+		} elseif ( $good === self::bodies( $now ) && true !== $full && self::is_kept() ) {
+			self::set_sending( 'yes' );
+			return array( 'ok' => false, 'message' => 'Browsers get the WebP copies. The newer lines for them did not work here, so the older ones stay. Nothing was changed.' );
 		} elseif ( $good === $now && ! $old ) {
 			// The copy for the test stays.
 			$ok = ! $copy || self::done() ? true : null;
@@ -967,39 +1080,32 @@ class GuardNgin_Rules {
 			self::set_sending( 'no' );
 			return array( 'ok' => false, 'message' => 'Rules in a folder above uploads would not work there any more. A person must decide. Nothing was changed.' );
 		} else {
-			$php = self::stops_php();
-			$one = self::single();
-			$ok  = self::add(
-				'webp',
-				static function () use ( $file, $good, $php, $one, &$say ) {
-					$now = self::sends( $file );
-					if ( $good === $now ) {
-						// The same address for both, as visitors ask it. A cache that ignores Vary mixes them up here.
-						$now = self::sends( $file, true );
-					}
-					if ( 'copy' === $now[1] ) {
-						self::$why = 'cache';
-						$say       = self::MIXED;
-						return false;
-					}
-					if ( in_array( 'none', $now, true ) ) {
-						return null;
-					}
-					if ( $good !== $now ) {
-						return in_array( 'error', $now, true ) ? false : 'wait';
-					}
-					// The new rule must not switch off a rule for PHP files that stands in a folder above.
-					$ok = $php ? self::stops_php() : true;
-					// A picture without a copy stays what it is.
-					$r = $ok && $one ? self::ask( self::path( $one ), 'image/webp,*/*' ) : null;
-					return $r ? ( $r['code'] ? 200 === $r['code'] && ! self::is_webp( $r ) : null ) : $ok;
-				},
-				$copy
-			);
+			$php         = self::stops_php();
+			self::$renew = self::is_behind();
+			try {
+				$ok = self::add(
+					'webp',
+					static function () use ( $file, $php, $one, &$say ) {
+						$ok = self::complete( $file, $one );
+						if ( 'mixed' === $ok ) {
+							self::$why = 'cache';
+							$say       = self::MIXED;
+							return false;
+						}
+						// The new rule must not switch off a rule for PHP files that stands in a folder above.
+						return true === $ok && $php ? self::stops_php() : $ok;
+					},
+					$copy,
+					// The older lines can give good answers too, now and then.
+					! $old
+				);
+			} finally {
+				self::$renew = false;
+			}
 			if ( $old && ! $ok ) {
 				false === $ok && self::remember( 'newer', time() );
 				$back = array_diff( self::TYPE, self::ours( self::read() ) );
-				return array( 'ok' => false, 'message' => ( false === $ok ? 'The newer lines for WebP copies do not work here.' : 'The newer lines for WebP copies could not be tested on the website.' ) . ( $back ? ' The lines from before are back.' : ' uploads/.htaccess could not be put back yet.' ) );
+				return array( 'ok' => false, 'unsure' => null === $ok, 'message' => ( false === $ok ? 'The newer lines for WebP copies do not work here.' : 'The newer lines for WebP copies could not be tested on the website.' ) . ( $back ? ' The lines from before are back.' : ' uploads/.htaccess could not be put back yet.' ) );
 			}
 			if ( $old ) {
 				self::set_sending( 'yes' );
@@ -1066,10 +1172,10 @@ class GuardNgin_Rules {
 	 * Until 1.3.0 GuardNgin asked once, at once. A server that needs some seconds for a new .htaccess was then one that does
 	 * not follow it. Forget that once.
 	 *
-	 * @return bool Is there something to try again, or a rule to bring up to date?
+	 * @return bool Is there something to try again?
 	 */
 	public static function forget_server() {
-		$again = self::is_behind();
+		$again = false;
 		foreach ( array( 'php', 'webp' ) as $rule ) {
 			if ( 'server' === self::why_not( $rule ) ) {
 				self::remember( $rule, null );
