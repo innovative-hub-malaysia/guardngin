@@ -243,11 +243,22 @@ class GuardNgin_Login_Keys {
 		$own = is_object( $aio_wp_security ) && isset( $aio_wp_security->configs ) && is_object( $aio_wp_security->configs ) ? $aio_wp_security->configs : null;
 		if ( $own && method_exists( $own, 'load_config' ) && method_exists( $own, 'set_value' ) ) {
 			// It saves all settings as it knows them, so first the ones of now.
-			$own->load_config();
-			$own->set_value( self::NAME, $on ? '1' : '', true );
-		} else {
-			$all[ self::NAME ] = $on ? '1' : '';
+			try {
+				$own->load_config();
+				$own->set_value( self::NAME, $on ? '1' : '', true );
+			} catch ( Throwable $e ) {
+				// Another plugin that hears of the change can stop with an error. What counts is what was saved.
+				unset( $e );
+			}
+			if ( self::value( self::read() ) === $on ) {
+				return true;
+			}
+		}
+		$all[ self::NAME ] = $on ? '1' : '';
+		try {
 			update_option( self::OPTION, $all );
+		} catch ( Throwable $e ) {
+			unset( $e );
 		}
 		return self::value( self::read() ) === $on;
 	}

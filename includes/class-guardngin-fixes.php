@@ -31,7 +31,10 @@ class GuardNgin_Fixes {
 	/** Start of the message then. */
 	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
 
-	/** When PHP is killed so many times in the later test too, the old value comes back without one. */
+	/**
+	 * When the later test ends so many times with an error, or because PHP was killed, the old value comes back without one.
+	 * When that ends so too, as many times, the line is closed and a person reads it.
+	 */
 	const TRIES = 3;
 
 	/** The line of the fix that runs now. @var array|null */
@@ -180,6 +183,9 @@ class GuardNgin_Fixes {
 	 * @return array
 	 */
 	public static function judge( $i, $time = 0 ) {
+		if ( $i['fix'] && self::is_open( $i['fix'] ) ) {
+			return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
+		}
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
 		}
@@ -372,6 +378,21 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * Did this fix make a change that is not tested to the end? Only for what a person reads.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function is_open( $id ) {
+		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
+			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * End the fixes in which PHP was killed after the change. The caller has the lock.
 	 */
 	public static function finish_open() {
@@ -391,6 +412,10 @@ class GuardNgin_Fixes {
 	private static function finish( $line, $say ) {
 		$tries      = (int) $line['open'];
 		self::$line = null;
+		if ( $tries >= 2 * self::TRIES ) {
+			unset( $line['open'] );
+			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at this point and at the website once.' ) );
+		}
 		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
 		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
 		self::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );

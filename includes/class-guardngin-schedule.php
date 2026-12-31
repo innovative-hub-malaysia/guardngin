@@ -102,7 +102,12 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				// Nobody looks after these any more.
 				guardngin_load_checks();
-				GuardNgin_Fixes::finish_open();
+				$lock = GuardNgin_Lock::take();
+				if ( $lock ) {
+					GuardNgin_Fixes::finish_open();
+					GuardNgin_Lock::give( $lock );
+				}
+				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
 			}

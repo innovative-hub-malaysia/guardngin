@@ -271,6 +271,15 @@ group( 'email log: a refused login between two rounds', static function () {
 	same( 'enquiries: one is open', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
 	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at - 90000, 'last' => $at - 80000 );
 	same( 'enquiries: an open one from another time', false, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
+	// Form Vault 2.0 has no word about unsent ones, and a later one could name them in another way. Then they are counted.
+	$db->vault = array( $at + 3600 );
+	foreach ( array( 'none' => null, 'empty' => array(), 'only the number' => array( 'open' => 0 ), 'no last one' => array( 'open' => 0, 'first' => 0 ), 'no list' => 0 ) as $what => $unsent ) {
+		$GLOBALS['vault_says'] = array( 'version' => '2.0.0', 'sources' => array( 'cf7' ), 'healthy' => true, 'saves_since' => $at - 9, 'leads_30_days' => 5, 'last_lead' => $at, 'oldest_lead' => $at - 9 ) + ( null === $unsent ? array() : array( 'unsent' => $unsent ) );
+		$all                   = $look( array( 'sent', $no, 'sent' ) );
+		same( "enquiries: Form Vault does not say it, $what", array( 'ask', 'Enquiries that did not arrive by email: 1' ), isset( $all['maillog-enquiries'] ) ? array( $all['maillog-enquiries']['status'], $all['maillog-enquiries']['title'] ) : array_keys( $all ) );
+	}
+	$GLOBALS['vault_says'] = array( 'version' => '9.0.0' );
+	same( 'enquiries: Form Vault says nothing that GuardNgin knows', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
 	$GLOBALS['wpdb'] = new Fake_Db();
 	$GLOBALS['zone'] = 'UTC';
 } );
@@ -307,8 +316,8 @@ function website( $web ) {
 		$is   = 0 === strpos( $url, home_url() ) && isset( $web[ $path ] ) ? $web[ $path ] : 404;
 		usleep( 3000 );
 		$body = is_string( $is ) ? $is : '';
-		if ( isset( $args['limit_response_size'] ) ) {
-			// As WordPress: the rest is not loaded, and nobody says so.
+		if ( ! empty( $args['limit_response_size'] ) ) {
+			// As WordPress: the rest is not loaded, and nobody says so. 0 = no limit.
 			$body = substr( $body, 0, $args['limit_response_size'] );
 		}
 		$GLOBALS['sizes'][ $path ] = strlen( $body );
@@ -422,7 +431,7 @@ group( 'sitemap: a point of its own', static function () {
 		same( "sitemap: cut before $rest", array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~more than 1 address\b~', $say ) ) );
 	}
 	$say = $look( array( '/robots.txt' => $robots . str_repeat( '# x', 400000 ), '/map.xml' => sitemap( array( '/a/' ) ), '/a/' => str_repeat( 'x', 3 * MB_IN_BYTES ) ) );
-	same( 'sitemap: a very large page and robots.txt are not loaded completely', array( 'ok', true, true ), array( strtok( $say, ' ' ), $GLOBALS['sizes']['/a/'] <= 2048, $GLOBALS['sizes']['/robots.txt'] <= 512 * KB_IN_BYTES ) );
+	same( 'sitemap: a very large page and robots.txt are not loaded completely', array( 'ok', 2048, 512 * KB_IN_BYTES ), array( strtok( $say, ' ' ), $GLOBALS['sizes']['/a/'], $GLOBALS['sizes']['/robots.txt'] ) );
 
 	// Without a line in robots.txt.
 	$say = $look( array( '/robots.txt' => "User-agent: *\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
@@ -676,6 +685,7 @@ group( 'PHP errors: only those of the website', static function () {
 		'a text that names it'             => "Fatal error:  Uncaught Exception: Please run this with wp-cli, not in Command line code in $in:12\nStack trace:\n#0 {main}\n  thrown in $in on line 12",
 		'a text that names a packed file'  => "Fatal error:  Uncaught Exception: cannot open phar:///usr/local/bin/wp-cli.phar/x.php in $in:12\nStack trace:\n#0 " . ABSPATH . "index.php(17): fopen('phar:///usr/loc...')\n#1 {main}\n  thrown in $in on line 12",
 		'a library of the server'          => "Fatal error:  Uncaught Error: x in /usr/share/php/Mail.php:12\nStack trace:\n#0 $in(3): Mail->send()\n#1 {main}\n  thrown in /usr/share/php/Mail.php on line 12",
+		'a packed WP-CLI in a plugin'      => "Fatal error:  Uncaught Error: x in phar://" . ABSPATH . "wp-content/plugins/tool/wp-cli.phar/php/utils.php:12\nStack trace:\n#0 " . ABSPATH . "wp-content/plugins/tool/tool.php(20): WP_CLI\\Utils\\x()\n#1 " . ABSPATH . "index.php(17): require()\n#2 {main}\n  thrown in phar://" . ABSPATH . 'wp-content/plugins/tool/wp-cli.phar/php/utils.php on line 12',
 		'a packed library of the server'   => "Fatal error:  Uncaught Error: x in phar:///usr/share/php/aws.phar/a.php:12\nStack trace:\n#0 $in(3): Aws->send()\n#1 {main}\n  thrown in phar:///usr/share/php/aws.phar/a.php on line 12",
 		'another path, WordPress itself'   => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-load.php on line 3',
 		'another path, the first file'     => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-blog-header.php on line 3',
@@ -696,8 +706,10 @@ group( 'PHP errors: only those of the website', static function () {
 	// WordPress allows wp-config.php one folder higher, and a website can keep its libraries there.
 	$higher = $at( 60 ) . "Parse error:  syntax error, unexpected identifier \"define\" in $up/wp-config.php on line 31";
 	same( 'errors: wp-config.php one folder higher', array( 1, 0, 60 ), $read( $higher ) );
-	file_put_contents( ABSPATH . 'wp-config.php', '<?php' );
+	// A path that does not exist here can be another name of the website, so this one has to exist.
 	file_put_contents( "$up/wp-config.php", '<?php' );
+	same( 'errors: wp-config.php one folder higher, and it is there', array( 1, 0, 60 ), $read( $higher ) );
+	file_put_contents( ABSPATH . 'wp-config.php', '<?php' );
 	same( 'errors: wp-config.php of another website', array( 0, 1, null ), $read( $higher ) );
 	unlink( "$up/wp-config.php" );
 	unlink( ABSPATH . 'wp-config.php' );
