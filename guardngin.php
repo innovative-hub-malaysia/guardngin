@@ -55,6 +55,14 @@ GuardNgin_Watch::init();
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.
  */
 function guardngin_load_checks() {
+	if ( class_exists( 'GuardNgin_Runner', false ) ) {
+		// It is the last one.
+		return;
+	}
+	if ( ! is_file( GUARDNGIN_DIR . 'includes/class-guardngin-runner.php' ) ) {
+		// Deleted, or an update is half done. PHP would stop at a missing file; this can be caught.
+		throw new RuntimeException( 'The files of GuardNgin are not there.' );
+	}
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tools.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';

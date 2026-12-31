@@ -528,6 +528,9 @@ class GuardNgin_Watch {
 	 * @return mixed The new settings, not changed.
 	 */
 	public static function approvals( $new, $old ) {
+		if ( GuardNgin_Quiet::over() ) {
+			return $new;
+		}
 		$names = static function ( $all, $key = 'approved_admins' ) {
 			return is_array( $all ) && isset( $all[ $key ] ) && is_array( $all[ $key ] ) ? array_map( 'strtolower', array_map( 'strval', $all[ $key ] ) ) : array();
 		};
@@ -894,6 +897,10 @@ class GuardNgin_Watch {
 	 * @param bool   $gone It worked.
 	 */
 	public static function plugin_deleted( $file, $gone = true ) {
+		if ( $gone && GUARDNGIN_BASENAME === $file ) {
+			GuardNgin_Quiet::over( true );
+			return;
+		}
 		if ( $gone ) {
 			self::note( 'plugins', self::folder( $file ), null );
 			self::note( 'active', $file, null );
@@ -1005,7 +1012,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function readonly() {
-		return defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY;
+		return ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) || GuardNgin_Quiet::over();
 	}
 
 	/**

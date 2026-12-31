@@ -24,7 +24,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `guardngin.php` | Start. Loads eleven small files on every request, the checks only when needed. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (30 rounds). Its table `RHYTHM` says what runs daily and what weekly. |
 | `includes/class-guardngin-schedule.php` | The timers: every night a daily round, once a week the full one. |
-| `includes/class-guardngin-quiet.php` | Work in the request of a visitor: prints nothing, throws nothing, errors go into the log of the server. New hooks go through `GuardNgin_Quiet::hook()`. |
+| `includes/class-guardngin-quiet.php` | Work in the request of a visitor: prints nothing, throws nothing, errors go into the log of the server, also a warning in a file of WordPress that GuardNgin has called. New hooks go through `GuardNgin_Quiet::hook()`. After GuardNgin was switched off or deleted, `GuardNgin_Quiet::over()` keeps the rest of the same process quiet: no option comes back. |
 | `includes/class-guardngin-events.php` | What happened on this website, for History and for the portal. |
 | `includes/class-guardngin-watch.php` | Administrators, plugins, loader files and addresses: reports a change at once, and compares them every night with a signed picture. |
 | `includes/class-guardngin-record.php` | Every update, whoever did it: one line in History with the version before. |

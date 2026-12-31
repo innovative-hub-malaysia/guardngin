@@ -58,6 +58,9 @@
 - [ ] Delete GuardNgin: the folder wp-content/guardngin is gone too
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
+- [ ] `wp plugin uninstall guardngin --deactivate`: no `guardngin` option stays, nothing new in `debug.log`
+- [ ] The morning after a night with old pictures: the dashboard has the number of that night
+- [ ] New login keys with WP Rocket: opening a page clears nothing, the timer does it once
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
 - [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
 - [ ] Delete the picture: its copies are gone

@@ -56,6 +56,7 @@ class GuardNgin_Schedule {
 	 * @param bool $network Switched on for the whole network.
 	 */
 	public static function activate( $network = false ) {
+		GuardNgin_Quiet::over( false );
 		self::each_site( $network, array( __CLASS__, 'first' ) );
 	}
 
@@ -90,6 +91,13 @@ class GuardNgin_Schedule {
 				GuardNgin_Rules::back();
 			}
 		);
+		// The last line in History. After this the same process can delete GuardNgin.
+		GuardNgin_Quiet::run(
+			static function () {
+				GuardNgin_Watch::plugin_off( GUARDNGIN_BASENAME );
+			}
+		);
+		GuardNgin_Quiet::over( true );
 	}
 
 	/**

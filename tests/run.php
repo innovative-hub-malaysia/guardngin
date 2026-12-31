@@ -74,6 +74,7 @@ function same( $name, $want, $is ) {
  * @param callable $run  Tests.
  */
 function group( $name, $run ) {
+	GuardNgin_Quiet::over( false ); // A test before has switched GuardNgin off.
 	$_POST                     = array();
 	$_SERVER                   = array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/contact/' );
 	$GLOBALS['stub_admin']     = false;

@@ -454,8 +454,7 @@ class GuardNgin_Record {
 	 * @return array
 	 */
 	private static function read( $name ) {
-		require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
-		$all = GuardNgin_Lock::fresh( $name, array() );
+		$all = GuardNgin_Quiet::load( 'lock' ) ? GuardNgin_Lock::fresh( $name, array() ) : get_option( $name, array() );
 		return is_array( $all ) ? $all : array();
 	}
 

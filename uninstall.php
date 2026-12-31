@@ -7,6 +7,11 @@
 
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
+// WP-CLI can switch it off, call this and delete the files in one process: then its hooks are still there.
+if ( is_callable( array( 'GuardNgin_Quiet', 'over' ) ) ) {
+	GuardNgin_Quiet::over( true );
+}
+
 /**
  * One site.
  */

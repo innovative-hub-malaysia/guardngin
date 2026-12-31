@@ -19,6 +19,43 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Quiet {
 
 	/**
+	 * Was GuardNgin switched off or deleted in this request?
+	 *
+	 * @var bool
+	 */
+	private static $over = false;
+
+	/**
+	 * Switched off or deleted in this request: the hooks are still there, but nothing is written or loaded any more. Else
+	 * options come back after uninstall.php, and files are asked for that are gone.
+	 *
+	 * @param bool|null $is New value.
+	 * @return bool
+	 */
+	public static function over( $is = null ) {
+		self::$over = null === $is ? self::$over : (bool) $is;
+		return self::$over;
+	}
+
+	/**
+	 * Load a class late. Its file can be gone: GuardNgin was deleted, or its update is half done. PHP would stop there, and
+	 * nothing can catch that.
+	 *
+	 * @param string $name Last part of the file name, one word.
+	 * @return bool Is it there?
+	 */
+	public static function load( $name ) {
+		if ( ! class_exists( 'GuardNgin_' . ucfirst( $name ), false ) ) {
+			$file = __DIR__ . '/class-guardngin-' . $name . '.php';
+			if ( ! is_file( $file ) ) {
+				return false;
+			}
+			require_once $file;
+		}
+		return true;
+	}
+
+	/**
 	 * Do a piece of work of GuardNgin itself.
 	 *
 	 * @param callable $do   Work.
@@ -88,6 +125,9 @@ class GuardNgin_Quiet {
 	 */
 	public static function hook( callable $do ) {
 		return static function ( ...$args ) use ( $do ) {
+			if ( self::$over ) {
+				return isset( $args[0] ) ? $args[0] : null;
+			}
 			return self::run(
 				static function () use ( $do, $args ) {
 					return $do( ...$args );

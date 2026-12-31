@@ -108,7 +108,7 @@ class GuardNgin_Events {
 	 * @param array  $data   More about it. Too much is left out.
 	 */
 	public static function add( string $type, string $id, string $status, string $title, array $data = array() ) {
-		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
+		if ( ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) || GuardNgin_Quiet::over() ) {
 			return;
 		}
 		GuardNgin_Quiet::run(
@@ -220,8 +220,7 @@ class GuardNgin_Events {
 	 * @return array
 	 */
 	private static function fresh() {
-		require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
-		$list = GuardNgin_Lock::fresh( self::OPTION, array() );
+		$list = GuardNgin_Quiet::load( 'lock' ) ? GuardNgin_Lock::fresh( self::OPTION, array() ) : get_option( self::OPTION, array() );
 		return is_array( $list ) ? $list : array();
 	}
 

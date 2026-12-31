@@ -145,3 +145,90 @@ group( 'trial: a warning in a file of WordPress', static function () {
 	restore_error_handler();
 	array_map( 'unlink', array_filter( array( $core, $them, ABSPATH . 'trial.log' ), 'is_file' ) );
 } );
+
+group( 'trial: switched off, deleted, all in one process', static function () {
+	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
+	$start = static function () {
+		$GLOBALS['wpdb']    = new Fake_Db();
+		$GLOBALS['cron']    = array();
+		$GLOBALS['options'] = array( 'active_plugins' => array( GUARDNGIN_BASENAME, 'x/x.php' ) );
+		GuardNgin_Schedule::activate();
+		$GLOBALS['cron']    = array();
+		request();
+		$done = new ReflectionProperty( 'GuardNgin_Watch', 'done' );
+		PHP_VERSION_ID < 80100 && $done->setAccessible( true );
+		$done->setValue( null, array() );
+		GuardNgin_Maillog::init();
+		GuardNgin_Schedule::init();
+		GuardNgin_Pictures::init();
+		GuardNgin_Record::init();
+		GuardNgin_Watch::init();
+	};
+	$work  = static function () {
+		do_action( 'deactivated_plugin', GUARDNGIN_BASENAME, false );
+		do_action( 'deleted_plugin', GUARDNGIN_BASENAME, true );
+		do_action( 'deactivated_plugin', 'x/x.php', false );
+		do_action( 'update_option_users_can_register', '0', '1' );
+		do_action( 'wp_mail_succeeded', array( 'to' => 'x@example.com' ) );
+		do_action( 'init' );
+		do_action( 'shutdown' );
+	};
+	$start();
+	do_action( 'update_option_users_can_register', '0', '1' );
+	same( 'off: control, it does work before', true, null !== get_option( GuardNgin_Watch::NOTES, null ) );
+	GuardNgin_Schedule::deactivate();
+	$last = GuardNgin_Events::all( 0, 1 );
+	same( 'off: the last event says who went', GUARDNGIN_BASENAME, $last ? $last[0]['data']['plugin'] : '' );
+	$GLOBALS['options'] = array( 'blogname' => 'x' ); // uninstall.php.
+	same( 'off: filters give their value back', 'text', apply_filters( 'rocket_advanced_cache_file', 'text' ) );
+	$work();
+	GuardNgin_Events::add( 'guard', 'x', 'info', 'x' );
+	GuardNgin_Watch::plugin_off( 'y/y.php' );
+	same( 'off: nothing is written any more', array( array( 'blogname' => 'x' ), array() ), array( $GLOBALS['options'], $GLOBALS['cron'] ) );
+
+	// Deleted without switching it off, as "wp plugin delete" does it.
+	$start();
+	$GLOBALS['options'] = array( 'blogname' => 'x' );
+	do_action( 'deleted_plugin', GUARDNGIN_BASENAME, true );
+	$work();
+	same( 'off: deleted while it is active', array( 'blogname' => 'x' ), array_diff_key( $GLOBALS['options'], array( 'active_plugins' => 1 ) ) );
+	$start();
+	do_action( 'update_option_users_can_register', '0', '1' );
+	same( 'off: switched on again, it works again', true, null !== get_option( GuardNgin_Watch::NOTES, null ) );
+	same( 'off: uninstall.php says it too', 1, preg_match( '~GuardNgin_Quiet::over\( true \)~', file_get_contents( GUARDNGIN_DIR . 'uninstall.php' ) ) );
+
+	// The files are gone, and only what every request loads is in memory: no fatal error.
+	$dir   = sys_get_temp_dir() . '/guardngin-gone-' . getmypid();
+	$child = "$dir.php";
+	mkdir( "$dir/includes", 0777, true );
+	foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch' ) as $f ) {
+		copy( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", "$dir/includes/class-guardngin-$f.php" );
+	}
+	preg_match( '~(?<=^function )guardngin_load_checks\(\) \{.*?^\}~ms', file_get_contents( GUARDNGIN_DIR . 'guardngin.php' ), $m );
+	file_put_contents(
+		$child,
+		'<?php foreach ( array( "GUARDNGIN_DIR" => ' . var_export( "$dir/", true ) . ', "ABSPATH" => ' . var_export( "$dir/", true ) . ', "WP_CONTENT_DIR" => ' . var_export( "$dir/wp-content", true ) . ', "WP_PLUGIN_DIR" => ' . var_export( "$dir/wp-content/plugins", true ) . ', "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "GUARDNGIN_VERSION" => "9.0.0", "WPINC" => "wp-includes", "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824, "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800 ) as $k => $v ) { defined( $k ) || define( $k, $v ); }
+		ini_set( "log_errors", "0" );
+		require ' . var_export( __DIR__ . '/stubs.php', true ) . ';
+		foreach ( glob( GUARDNGIN_DIR . "includes/*.php" ) as $f ) { require $f; }
+		function real_' . $m[0] . '
+		array_map( "unlink", glob( GUARDNGIN_DIR . "includes/*.php" ) );
+		clearstatcache();
+		$GLOBALS["options"] = array();
+		GuardNgin_Watch::init();
+		GuardNgin_Record::init();
+		GuardNgin_Events::add( "guard", "x", "info", "x" );
+		do_action( "deactivated_plugin", "x/x.php", false );
+		do_action( "shutdown" );
+		try {
+			real_guardngin_load_checks();
+		} catch ( RuntimeException $e ) {
+			echo "CAUGHT ";
+		}
+		echo "ALIVE:", count( get_option( "guardngin_events" ) );'
+	);
+	$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $child ) . ' 2>&1' );
+	unlink( $child );
+	wipe( $dir );
+	same( 'off: without its files it still does not stop PHP', 'CAUGHT ALIVE:2', substr( $out, -300 ) );
+} );

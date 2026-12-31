@@ -60,6 +60,9 @@ class GuardNgin_Maillog {
 	 * @param string $error  Error text. Only its kind is kept.
 	 */
 	public static function add( $result, $mail, $error = '' ) {
+		if ( GuardNgin_Quiet::over() ) {
+			return;
+		}
 		GuardNgin_Quiet::run(
 			static function () use ( $result, $mail, $error ) {
 				self::write( $result, $mail, $error );
