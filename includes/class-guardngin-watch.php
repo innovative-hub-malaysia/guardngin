@@ -1,0 +1,1184 @@
+<?php
+/**
+ * Important changes: noted at once when they go through WordPress, and found by a comparison with a stored picture of
+ * the website when they do not (directly in the database or on the disk).
+ *
+ * The hooks run in every request, so they only look at the change itself and save one small option.
+ *
+ * Whoever can write into the database could also write "this is known" there. So the picture and the notes carry a
+ * signature made with the security keys of wp-config.php, which are not in the database.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Watch
+ */
+class GuardNgin_Watch {
+
+	/** The picture: part => key => value, and "open" = changes that nobody has explained. */
+	const OPTION = 'guardngin_watch';
+
+	/** Changes that went through WordPress since the last picture. list = "part:key" => time, value after it; sig. */
+	const NOTES = 'guardngin_watch_notes';
+
+	/** The security plugin of our websites. */
+	const SECURITY = 'all-in-one-wp-security-and-firewall/wp-security.php';
+
+	/** An unexplained change is shown this long. The event stays longer. */
+	const DAYS = 30;
+
+	/** These stay urgent, whoever did it. */
+	const URGENT = array( 'watch-admin-new', 'watch-security-off', 'watch-address', 'watch-picture', 'watch-admin-double' );
+
+	/**
+	 * Every event: id => type, status, title. No names, addresses or paths in a title: they go into the data. The status
+	 * is for a change by somebody who is not known. See event().
+	 *
+	 * @var array
+	 */
+	const EVENTS = array(
+		'watch-admin-new'        => array( 'user', 'urgent', 'New administrator that is not in the list of known ones' ),
+		'watch-admin-known'      => array( 'user', 'info', 'A known person became administrator' ),
+		'watch-admin-email'      => array( 'user', 'todo', 'The email address of an administrator was changed' ),
+		'watch-admin-password'   => array( 'user', 'todo', 'The password of an administrator was changed' ),
+		'watch-admin-double'     => array( 'user', 'urgent', 'Two accounts have the login name of one administrator' ),
+		'watch-confirm'          => array( 'user', 'todo', 'The administrators have to be confirmed on the dashboard' ),
+		'watch-approved'         => array( 'user', 'urgent', 'A name was added to the list of known administrators' ),
+		'watch-picture'          => array( 'problem', 'urgent', 'What GuardNgin keeps for its comparison was changed or deleted' ),
+		'watch-plugin-installed' => array( 'plugin', 'todo', 'A plugin was installed' ),
+		'watch-plugin-on'        => array( 'plugin', 'todo', 'A plugin was switched on' ),
+		'watch-plugin-off'       => array( 'plugin', 'todo', 'A plugin was switched off' ),
+		'watch-plugin-deleted'   => array( 'plugin', 'todo', 'A plugin was deleted' ),
+		'watch-security-off'     => array( 'plugin', 'urgent', 'The security plugin is off' ),
+		'watch-editor-on'        => array( 'problem', 'todo', 'Files can be edited in wp-admin again' ),
+		'watch-registration-on'  => array( 'problem', 'todo', 'Anyone can register now' ),
+		'watch-address'          => array( 'problem', 'urgent', 'The address of the website was changed' ),
+		'watch-site-email'       => array( 'problem', 'todo', 'The administration email was changed' ),
+		'watch-file-mu'          => array( 'file', 'todo', 'A file in mu-plugins is new or changed' ),
+		'watch-file-loader'      => array( 'file', 'todo', 'A loader file in wp-content is new or changed' ),
+		'watch-file-uploads'     => array( 'file', 'todo', 'New PHP file in uploads' ),
+	);
+
+	/**
+	 * What this request has reported already: one click can fire several hooks.
+	 *
+	 * @var array
+	 */
+	private static $done = array();
+
+	/**
+	 * Users that were administrator before their rights are saved.
+	 *
+	 * @var array
+	 */
+	private static $was = array();
+
+	/**
+	 * Hooks.
+	 */
+	public static function init() {
+		add_action( 'update_user_meta', array( __CLASS__, 'before_rights' ), 10, 3 );
+		add_action( 'updated_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
+		add_action( 'added_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
+		add_action( 'granted_super_admin', array( __CLASS__, 'super_admin' ) );
+		add_action( 'revoked_super_admin', array( __CLASS__, 'super_admin_gone' ) );
+		add_action( 'deleted_user', array( __CLASS__, 'user_gone' ) );
+		add_action( 'profile_update', array( __CLASS__, 'profile' ), 10, 2 );
+		add_action( 'wp_set_password', array( __CLASS__, 'password' ), 10, 3 );
+		add_action( 'activated_plugin', array( __CLASS__, 'plugin_on' ) );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'plugin_off' ) );
+		add_action( 'deleted_plugin', array( __CLASS__, 'plugin_deleted' ), 10, 2 );
+		add_action( 'upgrader_process_complete', array( __CLASS__, 'plugin_installed' ), 10, 2 );
+		add_action( 'update_option_users_can_register', array( __CLASS__, 'registration' ), 10, 2 );
+		add_action( 'update_site_option_registration', array( __CLASS__, 'network_registration' ), 10, 3 );
+		add_action( 'update_option_aio_wp_security_configs', array( __CLASS__, 'editor' ), 10, 2 );
+		add_action( 'update_option_siteurl', array( __CLASS__, 'address' ), 10, 3 );
+		add_action( 'update_option_home', array( __CLASS__, 'address' ), 10, 3 );
+		add_action( 'update_option_admin_email', array( __CLASS__, 'site_email' ), 10, 2 );
+		add_filter( 'pre_update_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'approvals' ), 10, 2 );
+		add_filter( 'rocket_advanced_cache_file', array( __CLASS__, 'rocket_file' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * Security keys that are written in wp-config.php. The ones that WordPress makes itself are in the database, where
+	 * an attacker of the database can read them.
+	 *
+	 * @param array|null $all Values, null = of this website.
+	 * @return string Empty when there are none.
+	 */
+	public static function keys( $all = null ) {
+		if ( null === $all ) {
+			$all = array();
+			foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $name ) {
+				$all[] = defined( $name ) ? (string) constant( $name ) : '';
+			}
+		}
+		$good = array();
+		foreach ( $all as $key ) {
+			if ( strlen( $key ) >= 20 && 'put your unique phrase here' !== $key ) {
+				$good[] = $key;
+			}
+		}
+		return implode( '', array_unique( $good ) );
+	}
+
+	/**
+	 * Signature of a saved value, only good for this option on this website.
+	 *
+	 * @param string $name Option.
+	 * @param array  $data Value.
+	 * @return string
+	 */
+	private static function sign( $name, $data ) {
+		unset( $data['sig'] );
+		$keys = self::keys();
+		return hash_hmac( 'sha256', $name . '|' . get_current_blog_id() . '|' . serialize( $data ), '' === $keys ? wp_salt() : $keys ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- never read back.
+	}
+
+	/**
+	 * Save a value with its signature.
+	 *
+	 * @param string $name Option.
+	 * @param array  $data Value.
+	 */
+	private static function keep( $name, $data ) {
+		$data['sig'] = self::sign( $name, $data );
+		update_option( $name, $data, false );
+	}
+
+	/**
+	 * Read a value.
+	 *
+	 * @param string $name Option.
+	 * @return array Value, and whether it is ours: true, false = changed by somebody else, null = there is none.
+	 */
+	private static function kept( $name ) {
+		$data = get_option( $name, null );
+		if ( null === $data ) {
+			return array( array(), null );
+		}
+		$ours = is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && hash_equals( self::sign( $name, $data ), $data['sig'] );
+		return array( is_array( $data ) ? $data : array(), $ours );
+	}
+
+	/**
+	 * The notes. Notes that are not ours count as none.
+	 *
+	 * @return array list, and broken = there were some that are not ours.
+	 */
+	private static function notes() {
+		list( $data, $ours ) = self::kept( self::NOTES );
+		if ( ! $ours ) {
+			return array( array(), false === $ours );
+		}
+		return array( $data['list'], ! empty( $data['broken'] ) );
+	}
+
+	/**
+	 * The file that says that there was a picture. Outside the database, for somebody who can only write there.
+	 *
+	 * @return string
+	 */
+	private static function proof_file() {
+		return WP_CONTENT_DIR . '/guardngin/proof-' . get_current_blog_id() . '.php';
+	}
+
+	/**
+	 * Was there a picture of this website before? A proof with a signature of other keys came with files of another
+	 * website, and does not count.
+	 *
+	 * @return bool
+	 */
+	private static function has_proof() {
+		$text = is_readable( self::proof_file() ) ? (string) file_get_contents( self::proof_file() ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// Without keys in wp-config.php the signature depends on the database, so it says nothing.
+		return '' !== $text && ( '' === self::keys() || false !== strpos( $text, self::sign( 'proof', array() ) ) );
+	}
+
+	/**
+	 * Write the proof. It is a PHP file that stops at once, so nobody can read it from the internet on any server. When
+	 * the folder cannot be written there is none.
+	 */
+	private static function write_proof() {
+		if ( ! self::has_proof() && wp_mkdir_p( dirname( self::proof_file() ) ) ) {
+			@file_put_contents( self::proof_file(), "<?php\nexit; // GuardNgin keeps here that this website was looked at: " . self::sign( 'proof', array() ) . "\n", LOCK_EX ); // phpcs:ignore
+		}
+	}
+
+	/**
+	 * The known administrators that a person has confirmed. A name that is only in the database is left out.
+	 *
+	 * Without a picture of ours only what was confirmed since then counts: somebody could have deleted the picture and
+	 * then added a name.
+	 *
+	 * @return array Logins.
+	 */
+	public static function approved() {
+		$list                = (array) GuardNgin_Settings::get( 'approved_admins' );
+		list( $all, $ours )  = self::kept( self::OPTION );
+		list( $notes )       = self::notes();
+		$had                 = $ours && isset( $all['parts']['approved'] ) ? $all['parts']['approved'] : array();
+		$out                 = array();
+		foreach ( $list as $login ) {
+			$key = strtolower( $login );
+			if ( isset( $had[ $key ] ) || ! empty( $notes[ 'approved:' . $key ]['value'] ) ) {
+				$out[] = $login;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * May this request say who is known? Only the command line, GuardNgin itself, and somebody who may change GuardNgin.
+	 *
+	 * @return bool
+	 */
+	private static function may_approve() {
+		return ( defined( 'WP_CLI' ) && WP_CLI ) || self::is_own() || ( function_exists( 'wp_get_current_user' ) && is_user_logged_in() && GuardNgin_Settings::may_change() );
+	}
+
+	/**
+	 * A person says that this administrator is known. Needed when the name is in the list already, but did not come
+	 * there through WordPress.
+	 *
+	 * @param string $login User name.
+	 * @return bool
+	 */
+	public static function approve( $login ) {
+		if ( ! self::may_approve() ) {
+			return false;
+		}
+		self::note( 'approved', strtolower( $login ), 1 );
+		return true;
+	}
+
+	/**
+	 * The settings of GuardNgin are saved: who is new in the list of known administrators, and may this request do that?
+	 *
+	 * @param mixed $new New settings.
+	 * @param mixed $old Settings before.
+	 * @return mixed The new settings, not changed.
+	 */
+	public static function approvals( $new, $old ) {
+		$names = static function ( $all ) {
+			return is_array( $all ) && isset( $all['approved_admins'] ) && is_array( $all['approved_admins'] ) ? array_map( 'strtolower', array_map( 'strval', $all['approved_admins'] ) ) : array();
+		};
+		foreach ( array_diff( $names( $new ), $names( $old ) ) as $login ) {
+			if ( ! self::approve( $login ) ) {
+				self::event( 'watch-approved', array( 'login' => $login ), $login );
+			}
+		}
+		foreach ( array_diff( $names( $old ), $names( $new ) ) as $login ) {
+			self::note( 'approved', $login, null );
+		}
+		return $new;
+	}
+
+	/**
+	 * WP Rocket makes its loader file now: exactly this content is known.
+	 *
+	 * @param mixed $text Content.
+	 * @return mixed The same.
+	 */
+	public static function rocket_file( $text ) {
+		if ( is_string( $text ) && '' !== $text ) {
+			self::note( 'loaders', 'advanced-cache.php', self::sum_of( 'advanced-cache.php', $text ) );
+		}
+		return $text;
+	}
+
+	/**
+	 * Report one change, once per request.
+	 *
+	 * Our own work, and what a known administrator does in WordPress, is only written down. Three things stay urgent
+	 * whoever did it: a hacker can use the account of a known person.
+	 *
+	 * @param string $id   Event.
+	 * @param array  $data Details.
+	 * @param string $key  What was changed, for "once".
+	 */
+	private static function event( $id, $data, $key = '' ) {
+		if ( isset( self::$done[ $id . '|' . $key ] ) || ! class_exists( 'GuardNgin_Events' ) ) {
+			return;
+		}
+		self::$done[ $id . '|' . $key ] = true;
+		list( $type, $status, $title ) = self::EVENTS[ $id ];
+		if ( ! empty( $data['found'] ) ) {
+			// Found by the comparison: whoever is logged in now did not do it.
+			$title .= 'watch-confirm' === $id ? '' : ', not through WordPress';
+			$status = 'info' === $status ? 'todo' : $status;
+		} elseif ( ! in_array( $id, self::URGENT, true ) && 'watch-approved' !== $id && ( self::is_own() || self::by_known() ) ) {
+			$status = 'info';
+		}
+		if ( empty( $data['found'] ) && self::is_own() ) {
+			$data['own'] = true;
+		}
+		GuardNgin_Events::add( $type, $id, $status, $title, $data );
+	}
+
+	/**
+	 * Is GuardNgin doing this itself?
+	 *
+	 * @return bool
+	 */
+	private static function is_own() {
+		return is_callable( array( 'GuardNgin_Events', 'is_own' ) ) && GuardNgin_Events::is_own();
+	}
+
+	/**
+	 * Is a known administrator doing this?
+	 *
+	 * @return bool
+	 */
+	private static function by_known() {
+		return function_exists( 'wp_get_current_user' ) && is_user_logged_in() && self::is_known( (string) wp_get_current_user()->user_login );
+	}
+
+	/**
+	 * This change went through WordPress: the next comparison knows it already. Only this one thing, and only the value
+	 * that it has now: when somebody changes the same thing again past WordPress, that is still found.
+	 *
+	 * @param string $part  Part of the picture.
+	 * @param string $key   Key in it.
+	 * @param mixed  $value Value after the change, null = it is gone.
+	 */
+	private static function note( $part, $key, $value ) {
+		if ( self::readonly() ) {
+			return;
+		}
+		list( $notes, $broken ) = self::notes();
+
+		$n = $part . ':' . $key;
+		unset( $notes[ $n ] );
+		$notes[ $n ] = array( 'time' => time(), 'value' => $value );
+		self::keep( self::NOTES, array( 'list' => array_slice( $notes, -300, null, true ), 'broken' => $broken ) );
+	}
+
+	/**
+	 * An administrator as the picture has it. Only short sums of email and password are kept: enough to see a change,
+	 * useless for anything else.
+	 *
+	 * @param object $u Row of the users table, or WP_User.
+	 * @return array
+	 */
+	private static function person( $u ) {
+		return array( 'login' => (string) $u->user_login, 'email' => substr( sha1( strtolower( $u->user_email ) ), 0, 12 ), 'pass' => substr( sha1( $u->user_pass ), 0, 12 ) );
+	}
+
+	/**
+	 * Note a user in the present state.
+	 *
+	 * @param int  $user  User.
+	 * @param bool $admin Administrator now?
+	 */
+	private static function note_user( $user, $admin ) {
+		$u = $admin ? get_userdata( $user ) : false;
+		self::note( 'admins', $user, $u ? self::person( $u ) : null );
+	}
+
+	/**
+	 * An email address as the picture has it.
+	 *
+	 * @param string $email Address.
+	 * @return string
+	 */
+	private static function mail_sum( $email ) {
+		return GuardNgin_Maillog::mask( $email ) . ' ' . substr( sha1( strtolower( $email ) ), 0, 12 );
+	}
+
+	/**
+	 * Is this person in the list of known administrators?
+	 *
+	 * @param string $login User name.
+	 * @return bool
+	 */
+	private static function is_known( $login ) {
+		return in_array( strtolower( $login ), array_map( 'strtolower', self::approved() ), true );
+	}
+
+	/**
+	 * Are these the saved rights of an administrator?
+	 *
+	 * @param mixed $rights Value of the user meta.
+	 * @return bool
+	 */
+	private static function is_admin_rights( $rights ) {
+		return is_array( $rights ) && ! empty( $rights['administrator'] );
+	}
+
+	/**
+	 * Before the rights of a user are saved: what are they now?
+	 *
+	 * @param int    $row  Row.
+	 * @param int    $user User.
+	 * @param string $key  Meta key.
+	 */
+	public static function before_rights( $row, $user, $key ) {
+		global $wpdb;
+		if ( $wpdb->get_blog_prefix() . 'capabilities' === $key ) {
+			self::$was[ $user ] = self::is_admin_rights( get_user_meta( $user, $key, true ) );
+		}
+	}
+
+	/**
+	 * The rights of a user were saved.
+	 *
+	 * @param int    $row  Row.
+	 * @param int    $user User.
+	 * @param string $key  Meta key.
+	 * @param mixed  $now  New rights.
+	 */
+	public static function rights( $row, $user, $key, $now ) {
+		global $wpdb;
+		if ( $wpdb->get_blog_prefix() . 'capabilities' !== $key ) {
+			return;
+		}
+		$was = ! empty( self::$was[ $user ] );
+		$is  = self::is_admin_rights( $now );
+		unset( self::$was[ $user ] );
+		if ( $was !== $is ) {
+			self::note_user( $user, $is );
+		}
+		if ( $is && ! $was ) {
+			self::new_admin( $user );
+		}
+	}
+
+	/**
+	 * A new administrator of the whole network.
+	 *
+	 * @param int $user User.
+	 */
+	public static function super_admin( $user ) {
+		$u = get_userdata( $user );
+		if ( $u ) {
+			self::note( 'supers', strtolower( $u->user_login ), 1 );
+			self::note_user( $user, true );
+		}
+		self::new_admin( $user );
+	}
+
+	/**
+	 * Somebody is no administrator of the network any more.
+	 *
+	 * @param int $user User.
+	 */
+	public static function super_admin_gone( $user ) {
+		$u = get_userdata( $user );
+		if ( $u ) {
+			self::note( 'supers', strtolower( $u->user_login ), null );
+		}
+	}
+
+	/**
+	 * Report a new administrator.
+	 *
+	 * @param int $user User.
+	 */
+	private static function new_admin( $user ) {
+		$u     = get_userdata( $user );
+		$login = $u ? (string) $u->user_login : '';
+		self::event( self::is_known( $login ) ? 'watch-admin-known' : 'watch-admin-new', array( 'login' => $login, 'user_id' => (int) $user ), $user );
+	}
+
+	/**
+	 * A deleted user is no surprise for the next comparison.
+	 *
+	 * @param int $user User.
+	 */
+	public static function user_gone( $user ) {
+		self::note( 'admins', $user, null );
+	}
+
+	/**
+	 * Is this user an administrator?
+	 *
+	 * @param WP_User|false $u User.
+	 * @return bool
+	 */
+	private static function is_administrator( $u ) {
+		return $u && ( in_array( 'administrator', (array) $u->roles, true ) || ( is_multisite() && is_super_admin( $u->ID ) ) );
+	}
+
+	/**
+	 * A profile was saved.
+	 *
+	 * @param int    $user User.
+	 * @param object $old  User data before.
+	 */
+	public static function profile( $user, $old ) {
+		$u = get_userdata( $user );
+		if ( ! self::is_administrator( $u ) || ! is_object( $old ) ) {
+			return;
+		}
+		$who = array( 'login' => $u->user_login, 'user_id' => (int) $user );
+		if ( strtolower( $u->user_email ) !== strtolower( $old->user_email ) ) {
+			self::note_user( $user, true );
+			self::event( 'watch-admin-email', $who + array( 'from' => GuardNgin_Maillog::mask( $old->user_email ), 'to' => GuardNgin_Maillog::mask( $u->user_email ) ), $user );
+		}
+		if ( $u->user_pass !== $old->user_pass ) {
+			self::note_user( $user, true );
+			self::event( 'watch-admin-password', $who, $user );
+		}
+	}
+
+	/**
+	 * A password was set. WordPress also does this at a login, to save the same password in a newer way: no news.
+	 *
+	 * @param string      $password The password. Never kept.
+	 * @param int         $user     User.
+	 * @param object|null $old      User data before, since WordPress 6.7.
+	 */
+	public static function password( $password, $user, $old = null ) {
+		$u = get_userdata( $user );
+		if ( ! self::is_administrator( $u ) ) {
+			return;
+		}
+		self::note_user( $user, true );
+		if ( doing_filter( 'authenticate' ) || ( is_object( $old ) && ! empty( $old->user_pass ) && wp_check_password( $password, $old->user_pass ) ) ) {
+			return;
+		}
+		self::event( 'watch-admin-password', array( 'login' => $u->user_login, 'user_id' => (int) $user ), $user );
+	}
+
+	/**
+	 * Name of a plugin, for the data of an event.
+	 *
+	 * @param string $file Folder/file.php.
+	 * @return array
+	 */
+	private static function plugin( $file ) {
+		$path = WP_PLUGIN_DIR . '/' . $file;
+		$name = is_file( $path ) ? get_file_data( $path, array( 'name' => 'Plugin Name' ) )['name'] : '';
+		return array( 'plugin' => $file, 'name' => $name );
+	}
+
+	/**
+	 * Folder of a plugin, or the file of a plugin without a folder.
+	 *
+	 * @param string $file Folder/file.php.
+	 * @return string
+	 */
+	private static function folder( $file ) {
+		return strtok( $file, '/' );
+	}
+
+	/**
+	 * A plugin was switched on.
+	 *
+	 * @param string $file Plugin.
+	 */
+	public static function plugin_on( $file ) {
+		self::note( 'active', $file, 1 );
+		self::event( 'watch-plugin-on', self::plugin( $file ), $file );
+	}
+
+	/**
+	 * A plugin was switched off.
+	 *
+	 * @param string $file Plugin.
+	 */
+	public static function plugin_off( $file ) {
+		self::note( 'active', $file, null );
+		if ( self::SECURITY === $file ) {
+			// It kept the file editor closed.
+			self::note( 'settings', 'editor', 1 );
+		}
+		self::event( self::SECURITY === $file ? 'watch-security-off' : 'watch-plugin-off', self::plugin( $file ), $file );
+	}
+
+	/**
+	 * A plugin was deleted.
+	 *
+	 * @param string $file Plugin.
+	 * @param bool   $gone It worked.
+	 */
+	public static function plugin_deleted( $file, $gone = true ) {
+		if ( $gone ) {
+			self::note( 'plugins', self::folder( $file ), null );
+			self::note( 'active', $file, null );
+			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => '' ), $file );
+		}
+	}
+
+	/**
+	 * A plugin was installed. Updates are not reported here.
+	 *
+	 * @param object $upgrader Installer of WordPress.
+	 * @param array  $what     type, action.
+	 */
+	public static function plugin_installed( $upgrader, $what ) {
+		if ( ! is_array( $what ) || ! isset( $what['type'], $what['action'] ) || 'plugin' !== $what['type'] || 'install' !== $what['action'] ) {
+			return;
+		}
+		$folder = isset( $upgrader->result ) && is_array( $upgrader->result ) && ! empty( $upgrader->result['destination_name'] ) ? (string) $upgrader->result['destination_name'] : '';
+		if ( '' !== $folder ) {
+			self::note( 'plugins', $folder, 1 );
+			self::event( 'watch-plugin-installed', array( 'plugin' => $folder, 'name' => isset( $upgrader->new_plugin_data['Name'] ) ? sanitize_text_field( $upgrader->new_plugin_data['Name'] ) : '' ), $folder );
+		}
+	}
+
+	/**
+	 * Registration was changed.
+	 *
+	 * @param mixed $old Before.
+	 * @param mixed $new Now.
+	 */
+	public static function registration( $old, $new ) {
+		self::note( 'settings', 'register', $new ? 1 : 0 );
+		if ( $new && ! $old ) {
+			self::event( 'watch-registration-on', array() );
+		}
+	}
+
+	/**
+	 * Registration of a network was changed.
+	 *
+	 * @param string $name Option.
+	 * @param mixed  $new  Now.
+	 * @param mixed  $old  Before.
+	 */
+	public static function network_registration( $name, $new, $old ) {
+		$open = array( 'user', 'all' );
+		if ( in_array( $new, $open, true ) && ! in_array( $old, $open, true ) ) {
+			self::event( 'watch-registration-on', array() );
+		}
+	}
+
+	/**
+	 * The settings of All-In-One Security were saved: is the file editor open now?
+	 *
+	 * @param mixed $old Before.
+	 * @param mixed $new Now.
+	 */
+	public static function editor( $old, $new ) {
+		$off = static function ( $c ) {
+			return is_array( $c ) && ! empty( $c['aiowps_disable_file_editing'] );
+		};
+		if ( $off( $old ) === $off( $new ) ) {
+			return;
+		}
+		self::note( 'settings', 'editor', $off( $new ) ? 0 : 1 );
+		if ( $off( $old ) ) {
+			self::event( 'watch-editor-on', array() );
+		}
+	}
+
+	/**
+	 * Address without http or https and www: that change is normal.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	private static function bare( $url ) {
+		return untrailingslashit( preg_replace( '~^https?://(www\.)?~', '', strtolower( trim( (string) $url ) ) ) );
+	}
+
+	/**
+	 * The site address was changed.
+	 *
+	 * @param string $old  Before.
+	 * @param string $new  Now.
+	 * @param string $name siteurl or home.
+	 */
+	public static function address( $old, $new, $name = 'home' ) {
+		if ( self::bare( $old ) !== self::bare( $new ) ) {
+			self::note( 'settings', $name, self::bare( $new ) );
+			self::event( 'watch-address', array( 'from' => (string) $old, 'to' => (string) $new ) );
+		}
+	}
+
+	/**
+	 * The administration email was changed.
+	 *
+	 * @param string $old Before.
+	 * @param string $new Now.
+	 */
+	public static function site_email( $old, $new ) {
+		self::note( 'settings', 'admin_email', self::mail_sum( $new ) );
+		self::event( 'watch-site-email', array( 'from' => GuardNgin_Maillog::mask( $old ), 'to' => GuardNgin_Maillog::mask( $new ) ) );
+	}
+
+	/**
+	 * May this run write anything?
+	 *
+	 * @return bool
+	 */
+	private static function readonly() {
+		return defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY;
+	}
+
+	/**
+	 * The website now, read past WordPress: a hack can change what WordPress answers.
+	 *
+	 * @return array Part => key => value. A part that could not be read is null. A part that belongs to the main site of a
+	 *               network is not in the list on the other sites.
+	 */
+	public static function look() {
+		$now = array( 'admins' => self::admins(), 'doubles' => null ) + self::options();
+		if ( is_main_site() ) {
+			if ( is_multisite() ) {
+				$now['supers'] = self::supers();
+				$now['admins'] = self::with_supers( $now['admins'], $now['supers'] );
+			}
+			$now['plugins'] = self::names( WP_PLUGIN_DIR );
+			$now['mu']      = is_dir( WPMU_PLUGIN_DIR ) ? self::sums( self::names( WPMU_PLUGIN_DIR ), WPMU_PLUGIN_DIR ) : array();
+			$now['loaders'] = self::sums( array_fill_keys( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ), 1 ), WP_CONTENT_DIR );
+		}
+		$now['doubles'] = self::doubles( $now['admins'] );
+		return $now;
+	}
+
+	/**
+	 * Login names of administrators that more than one account has. WordPress itself never makes a second one.
+	 *
+	 * @param array|null $admins Administrators.
+	 * @return array|null Login in small letters => number of accounts.
+	 */
+	private static function doubles( $admins ) {
+		global $wpdb;
+		if ( ! $admins ) {
+			return null;
+		}
+		$logins = array_values( array_unique( array_map( 'strtolower', array_column( $admins, 'login' ) ) ) );
+		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_login FROM $wpdb->users WHERE user_login IN ( " . implode( ', ', array_fill( 0, count( $logins ), '%s' ) ) . ' )', $logins ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( $wpdb->last_error || ! $rows ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $rows as $u ) {
+			$login         = strtolower( $u->user_login );
+			$out[ $login ] = isset( $out[ $login ] ) ? $out[ $login ] + 1 : 1;
+		}
+		return array_filter(
+			$out,
+			static function ( $n ) {
+				return $n > 1;
+			}
+		);
+	}
+
+	/**
+	 * Administrators, by SQL.
+	 *
+	 * @return array|null User number => login and a sum of email and password, each.
+	 */
+	private static function admins() {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.user_email, u.user_pass FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+		$out  = array();
+		foreach ( (array) $rows as $u ) {
+			$out[ (int) $u->ID ] = self::person( $u );
+		}
+		// A website without any administrator does not exist: then the question failed.
+		return $out ? $out : null;
+	}
+
+	/**
+	 * Administrators of the network, by SQL.
+	 *
+	 * @return array|null Login in small letters => 1.
+	 */
+	private static function supers() {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_value FROM $wpdb->sitemeta WHERE meta_key = 'site_admins' AND site_id = %d", get_current_network_id() ) );
+		$list = $rows ? @unserialize( $rows[0]->meta_value, array( 'allowed_classes' => false ) ) : false; // phpcs:ignore
+		return is_array( $list ) && $list ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', $list ) ), 1 ) : null;
+	}
+
+	/**
+	 * Administrators of the main site and of the network together, so that email and password of both are compared.
+	 *
+	 * @param array|null $admins Administrators of the site.
+	 * @param array|null $supers Logins of the administrators of the network.
+	 * @return array|null
+	 */
+	private static function with_supers( $admins, $supers ) {
+		global $wpdb;
+		if ( null === $admins || null === $supers ) {
+			return null;
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_login, user_email, user_pass FROM $wpdb->users WHERE user_login IN ( " . implode( ', ', array_fill( 0, count( $supers ), '%s' ) ) . ' )', array_map( 'strval', array_keys( $supers ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+		foreach ( $rows as $u ) {
+			$admins[ (int) $u->ID ] = self::person( $u );
+		}
+		return $admins;
+	}
+
+	/**
+	 * Settings, active plugins and the list of known administrators, by SQL.
+	 *
+	 * @return array settings, active, approved.
+	 */
+	private static function options() {
+		global $wpdb;
+		$row = array();
+		foreach ( (array) $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options WHERE option_name IN ( 'siteurl', 'home', 'admin_email', 'users_can_register', 'active_plugins', 'aio_wp_security_configs', '" . GuardNgin_Settings::OPTION . "' )" ) as $r ) {
+			$row[ $r->option_name ] = (string) $r->option_value;
+		}
+		if ( ! isset( $row['siteurl'], $row['home'], $row['active_plugins'] ) ) {
+			return array( 'settings' => null, 'active' => null, 'approved' => null );
+		}
+		$list   = @unserialize( $row['active_plugins'], array( 'allowed_classes' => false ) ); // phpcs:ignore
+		$aios   = isset( $row['aio_wp_security_configs'] ) ? @unserialize( $row['aio_wp_security_configs'], array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
+		$active = is_array( $list ) ? array_fill_keys( array_map( 'strval', $list ), 1 ) : null;
+		if ( null !== $active && is_multisite() && is_main_site() ) {
+			$active += array_fill_keys( array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ), 1 );
+		}
+		$known = array();
+		if ( isset( $row[ GuardNgin_Settings::OPTION ] ) ) {
+			$own   = @unserialize( $row[ GuardNgin_Settings::OPTION ], array( 'allowed_classes' => false ) ); // phpcs:ignore
+			$known = is_array( $own ) ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', isset( $own['approved_admins'] ) ? (array) $own['approved_admins'] : array() ) ), 1 ) : null;
+		}
+		// The security plugin closes the editor itself, so its setting counts only while it is active.
+		$aios_on = isset( $active[ self::SECURITY ] ) || ( is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ self::SECURITY ] ) );
+		$closed  = $aios_on ? ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ! empty( $aios['aiowps_disable_file_editing'] ) : defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT;
+		return array(
+			'settings' => array(
+				'siteurl'     => self::bare( $row['siteurl'] ),
+				'home'        => self::bare( $row['home'] ),
+				'admin_email' => isset( $row['admin_email'] ) ? self::mail_sum( $row['admin_email'] ) : '',
+				'register'    => empty( $row['users_can_register'] ) ? 0 : 1,
+				'editor'      => $closed ? 0 : 1,
+			),
+			'active'   => $active,
+			'approved' => $known,
+		);
+	}
+
+	/**
+	 * Folders and PHP files directly in a folder.
+	 *
+	 * @param string $dir Folder.
+	 * @return array|null Name => 1. Null when it could not be read.
+	 */
+	private static function names( $dir ) {
+		$list = is_readable( $dir ) ? scandir( $dir ) : false;
+		if ( ! is_array( $list ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $list as $name ) {
+			if ( '.' !== $name[0] && 'index.php' !== $name && ( is_dir( $dir . '/' . $name ) || 'php' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) ) {
+				$out[ $name ] = 1;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Sum of each file. The loader of a known firewall counts as one that never changes.
+	 *
+	 * @param array|null $names Name => 1.
+	 * @param string     $dir   Folder.
+	 * @return array|null
+	 */
+	private static function sums( $names, $dir ) {
+		$out = array();
+		foreach ( (array) $names as $name => $one ) {
+			$file = $dir . '/' . $name;
+			if ( is_file( $file ) ) {
+				$out[ $name ] = GuardNgin_Check_Security::firewall_of( $file ) ? 'known' : ( is_readable( $file ) ? self::sum_of( $name, (string) file_get_contents( $file ) ) : 'closed' );
+			} elseif ( is_dir( $file ) ) {
+				$out[ $name ] = 'folder';
+			}
+		}
+		return null === $names ? null : $out;
+	}
+
+	/**
+	 * Sum of a file. For the loader file of caches also the sum of its structure.
+	 *
+	 * @param string $name Name.
+	 * @param string $text Content.
+	 * @return string
+	 */
+	private static function sum_of( $name, $text ) {
+		return md5( $text ) . ( 'advanced-cache.php' === $name ? ' ' . sha1( self::structure( $text ) ) : '' );
+	}
+
+	/**
+	 * The code of a file without the few things that may change by themselves: the PHP version that it needs, plain
+	 * numbers, and the folder of this website at the start of a path. Everything else stays as it is, also the rest of each path, so a
+	 * path to another file is another structure.
+	 *
+	 * @param string $text PHP file.
+	 * @return string
+	 */
+	public static function structure( $text ) {
+		if ( ! function_exists( 'token_get_all' ) ) {
+			return $text;
+		}
+		$out  = '';
+		$root = wp_normalize_path( ABSPATH );
+		foreach ( token_get_all( $text ) as $one ) {
+			$kind = is_array( $one ) ? $one[0] : 0;
+			$word = is_array( $one ) ? $one[1] : $one;
+			if ( in_array( $kind, array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+			if ( T_LNUMBER === $kind || T_DNUMBER === $kind || ( T_CONSTANT_ENCAPSED_STRING === $kind && preg_match( '~^(["\'])\d+(?:\.\d+){1,2}\1$~', $word ) && preg_match( '~\bversion_compare\((?:phpversion\(\)|PHP_VERSION),$~', $out ) ) ) {
+				$word = "\0number";
+			} elseif ( T_CONSTANT_ENCAPSED_STRING === $kind && 0 === strpos( substr( $word, 1 ), $root ) && false === strpos( $word, '..' ) ) {
+				$word = $word[0] . "\0site/" . substr( $word, 1 + strlen( $root ) );
+			}
+			$out .= ( preg_match( '~\w$~', $out ) && preg_match( '~^\w~', $word ) ? ' ' : '' ) . $word;
+		}
+		return $out;
+	}
+
+	/**
+	 * Compare the website with the picture, report what nobody did in WordPress, and keep the new picture.
+	 *
+	 * The first time a part is seen it is only kept. A part that could not be read keeps its old picture, so that the
+	 * change is found when it can be read again.
+	 *
+	 * @param array $now  Part => key => value, of look() or PHP files in uploads.
+	 * @param int   $time Time when the look started: notes that are younger wait for the next comparison.
+	 * @return array open = unexplained changes, first = parts seen for the first time, unread = parts that could not be read.
+	 */
+	public static function compare( $now, $time = 0 ) {
+		list( $all, $ours )     = self::kept( self::OPTION );
+		list( $notes, $broken ) = self::notes();
+		// Nothing of a picture that somebody else has written is used.
+		$all   = $ours ? $all : array();
+		$open  = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
+		$parts = isset( $all['parts'] ) && is_array( $all['parts'] ) ? $all['parts'] : array();
+		$looks = isset( $all['looks'] ) && is_array( $all['looks'] ) ? $all['looks'] : array();
+		$seen  = isset( $all['seen'] ) && is_array( $all['seen'] ) ? $all['seen'] : array();
+		$time  = $time ? $time : time();
+		$out   = array( 'open' => array(), 'first' => array(), 'unread' => array() );
+		$news  = array();
+		// The picture is gone, but this check has run before: somebody deleted it.
+		$gone = null === $ours && ( isset( GuardNgin_Runner::results()['hacked'] ) || self::has_proof() );
+		if ( false === $ours || $broken || $gone ) {
+			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed' );
+			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed', 'time' => time(), 'value' => 1 );
+		}
+		foreach ( $now as $part => $new ) {
+			if ( null === $new ) {
+				$out['unread'][] = $part;
+				continue;
+			}
+			if ( ! isset( $parts[ $part ] ) && 'approved' === $part ) {
+				// Names that no person has confirmed are not trusted: they could come from anywhere.
+				$out['first'][] = $part;
+				foreach ( array_keys( $new ) as $key ) {
+					if ( empty( $notes[ 'approved:' . $key ]['value'] ) ) {
+						unset( $new[ $key ] );
+						$open[ 'approved:' . $key ] = array( 'id' => 'watch-confirm', 'part' => $part, 'key' => $key, 'time' => time(), 'value' => 1 );
+					}
+				}
+				foreach ( isset( $now['admins'] ) ? $now['admins'] : array() as $key => $one ) {
+					if ( ! isset( $new[ strtolower( $one['login'] ) ] ) ) {
+						$news['watch-confirm'][] = array( 'part' => 'admins', 'key' => $key );
+					}
+				}
+			} elseif ( ! isset( $parts[ $part ] ) && 'doubles' !== $part ) {
+				$out['first'][] = $part;
+			} else {
+				$old = isset( $parts[ $part ] ) ? $parts[ $part ] : array();
+				foreach ( array_keys( $old + $new ) as $key ) {
+					$a = isset( $old[ $key ] ) ? $old[ $key ] : null;
+					$b = isset( $new[ $key ] ) ? $new[ $key ] : null;
+					$n = $part . ':' . $key;
+					// The same, or changed in WordPress to exactly this. A note from before the last look is an old one that
+					// somebody put back.
+					if ( $a === $b || ( isset( $notes[ $n ]['time'] ) && $notes[ $n ]['value'] === $b && $notes[ $n ]['time'] >= ( isset( $seen[ $part ] ) ? $seen[ $part ] : 0 ) ) ) {
+						continue;
+					}
+					$id = self::name_of( $part, $key, $a, $b );
+					// The login of a known administrator on another account number is not that person.
+					$other = 'admins' === $part && null === $a && null !== $b && in_array( strtolower( $b['login'] ), array_map( 'strtolower', array_column( $old, 'login' ) ), true );
+					$id    = $other ? 'watch-admin-new' : $id;
+					if ( 'approved' === $part && $id ) {
+						// It does not count as known, however often it is seen.
+						unset( $new[ $key ] );
+						if ( isset( $open[ $n ] ) && ! self::explained( $open[ $n ] ) ) {
+							continue;
+						}
+					}
+					if ( $id ) {
+						$news[ $id ][]              = array( 'part' => $part, 'key' => $key );
+						$open[ $part . ':' . $key ] = array( 'id' => $id, 'part' => $part, 'key' => $key, 'time' => time(), 'value' => $b, 'other' => $other );
+					}
+				}
+				foreach ( $open as $n => $o ) {
+					$is = isset( $now[ $part ][ $o['key'] ] ) ? $now[ $part ][ $o['key'] ] : null;
+					if ( $o['part'] === $part && ( $is !== $o['value'] || self::explained( $o ) ) ) {
+						unset( $open[ $n ] );
+					}
+				}
+			}
+			$parts[ $part ] = $new;
+			$looks[ $part ] = isset( $looks[ $part ] ) ? 2 : 1;
+			$seen[ $part ]  = $time;
+			foreach ( $notes as $n => $when ) {
+				if ( 0 === strpos( $n, $part . ':' ) && $when['time'] <= $time ) {
+					unset( $notes[ $n ] );
+				}
+			}
+		}
+		$out['open'] = array_values( $open );
+		if ( self::readonly() ) {
+			return $out;
+		}
+		self::keep( self::OPTION, array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ) );
+		self::keep( self::NOTES, array( 'list' => $notes, 'broken' => false ) );
+		self::write_proof();
+		foreach ( $news as $id => $list ) {
+			$keys = array();
+			foreach ( array_slice( $list, 0, 8 ) as $one ) {
+				$word   = self::word( $one['part'], $one['key'], $now );
+				$keys[] = strlen( $word ) > 100 ? '...' . substr( $word, -97 ) : $word;
+			}
+			if ( 'watch-picture' === $id ) {
+				// Whatever was hidden this way is most likely an administrator: name them all.
+				$keys = array_merge( $keys, array_slice( array_column( isset( $now['admins'] ) ? $now['admins'] : array(), 'login' ), 0, 20 ) );
+			}
+			self::event( $id, array( 'found' => 'check', 'count' => count( $list ), 'what' => $keys ), 'found' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Which event is this difference?
+	 *
+	 * @param string $part Part.
+	 * @param string $key  Key.
+	 * @param mixed  $a    Before, null = it was not there.
+	 * @param mixed  $b    Now, null = it is gone.
+	 * @return string Empty = not interesting.
+	 */
+	private static function name_of( $part, $key, $a, $b ) {
+		switch ( $part ) {
+			case 'admins':
+				if ( null === $b ) {
+					return '';
+				}
+				if ( null === $a || $a['login'] !== $b['login'] ) {
+					return self::is_known( $b['login'] ) ? 'watch-admin-known' : 'watch-admin-new';
+				}
+				return $a['email'] !== $b['email'] ? 'watch-admin-email' : 'watch-admin-password';
+			case 'doubles':
+				return null === $b ? '' : 'watch-admin-double';
+			case 'supers':
+				return null === $b ? '' : ( self::is_known( $key ) ? 'watch-admin-known' : 'watch-admin-new' );
+			case 'approved':
+				return null === $b ? '' : 'watch-approved';
+			case 'plugins':
+				return null === $b ? 'watch-plugin-deleted' : 'watch-plugin-installed';
+			case 'active':
+				return null === $b ? ( self::SECURITY === $key ? 'watch-security-off' : 'watch-plugin-off' ) : 'watch-plugin-on';
+			case 'mu':
+				return null === $b || 'known' === $b ? '' : 'watch-file-mu';
+			case 'loaders':
+				return null === $b || 'known' === $b || self::by_cache( $key, $a, $b ) ? '' : 'watch-file-loader';
+			case 'uploads':
+				return null === $b ? '' : 'watch-file-uploads';
+		}
+		$words = array( 'siteurl' => 'watch-address', 'home' => 'watch-address', 'admin_email' => 'watch-site-email' );
+		if ( isset( $words[ $key ] ) ) {
+			return $words[ $key ];
+		}
+		return $b ? ( 'register' === $key ? 'watch-registration-on' : 'watch-editor-on' ) : '';
+	}
+
+	/**
+	 * WP Rocket writes its loader file again now and then. That is no news while the structure is the one from before.
+	 *
+	 * @param string      $name File in wp-content.
+	 * @param string|null $a    Sums before.
+	 * @param string      $b    Sums now.
+	 * @return bool
+	 */
+	private static function by_cache( $name, $a, $b ) {
+		return 'advanced-cache.php' === $name && null !== $a && GuardNgin_Tools::active( 'wp-rocket/wp-rocket.php' ) && preg_match( '~^\w+ (\w+)\|\w+ \1$~', $a . '|' . $b );
+	}
+
+	/**
+	 * Has somebody explained this change since, or is it too old?
+	 *
+	 * @param array $o Open change.
+	 * @return bool
+	 */
+	private static function explained( $o ) {
+		if ( 'approved' === $o['part'] ) {
+			$known = in_array( (string) $o['key'], array_map( 'strtolower', self::approved() ), true );
+			return $known || ( 'watch-confirm' !== $o['id'] && $o['time'] < time() - self::DAYS * DAY_IN_SECONDS );
+		}
+		if ( 'doubles' === $o['part'] ) {
+			// That never becomes normal.
+			return false;
+		}
+		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( empty( $o['other'] ) && in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( 'supers' === $o['part'] ? $o['key'] : $o['value']['login'] ) );
+	}
+
+	/**
+	 * What was changed, as a person knows it.
+	 *
+	 * @param string $part Part.
+	 * @param string $key  Key.
+	 * @param array  $now  The website now, for the login name.
+	 * @return string
+	 */
+	private static function word( $part, $key, $now ) {
+		if ( 'admins' === $part ) {
+			return isset( $now['admins'][ $key ]['login'] ) ? $now['admins'][ $key ]['login'] : 'user ' . $key;
+		}
+		$words = array( 'siteurl' => 'WordPress address', 'home' => 'site address', 'admin_email' => 'administration email', 'register' => 'registration', 'editor' => 'file editor' );
+		return 'settings' === $part && isset( $words[ $key ] ) ? $words[ $key ] : (string) $key;
+	}
+
+	/**
+	 * Is there a part that was seen only once? Then nothing was compared yet.
+	 *
+	 * @return bool
+	 */
+	public static function is_first() {
+		$all = self::kept( self::OPTION )[0];
+		return empty( $all['looks'] ) || in_array( 1, $all['looks'], true );
+	}
+
+	/**
+	 * Unexplained changes, for the check: title of the event => what was changed.
+	 *
+	 * @return array
+	 */
+	public static function open() {
+		$all = self::kept( self::OPTION )[0];
+		$out = array();
+		foreach ( isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array() as $o ) {
+			if ( 'watch-confirm' === $o['id'] ) {
+				// The point about administrators says it.
+				continue;
+			}
+			$now = 'admins' === $o['part'] ? array( 'admins' => array( $o['key'] => $o['value'] ) ) : array();
+
+			$out[ self::EVENTS[ $o['id'] ][2] ][] = self::word( $o['part'], $o['key'], $now ) . ' (' . wp_date( 'Y-m-d', $o['time'] ) . ')';
+		}
+		return $out;
+	}
+
+	/**
+	 * Somebody looked at the unexplained changes and knows them, also new names in the list of known administrators.
+	 * For a button later.
+	 */
+	public static function known() {
+		if ( self::readonly() || ! self::may_approve() ) {
+			return;
+		}
+		list( $all, $ours ) = self::kept( self::OPTION );
+		if ( $ours ) {
+			$all['open']              = array();
+			$all['parts']['approved'] = array_fill_keys( array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) ), 1 );
+			self::keep( self::OPTION, $all );
+		}
+	}
+}

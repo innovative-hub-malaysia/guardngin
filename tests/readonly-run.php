@@ -35,7 +35,7 @@ add_filter(
 add_filter( 'pre_wp_mail', '__return_false', PHP_INT_MAX );
 remove_action( 'shutdown', 'wp_ob_end_flush_all', 1 );
 
-foreach ( array( 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'updates', 'tools', 'lock', 'job', 'fixes', 'parents', 'runner' ) as $guardngin_file ) {
+foreach ( array( 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'fixes', 'parents', 'runner' ) as $guardngin_file ) {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-' . $guardngin_file . '.php';
 }
 

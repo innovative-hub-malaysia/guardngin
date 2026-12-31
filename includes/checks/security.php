@@ -89,7 +89,7 @@ class GuardNgin_Check_Security {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
 		$real = wp_list_pluck( $rows, 'user_login' );
 		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
-		$out  = self::judge_admins( $real, $seen, (array) GuardNgin_Settings::get( 'approved_admins' ) );
+		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved() );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
@@ -376,6 +376,10 @@ class GuardNgin_Check_Security {
 		};
 		// Another file that was loaded before the firewall came must be a firewall too.
 		$fine = static function ( $text ) use ( $real, $deep ) {
+			if ( preg_match( '~^[a-z][a-z0-9.+-]+:~i', $real( $text ) ) ) {
+				// Such as phar:, which can be code inside a picture.
+				return false;
+			}
 			return '' === $text || false === self::there( $real( $text ) ) || ( $deep && '' !== self::firewall_of( $real( $text ), false ) );
 		};
 		if ( $t::active( self::AIOS ) ) {
@@ -388,7 +392,7 @@ class GuardNgin_Check_Security {
 				return self::same_path( $real( $m[3] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] ) ? 'All-In-One Security' : '';
 			}
 		}
-		if ( $t::active( 'wordfence/wordfence.php' ) && preg_match( '~^<\?php (?:' . $load . 'include_once\(?\1\)?;\})?' . $load . 'define\(["\']WFWAF_LOG_PATH["\'],' . $path . '\);include_once\(?\2\)?;\}(?:\?>)?$~', $code, $m ) ) {
+		if ( $t::active( 'wordfence/wordfence.php' ) && preg_match( '~^<\?php (?:' . $load . 'include_once\1;\})?' . $load . 'define\("WFWAF_LOG_PATH",' . $path . '\);include_once\2;\}(?:\?>)?$~', $code, $m ) ) {
 			return self::same_path( $real( $m[2] ), WP_PLUGIN_DIR . '/wordfence/waf/bootstrap.php' ) && self::same_path( $real( $m[3] ), WP_CONTENT_DIR . '/wflogs' ) && $fine( $m[1] ) ? 'Wordfence' : '';
 		}
 		return '';
@@ -572,27 +576,12 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
-	 * Places where a hacker leaves a copy: settings with a random name, scripts in the content, remote control keys.
+	 * Keys for remote control. Hidden code in the database is in the module "Signs of a hack".
 	 *
 	 * @return array
 	 */
 	public static function hidden() {
-		global $wpdb;
-		$t    = 'GuardNgin_Tools';
-		$out  = array();
-		$odd  = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name REGEXP '^[0-9]{6,}$' OR option_name REGEXP '^[0-9a-f]{32}$' LIMIT 20" );
-		$e    = '%ev' . 'al('; // In two parts, so that a virus scanner does not take this file for the hack it looks for.
-		$code = $wpdb->get_col( "SELECT option_name FROM $wpdb->options WHERE option_name NOT LIKE '%transient%' AND ( option_value LIKE '{$e}base64_decode%' OR option_value LIKE '{$e}gzinflate%' OR option_value LIKE '{$e}str_rot13%' OR option_value LIKE '%String.fromCharCode(%,%,%,%,%' OR option_value LIKE '{$e}atob(%' ) LIMIT 20" );
-		$list = array_unique( array_merge( $odd, $code ) );
-		$out[] = $t::item( 'security-odd-options', $list ? 'ask' : 'ok', $list ? 'Settings with a random name or hidden code: ' . count( $list ) : 'No settings with a random name or hidden code', $list ? $t::join( $list ) . '. A hacker can keep a copy here. Ask the hosting company for a copy of these rows of the options table, to see what they are, before anybody deletes them.' : '' );
-		$posts = $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_content LIKE '{$e}atob(%' OR post_content LIKE '%String.fromCharCode(%,%,%,%,%' OR post_content LIKE '%display:none%<a %casino%' OR post_content LIKE '%<script%src=%.top/%' ) LIMIT 20" );
-		if ( $posts ) {
-			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $posts ), 'Page numbers ' . $t::join( $posts ) . '.' );
-		}
 		$keys = get_option( 'updraft_central_localkeys' );
-		if ( ! empty( $keys ) ) {
-			$out[] = $t::item( 'security-updraftcentral', 'ask', 'UpdraftCentral can control this site: ' . count( (array) $keys ) . ' key', 'Delete the key in UpdraftPlus > Advanced tools, unless it is used on purpose.' );
-		}
-		return $out;
+		return empty( $keys ) ? array() : array( GuardNgin_Tools::item( 'security-updraftcentral', 'ask', 'UpdraftCentral can control this site: ' . count( (array) $keys ) . ' key', 'Delete the key in UpdraftPlus > Advanced tools, unless it is used on purpose.' ) );
 	}
 }

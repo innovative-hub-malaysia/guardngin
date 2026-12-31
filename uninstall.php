@@ -15,6 +15,8 @@ function guardngin_uninstall_site() {
 		delete_option( 'guardngin_' . $name );
 	}
 	delete_option( 'external_updates-guardngin' );
+	delete_option( 'guardngin_watch' );
+	delete_option( 'guardngin_watch_notes' );
 	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies' ) as $key ) {
 		delete_post_meta_by_key( $key );
 	}
@@ -32,5 +34,12 @@ if ( is_multisite() ) {
 	}
 } else {
 	guardngin_uninstall_site();
+}
+// The proof of each site that it was looked at, see GuardNgin_Watch::proof_file().
+if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {
+	array_map( 'unlink', (array) glob( WP_CONTENT_DIR . '/guardngin/proof-*.php' ) );
+	if ( 2 === count( (array) scandir( WP_CONTENT_DIR . '/guardngin' ) ) ) {
+		rmdir( WP_CONTENT_DIR . '/guardngin' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
 }
 delete_site_option( 'external_updates-guardngin' );
