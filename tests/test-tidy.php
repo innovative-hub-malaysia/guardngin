@@ -419,8 +419,8 @@ group( 'tables: the point', static function () {
 group( 'an update looks again', static function () {
 	$S     = 'GuardNgin_Schedule';
 	$GLOBALS['stub_admin'] = true;
-	$start = static function ( $version, $items ) use ( $S ) {
-		$GLOBALS['options']      = array( $S::VERSION => $version, 'guardngin_results' => array( 'housekeeping' => array( 'time' => time(), 'items' => $items ) ) );
+	$start = static function ( $version, $items, $module = 'housekeeping' ) use ( $S ) {
+		$GLOBALS['options']      = array( $S::VERSION => $version, 'guardngin_results' => array( $module => array( 'time' => time(), 'items' => $items ) ) );
 		$GLOBALS['cron']         = array();
 		$S::ended( 'weekly' );
 		$S::upgrade();
@@ -430,6 +430,8 @@ group( 'an update looks again', static function () {
 	same( 'old question: a complete round', 'weekly', $start( '1.3.1', array( $t::item( 'house-myisam', 'ask', 'x' ) ) ) );
 	same( 'nothing asked: no complete round', 'daily', $start( '1.3.1', array( $t::item( 'house-myisam', 'info', 'x' ), $t::item( 'house-rows', 'ask', 'x' ) ) ) );
 	same( 'a later update: no complete round', 'daily', $start( '1.3.2', array( $t::item( 'house-visitor-files', 'ask', 'x' ) ) ) );
+	same( 'the login keys, before 1.3.4', array( 'weekly', 'daily', 'daily' ), array( $start( '1.3.3', array( $t::item( 'security-aios-keys', 'ask', 'x' ) ), 'security' ), $start( '1.3.4', array( $t::item( 'security-aios-keys', 'ask', 'x' ) ), 'security' ), $start( '1.3.3', array( $t::item( 'security-admins', 'ask', 'x' ) ), 'security' ) ) );
+	same( 'the rule against PHP files, before 1.3.4', 'weekly', $start( '1.3.2', array( $t::item( 'files-uploads-rule', 'ask', 'x' ) ), 'files' ) );
 	$GLOBALS['stub_admin'] = false;
 } );
 wipe( WP_CONTENT_DIR . '/uploads' );

@@ -139,12 +139,44 @@ class GuardNgin_Watch {
 	 *
 	 * @param string $name Option.
 	 * @param array  $data Value.
+	 * @param bool   $old  As before 1.3.4: together with what other plugins add to the login keys.
 	 * @return string
 	 */
-	private static function sign( $name, $data ) {
+	private static function sign( $name, $data, $old = false ) {
 		unset( $data['sig'] );
 		$keys = self::keys();
-		return hash_hmac( 'sha256', $name . '|' . get_current_blog_id() . '|' . serialize( $data ), '' === $keys ? wp_salt() : $keys ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- never read back.
+		return hash_hmac( 'sha256', $name . '|' . get_current_blog_id() . '|' . serialize( $data ), '' === $keys ? ( $old ? wp_salt() : self::salt() ) : $keys ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- never read back.
+	}
+
+	/**
+	 * The login keys that WordPress itself made. All-In-One Security adds something that changes every week, and not at all
+	 * any more when somebody switches that off. That is no change of what is kept here.
+	 *
+	 * @return string
+	 */
+	private static function salt() {
+		global $wp_filter;
+		$others = isset( $wp_filter['salt'] ) ? $wp_filter['salt'] : null;
+		unset( $wp_filter['salt'] );
+		try {
+			return wp_salt();
+		} finally {
+			if ( null !== $others ) {
+				$wp_filter['salt'] = $others; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- put back as it was.
+			}
+		}
+	}
+
+	/**
+	 * Sign again what an older version has signed, while the login keys are still the ones of that moment.
+	 */
+	public static function sign_again() {
+		foreach ( '' === self::keys() && ! self::readonly() ? array( self::OPTION, self::NOTES ) : array() as $name ) {
+			list( $data, $ours ) = self::kept( $name );
+			if ( $ours && ! hash_equals( self::sign( $name, $data ), $data['sig'] ) ) {
+				self::keep( $name, $data );
+			}
+		}
 	}
 
 	/**
@@ -190,7 +222,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function is_ours( $name, $data ) {
-		return is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && hash_equals( self::sign( $name, $data ), $data['sig'] );
+		return is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && ( hash_equals( self::sign( $name, $data ), $data['sig'] ) || hash_equals( self::sign( $name, $data, true ), $data['sig'] ) );
 	}
 
 	/**

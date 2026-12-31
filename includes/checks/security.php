@@ -302,9 +302,9 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
 		}
 		$cache = $t::page_cache();
-		// In a network the setting of the main site counts for all.
-		if ( $cache && ! empty( $c['aiowps_enable_salt_postfix'] ) && is_main_site() ) {
-			$out[] = $t::item( 'security-aios-keys', 'ask', 'All-In-One Security makes new login keys every week, together with a page cache', 'The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. Switch it off: WP Security > User Security > Salt, "Enable salt postfix". Everybody who is logged in has to log in again after that.' );
+		$keys  = 'GuardNgin_Login_Keys';
+		if ( $cache && $keys::is_on() ) {
+			$out[] = $t::item( 'security-aios-keys', $keys::can_clear() ? 'fix' : 'ask', 'All-In-One Security changes the login keys, and that does not go together with a page cache', ( wp_next_scheduled( $keys::TIMER ) ? 'It does this every week.' : 'It can do this at any time, although its timer for every week is not there at the moment.' ) . ' The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. ' . ( $keys::can_clear() ? '' : 'GuardNgin cannot clear this page cache by itself, so clear it directly after the button. ' ) . 'The setting is WP Security > User Security > Salt, "Enable salt postfix". When it is switched off, everybody who is logged in has to log in once more.', 'aios-keys' );
 		}
 		$slug = isset( $c['aiowps_login_page_slug'] ) ? (string) $c['aiowps_login_page_slug'] : '';
 		if ( ! empty( $c['aiowps_enable_rename_login_page'] ) && '-admin' !== substr( $slug, -6 ) ) {

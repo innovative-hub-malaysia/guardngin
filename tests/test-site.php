@@ -166,7 +166,7 @@ group( 'site: All-In-One Security changes the login keys', static function () {
 	same( 'keys: without a page cache nothing to say', false, isset( $ids()['security-aios-keys'] ) );
 	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
 	$item                                   = array_column( $c::aios(), null, 'id' );
-	same( 'keys: with one it is a point', 'ask', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
+	same( 'keys: with one it is a point', 'fix', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
 	same( 'keys: with the reason and the click path', 1, preg_match( '~WP Rocket.*refresh the page.*WP Security > User Security > Salt~s', $item['security-aios-keys']['detail'] ) );
 	$GLOBALS['options']['aio_wp_security_configs'] = array( 'aiowps_enable_salt_postfix' => '' );
 	same( 'keys: off is right', false, isset( $ids()['security-aios-keys'] ) );

@@ -56,7 +56,7 @@ $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 5
 				<?php if ( $guardngin_l['undone'] ) : ?>
 					<em><?php echo esc_html( 'Undone ' . wp_date( 'Y-m-d H:i', $guardngin_l['undone'] ) ); ?></em>
 				<?php elseif ( $guardngin_l['ok'] && ! empty( $guardngin_fixes[ $guardngin_l['fix'] ]['undo'] ) ) : ?>
-					<button type="button" class="button button-small" data-do="undo" data-key="<?php echo esc_attr( $guardngin_l['key'] ); ?>">Undo</button>
+					<button type="button" class="button button-small" data-do="undo" data-confirm="<?php echo esc_attr( GuardNgin_Fixes::question( $guardngin_l['fix'] ) ); ?>" data-key="<?php echo esc_attr( $guardngin_l['key'] ); ?>">Undo</button>
 				<?php endif; ?></li>
 		<?php endforeach; ?>
 	</ul>

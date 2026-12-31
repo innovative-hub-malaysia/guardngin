@@ -339,12 +339,23 @@ class GuardNgin_Tools {
 	 * @return string Name, empty = none that a plugin makes.
 	 */
 	public static function page_cache() {
+		$all = self::page_caches();
+		return $all ? $all[0] : '';
+	}
+
+	/**
+	 * All page caches of this website: some have two.
+	 *
+	 * @return array Names.
+	 */
+	public static function page_caches() {
+		$out = array();
 		foreach ( array( 'wp-rocket/wp-rocket.php' => 'WP Rocket', 'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache', 'w3-total-cache/w3-total-cache.php' => 'W3 Total Cache', 'wp-super-cache/wp-cache.php' => 'WP Super Cache', 'wp-fastest-cache/wpFastestCache.php' => 'WP Fastest Cache', 'sg-cachepress/sg-cachepress.php' => 'Speed Optimizer' ) as $file => $name ) {
 			if ( self::active( $file ) ) {
-				return $name;
+				$out[] = $name;
 			}
 		}
-		return defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? 'the cache plugin' : '';
+		return ! $out && defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? array( 'the cache plugin' ) : $out;
 	}
 
 	/**

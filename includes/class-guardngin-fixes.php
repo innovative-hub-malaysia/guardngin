@@ -24,6 +24,9 @@ class GuardNgin_Fixes {
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back.
 	 *
+	 * careful = people notice it, and this is the question before the button. By itself such a fix runs only in the round
+	 * of the timer, at night, not for a point that a person ignores, and never a second time.
+	 *
 	 * @return array
 	 */
 	public static function all() {
@@ -43,14 +46,26 @@ class GuardNgin_Fixes {
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
+			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
 	}
 
 	/**
+	 * The question before the button of a careful fix, and before its Undo.
+	 *
+	 * @param string $id Fix.
+	 * @return string Empty = it is not a careful one.
+	 */
+	public static function question( $id ) {
+		$all = self::all();
+		return isset( $all[ $id ]['careful'] ) ? $all[ $id ]['careful'] : '';
+	}
+
+	/**
 	 * Do the next automatic fix that is needed and not tried yet in this round. Also for a point that a person ignores:
-	 * that hides the point, it does not switch the fix off.
+	 * that hides the point, it does not switch the fix off. Only a careful one stays away then.
 	 *
 	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
 	 * does not count it.
@@ -63,9 +78,15 @@ class GuardNgin_Fixes {
 		$tried = $card ? array() : array_column( self::since(), 'fix' );
 		$todo  = array();
 		$id    = '';
+		// Also without a card a person can have started this.
+		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_night();
+		$ignored = GuardNgin_Runner::ignored();
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) ) {
+					continue;
+				}
+				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
 				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
@@ -149,7 +170,12 @@ class GuardNgin_Fixes {
 		if ( $off ) {
 			$day         = wp_date( 'Y-m-d', $off['time'] );
 			$i['status'] = 'ask';
-			$i['detail'] = trim( ( 'undone' === $off['why'] ? 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.' : 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'] ) . ' ' . $i['detail'] );
+			$say         = array(
+				'undone' => 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.',
+				'done'   => 'GuardNgin did this on ' . $day . ', and somebody changed it back. So GuardNgin does not do it again by itself.',
+				'failed' => 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'],
+			);
+			$i['detail'] = trim( $say[ $off['why'] ] . ' ' . $i['detail'] );
 		}
 		return $i;
 	}
@@ -160,7 +186,7 @@ class GuardNgin_Fixes {
 	 * The rules in uploads/.htaccess are not here: GuardNgin_Rules remembers that itself, and the point says it.
 	 *
 	 * @param string $id Fix.
-	 * @return array|null why (undone, failed), time, message. Null = it runs.
+	 * @return array|null why (undone, failed, done = a careful one that worked), time, message. Null = it runs.
 	 */
 	public static function off( $id ) {
 		$all = get_option( self::OFF, array() );
@@ -172,7 +198,7 @@ class GuardNgin_Fixes {
 	 * Remember that an automatic fix does not run here any more, or that it does again.
 	 *
 	 * @param string $id      Fix.
-	 * @param string $why     undone, failed, or empty: it works.
+	 * @param string $why     undone, failed, done, or empty: it works.
 	 * @param string $message Reason.
 	 * @param int    $until   Try again after this time. 0 = only when a person clicks.
 	 */
@@ -247,7 +273,7 @@ class GuardNgin_Fixes {
 		// Tried again and again without an answer of the website: one line in History is enough.
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
 		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
-		self::stop( $id, $r['ok'] ? '' : 'failed', $r['message'], $later );
+		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
 		$again || GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
 	}
@@ -531,6 +557,10 @@ class GuardNgin_Fixes {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( 'aios-keys' === $line['fix'] ) {
+				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -746,6 +776,16 @@ class GuardNgin_Fixes {
 	/** Copies that WP-CLI keeps in the home folder. @return array */
 	private static function do_old_downloads() {
 		return GuardNgin_Tidy::drop_downloads();
+	}
+
+	/**
+	 * The login keys do not change any more.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_aios_keys( $auto ) {
+		return GuardNgin_Login_Keys::off( $auto );
 	}
 
 	/** Tables of the old type. @return array */

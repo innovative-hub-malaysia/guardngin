@@ -1,0 +1,379 @@
+<?php
+/**
+ * Tests of the login keys: All-In-One Security adds its own part to them, and that does not go together with a page cache.
+ *
+ * Before test-watch.php, which writes keys in the "wp-config.php" of the tests.
+ *
+ * @package GuardNgin
+ */
+
+require_once __DIR__ . '/rocket.php';
+
+/** The two classes of All-In-One Security 5.5.1, only the used parts, with its names and its order. */
+class Aios_Config {
+	public $configs;
+	public function load_config() {
+		$this->configs = get_option( 'aio_wp_security_configs' );
+		$this->configs = is_array( $this->configs ) ? $this->configs : array();
+	}
+	public function get_value( $key ) {
+		return isset( $this->configs[ $key ] ) ? $this->configs[ $key ] : '';
+	}
+	public function set_value( $key, $value, $save = false ) {
+		$this->configs[ $key ] = $value;
+		return $save ? update_option( 'aio_wp_security_configs', $this->configs ) : true;
+	}
+}
+class Aios {
+	public $configs;
+	public function __construct() {
+		$this->configs = new Aios_Config();
+		$this->configs->load_config();
+		if ( '1' == $this->configs->get_value( 'aiowps_enable_salt_postfix' ) ) {
+			add_filter( 'salt', array( $this, 'salt' ), 10, 2 );
+		}
+	}
+	public function salt( $salt, $scheme ) {
+		$all = $this->configs->get_value( 'aiowps_salt_postfixes' );
+		return $salt . ( isset( $all[ $scheme ] ) ? $all[ $scheme ] : '' );
+	}
+}
+
+/** The end of a request, with its answer. */
+class Answered extends Exception {
+	public $data;
+	public function __construct( $data ) {
+		$this->data = $data;
+		parent::__construct( 'answered' );
+	}
+}
+function wp_send_json( $data ) {
+	throw new Answered( $data );
+}
+function wp_die() {
+	throw new Answered( null );
+}
+
+const KEYS_CONFIG = 'aio_wp_security_configs';
+const KEYS_NAME   = 'aiowps_enable_salt_postfix';
+const KEYS_TIMER  = 'aios_change_auth_keys_and_salt';
+
+/** It is so many o'clock at the website now. */
+function keys_clock( $hour ) {
+	$ahead           = ( $hour + 24 - (int) gmdate( 'G' ) ) % 24;
+	$GLOBALS['zone'] = sprintf( '%+03d:00', $ahead > 12 ? $ahead - 24 : $ahead );
+}
+
+/** A new request: every plugin starts again with the settings of now. */
+function keys_request() {
+	request();
+	$GLOBALS['aio_wp_security'] = in_array( GuardNgin_Watch::SECURITY, get_option( 'active_plugins', array() ), true ) ? new Aios() : null;
+	GuardNgin_Schedule::init();
+	do_action( 'init' );
+}
+
+/**
+ * Do something in another request, while the one of now goes on with its own hooks.
+ *
+ * @param callable $do Work.
+ * @return mixed What it gives, or what it answered.
+ */
+function keys_elsewhere( $do ) {
+	$keep = array( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'] );
+	try {
+		keys_request();
+		$out = $do();
+	} catch ( Answered $e ) {
+		$out = $e->data;
+	}
+	list( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'] ) = $keep;
+	return $out;
+}
+
+/**
+ * A website with All-In-One Security and WP Rocket.
+ *
+ * @param array $more    Other options.
+ * @param array $plugins Active plugins.
+ */
+function keys_site( $more = array(), $plugins = null ) {
+	$GLOBALS['wpdb']      = new Fake_Db();
+	$GLOBALS['main_site'] = true;
+	$GLOBALS['cron']      = array( KEYS_TIMER => time() + DAY_IN_SECONDS );
+	$GLOBALS['steps']     = array();
+	$GLOBALS['asked']     = array();
+	$GLOBALS['salt']      = '';
+	$GLOBALS['http']      = array();
+	$GLOBALS['wp_filter'] = &$GLOBALS['hooks'];
+	keys_clock( 2 );
+	$GLOBALS['options']   = $more + array(
+		'active_plugins' => null === $plugins ? array( GuardNgin_Watch::SECURITY, 'wp-rocket/wp-rocket.php' ) : $plugins,
+		KEYS_CONFIG      => array(
+			'aiowps_disable_file_editing' => '1',
+			KEYS_NAME                     => '1',
+			'aiowps_salt_postfixes'       => array( 'auth' => 'aaa', 'secure_auth' => 'bbb', 'logged_in' => 'ccc', 'nonce' => 'ddd' ),
+		),
+		GuardNgin_Schedule::VERSION => GUARDNGIN_VERSION,
+	);
+	// The website answers in a request of its own. home = what the home page says while the setting is on, and off.
+	$GLOBALS['home_says'] = array( 1 => 200, 0 => 200 );
+	$GLOBALS['ajax_dead'] = false;
+	$GLOBALS['ajax']      = static function ( $url, $args ) {
+		$GLOBALS['asked'][] = $url;
+		if ( $GLOBALS['ajax_dead'] && ( true === $GLOBALS['ajax_dead'] || $GLOBALS['ajax_dead'] === (int) keys_on() ) ) {
+			return new WP_Error( 'x', 'timeout' );
+		}
+		$data = keys_elsewhere( static function () use ( $args ) {
+			$_POST = $args['body'];
+			GuardNgin_Check_Php::answer();
+		} );
+		return array( 'code' => null === $data ? 403 : 200, 'headers' => array(), 'body' => null === $data ? '' : json_encode( $data ) );
+	};
+	$GLOBALS['server']    = static function () {
+		return array( 'code' => $GLOBALS['home_says'][ (int) keys_on() ], 'headers' => array(), 'body' => 'x' );
+	};
+	keys_request();
+	$GLOBALS['steps'] = array();
+}
+function keys_on() {
+	return ! empty( $GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] );
+}
+/** The point as it is shown, or null. */
+function keys_point() {
+	foreach ( GuardNgin_Check_Security::aios() as $i ) {
+		if ( 'security-aios-keys' === $i['id'] ) {
+			return GuardNgin_Fixes::judge( $i );
+		}
+	}
+	return null;
+}
+/** A round of the timer after the checks: the fixes, the points of All-In-One Security again, the end. */
+function keys_night() {
+	$R = 'GuardNgin_Runner';
+	update_option( $R::RESULTS, array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array_map( static function ( $i ) {
+		return $i + array( 'step' => 'aios', 'time' => time() );
+	}, GuardNgin_Check_Security::aios() ) ) ) );
+	update_option( $R::ROUND, array( 'started' => time(), 'kind' => 'daily', 'used' => 0, 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array() ) );
+	for ( $n = 0; $n < 9; $n++ ) {
+		if ( $R::work() ) {
+			return array_column( $R::results()['security']['items'], 'status', 'id' );
+		}
+		keys_request();
+	}
+	return 'the round does not end';
+}
+
+group( 'keys: what GuardNgin signed stays its own', static function () {
+	$W    = 'GuardNgin_Watch';
+	$look = static function () use ( $W ) {
+		return keys_elsewhere( static function () use ( $W ) {
+			$W::compare( array( 'plugins' => array( 'a' => 1 ) ), time() );
+			return $W::alarm();
+		} );
+	};
+	same( 'signed: this website has no keys in wp-config.php', '', $W::keys() );
+	keys_site();
+	same( 'signed: the first picture', false, $look() );
+	$GLOBALS['options'][ KEYS_CONFIG ]['aiowps_salt_postfixes']['auth'] = 'other';
+	same( 'signed: the week after, with new keys of All-In-One Security', false, $look() );
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
+	same( 'signed: a person switched it off in All-In-One Security', false, $look() );
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '1';
+	same( 'signed: and on again', false, $look() );
+	$GLOBALS['options'][ $W::OPTION ]['parts']['plugins'] = array( 'a' => 1, 'evil' => 1 );
+	same( 'signed: a changed picture is still an alarm', true, $look() );
+	// Signed by an older version, with the part of All-In-One Security in it.
+	keys_site();
+	$look();
+	$old = static function ( $name ) {
+		$data = get_option( $name );
+		unset( $data['sig'] );
+		$data['sig'] = hash_hmac( 'sha256', $name . '|1|' . serialize( $data ), wp_salt() );
+		update_option( $name, $data );
+	};
+	$old( $W::OPTION );
+	null === get_option( $W::NOTES, null ) || $old( $W::NOTES );
+	same( 'signed: by an older version', false, $W::alarm() );
+	$GLOBALS['stub_admin']                      = true;
+	$GLOBALS['options'][ GuardNgin_Schedule::VERSION ] = '1.3.2';
+	keys_request();
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
+	same( 'signed: the update signs it again, so it holds without that part', false, $look() );
+} );
+
+group( 'keys: the point', static function () {
+	keys_site();
+	$i = keys_point();
+	same( 'point: GuardNgin does it', array( 'fix', 'aios-keys' ), array( $i['status'], $i['fix'] ) );
+	same( 'point: every week', 1, preg_match( '~every week~', $i['detail'] ) );
+	unset( $GLOBALS['cron'][ KEYS_TIMER ] );
+	$i = keys_point();
+	same( 'point: without its timer it does not say that it happens every week', 0, preg_match( '~new (login )?keys every week~', $i['title'] . $i['detail'] ) );
+	same( 'point: everybody has to log in again', 1, preg_match( '~[Ee]verybody who is logged in has to log in once more~', $i['detail'] ) );
+	keys_site( array(), array( GuardNgin_Watch::SECURITY, 'litespeed-cache/litespeed-cache.php' ) );
+	same( 'point: another page cache is for a person, with the button', array( 'ask', 'aios-keys' ), array( keys_point()['status'], keys_point()['fix'] ) );
+	keys_site( array(), array( GuardNgin_Watch::SECURITY, 'wp-rocket/wp-rocket.php', 'sg-cachepress/sg-cachepress.php' ) );
+	same( 'point: a second page cache too', 'ask', keys_point()['status'] );
+	keys_site( array(), array( GuardNgin_Watch::SECURITY ) );
+	same( 'point: no page cache, no point', null, keys_point() );
+	keys_site();
+	$GLOBALS['main_site'] = false;
+	same( 'point: not on the other sites of a network', null, keys_point() );
+	$GLOBALS['main_site'] = true;
+} );
+
+group( 'keys: switched off in the night', static function () {
+	$S = 'GuardNgin_Schedule';
+	keys_site();
+	GuardNgin_Watch::compare( array( 'plugins' => array( 'a' => 1 ) ), time() );
+	$was  = $GLOBALS['options'][ KEYS_CONFIG ];
+	$ids  = keys_night();
+	$line = GuardNgin_Fixes::log()[0];
+	same( 'night: the round goes on to its end, and the point is gone', array( true, false ), array( is_array( $ids ), isset( $ids['security-aios-keys'] ) ) );
+	same( 'night: by itself, once', array( 1, 'aios-keys', 'automatic', true ), array( count( GuardNgin_Fixes::log() ), $line['fix'], $line['by'], $line['ok'] ) );
+	same( 'night: only this one setting', array_replace( $was, array( KEYS_NAME => '' ) ), $GLOBALS['options'][ KEYS_CONFIG ] );
+	same( 'night: no timer for new keys', false, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
+	same( 'night: the page cache, before and after the test', array( 'pages', 'pages' ), $GLOBALS['steps'] );
+	same( 'night: tested in new requests, before and after', 4, count( $GLOBALS['asked'] ) );
+	same( 'night: History says what it means', 1, preg_match( '~page cache was cleared.*[Ee]verybody who was logged in has to log in once more~', $line['message'] ) );
+	keys_request();
+	same( 'night: the next request sees no change of the keys', array( false, false ), array( isset( $GLOBALS['cron'][ $S::KEYS ] ), GuardNgin_Watch::alarm() ) );
+	same( 'night: only one event, and it is calm', array( array( 'aios-keys', 'info' ) ), array_values( array_filter( array_map( static function ( $e ) {
+		return array( $e['id'], $e['status'] );
+	}, GuardNgin_Events::all() ), static function ( $e ) {
+		return in_array( $e[0], array( 'aios-keys', 'cache-keys', 'security-aios-keys' ), true ) || 'urgent' === $e[1];
+	} ) ) );
+	same( 'night: the key of the test is gone', false, get_option( '_transient_' . GuardNgin_Check_Php::TOKEN ) );
+
+	// Somebody wants it: no fight.
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '1';
+	keys_request();
+	keys_night();
+	$i = keys_point();
+	same( 'again: a person switched it on, and it stays on', array( true, 1 ), array( keys_on(), count( GuardNgin_Fixes::log() ) ) );
+	same( 'again: the point has the button and says why', array( 'ask', 'aios-keys', 1 ), array( $i['status'], $i['fix'], preg_match( '~^GuardNgin did this on .* somebody changed it back~', $i['detail'] ) ) );
+	same( 'again: a click still does it', array( true, false ), array( GuardNgin_Fixes::apply( 'aios-keys' )['ok'], keys_on() ) );
+} );
+
+group( 'keys: not by itself', static function () {
+	$quiet = static function ( $what ) {
+		keys_night();
+		same( "not by itself: $what", array( true, array(), array() ), array( keys_on(), GuardNgin_Fixes::log(), $GLOBALS['steps'] ) );
+	};
+	keys_site();
+	keys_clock( 14 );
+	$quiet( 'by day' );
+	keys_site();
+	GuardNgin_Settings::save( array( 'ignored' => array( 'security-aios-keys' ) ) );
+	$quiet( 'ignored' );
+	keys_site();
+	update_option( GuardNgin_Runner::RESULTS, array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( keys_point() + array( 'step' => 'aios', 'time' => time() ) ) ) ) );
+	same( 'not by itself: a person who checks at night', array( null, null, true ), array( GuardNgin_Fixes::next(), GuardNgin_Fixes::next( 'security' ), keys_on() ) );
+	keys_site( array(), array( GuardNgin_Watch::SECURITY, 'litespeed-cache/litespeed-cache.php' ) );
+	$quiet( 'a page cache that GuardNgin cannot clear' );
+	same( 'not by itself: not even when it is asked to', array( false, true ), array( GuardNgin_Fixes::apply( 'aios-keys', 'automatic' )['ok'], keys_on() ) );
+	$r = GuardNgin_Fixes::apply( 'aios-keys' );
+	same( 'a click with another page cache says what is left to do', array( true, false, 1 ), array( $r['ok'], keys_on(), preg_match( '~Clear it now in LiteSpeed Cache~', $r['message'] ) ) );
+	keys_request();
+	same( 'and the change of the keys is seen, so nobody forgets it', true, isset( $GLOBALS['cron'][ GuardNgin_Schedule::KEYS ] ) );
+	keys_site( array(), array( 'wp-rocket/wp-rocket.php' ) );
+	$r = GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+	same( 'without All-In-One Security nothing is changed', array( true, array() ), array( keys_on(), $GLOBALS['steps'] ) );
+} );
+
+group( 'keys: it did not work', static function () {
+	$try = static function ( $what, $want, $later ) {
+		$was  = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
+		$key  = wp_hash( 'x' );
+		$r    = GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+		$off  = GuardNgin_Fixes::off( 'aios-keys' );
+		same( "failed: $what", array( false, 1, $was, $key, $later ), array( $r['ok'], preg_match( $want, $r['message'] ), array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), wp_hash( 'x' ), $off['until'] > 0 ) );
+		keys_request();
+		same( "failed: $what, a person reads it", 'ask', keys_point()['status'] );
+	};
+	keys_site();
+	$GLOBALS['home_says'][1] = 503;
+	$try( 'the home page was broken before', '~nothing was changed~', true );
+	same( 'failed: then nothing was cleared', array(), $GLOBALS['steps'] );
+	keys_site();
+	$GLOBALS['ajax_dead'] = true;
+	$try( 'the website does not answer itself', '~nothing was changed~', true );
+	keys_site();
+	$GLOBALS['home_says'][0] = 500;
+	$try( 'the home page is broken after it', '~home page answers 500.*on again~', false );
+	same( 'failed: pages of the time in between are cleared too', 'pages', end( $GLOBALS['steps'] ) );
+	keys_site();
+	$GLOBALS['ajax'] = ( static function ( $before ) {
+		return static function ( $url, $args ) use ( $before ) {
+			return keys_on() ? $before( $url, $args ) : new WP_Error( 'x', 'timeout' );
+		};
+	} )( $GLOBALS['ajax'] );
+	$try( 'no answer after it', '~on again~', true );
+	keys_site();
+	$GLOBALS['refuse'] = KEYS_CONFIG;
+	$try( 'the setting cannot be saved', '~did not keep~', false );
+	unset( $GLOBALS['refuse'] );
+	// PHP stops at the first clearing: the timer clears the pages.
+	keys_site();
+	$GLOBALS['stop_at'] = 1;
+	$r                  = GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+	$GLOBALS['stop_at'] = 0;
+	same( 'failed: one stop of the page cache is no reason to go back', array( true, false ), array( $r['ok'], keys_on() ) );
+} );
+
+group( 'keys: Undo', static function () {
+	keys_site();
+	$was = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
+	keys_night();
+	keys_request();
+	$GLOBALS['steps'] = array();
+	$r                = GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'undo: as before, with its timer', array( true, $was ), array( $r['ok'], array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ) ) );
+	same( 'undo: weekly', 'weekly', wp_get_schedule( KEYS_TIMER ) );
+	same( 'undo: the page cache is cleared again', array( 'pages' ), $GLOBALS['steps'] );
+	same( 'undo: says who has to log in', 1, preg_match( '~log in once more~', $r['message'] ) );
+	keys_request();
+	same( 'undo: the next request sees no change of the keys', false, isset( $GLOBALS['cron'][ GuardNgin_Schedule::KEYS ] ) );
+	keys_night();
+	$i = keys_point();
+	same( 'undo: it does not come back by itself', array( true, 1, 'ask', 1 ), array( keys_on(), count( GuardNgin_Fixes::log() ), $i['status'], preg_match( '~^Somebody took this fix back~', $i['detail'] ) ) );
+	// The timer was not there before.
+	keys_site();
+	unset( $GLOBALS['cron'][ KEYS_TIMER ] );
+	keys_night();
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'undo: no timer that was not there', array( true, false ), array( keys_on(), isset( $GLOBALS['cron'][ KEYS_TIMER ] ) ) );
+	// Weeks later.
+	keys_site();
+	$soon                          = time() + 100;
+	$GLOBALS['cron'][ KEYS_TIMER ] = $soon;
+	keys_night();
+	$GLOBALS['options']['guardngin_fix_log'][0]['old']['next'] -= 3 * WEEK_IN_SECONDS;
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'undo: the timer is not in the past', $soon, $GLOBALS['cron'][ KEYS_TIMER ] );
+	// Switched on again by hand, or the plugin is gone.
+	keys_site();
+	keys_night();
+	$key = GuardNgin_Fixes::log()[0]['key'];
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '1';
+	$GLOBALS['steps'] = array();
+	same( 'undo: it is on already', array( false, array() ), array( GuardNgin_Fixes::undo( $key )['ok'], $GLOBALS['steps'] ) );
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
+	$GLOBALS['options']['active_plugins']           = array( 'wp-rocket/wp-rocket.php' );
+	same( 'undo: All-In-One Security is gone', array( false, false ), array( GuardNgin_Fixes::undo( $key )['ok'], keys_on() ) );
+} );
+
+group( 'keys: All-In-One Security is there, but not as we know it', static function () {
+	keys_site();
+	$GLOBALS['aio_wp_security'] = null;
+	$r                          = GuardNgin_Login_Keys::off();
+	same( 'its object is not there: only this one key of the option', array( true, '', '1' ), array( $r['ok'], $GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ], $GLOBALS['options'][ KEYS_CONFIG ]['aiowps_disable_file_editing'] ) );
+	// Another request has saved a setting since this one started.
+	keys_site();
+	$GLOBALS['options'][ KEYS_CONFIG ]['aiowps_new'] = '1';
+	GuardNgin_Login_Keys::off();
+	same( 'a setting that was saved in the meantime stays', '1', isset( $GLOBALS['options'][ KEYS_CONFIG ]['aiowps_new'] ) ? $GLOBALS['options'][ KEYS_CONFIG ]['aiowps_new'] : 'lost' );
+	$GLOBALS['zone']   = 'UTC';
+	$GLOBALS['server'] = null;
+	unset( $GLOBALS['wp_filter'], $GLOBALS['aio_wp_security'], $GLOBALS['ajax'] );
+} );

@@ -339,7 +339,7 @@ group( 'one card: no button for what happens by itself', static function () {
 	same( 'button: a person decides', array( 1, 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'by itself' ), substr_count( GuardNgin_Admin::summary(), '1 can be fixed with one click. ' ) ) );
 	foreach ( GuardNgin_Fixes::all() as $id => $fix ) {
 		card_checked( 'php', array( $t::item( 'x', 'fix', 'X', '', $id ) ) );
-		same( "button: $id", $fix['auto'] ? 0 : 1, $button( 'php' ) );
+		same( "button: $id", $fix['auto'] && empty( $fix['careful'] ) ? 0 : 1, $button( 'php' ) );
 	}
 	// The point asks a person, also for a fix that is automatic elsewhere.
 	card_checked( 'pictures', array( $t::item( 'pictures-rule', 'ask', 'x', '', 'webp-rule' ) + array( 'confirm' => 'Really?' ) ) );
@@ -423,6 +423,24 @@ group( 'one card: taken back stays taken back', static function () {
 	same( 'back: a button, and why', array( 1, 1, 0 ), array( substr_count( $r['html'], 'data-fix="default-role"' ), substr_count( $r['html'], 'Somebody took this fix back on' ), substr_count( $r['html'], 'Fixed by itself' ) ) );
 	page_asks( 'fix', array( 'fix' => 'default-role' ) );
 	same( 'back: a click does it', 'subscriber', get_option( 'default_role' ) );
+} );
+
+group( 'one card: a fix that people notice waits for the night', static function () {
+	$t               = 'GuardNgin_Tools';
+	$GLOBALS['wpdb'] = new House_Db();
+	card_checked( 'security', array( $t::item( 'security-aios-keys', 'fix', 'Keys', 'Detail.', 'aios-keys' ) + array( 'step' => 'aios' ) ), time() - 5 );
+	$card = GuardNgin_Admin::card( 'security' );
+	same( 'careful: when, and the button with its question', array( 1, 0, 1 ), array( substr_count( $card, 'GuardNgin does this by itself in the next night.' ), substr_count( $card, 'Check again".' ) + substr_count( $card, 'Check again&quot;.' ), preg_match( '~data-fix="aios-keys" data-confirm="Everybody who is logged in has to log in again after this, you too~', $card ) ) );
+	foreach ( array( array(), array( 'module' => 'security' ) ) as $post ) {
+		same( 'careful: "Check again" does not do it', array( false, array() ), array( page_asks( 'fixes', $post )[1]['more'], GuardNgin_Fixes::log() ) );
+	}
+	// The login of the page is over after it: the answer has all that the page needs.
+	list( $ok, $r ) = page_asks( 'fix', array( 'fix' => 'aios-keys' ) );
+	same( 'careful: the page does not ask again', array( true, true, 0 ), array( $ok, $r['login'], substr_count( $r['html'], 'data-fix="aios-keys"' ) ) );
+	same( 'careful: the page knows that', 1, preg_match( '~&& ! \( r\.success && r\.data\.login \) \) \{\s+return r\.success \? alone~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) );
+	same( 'careful: Undo asks too', 1, preg_match( '~data-do="undo" data-confirm="<\?php echo esc_attr\( GuardNgin_Fixes::question~', file_get_contents( GUARDNGIN_DIR . 'admin/tab-history.php' ) ) );
+	update_option( GuardNgin_Fixes::LOG, array() );
+	same( 'careful: an ordinary one goes on as before', false, isset( page_asks( 'fix', array( 'fix' => 'comments-off' ) )[1]['login'] ) );
 } );
 
 group( 'one card: a fix that stops PHP', static function () {

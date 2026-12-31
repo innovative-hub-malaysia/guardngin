@@ -217,7 +217,8 @@
 					}
 				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
-				if ( 'fix' === what || 'know' === what || 'knowall' === what ) {
+				// Not when the fix has ended the login of this page: its next request would be refused.
+				if ( ( 'fix' === what || 'know' === what || 'knowall' === what ) && ! ( r.success && r.data.login ) ) {
 					return r.success ? alone( module ) : check( module );
 				}
 			} );

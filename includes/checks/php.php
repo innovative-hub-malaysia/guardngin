@@ -143,27 +143,35 @@ class GuardNgin_Check_Php {
 		if ( 'cli' !== PHP_SAPI ) {
 			return self::values();
 		}
-		if ( GuardNgin_Runner::readonly() ) {
-			return array();
-		}
+		return GuardNgin_Runner::readonly() ? array() : self::ask();
+	}
+
+	/**
+	 * Ask the website in a new request.
+	 *
+	 * @param int $seconds Wait so long.
+	 * @return array Values, and login_keys = does All-In-One Security add something to the login keys? Empty = no answer.
+	 */
+	public static function ask( $seconds = 15 ) {
 		$key = wp_generate_password( 40, false );
-		set_transient( self::TOKEN, wp_hash( $key ), MINUTE_IN_SECONDS );
-		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => 15, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
+		// Not wp_hash(): the login keys can be other ones in the new request.
+		set_transient( self::TOKEN, hash( 'sha256', $key ), MINUTE_IN_SECONDS );
+		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
 		delete_transient( self::TOKEN );
 		$v = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		return is_array( $v ) && isset( $v['version'], $v['modules'] ) ? $v : array();
 	}
 
 	/**
-	 * The answer for web_values().
+	 * The answer for ask().
 	 */
 	public static function answer() {
 		$want = get_transient( self::TOKEN );
 		$key  = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- one-time key instead.
-		if ( ! $want || ! $key || ! hash_equals( (string) $want, wp_hash( $key ) ) ) {
+		if ( ! $want || ! $key || ! hash_equals( (string) $want, hash( 'sha256', $key ) ) ) {
 			wp_die( '', '', array( 'response' => 403 ) );
 		}
-		delete_transient( self::TOKEN );
-		wp_send_json( self::values() );
+		// ask() deletes the key when it has the answer. Deleted here, it would not notice that, and could not ask again.
+		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works() ) );
 	}
 }

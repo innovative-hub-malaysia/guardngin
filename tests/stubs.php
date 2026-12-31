@@ -79,8 +79,12 @@ function wp_list_pluck( $l, $f, $by = null ) {
 function get_current_blog_id() {
 	return 1;
 }
-function wp_salt() {
-	return 'wp_salt of the tests, not from wp-config.php' . ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' );
+/** As in WordPress: other plugins can add something each time, that is not kept. */
+function wp_salt( $scheme = 'auth' ) {
+	return apply_filters( 'salt', 'wp_salt of the tests, not from wp-config.php' . ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' ) . $scheme, $scheme );
+}
+function wp_hash( $data, $scheme = 'auth' ) {
+	return hash_hmac( 'md5', $data, wp_salt( $scheme ) );
 }
 /**
  * Delete the test folder.
@@ -151,6 +155,14 @@ $GLOBALS['mailer'] = 'Fake_Mailer';
 
 // Hooks, in the order of WordPress: number, then who came first.
 $GLOBALS['hooks'] = array();
+function has_filter( $h, $f ) {
+	foreach ( isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array() as $p => $list ) {
+		if ( in_array( $f, array_column( $list, 0 ), true ) ) {
+			return $p;
+		}
+	}
+	return false;
+}
 function add_filter( $h, $f, $p = 10, $n = 1 ) {
 	$GLOBALS['hooks'][ $h ][ $p ][] = array( $f, $n );
 }
@@ -262,6 +274,9 @@ function is_plugin_active( $f ) {
  * $GLOBALS['web'] = code of other plugins in that page load. $GLOBALS['spam'] = answer of reCAPTCHA. $GLOBALS['dead'] = no answer.
  */
 function wp_remote_post( $url, $args ) {
+	if ( is_array( $args['body'] ) ) {
+		return $GLOBALS['ajax']( $url, $args );
+	}
 	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
 	$post = array_combine( $m[1], $m[2] );
 	$keep = array( $_POST, $GLOBALS['hooks'], WPCF7_Submission::$data );
@@ -435,7 +450,31 @@ function switch_to_blog( $b ) {
 function restore_current_blog() {
 	switch_to_blog( 1 );
 }
-function delete_transient() {}
+/**
+ * Kept with the options. As in WordPress, a request remembers what it has read or written ($GLOBALS['memory']): when another
+ * request has deleted the row, this one does not know that. Then it deletes nothing, and writes a row that is not there.
+ */
+$GLOBALS['memory'] = array();
+function set_transient( $name, $value, $seconds = 0 ) {
+	if ( false !== get_transient( $name ) && false === get_option( '_transient_' . $name ) ) {
+		return false;
+	}
+	$GLOBALS['memory'][ $name ] = $value;
+	return update_option( '_transient_' . $name, $value );
+}
+function get_transient( $name ) {
+	if ( ! isset( $GLOBALS['memory'][ $name ] ) ) {
+		$GLOBALS['memory'][ $name ] = get_option( '_transient_' . $name );
+	}
+	return $GLOBALS['memory'][ $name ];
+}
+function delete_transient( $name ) {
+	if ( false === get_option( '_transient_' . $name ) ) {
+		return false;
+	}
+	unset( $GLOBALS['memory'][ $name ] );
+	return delete_option( '_transient_' . $name );
+}
 function delete_site_option() {}
 function is_wp_error( $e ) {
 	return $e instanceof WP_Error;
