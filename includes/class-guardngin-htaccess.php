@@ -12,6 +12,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// uninstall.php loads this class without the others.
+require_once __DIR__ . '/class-guardngin-sight.php';
+
 /**
  * Class GuardNgin_Htaccess
  */
@@ -248,7 +251,7 @@ class GuardNgin_Htaccess {
 						}
 						return array(
 							'code'    => $r['code'],
-							'headers' => array_intersect_key( $r['headers'], array_flip( array( 'location', 'content-type', 'x-powered-by', 'strict-transport-security', 'x-guardngin-try', 'x-guardngin-keep' ) ) ),
+							'headers' => array_intersect_key( $r['headers'], array_flip( array( 'location', 'content-type', 'x-powered-by', 'strict-transport-security', 'x-redirect-by', 'x-guardngin-try', 'x-guardngin-keep' ) ) ),
 							'error'   => $r['error'],
 							'slow'    => $r['slow'],
 							'say'     => $say ? $say( $r ) : null,
@@ -385,9 +388,9 @@ class GuardNgin_Htaccess {
 	 */
 	public static function try_lines( $lines, $good = null, $test = null ) {
 		$up = wp_get_upload_dir();
-		foreach ( (array) glob( $up['basedir'] . '/' . self::TRY_DIR . '*', GLOB_ONLYDIR ) as $left ) {
+		foreach ( GuardNgin_Sight::glob( $up['basedir'] . '/' . self::TRY_DIR . '*', true ) as $left ) {
 			// PHP was killed during an earlier trial.
-			filemtime( $left ) < time() - HOUR_IN_SECONDS && self::sweep( $left );
+			self::is_forgotten( $left ) && self::sweep( $left );
 		}
 		// What the file itself answers depends on a proxy before the server too, so that is asked each time.
 		$is = $test ? null : GuardNgin_Steps::step(
@@ -465,6 +468,17 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
+	 * Was this made more than an hour ago? Then the process that needed it was killed.
+	 *
+	 * @param string $path File or folder.
+	 * @return bool
+	 */
+	private static function is_forgotten( $path ) {
+		$time = GuardNgin_Sight::ask( 'filemtime', $path );
+		return $time && $time < time() - HOUR_IN_SECONDS;
+	}
+
+	/**
 	 * Is the time over in which a server must follow a new file? On a slow website not before the third try.
 	 *
 	 * @param float $end Time.
@@ -486,7 +500,7 @@ class GuardNgin_Htaccess {
 	 * @param string $dir Folder.
 	 */
 	private static function sweep( $dir ) {
-		if ( $dir && is_dir( $dir ) && ! is_link( $dir ) && 0 === strpos( basename( $dir ), self::TRY_DIR ) ) {
+		if ( $dir && is_dir( $dir ) && false === GuardNgin_Sight::ask( 'is_link', $dir ) && 0 === strpos( basename( $dir ), self::TRY_DIR ) ) {
 			foreach ( array( '/test.txt', '/closed.txt', '/.htaccess' ) as $name ) {
 				is_file( $dir . $name ) && wp_delete_file( $dir . $name );
 			}
@@ -513,10 +527,21 @@ class GuardNgin_Htaccess {
 	 */
 	public static function read( $file ) {
 		clearstatcache( true, $file );
-		if ( ! is_file( $file ) && ! is_link( $file ) ) {
-			return null;
+		if ( ! GuardNgin_Sight::there( $file, $sure ) ) {
+			return $sure ? null : false;
 		}
-		return is_readable( $file ) ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::readable( $file ) ? GuardNgin_Sight::text( $file ) : false;
+	}
+
+	/**
+	 * Has PHP every function that a safe change needs? A new file with wrong rights would stop the website. This is no gap in a
+	 * check: the check itself does not need them.
+	 *
+	 * @return bool
+	 */
+	private static function is_able() {
+		$need = array( 'file_get_contents', 'file_put_contents', 'fopen', 'flock', 'chmod', 'rename', 'unlink', 'stat', 'is_link', 'fileperms', 'fileowner', 'filegroup', 'base64_encode', 'base64_decode' );
+		return array_filter( $need, 'function_exists' ) === $need;
 	}
 
 	/**
@@ -529,8 +554,12 @@ class GuardNgin_Htaccess {
 		if ( self::is_nginx() ) {
 			return 'This server (Nginx) does not read .htaccess.';
 		}
+		if ( ! self::is_able() ) {
+			return 'The hosting company has switched off functions of PHP that a safe change of the file .htaccess needs.';
+		}
 		$text = self::read( $file );
-		if ( is_link( $file ) || ( is_file( $file ) && 1 < (int) @stat( $file )['nlink'] ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$is   = GuardNgin_Sight::ask( 'stat', $file );
+		if ( GuardNgin_Sight::ask( 'is_link', $file ) || ( is_file( $file ) && is_array( $is ) && 1 < $is['nlink'] ) ) {
 			return 'The file .htaccess is a link to another file.';
 		}
 		if ( false === $text || ! wp_is_writable( dirname( $file ) ) || ( null !== $text && ! wp_is_writable( $file ) ) ) {
@@ -721,7 +750,7 @@ class GuardNgin_Htaccess {
 	 * @return bool
 	 */
 	private static function beside( $file, $was ) {
-		return ! is_link( $file . self::BESIDE ) && self::write( $file . self::BESIDE, $was, 0600 );
+		return false === GuardNgin_Sight::ask( 'is_link', $file . self::BESIDE ) && self::write( $file . self::BESIDE, $was, 0600 );
 	}
 
 	/**
@@ -735,11 +764,14 @@ class GuardNgin_Htaccess {
 	 * @return bool Does the file have the new content now?
 	 */
 	public static function put( $file, $text, $expect, $mine = false ) {
+		if ( ! self::is_able() ) {
+			return false;
+		}
 		$tmp = $file . GuardNgin_Rules::tail();
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
-		foreach ( (array) glob( $file . '.*.gn-tmp' ) as $left ) {
+		foreach ( GuardNgin_Sight::glob( $file . '.*.gn-tmp' ) as $left ) {
 			// Of a process that was killed. A new one can belong to a process that works at this moment.
-			is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS && @unlink( $left );
+			is_file( $left ) && self::is_forgotten( $left ) && @unlink( $left );
 		}
 		self::shut();
 		// WordPress locks the file while it writes. Whoever waits for this lock writes into the old file: see lost().

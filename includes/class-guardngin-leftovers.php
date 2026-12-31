@@ -100,16 +100,16 @@ class GuardNgin_Leftovers {
 	 * @return array Names.
 	 */
 	public static function find() {
-		$out  = is_link( ABSPATH . 'wp-admin/.rnd' ) || file_exists( ABSPATH . 'wp-admin/.rnd' ) ? array( 'wp-admin/.rnd' ) : array();
+		$out  = GuardNgin_Sight::there( ABSPATH . 'wp-admin/.rnd' ) ? array( 'wp-admin/.rnd' ) : array();
 		$todo = array( 'wp-admin', 'wp-includes' );
 		while ( $todo ) {
 			$dir   = array_shift( $todo );
-			$names = is_link( ABSPATH . $dir ) || ! is_dir( ABSPATH . $dir ) || ! is_readable( ABSPATH . $dir ) ? array() : (array) scandir( ABSPATH . $dir );
-			foreach ( array_diff( $names, array( '.', '..' ) ) as $name ) {
-				$path = ABSPATH . $dir . '/' . $name;
-				if ( 'error_log' === $name && ( is_link( $path ) || ! is_dir( $path ) ) ) {
+			foreach ( GuardNgin_Sight::ask( 'is_link', ABSPATH . $dir ) ? array() : GuardNgin_Sight::names( ABSPATH . $dir ) as $name ) {
+				$path   = ABSPATH . $dir . '/' . $name;
+				$folder = ! GuardNgin_Sight::ask( 'is_link', $path ) && GuardNgin_Sight::is_dir( $path );
+				if ( 'error_log' === $name && ! $folder ) {
 					$out[] = $dir . '/' . $name;
-				} elseif ( ! is_link( $path ) && is_dir( $path ) ) {
+				} elseif ( $folder ) {
 					$todo[] = $dir . '/' . $name;
 				}
 			}
@@ -471,6 +471,10 @@ class GuardNgin_Leftovers {
 	 * @return array|null
 	 */
 	public static function check( $job, $unnamed ) {
+		// look(), GuardNgin_Copies and the comparison with a backup need all of these. Without one of them the step says so.
+		if ( ! GuardNgin_Sight::can( 'is_link', 'lstat', 'fileowner', 'filesize', 'fopen', 'fread', 'fclose', 'file_get_contents', 'base64_decode' ) ) {
+			return array();
+		}
 		if ( ! isset( $job->data['todo'] ) ) {
 			$job->data = array( 'todo' => array_slice( self::find(), 0, 200 ), 'found' => array(), 'says' => array(), 'open' => array(), 'places' => GuardNgin_Copies::free() );
 		}
@@ -656,6 +660,9 @@ class GuardNgin_Leftovers {
 					return array( 'ok' => false, 'message' => 'Nothing was deleted.' . $stay, 'later' => true );
 				}
 				$text = 'Deleted ' . count( $gone ) . ': ' . implode( ', ', array_column( $gone, 'text' ) ) . '.' . $stay;
+				foreach ( $gone as $name => $r ) {
+					$text .= empty( $r['say'] ) ? '' : ' ' . $name . ': ' . $r['say'];
+				}
 				if ( true === GuardNgin_Htaccess::look( $was ) ) {
 					GuardNgin_Steps::step(
 						'done',
@@ -686,7 +693,7 @@ class GuardNgin_Leftovers {
 		$files = array();
 		foreach ( $gone as $name => $was ) {
 			if ( $was['key'] ) {
-				$files[ $name ] = array_diff_key( $was, array( 'ok' => 1, 'why' => 1, 'text' => 1 ) );
+				$files[ $name ] = array_diff_key( $was, array( 'ok' => 1, 'why' => 1, 'text' => 1, 'say' => 1 ) );
 			}
 		}
 		return $files ? array( 'old' => array( 'files' => $files ), 'new' => array( 'files' => array() ) ) : array();
@@ -697,7 +704,7 @@ class GuardNgin_Leftovers {
 	 *
 	 * @param string $name File.
 	 * @param string $sum  Its sum in the check.
-	 * @return array ok, why, and for History text, size, time, sum, mode, key, zip.
+	 * @return array ok, why, and for History text, say = what the log said, size, time, sum, mode, key, zip.
 	 */
 	private static function drop( $name, $sum ) {
 		$no   = static function ( $why ) {
@@ -728,7 +735,7 @@ class GuardNgin_Leftovers {
 			}
 		}
 		$was['text'] = $name . ' (' . ( 'log' === self::kind( $name ) ? 'log of PHP errors' : 'random data of OpenSSL' ) . ', ' . number_format( $look['size'] ) . ' bytes, of ' . wp_date( 'Y-m-d', $look['time'] ) . ( $was['zip'] ? ', in the backup ' . $was['zip'] : ', copy in the database' ) . ')';
-		$say         = 'log' === self::kind( $name ) ? ' ' . self::tell( $name ) : '';
+		$was['say']  = 'log' === self::kind( $name ) ? self::tell( $name ) : '';
 		// Before it goes: when PHP is killed now, or the next steps never come, finish() puts it back.
 		GuardNgin_Steps::open( self::NOTE );
 		update_option( self::OPEN, array( 'time' => GuardNgin_Htaccess::now(), 'files' => $note + array( $name => $was ) ), true );
@@ -743,7 +750,7 @@ class GuardNgin_Leftovers {
 			$was['key'] && GuardNgin_Copies::forget( array( $was['key'] ) );
 			return $no( $still ? 'the server did not allow it' : 'it changes just now' );
 		}
-		GuardNgin_Events::add( 'fix', self::FIX, 'info', 'A leftover file was deleted', array( 'ok' => true, 'by' => 'automatic', 'message' => 'Deleted ' . $was['text'] . '.' . $say ) );
+		GuardNgin_Events::add( 'fix', self::FIX, 'info', 'A leftover file was deleted', array( 'ok' => true, 'by' => GuardNgin_Fixes::by(), 'message' => rtrim( 'Deleted ' . $was['text'] . '. ' . $was['say'] ) ) );
 		return array( 'ok' => true, 'why' => '' ) + $was;
 	}
 

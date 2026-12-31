@@ -77,6 +77,9 @@ function website( $url, $args ) {
 		return $say( $W['busy'] );
 	}
 	if ( 0 === strpos( $url, 'http://' ) ) {
+		if ( ! empty( $W['only_home'] ) && 'http://www.example.com/' !== $url ) {
+			return $say( 200, 'plain' ); // WordPress leads the home page to https, and no other page.
+		}
 		return empty( $W['plain'] ) ? $say( 301, '', array( 'Location' => empty( $W['leads'] ) ? 'https://www.example.com/' : $W['leads'] ) ) : $say( 200, 'plain' );
 	}
 	// Which file is it? The rest of the path after a PHP file does not count.
@@ -340,6 +343,26 @@ group( 'headers: every other byte stays', static function () {
 } );
 
 // ---------------------------------------------------------------- The version of PHP.
+
+site( 'a folder that PHP may not read', static function () {
+	GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	same( 'closed: before, HSTS can go in', false, strpos( said( 'hsts' ), 'may not look' ) );
+	chmod( ABSPATH, 0300 );
+	$say = said( 'hsts' );
+	chmod( ABSPATH, 0755 );
+	same( 'closed: another website may be in it, so nothing goes in', true, false !== strpos( $say, 'GuardNgin may not look whether another website is in a folder of this one' ) );
+	$file = ABSPATH . 'wp-includes/.htaccess';
+	file_put_contents( $file, 'Options -Indexes' );
+	chmod( dirname( $file ), 0 );
+	GuardNgin_Sight::start(); // In one request the rights of a folder are asked once.
+	$is = GuardNgin_Htaccess::read( $file );
+	chmod( dirname( $file ), 0755 );
+	GuardNgin_Sight::start();
+	same( 'closed: a file that nobody can see is not called missing', array( false, 'Options -Indexes' ), array( $is, GuardNgin_Htaccess::read( $file ) ) );
+	unlink( $file );
+	same( 'closed: this one is really not there', null, GuardNgin_Htaccess::read( $file ) );
+	GuardNgin_Sight::stop();
+} );
 
 site( 'the version of PHP', static function () {
 	same( 'php: seen', 'fix hide-php', heads()['php-version'] );
@@ -824,6 +847,9 @@ site( 'HSTS waits', static function () {
 	$GLOBALS['W']['plain'] = true;
 	$wait( 'http stays http', 'http does not go to the same name with https' );
 	unset( $GLOBALS['W']['plain'] );
+	$GLOBALS['W']['only_home'] = true;
+	$wait( 'only the home page leads to https', 'on every page' );
+	unset( $GLOBALS['W']['only_home'] );
 	$GLOBALS['home'] = 'http://www.example.com';
 	same( 'wait: http address, that has a point of its own', array( false, 1 ), array( isset( heads()['hsts'] ), preg_match( '~still uses http\.~', GuardNgin_Fixes::apply( 'hsts' )['message'] ) ) );
 	unset( $GLOBALS['home'] );
@@ -1538,6 +1564,14 @@ site( 'the round goes on with a change before anything else', static function ()
 	same( 'closed page: half', true, ! empty( GuardNgin_Fixes::apply( 'hide-php', 'wp-admin' )['half'] ) );
 	same( 'closed page: the timer knows', true, (bool) wp_next_scheduled( GuardNgin_Schedule::PART ) );
 	$GLOBALS['options']['guardngin_results'] = array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( array( 'id' => 'security-php-version', 'status' => 'fix', 'fix' => 'hide-php', 'title' => 'x', 'detail' => '', 'step' => 'response' ) ) ) );
+	$is = GuardNgin_Runner::results()['security']['items'][0];
+	same( 'closed page: the point has no button, and says why', array( 'info', '', 0 ), array( $is['status'], $is['fix'], strpos( $is['detail'], 'GuardNgin is still testing this.' ) ) );
+	$line = GuardNgin_Fixes::log()[0];
+	same( 'closed page: History says that it goes on', 'Not finished yet. GuardNgin tests the website step by step, because it is slow. This goes on by itself.', GuardNgin_Fixes::unfinished( $line ) );
+	$work = $GLOBALS['options']['guardngin_steps'];
+	$GLOBALS['options']['guardngin_steps']['last'] -= 2000;
+	same( 'the next step never came: History does not say that it goes on', array( 'The test was interrupted. ' . GuardNgin_Fixes::AGAIN, false ), array( GuardNgin_Fixes::unfinished( $line ), false !== strpos( GuardNgin_Runner::results()['security']['items'][0]['detail'], 'still testing' ) ) );
+	$GLOBALS['options']['guardngin_steps'] = $work;
 	for ( $n = 0; $n < 60 && ! GuardNgin_Runner::work(); $n++ ) {
 		$GLOBALS['slept'] += 2;
 	}

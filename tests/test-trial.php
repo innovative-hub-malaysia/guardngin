@@ -201,7 +201,9 @@ group( 'trial: switched off, deleted, all in one process', static function () {
 	$dir   = sys_get_temp_dir() . '/guardngin-gone-' . getmypid();
 	$child = "$dir.php";
 	mkdir( "$dir/includes", 0777, true );
-	foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch' ) as $f ) {
+	preg_match_all( "~^require_once GUARDNGIN_DIR \. 'includes/class-guardngin-([\w-]+)\.php'~m", file_get_contents( GUARDNGIN_DIR . 'guardngin.php' ), $every );
+	same( 'off: control, the files of every request', true, count( $every[1] ) > 12 );
+	foreach ( $every[1] as $f ) {
 		copy( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", "$dir/includes/class-guardngin-$f.php" );
 	}
 	preg_match( '~(?<=^function )guardngin_load_checks\(\) \{.*?^\}~ms', file_get_contents( GUARDNGIN_DIR . 'guardngin.php' ), $m );

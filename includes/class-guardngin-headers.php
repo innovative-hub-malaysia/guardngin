@@ -425,7 +425,11 @@ class GuardNgin_Headers {
 		if ( is_multisite() ) {
 			return 'This is a network, and the line would count for the addresses of all its websites.';
 		}
-		if ( self::neighbours() ) {
+		$near = self::neighbours();
+		if ( null === $near ) {
+			return 'GuardNgin may not look whether another website is in a folder of this one. The line would count for that one too.';
+		}
+		if ( $near ) {
 			return 'Another website is in a folder of this one, and the line would count for that one too.';
 		}
 		if ( isset( $url['path'] ) && '' !== trim( $url['path'], '/' ) ) {
@@ -454,21 +458,21 @@ class GuardNgin_Headers {
 		if ( self::state( 'bad' ) > time() - WEEK_IN_SECONDS ) {
 			return 'There was a problem with the SSL certificate in the last 7 days.';
 		}
-		$to = GuardNgin_Htaccess::header( GuardNgin_Htaccess::page( 'http://' . $url['host'] . '/' ), 'location' );
-		$to = $to ? wp_parse_url( $to[0] ) : array();
-		return isset( $to['scheme'], $to['host'] ) && 'https' === strtolower( $to['scheme'] ) && strtolower( $url['host'] ) === strtolower( $to['host'] ) ? '' : 'http does not go to the same name with https.';
+		return GuardNgin_Https::pages_lead( strtolower( $url['host'] ) ) ? '' : 'http does not go to the same name with https on every page.';
 	}
 
 	/**
 	 * Is there another website in a folder of this one? The server uses the .htaccess of the public folder for it too.
 	 *
-	 * @return bool
+	 * @return bool|null Null = PHP may not look there.
 	 */
 	private static function neighbours() {
 		$root = dirname( self::file() ) . '/';
-		foreach ( (array) @scandir( $root ) as $name ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-			$name = (string) $name;
-			if ( '' !== $name && '.' !== $name[0] && is_dir( $root . $name ) && trailingslashit( wp_normalize_path( ABSPATH ) ) !== $root . $name . '/' && ( is_file( $root . $name . '/wp-load.php' ) || preg_match( '~^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$~i', $name ) ) ) {
+		if ( GuardNgin_Sight::dark( $root ) ) {
+			return null;
+		}
+		foreach ( GuardNgin_Sight::names( $root ) as $name ) {
+			if ( '.' !== $name[0] && is_dir( $root . $name ) && trailingslashit( wp_normalize_path( ABSPATH ) ) !== $root . $name . '/' && ( is_file( $root . $name . '/wp-load.php' ) || preg_match( '~^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$~i', $name ) ) ) {
 				return true;
 			}
 		}
@@ -521,7 +525,7 @@ class GuardNgin_Headers {
 	private static function php_point( $home, $here, $no ) {
 		$t = 'GuardNgin_Tools';
 		if ( 200 !== $home['code'] ) {
-			return $t::item( 'security-php-version', 'info', 'Does the website show its PHP version? It could not be looked at', 'The home page ' . $t::answer( $home ) . '. GuardNgin looks again next night.' );
+			return $t::item( 'security-php-version', 'info', 'Does the website show its PHP version? It could not be looked at', 'The home page ' . $t::answer( $home ) . '. GuardNgin looks again next night.' ) + array( 'unknown' => 'try' );
 		}
 		if ( ! self::shows_php( $home ) ) {
 			return $t::item( 'security-php-version', 'ok', 'The website does not show its PHP version', $here['php'] ? 'GuardNgin takes it out of every answer, with two lines in the file .htaccess.' : '' );
@@ -801,7 +805,7 @@ class GuardNgin_Headers {
 			if ( null === $text ) {
 				return true;
 			}
-			$new = is_string( $text ) && ! is_link( $file ) ? self::strip( $text, $php, $hsts, $all ) : null;
+			$new = is_string( $text ) && false === GuardNgin_Sight::ask( 'is_link', $file ) ? self::strip( $text, $php, $hsts, $all ) : null;
 			if ( null === $new ) {
 				return false;
 			}

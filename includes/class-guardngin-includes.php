@@ -66,7 +66,7 @@ class GuardNgin_Includes {
 	 * @return bool
 	 */
 	public static function is_ours() {
-		return ! is_link( self::file() ) && in_array( GuardNgin_Htaccess::read( self::file() ), array( self::text( false ), self::text( true ) ), true );
+		return false === GuardNgin_Sight::ask( 'is_link', self::file() ) && in_array( GuardNgin_Htaccess::read( self::file() ), array( self::text( false ), self::text( true ) ), true );
 	}
 
 	/**
@@ -145,7 +145,7 @@ class GuardNgin_Includes {
 			return array( $t::item( 'security-includes', 'ok', 'Nobody can open the PHP files of WordPress directly', self::is_ours() ? 'GuardNgin closed them with a file .htaccess in wp-includes.' : 'The server or a plugin closed them already.' ) );
 		}
 		if ( null === $is ) {
-			return array( $t::item( 'security-includes', 'info', 'Can somebody open the PHP files of WordPress directly? It could not be tested', 'The website gave no clear answer to its own server. GuardNgin asks again next night.' ) );
+			return array( $t::item( 'security-includes', 'info', 'Can somebody open the PHP files of WordPress directly? It could not be tested', 'The website gave no clear answer to its own server. GuardNgin asks again next night.' ) + array( 'unknown' => 'try' ) );
 		}
 		$off = GuardNgin_Fixes::off( 'close-includes' );
 		$why = GuardNgin_Htaccess::blocked( self::file() );

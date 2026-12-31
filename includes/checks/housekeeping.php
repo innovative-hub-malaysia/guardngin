@@ -72,19 +72,19 @@ class GuardNgin_Check_Housekeeping {
 				$has  = self::installed();
 				$left = array();
 				foreach ( self::leftovers() as $path => $plugins ) {
-					if ( file_exists( WP_CONTENT_DIR . '/' . $path ) && ! array_intersect( $plugins, $has ) ) {
+					if ( GuardNgin_Sight::there( WP_CONTENT_DIR . '/' . $path ) && ! array_intersect( $plugins, $has ) ) {
 						$left[] = $path;
 					}
 				}
 				foreach ( array( '.litespeed_flag', 'lscmData', '.htaccess.bk' ) as $name ) {
-					if ( file_exists( ABSPATH . $name ) ) {
+					if ( GuardNgin_Sight::there( ABSPATH . $name ) ) {
 						$left[] = $name;
 					}
-					if ( file_exists( WP_CONTENT_DIR . '/' . $name ) ) {
+					if ( GuardNgin_Sight::there( WP_CONTENT_DIR . '/' . $name ) ) {
 						$left[] = 'wp-content/' . $name;
 					}
 				}
-				foreach ( array_merge( (array) glob( WP_CONTENT_DIR . '/*-old', GLOB_ONLYDIR ), (array) glob( WP_CONTENT_DIR . '/*-old-*', GLOB_ONLYDIR ) ) as $dir ) {
+				foreach ( array_merge( GuardNgin_Sight::glob( WP_CONTENT_DIR . '/*-old', true ), GuardNgin_Sight::glob( WP_CONTENT_DIR . '/*-old-*', true ) ) as $dir ) {
 					$left[] = basename( $dir );
 				}
 				$find = array();
@@ -98,7 +98,7 @@ class GuardNgin_Check_Housekeeping {
 			return null;
 		}
 		if ( $r['left'] && $r['unread'] ) {
-			return array( $t::item( 'house-leftovers', 'info', 'Folders or files that may be left behind: ' . count( $r['left'] ), $t::join( $r['left'], 12 ) . '. ' . self::UNREAD ) );
+			return array( $t::item( 'house-leftovers', 'info', 'Folders or files that may be left behind: ' . count( $r['left'] ), $t::join( $r['left'], 12 ) . '. ' . self::UNREAD ) + array( 'unknown' => 'never' === $r['unread'] ? 'never' : 'try' ) );
 		}
 		$used = $r['used'] ? 'In use, because a plugin or theme here names them: ' . $t::join( $r['used'] ) . '.' : '';
 		if ( ! $r['left'] ) {
@@ -154,7 +154,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array
 	 */
 	private static function installed() {
-		return array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) );
+		return array_map( 'basename', GuardNgin_Sight::glob( WP_PLUGIN_DIR . '/*', true ) );
 	}
 
 	/**
@@ -164,13 +164,14 @@ class GuardNgin_Check_Housekeeping {
 	 * @param GuardNgin_Job $job  Place.
 	 * @param callable      $make Gives name => pattern. Asked once, at the start.
 	 * @param bool          $core Look in WordPress itself too?
-	 * @return array|null left and used = names, unread = not everything could be read, so "left" is not known.
+	 * @return array|null left and used = names, unread = not everything could be read, so "left" is not known: try or never, as in
+	 *                    GuardNgin_Runner::is_gap(). Empty = all was read.
 	 */
 	private static function unnamed( $job, $make, $core = false ) {
 		if ( ! isset( $job->data['find'] ) ) {
 			$find      = $make();
-			$job->data = array( 'find' => $find, 'used' => array(), 'unread' => ! is_dir( WP_PLUGIN_DIR ), 'root' => 0, 'at' => '' );
-			foreach ( $find ? array_merge( (array) glob( WP_CONTENT_DIR . '/*.php' ), $core ? (array) glob( ABSPATH . '*.php' ) : array() ) : array() as $file ) {
+			$job->data = array( 'find' => $find, 'used' => array(), 'unread' => GuardNgin_Sight::readable( WP_PLUGIN_DIR ) ? '' : 'try', 'root' => 0, 'at' => '' );
+			foreach ( $find ? array_merge( GuardNgin_Sight::glob( WP_CONTENT_DIR . '/*.php' ), $core ? GuardNgin_Sight::glob( ABSPATH . '*.php' ) : array() ) : array() as $file ) {
 				self::search( $job, new SplFileInfo( $file ) );
 			}
 		}
@@ -188,7 +189,7 @@ class GuardNgin_Check_Housekeeping {
 			if ( ! $all ) {
 				return null;
 			}
-			$job->data['unread'] = $job->data['unread'] || ( is_dir( $dir ) && ! is_readable( $dir ) );
+			$job->data['unread'] = $job->data['unread'] ? $job->data['unread'] : ( GuardNgin_Sight::dark( $dir ) ? 'try' : '' );
 			$job->data['at']     = '';
 			++$job->data['root'];
 		}
@@ -206,28 +207,37 @@ class GuardNgin_Check_Housekeeping {
 			return;
 		}
 		$path = $f->getPathname();
-		if ( 0 === strpos( realpath( $path ) . '/', realpath( GUARDNGIN_DIR ) . '/' ) ) {
+		if ( ! GuardNgin_Sight::can( 'realpath', 'is_link', 'filesize' ) ) {
+			$job->data['unread'] = 'try';
+			return;
+		}
+		if ( 0 === strpos( GuardNgin_Sight::ask( 'realpath', $path ) . '/', GuardNgin_Sight::ask( 'realpath', GUARDNGIN_DIR ) . '/' ) ) {
 			return; // Our own lists name everything.
 		}
-		if ( is_dir( $path ) ) {
+		if ( GuardNgin_Sight::is_dir( $path ) ) {
 			// walk() goes into no link, and into no folder that it cannot read.
-			$job->data['unread'] = is_link( $path ) || ! is_readable( $path );
+			$job->data['unread'] = GuardNgin_Sight::ask( 'is_link', $path ) ? 'never' : ( GuardNgin_Sight::readable( $path ) ? '' : 'try' );
 			return;
 		}
 		if ( ! preg_match( '~\.(php\d?|phtml|inc)$~i', $path ) ) {
 			return;
 		}
-		$text = is_readable( $path ) && filesize( $path ) < 10 * MB_IN_BYTES ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( ! GuardNgin_Sight::readable( $path ) ) {
+			$job->data['unread'] = 'try';
+			return;
+		}
+		$text = GuardNgin_Sight::ask( 'filesize', $path ) < 10 * MB_IN_BYTES ? GuardNgin_Sight::text( $path ) : false;
 		foreach ( $job->data['find'] as $name => $pattern ) {
 			$is = false === $text ? false : preg_match( $pattern, $text );
 			if ( $is && self::is_plugin( $name ) ) {
 				$is = preg_match( $pattern, self::without_classes( $name, $text ) );
 			}
 			if ( false === $is ) {
-				$job->data['unread'] = true;
+				$job->data['unread'] = 'never'; // Too large, that stays so.
 				return;
 			}
-			if ( $is ) {
+			// Form Vault names the tables of "Advanced CF7 DB" because it takes the enquiries out of them. It does not use them.
+			if ( $is && ( false === strpos( $name, 'cf7_vdata' ) || ! GuardNgin_Vault_Link::owns( $path ) ) ) {
 				$job->data['used'][] = $name;
 				unset( $job->data['find'][ $name ] );
 			}
@@ -269,7 +279,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array|null
 	 */
 	public static function old_copies( $job ) {
-		if ( is_dir( WP_PLUGIN_DIR . '/litespeed-cache' ) ) {
+		if ( ! GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/litespeed-cache' ) ) {
 			return array();
 		}
 		$t = 'GuardNgin_Tools';
@@ -355,7 +365,12 @@ class GuardNgin_Check_Housekeeping {
 		if ( $used ) {
 			return array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . $n, $list . '. Personal data. The plugin that keeps them is still installed, and links in its emails may lead there, so GuardNgin does not close the folder by itself. Ask the hosting company to make sure that nobody can open these folders from outside.' ) );
 		}
-		return array( GuardNgin_Tools::item( 'house-visitor-files', 'info', 'Files sent by visitors: ' . $n . ', closed', $list . '. Nobody can open them from outside, tested on the website. They stay until the owner of the website decides about them.' ) );
+		$stay  = 'They stay until the owner of the website decides about them.';
+		$vault = array_filter( array_keys( $found ), array( 'GuardNgin_Vault_Link', 'has_files_of' ) );
+		if ( $vault ) {
+			$stay = 'uploads/' . implode( ', uploads/', $vault ) . ': Form Vault shows a file on the page of its enquiry, and deletes it together with the enquiry. All other files stay until the owner of the website decides about them.';
+		}
+		return array( GuardNgin_Tools::item( 'house-visitor-files', 'info', 'Files sent by visitors: ' . $n . ', closed', $list . '. Nobody can open them from outside, tested on the website. ' . $stay ) );
 	}
 
 	/**
@@ -430,7 +445,7 @@ class GuardNgin_Check_Housekeeping {
 			return array();
 		}
 		$dirs = array( '.trash' => $home . '/.trash', 'lscmData' => $home . '/lscmData' );
-		foreach ( array_merge( (array) glob( $home . '/*backup*', GLOB_ONLYDIR ), (array) glob( $home . '/*-old', GLOB_ONLYDIR ) ) as $dir ) {
+		foreach ( array_merge( GuardNgin_Sight::glob( $home . '/*backup*', true ), GuardNgin_Sight::glob( $home . '/*-old', true ) ) as $dir ) {
 			$dirs[ basename( $dir ) ] = $dir;
 		}
 		$found = self::count_folders(
@@ -494,7 +509,7 @@ class GuardNgin_Check_Housekeeping {
 			}
 		}
 		if ( ! $size ) {
-			return array( $t::item( 'house-db-size', 'info', 'The size of the database could not be read' ) );
+			return array( $t::item( 'house-db-size', 'info', 'The size of the database could not be read' ) + array( 'unknown' => 'try' ) );
 		}
 		arsort( $top );
 		$big = array();
@@ -557,7 +572,7 @@ class GuardNgin_Check_Housekeeping {
 			return null;
 		}
 		if ( $r['left'] && $r['unread'] ) {
-			return array( $t::item( 'house-tables-unread', 'info', 'Tables that may be of a plugin that is gone: ' . count( $r['left'] ), $t::join( $r['left'] ) . '. ' . self::UNREAD ) );
+			return array( $t::item( 'house-tables-unread', 'info', 'Tables that may be of a plugin that is gone: ' . count( $r['left'] ), $t::join( $r['left'] ) . '. ' . self::UNREAD ) + array( 'unknown' => 'never' === $r['unread'] ? 'never' : 'try' ) );
 		}
 		return self::say_gone( self::old_tables( $r['left'], $wpdb->base_prefix, self::installed() ) );
 	}
@@ -604,6 +619,14 @@ class GuardNgin_Check_Housekeeping {
 			}
 		}
 		$out = array();
+		// Form Vault speaks for this website only. In a network the tables of the others are in the list, too.
+		$in   = $forms ? GuardNgin_Vault_Link::took( GuardNgin_Vault_Link::CF7_DB ) : null;
+		$mine = null === $in ? array() : array_intersect( $forms, array( $wpdb->prefix . 'cf7_vdata', $wpdb->prefix . 'cf7_vdata_entry' ) );
+		// Not in Form Vault yet: "Enquiries and website email" has the button for them.
+		$forms = array_diff( $forms, $mine );
+		if ( $in && $mine && ! $forms ) {
+			$out[] = $t::item( 'house-old-enquiries', 'info', 'The old enquiries of a plugin that is gone are in Form Vault', $t::join( $mine ) . '. The plugin was Advanced CF7 DB. Nothing in these tables was deleted.' );
+		}
 		if ( $forms ) {
 			$out[] = $t::item( 'house-old-enquiries', 'info', 'Old enquiries of a plugin that is gone', $t::join( $forms ) . '. The plugin was Advanced CF7 DB. Nothing is deleted. They can be moved into the list of another form plugin, such as Form Vault, and stay here until then.' );
 		}

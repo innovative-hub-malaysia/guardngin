@@ -15,6 +15,9 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-record.php';
  */
 class GuardNgin_Check_Updates {
 
+	/** Nobody knows what is new. */
+	const QUIET = 'wordpress.org did not answer, or something on this website stops WordPress from asking. The next round looks again.';
+
 	/**
 	 * Plugins that do the same work twice, or are a risk: folder => reason.
 	 *
@@ -76,13 +79,17 @@ class GuardNgin_Check_Updates {
 
 	/** Plugins. */
 	public static function ask_plugins() {
-		GuardNgin_Runner::readonly() || wp_update_plugins();
+		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::PLUGINS ) ) {
+			wp_update_plugins();
+		}
 		return array();
 	}
 
 	/** Themes. */
 	public static function ask_themes() {
-		GuardNgin_Runner::readonly() || wp_update_themes();
+		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::THEMES ) ) {
+			wp_update_themes();
+		}
 		return array();
 	}
 
@@ -93,7 +100,7 @@ class GuardNgin_Check_Updates {
 	 * @return array|null
 	 */
 	public static function ask_org( $job ) {
-		return GuardNgin_Holes::ask( 'org', $job );
+		return self::ask( 'org', $job );
 	}
 
 	/**
@@ -103,7 +110,22 @@ class GuardNgin_Check_Updates {
 	 * @return array|null
 	 */
 	public static function ask_list( $job ) {
-		return GuardNgin_Holes::ask( 'list', $job );
+		return self::ask( 'list', $job );
+	}
+
+	/**
+	 * Ask one of the two. No answer is nothing to report here: holes() knows how old each answer is, and says what is too old.
+	 *
+	 * @param string        $which org or list.
+	 * @param GuardNgin_Job $job   Place.
+	 * @return array|null
+	 */
+	private static function ask( $which, $job ) {
+		return GuardNgin_Sight::aside(
+			static function () use ( $which, $job ) {
+				return GuardNgin_Holes::ask( $which, $job );
+			}
+		);
 	}
 
 	/**
@@ -123,9 +145,8 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function compare() {
 		$t = 'GuardNgin_Tools';
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		require_once ABSPATH . 'wp-admin/includes/update.php';
-		$all    = get_plugins();
+		$all    = GuardNgin_Sight::plugins();
 		$offers = get_site_transient( 'update_plugins' );
 		$new    = isset( $offers->response ) ? (array) $offers->response : array();
 		$same   = isset( $offers->no_update ) ? (array) $offers->no_update : array();
@@ -134,7 +155,8 @@ class GuardNgin_Check_Updates {
 		$wait  = array();
 		$next  = self::next_core();
 		$fits  = self::fits( 'WordPress ' . $next['version'], $next, $wait );
-		$out[] = $t::item( 'updates-core', $next['version'] ? 'ask' : 'ok', 'WordPress ' . get_bloginfo( 'version' ), $next['version'] ? 'Version ' . $next['version'] . ( $fits ? ' is ready. Backup first.' : ' does not fit this website yet: it needs PHP ' . $next['requires_php'] . '. Do not update before that.' ) : 'Newest version.' );
+		// WordPress keeps these lists only after an answer. Without one nobody knows what is new.
+		$out[] = ! $next['asked'] ? $t::item( 'updates-core', 'info', 'It could not be checked whether WordPress ' . get_bloginfo( 'version' ) . ' is the newest version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-core', $next['version'] ? 'ask' : 'ok', 'WordPress ' . get_bloginfo( 'version' ), $next['version'] ? 'Version ' . $next['version'] . ( $fits ? ' is ready. Backup first.' : ' does not fit this website yet: it needs PHP ' . $next['requires_php'] . '. Do not update before that.' ) : 'Newest version.' );
 
 		$out[] = self::itself();
 
@@ -150,7 +172,8 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' );
+		// Without a list of the plugins there is nothing to say about them. The runner says so.
+		$out[] = ! $all ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
 
 		$silent = array();
 		$known  = 0;
@@ -162,8 +185,8 @@ class GuardNgin_Check_Updates {
 			}
 		}
 		$known = $known ? 'WordPress also gets no word about updates for ' . $t::known( $known ) . '. A person may have to install new versions of these.' : '';
-		if ( $silent ) {
-			$out[] = $t::item( 'updates-unknown', 'info', 'No update information: ' . count( $silent ), trim( $t::join( $silent, 12 ) . '. Paid plugin without a valid licence, or removed from wordpress.org. Compare with the website of the maker. ' . $known ) );
+		if ( $silent && isset( $offers->response ) ) {
+			$out[] = $t::item( 'updates-unknown', 'info', 'No update information: ' . count( $silent ), trim( $t::join( $silent, 12 ) . '. Paid plugin without a valid licence, or removed from wordpress.org. Compare with the website of the maker. ' . $known ) ) + array( 'unknown' => 'never' );
 		} elseif ( $known ) {
 			$out[] = $t::item( 'updates-unknown', 'ok', 'No unknown plugin without update information', str_replace( 'WordPress also gets', 'WordPress gets', $known ) );
 		}
@@ -182,7 +205,7 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		$out[] = $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
+		$out[] = ! isset( $offer->response ) ? $t::item( 'updates-themes', 'info', 'It could not be checked whether themes have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
 		$out   = array_merge( $out, self::too_new( $wait ) );
 
 		$off = array();
@@ -191,7 +214,7 @@ class GuardNgin_Check_Updates {
 				$off[] = $p['Name'];
 			}
 		}
-		$out[] = $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : 'No plugins that are switched off', $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' );
+		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : 'No plugins that are switched off', $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' );
 
 		$go = array();
 		foreach ( self::not_needed() as $folder => $why ) {
@@ -218,14 +241,14 @@ class GuardNgin_Check_Updates {
 	/**
 	 * Newest version of WordPress that is offered here.
 	 *
-	 * @return array version (empty = it has the newest one), requires_php.
+	 * @return array version (empty = it has the newest one), requires_php, asked (false = nobody answered).
 	 */
 	private static function next_core() {
 		$core = get_site_transient( 'update_core' );
-		$next = array( 'version' => '', 'requires_php' => '' );
+		$next = array( 'version' => '', 'requires_php' => '', 'asked' => ! empty( $core->updates ) );
 		foreach ( isset( $core->updates ) ? (array) $core->updates : array() as $u ) {
 			if ( 'upgrade' === $u->response && version_compare( $u->current, get_bloginfo( 'version' ), '>' ) && version_compare( $u->current, $next['version'] ? $next['version'] : '0', '>' ) ) {
-				$next = array( 'version' => $u->current, 'requires_php' => isset( $u->php_version ) ? (string) $u->php_version : '' );
+				$next = array( 'version' => $u->current, 'requires_php' => isset( $u->php_version ) ? (string) $u->php_version : '' ) + $next;
 			}
 		}
 		return $next;
@@ -354,14 +377,14 @@ class GuardNgin_Check_Updates {
 				$by['child'] ? 'Child theme: ' . $t::join( $by['child'], 12 ) . '. That is normal: it is made for one website, and gets no updates.' : '',
 				'The names were not sent to the public lists.',
 			);
-			$out[] = $t::item( 'updates-holes-private', 'info', 'Not checked, looks made for this website: ' . count( array_merge( $by['private'], $by['child'] ) ), implode( ' ', array_filter( $say ) ) );
+			$out[] = $t::item( 'updates-holes-private', 'info', 'Not checked, looks made for this website: ' . count( array_merge( $by['private'], $by['child'] ) ), implode( ' ', array_filter( $say ) ) ) + array( 'unknown' => 'never' );
 		}
 		$odd = array_merge( $by['numbers'], $by['unclear'] );
 		if ( $odd ) {
-			$out[] = $t::item( 'updates-holes-numbers', 'info', 'Known holes cannot be compared: ' . count( $odd ), $t::join( $odd, 12 ) . '. The version numbers here are not the ones in the list, often because it is the paid version. Look at the website of the maker.' );
+			$out[] = $t::item( 'updates-holes-numbers', 'info', 'Known holes cannot be compared: ' . count( $odd ), $t::join( $odd, 12 ) . '. The version numbers here are not the ones in the list, often because it is the paid version. Look at the website of the maker.' ) + array( 'unknown' => 'never' );
 		}
 		if ( $by['unasked'] ) {
-			$out[] = self::silent( $t::item( 'updates-holes-unasked', 'ask', 'Not checked for known holes: ' . count( $by['unasked'] ), $t::join( $by['unasked'], 12 ) . '. ' ), 'list', 'The public list (wpvulnerability.net) or wordpress.org' );
+			$out[] = self::silent( $t::item( 'updates-holes-unasked', 'ask', 'Not checked for known holes: ' . count( $by['unasked'] ), $t::join( $by['unasked'], 12 ) . '. ' ) + array( 'unknown' => 'try' ), 'list', 'The public list (wpvulnerability.net) or wordpress.org' );
 		}
 		return array_merge( $out, self::alone() );
 	}
@@ -390,7 +413,7 @@ class GuardNgin_Check_Updates {
 			$out[] = $t::item( 'updates-old', 'ok', 'Plugins from wordpress.org that somebody looks after: ' . $a['fine'] );
 		}
 		if ( $a['unasked'] ) {
-			$out[] = self::silent( $t::item( 'updates-old-unasked', 'ask', 'Not known if somebody looks after them: ' . count( $a['unasked'] ), $t::join( $a['unasked'], 12 ) . '. ' ), 'org', 'wordpress.org' );
+			$out[] = self::silent( $t::item( 'updates-old-unasked', 'ask', 'Not known if somebody looks after them: ' . count( $a['unasked'] ), $t::join( $a['unasked'], 12 ) . '. ' ) + array( 'unknown' => 'try' ), 'org', 'wordpress.org' );
 		}
 		return $out;
 	}
@@ -425,11 +448,15 @@ class GuardNgin_Check_Updates {
 	 */
 	private static function themes() {
 		$t       = 'GuardNgin_Tools';
+		$all     = GuardNgin_Sight::themes();
+		if ( ! $all ) {
+			return null; // The runner says that nobody knows.
+		}
 		$keep    = array( get_stylesheet(), get_template() );
 		$default = class_exists( 'WP_Theme' ) ? WP_Theme::get_core_default_theme() : false;
 		$fall    = $default ? $default->get_stylesheet() : '';
 		$extra   = array();
-		foreach ( wp_get_themes() as $slug => $theme ) {
+		foreach ( $all as $slug => $theme ) {
 			if ( ! in_array( $slug, $keep, true ) && $slug !== $fall ) {
 				$extra[] = $theme->get( 'Name' );
 			}

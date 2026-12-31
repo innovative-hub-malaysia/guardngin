@@ -426,6 +426,19 @@ group( 'tables: the point', static function () {
 	house( array( 'plugins/hello/hello.php' => '<?php' ), array( 'ab_cf7_vdata' => 5, 'ab_cf7_vdata_entry' => 9, 'ab_gf_entry' => 2 ) );
 	$say = tables();
 	same( 'old enquiries', array( 1, 1 ), array( preg_match( '~^info Old enquiries of a plugin that is gone \| ab_cf7_vdata, ab_cf7_vdata_entry\. ~', $say['house-old-enquiries'] ), preg_match( '~: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ) ) );
+	// Form Vault names these tables, because it takes the enquiries out of them. It does not use them.
+	$rows  = array( 'ab_cf7_vdata' => 5, 'ab_cf7_vdata_entry' => 9 );
+	$names = array( 'plugins/form-vault/form-vault.php' => "<?php if ( defined( 'DFV_VERSION' ) ) { return; }", 'plugins/form-vault/includes/import.php' => "<?php \$t = array( 'cf7_vdata', 'cf7_vdata_entry' );" );
+	house( $names, $rows );
+	same( 'old enquiries: only Form Vault names the tables', array( 'house-old-enquiries' => $say['house-old-enquiries'] ), tables() );
+	house( array( 'plugins/divi-form-vault/divi-form-vault.php' => $names['plugins/form-vault/form-vault.php'], 'plugins/divi-form-vault/import.php' => "<?php \$t = array( 'cf7_vdata', 'cf7_vdata_entry' );" ), $rows );
+	same( 'old enquiries: the same in its old folder', array( 'house-old-enquiries' => $say['house-old-enquiries'] ), tables() );
+	house( $names + array( 'plugins/reports/reports.php' => "<?php \$t = array( 'cf7_vdata', 'cf7_vdata_entry' );" ), $rows );
+	same( 'old enquiries: another plugin uses them', array(), tables() );
+	house( array( 'plugins/form-vault/form-vault.php' => "<?php \$t = array( 'cf7_vdata', 'cf7_vdata_entry' );" ), $rows );
+	same( 'old enquiries: a stranger with the name of Form Vault uses them', array(), tables() );
+	house( array( 'plugins/form-vault/form-vault.php' => "<?php \$x = 'DFV_VERSION'; \$t = 'gf_entry';" ), array( 'ab_gf_entry' => 2 ) );
+	same( 'any other table that Form Vault names stays off the list', array(), tables() );
 } );
 group( 'the size of the database after a change of the type', static function () {
 	$S    = GuardNgin_Check_Housekeeping::SIZE;
@@ -475,10 +488,10 @@ group( 'an update looks again', static function () {
 	};
 	$t = 'GuardNgin_Tools';
 	same( 'old question: a complete round', 'weekly', $start( '1.3.1', array( $t::item( 'house-myisam', 'ask', 'x' ) ) ) );
-	same( 'nothing asked: no complete round', 'daily', $start( '1.3.1', array( $t::item( 'house-myisam', 'info', 'x' ), $t::item( 'house-rows', 'ask', 'x' ) ) ) );
-	same( 'a later update: no complete round', 'daily', $start( '1.3.2', array( $t::item( 'house-visitor-files', 'ask', 'x' ) ) ) );
-	same( 'the login keys, before 1.3.4', array( 'weekly', 'daily', 'daily' ), array( $start( '1.3.3', array( $t::item( 'security-aios-keys', 'ask', 'x' ) ), 'security' ), $start( '1.3.4', array( $t::item( 'security-aios-keys', 'ask', 'x' ) ), 'security' ), $start( '1.3.3', array( $t::item( 'security-admins', 'ask', 'x' ) ), 'security' ) ) );
-	same( 'the rule against PHP files, before 1.3.4', 'weekly', $start( '1.3.2', array( $t::item( 'files-uploads-rule', 'ask', 'x' ) ), 'files' ) );
+	// The results of the version before do not say everything that this one shows, also without such a question.
+	same( 'nothing asked: a complete round too', 'weekly', $start( '1.3.1', array( $t::item( 'house-myisam', 'info', 'x' ), $t::item( 'house-rows', 'ask', 'x' ) ) ) );
+	same( 'every later update', 'weekly', $start( '1.3.2', array( $t::item( 'house-visitor-files', 'ask', 'x' ) ) ) );
+	same( 'no update', 'daily', $start( GUARDNGIN_VERSION, array( $t::item( 'house-visitor-files', 'ask', 'x' ) ) ) );
 	$GLOBALS['stub_admin'] = false;
 } );
 wipe( WP_CONTENT_DIR . '/uploads' );

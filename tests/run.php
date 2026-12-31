@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers fresh]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers fresh vault look truth sight]
  *
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
@@ -22,6 +22,7 @@ define( 'KB_IN_BYTES', 1024 );
 define( 'MB_IN_BYTES', 1048576 );
 define( 'GB_IN_BYTES', 1073741824 );
 define( 'GUARDNGIN_DIR', dirname( __DIR__ ) . '/' );
+define( 'GUARDNGIN_URL', 'http://www.example.com/wp-content/plugins/guardngin/' );
 define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
 define( 'GUARDNGIN_VERSION', '9.0.0' );
 set_error_handler(
@@ -40,12 +41,15 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'fixes', 'parents', 'old-pictures', 'used-css', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'words', 'runner' ) as $f ) {
+	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
+		break; // A request of a visitor: guardngin.php loads only the ones before.
+	}
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
 }
-foreach ( array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors' ) as $f ) {
+foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors', 'maillog', 'vault' ) as $f ) {
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
 
@@ -125,7 +129,7 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'fresh' ) as $f ) {
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'fresh', 'vault', 'look', 'truth', 'sight' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

@@ -71,9 +71,12 @@ class GuardNgin_CLI {
 					unset( $out[ $id ]['items'][ $n ] );
 					continue;
 				}
+				// What only the dashboard needs. The output for scripts stays as it is.
+				$out[ $id ]['items'][ $n ] = array_diff_key( $i, array( 'unknown' => 1, 'since' => 1, 'unseen' => 1, 'other' => 1 ) );
 				$rows[] = array( 'module' => $id, 'status' => strtoupper( $i['status'] ), 'title' => $i['title'], 'detail' => $i['detail'], 'id' => $i['id'], 'fix' => $i['fix'] );
 			}
 			$out[ $id ]['items'] = array_values( $out[ $id ]['items'] );
+			unset( $out[ $id ]['lost'], $out[ $id ]['closed'], $out[ $id ]['version'] );
 		}
 		if ( isset( $assoc['format'] ) && 'json' === $assoc['format'] ) {
 			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'modules' => $out ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -114,6 +117,7 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		$this->say( $this->locked( array( 'GuardNgin_Fixes', 'undo' ), $args[0] ) );
 	}
+
 	/**
 	 * Keep a point as it is, with the reason. The same as the button "Ignore" on the dashboard, which takes it back too.
 	 *
@@ -137,7 +141,7 @@ class GuardNgin_CLI {
 		$is = null;
 		foreach ( GuardNgin_Runner::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
-				$is = $id === $i['id'] && in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) ? $i : $is;
+				$is = $id === $i['id'] && ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || GuardNgin_Runner::is_stuck( $i ) ) ? $i : $is;
 			}
 		}
 		if ( ! $is ) {
@@ -155,7 +159,6 @@ class GuardNgin_CLI {
 		GuardNgin_Events::add( 'guard', 'point-kept', 'info', 'A point is ignored from now on, with a reason', array( 'what' => $is['title'] . '. Why: ' . $why ) );
 		WP_CLI::success( 'GuardNgin does not ask about this any more: ' . $is['title'] );
 	}
-
 
 	/**
 	 * Send the test of one form now. The email goes to the test address. Saved entries and other systems get it too.
@@ -264,7 +267,8 @@ class GuardNgin_CLI {
 			if ( ( isset( $assoc['since'] ) && $l['time'] < (int) $assoc['since'] ) || ( ! empty( $assoc['limit'] ) && count( $rows ) >= (int) $assoc['limit'] ) ) {
 				break;
 			}
-			$rows[] = array( 'key' => $l['key'], 'time' => wp_date( 'Y-m-d H:i', $l['time'] ), 'fix' => $l['fix'], 'by' => $l['by'], 'ok' => $l['ok'] ? 'yes' : 'no', 'undone' => $l['undone'] ? 'yes' : '', 'message' => $l['message'] );
+			$open   = GuardNgin_Fixes::unfinished( $l );
+			$rows[] = array( 'key' => $l['key'], 'time' => wp_date( 'Y-m-d H:i', $l['time'] ), 'fix' => $l['fix'], 'by' => $l['by'], 'ok' => $l['ok'] ? 'yes' : 'no', 'undone' => $l['undone'] ? 'yes' : '', 'message' => $open ? $open : $l['message'] );
 		}
 		$rows ? WP_CLI\Utils\format_items( 'table', $rows, array( 'key', 'time', 'fix', 'by', 'ok', 'undone', 'message' ) ) : WP_CLI::line( 'No fixes yet.' );
 	}

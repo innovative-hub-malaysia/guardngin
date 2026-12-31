@@ -31,6 +31,9 @@ class GuardNgin_Check_Cache {
 		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
 			return array( $t::item( 'cache-works', 'ask', 'WP Rocket is not active', 'GuardNgin can only check the cache of WP Rocket. Install it, or make sure that another cache works.' ) );
 		}
+		if ( GuardNgin_Sight::dark( WP_CONTENT_DIR . '/advanced-cache.php' ) ) {
+			return array(); // The runner says that nobody knows.
+		}
 		$works = $t::rocket_works();
 		return array( $t::item( 'cache-works', $works ? 'ok' : 'ask', $works ? 'WP Rocket cache is on' : 'WP Rocket is active, but its cache does not work', $works ? '' : 'Another cache plugin may be in the way: switch that off. Then switch WP Rocket off and on again under Plugins, because that writes its settings again. If this does not help, ask the hosting company to make wp-config.php and the folder wp-content writable.' ) );
 	}
@@ -59,7 +62,7 @@ class GuardNgin_Check_Cache {
 					return;
 				}
 				++$job->data['pages'];
-				if ( preg_match_all( '~cache/min/([\w./-]+?\.(?:js|css))~', (string) file_get_contents( $f->getPathname() ), $m ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+				if ( preg_match_all( '~cache/min/([\w./-]+?\.(?:js|css))~', GuardNgin_Sight::text( $f->getPathname() ), $m ) ) {
 					$job->data['used'] += array_flip( $m[1] );
 				}
 			},
@@ -114,11 +117,14 @@ class GuardNgin_Check_Cache {
 			return null;
 		}
 		$size = $job->data['size'];
-		$ids  = array_filter( array_map( 'intval', array_map( 'basename', (array) glob( $dir . '/[0-9]*', GLOB_ONLYDIR ) ) ) );
+		$ids  = array_filter( array_map( 'intval', array_map( 'basename', GuardNgin_Sight::glob( $dir . '/[0-9]*', true ) ) ) );
 		$gone = array();
 		if ( $ids ) {
 			$known = array_map( 'intval', $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE ID IN (" . implode( ',', $ids ) . ')' ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- integers.
-			$gone  = array_diff( $ids, $known );
+			if ( ! $known && $wpdb->last_error ) {
+				return array(); // No answer. That does not mean that the pages are gone.
+			}
+			$gone = array_diff( $ids, $known );
 		}
 		if ( $size > 300 * MB_IN_BYTES || count( $gone ) > 20 ) {
 			return array( $t::item( 'cache-divi', 'ask', 'Divi CSS files: ' . $t::mb( $size ), count( $gone ) . ' folders belong to pages that are gone. Clear it in Divi > Theme Options > Builder > Advanced, then clear WP Rocket. Never delete the folder et-cache itself.' ) );

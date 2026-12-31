@@ -1,42 +1,49 @@
-.guardngin { max-width: 960px; }
-.guardngin .gn-top { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin: 20px 0; }
-.guardngin #gn-summary strong { display: block; font-size: 22px; line-height: 1.3; }
-.guardngin #gn-progress { margin: 0 0 16px; }
-.guardngin #gn-progress progress { width: 200px; max-width: 50%; vertical-align: middle; }
-.guardngin #gn-message:empty { display: none; }
-.guardngin #gn-message { margin: 12px 0; padding: 10px 14px; background: #fff; border-left: 4px solid #2271b1; }
-.guardngin #gn-message.gn-error { border-color: #b32d2e; }
-.guardngin .gn-card { background: #fff; border: 1px solid #c3c4c7; border-left: 4px solid #c3c4c7; margin: 0 0 8px; }
-.guardngin .gn-card.gn-ok { border-left-color: #007017; }
-.guardngin .gn-card.gn-fix { border-left-color: #996800; }
-.guardngin .gn-card.gn-ask { border-left-color: #b32d2e; }
-.guardngin .gn-card.gn-busy { opacity: .6; }
-.guardngin .gn-card > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; }
-.guardngin .gn-name { font-weight: 600; }
-.guardngin .gn-note { color: #50575e; margin-left: 8px; }
-.guardngin .gn-card > ul { margin: 0; padding: 0 14px 8px; }
-.guardngin .gn-tools { margin: 0; padding: 0 14px 8px; color: #50575e; }
-.guardngin .gn-fixed { margin: 0; padding: 0 14px 8px; color: #007017; }
-.guardngin .gn-item { display: flex; gap: 12px; margin: 0; padding: 10px 0; border-top: 1px solid #f0f0f1; }
-.guardngin .gn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.guardngin .gn-item p { margin: 4px 0 0; }
-.guardngin .gn-item .gn-actions { margin: 4px 0 0; }
-.guardngin .gn-label { flex: 0 0 56px; font-weight: 600; color: #50575e; }
-.guardngin .gn-where { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid #8c8f94; border-radius: 10px; font-size: 12px; color: #50575e; }
-.guardngin .gn-item.gn-ok .gn-label { color: #007017; }
-.guardngin .gn-item.gn-fix .gn-label { color: #996800; }
-.guardngin .gn-item.gn-ask .gn-label { color: #b32d2e; }
-.guardngin .gn-item.gn-skip { opacity: .65; }
-.guardngin .gn-log li { padding: 6px 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) {
-	.guardngin .gn-top .button { width: 100%; text-align: center; }
-	.guardngin .gn-item { display: block; }
-	.guardngin .gn-actions .button { white-space: normal; height: auto; }
+/* Only for the dashboard and the history of GuardNgin. Colours and parts are in ui.css. */
+.gn-strong { font-weight: 600; font-size: 16px; }
+.gn .gn-ask { color: var(--gn-text-2); }
+.gn[aria-busy="true"] .gn-btn:not(:disabled) { cursor: progress; }
+
+/* A row with its button. The text opens the details. */
+.gn-act > .gn-btn { flex: none; max-width: 40%; }
+.gn-about { flex: 1; min-width: 0; }
+.gn-about .gn-arrow { display: inline-block; margin-left: 6px; vertical-align: -1px; }
+.gn-about .gn-item { padding: 14px 0 6px; border: 0; }
+.gn-act:has(> [open]) { align-items: flex-start; padding-top: 16px; }
+
+/* What a check says itself */
+.gn-item { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 14px 0; border-top: 1px solid var(--gn-line); overflow-wrap: anywhere; }
+.gn-more > div > .gn-item:first-child, .gn-lines .gn-item { border-top: 0; padding-top: 0; }
+.gn-item > p { color: var(--gn-text-2); white-space: pre-line; }
+.gn-item .gn-plain { margin-left: -10px; }
+.gn-item > p b { color: var(--gn-text); font-weight: 600; }
+.gn-item .gn-btns { margin-top: 6px; }
+.gn-where { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 10px; background: var(--gn-soft); color: var(--gn-text); font-size: 14px; font-weight: 600; }
+.gn .gn-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.gn .gn-switch input { appearance: auto; width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--gn-accent); }
+.gn .gn-switch input::before { content: none; }
+
+/* The parts of the website */
+.gn-areas { border-top: 1px solid var(--gn-line); background: #FAFBFC; }
+.gn-areas > .gn-fold > .gn-row { min-height: 56px; padding: 8px 20px; }
+/* On a phone the note gives way first, then the name, and neither of them falls into single letters. */
+.gn-areas > .gn-fold > .gn-row > .gn-who { flex: 1 1 122px; min-width: 80px; }
+.gn-areas > .gn-fold > .gn-row > .gn-note { flex: 0 20 auto; min-width: 70px; text-align: right; }
+.gn-areas > .gn-fold:first-child > .gn-row { border-top: 0; }
+.gn-areas > .gn-fold .gn-in { font-size: 14px; }
+.gn-lines { gap: 0; }
+.gn-lines > li { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--gn-line); }
+.gn-lines > li:first-child { border-top: 0; }
+.gn-lines .gn-item { padding: 0; }
+/* Every line says in a word what it is. */
+.gn-in[data-module] > .gn-lines > li { flex-direction: row; gap: 4px 16px; }
+.gn-tag { flex: 0 0 124px; color: var(--gn-text-2); font-weight: 600; }
+.gn-is-ok .gn-item > p b { font-weight: 400; }
+
+/* A live region has to be there before it says something. Without a text it takes no place. */
+#gn-progress:empty { margin-top: -8px; }
+
+@media (max-width: 640px) {
+	.gn-in[data-module] > .gn-lines > li { flex-direction: column; }
+	.gn-tag { flex: none; }
+	.gn-areas > .gn-fold > .gn-row { padding: 8px 16px; }
 }
-.guardngin .form-table .description + label { display: inline-block; margin-top: 10px; }
-.guardngin #gn-tips:not(:empty) { background: #fff; border: 1px solid #c3c4c7; border-left: 4px solid #2271b1; margin: 0 0 16px; padding: 12px 14px 4px; }
-.guardngin #gn-tips h2 { margin: 0 0 4px; font-size: 16px; }
-.guardngin #gn-tips ul { margin: 8px 0 0; }
-.guardngin #gn-tips blockquote { margin: 6px 0; padding: 6px 12px; background: #f6f7f7; }
-.guardngin .form-table #gn-phone, .guardngin .form-table #gn-country { max-width: 160px; margin-right: 12px; }
-.guardngin .gn-item pre { overflow-x: auto; max-width: 100%; padding: 8px; background: #f6f7f7; }

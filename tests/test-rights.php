@@ -875,11 +875,12 @@ group( 'rights: after the update', static function () {
 		$S::upgrade();
 		return $S::kind();
 	};
+	// Since 1.4.0 every update with results is one complete round, so an old question is always asked again.
 	same( 'update: an old question is looked at the next night', array( 'weekly', 'weekly' ), array( $start( '1.3.4', 'security-config-mode' ), $start( '1.3.5', 'security-config-copy' ) ) );
-	same( 'update: nothing was asked, or it is a later one', array( 'daily', 'daily', 'daily' ), array( $start( '1.3.4', 'security-config-mode', 'ok' ), $start( '1.3.4', 'security-admins' ), $start( '1.3.6', 'security-config-mode' ) ) );
+	same( 'update: so is everything else, but not without an update', array( 'weekly', 'weekly', 'weekly', 'daily' ), array( $start( '1.3.4', 'security-config-mode', 'ok' ), $start( '1.3.4', 'security-admins' ), $start( '1.3.6', 'security-config-mode' ), $start( GUARDNGIN_VERSION, 'security-config-mode' ) ) );
 	foreach ( array( 'files' => array( 'files-uploads-rule', 'files-core-extra' ), 'pictures' => array( 'pictures-rule' ), 'content' => array( 'content-404', 'content-pictures' ), 'housekeeping' => array( 'house-db-size' ) ) as $module => $ids ) {
 		foreach ( $ids as $id ) {
-			same( "update to 1.3.8: $id", array( 'weekly', 'weekly', 'daily' ), array( $start( '1.3.6', $id, 'ask', $module ), $start( '1.3.7', $id, 'ask', $module ), $start( '1.3.8', $id, 'ask', $module ) ) );
+			same( "update to 1.3.8: $id", array( 'weekly', 'weekly', 'daily' ), array( $start( '1.3.6', $id, 'ask', $module ), $start( '1.3.7', $id, 'ask', $module ), $start( GUARDNGIN_VERSION, $id, 'ask', $module ) ) );
 		}
 	}
 	$GLOBALS['stub_admin'] = false;

@@ -22,7 +22,7 @@ foreach ( array(
 		eval( "function $cache_name( \$a = '', \$b = null ) { $cache_code }" );
 	}
 }
-GuardNgin_Cache_Rule::$pause = 0.002;
+GuardNgin_Cache_Rule::$pause = 0.02; // Shorter ones end too early on a computer that is busy.
 GuardNgin_Cache_Rule::$logs  = array();
 
 const CACHE_FILES = array(
@@ -366,6 +366,37 @@ group( 'cache rule: other servers', static function () {
 	cache_site( array(), 'slow' );
 	cache_point();
 	same( 'server slow: waits for it', array( true, CACHE_PART, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+
+	// The server stops PHP after 30 seconds, and this request has used some of them.
+	$J    = 'GuardNgin_Job';
+	$used = static function ( $seconds ) use ( $J ) {
+		$J::$from = $seconds ? microtime( true ) - $seconds : null;
+	};
+	foreach ( array( array( 0, array( 1, 0 ) ), array( 21.95, array( 0, 1 ) ), array( 25, array( 0, 1 ) ) ) as list( $seconds, $want ) ) {
+		cache_site( array(), 'deaf' );
+		cache_point();
+		$used( $seconds );
+		$r = cache_night();
+		$used( 0 );
+		same( "time: a server that does not follow, after $seconds seconds of the request", array( $want, array(), null ), array( array( count( GuardNgin_Cache_Rule::known()['no'] ), preg_match( '~gave no clear answer~', $r['message'] ) ), cache_left(), cache_htaccess() ) );
+	}
+	cache_site( array(), 'good' );
+	cache_point();
+	$used( 21 );
+	same( 'time: a good server needs no more than that', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+	cache_site( array( 'et-cache/a.css' => 'b{}' ), 'good' );
+	$used( 0 );
+	cache_point();
+	$used( 9 );
+	$r = cache_night();
+	same( 'time: no other folder begins late', array( true, 1, CACHE_PART, null ), array( $r['ok'], preg_match( '~Folders for the next time: 1\.~', $r['message'] ), cache_htaccess(), cache_htaccess( 'et-cache' ) ) );
+	$used( 0 );
+	$r = cache_night();
+	same( 'time: and the next request does it', array( true, CACHE_PART ), array( $r['ok'], cache_htaccess( 'et-cache' ) ) );
+	cache_site( array(), 'good' );
+	$used( 9 );
+	same( 'time: a folder that nobody has looked at waits for the next request', array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
+	$used( 0 );
 
 	cache_site( array(), 'nophp' );
 	same( 'server nophp: the text of PHP files is open', array( 'fix', 'cache-no-php' ), cache_point() );
@@ -1118,6 +1149,22 @@ group( 'cache rule: small pieces, and a run that may not write', static function
 	GuardNgin_Job::clock( null );
 	$out = array_column( (array) $out, null, 'id' );
 	same( 'pieces: both are found', array( true, 1, 1 ), array( $n > 1, count( $out ) - 1, preg_match( '~hello uses~', $out['files-cache-rule']['confirm'] ) ) );
+} );
+
+group( 'cache rule: what PHP may not read', static function () {
+	cache_site( array( 'cache/closed/x.php' => '<?php eval( 1 );' ) );
+	$dir  = WP_CONTENT_DIR . '/cache/closed';
+	$look = static function () {
+		GuardNgin_Sight::start();
+		$out = cache_points();
+		return array( isset( $out['files-cache-php'] ), array_keys( GuardNgin_Sight::stop()['files'] ?? array() ), 0 < get_option( GuardNgin_Cache_Rule::STATE )['cache']['time'] );
+	};
+	chmod( $dir, 0 );
+	$first = $look();
+	chmod( $dir, 0755 );
+	same( 'closed: it says so, and does not count as a look', array( false, array( 'wp-content/cache/closed' ), false ), $first );
+	same( 'closed: so it looks again the next time, not after some days', array( true, array(), true ), $look() );
+	same( 'closed: after a full look it waits', true, 0 < get_option( GuardNgin_Cache_Rule::STATE )['cache']['time'] );
 } );
 
 /** Where a person must go for this point. */

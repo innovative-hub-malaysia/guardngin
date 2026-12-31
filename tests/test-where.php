@@ -100,6 +100,7 @@ group( 'where: every point is decided', static function () {
 		'security-aios-firewall',
 		'security-old-logins',
 		'hacked-changed',
+		'hacked-not-seen-changed',
 		'hacked-not-compared',
 		'hacked-weak',
 		'hacked-spam',
@@ -120,6 +121,7 @@ group( 'where: every point is decided', static function () {
 		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-404-page', 'content-robots', 'content-sitemap', 'content-tests',
 		'errors-php', 'errors-timer-lost',
 		'maillog', 'maillog-login', 'maillog-enquiries',
+		'vault', 'vault-unsent', 'vault-partly', 'vault-past', 'vault-maybe', 'vault-unknown', 'vault-uncovered', 'vault-old', 'email-way',
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );
@@ -143,7 +145,8 @@ group( 'where: every point is decided', static function () {
 	$code = array();
 	foreach ( glob( GUARDNGIN_DIR . '{includes,includes/checks,admin}/*.php', GLOB_BRACE ) as $f ) {
 		foreach ( token_get_all( file_get_contents( $f ) ) as $token ) {
-			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && preg_match( '~\bSSH\b|\bSFTP\b|\bshell\b|WP-CLI|wp guardngin|chmod|phpMyAdmin~', $token[1] ) ) {
+			// Only the name of a function, to look if PHP has it, is no text.
+			if ( is_array( $token ) && T_CONSTANT_ENCAPSED_STRING === $token[0] && "'chmod'" !== $token[1] && preg_match( '~\bSSH\b|\bSFTP\b|\bshell\b|WP-CLI|wp guardngin|chmod|phpMyAdmin~', $token[1] ) ) {
 				$code[] = basename( $f ) . ':' . $token[2];
 			}
 		}
@@ -207,26 +210,26 @@ group( 'where: a check that stopped', static function () {
 group( 'where: dashboard', static function () {
 	$t    = 'GuardNgin_Tools';
 	$show = static function ( ...$items ) {
-		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items ) );
-		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary() );
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items, 'version' => GUARDNGIN_VERSION ) ) + array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
+		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary(), GuardNgin_Board::board() );
 	};
-	list( $card, $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
+	list( $card, $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
 	same( 'label hosting', 1, preg_match( '~<b>old</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
 	same( 'label domain', 1, preg_match( '~<b>spf</b> <span class="gn-where">Needs domain access</span>~', $card ) );
 	same( 'label info', 1, preg_match( '~<b>isam</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
 	same( 'label none', 3, substr_count( $card, 'gn-where' ) );
-	same( 'count', 1, preg_match( '~<strong>3 points need attention</strong> <span>2 of them need hosting or domain access\. ~', $top ) );
-	list( , $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count one', 1, preg_match( '~<strong>2 points need attention</strong> <span>1 of them needs hosting or domain access\. ~', $top ) );
-	list( , $top ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
-	same( 'count none', 0, substr_count( $top, 'of them' ) );
+	same( 'count', array( 1, 1, 1 ), array( preg_match( '~>3 things to do</h1>~', $top ), substr_count( $page, '<b>old</b> <span class="gn-where">Needs hosting access</span>' ), substr_count( $page, '<b>spf</b> <span class="gn-where">Needs domain access</span>' ) ) );
+	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
+	same( 'count one', array( 1, 1 ), array( preg_match( '~>2 things to do</h1>~', $top ), substr_count( $page, 'gn-where' ) ) );
+	list( , $top, $page ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
+	same( 'count none', array( 1, 0 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'php-version' ) ) );
-	list( , $top ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count without ignored', 0, substr_count( $top, 'of them' ) );
+	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
+	same( 'count without ignored', array( 1, 0 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
 	// Results of an older version: the place is looked up when they are shown, and is never saved.
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
-	list( $card, $top ) = $show( array( 'id' => 'php-version', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
-	same( 'old results', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $top, '1 of them needs' ) ) );
+	list( $card, , $page ) = $show( array( 'id' => 'php-version', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
+	same( 'old results', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $page, 'Needs hosting access' ) ) );
 	same( 'not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'where' ) );
 } );
 
@@ -238,6 +241,17 @@ group( 'where: command line and page', static function () {
 	$items = array_column( json_decode( WP_CLI::$out, true )['modules']['errors']['items'], null, 'id' );
 	same( 'json has the key', 'hosting', isset( $items['errors-timer']['where'] ) ? $items['errors-timer']['where'] : '' );
 	same( 'timer: what to ask for', 1, preg_match( '~Ask the hosting company for a cron job that opens wp-cron\.php~', $items['errors-timer']['detail'] ) );
+	// What only the dashboard needs is not in the output for scripts.
+	$GLOBALS['cron'] = array();
+	WP_CLI::$out     = '';
+	( new GuardNgin_CLI() )->check( array(), array( 'module' => 'errors', 'format' => 'json' ) );
+	$errors = json_decode( WP_CLI::$out, true )['modules']['errors'];
+	$timer  = array_column( $errors['items'], null, 'id' )['errors-timer'];
+	same( 'json: keys of a module', array( 'items', 'seconds', 'time' ), ( static function ( $k ) {
+		sort( $k );
+		return $k;
+	} )( array_keys( $errors ) ) );
+	same( 'json: a point that could not be read', array( 'The list of timed jobs could not be read', array() ), array( $timer['title'], array_values( array_intersect( array( 'unknown', 'since', 'unseen', 'other' ), array_keys( $timer ) ) ) ) );
 
 	// Nothing may be possible on the command line only. A new command needs a row here.
 	$page = array(

@@ -53,7 +53,7 @@ class GuardNgin_Rights {
 		if ( ! $d ) {
 			$d = array( 'root' => 0, 'at' => '', 'skip' => '', 'n' => 0, 'all' => array(), 'group' => array(), 'many' => array( 'all' => 0, 'group' => 0 ), 'left' => 0, 'open' => 0, 'names' => array(), 'wanted' => self::is_group_wanted(), 'owner' => self::owner() );
 			self::see( '.', $d );
-			foreach ( (array) @scandir( ABSPATH ) as $name ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			foreach ( GuardNgin_Sight::names( ABSPATH ) as $name ) {
 				is_dir( ABSPATH . $name ) || self::see( $name, $d );
 			}
 		}
@@ -491,7 +491,9 @@ class GuardNgin_Rights {
 			}
 		}
 		$mode = ( defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0 ) | ( defined( 'FS_CHMOD_DIR' ) ? (int) FS_CHMOD_DIR : 0 );
-		return ( $mode & 020 ) && self::config() && 1 === preg_match( '~define\s*\(\s*[\'"]FS_CHMOD_~', (string) @file_get_contents( self::full( self::config() ) ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		$conf = self::full( self::config() );
+		// When PHP cannot read it here, nobody knows. Then the group keeps its right.
+		return ( $mode & 020 ) && self::config() && ( GuardNgin_Sight::dark( $conf ) || 1 === preg_match( '~define\s*\(\s*[\'"]FS_CHMOD_~', GuardNgin_Sight::text( $conf ) ) );
 	}
 
 	/**
@@ -508,7 +510,7 @@ class GuardNgin_Rights {
 		$code = '~^(?:wp-admin|wp-includes|' . preg_quote( $content, '~' ) . '/(?:plugins|mu-plugins|themes))/~';
 		return ( ! preg_match( $code, $path ) && preg_match( self::BACKUPS, basename( $path ) ) )
 			|| self::full( $path ) === GuardNgin_Tools::updraft_dir()
-			|| is_file( self::full( $path ) . '/wp-load.php' ) || is_file( self::full( $path ) . '/wp-config.php' );
+			|| GuardNgin_Sight::is_file( self::full( $path ) . '/wp-load.php' ) || GuardNgin_Sight::is_file( self::full( $path ) . '/wp-config.php' );
 	}
 
 	/**
@@ -531,7 +533,7 @@ class GuardNgin_Rights {
 			array_filter(
 				array( 'wp-admin', 'wp-includes', self::content() ),
 				static function ( $dir ) {
-					return $dir && is_dir( ABSPATH . $dir ) && ! is_link( ABSPATH . $dir );
+					return $dir && GuardNgin_Sight::is_dir( ABSPATH . $dir ) && false === GuardNgin_Sight::ask( 'is_link', ABSPATH . $dir );
 				}
 			)
 		);
@@ -567,7 +569,7 @@ class GuardNgin_Rights {
 	public static function copies() {
 		$dir = self::content();
 		$out = array();
-		foreach ( $dir ? (array) glob( ABSPATH . $dir . '/aiowps_backups/*wp-config.php*' ) : array() as $file ) {
+		foreach ( $dir ? GuardNgin_Sight::glob( ABSPATH . $dir . '/aiowps_backups/*wp-config.php*' ) : array() as $file ) {
 			$out[] = substr( $file, strlen( ABSPATH ) );
 		}
 		return $out;
@@ -617,7 +619,7 @@ class GuardNgin_Rights {
 	public static function stat( $path ) {
 		$full = rtrim( self::full( $path ), '/' );
 		clearstatcache( true, $full );
-		$s = @lstat( $full ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s = GuardNgin_Sight::ask( 'lstat', $full );
 		if ( ! $s || ! in_array( $s['mode'] & 0170000, array( 0100000, 0040000 ), true ) ) {
 			return null;
 		}
@@ -673,12 +675,12 @@ class GuardNgin_Rights {
 			$uid = posix_geteuid();
 		} else {
 			// Some servers do not have it. Then a new file says it.
-			$file = @tempnam( get_temp_dir(), 'gn-' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-			$s    = $file ? @stat( $file ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$file = GuardNgin_Sight::ask( 'tempnam', get_temp_dir(), 'gn-' );
+			$s    = $file ? GuardNgin_Sight::ask( 'stat', $file ) : false;
 			$uid  = $s ? $s['uid'] : null;
 			$file && @unlink( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 		}
-		$conf = self::config() ? @fopen( self::full( self::config() ), 'r' ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		$conf = self::config() ? GuardNgin_Sight::ask( 'fopen', self::full( self::config() ), 'r' ) : false;
 		$read = $conf && false !== fgetc( $conf );
 		$conf && fclose( $conf ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		return array( 'uid' => $uid, 'config' => $read );

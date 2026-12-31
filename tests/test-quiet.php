@@ -266,6 +266,26 @@ group( 'quiet: a warning of GuardNgin itself', static function () {
 	ini_restore( 'log_errors' );
 } );
 
+group( 'quiet: a server without the functions for the log', static function () {
+	$say = static function ( $off, $files ) {
+		$code = 'define( "ABSPATH", "/x/" ); define( "WPINC", "wp-includes" );';
+		foreach ( $files as $f ) {
+			$code .= ' require ' . var_export( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", true ) . ';';
+		}
+		$code .= ' echo GuardNgin_Quiet::run( static function () { throw new Exception( "gn-test-log" ); }, "goes on" );';
+		// With no file for it, the log of PHP on the command line is what this command prints.
+		return trim( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -n -d log_errors=1 -d display_errors=1 -d disable_functions=' . $off . ' -r ' . escapeshellarg( $code ) . ' 2>&1' ) );
+	};
+	$log = static function ( $is ) {
+		return array( (bool) preg_match( '~goes on$~', $is ), false !== strpos( $is, 'GuardNgin: Exception: gn-test-log' ), (bool) preg_match( '~Fatal|Warning~', $is ) );
+	};
+	$all = array( 'quiet', 'text', 'sight' );
+	same( 'quiet: control, the error is in the log', array( true, true, false ), $log( $say( '', $all ) ) );
+	same( 'quiet: nobody knows if there is a log: it is written all the same', array( true, true, false ), $log( $say( 'ini_get', $all ) ) );
+	same( 'quiet: no log at all, and the visitor notices nothing', array( true, false, false ), $log( $say( 'ini_get,error_log', $all ) ) );
+	same( 'quiet: an update that is half done', array( true, false, false ), $log( $say( 'ini_get,error_log', array( 'quiet' ) ) ) );
+} );
+
 group( 'quiet: every hook', static function () {
 	quiet_request();
 	$loud = array();
@@ -314,6 +334,9 @@ group( 'quiet: every hook', static function () {
 		$text = file_get_contents( $file );
 		if ( false === strpos( $early, $name ) && strpos( $text, 'GuardNgin_Quiet::' ) ) {
 			same( "quiet $name brings GuardNgin_Quiet along", true, (bool) strpos( $text, "require_once __DIR__ . '/class-guardngin-quiet.php';" ) );
+		}
+		if ( false === strpos( $early, $name ) && strpos( $text, 'GuardNgin_Text::' ) ) {
+			same( "quiet $name brings GuardNgin_Text along", true, (bool) strpos( $text, "require_once __DIR__ . '/class-guardngin-text.php';" ) );
 		}
 	}
 } );

@@ -104,8 +104,8 @@ class GuardNgin_Tidy {
 	 * @return string
 	 */
 	private static function sum( $name ) {
-		$file = self::path( $name ) . '/.htaccess';
-		return is_file( $file ) ? (string) md5_file( $file ) : 'none';
+		$sum = GuardNgin_Sight::sum( self::path( $name ) . '/.htaccess' );
+		return false === $sum ? 'none' : (string) $sum;
 	}
 
 	/**
@@ -138,11 +138,12 @@ class GuardNgin_Tidy {
 	 */
 	public static function in_use( $name ) {
 		foreach ( self::FOLDERS[ $name ] as $plugin ) {
-			if ( glob( WP_PLUGIN_DIR . '/' . $plugin . '*' ) ) {
+			if ( GuardNgin_Sight::glob( WP_PLUGIN_DIR . '/' . $plugin . '*' ) ) {
 				return true;
 			}
 		}
-		return false;
+		// When nobody can look, the folder stays open: closing it can break the plugin.
+		return GuardNgin_Sight::dark( WP_PLUGIN_DIR );
 	}
 
 	/**

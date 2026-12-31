@@ -1,19 +1,44 @@
 ( function () {
 	'use strict';
 	var gn = window.guardngin;
-	var cards = document.getElementById( 'gn-cards' );
-	var root = document.querySelector( '.guardngin' );
+	var root = document.querySelector( '.gn' );
+	var board = document.getElementById( 'gn-board' );
 	var busy = false;
+	var timer = 0;
 	// A fix can wait for the server: nobody may think that the page hangs.
 	var slow = 'Working. This can take up to half a minute.';
+	// The same for a test in several steps.
+	var step = '';
 	if ( ! gn || ! root ) {
 		return;
 	}
 
-	function message( text, error ) {
+	// A short message at the bottom. It goes away by itself, but not while somebody is on it. What it says is in History too.
+	function message( text, error, key, module ) {
 		var box = document.getElementById( 'gn-message' );
+		var undo;
+		clearTimeout( timer );
 		box.textContent = text || '';
-		box.className = error ? 'gn-error' : '';
+		box.classList.toggle( 'gn-bad', !! error );
+		if ( text && key ) {
+			undo = document.createElement( 'button' );
+			undo.type = 'button';
+			undo.className = 'gn-undo';
+			undo.textContent = 'Undo';
+			undo.setAttribute( 'data-do', 'undo' );
+			undo.setAttribute( 'data-key', key );
+			undo.setAttribute( 'data-module', module );
+			box.appendChild( undo );
+		}
+		if ( text && text !== slow && text !== step ) {
+			timer = setTimeout( function away() {
+				if ( box.matches( ':hover, :focus-within' ) ) {
+					timer = setTimeout( away, 3000 );
+				} else {
+					message( '' );
+				}
+			}, error || key ? 30000 : 15000 );
+		}
 	}
 
 	// One request. Always resolves: a server that stops half-way must not stop the round.
@@ -25,11 +50,11 @@
 			body.append( key, data[ key ] );
 		} );
 		return fetch( gn.url, { method: 'POST', body: body, credentials: 'same-origin' } ).then( function ( r ) {
-			return r.json().catch( function () {
-				return null;
-			} ).then( function ( answer ) {
-				// WordPress says 0 to somebody who is not logged in any more.
-				return answer && 'object' === typeof answer ? answer : { success: false, data: 'The server stopped (' + r.status + ').' };
+			return r.json().then( function ( say ) {
+				// WordPress answers "0" when nobody is logged in any more.
+				return say && 'object' === typeof say ? say : { success: false, data: 'The server did not take this (' + r.status + '). Load the page again.' };
+			}, function () {
+				return { success: false, data: 'The server stopped (' + r.status + ').' };
 			} );
 		} ).catch( function () {
 			return { success: false, data: 'No connection to the server.' };
@@ -57,65 +82,92 @@
 
 	// A change on a slow website needs several requests. A step without an answer is no end: the timer goes on with it, for
 	// example when new addresses have ended this login.
-	function whole( name, data, going ) {
-		return ask( name, data ).then( function ( r ) {
+	function whole( what, data, going ) {
+		return ask( what, data ).then( function ( r ) {
 			if ( r.success && r.data.more ) {
-				message( r.data.message );
-				return whole( name, data, true );
+				step = r.data.message;
+				message( step );
+				return whole( what, data, true );
 			}
-			if ( going && ! r.success && /^(The server stopped|No connection)/.test( r.data ) ) {
+			if ( going && ! r.success && /^(The server stopped|The server did not take this|No connection)/.test( r.data ) ) {
 				r.data = 'This page got no answer. GuardNgin goes on with the test by itself. Open this page again in five minutes, and log in when WordPress asks for it.';
 			}
 			return r;
 		} );
 	}
 
-	function show( module, data ) {
-		var card = cards && cards.querySelector( '[data-module="' + module + '"]' );
-		if ( card && data.html ) {
-			card.outerHTML = data.html;
-		}
-		[ 'summary', 'tips' ].forEach( function ( part ) {
-			var box = document.getElementById( 'gn-' + part );
-			if ( box && undefined !== data[ part ] ) {
-				box.innerHTML = data[ part ];
-			}
-		} );
+	// What makes a button or a row the same one after the page has news.
+	function name( el ) {
+		return [ 'data-key', 'data-do', 'data-fix', 'data-item', 'data-form', 'data-module' ].map( function ( key ) {
+			return ( el.matches( 'summary' ) ? el.parentNode : el ).getAttribute( key ) || '';
+		} ).join( '|' );
 	}
 
-	// A module can need several requests. When one of them dies, the next one goes on after it.
-	function check( module, start, bad ) {
-		var card = cards.querySelector( '[data-module="' + module + '"]' );
-		card.classList.add( 'gn-busy' );
-		return ask( 'check', { module: module, start: false === start ? '' : 1 } ).then( function ( r ) {
+	// The new dashboard in place of the old one. What was open stays open, and the keyboard stays where it was.
+	function put( data ) {
+		var open = {};
+		var at = document.activeElement;
+		var was = '';
+		if ( ! board || ! data.html ) {
+			return;
+		}
+		board.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
+			open[ row.getAttribute( 'data-key' ) ] = row.open;
+		} );
+		if ( board.contains( at ) ) {
+			was = name( at );
+		}
+		board.innerHTML = data.html;
+		board.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
+			var key = row.getAttribute( 'data-key' );
+			if ( undefined !== open[ key ] ) {
+				row.open = open[ key ];
+			}
+		} );
+		recall();
+		if ( was ) {
+			at = Array.prototype.filter.call( board.querySelectorAll( 'summary, button, input' ), function ( el ) {
+				return name( el ) === was && ! el.closest( 'details:not([open]) > :not(summary)' );
+			} )[ 0 ] || board.querySelector( 'h1' );
+			at.focus( { preventScroll: true } );
+		}
+	}
+
+	// A module can need several requests. When one of them dies, the next one goes on after it. In a round of all modules the
+	// page changes only at the end: nothing moves away while somebody reads.
+	function check( module, round, more, bad ) {
+		return ask( 'check', { module: module, start: more ? '' : 1 } ).then( function ( r ) {
 			if ( r.success && r.data.more ) {
-				return check( module, false, 0 );
+				return check( module, round, true, 0 );
 			}
 			if ( r.success ) {
-				show( module, r.data );
+				if ( ! round ) {
+					put( r.data );
+				}
 				return true;
 			}
 			if ( ( bad || 0 ) < 3 ) {
 				return wait( 2 ).then( function () {
-					return check( module, false, ( bad || 0 ) + 1 );
+					return check( module, round, true, ( bad || 0 ) + 1 );
 				} );
 			}
-			card.classList.remove( 'gn-busy' );
-			card.querySelector( '.gn-note' ).textContent = 'did not finish: ' + r.data;
+			if ( ! round ) {
+				message( gn.modules[ module ] + ' did not finish: ' + r.data, true );
+			}
 			return false;
 		} );
 	}
 
-	// Modules one after the other. Gives the names that did not finish.
-	function run( list, each ) {
+	// Modules one after the other. Gives the ones that did not finish.
+	function run( list, each, round ) {
 		var failed = [];
 		return list.reduce( function ( before, id, n ) {
 			return before.then( function () {
 				each( id, n );
-				return check( id );
+				return check( id, round );
 			} ).then( function ( ok ) {
 				if ( ! ok ) {
-					failed.push( gn.modules[ id ] );
+					failed.push( id );
 				}
 			} );
 		}, Promise.resolve() ).then( function () {
@@ -127,7 +179,7 @@
 	function fixes( again, module ) {
 		return ask( 'fixes', { module: module || '' } ).then( function ( r ) {
 			if ( module && r.success ) {
-				show( module, r.data );
+				put( r.data );
 				if ( r.data.message ) {
 					message( r.data.message );
 				}
@@ -141,7 +193,7 @@
 		} );
 	}
 
-	// One card, for a person: its automatic fixes run at once, and then it is checked once more.
+	// One module, for a person: its automatic fixes run at once, and then it is checked once more.
 	function alone( module ) {
 		return check( module ).then( function ( ok ) {
 			return ok ? fixes( [], module ) : [];
@@ -150,33 +202,117 @@
 		} );
 	}
 
+	function say( text ) {
+		document.getElementById( 'gn-progress' ).textContent = text;
+	}
+
+	function names( list ) {
+		return list.map( function ( id ) {
+			return gn.modules[ id ];
+		} ).join( ', ' );
+	}
+
+	// The end of a round. The server writes down what did not finish, so the page says it until the next round. One answer that
+	// gets lost must not lose that.
+	function finish( failed, left ) {
+		return ask( 'finish', { left: failed.join( ',' ) } ).then( function ( r ) {
+			return r.success || ! left ? r : wait( 2 ).then( function () {
+				return finish( failed, left - 1 );
+			} );
+		} );
+	}
+
+	// When the server could not write down the end of a check, this browser remembers it until there is a newer round.
+	var stopped = null;
+	function round() {
+		return board ? board.querySelector( '[data-round]' ).getAttribute( 'data-round' ) : '';
+	}
+	// A check that did not come to its end is no good news: nothing on the page is called fine. When there is nothing else to do, this
+	// is the one thing.
+	function doubt( is ) {
+		var ring = board.querySelector( '.gn-ring > span' );
+		board.classList.toggle( 'gn-doubt', is );
+		if ( ! is ) {
+			return;
+		}
+		// "Working well" is hidden now. Without a point in the other two groups nothing from the check before is on the page.
+		say( 'The last check stopped early. ' + ( board.querySelector( '.gn-part:not(.gn-well)' ) ? 'What you see is from the check before.' : 'Press Check now to do it again.' ) );
+		if ( ring && ( ring.querySelector( 'svg' ) || '0' === ring.textContent ) ) {
+			ring.textContent = '1';
+			board.querySelector( 'h1' ).textContent = '1 thing to do';
+		}
+	}
+	function remember( is ) {
+		stopped = is ? [ gn.url, round() ] : null;
+		try {
+			if ( is ) {
+				window.localStorage.setItem( 'guardngin-stopped', JSON.stringify( stopped ) );
+			} else {
+				window.localStorage.removeItem( 'guardngin-stopped' );
+			}
+		} catch ( e ) {
+			// No storage in this browser: then the text is there until the page is loaded again.
+		}
+	}
+	function recall() {
+		var was = stopped;
+		try {
+			was = was || JSON.parse( window.localStorage.getItem( 'guardngin-stopped' ) );
+		} catch ( e ) {
+			was = null;
+		}
+		if ( board ) {
+			doubt( !! was && was[ 0 ] === gn.url && was[ 1 ] === round() );
+		}
+	}
+
 	function all() {
 		var list = Object.keys( gn.modules );
-		var bar = document.getElementById( 'gn-progress' );
 		var failed = [];
 		function step( id, n ) {
-			bar.querySelector( 'progress' ).value = Math.round( 100 * n / list.length );
-			bar.querySelector( 'span' ).textContent = gn.modules[ id ];
+			say( 'Checking ' + gn.modules[ id ] + ', ' + ( n + 1 ) + ' of ' + list.length + '. Keep this page open.' );
 		}
-		bar.hidden = false;
 		message( '' );
-		return run( list, step ).then( function ( bad ) {
+		return run( list, step, true ).then( function ( bad ) {
 			failed = bad;
-			bar.querySelector( 'progress' ).value = 100;
-			bar.querySelector( 'span' ).textContent = 'Last step';
+			say( 'Last step. Keep this page open.' );
 			return fixes( [] );
 		} ).then( function ( again ) {
-			return run( again, function () {} );
+			return run( again, function () {}, true );
 		} ).then( function ( bad ) {
-			failed = failed.concat( bad );
-			return ask( 'finish' );
+			failed = failed.concat( bad.filter( function ( id ) {
+				return failed.indexOf( id ) < 0;
+			} ) );
+			return finish( failed, 3 );
 		} ).then( function ( r ) {
-			bar.hidden = true;
+			var text = failed.length ? 'Not finished: ' + names( failed ) + '.' : '';
 			if ( r.success ) {
-				cards.innerHTML = r.data.html;
-				show( '', { summary: r.data.summary, tips: r.data.tips } );
+				remember( false );
+				put( r.data );
+				say( '' );
+				message( text || 'All checks are done.' + ( r.data.fixes ? ' Fixed by itself: ' + r.data.fixes : '' ), !! text );
+				return;
 			}
-			message( failed.length || ! r.success ? 'Not finished: ' + ( failed.join( ', ' ) || r.data ) + '. Check these again alone.' : 'All checks are done.' + ( r.data.fixes ? ' Fixed by itself: ' + r.data.fixes : '' ), failed.length || ! r.success );
+			remember( true );
+			recall();
+			message( '' );
+		} );
+	}
+
+	// Without https a browser gives no clipboard: then the old way.
+	function copy( button ) {
+		var letter = button.closest( 'li' ).querySelector( '.gn-letter' );
+		var range = document.createRange();
+		function old() {
+			range.selectNodeContents( letter );
+			window.getSelection().removeAllRanges();
+			window.getSelection().addRange( range );
+			return document.execCommand( 'copy' );
+		}
+		return ( navigator.clipboard ? navigator.clipboard.writeText( letter.textContent ).then( function () {
+			return true;
+		}, old ) : Promise.resolve( old() ) ).then( function ( ok ) {
+			message( ok ? 'Copied.' : 'The browser did not allow it. The message is marked: copy it with the keyboard.', ! ok );
 		} );
 	}
 
@@ -184,7 +320,7 @@
 	// since the last check. Gives true or false.
 	function sure( what, button ) {
 		if ( 'formtest' !== what ) {
-			return Promise.resolve( ( ! button.getAttribute( 'data-confirm' ) && 'fix' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) );
+			return Promise.resolve( ( ! button.getAttribute( 'data-confirm' ) && 'fix' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.getAttribute( 'data-title' ) + '?' ) );
 		}
 		return send( 'formask', { form: button.getAttribute( 'data-form' ) } ).then( function ( r ) {
 			if ( ! r.success ) {
@@ -194,9 +330,10 @@
 		} );
 	}
 
+	recall();
 	root.addEventListener( 'click', function ( e ) {
-		var button = e.target.closest( '#gn-all, [data-do]' );
-		var card, module, what, job;
+		var button = e.target.closest( '[data-do]' );
+		var card, module, what, key;
 		if ( ! button ) {
 			return;
 		}
@@ -208,13 +345,18 @@
 		}
 		card = button.closest( '[data-module]' );
 		module = card ? card.getAttribute( 'data-module' ) : '';
-		what = button.id ? 'all' : button.getAttribute( 'data-do' );
+		what = button.getAttribute( 'data-do' );
+		if ( 'copy' === what ) {
+			copy( button );
+			return;
+		}
 		busy = true;
-		button.disabled = true;
-		job = sure( what, button ).then( function ( yes ) {
+		root.setAttribute( 'aria-busy', 'true' );
+		sure( what, button ).then( function ( yes ) {
 			if ( ! yes ) {
 				return;
 			}
+			button.setAttribute( 'aria-disabled', 'true' );
 			if ( 'all' === what ) {
 				return all();
 			}
@@ -229,24 +371,30 @@
 					button.checked = ! button.checked;
 				}
 				if ( r.success ) {
-					show( module, r.data );
-					if ( 'undo' === what ) {
+					put( r.data );
+					key = r.data.key;
+					if ( 'undo' === what && ! board ) {
 						button.replaceWith( 'Undone' );
 					}
 				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
 				// Not when the fix has ended the login of this page: its next request would be refused.
-				if ( ( 'fix' === what || 'know' === what || 'knowall' === what ) && ! ( r.success && r.data.login ) ) {
-					return r.success ? alone( module ) : check( module );
+				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
+					return ( r.success && 'undo' !== what ? alone( module ) : check( module ) ).then( function () {
+						// The button for it only now: before, the page is still busy.
+						if ( key ) {
+							message( r.data.message, false, key, module );
+						}
+					} );
 				}
 			} );
-		} );
-		job.then( function () {
+		} ).then( function () {
 			if ( slow === document.getElementById( 'gn-message' ).textContent ) {
 				message( '' );
 			}
 			busy = false;
-			button.disabled = false;
+			root.removeAttribute( 'aria-busy' );
+			button.removeAttribute( 'aria-disabled' );
 		} );
 	} );
 }() );

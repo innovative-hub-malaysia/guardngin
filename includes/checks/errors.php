@@ -29,11 +29,24 @@ class GuardNgin_Check_Errors {
 	public static function logs() {
 		$t     = 'GuardNgin_Tools';
 		$out   = array();
-		$files = array_unique( array_filter( array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log', path_is_absolute( (string) ini_get( 'error_log' ) ) ? ini_get( 'error_log' ) : '' ) ) );
+		$files = array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log' );
+		$main  = GuardNgin_Sight::ask( 'ini_get', 'error_log' );
+		$dark  = null === $main; // Nobody can ask PHP where its log is.
+		$main  = (string) $main;
+		$away  = false;
+		if ( path_is_absolute( $main ) && ! in_array( $main, $files, true ) ) {
+			// Often a folder of the hosting company, that no website may read. That does not change, so it is no reason to try again.
+			$away = 0 !== strpos( wp_normalize_path( $main ), wp_normalize_path( ABSPATH ) ) && GuardNgin_Sight::aside(
+				static function () use ( $main ) {
+					return GuardNgin_Sight::dark( $main );
+				}
+			);
+			$files = array_merge( $files, $away ? array() : array( $main ) );
+		}
 		$sum   = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array() );
 		$read  = 0;
 		foreach ( $files as $f ) {
-			if ( ! @is_readable( $f ) || ! is_file( $f ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			if ( ! GuardNgin_Sight::is_file( $f ) || ! GuardNgin_Sight::readable( $f ) ) {
 				continue;
 			}
 			++$read;
@@ -48,15 +61,17 @@ class GuardNgin_Check_Errors {
 			}
 		}
 		$other = $sum['other'] ? ' Other errors, not counted: ' . $sum['other'] . '. They look like maintenance work on the server.' : '';
-		if ( ! $read ) {
-			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' );
+		if ( $dark && ! $sum['week'] ) {
+			$out[] = $t::item( 'errors-php', 'info', 'The PHP error log could not be looked for', 'The hosting company has switched off ini_get, the function of PHP that says where it is. Ask them to switch it on.' . $other ) + array( 'unknown' => 'try' );
+		} elseif ( ! $read || ( $away && ! $sum['week'] ) ) {
+			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' . $other ) + array( 'unknown' => 'never' );
 		} elseif ( $sum['week'] ) {
 			$out[] = $t::item( 'errors-php', $sum['day'] ? 'ask' : 'info', 'Serious PHP errors: ' . $sum['day'] . ' in 24 hours, ' . $sum['week'] . ' in 7 days', ( $sum['memory'] ? $sum['memory'] . ' because the memory was full. ' : '' ) . 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . ': ' . $sum['text'] . ( self::during_update( $sum['times'] ) ? ' All of them are from the time of an update, and none came after it.' : '' ) . $other );
 		} else {
 			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', trim( ( $sum['last'] ? 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' ) . $other ) );
 		}
-		if ( is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
-			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( filesize( WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
+		if ( GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
+			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( GuardNgin_Sight::ask( 'filesize', WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
 		}
 		return $out;
 	}
@@ -167,22 +182,29 @@ class GuardNgin_Check_Errors {
 		if ( get_option( 'home' ) !== get_option( 'siteurl' ) ) {
 			$all[] = dirname( ABSPATH ); // WordPress in a folder of its own, the first index.php is above it.
 		}
-		foreach ( get_included_files() as $file ) {
+		foreach ( (array) GuardNgin_Sight::ask( 'get_included_files' ) as $file ) {
 			// Libraries that the website keeps outside its own folder, often one folder higher.
 			if ( 0 !== strpos( $file, 'phar://' ) && preg_match( '~[/\\\\]composer[/\\\\]autoload_real\.php$~', $file ) ) {
 				$dir = dirname( $file, 2 );
 				// This check can run through WP-CLI, and that has libraries of its own. Only when the website is in the same project they are shared.
-				if ( ! is_dir( $dir . '/wp-cli/wp-cli' ) || 0 === strpos( wp_normalize_path( ABSPATH ), trailingslashit( wp_normalize_path( dirname( $dir ) ) ) ) ) {
+				$cli = GuardNgin_Sight::aside(
+					static function () use ( $dir ) {
+						return GuardNgin_Sight::is_dir( $dir . '/wp-cli/wp-cli' ); // PHP has loaded a file from there, so it can look.
+					}
+				);
+				if ( ! $cli || 0 === strpos( wp_normalize_path( ABSPATH ), trailingslashit( wp_normalize_path( dirname( $dir ) ) ) ) ) {
 					$all[] = $dir;
 				}
 			}
 		}
 		foreach ( array( ABSPATH, WP_CONTENT_DIR, WP_CONTENT_DIR . '/themes', WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) as $dir ) {
-			$all = array_merge( $all, array_filter( (array) glob( untrailingslashit( $dir ) . '/*' ), 'is_link' ) );
+			foreach ( GuardNgin_Sight::glob( untrailingslashit( $dir ) . '/*' ) as $path ) {
+				GuardNgin_Sight::ask( 'is_link', $path ) ? $all[] = $path : null;
+			}
 		}
 		$out = array();
 		foreach ( $all as $dir ) {
-			foreach ( array( $dir, @realpath( $dir ) ) as $one ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+			foreach ( array( $dir, GuardNgin_Sight::ask( 'realpath', $dir ) ) as $one ) {
 				$one = $one ? untrailingslashit( wp_normalize_path( $one ) ) : '';
 				if ( '' !== $one ) {
 					$out[ $one ] = $one . '/';
@@ -190,7 +212,7 @@ class GuardNgin_Check_Errors {
 			}
 		}
 		// WordPress looks for wp-config.php one folder higher when there is none in its own.
-		foreach ( is_file( ABSPATH . 'wp-config.php' ) ? array() : array( dirname( ABSPATH ), @realpath( dirname( ABSPATH ) ) ) as $dir ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		foreach ( GuardNgin_Sight::is_file( ABSPATH . 'wp-config.php' ) ? array() : array( dirname( ABSPATH ), GuardNgin_Sight::ask( 'realpath', dirname( ABSPATH ) ) ) as $dir ) {
 			$dir ? $out[] = untrailingslashit( wp_normalize_path( $dir ) ) . '/wp-config.php' : null;
 		}
 		return array_values( $out );
@@ -229,7 +251,7 @@ class GuardNgin_Check_Errors {
 			}
 		}
 		// A file that is not there: the server may see the website under another path.
-		return 0 !== strpos( $place, 'phar://' ) && ! @realpath( $place ) && 1 === preg_match( '~/wp-(?:content|includes|admin)/|/(?:wp-[a-z-]+|xmlrpc)\.php$~', $place ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+		return 0 !== strpos( $place, 'phar://' ) && ! GuardNgin_Sight::ask( 'realpath', $place ) && 1 === preg_match( '~/wp-(?:content|includes|admin)/|/(?:wp-[a-z-]+|xmlrpc)\.php$~', $place );
 	}
 
 	/**
@@ -283,7 +305,7 @@ class GuardNgin_Check_Errors {
 		if ( $in( $file ) ) {
 			return true;
 		}
-		$real = @realpath( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+		$real = GuardNgin_Sight::ask( 'realpath', $file );
 		return $real && $in( wp_normalize_path( $real ) );
 	}
 
@@ -330,7 +352,12 @@ class GuardNgin_Check_Errors {
 		$t    = 'GuardNgin_Tools';
 		$late = array();
 		$old  = 0;
-		foreach ( (array) _get_cron_array() as $time => $hooks ) {
+		$jobs = _get_cron_array();
+		if ( ! $jobs ) {
+			// WordPress always has some.
+			return array( $t::item( 'errors-timer', 'info', 'The list of timed jobs could not be read', 'WordPress always has some, so an empty list is no answer. GuardNgin tries again.' ) + array( 'unknown' => 'try' ) );
+		}
+		foreach ( $jobs as $time => $hooks ) {
 			if ( $time < time() - HOUR_IN_SECONDS ) {
 				$late = array_merge( $late, array_keys( (array) $hooks ) );
 				$old  = max( $old, time() - $time );
@@ -365,7 +392,7 @@ class GuardNgin_Check_Errors {
 				$dirs[ $job->data['dir'] ],
 				static function ( $f ) use ( $job ) {
 					if ( $job->data['hooks'] && 'php' === strtolower( $f->getExtension() ) && $f->isFile() ) {
-						$code = (string) file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+						$code = GuardNgin_Sight::text( $f->getPathname() );
 						foreach ( $job->data['hooks'] as $hook ) {
 							if ( false !== strpos( $code, (string) $hook ) ) {
 								unset( $job->data['hooks'][ $hook ] );

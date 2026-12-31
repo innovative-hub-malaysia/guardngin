@@ -24,7 +24,7 @@ if ( ! function_exists( 'get_plugins' ) ) {
 		return false;
 	}
 	function get_template() {
-		return 'x';
+		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x'; // Set in test-vault.php.
 	}
 	function get_stylesheet() {
 		return 'x';
@@ -519,7 +519,8 @@ group( 'updates that do not fit', static function () {
 	$core( '99.0' );
 	$all = $look();
 	same( 'fit: not WordPress itself', array( 'Version 8.0 does not fit this website yet: it needs PHP 99.0. Do not update before that.', 0 ), array( $all['updates-core']['detail'], strpos( $all['updates-need-php']['detail'], 'WordPress 8.0 needs PHP 99.0' ) ) );
-	$GLOBALS['site_options'] = array();
+	// WordPress has an answer, and nothing is new. Without any answer: see test-truth.php.
+	$GLOBALS['site_options'] = array( '_site_transient_update_core' => (object) array( 'updates' => array( (object) array( 'response' => 'latest', 'current' => '7.2' ) ) ) );
 	same( 'fit: nothing waits', array( 'Newest version.', false, false ), array( $look()['updates-core']['detail'], isset( $look()['updates-need-wordpress'] ), isset( $look()['updates-need-php'] ) ) );
 } );
 

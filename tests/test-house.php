@@ -334,9 +334,9 @@ group( 'one card: no button for what happens by itself', static function () {
 	$register = $t::item( 'security-registration', 'fix', 'Anyone', 'Detail.', 'registration-off' );
 	card_checked( 'security', array( $role ) );
 	same( 'button: none', array( 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press &quot;Check again&quot;.' ) + substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press "Check again".' ) ) );
-	same( 'button: the top does not promise a click', array( 1, 0 ), array( substr_count( GuardNgin_Admin::summary(), '1 of them GuardNgin fixes by itself. ' ), substr_count( GuardNgin_Admin::summary(), 'one click' ) ) );
+	same( 'button: the top does not promise a click', array( 1, 0 ), array( preg_match( '~<b><span class="screen-reader-text">Working well: </span>GuardNgin is on it</b>~', GuardNgin_Board::board() ), substr_count( GuardNgin_Board::board(), 'data-do="fix"' ) ) );
 	card_checked( 'security', array( $register ) );
-	same( 'button: a person decides', array( 1, 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'by itself' ), substr_count( GuardNgin_Admin::summary(), '1 can be fixed with one click. ' ) ) );
+	same( 'button: a person decides', array( 1, 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'by itself' ), substr_count( GuardNgin_Board::board(), 'data-do="fix"' ) ) );
 	foreach ( GuardNgin_Fixes::all() as $id => $fix ) {
 		card_checked( 'php', array( $t::item( 'x', 'fix', 'X', '', $id ) ) );
 		same( "button: $id", $fix['auto'] && empty( $fix['careful'] ) ? 0 : 1, $button( 'php' ) );
@@ -405,7 +405,7 @@ group( 'one card: the fixes run at once', static function () {
 	list( , $r ) = page_asks( 'fixes', array( 'module' => 'backup' ) );
 	same( 'at once: failed, the file is still there', true, unlink( ABSPATH . 'temp-write-test-house' ) );
 	same( 'at once: failed, so the card asks a person and says why', array( true, array(), 1, 1 ), array( $r['more'], $r['again'], substr_count( $r['html'], 'data-fix="empty-temp-files"' ), preg_match( '~It did not work: No complete backup~', $r['html'] ) ) );
-	same( 'at once: failed is not "Fixed by itself"', array( false, 0 ), array( isset( $r['message'] ), substr_count( $r['html'], 'Fixed by itself' ) ) );
+	same( 'at once: failed is not "Fixed by itself"', array( false, 0 ), array( isset( $r['message'] ), substr_count( GuardNgin_Admin::card( 'backup' ), 'Fixed by itself' ) ) );
 } );
 
 group( 'one card: taken back stays taken back', static function () {
@@ -437,8 +437,8 @@ group( 'one card: a fix that people notice waits for the night', static function
 	// The login of the page is over after it: the answer has all that the page needs.
 	list( $ok, $r ) = page_asks( 'fix', array( 'fix' => 'aios-keys' ) );
 	same( 'careful: the page does not ask again', array( true, true, 0 ), array( $ok, $r['login'], substr_count( $r['html'], 'data-fix="aios-keys"' ) ) );
-	same( 'careful: the page knows that', 1, preg_match( '~&& ! \( r\.success && r\.data\.login \) \) \{\s+return r\.success \? alone~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) );
-	same( 'careful: Undo asks too', 1, preg_match( '~data-do="undo" data-confirm="<\?php echo esc_attr\( GuardNgin_Fixes::question~', file_get_contents( GUARDNGIN_DIR . 'admin/tab-history.php' ) ) );
+	same( 'careful: the page knows that', 1, preg_match( '~&& ! \( r\.success && r\.data\.login \) \) \{\s+return \( r\.success && \'undo\' !== what \? alone~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) );
+	same( 'careful: Undo asks too', 1, preg_match( '~data-do="undo" data-confirm="\' \. esc_attr\( GuardNgin_Fixes::question~', file_get_contents( GUARDNGIN_DIR . 'admin/tab-history.php' ) ) );
 	update_option( GuardNgin_Fixes::LOG, array() );
 	same( 'careful: an ordinary one goes on as before', false, isset( page_asks( 'fix', array( 'fix' => 'comments-off' ) )[1]['login'] ) );
 } );
@@ -507,7 +507,7 @@ group( 'one card: the page and the command line', static function () {
 	same( 'keep: not without a reason', 1, preg_match( '~^no: Say why~', $keep( 'php-version', '  ' ) ) );
 	same( 'keep: nothing else was changed', $list, array( $S::get( 'ignored' ), $S::get( 'reasons' ) ) );
 	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
-	same( 'keep: the dashboard says why', array( 1, 1 ), array( preg_match( '~Ignored</span><div><b>PHP is old</b>.*?<p>Why it is ignored: Until July\.</p>~s', GuardNgin_Admin::card( 'php' ) ), substr_count( GuardNgin_Admin::card( 'php' ), 'Until July.' ) ) );
+	same( 'keep: the dashboard says why', array( 1, 1 ), array( preg_match( '~Ignored</span><div [^>]*><p><b>PHP is old</b>.*?<p>Why it is ignored: Until July\.</p>~s', GuardNgin_Admin::card( 'php' ) ), substr_count( GuardNgin_Admin::card( 'php' ), 'Until July.' ) ) );
 	$S::save( array( 'ignored' => array( 'x-1', 'php-tip' ) ) );
 	same( 'keep: "Look at this again" forgets the reason', array( 'php-tip' => 'Not now.' ), $S::get( 'reasons' ) );
 	$S::save( array( 'approved_admins' => array( 'anna' ) ) );

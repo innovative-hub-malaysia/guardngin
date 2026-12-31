@@ -512,10 +512,10 @@ group( 'join: the update itself takes the first look', static function () {
 
 	// Somebody checks at this moment.
 	$start( array(), true );
-	same( 'update: no look while a check runs, but a round soon', array( false, true ), array( get_option( $W::OPTION ), $GLOBALS['cron'][ $S::HOOK ] <= time() + 5 * MINUTE_IN_SECONDS ) );
+	same( 'update: no look while a check runs, but a round soon', array( false, true ), array( get_option( $W::OPTION ), $GLOBALS['cron'][ $S::HOOK ] <= time() + 10 * MINUTE_IN_SECONDS ) );
 	// The next update looks at nothing.
 	$start();
-	same( 'update: the round stays in the night when the look worked', $S::next(), $GLOBALS['cron'][ $S::HOOK ] );
+	same( 'update: a complete round soon, also when the look worked', array( true, true, 'weekly' ), array( is_array( get_option( $W::OPTION ) ), $GLOBALS['cron'][ $S::HOOK ] <= time() + 10 * MINUTE_IN_SECONDS, $S::kind() ) );
 	$was = $GLOBALS['options'][ $W::OPTION ];
 	$GLOBALS['options'][ $S::VERSION ] = '1.1.10';
 	person( 9, 'evil' );
@@ -622,7 +622,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 		}
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'] ); // Fields of a form.
-	same( 'kept: found', array( true, 8 ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 9 ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -705,16 +705,18 @@ group( 'join: a plain request has every class that it uses', static function () 
 	}
 	$may = array(
 		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
-		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.try_php: Parents|rules.try_webp: Parents',
+		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
+		'Only the dashboard asks for it, and that has loaded the checks'       => 'schedule.to_come: Runner',
+		'Only while a step is running: without one there is nothing to tell'   => 'sight.answer: Tools|sight.closed: Tools|sight.item: Tools',
 		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
 	);
 	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );
 	same( 'late: a class that a plain request does not have', array(), array_values( array_diff( $is, $may ) ) );
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
-	// And the checks bring all others: every class file is loaded by one of the lists.
+	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-fixes.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php' ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-runner.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php', 'admin/class-guardngin-ui.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	$never = array();

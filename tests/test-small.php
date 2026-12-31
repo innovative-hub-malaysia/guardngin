@@ -183,11 +183,8 @@ class Small_Enquiries extends Fake_Db {
 		} ) );
 	}
 }
-if ( ! function_exists( 'form_vault_status' ) ) {
-	function form_vault_status() {
-		return $GLOBALS['vault_says'];
-	}
-}
+// form_vault_status() says what is in $GLOBALS['fv']['status'].
+require_once __DIR__ . '/vault-stubs.php';
 
 group( 'email log: a refused login between two rounds', static function () {
 	$at    = strtotime( '-3 days 08:00' );
@@ -198,7 +195,7 @@ group( 'email log: a refused login between two rounds', static function () {
 		$GLOBALS['wpdb']       = $db;
 		$GLOBALS['zone']       = '+08:00';
 		$GLOBALS['options']    = array();
-		$GLOBALS['vault_says'] = array( 'healthy' => false, 'saves_since' => $at - 9, 'unsent' => array( 'open' => 0, 'first' => 0, 'last' => 0 ) );
+		$GLOBALS['fv']['status'] = array( 'healthy' => false, 'saves_since' => $at - 9, 'unsent' => array( 'open' => 0, 'first' => 0, 'last' => 0 ) );
 	};
 	$look = static function ( $list, $form = array() ) use ( $at ) {
 		$GLOBALS['options']['guardngin_mail_log'] = array();
@@ -262,23 +259,23 @@ group( 'email log: a refused login between two rounds', static function () {
 	$all       = $look( array( 'sent', $no, 'sent', 'sent', 'sent', $no, 'sent' ) );
 	same( 'enquiries: not the ones between two times', 'Enquiries that did not arrive by email: 2', $all['maillog-enquiries']['title'] );
 	// The new Form Vault knows for which ones somebody said "done".
-	$GLOBALS['vault_says']['healthy'] = true;
+	$GLOBALS['fv']['status']['healthy'] = true;
 	same( 'enquiries: all are done in Form Vault', array( 'maillog', 'maillog-login' ), array_keys( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) ) ) );
-	$GLOBALS['vault_says']['saves_since'] = $at + 9000;
+	$GLOBALS['fv']['status']['saves_since'] = $at + 9000;
 	same( 'enquiries: but it was not there yet at that time', true, isset( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) )['maillog-enquiries'] ) );
-	$GLOBALS['vault_says']['saves_since'] = $at - 9;
-	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at + 3600, 'last' => $at + 3600 );
+	$GLOBALS['fv']['status']['saves_since'] = $at - 9;
+	$GLOBALS['fv']['status']['unsent'] = array( 'open' => 1, 'first' => $at + 3600, 'last' => $at + 3600 );
 	same( 'enquiries: one is open', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
-	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at - 90000, 'last' => $at - 80000 );
+	$GLOBALS['fv']['status']['unsent'] = array( 'open' => 1, 'first' => $at - 90000, 'last' => $at - 80000 );
 	same( 'enquiries: an open one from another time', false, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
 	// Form Vault 2.0 has no word about unsent ones, and a later one could name them in another way. Then they are counted.
 	$db->vault = array( $at + 3600 );
 	foreach ( array( 'none' => null, 'empty' => array(), 'only the number' => array( 'open' => 0 ), 'no last one' => array( 'open' => 0, 'first' => 0 ), 'no list' => 0 ) as $what => $unsent ) {
-		$GLOBALS['vault_says'] = array( 'version' => '2.0.0', 'sources' => array( 'cf7' ), 'healthy' => true, 'saves_since' => $at - 9, 'leads_30_days' => 5, 'last_lead' => $at, 'oldest_lead' => $at - 9 ) + ( null === $unsent ? array() : array( 'unsent' => $unsent ) );
+		$GLOBALS['fv']['status'] = array( 'version' => '2.0.0', 'sources' => array( 'cf7' ), 'healthy' => true, 'saves_since' => $at - 9, 'leads_30_days' => 5, 'last_lead' => $at, 'oldest_lead' => $at - 9 ) + ( null === $unsent ? array() : array( 'unsent' => $unsent ) );
 		$all                   = $look( array( 'sent', $no, 'sent' ) );
 		same( "enquiries: Form Vault does not say it, $what", array( 'ask', 'Enquiries that did not arrive by email: 1' ), isset( $all['maillog-enquiries'] ) ? array( $all['maillog-enquiries']['status'], $all['maillog-enquiries']['title'] ) : array_keys( $all ) );
 	}
-	$GLOBALS['vault_says'] = array( 'version' => '9.0.0' );
+	$GLOBALS['fv']['status'] = array( 'version' => '9.0.0' );
 	same( 'enquiries: Form Vault says nothing that GuardNgin knows', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
 	$GLOBALS['wpdb'] = new Fake_Db();
 	$GLOBALS['zone'] = 'UTC';
@@ -674,6 +671,7 @@ group( 'pictures that are no pictures', static function () {
 	same( 'no picture: a library without pictures', array(), $look( array( 'form.pdf' => null ) ) );
 	same( 'no picture: it is a step of the check', true, in_array( 'no_pictures', GuardNgin_Check_Content::steps(), true ) );
 	wipe( $up );
+	$GLOBALS['wpdb'] = new Fake_Db();
 } );
 
 if ( ! function_exists( 'get_plugins' ) ) {

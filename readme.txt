@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.9
+Stable tag: 1.4.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,13 +12,15 @@ Checks a WordPress website against one maintenance standard, fixes the safe thin
 
 == Description ==
 
-GuardNgin looks at 16 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors and the email log.
+GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors, the email log, and enquiries with the website's email.
 
-Every point is OK, Info, Fix (by itself, or one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
+The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
 * Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
+* A website with Contact Form 7 or Divi forms gets our plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
+* It says how the website sends its email, and whether an SMTP plugin is needed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
 * A check every night, everything once a week. No emails: the dashboard shows what is wrong, and History what happened.
@@ -31,7 +33,7 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 
 * wordpress.org: official file lists, to find changed files, and which plugins were closed there or get no updates any more.
 * wpvulnerability.net: known security holes. It gets the short names of the plugins and themes, and the version of WordPress, never the address of the website. Names that look made for this website are not sent.
-* github.com: new versions of GuardNgin. Only a version with the right signature is installed.
+* github.com: new versions of GuardNgin, and Form Vault. Only a version with the right signature is installed.
 * The website itself: to look at the pages like a visitor, and like a visitor from Google.
 
 == Installation ==
@@ -43,6 +45,22 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.4.0 =
+* A new dashboard. The first sentence says how many things there are to do. "Needs you now" comes first, then "To do", and everything that is fine is one line, "Working well". No score, no red numbers for things that GuardNgin does by itself.
+* Every point says in plain words what is wrong for the visitors, what to do in at most five steps, and whom to ask. The technical text is under "Details".
+* "All fine" stands there only when every check could look. When a file, a table, another server or a function of PHP gives no answer, the point says so, and GuardNgin tries again every night. After a week it is a thing to do, for signs of a break-in after two days.
+* A sign of a break-in stays until a check has looked again and it is gone. A sign that no check can look at again has the button "It is repaired".
+* An ignored point is not forgotten: the dashboard says how many there are and where. An ignored urgent point is named at the top.
+* After an update of GuardNgin the complete check starts some minutes later, and not in the night. Until its end the first sentence says that it is still to come.
+* Contact forms: Form Vault keeps a copy of every enquiry. GuardNgin installs it on websites with Contact Form 7 or Divi forms, looks back once for enquiries whose email failed, and says when a new one did not arrive by email.
+* The enquiries of "Divi Contact Form DB" and "Advanced CF7 DB" move to Form Vault with one click. The old plugin is switched off only when all of them are there.
+* How the website sends its email is a point of its own: whether an SMTP plugin is needed, and whether the test arrived.
+* History shows who did something, and whether it was only tried.
+* A small line "Protected by GuardNgin" under the login form.
+* https: "http leads to https" is only said when the home page, another page and a file lead there. Before that the home page alone counted, and WordPress leads that one by itself. On such a website GuardNgin adds its rule the next night. Sitemaps of Yoast SEO and Rank Math get the new addresses at once.
+* A fix ends in time before the server stops PHP, also on a slow website.
+* A server on which the hosting company has switched off functions of PHP stops no check and no page any more.
 
 = 1.3.9 =
 * Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night when nothing uses them. Before that GuardNgin makes a copy in the database, reads it back and compares it. The website is tested, and Undo in History puts the files back for 30 days. A file over 5 MB must be in the newest complete backup on the server.

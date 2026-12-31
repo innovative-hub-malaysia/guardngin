@@ -38,13 +38,14 @@ class GuardNgin_Check_Files {
 		$t    = 'GuardNgin_Tools';
 		$sums = self::sums();
 		if ( ! $sums ) {
-			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) );
+			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) + array( 'unknown' => 'try' ) );
 		}
 		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'wp-admin' => '', 'wp-includes' => '' );
 		$names      = array_keys( $sums );
 		for ( $max = count( $names ); $job->data['n'] < $max; ) {
 			$name = $names[ $job->data['n']++ ];
-			$what = 0 === strpos( $name, 'wp-content/' ) ? '' : self::judge( $name, is_file( ABSPATH . $name ) ? md5_file( ABSPATH . $name ) : false, $sums[ $name ] );
+			$is   = 0 === strpos( $name, 'wp-content/' ) ? null : GuardNgin_Sight::sum( ABSPATH . $name );
+			$what = null === $is ? '' : self::judge( $name, $is, $sums[ $name ] );
 			if ( $what ) {
 				$job->data[ $what ][] = $name;
 			}
@@ -103,12 +104,15 @@ class GuardNgin_Check_Files {
 	public static function root( $sums, $names ) {
 		$security = GuardNgin_Runner::load( 'security' );
 		$out      = array( 'firewall' => array(), 'cut' => array(), 'extra' => array() );
-		foreach ( (array) glob( ABSPATH . '*.php' ) as $f ) {
+		foreach ( GuardNgin_Sight::glob( ABSPATH . '*.php' ) as $f ) {
 			$name = basename( $f );
 			if ( isset( $sums[ $name ] ) || 'wp-config.php' === $name ) {
 				continue;
 			}
 			$whose = $security::firewall_of( $f );
+			if ( null === $whose ) {
+				continue; // It can be the one of the firewall.
+			}
 			if ( $whose ) {
 				$out['firewall'][] = $name . ' (' . $whose . ')';
 			} else {
@@ -174,9 +178,8 @@ class GuardNgin_Check_Files {
 	 * @return array|null
 	 */
 	public static function plugins( $job ) {
-		$t = 'GuardNgin_Tools';
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		$all        = get_plugins();
+		$t          = 'GuardNgin_Tools';
+		$all        = GuardNgin_Sight::plugins();
 		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'known' => 0, 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
 		while ( $job->data['todo'] ) {
 			$file = $job->data['todo'][0];
@@ -186,9 +189,13 @@ class GuardNgin_Check_Files {
 				++$job->data['known'];
 			} elseif ( isset( $all[ $file ] ) && '.' !== $slug ) {
 				$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $all[ $file ]['Version'] ) . '.json', array( 'timeout' => 8 ) );
-				$json = is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
-				if ( empty( $json['files'] ) ) {
+				$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
+				$json = 200 === $code ? json_decode( wp_remote_retrieve_body( $r ), true ) : null;
+				if ( 404 === $code ) {
 					$job->data['none'][] = $all[ $file ]['Name'];
+				} elseif ( empty( $json['files'] ) ) {
+					// Only "not found" means that wordpress.org does not have it. Everything else is no answer.
+					GuardNgin_Sight::miss( 'net', 'downloads.wordpress.org' );
 				} else {
 					$done = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'], $job );
 					if ( $done && $job->data['diff'] ) {
@@ -213,7 +220,7 @@ class GuardNgin_Check_Files {
 		// Never in silence: nobody compares the files of the known ones either.
 		$known = $job->data['known'] ? 'There is also no official list for ' . $t::known( $job->data['known'] ) . ', so changes in their files are not seen here.' : '';
 		if ( $none ) {
-			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), trim( $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org. ' . $known ) );
+			$out[] = $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: ' . count( $none ), trim( $t::join( $none, 12 ) . '. Paid plugins, or not on wordpress.org. ' . $known ) ) + array( 'unknown' => 'never' );
 		} elseif ( $known ) {
 			$out[] = $t::item( 'files-plugins-unknown', 'ok', 'No unknown plugin without an official list', str_replace( 'There is also no', 'There is no', $known ) );
 		}
@@ -226,15 +233,18 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function plugin_folders() {
-		$t = 'GuardNgin_Tools';
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		$all     = get_plugins();
-		$folders = array_flip( array_map( 'dirname', array_keys( $all ) ) );
+		$t       = 'GuardNgin_Tools';
+		$all     = GuardNgin_Sight::plugins( $closed );
+		$folders = array_flip( array_merge( array_map( 'dirname', array_keys( $all ) ), $closed ) );
 		$odd     = array();
-		foreach ( (array) glob( WP_PLUGIN_DIR . '/*' ) as $f ) {
+		if ( ! $all ) {
+			return array(); // Without the list every folder would be odd.
+		}
+		foreach ( GuardNgin_Sight::glob( WP_PLUGIN_DIR . '/*' ) as $f ) {
 			$name = basename( $f );
-			if ( is_dir( $f ) ? ! isset( $folders[ $name ] ) : ( 'index.php' !== $name && preg_match( self::PHP, $name ) && ! isset( $all[ $name ] ) ) ) {
-				$odd[] = $name . ( is_dir( $f ) && ! glob( $f . '/*' ) ? ' (empty)' : '' );
+			$dir  = GuardNgin_Sight::is_dir( $f );
+			if ( $dir ? ! isset( $folders[ $name ] ) : ( 'index.php' !== $name && preg_match( self::PHP, $name ) && ! isset( $all[ $name ] ) ) ) {
+				$odd[] = $name . ( $dir && ! GuardNgin_Sight::glob( $f . '/*' ) ? ' (empty)' : '' );
 			}
 		}
 		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these, so they cannot be deleted under Plugins. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) ) : array();
@@ -257,12 +267,13 @@ class GuardNgin_Check_Files {
 			if ( preg_match( '~^(readme|changelog|license)\b~i', basename( $name ) ) ) {
 				continue;
 			}
-			if ( ! is_file( $path ) ) {
+			$is = GuardNgin_Sight::sum( $path );
+			if ( false === $is ) {
 				// A picture that is not there cannot be a hack: some plugins ship without them.
 				if ( ! preg_match( '~\.(png|jpe?g|gif|svg|webp|md|txt|map|scss|less|po|pot)$~i', $name ) ) {
 					$job->data['diff'][] = $name . ' (gone)';
 				}
-			} elseif ( $sums && ! in_array( md5_file( $path ), $sums, true ) ) {
+			} elseif ( $is && $sums && ! in_array( $is, $sums, true ) ) {
 				$job->data['diff'][] = $name . ' (changed)';
 			}
 			if ( ! GuardNgin_Job::more() ) {
@@ -348,16 +359,20 @@ class GuardNgin_Check_Files {
 		if ( GuardNgin_Rules::stuck() ) {
 			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When pictures do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
 		}
-		$file  = GuardNgin_Rules::file();
-		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
 		$works = GuardNgin_Rules::stops_php( $half );
+		// Tested on the website: then the text of the file does not matter.
+		$file = GuardNgin_Rules::file();
+		$text = $works ? '' : GuardNgin_Sight::text( $file );
+		$rule = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
+		if ( null === $works && ! $rule && GuardNgin_Sight::dark( $file ) ) {
+			return array(); // Neither tested nor read. The runner says so.
+		}
 		$dirs  = GuardNgin_Rules::folders();
 		if ( $dirs && in_array( 'php', GuardNgin_Rules::here(), true ) ) {
 			return array( $t::item( 'files-uploads-rule', 'ask', 'The rule that stops PHP in uploads also refuses the pictures in some folders', 'The names of these folders end like a PHP file: ' . $t::join( $dirs, 5 ) . '. Use Undo in History for the rule, or ask the hosting company to give the folders another name.' ) );
 		}
 		if ( $works || ( null === $works && $rule ) ) {
-			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) );
+			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) + ( $works ? array() : array( 'unknown' => 'try' ) ) );
 		}
 		if ( $half && GuardNgin_Rules::is_older() ) {
 			return array( array( 'rule' => implode( "\n", GuardNgin_Rules::PHP ) ) + $t::item( 'files-uploads-rule', 'ask', 'The rule that stops PHP in uploads misses addresses such as x.php/a', 'It was written by hand, so GuardNgin does not change it. Ask the hosting company to put the line below in the place of the RewriteRule for php in uploads/.htaccess.' ) );
@@ -406,7 +421,7 @@ class GuardNgin_Check_Files {
 		} elseif ( $k['no'] ) {
 			$out[] = array( 'rule' => implode( "\n", GuardNgin_Cache_Rule::LINES ) ) + $t::item( 'files-cache-rule', 'ask', $title, implode( ' ', array_unique( $k['no'] ) ) . ' Ask the hosting company for a rule that no PHP file can run in ' . GuardNgin_Cache_Rule::names( array_keys( $k['no'] ) ) . ', and to test it with a real PHP file.' );
 		} elseif ( $k['dark'] ) {
-			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' );
+			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' ) + array( 'unknown' => 'try' );
 		} elseif ( $k['shut'] ) {
 			$out[] = $k['but'] ? $t::item( 'files-cache-rule', 'info', 'PHP files are refused in the cache folders, but not in every folder in them', implode( ' ', $k['doubt'] ) . ' Autoptimize needs that. If you do not use it, show this folder to the hosting company.' ) : $t::item( 'files-cache-rule', 'ok', 'PHP files are refused in the cache folders', GuardNgin_Cache_Rule::names( $k['shut'] ) . '. Tested on the website.' . ( $k['doubt'] ? ' ' . implode( ' ', $k['doubt'] ) . ' When a page misses its look, use Undo in History.' : '' ) );
 		}
@@ -420,7 +435,7 @@ class GuardNgin_Check_Files {
 	 * @return bool
 	 */
 	public static function inert( $path ) {
-		return 1 === preg_match( '~^<\?php\s+__halt_compiler\(\)\s*;~', (string) file_get_contents( $path, false, null, 0, 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return 1 === preg_match( '~^<\?php\s+__halt_compiler\(\)\s*;~', GuardNgin_Sight::text( $path, 100 ) );
 	}
 
 	/**
@@ -430,10 +445,10 @@ class GuardNgin_Check_Files {
 	 * @return bool
 	 */
 	public static function silent( $path ) {
-		if ( 'index.php' !== basename( $path ) || filesize( $path ) > 300 ) {
+		if ( 'index.php' !== basename( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 300 ) {
 			return false;
 		}
-		$code = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$code = GuardNgin_Sight::text( $path );
 		$left = trim( preg_replace( array( '~/\*.*?\*/~s', '~(//|#)[^\n]*~', '~<\?php|\?>~', '~\s+~' ), ' ', $code ) );
 		return '' === $left || 1 === preg_match( '~^(exit|die)(\(\))?\s*;?$|^defined\(\s*.ABSPATH.\s*\)\s*(\|\||or)\s*(exit|die)(\(\))?\s*;$|^header\(.{0,60}(403|404).{0,20}\);?\s*(exit;?)?$~i', $left );
 	}
@@ -447,16 +462,16 @@ class GuardNgin_Check_Files {
 		$t    = 'GuardNgin_Tools';
 		$open = array();
 		foreach ( array( ABSPATH, WP_CONTENT_DIR . '/', WP_CONTENT_DIR . '/uploads/' ) as $dir ) {
-			foreach ( (array) scandir( $dir ) as $name ) {
-				if ( is_file( $dir . $name ) && self::is_open_copy( $name ) ) {
+			foreach ( GuardNgin_Sight::names( $dir ) as $name ) {
+				if ( GuardNgin_Sight::is_file( $dir . $name ) && self::is_open_copy( $name ) ) {
 					$open[] = $t::short( $dir . $name );
 				}
 			}
 		}
 		$known = '~^(\.htaccess(\.guardngin)?|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|google[0-9a-f]+\.html|BingSiteAuth\.xml|.*\.php)$~i';
 		$other = array();
-		foreach ( (array) scandir( ABSPATH ) as $name ) {
-			if ( is_file( ABSPATH . $name ) && ! preg_match( $known, $name ) && ! self::is_open_copy( $name ) ) {
+		foreach ( GuardNgin_Sight::names( ABSPATH ) as $name ) {
+			if ( GuardNgin_Sight::is_file( ABSPATH . $name ) && ! preg_match( $known, $name ) && ! self::is_open_copy( $name ) ) {
 				$other[] = $name;
 			}
 		}
@@ -484,14 +499,17 @@ class GuardNgin_Check_Files {
 	 */
 	public static function owners() {
 		$t  = 'GuardNgin_Tools';
-		$me = @fileowner( WP_CONTENT_DIR ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-		if ( false === $me ) {
+		$me = GuardNgin_Sight::ask( 'fileowner', WP_CONTENT_DIR );
+		if ( ! is_int( $me ) ) {
+			null === $me || GuardNgin_Sight::closed( WP_CONTENT_DIR );
 			return array();
 		}
 		$odd = array();
-		foreach ( array_merge( (array) glob( ABSPATH . '*' ), (array) glob( WP_CONTENT_DIR . '/*' ), (array) glob( WP_CONTENT_DIR . '/*/*' ) ) as $f ) {
-			$o = @fileowner( $f ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-			if ( false !== $o && $o !== $me ) {
+		foreach ( array_merge( GuardNgin_Sight::glob( ABSPATH . '*' ), GuardNgin_Sight::glob( WP_CONTENT_DIR . '/*' ), GuardNgin_Sight::glob( WP_CONTENT_DIR . '/*/*' ) ) as $f ) {
+			$o = GuardNgin_Sight::ask( 'fileowner', $f );
+			if ( false === $o ) {
+				GuardNgin_Sight::ask( 'is_link', $f ) || GuardNgin_Sight::closed( $f );
+			} elseif ( $o !== $me ) {
 				$u     = function_exists( 'posix_getpwuid' ) ? posix_getpwuid( $o ) : false;
 				$odd[] = $t::short( $f ) . ' (' . ( $u ? $u['name'] : $o ) . ')';
 			}

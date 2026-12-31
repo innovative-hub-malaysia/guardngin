@@ -5,10 +5,24 @@
 - [ ] Description in the header: 200 characters or less
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
-- [ ] Check now: all 16 modules finish
+- [ ] Check now: all 17 modules finish
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
-- [ ] Fix, then Undo in History: the old value is back
-- [ ] More than 20 expired transients, "Check again" on Housekeeping: no button, the card says "Fixed by itself", History has it. The next night does it again when it is needed
+- [ ] Dashboard at 1200, 390 and 320 pixels, with a break-in, with a few points, and with nothing to do: nothing is cut off, no line falls into single letters, and it is short when all is fine
+- [ ] A sign of a break-in is the first point. Nothing says "Can wait" or "Not urgent"
+- [ ] Ignore a sign of a break-in and solve the rest: the top does not say "All fine", and "Break-in check" is not fine. The same with a known hole: "1 urgent point was ignored". Ignore a point that can wait: "Nothing to do" with 0, and why
+- [ ] With the keyboard only: every row opens, the focus can be seen, and after a click it does not jump to the top
+- [ ] "Copy message" on a website with https, and on one without: the text is in the clipboard, or it is marked
+- [ ] Another colour scheme in the profile of the user: only the menu of WordPress changes
+- [ ] The words of the points are those of the word list: `php tests/make-words.php <words.md>` changes nothing
+- [ ] The tests with the word list and with the list of private words, `GUARDNGIN_WORDS=<file> GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`: 0 failed and no line with SKIPPED. Neither list is in this repository
+- [ ] Block wordpress.org for the server and check again: the top says "Nothing to do" and what could not be checked, not "All fine". With an older day in the results (`since`): a point under "To do"
+- [ ] A sign of a break-in in the files of WordPress, then block wordpress.org for the server and check again: the sign is still the first point, and says "Seen on ... GuardNgin could not look again since." With wordpress.org open and the file corrected it is gone
+- [ ] Update from an older version: a complete round starts 5 to 10 minutes later. Until then the top says "GuardNgin was updated. The complete check comes in some minutes.", with and without things to do, never "All fine"
+- [ ] Stop the server in the middle of a round, also at its last step: the page says what did not finish, also after it is loaded again, until the next round
+- [ ] Switch JavaScript off: the page says that the buttons need it
+- [ ] Login page: the badge is under the form, also with a login address changed by All-In-One Security, on a dark page, on a phone and for "Lost your password?". No version, no link, no request to another server
+- [ ] Fix, then Undo in the message, and once more Undo in History: the old value is back
+- [ ] More than 20 expired transients, "Check again" on Cleaning up: no button, the card says "Fixed by itself", History has it. The next night does it again when it is needed
 - [ ] Undo of an automatic fix, then "Check again": it does not come back, the point says why and has a button
 - [ ] `wp guardngin check` without `--finish`: the same expired transients are still there
 - [ ] All-In-One Security active, WP-Optimize deleted: no point about `tm_tasks`. Both deleted: a point, with "(no rows)" for an empty table
@@ -47,15 +61,44 @@
 - [ ] Update from 1.2 where "Unknown administrators" was ignored: the card says why it is back
 - [ ] The same, and a third administrator was made meanwhile: urgent, and not in the button for all
 - [ ] New administrator, made in wp-admin by a known person: in History at once, urgent. Security plugin off: the same
-- [ ] A new file in mu-plugins by SFTP: after the check "Changes made outside WordPress". "This is known" closes it, the next check stays quiet, another change of the file is reported again
-- [ ] Change one letter in the option `guardngin_watch` in the database: both points are urgent, no "This is known", no "Ignore", no button for all. Confirm every administrator, "Check again": over, and History says what was not compared
+- [ ] A new file in mu-plugins by SFTP: after the check "Changes made outside WordPress". "It is all right" closes it, the next check stays quiet, another change of the file is reported again
+- [ ] Change one letter in the option `guardngin_watch` in the database: both points are urgent, no "It is all right", no "Ignore", no button for all. Confirm every administrator, "Check again": over, and History says what was not compared
 - [ ] The same with `guardngin_watch_notes`
-- [ ] Add an administrator in the database whose name is in the old list: urgent in Security and in Signs of a hack
+- [ ] Add an administrator in the database whose name is in the old list: urgent in Security and in Break-in check
 - [ ] Our own fix, update and form test: no point and nothing urgent
 - [ ] Update of a plugin by a click and by the timer: one line each in History, with both versions
 - [ ] An old plugin version with a known hole: a point with the version that solves it. After the update it is gone at once or after "Check again"
 - [ ] wpvulnerability.net does not answer: "Not checked for known holes", never OK
 - [ ] With Form Vault 2: after one test there is a switch. With version 1: no switch
+- [ ] Website with a Divi form, without Form Vault: the timer installs it. History has it, Undo switches it off, and it does not come back
+- [ ] The same with a release without `.sig`, and with a wrong one: nothing is unpacked, the point says why
+- [ ] The page with the form gives an error only with Form Vault: it is off again after the round. Kill PHP right after it was switched on: it is off again 3 minutes later
+- [ ] A person switches Form Vault off: an Info line, the next round does not switch it on
+- [ ] Mail server refuses the login, send a Divi form as a visitor: "Enquiries that were saved, but nobody got the email: 1", urgent. Nothing of the visitor in the options of GuardNgin
+- [ ] Only the copy to the visitor is refused: no such point
+- [ ] Old enquiries from before the first line of the record of the mail plugin: "Not known for ...", never "No failed email found". The same with an empty record, and with one line that has a high number
+- [ ] FluentSMTP or Post SMTP with failed emails, then change the time zone under Settings > General, write a post, look back: "Not known for ..." for the time before the change, no mark on another enquiry. Change it back: the same for the time between
+- [ ] Easy WP SMTP with lines in March and in August, enquiries in April: "Not known for ...", never "No failed email found"
+- [ ] Delete one enquiry whose email failed, of many: the others keep their mark, and there is no "No failed email found since ..." over that day
+- [ ] `disable_functions = glob` in PHP, Form Vault switched off: GuardNgin still finds it. No right to read `wp-content/plugins`: "could not look", no button
+- [ ] Failed emails of another plugin at the time of the enquiries: "Possibly not sent", calm, no button. Failed emails of the form itself: "were saved but not sent by email"
+- [ ] A Divi form with two receivers, one of them refused: "An email of 1 enquiry failed, another one went out"
+- [ ] Kill PHP while it unpacks Form Vault, or fill the disk: the website works, the next night repairs it. Three nights without success: a point for the team, and it stays quiet
+- [ ] A file of your own in a folder `form-vault` that is only half there: nothing is touched, the point says so
+- [ ] A network: Form Vault switched off on one website stays off there, and another website with a form gets it
+- [ ] Update from version 1.3 to 1.4 and back: no error, Form Vault stays on
+- [ ] Form Vault 2.3 and files of "Advanced CF7 DB", with the folder closed by GuardNgin: an administrator gets a file on the page of its enquiry, its address says 403, and the point about files of visitors names Form Vault.
+- [ ] Table `easywpsmtp_debug_events` with failures, its plugin deleted, old enquiries saved twice: the number and the first date are right, each enquiry once
+- [ ] "Move the old enquiries": kill PHP in the middle, "Moved so far" has the number of enquiries that are in Form Vault, the timer goes on, the old plugin is off only at the end. Undo switches it on
+- [ ] "Divi Contact Form DB" and "Advanced CF7 DB" both on (Form Vault 2.2): one point names both, both are off after it, Undo brings both back
+- [ ] Form Vault 2.1 and an old plugin: the point has no button and says "Form Vault needs its newest version for this". All other points work
+- [ ] "Advanced CF7 DB" deleted, its tables left: only the point with the button asks, nothing starts by itself. After the move "Housekeeping" says that they are in Form Vault, the tables are still there
+- [ ] Contact Form 7 with Flamingo or CFDB7, and a Divi form with the old plugin: two people within a minute are two, one person in two plugins is one
+- [ ] Look back, then delete the record of the mail plugin, then "Move the old enquiries": Form Vault still gets the marks
+- [ ] Form Vault loaded from `guardngin/vault/`, not in the list of plugins: the same points and numbers, nothing is installed
+- [ ] After the move, delete the old enquiries and the old plugin, "Check again": the same numbers, no button to move anything
+- [ ] Form test: the point says "Saved: yes, email: accepted"
+- [ ] No SMTP plugin, form test, "It arrived in the Inbox": "No SMTP plugin is needed, please do not add one". Install one: "Look"
 - [ ] Delete GuardNgin: the folder wp-content/guardngin is gone too
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
@@ -122,6 +165,8 @@
 - [ ] GuardNgin new on a website, no check yet: `wp guardngin fix cache-no-php` and `wp guardngin fix file-rights` do the work or say why not. "already" only when `wp-content/cache/x.php` really answers 403 and the rights are right
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
 - [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
+- [ ] The same with a page as front page and no rule for https: after the first night `curl -I` leads only the home page to https (`X-Redirect-By: WordPress`), and the point says "only on the home page". After the second night a page, a file and www too
+- [ ] With Yoast SEO or Rank Math: the first `<loc>` of `/sitemap_index.xml` has https after the first night, and http again after Undo
 - [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
 - [ ] After it: canonical, og:url and schema of a page from the page cache say https, on http and on https. A form on a saved page can be sent
 - [ ] Undo of both, with a browser that knows HSTS: website and login open, no loop

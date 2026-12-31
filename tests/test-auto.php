@@ -46,7 +46,7 @@ group( 'events', static function () {
 	}
 } );
 
-group( 'events: for the portal', static function () {
+group( 'events: for a report', static function () {
 	$E = 'GuardNgin_Events';
 	for ( $i = 0; $i < 250; $i++ ) {
 		$E::add( 'login', "l$i", 'info', 'Login' );
@@ -86,7 +86,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'vault:here,past,unsent,old,way', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -177,7 +177,17 @@ group( 'schedule: timers', static function () {
 		}
 		$GLOBALS['stub_admin'] = true;
 		$S::upgrade();
-		same( "timers $schedule: next night, not repeated by WordPress", array( $S::next(), false ), array( wp_next_scheduled( $S::HOOK ), wp_get_schedule( $S::HOOK ) ) );
+		$soon = wp_next_scheduled( $S::HOOK ) - time();
+		same( "timers $schedule: a complete round in some minutes, not repeated by WordPress", array( true, 'weekly', false ), array( $soon > 290 && $soon <= 600, $S::kind(), wp_get_schedule( $S::HOOK ) ) );
+		$S::upgrade();
+		same( "timers $schedule: the next request does not move it", $soon, wp_next_scheduled( $S::HOOK ) - time() );
+		delete_option( GuardNgin_Runner::RESULTS );
+		$old( $schedule );
+		unset( $GLOBALS['options'][ GuardNgin_Runner::RESULTS ], $GLOBALS['cron'][ $S::HOOK ] );
+		$S::upgrade();
+		same( "timers $schedule: without a result nothing is old, so the next night", array( $S::next(), false ), array( wp_next_scheduled( $S::HOOK ), wp_get_schedule( $S::HOOK ) ) );
+		$old( $schedule );
+		$S::upgrade();
 		same( "timers $schedule: the setting is gone, others stay", array( false, array( 'anna' ), array( 'x-1' ) ), array( isset( get_option( GuardNgin_Settings::OPTION )['schedule'] ), GuardNgin_Settings::get( 'approved_admins' ), GuardNgin_Settings::get( 'ignored' ) ) );
 		same( "timers $schedule: the old round is gone", array( false, false ), array( get_option( GuardNgin_Runner::ROUND ), get_option( 'guardngin_alerted' ) ) );
 		GuardNgin_Runner::finish( 'weekly' );
@@ -194,7 +204,7 @@ group( 'schedule: timers', static function () {
 	same( 'timers: first round after five minutes', true, abs( wp_next_scheduled( $S::HOOK ) - time() - 300 ) < 5 );
 	$GLOBALS['cron']    = array();
 	update_option( $S::LAST, array( 'daily' => 1767225600 ) );
-	same( 'timers: words', array( 1, 1 ), array( preg_match( '~every day, everything every week\. Last daily check: 2026-01-01 00:00\. Last weekly check: not yet\.~', $S::words() ), preg_match( '~missing~', $S::words() ) ) );
+	same( 'timers: words', 'GuardNgin checks by itself every night, and everything once a week. The next check is not planned. Load this page again.', $S::words() );
 } );
 
 /** A round in one go. Every step gives one point with its name, unless $GLOBALS['points'] says something else. */
@@ -252,13 +262,13 @@ group( 'schedule: rounds', static function () {
 		return array( $r['kind'], count( $r['todo'] ) );
 	};
 	$R::begin( 'daily' );
-	same( 'rounds: daily', array( 'daily', 11 ), $todo() );
+	same( 'rounds: daily', array( 'daily', 12 ), $todo() );
 	$R::begin( 'weekly' );
-	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 16 ), $todo() );
+	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 17 ), $todo() );
 	array_shift( $GLOBALS['options'][ $R::ROUND ]['todo'] );
 	$R::begin( 'daily' );
 	$R::begin( 'weekly' );
-	same( 'rounds: a weekly one goes on', array( 'weekly', 15 ), $todo() );
+	same( 'rounds: a weekly one goes on', array( 'weekly', 16 ), $todo() );
 
 	// A daily round has several pieces, but does not go on for ever.
 	same( 'rounds: one piece is short, a night can have many', true, GuardNgin_Job::HARD <= 20 && $R::DAILY >= 5 * GuardNgin_Job::HARD );
@@ -271,6 +281,31 @@ group( 'schedule: rounds', static function () {
 	$GLOBALS['options'][ $R::ROUND ] = array( 'started' => time(), 'kind' => 'weekly', 'used' => 999, 'todo' => array( 'rhythm:one' ), 'stage' => 'check', 'again' => array(), 'left' => array() );
 	$R::work();
 	same( 'rounds: a weekly one has no limit', array( 'one' ), GuardNgin_Check_Rhythm::$ran );
+	// A fix can need 25 seconds. When the checks have used a second, it waits for the next request.
+	$J    = 'GuardNgin_Job';
+	$keep = $GLOBALS['options'];
+	$left = static function ( $used ) use ( $R, $J, $keep ) {
+		$GLOBALS['options'] = $keep;
+		update_option( $R::ROUND, array( 'started' => time(), 'kind' => 'weekly', 'used' => 0, 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array() ) );
+		$J::clock();
+		usleep( (int) ( $used * 1000000 ) );
+		$done = $R::work();
+		$J::clock( null );
+		$r = get_option( $R::ROUND );
+		return array( $done, $r ? $r['stage'] : '' );
+	};
+	same( 'rounds: a fix only begins in a fresh request', array( array( false, 'check' ), array( true, '' ) ), array( $left( 1.02 ), $left( 0 ) ) );
+	$GLOBALS['options'] = $keep;
+	// No request of a fix waits longer than this PHP lives.
+	$wait = static function ( $used, $args ) use ( $J ) {
+		$J::$from = $used ? microtime( true ) - $used : 0;
+		$is       = round( $J::last( $args )['timeout'] );
+		$J::$from = null;
+		return $is;
+	};
+	same( 'time: a request of a fix', array( 12.0, 12.0, 6.0, 3.0, 1.0, 5.0 ), array( $wait( 0, array( 'timeout' => 12 ) ), $wait( 2, array( 'timeout' => 12, 'redirection' => 0 ) ), $wait( 20, array( 'timeout' => 12, 'redirection' => 0 ) ), $wait( 20, array( 'timeout' => 12, 'redirection' => 1 ) ), $wait( 29, array( 'timeout' => 12, 'redirection' => 0 ) ), $wait( 0, array() ) ) );
+	same( 'time: the command line has no end', true, $J::left() > DAY_IN_SECONDS );
+	same( 'time: the limit is on while a fix runs, and only then', array( 1, 1 ), array( preg_match( '~add_filter\( .http_request_args., array\( .GuardNgin_Job., .last. \), PHP_INT_MAX \);\s+try \{\s+.r = GuardNgin_Events::own~', $code = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php' ) ), preg_match( '~\} finally \{\s+remove_filter\( .http_request_args., array\( .GuardNgin_Job., .last. \), PHP_INT_MAX \);~', $code ) ) );
 } );
 
 group( 'events of a round', static function () {

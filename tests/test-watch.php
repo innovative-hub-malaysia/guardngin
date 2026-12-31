@@ -1368,7 +1368,7 @@ group( 'hacked: the page that Google gets', static function () {
 		same( 'google: not asked when the security plugin blocks it', true, 'google' !== $who );
 		return $page;
 	} );
-	same( 'google: blocked by the security plugin', array( 'ask', 1 ), array( $i['status'], preg_match( '~All-In-One Security blocks~', $i['detail'] ) ) );
+	same( 'google: blocked by the security plugin, nobody can look, and nobody has to do anything', array( 'info', 'never', 1 ), array( $i['status'], $i['unknown'], preg_match( '~All-In-One Security blocks~', $i['detail'] ) ) );
 } );
 
 group( 'hacked: robots.txt and sitemap', static function () {

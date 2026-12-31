@@ -391,12 +391,13 @@ group( 'keys: PHP is killed after the change', static function () {
 	}
 	same( 'six stops: every fix that can stay open has its sentence', array_keys( GuardNgin_Fixes::FINISH ), array_keys( GuardNgin_Fixes::LOOK ) );
 	// The page History: a line that is still open is no failure.
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-ui.php';
 	foreach ( array( 'open' => array( array( 'open' => 1 ), 0 ), 'closed' => array( array(), 1 ), 'done' => array( array( 'ok' => true ), 0 ) ) as $what => list( $more, $want ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( $more + array( 'key' => 'k', 'time' => time(), 'fix' => 'innodb', 'by' => 'automatic', 'ok' => false, 'message' => 'The message of it.', 'old' => null, 'new' => null, 'undone' => 0 ) );
 		ob_start();
 		require GUARDNGIN_DIR . 'admin/tab-history.php';
 		$html = ob_get_clean();
-		same( "History, a line that is $what", array( 1, $want ), array( substr_count( $html, 'The message of it.' ), preg_match( '~automatic\. Failed: The message of it~', $html ) ) );
+		same( "History, a line that is $what", array( 1, $want ), array( substr_count( $html, 'The message of it.' ), preg_match( '~>Failed</span>~', $html ) ) );
 	}
 	// Before the change nothing is open.
 	keys_site();

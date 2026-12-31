@@ -98,12 +98,11 @@ class GuardNgin_Holes {
 	 * @return array Each with kind, slug, key, name, version, org (WordPress says it is from wordpress.org), new, offer, ask.
 	 */
 	public static function things() {
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		$version = get_bloginfo( 'version' );
 		$out     = array( self::thing( 'core', $version, 'WordPress', $version, null ) );
 		$offers  = self::offers( 'update_plugins' );
 		$kept    = self::kept();
-		foreach ( get_plugins() as $file => $p ) {
+		foreach ( GuardNgin_Sight::plugins() as $file => $p ) {
 			if ( GUARDNGIN_BASENAME === $file ) {
 				continue;
 			}
@@ -122,7 +121,7 @@ class GuardNgin_Holes {
 			$out[]      = $one;
 		}
 		$offers = self::offers( 'update_themes' );
-		foreach ( wp_get_themes() as $slug => $theme ) {
+		foreach ( GuardNgin_Sight::themes() as $slug => $theme ) {
 			$offer      = isset( $offers[ $slug ] ) ? (object) $offers[ $slug ] : null;
 			$one        = self::thing( 'theme', $slug, $theme->get( 'Name' ), $theme->get( 'Version' ), $offer );
 			$one['org'] = $offer && isset( $offer->url ) && preg_match( '~^https://wordpress\.org/themes/~', $offer->url );
@@ -144,8 +143,7 @@ class GuardNgin_Holes {
 	private static function readme( $file ) {
 		$folder = dirname( $file );
 		foreach ( '.' === $folder ? array() : array( 'readme.txt', 'README.txt', 'README.TXT', 'Readme.txt' ) as $name ) {
-			$path = WP_PLUGIN_DIR . '/' . $folder . '/' . $name;
-			if ( is_file( $path ) && is_readable( $path ) && preg_match( '~^\W*(stable tag|contributors)\s*:~mi', (string) file_get_contents( $path, false, null, 0, 8192 ) ) ) {
+			if ( preg_match( '~^\W*(stable tag|contributors)\s*:~mi', GuardNgin_Sight::text( WP_PLUGIN_DIR . '/' . $folder . '/' . $name, 8192 ) ) ) {
 				return true;
 			}
 		}

@@ -37,7 +37,7 @@ class GuardNgin_Check_Content {
 			foreach ( $rows as $r ) {
 				$job->data['last'] = (int) $r->meta_id;
 				++$job->data['n'];
-				if ( false === strpos( $r->meta_value, '://' ) && ! file_exists( $base . $r->meta_value ) ) {
+				if ( false === strpos( $r->meta_value, '://' ) && GuardNgin_Sight::gone( $base . $r->meta_value ) ) {
 					++$job->data['gone_n'];
 					if ( count( $job->data['gone'] ) < 20 ) {
 						$job->data['gone'][] = $r->meta_value;
@@ -74,11 +74,11 @@ class GuardNgin_Check_Content {
 					return null;
 				}
 				$job->data['last'] = (int) $r->meta_id;
-				if ( ! preg_match( '~\.(jpe?g|png|gif|webp)$~i', $r->meta_value ) || strpos( $r->meta_value, '://' ) || ! is_file( $base . $r->meta_value ) ) {
+				if ( ! preg_match( '~\.(jpe?g|png|gif|webp)$~i', $r->meta_value ) || strpos( $r->meta_value, '://' ) || ! GuardNgin_Sight::is_file( $base . $r->meta_value ) ) {
 					continue; // A file that is gone is the business of pictures().
 				}
-				$start = is_readable( $base . $r->meta_value ) ? file_get_contents( $base . $r->meta_value, false, null, 0, 16 ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
-				if ( false === $start ) {
+				$start = GuardNgin_Sight::readable( $base . $r->meta_value ) ? GuardNgin_Sight::ask( 'file_get_contents', $base . $r->meta_value, false, null, 0, 16 ) : false;
+				if ( ! is_string( $start ) ) {
 					++$job->data['closed'];
 					continue;
 				}
@@ -134,7 +134,7 @@ class GuardNgin_Check_Content {
 				$gone  = array_filter(
 					self::files_in( $p->post_content, $path ),
 					static function ( $f ) use ( $up ) {
-						return ! file_exists( $up['basedir'] . '/' . $f );
+						return GuardNgin_Sight::gone( $up['basedir'] . '/' . $f );
 					}
 				);
 				if ( $gone && 'et_pb_layout' === $p->post_type ) {
@@ -186,7 +186,7 @@ class GuardNgin_Check_Content {
 		$up   = wp_get_upload_dir();
 		$copy = array();
 		foreach ( $files as $f ) {
-			if ( preg_match( '~\.(?:jpe?g|png)$~i', $f ) && ( is_file( $up['basedir'] . '/' . $f . '.webp' ) || is_file( $up['basedir'] . '/' . preg_replace( '~\.[^.]+$~', '.webp', $f ) ) ) ) {
+			if ( preg_match( '~\.(?:jpe?g|png)$~i', $f ) && ( GuardNgin_Sight::is_file( $up['basedir'] . '/' . $f . '.webp' ) || GuardNgin_Sight::is_file( $up['basedir'] . '/' . preg_replace( '~\.[^.]+$~', '.webp', $f ) ) ) ) {
 				$copy[] = $f;
 			}
 		}
@@ -194,7 +194,8 @@ class GuardNgin_Check_Content {
 			return array();
 		}
 		$r = GuardNgin_Tools::get( $up['baseurl'] . '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $copy[0] ) ) ), array( 'timeout' => 6, 'limit_response_size' => 2048, 'headers' => array( 'Accept' => 'image/webp,*/*' ) ) );
-		return 200 === $r['code'] ? $copy : array();
+		// Without an answer nobody knows it, and that is no reason to call them missing.
+		return in_array( $r['code'], array( 0, 200 ), true ) ? $copy : array();
 	}
 
 	/**
@@ -229,6 +230,16 @@ class GuardNgin_Check_Content {
 			$job->data = array( 'pages' => $pages, 'n' => 0, 'links' => array(), 'l' => 0, 'bad' => array(), 'slow' => array(), 'gone' => array(), 'plain' => array(), 'seconds' => 0 );
 		}
 		$d = &$job->data;
+		// A page without an answer is a finding of its own here.
+		$open = static function ( $url, $args = array() ) use ( &$d ) {
+			$r = GuardNgin_Sight::aside(
+				static function () use ( $url, $args ) {
+					return GuardNgin_Tools::get( $url, $args );
+				}
+			);
+			$d['answers'] = ( isset( $d['answers'] ) ? $d['answers'] : 0 ) + ( $r['code'] ? 1 : 0 );
+			return $r;
+		};
 		while ( isset( $d['pages'][ $d['n'] ] ) && $d['seconds'] < 40 ) {
 			// Every page gets its full 12 seconds, or a slow request before it makes this one look slow.
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
@@ -236,7 +247,7 @@ class GuardNgin_Check_Content {
 			}
 			$start = microtime( true );
 			$url   = $d['pages'][ $d['n']++ ];
-			$r     = $t::get( $url );
+			$r     = $open( $url );
 			if ( 200 === $r['code'] ) {
 				foreach ( self::links_in( $r['body'], $host ) as $l ) {
 					if ( count( $d['links'] ) < 500 ) {
@@ -244,7 +255,7 @@ class GuardNgin_Check_Content {
 					}
 				}
 				foreach ( self::files_in( html_entity_decode( $r['body'] ), $path ) as $f ) {
-					if ( ! file_exists( $up['basedir'] . '/' . $f ) ) {
+					if ( GuardNgin_Sight::gone( $up['basedir'] . '/' . $f ) ) {
 						$d['gone'][ $f ] = $url;
 					}
 				}
@@ -264,16 +275,25 @@ class GuardNgin_Check_Content {
 		$opened = array_slice( $d['pages'], 0, $d['n'] );
 		$other  = array_keys( array_diff_key( $d['links'], array_flip( $opened ) ) );
 		while ( isset( $other[ $d['l'] ] ) && $d['l'] < 60 && $d['seconds'] < 60 ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return null;
+			}
 			$start = microtime( true );
 			$l     = $other[ $d['l']++ ];
-			$r     = $t::get( $l, array( 'timeout' => 6, 'limit_response_size' => 2048 ) );
-			if ( $r['code'] >= 400 && ! in_array( $r['code'], array( 403, 405, 429 ), true ) ) {
-				$d['bad'][] = $l . ' (' . $r['code'] . ')';
+			$r     = $open( $l, array( 'limit_response_size' => 2048 ) );
+			if ( $r['slow'] ) {
+				$d['slow'][] = $l;
+			} elseif ( ! $r['code'] || ( $r['code'] >= 400 && ! in_array( $r['code'], array( 403, 405, 429 ), true ) ) ) {
+				$d['bad'][] = $l . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . ')';
 			}
 			$d['seconds'] += microtime( true ) - $start;
 			if ( ! GuardNgin_Job::more() ) {
 				return null;
 			}
+		}
+		if ( empty( $d['answers'] ) && in_array( home_url( '/' ), $opened, true ) ) {
+			// Not one page, also not the home page: that says something about the server, and nothing about the pages.
+			return array( $t::item( 'content-links', 'info', 'The pages could not be opened', 'The server gave no answer to itself for ' . $d['n'] . ' of ' . count( $d['pages'] ) . ' pages. Ask the hosting company whether the server may open its own website.' ) + array( 'unknown' => 'try' ) );
 		}
 		$list = array();
 		$copy = self::only_copy( array_keys( $d['gone'] ) );
@@ -355,7 +375,7 @@ class GuardNgin_Check_Content {
 		foreach ( $all as $url => $n ) {
 			$url  = (string) $url;
 			$file = rawurldecode( $url );
-			if ( 0 === strpos( $file, $path ) && is_file( $up['basedir'] . '/' . substr( $file, strlen( $path ) ) ) ) {
+			if ( 0 === strpos( $file, $path ) && GuardNgin_Sight::is_file( $up['basedir'] . '/' . substr( $file, strlen( $path ) ) ) ) {
 				continue; // It is there again.
 			}
 			$is = self::real_visits( $url, $n, isset( $from[ strtolower( $url ) ] ) ? $from[ strtolower( $url ) ] : array() );
@@ -488,7 +508,7 @@ class GuardNgin_Check_Content {
 			return array( $t::item( 'content-robots', 'info', 'No robots.txt', 'That is no problem: search engines may look at every page then.' ) );
 		}
 		if ( 200 !== $r['code'] ) {
-			return array( $t::item( 'content-robots', 'info', 'robots.txt could not be read', 'The address ' . $t::answer( $r ) . '.' ) );
+			return array( $t::item( 'content-robots', 'info', 'robots.txt could not be read', 'The address ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' ) );
 		}
 		if ( preg_match( '~^\s*Disallow:\s*/\s*$~mi', $r['body'] ) && preg_match( '~User-agent:\s*\*\s*[\r\n]+(?:(?!User-agent).)*?Disallow:\s*/\s*$~mis', $r['body'] ) ) {
 			if ( ! get_option( 'blog_public' ) ) {
@@ -694,7 +714,7 @@ class GuardNgin_Check_Content {
 		$base = trailingslashit( wp_get_upload_dir()['basedir'] );
 		$list = array();
 		foreach ( $wpdb->get_col( "SELECT m.meta_value FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = '_wp_attached_file' AND p.post_mime_type LIKE 'video/%'" ) as $f ) {
-			$s = is_file( $base . $f ) ? filesize( $base . $f ) : 0;
+			$s = GuardNgin_Sight::is_file( $base . $f ) ? GuardNgin_Sight::ask( 'filesize', $base . $f ) : 0;
 			if ( $s > 10 * MB_IN_BYTES ) {
 				$list[] = basename( $f ) . ' ' . $t::mb( $s );
 			}

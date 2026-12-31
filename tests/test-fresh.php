@@ -376,7 +376,7 @@ fresh_aside( static function () {
 
 web( 'fresh', static function () {
 	$file = static function () {
-		return walk( 'http://www.example.com/' ) === array( 'https://www.example.com/', 200 );
+		return walk( 'http://www.example.com/?p=7&a=1' ) === array( 'https://www.example.com/?p=7&a=1', 200 );
 	};
 	$is   = static function () {
 		return 'https://www.example.com' === get_option( 'home' );
@@ -406,5 +406,73 @@ leftover_group( 'fresh: files that PHP left', static function () {
 	lay( 'wp-admin/error_log', a_log() );
 	fresh_try( 'known-files', 'remembered', $gone );
 } );
+
+// Its functions are there from now on, so this comes last. All enquiries are invented.
+$fresh_keep = array( $GLOBALS['wpdb'], WPCF7_ContactForm::$all );
+require_once __DIR__ . '/vault-stubs.php';
+
+group( 'fresh: Form Vault', static function () {
+	$on = static function () {
+		return in_array( 'form-vault/form-vault.php', (array) get_option( 'active_plugins', array() ), true );
+	};
+	foreach ( array( 'never checked' => array(), 'it was on before' => array( 'seen' => 1 ) ) as $what => $was ) {
+		vault_site();
+		vault_ours();
+		$was && GuardNgin_Vault::keep( $was );
+		fresh_try( 'vault-install', $what, $on );
+	}
+	$all = static function () {
+		return $GLOBALS['fv']['import']['moved'] === $GLOBALS['fv']['import']['found'];
+	};
+	foreach ( array( 'never checked' => array( 'found' => 4 ), 'an import was done before' => array( 'found' => 4, 'moved' => 3, 'done' => true ) ) as $what => $import ) {
+		vault_site();
+		vault_files( 'form-vault', true );
+		vault_request();
+		$GLOBALS['fv']['import'] = $import + $GLOBALS['fv']['import'];
+		fresh_try( 'vault-import', $what, $all );
+	}
+	// Not even Form Vault is there.
+	vault_site();
+	$GLOBALS['fv']['import']['found'] = 4;
+	fresh_try( 'vault-import', 'without Form Vault', $all );
+} );
+
+group( 'fresh: a person has told the client', static function () {
+	foreach ( array(
+		'vault-told'        => array( GuardNgin_Vault::UNSENT, '2|1|2', 'vault-unsent' ),
+		'vault-partly-told' => array( GuardNgin_Vault::PARTLY, array( 'n' => 2, 'first' => 1, 'last' => 2 ), 'vault-partly' ),
+		'vault-past-told'   => array( GuardNgin_Vault_Work::PAST, array( 'n' => 2, 'marked' => array(), 'first' => time() - DAY_IN_SECONDS, 'last' => time() - 100, 'log' => 1, 'told' => 0 ), 'vault-past' ),
+	) as $id => list( $option, $value, $point ) ) {
+		vault_site();
+		vault_files( 'form-vault', true );
+		$gone = static function () use ( $point ) {
+			$p = vault_points( 'unsent', 'past' );
+			return ! isset( $p[ $point ] ) || 'ask' !== $p[ $point ]['status'];
+		};
+		foreach ( array( 'never told', 'told before' ) as $what ) {
+			update_option( $option, $value );
+			fresh_try( $id, $what, $gone );
+		}
+	}
+} );
+
+group( 'fresh: did the test email arrive?', static function () {
+	foreach ( array( 'email-inbox' => 'inbox', 'email-spam' => 'spam', 'email-nothing' => 'nothing' ) as $id => $said ) {
+		$is = static function () use ( $said ) {
+			return $said === GuardNgin_Way::state()['said'];
+		};
+		vault_site();
+		fresh_try( $id, 'no email was sent', $is );
+		update_option( GuardNgin_Maillog::OPTION, array( array( 'time' => time(), 'result' => 'sent', 'to' => '', 'subject' => 'x' ) ) );
+		GuardNgin_Way::state();
+		update_option( GuardNgin_Way::OPTION, array( 'since' => time() - 60 ) + (array) get_option( GuardNgin_Way::OPTION ) );
+		fresh_try( $id, 'an email was sent', $is );
+		same( "fresh $id: then the answer counts", true, $is() );
+	}
+} );
+$GLOBALS['server'] = null;
+$GLOBALS['cron']   = array();
+unset( $GLOBALS['zone'], $GLOBALS['template'] );
+list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
 same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) ) ) );

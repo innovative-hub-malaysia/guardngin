@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Website care: checks backup, cache, PHP, forms, updates, security, speed, settings, clean-up, email records and content. Fixes the safe things by itself.
- * Version:           1.3.9
+ * Version:           1.4.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,15 +22,17 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.3.9' );
+define( 'GUARDNGIN_VERSION', '1.4.0' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
 
-// Loaded on every request, so kept small: no errors for visitors, settings, events, self-update, form test, email log, schedule, new pictures,
-// the record of updates and the watch over important changes.
+// Loaded on every request, so kept small: no errors for visitors, texts, what could not be read, settings, events, self-update, form test,
+// email log, schedule, new pictures, the record of updates, the watch over important changes and the enquiries whose email failed.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-quiet.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-text.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-sight.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-settings.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-events.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-updates.php';
@@ -41,6 +43,8 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-pictures.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rules.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-record.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-watch.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-link.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -50,6 +54,14 @@ GuardNgin_Pictures::init();
 GuardNgin_Rules::init();
 GuardNgin_Record::init();
 GuardNgin_Watch::init();
+GuardNgin_Vault::init();
+
+// The badge under the login form. Its file is loaded there only.
+add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
+	if ( GuardNgin_Quiet::load( 'badge' ) ) {
+		GuardNgin_Badge::show();
+	}
+} ) );
 
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.
@@ -73,6 +85,10 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-parents.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-old-pictures.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-install.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-past.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-work.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-way.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }

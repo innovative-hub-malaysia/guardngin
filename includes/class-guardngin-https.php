@@ -12,6 +12,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
+require_once __DIR__ . '/class-guardngin-quiet.php';
+
 /**
  * Class GuardNgin_Https
  */
@@ -24,6 +27,14 @@ class GuardNgin_Https {
 	const OPEN = 'guardngin_https_open';
 
 	const MARK = 'GuardNgin https';
+
+	/**
+	 * Yoast SEO and Rank Math keep ready sitemaps, for a day and longer. The one of WordPress is made new each time. Not
+	 * WPSEO_Sitemaps_Cache::clear(): that one waits for the end of the request, and the test comes before it.
+	 */
+	const SITEMAPS = array( 'WPSEO_Sitemaps_Cache_Validator', 'RankMath\\Sitemap\\Cache' );
+
+	const FILES = 'Only files such as pictures still open with http too, because the server sends them before it reads a rule. The pages ask for them with https.';
 
 	/** Days that the certificate must be valid. Many hosts renew one of 90 days late, but none in the last week. */
 	const DAYS = 8;
@@ -39,6 +50,9 @@ class GuardNgin_Https {
 
 	/** An address with http that a page from a cache still tells. See after(). @var string */
 	private static $old_page = '';
+
+	/** Do files still open with http, although the pages lead to https? See proof(). @var bool */
+	private static $files = false;
 
 	/** Result of ssl() in this request. @var array|null */
 	private static $ssl = null;
@@ -120,9 +134,13 @@ class GuardNgin_Https {
 			if ( self::$dns ) {
 				list( $out, $here ) = call_user_func( self::$dns, $host );
 			} else {
-				$list = function_exists( 'dns_get_record' ) ? @dns_get_record( $host, DNS_A ) : array(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-				$out  = is_array( $list ) ? array_column( $list, 'ip' ) : array();
-				$here = gethostbyname( $host );
+				// Without an answer the point itself says that it could not be tested.
+				list( $list, $here ) = GuardNgin_Sight::aside(
+					static function () use ( $host ) {
+						return array( GuardNgin_Sight::ask( 'dns_get_record', $host, DNS_A ), (string) GuardNgin_Sight::ask( 'gethostbyname', $host ) );
+					}
+				);
+				$out = is_array( $list ) ? array_column( $list, 'ip' ) : array();
 			}
 			$public = static function ( $ip ) {
 				return (bool) filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
@@ -168,6 +186,7 @@ class GuardNgin_Https {
 		$busy = true;
 		self::$way   = array();
 		self::$both  = false;
+		self::$files = false;
 		self::way( self::host() );
 		add_action( 'http_api_curl', array( __CLASS__, 'pin' ) );
 		try {
@@ -553,7 +572,7 @@ class GuardNgin_Https {
 	 * @return bool
 	 */
 	private static function below() {
-		foreach ( (array) glob( dirname( GuardNgin_Headers::file() ) . '/*/wp-load.php' ) as $file ) {
+		foreach ( GuardNgin_Sight::glob( dirname( GuardNgin_Headers::file() ) . '/*/wp-load.php' ) as $file ) {
 			// A folder with the name of a domain is a website of its own name. The rule only counts for this one.
 			if ( trailingslashit( wp_normalize_path( ABSPATH ) ) !== trailingslashit( wp_normalize_path( dirname( $file ) ) ) && ! preg_match( '~\.[a-z]{2,}$~i', basename( dirname( $file ) ) ) ) {
 				return true;
@@ -838,7 +857,7 @@ class GuardNgin_Https {
 		}
 		$plain = self::visit( self::with_scheme( trailingslashit( (string) get_option( 'home' ) ), 'http' ) );
 		// The page as a visitor gets it. GuardNgin cleared every cache that it knows.
-		self::$old_page = $plain['say']['told'];
+		self::$old_page = $plain['say']['told'] ? $plain['say']['told'] : self::sitemap();
 		return 200 === $plain['code'] ? '' : ( $plain['code'] ? 'With http the home page leads nowhere.' : null );
 	}
 
@@ -1006,8 +1025,15 @@ class GuardNgin_Https {
 		}
 	}
 
-	/** Saved pages and styles hold the old addresses. */
+	/** Saved pages, styles and sitemaps hold the old addresses. */
 	private static function clear() {
+		foreach ( self::sitemaps() as $class ) {
+			try {
+				call_user_func( array( $class, 'invalidate_storage' ) );
+			} catch ( Throwable $e ) {
+				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
+			}
+		}
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			GuardNgin_Fixes::do_rocket_bloat(); // Divi's files too.
 			return;
@@ -1021,6 +1047,40 @@ class GuardNgin_Https {
 		foreach ( array( 'w3tc_flush_all', 'wp_cache_clear_cache', 'sg_cachepress_purge_cache' ) as $name ) {
 			function_exists( $name ) && $name();
 		}
+	}
+
+	/**
+	 * Plugins here that keep a sitemap.
+	 *
+	 * @return array Classes.
+	 */
+	private static function sitemaps() {
+		return array_filter(
+			self::SITEMAPS,
+			static function ( $class ) {
+				return is_callable( array( $class, 'invalidate_storage' ) );
+			}
+		);
+	}
+
+	/**
+	 * Does a kept sitemap still give search engines an address with http?
+	 *
+	 * @return string The first one, empty when there is none, or no such sitemap.
+	 */
+	private static function sitemap() {
+		if ( ! self::sitemaps() ) {
+			return '';
+		}
+		$r = GuardNgin_Htaccess::page(
+			trailingslashit( (string) get_option( 'home' ) ) . 'sitemap_index.xml',
+			static function ( $r ) {
+				return preg_match( '~<loc>\s*(?:<!\[CDATA\[)?\s*(http://' . preg_quote( self::host(), '~' ) . '/[^\s<\]]*)~i', $r['body'], $m ) ? 'sitemap ' . $m[1] : '';
+			},
+			1,
+			true
+		);
+		return 200 === $r['code'] ? $r['say'] : '';
 	}
 
 	/**
@@ -1051,7 +1111,8 @@ class GuardNgin_Https {
 	 *
 	 * @param string $url  Address with http.
 	 * @param string $want Address with https, empty = the same.
-	 * @return bool|string|null True, "no" = the page itself comes, false = it leads somewhere else, null = no answer.
+	 * @return bool|string|null True, "no" = the page itself comes, "weak" = it leads there, but PHP does it, for example
+	 *                          WordPress, or it is no lasting redirect, false = it leads somewhere else, null = no answer.
 	 */
 	private static function leads( $url, $want = '' ) {
 		$r = GuardNgin_Htaccess::page( $url, null, 0, true );
@@ -1059,7 +1120,89 @@ class GuardNgin_Https {
 			return null;
 		}
 		$to = self::to( $r );
-		return '' === $to ? 'no' : self::same_signs( $want ? $want : self::with_scheme( $url ) ) === self::same_signs( $to );
+		if ( '' === $to ) {
+			return 'no';
+		}
+		$php = GuardNgin_Htaccess::header( $r, 'x-redirect-by' ) || preg_grep( '~php~i', GuardNgin_Htaccess::header( $r, 'x-powered-by' ) );
+		if ( self::same_signs( $want ? $want : self::with_scheme( $url ) ) === self::same_signs( $to ) ) {
+			return ! $php && in_array( $r['code'], array( 301, 308 ), true ) ? true : 'weak';
+		}
+		// The rule comes before PHP, so it does not matter to which page of this website PHP leads after it.
+		return $php && 0 === stripos( $to, 'https://' . self::host() . '/' ) ? 'weak' : false;
+	}
+
+	/**
+	 * A file of this website that needs no PHP, with http. Not a picture in uploads: when browsers get WebP copies there, that
+	 * folder has rules of its own, and the server does not look at the ones above it.
+	 *
+	 * @return string Address.
+	 */
+	private static function file() {
+		$url = GUARDNGIN_URL . 'assets/admin.css';
+		return self::with_scheme( strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) === self::host() ? $url : includes_url( 'css/dashicons.min.css' ), 'http' );
+	}
+
+	/**
+	 * The home page and another one with a question, with http.
+	 *
+	 * @param string $host Name of the website.
+	 * @return array home => address, page => address when there is one.
+	 */
+	private static function two_pages( $host ) {
+		$pages = GuardNgin_Steps::step(
+			'page',
+			static function () {
+				return array_slice( GuardNgin_Tools::sample_pages(), 1, 1 );
+			}
+		);
+		$list  = array( 'home' => "http://$host/" );
+		if ( $pages && strtolower( (string) wp_parse_url( reset( $pages ), PHP_URL_HOST ) ) === $host ) {
+			$list['page'] = add_query_arg( 'a', '1', self::with_scheme( reset( $pages ), 'http' ) );
+		}
+		return $list;
+	}
+
+	/**
+	 * Do the pages with http lead to https of the same name, whoever does it, and to whatever page? HSTS waits for that.
+	 *
+	 * @param string $host Name of the website.
+	 * @return bool
+	 */
+	public static function pages_lead( $host ) {
+		foreach ( self::two_pages( $host ) as $url ) {
+			if ( 0 !== stripos( self::to( GuardNgin_Htaccess::page( $url, null, 0, true ) ), "https://$host/" ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Does every visit with http lead to https? The home page alone does not say it: when it is a page of WordPress, WordPress
+	 * leads it to the address in its settings, but no other page and no file.
+	 *
+	 * @param bool $ruled Is there a rule for it already? Then the pages count, whatever the file says.
+	 * @return array is = true: all of them, "no" = not all, false = one leads to another address (at), null = no answer; file,
+	 *               home and page = see leads(), when it was asked and gave an answer.
+	 */
+	private static function everywhere( $ruled = false ) {
+		$out = array( 'is' => true, 'at' => '' );
+		foreach ( array( 'file' => self::file() ) + self::two_pages( self::host() ) as $name => $url ) {
+			$known = 'page' === $name && 'no' === $out['is'] && ! $ruled;
+			if ( $known && 'no' === $out['home'] ) {
+				break; // This one can be slow.
+			}
+			$is = self::leads( $url );
+			if ( null === $is && $known ) {
+				break;
+			}
+			if ( null === $is || ( false === $is && 'file' !== $name ) ) {
+				return array( 'is' => $is, 'at' => $url ) + $out;
+			}
+			$out[ $name ] = false === $is ? 'no' : $is;
+			$out['is']    = true === $is ? $out['is'] : 'no';
+		}
+		return $out;
 	}
 
 	/**
@@ -1147,7 +1290,7 @@ class GuardNgin_Https {
 				}
 				self::remember();
 				self::clear();
-				return array( 'ok' => true, 'message' => 'Every visit with http leads to the same page with https now. Tested on the website.', 'old' => array(), 'new' => array() );
+				return array( 'ok' => true, 'message' => 'Every visit with http leads to the same page with https now. Tested on the website.' . ( self::$files ? ' ' . self::FILES : '' ), 'old' => array(), 'new' => array() );
 			},
 			'force-https'
 		);
@@ -1169,7 +1312,7 @@ class GuardNgin_Https {
 			$no = 'The server does not find this website from outside, so the rule cannot be tested.';
 		}
 		if ( ! $no ) {
-			$is = self::leads( 'http://' . self::host() . '/' );
+			$is = self::everywhere()['is'];
 			if ( true === $is ) {
 				return array( 'ok' => true, 'message' => 'http leads to https already. Nothing was changed.' );
 			}
@@ -1218,7 +1361,7 @@ class GuardNgin_Https {
 	private static function proof( $home, $was, $renewal ) {
 		$is = self::leads( $home );
 		if ( true !== $is ) {
-			return 'no' === $is ? 'wait' : $is;
+			return $is ? 'wait' : $is; // Also when WordPress still does it: the server has not read the rule yet.
 		}
 		// First that https opens: when it does not, every second counts.
 		$look = GuardNgin_Htaccess::look( $was );
@@ -1240,11 +1383,17 @@ class GuardNgin_Https {
 			// A rule of somebody else before this one can lead to the right name first. Then it takes two steps, and that is fine.
 			$url = 'http://' . self::other() . '/';
 			$is  = self::leads( $url, self::with_scheme( $home ) );
-			$is  = false === $is ? 200 === self::visit( $url )['code'] : $is;
+			$is  = false === $is || 'weak' === $is ? 200 === self::visit( $url )['code'] : $is;
 			if ( true !== $is ) {
 				return null === $is ? null : false;
 			}
 		}
+		// Many servers send files before Apache sees them. That is no reason against the rule, but it is said.
+		$is = self::leads( self::file() );
+		if ( null === $is ) {
+			return null;
+		}
+		self::$files = true !== $is;
 		// The rule must not touch the folder where the certificate renews itself.
 		$now = self::renewal();
 		return null === $now ? null : $now === $renewal;
@@ -1306,7 +1455,7 @@ class GuardNgin_Https {
 			return true;
 		}
 		$new = self::with( $text, false );
-		return ! self::has_core( $new ) && ( $new === $text || ( ! is_link( $file ) && GuardNgin_Htaccess::put( $file, $new, $text ) ) );
+		return ! self::has_core( $new ) && ( $new === $text || ( false === GuardNgin_Sight::ask( 'is_link', $file ) && GuardNgin_Htaccess::put( $file, $new, $text ) ) );
 	}
 
 	// ---------------------------------------------------------------- The points.
@@ -1335,7 +1484,7 @@ class GuardNgin_Https {
 		$ssl   = self::ssl();
 		if ( 'ok' !== $ssl['is'] ) {
 			// What there is to do, and by whom, is in the point about the certificate. One cause, one point.
-			return 'unknown' === $ssl['is'] ? $t::item( 'security-https-address', 'info', 'The website still uses http', 'It could not be tested now if https works here. GuardNgin looks again next night.' ) : null;
+			return 'unknown' === $ssl['is'] ? $t::item( 'security-https-address', 'info', 'The website still uses http', 'It could not be tested now if https works here. GuardNgin looks again next night.' ) + array( 'unknown' => 'try' ) : null;
 		}
 		$why = self::person();
 		$was = $why ? $why : self::survey();
@@ -1343,7 +1492,7 @@ class GuardNgin_Https {
 			return $t::item( 'security-https-address', 'ask', $title, 'GuardNgin does not change it now: ' . $was );
 		}
 		if ( ! $was ) {
-			return $t::item( 'security-https-address', 'info', $title, 'It could not be tested now, because the website gave no clear answer. GuardNgin looks again next night.' );
+			return $t::item( 'security-https-address', 'info', $title, 'It could not be tested now, because the website gave no clear answer. GuardNgin looks again next night.' ) + array( 'unknown' => 'try' );
 		}
 		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. ' . ( GuardNgin_Fixes::off( 'https-address' ) ? 'The button changes this' : 'GuardNgin changes this tonight' ) . ' and tests the website. After that everybody must log in once more.', 'https-address' );
 	}
@@ -1355,20 +1504,38 @@ class GuardNgin_Https {
 	 */
 	private static function rule_point() {
 		$t  = 'GuardNgin_Tools';
-		$is = self::leads( 'http://' . self::host() . '/' );
+		$own  = self::has_rule();
+		$rule = $own || self::foreign( (string) GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );
+		$all  = self::everywhere( $rule );
+		$is   = $all['is'];
 		if ( null === $is ) {
-			return $t::item( 'security-https-redirect', 'info', 'Does http lead to https? It could not be tested', 'The website gave no answer over http to its own server.' );
+			return $t::item( 'security-https-redirect', 'info', 'Does http lead to https? It could not be tested', 'The website gave no answer over http to its own server.' ) + array( 'unknown' => 'try' );
 		}
-		if ( 'no' !== $is ) {
-			$r = $is ? null : GuardNgin_Htaccess::ask( 'http://' . self::host() . '/' );
+		$off  = GuardNgin_Fixes::off( 'force-https' );
+		// The server does all pages. For the files alone nobody has to do anything when the rule does not work here.
+		$files = 'no' === $is && ( $rule || ( $off && 'failed' === $off['why'] ) ) && true === $all['home'] && ( ! isset( $all['page'] ) || true === $all['page'] );
+		if ( 'no' !== $is || $files ) {
+			$r = $is ? null : GuardNgin_Htaccess::ask( $all['at'] );
 			if ( $is || 0 === stripos( self::to( $r ), 'https://' ) ) {
-				return $t::item( 'security-https-redirect', 'ok', 'http leads to https', self::has_rule() ? 'GuardNgin does it with a rule in the file .htaccess.' : '' );
+				return $t::item( 'security-https-redirect', 'ok', 'http leads to https', trim( ( $own ? 'GuardNgin does it with a rule in the file .htaccess. ' : '' ) . ( $files ? self::FILES : '' ) ) );
 			}
 			return $t::item( 'security-https-redirect', 'ask', 'http does not lead to https', 'It leads to another address: ' . self::to( $r ) . '. Look in the plugin for redirects first. When it is not there, ask the hosting company for the rule that does this.' );
 		}
+		// Which of them does lead there?
+		$some  = array_filter( array_intersect_key( $all, array( 'file' => 1, 'home' => 1, 'page' => 1 ) ), static function ( $one ) {
+			return 'no' !== $one;
+		} );
+		$title = 'http does not lead to https';
+		$say   = '';
+		if ( array_keys( $some ) === array( 'home' ) && isset( $all['page'] ) ) {
+			$title = 'http leads to https only on the home page';
+			$say   = 'weak' === $all['home'] ? 'WordPress or a plugin does that one. ' : '';
+		} elseif ( $some ) {
+			$title = 'http does not lead to https everywhere';
+			$say   = 'no' === $all['file'] ? 'Files do not. ' : ( isset( $some['home'] ) ? 'The redirect is not a lasting one (301), or a plugin makes it. ' : 'Pages do not. ' );
+		}
 		$why = self::person();
 		$why = $why ? $why : self::blocked();
-		$off = GuardNgin_Fixes::off( 'force-https' );
 		// After a test that was interrupted nobody has to do anything: GuardNgin_Fixes::judge() says that it is tried again.
 		if ( ! $why && $off && 'failed' === $off['why'] && false === strpos( $off['message'], GuardNgin_Fixes::AGAIN ) ) {
 			$why = $off['message'];
@@ -1377,8 +1544,8 @@ class GuardNgin_Https {
 			$why = 'GuardNgin has a rule for it in the file .htaccess, but the server does not follow it.';
 		}
 		return $why
-			? $t::item( 'security-https-redirect', 'ask', 'http does not lead to https', $why . ' Ask the hosting company to lead every visit with http to https (301), but not the folder .well-known.' )
-			: $t::item( 'security-https-redirect', 'fix', 'http does not lead to https', 'Visitors can still open the unsafe address. ' . ( $off ? 'The button adds a rule in the file .htaccess' : 'GuardNgin adds a rule in the file .htaccess at night' ) . ', and tests the website after that.', 'force-https' );
+			? $t::item( 'security-https-redirect', 'ask', $title, $say . $why . ' Ask the hosting company to lead every visit with http to https (301), but not the folder .well-known.' )
+			: $t::item( 'security-https-redirect', 'fix', $title, $say . 'Visitors can still open the unsafe address of ' . ( $some ? 'the rest' : 'every page' ) . '. ' . ( $off ? 'The button adds a rule in the file .htaccess' : 'GuardNgin adds a rule in the file .htaccess at night' ) . ', and tests the website after that.', 'force-https' );
 	}
 
 	/**
@@ -1406,7 +1573,7 @@ class GuardNgin_Https {
 			$seo = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE permalink LIKE %s OR permalink LIKE %s OR canonical LIKE %s OR canonical LIKE %s", ltrim( $like[0], '%' ), ltrim( $like[2], '%' ), ltrim( $like[0], '%' ), ltrim( $like[2], '%' ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
 		if ( null === $posts ) {
-			return array( $t::item( 'security-https-old', 'info', 'Old addresses with http could not be counted', 'The database gave no answer.' ) );
+			return array( $t::item( 'security-https-old', 'info', 'Old addresses with http could not be counted', 'The database gave no answer.' ) + array( 'unknown' => 'try' ) );
 		}
 		if ( ! (int) $posts && ! $options && ! $seo ) {
 			return array( $t::item( 'security-https-old', 'ok', 'No old addresses with http in pages and settings' ) );

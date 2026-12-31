@@ -996,6 +996,34 @@ webp_rules( 'a server that never follows, or much too late', static function () 
 	same( 'late: a server that fails with the rule is not left like that for 12 seconds', 0, (int) patience( 'webp-rule' )[2] );
 } );
 
+webp_rules( 'the request is old already', static function () {
+	// The server stops PHP after 30 seconds. WordPress and other timers can have used some before the fix begins.
+	$until = new ReflectionProperty( 'GuardNgin_Rules', 'until' );
+	PHP_VERSION_ID < 80100 && $until->setAccessible( true );
+	$real = $GLOBALS['server'];
+	$has  = static function ( $seconds ) use ( $real, $until ) {
+		$out               = 0;
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $until, &$out ) {
+			$out = $out ? $out : round( $until->getValue() - GuardNgin_Rules::$clock[0]() );
+			return $real( $url, $args );
+		};
+		slow_server( 40 );
+		GuardNgin_Job::$from = $seconds ? microtime( true ) - $seconds : null;
+		$ok                  = patience( 'webp-rule' )[0];
+		GuardNgin_Job::$from = null;
+		$GLOBALS['server']   = $real;
+		$GLOBALS['slept']   += GuardNgin_Rules::SLOW; // Else the next one waits first: the file was changed a moment ago.
+		unset( $GLOBALS['slow'] );
+		return array( $ok, $out, htaccess() );
+	};
+	same( 'old request: less time, never less than a test needs, and nothing stays', array( array( false, 25.0, null ), array( false, 20.0, null ), array( false, 15.0, null ) ), array( $has( 0 ), $has( 6 ), $has( 20 ) ) );
+	slow_server( 2 );
+	GuardNgin_Job::$from = microtime( true ) - 11;
+	same( 'old request: a server that is quick enough', array( true, array( 'webp' ) ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::here() ) );
+	GuardNgin_Job::$from = null;
+	unset( $GLOBALS['slow'] );
+} );
+
 webp_rules( 'no time left for the wait', static function () {
 	slow_server( 6 );
 	$real              = $GLOBALS['server'];
@@ -1116,7 +1144,7 @@ webp_rules( 'after the update to 1.3.1', static function () {
 		update_option( GuardNgin_Watch::OPTION, array( 'x' => 1 ) );
 		$GLOBALS['cron'] = array();
 		$S::upgrade();
-		$soon = wp_next_scheduled( $S::HOOK ) < time() + 301;
+		$soon = wp_next_scheduled( $S::HOOK ) < time() + 601;
 		return array( GuardNgin_Rules::why_not( 'php' ), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending(), $soon || 'daily' !== $S::kind() ? ( $soon ? '' : 'late ' ) . $S::kind() : 'daily' );
 	};
 	$no                    = array( 'why' => 'server', 'time' => time() - 5 );
@@ -1137,7 +1165,7 @@ webp_rules( 'after the update to 1.3.1', static function () {
 		return array( $S::kind(), wp_next_scheduled( $S::HOOK ) < time() + 60, (bool) $S::last( 'look' ), (bool) get_option( GuardNgin_Runner::ROUND ) );
 	};
 	same( 'update: older lines, only a look is planned', array( '', '', 'yes', 'daily' ), $start( '1.2.1', array( 'sends' => 'yes' ) ) );
-	same( 'update: the look is planned', array( true, true ), array( (bool) $S::last( 'look' ), wp_next_scheduled( $S::HOOK ) < time() + 301 ) );
+	same( 'update: the look is planned', array( true, true ), array( (bool) $S::last( 'look' ), wp_next_scheduled( $S::HOOK ) < time() + 601 ) );
 	same( 'update: they work, so no round', array( 'daily', false, false, false ), $run() );
 	$GLOBALS['types'] = array( '2026/a b.jpg' => 'image/jpeg' );
 	$start( '1.3.0', array( 'sends' => 'yes' ) );

@@ -100,7 +100,7 @@ class GuardNgin_Copies {
 	 */
 	private static function has_memory( $size ) {
 		wp_raise_memory_limit( 'admin' );
-		return GuardNgin_Tools::bytes( (string) ini_get( 'memory_limit' ) ) - memory_get_usage( true ) > 2 * $size + 10 * MB_IN_BYTES;
+		return GuardNgin_Tools::bytes( (string) GuardNgin_Sight::ask( 'ini_get', 'memory_limit' ) ) - memory_get_usage( true ) > 2 * $size + 10 * MB_IN_BYTES;
 	}
 
 	/**

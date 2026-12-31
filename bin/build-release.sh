@@ -26,6 +26,12 @@ STABLE=$(sed -n 's/^Stable tag:[[:space:]]*//p' readme.txt | head -1)
 [ "$VERSION" = "$STABLE" ] || { echo "Version header $VERSION != readme Stable tag $STABLE" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "working tree not clean - commit first" >&2; exit 1; }
 
+# GuardNgin installs the newest Form Vault, and FIRST is the version that it was tested with. Only a warning: test again.
+FIRST=$(sed -n "s/^[[:space:]]*const FIRST = '\([^']*\)';.*/\1/p" includes/class-guardngin-vault-install.php)
+NEWEST=$(curl -fsS -m 10 https://api.github.com/repos/innovative-hub-malaysia/form-vault/releases/latest | sed -n 's/.*"tag_name": *"v\{0,1\}\([^"]*\)".*/\1/p' || true)
+[ -n "$NEWEST" ] || echo "WARNING: GitHub did not say which Form Vault is the newest. GuardNgin was tested with $FIRST." >&2
+[ -z "$NEWEST" ] || [ "$NEWEST" = "$FIRST" ] || echo "WARNING: Form Vault $NEWEST is out, GuardNgin was tested with $FIRST. Test the installation with it, then change FIRST in includes/class-guardngin-vault-install.php." >&2
+
 mkdir -p build
 ZIP="build/$SLUG-$VERSION.zip"
 rm -f "$ZIP" "$ZIP.sig" "$ZIP.info"

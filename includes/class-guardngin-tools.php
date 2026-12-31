@@ -7,6 +7,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-text.php';
+// In the request that updates GuardNgin the main file of the version before is in memory, and that one does not know this class.
+require_once __DIR__ . '/class-guardngin-sight.php';
+
 /**
  * Class GuardNgin_Tools
  */
@@ -173,7 +177,7 @@ class GuardNgin_Tools {
 				)
 			);
 			if ( is_wp_error( $r ) ) {
-				$text = $r->get_error_message();
+				$text = GuardNgin_Text::short( $r->get_error_message() );
 				return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => preg_match( '~cURL error 28\b|timed? ?out~i', $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 );
 			}
 			$h    = wp_remote_retrieve_headers( $r );
@@ -272,8 +276,7 @@ class GuardNgin_Tools {
 	 * @return Generator
 	 */
 	private static function paths( $dir, $after, $in = '' ) {
-		$names = is_dir( $dir ) && is_readable( $dir ) ? scandir( $dir, SCANDIR_SORT_NONE ) : array();
-		$names = array_diff( $names ? $names : array(), array( '.', '..' ) );
+		$names = GuardNgin_Sight::names( $dir );
 		sort( $names, SORT_STRING );
 		$from = array_shift( $after );
 		foreach ( $names as $name ) {
@@ -284,7 +287,7 @@ class GuardNgin_Tools {
 			if ( $cmp > 0 ) {
 				yield $in . $name;
 			}
-			if ( is_dir( $dir . '/' . $name ) && ! is_link( $dir . '/' . $name ) ) {
+			if ( GuardNgin_Sight::ask( 'is_dir', $dir . '/' . $name ) && false === GuardNgin_Sight::ask( 'is_link', $dir . '/' . $name ) ) {
 				yield from self::paths( $dir . '/' . $name, 0 === $cmp ? $after : array(), $in . $name . '/' );
 			}
 		}
@@ -322,16 +325,16 @@ class GuardNgin_Tools {
 	 * @return string
 	 */
 	public static function tail( $file, $bytes = 400000 ) {
-		if ( ! is_file( $file ) || ! is_readable( $file ) ) {
-			return '';
+		$can = GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::can( 'fopen', 'fseek', 'stream_get_contents', 'filesize' );
+		$h   = $can ? @fopen( $file, 'rb' ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		if ( false === $h ) {
+			GuardNgin_Sight::closed( $file );
 		}
-		$h = fopen( $file, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( ! $h ) {
 			return '';
 		}
 		fseek( $h, max( 0, filesize( $file ) - $bytes ) );
 		$t = stream_get_contents( $h );
-		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		return (string) $t;
 	}
 
@@ -404,7 +407,7 @@ class GuardNgin_Tools {
 				$out[] = $name;
 			}
 		}
-		return ! $out && defined( 'WP_CACHE' ) && WP_CACHE && is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? array( 'the cache plugin' ) : $out;
+		return ! $out && defined( 'WP_CACHE' ) && WP_CACHE && GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/advanced-cache.php' ) ? array( 'the cache plugin' ) : $out;
 	}
 
 	/**
@@ -414,7 +417,7 @@ class GuardNgin_Tools {
 	 */
 	public static function rocket_works() {
 		$file = WP_CONTENT_DIR . '/advanced-cache.php';
-		return is_file( $file ) && false !== stripos( (string) file_get_contents( $file ), 'rocket' ) && defined( 'WP_CACHE' ) && WP_CACHE; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return false !== stripos( GuardNgin_Sight::text( $file ), 'rocket' ) && defined( 'WP_CACHE' ) && WP_CACHE;
 	}
 
 	/**
@@ -465,13 +468,14 @@ class GuardNgin_Tools {
 	public static function empty_leftovers() {
 		$found = array();
 		$lists = array(
-			(array) glob( self::updraft_dir() . '/backup_*' ),
-			(array) glob( WP_CONTENT_DIR . '/temp-write-test-*' ),
-			(array) glob( WP_CONTENT_DIR . '/uploads/temp-write-test-*' ),
-			(array) glob( ABSPATH . 'temp-write-test-*' ),
+			GuardNgin_Sight::glob( self::updraft_dir() . '/backup_*' ),
+			GuardNgin_Sight::glob( WP_CONTENT_DIR . '/temp-write-test-*' ),
+			GuardNgin_Sight::glob( WP_CONTENT_DIR . '/uploads/temp-write-test-*' ),
+			GuardNgin_Sight::glob( ABSPATH . 'temp-write-test-*' ),
 		);
-		foreach ( array_filter( array_merge( ...$lists ) ) as $file ) {
-			if ( is_file( $file ) && ! is_link( $file ) && 0 === filesize( $file ) && filemtime( $file ) < time() - DAY_IN_SECONDS ) {
+		foreach ( array_merge( ...$lists ) as $file ) {
+			$time = GuardNgin_Sight::ask( 'is_file', $file ) && false === GuardNgin_Sight::ask( 'is_link', $file ) && 0 === GuardNgin_Sight::ask( 'filesize', $file ) ? GuardNgin_Sight::ask( 'filemtime', $file ) : null;
+			if ( $time && $time < time() - DAY_IN_SECONDS ) {
 				$found[] = $file;
 			}
 		}

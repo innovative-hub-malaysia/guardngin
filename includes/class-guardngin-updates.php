@@ -158,7 +158,7 @@ class GuardNgin_Updates {
 		}
 		$file = is_string( $reply ) && '' !== $reply ? $reply : download_url( $package, 300 );
 		if ( is_wp_error( $file ) ) {
-			self::$why = $file->get_error_message();
+			self::$why = GuardNgin_Text::short( $file->get_error_message() );
 			return $file;
 		}
 		if ( ! static::signed( $file, $version, wp_remote_retrieve_body( $answer ) ) ) {
@@ -210,7 +210,10 @@ class GuardNgin_Updates {
 	 * @param string $signature Signature, base64.
 	 * @return bool
 	 */
-	protected static function verified( $text, $signature ) {
+	public static function verified( $text, $signature ) {
+		if ( ! GuardNgin_Sight::can( 'base64_decode' ) ) {
+			return false; // Nobody knows, so it does not count as signed.
+		}
 		$key       = base64_decode( static::PUBLIC_KEY, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 		$signature = base64_decode( trim( (string) $signature ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 		if ( ! is_string( $key ) || 32 !== strlen( $key ) || ! is_string( $signature ) || 64 !== strlen( $signature ) ) {
@@ -233,7 +236,7 @@ class GuardNgin_Updates {
 	 * @return bool
 	 */
 	public static function signed( $file, $version, $signature ) {
-		return is_file( $file ) && static::verified( self::message( $file, $version ), $signature );
+		return is_file( $file ) && GuardNgin_Sight::can( 'hash_file' ) && static::verified( self::message( $file, $version ), $signature );
 	}
 
 	/**
@@ -313,7 +316,7 @@ class GuardNgin_Updates {
 				}
 				delete_option( self::FAILED );
 			} else {
-				$why = self::$why ? self::$why : ( is_wp_error( $one->result ) ? $one->result->get_error_message() : '' );
+				$why = self::$why ? self::$why : ( is_wp_error( $one->result ) ? GuardNgin_Text::short( $one->result->get_error_message() ) : '' );
 				update_option(
 					self::FAILED,
 					array(

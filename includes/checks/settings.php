@@ -56,11 +56,10 @@ class GuardNgin_Check_Settings {
 
 		$seen  = (bool) get_option( 'blog_public' );
 		$r     = $t::get( home_url( '/' ) );
-		$no    = 200 === $r['code'] && ( preg_match( '~<meta[^>]+name=["\']robots["\'][^>]*noindex~i', $r['body'] ) || false !== stripos( (string) wp_json_encode( isset( $r['headers']['x-robots-tag'] ) ? $r['headers']['x-robots-tag'] : '' ), 'noindex' ) );
-		$out[] = $t::item( 'settings-search', $seen && ! $no ? 'ok' : 'ask', $seen && ! $no ? 'Google may show this site' : 'This site is hidden from Google', $seen && ! $no ? '' : ( $seen ? 'The home page says noindex. Look in the SEO plugin.' : 'Settings > Reading: "Discourage search engines" is ticked.' ) );
+		$no    = 200 === $r['code'] && (bool) ( preg_match( '~<meta[^>]+name=["\']robots["\'][^>]*noindex~i', $r['body'] ) || false !== stripos( (string) wp_json_encode( isset( $r['headers']['x-robots-tag'] ) ? $r['headers']['x-robots-tag'] : '' ), 'noindex' ) );
+		$out[] = self::judge_search( $seen, 200 === $r['code'], $no );
 
-		$perm  = (string) get_option( 'permalink_structure' );
-		$out[] = $t::item( 'settings-permalinks', '/%postname%/' === $perm || '/%postname%' === $perm ? 'ok' : 'ask', 'Permalinks: ' . ( $perm ? $perm : 'plain' ), '/%postname%/' === $perm || '/%postname%' === $perm ? '' : 'The standard is Post name. Do not change it on a live site: every address would change.' );
+		$out[] = self::judge_form( (string) get_option( 'permalink_structure' ) );
 
 		$pp    = (int) get_option( 'wp_page_for_privacy_policy' );
 		$fine  = $pp && 'publish' === get_post_status( $pp );
@@ -107,6 +106,33 @@ class GuardNgin_Check_Settings {
 	}
 
 	/**
+	 * May Google show the website?
+	 *
+	 * @param bool $allowed Settings > Reading allows it.
+	 * @param bool $read    The home page could be read.
+	 * @param bool $no      It says noindex.
+	 * @return array
+	 */
+	public static function judge_search( $allowed, $read, $no ) {
+		$t = 'GuardNgin_Tools';
+		if ( $allowed && ! $read ) {
+			return $t::item( 'settings-search', 'info', 'It could not be checked whether Google may show this site', 'Settings > Reading allows it, but the home page did not open for the check.' ) + array( 'unknown' => 'try' );
+		}
+		return $t::item( 'settings-search', $allowed && ! $no ? 'ok' : 'ask', $allowed && ! $no ? 'Google may show this site' : 'This site is hidden from Google', $allowed && ! $no ? '' : ( $allowed ? 'The home page says noindex. Look in the SEO plugin.' : 'Settings > Reading: "Discourage search engines" is ticked.' ) );
+	}
+
+	/**
+	 * The form of the addresses. Another one than ours is no work for anybody: a change would break every link.
+	 *
+	 * @param string $form Option of WordPress, empty = plain.
+	 * @return array Item.
+	 */
+	public static function judge_form( $form ) {
+		$usual = in_array( $form, array( '/%postname%/', '/%postname%' ), true );
+		return GuardNgin_Tools::item( 'settings-permalinks', $usual ? 'ok' : 'info', 'Permalinks: ' . ( $form ? $form : 'plain' ), $usual ? '' : 'The standard is Post name. Do not change it on a live site: every address would change.' );
+	}
+
+	/**
 	 * The administration email belongs to the client, never to the maintenance company.
 	 *
 	 * @return array
@@ -118,11 +144,15 @@ class GuardNgin_Check_Settings {
 		$test  = strtolower( (string) GuardNgin_Settings::get( 'test_email' ) );
 		$ours  = $test ? array( substr( strrchr( $test, '@' ), 1 ) ) : array();
 		$public = array( 'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com' );
-		if ( $part && in_array( $part, array_diff( $ours, $public ), true ) ) {
-			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
-		}
 		$site = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		$own  = $part === $site || '.' . $part === substr( $site, -strlen( $part ) - 1 );
+		if ( $part && in_array( $part, array_diff( $ours, $public ), true ) ) {
+			// The test address belongs to who looks after the website. With the domain of the website itself, nobody knows whose it is.
+			if ( $own ) {
+				return $t::item( 'settings-admin-email', 'ask', 'The administration email has the domain of this website, and the address for the form tests too', 'Make sure that it is an address of the owner of the website, not of the maintenance company. Settings > General.' );
+			}
+			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
+		}
 		return $t::item( 'settings-admin-email', $own ? 'ok' : 'info', $own ? 'The administration email belongs to the domain' : 'The administration email uses another domain (' . $part . ')', $own ? '' : 'Make sure that it is an address of the owner of the website.' );
 	}
 }

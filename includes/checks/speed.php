@@ -68,7 +68,7 @@ class GuardNgin_Check_Speed {
 	public static function rocket() {
 		$t = 'GuardNgin_Tools';
 		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
-			return array( $t::item( 'speed-rocket', 'info', 'Speed settings not checked', 'GuardNgin knows the settings of WP Rocket only.' ) );
+			return array( $t::item( 'speed-rocket', 'info', 'Speed settings not checked', 'GuardNgin knows the settings of WP Rocket only.' ) + array( 'unknown' => 'never' ) );
 		}
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
 		$wrong = self::rocket_wrong( $c );
@@ -193,7 +193,7 @@ class GuardNgin_Check_Speed {
 		$r     = $t::get( home_url( '/' ), array( 'decompress' => false, 'headers' => array( 'Accept-Encoding' => 'gzip, br' ) ) );
 		$sec   = round( microtime( true ) - $start, 2 );
 		if ( 200 !== $r['code'] ) {
-			return array();
+			return array( $t::item( 'speed-answer', 'info', 'The speed of the home page could not be read', 'The home page ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' ) );
 		}
 		$zip = isset( $r['headers']['content-encoding'] ) ? (string) $r['headers']['content-encoding'] : '';
 		return array(

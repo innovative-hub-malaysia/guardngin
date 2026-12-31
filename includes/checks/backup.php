@@ -27,7 +27,11 @@ class GuardNgin_Check_Backup {
 		$good = array_filter( wp_list_pluck( $sets, 'complete' ) );
 		$last = $good ? max( array_keys( $good ) ) : 0;
 		$days = $last ? (int) floor( ( time() - $last ) / DAY_IN_SECONDS ) : null;
-		if ( ! $last ) {
+		$dark = array_filter( wp_list_pluck( $sets, 'dark' ) );
+		$sets = $dark ? array() : $sets; // Nobody knows whether the files are there. The runner says so.
+		if ( $dark ) {
+			$last = 0;
+		} elseif ( ! $last ) {
 			$out[] = $t::item( 'backup-complete', 'ask', 'No complete backup', 'No set has all parts with their files on the server or in remote storage. Make a new backup before anything else.' );
 		} else {
 			$out[] = $t::item( 'backup-complete', $days > 35 ? 'ask' : 'ok', 'Last complete backup: ' . wp_date( 'Y-m-d H:i', $last ), $days > 35 ? $days . ' days old. Make a new one.' : 'All parts are there: ' . $sets[ $last ]['parts'] . ', ' . $t::mb( $sets[ $last ]['size'] ) . '.' );
@@ -49,8 +53,8 @@ class GuardNgin_Check_Backup {
 		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), 'Kept: ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files, ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' );
 
 		$size = 0;
-		foreach ( (array) glob( $t::updraft_dir() . '/*' ) as $f ) {
-			$size += is_file( $f ) ? filesize( $f ) : 0;
+		foreach ( GuardNgin_Sight::glob( $t::updraft_dir() . '/*' ) as $f ) {
+			$size += GuardNgin_Sight::is_file( $f ) ? GuardNgin_Sight::ask( 'filesize', $f ) : 0;
 		}
 		$out[] = $t::item( 'backup-space', 'info', 'Space used by backups: ' . $t::mb( $size ), 'Folder ' . $t::short( $t::updraft_dir() ) . '.' );
 
@@ -74,7 +78,7 @@ class GuardNgin_Check_Backup {
 	/**
 	 * Every backup set in the list, compared with the files on the disk. The list alone proves nothing.
 	 *
-	 * @return array Time => complete, why, parts, size.
+	 * @return array Time => complete, why, parts, size, dark (nobody can see its files).
 	 */
 	public static function sets() {
 		$need = array( 'db' );
@@ -107,6 +111,7 @@ class GuardNgin_Check_Backup {
 		} );
 		$missing = array();
 		$size    = 0;
+		$dark    = false;
 		foreach ( $need as $part ) {
 			if ( empty( $b[ $part ] ) ) {
 				$missing[] = $part . ' missing';
@@ -116,7 +121,13 @@ class GuardNgin_Check_Backup {
 				$file   = $dir . '/' . basename( (string) $name );
 				$key    = $part . ( $n ? $n : '' ) . '-size';
 				$should = isset( $b[ $key ] ) ? (int) $b[ $key ] : 0;
-				$is     = is_file( $file ) ? (int) filesize( $file ) : -1;
+				$is     = GuardNgin_Sight::is_file( $file ) ? GuardNgin_Sight::ask( 'filesize', $file ) : -1;
+				if ( null === $is ) {
+					$dark = true; // It is there. How large it is, nobody knows.
+					continue;
+				}
+				$is     = (int) $is;
+				$dark   = $dark || ( $is < 0 && ! $remote && ! GuardNgin_Sight::gone( $file ) );
 				$size  += max( $is, $should );
 				if ( $is < 0 && ! $remote ) {
 					$missing[] = $part . ' file not on the server';
@@ -130,6 +141,7 @@ class GuardNgin_Check_Backup {
 			'why'      => implode( ', ', array_unique( $missing ) ),
 			'parts'    => count( $need ),
 			'size'     => $size,
+			'dark'     => $dark,
 		);
 	}
 }

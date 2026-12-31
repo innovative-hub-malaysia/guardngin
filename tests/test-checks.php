@@ -30,11 +30,21 @@ $bad  = static function ( $change ) use ( $good ) {
 };
 same( 'php good', '', $bad( array() ) );
 same( 'php old', 'php-version', $bad( array( 'version' => '8.2.30' ) ) );
-same( 'php too new', 'php-version', $bad( array( 'version' => '8.5.0' ) ) );
+same( 'php newer than recommended: only information', array( '', 'info', 'PHP 8.5.0 is newer than the recommended version' ), array( $bad( array( 'version' => '8.5.0' ) ), GuardNgin_Check_Php::judge( array( 'version' => '8.5.0' ) + $good )[0]['status'], GuardNgin_Check_Php::judge( array( 'version' => '8.5.0' ) + $good )[0]['title'] ) );
 same( 'php 8.4 fine', '', $bad( array( 'version' => '8.4.2' ) ) );
 same( 'php no limit is fine', '', $bad( array( 'memory_limit' => '-1', 'max_execution_time' => '0', 'max_input_time' => '-1' ) ) );
 same( 'php low', 'php-values', $bad( array( 'memory_limit' => '128M' ) ) );
 same( 'php errors shown', 'php-display-errors', $bad( array( 'display_errors' => 'On' ) ) );
+// The hosting company has switched off a function that asks for it: then nobody knows, and the check itself says nothing.
+$off = static function ( $change ) use ( $good ) {
+	return implode( ',', array_column( GuardNgin_Check_Php::judge( $change + $good ), 'id' ) );
+};
+$none = array_fill_keys( array( 'memory_limit', 'post_max_size', 'upload_max_filesize', 'max_execution_time', 'max_input_time', 'max_input_vars', 'display_errors', 'log_errors', 'zlib.output_compression', 'prepend' ), null );
+same( 'php without ini_get: nothing is fine, nothing is wrong', 'php-version', $off( $none + array( 'modules' => array( 'imagick', 'igbinary', 'sodium' ), 'opcache' => null ) ) );
+same( 'php without ini_get: a module that is missing is still missing', array( 'php-version,php-modules', 'PHP modules missing: imagick' ), array( $off( $none + array( 'modules' => array( 'igbinary', 'sodium' ), 'opcache' => null ) ), GuardNgin_Check_Php::judge( $none + array( 'modules' => array( 'igbinary', 'sodium' ), 'opcache' => null ) + $good )[1]['title'] ) );
+same( 'php without the list of modules', 'php-version,php-values,php-display-errors,php-log-errors', $off( array( 'modules' => null, 'opcache' => null ) ) );
+same( 'php: one value nobody knows, another one is too low', array( 'php-values', 'php-version,php-display-errors,php-log-errors,php-modules' ), array( $bad( array( 'memory_limit' => null, 'max_input_vars' => '1000' ) ), $off( array( 'memory_limit' => null ) ) ) );
+same( 'php with opcache off', 'php-modules', $bad( array( 'modules' => array( 'imagick', 'igbinary', 'sodium' ), 'opcache' => '0' ) ) );
 same( 'php module and prepend', 'php-modules,php-prepend', $bad( array( 'modules' => array( 'opcache' ), 'prepend' => '/x/waf.php' ) ) );
 
 // Files.

@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-text.php';
+
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
 foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
@@ -59,6 +61,13 @@ class GuardNgin_Fixes {
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
 
+	/** What a point says about an automatic fix => the same when it only runs after a click. */
+	const PROMISES = array(
+		' It does this by itself in the next night.' => ' It does not do this by itself now, a click does it.',
+		'GuardNgin changes this tonight'             => 'The button changes this',
+		'GuardNgin adds a rule in the file .htaccess at night' => 'The button adds a rule in the file .htaccess',
+	);
+
 	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
 	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files' );
 
@@ -103,6 +112,14 @@ class GuardNgin_Fixes {
 			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
 			'config-rights'      => array( 'title' => 'Set stricter rights for wp-config.php', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'vault-install'      => array( 'title' => 'Install Form Vault, which keeps a copy of every enquiry', 'auto' => true, 'undo' => true ),
+			'vault-import'       => array( 'title' => 'Move the old enquiries into Form Vault', 'auto' => false, 'undo' => true ),
+			'vault-told'         => array( 'title' => 'The client has these enquiries now', 'auto' => false, 'undo' => true ),
+			'vault-partly-told'  => array( 'title' => 'Somebody looked at the enquiries of which one email failed', 'auto' => false, 'undo' => true ),
+			'vault-past-told'    => array( 'title' => 'The client has the old enquiries now', 'auto' => false, 'undo' => true ),
+			'email-inbox'        => array( 'title' => 'It arrived in the Inbox', 'auto' => false, 'undo' => true ),
+			'email-spam'         => array( 'title' => 'It landed in Spam', 'auto' => false, 'undo' => true ),
+			'email-nothing'      => array( 'title' => 'Nothing arrived', 'auto' => false, 'undo' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
@@ -143,15 +160,23 @@ class GuardNgin_Fixes {
 		// Also without a card a person can have started this.
 		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
 		$ignored = GuardNgin_Runner::ignored();
+		// The round after an update of GuardNgin comes at any time.
+		$day = GuardNgin_Schedule::last( 'again' ) && ! GuardNgin_Schedule::is_night();
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				// The one that goes on counts as "not working" until it ends, so its point does not say "fix" now.
-				$on = $going && isset( $i['fix'] ) && $going === $i['fix'];
+				// The point of the one that goes on has no button now, see judge().
+				$on = $going && isset( $i['goes'] ) && $going === $i['goes'];
+				if ( $on ) {
+					$i['fix'] = $going;
+				}
 				if ( ! $on && ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ! self::is_mine( $i['fix'] ) ) ) {
 					continue;
 				}
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
+				}
+				if ( ! $on && $day && in_array( $i['fix'], self::HTTPS, true ) ) {
+					continue; // Everybody must log in once more. The next night does it.
 				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
 				if ( ! $id && ( ! $card || ( $card === $module && ! self::tried_after( $i['fix'], isset( $i['time'] ) ? $i['time'] : $r['time'] ) ) ) ) {
@@ -232,8 +257,9 @@ class GuardNgin_Fixes {
 	 * @return array
 	 */
 	public static function judge( $i, $time = 0 ) {
-		if ( $i['fix'] && self::is_open( $i['fix'] ) ) {
-			return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
+		if ( $i['fix'] && ( self::is_open( $i['fix'] ) || GuardNgin_Steps::going() === $i['fix'] ) ) {
+			// goes: next() still needs the name, but there is no button for it now.
+			return array_merge( $i, array( 'status' => 'info', 'goes' => $i['fix'], 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
 		}
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
@@ -251,9 +277,19 @@ class GuardNgin_Fixes {
 				'done'   => 'GuardNgin did this on ' . $day . ', and somebody changed it back. So GuardNgin does not do it again by itself.',
 				'failed' => 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'],
 			);
-			$i['detail'] = trim( $say[ $off['why'] ] . ' ' . $i['detail'] );
+			// The check was before that, and promised it.
+			$i['detail'] = trim( $say[ $off['why'] ] . ' ' . strtr( $i['detail'], self::PROMISES ) );
 		}
 		return $i;
+	}
+
+	/**
+	 * Who started the fix that is running?
+	 *
+	 * @return string automatic, a user name, or command line.
+	 */
+	public static function by() {
+		return self::$line ? self::$line['by'] : 'automatic';
 	}
 
 	/**
@@ -349,7 +385,7 @@ class GuardNgin_Fixes {
 		}
 		$open = self::open_lines();
 		if ( isset( $open[ $id ] ) ) {
-			return self::finish( $open[ $id ], self::KILLED );
+			return self::end_line( $open[ $id ], self::KILLED );
 		}
 		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
 		foreach ( self::log() as $l ) {
@@ -365,6 +401,7 @@ class GuardNgin_Fixes {
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		self::stop( $id, 'failed', $line['message'], empty( $all[ $id ]['retry'] ) ? 0 : time() + 6 * DAY_IN_SECONDS );
+		add_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $id, $by ) {
@@ -376,8 +413,10 @@ class GuardNgin_Fixes {
 			$r    = array( 'ok' => false, 'message' => self::stopped( $e ) );
 			$open = self::open_lines();
 			if ( isset( $open[ $id ] ) ) {
-				return self::finish( $open[ $id ], self::stopped( $e ) . ' So GuardNgin tested it once more. ' );
+				return self::end_line( $open[ $id ], self::stopped( $e ) . ' So GuardNgin tested it once more. ' );
 			}
+		} finally {
+			remove_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		}
 		self::$line = null;
 		if ( ! empty( $r['half'] ) ) {
@@ -398,7 +437,7 @@ class GuardNgin_Fixes {
 	 * @return string
 	 */
 	private static function stopped( $e ) {
-		$text = 'It stopped with an error: ' . trim( $e->getMessage() );
+		$text = 'It stopped with an error: ' . trim( GuardNgin_Text::short( $e->getMessage() ) );
 		return preg_match( '~[.!?]$~', $text ) ? $text : $text . '.';
 	}
 
@@ -503,7 +542,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function finish_open() {
 		foreach ( self::open_lines() as $line ) {
-			self::finish( $line, self::KILLED );
+			self::end_line( $line, self::KILLED );
 		}
 		self::settled();
 	}
@@ -515,7 +554,7 @@ class GuardNgin_Fixes {
 	 * @param string $say  Start of the message.
 	 * @return array ok, message.
 	 */
-	private static function finish( $line, $say ) {
+	private static function end_line( $line, $say ) {
 		$tries      = (int) $line['open'];
 		self::$line = null;
 		if ( $tries >= 2 * self::TRIES ) {
@@ -725,11 +764,47 @@ class GuardNgin_Fixes {
 			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
 		}
 		$who = self::who();
-		$odd = ( GuardNgin_Watch::alarm() || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
+		$odd = self::is_odd( $who );
 		GuardNgin_Watch::known();
 		GuardNgin_Events::add( 'guard', 'watch-known', $odd ? 'urgent' : 'info', 'Changes made outside WordPress were marked as known: ' . $n, array( 'what' => $item['detail'], 'by' => $who ) );
 		self::changed_now();
 		return array( 'ok' => true, 'message' => 'Marked as known. A new change is reported again.' );
+	}
+
+	/**
+	 * A sign of a break-in that no check can look at any more is repaired: a person says so. Without this it would stay urgent for
+	 * ever. It counts only for this sign as it was seen. When a check finds it again, it is new, also when it was ignored before.
+	 *
+	 * @param string $module Module.
+	 * @param string $id     Id of the point.
+	 * @param string $mark   What the person has read, see mark(). When something was found since, nothing happens.
+	 * @return array ok, message.
+	 */
+	public static function repaired( $module, $id, $mark ) {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
+		$sign = GuardNgin_Runner::close( $module, $id, $mark );
+		if ( ! $sign ) {
+			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
+		}
+		$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+		if ( in_array( $id, $ignored, true ) ) {
+			GuardNgin_Settings::save( array( 'ignored' => array_values( array_diff( $ignored, array( $id ) ) ) ) );
+		}
+		$who = self::who();
+		GuardNgin_Events::add( 'guard', 'watch-repaired', self::is_odd( $who ) ? 'urgent' : 'info', 'A sign of a break-in was marked as repaired', array( 'what' => $sign['title'], 'point' => $id, 'module' => $module, 'by' => $who ) );
+		return array( 'ok' => true, 'message' => 'Marked as repaired. When GuardNgin finds it again, it says so.' );
+	}
+
+	/**
+	 * Does somebody press a button whom nobody has confirmed as an administrator?
+	 *
+	 * @param string $who Login name.
+	 * @return bool
+	 */
+	private static function is_odd( $who ) {
+		return ( GuardNgin_Watch::alarm() || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
 	}
 
 	/**
@@ -787,6 +862,16 @@ class GuardNgin_Fixes {
 		return md5( $i['title'] . '|' . $i['detail'] );
 	}
 
+	/**
+	 * The same for a sign that stays, with the time when it was seen: the same words on another day are another sign.
+	 *
+	 * @param array $i Item.
+	 * @return string
+	 */
+	public static function mark( $i ) {
+		return md5( self::seen( $i ) . '|' . ( isset( $i['time'] ) ? (int) $i['time'] : 0 ) );
+	}
+
 	/** The point about changes past WordPress says at once what a person has just confirmed. */
 	private static function changed_now() {
 		GuardNgin_Runner::replace( 'hacked', self::changes() );
@@ -816,6 +901,28 @@ class GuardNgin_Fixes {
 			$log[ $n ] = $line;
 		}
 		update_option( self::LOG, array_values( array_slice( $log, -self::MAX ) ), false );
+	}
+
+	/**
+	 * The timer brought a fix to its end. Its line in the log says how it went, also when PHP was killed during the click:
+	 * then nobody could write that, and there would be no Undo.
+	 *
+	 * @param string $id      Fix.
+	 * @param bool   $ok      Did it work?
+	 * @param string $message Text for a person.
+	 */
+	public static function finish( $id, $ok, $message ) {
+		$log = self::log();
+		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
+			if ( $id === $log[ $n ]['fix'] ) {
+				if ( ! $log[ $n ]['undone'] ) {
+					$log[ $n ] = array_merge( $log[ $n ], array( 'ok' => $ok, 'message' => $message, 'old' => (array) $log[ $n ]['old'], 'new' => (array) $log[ $n ]['new'] ) );
+					update_option( self::LOG, $log, false );
+				}
+				break;
+			}
+		}
+		GuardNgin_Events::add( 'fix', $id, 'info', $message, array( 'ok' => $ok ) );
 	}
 
 	/**
@@ -895,6 +1002,10 @@ class GuardNgin_Fixes {
 			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( preg_match( '~^(?:vault|email)-~', $line['fix'] ) ) {
+				$r = 'v' === $line['fix'][0] ? GuardNgin_Vault_Work::undo( $line ) : GuardNgin_Way::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( in_array( $line['fix'], array( 'visitor-files', 'innodb' ), true ) ) {
@@ -987,6 +1098,21 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * The import of old enquiries is not over when PHP stops: a timer goes on. So its line in the log is not a failure yet. The same
+	 * for a test in several requests. When its next step never came, the line does not know that.
+	 *
+	 * @param array $line Line.
+	 * @return string What a person reads then. Empty = the line says it itself.
+	 */
+	public static function unfinished( $line ) {
+		if ( ! empty( $line['half'] ) ) {
+			return GuardNgin_Steps::going() === $line['fix'] ? 'Not finished yet. ' . $line['message'] : 'The test was interrupted. ' . self::AGAIN;
+		}
+		$is = 'vault-import' === $line['fix'] && ! $line['ok'] && null === $line['new'] && GuardNgin_Vault::state( 'import' );
+		return $is ? 'Not finished yet. ' . GuardNgin_Vault_Link::goes_on() : '';
+	}
+
+	/**
 	 * Fixes done, oldest first.
 	 *
 	 * @return array
@@ -1020,7 +1146,7 @@ class GuardNgin_Fixes {
 					update_option( $option, $value );
 				}
 			}
-			return array( 'ok' => false, 'message' => $e->getMessage() );
+			return array( 'ok' => false, 'message' => GuardNgin_Text::short( $e->getMessage() ) );
 		}
 		return array( 'ok' => true, 'message' => $message, 'old' => $old, 'new' => $new );
 	}
@@ -1192,6 +1318,46 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_webp_rule( $auto ) {
 		return GuardNgin_Rules::add_webp( $auto );
+	}
+
+	/** Install Form Vault. */
+	private static function do_vault_install() {
+		return GuardNgin_Vault_Install::install();
+	}
+
+	/** Move the enquiries of the old plugins into Form Vault. */
+	private static function do_vault_import() {
+		return GuardNgin_Vault_Work::start();
+	}
+
+	/** The client knows about the enquiries that were not sent by email. */
+	private static function do_vault_told() {
+		return GuardNgin_Vault_Work::told();
+	}
+
+	/** Somebody looked at the enquiries of which one email failed and another one went out. */
+	private static function do_vault_partly_told() {
+		return GuardNgin_Vault_Work::told( 'partly' );
+	}
+
+	/** The same for those from before GuardNgin. */
+	private static function do_vault_past_told() {
+		return GuardNgin_Vault_Work::told( 'past' );
+	}
+
+	/** The three answers of a person: did the test email arrive? */
+	private static function do_email_inbox() {
+		return GuardNgin_Way::say( 'email-inbox' );
+	}
+
+	/** See do_email_inbox(). */
+	private static function do_email_spam() {
+		return GuardNgin_Way::say( 'email-spam' );
+	}
+
+	/** See do_email_inbox(). */
+	private static function do_email_nothing() {
+		return GuardNgin_Way::say( 'email-nothing' );
 	}
 
 	/** Files of visitors: nobody opens them from outside. @return array */

@@ -46,6 +46,9 @@ class GuardNgin_Schedule {
 	/** Option and timer of GuardNgin_Used_Css. */
 	const CSS = 'guardngin_used_css';
 
+	/** Seconds: the next check comes "in some minutes". */
+	const SOON = 20 * MINUTE_IN_SECONDS;
+
 	/** The page cache is cleared for new keys so many times a day at most: a plugin could give other keys every time. */
 	const KEYS_A_DAY = 3;
 
@@ -106,6 +109,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 					wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 					wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
+					wp_clear_scheduled_hook( GuardNgin_Vault::TIMER );
 					wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' ); // Of the update checker.
 				};
 				$timers();
@@ -411,7 +415,7 @@ class GuardNgin_Schedule {
 		}
 		$all = wp_load_alloptions();
 		if ( ! isset( $all[ self::VERSION ] ) || GUARDNGIN_VERSION !== $all[ self::VERSION ] ) {
-			// A round that is half done counts steps of the old version. The complete one is due again next night.
+			// A round that is half done counts steps of the old version. A complete one follows.
 			foreach ( array( 'guardngin_round', 'guardngin_jobs', 'guardngin_alerted' ) as $name ) {
 				delete_option( $name );
 			}
@@ -420,8 +424,7 @@ class GuardNgin_Schedule {
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
 			GuardNgin_Watch::sign_again();
-			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
-			$house = self::has_old_points( $was );
+			$was = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			self::forget_leftovers();
 			if ( version_compare( $was, '1.3.8', '<' ) ) {
 				guardngin_load_checks();
@@ -429,14 +432,16 @@ class GuardNgin_Schedule {
 			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
-			// This version does by itself what a kept point asks a person to do: look at everything again next night.
-			( $again || $house ) && self::mark( 'again' );
+			// The kept results are from the checks of the old version, and one of them can ask a person for something that this one does by
+			// itself. So a complete round comes in some minutes, and until its end the dashboard does not say "All fine".
+			( $again || get_option( 'guardngin_results' ) ) && self::mark( 'again' );
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
-			if ( ! GuardNgin_Watch::first_look() || $again || $look ) {
+			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
+				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
 				wp_clear_scheduled_hook( self::HOOK );
-				wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+				wp_schedule_single_event( time() + ( 5 + self::share( 'update', 6 ) ) * MINUTE_IN_SECONDS, self::HOOK );
 			}
 		}
 		self::set();
@@ -462,33 +467,6 @@ class GuardNgin_Schedule {
 			$all[ $module ]['items'] = $items;
 			update_option( 'guardngin_results', $all, false );
 		}
-	}
-
-	/**
-	 * Does a kept point ask a person for something that GuardNgin does by itself since then, or that was no question?
-	 *
-	 * @param string $was The version before.
-	 * @return bool
-	 */
-	private static function has_old_points( $was ) {
-		$all = get_option( 'guardngin_results' );
-		foreach ( array(
-			array( '1.3.2', 'housekeeping', array( 'house-visitor-files', 'house-home', 'house-client-tables', 'house-myisam' ) ),
-			array( '1.3.4', 'files', array( 'files-uploads-rule' ) ),
-			array( '1.3.4', 'security', array( 'security-aios-keys' ) ),
-			array( '1.3.6', 'security', array( 'security-config-mode', 'security-config-copy' ) ),
-			array( '1.3.8', 'files', array( 'files-uploads-rule', 'files-core-extra' ) ),
-			array( '1.3.8', 'pictures', array( 'pictures-rule' ) ),
-			array( '1.3.8', 'content', array( 'content-pictures', 'content-404' ) ),
-			array( '1.3.8', 'housekeeping', array( 'house-db-size' ) ),
-		) as list( $since, $module, $ids ) ) {
-			foreach ( version_compare( $was, $since, '<' ) && ! empty( $all[ $module ]['items'] ) ? $all[ $module ]['items'] : array() as $i ) {
-				if ( 'ask' === $i['status'] && in_array( $i['id'], $ids, true ) ) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -571,7 +549,7 @@ class GuardNgin_Schedule {
 		if ( get_option( 'timezone_string' ) || (float) get_option( 'gmt_offset' ) ) {
 			return wp_timezone();
 		}
-		$name = (string) ini_get( 'date.timezone' );
+		$name = (string) GuardNgin_Sight::ask( 'ini_get', 'date.timezone' );
 		if ( $name && ! preg_match( '~^(Etc/)?(UTC|UCT|GMT([+-]?0)?|Greenwich|Universal|Zulu)$~i', $name ) ) {
 			try {
 				return new DateTimeZone( $name );
@@ -644,17 +622,62 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * When is the next check, in a word that ends a sentence?
+	 *
+	 * @return string now, in some minutes, tonight, today, tomorrow, on Friday, on 3 Jan, or "with the next check" when none is planned.
+	 */
+	public static function day() {
+		$next = wp_next_scheduled( self::HOOK );
+		if ( ! $next ) {
+			return 'with the next check';
+		}
+		if ( $next <= time() + MINUTE_IN_SECONDS ) {
+			return 'now';
+		}
+		if ( $next <= time() + self::SOON ) {
+			return 'in some minutes';
+		}
+		$hour = (int) wp_date( 'G', $next );
+		if ( $next >= time() + DAY_IN_SECONDS ) {
+			return 'on ' . wp_date( $next < time() + 6 * DAY_IN_SECONDS ? 'l' : 'j M', $next );
+		}
+		return $hour < 6 || $hour > 17 ? 'tonight' : ( wp_date( 'Y-m-d', $next ) === wp_date( 'Y-m-d' ) ? 'today' : 'tomorrow' );
+	}
+
+	/**
+	 * As long as a part has no result of this version: when does the complete check come? After an update of GuardNgin, and while the timer
+	 * does the first one. When a complete one ended without that part, nothing is to come: then the check did not run, and the page says it.
+	 *
+	 * @param array $results Module => result.
+	 * @return string One sentence, empty when nothing is to come.
+	 */
+	public static function to_come( $results ) {
+		$again = self::last( 'again' );
+		$on    = GuardNgin_Runner::is_on();
+		if ( ( ! $again && ! $on ) || ! GuardNgin_Runner::missing( $results ) ) {
+			return '';
+		}
+		return ( $again ? 'GuardNgin was updated. ' : '' ) . 'The complete check ' . ( $on ? 'is still going on.' : 'comes ' . self::day() . '.' );
+	}
+
+	/**
 	 * The rhythm in words, for the dashboard.
 	 *
 	 * @return string
 	 */
 	public static function words() {
-		$text = 'Checked by itself: the important points every day, everything every week.';
-		foreach ( array( 'daily' => 'Last daily check', 'weekly' => 'Last weekly check' ) as $kind => $name ) {
-			$text .= ' ' . $name . ': ' . ( self::last( $kind ) ? wp_date( 'Y-m-d H:i', self::last( $kind ) ) : 'not yet' ) . '.';
-		}
+		$text = 'GuardNgin checks by itself every night, and everything once a week. ';
 		$next = wp_next_scheduled( self::HOOK );
-		return $text . ( $next ? ' Next: ' . wp_date( 'Y-m-d H:i', $next ) . ( 'weekly' === self::kind( max( $next, time() ) ) ? ' (everything).' : ' (the important points).' ) : ' The timer is missing. Load this page again.' );
+		if ( ! $next ) {
+			return $text . 'The next check is not planned. Load this page again.';
+		}
+		if ( $next <= time() + MINUTE_IN_SECONDS ) {
+			return $text . 'The next check starts now.';
+		}
+		if ( $next <= time() + self::SOON ) {
+			return $text . 'The next check starts in some minutes.';
+		}
+		return $text . 'Next check: ' . self::day() . ' at ' . wp_date( 'H:i', $next ) . '.';
 	}
 
 	/**

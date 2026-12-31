@@ -26,8 +26,9 @@ class GuardNgin_Rules {
 	/** Option while a rule is being tested: time, old content, and a copy that was made for the test. */
 	const OPEN = 'guardngin_rules_open';
 
-	/** Seconds: how long a test may work, and after how long another request puts the old content back. */
+	/** Seconds: how long a test may work, how long at least when the request is old already, and after how long another request puts the old content back. */
 	const LIMIT = 25;
+	const LEAST = 15;
 	const WAIT  = 60;
 
 	/** Seconds until a web server follows a changed .htaccess at the latest. LiteSpeed looks at the file every few seconds. */
@@ -299,7 +300,7 @@ class GuardNgin_Rules {
 	 */
 	private static function closed() {
 		clearstatcache( true, self::file() );
-		return is_file( self::file() ) && ! is_readable( self::file() );
+		return is_file( self::file() ) && ( ! is_readable( self::file() ) || ! GuardNgin_Sight::can( 'file_get_contents' ) );
 	}
 
 	/**
@@ -418,7 +419,7 @@ class GuardNgin_Rules {
 		$file = self::file();
 		$tmp  = $file . self::tail();
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
-		foreach ( (array) @scandir( dirname( $file ) ) as $name ) {
+		foreach ( (array) GuardNgin_Sight::ask( 'scandir', dirname( $file ) ) as $name ) {
 			$left = dirname( $file ) . '/' . $name;
 			// Left by a process that was killed. A new one can belong to a process that works at this moment.
 			if ( preg_match( '~^\.htaccess(\.\w+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
@@ -898,13 +899,16 @@ class GuardNgin_Rules {
 	/**
 	 * Folders in uploads that the rule for PHP files would close, with every picture in them: their name ends in .php.
 	 *
-	 * @return array|null Names in uploads. Null = more folders than $most, and none found until there.
+	 * @return array|null Names in uploads. Null = nobody knows: more folders than $most, and none found until there, or PHP may not look.
 	 */
 	public static function folders() {
 		$most = self::$most;
 		$base = wp_normalize_path( wp_get_upload_dir()['basedir'] );
 		$out  = array();
 		$all  = array( '' );
+		if ( ! GuardNgin_Sight::can( 'scandir', 'is_link' ) ) {
+			return null; // Nobody can look for them.
+		}
 		while ( $all ) {
 			$next = array();
 			foreach ( $all as $dir ) {
@@ -940,7 +944,7 @@ class GuardNgin_Rules {
 		}
 		self::$cdn   = '';
 		self::$why   = 'server';
-		self::$until = self::now() + self::LIMIT;
+		self::$until = self::now() + max( self::LEAST, min( self::LIMIT, GuardNgin_Job::left() ) );
 		try {
 			// Right after an undo the website still follows the old file.
 			self::left() && self::pause( self::left() );

@@ -21,6 +21,8 @@ class GuardNgin_Job {
 	const OPTION = 'guardngin_jobs';
 	const SOFT   = 10;
 	const HARD   = 18;
+	/** Seconds after the start of the request at which a fix has to be over, too. */
+	const END    = 26;
 	const TRIES  = 2;
 	const SLICES = 60;
 
@@ -37,6 +39,13 @@ class GuardNgin_Job {
 	 * @var array
 	 */
 	public $data = array();
+
+	/**
+	 * What the step now could not look at so far, see GuardNgin_Sight.
+	 *
+	 * @var array
+	 */
+	public $missed = array();
 
 	/**
 	 * Results of the finished steps.
@@ -86,6 +95,39 @@ class GuardNgin_Job {
 	 * @var array
 	 */
 	private static $memory = array();
+
+	/**
+	 * Start of this request, for the tests. Null = PHP says it. 0 = nobody stops this one.
+	 *
+	 * @var float|null
+	 */
+	public static $from = null;
+
+	/**
+	 * Seconds that a fix still has in this request. WordPress and other timers can have used some before it.
+	 *
+	 * @return float On the command line nobody stops PHP.
+	 */
+	public static function left() {
+		$from = self::$from;
+		if ( null === $from ) {
+			$from = 'cli' !== PHP_SAPI && isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
+		}
+		return $from ? self::END - ( microtime( true ) - $from ) : PHP_INT_MAX;
+	}
+
+	/**
+	 * Limit for every request that WordPress makes during a fix: no answer in time is an answer that the fix understands. A PHP that
+	 * the server stops leaves its change without a test.
+	 *
+	 * @param array $args Request settings.
+	 * @return array
+	 */
+	public static function last( $args ) {
+		$times           = 1 + ( isset( $args['redirection'] ) ? (int) $args['redirection'] : 5 );
+		$args['timeout'] = min( isset( $args['timeout'] ) ? (float) $args['timeout'] : 5, max( 1, self::left() / $times ) );
+		return $args;
+	}
 
 	/**
 	 * Start the clock of this request.

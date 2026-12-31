@@ -195,7 +195,7 @@ class GuardNgin_Record {
 	 */
 	private static function failed( $key, $error ) {
 		if ( isset( self::$mine[ $key ] ) ) {
-			self::$mine[ $key ]['failed'] = is_wp_error( $error ) ? (string) $error->get_error_message() : '';
+			self::$mine[ $key ]['failed'] = is_wp_error( $error ) ? GuardNgin_Text::short( $error->get_error_message() ) : '';
 		}
 	}
 
@@ -206,7 +206,7 @@ class GuardNgin_Record {
 		$skin = isset( self::$upgrader->skin ) ? self::$upgrader->skin : null;
 		$why  = is_object( $skin ) && method_exists( $skin, 'get_errors' ) ? $skin->get_errors() : null;
 		foreach ( self::$mine as $key => $x ) {
-			$text = ! empty( $x['failed'] ) ? $x['failed'] : ( is_wp_error( $why ) ? (string) $why->get_error_message() : '' );
+			$text = ! empty( $x['failed'] ) ? $x['failed'] : ( is_wp_error( $why ) ? GuardNgin_Text::short( $why->get_error_message() ) : '' );
 			self::close( $key, ! isset( $x['failed'] ) && self::version( $key ) !== $x['from'], $text );
 		}
 	}
@@ -289,7 +289,7 @@ class GuardNgin_Record {
 			return $key;
 		}
 		$new = array();
-		foreach ( (array) glob( WP_PLUGIN_DIR . '/' . $folder . '/*.php' ) as $file ) {
+		foreach ( array_filter( (array) GuardNgin_Sight::ask( 'glob', WP_PLUGIN_DIR . '/' . $folder . '/*.php' ) ) as $file ) {
 			$one = 'plugin:' . $folder . '/' . basename( (string) $file );
 			$is  = get_file_data( $file, array( 'n' => 'Plugin Name', 'v' => 'Version' ) );
 			if ( ! $is['n'] || ! $is['v'] ) {
@@ -357,7 +357,7 @@ class GuardNgin_Record {
 	 * Part of every round: finish what broke off, and find versions that changed without WordPress.
 	 */
 	public static function look() {
-		if ( self::readonly() || ( is_multisite() && ! is_main_site() ) ) {
+		if ( self::readonly() || ( is_multisite() && ! is_main_site() ) || ! GuardNgin_Sight::can( ...GuardNgin_Sight::PLUGINS, ...GuardNgin_Sight::THEMES ) ) {
 			return;
 		}
 		$busy = array();
@@ -423,11 +423,11 @@ class GuardNgin_Record {
 	private static function version( $key ) {
 		$file = self::file( $key );
 		clearstatcache( true, $file );
-		if ( ! is_file( $file ) || ! is_readable( $file ) ) {
+		if ( ! is_file( $file ) || ! GuardNgin_Sight::ask( 'is_readable', $file ) ) {
 			return '';
 		}
 		if ( 'core:' === $key ) {
-			return preg_match( '~^\s*\$wp_version\s*=\s*[\'"]([^\'"]+)[\'"]~m', (string) file_get_contents( $file ), $m ) ? $m[1] : '';
+			return preg_match( '~^\s*\$wp_version\s*=\s*[\'"]([^\'"]+)[\'"]~m', (string) GuardNgin_Sight::ask( 'file_get_contents', $file ), $m ) ? $m[1] : '';
 		}
 		return (string) get_file_data( $file, array( 'v' => 'Version' ) )['v'];
 	}

@@ -22,7 +22,10 @@ foreach ( array(
  * The network and the website. cert = names on the certificate, trust = is it a good one, days; way = direct or proxy (the
  * proxy brings every visit over http), signs = what the proxy tells; php = does WordPress see https behind it; www = who
  * leads the other name to this one, and keeps http or https (file, server, or empty); own = HSTS of somebody else; yoast =
- * scheme of its saved addresses; cache = does a page cache keep files for http and https; more = text on every page.
+ * scheme of its saved addresses; cache = does a page cache keep files for http and https; more = text on every page; front =
+ * page, then WordPress leads the home page to the address in its settings (redirect_canonical), and no other page and no
+ * file, or posts, then nothing; map = the sitemap that an SEO plugin keeps; edge = code with which the host leads http to
+ * https before Apache: all, pages, or none; bare = files come from there too, so no .htaccess counts for them.
  */
 $N = array();
 
@@ -135,6 +138,13 @@ function answer( $url, $method ) {
 		}
 		return $say( 301, '', array( 'Location' => $u['scheme'] . '://www.example.com' . $path . ( $q ? "?$q" : '' ) ) );
 	}
+	$real = 0 === strpos( $path, '/wp-content/plugins/' ) || 0 === strpos( $path, '/wp-includes/' );
+	if ( $N['edge'] && ! $safe && ( 'pages' !== $N['edge'][1] || ! $real ) ) {
+		return $say( $N['edge'][0], '', array( 'Location' => 'https://' . $u['host'] . $path . ( $q && 'path' !== $N['edge'][1] ? "?$q" : '' ) ) );
+	}
+	if ( $N['bare'] && $real ) {
+		return $say( 200, 'file' );
+	}
 	$here = $safe && 'direct' === $N['way'];
 	$v    = array(
 		'HTTPS' => $here ? 'on' : 'off', 'SERVER_PORT' => $here ? '443' : '80', 'REQUEST_SCHEME' => $here ? 'https' : 'http', 'REQUEST_METHOD' => $method,
@@ -164,6 +174,9 @@ function answer( $url, $method ) {
 	if ( is_file( $file ) && '.php' !== substr( $file, -4 ) ) {
 		return $say( 200, ! empty( $N['other_folder'] ) && $safe ? 'another website' : file_get_contents( $file ) );
 	}
+	if ( $real && '.php' !== substr( $path, -4 ) ) {
+		return $say( 200, 'file' );
+	}
 	if ( isset( $N['files'][ $path ] ) ) {
 		return $say( 200, $N['files'][ $path ] );
 	}
@@ -179,6 +192,10 @@ function answer( $url, $method ) {
 		}
 		return '/wp-login.php' === $path ? $say( 200, '<title>Log in</title><form action="' . ( $ssl ? 'https' : 'http' ) . '://www.example.com/wp-login.php">' ) : $say( 302, '', array( 'Location' => get_option( 'siteurl' ) . '/wp-login.php' ) );
 	}
+	if ( 'sitemap_index.xml' === ltrim( $path, '/' ) ) {
+		$N['map'] = $N['map'] ? $N['map'] : strtok( $home, ':' );
+		return $say( 200, "<sitemapindex><sitemap><loc>{$N['map']}://www.example.com/page-sitemap.xml</loc></sitemap></sitemapindex>" );
+	}
 	$page = '/' === $path ? ( strpos( $q, 'p=7' ) !== false ? 'Page' : ( strpos( $q, 'p=8' ) !== false ? 'Form' : 'Home' ) ) : 'Lost';
 	$key  = ( $ssl ? 'https ' : 'http ' ) . $page;
 	if ( $N['cache'] && false === strpos( $q, 'guardngin' ) && isset( $N['saved'][ $key ] ) ) {
@@ -186,6 +203,15 @@ function answer( $url, $method ) {
 	}
 	if ( isset( $N['codes'][ $key ] ) ) {
 		return $say( $N['codes'][ $key ] );
+	}
+	// redirect_canonical(). It never looks at http or https alone. It knows the whole address only when the front page is a page.
+	if ( ! empty( $N['plugin_leads'] ) && ! $ssl && 'GET' === $method ) {
+		return $say( 301, '', array( 'Location' => 'https://www.example.com' . $path . ( $q ? "?$q" : '' ), 'X-Redirect-By' => 'Really Simple' ) );
+	}
+	$front = 'Home' === $page && 'page' === $N['front'] && 'GET' === $method && ! strpos( " $q", 'wc-api=' );
+	$to    = ( $front ? strtok( $home, ':' ) : ( $ssl ? 'https' : 'http' ) ) . '://www.example.com' . $path . ( $q ? "?$q" : '' );
+	if ( ( 'www.example.com' !== $u['host'] || $front ) && $to !== ( $ssl ? 'https' : 'http' ) . '://' . $u['host'] . $path . ( $q ? "?$q" : '' ) && ! ( $ssl && 0 === strpos( $to, 'http:' ) ) ) {
+		return $say( 301, '', array( 'Location' => $to, 'X-Redirect-By' => 'WordPress' ) );
 	}
 	if ( isset( $N['back'] ) && $ssl ) {
 		return $say( 302, '', array( 'Location' => 'http://www.example.com/' ) );
@@ -204,6 +230,13 @@ function answer( $url, $method ) {
 		$N['saved'][ $key ] = $body;
 	}
 	return $say( 200, $body, $heads );
+}
+
+/** Yoast SEO keeps its sitemap until this is called. */
+class WPSEO_Sitemaps_Cache_Validator {
+	public static function invalidate_storage() {
+		$GLOBALS['N']['map'] = empty( $GLOBALS['N']['map_stays'] ) ? '' : $GLOBALS['N']['map'];
+	}
 }
 
 /** The database for the pages and the old addresses. */
@@ -240,7 +273,7 @@ function plain_site( $more = array() ) {
 	$GLOBALS['options'] = array( 'home' => 'http://www.example.com', 'siteurl' => 'http://www.example.com' );
 	$GLOBALS['home']    = &$GLOBALS['options']['home'];
 	$GLOBALS['N']       = $more + array(
-		'how' => 'ok', 'cert' => array( 'www.example.com', 'example.com' ), 'trust' => true, 'days' => 48, 'way' => 'direct', 'signs' => array(), 'php' => false, 'www' => 'file', 'own' => '', 'plugin' => '', 'yoast' => 'http', 'cache' => true, 'more' => '',
+		'how' => 'ok', 'cert' => array( 'www.example.com', 'example.com' ), 'trust' => true, 'days' => 48, 'way' => 'direct', 'signs' => array(), 'php' => false, 'www' => 'file', 'own' => '', 'plugin' => '', 'front' => 'page', 'map' => '', 'edge' => null, 'bare' => false, 'yoast' => 'http', 'cache' => true, 'more' => '',
 		'saved' => array(), 'straight' => 0, 'titles' => array(), 'slow' => 0.2, 'asked' => array(), 'codes' => array(), 'files' => array( '/logo.png' => 'png', '/wp-content/cache/style.css' => 'a{}' ),
 	);
 	$GLOBALS['stub_timer'] = true;
@@ -455,6 +488,75 @@ web( 'a www rule in the server itself', static function () {
 	same( 'www: there is no other name', array( 'https-address', 'force-https' ), array_slice( nights( 2 ), 0, 2 ) );
 } );
 
+web( 'the home page alone says nothing', static function () {
+	$say = static function () {
+		return look_https( 'security-https-redirect' );
+	};
+	$ask = array( 'http://www.example.com/', 'http://www.example.com/?p=7&a=1', 'http://www.example.com/wp-content/plugins/guardngin/assets/admin.css', 'http://example.com/?p=7&a=1' );
+	$is  = static function () use ( $ask ) {
+		return array_map( static function ( $url ) {
+			return count( walk( $url ) ) - 1;
+		}, $ask );
+	};
+	foreach ( array( 'page' => array( 1, 0, 0, 1 ), 'posts' => array( 0, 0, 0, 1 ) ) as $front => $before ) {
+		half_way( array( 'front' => $front ) );
+		file_put_contents( ABSPATH . '.htaccess', WWW_BY_HAND . PLAIN_WP );
+		same( "alone, front page is $front: how many redirects before", $before, $is() );
+		same( "alone, $front: it is seen", array( 'fix force-https', 1 ), array( look_https()['https-redirect'], preg_match( 'page' === $front ? '~^http leads to https only on the home page \| WordPress or a plugin does that one\. .*of the rest\.~' : '~^http does not lead to https \| Visitors can still open the unsafe address of every page\.~', $say() ) ) );
+		same( "alone, $front: the rule comes", array( true, true, 0 ), array( run_https( 'force-https' )[0], GuardNgin_Https::has_rule(), preg_match( '~Only files~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+		same( "alone, $front: one step for every address", array( 1, 1, 1, 1 ), $is() );
+		same( "alone, $front: and then all is right", 'http leads to https | GuardNgin does it with a rule in the file .htaccess.', $say() );
+	}
+	// The host does it before Apache.
+	$edge = static function ( $code, $what = 'all', $more = array() ) {
+		half_way( array( 'edge' => array( $code, $what ), 'www' => null ) + $more );
+	};
+	foreach ( array( 301, 308 ) as $code ) {
+		$edge( $code );
+		$r = run_https( 'force-https' );
+		same( "host, $code: nothing to do", array( 'ok', true, 'http leads to https already. Nothing was changed.', PLAIN_WP ), array( look_https()['https-redirect'], $r[0], $r[1], rootfile() ) );
+	}
+	$edge( 302 );
+	same( 'host, 302: said, and what the rule cannot change goes back', array( 1, false, PLAIN_WP ), array( preg_match( '~^http does not lead to https everywhere \| The redirect is not a lasting one~', $say() ), run_https( 'force-https' )[0], rootfile() ) );
+	$edge( 301, 'path' );
+	same( 'host, it loses what stands behind the question mark: files yes, so it is left alone', array( 'ok', false, PLAIN_WP ), array( look_https()['https-redirect'], run_https( 'force-https' )[0], rootfile() ) );
+	// A server that sends files by itself.
+	half_way( array( 'bare' => true ) );
+	$r = run_https( 'force-https' );
+	same( 'files: the rule stays, and it is said', array( true, 1, true ), array( $r[0], preg_match( '~Tested on the website\. Only files such as pictures still open with http too~', $r[1] ), GuardNgin_Https::has_rule() ) );
+	same( 'files: no work for anybody', 1, preg_match( '~^http leads to https \| GuardNgin does it .* Only files~', $say() ) );
+	$edge( 301, 'pages', array( 'bare' => true ) );
+	same( 'files: the host does the pages', array( 'fix force-https', 1 ), array( look_https()['https-redirect'], preg_match( '~everywhere \| Files do not\.~', $say() ) ) );
+	$r = run_https( 'force-https' );
+	same( 'files: the rule cannot work there, and nobody is sent to the hosting company for that', array( false, PLAIN_WP, 1 ), array( $r[0], rootfile(), preg_match( '~^http leads to https \| Only files~', $say() ) ) );
+	// A plugin leads all pages there, but no file.
+	half_way( array( 'plugin_leads' => true ) );
+	same( 'plugin: said, and the rule comes', array( 1, true ), array( preg_match( '~everywhere \| Files do not\.~', $say() ), run_https( 'force-https' )[0] ) );
+	// The page is too slow for this check, but the file and the home page say enough.
+	half_way( array( 'during' => static function ( $url ) {
+		$GLOBALS['slept'] += strpos( $url, 'p=7&a=1' ) ? 13 : 0;
+	} ) );
+	same( 'slow page: it is seen all the same', array( 'fix force-https', 1 ), array( look_https()['https-redirect'], preg_match( '~everywhere \| Files do not\.~', $say() ) ) );
+	half_way( array( 'bare' => true ) );
+	file_put_contents( ABSPATH . '.htaccess', "RewriteEngine On\nRewriteCond %{HTTPS} off\nRewriteRule ^(.*)$ https://www.example.com/$1 [R=301,L]\n" );
+	same( 'files: a rule of somebody else for the pages', 1, preg_match( '~^http leads to https \| Only files~', $say() ) );
+} );
+
+web( 'the sitemap of an SEO plugin', static function () {
+	$loc = static function () {
+		preg_match( '~<loc>(\w+)~', net( 'https://www.example.com/sitemap_index.xml', array( 'timeout' => 5 ) )['body'], $m );
+		return $m[1];
+	};
+	same( 'sitemap: kept with http', 'http', $loc() );
+	$r = run_https( 'https-address' );
+	same( 'sitemap: made new', array( true, 'https', 0 ), array( $r[0], $loc(), preg_match( '~old page~', $r[1] ) ) );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	same( 'sitemap: and on the way back', 'http', $loc() );
+	plain_site( array( 'map' => 'http', 'map_stays' => true ) );
+	$r = run_https( 'https-address' );
+	same( 'sitemap: a cache still has the old one', array( true, 1 ), array( $r[0], preg_match( '~still holds an old page \(sitemap http://www\.example\.com/page-sitemap\.xml\)~', $r[1] ) ) );
+} );
+
 // ---------------------------------------------------------------- The certificate.
 
 web( 'the certificate', static function () {
@@ -562,6 +664,24 @@ web( 'only at night', static function () {
 	$GLOBALS['stub_timer']                   = false;
 	same( 'night: a person who checks now is not logged out', array( null, 'http://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
 	$GLOBALS['stub_timer'] = true;
+	// The complete round after an update of GuardNgin comes at any time.
+	$zone  = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
+	$clock = static function ( $hour ) {
+		$ahead                            = ( $hour + 24 - (int) gmdate( 'G' ) ) % 24;
+		$GLOBALS['zone']                  = sprintf( '%+03d:00', $ahead > 12 ? $ahead - 24 : $ahead );
+		$GLOBALS['options']['gmt_offset'] = 1; // Somebody has set it.
+	};
+	update_option( GuardNgin_Schedule::LAST, array( 'again' => 1 ) );
+	$clock( 14 );
+	same( 'night: after an update by day, nobody is logged out', array( null, 'http://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
+	$GLOBALS['options'][ GuardNgin_Schedule::LAST ] = array( 'again' => 1 );
+	$keep = $GLOBALS['options'];
+	$clock( 3 );
+	same( 'night: after an update at night', array( array( 'security:https' ), 'https://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
+	$GLOBALS['options'] = $keep;
+	GuardNgin_Schedule::ended( 'weekly' );
+	$GLOBALS['zone'] = $zone;
+	fresh();
 	same( 'night: the timer does it', array( array( 'security:https' ), 'https://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
 } );
 
@@ -654,7 +774,7 @@ web( 'the rule behind a proxy', static function () {
 		same( "proxy, $name: seen in the trial, the file was never touched", array( false, PLAIN_WP, $node, array( 200 ) ), array( $r[0], rootfile(), fileinode( ABSPATH . '.htaccess' ), walk( 'https://www.example.com/' ) ) );
 	}
 	// The server knows it and WordPress does not: wp-admin would lead to itself.
-	half_way( array( 'way' => 'proxy', 'php' => false, 'signs' => array( 'X-Forwarded-Proto' => '{scheme}' ) ) );
+	half_way( array( 'way' => 'proxy', 'php' => false, 'front' => 'posts', 'signs' => array( 'X-Forwarded-Proto' => '{scheme}' ) ) );
 	$r = run_https( 'force-https' );
 	same( 'proxy: PHP does not see https', array( false, 1, PLAIN_WP ), array( $r[0], preg_match( '~Flexible~', $r[1] ), rootfile() ) );
 	// All signs at once say https, whatever the server sees.

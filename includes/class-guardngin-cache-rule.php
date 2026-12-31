@@ -54,6 +54,10 @@ class GuardNgin_Cache_Rule {
 	const WAIT  = 12;
 	const LIMIT = 25;
 
+	/** Seconds that this request must still have before another folder begins, and that the questions after a wait need. */
+	const LEAST = 18;
+	const ROOM  = 4;
+
 	/** Seconds after which another request takes a rule out that is not proven. */
 	const LOST = 90;
 
@@ -101,7 +105,7 @@ class GuardNgin_Cache_Rule {
 			array_filter(
 				self::FOLDERS,
 				static function ( $name ) {
-					return is_dir( self::path( $name ) ) && ! is_link( self::path( $name ) );
+					return GuardNgin_Sight::is_dir( self::path( $name ) ) && false === GuardNgin_Sight::ask( 'is_link', self::path( $name ) );
 				}
 			)
 		);
@@ -220,7 +224,7 @@ class GuardNgin_Cache_Rule {
 	 */
 	private static function read( $name ) {
 		clearstatcache( true, self::file( $name ) );
-		return is_file( self::file( $name ) ) ? (string) @file_get_contents( self::file( $name ) ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+		return GuardNgin_Sight::is_file( self::file( $name ) ) ? GuardNgin_Sight::text( self::file( $name ) ) : null;
 	}
 
 	/**
@@ -266,7 +270,7 @@ class GuardNgin_Cache_Rule {
 		$file = self::file( $name );
 		$text = self::read( $name );
 		$say  = self::names( array( $name ) ) . '/.htaccess ';
-		if ( is_link( $file ) ) {
+		if ( GuardNgin_Sight::ask( 'is_link', $file ) ) {
 			return $say . 'is a link to another file.';
 		}
 		if ( false !== strpos( (string) $text, 'LSCACHE_STATIC_PROTECT' ) ) {
@@ -277,7 +281,7 @@ class GuardNgin_Cache_Rule {
 			return $say . 'has lines of somebody else between the markers of GuardNgin.';
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions
-		return is_writable( self::path( $name ) ) && ( null === $text || ( is_readable( $file ) && is_writable( $file ) ) ) ? '' : 'WordPress may not write ' . trim( $say ) . '.';
+		return function_exists( 'file_get_contents' ) && function_exists( 'is_link' ) && is_writable( self::path( $name ) ) && ( null === $text || ( is_readable( $file ) && is_writable( $file ) ) ) ? '' : 'WordPress may not write ' . trim( $say ) . '.';
 	}
 
 	/**
@@ -296,7 +300,8 @@ class GuardNgin_Cache_Rule {
 			is_file( $file ) && @unlink( $file );
 		} else {
 			if ( strlen( $text ) === @file_put_contents( $tmp, $text ) ) {
-				@chmod( $tmp, is_file( $file ) ? fileperms( $file ) & 0777 : 0644 );
+				$mode = is_file( $file ) ? GuardNgin_Sight::ask( 'fileperms', $file ) : 0;
+				@chmod( $tmp, $mode ? $mode & 0777 : 0644 );
 				@rename( $tmp, $file );
 			}
 			clearstatcache();
@@ -314,7 +319,7 @@ class GuardNgin_Cache_Rule {
 	 */
 	private static function strip( $name ) {
 		$text = self::read( $name );
-		return null === $text || is_link( self::file( $name ) ) || self::with( $text, false ) === $text || self::put( $name, self::with( $text, false ) );
+		return null === $text || GuardNgin_Sight::ask( 'is_link', self::file( $name ) ) || self::with( $text, false ) === $text || self::put( $name, self::with( $text, false ) );
 	}
 
 	/**
@@ -378,13 +383,17 @@ class GuardNgin_Cache_Rule {
 	 * @param string $name Cache folder.
 	 */
 	private static function sweep( $name ) {
-		foreach ( (array) glob( self::path( $name ) . '/' . self::PROBE . '*', GLOB_ONLYDIR ) as $old ) {
-			if ( ! in_array( $old, self::$tests, true ) && filemtime( $old ) < time() - self::LOST ) {
+		$before = static function ( $old, $time ) {
+			$made = GuardNgin_Sight::ask( 'filemtime', $old );
+			return $made && $made < $time;
+		};
+		foreach ( GuardNgin_Sight::glob( self::path( $name ) . '/' . self::PROBE . '*', true ) as $old ) {
+			if ( ! in_array( $old, self::$tests, true ) && $before( $old, time() - self::LOST ) ) {
 				self::drop( $old );
 			}
 		}
-		foreach ( (array) glob( self::file( $name ) . '.*.gn-tmp' ) as $old ) {
-			if ( filemtime( $old ) < time() - HOUR_IN_SECONDS ) {
+		foreach ( GuardNgin_Sight::glob( self::file( $name ) . '.*.gn-tmp' ) as $old ) {
+			if ( $before( $old, time() - HOUR_IN_SECONDS ) ) {
 				wp_delete_file( $old );
 			}
 		}
@@ -562,7 +571,7 @@ class GuardNgin_Cache_Rule {
 		$list = array();
 		foreach ( null === $before ? self::samples( $name ) : array_keys( $before ) as $path ) {
 			if ( '' !== $path && is_file( WP_CONTENT_DIR . '/' . $path ) ) {
-				$list[ $path ] = md5_file( WP_CONTENT_DIR . '/' . $path );
+				$list[ $path ] = GuardNgin_Sight::ask( 'md5_file', WP_CONTENT_DIR . '/' . $path );
 			}
 		}
 		$out  = array();
@@ -648,7 +657,7 @@ class GuardNgin_Cache_Rule {
 			return array( 'ok' => true, 'message' => ( is_multisite() && ! is_main_site() ? 'The main site of this network takes care of the cache folders.' : 'There is no cache folder on this website.' ) . ' Nothing was changed.' );
 		}
 		$new = self::look_first( $all );
-		if ( null === $new ) {
+		if ( null === $new || ( $new && GuardNgin_Job::left() < self::LEAST ) ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'GuardNgin must look at the cache folders first, and that takes longer than one click. Nothing was changed. Press "Check again" in the part Files, and then the button there.' );
 		}
 		$known = self::known();
@@ -696,7 +705,7 @@ class GuardNgin_Cache_Rule {
 				$no[] = $known['no'][ $name ];
 				continue;
 			}
-			if ( ( $done || $wait || $no ) && microtime( true ) >= $end ) {
+			if ( ( $done || $wait || $no ) && ( microtime( true ) >= $end || GuardNgin_Job::left() < self::LEAST ) ) {
 				++$rest;
 				continue;
 			}
@@ -774,7 +783,8 @@ class GuardNgin_Cache_Rule {
 	 * @return string|bool|null Empty = the rule is in and works, true = closed already, text = why not, null = no clear answer.
 	 */
 	private static function close_one( $name ) {
-		$end  = microtime( true ) + self::LIMIT * self::$pause;
+		$last = microtime( true ) + GuardNgin_Job::left() - self::ROOM;
+		$end  = min( $last, microtime( true ) + self::LIMIT * self::$pause );
 		$test = self::make( $name, false );
 		$is   = $test ? self::opens( $test ) : null;
 		if ( ! $is ) {
@@ -785,7 +795,11 @@ class GuardNgin_Cache_Rule {
 		if ( ! $try ) {
 			return null;
 		}
-		$why = self::fails( $try, self::until( $try, $end ) );
+		$is = self::until( $try, $end );
+		if ( true === $is && microtime( true ) >= $last ) {
+			return null; // The time of this request is over. That says nothing about the server.
+		}
+		$why = self::fails( $try, $is );
 		if ( '' !== $why ) {
 			return $why;
 		}
@@ -802,7 +816,11 @@ class GuardNgin_Cache_Rule {
 			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
 		}
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
-		$why = self::fails( $test, self::until( $test, max( $end, microtime( true ) + self::$start * self::$pause ) ) );
+		$is = self::until( $test, min( $last, max( $end, microtime( true ) + self::$start * self::$pause ) ) );
+		if ( true === $is && microtime( true ) >= $last ) {
+			return null;
+		}
+		$why = self::fails( $test, $is );
 		if ( '' !== $why ) {
 			return $why;
 		}
@@ -895,7 +913,9 @@ class GuardNgin_Cache_Rule {
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			self::note( $name, array( 'runs' => self::runs( $name ), 'time' => time(), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() ) );
+			$new               = array( 'runs' => self::runs( $name ), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
+			// A look that missed something does not count for the next days.
+			self::note( $name, array( 'time' => GuardNgin_Sight::has( 'files' ) ? 0 : time() ) + $new );
 			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
@@ -948,7 +968,7 @@ class GuardNgin_Cache_Rule {
 					return;
 				}
 				if ( '.htaccess' === $file ) {
-					$text = (string) @file_get_contents( $path, false, null, 0, 100000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+					$text = GuardNgin_Sight::text( $path, 100000 );
 					if ( count( $job->data['but'] ) < 50 && self::lets_in( $text ) ) {
 						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
 					}
@@ -988,7 +1008,7 @@ class GuardNgin_Cache_Rule {
 				continue;
 			}
 			foreach ( array( 'x.php', 'index.php', 'x.phtml', 'x.phar' ) as $file ) {
-				if ( $one[1] || $one[2] ? @preg_match( '~' . str_replace( '~', '\~', $one[4] ) . '~', $file ) : fnmatch( $one[4], $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- somebody else wrote it.
+				if ( $one[1] || $one[2] ? @preg_match( '~' . str_replace( '~', '\~', $one[4] ) . '~', $file ) : GuardNgin_Sight::ask( 'fnmatch', $one[4], $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- somebody else wrote it.
 					return true;
 				}
 			}
@@ -1003,10 +1023,10 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	public static function harmless( $path ) {
-		if ( ! is_readable( $path ) || 0 === filesize( $path ) || GuardNgin_Check_Files::silent( $path ) || preg_match( '~^wphb-cache(\.backup)?\.php$~', basename( $path ) ) ) {
+		if ( ! GuardNgin_Sight::readable( $path ) || 0 === GuardNgin_Sight::ask( 'filesize', $path ) || GuardNgin_Check_Files::silent( $path ) || preg_match( '~^wphb-cache(\.backup)?\.php$~', basename( $path ) ) ) {
 			return true;
 		}
-		$code = (string) file_get_contents( $path, false, null, 0, 2000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$code = GuardNgin_Sight::text( $path, 2000 );
 		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
 		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
 	}
@@ -1021,11 +1041,11 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	private static function is_template( $path ) {
-		if ( filesize( $path ) > 300 * KB_IN_BYTES ) {
+		if ( GuardNgin_Sight::ask( 'filesize', $path ) > 300 * KB_IN_BYTES ) {
 			return false; // Reading code in pieces needs up to a hundred times its size.
 		}
 		$name = basename( $path );
-		$code = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$code = GuardNgin_Sight::text( $path );
 		if ( preg_match( '~^[0-9a-f]{40}_\d+\.\w+[._].+\.php$~', $name ) ) {
 			$is = preg_match( '~\A<\?php\s+/\* Smarty version \d[^\n]*, created on [^\n]+\s+from \'[^\n]+\' \*/\s+/\* @var \\\\?Smarty~', $code );
 		} elseif ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) ) {
@@ -1103,7 +1123,7 @@ class GuardNgin_Cache_Rule {
 					array_unique( preg_grep( '~/' . self::PROBE . '~', $m[1], PREG_GREP_INVERT ) ),
 					static function ( $file ) {
 						$file = WP_CONTENT_DIR . rawurldecode( $file );
-						return is_file( $file ) ? ! self::harmless( $file ) : 'index.php' !== basename( $file );
+						return GuardNgin_Sight::is_file( $file ) ? ! self::harmless( $file ) : 'index.php' !== basename( $file );
 					}
 				);
 				if ( $seen ) {
@@ -1127,11 +1147,18 @@ class GuardNgin_Cache_Rule {
 		$out = array();
 		foreach ( array_unique( array_filter( array( GuardNgin_Tidy::home(), dirname( ABSPATH ) ) ) ) as $dir ) {
 			foreach ( array( '/access-logs/*', '/logs/*access*', '/logs/*/*access*' ) as $where ) {
-				foreach ( (array) @glob( untrailingslashit( $dir ) . $where ) as $file ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- outside the folder that PHP may read.
-					if ( ! preg_match( '~\.(gz|bz2|zip)$~', $file ) && @is_file( $file ) && @is_readable( $file ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-						$out[ $file ] = (int) filemtime( $file );
+				// They are not of the website, and PHP may not look there on most servers. So that is no gap in the check.
+				$out += GuardNgin_Sight::aside(
+					static function () use ( $dir, $where ) {
+						$here = array();
+						foreach ( GuardNgin_Sight::glob( untrailingslashit( $dir ) . $where ) as $file ) {
+							if ( ! preg_match( '~\.(gz|bz2|zip)$~', $file ) && GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::readable( $file ) ) {
+								$here[ $file ] = (int) GuardNgin_Sight::ask( 'filemtime', $file );
+							}
+						}
+						return $here;
 					}
-				}
+				);
 			}
 		}
 		arsort( $out );
@@ -1153,7 +1180,7 @@ class GuardNgin_Cache_Rule {
 		$out[ WPMU_PLUGIN_DIR ]                  = 'mu-plugins';
 		$out[ get_template_directory() ]   = 'the theme';
 		$out[ get_stylesheet_directory() ] = 'the theme';
-		return array_filter( $out, 'file_exists', ARRAY_FILTER_USE_KEY );
+		return array_filter( $out, array( 'GuardNgin_Sight', 'there' ), ARRAY_FILTER_USE_KEY );
 	}
 
 	/**
@@ -1169,7 +1196,10 @@ class GuardNgin_Cache_Rule {
 			$sum = '';
 			foreach ( array_keys( $all ) as $dir ) {
 				// A new version has a new main file, whatever its name is.
-				$sum .= $dir . implode( ',', array_map( 'filemtime', is_dir( $dir ) ? array_merge( (array) glob( $dir . '/*.php' ), (array) glob( $dir . '/*.css' ) ) : array( $dir ) ) );
+				$sum .= $dir;
+				foreach ( GuardNgin_Sight::is_dir( $dir ) ? array_merge( GuardNgin_Sight::glob( $dir . '/*.php' ), GuardNgin_Sight::glob( $dir . '/*.css' ) ) : array( $dir ) as $file ) {
+					$sum .= GuardNgin_Sight::ask( 'filemtime', $file ) . ',';
+				}
 			}
 			$sum               = md5( $sum . GUARDNGIN_VERSION );
 			$job->data['code'] = isset( $known['code']['sum'] ) && $sum === $known['code']['sum'] ? array() : array_keys( $all );
@@ -1199,7 +1229,8 @@ class GuardNgin_Cache_Rule {
 			$job->data['hit'] = 'Autoptimize sends its CSS and JavaScript through PHP files. The setting "Save aggregated script/css as static files" changes that.';
 		}
 		self::note( 'code', null );
-		self::note( 'code', array( 'sum' => $job->data['sum'], 'hit' => $job->data['hit'] ) );
+		// Code that could not be read is not known: then it is read again the next time.
+		self::note( 'code', array( 'sum' => GuardNgin_Sight::has( 'files' ) ? '' : $job->data['sum'], 'hit' => $job->data['hit'] ) );
 		return GuardNgin_Job::more();
 	}
 
@@ -1210,10 +1241,10 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	public static function has_address( $path ) {
-		if ( ! preg_match( '~\.(php\d?|phtml|inc|js)$~i', $path ) || ! is_file( $path ) || ! is_readable( $path ) || filesize( $path ) > 3 * MB_IN_BYTES ) {
+		if ( ! preg_match( '~\.(php\d?|phtml|inc|js)$~i', $path ) || ! GuardNgin_Sight::is_file( $path ) || ! GuardNgin_Sight::readable( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 3 * MB_IN_BYTES ) {
 			return false;
 		}
-		$text = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$text = GuardNgin_Sight::text( $path );
 		$dirs = '/(?:' . implode( '|', array_map( 'preg_quote', self::FOLDERS ) ) . ')/';
 		if ( ! preg_match( '~' . $dirs . '~', $text ) ) {
 			return false;

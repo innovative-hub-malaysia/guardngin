@@ -25,7 +25,7 @@ class GuardNgin_Check_Email {
 	public static function run( $job ) {
 		$t = 'GuardNgin_Tools';
 		if ( ! function_exists( 'dns_get_record' ) ) {
-			return array( $t::item( 'email-dns', 'info', 'This server cannot read DNS records', 'Ask the hosting company to allow the PHP function dns_get_record.' ) );
+			return array( $t::item( 'email-dns', 'info', 'This server cannot read DNS records', 'Ask the hosting company to allow the PHP function dns_get_record.' ) + array( 'unknown' => 'try' ) );
 		}
 		$host = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		if ( ! preg_match( '~\.[a-z][a-z0-9-]+$~i', $host ) ) {
@@ -42,8 +42,14 @@ class GuardNgin_Check_Email {
 		if ( null === $mx ) {
 			return null;
 		}
+		$dark = static function ( $id, $what ) use ( $t ) {
+			return $t::item( $id, 'info', $what . ' could not be read', 'DNS did not answer.' ) + array( 'unknown' => 'try' );
+		};
+		if ( false === $mx ) {
+			return array( $dark( 'email-mx', 'The mail server of ' . $domain ), $dark( 'email-spf', 'SPF' ), $dark( 'email-dkim', 'DKIM' ), $dark( 'email-dmarc', 'DMARC' ) );
+		}
 		if ( ! $mx ) {
-			return array( $t::item( 'email-mx', 'info', 'No mail server found for ' . $host, 'The domain does not receive email, or DNS did not answer.' ) );
+			return array( $t::item( 'email-mx', 'info', 'No mail server found for ' . $host, 'The domain does not receive email.' ) );
 		}
 		$mx = array_values( array_unique( array_map( static function ( $name ) {
 			return rtrim( strtolower( $name ), '.' );
@@ -54,13 +60,15 @@ class GuardNgin_Check_Email {
 		$dmarc = self::dns( $job, '_dmarc.' . $domain, 'TXT', 'txt' );
 		$found = array();
 		$names = array_merge( $who['dkim'], array( 'default' ) );
+		$late  = false; // A name without an answer: the key can be there.
 		foreach ( $names as $name ) {
 			$key   = self::dns( $job, $name . '._domainkey.' . $domain, 'TXT', 'txt' );
 			$alias = $key ? array() : self::dns( $job, $name . '._domainkey.' . $domain, 'CNAME', 'target' );
 			if ( null === $key || null === $alias ) {
 				return null;
 			}
-			if ( preg_grep( '~\bp=\w~i', $key ) || $alias ) {
+			$late = $late || false === $key || false === $alias;
+			if ( preg_grep( '~\bp=\w~i', (array) $key ) || $alias ) {
 				$found[] = $name;
 			}
 		}
@@ -73,13 +81,14 @@ class GuardNgin_Check_Email {
 		if ( $is['before'] ) {
 			$out[] = $t::item( 'email-mx-changed', 'ask', 'The mail server of the domain has changed', $domain . ': before ' . $t::join( $is['before']['mx'], 3 ) . ' (seen until ' . wp_date( 'Y-m-d', $is['before']['last'] ) . '), now ' . $t::join( $mx, 3 ) . ' (since ' . wp_date( 'Y-m-d', $is['since'] ) . '). Did somebody of you change the email provider? Then all is well. If nobody did: ' . lcfirst( $ask ) . 'at once, because another person could read your email.' );
 		}
-		$spf   = array_values( preg_grep( '~^v=spf1\b~i', $txt ) );
+		$spf   = array_values( preg_grep( '~^v=spf1\b~i', (array) $txt ) );
 		$bad   = self::judge_spf( $spf, $who['spf'] );
-		$out[] = $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) );
+		$out[] = false === $txt ? $dark( 'email-spf', 'SPF' ) : $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
-		$out[] = $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
-		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', $dmarc ) );
-		$out[] = $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) . ( count( $dmarc ) > 1 ? '. ' . $ask . 'to keep only one of them.' : '' ) : $ask . 'to add a TXT record with the name _dmarc and the text v=DMARC1; p=none. Look at it again after 4 weeks.' );
+		$out[] = $late && ( $need || ! $found ) ? $dark( 'email-dkim', 'DKIM' ) : $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
+		$no    = false === $dmarc;
+		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', (array) $dmarc ) );
+		$out[] = $no ? $dark( 'email-dmarc', 'DMARC' ) : $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) . ( count( $dmarc ) > 1 ? '. ' . $ask . 'to keep only one of them.' : '' ) : $ask . 'to add a TXT record with the name _dmarc and the text v=DMARC1; p=none. Look at it again after 4 weeks.' );
 		return $out;
 	}
 
@@ -120,7 +129,7 @@ class GuardNgin_Check_Email {
 	 * @param string        $name  Host.
 	 * @param string        $type  MX, TXT or CNAME.
 	 * @param string        $field Field of the answer.
-	 * @return array|null Null = no time left, ask in the next request.
+	 * @return array|false|null False = DNS gave no answer. Null = no time left, ask in the next request.
 	 */
 	private static function dns( $job, $name, $type, $field ) {
 		$key = $type . ' ' . $name;
@@ -128,8 +137,7 @@ class GuardNgin_Check_Email {
 			if ( $job->data['dns'] && ! GuardNgin_Job::more( 3 ) ) {
 				return null;
 			}
-			$r                         = @dns_get_record( $name, constant( 'DNS_' . $type ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
-			$job->data['dns'][ $key ] = $r ? array_map( 'strval', array_column( $r, $field ) ) : array();
+			$job->data['dns'][ $key ] = GuardNgin_Sight::dns( $name, $type, $field );
 		}
 		return $job->data['dns'][ $key ];
 	}

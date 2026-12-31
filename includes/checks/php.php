@@ -9,6 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin the list of classes is still the one of the version before.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
+require_once dirname( __DIR__ ) . '/class-guardngin-sight.php';
 
 /**
  * Class GuardNgin_Check_Php
@@ -24,12 +25,21 @@ class GuardNgin_Check_Php {
 	 */
 	public static function run() {
 		$security = GuardNgin_Runner::load( 'security' );
-		$files    = self::judge_prepends( $security::prepends(), array( $security, 'there' ) );
-		$v        = self::web_values();
-		if ( ! $v ) {
-			return array_merge( $files, array( GuardNgin_Tools::item( 'php-values', 'info', 'PHP of the website could not be read', 'The command line can use another PHP version than the website. Open the GuardNgin dashboard and check there.' ) ) );
+		$list     = $security::prepends();
+		foreach ( array_keys( $list ) as $path ) {
+			if ( ! GuardNgin_Sight::can( ...( path_is_absolute( $path ) ? array( 'is_link', 'is_executable' ) : array( 'stream_resolve_include_path', 'ini_get' ) ) ) ) {
+				unset( $list[ $path ] ); // Nobody can look for it, and the runner says so.
+			}
 		}
-		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : '';
+		$files = self::judge_prepends( $list, array( $security, 'there' ) );
+		$v     = self::web_values();
+		if ( ! $v ) {
+			return array_merge( $files, array( GuardNgin_Tools::item( 'php-values', 'info', 'PHP of the website could not be read', 'The command line can use another PHP version than the website. Open the GuardNgin dashboard and check there.' ) + array( 'unknown' => 'try' ) ) );
+		}
+		foreach ( isset( $v['off'] ) ? (array) $v['off'] : array() as $name ) {
+			GuardNgin_Sight::miss( 'files', $name . '()' ); // Switched off in the PHP of the website. This one can have it.
+		}
+		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
 		return array_merge( $files, self::judge( $v ) );
 	}
 
@@ -60,7 +70,7 @@ class GuardNgin_Check_Php {
 	}
 
 	/**
-	 * Compare the values with the standard.
+	 * Compare the values with the standard. About a value that nobody could ask for (null) it says nothing: the runner does.
 	 *
 	 * @param array $v Values from values().
 	 * @return array
@@ -72,37 +82,46 @@ class GuardNgin_Check_Php {
 		if ( version_compare( $ver, '8.3', '<' ) ) {
 			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is too old', 'Make a backup, then ask the hosting company to change this website to PHP 8.3 or 8.4. Ask them to keep the PHP values and modules the same, because each version has its own.' );
 		} elseif ( version_compare( $ver, '8.5', '>=' ) ) {
-			$out[] = $t::item( 'php-version', 'ask', 'PHP ' . $ver . ' is newer than the recommended version', 'Recommended is 8.3 or 8.4. Test all plugins and the theme, or ask the hosting company to change the version.' );
+			$out[] = $t::item( 'php-version', 'info', 'PHP ' . $ver . ' is newer than the recommended version', 'Recommended is 8.3 or 8.4. When a plugin does not work with it, ask the hosting company to change the version.' );
 		} else {
 			$out[] = $t::item( 'php-version', 'ok', 'PHP ' . $ver );
 		}
-		$low = array();
+		$low  = array();
+		$dark = false;
 		foreach ( array( 'memory_limit' => '256M', 'post_max_size' => '128M', 'upload_max_filesize' => '128M' ) as $k => $min ) {
-			if ( $t::bytes( $v[ $k ] ) < $t::bytes( $min ) && ! ( 'post_max_size' === $k && '0' === (string) $v[ $k ] ) ) {
+			$dark = $dark || null === $v[ $k ];
+			if ( null !== $v[ $k ] && $t::bytes( $v[ $k ] ) < $t::bytes( $min ) && ! ( 'post_max_size' === $k && '0' === (string) $v[ $k ] ) ) {
 				$low[] = "$k {$v[$k]} (needs $min)";
 			}
 		}
 		foreach ( array( 'max_execution_time' => 300, 'max_input_time' => 300, 'max_input_vars' => 5000 ) as $k => $min ) {
+			$dark      = $dark || null === $v[ $k ];
 			$is        = (int) $v[ $k ];
 			$unlimited = ( 'max_execution_time' === $k && 0 === $is ) || ( 'max_input_time' === $k && $is < 0 );
-			if ( $is < $min && ! $unlimited ) {
+			if ( null !== $v[ $k ] && $is < $min && ! $unlimited ) {
 				$low[] = "$k $is (needs $min)";
 			}
 		}
-		$out[] = $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Memory ' . $v['memory_limit'] . ', upload ' . $v['upload_max_filesize'] . '.' );
+		$out[] = $dark && ! $low ? null : $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Memory ' . $v['memory_limit'] . ', upload ' . $v['upload_max_filesize'] . '.' );
 
 		$on = static function ( $x ) {
 			return in_array( strtolower( trim( (string) $x ) ), array( '1', 'on', 'yes', 'true', 'stdout' ), true );
 		};
-		$out[] = $t::item( 'php-display-errors', $on( $v['display_errors'] ) ? 'ask' : 'ok', $on( $v['display_errors'] ) ? 'PHP errors are shown to visitors' : 'PHP errors are hidden from visitors', $on( $v['display_errors'] ) ? 'Ask the hosting company to set display_errors to Off.' : '' );
-		$out[] = $t::item( 'php-log-errors', $on( $v['log_errors'] ) ? 'ok' : 'ask', $on( $v['log_errors'] ) ? 'PHP errors are written to a log' : 'PHP errors are not written to a log', $on( $v['log_errors'] ) ? '' : 'Ask the hosting company to set log_errors to On, or problems stay invisible.' );
+		$out[] = null === $v['display_errors'] ? null : $t::item( 'php-display-errors', $on( $v['display_errors'] ) ? 'ask' : 'ok', $on( $v['display_errors'] ) ? 'PHP errors are shown to visitors' : 'PHP errors are hidden from visitors', $on( $v['display_errors'] ) ? 'Ask the hosting company to set display_errors to Off.' : '' );
+		$out[] = null === $v['log_errors'] ? null : $t::item( 'php-log-errors', $on( $v['log_errors'] ) ? 'ok' : 'ask', $on( $v['log_errors'] ) ? 'PHP errors are written to a log' : 'PHP errors are not written to a log', $on( $v['log_errors'] ) ? '' : 'Ask the hosting company to set log_errors to On, or problems stay invisible.' );
 		if ( $on( $v['zlib.output_compression'] ) ) {
 			$out[] = $t::item( 'php-zlib', 'info', 'PHP compresses the pages itself', 'Ask the hosting company whether the web server compresses them already. If it does, they can turn zlib.output_compression off.' );
 		}
-		$missing = array_diff( array( 'imagick', 'opcache', 'igbinary', 'sodium' ), $v['modules'] );
-		$out[]   = $t::item( 'php-modules', $missing ? 'ask' : 'ok', $missing ? 'PHP modules missing: ' . implode( ', ', $missing ) : 'PHP modules', $missing ? 'Ask the hosting company to turn them on. Many hosting panels have a page for this.' : 'imagick, opcache, igbinary and sodium are on.' );
-		if ( in_array( 'xdebug', $v['modules'], true ) ) {
+		// Whether opcache is on is a value too.
+		$dark    = null === $v['modules'] || ( array_key_exists( 'opcache', $v ) && null === $v['opcache'] );
+		$missing = null === $v['modules'] ? array() : array_diff( array( 'imagick', 'opcache', 'igbinary', 'sodium' ), $v['modules'], $dark ? array( 'opcache' ) : array() );
+		$out[]   = $dark && ! $missing ? null : $t::item( 'php-modules', $missing ? 'ask' : 'ok', $missing ? 'PHP modules missing: ' . implode( ', ', $missing ) : 'PHP modules', $missing ? 'Ask the hosting company to turn them on. Many hosting panels have a page for this.' : 'imagick, opcache, igbinary and sodium are on.' );
+		if ( in_array( 'xdebug', (array) $v['modules'], true ) ) {
 			$out[] = $t::item( 'php-xdebug', 'ask', 'xdebug is on', 'This is a tool for developers. It makes a live website slow. Ask the hosting company to turn it off.' );
+		}
+		$out = array_values( array_filter( $out ) );
+		if ( null === $v['prepend'] || ( array_key_exists( 'firewall', $v ) && null === $v['firewall'] ) ) {
+			return $out; // Whether there is such a file, or whose it is, nobody knows.
 		}
 		if ( ! empty( $v['firewall'] ) ) {
 			$out[] = $t::item( 'php-prepend', 'ok', 'The firewall of ' . $v['firewall'] . ' is loaded before every page' );
@@ -117,23 +136,39 @@ class GuardNgin_Check_Php {
 	 *
 	 * Some code changes a value while it runs, so the configured value is taken, not the running one.
 	 *
-	 * @return array
+	 * @return array Value => text. Null = nobody can ask for it, because the hosting company has switched off a function of PHP. Which
+	 *               ones: off.
 	 */
 	public static function values() {
-		$own = is_readable( ABSPATH . '.user.ini' ) ? @parse_ini_file( ABSPATH . '.user.ini', false, INI_SCANNER_RAW ) : array(); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$own = GuardNgin_Sight::readable( ABSPATH . '.user.ini' ) ? GuardNgin_Sight::ask( 'parse_ini_file', ABSPATH . '.user.ini', false, INI_SCANNER_RAW ) : array();
 		$own = is_array( $own ) ? $own : array();
-		$ini = ini_get_all();
+		$get = static function ( $k ) {
+			$is = GuardNgin_Sight::ask( 'ini_get', $k );
+			return null === $is ? null : (string) $is;
+		};
+		$ini = GuardNgin_Sight::ask( 'ini_get_all' );
 		$out = array( 'version' => PHP_VERSION );
 		foreach ( array( 'memory_limit', 'post_max_size', 'upload_max_filesize', 'max_input_time', 'max_input_vars', 'max_execution_time', 'display_errors', 'log_errors', 'zlib.output_compression' ) as $k ) {
-			$changes   = in_array( $k, array( 'max_execution_time', 'display_errors', 'log_errors' ), true );
-			$out[ $k ] = isset( $own[ $k ] ) ? $own[ $k ] : (string) ( $changes && isset( $ini[ $k ] ) ? $ini[ $k ]['global_value'] : ini_get( $k ) );
+			if ( isset( $own[ $k ] ) ) {
+				$out[ $k ] = $own[ $k ];
+			} elseif ( in_array( $k, array( 'max_execution_time', 'display_errors', 'log_errors' ), true ) && ( null === $ini || isset( $ini[ $k ] ) ) ) {
+				$out[ $k ] = null === $ini ? null : (string) $ini[ $k ]['global_value'];
+			} else {
+				$out[ $k ] = $get( $k );
+			}
 		}
-		$mods           = array_map( 'strtolower', get_loaded_extensions() );
-		$out['modules'] = array_values( array_intersect( array( 'imagick', 'igbinary', 'sodium', 'xdebug' ), $mods ) );
-		if ( in_array( 'zend opcache', $mods, true ) && ini_get( 'opcache.enable' ) ) {
+		$mods           = GuardNgin_Sight::ask( 'get_loaded_extensions' );
+		$mods           = null === $mods ? null : array_map( 'strtolower', $mods );
+		$out['modules'] = null === $mods ? null : array_values( array_intersect( array( 'imagick', 'igbinary', 'sodium', 'xdebug' ), $mods ) );
+		$out['opcache'] = null === $mods ? null : ( in_array( 'zend opcache', $mods, true ) ? $get( 'opcache.enable' ) : '' );
+		if ( $out['opcache'] ) {
 			$out['modules'][] = 'opcache';
 		}
-		$out['prepend'] = (string) ini_get( 'auto_prepend_file' );
+		$out['prepend'] = $get( 'auto_prepend_file' );
+		$out['off']     = array();
+		foreach ( array( 'ini_get', 'ini_get_all', 'get_loaded_extensions' ) as $name ) {
+			function_exists( $name ) ? null : $out['off'][] = $name;
+		}
 		return $out;
 	}
 
@@ -163,7 +198,7 @@ class GuardNgin_Check_Php {
 		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
 		delete_transient( self::TOKEN );
 		$v = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
-		return is_array( $v ) && isset( $v['version'], $v['modules'] ) ? $v : array();
+		return is_array( $v ) && isset( $v['version'] ) && array_key_exists( 'modules', $v ) ? $v : array();
 	}
 
 	/**

@@ -7,8 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights' ) as $guardngin_file ) {
+// GuardNgin_Watch loads this file by itself. And in the request that updates GuardNgin, guardngin_load_checks() is still the one of
+// the version before.
+foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -162,7 +163,7 @@ class GuardNgin_Check_Security {
 		}
 		// calm: nobody is strange here, a person only has to say it once. GuardNgin_Runner does not call that urgent.
 		if ( ! $real ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Administrators could not be read', 'The database did not answer. Click "Check again". When it stays, ask the hosting company.' ) + array( 'calm' => true );
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators could not be read', 'The database did not answer. Click "Check again". When it stays, ask the hosting company.' ) + array( 'calm' => true, 'unknown' => 'try' );
 		} elseif ( ! $bad ) {
 			$out[] = $t::item( 'security-admins', 'ok', 'All administrators are known: ' . count( $real ) );
 		} elseif ( $loud ) {
@@ -233,11 +234,22 @@ class GuardNgin_Check_Security {
 		}
 		$conf = GuardNgin_Rights::config();
 		if ( $conf ) {
-			$s     = GuardNgin_Rights::stat( $conf );
-			$mode  = $s ? $s['mode'] : fileperms( ( '../wp-config.php' === $conf ? dirname( ABSPATH ) . '/' : ABSPATH ) . 'wp-config.php' ) & 0777;
-			$out[] = self::judge_config( $mode, $s && ( $mode & 0027 ) ? GuardNgin_Rights::by( GuardNgin_Rights::who() ) : '' );
+			$s    = GuardNgin_Rights::stat( $conf );
+			$mode = $s ? $s['mode'] : GuardNgin_Sight::ask( 'fileperms', self::config() );
+			if ( $mode ) {
+				$out[] = self::judge_config( $s ? $mode : $mode & 0777, $s && ( $mode & 0027 ) ? GuardNgin_Rights::by( GuardNgin_Rights::who() ) : '' );
+			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Where wp-config.php is.
+	 *
+	 * @return string Path.
+	 */
+	private static function config() {
+		return GuardNgin_Sight::is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
 	}
 
 	/**
@@ -269,16 +281,19 @@ class GuardNgin_Check_Security {
 		$out     = array();
 		$unknown = array();
 		$loaders = array();
-		foreach ( (array) glob( WPMU_PLUGIN_DIR . '/*' ) as $f ) {
-			if ( is_dir( $f ) || 'php' !== pathinfo( $f, PATHINFO_EXTENSION ) || ( 'index.php' === basename( $f ) && filesize( $f ) < 100 ) ) {
+		foreach ( GuardNgin_Sight::glob( WPMU_PLUGIN_DIR . '/*' ) as $f ) {
+			if ( GuardNgin_Sight::is_dir( $f ) || 'php' !== pathinfo( $f, PATHINFO_EXTENSION ) || ( 'index.php' === basename( $f ) && GuardNgin_Sight::ask( 'filesize', $f ) < 100 ) || ! GuardNgin_Sight::readable( $f ) ) {
 				continue;
 			}
 			$whose = self::firewall_of( $f );
+			if ( null === $whose ) {
+				continue;
+			}
 			if ( $whose ) {
 				$loaders[] = basename( $f ) . ' (' . $whose . ')';
 				continue;
 			}
-			$h         = get_file_data( $f, array( 'name' => 'Plugin Name' ) );
+			$h         = GuardNgin_Sight::data( $f, array( 'name' => 'Plugin Name' ) );
 			$unknown[] = basename( $f ) . ( $h['name'] ? ' (' . $h['name'] . ')' : ' (no name in the file)' );
 		}
 		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : ( $loaders ? 'Only known files in mu-plugins' : 'No files in mu-plugins' ), $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : $t::join( $loaders ) );
@@ -286,15 +301,14 @@ class GuardNgin_Check_Security {
 		$known = array();
 		foreach ( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ) as $name ) {
 			$f = WP_CONTENT_DIR . '/' . $name;
-			if ( ! is_file( $f ) ) {
-				continue;
+			if ( ! GuardNgin_Sight::is_file( $f ) || ! GuardNgin_Sight::readable( $f ) ) {
+				continue; // Whose it is, nobody knows. That is no sign of a break-in.
 			}
-			$text  = (string) file_get_contents( $f, false, null, 0, 20000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			$owner = '';
-			foreach ( array( 'WP Rocket' => 'wp-rocket/', 'LiteSpeed' => 'litespeed-cache/', 'Redis' => 'redis-cache/', 'Memcache' => '', 'Query Monitor' => 'query-monitor/', 'SQLite' => 'sqlite-database-integration/', 'maintenance/template.phtml' => '' ) as $word => $folder ) {
+			$text  = GuardNgin_Sight::text( $f, 20000 );
+			$owner = 'maintenance.php' === $name && self::is_toolkit( $text ) ? 'WP Toolkit of the hosting panel' : '';
+			foreach ( $owner ? array() : array( 'WP Rocket' => 'wp-rocket/', 'LiteSpeed' => 'litespeed-cache/', 'Redis' => 'redis-cache/', 'Memcache' => '', 'Query Monitor' => 'query-monitor/', 'SQLite' => 'sqlite-database-integration/' ) as $word => $folder ) {
 				if ( preg_match( '~' . str_replace( ' ', '[ _-]?', preg_quote( $word, '~' ) ) . '~i', $text ) ) {
-					$word  = 'maintenance/template.phtml' === $word ? 'WP Toolkit of the hosting panel' : $word;
-					$owner = $word . ( $folder && ! is_dir( WP_PLUGIN_DIR . '/' . $folder ) ? ', but that plugin is gone' : '' );
+					$owner = $word . ( $folder && GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/' . $folder ) ? ', but that plugin is gone' : '' );
 					break;
 				}
 			}
@@ -306,6 +320,17 @@ class GuardNgin_Check_Security {
 		}
 		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) );
 		return $out;
+	}
+
+	/**
+	 * WP Toolkit of cPanel and Plesk leaves wp-content/maintenance.php there, also when the maintenance is over. It shows the page
+	 * in the folder beside it, and names that page.
+	 *
+	 * @param string $text Text of the file.
+	 * @return bool
+	 */
+	public static function is_toolkit( $text ) {
+		return 1 === preg_match( '~maintenance[\s\\\\/\'".]{1,12}template\.phtml|WP Toolkit|WordPress Toolkit~i', $text );
 	}
 
 	/**
@@ -363,7 +388,7 @@ class GuardNgin_Check_Security {
 		$out = array();
 		foreach ( self::roots() as $dir ) {
 			foreach ( array( '.user.ini' => '=', 'php.ini' => '=', '.htaccess' => '' ) as $name => $is ) {
-				$text = is_file( $dir . $name ) && is_readable( $dir . $name ) ? (string) file_get_contents( $dir . $name ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$text = GuardNgin_Sight::text( $dir . $name );
 				$line = $is ? '~^[ \t]*auto_prepend_file[ \t]*=[ \t]*(?:"([^"\r\n]*)"|\'([^\'\r\n]*)\'|([^;\s]*))~mi' : '~^[ \t]*php_(?:admin_)?value[ \t]+auto_prepend_file[ \t]+(?:"([^"\r\n]*)"|\'([^\'\r\n]*)\'|(\S*))~mi';
 				preg_match_all( $line, $text, $m, PREG_SET_ORDER );
 				foreach ( $m as $one ) {
@@ -384,28 +409,34 @@ class GuardNgin_Check_Security {
 	 * @return bool|null Null when PHP may not look there.
 	 */
 	public static function there( $path ) {
-		$base = (string) ini_get( 'open_basedir' );
-		if ( @file_exists( $path ) || ( ! path_is_absolute( $path ) && stream_resolve_include_path( $path ) ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
-			return true;
-		}
-		foreach ( $base ? explode( PATH_SEPARATOR, $base ) : array() as $dir ) {
-			$dir = wp_normalize_path( $dir );
-			if ( $dir && 0 === strpos( wp_normalize_path( $path ), $dir ) ) {
-				$base = '';
+		// Whoever asks says itself what it means that nobody knows.
+		return GuardNgin_Sight::aside(
+			static function () use ( $path ) {
+				if ( GuardNgin_Sight::there( $path, $sure ) ) {
+					return true;
+				}
+				if ( ! path_is_absolute( $path ) ) {
+					$at    = GuardNgin_Sight::ask( 'stream_resolve_include_path', $path );
+					$fence = GuardNgin_Sight::ask( 'ini_get', 'open_basedir' );
+					return $at ? true : ( null === $at || null === $fence || $fence ? null : false );
+				}
+				return $sure ? false : null;
 			}
-		}
-		return $base ? null : false;
+		);
 	}
 
 	/**
 	 * Code without comments and spaces, to compare what it does.
 	 *
 	 * @param string $text PHP.
-	 * @return string
+	 * @return string|null Null = nobody knows, a function of PHP is switched off.
 	 */
 	private static function code( $text ) {
+		if ( ! GuardNgin_Sight::can( 'token_get_all' ) ) {
+			return null;
+		}
 		$out = '';
-		foreach ( function_exists( 'token_get_all' ) ? token_get_all( $text ) : array() as $t ) {
+		foreach ( token_get_all( $text ) as $t ) {
 			if ( ! is_array( $t ) ) {
 				$out .= $t;
 			} elseif ( ! in_array( $t[0], array( T_COMMENT, T_DOC_COMMENT, T_WHITESPACE ), true ) ) {
@@ -425,7 +456,11 @@ class GuardNgin_Check_Security {
 	private static function same_path( $a, $b ) {
 		$a = untrailingslashit( wp_normalize_path( $a ) );
 		$b = untrailingslashit( wp_normalize_path( $b ) );
-		return $a === $b || ( @realpath( $a ) && @realpath( $a ) === @realpath( $b ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( $a === $b ) {
+			return true;
+		}
+		$real = GuardNgin_Sight::ask( 'realpath', $a );
+		return $real && GuardNgin_Sight::ask( 'realpath', $b ) === $real;
 	}
 
 	/**
@@ -434,14 +469,23 @@ class GuardNgin_Check_Security {
 	 *
 	 * @param string $file Path of the file.
 	 * @param bool   $deep Also judge a second file that this one loads.
-	 * @return string Name of the firewall, or empty.
+	 * @return string|null Name of the firewall, or empty. Null = nobody knows, a function of PHP is switched off.
 	 */
 	public static function firewall_of( $file, $deep = true ) {
 		$t = 'GuardNgin_Tools';
-		if ( ! @is_file( $file ) || ! @is_readable( $file ) || filesize( $file ) > 20000 ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( ! GuardNgin_Sight::is_file( $file ) || ! GuardNgin_Sight::readable( $file ) ) {
+			return GuardNgin_Sight::can( 'file_get_contents' ) ? '' : null;
+		}
+		if ( ! GuardNgin_Sight::can( 'filesize', 'realpath' ) ) {
+			return null;
+		}
+		if ( filesize( $file ) > 20000 ) {
 			return '';
 		}
-		$code = self::code( (string) file_get_contents( $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$code = self::code( GuardNgin_Sight::text( $file ) );
+		if ( null === $code ) {
+			return null;
+		}
 		$path = '((?:__DIR__\.)?\'[^\'\\\\]+\')';
 		$load = 'if\(file_exists\(' . $path . '\)\)\{';
 		$real = static function ( $text ) use ( $file ) {
@@ -458,7 +502,7 @@ class GuardNgin_Check_Security {
 		if ( $t::active( self::AIOS ) ) {
 			$boot = self::roots()[0] . 'aios-bootstrap.php';
 			if ( preg_match( '~^<\?php ' . $load . 'include_once\(\1\);\}$~', $code, $m ) ) {
-				return self::same_path( $real( $m[1] ), $boot ) && ! self::same_path( $file, $boot ) && ( ! file_exists( $boot ) || self::firewall_of( $boot, $deep ) ) ? 'All-In-One Security' : '';
+				return self::same_path( $real( $m[1] ), $boot ) && ! self::same_path( $file, $boot ) && ( GuardNgin_Sight::gone( $boot ) || self::firewall_of( $boot, $deep ) ) ? 'All-In-One Security' : '';
 			}
 			if ( preg_match( '~^<\?php (?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);' . $load . 'include_once\(\4\);\}$~', $code, $m ) ) {
 				// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.
@@ -482,14 +526,19 @@ class GuardNgin_Check_Security {
 			return array();
 		}
 		$boot = self::roots()[0] . 'aios-bootstrap.php';
-		$conf = is_file( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
-		$late = is_file( WPMU_PLUGIN_DIR . '/aios-firewall-loader.php' ) || ( is_readable( $conf ) && false !== strpos( (string) file_get_contents( $conf ), 'aios-bootstrap.php' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$all  = 'cli' === PHP_SAPI ? array_keys( self::prepends() ) : array( (string) ini_get( 'auto_prepend_file' ) );
+		$late = GuardNgin_Sight::is_file( WPMU_PLUGIN_DIR . '/aios-firewall-loader.php' ) || false !== strpos( GuardNgin_Sight::text( self::config() ), 'aios-bootstrap.php' );
+		$all  = 'cli' === PHP_SAPI ? array_keys( self::prepends() ) : array( GuardNgin_Sight::ask( 'ini_get', 'auto_prepend_file' ) );
 		$soon = false;
 		foreach ( array_filter( $all ) as $path ) {
 			$soon = $soon || self::same_path( $path, $boot );
 		}
-		return array( self::judge_firewall( is_file( $boot ), '' !== self::firewall_of( $boot ), $soon, $late ) );
+		if ( GuardNgin_Sight::dark( $boot ) || ( ! $soon && ! $late && GuardNgin_Sight::dark( self::config() ) ) ) {
+			return array(); // The runner says that nobody knows.
+		}
+		$file  = GuardNgin_Sight::is_file( $boot );
+		$clean = '' !== self::firewall_of( $boot );
+		// Null = nobody can ask when PHP loads it. That it is gone, or changed, is known without this.
+		return $file && $clean && array( null ) === $all ? array() : array( self::judge_firewall( $file, $clean, $soon, $late ) );
 	}
 
 	/**
@@ -523,19 +572,19 @@ class GuardNgin_Check_Security {
 	 */
 	public static function config_copy() {
 		$dir  = WP_CONTENT_DIR . '/aiowps_backups/';
-		$list = array_filter( (array) glob( $dir . '*wp-config.php*' ), 'is_file' );
+		$list = array_filter( GuardNgin_Sight::glob( $dir . '*wp-config.php*' ), array( 'GuardNgin_Sight', 'is_file' ) );
 		if ( ! $list ) {
 			return array();
 		}
 		$mode = 0;
 		foreach ( $list as $f ) {
-			$mode |= fileperms( $f ) & 0777;
+			$mode |= GuardNgin_Sight::ask( 'fileperms', $f ) & 0777;
 		}
 		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
 		$url = set_url_scheme( content_url( 'aiowps_backups/index.html' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
 		$r   = GuardNgin_Tools::get( $url, array( 'redirection' => 0 ) );
 		$own = ( $mode & 0077 ) && GuardNgin_Rights::copies() && 'own' === GuardNgin_Rights::by( GuardNgin_Rights::who() );
-		return array( self::judge_copy( $mode, $r['code'], is_file( $dir . 'index.html' ), $own ) );
+		return array( self::judge_copy( $mode, $r['code'], GuardNgin_Sight::is_file( $dir . 'index.html' ), $own ) );
 	}
 
 	/**
@@ -562,7 +611,7 @@ class GuardNgin_Check_Security {
 			// The next check says what is left, such as an open folder.
 			return $t::item( 'security-config-copy', 'fix', 'A copy of wp-config.php is not protected well enough', implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. GuardNgin sets the rights of the file to 600.', 'config-rights' );
 		}
-		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $open || $loose ? 'A copy of wp-config.php is not protected well enough' : ( $why ? 'Is the copy of wp-config.php protected? It could not be checked' : 'The copy of wp-config.php is protected' ), $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' );
+		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $open || $loose ? 'A copy of wp-config.php is not protected well enough' : ( $why ? 'Is the copy of wp-config.php protected? It could not be checked' : 'The copy of wp-config.php is protected' ), $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' ) + ( $why && ! $open && ! $loose ? array( 'unknown' => 'try' ) : array() );
 	}
 
 	/**
@@ -604,7 +653,7 @@ class GuardNgin_Check_Security {
 			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid', $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' . ( GuardNgin_Https::is_on() ? '' : ' After that GuardNgin changes the website to https.' ) ) );
 		}
 		if ( 'ok' !== $r['is'] || null === $r['days'] ) {
-			return array( $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' ) );
+			return array( $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' ) + array( 'unknown' => 'try' ) );
 		}
 		return array( $t::item( 'security-ssl', $r['days'] > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $r['days'] . ' days', $r['days'] > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' ) );
 	}
@@ -617,7 +666,11 @@ class GuardNgin_Check_Security {
 	public static function home_page() {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		$r   = $t::get( home_url( '/' ) );
+		$r   = GuardNgin_Sight::aside(
+			static function () {
+				return GuardNgin_Tools::get( home_url( '/' ) ); // No answer is the finding here.
+			}
+		);
 		if ( 200 !== $r['code'] ) {
 			$out[] = $t::item( 'security-home-page', 'ask', 'The home page ' . $t::answer( $r ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' );
 			return $out;
@@ -710,8 +763,13 @@ class GuardNgin_Check_Security {
 	 * @return array|null See openssl_x509_parse().
 	 */
 	private static function ssl( $host, $port, $ip ) {
-		if ( ! function_exists( 'openssl_x509_parse' ) ) {
-			return null;
+		$can = GuardNgin_Sight::aside(
+			static function () {
+				return GuardNgin_Sight::can( 'openssl_x509_parse', 'stream_context_create', 'stream_socket_client', 'stream_context_get_params' );
+			}
+		);
+		if ( ! $can ) {
+			return null; // Who asks says it.
 		}
 		// The connection and the talk about the certificate each have this limit.
 		$time = GuardNgin_Htaccess::cap( GuardNgin_Job::cap( 8 ) ) / 2;
@@ -725,7 +783,6 @@ class GuardNgin_Check_Security {
 		}
 		$p    = stream_context_get_params( $s );
 		$cert = isset( $p['options']['ssl']['peer_certificate'] ) ? openssl_x509_parse( $p['options']['ssl']['peer_certificate'] ) : null;
-		fclose( $s ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		return is_array( $cert ) ? $cert : null;
 	}
 

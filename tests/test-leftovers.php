@@ -653,6 +653,15 @@ leftover_group( 'leftovers: what a log says', static function () {
 		return 'A leftover file was deleted' === $e['title'];
 	} ) );
 	same( 'and in History', 1, preg_match( '~copy in the database\)\. 4 lines, 2 messages from ~', $e[0]['data']['message'] ) );
+	$l = array_slice( GuardNgin_Fixes::log(), -1 )[0];
+	same( 'and in the line that the command line shows, but not twice', array( 1, false ), array( preg_match( '~copy in the database\)\. wp-admin/error_log: 4 lines, 2 messages from .* answers as before\.$~', $l['message'] ), isset( $l['old']['files'][ $log ]['say'] ) ) );
+	lay( $log, a_log() );
+	left_points( true );
+	GuardNgin_Fixes::apply( 'known-files', 'anna' );
+	$e = array_values( array_filter( get_option( 'guardngin_events' ), static function ( $e ) {
+		return 'A leftover file was deleted' === $e['title'];
+	} ) );
+	same( 'who it was', array( 'automatic', 'anna' ), array_column( array_column( $e, 'data' ), 'by' ) );
 } );
 
 leftover_group( 'leftovers: ordinary logs alarm nobody, and nothing private is said', static function () {
@@ -861,11 +870,14 @@ leftover_group( 'leftovers: Undo', static function () {
 	};
 	$line = $go();
 	$text = json_encode( $line );
+	$item = GuardNgin_Tools::item( 'house-files', 'fix', 'x', 'Copies. It does this by itself in the next night. More.', 'known-files' );
+	same( 'before Undo the point is as it was', $item['detail'], GuardNgin_Fixes::judge( $item )['detail'] );
 	same( 'the copy itself is not in the line', true, strlen( $text ) < 2000 );
 	$r = GuardNgin_Fixes::undo( $line['key'] );
 	clearstatcache();
 	same( 'both are back as they were', array( true, a_log(), $rnd, 0640, true ), array( $r['ok'], file_get_contents( ABSPATH . $log ), file_get_contents( ABSPATH . 'wp-admin/.rnd' ), fileperms( ABSPATH . $log ) & 0777, filemtime( ABSPATH . $log ) < time() - 29 * 86400 ) );
 	same( 'it does not begin again by itself', 'undone', GuardNgin_Fixes::off( 'known-files' )['why'] );
+	same( 'a point from before Undo does not promise it either', 1, preg_match( '~^Somebody took this fix back .* by itself\. Copies\. It does not do this by itself now, a click does it\. More\.$~', GuardNgin_Fixes::judge( $item )['detail'] ) );
 	same( 'and the point does not promise it', array( 0, 1 ), array( preg_match( '~next night~', left_points()['house-files'] ), preg_match( '~a click does it~', left_points()['house-files'] ) ) );
 
 	$line = $go();

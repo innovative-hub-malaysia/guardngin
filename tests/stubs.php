@@ -93,13 +93,32 @@ function wp_hash( $data, $scheme = 'auth' ) {
 	return hash_hmac( 'md5', $data, wp_salt( $scheme ) );
 }
 /**
+ * What is in a folder, a file, and its sum. Without the functions of PHP that a test may switch off.
+ *
+ * @param string $dir Folder.
+ * @return array Names, sorted.
+ */
+function dir_names( $dir ) {
+	$out = array();
+	foreach ( new DirectoryIterator( $dir ) as $f ) {
+		$f->isDot() || $out[] = $f->getFilename();
+	}
+	sort( $out );
+	return $out;
+}
+function file_text( $file ) {
+	$f = new SplFileObject( $file, 'rb' );
+	return $f->getSize() ? $f->fread( $f->getSize() ) : '';
+}
+/**
  * Delete the test folder.
  *
  * @param string $dir Folder.
  */
 function wipe( $dir ) {
-	foreach ( is_dir( $dir ) ? array_diff( scandir( $dir ), array( '.', '..' ) ) : array() as $f ) {
-		is_dir( "$dir/$f" ) && ! is_link( "$dir/$f" ) ? wipe( "$dir/$f" ) : unlink( "$dir/$f" );
+	foreach ( is_dir( $dir ) ? dir_names( $dir ) : array() as $f ) {
+		$is = new SplFileInfo( "$dir/$f" );
+		$is->isDir() && ! $is->isLink() ? wipe( "$dir/$f" ) : unlink( "$dir/$f" );
 	}
 	is_dir( $dir ) && rmdir( $dir );
 }
@@ -161,7 +180,10 @@ $GLOBALS['mailer'] = 'Fake_Mailer';
 
 // Hooks, in the order of WordPress: number, then who came first.
 $GLOBALS['hooks'] = array();
-function has_filter( $h, $f ) {
+function has_filter( $h, $f = null ) {
+	if ( null === $f ) {
+		return has_action( $h );
+	}
 	foreach ( isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array() as $p => $list ) {
 		if ( in_array( $f, array_column( $list, 0 ), true ) ) {
 			return $p;
@@ -283,8 +305,12 @@ function wp_remote_post( $url, $args ) {
 	if ( ! empty( $GLOBALS['post_server'] ) ) {
 		return $GLOBALS['post_server']( $url, $args );
 	}
-	if ( is_array( $args['body'] ) ) {
+	if ( isset( $args['body'] ) && is_array( $args['body'] ) ) {
 		return isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax']( $url, $args ) : new WP_Error( 'x', 'no answer' );
+	}
+	if ( ! isset( $args['body'] ) || ! is_string( $args['body'] ) ) {
+		// Not a form: a question to a server.
+		return wp_remote_get( $url, $args );
 	}
 	preg_match_all( '~name="([^"]+)"\r\n\r\n(.*?)\r\n--~s', $args['body'], $m );
 	$post = array_combine( $m[1], $m[2] );
@@ -305,7 +331,9 @@ function wp_remote_post( $url, $args ) {
 	}
 	request();
 	list( $_POST, $GLOBALS['hooks'], WPCF7_Submission::$data ) = $keep;
-	return $GLOBALS['dead'] ? new WP_Error( 'x', 'timeout' ) : array( 'code' => 200, 'headers' => array(), 'body' => json_encode( array( 'status' => $state ) ) );
+	$r = $GLOBALS['dead'] ? new WP_Error( 'x', 'timeout' ) : array( 'code' => 200, 'headers' => array(), 'body' => json_encode( array( 'status' => $state ) ) );
+	do_action( 'http_api_debug', $r, 'response', 'WpOrg\Requests\Requests', $args, $url );
+	return $r;
 }
 $GLOBALS['web']  = null;
 $GLOBALS['late'] = null;
@@ -533,7 +561,7 @@ function untrailingslashit( $p ) {
 	return rtrim( $p, '/' );
 }
 function path_is_absolute( $p ) {
-	return '' !== $p && '/' === $p[0];
+	return '' !== (string) $p && '/' === $p[0];
 }
 
 /** As in WordPress, only the used parts. */
@@ -563,6 +591,15 @@ $GLOBALS['asked'] = array();
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['asked'][]   = $url;
 	$GLOBALS['last_args'] = $args;
+	// As in WordPress: when another plugin answers, nobody is told about it.
+	$r = apply_filters( 'pre_http_request', false, $args, $url );
+	if ( false === $r ) {
+		$r = stub_answer( $url, $args );
+		do_action( 'http_api_debug', $r, 'response', 'WpOrg\Requests\Requests', $args, $url );
+	}
+	return $r;
+}
+function stub_answer( $url, $args ) {
 	if ( ! empty( $GLOBALS['server'] ) ) {
 		return $GLOBALS['server']( $url, $args );
 	}
@@ -810,6 +847,9 @@ class WP_Automatic_Updater {
 // Posts and pictures.
 $GLOBALS['postmeta'] = array();
 $GLOBALS['posts']    = array();
+function get_theme_root() {
+	return WP_CONTENT_DIR . '/themes';
+}
 function wp_get_upload_dir() {
 	return array( 'basedir' => $GLOBALS['uploads'], 'baseurl' => isset( $GLOBALS['uploads_url'] ) ? $GLOBALS['uploads_url'] : 'https://www.example.com/wp-content/uploads' );
 }

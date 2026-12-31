@@ -115,18 +115,16 @@ class GuardNgin_Check_Maillog {
 	 */
 	private static function enquiries( $times, $forms ) {
 		global $wpdb;
-		if ( function_exists( 'form_vault_status' ) ) {
-			$is = form_vault_status();
-			// Form Vault says something about unsent ones since version 2.1. Before that, they are counted below.
-			if ( isset( $is['unsent']['open'], $is['unsent']['first'], $is['unsent']['last'] ) && ! empty( $is['healthy'] ) && ! empty( $is['saves_since'] ) && $is['saves_since'] <= $times[0][0] && ( ! $is['unsent']['open'] || $is['unsent']['last'] < $times[0][0] - MINUTE_IN_SECONDS || $is['unsent']['first'] > end( $times )[1] + MINUTE_IN_SECONDS ) ) {
-				// It has all of them, and somebody said "done" for each one.
-				return array( 0, '' );
-			}
+		$is = GuardNgin_Vault_Link::status();
+		// Form Vault says something about unsent ones since version 2.1. Before that, they are counted below.
+		if ( isset( $is['unsent']['open'], $is['unsent']['first'], $is['unsent']['last'] ) && ! empty( $is['healthy'] ) && ! empty( $is['saves_since'] ) && $is['saves_since'] <= $times[0][0] && ( ! $is['unsent']['open'] || $is['unsent']['last'] < $times[0][0] - MINUTE_IN_SECONDS || $is['unsent']['first'] > end( $times )[1] + MINUTE_IN_SECONDS ) ) {
+			// It has all of them, and somebody said "done" for each one.
+			return array( 0, '' );
 		}
 		$out  = array( $forms, 'Look for them where the form keeps them.' );
 		$loud = $wpdb->suppress_errors( true );
 		foreach ( array(
-			'Open them in Form Vault.'                  => "SELECT COUNT(*) FROM {$wpdb->prefix}dfv_submissions WHERE is_spam = 0 AND submitted_at BETWEEN %s AND %s",
+			'Open them in Form Vault.'                  => "SELECT COUNT(*) FROM {$wpdb->prefix}" . GuardNgin_Vault_Link::TABLE . " WHERE is_spam = 0 AND submitted_at BETWEEN %s AND %s",
 			'Open them under Flamingo > Inbound Messages.' => "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'flamingo_inbound' AND post_status = 'publish' AND post_date_gmt BETWEEN %s AND %s",
 		) as $where => $sql ) {
 			$n = 0;

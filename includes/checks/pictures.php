@@ -81,9 +81,9 @@ class GuardNgin_Check_Pictures {
 						arsort( $d['big'] );
 						$d['big'] = array_slice( $d['big'], 0, 10, true );
 					}
-					if ( is_file( $p . '.webp' ) ) {
+					if ( GuardNgin_Sight::is_file( $p . '.webp' ) ) {
 						$d['pair'] = $d['pair'] ? $d['pair'] : $p;
-					} elseif ( ! is_file( preg_replace( '~\.\w+$~', '.webp', $p ) ) ) {
+					} elseif ( ! GuardNgin_Sight::is_file( preg_replace( '~\.\w+$~', '.webp', $p ) ) ) {
 						++$d['no'];
 						if ( $f->getSize() > 100 * KB_IN_BYTES ) {
 							++$d['big_no'];
@@ -151,7 +151,7 @@ class GuardNgin_Check_Pictures {
 	public static function judge_progress( $n, $s ) {
 		$t = 'GuardNgin_Tools';
 		if ( null === $n['all'] ) {
-			return array( $t::item( 'pictures-webp', 'ask', 'The pictures could not be counted', 'The database gave no answer. Check again.' ) );
+			return array( $t::item( 'pictures-webp', 'ask', 'The pictures could not be counted', 'The database gave no answer. Check again.' ) + array( 'unknown' => 'try' ) );
 		}
 		$wait  = $n['all'] - $n['done'];
 		$none  = $n['done'] - $n['copies'];
@@ -217,7 +217,8 @@ class GuardNgin_Check_Pictures {
 		if ( $ok || $bad ) {
 			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone', 'cdn', 'cache' ), true ) ? 'no' : null ) );
 		}
-		if ( $ok || ( ! $bad && 'yes' === GuardNgin_Rules::sending() ) ) {
+		$dark = isset( $served['unknown'] );
+		if ( $ok || ( ! $bad && ! $dark && 'yes' === GuardNgin_Rules::sending() ) ) {
 			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : ( method_exists( 'GuardNgin_Rules', 'is_kept' ) && GuardNgin_Rules::is_kept() ? 'The server may call a copy jpeg. Browsers show it all the same. The newer lines against that do not work here.' : '' ) );
 		}
 		$why = GuardNgin_Rules::why_not( 'webp' );
@@ -245,6 +246,9 @@ class GuardNgin_Check_Pictures {
 				$t::item( 'pictures-not-sent', 'info', 'New pictures get no WebP copy here, because this server does not send them', trim( GuardNgin_Rules::blocked() . ' The pictures work as before. For smaller pictures ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' ) ),
 				array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'webp' ) ) ) )
 			);
+		}
+		if ( $dark ) {
+			return $served; // The website did not answer now. What it did the last time is no answer.
 		}
 		if ( ! $n || 'picture' === $why ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies comes with the first picture that can be used for a test' );
@@ -307,7 +311,7 @@ class GuardNgin_Check_Pictures {
 			return $t::item( 'pictures-rule', 'ok', 'Browsers get the WebP copies' );
 		}
 		if ( 'error' === $new ) {
-			return $t::item( 'pictures-rule', 'info', 'It could not be tested whether browsers get the WebP copies' );
+			return $t::item( 'pictures-rule', 'info', 'It could not be tested whether browsers get the WebP copies' ) + array( 'unknown' => 'try' );
 		}
 		return $t::item( 'pictures-rule', 'ask', $rule ? 'The rule for WebP is there, but browsers do not get the copies' : 'WebP copies exist, but nothing sends them to browsers', $rule ? 'Clear the cache or CDN first. If that does not help, ask the hosting company to add the rule to the web server: Nginx does not read .htaccess.' : 'Ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' );
 	}
@@ -319,7 +323,7 @@ class GuardNgin_Check_Pictures {
 	 */
 	private static function rule() {
 		foreach ( array( wp_get_upload_dir()['basedir'], WP_CONTENT_DIR, untrailingslashit( ABSPATH ) ) as $dir ) {
-			$text = is_readable( $dir . '/.htaccess' ) ? (string) file_get_contents( $dir . '/.htaccess' ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$text = GuardNgin_Sight::text( $dir . '/.htaccess' );
 			if ( preg_match( '~^\s*RewriteRule\s.*\.webp~mi', $text ) ) {
 				return true;
 			}

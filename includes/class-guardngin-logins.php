@@ -47,12 +47,21 @@ class GuardNgin_Logins {
 	}
 
 	/**
+	 * Are the logins where WordPress keeps them? A plugin can keep them in another place.
+	 *
+	 * @return bool
+	 */
+	private static function is_usual() {
+		return 'WP_User_Meta_Session_Tokens' === apply_filters( 'session_token_manager', 'WP_User_Meta_Session_Tokens' );
+	}
+
+	/**
 	 * The same, when their logins are where WordPress keeps them.
 	 *
 	 * @return array|null Ids. Null = the database did not answer, or a plugin keeps the logins in another place.
 	 */
 	private static function readable() {
-		return 'WP_User_Meta_Session_Tokens' === apply_filters( 'session_token_manager', 'WP_User_Meta_Session_Tokens' ) ? self::people() : null;
+		return self::is_usual() ? self::people() : null;
 	}
 
 	/**
@@ -102,7 +111,8 @@ class GuardNgin_Logins {
 		$t      = 'GuardNgin_Tools';
 		$people = self::readable();
 		if ( null === $people ) {
-			return array( $t::item( 'security-old-logins', 'info', 'Old logins of administrators could not be read', 'A plugin may keep the logins in another place. Then GuardNgin does not end them.' ) );
+			// The database can answer again tomorrow, the plugin stays.
+			return array( $t::item( 'security-old-logins', 'info', 'Old logins of administrators could not be read', 'A plugin may keep the logins in another place. Then GuardNgin does not end them.' ) + array( 'unknown' => self::is_usual() ? 'try' : 'never' ) );
 		}
 		$n = 0;
 		foreach ( $people as $id ) {

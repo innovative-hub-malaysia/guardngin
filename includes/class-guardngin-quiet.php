@@ -145,8 +145,17 @@ class GuardNgin_Quiet {
 	 * @param int    $line Line.
 	 */
 	public static function log( $text, $file, $line ) {
-		if ( ini_get( 'log_errors' ) ) {
-			error_log( "GuardNgin: $text in $file on line $line" ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+		if ( ! class_exists( 'GuardNgin_Sight', false ) ) {
+			return; // It is loaded right after this class: only when an update of GuardNgin is half done, its file is not there.
 		}
+		// A server can switch both functions off. Then PHP 8 would stop here, and this runs in the request of a visitor.
+		GuardNgin_Sight::aside(
+			static function () use ( $text, $file, $line ) {
+				$on = GuardNgin_Sight::ask( 'ini_get', 'log_errors' );
+				if ( null === $on || $on ) {
+					GuardNgin_Sight::ask( 'error_log', "GuardNgin: $text in $file on line $line" );
+				}
+			}
+		);
 	}
 }

@@ -128,6 +128,10 @@ class GuardNgin_Check_Forms {
 		}
 		$url   = get_permalink( $page );
 		$r     = $t::get( $url );
+		if ( ! $r['code'] ) {
+			$out[] = $t::item( 'forms-page-' . $id, 'info', $name . ': its page could not be read', $url . ' ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' );
+			return $out;
+		}
 		$bad   = 200 === $r['code'] ? self::page_problem( $r['body'] ) : 'the page ' . $t::answer( $r );
 		$out[] = $t::item( 'forms-page-' . $id, $bad ? 'ask' : 'ok', $name . ( $bad ? ': ' . $bad : ' is on the page, with its script' ), $url );
 		return $out;
@@ -204,11 +208,11 @@ class GuardNgin_Check_Forms {
 		$also = self::integrations( $form );
 		$list = $also ? 'The entry also goes to: ' . $t::join( self::titles( $also ) ) . '.' : '';
 		if ( GuardNgin_Runner::readonly() ) {
-			return $t::item( $id, 'info', $name . ': not tested', trim( 'This is a read-only run. ' . $list ) );
+			return $t::item( $id, 'info', $name . ': not tested', trim( 'This is a read-only run. ' . $list ) ) + array( 'unknown' => 'never' );
 		}
 		$why = self::refuse( $form );
 		if ( $why ) {
-			return $t::item( $id, $why[0], $name . ': not tested', $why[1] );
+			return $t::item( $id, $why[0], $name . ': not tested', $why[1] ) + array( 'unknown' => 'never' );
 		}
 		$last  = self::last( $form->id() );
 		$state = self::state( $form, $also );
@@ -232,7 +236,7 @@ class GuardNgin_Check_Forms {
 		if ( $also && ! $state['on'] ) {
 			return $t::item( $id, 'ask', $name . ': the test waits for a click', $list . $next ) + $button;
 		}
-		return $t::item( $id, 'info', $name . ': not tested yet', GuardNgin_Settings::get( 'form_test' ) ? 'The next automatic check sends a test. Or send it now.' : 'The automatic test is off.' ) + $button;
+		return $t::item( $id, 'info', $name . ': not tested yet', GuardNgin_Settings::get( 'form_test' ) ? 'The next automatic check sends a test. Or send it now.' : 'The automatic test is off.' ) + array( 'unknown' => 'never' ) + $button;
 	}
 
 	/**
@@ -311,8 +315,11 @@ class GuardNgin_Check_Forms {
 	 * @return string
 	 */
 	private static function title( $name ) {
+		if ( 'form-vault' === $name && GuardNgin_Vault_Link::inside() ) {
+			return 'Form Vault'; // Then it is not in the list of plugins.
+		}
 		$file = self::main_file( $name );
-		$head = is_readable( $file ) ? get_file_data( $file, array( 'name' => 'Plugin Name' ) ) : array();
+		$head = GuardNgin_Sight::data( $file, array( 'name' => 'Plugin Name' ) );
 		return empty( $head['name'] ) ? $name : wp_strip_all_tags( $head['name'] );
 	}
 
@@ -411,7 +418,7 @@ class GuardNgin_Check_Forms {
 		}
 		$why = self::refuse( $form );
 		if ( $why ) {
-			return GuardNgin_Tools::item( 'forms-test-' . $id, $why[0], 'Form "' . $form->title() . '": not tested', $why[1] );
+			return GuardNgin_Tools::item( 'forms-test-' . $id, $why[0], 'Form "' . $form->title() . '": not tested', $why[1] ) + array( 'unknown' => 'never' );
 		}
 		return self::submit( $form, $pages[ $id ] ) + self::buttons( $form, self::integrations( $form ) );
 	}
@@ -514,7 +521,7 @@ class GuardNgin_Check_Forms {
 				}
 			}
 			if ( $n['held'] && ! GuardNgin_Settings::get( 'test_email' ) ) {
-				$item = $t::item( $id, 'info', $name . ': works up to its email, sending was not tested', 'The form took the test and made its email. GuardNgin did not send it, because there is no address for tests. So nobody knows yet whether the server can send. To test that too, put GUARDNGIN_TEST_EMAIL in wp-config.php.' );
+				$item = $t::item( $id, 'info', $name . ': works up to its email, sending was not tested', 'The form took the test and made its email. GuardNgin did not send it, because there is no address for tests. So nobody knows yet whether the server can send. To test that too, put GUARDNGIN_TEST_EMAIL in wp-config.php.' ) + array( 'unknown' => 'never' );
 			} elseif ( $n['held'] ) {
 				$item = $t::item( $id, 'ask', $name . ': GuardNgin stopped the email of the test', 'Another plugin changed the receiver again, so the client could have got it. Visitors are not affected. A person must test this form.' );
 			} elseif ( $n['sent'] ) {
@@ -528,7 +535,7 @@ class GuardNgin_Check_Forms {
 			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.' );
 			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $code ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );
 		}
-		return self::keep( $form->id(), $item, $sum, $also );
+		return self::keep( $form->id(), GuardNgin_Vault_Work::tested( $item, $form->id(), $start, $state, ! empty( $n['held'] ) ), $sum, $also );
 	}
 
 	/**
@@ -571,7 +578,7 @@ class GuardNgin_Check_Forms {
 						continue;
 					}
 					if ( ! in_array( $name, array( 'theme', 'other code' ), true ) ) {
-						$out[ $name ][] = WP_PLUGIN_DIR . '/' . $name;
+						$out[ $name ][] = GuardNgin_Vault_Link::holds( $file ) ? GuardNgin_Vault_Link::inside() : WP_PLUGIN_DIR . '/' . $name;
 					}
 					if ( 'theme' === $name && preg_match( '~^.*?/themes/[^/]+(?=/)~', $file, $m ) ) {
 						$out[ $name ][] = $m[0];
@@ -648,7 +655,7 @@ class GuardNgin_Check_Forms {
 	private static function redirect_does( $id ) {
 		global $wpdb;
 		$file = self::main_file( 'wpcf7-redirect' );
-		$head = is_readable( $file ) ? get_file_data( $file, array( 'version' => 'Version' ) ) : array();
+		$head = GuardNgin_Sight::data( $file, array( 'version' => 'Version' ) );
 		if ( ! isset( $head['version'] ) || ! in_array( (int) $head['version'], self::REDIRECT_VERSIONS, true ) ) {
 			return 'unknown version';
 		}
@@ -690,12 +697,10 @@ class GuardNgin_Check_Forms {
 	 * @return string What else, or why it cannot be read. Empty = quiet.
 	 */
 	private static function vault_does( $id, $name ) {
-		$file = self::main_file( $name );
-		$head = is_readable( $file ) ? get_file_data( $file, array( 'version' => 'Version' ) ) : array();
-		if ( ! isset( $head['version'] ) || 2 !== (int) $head['version'] ) {
+		if ( 2 !== (int) GuardNgin_Vault_Link::version( self::main_file( $name ) ) ) {
 			return 'unknown version';
 		}
-		return has_action( 'dfv_test_captured' ) ? 'other code does something with its tests' : '';
+		return GuardNgin_Vault_Link::shares_tests() ? 'other code does something with its tests' : '';
 	}
 
 	/**
@@ -732,11 +737,11 @@ class GuardNgin_Check_Forms {
 		$mail          = false;
 		$n             = 0;
 		foreach ( $paths as $path ) {
-			if ( is_dir( $path ) && is_readable( $path ) ) {
+			if ( GuardNgin_Sight::is_dir( $path ) && GuardNgin_Sight::readable( $path ) ) {
 				$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ) );
-			} elseif ( is_file( $path ) ) {
+			} elseif ( GuardNgin_Sight::is_file( $path ) ) {
 				$files = array( new SplFileInfo( $path ) );
-			} elseif ( 0 === strpos( $path, WP_PLUGIN_DIR . '/' ) && ! file_exists( $path ) && false === strpos( $path, "eval()'d code" ) ) {
+			} elseif ( 0 === strpos( $path, WP_PLUGIN_DIR . '/' ) && GuardNgin_Sight::gone( $path ) && false === strpos( $path, "eval()'d code" ) ) {
 				continue; // Still in the list of active plugins, but deleted: it does nothing.
 			} else {
 				return true;
@@ -746,7 +751,7 @@ class GuardNgin_Check_Forms {
 					if ( ! preg_match( '~\.(php|inc|phtml)$~i', $f->getFilename() ) ) {
 						continue;
 					}
-					$code = ++$n > 5000 ? false : @file_get_contents( $f->getPathname() ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+					$code = ++$n <= 5000 && GuardNgin_Sight::readable( $f->getPathname() ) ? GuardNgin_Sight::text( $f->getPathname() ) : false;
 					if ( false === $code ) {
 						return true;
 					}
@@ -794,6 +799,9 @@ class GuardNgin_Check_Forms {
 	public static function owner( $file ) {
 		$file = wp_normalize_path( $file );
 		$dir  = trailingslashit( wp_normalize_path( WP_PLUGIN_DIR ) );
+		if ( GuardNgin_Vault_Link::holds( $file ) ) {
+			return 'form-vault'; // The same add-on, also when it is a part of GuardNgin.
+		}
 		if ( 0 === strpos( $file, $dir ) ) {
 			$name = strtok( substr( $file, strlen( $dir ) ), '/' );
 			return in_array( $name, array( 'contact-form-7', 'guardngin' ), true ) ? '' : $name;
@@ -923,7 +931,7 @@ class GuardNgin_Check_Forms {
 		foreach ( array( 'Divi contact form' => '[et_pb_contact_form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
 			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
-				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 only. A person must test this one. The email of the test goes to the client.' );
+				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 only. A person must test this one. The email of the test goes to the client.' ) + array( 'unknown' => 'never' );
 			}
 		}
 		if ( ! $out && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {
@@ -941,7 +949,7 @@ class GuardNgin_Check_Forms {
 		$t = 'GuardNgin_Tools';
 		$r = $t::get( home_url( '/' ) );
 		if ( 200 !== $r['code'] ) {
-			return array( $t::item( 'forms-whatsapp', 'info', 'WhatsApp: the home page could not be read' ) );
+			return array( $t::item( 'forms-whatsapp', 'info', 'WhatsApp: the home page could not be read' ) + array( 'unknown' => 'try' ) );
 		}
 		$numbers = self::numbers( $r['body'] );
 		$plugin  = $t::active( 'click-to-chat-for-whatsapp/click-to-chat.php' );

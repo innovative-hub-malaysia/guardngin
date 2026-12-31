@@ -266,7 +266,7 @@ class GuardNgin_Watch {
 	 * @return array|null Option => number. Null when there is none.
 	 */
 	private static function proof() {
-		$text = is_readable( self::proof_file() ) ? (string) file_get_contents( self::proof_file() ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$text = GuardNgin_Sight::ask( 'is_readable', self::proof_file() ) ? (string) GuardNgin_Sight::ask( 'file_get_contents', self::proof_file() ) : '';
 		if ( ! preg_match( '~: (\d+) (\d+) (\w+)\s*$~', $text, $m ) ) {
 			return null;
 		}
@@ -306,7 +306,7 @@ class GuardNgin_Watch {
 	 */
 	private static function write_proof( $numbers ) {
 		$all = array( self::OPTION => (int) $numbers[ self::OPTION ], self::NOTES => (int) $numbers[ self::NOTES ] );
-		if ( wp_mkdir_p( dirname( self::proof_file() ) ) ) {
+		if ( function_exists( 'file_put_contents' ) && wp_mkdir_p( dirname( self::proof_file() ) ) ) {
 			@file_put_contents( self::proof_file(), "<?php\nexit; // GuardNgin keeps here that this website was looked at: " . implode( ' ', $all ) . ' ' . self::sign( 'proof', $all ) . "\n", LOCK_EX ); // phpcs:ignore
 		}
 	}
@@ -1060,7 +1060,7 @@ class GuardNgin_Watch {
 				$now['supers'] = self::supers();
 			}
 			$now['plugins'] = self::names( WP_PLUGIN_DIR );
-			$now['mu']      = is_dir( WPMU_PLUGIN_DIR ) ? self::sums( self::names( WPMU_PLUGIN_DIR ), WPMU_PLUGIN_DIR ) : array();
+			$now['mu']      = GuardNgin_Sight::gone( WPMU_PLUGIN_DIR ) ? array() : self::sums( self::names( WPMU_PLUGIN_DIR ), WPMU_PLUGIN_DIR );
 			$now['loaders'] = self::sums( array_fill_keys( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ), 1 ), WP_CONTENT_DIR );
 		}
 		$now['doubles'] = self::doubles( $now['admins'] );
@@ -1223,13 +1223,13 @@ class GuardNgin_Watch {
 	 * @return array|null Name => 1. Null when it could not be read.
 	 */
 	private static function names( $dir ) {
-		$list = is_readable( $dir ) ? scandir( $dir ) : false;
+		$list = GuardNgin_Sight::readable( $dir ) ? GuardNgin_Sight::ask( 'scandir', $dir ) : false;
 		if ( ! is_array( $list ) ) {
 			return null;
 		}
 		$out = array();
 		foreach ( $list as $name ) {
-			if ( '.' !== $name[0] && 'index.php' !== $name && ( is_dir( $dir . '/' . $name ) || 'php' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) ) {
+			if ( '.' !== $name[0] && 'index.php' !== $name && ( GuardNgin_Sight::ask( 'is_dir', $dir . '/' . $name ) || 'php' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) ) {
 				$out[ $name ] = 1;
 			}
 		}
@@ -1241,16 +1241,23 @@ class GuardNgin_Watch {
 	 *
 	 * @param array|null $names Name => 1.
 	 * @param string     $dir   Folder.
-	 * @return array|null
+	 * @return array|null Null when nobody can see whether they are there, or what is in them.
 	 */
 	private static function sums( $names, $dir ) {
 		$out = array();
 		foreach ( (array) $names as $name => $one ) {
 			$file = $dir . '/' . $name;
 			if ( is_file( $file ) ) {
-				$out[ $name ] = GuardNgin_Check_Security::firewall_of( $file ) ? 'known' : ( is_readable( $file ) ? self::sum_of( $name, (string) file_get_contents( $file ) ) : 'closed' );
+				$whose = GuardNgin_Check_Security::firewall_of( $file );
+				$text  = is_readable( $file ) ? GuardNgin_Sight::ask( 'file_get_contents', $file ) : false;
+				if ( null === $whose || null === $text ) {
+					return null;
+				}
+				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? self::sum_of( $name, (string) $text ) : 'closed' );
 			} elseif ( is_dir( $file ) ) {
 				$out[ $name ] = 'folder';
+			} elseif ( ! GuardNgin_Sight::gone( $file ) ) {
+				return null;
 			}
 		}
 		return null === $names ? null : $out;
@@ -1276,7 +1283,7 @@ class GuardNgin_Watch {
 	 * @return string
 	 */
 	public static function structure( $text ) {
-		if ( ! function_exists( 'token_get_all' ) ) {
+		if ( ! GuardNgin_Sight::can( 'token_get_all' ) ) {
 			return $text;
 		}
 		$out  = '';

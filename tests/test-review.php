@@ -241,46 +241,20 @@ group( '15', static function () {
 	same( '15 no redirects by WordPress', 0, $GLOBALS['last_args']['redirection'] );
 } );
 
+require_once __DIR__ . '/private-words.php';
+
 group( '16', static function () {
-	// "May we" is allowed: the sentence of a recommendation is written for the client. The other words are in a list that is
-	// not in this repository, because it is public: "screen: x" = not in a text, "x" = nowhere.
-	$bad     = array();
-	$file    = (string) getenv( 'GUARDNGIN_PRIVATE_WORDS' );
-	$screen  = array();
-	$nowhere = array();
-	foreach ( is_file( $file ) ? file( $file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) : array() as $line ) {
-		$line = trim( $line );
-		if ( '' === $line || '#' === $line[0] ) {
-			continue;
-		}
-		$word     = preg_quote( trim( preg_replace( '~^screen: ~', '', $line ) ), '~' );
-		$screen[] = $word;
-		0 === strpos( $line, 'screen: ' ) || $nowhere[] = $word;
-	}
-	$find = static function ( $words ) {
-		return '~(?<!\w)(?:' . implode( '|', $words ) . ')(?!\w)~';
-	};
-	if ( ! $screen ) {
-		echo "SKIPPED 16 private words: GUARDNGIN_PRIVATE_WORDS is not set\n";
-	}
-	$own = $find( array_merge( array( '[Oo]ur', '(?<!May )we', 'We', 'ours' ), $screen ) );
+	// "May we" is allowed: the sentence of a recommendation is written for the client.
+	$bad = array();
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $f ) {
 		foreach ( token_get_all( file_get_contents( $f ) ) as $x ) {
-			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && preg_match( $own, $x[1] ) ) {
+			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && ( preg_match( '~\b([Oo]ur|(?<!May )we|We|ours)\b~', $x[1] ) || gn_private( $x[1], true ) ) ) {
 				$bad[] = basename( $f ) . ':' . $x[2];
 			}
 		}
 	}
 	same( '16 no internal words', array(), $bad );
-	$bad = array();
-	foreach ( $nowhere ? new RecursiveIteratorIterator( new RecursiveCallbackFilterIterator( new RecursiveDirectoryIterator( GUARDNGIN_DIR, FilesystemIterator::SKIP_DOTS ), static function ( $f ) {
-		return '.git' !== $f->getFilename();
-	} ) ) : array() as $f ) {
-		foreach ( preg_grep( $find( $nowhere ), file( $f->getPathname() ) ) as $n => $line ) {
-			$bad[] = substr( $f->getPathname(), strlen( GUARDNGIN_DIR ) ) . ':' . ( $n + 1 );
-		}
-	}
-	same( '16 private words are nowhere', array(), $bad );
+	gn_has_private( '16 private words in the texts' );
 } );
 
 group( '17', static function () {
