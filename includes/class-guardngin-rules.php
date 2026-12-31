@@ -278,8 +278,15 @@ class GuardNgin_Rules {
 	 */
 	private static function put( $text ) {
 		$file = self::file();
-		$tmp  = $file . '.gn-tmp';
+		$tmp  = $file . '.' . ( function_exists( 'getmypid' ) ? getmypid() : wp_rand() ) . '.gn-tmp';
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
+		foreach ( (array) @scandir( dirname( $file ) ) as $name ) {
+			$left = dirname( $file ) . '/' . $name;
+			// Left by a process that was killed. A new one can belong to a process that works at this moment.
+			if ( preg_match( '~^\.htaccess(\.\d+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
+				@unlink( $left );
+			}
+		}
 		if ( null !== $text ) {
 			$n = @file_put_contents( $tmp, $text );
 			if ( strlen( $text ) === $n && file_get_contents( $tmp ) === $text ) {

@@ -441,7 +441,7 @@ rules( 'every byte stays', static function () {
 
 rules( 'the disk is full', static function () {
 	// A folder with the name of the new file: nothing can be written there, as on a full disk.
-	$full = $GLOBALS['uploads'] . '/.htaccess.gn-tmp';
+	$full = $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp';
 	$was  = "Options -Indexes\r\n";
 	htaccess( $was );
 	mkdir( $full );
@@ -687,10 +687,10 @@ webp_rules( 'the server stops following', static function () {
 	server( 'follow' );
 	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
 	server( 'ignore' );
-	mkdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	mkdir( $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp' );
 	$run();
 	same( 'stops: still there, and the log says so', array( array( 'webp' ), true, false ), array( GuardNgin_Rules::here(), false !== strpos( $message(), 'The rule is still in uploads/.htaccess.' ), strpos( $message(), 'taken out' ) ) );
-	rmdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	rmdir( $GLOBALS['uploads'] . '/.htaccess.' . getmypid() . '.gn-tmp' );
 	// A cache came in between.
 	mixing();
 	same( 'stops: mixed up, found by the fix itself', array( false, $was, 'cache' ), array( $run()[0], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
@@ -785,4 +785,15 @@ webp_rules( 'last details', static function () {
 	sort( $on );
 	sort( $all[1] );
 	same( 'details: every answer for the page is connected', $all[1], $on );
+} );
+
+rules( 'files of other processes', static function () {
+	$up  = $GLOBALS['uploads'];
+	$all = array( '.htaccess.gn-tmp' => 7200, '.htaccess.1.gn-tmp' => 7200, '.htaccess.2.gn-tmp' => 60, '.htaccess.old' => 7200, 'x.gn-tmp' => 7200 );
+	foreach ( $all as $name => $age ) {
+		file_put_contents( "$up/$name", 'x' );
+		touch( "$up/$name", time() - $age );
+	}
+	same( 'temp: the rule is written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
+	same( 'temp: only an old leftover goes', array( '.htaccess', '.htaccess.2.gn-tmp', '.htaccess.old', 'a b.jpg', 'x.gn-tmp' ), array_values( array_diff( scandir( $up ), array( '.', '..' ) ) ) );
 } );
