@@ -83,6 +83,8 @@
 - [ ] The same with `WP_CACHE` off: no point. With "UTC+0" under Settings > General on a server that is on UTC: the point has a button and says that no time zone was chosen
 - [ ] Kill PHP during the test of "salt postfix" (`kill -9`, a second after the setting is off): two minutes later the timer has tested it, History has one line with Undo
 - [ ] A Divi or Contact Form 7 page that a visitor opens during the change: its form works afterwards
+- [ ] A theme made with Sage, or a plugin with Smarty: its templates in `wp-content/cache` are no "PHP files that nobody knows"
+- [ ] Linux, a folder `2777` with a group that the account is not in: the rights stay as they are, and the folder is counted
 - [ ] `wp guardngin keep <id> "<reason>"` for a yellow point: "Ignored" and the reason on the dashboard. For `security-admins`: refused
 - [ ] Email: "No change since", no question. Change a letter in the option `guardngin_mail_servers`: a question with the old and the new mail server and both dates
 - [ ] All-In-One Security with its firewall: "Only known PHP files in uploads: 2 (All-In-One Security)", no question

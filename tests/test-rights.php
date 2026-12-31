@@ -404,8 +404,8 @@ group( 'rights: what is left alone', static function () {
 	$was = rights_all();
 	$i   = rights_point();
 	// updraft and my-backups themselves. Nobody looks into them, or into another website, or behind a link.
-	same( 'left: a person hears how many', array( 'ask', '', true, true ), array( $i['status'], $i['fix'], rights_says( $i['detail'], 'to a backup or to another website: 2.' ), rights_says( $i['detail'], 'For example: wp-content/' ) ) );
-	same( 'left: nothing is changed', array( 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website: 2. GuardNgin leaves them alone, so nothing was changed.', $was ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], rights_all() ) );
+	same( 'left: a person hears how many', array( 'ask', '', true, true ), array( $i['status'], $i['fix'], rights_says( $i['detail'], 'to a backup or to another website, or that hand on their group to new files: 2. GuardNgin leaves them alone, with everything in them.' ), rights_says( $i['detail'], 'For example: wp-content/' ) ) );
+	same( 'left: nothing is changed', array( 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website, or that hand on their group to new files: 2. GuardNgin leaves them alone, so nothing was changed.', $was ), array( GuardNgin_Fixes::apply( 'file-rights', 'anna' )['message'], rights_all() ) );
 	same( 'left: files behind a link', array( '777', '666' ), array( decoct( fileperms( $beside ) & 0777 ), decoct( fileperms( "$beside/x.php" ) & 0777 ) ) );
 	// Beside such a folder, with a name that begins like it. And wp-content itself, also with a file of that name in it.
 	rights_site( array( 'wp-content/updraft/' => 0755, 'wp-content/updraft-notes.txt' => 0666, 'wp-content/updraft.txt' => 0666, 'wp-content/wp-config.php' => 0644 ) );
@@ -418,8 +418,50 @@ group( 'rights: what is left alone', static function () {
 	// Together with files that are repaired the others are still named.
 	rights_site( array( 'index.php' => 0666, 'wp-content/updraft/' => 0777 ) );
 	$i = rights_point();
-	same( 'left: together with others', array( 'fix', true ), array( $i['status'], rights_says( $i['detail'], 'another website: 1. GuardNgin leaves them alone. GuardNgin takes' ) ) );
+	same( 'left: together with others', array( 'fix', true ), array( $i['status'], rights_says( $i['detail'], 'to new files: 1. GuardNgin leaves them alone, with everything in them. GuardNgin takes' ) ) );
 	same( 'left: together with others, and then', array( true, array( '644', '777' ), 'ask' ), array( GuardNgin_Fixes::apply( 'file-rights', 'automatic' )['ok'], rights_of( 'index.php', 'wp-content/updraft' ), rights_point()['status'] ) );
+
+	// A folder that hands on its group to new files. When PHP is not in this group, the server takes this away together with
+	// the right, and nobody but the server can give it back.
+	$shared = array( 'index.php' => 0666, 'wp-content/uploads/shared/' => 02777, 'wp-content/uploads/team/' => 02775 );
+	$mode   = static function ( $dir ) {
+		clearstatcache();
+		return decoct( fileperms( ABSPATH . $dir ) & 07777 );
+	};
+	rights_site( $shared );
+	if ( '2777' === $mode( 'wp-content/uploads/shared' ) ) {
+		rights_night();
+		same( 'group is handed on, PHP is in this group: only the right to write goes', array( '2755', '2755', '644' ), array( $mode( 'wp-content/uploads/shared' ), $mode( 'wp-content/uploads/team' ), $mode( 'index.php' ) ) );
+		GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+		same( 'group is handed on, PHP is in this group: Undo', array( '2777', '2775', '666' ), array( $mode( 'wp-content/uploads/shared' ), $mode( 'wp-content/uploads/team' ), $mode( 'index.php' ) ) );
+		foreach ( array( 'another group' => array( 999999 ), 'nobody knows' => array() ) as $what => $groups ) {
+			GuardNgin_Rights::$groups = $groups;
+			rights_site( $shared );
+			$i = rights_point();
+			same( "group is handed on, $what: counted, the others are repaired", array( 'fix', true ), array( $i['status'], rights_says( $i['detail'], 'to new files: 1. GuardNgin leaves them alone' ) ) );
+			// Also when an older version has put it on the list.
+			$GLOBALS['options'][ GuardNgin_Rights::STATE ]['all'] = GuardNgin_Rights::pack( array( 'index.php' => 0666, 'wp-content/uploads/shared' => 02777 ) );
+			$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
+			same( "group is handed on, $what: the folder stays as it is", array( true, '2777', '2775', '644' ), array( $r['ok'], $mode( 'wp-content/uploads/shared' ), $mode( 'wp-content/uploads/team' ), $mode( 'index.php' ) ) );
+		}
+		// The server takes it away all the same: the rights did change, so there is an Undo, and nobody says "as before".
+		GuardNgin_Rights::$groups = null;
+		rights_site( $shared );
+		rights_point();
+		$inner           = $GLOBALS['ajax'];
+		$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner, $mode ) {
+			if ( '2755' === $mode( 'wp-content/uploads/shared' ) ) {
+				chmod( ABSPATH . 'wp-content/uploads/shared', 0755 );
+			}
+			return $inner( $url, $args );
+		};
+		$r               = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
+		$GLOBALS['ajax'] = $inner;
+		$line            = GuardNgin_Fixes::log()[0];
+		GuardNgin_Fixes::undo( $line['key'] );
+		same( 'group is handed on, and lost: Undo gives the right to write back', array( true, true, '777' ), array( $r['ok'], null !== $line['old'], substr( $mode( 'wp-content/uploads/shared' ), -3 ) ) );
+	}
+	GuardNgin_Rights::$groups = null;
 
 	// The folders of WordPress themselves are links.
 	rights_site( array( 'index.php' => 0666 ) );
@@ -598,6 +640,13 @@ group( 'rights: wp-config.php', static function () {
 	symlink( $beside, ABSPATH . 'wp-config.php' );
 	$i = rights_config();
 	same( 'config: a link, a person is asked', array( 'ask', 'wp-config.php rights: 644', false, 0644 ), array( $i['status'], $i['title'], GuardNgin_Fixes::apply( 'config-rights', 'anna' )['ok'], fileperms( $beside ) & 0777 ) );
+	$say = array( 1, 0 );
+	$has = static function ( $text ) {
+		return array( preg_match( '~wp-config\.php is only a link to another file here, so GuardNgin leaves the rights of the files alone\. Ask the hosting company to~', $text ), preg_match( '~It is not known as which user~', $text ) );
+	};
+	same( 'config: a link, and that is the reason', $say, $has( $i['detail'] ) );
+	chmod( ABSPATH . 'index.php', 0666 );
+	same( 'config: a link, the same reason for the other files', array( 'ask', '', $say ), array( rights_point()['status'], rights_point()['fix'], $has( rights_point()['detail'] ) ) );
 	unlink( $beside );
 
 	// One folder higher, as WordPress looks for it.
@@ -806,7 +855,7 @@ group( 'rights: a name that no database keeps', static function () {
 	if ( @touch( $bad ) ) {
 		chmod( $bad, 0666 );
 		$i = rights_point();
-		same( 'broken name: left alone, and counted', array( true, true ), array( rights_says( $i['detail'], 'change: 1.' ), rights_says( $i['detail'], 'another website: 1.' ) ) );
+		same( 'broken name: left alone, and counted', array( true, true ), array( rights_says( $i['detail'], 'change: 1.' ), rights_says( $i['detail'], 'to new files: 1.' ) ) );
 	}
 } );
 

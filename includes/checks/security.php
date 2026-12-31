@@ -253,7 +253,7 @@ class GuardNgin_Check_Security {
 		if ( ! ( $mode & 0027 ) ) {
 			return $t::item( 'security-config-mode', 'ok', $title );
 		}
-		$ask = 'It must be 640 or stricter, because this file holds the password of the database. ' . ( 'other' === $by ? 'PHP runs here as another user than the owner of the file. So GuardNgin changes nothing: with a wrong group the website would stop. Ask the hosting company to set it to 640, with the group that PHP runs in, and to open the website after it.' : 'It is not known as which user PHP runs here, so GuardNgin changes nothing. Ask the hosting company to set it to 640, and to open the website after it.' );
+		$ask = 'It must be 640 or stricter, because this file holds the password of the database. ' . ( 'other' === $by ? 'PHP runs here as another user than the owner of the file. So GuardNgin changes nothing: with a wrong group the website would stop. Ask the hosting company to set it to 640, with the group that PHP runs in, and to open the website after it.' : ( GuardNgin_Rights::no_owner() ? GuardNgin_Rights::no_owner() : 'It is not known as which user PHP runs here, so GuardNgin changes nothing.' ) . ' Ask the hosting company to set it to 640, and to open the website after it.' );
 		return 'own' === $by
 			? $t::item( 'security-config-mode', 'fix', $title, 'This file holds the password of the database, and others on the server may read it. GuardNgin sets it to 640 or stricter and tests the website. When the website does not answer, the old rights come back.', 'config-rights' )
 			: $t::item( 'security-config-mode', 'ask', $title, $ask );

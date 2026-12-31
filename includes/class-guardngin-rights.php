@@ -35,6 +35,9 @@ class GuardNgin_Rights {
 	/** Folders of backup plugins. They are left alone. */
 	const BACKUPS = '~backup|updraft|wpvivid|backwpup|duplicator|snapshot|ai1wm~i';
 
+	/** Groups that this PHP is in. Null = ask the server. Only the tests change it. @var array|null */
+	public static $groups = null;
+
 	/** Old rights of the change that is not tested yet. @var array */
 	private static $open = array();
 
@@ -100,7 +103,7 @@ class GuardNgin_Rights {
 			// wp-config.php has a point of its own.
 			return;
 		}
-		if ( $other || ! $clean || $s['uid'] !== $d['owner'] ) {
+		if ( $other || ! $clean || $s['uid'] !== $d['owner'] || self::hands_on( $s ) ) {
 			$d['left'] += $all ? 1 : 0;
 			return;
 		}
@@ -173,7 +176,7 @@ class GuardNgin_Rights {
 			return array( 'ok' => false, 'message' => 'A person must decide about these files. Nothing was changed.', 'later' => true );
 		}
 		if ( ! $plan && $left ) {
-			return array( 'ok' => false, 'message' => 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website: ' . $left . '. GuardNgin leaves them alone, so nothing was changed.', 'later' => true );
+			return array( 'ok' => false, 'message' => 'Everybody on the server may change some files and folders that belong to another user, to a backup or to another website, or that hand on their group to new files: ' . $left . '. GuardNgin leaves them alone, so nothing was changed.', 'later' => true );
 		}
 		$r = self::start( $plan );
 		if ( $r['ok'] && $more > 0 ) {
@@ -252,7 +255,7 @@ class GuardNgin_Rights {
 		$plan   = array();
 		foreach ( $paths as $path ) {
 			$s   = self::stat( $path );
-			$new = $s && $s['uid'] === $owner ? self::less( $path, $s['mode'], $wanted ) : null;
+			$new = $s && $s['uid'] === $owner && ! self::hands_on( $s ) ? self::less( $path, $s['mode'], $wanted ) : null;
 			if ( null !== $new && $new !== $s['mode'] ) {
 				$plan[ $path ] = array( $s['mode'], $new );
 			}
@@ -325,7 +328,7 @@ class GuardNgin_Rights {
 		$done = array();
 		foreach ( $plan as $path => $two ) {
 			$s = self::stat( $path );
-			if ( $s && $s['mode'] === $two[1] ) {
+			if ( $s && self::is( $s, $two[1] ) ) {
 				$done[ $path ] = $two;
 			}
 		}
@@ -413,12 +416,41 @@ class GuardNgin_Rights {
 	 */
 	private static function set( $path, $from, $to ) {
 		$s = self::stat( $path );
-		if ( ! $s || $s['mode'] !== $from ) {
+		if ( ! $s || ! self::is( $s, $from ) ) {
 			return false;
 		}
 		@chmod( self::full( $path ), $to ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 		$s = self::stat( $path );
-		return $s && $s['mode'] === $to;
+		return $s && self::is( $s, $to );
+	}
+
+	/**
+	 * Does it have these rights? Only the right to read, write and open counts: a server can take the other signs away.
+	 *
+	 * @param array $s    See stat().
+	 * @param int   $mode Rights.
+	 * @return bool
+	 */
+	private static function is( $s, $mode ) {
+		return ( $s['mode'] & 0777 ) === ( $mode & 0777 );
+	}
+
+	/**
+	 * Does this folder hand on its group to new files, and would it lose that? A server takes the sign for it away at every
+	 * change by somebody who is not in the group, and GuardNgin cannot give it back.
+	 *
+	 * @param array $s See stat().
+	 * @return bool
+	 */
+	private static function hands_on( $s ) {
+		if ( ! ( $s['mode'] & 02000 ) || ( function_exists( 'posix_geteuid' ) && 0 === posix_geteuid() ) ) {
+			return false;
+		}
+		$in = self::$groups;
+		if ( null === $in ) {
+			$in = function_exists( 'posix_getgroups' ) && function_exists( 'posix_getegid' ) ? array_merge( (array) posix_getgroups(), array( posix_getegid() ) ) : array();
+		}
+		return ! in_array( $s['gid'], $in, true );
 	}
 
 	/**
@@ -580,7 +612,7 @@ class GuardNgin_Rights {
 	 * Rights and owner of a file or folder, as they are now.
 	 *
 	 * @param string $path Path.
-	 * @return array|null mode, uid, dir. Null for a link, for anything else that is no file, and when it is gone.
+	 * @return array|null mode, uid, gid, dir. Null for a link, for anything else that is no file, and when it is gone.
 	 */
 	public static function stat( $path ) {
 		$full = rtrim( self::full( $path ), '/' );
@@ -589,7 +621,7 @@ class GuardNgin_Rights {
 		if ( ! $s || ! in_array( $s['mode'] & 0170000, array( 0100000, 0040000 ), true ) ) {
 			return null;
 		}
-		return array( 'mode' => $s['mode'] & 07777, 'uid' => $s['uid'], 'dir' => 0040000 === ( $s['mode'] & 0170000 ) );
+		return array( 'mode' => $s['mode'] & 07777, 'uid' => $s['uid'], 'gid' => $s['gid'], 'dir' => 0040000 === ( $s['mode'] & 0170000 ) );
 	}
 
 	/**

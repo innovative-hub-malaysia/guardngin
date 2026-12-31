@@ -709,6 +709,40 @@ group( 'cache rule: PHP files that are there', static function () {
 		same( "there $n: no name in the title", false, strpos( $i['files-cache-php']['title'], 'x.php' ) );
 		same( "there $n: not by itself", array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
 	}
+	// Compiled templates, as Smarty 4.6.5, Smarty 5.9.5 and Blade 13.50 have written them here. Only the folders are others.
+	$sum    = str_repeat( '0123456789abcdef', 2 );
+	$smarty = array(
+		"cache/smarty/{$sum}01234567_0.file.page.tpl.php"  => "<?php\n/* Smarty version 4.6.5, created on 2026-12-31 18:19:13\n  from '/home/user/theme/page.tpl' */\n\n/* @var Smarty_Internal_Template \$_smarty_tpl */\nif (\$_smarty_tpl->_decodeProperties(\$_smarty_tpl, array (\n  'version' => '4.6.5',\n),false)) {\nfunction content_6b (Smarty_Internal_Template \$_smarty_tpl) {\n?>\n<p><?php echo htmlspecialchars((string)\$_smarty_tpl->tpl_vars['name']->value, ENT_QUOTES, 'UTF-8', true);?>\n</p><?php\n}\n}\n",
+		"cache/smarty/{$sum}01234567_0.file_page.tpl.php"  => "<?php\n/* Smarty version 5.9.5, created on 2026-12-31 18:19:13\n  from 'file:page.tpl' */\n\n/* @var \\Smarty\\Template \$_smarty_tpl */\nif (\$_smarty_tpl->getCompiled()->isFresh(\$_smarty_tpl, array (\n  'version' => '5.9.5',\n))) {\nfunction content_6b (\\Smarty\\Template \$_smarty_tpl) {\n?>\n<p><?php echo htmlspecialchars((string)\$_smarty_tpl->getValue('name'), ENT_QUOTES, 'UTF-8', true);?>\n</p><?php\n}\n}\n",
+	);
+	$from   = WP_CONTENT_DIR . '/themes/child/views/page.blade.php';
+	$blade  = "<?php \$__env->startSection('body'); ?>\n<p><?php echo e(\$name); ?></p> <?php if(\$a): ?> yes <?php endif; ?>\n<?php \$__env->stopSection(); ?>\n\n<?php echo \$__env->make('base', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?><?php /**PATH $from ENDPATH**/ ?>";
+	$short  = "cache/acorn/framework/views/$sum.php";
+	$say    = static function ( $files ) {
+		cache_site( $files + array( 'themes/child/views/page.blade.php' => '<p>{{ $name }}</p>' ) );
+		$i = cache_points();
+		return isset( $i['files-cache-php'] ) ? $i['files-cache-php']['title'] : 'nothing';
+	};
+	same( 'template: Smarty and Blade are no question', 'nothing', $say( $smarty + array( $short => $blade, "cache/acorn/framework/views/{$sum}01234567.php" => "$blade\n" ) ) );
+	same( 'template: and the rule comes by itself', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+	$name = array_keys( $smarty )[1];
+	$text = $smarty[ $name ];
+	foreach ( array(
+		'Blade under another name'       => array( 'cache/acorn/x.php' => $blade ),
+		'Blade, its file does not exist' => array( $short => str_replace( 'page.blade', 'gone.blade', $blade ) ),
+		'Blade, made from another file'  => array( $short => str_replace( $from, WP_CONTENT_DIR . '/themes/child/style.css', $blade ), 'themes/child/style.css' => 'a{}' ),
+		'Blade, something after the end' => array( $short => $blade . '<?php echo 1;' ),
+		'Blade with a way in'            => array( $short => str_replace( '<p>', "<p><?php eval( base64_decode( 'eA==' ) ); ?>", $blade ) ),
+		'Blade that reads a request'     => array( $short => str_replace( '<p>', '<p><?php $f = $_REQUEST["f"]; $f( 1 ); ?>', $blade ) ),
+		'only the name of Blade'         => array( $short => '<?php echo 1;' ),
+		'Smarty under another name'      => array( 'cache/smarty/x.php' => $text ),
+		'Smarty with a way in'           => array( $name => str_replace( '<p>', '<p><?php system( "id" ); ?>', $text ) ),
+		'Smarty with a hidden way in'    => array( $name => str_replace( '<p>', '<p><?php echo `id`; ?>', $text ) ),
+		'only the name of Smarty'        => array( $name => '<?php echo 1;' ),
+		'Smarty, its sign further down'  => array( $name => "<?php echo 1; ?>\n" . $text ),
+	) as $what => $files ) {
+		same( "template: $what, a person looks", 'PHP files in the cache folders that nobody knows: 1', $say( $files ) );
+	}
 } );
 
 group( 'cache rule: the log of the server', static function () {

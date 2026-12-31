@@ -44,6 +44,21 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
+= 1.3.8 =
+* PHP files in the cache folders: on some websites the rule was taken out again although it worked, because the first page came slowly and the next one from the page cache. GuardNgin compares the right pages now, and tries it once more on these websites. After a real failure it tries again a week later, and not only after 90 days.
+* "Already in order" is only said after GuardNgin has looked at that moment. Before that a fix could say it on a website that nobody had checked yet.
+* The rule against PHP files in uploads and the smaller pictures: well-known rules for the folders of WordPress itself do not stop them any more.
+* A picture, a file or a link that is missing on a page of the website is a point of its own now, and it names the page. Before that it was only one of the "addresses that visitors do not find". Addresses that are only signs are robots.
+* Pictures in a layout of the Divi library count only when a page uses the layout.
+* Serious PHP errors: errors of commands that somebody typed on the server do not count, also with the tools of cPanel.
+* The mail server of the domain: GuardNgin compares it itself, and asks only when it has changed, with the old one, the new one and the dates.
+* The size of the database is compared from the beginning again after tables were changed to InnoDB, because they need more space then.
+* Old PHP logs in the folders of WordPress, known PHP files in uploads, compiled templates in the cache folders: GuardNgin knows them and says so.
+* Clearer words: on how many pages a form is that nobody has tested, and what counts as one picture.
+* A point can be ignored with a reason from the command line. The dashboard shows the reason.
+* Rights of files: folders that hand on their group to new files stay as they are when the server would take that away. When wp-config.php is a link, the point says so.
+* When PHP is stopped in the middle of a test, the test files go some minutes later, and what was finished before has its Undo.
+
 = 1.3.6 =
 * PHP files cannot be opened in the cache folders any more (WP Rocket, Divi, LiteSpeed Cache, Jetpack Boost, Hummingbird). GuardNgin writes the rule by itself, tests it on the website, and takes it out again when something is not as before. When a plugin needs PHP files there, a person decides. With Undo.
 * wp-config.php: other accounts on the server cannot read it any more. GuardNgin sets stricter rights by itself, also for the copies that All-In-One Security makes. When the website does not answer after it, the old rights come back at once. With Undo.

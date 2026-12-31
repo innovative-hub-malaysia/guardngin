@@ -975,10 +975,33 @@ class GuardNgin_Cache_Rule {
 		}
 		$code = (string) file_get_contents( $path, false, null, 0, 2000 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
-		if ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) ) {
+		if ( preg_match( '~^class __TwigTemplate_\w+ extends ~m', $code ) || self::is_template( $path ) ) {
 			return true;
 		}
 		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
+	}
+
+	/**
+	 * Is this a compiled template of Smarty or Blade (themes made with Sage)? Only other code includes it.
+	 *
+	 * Their signs are easy to copy, so the name of the file must fit too, the file that Blade made it from must be there, and
+	 * nothing may stand in it that a page has no need for.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	private static function is_template( $path ) {
+		$smarty = 1 === preg_match( '~^[0-9a-f]{40}_\d+\.\w+[._].+\.php$~', basename( $path ) );
+		if ( ( ! $smarty && ! preg_match( '~^[0-9a-f]{32,40}\.php$~', basename( $path ) ) ) || filesize( $path ) > MB_IN_BYTES ) {
+			return false;
+		}
+		$code = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( $smarty ) {
+			$is = preg_match( '~\A<\?php\s+/\* Smarty version \d[^\n]*, created on [^\n]+\s+from \'[^\n]+\' \*/\s+/\* @var \\\\?Smarty~', $code );
+		} else {
+			$is = preg_match( '~<\?php /\*\*PATH (\S[^\n]*\.blade\.php) ENDPATH\*\*/ \?>\s*\z~', $code, $m ) && @is_file( $m[1] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		return $is && ! preg_match( '~`|\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|php://|\b(?:eval|assert|create_function|call_user_func\w*|base64_decode|gz\w+|str_rot13|(?:shell_)?exec|system|passthru|popen|proc_open|pcntl_\w+|curl_\w+|fopen|fwrite|file_(?:get|put)_contents|move_uploaded_file)\s*\(~i', $code );
 	}
 
 	/**
