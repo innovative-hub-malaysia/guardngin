@@ -670,12 +670,19 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * Look in so many folders of uploads at most.
+	 *
+	 * @var int
+	 */
+	public static $most = 5000;
+
+	/**
 	 * Folders in uploads that the rule for PHP files would close, with every picture in them: their name ends in .php.
 	 *
-	 * @param int $most Look in so many folders at most.
-	 * @return array|null Names in uploads. Null = more folders than that, and none found until there.
+	 * @return array|null Names in uploads. Null = more folders than $most, and none found until there.
 	 */
-	public static function folders( $most = 5000 ) {
+	public static function folders() {
+		$most = self::$most;
 		$base = wp_normalize_path( wp_get_upload_dir()['basedir'] );
 		$out  = array();
 		$all  = array( '' );

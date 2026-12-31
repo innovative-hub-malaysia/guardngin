@@ -797,7 +797,14 @@ rules( 'folders with a name like a PHP file', static function () {
 	mkdir( "$up/a.jpg" );
 	touch( "$up/2026/12/x.php" );
 	same( 'folders: found, files and other names not', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
-	same( 'folders: too many is not "none"', array( null, array( '2026/12/shop.php' ) ), array( GuardNgin_Rules::folders( 2 ), GuardNgin_Rules::folders( 5 ) ) );
+	GuardNgin_Rules::$most = 5;
+	same( 'folders: found before the limit', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
+	GuardNgin_Rules::$most = 2;
+	same( 'folders: too many is not "none"', null, GuardNgin_Rules::folders() );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'folders: too many, a person is asked', array( 'ask', true ), array( $i['status'], 0 === strpos( $i['confirm'], 'Uploads has too many folders' ) ) );
+	same( 'folders: too many, never by itself', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+	GuardNgin_Rules::$most = 5000;
 	mkdir( "$up/sites/2/2026/12/x.php", 0777, true );
 	same( 'folders: a site of a network too', true, in_array( 'sites/2/2026/12/x.php', GuardNgin_Rules::folders(), true ) );
 	rmdir( "$up/sites/2/2026/12/x.php" );

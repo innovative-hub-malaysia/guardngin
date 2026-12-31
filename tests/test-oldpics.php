@@ -9,6 +9,7 @@ require_once __DIR__ . '/tools-pictures.php';
 
 /** Answers the questions of the job from the arrays of the tests. */
 class Oldpics_Db extends Fake_Db {
+	public $twice = 0;
 	/** Pictures of staff. @return array */
 	private function pictures() {
 		$out = array_filter( array_keys( $GLOBALS['posts'] ), static function ( $id ) {
@@ -55,6 +56,10 @@ class Oldpics_Db extends Fake_Db {
 				}
 			}
 			ksort( $out );
+			$out = array_values( $out );
+			if ( $this->twice && $out && $out[0]->id === (string) $this->twice ) {
+				array_unshift( $out, $out[0] );
+			}
 			// Two at a time.
 			return array_slice( $out, 0, 2 );
 		}
@@ -168,6 +173,8 @@ group( 'old totals', static function () use ( $P ) {
 	update_post_meta( 6, $P::SAVED, '-' );
 	same( 'totals: one still waits', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
 	same( 'totals: and the line says so', array( 'info', '1 of 3 pictures have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
+	$GLOBALS['wpdb']->twice = 1;
+	same( 'totals: a file name that is stored twice', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
 	$GLOBALS['wpdb']->last_error = 'gone away';
 	same( 'totals: no answer of the database is not "all done"', array( null, null, null ), array_slice( $n(), 0, 3 ) );
 	$GLOBALS['wpdb'] = $db;
@@ -291,6 +298,7 @@ oldpics( 'lines', static function () use ( $P ) {
 		do {
 			$items = GuardNgin_Check_Pictures::uploads( $job );
 		} while ( null === $items );
+		same( 'old: only one step has this line', 1, count( array_keys( array_column( array_merge( $items, GuardNgin_Check_Pictures::progress() ), 'id' ), 'pictures-webp', true ) ) );
 		return array_column( array_merge( $items, GuardNgin_Check_Pictures::progress() ), 'title', 'id' )['pictures-webp'];
 	};
 	same( 'old: line while the copies are made', '0 of 3 pictures have a WebP copy', $line() );
@@ -436,13 +444,22 @@ oldpics( 'timer', static function () use ( $P ) {
 	$P::night();
 	same( 'timer: more to do, again after a minute', true, abs( wp_next_scheduled( $P::NIGHT ) - time() - 60 ) < 3 );
 	GuardNgin_Lock::give( $lock );
+	$home              = $GLOBALS['server'];
+	$planned           = null;
+	$GLOBALS['server'] = static function () use ( $home, $P, &$planned ) {
+		$planned = wp_next_scheduled( $P::NIGHT );
+		return $home();
+	};
 	$P::night();
+	same( 'timer: planned before the work', true, (bool) $planned );
 	same( 'timer: all done, no timer any more', array( 6, false ), array( copies_made(), wp_next_scheduled( $P::NIGHT ) ) );
 	unset( $GLOBALS['zone'] );
 	// The round of the timer starts it.
 	delete_option( GuardNgin_Runner::ROUND );
 	$S::part();
 	same( 'timer: comes after the round', true, (bool) wp_next_scheduled( $P::NIGHT ) );
+	$S::deactivate();
+	same( 'timer: GuardNgin is switched off', false, wp_next_scheduled( $P::NIGHT ) );
 } );
 
 // The function of WordPress for names of any language, everywhere in these files.
