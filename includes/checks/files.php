@@ -7,9 +7,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
-// In the request that updates GuardNgin the list of classes is still the one of the version before.
-require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
-require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+foreach ( array( 'htaccess', 'headers', 'includes', 'logins', 'cache-rule', 'rights' ) as $guardngin_file ) {
+	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
+}
 
 /**
  * Class GuardNgin_Check_Files
@@ -56,7 +57,7 @@ class GuardNgin_Check_Files {
 				ABSPATH . $dir,
 				static function ( $f ) use ( $job, $sums, $names ) {
 					$name = GuardNgin_Tools::short( $f->getPathname() );
-					if ( $f->isFile() && ! isset( $sums[ $name ] ) && count( $job->data['extra'] ) < 2000 ) {
+					if ( $f->isFile() && ! isset( $sums[ $name ] ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) && count( $job->data['extra'] ) < 2000 ) {
 						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
 					}
 				},
@@ -432,7 +433,7 @@ class GuardNgin_Check_Files {
 				}
 			}
 		}
-		$known = '~^(\.htaccess|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|google[0-9a-f]+\.html|BingSiteAuth\.xml|.*\.php)$~i';
+		$known = '~^(\.htaccess(\.guardngin)?|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|google[0-9a-f]+\.html|BingSiteAuth\.xml|.*\.php)$~i';
 		$other = array();
 		foreach ( (array) scandir( ABSPATH ) as $name ) {
 			if ( is_file( ABSPATH . $name ) && ! preg_match( $known, $name ) && ! self::is_open_copy( $name ) ) {
@@ -452,7 +453,7 @@ class GuardNgin_Check_Files {
 	public static function is_open_copy( $name ) {
 		return 1 === preg_match( '~\.(sql|sql\.gz|zip|tar|tgz|gz|rar|7z|bak|bk|old|orig|save|swp)$~i', $name )
 			|| 1 === preg_match( '~^wp-config(?!\.php$|-sample\.php$).+~i', $name )
-			|| 1 === preg_match( '~^\.htaccess.+~', $name )
+			|| ( 1 === preg_match( '~^\.htaccess.+~', $name ) && '.htaccess' . GuardNgin_Htaccess::BESIDE !== $name )
 			|| 1 === preg_match( '~^(phpinfo|info|test|adminer|installer)\.php$~i', $name );
 	}
 

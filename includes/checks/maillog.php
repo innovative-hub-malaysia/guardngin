@@ -117,7 +117,8 @@ class GuardNgin_Check_Maillog {
 		global $wpdb;
 		if ( function_exists( 'form_vault_status' ) ) {
 			$is = form_vault_status();
-			if ( ! empty( $is['healthy'] ) && ! empty( $is['saves_since'] ) && $is['saves_since'] <= $times[0][0] && ( ! $is['unsent']['open'] || $is['unsent']['last'] < $times[0][0] - MINUTE_IN_SECONDS || $is['unsent']['first'] > end( $times )[1] + MINUTE_IN_SECONDS ) ) {
+			// Form Vault says something about unsent ones since version 2.1. Before that, they are counted below.
+			if ( isset( $is['unsent']['open'], $is['unsent']['first'], $is['unsent']['last'] ) && ! empty( $is['healthy'] ) && ! empty( $is['saves_since'] ) && $is['saves_since'] <= $times[0][0] && ( ! $is['unsent']['open'] || $is['unsent']['last'] < $times[0][0] - MINUTE_IN_SECONDS || $is['unsent']['first'] > end( $times )[1] + MINUTE_IN_SECONDS ) ) {
 				// It has all of them, and somebody said "done" for each one.
 				return array( 0, '' );
 			}

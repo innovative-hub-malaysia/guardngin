@@ -168,10 +168,34 @@ group( '10', static function () {
 	}
 } );
 
+/**
+ * The options that GuardNgin saves, from its own code: constants that it reads or writes as an option.
+ *
+ * @return array Names.
+ */
+function own_options() {
+	$code = '';
+	$all  = array();
+	foreach ( glob( GUARDNGIN_DIR . '{includes,includes/checks}/*.php', GLOB_BRACE ) as $f ) {
+		$text  = file_get_contents( $f );
+		$class = preg_match( '~^class (\w+)~m', $text, $m ) ? $m[1] : '';
+		$code .= str_replace( 'self::', $class . '::', $text );
+		preg_match_all( "~const (\w+)\s*= '(guardngin_\w+)';~", $text, $found, PREG_SET_ORDER );
+		foreach ( $found as $one ) {
+			$all[ $class . '::' . $one[1] ] = $one[2];
+		}
+	}
+	return array_values( array_filter( $all, static function ( $name ) use ( $code ) {
+		return preg_match( '~(?:(?:get|update|add|delete)_option|::fresh)\( ' . preg_quote( $name, '~' ) . '\b~', $code );
+	}, ARRAY_FILTER_USE_KEY ) );
+}
+
 group( '12', static function () {
 	$GLOBALS['stub_multisite'] = array( 1, 2, 3 );
+	$own = own_options();
+	same( '12 the options are found', array( true, array() ), array( count( $own ) > 20, array_diff( array( 'guardngin_fix_open', 'guardngin_fix_log', 'guardngin_settings', 'guardngin_events' ), $own ) ) );
 	foreach ( array( 1, 2, 3 ) as $b ) {
-		$GLOBALS['blogs'][ $b ] = array( 'guardngin_settings' => 'x', 'guardngin_results' => 'x', 'guardngin_jobs' => 'x', 'guardngin_lock' => 'x', 'external_updates-guardngin' => 'x', 'blogname' => 'stays' );
+		$GLOBALS['blogs'][ $b ] = array_fill_keys( $own, 'x' ) + array( 'guardngin_settings' => 'x', 'guardngin_results' => 'x', 'guardngin_jobs' => 'x', 'guardngin_lock' => 'x', 'external_updates-guardngin' => 'x', 'blogname' => 'stays' );
 	}
 	switch_to_blog( 1 );
 	defined( 'WP_UNINSTALL_PLUGIN' ) || define( 'WP_UNINSTALL_PLUGIN', 'x' );
@@ -217,16 +241,45 @@ group( '15', static function () {
 } );
 
 group( '16', static function () {
-	// "May we" is allowed: the sentence of a recommendation is written for the client.
-	$bad = array();
+	// "May we" is allowed: the sentence of a recommendation is written for the client. The other words are in a list that is
+	// not in this repository, because it is public: "screen: x" = not in a text, "x" = nowhere.
+	$bad     = array();
+	$file    = (string) getenv( 'GUARDNGIN_PRIVATE_WORDS' );
+	$screen  = array();
+	$nowhere = array();
+	foreach ( is_file( $file ) ? file( $file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES ) : array() as $line ) {
+		$line = trim( $line );
+		if ( '' === $line || '#' === $line[0] ) {
+			continue;
+		}
+		$word     = preg_quote( trim( preg_replace( '~^screen: ~', '', $line ) ), '~' );
+		$screen[] = $word;
+		0 === strpos( $line, 'screen: ' ) || $nowhere[] = $word;
+	}
+	$find = static function ( $words ) {
+		return '~(?<!\w)(?:' . implode( '|', $words ) . ')(?!\w)~';
+	};
+	if ( ! $screen ) {
+		echo "SKIPPED 16 private words: GUARDNGIN_PRIVATE_WORDS is not set\n";
+	}
+	$own = $find( array_merge( array( '[Oo]ur', '(?<!May )we', 'We', 'ours' ), $screen ) );
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $f ) {
 		foreach ( token_get_all( file_get_contents( $f ) ) as $x ) {
-			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && preg_match( '~\b(in Drive|[Oo]ur|(?<!May )we|We|ours|ih-backups|clientname|Malaysia|Claude)\b|\+60~', $x[1] ) ) {
+			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && preg_match( $own, $x[1] ) ) {
 				$bad[] = basename( $f ) . ':' . $x[2];
 			}
 		}
 	}
 	same( '16 no internal words', array(), $bad );
+	$bad = array();
+	foreach ( $nowhere ? new RecursiveIteratorIterator( new RecursiveCallbackFilterIterator( new RecursiveDirectoryIterator( GUARDNGIN_DIR, FilesystemIterator::SKIP_DOTS ), static function ( $f ) {
+		return '.git' !== $f->getFilename();
+	} ) ) : array() as $f ) {
+		foreach ( preg_grep( $find( $nowhere ), file( $f->getPathname() ) ) as $n => $line ) {
+			$bad[] = substr( $f->getPathname(), strlen( GUARDNGIN_DIR ) ) . ':' . ( $n + 1 );
+		}
+	}
+	same( '16 private words are nowhere', array(), $bad );
 } );
 
 group( '17', static function () {

@@ -52,7 +52,7 @@ $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 5
 	<ul class="gn-log">
 		<?php foreach ( $guardngin_log as $guardngin_l ) : ?>
 			<li><b><?php echo esc_html( isset( $guardngin_fixes[ $guardngin_l['fix'] ] ) ? $guardngin_fixes[ $guardngin_l['fix'] ]['title'] : $guardngin_l['fix'] ); ?></b>
-				<?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_l['time'] ) . ', ' . $guardngin_l['by'] . '. ' . ( $guardngin_l['ok'] ? '' : 'Failed: ' ) . $guardngin_l['message'] ); ?>
+				<?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_l['time'] ) . ', ' . $guardngin_l['by'] . '. ' . ( $guardngin_l['ok'] || isset( $guardngin_l['open'] ) ? '' : 'Failed: ' ) . $guardngin_l['message'] ); ?>
 				<?php if ( $guardngin_l['undone'] ) : ?>
 					<em><?php echo esc_html( 'Undone ' . wp_date( 'Y-m-d H:i', $guardngin_l['undone'] ) ); ?></em>
 				<?php elseif ( $guardngin_l['ok'] && ! empty( $guardngin_fixes[ $guardngin_l['fix'] ]['undo'] ) ) : ?>

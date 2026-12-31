@@ -261,6 +261,15 @@ group( 'keys: PHP is killed after the change', static function () {
 		$line = GuardNgin_Fixes::log()[0];
 		same( "killed $at: the setting is off, and the line knows the old value", array( false, false, array( 'next' => $was[1] ), array( 'on' => false ), 1 ), array( keys_on(), $line['ok'], $line['old'], $line['new'], preg_match( '~tests it again~', $line['message'] ) ) );
 		same( "killed $at: a visitor a moment later does nothing", array( false, 0 ), array( keys_later( 5 ), $events() ) );
+		$i = keys_point();
+		same( "killed $at: no point that something is wrong, or to press", null, $i );
+		$i = GuardNgin_Fixes::judge( GuardNgin_Tools::item( 'security-aios-keys', 'fix', 'x', 'As it was.', 'aios-keys' ), time() );
+		same( "killed $at: an older point says that the test is not finished", array( 'info', '', 'GuardNgin is still testing this. As it was.' ), array( $i['status'], $i['fix'], $i['detail'] ) );
+		// Another process works.
+		$GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] = ( time() + 60 ) . '|other';
+		$asked = count( $GLOBALS['asked'] );
+		same( "killed $at: not at the same time as something else", array( true, 0, 0, true ), array( keys_later(), GuardNgin_Fixes::log()[0]['open'], count( $GLOBALS['asked'] ) - $asked, isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ) && $GLOBALS['cron'][ $S::FIX_OPEN ] > time() + 60 ) );
+		unset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ], $GLOBALS['cron'][ $S::FIX_OPEN ] );
 		$GLOBALS['steps'] = array();
 		same( "killed $at: later the timer does the test", true, keys_later() );
 		$line = GuardNgin_Fixes::log()[0];
@@ -289,6 +298,15 @@ group( 'keys: PHP is killed after the change', static function () {
 		same( "killed, $what: put back, and it says so", array( false, 1, $was, false ), array( $line['ok'], preg_match( '~on again, as before~', $line['message'] ), array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), isset( $line['open'] ) ) );
 		same( "killed, $what: a person reads it", array( 'ask', 1 ), array( keys_point()['status'], preg_match( '~did not work: PHP stopped during~', keys_point()['detail'] ) ) );
 	}
+	// Somebody switched it on again before the test came.
+	keys_site();
+	$was = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
+	keys_killed( $do, $off );
+	list( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ) = $was;
+	$asked = count( $GLOBALS['asked'] );
+	keys_later();
+	$line = GuardNgin_Fixes::log()[0];
+	same( 'killed, and somebody switched it on: nothing to test, nothing is changed', array( false, 1, $was, $asked ), array( $line['ok'], preg_match( '~The setting is on, as before\.$~', $line['message'] ), array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), count( $GLOBALS['asked'] ) ) );
 	// Killed again and again in the later test.
 	keys_site();
 	$was = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
@@ -301,7 +319,7 @@ group( 'keys: PHP is killed after the change', static function () {
 			do_action( $S::FIX_OPEN );
 		}, $off );
 		// The lock of the one that was killed ends after some time.
-		unset( $GLOBALS['options'][ GuardNgin_Lock::NAME ] );
+		unset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] );
 	}
 	keys_later();
 	same( 'killed for ever: put back without a test', array( false, $was, false ), array( GuardNgin_Fixes::log()[0]['ok'], array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), get_option( $S::FIX_OPEN ) ) );
@@ -317,6 +335,47 @@ group( 'keys: PHP is killed after the change', static function () {
 	};
 	$r = GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
 	same( 'an error in the test: tested once more at once', array( true, true, false ), array( $r['ok'], GuardNgin_Fixes::log()[0]['ok'], get_option( $S::FIX_OPEN ) ) );
+	// The same error every time: then the setting comes back too.
+	keys_site();
+	$was             = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
+	$inner           = $GLOBALS['ajax'];
+	$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner ) {
+		if ( ! keys_on() ) {
+			throw new Error( 'another plugin' );
+		}
+		return $inner( $url, $args );
+	};
+	$do();
+	$tries = array( GuardNgin_Fixes::log()[0]['open'] );
+	for ( $n = 0; $n < 6 && keys_later(); $n++ ) {
+		$tries[] = isset( GuardNgin_Fixes::log()[0]['open'] ) ? GuardNgin_Fixes::log()[0]['open'] : 'closed';
+	}
+	same( 'an error in every test: three times, then it is on again', array( array( 1, 2, 3, 'closed' ), false, $was ), array( $tries, GuardNgin_Fixes::log()[0]['ok'], array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ) ) );
+	// Another plugin stops with an error when it hears of the change. The value is saved by then.
+	keys_site();
+	$was = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
+	add_action( 'update_option_' . KEYS_CONFIG, static function () {
+		throw new Error( 'another plugin' );
+	} );
+	$do();
+	same( 'an error after the setting was saved: done all the same', array( true, false ), array( GuardNgin_Fixes::log()[0]['ok'], keys_on() ) );
+	same( 'an error after the setting was saved: Undo too', array( true, $was ), array( GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'], array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ) ) );
+	// Also putting it back stops every time: not for ever.
+	keys_site();
+	keys_killed( $do, $off );
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ][0] = array( 'fix' => 'innodb', 'old' => array(), 'new' => array( 'tables' => array( 'wp_a' ) ) ) + GuardNgin_Fixes::log()[0];
+	$GLOBALS['wpdb']                               = new class() extends Fake_Db {
+		public $base_prefix = 'wp_';
+		public function get_results( $q = null ) {
+			throw new Error( 'the database is gone' );
+		}
+	};
+	for ( $n = 0; $n < 20 && keys_later(); $n++ ) {
+		$tries = isset( GuardNgin_Fixes::log()[0]['open'] ) ? $n + 1 : $tries;
+	}
+	$GLOBALS['wpdb'] = new Fake_Db();
+	$line            = GuardNgin_Fixes::log()[0];
+	same( 'an error every time, also when it is put back: it ends, and says it', array( 7, 6, false, false, 1, false ), array( $n, $tries, $line['ok'], isset( $line['open'] ), preg_match( '~could not put the old value back~', $line['message'] ), get_option( $S::FIX_OPEN ) ) );
 	// Before the change nothing is open.
 	keys_site();
 	$GLOBALS['refuse'] = GuardNgin_Fixes::LOG;
@@ -333,8 +392,19 @@ group( 'keys: PHP is killed after the change', static function () {
 	keys_killed( $do, $off );
 	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
 	$S::deactivate();
-	same( 'GuardNgin is switched off: first the test', array( true, false ), array( GuardNgin_Fixes::log()[0]['ok'], isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ) ) );
+	same( 'GuardNgin is switched off: first the test', array( true, false, false ), array( GuardNgin_Fixes::log()[0]['ok'], isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ), isset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] ) ) );
 	GuardNgin_Quiet::over( false );
+	// Another request is in the middle of this test at the same moment.
+	keys_site();
+	keys_killed( $do, $off );
+	$GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] = ( time() + 60 ) . '|other';
+	$was   = array( $GLOBALS['options'][ KEYS_CONFIG ], GuardNgin_Fixes::log()[0] );
+	$asked = count( $GLOBALS['asked'] );
+	$S::deactivate();
+	GuardNgin_Quiet::over( false );
+	same( 'switched off while it is tested: nothing is touched, the note stays', array( $was, $asked, true, false ), array( array( $GLOBALS['options'][ KEYS_CONFIG ], GuardNgin_Fixes::log()[0] ), count( $GLOBALS['asked'] ), (bool) get_option( $S::FIX_OPEN ), isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ) ) );
+	unset( $GLOBALS['wpdb']->rows[ GuardNgin_Lock::NAME ] );
+	same( 'switched on again: then it ends', array( true, true, false ), array( keys_later(), GuardNgin_Fixes::log()[0]['ok'], get_option( $S::FIX_OPEN ) ) );
 } );
 
 group( 'keys: after the change', static function () {

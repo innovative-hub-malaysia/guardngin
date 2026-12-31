@@ -6,7 +6,7 @@
  */
 
 // Backup: the list alone proves nothing.
-$dir = sys_get_temp_dir() . '/guardngin-tests-backup';
+$dir = sys_get_temp_dir() . '/guardngin-tests-backup-' . getmypid();
 @mkdir( $dir );
 file_put_contents( "$dir/db.gz", '12345' );
 file_put_contents( "$dir/up.zip", '1' );
@@ -46,7 +46,7 @@ foreach ( $sums as $n => $sum ) {
 }
 same( 'files compare', array( 'wp-includes/class-wp-query.php' => 'changed', 'wp-content/index.php' => 'missing', 'wp-admin/admin.php' => 'missing' ), array_filter( $r ) );
 same( 'files cut name', array( true, false, false ), array( GuardNgin_Check_Files::is_cut( 'wp-includes/class-wp-que', array_keys( $sums ) ), GuardNgin_Check_Files::is_cut( 'wp-includes/evil.php', array_keys( $sums ) ), GuardNgin_Check_Files::is_cut( 'wp-admin/class-wp-que', array_keys( $sums ) ) ) );
-$tmp = sys_get_temp_dir() . '/guardngin-tests-index';
+$tmp = sys_get_temp_dir() . '/guardngin-tests-index-' . getmypid();
 @mkdir( $tmp );
 // Harmless code only: the virus scanner of a hosting company cleans files with real hack code, also this one.
 foreach ( array( '<?php // Silence is golden.' => true, "<?php\n/* x */\nexit;" => true, "<?php defined( 'ABSPATH' ) || exit;" => true, '<?php echo 1;' => false, '<?php /* */ include "x.ico";' => false ) as $code => $want ) {

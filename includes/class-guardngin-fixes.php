@@ -7,6 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
+}
+
 /**
  * Class GuardNgin_Fixes
  */
@@ -33,11 +38,17 @@ class GuardNgin_Fixes {
 	/** Start of the message then. */
 	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
 
-	/** When PHP is killed so many times in the later test too, the old value comes back without one. */
+	/**
+	 * When the later test ends so many times with an error, or because PHP was killed, the old value comes back without one.
+	 * When that ends so too, as many times, the line is closed and a person reads it.
+	 */
 	const TRIES = 3;
 
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
+
+	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes' );
 
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back, retry = tried again after some days when PHP
@@ -59,6 +70,11 @@ class GuardNgin_Fixes {
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
+			'hide-php'           => array( 'title' => 'Do not show the version of PHP', 'auto' => true, 'undo' => true ),
+			'hsts'               => array( 'title' => 'Browsers open the website only with https (HSTS)', 'auto' => true, 'undo' => true ),
+			'hsts-end'           => array( 'title' => 'Take the line for HSTS out', 'auto' => true, 'undo' => false ),
+			'close-includes'     => array( 'title' => 'Close the PHP files of WordPress for direct visits', 'auto' => true, 'undo' => true ),
+			'end-old-logins'     => array( 'title' => 'End old logins of administrators', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
@@ -97,7 +113,16 @@ class GuardNgin_Fixes {
 	 */
 	public static function next( $card = '' ) {
 		$all   = self::all();
-		$tried = $card ? array() : array_column( self::since(), 'fix' );
+		$tried = array();
+		$half  = array();
+		foreach ( $card ? array() : self::since() as $l ) {
+			// A slow server: the trial needed the whole time of one request, and the change is the next one. Only once.
+			if ( ! empty( $l['half'] ) && ! in_array( $l['fix'], $half, true ) ) {
+				$half[] = $l['fix'];
+			} else {
+				$tried[] = $l['fix'];
+			}
+		}
 		$todo  = array();
 		$id    = '';
 		// Also without a card a person can have started this.
@@ -125,7 +150,7 @@ class GuardNgin_Fixes {
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
+		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ? $todo[ $id ] : array();
 	}
 
 	/**
@@ -186,6 +211,9 @@ class GuardNgin_Fixes {
 	 * @return array
 	 */
 	public static function judge( $i, $time = 0 ) {
+		if ( $i['fix'] && self::is_open( $i['fix'] ) ) {
+			return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
+		}
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
 		}
@@ -305,6 +333,13 @@ class GuardNgin_Fixes {
 			}
 		}
 		self::$line = null;
+		if ( ! empty( $r['half'] ) ) {
+			// Only the trial is done, the change comes in the next request.
+			unset( $r['later'] );
+			self::write( array_merge( $line, $r ) );
+			self::stop( $id, '' );
+			return $r;
+		}
 		return self::close( $line, $r );
 	}
 
@@ -329,7 +364,8 @@ class GuardNgin_Fixes {
 	private static function close( $line, $r ) {
 		$id    = $line['fix'];
 		$by    = $line['by'];
-		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
+		// Days until the next try by itself. true = the usual ones.
+		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
 		// The same for something that is only put back, such as a rule that went with the cache.
@@ -382,6 +418,21 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * Did this fix make a change that is not tested to the end? Only for what a person reads.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function is_open( $id ) {
+		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
+			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * End the fixes in which PHP was killed after the change. The caller has the lock.
 	 */
 	public static function finish_open() {
@@ -401,6 +452,10 @@ class GuardNgin_Fixes {
 	private static function finish( $line, $say ) {
 		$tries      = (int) $line['open'];
 		self::$line = null;
+		if ( $tries >= 2 * self::TRIES ) {
+			unset( $line['open'] );
+			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at this point and at the website once.' ) );
+		}
 		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
 		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
 		self::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );
@@ -747,6 +802,10 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( in_array( $line['fix'], self::FILES, true ) ) {
+				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -1014,6 +1073,31 @@ class GuardNgin_Fixes {
 	/** Tables of the old type. @return array */
 	private static function do_innodb() {
 		return GuardNgin_Tidy::to_innodb();
+	}
+
+	/** Version of PHP. @return array */
+	private static function do_hide_php() {
+		return GuardNgin_Headers::hide_php();
+	}
+
+	/** HSTS, one step. @return array */
+	private static function do_hsts() {
+		return GuardNgin_Headers::hsts();
+	}
+
+	/** The end of HSTS. @return array */
+	private static function do_hsts_end() {
+		return GuardNgin_Headers::hsts_end();
+	}
+
+	/** PHP files in wp-includes. @return array */
+	private static function do_close_includes() {
+		return GuardNgin_Includes::close();
+	}
+
+	/** Old logins. @return array */
+	private static function do_end_old_logins() {
+		return GuardNgin_Logins::end();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

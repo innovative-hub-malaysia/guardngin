@@ -92,3 +92,14 @@
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after
+- [ ] Apache: "Check now" writes the lines for the PHP version and HSTS, `curl -I` shows them on a page from PHP, a page from the cache and a picture. Undo of the PHP lines gives the same bytes (`shasum`)
+- [ ] Apache with `AllowOverride None`, and one without `FileInfo`: the main `.htaccess` keeps its bytes and its inode, the point asks for the hosting company
+- [ ] Kill PHP (`kill -9`) right after the main `.htaccess` was written: a minute later the first visitor brings the old one back
+- [ ] HSTS on, then a second `Strict-Transport-Security` in the main `.htaccess`, in the server and in a plugin: `curl -I` never shows two, never the short one, and after "Check now" our line is out. Undo with the other one there: no `max-age=0`
+- [ ] A server that reads `.htaccess` 4, 8 and 20 seconds late: it works, it works, "did not show in time". No request over 18 seconds
+- [ ] LiteSpeed: which kind of HSTS line does it get, or none ("does not let GuardNgin switch HSTS on safely")? The rest is the same as on Apache, and `wp-includes/version.php/x` answers 403
+- [ ] `.htaccess` without a line end at the end, and `echo '# x' >> .htaccess` during the test, then a test that fails: our lines are out, `# x` has its own line
+- [ ] Save the settings of WP Rocket and of All-In-One Security, and the permalinks: the part of GuardNgin is still there
+- [ ] The editor opens and shows its buttons with `wp-includes/.htaccess` in place
+- [ ] An administrator with a login of 8 days: gone the next night, one line in History, a login of today stays
+- [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
