@@ -278,8 +278,10 @@ class GuardNgin_Rights {
 		if ( count( $done ) < count( $plan ) ) {
 			$say[] = 'Left as they were, because the server did not allow it or they changed in the meantime: ' . ( count( $plan ) - count( $done ) ) . '.';
 		}
-		if ( $many && ! empty( $taken ) ) {
-			update_option( self::STATE, array( 'taken' => time() ) + self::state(), false );
+		$k = self::state();
+		// Not while the group still has it for other files, more than one time can do: they did not come back.
+		if ( $many && ! empty( $taken ) && ( empty( $k['many']['group'] ) || $k['many']['group'] <= self::MAX ) ) {
+			update_option( self::STATE, array( 'taken' => time() ) + $k, false );
 		}
 		return array( 'ok' => true, 'message' => implode( ' ', $say ) . ' The website was tested after it.', 'old' => self::pack( $done ), 'new' => array( 'files' => count( $done ) ) );
 	}

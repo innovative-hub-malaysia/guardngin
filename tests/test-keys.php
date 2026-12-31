@@ -608,6 +608,7 @@ group( 'keys: only the one who asks gets the answer', static function () {
 	}
 	$is = $answer( array( 'key' => $key ), $sum );
 	same( 'answer: the right key', array( PHP_VERSION, true ), array( $is['version'], $is['login_keys'] ) );
+	same( 'answer: as which user PHP runs', getmyuid(), $is['rights']['uid'] );
 	// The real way, both ends: the key works while ask() waits, and not afterwards.
 	$seen            = array();
 	$inner           = $GLOBALS['ajax'];
