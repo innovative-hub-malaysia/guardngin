@@ -138,7 +138,21 @@ class GuardNgin_Check_Pictures {
 	 * @return array
 	 */
 	public static function progress() {
-		return GuardNgin_Old_Pictures::may() ? self::judge_progress( GuardNgin_Pictures::saved(), GuardNgin_Old_Pictures::state() ) : array();
+		$s    = GuardNgin_Old_Pictures::state();
+		$used = GuardNgin_Old_Pictures::used( $s );
+		if ( ! GuardNgin_Old_Pictures::may() ) {
+			return $used ? array( self::used_up() ) : array(); // Emails and orders stop also on a website without copies.
+		}
+		return self::judge_progress( GuardNgin_Pictures::saved(), $s + array( 'used' => $used ) );
+	}
+
+	/**
+	 * The space of the website is almost used up.
+	 *
+	 * @return array Item.
+	 */
+	private static function used_up() {
+		return GuardNgin_Tools::item( 'pictures-space', 'ask', 'The space of this website is almost used up', 'Less than 100 MB are left, or not even 10 MB could be written. Emails, orders, uploads and backups need this space too, and stop when it is used up. Ask the hosting company today for more space, or what fills it. After that press "Check again".' ) + array( 'now' => true );
 	}
 
 	/**
@@ -155,9 +169,9 @@ class GuardNgin_Check_Pictures {
 		}
 		$wait  = $n['all'] - $n['done'];
 		$none  = $n['done'] - $n['copies'];
-		$s    += array( 'last' => 0, 'seen' => 0, 'wait' => 0 );
+		$s    += array( 'last' => 0, 'seen' => 0, 'wait' => 0, 'used' => false );
 		$again = $s['wait'] > time();
-		$text  = $wait ? $wait . ' wait. ' . self::progress_words( $s, $again ) : '';
+		$text  = $wait ? $wait . ' of ' . $n['all'] . ' pictures ' . ( 1 === $wait ? 'waits' : 'wait' ) . '. ' . self::progress_words( $s, $again, $wait ) : '';
 		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the picture was left out.' : '';
 		$out   = array();
 		if ( $n['all'] || ! $n['left'] ) {
@@ -168,6 +182,8 @@ class GuardNgin_Check_Pictures {
 		}
 		if ( $wait && 'folder' === $s['stop'] ) {
 			$out[] = $t::item( 'pictures-space', 'ask', 'Copies of pictures wait: PHP may not write in the uploads folder', 'New uploads may not work either. Ask the hosting company to correct the rights of that folder.' );
+		} elseif ( $s['used'] ) {
+			$out[] = self::used_up();
 		} elseif ( $wait && ( 'space' === $s['stop'] || $again ) ) {
 			$out[] = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait', 'Emails, orders, uploads and backups need this space too, and stop when it is used up. Ask the hosting company for more space, or what fills it. GuardNgin leaves the rest of it alone. ' . ( $again ? 'It tries again, but not before ' . wp_date( 'Y-m-d', $s['wait'] ) . '.' : 'It looks again every time before it makes copies.' ) );
 		}
@@ -183,19 +199,23 @@ class GuardNgin_Check_Pictures {
 	 *
 	 * @param array $s     State of the job.
 	 * @param bool  $again The disk was full, and the week is not over.
+	 * @param int   $wait  Pictures that wait.
 	 * @return string
 	 */
-	private static function progress_words( $s, $again ) {
+	private static function progress_words( $s, $again, $wait ) {
 		if ( $again || in_array( $s['stop'], array( 'space', 'folder' ), true ) ) {
 			return 'GuardNgin cannot make their copies now, see below.';
 		}
 		if ( $s['last'] && $s['last'] < time() - GuardNgin_Old_Pictures::NIGHTS * DAY_IN_SECONDS ) {
 			return 'The job for them did not run since ' . wp_date( 'Y-m-d', $s['last'] ) . '. WordPress starts it when somebody opens the website. A real cron job of the hosting company helps.';
 		}
-		$text = $s['last'] > $s['seen'] && $s['seen'] ? 'Nobody opened the website in the last nights, so GuardNgin works by day, a few at a time.' : 'GuardNgin makes their copies at night, a few at a time.';
+		$day  = $s['last'] > $s['seen'] && $s['seen'];
+		$n    = GuardNgin_Old_Pictures::nights( $wait, $s );
+		$text = $n ? 'About ' . $n . ' more ' . ( $day ? 'day' : 'night' ) . ( 1 === $n ? '' : 's' ) . '. ' : '';
+		$text .= $day ? 'Nobody opened the website in the last nights, so GuardNgin works by day, a few at a time.' : 'GuardNgin makes their copies at night, a few at a time.';
 		$why  = array(
-			'site'   => 'the home page was slower than usual',
-			'down'   => 'the home page did not answer',
+			'site'   => 'the website was slower than usual',
+			'down'   => 'the website did not answer',
 			'slow'   => 'the server was slower than usual',
 			'disk'   => 'the server is too slow to make sure that enough space stays free',
 			'killed' => 'the server stopped PHP while it looked for free space',

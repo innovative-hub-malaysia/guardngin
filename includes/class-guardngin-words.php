@@ -187,6 +187,11 @@ class GuardNgin_Words {
 	public static function button( $fix ) {
 		$all = GuardNgin_Fixes::all();
 		$say = self::table( 'buttons' );
+		// One for each removed plugin, and its name stands beside the button already: with it there is no room left on a phone.
+		$slug = GuardNgin_Clean_List::slug( $fix );
+		if ( ! isset( $say[ $fix ] ) && '' !== $slug && GuardNgin_Clean_List::WORKER !== $slug && ! GuardNgin_Clean_Moved::is( $slug ) ) {
+			return 'Clean up';
+		}
 		return isset( $say[ $fix ] ) ? $say[ $fix ] : ( isset( $all[ $fix ] ) ? $all[ $fix ]['title'] : 'Fix' );
 	}
 

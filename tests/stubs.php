@@ -32,8 +32,9 @@ function delete_option( $k ) {
 	if ( db_fails( "DELETE wp_options $k" ) ) {
 		return false;
 	}
+	$was = array_key_exists( $k, $GLOBALS['options'] ); // lane calm: as the real one, false when there was none.
 	unset( $GLOBALS['options'][ $k ] );
-	return true;
+	return $was;
 }
 function is_email( $e ) {
 	return is_string( $e ) && filter_var( $e, FILTER_VALIDATE_EMAIL ) ? $e : false;
@@ -69,9 +70,10 @@ function wp_normalize_path( $p ) {
 	$p       = preg_replace( '|(?<=.)/+|', '/', str_replace( '\\', '/', substr( $p, strlen( $wrapper ) ) ) );
 	return $wrapper . ( ':' === substr( $p, 1, 1 ) ? ucfirst( $p ) : $p );
 }
-function wp_list_filter( $l, $want ) {
-	return array_filter( $l, static function ( $i ) use ( $want ) {
-		return array_intersect_assoc( $want, $i ) === $want;
+function wp_list_filter( $l, $want, $how = 'AND' ) {
+	return array_filter( $l, static function ( $i ) use ( $want, $how ) {
+		$same = array_intersect_assoc( $want, $i );
+		return 'NOT' === $how ? ! $same : $same === $want;
 	} );
 }
 function wp_list_pluck( $l, $f, $by = null ) {
@@ -136,8 +138,8 @@ register_shutdown_function( static function () {
 /**
  * The same steps as wp_mail(): filter, last look, the mailer with Cc and Bcc from the headers, last hook, send.
  */
-function stub_mail( $to, $subject, $body, $headers = '' ) {
-	$mail = apply_filters( 'wp_mail', compact( 'to', 'subject', 'body', 'headers' ) );
+function stub_mail( $to, $subject, $message, $headers = '' ) {
+	$mail = apply_filters( 'wp_mail', compact( 'to', 'subject', 'message', 'headers' ) );
 	$send = apply_filters( 'pre_wp_mail', null, $mail );
 	if ( null !== $send ) {
 		return $send;
@@ -155,7 +157,7 @@ function stub_mail( $to, $subject, $body, $headers = '' ) {
 	if ( ! $mailer->list || ! $GLOBALS['mail_ok'] ) {
 		return false;
 	}
-	$GLOBALS['mails'][] = array( 'to' => $mail['to'], 'subject' => $mail['subject'], 'body' => $mail['body'], 'all' => array_keys( $mailer->list ) );
+	$GLOBALS['mails'][] = array( 'to' => $mail['to'], 'subject' => $mail['subject'], 'body' => $mail['message'], 'all' => array_keys( $mailer->list ) );
 	GuardNgin_Maillog::ok( $mail );
 	return true;
 }
@@ -273,6 +275,22 @@ class WPCF7_ContactForm {
 		}, $this->tags );
 	}
 }
+/** Contact Form 7 looks at the settings of a form. A test that needs it gives it the real name, WPCF7_ConfigValidator. */
+class Loud_Validator {
+	public static $errors = array();
+	public static $codes  = array();
+	public function has_error( $section, $code ) {
+		return in_array( "$section $code", self::$codes, true );
+	}
+	public function __construct( $form ) {}
+	public function validate() {}
+	public function count_errors() {
+		return count( self::$errors );
+	}
+	public function collect_error_messages() {
+		return self::$errors;
+	}
+}
 function wpcf7_contact_form( $id ) {
 	return isset( WPCF7_ContactForm::$all[ $id ] ) ? WPCF7_ContactForm::$all[ $id ] : null;
 }
@@ -304,6 +322,9 @@ function is_plugin_active( $f ) {
 function wp_remote_post( $url, $args ) {
 	if ( ! empty( $GLOBALS['post_server'] ) ) {
 		return $GLOBALS['post_server']( $url, $args );
+	}
+	if ( ! empty( $GLOBALS['portal'] ) ) { // lane connect
+		return $GLOBALS['portal']( $url, $args );
 	}
 	if ( isset( $args['body'] ) && is_array( $args['body'] ) ) {
 		return isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax']( $url, $args ) : new WP_Error( 'x', 'no answer' );
@@ -386,14 +407,17 @@ function maybe_unserialize( $v ) {
 function is_main_site() {
 	return ! empty( $GLOBALS['main_site'] );
 }
-function wp_rand() {
-	return mt_rand();
+function wp_rand( $min = 0, $max = 0 ) {
+	return $max ? mt_rand( $min, $max ) : mt_rand();
 }
 function add_query_arg( $k, $v, $url ) {
 	return $url . ( strpos( $url, '?' ) ? '&' : '?' ) . "$k=$v";
 }
 function wp_json_encode( $v, $flags = 0 ) {
 	return json_encode( $v, $flags );
+}
+function get_temp_dir() {
+	return ABSPATH;
 }
 function wp_delete_file( $f ) {
 	is_file( $f ) && unlink( $f );
@@ -512,6 +536,29 @@ function wp_clear_scheduled_hook( $h ) {
 	}
 	unset( $GLOBALS['cron'][ $h ] );
 }
+function wp_unschedule_hook( $h ) { // lane calm.
+	unset( $GLOBALS['cron'][ $h ] );
+}
+function delete_metadata( $type, $id, $key, $value = '', $all = false ) { // lane calm.
+	$GLOBALS['deleted_meta'][] = "$type $key";
+	return true;
+}
+// lane quiet
+/** The timed jobs as WordPress keeps them: time => names. Many tests keep only name => time. */
+function gn_cron_list() {
+	if ( ! is_array( $GLOBALS['cron'] ) ) {
+		return $GLOBALS['cron']; // A list that cannot be read.
+	}
+	$out = array();
+	foreach ( $GLOBALS['cron'] as $k => $v ) {
+		if ( is_int( $k ) || ! is_numeric( $v ) ) {
+			$out[ $k ] = $v;
+		} else {
+			$out[ (int) $v ][ $k ] = array();
+		}
+	}
+	return $out;
+}
 function wp_next_scheduled( $h ) {
 	return isset( $GLOBALS['cron'][ $h ] ) ? $GLOBALS['cron'][ $h ] : false;
 }
@@ -554,6 +601,10 @@ function delete_transient( $name ) {
 	return delete_option( '_transient_' . $name );
 }
 function delete_site_option() {}
+// lane pictures
+function wp_using_ext_object_cache() {
+	return ! empty( $GLOBALS['stub_ext_cache'] );
+}
 function is_wp_error( $e ) {
 	return $e instanceof WP_Error;
 }
@@ -861,6 +912,9 @@ function update_post_meta( $id, $k, $v ) {
 		return false;
 	}
 	$GLOBALS['postmeta'][ $id ][ $k ] = $v;
+}
+function metadata_exists( $type, $id, $k ) { // lane calm.
+	return isset( $GLOBALS['postmeta'][ $id ][ $k ] );
 }
 function delete_post_meta( $id, $k ) {
 	unset( $GLOBALS['postmeta'][ $id ][ $k ] );

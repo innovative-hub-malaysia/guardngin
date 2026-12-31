@@ -93,6 +93,47 @@ class GuardNgin_Way {
 	}
 
 	/**
+	 * Some enquiries were saved, and nobody got their email. Does the email work again since then?
+	 *
+	 * Only the email of a form and a test of a form can say it, and the newest one of them must have gone out. When the address of
+	 * the client was refused, a test says nothing: it goes to another address. The day is kept, because the log has only 200 lines.
+	 *
+	 * @param int  $last Time of the newest enquiry that nobody got.
+	 * @param bool $keep Keep the day? Only for the points about the enquiries.
+	 * @return int Since when. 0 = it does not work, or nobody knows.
+	 */
+	public static function again( $last, $keep = true ) {
+		$since = 0;
+		$broke = 0;
+		$bad   = array();
+		$ours  = true; // Can a test say it?
+		foreach ( (array) GuardNgin_Lock::fresh( GuardNgin_Maillog::OPTION, array() ) as $l ) {
+			$test = 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD );
+			$form = isset( $l['form'] ) ? $l['form'] : '';
+			if ( ! $test && '' === $form ) {
+				continue;
+			}
+			if ( 0 === strpos( $l['result'], 'failed' ) ) {
+				$bad[ $form ] = true;
+				$ours         = $test ? $ours : 'failed (address refused)' !== $l['result'];
+				$since        = 0;
+				$broke        = $l['time'];
+			} elseif ( 'sent' === $l['result'] && $l['time'] > $last && ( $test ? $ours : ! isset( $bad[ $form ] ) ) ) {
+				// Not the copy for the visitor of an enquiry whose other email failed.
+				$since = $since ? $since : $l['time'];
+				$ours  = true;
+			}
+		}
+		$kept  = (int) GuardNgin_Vault::state( 'again' );
+		$since = $kept > max( $last, $broke ) ? $kept : $since;
+		$since = 'nothing' === self::state()['said'] ? 0 : $since; // Somebody looked: the test did not arrive.
+		if ( $keep && ! GuardNgin_Runner::readonly() ) {
+			GuardNgin_Vault::keep( array( 'again' => $since ) );
+		}
+		return $since;
+	}
+
+	/**
 	 * How the website sends its email, for a report and for "wp guardngin check". No address, server or
 	 * login name.
 	 *

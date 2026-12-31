@@ -507,6 +507,14 @@ class GuardNgin_Leftovers {
 				}
 			}
 			$job->data['found'][ $look['is'] ][ $name ] = 'go' === $look['is'] ? $look['sum'] : $look['why'];
+			if ( 'odd' === $look['is'] ) {
+				// For a person who ignores it: with another content it is another file. A link counts with the place where it leads to.
+				$job->data['odd'][ $name ] = GuardNgin_Sight::aside(
+					static function () use ( $name ) {
+						return GuardNgin_Ignored::content( ABSPATH . $name );
+					}
+				);
+			}
 			array_shift( $job->data['todo'] );
 			if ( $job->data['todo'] && ! GuardNgin_Job::more() ) {
 				return null;
@@ -517,7 +525,7 @@ class GuardNgin_Leftovers {
 		if ( ! GuardNgin_Runner::readonly() ) {
 			$go ? update_option( self::OPTION, array( 'time' => time(), 'files' => $go ), false ) : delete_option( self::OPTION );
 		}
-		return array_merge( $go ? array( self::point( $found['go'], $job->data['says'] ) ) : array(), self::points( $found, $job->data['open'] ) );
+		return array_merge( $go ? array( self::point( $found['go'], $job->data['says'] ) ) : array(), self::points( $found, $job->data['open'], isset( $job->data['odd'] ) ? $job->data['odd'] : array() ) );
 	}
 
 	/**
@@ -541,9 +549,10 @@ class GuardNgin_Leftovers {
 	 *
 	 * @param array $found State => name => reason.
 	 * @param array $open  Name => can visitors read it? Null = not known.
+	 * @param array $in    Name of a false file => what is in it, see GuardNgin_Ignored::content().
 	 * @return array
 	 */
-	private static function points( $found, $open ) {
+	private static function points( $found, $open, $in ) {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$list = static function ( $is ) use ( $found ) {
@@ -554,7 +563,7 @@ class GuardNgin_Leftovers {
 			$odd[] = $name . ' is called ' . basename( $name ) . ', but ' . $why;
 		}
 		if ( $odd ) {
-			$out[] = $t::item( 'house-files-false', 'ask', 'Files that are not what their name says: ' . count( $odd ), $t::join( $odd, 6 ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' );
+			$out[] = $t::item( 'house-files-false', 'ask', 'Files that are not what their name says: ' . count( $odd ), $t::join( $odd, 6 ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' ) + GuardNgin_Ignored::exact( array( $list( 'odd' ), $in ) );
 		}
 		$unsure = $list( 'unsure' );
 		if ( $unsure ) {

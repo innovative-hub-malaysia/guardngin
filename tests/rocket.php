@@ -36,3 +36,10 @@ function rocket_clean_domain() {
 	do_action( 'rocket_after_clean_domain' );
 	$GLOBALS['wp_actions']['rocket_after_clean_domain'] = 1;
 }
+/** What WP Rocket itself says about a setting. $GLOBALS['rocket_off'] = it says no, for example because its licence has ended. */
+function get_rocket_option( $k, $d = '' ) {
+	if ( ! empty( $GLOBALS['rocket_off'] ) ) {
+		return $d;
+	}
+	return in_array( $k, array( 'remove_unused_css', 'lazyload', 'defer_all_js', 'delay_js', 'minify_css', 'minify_js', 'cache_mobile', 'do_caching_mobile_files' ), true ) ? 1 : $d;
+}

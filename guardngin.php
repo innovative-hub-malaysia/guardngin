@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Website care: checks backup, cache, PHP, forms, updates, security, speed, settings, clean-up, email records and content. Fixes the safe things by itself.
- * Version:           1.4.0
+ * Version:           1.4.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.4.0' );
+define( 'GUARDNGIN_VERSION', '1.4.1' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -45,6 +45,15 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-record.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-watch.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-link.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault.php';
+// lane connect
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-portal.php';
+// lane connect, first: a question of GuardNgin Portal is answered here, without any other work.
+GuardNgin_Portal::init();
+// lane clean.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-clean-timer.php';
+// lane quiet
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-again.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-output.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -55,6 +64,10 @@ GuardNgin_Rules::init();
 GuardNgin_Record::init();
 GuardNgin_Watch::init();
 GuardNgin_Vault::init();
+GuardNgin_Clean_Timer::init(); // lane clean.
+// lane quiet
+GuardNgin_Again::init();
+GuardNgin_Output::init();
 
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
@@ -62,6 +75,10 @@ add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
 		GuardNgin_Badge::show();
 	}
 } ) );
+
+// lane calm.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-calm.php';
+GuardNgin_Calm::init();
 
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.
@@ -82,6 +99,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-keys.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-clean.php'; // lane clean: it brings its parts along.
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-parents.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-old-pictures.php';
@@ -90,6 +108,17 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-vault-work.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-way.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php';
+	// lane calm.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-comments.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-aios-copies.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-rocket-look.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-idle.php';
+	// lane quiet
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-over.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-privacy.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-output-fix.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-named.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-divitest.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 
@@ -101,7 +130,9 @@ if ( is_admin() ) {
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
 	WP_CLI::add_command( 'guardngin', 'GuardNgin_CLI' );
+	GuardNgin_Portal::commands(); // lane connect
 }
 
 register_activation_hook( __FILE__, array( 'GuardNgin_Schedule', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'GuardNgin_Schedule', 'deactivate' ) );
+register_deactivation_hook( __FILE__, array( 'GuardNgin_Portal', 'deactivate' ) ); // lane connect

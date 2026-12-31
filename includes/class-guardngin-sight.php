@@ -311,13 +311,35 @@ class GuardNgin_Sight {
 	}
 
 	/**
+	 * What the disk says about a file, a folder or a link itself, with one question. For a walk through all files.
+	 *
+	 * @param string $path Path.
+	 * @return array|null As lstat(). Null = no answer. Then the other functions here find out why.
+	 */
+	public static function stat( $path ) {
+		$s = function_exists( 'lstat' ) ? @lstat( $path ) : null; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		return $s ? $s : null;
+	}
+
+	/**
+	 * Is it a file, or a folder? A yes needs one question. A no has more: PHP also says no in a folder that it may not enter.
+	 *
+	 * @param string $name is_file or is_dir.
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	private static function is( $name, $path ) {
+		return ( function_exists( $name ) && @$name( $path ) ) || ( self::there( $path ) && self::ask( $name, $path ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	}
+
+	/**
 	 * Is this a file?
 	 *
 	 * @param string $path Path.
 	 * @return bool
 	 */
 	public static function is_file( $path ) {
-		return self::there( $path ) && self::ask( 'is_file', $path );
+		return self::is( 'is_file', $path );
 	}
 
 	/**
@@ -327,17 +349,18 @@ class GuardNgin_Sight {
 	 * @return bool
 	 */
 	public static function is_dir( $path ) {
-		return self::there( $path ) && self::ask( 'is_dir', $path );
+		return self::is( 'is_dir', $path );
 	}
 
 	/**
 	 * What is in a folder. A folder that is not there is empty.
 	 *
-	 * @param string $dir Folder.
+	 * @param string $dir  Folder.
+	 * @param bool   $walk It is a folder, and the walk asks for everything in it next. That tells whether PHP may enter it.
 	 * @return array Names, sorted, also hidden ones.
 	 */
-	public static function names( $dir ) {
-		if ( ! self::is_dir( $dir ) ) {
+	public static function names( $dir, $walk = false ) {
+		if ( ! $walk && ! self::is_dir( $dir ) ) {
 			return array();
 		}
 		$names = self::ask( 'scandir', $dir );
@@ -345,7 +368,7 @@ class GuardNgin_Sight {
 			null === $names || self::closed( $dir );
 			return array();
 		}
-		self::enter( $dir );
+		$walk || self::enter( $dir );
 		return array_values( array_diff( $names, array( '.', '..' ) ) );
 	}
 
@@ -371,6 +394,22 @@ class GuardNgin_Sight {
 	}
 
 	/**
+	 * Read a file, and let PHP forget its path. PHP remembers the path of every file that it opens, so that it need not ask the disk
+	 * again. After some 18,000 files that memory is full. Then it asks for each file once more for every folder above it, and the pages
+	 * of the website that the same PHP makes after this do it too. The folders stay remembered.
+	 *
+	 * @param string $name    Function of PHP.
+	 * @param string $file    Path.
+	 * @param mixed  ...$more What the function gets besides.
+	 * @return mixed See ask().
+	 */
+	private static function read( $name, $file, ...$more ) {
+		$is = self::ask( $name, $file, ...$more );
+		clearstatcache( true, $file );
+		return $is;
+	}
+
+	/**
 	 * The text of a file. Empty when it is not there.
 	 *
 	 * @param string   $file Path.
@@ -381,7 +420,7 @@ class GuardNgin_Sight {
 		if ( ! self::is_file( $file ) ) {
 			return '';
 		}
-		$text = null === $max ? self::ask( 'file_get_contents', $file ) : self::ask( 'file_get_contents', $file, false, null, 0, $max );
+		$text = null === $max ? self::read( 'file_get_contents', $file ) : self::read( 'file_get_contents', $file, false, null, 0, $max );
 		if ( false === $text ) {
 			self::closed( $file );
 		}
@@ -434,14 +473,10 @@ class GuardNgin_Sight {
 	 * @return string|false|null False = it is not there. Null = nobody knows.
 	 */
 	public static function sum( $file ) {
-		if ( ! self::there( $file, $sure ) ) {
-			return $sure ? false : null;
+		if ( ! self::is_file( $file ) ) {
+			return self::there( $file, $sure ) ? self::ask( 'is_file', $file ) : ( $sure ? false : null );
 		}
-		$is = self::ask( 'is_file', $file );
-		if ( ! $is ) {
-			return $is;
-		}
-		$sum = self::ask( 'md5_file', $file );
+		$sum = self::read( 'md5_file', $file );
 		if ( false === $sum ) {
 			self::closed( $file );
 		}

@@ -158,8 +158,11 @@ class GuardNgin_Check_Security {
 			}
 			return $t::join( $all, 15 );
 		};
+		$whole = static function ( $login ) use ( $made ) {
+			return array( $login, isset( $made[ $login ] ) ? $made[ $login ] : '' );
+		};
 		if ( $hid ) {
-			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' );
+			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' ) + GuardNgin_Ignored::exact( array_map( $whole, $hid ) );
 		}
 		// calm: nobody is strange here, a person only has to say it once. GuardNgin_Runner does not call that urgent.
 		if ( ! $real ) {
@@ -274,9 +277,10 @@ class GuardNgin_Check_Security {
 	/**
 	 * mu-plugins and drop-ins load without a switch in wp-admin.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job|null $job Place.
+	 * @return array|null Null = there is more to read.
 	 */
-	public static function loaders() {
+	public static function loaders( $job = null ) {
 		$t       = 'GuardNgin_Tools';
 		$out     = array();
 		$unknown = array();
@@ -296,8 +300,14 @@ class GuardNgin_Check_Security {
 			$h         = GuardNgin_Sight::data( $f, array( 'name' => 'Plugin Name' ) );
 			$unknown[] = basename( $f ) . ( $h['name'] ? ' (' . $h['name'] . ')' : ' (no name in the file)' );
 		}
-		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : ( $loaders ? 'Only known files in mu-plugins' : 'No files in mu-plugins' ), $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : $t::join( $loaders ) );
+		// Such a file often loads others from a folder beside it, so the whole folder counts when somebody ignores this.
+		$sum = GuardNgin_Ignored::exact( $unknown, array( WPMU_PLUGIN_DIR ), $job );
+		if ( null === $sum ) {
+			return null;
+		}
+		$out[] = $t::item( 'security-mu-plugins', $unknown ? 'ask' : 'ok', $unknown ? 'Files in mu-plugins: ' . count( $unknown ) : ( $loaders ? 'Only known files in mu-plugins' : 'No files in mu-plugins' ), $unknown ? $t::join( $unknown ) . '. They always run and cannot be switched off in wp-admin. Each one must have a known owner. For the others, ask the hosting company for a copy and look inside. Then they can remove it.' : $t::join( $loaders ) ) + $sum;
 		$odd   = array();
+		$paths = array();
 		$known = array();
 		foreach ( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ) as $name ) {
 			$f = WP_CONTENT_DIR . '/' . $name;
@@ -315,10 +325,11 @@ class GuardNgin_Check_Security {
 			if ( $owner && false === strpos( $owner, 'gone' ) ) {
 				$known[] = $name . ' (' . $owner . ')';
 			} else {
-				$odd[] = $name . ( $owner ? ' (' . $owner . ')' : ' (unknown)' );
+				$odd[]   = $name . ( $owner ? ' (' . $owner . ')' : ' (unknown)' );
+				$paths[] = $f;
 			}
 		}
-		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) );
+		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) ) + GuardNgin_Ignored::exact( $odd, $paths );
 		return $out;
 	}
 
@@ -553,7 +564,8 @@ class GuardNgin_Check_Security {
 	public static function judge_firewall( $file, $clean, $soon, $late ) {
 		$t = 'GuardNgin_Tools';
 		if ( $file && ! $clean ) {
-			return $t::item( 'security-aios-firewall', 'ask', 'The firewall file of All-In-One Security is not as the plugin writes it', 'aios-bootstrap.php in the public folder. It can be old, from before a move to another server, or changed by a hacker. Ask the hosting company for a copy and look inside. When it is only old: AIOS > Firewall > Advanced settings, "Downgrade firewall", then "Set up firewall".' ) + array( 'where' => 'hosting' );
+			$boot = self::roots()[0] . 'aios-bootstrap.php';
+			return GuardNgin_Ignored::exact( array( $boot ), array( $boot ) ) + $t::item( 'security-aios-firewall', 'ask', 'The firewall file of All-In-One Security is not as the plugin writes it', 'aios-bootstrap.php in the public folder. It can be old, from before a move to another server, or changed by a hacker. Ask the hosting company for a copy and look inside. When it is only old: AIOS > Firewall > Advanced settings, "Downgrade firewall", then "Set up firewall".' ) + array( 'where' => 'hosting' );
 		}
 		if ( ! $file || ( ! $soon && ! $late ) ) {
 			return $t::item( 'security-aios-firewall', 'ask', 'The firewall of All-In-One Security is not set up', 'It protects much less now. Click AIOS > Firewall > Advanced settings > Set up firewall. Then open the website and check that it works.' );
@@ -650,12 +662,15 @@ class GuardNgin_Check_Security {
 			return array( $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate', 'https does not open when the server asks for it. When it does not open in a browser either, ask the hosting company to install a certificate. After that GuardNgin changes the website to https.' ) );
 		}
 		if ( 'bad' === $r['is'] ) {
-			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid', $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' . ( GuardNgin_Https::is_on() ? '' : ' After that GuardNgin changes the website to https.' ) ) );
+			// With http nobody sees it yet. The title says so, because a report has only the title.
+			$on = GuardNgin_Https::is_on();
+			return array( $t::item( 'security-ssl', 'ask', 'The SSL certificate is not valid' . ( $on ? '' : ', and the website still uses http' ), $r['why'] . ' Browsers warn every visitor who comes with https. Ask the hosting company to install the right certificate.' . ( $on ? '' : ' After that GuardNgin changes the website to https.' ) ) );
 		}
 		if ( 'ok' !== $r['is'] || null === $r['days'] ) {
 			return array( $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' ) + array( 'unknown' => 'try' ) );
 		}
-		return array( $t::item( 'security-ssl', $r['days'] > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $r['days'] . ' days', $r['days'] > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' ) );
+		// The hosting company normally renews it by itself some weeks before. In the last week that has not worked.
+		return array( $t::item( 'security-ssl', $r['days'] > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $r['days'] . ' days', $r['days'] > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' ) + ( $r['days'] < 7 ? array( 'now' => true ) : array() ) );
 	}
 
 	/**
@@ -672,7 +687,7 @@ class GuardNgin_Check_Security {
 			}
 		);
 		if ( 200 !== $r['code'] ) {
-			$out[] = $t::item( 'security-home-page', 'ask', 'The home page ' . $t::answer( $r ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' );
+			$out[] = $t::item( 'security-home-page', 'ask', 'The home page ' . $t::answer( $r ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' ) + GuardNgin_Ignored::exact( array( $r['code'] ) );
 			return $out;
 		}
 		$need    = array( 'x-frame-options' => 'X-Frame-Options: SAMEORIGIN', 'x-content-type-options' => 'X-Content-Type-Options: nosniff', 'referrer-policy' => 'Referrer-Policy: strict-origin-when-cross-origin' );
@@ -714,7 +729,7 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function old_addresses() {
-		return GuardNgin_Https::old_addresses();
+		return array_merge( GuardNgin_Https::old_addresses(), GuardNgin_Https::rocket_point() );
 	}
 
 	/**

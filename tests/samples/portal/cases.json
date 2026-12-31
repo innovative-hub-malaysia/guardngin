@@ -1,0 +1,379 @@
+[
+ {
+  "name": "report-good",
+  "door": "report",
+  "body": "report-good.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "a normal night",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-good-other-letters",
+  "door": "report",
+  "body": "report-good-other-letters.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "letters of other languages and a tag: stored as text, shown as text",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "m0xmx1vMzNvaRyU3rmmkyk+LNTxEwGIthfw4KApCHmDAiJ0iuo0N47L/d+bktlxwJkkA2IZxyrcB1dsC9loxCQ=="
+  }
+ },
+ {
+  "name": "report-good-odd-rows",
+  "door": "report",
+  "body": "report-good-odd-rows.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "2 bad rows are dropped and counted, fields we do not know are ignored",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "blvBxJdQuzIOnNL9RCmziLX4dvtdBqfYwgcUPw0gsReCSDPkbSLLFJO/P61ZVYTgiXSK6L9Iyi1/S71W3V8FBw=="
+  }
+ },
+ {
+  "name": "report-good-email",
+  "door": "report",
+  "body": "report-good-email.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "how the website sends its email, from GuardNgin 1.4.0 on",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "thh5+HNzWQBWe4Pd3wzMwl3Rnmq/OOONhxd+rM5ytiAyYYYH5LDSHelMgcqLVWJLOG5vTklnOtKPp4GmusdkBQ=="
+  }
+ },
+ {
+  "name": "report-good-who",
+  "door": "report",
+  "body": "report-good-who.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "who can solve a point, from GuardNgin 1.4.1 on",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "r4/dRW/35qfB0BD9vWAlqlwtAmhjU3M450hn9TChEW+eywyhH8EmH/I0WIRgll5ttGE2HFNs3zNrUZvQj10iAQ=="
+  }
+ },
+ {
+  "name": "report-good-ignored",
+  "door": "report",
+  "body": "report-good-ignored.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "somebody ignored a sign of a break-in in wp-admin: the website only tells it, the portal judges",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "2VW053nv+OGUKm2C9RSS2rf3AUVV/9kjv59eSXO/EtnebqmRbmyw+r45tm+RbXVEVHp1/S/ELQeg5HHGkimGDA=="
+  }
+ },
+ {
+  "name": "report-good-ignored-not-told",
+  "door": "report",
+  "body": "report-good-ignored-not-told.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "2 points are ignored, and nobody says which: stored, and never fine",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "63mbHorl5GHhS5WfsvbdTQuPUu+TXJWZsnTBC4kNnMkVZkYT0mLYHNfTJCAacDy6Zkqtc1fpvhWOSQpJv69bCQ=="
+  }
+ },
+ {
+  "name": "report-good-switched-off",
+  "door": "report",
+  "body": "report-good-switched-off.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "last message: GuardNgin is switched off",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "MeVtvFFCGNdOAw+ZrZXsuzB10JSsEc9/BPIhrDrfCCj63xpd6MBAldpf5R/KD4JiXHXVTAXIxNurIvQNmR2/BQ=="
+  }
+ },
+ {
+  "name": "report-good-clock-edge",
+  "door": "report",
+  "body": "report-good-clock-edge.json",
+  "now": 1798700600,
+  "signature": true,
+  "status": 200,
+  "why": "clock 600 seconds away is still right",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-one-letter",
+  "door": "report",
+  "body": "report-one-letter.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "one letter of the body was changed after signing",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-one-space",
+  "door": "report",
+  "body": "report-one-space.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "same JSON, one space more: the bytes count, not the meaning",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-wrong-key",
+  "door": "report",
+  "body": "report-wrong-key.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "signed by a stranger with the key id of A",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "eAucnydVpVQS1BeN+BH0q59Zf0YpshfQ8FE0yyaUebWB0vp5BuD7F8pxvmu3hV7oGhdUPycS22pcOeyYDitoAg=="
+  }
+ },
+ {
+  "name": "report-unknown-key",
+  "door": "report",
+  "body": "report-unknown-key.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 401,
+  "why": "right signature, but the portal does not know this key",
+  "headers": {
+   "X-GuardNgin-Key": "a72424e46fd8db9e3b20269263f096cf",
+   "X-GuardNgin-Signature": "2eK1f7niI9LD70/mCu08+dOqBn5EqEaw5bc9tjRUjQ85xBs3eC/YAYtjtbrg5wIAyqN5s3/YHY1AeJ16vXJuAQ=="
+  }
+ },
+ {
+  "name": "report-signed-for-connect",
+  "door": "report",
+  "body": "report-signed-for-connect.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "a signature for the other door",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "J+mhhDELSiMpNa3O7t+CVY5b3Bs+9Iyn1i7Wsn4q0+B4+GBp+XYRW2R3HB+0NPxcVnEe3Xyh56s7V9phK32gDQ=="
+  }
+ },
+ {
+  "name": "report-other-website",
+  "door": "report",
+  "body": "report-other-website.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 403,
+  "why": "A signs a report that says it is B",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "7MnfTJzRL97VrECvP1vJOEnmgJcdsLyJDjso/3u0kwVcySj2m4z8I5OeYDy2VFT6aWocGKwcGy6Jin7ePgSmAQ=="
+  }
+ },
+ {
+  "name": "report-other-address",
+  "door": "report",
+  "body": "report-other-address.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 403,
+  "why": "a copy on another address",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "9NC4kS2LLyxikEj5Mdnw53a4cK6QhMZmHCvm3iLoexV3gBnNf0vUG7PrOSRe+q6g+b80o3POPn9W+DTmhjnoAQ=="
+  }
+ },
+ {
+  "name": "report-clock-behind",
+  "door": "report",
+  "body": "report-clock-behind.json",
+  "now": 1798700601,
+  "signature": true,
+  "status": 422,
+  "why": "website is 601 seconds behind",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-clock-ahead",
+  "door": "report",
+  "body": "report-clock-ahead.json",
+  "now": 1798699399,
+  "signature": true,
+  "status": 422,
+  "why": "website is 601 seconds ahead",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "xO0Zp3trxgS/DJ5IzyIgGoNgnmqb1r+vLbP2k0I2AHg/cYJwLSiJg8uwZZgoim+Qk9mMgCGMGGCSIHvQoKf8AQ=="
+  }
+ },
+ {
+  "name": "report-not-json",
+  "door": "report",
+  "body": "report-not-json.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 400,
+  "why": "not JSON",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "JjBTe76xjS6HVvGNa3VnZbWSPX1jwp0vypQWi8XfpQwoXxWNarmtbFPUY5atBz/wUm7hKfwFNPq8mAj3B546CQ=="
+  }
+ },
+ {
+  "name": "report-new-format",
+  "door": "report",
+  "body": "report-new-format.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 400,
+  "why": "a format we do not know",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "u59dNo/gBTqymZyZ3rV0ChvnHUWWs9BRcMEpugb33ufjJ9vgU+NK2AAUB7yAJb6cKnywIjVCKu8dUzhQU1VJDA=="
+  }
+ },
+ {
+  "name": "report-no-modules",
+  "door": "report",
+  "body": "report-no-modules.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 400,
+  "why": "a needed field is missing",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "TJbCS6jz2kI3rJ0Ao4Sd8ugvjbINOZMR/7lazDA5INm8s61amuvQDrUxKIJzjF9G2QOW8NXgoLAsdqEdPGoPAw=="
+  }
+ },
+ {
+  "name": "report-time-is-text",
+  "door": "report",
+  "body": "report-time-is-text.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 400,
+  "why": "a number written as text",
+  "headers": {
+   "X-GuardNgin-Key": "e4f7ecd7bd2af1070a316346ab324e47",
+   "X-GuardNgin-Signature": "XqG3GNq8gSPAHMfa4qaijs8uCed8rVeU4uUHtzV42X0nNMHh5FtDJxCJ68ZRL8kAwSTkVnEJ+bOv95DCSDGkBQ=="
+  }
+ },
+ {
+  "name": "connect-good",
+  "door": "connect",
+  "body": "connect-good.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "connected",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "emNH05Bomy55feBmvOn3rzu62sFfIE0ipYIY1Islf/rqQNHS1fq4JI6oOi+V5u+k5G4hVweVNoupB/ogNwtHAg=="
+  }
+ },
+ {
+  "name": "connect-www",
+  "door": "connect",
+  "body": "connect-www.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 200,
+  "why": "the same address with www and without https",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "WyOT688vK5EKYEEYNm6aMnsCS7I1b0Jr3yWd608yHXNgdLtH8ii+XDR/JXfEeNtYDXFxDsD84e0R4Dk5JIHVDQ=="
+  }
+ },
+ {
+  "name": "connect-other-address",
+  "door": "connect",
+  "body": "connect-other-address.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 403,
+  "why": "the code is for another address",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "JUCiLzIDW+8IEKHQhQUKa3mhAPq3wfLD/YF80Rgjq7LPOP2jKUDSedm4Dd6BFe2Jv7GUS55qjclzIbnOH4zGDQ=="
+  }
+ },
+ {
+  "name": "connect-wrong-code",
+  "door": "connect",
+  "body": "connect-wrong-code.json",
+  "now": 1798700000,
+  "signature": true,
+  "status": 403,
+  "why": "nobody made this code",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "+8dUoozMCn7o3F0zpGfuLnkfM6d0JZzns0FQX8teomp2aFodZ/ZRASogRYrYna3Q3MzhVcCW5aDWMrw4KACsBA=="
+  }
+ },
+ {
+  "name": "connect-not-its-key",
+  "door": "connect",
+  "body": "connect-not-its-key.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "signed with another key than the one it wants to register",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "zgV5a3vZylPgzLw3xIf7EFvyyywaSQa+Rr5bPIbBl+41lFD4+mUkgdVsLDKY6GQpqVETnz35pghjr44Gec7MAA=="
+  }
+ },
+ {
+  "name": "connect-one-letter",
+  "door": "connect",
+  "body": "connect-one-letter.json",
+  "now": 1798700000,
+  "signature": false,
+  "status": 401,
+  "why": "one letter changed after signing",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "emNH05Bomy55feBmvOn3rzu62sFfIE0ipYIY1Islf/rqQNHS1fq4JI6oOi+V5u+k5G4hVweVNoupB/ogNwtHAg=="
+  }
+ },
+ {
+  "name": "connect-old",
+  "door": "connect",
+  "body": "connect-old.json",
+  "now": 1798703600,
+  "signature": true,
+  "status": 422,
+  "why": "sent an hour ago",
+  "headers": {
+   "X-GuardNgin-Key": "a0441d4afe2ad939e5a307b6e5a95998",
+   "X-GuardNgin-Signature": "emNH05Bomy55feBmvOn3rzu62sFfIE0ipYIY1Islf/rqQNHS1fq4JI6oOi+V5u+k5G4hVweVNoupB/ogNwtHAg=="
+  }
+ }
+]

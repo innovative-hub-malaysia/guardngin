@@ -21,6 +21,9 @@ class GuardNgin_Pictures {
 	/** Timed job for old pictures. The round of the night starts it when it is done. */
 	const NIGHT = 'guardngin_old_pictures';
 
+	/** Seconds between two parts of the old pictures: the server has this time for others. */
+	const PAUSE = 20;
+
 	/** Post meta: place in the queue, pictures that were left out, pictures that failed. */
 	const QUEUE  = '_guardngin_queue';
 	const LEFT   = '_guardngin_left';
@@ -98,7 +101,7 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * The timed job for old pictures: one part, then a pause of a minute, until all is done or the night is over. By day
+	 * The timed job for old pictures: one part after the other, until all is done or the night is over. By day
 	 * the pause is five minutes, and it works only when nobody opens the website at night.
 	 */
 	public static function night() {
@@ -117,6 +120,10 @@ class GuardNgin_Pictures {
 			}
 			return;
 		}
+		if ( ! GuardNgin_Schedule::may( self::NIGHT ) ) {
+			return;
+		}
+		$day || GuardNgin_Schedule::follow();
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
 		$more = self::old( time() + 45 );
@@ -126,7 +133,13 @@ class GuardNgin_Pictures {
 		}
 		wp_clear_scheduled_hook( self::NIGHT );
 		if ( $more ) {
-			wp_schedule_single_event( time() + ( $day ? 5 : 1 ) * MINUTE_IN_SECONDS, self::NIGHT );
+			$pause = $day ? 5 * MINUTE_IN_SECONDS : ( GuardNgin_Lock::pooled() ? GuardNgin_Schedule::BREATH : self::PAUSE );
+			wp_schedule_single_event( max( time() + $pause, GuardNgin_Old_Pictures::state()['again'] ), self::NIGHT );
+		} elseif ( ! $day && GuardNgin_Old_Pictures::state()['wait'] < time() && self::queue( 1 ) ) {
+			// New uploads of the evening: perhaps nobody comes before the morning. Their own timer can also be lost, for example
+			// in a copy of the website.
+			wp_clear_scheduled_hook( self::HOOK );
+			self::plan( GuardNgin_Schedule::BREATH );
 		}
 	}
 
@@ -367,6 +380,14 @@ class GuardNgin_Pictures {
 			delete_post_meta_by_key( self::QUEUE );
 			return;
 		}
+		if ( ! GuardNgin_Schedule::may( self::HOOK ) ) {
+			return;
+		}
+		$pause = MINUTE_IN_SECONDS;
+		if ( GuardNgin_Schedule::is_night() && GuardNgin_Lock::pooled() ) {
+			$pause = GuardNgin_Schedule::BREATH;
+			GuardNgin_Schedule::follow();
+		}
 		$lock = GuardNgin_Lock::take();
 		if ( ! $lock ) {
 			self::plan( 2 * MINUTE_IN_SECONDS );
@@ -383,12 +404,12 @@ class GuardNgin_Pictures {
 				GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
 				if ( 'yes' === GuardNgin_Rules::sending() ) {
 					// The test took its time. The pictures come in the next run.
-					self::plan( MINUTE_IN_SECONDS );
+					self::plan( $pause );
 					return;
 				}
 			}
 			foreach ( self::queue( 20 ) as $id ) {
-				if ( ! self::work( $id, $start ) || microtime( true ) - $start > self::SECONDS / 2 ) {
+				if ( ! self::work( $id, $start ) || microtime( true ) - $start > min( self::SECONDS / 2, GuardNgin_Schedule::seconds() ) ) {
 					break;
 				}
 			}
@@ -399,7 +420,7 @@ class GuardNgin_Pictures {
 			GuardNgin_Lock::give( $lock );
 		}
 		if ( self::queue( 1 ) ) {
-			self::plan( self::$did['full'] ? HOUR_IN_SECONDS : MINUTE_IN_SECONDS );
+			self::plan( self::$did['full'] ? HOUR_IN_SECONDS : $pause );
 		}
 	}
 
@@ -441,7 +462,7 @@ class GuardNgin_Pictures {
 				}
 			}
 			if ( ! $why ) {
-				if ( ! self::fits( $file, microtime( true ) - $start ) ) {
+				if ( microtime( true ) - $start >= GuardNgin_Schedule::seconds() || ! self::fits( $file, microtime( true ) - $start ) ) {
 					// No time for this one. The next run starts with it.
 					return false;
 				}

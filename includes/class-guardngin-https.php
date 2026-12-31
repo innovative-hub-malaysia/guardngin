@@ -14,6 +14,7 @@ defined( 'ABSPATH' ) || exit;
 
 // Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
 require_once __DIR__ . '/class-guardngin-quiet.php';
+require_once __DIR__ . '/class-guardngin-rocket-lists.php';
 
 /**
  * Class GuardNgin_Https
@@ -281,8 +282,8 @@ class GuardNgin_Https {
 		return preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '[ \t]*\r?\n.*?^[ \t]*# END ' . self::MARK . '[ \t]*(\r?\n|\z)~ms', (string) $text, $m ) ? $m[0] : '';
 	}
 
-	/** The rule with its conditions, whatever the name of the website was then. */
-	const CORE = '~^[ \t]*RewriteCond %\{REQUEST_METHOD\} \^\(GET\|HEAD\)\$[ \t]*\r?\n(?:[ \t]*RewriteCond [^\n]*\n)+[ \t]*RewriteRule \^ https://[^\s%]*%\{REQUEST_URI\} \[R=301,L\][ \t]*(?:\r?\n|\z)~m';
+	/** The rule with its conditions. */
+	const CORE = GuardNgin_Rules::HTTPS;
 
 	/**
 	 * Is the rule in the file?
@@ -917,7 +918,7 @@ class GuardNgin_Https {
 				self::$mine = '';
 				delete_option( self::OPEN );
 				self::remember( $old );
-				return array( 'ok' => true, 'message' => 'The addresses of the website start with https now. Tested on the website. Everybody who was logged in must log in once more.' . ( self::$old_page ? ' A cache before the website still holds an old page (' . self::$old_page . '). Clear the cache of the hosting company or of Cloudflare.' : '' ), 'old' => $old, 'new' => $new );
+				return array( 'ok' => true, 'message' => 'The addresses of the website start with https now. Tested on the website. Everybody who was logged in must log in once more.' . ( self::$old_page ? ' A cache before the website still holds an old page (' . self::$old_page . '). Clear the cache of the hosting company or of Cloudflare.' : '' ) . GuardNgin_Rocket_Lists::left( array( self::host(), self::other() ) ), 'old' => $old, 'new' => $new );
 			},
 			'https-address'
 		);
@@ -1035,6 +1036,7 @@ class GuardNgin_Https {
 			}
 		}
 		if ( function_exists( 'rocket_clean_domain' ) ) {
+			GuardNgin_Rocket_Lists::clear( array( self::host(), self::other() ) ); // First: a page that is saved in between would get the old addresses again.
 			GuardNgin_Fixes::do_rocket_bloat(); // Divi's files too.
 			return;
 		}
@@ -1182,8 +1184,9 @@ class GuardNgin_Https {
 	 * leads it to the address in its settings, but no other page and no file.
 	 *
 	 * @param bool $ruled Is there a rule for it already? Then the pages count, whatever the file says.
-	 * @return array is = true: all of them, "no" = not all, false = one leads to another address (at), null = no answer; file,
-	 *               home and page = see leads(), when it was asked and gave an answer.
+	 * @return array is = true: all of them, also when PHP does it or the redirect is not a lasting one, "no" = not all,
+	 *               false = one leads to another address (at), null = no answer; file, home and page = see leads(), when it was
+	 *               asked and gave an answer.
 	 */
 	private static function everywhere( $ruled = false ) {
 		$out = array( 'is' => true, 'at' => '' );
@@ -1200,7 +1203,7 @@ class GuardNgin_Https {
 				return array( 'is' => $is, 'at' => $url ) + $out;
 			}
 			$out[ $name ] = false === $is ? 'no' : $is;
-			$out['is']    = true === $is ? $out['is'] : 'no';
+			$out['is']    = 'no' === $out[ $name ] ? 'no' : $out['is'];
 		}
 		return $out;
 	}
@@ -1290,7 +1293,7 @@ class GuardNgin_Https {
 				}
 				self::remember();
 				self::clear();
-				return array( 'ok' => true, 'message' => 'Every visit with http leads to the same page with https now. Tested on the website.' . ( self::$files ? ' ' . self::FILES : '' ), 'old' => array(), 'new' => array() );
+				return array( 'ok' => true, 'message' => 'Every page with http leads to the same page with https now. Tested on the website.' . ( self::$files ? ' ' . self::FILES : '' ), 'old' => array(), 'new' => array() );
 			},
 			'force-https'
 		);
@@ -1428,6 +1431,7 @@ class GuardNgin_Https {
 		if ( $rule && ! self::leave() ) {
 			return self::say( 'write' );
 		}
+		$more .= GuardNgin_Rules::leave_https() ? '' : ' Files in uploads still lead to https, because GuardNgin could not change uploads/.htaccess.';
 		$is = ! $old || self::restore( $old );
 		self::clear();
 		delete_option( self::STATE );
@@ -1449,6 +1453,7 @@ class GuardNgin_Https {
 			return true;
 		}
 		GuardNgin_Htaccess::back();
+		GuardNgin_Rules::leave_https(); // When it cannot go, it does no harm: https works.
 		$file = GuardNgin_Headers::file();
 		$text = GuardNgin_Htaccess::read( $file );
 		if ( ! is_string( $text ) ) {
@@ -1498,6 +1503,21 @@ class GuardNgin_Https {
 	}
 
 	/**
+	 * Why does the rule for https not come into uploads too?
+	 *
+	 * @return string A sentence, empty when nothing is against it.
+	 */
+	private static function uploads() {
+		$say = array(
+			'undone' => 'Somebody took the rule for them out.',
+			'server' => 'The server does not follow the rule for them.',
+		);
+		$why = GuardNgin_Rules::why_not( 'https' );
+		$why = isset( $say[ $why ] ) ? $say[ $why ] : GuardNgin_Rules::blocked();
+		return $why ? 'Only files in uploads still open with http too. The pages ask for them with https. ' . $why : '';
+	}
+
+	/**
 	 * Where does http lead?
 	 *
 	 * @return array Item.
@@ -1505,7 +1525,9 @@ class GuardNgin_Https {
 	private static function rule_point() {
 		$t  = 'GuardNgin_Tools';
 		$own  = self::has_rule();
-		$rule = $own || self::foreign( (string) GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );
+		$text = GuardNgin_Htaccess::read( GuardNgin_Headers::file() );
+		// A file that PHP may not read can have one.
+		$rule = $own || false === $text || self::foreign( (string) $text );
 		$all  = self::everywhere( $rule );
 		$is   = $all['is'];
 		if ( null === $is ) {
@@ -1516,8 +1538,16 @@ class GuardNgin_Https {
 		$files = 'no' === $is && ( $rule || ( $off && 'failed' === $off['why'] ) ) && true === $all['home'] && ( ! isset( $all['page'] ) || true === $all['page'] );
 		if ( 'no' !== $is || $files ) {
 			$r = $is ? null : GuardNgin_Htaccess::ask( $all['at'] );
+			if ( true === $is && in_array( 'weak', $all, true ) ) {
+				// The host or a plugin does it in its own way. Every visitor is led, so nobody has to do anything.
+				return $t::item( 'security-https-redirect', 'ok', 'http leads to https', 'The redirect is not a lasting one (301), or a plugin makes it. For visitors that is the same.' );
+			}
 			if ( $is || 0 === stripos( self::to( $r ), 'https://' ) ) {
-				return $t::item( 'security-https-redirect', 'ok', 'http leads to https', trim( ( $own ? 'GuardNgin does it with a rule in the file .htaccess. ' : '' ) . ( $files ? self::FILES : '' ) ) );
+				$why = $own && ! $files && GuardNgin_Rules::hides_https() ? self::uploads() : null;
+				if ( '' === $why ) {
+					return $t::item( 'security-https-redirect', 'fix', 'http does not lead to https for pictures', 'All other addresses do. In uploads the server only follows the rules that stand there. GuardNgin adds the one for https there too, and tests the website after that.', 'uploads-https' );
+				}
+				return $t::item( 'security-https-redirect', 'ok', 'http leads to https', trim( ( $own ? 'GuardNgin does it with a rule in the file .htaccess. ' : '' ) . ( $files ? self::FILES : (string) $why ) ) );
 			}
 			return $t::item( 'security-https-redirect', 'ask', 'http does not lead to https', 'It leads to another address: ' . self::to( $r ) . '. Look in the plugin for redirects first. When it is not there, ask the hosting company for the rule that does this.' );
 		}
@@ -1532,7 +1562,7 @@ class GuardNgin_Https {
 			$say   = 'weak' === $all['home'] ? 'WordPress or a plugin does that one. ' : '';
 		} elseif ( $some ) {
 			$title = 'http does not lead to https everywhere';
-			$say   = 'no' === $all['file'] ? 'Files do not. ' : ( isset( $some['home'] ) ? 'The redirect is not a lasting one (301), or a plugin makes it. ' : 'Pages do not. ' );
+			$say   = 'no' === $all['file'] ? 'Files do not. ' : ( isset( $some['home'] ) ? 'Other pages than the home page do not. ' : 'Pages do not. ' );
 		}
 		$why = self::person();
 		$why = $why ? $why : self::blocked();
@@ -1546,6 +1576,26 @@ class GuardNgin_Https {
 		return $why
 			? $t::item( 'security-https-redirect', 'ask', $title, $say . $why . ' Ask the hosting company to lead every visit with http to https (301), but not the folder .well-known.' )
 			: $t::item( 'security-https-redirect', 'fix', $title, $say . 'Visitors can still open the unsafe address of ' . ( $some ? 'the rest' : 'every page' ) . '. ' . ( $off ? 'The button adds a rule in the file .htaccess' : 'GuardNgin adds a rule in the file .htaccess at night' ) . ', and tests the website after that.', 'force-https' );
+	}
+
+	/**
+	 * The lists of WP Rocket with old addresses.
+	 *
+	 * @return array Items.
+	 */
+	public static function rocket_point() {
+		return self::is_on() ? GuardNgin_Rocket_Lists::point( array( self::host(), self::other() ) ) : array();
+	}
+
+	/**
+	 * WP Rocket makes its lists new. For a website where somebody else changed the addresses, or an older GuardNgin.
+	 *
+	 * @return array ok, message.
+	 */
+	public static function rocket_lists() {
+		return self::is_on()
+			? GuardNgin_Rocket_Lists::fix( array( self::host(), self::other() ) )
+			: array( 'ok' => false, 'message' => 'The addresses of the website do not start with https. Nothing was changed.', 'later' => 1 );
 	}
 
 	/**

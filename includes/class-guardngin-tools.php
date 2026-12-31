@@ -100,6 +100,35 @@ class GuardNgin_Tools {
 	);
 
 	/**
+	 * Who can solve a point that is not in WHERE: who => ids. A * at the end stands for any rest of the name.
+	 *
+	 * you = a person in wp-admin, with a button or a few clicks. team = we, the hosting company, who manages the domain, or a
+	 * developer. client = only the owner of the website can say it. A point that is not here is for "you": so a new one can never
+	 * get quiet by mistake. A check can say it itself with "who" in its item, when it depends on what it found.
+	 */
+	const WHO = array(
+		'team'   => array(
+			'updates-core', 'updates-themes', 'updates-itself', 'updates-unknown', 'updates-old', 'updates-old-unasked', 'updates-closed-*', 'updates-holes-unasked', 'updates-need-wordpress', 'updates-inactive', 'updates-not-needed', 'updates-extra-themes',
+			'security-user-admin', 'security-subscribers', 'security-default-role', 'security-updraftcentral', 'security-file-edit', 'security-aios-on', 'security-aios-firewall', 'security-https-address', 'security-odd-content',
+			'hacked-changed', 'hacked-spam', 'hacked-scripts', 'hacked-timers', 'hacked-google', 'hacked-sitemap',
+			'files-core-changed', 'files-core-missing', 'files-plugins', 'files-parents',
+			'cache-works', 'cache-divi', 'cache-rocket-real',
+			'speed-rocket', 'speed-divi', 'speed-used-css', 'speed-answer',
+			'content-media', 'content-http', 'content-404', 'content-sitemap',
+			'errors-php', 'errors-php-now', 'errors-timer-lost',
+			'house-rows', 'house-db-size', 'house-files-log', 'house-files-backup',
+			'maillog-login', 'maillog-nobody', 'vault-old',
+		),
+		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
+	);
+
+	/**
+	 * Points of WHERE that are "To do" all the same: an enquiry, an order, money or the backup can get lost while nobody reads
+	 * them. The hosting company or who manages the domain solves them, and somebody here must ask them.
+	 */
+	const LOUD = array( 'php-prepend-missing', 'security-htaccess', 'files-htaccess', 'pictures-space', 'errors-timer', 'email-mx-changed', 'email-spf' );
+
+	/**
 	 * One line of a result.
 	 *
 	 * @param string $id     Fixed name of the point, for history and "ignore".
@@ -114,8 +143,9 @@ class GuardNgin_Tools {
 	}
 
 	/**
-	 * A finished module, with "where" (hosting or dns) on the points that nobody can solve inside WordPress. Added when
-	 * it is read and not saved, so it is right for results of an older version too. A point with a fix never has it.
+	 * A finished module, with "where" (hosting or dns) on the points that nobody can solve inside WordPress, and "who" on every
+	 * point that asks for something. Added when it is read and not saved, so it is right for results of an older version too. A
+	 * point with a fix never has "where".
 	 *
 	 * @param array $result Result of a module.
 	 * @return array
@@ -123,23 +153,69 @@ class GuardNgin_Tools {
 	public static function place( $result ) {
 		foreach ( isset( $result['items'] ) ? $result['items'] : array() as $n => $i ) {
 			if ( ! $i['fix'] && isset( self::WHERE[ $i['status'] ][ $i['id'] ] ) ) {
-				$result['items'][ $n ]['where'] = self::WHERE[ $i['status'] ][ $i['id'] ];
+				$i['where'] = self::WHERE[ $i['status'] ][ $i['id'] ];
 			}
+			$who = self::who( $i );
+			$i   = array_diff_key( $i, array( 'who' => 1 ) ) + ( $who ? array( 'who' => $who ) : array() );
+
+			$result['items'][ $n ] = $i;
 		}
 		return $result;
 	}
 
 	/**
-	 * A recommendation: it would change how a page looks or what it says, so only the client can decide. Never a fix.
+	 * Who can solve this point?
+	 *
+	 * @param array $i Item, with its "where".
+	 * @return string you, team or client. Empty = it asks nobody for anything.
+	 */
+	public static function who( $i ) {
+		if ( 'ok' === $i['status'] ) {
+			return '';
+		}
+		if ( isset( $i['who'] ) && in_array( $i['who'], array( 'you', 'team', 'client' ), true ) ) {
+			return $i['who'];
+		}
+		if ( 'tip' === $i['status'] ) {
+			return 'client'; // It changes what a visitor sees.
+		}
+		if ( $i['fix'] ) {
+			return 'you'; // A button.
+		}
+		if ( 'ask' === $i['status'] && in_array( $i['id'], self::LOUD, true ) ) {
+			return 'you';
+		}
+		$stopped = (bool) preg_match( '~-not-finished(?:-\d+)?$~D', $i['id'] );
+		if ( 0 === strpos( $i['id'], 'hacked-' ) && ( $stopped || isset( $i['unknown'] ) ) ) {
+			return 'you'; // Nobody looked for a break-in. That is never a quiet line.
+		}
+		if ( $stopped || isset( $i['where'] ) ) {
+			return 'team'; // A check that stops is for the hosting company or a developer.
+		}
+		foreach ( self::WHO as $who => $ids ) {
+			foreach ( $ids as $id ) {
+				if ( $id === $i['id'] || ( '*' === substr( $id, -1 ) && 0 === strpos( $i['id'], substr( $id, 0, -1 ) ) ) ) {
+					return $who;
+				}
+			}
+		}
+		return 'info' === $i['status'] ? '' : 'you';
+	}
+
+	/**
+	 * A recommendation: it would change how a page looks or what it says, so only the client can decide.
+	 *
+	 * Nothing of this is ever done by itself. A button is there only when GuardNgin can do it without a change of the page, with Undo.
 	 *
 	 * @param string $id     Fixed name of the point.
 	 * @param string $title  What was seen.
 	 * @param string $detail Where, and what to change after a yes.
 	 * @param string $say    Plain sentence for the client.
+	 * @param string $fix    What the button does after a yes.
 	 * @return array
 	 */
-	public static function tip( $id, $title, $detail, $say ) {
-		return array_merge( self::item( $id, 'tip', $title, $detail ), array( 'say' => $say ) );
+	public static function tip( $id, $title, $detail, $say, $fix = '' ) {
+		return array_merge( self::item( $id, 'tip', $title, $detail, $fix ), array( 'say' => $say ) );
 	}
 
 	/**
@@ -252,13 +328,14 @@ class GuardNgin_Tools {
 	 * Walk through a folder in a fixed order. It stops when the time of this request is up, and goes on after $at.
 	 *
 	 * @param string   $dir  Folder.
-	 * @param callable $each Gets SplFileInfo.
+	 * @param callable $each Gets SplFileInfo, and what GuardNgin_Sight::stat() says about it. The disk of a busy server can be slow, and
+	 *                       a website has tens of thousands of files: look at the name first, and ask the disk only when it matters.
 	 * @param string   $at   Last path that was read, from the folder. Changed by this function.
 	 * @return bool True when the whole folder was read.
 	 */
 	public static function walk( $dir, $each, &$at = '' ) {
-		foreach ( self::paths( $dir, '' === $at ? array() : explode( '/', $at ) ) as $path ) {
-			$each( new SplFileInfo( $dir . '/' . $path ) );
+		foreach ( self::paths( $dir, '' === $at ? array() : explode( '/', $at ) ) as $path => $stat ) {
+			$each( new SplFileInfo( $dir . '/' . $path ), $stat );
 			$at = $path;
 			if ( ! GuardNgin_Job::more() ) {
 				return false;
@@ -273,10 +350,11 @@ class GuardNgin_Tools {
 	 * @param string $dir   Folder.
 	 * @param array  $after Go on after this path, in parts.
 	 * @param string $in    Path so far.
-	 * @return Generator
+	 * @param bool   $sure  It is a folder, that was asked already.
+	 * @return Generator Path => what GuardNgin_Sight::stat() says.
 	 */
-	private static function paths( $dir, $after, $in = '' ) {
-		$names = GuardNgin_Sight::names( $dir );
+	private static function paths( $dir, $after, $in = '', $sure = false ) {
+		$names = GuardNgin_Sight::names( $dir, $sure );
 		sort( $names, SORT_STRING );
 		$from = array_shift( $after );
 		foreach ( $names as $name ) {
@@ -284,11 +362,14 @@ class GuardNgin_Tools {
 			if ( $cmp < 0 ) {
 				continue;
 			}
+			$full = $dir . '/' . $name;
+			$stat = GuardNgin_Sight::stat( $full );
+			$stat || GuardNgin_Sight::there( $full ); // It notes a folder that PHP may not enter.
 			if ( $cmp > 0 ) {
-				yield $in . $name;
+				yield $in . $name => $stat;
 			}
-			if ( GuardNgin_Sight::ask( 'is_dir', $dir . '/' . $name ) && false === GuardNgin_Sight::ask( 'is_link', $dir . '/' . $name ) ) {
-				yield from self::paths( $dir . '/' . $name, 0 === $cmp ? $after : array(), $in . $name . '/' );
+			if ( $stat ? 0040000 === ( $stat['mode'] & 0170000 ) : GuardNgin_Sight::ask( 'is_dir', $full ) && false === GuardNgin_Sight::ask( 'is_link', $full ) ) {
+				yield from self::paths( $full, 0 === $cmp ? $after : array(), $in . $name . '/', (bool) $stat );
 			}
 		}
 	}

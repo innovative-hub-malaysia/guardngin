@@ -59,8 +59,8 @@ class GuardNgin_Rights {
 		}
 		foreach ( array_slice( self::roots(), $d['root'] ) as $root ) {
 			'' === $d['at'] && self::see( $root, $d );
-			$each = static function ( $file ) use ( &$d ) {
-				self::see( substr( $file->getPathname(), strlen( ABSPATH ) ), $d );
+			$each = static function ( $file, $s ) use ( &$d ) {
+				self::see( substr( $file->getPathname(), strlen( ABSPATH ) ), $d, $s );
 			};
 			if ( ! GuardNgin_Tools::walk( ABSPATH . $root, $each, $d['at'] ) ) {
 				return null;
@@ -76,12 +76,13 @@ class GuardNgin_Rights {
 	 *
 	 * @param string $path Path from the folder of WordPress, "." = this folder.
 	 * @param array  $d    Findings so far.
+	 * @param array  $s    As lstat(), when somebody asked already.
 	 */
-	private static function see( $path, &$d ) {
+	private static function see( $path, &$d, $s = null ) {
 		if ( '' !== $d['skip'] && 0 === strpos( $path, $d['skip'] . '/' ) ) {
 			return;
 		}
-		$s = self::stat( $path );
+		$s = $s ? self::short( $s ) : self::stat( $path );
 		if ( ! $s ) {
 			return;
 		}
@@ -99,7 +100,7 @@ class GuardNgin_Rights {
 				$d['names'][] = $path;
 			}
 		}
-		if ( self::config() === $path || self::less( $path, $s['mode'], $d['wanted'] ) === $s['mode'] ) {
+		if ( self::is_config( $path ) || self::less( $path, $s['mode'], $d['wanted'] ) === $s['mode'] ) {
 			// wp-config.php has a point of its own.
 			return;
 		}
@@ -462,11 +463,14 @@ class GuardNgin_Rights {
 	 * @return int
 	 */
 	public static function less( $path, $mode, $wanted = false ) {
-		if ( self::config() === $path ) {
+		if ( self::is_config( $path ) ) {
 			return $mode & 0640;
 		}
 		if ( self::is_copy( $path ) ) {
 			return $mode & 0600;
+		}
+		if ( ! ( $mode & 022 ) ) {
+			return $mode; // Nearly every file.
 		}
 		if ( $wanted ) {
 			return $mode & ~02;
@@ -510,7 +514,8 @@ class GuardNgin_Rights {
 		$code = '~^(?:wp-admin|wp-includes|' . preg_quote( $content, '~' ) . '/(?:plugins|mu-plugins|themes))/~';
 		return ( ! preg_match( $code, $path ) && preg_match( self::BACKUPS, basename( $path ) ) )
 			|| self::full( $path ) === GuardNgin_Tools::updraft_dir()
-			|| GuardNgin_Sight::is_file( self::full( $path ) . '/wp-load.php' ) || GuardNgin_Sight::is_file( self::full( $path ) . '/wp-config.php' );
+			// Only the one question: the walk goes into this folder next, and says it when PHP may not enter it.
+			|| GuardNgin_Sight::ask( 'is_file', self::full( $path ) . '/wp-load.php' ) || GuardNgin_Sight::ask( 'is_file', self::full( $path ) . '/wp-config.php' );
 	}
 
 	/**
@@ -559,6 +564,16 @@ class GuardNgin_Rights {
 			return 'wp-config.php';
 		}
 		return @is_file( dirname( $dir ) . '/wp-config.php' ) && ! @is_file( dirname( $dir ) . '/wp-settings.php' ) ? '../wp-config.php' : ''; // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	}
+
+	/**
+	 * Is it the wp-config.php of this website? For any other name the disk is not asked.
+	 *
+	 * @param string $path Path from the folder of WordPress.
+	 * @return bool
+	 */
+	private static function is_config( $path ) {
+		return in_array( $path, array( 'wp-config.php', '../wp-config.php' ), true ) && self::config() === $path;
 	}
 
 	/**
@@ -620,7 +635,17 @@ class GuardNgin_Rights {
 		$full = rtrim( self::full( $path ), '/' );
 		clearstatcache( true, $full );
 		$s = GuardNgin_Sight::ask( 'lstat', $full );
-		if ( ! $s || ! in_array( $s['mode'] & 0170000, array( 0100000, 0040000 ), true ) ) {
+		return $s ? self::short( $s ) : null;
+	}
+
+	/**
+	 * What of it matters here.
+	 *
+	 * @param array $s As lstat().
+	 * @return array|null See stat().
+	 */
+	private static function short( $s ) {
+		if ( ! in_array( $s['mode'] & 0170000, array( 0100000, 0040000 ), true ) ) {
 			return null;
 		}
 		return array( 'mode' => $s['mode'] & 07777, 'uid' => $s['uid'], 'gid' => $s['gid'], 'dir' => 0040000 === ( $s['mode'] & 0170000 ) );

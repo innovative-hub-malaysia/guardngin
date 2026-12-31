@@ -17,6 +17,34 @@ class GuardNgin_Schedule {
 	const HOOK = 'guardngin_round';
 	const PART = 'guardngin_round_part';
 
+	/**
+	 * Option: day and calls = how often the website called itself on this day; usual = seconds of its usual answer, took =
+	 * of its last one, good = when that was as usual; since = another website of this server works since then, and a check waits for it.
+	 */
+	const CHAIN = 'guardngin_chain';
+
+	/** Calls on one day at most. A whole night has time for about 3,500. */
+	const CALLS = 4000;
+
+	/**
+	 * Seconds between two parts, together with the look at the website. GuardNgin never waits longer than this in a request,
+	 * because visitors need its place. A part of the old pictures is not longer either, so half of the time is free.
+	 */
+	const BREATH = 2;
+
+	/** The website is slower than usual: go on after this time. */
+	const REST = 10 * MINUTE_IN_SECONDS;
+
+	/** A round that began so long ago and is not over did not come to its end. */
+	const HALTED = 3 * HOUR_IN_SECONDS;
+
+	/**
+	 * Only for tests: takes the place of sleep().
+	 *
+	 * @var callable|null
+	 */
+	public static $nap = null;
+
 	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one, "look" = first
 	 * test the older rule for WebP copies. */
 	const LAST = 'guardngin_last';
@@ -110,7 +138,11 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 					wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 					wp_clear_scheduled_hook( GuardNgin_Vault::TIMER );
+					wp_clear_scheduled_hook( GuardNgin_Portal::HOOK ); // lane connect
+					wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK ); // lane clean.
 					wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' ); // Of the update checker.
+					// lane quiet
+					wp_clear_scheduled_hook( GuardNgin_Again::HOOK );
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -122,6 +154,7 @@ class GuardNgin_Schedule {
 					GuardNgin_Lock::give( $lock );
 				}
 				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
+				GuardNgin_Clean::leave(); // lane clean: it takes the lock itself.
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
 				GuardNgin_Cache_Rule::finish( true );
@@ -441,7 +474,7 @@ class GuardNgin_Schedule {
 			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
 				wp_clear_scheduled_hook( self::HOOK );
-				wp_schedule_single_event( time() + ( 5 + self::share( 'update', 6 ) ) * MINUTE_IN_SECONDS, self::HOOK );
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ), self::HOOK );
 			}
 		}
 		self::set();
@@ -666,7 +699,7 @@ class GuardNgin_Schedule {
 	 * @return string
 	 */
 	public static function words() {
-		$text = 'GuardNgin checks by itself every night, and everything once a week. ';
+		$text = 'GuardNgin checks by itself every night, and everything once a week. ' . self::halted();
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! $next ) {
 			return $text . 'The next check is not planned. Load this page again.';
@@ -714,6 +747,10 @@ class GuardNgin_Schedule {
 	 */
 	public static function start() {
 		guardngin_load_checks();
+		if ( ! self::may( self::HOOK ) ) {
+			return;
+		}
+		self::follow();
 		// First the next night: whatever happens now, the timer goes on.
 		self::set();
 		$lock = GuardNgin_Lock::take();
@@ -735,6 +772,10 @@ class GuardNgin_Schedule {
 	 */
 	public static function part() {
 		guardngin_load_checks();
+		if ( ! self::may( self::PART ) ) {
+			return;
+		}
+		self::follow();
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
 			self::go( $lock );
@@ -753,10 +794,277 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Start the timer of WordPress for the next step, at the end of the request of this one: only then it is free again.
+	 * May this website work now? On one server only one website of the same user works at a time: often all of them share a
+	 * few places for PHP, and visitors need those. The others come some minutes later, and wait for nothing meanwhile.
+	 *
+	 * After an hour a check goes on all the same, one part for each visitor as before 1.4.1: the old pictures of another
+	 * website can need the whole night. The old pictures do that after a day, and our team can read it in History. The test of
+	 * a change never waits, because it would be taken back.
+	 *
+	 * @param string $hook Timer that called.
+	 * @return bool False = it is planned again.
+	 */
+	public static function may( $hook ) {
+		$free  = false !== GuardNgin_Lock::pool();
+		$chain = self::chain();
+		if ( $free || GuardNgin_Steps::going() ) {
+			$free && $chain['since'] && self::keep( array( 'since' => 0 ) );
+			return true;
+		}
+		$old = GuardNgin_Pictures::NIGHT === $hook;
+		if ( GuardNgin_Lock::is_mine() ) {
+			// WordPress started this for a visitor, while the request before breathes or still works. The part stays due, and
+			// one of the two calls the next request: the other one, or this one when the other one is gone at the end.
+			self::at( $hook, time() + self::BREATH );
+			if ( self::is_night() || self::HOOK === $hook || self::PART === $hook ) {
+				self::follow();
+			}
+			return false;
+		}
+		if ( ! $chain['since'] ) {
+			self::keep( array( 'since' => time() ) );
+		} elseif ( $chain['since'] < time() - ( $old ? DAY_IN_SECONDS : HOUR_IN_SECONDS ) ) {
+			$old && self::alone( $chain['alone'] );
+			return true;
+		}
+		self::at( $hook, time() + wp_rand( 2 * MINUTE_IN_SECONDS, 5 * MINUTE_IN_SECONDS ) );
+		return false;
+	}
+
+	/**
+	 * The old pictures go on without the lock in this night. One line for our team in each night.
+	 *
+	 * @param int $last When that was written last.
+	 */
+	private static function alone( $last ) {
+		if ( $last < time() - 12 * HOUR_IN_SECONDS && self::keep( array( 'alone' => time() ) ) ) {
+			GuardNgin_Events::add( 'guard', 'old-pictures', 'info', 'The old pictures did not wait any longer for another website', array( 'what' => 'For more than a day something else on this server was always at work, normally another website of the same hosting account. So tonight the old pictures of this website go on beside it, a little with each visitor. Does this line come every night? Then look at the other websites of this account.' ) );
+		}
+	}
+
+	/**
+	 * This request does a part of the work, and the next part must come, also when nobody opens the website: with a page
+	 * cache the visitors get saved pages, and WordPress does not run for them. So the website calls itself at the end of
+	 * this request. Never in a request that a visitor waits for: with ALTERNATE_WP_CRON the timed jobs run in one.
+	 */
+	public static function follow() {
+		static $call = null;
+		if ( self::can_follow() ) {
+			$call = $call ? $call : GuardNgin_Quiet::hook( array( __CLASS__, 'call' ) );
+			remove_action( 'shutdown', $call, PHP_INT_MAX );
+			add_action( 'shutdown', $call, PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Is this a request that may call the next one?
+	 *
+	 * @return bool
+	 */
+	private static function can_follow() {
+		return ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) && ! ( defined( 'ALTERNATE_WP_CRON' ) && ALTERNATE_WP_CRON ) && ! ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY );
+	}
+
+	/**
+	 * How long may one part of the pictures be? Short when the next one comes at once, so that half of the time stays free.
+	 *
+	 * @return int Seconds. A file that has begun is always finished.
+	 */
+	public static function seconds() {
+		return self::can_follow() && self::is_night() && GuardNgin_Lock::pooled() ? self::BREATH : GuardNgin_Pictures::SECONDS;
+	}
+
+	/**
+	 * Parts that are due now or after a breath: of the round, of the old pictures, and of new uploads.
+	 *
+	 * @return array Timers.
+	 */
+	private static function due() {
+		GuardNgin_Lock::fresh( 'cron' );
+		$out = array();
+		foreach ( array( self::HOOK, self::PART, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
+			$next = wp_next_scheduled( $hook );
+			if ( $next && $next <= time() + self::BREATH ) {
+				$out[] = $hook;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The last thing that this request does: start the timer of WordPress for the next part, when that is due. Only here
+	 * the timer is free again.
+	 *
+	 * Nobody waits here for a part that comes later. Then it stands in the list of WordPress, and the next visitor or
+	 * the next call of wp-cron.php starts it. Every waiting request would take a place from visitors, on a small server the
+	 * only one.
 	 */
 	public static function call() {
-		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 2, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+		$start = microtime( true );
+		$on    = '' !== GuardNgin_Steps::going();
+		// may() found another request of this website at work. Is that one gone now?
+		GuardNgin_Lock::is_mine() && GuardNgin_Lock::pool();
+		$due   = $on || GuardNgin_Lock::pooled() ? self::due() : array();
+		if ( ! $due || self::timer_is_busy() || ! self::one_more() ) {
+			GuardNgin_Lock::leave_pool();
+			return;
+		}
+		if ( ! $on ) {
+			$feels = self::feels( true );
+			if ( $feels ) {
+				// When it never answered, it cannot call itself at all: the visitors start the parts, as always.
+				foreach ( 'site' === $feels || self::chain()['usual'] ? $due : array() as $hook ) {
+					self::at( $hook, time() + self::REST );
+				}
+				GuardNgin_Lock::leave_pool();
+				return;
+			}
+			self::nap( self::BREATH - ( microtime( true ) - $start ) );
+			$due = self::due();
+		}
+		if ( ! $due || self::timer_is_busy() ) {
+			GuardNgin_Lock::leave_pool();
+			return;
+		}
+		foreach ( $due as $hook ) {
+			wp_next_scheduled( $hook ) > time() && self::at( $hook, time() );
+		}
+		// Until the next request has it, no other website gets in between.
+		GuardNgin_Lock::leave_pool( 20 );
+		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 1, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+	}
+
+	/**
+	 * Plan a timer for another time.
+	 *
+	 * @param string $hook Timer.
+	 * @param int    $time Unix time.
+	 */
+	private static function at( $hook, $time ) {
+		wp_clear_scheduled_hook( $hook );
+		wp_schedule_single_event( $time, $hook );
+	}
+
+	/**
+	 * How does the website answer at this moment? Not the home page: a page cache can answer for that, whatever stands
+	 * behind the question mark. This address loads all of WordPress, does nothing, and no cache keeps it.
+	 *
+	 * @param bool $again Ask in any case. Otherwise a good answer counts for some seconds.
+	 * @return string site = slower than usual, down = no good answer, or empty.
+	 */
+	public static function feels( $again = false ) {
+		$chain = self::chain();
+		$usual = (float) $chain['usual'];
+		if ( ! $again && $chain['good'] > time() - 15 && $chain['good'] <= time() ) {
+			return '';
+		}
+		$start = microtime( true );
+		// With doing_wp_cron WordPress does not start the timed jobs in this request. Not long: this request takes a place too.
+		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $usual ? min( 10, max( self::BREATH, 3 * $usual ) ) : 5, 'redirection' => 1 ) );
+		$used  = microtime( true ) - $start;
+		if ( ! $r['code'] || $r['code'] >= 500 ) {
+			return 'down';
+		}
+		$slow = $usual && $used > 1 && $used > 3 * $usual;
+		// A server that stays slower is the usual one after some time.
+		self::keep( array( 'usual' => max( 0.001, round( $usual ? 0.8 * $usual + 0.2 * $used : $used, 4 ) ), 'took' => round( $used, 4 ), 'good' => $slow ? 0 : time() ) );
+		return $slow ? 'site' : '';
+	}
+
+	/**
+	 * Seconds of the last answer to feels().
+	 *
+	 * @return float 0 = there was none yet.
+	 */
+	public static function took() {
+		return (float) self::chain()['took'];
+	}
+
+	/**
+	 * What is known about the calls.
+	 *
+	 * @return array
+	 */
+	private static function chain() {
+		$chain = GuardNgin_Lock::fresh( self::CHAIN );
+		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0 );
+	}
+
+	/**
+	 * Note something about them.
+	 *
+	 * @param array $new New values.
+	 * @return bool False = it cannot be saved.
+	 */
+	private static function keep( $new ) {
+		$old = self::chain();
+		$new = $new + $old;
+		return $new === $old || update_option( self::CHAIN, $new, false );
+	}
+
+	/**
+	 * Count this call.
+	 *
+	 * @return bool False = enough for today, or it cannot be saved: then nothing would end it.
+	 */
+	private static function one_more() {
+		$day   = gmdate( 'Y-m-d' );
+		$chain = self::chain();
+		$calls = $chain['day'] === $day ? $chain['calls'] : 0;
+		return $calls < self::CALLS && self::keep( array( 'day' => $day, 'calls' => $calls + 1 ) );
+	}
+
+	/**
+	 * Does another request run timed jobs now? Then WordPress does not begin a second one. The mark of this request itself
+	 * stays only when a job died in it.
+	 *
+	 * @return bool
+	 */
+	private static function timer_is_busy() {
+		$mark = wp_using_ext_object_cache() ? wp_cache_get( 'doing_cron', 'transient', true ) : GuardNgin_Lock::fresh( '_transient_doing_cron' );
+		if ( $mark && isset( $GLOBALS['doing_wp_cron'] ) && (string) $GLOBALS['doing_wp_cron'] === (string) $mark ) {
+			delete_transient( 'doing_cron' );
+			return false;
+		}
+		$age = microtime( true ) - (float) $mark;
+		return $age > -5 && $age < ( defined( 'WP_CRON_LOCK_TIMEOUT' ) ? WP_CRON_LOCK_TIMEOUT : MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * A short breath, so that a visitor who waits gets a place first. Never longer than BREATH.
+	 *
+	 * @param float $seconds Seconds.
+	 */
+	private static function nap( $seconds ) {
+		$seconds = min( self::BREATH, $seconds );
+		if ( $seconds <= 0 ) {
+			return;
+		}
+		if ( self::$nap ) {
+			call_user_func( self::$nap, $seconds );
+		} elseif ( function_exists( 'usleep' ) ) {
+			usleep( (int) ( $seconds * 1000000 ) );
+		}
+	}
+
+	/**
+	 * The round that is not over yet, without those that a person started.
+	 *
+	 * @return array|null
+	 */
+	private static function round() {
+		$round = get_option( 'guardngin_round' );
+		return is_array( $round ) && ! empty( $round['started'] ) && ( ! isset( $round['kind'] ) || $round['kind'] ) ? $round : null;
+	}
+
+	/**
+	 * Did the last round stay half done?
+	 *
+	 * @return string A sentence, or empty.
+	 */
+	public static function halted() {
+		$round = self::round();
+		return $round && $round['started'] < time() - self::HALTED ? 'The check of ' . wp_date( 'j M, H:i', $round['started'] ) . ' did not finish. The next one does what was left. ' : '';
 	}
 
 	/**
@@ -772,14 +1080,13 @@ class GuardNgin_Schedule {
 		$done = GuardNgin_Runner::work();
 		wp_clear_scheduled_hook( self::PART );
 		if ( ! $done && GuardNgin_Steps::going() ) {
-			// A change waits for its test, also when nobody opens the website now.
+			// A change waits for its test.
 			wp_schedule_single_event( time(), self::PART );
-			add_action( 'shutdown', array( __CLASS__, 'call' ) );
 		} elseif ( ! $done ) {
-			wp_schedule_single_event( time() + 10, self::PART );
+			wp_schedule_single_event( time() + self::BREATH, self::PART );
 		} elseif ( ! wp_next_scheduled( GuardNgin_Pictures::NIGHT ) ) {
 			// The checks come first, then the old pictures have the rest of the night.
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, GuardNgin_Pictures::NIGHT );
+			wp_schedule_single_event( time() + self::BREATH, GuardNgin_Pictures::NIGHT );
 		}
 		GuardNgin_Job::clock( null );
 		GuardNgin_Lock::give( $lock );

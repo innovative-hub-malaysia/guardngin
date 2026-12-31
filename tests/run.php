@@ -1,7 +1,8 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers fresh vault look truth sight]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud]
  *
+ * A few need another one before them: watch ignored signs.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
  *
@@ -41,7 +42,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'words', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -51,6 +52,45 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 }
 foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors', 'maillog', 'vault' ) as $f ) {
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
+}
+
+// lane pictures: the lock for all websites of a server has a folder of its own here.
+if ( class_exists( 'GuardNgin_Lock', false ) ) {
+	GuardNgin_Lock::$folder = sys_get_temp_dir() . '/guardngin-pool-' . getmypid();
+	mkdir( GuardNgin_Lock::$folder );
+	register_shutdown_function( static function ( $dir ) {
+		foreach ( array_diff( scandir( $dir ), array( '.', '..' ) ) as $f ) {
+			unlink( "$dir/$f" );
+		}
+		rmdir( $dir );
+	}, GuardNgin_Lock::$folder );
+}
+
+// lane pictures: test-chain.php asks a PHP of its own, with a constant or without a function.
+if ( getenv( 'GN_CHAIN' ) ) {
+	foreach ( array_filter( explode( ',', getenv( 'GN_CHAIN' ) ) ) as $name ) {
+		define( $name, true );
+	}
+	$GLOBALS['stub_timer']  = true;
+	$GLOBALS['cron']        = array( 'guardngin_round_part' => time() + (int) getenv( 'GN_NEXT' ) );
+	$GLOBALS['zone']        = sprintf( '%+03d:00', ( 39 - (int) gmdate( 'G' ) ) % 24 - 12 );
+	$GLOBALS['post_server'] = static function () {
+		$GLOBALS['calls'] = 1 + ( isset( $GLOBALS['calls'] ) ? $GLOBALS['calls'] : 0 );
+	};
+	$GLOBALS['server']      = static function () {
+		return array( 'code' => 400, 'headers' => array(), 'body' => '0' );
+	};
+	$at = time();
+	GuardNgin_Schedule::may( 'guardngin_round_part' );
+	GuardNgin_Schedule::follow();
+	do_action( 'shutdown' );
+	echo 'CHAIN:' . json_encode( array( isset( $GLOBALS['calls'] ) ? $GLOBALS['calls'] : 0, time() - $at, get_option( 'guardngin_chain' ) ? 1 : 0 ) ) . "\n";
+	exit;
+}
+
+// lane clean: the tests of the older points are about the search itself. test-clean.php switches this on.
+if ( class_exists( 'GuardNgin_Clean_List', false ) ) {
+	GuardNgin_Clean_List::$points = false;
 }
 
 // Nobody waits for real: a pause moves this clock on.
@@ -64,6 +104,12 @@ GuardNgin_Rules::$clock = array(
 	},
 );
 
+// lane quiet: the sweep has its own.
+if ( ! in_array( 'sweep', $argv, true ) ) {
+	function get_post( $id ) {
+		return isset( $GLOBALS['stub_posts'][ $id ] ) ? (object) array( 'ID' => $id, 'post_status' => 'publish', 'post_modified_gmt' => $GLOBALS['stub_posts'][ $id ] ) : null;
+	}
+}
 $passed = 0;
 $failed = 0;
 /**
@@ -129,7 +175,10 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'fresh', 'vault', 'look', 'truth', 'sight' ) as $f ) {
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
+	// lane quiet
+	'notice', 'over', 'again', 'named', 'divi', 'loud',
+) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

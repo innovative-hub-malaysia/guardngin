@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "ids": [
+    "security-hidden-admin",
+    "security-admins",
+    "security-home-page",
+    "security-mu-plugins",
+    "security-odd-content",
+    "security-odd-options",
+    "files-uploads-php",
+    "files-cache-php",
+    "errors-php-now",
+    "files-core-changed",
+    "files-core-extra",
+    "files-plugin-folders",
+    "files-plugins",
+    "house-files-false",
+    "hacked-changed",
+    "hacked-google",
+    "hacked-scripts",
+    "hacked-sitemap",
+    "hacked-spam",
+    "hacked-timers",
+    "php-prepend",
+    "known-admin",
+    "watch-admin-new",
+    "watch-security-off",
+    "watch-address",
+    "watch-admin-double",
+    "watch-approved",
+    "watch-file-loader",
+    "watch-file-mu",
+    "watch-file-uploads",
+    "watch-ignored",
+    "watch-known",
+    "watch-picture",
+    "watch-repaired",
+    "maillog-login",
+    "vault-unsent",
+    "vault-past"
+  ],
+  "titles": {
+    "security-aios-firewall": [
+      "The firewall file of All-In-One Security is not as the plugin writes it"
+    ],
+    "security-dropins": [
+      "Loader files to check: {a} (unknown)",
+      "Loader files to check: {a} (unknown), {b}"
+    ]
+  },
+  "calm": {
+    "security-admins": [
+      "Administrators: {n}, not confirmed yet",
+      "Confirm the administrators once more: {n}",
+      "Administrators could not be read"
+    ],
+    "hacked-google": [
+      "It could not be checked whether Google gets the same page",
+      "The security plugin blocks this check, so it is not known whether Google gets the same page"
+    ],
+    "hacked-sitemap": [
+      "robots.txt or the sitemap could not be read"
+    ],
+    "hacked-timers": [
+      "The timed jobs could not be read"
+    ],
+    "maillog-login": [
+      "The mailbox refused the login for some time. Emails go out again",
+      "The mailbox refused the login for some time, emails that did not go out: {n}"
+    ]
+  }
+}

@@ -1,6 +1,8 @@
 <?php
 /**
- * Two rules in uploads/.htaccess: no PHP file opens there, and browsers get the WebP copy of a picture.
+ * Rules in uploads/.htaccess: no PHP file opens there, and browsers get the WebP copy of a picture. With one of them the
+ * server does not follow the rewrite rules of the public folder for uploads any more, so the rule of GuardNgin for https
+ * is there once more, as a third one that never stands alone.
  *
  * A rule only stays when it works on the real website. Until that is proven, the old content waits in an option, and
  * it comes back when the test fails or PHP stops.
@@ -47,6 +49,9 @@ class GuardNgin_Rules {
 		'RewriteCond %{REQUEST_FILENAME}.webp -f',
 		'RewriteRule \.(png|jpe?g)$ %{REQUEST_URI}.webp [T=image/webp,E=GNWEBP:1,L,NC]',
 	);
+
+	/** The rule for https with its conditions, whatever the name of the website was then. See GuardNgin_Https::lines(). */
+	const HTTPS = '~^[ \t]*RewriteCond %\{REQUEST_METHOD\} \^\(GET\|HEAD\)\$[ \t]*\r?\n(?:[ \t]*RewriteCond [^\n]*\n)+[ \t]*RewriteRule \^ https://[^\s%]*%\{REQUEST_URI\} \[R=301,L\][ \t]*(?:\r?\n|\z)~m';
 
 	const VARY = '<FilesMatch "(?i)\.(png|jpe?g|webp)$">';
 
@@ -119,7 +124,7 @@ class GuardNgin_Rules {
 	 *
 	 * @return float
 	 */
-	private static function now() {
+	public static function now() {
 		return self::$clock ? call_user_func( self::$clock[0] ) : microtime( true );
 	}
 
@@ -128,7 +133,7 @@ class GuardNgin_Rules {
 	 *
 	 * @param float $seconds Seconds.
 	 */
-	private static function pause( $seconds ) {
+	public static function pause( $seconds ) {
 		self::$clock ? call_user_func( self::$clock[1], $seconds ) : usleep( (int) ( 1000000 * $seconds ) );
 	}
 
@@ -190,9 +195,10 @@ class GuardNgin_Rules {
 	 *
 	 * @param array $rules php, webp.
 	 * @param array $keep  Lines that are there now: an older way to write one of them stays.
+	 * @param array $https Lines of the rule for https.
 	 * @return array
 	 */
-	public static function lines( $rules, $keep = array() ) {
+	public static function lines( $rules, $keep = array(), $https = array() ) {
 		$php  = in_array( 'php', $rules, true );
 		$webp = in_array( 'webp', $rules, true );
 		$older = array_flip( array_intersect_key( self::OLDER, array_flip( $keep ) ) );
@@ -200,6 +206,8 @@ class GuardNgin_Rules {
 			$php ? array( '# No PHP file may open in uploads' ) : array(),
 			array( '<IfModule mod_rewrite.c>', 'RewriteEngine On' ),
 			$php ? self::PHP : array(),
+			$https ? array( '# http leads to https here too, as in the .htaccess of the public folder' ) : array(),
+			$https,
 			$webp ? array( '# Send the WebP copy (picture.jpg.webp) when it exists and the browser can read it' ) : array(),
 			$webp ? self::WEBP : array(),
 			array( '</IfModule>' ),
@@ -276,13 +284,33 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * The rule lines between our markers.
+	 * What stands between our markers.
+	 *
+	 * @param string|null $text Content.
+	 * @return string
+	 */
+	private static function part( $text ) {
+		return preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b[^\n]*\n(.*?)^[ \t]*# END ' . self::MARK . '\b~ms', (string) $text, $m ) ? $m[1] : '';
+	}
+
+	/**
+	 * The lines of the rule for https between our markers.
+	 *
+	 * @param string|null $text Content.
+	 * @return array
+	 */
+	private static function https( $text ) {
+		return preg_match( self::HTTPS, self::part( $text ), $m ) ? array_map( 'trim', explode( "\n", trim( $m[0] ) ) ) : array();
+	}
+
+	/**
+	 * The rule lines between our markers, without the ones for https.
 	 *
 	 * @param string|null $text Content.
 	 * @return array Without comments.
 	 */
 	private static function ours( $text ) {
-		$part = preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b[^\n]*\n(.*?)^[ \t]*# END ' . self::MARK . '\b~ms', (string) $text, $m ) ? $m[1] : '';
+		$part = (string) preg_replace( self::HTTPS, '', self::part( $text ), 1 );
 		return array_values(
 			array_filter(
 				array_map( 'trim', explode( "\n", $part ) ),
@@ -307,12 +335,13 @@ class GuardNgin_Rules {
 	 * Which of our rules are in the file?
 	 *
 	 * @param string|null|false $text Content, false = read it.
-	 * @return array php, webp.
+	 * @return array php, https, webp.
 	 */
 	public static function here( $text = false ) {
-		$lines = self::ours( false === $text ? self::read() : $text );
+		$text  = false === $text ? self::read() : $text;
+		$lines = self::ours( $text );
 		$lines = array_merge( $lines, array_intersect_key( self::OLDER, array_flip( $lines ) ) );
-		return array_values( array_filter( array( in_array( self::PHP[0], $lines, true ) ? 'php' : '', in_array( self::WEBP[2], $lines, true ) ? 'webp' : '' ) ) );
+		return array_values( array_filter( array( in_array( self::PHP[0], $lines, true ) ? 'php' : '', self::https( $text ) ? 'https' : '', in_array( self::WEBP[2], $lines, true ) ? 'webp' : '' ) ) );
 	}
 
 	/**
@@ -320,14 +349,25 @@ class GuardNgin_Rules {
 	 * without an end. Without a rule the markers go too, and the content is what it was before they came.
 	 *
 	 * @param string|null $text  Content.
-	 * @param array       $rules php, webp.
+	 * @param array       $rules php, https, webp. Alone https is not needed: then the one of the public folder works.
+	 * @param string|null $from  Content with the lines for https, when $text has none.
 	 * @return string|null Null when nothing is left.
 	 */
-	private static function with( $text, $rules ) {
-		$text = (string) $text;
+	private static function with( $text, $rules, $from = null ) {
+		$text  = (string) $text;
+		$rules = array( 'https' ) === $rules ? array() : $rules;
+		$https = array();
+		if ( in_array( 'https', $rules, true ) ) {
+			$https = self::https( $text );
+			$https = $https ? $https : self::https( $from );
+			if ( ! $https ) {
+				guardngin_load_checks();
+				$https = array_slice( GuardNgin_Https::lines(), 2, -1 );
+			}
+		}
 		$old  = preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b.*?^[ \t]*# END ' . self::MARK . '\b[^\r\n]*(\r?\n|\z)~ms', $text, $m, PREG_OFFSET_CAPTURE );
 		$eol  = false !== strpos( $old ? $m[0][0] : $text, "\r\n" ) ? "\r\n" : "\n";
-		$part = implode( $eol, array_merge( array( '# BEGIN ' . self::MARK ), self::lines( $rules, self::ours( $text ) ), array( '# END ' . self::MARK ) ) );
+		$part = implode( $eol, array_merge( array( '# BEGIN ' . self::MARK ), self::lines( $rules, self::ours( $text ), $https ), array( '# END ' . self::MARK ) ) );
 		if ( $old ) {
 			$head = substr( $text, 0, $m[0][1] );
 			$tail = substr( $text, $m[0][1] + strlen( $m[0][0] ) );
@@ -390,7 +430,7 @@ class GuardNgin_Rules {
 	/**
 	 * Put exactly these rules between our markers.
 	 *
-	 * @param array $rules php, webp.
+	 * @param array $rules php, https, webp.
 	 * @return bool
 	 */
 	private static function write( $rules ) {
@@ -538,7 +578,7 @@ class GuardNgin_Rules {
 		$was = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 		$now = self::read();
 		// Somebody else changed other lines in the meantime: then only our part goes back.
-		$goal = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ) );
+		$goal = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ), $was );
 		if ( ! self::closed() && ( $now === $goal || self::put( $goal ) ) ) {
 			delete_option( self::OPEN );
 			return true;
@@ -578,7 +618,7 @@ class GuardNgin_Rules {
 	/**
 	 * What is known about a rule.
 	 *
-	 * @param string $key php, webp, sends, changed or newer.
+	 * @param string $key php, https, webp, sends, changed or newer.
 	 * @return mixed Null when nothing.
 	 */
 	private static function state( $key ) {
@@ -796,7 +836,7 @@ class GuardNgin_Rules {
 	/**
 	 * Write one more rule and keep it only when the test says yes.
 	 *
-	 * @param string   $rule php or webp.
+	 * @param string   $rule php, https or webp.
 	 * @param callable $test See patient().
 	 * @param string   $copy Copy of a picture that was made for the test.
 	 * @param bool     $new  See patient().
@@ -808,7 +848,7 @@ class GuardNgin_Rules {
 			return $ok;
 		}
 		try {
-			$ok = self::write( array_values( array_intersect( array( 'php', 'webp' ), array_merge( self::here(), array( $rule ) ) ) ) ) ? self::patient( $test, $new ) : null;
+			$ok = self::write( array_values( array_intersect( array( 'php', 'https', 'webp' ), array_merge( self::here(), array( $rule ) ) ) ) ) ? self::patient( $test, $new ) : null;
 		} finally {
 			// Not done = another request has put the old content back, or it took too long.
 			if ( ! $ok || ! self::done() || ! in_array( $rule, self::here(), true ) ) {
@@ -935,7 +975,7 @@ class GuardNgin_Rules {
 	/**
 	 * Run a fix with one limit for all its requests, and leave nothing half done.
 	 *
-	 * @param string $what try_php or try_webp.
+	 * @param string $what try_php, try_https or try_webp.
 	 * @return array
 	 */
 	private static function timed( $what ) {
@@ -1024,6 +1064,89 @@ class GuardNgin_Rules {
 			}
 		);
 		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now, and pictures still open. Tested on the website.' : '', $had );
+	}
+
+	/**
+	 * Does our part here hide the rule for https in the public folder from the server?
+	 *
+	 * @return bool
+	 */
+	public static function hides_https() {
+		return self::here() && ! in_array( 'https', self::here(), true );
+	}
+
+	/**
+	 * Fix: http leads to https in uploads too. Only next to the rule of GuardNgin in the public folder.
+	 *
+	 * @return array
+	 */
+	public static function add_https() {
+		return self::timed( 'try_https' );
+	}
+
+	/**
+	 * Take the rule for https out, because the one in the public folder goes too.
+	 *
+	 * @return bool Is it out?
+	 */
+	public static function leave_https() {
+		return ! in_array( 'https', self::here(), true ) || ( ! self::stuck() && self::out( 'https' ) );
+	}
+
+	/** The work of add_https(). @return array */
+	private static function try_https() {
+		$no = GuardNgin_Https::has_rule() ? self::blocked() : 'GuardNgin has no rule for https in the public folder. Nothing was changed.';
+		if ( $no ) {
+			return array( 'ok' => false, 'message' => $no );
+		}
+		if ( ! self::hides_https() ) {
+			return array( 'ok' => true, 'message' => 'http leads to https in uploads already. Nothing was changed.' );
+		}
+		$list = self::pictures();
+		$pair = array_values( array_filter( $list, array( __CLASS__, 'has_copy' ) ) );
+		$file = $pair ? $pair[0] : ( $list ? $list[0] : '' );
+		$look = static function () use ( $pair, $file ) {
+			return $pair ? self::bodies( self::sends( $file ) ) : ( $file ? array( self::ask( self::path( $file ) )['code'] ) : array() );
+		};
+		$was  = $look();
+		if ( array_intersect( array( 'none', 'error', 0 ), $was ) ) {
+			return self::answer( 'https', null, '' );
+		}
+		// A name that does not exist: many servers send a real file themselves and never come to the rule.
+		$name = 'guardngin-' . strtolower( wp_generate_password( 10, false ) ) . '.txt';
+		$ok   = self::add(
+			'https',
+			static function () use ( $name, $look, $was ) {
+				$url  = set_url_scheme( wp_get_upload_dir()['baseurl'], 'https' ) . '/' . $name . '?a=1';
+				$safe = self::where( $url );
+				if ( null === $safe || '' !== $safe ) {
+					return null === $safe ? null : false; // https leads away: a loop.
+				}
+				$to = self::where( set_url_scheme( $url, 'http' ) );
+				if ( $url !== $to ) {
+					return null === $to ? null : 'wait';
+				}
+				$now = $look();
+				return $now === $was ? true : ( array_intersect( array( 'none', 0 ), $now ) ? null : false );
+			}
+		);
+		return self::answer( 'https', $ok, $ok ? 'Pictures and other files in uploads lead from http to https now, as the rest of the website. Tested on the website.' : '' );
+	}
+
+	/**
+	 * Where does an address lead, with a redirect that lasts?
+	 *
+	 * @param string $url Address.
+	 * @return string|null Address, empty = nowhere, null = no answer.
+	 */
+	private static function where( $url ) {
+		$time = min( 5, self::$until - self::now() );
+		$r    = $time < 0.5 ? array( 'code' => 0 ) : GuardNgin_Tools::get( $url, array( 'timeout' => $time, 'redirection' => 0 ) );
+		if ( ! $r['code'] ) {
+			return null;
+		}
+		$to = isset( $r['headers']['location'] ) ? (array) $r['headers']['location'] : array();
+		return $r['code'] >= 300 && $r['code'] < 400 && $to ? end( $to ) : '';
 	}
 
 	/**
@@ -1203,7 +1326,7 @@ class GuardNgin_Rules {
 	 */
 	public static function forget_server() {
 		$again = false;
-		foreach ( array( 'php', 'webp' ) as $rule ) {
+		foreach ( array( 'php', 'webp' ) as $rule ) { // The one for https is younger.
 			if ( 'server' === self::why_not( $rule ) ) {
 				self::remember( $rule, null );
 				'webp' === $rule && self::set_sending( null );
@@ -1214,9 +1337,9 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * Take one rule out again. The other one stays.
+	 * Take one rule out again. The others stay.
 	 *
-	 * @param string $rule php or webp.
+	 * @param string $rule php, https or webp.
 	 * @return array ok, message.
 	 */
 	public static function undo( $rule, $why = 'undone' ) {

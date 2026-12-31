@@ -22,8 +22,7 @@ foreach ( array(
 		eval( "function $cache_name( \$a = '', \$b = null ) { $cache_code }" );
 	}
 }
-GuardNgin_Cache_Rule::$pause = 0.02; // Shorter ones end too early on a computer that is busy.
-GuardNgin_Cache_Rule::$logs  = array();
+GuardNgin_Cache_Rule::$logs = array();
 
 const CACHE_FILES = array(
 	'cache/wp-rocket/www.example.com/index.html'                => '<html>Home</html>',
@@ -214,6 +213,16 @@ function cache_night() {
 	return GuardNgin_Fixes::apply( 'cache-no-php', 'automatic' );
 }
 
+/** The same when WordPress alone needed so many seconds, and in the next request again. */
+function cache_late( $seconds, $by = 'automatic' ) {
+	GuardNgin_Job::$from = GuardNgin_Rules::now() - $seconds;
+	$first               = GuardNgin_Fixes::apply( 'cache-no-php', $by );
+	GuardNgin_Job::$from = GuardNgin_Rules::now() - $seconds;
+	$then                = empty( $first['fresh'] ) ? $first : GuardNgin_Fixes::apply( 'cache-no-php', $by );
+	GuardNgin_Job::$from = null;
+	return $then;
+}
+
 /** What the first request after an update does. */
 function cache_update() {
 	$is                    = $GLOBALS['stub_admin'];
@@ -368,35 +377,21 @@ group( 'cache rule: other servers', static function () {
 	same( 'server slow: waits for it', array( true, CACHE_PART, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
 
 	// The server stops PHP after 30 seconds, and this request has used some of them.
-	$J    = 'GuardNgin_Job';
-	$used = static function ( $seconds ) use ( $J ) {
-		$J::$from = $seconds ? microtime( true ) - $seconds : null;
-	};
 	foreach ( array( array( 0, array( 1, 0 ) ), array( 21.95, array( 0, 1 ) ), array( 25, array( 0, 1 ) ) ) as list( $seconds, $want ) ) {
 		cache_site( array(), 'deaf' );
 		cache_point();
-		$used( $seconds );
-		$r = cache_night();
-		$used( 0 );
+		$r = cache_late( $seconds );
 		same( "time: a server that does not follow, after $seconds seconds of the request", array( $want, array(), null ), array( array( count( GuardNgin_Cache_Rule::known()['no'] ), preg_match( '~gave no clear answer~', $r['message'] ) ), cache_left(), cache_htaccess() ) );
 	}
 	cache_site( array(), 'good' );
 	cache_point();
-	$used( 21 );
-	same( 'time: a good server needs no more than that', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+	same( 'time: a good server needs no more than that', array( true, CACHE_PART ), array( cache_late( 21 )['ok'], cache_htaccess() ) );
 	cache_site( array( 'et-cache/a.css' => 'b{}' ), 'good' );
-	$used( 0 );
 	cache_point();
-	$used( 9 );
-	$r = cache_night();
+	$r = cache_late( 9 );
 	same( 'time: no other folder begins late', array( true, 1, CACHE_PART, null ), array( $r['ok'], preg_match( '~Folders for the next time: 1\.~', $r['message'] ), cache_htaccess(), cache_htaccess( 'et-cache' ) ) );
-	$used( 0 );
 	$r = cache_night();
 	same( 'time: and the next request does it', array( true, CACHE_PART ), array( $r['ok'], cache_htaccess( 'et-cache' ) ) );
-	cache_site( array(), 'good' );
-	$used( 9 );
-	same( 'time: a folder that nobody has looked at waits for the next request', array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
-	$used( 0 );
 
 	cache_site( array(), 'nophp' );
 	same( 'server nophp: the text of PHP files is open', array( 'fix', 'cache-no-php' ), cache_point() );
@@ -451,6 +446,90 @@ group( 'cache rule: other servers', static function () {
 	cache_point();
 	$GLOBALS['cache_home_code'] = 503;
 	same( 'server: a website that is ill is left alone', array( false, null, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+} );
+
+// "Press Check again" does not help on a website where every request is late: GuardNgin itself takes as many requests as it needs.
+group( 'cache rule: a request of its own', static function () {
+	$J     = 'GuardNgin_Job';
+	$late  = static function ( $seconds = 9, $by = 'automatic', $soft = null ) use ( $J ) {
+		$J::$from = GuardNgin_Rules::now() - $seconds;
+		$J::clock( $soft );
+		$r = GuardNgin_Fixes::apply( 'cache-no-php', $by );
+		$J::clock( null );
+		$J::$from = null;
+		return $r;
+	};
+	$quiet = static function () {
+		return array( count( GuardNgin_Fixes::log() ), count( GuardNgin_Events::all() ), GuardNgin_Fixes::off( 'cache-no-php' ), cache_htaccess(), cache_left() );
+	};
+	foreach ( array( 'known' => true, 'nobody has looked at it' => false ) as $what => $known ) {
+		cache_site();
+		$known && cache_point();
+		$GLOBALS['asked'] = array();
+		$r                = $late();
+		same( "own, $what: the first request is too old, so it does nothing and says nothing", array( false, true, array( 0, 0, null, null, array() ), array() ), array( $r['ok'], ! empty( $r['fresh'] ), $quiet(), $GLOBALS['asked'] ) );
+		for ( $n = 2; $n < 9 && ! empty( $r['fresh'] ); $n++ ) {
+			$r = $late();
+		}
+		same( "own, $what: the last one does it, although it is as old", array( true, $known ? 3 : 4, CACHE_PART, 1 ), array( $r['ok'], $n, cache_htaccess(), count( GuardNgin_Fixes::log() ) ) );
+		same( "own, $what: nothing is left of the way there", false, isset( get_option( GuardNgin_Cache_Rule::STATE )['work'] ) );
+	}
+
+	// The look itself needs more than one request. It goes on where it was.
+	cache_site();
+	$r    = $late( 1, 'anna', 0 );
+	$at   = get_option( GuardNgin_Cache_Rule::STATE )['work']['data'];
+	$late( 1, 'anna', 0 );
+	$then = get_option( GuardNgin_Cache_Rule::STATE )['work']['data'];
+	same( 'own, a long look: it goes on where it was', array( true, true, true ), array( ! empty( $r['fresh'] ), isset( $at['todo'] ), $at !== $then ) );
+	same( 'own, a long look: and it ends', array( true, CACHE_PART ), array( $late( 1, 'anna', 10 )['ok'], cache_htaccess() ) );
+
+	// What nobody has read yet is said first, also when an earlier request has found it.
+	cache_site( array( 'cache/own/tool.php' => '<?php echo date( "Y" );' ) );
+	$r = $late( 9, 'anna' );
+	for ( $n = 0; $n < 9 && ! empty( $r['fresh'] ); $n++ ) {
+		$r = $late( 9, 'anna' );
+	}
+	same( 'own, something to read: it is said, and nothing is changed', array( false, 1, null ), array( $r['ok'], preg_match( '~^Read this first: ~', $r['message'] ), cache_htaccess() ) );
+	$r = $late( 1, 'anna' );
+	same( 'own, something to read: the second click does it', array( true, CACHE_PART ), array( $r['ok'], cache_htaccess() ) );
+
+	// It cannot go on for ever.
+	cache_site();
+	for ( $n = 0; $n < 99; $n++ ) {
+		$r = $late( 1, 'automatic', 0 );
+		if ( empty( $r['fresh'] ) ) {
+			break;
+		}
+	}
+	same( 'own, no end: it stops, and comes again after some days', array( true, false, 1, null, true ), array( $n < 50, $r['ok'], preg_match( '~takes too long~', $r['message'] ), cache_htaccess(), GuardNgin_Fixes::off( 'cache-no-php' )['until'] > time() + DAY_IN_SECONDS ) );
+	cache_site();
+	cache_point();
+	$GLOBALS['refuse'] = GuardNgin_Cache_Rule::STATE;
+	$r                 = $late();
+	unset( $GLOBALS['refuse'] );
+	same( 'own, the database keeps nothing: no request without an end', array( false, true ), array( $r['ok'], empty( $r['fresh'] ) ) );
+
+	// The timer: the round waits, and the next part of it begins with the rule.
+	$R = 'GuardNgin_Runner';
+	cache_site();
+	$GLOBALS['options'][ $R::RESULTS ] = array( 'files' => array( 'time' => time(), 'items' => array_values( cache_points() ) ) );
+	$GLOBALS['options'][ $R::ROUND ]   = array( 'started' => time(), 'kind' => 'weekly', 'used' => 0, 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array() );
+	$part = static function ( $seconds ) use ( $J, $R ) {
+		$J::$from = GuardNgin_Rules::now() - $seconds;
+		$J::clock();
+		$done = $R::work();
+		$J::clock( null );
+		$J::$from = null;
+		$round    = get_option( $R::ROUND );
+		return array( $done, $round ? $round['stage'] : '', cache_htaccess(), count( GuardNgin_Fixes::log() ) );
+	};
+	same( 'own, the timer: this part ends without it', array( false, 'check', null, 0 ), $part( 9 ) );
+	same( 'own, the timer: the next one does it', array( CACHE_PART, 1 ), array_slice( $part( 1 ), 2 ) );
+	unset( $GLOBALS['options'][ $R::RESULTS ], $GLOBALS['options'][ $R::ROUND ], $GLOBALS['options'][ $R::HISTORY ] );
+	// The page of a person asks once more, as for a change in several steps.
+	$code = file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' );
+	same( 'own, a click: the page asks again', array( 1, 1 ), array( preg_match( "~'more' => ! empty\( .r\['half'\] \) \|\| .fresh~", $code ), preg_match( '~whole\( what, data, ! r\.data\.fresh \)~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) ) );
 } );
 
 group( 'cache rule: the front page comes from PHP or from the page cache', static function () {
@@ -983,6 +1062,48 @@ group( 'cache rule: the cache is cleared', static function () {
 		cache_night();
 	}
 	same( 'cleared, and no Undo is left: one new line, and then quiet again', array( 2, 1, true ), array( $events(), count( cache_shown() ), GuardNgin_Fixes::undo( cache_shown()[0]['key'] )['ok'] ) );
+} );
+
+// Every answer costs time on the clock of the tests. Whatever the server does then: the rule is there and noted, or everything is as before.
+group( 'cache rule: a slow server', static function () {
+	$long = 0;
+	$in   = array();
+	foreach ( array( 'good', 'slow', 'deaf', 'late', 'breaks', 'busy', 'clears' ) as $kind ) {
+		$bad = array();
+		foreach ( array( '0.2' => array( 0.2 ), '1' => array( 1 ), '2' => array( 2 ), '3' => array( 3 ), '4.9' => array( 4.9 ), 'no answer in time' => array( 6 ), 'now and then' => array( 0.2, 0.2, 0.2, 0.2, 4.9, 0.2, 6 ) ) as $name => $times ) {
+			cache_site();
+			cache_point();
+			cache_server( $kind );
+			$n                 = 0;
+			$since             = null;
+			$inner             = $GLOBALS['server'];
+			$GLOBALS['server'] = static function ( $url, $args = array() ) use ( $inner, $times, &$n, &$since, &$long ) {
+				$most  = isset( $args['timeout'] ) ? $args['timeout'] : 5;
+				$takes = $times[ $n++ % count( $times ) ];
+				$open  = get_option( GuardNgin_Cache_Rule::OPEN );
+				if ( is_array( $open ) && 'cache' === $open['name'] ) {
+					$since = null === $since ? $GLOBALS['slept'] : $since;
+					$long  = max( $long, $GLOBALS['slept'] + min( $takes, $most ) - $since );
+				}
+				$out               = $takes > $most ? new WP_Error( 'x', 'cURL error 28: Operation timed out' ) : $inner( $url, $args );
+				$GLOBALS['slept'] += min( $takes, $most );
+				return $out;
+			};
+			$ok                = cache_night()['ok'];
+			$GLOBALS['server'] = $inner;
+			$state             = get_option( GuardNgin_Cache_Rule::STATE );
+			$is                = array( $ok, CACHE_PART === cache_htaccess(), ! empty( $state['cache']['own'] ), null === cache_htaccess(), cache_left() );
+			if ( array( $ok, $ok, $ok, ! $ok, array() ) !== $is ) {
+				$bad[ $name ] = $is;
+			}
+			$ok && $in[] = "$kind $name";
+		}
+		same( "slow server, $kind: the rule works and is noted, or all is as before", array(), $bad );
+	}
+	// When one question gets no answer, nobody knows enough: then it is tried another night.
+	same( 'slow server: up to 2 seconds for each answer it gets the rule', array( 'good 0.2', 'good 1', 'good 2', 'slow 0.2', 'slow 1' ), $in );
+	// Another request takes a rule out that is not proven after LOST seconds. It must not come in the middle of a test.
+	same( 'slow server: a rule is proven, or out again, long before that', true, $long > 10 && $long < GuardNgin_Cache_Rule::LOST / 2 );
 } );
 
 group( 'cache rule: PHP stops half-way', static function () {

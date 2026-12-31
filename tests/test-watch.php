@@ -262,7 +262,7 @@ foreach ( array(
 	'get_current_network_id' => 'return 1;',
 	'get_nav_menu_locations' => 'return $GLOBALS["menu"] ? array( "main" => 3 ) : array();',
 	'wp_get_nav_menu_items'  => 'return array_map( static function ( $t ) { return (object) array( "title" => $t ); }, $GLOBALS["menu"] );',
-	'_get_cron_array' => 'return $GLOBALS["cron"];',
+	'_get_cron_array' => 'return gn_cron_list();', // lane quiet
 	'get_theme_root'  => 'return WP_CONTENT_DIR . "/themes";',
 ) as $name => $code ) {
 	if ( ! function_exists( $name ) ) {

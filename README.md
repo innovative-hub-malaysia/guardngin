@@ -21,11 +21,13 @@ The admin page shows a label, and the event of a new point has it in its data.
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads twelve small files on every request, the checks only when needed. |
+| `guardngin.php` | Start. Loads twenty small files on every request, the checks only when needed. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (30 rounds). Its table `RHYTHM` says what runs daily and what weekly. |
 | `includes/class-guardngin-schedule.php` | The timers: every night a daily round, once a week the full one. |
 | `includes/class-guardngin-quiet.php` | Work in the request of a visitor: prints nothing, throws nothing, errors go into the log of the server, also a warning in a file of WordPress that GuardNgin has called. New hooks go through `GuardNgin_Quiet::hook()`. After GuardNgin was switched off or deleted, `GuardNgin_Quiet::over()` keeps the rest of the same process quiet: no option comes back. |
 | `includes/class-guardngin-events.php` | What happened on this website, for History and for reports. |
+| `includes/class-guardngin-ignored.php` | Ignored points: what the person saw, and when ignoring ends. |
+| `includes/class-guardngin-portal.php`, `-report.php`, `includes/wire.php` | The connection to GuardNgin Portal: key, code, timer and row on the dashboard. What is in a report. The rules that both sides share. |
 | `includes/class-guardngin-text.php` | Error messages without the folders of the server. Every message of PHP or WordPress goes through it before somebody reads it or it is saved. |
 | `includes/class-guardngin-watch.php` | Administrators, plugins, loader files and addresses: reports a change at once, and compares them every night with a signed picture. |
 | `includes/class-guardngin-record.php` | Every update, whoever did it: one line in History with the version before. |
@@ -41,7 +43,14 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-vault-past.php` | The look back: which saved enquiries had a failed email, and for which ones nobody can know it. |
 | `includes/class-guardngin-vault-work.php` | Form Vault, the work: import of the old enquiries, Undo, the forms of the website. |
 | `includes/class-guardngin-way.php` | How the website sends its email, and whether it needs an SMTP plugin. |
-| `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
+| `includes/class-guardngin-formtest.php` | Tests of Contact Form 7 and Divi: their email never reaches the client. |
+| `includes/class-guardngin-divitest.php` | Contact forms of Divi: finds them, and sends a test as a visitor. |
+| `includes/class-guardngin-over.php` | PHP errors: does it still happen, or is it over? |
+| `includes/class-guardngin-again.php` | Looks at the open points again: every hour, and when somebody opens the dashboard. |
+| `includes/class-guardngin-named.php` | A missing picture or link: does a page still name it? |
+| `includes/class-guardngin-privacy.php` | Chooses the privacy page in the settings, when exactly one page is it. |
+| `includes/class-guardngin-output.php` | Three small changes of the finished page: https for own files, first section without animation, videos that wait. |
+| `includes/class-guardngin-output-fix.php` | Switches them on and off, with a look at the pages before and after. |
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature, always by itself. Emails of WordPress about updates. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
@@ -74,6 +83,41 @@ The title goes in an event and later into a report, so it has no user names, pat
 `GuardNgin_Tools::tip( id, title, detail, say )` is a recommendation: it would change how a page looks or what it says.
 It has its own list on the dashboard with a sentence for the client. No fix button, not a problem, not an event.
 A real bug (broken picture, link, form, an error) stays a normal problem.
+A tip can have a fix: then it has a button, and the sentence for the client stands beside it.
+
+### Who can solve it
+
+`GuardNgin_Tools::WHO` has the answer for every point: "you" (a person in wp-admin), "team" (we, the hosting company, who manages the domain, a developer) or "client". An id that is not in the list is for "you", so a new point can never get quiet by mistake. A check can say it itself with `who` in its item.
+
+On the dashboard only "you" is a thing to do. The points of our team stand in a short block of their own below "To do", "For Innovative Hub: 4", with their titles and "You do not have to do anything". They do not count as things to do. A WordPress version that is too old, a plugin that was closed, missing files of WordPress, an open log and a certificate that ends soon come first in it. When the website is connected and our team gets its points by itself (`GuardNgin_Portal::status()['ok']`), the block is one folded line under "Working well". The command line and the data for reports keep everything: status and group as before, and `who`.
+
+**The question before a point gets quiet: can an enquiry, an order, money or the backup be lost while nobody reads it?** Then it is not quiet, whoever solves it. Signs of a break-in, enquiries that get lost, open copies of a backup and a certificate with less than 7 days keep their group everywhere. `GuardNgin_Tools::LOUD` has the points of the hosting company that stay "To do". A check makes a point urgent with `now` in its item. `tests/test-loud.php` has one bad case for every quiet id that must still be loud, and a new quiet id without such a line fails by its name.
+
+### What is over
+
+Before GuardNgin warns, it looks whether it still happens.
+
+- **PHP errors** (`GuardNgin_Over`). GuardNgin looks as a visitor who is not logged in and sends nothing. It does not see what stops for a member, in a cart or in a form. So pages that open prove little, and only time does: an error is over when it did not come back for 26 hours, or for one and a half times its longest pause when that is more. After its file was changed, updated or deleted one hour is enough, with the same rule for the pause. Until then it is a notice, "The file was changed after the last error. GuardNgin looks for one hour if it comes back", and "To do" again when it does. Errors in the minutes of an update belong to that update and are over 10 minutes after it. The home page, admin-ajax and the REST API must open too, and `wp-cron.php` for an error of the timer. Over = a notice with its date, gone after 7 days.
+  - New lines since the last look or in the last hour: "To do", "The website still breaks off for some visitors". Quiet for some hours, but not long enough: a line for our team.
+  - "Needs you now" (`errors-php-now`): visitors get an error page, the REST API or admin-ajax answers with an error (what visitors send gets lost), pages open only from the page cache, or it happened 5 times or more in the last hour.
+  - An error that comes once a week or every 100 hours: "To do", "The website breaks off from time to time", until one and a half pauses are over, also when its last line is older than 7 days. Only pauses of up to 35 days count: two errors with 50 days between them are two single errors. The log is read back for 90 days. Many servers make a new log every day, so the option `guardngin_stops` keeps the last 5 different days of each error for 90 days, 50 errors at most: a sign made from its words, the kind of request, and the file when it is one of WordPress, a plugin or a theme. Never the text. Errors in the minutes of an update are not kept.
+  - Something that a visitor sent (`sent` in `GuardNgin_Over::place()`): "To do" from the first time on, for 7 days or until the file is changed, because a question or an order can be lost. The log shows it for admin-ajax, admin-post, the REST API and a comment, and for a page only when the list of calls has Contact Form 7 taking a form, the forms of WooCommerce, or an email that goes out. Every other page: nobody knows whether something was sent, so the rule above counts.
+  - A log that cannot be read is never "over". New rights for a file are no repair, and a change in the same second as the last error is none either.
+- **Missing pictures and links** (`GuardNgin_Named`). Redirection keeps a line for 30 days. GuardNgin opens the address and every page that visitors came from. Nobody names it any more: a notice, gone 7 days after the last visit. Asked for again more than an hour after that: open again, because a script or the styles make the address.
+- **Failed emails.** An email to the same address that went out later: a notice, "2 emails did not arrive. Emails work again since ...". Nobody sends them again, and the point says so. When one of them can be a question or an order (a visitor was there, or it came from a plugin for forms, orders or bookings), it stays "To do". The email of an enquiry is only over when Form Vault has the enquiry.
+- **Emails without a receiver** (`maillog-nobody`). A plugin sends a report and nobody typed in an address: information, with the name of the plugin from the call stack. Not when a visitor was there or the plugin is one for forms, orders or bookings: that can be an enquiry that gets lost.
+- **Enquiries that nobody got** (`GuardNgin_Way::again()`). A form or a form test sent its email after the newest of them, and nothing failed since: "To do", with "The email works again since <day>". Otherwise "Needs you now", also when a test was refused after that. When the address of the client was refused, a test proves nothing, because it goes to another address.
+- **Every open point** (`GuardNgin_Again`) is looked at again about every hour (`guardngin_again`), and when somebody opens the dashboard and the answer is older than 10 minutes. Only cheap steps (`GuardNgin_Again::STEPS`). A heavy step has its turn when one of the files or pages in `seen` has changed. A step can ask `GuardNgin_Again::$now` and look only at what it has found. This is no watch: it only looks whether an open point is still there. Something new is found by the round of the night. So a website whose space gets full at noon hears of it the next morning, and from then on the space is looked at every hour until there is enough again.
+- **A new administration email that nobody has confirmed**: for 3 days a question to the client, then "To do". WordPress writes to the old address until then, and that mailbox can be gone. `guardngin_waiting` keeps a sign of it and the day, not the address.
+
+### Changes of the finished page
+
+`GuardNgin_Output` changes only what visitors get, never a page or a setting of the client, and before a page cache saves it. Off = everything as before, also in saved pages. When something is odd (no `</html>`, a feed, a file, PHP runs out of memory for the search) the page goes out as it was made.
+
+- `https-files`, by itself: an address of this website with `http://` in `src`, `srcset`, `href` of styles, `poster` and `url()` becomes `https://`, only when the same file opens with https, and only on a website that is on https. Text, scripts and links to pages stay. Addresses of others are a notice.
+- `still-start`, by a click: the first section of the home page in Divi appears at once.
+- `videos-later`, by a click: a video that does not play by itself is loaded when somebody plays it.
+- Not covered: `http://` inside the style files that Divi keeps in `et-cache`.
 
 ## The dashboard
 
@@ -81,7 +125,7 @@ One sentence with the number of things to do, never a score. Then "Needs you now
 
 - First comes a sign of a break-in, then a website that may be closed, then what is urgent for another reason: a form that does not send, a known security hole, an old backup that anybody can download.
 - "All fine" with the check mark stands there only when every area is fine, every check could look and nobody ignored anything. Otherwise, with nothing to do, it is "Nothing to do" with 0, and the line under it says why. An ignored sign of a break-in, or another ignored point that needs somebody now, is named in the title. An area is not fine when one of its points is ignored, and "Break-in check" not when any area has a sign of a break-in.
-- After an update of GuardNgin the kept results are from the version before (`version` in a result is missing or another one). A complete round starts 5 to 10 minutes after the update, in the usual pieces. As long as a module has no result of this version the first sentence says that the complete check is still to come, also with things to do, and without them it is "Nothing to do". A module that this round did not do is "1 check did not run" after it.
+- After an update of GuardNgin the kept results are from the version before (`version` in a result is missing or another one). A complete round starts 1 to 3 minutes after the update, in the usual pieces. As long as a module has no result of this version the first sentence says that the complete check is still to come, also with things to do, and without them it is "Nothing to do". A module that this round did not do is "1 check did not run" after it.
 - A check that a person started and that broke off, without the server knowing it: the browser remembers it until the next round. "Working well" is not shown then.
 - An administrator that nobody knows and changes from outside WordPress have no "Ignore". Their buttons are "I know this person" and "It is all right".
 
@@ -96,6 +140,7 @@ $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'Why.' 
 - `try`: it can work the next time. The runner keeps the first day in `since`, and the next nights try that step again. The days belong to the step: another id, or a check that stopped in between, does not start them again. The dashboard says "Nothing to do", not "All fine", and what could not be checked. After 7 days it is a point under "To do", in "Break-in check" after 2. A good answer has no such field, so it ends by itself.
 - `never`: nobody can look here, for example into the files of a paid plugin. "All fine" can stand, the area says "Fine." and the sentence, and so does the row of the areas.
 - A check does not have to say it itself. It reads folders, files, tables and other servers with `GuardNgin_Sight` or `GuardNgin_Tools`. They remember what gave no answer, and `GuardNgin_Runner::step()` puts the field on the step. A step may also stop with a `RuntimeException` when it gets no answer: the page then says what could not be read. Every other error is "A part of this check did not finish".
+- A website has tens of thousands of files, and the disk of a busy server answers slowly. `GuardNgin_Tools::walk()` asks it once for each file and gives the answer to the check as the second argument. A check looks at the name first, and asks the disk only when the name matters. `tests/test-sight.php` counts these questions.
 - `tests/test-sight.php` runs every step of every module without an answer from outside, with every folder and file closed, and with every query failing. A step may say `ok` there only when it stands in the list of that test, with the reason. The same test fails when a check reads a file in another way. It also collects every function of PHP that the checks and the classes for Form Vault call directly: each one needs a reason in the list `sight_direct()`, all others are asked with `GuardNgin_Sight::ask()`.
 - `tests/test-truth.php` fails when a title says "could not", "cannot", "not checked", "not read" and has no such field.
 
@@ -130,6 +175,25 @@ add_action( 'init', function () {
 
 It gets the header with the mark, the tabs and the width of the page. Rows, buttons, badges, folded areas and notices are the classes in `assets/ui.css`.
 
+## Clean-up after removed plugins
+
+`GuardNgin_Clean*`. `GuardNgin_Clean_List` has the names of tables, settings, timed jobs and folders of 24 plugins, measured with the real plugins from wordpress.org. What is not in the list is only shown.
+
+1. **Proof**: no folder of the plugin or its family is there, no plugin (also none that is switched off), theme, loader or saved snippet names what is left in its code (a file with another ending, such as `.module` or `.class`, counts when there is PHP in it), no page, widget or page builder has one of its short codes or blocks (`shows` in the list, unless another plugin answers it now), the option `guardngin_cache_old` does not name the plugin (then Undo of the change to WP Rocket still needs its rests), every file of code could be read (`GuardNgin_Clean_List::MENTIONS` has the plugins that only name it, for example UpdraftPlus in its list of tables to skip), and there is no open sign of a break-in.
+2. **Copy** in the table `<prefix>guardngin_copy`: packed, read back, compared with SHA-256 of every packet, and again with the original before the end. Limits: 200 MB of rows and 50 MB packed for one plugin, 150 MB for all. What is larger stays, and the point tells it to the team: GuardNgin deletes only what it has copied itself and can bring back.
+3. **Aside**: tables and folders get another name, settings go. GuardNgin compares again and tests the website. When something is not as before, or somebody wrote into a table meanwhile, everything goes back.
+4. **Delete**, and one line in History. The copy goes after 30 days.
+
+Every step can be killed. The lock of the dead request ends after 90 seconds at most (`GuardNgin_Lock`), and the first run of the timer `guardngin_clean_work` after that goes on.
+
+After Undo everything stays, also at night. Only a clean-up that worked ends that, not a click that was refused. When GuardNgin is switched off in the middle, everything goes back first.
+
+By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone. Tables and folders wait for a click.
+
+ManageWP: the plugin, its loader, timed jobs and settings go with one click, or stay with "Keep ManageWP". On an old website of ours it goes by itself with `define( 'GUARDNGIN_OLD_MANAGEWP', true );` or the option `guardngin_old_managewp`. Its keys are deleted and are in no copy, so after Undo the website must be connected again.
+
+`tests/clean-trial.php` runs every step on a trial website at 127.0.0.1 and kills PHP at a place with a name.
+
 ## Login page
 
 Under the login form stands "Protected by GuardNgin", in the hook `login_footer`, so it is there also when another plugin has changed the address of the login. No version, no state of the website, no link, no request. The small window in wp-admin that asks for the password again does not have it.
@@ -154,6 +218,15 @@ There is no Settings page. What should be on is on, on every website: the automa
 - A point can be ignored on the dashboard, but not "Unknown administrators" and "Changes made outside WordPress". An id that somebody writes into the ignore list in the database is reported. When a website ignored one of the two with an older version, the update takes it out of the list, and the card says for 30 days why the point is back.
 - An automatic fix that a person took out with Undo stays out.
 - An ignored point hides, it does not switch its automatic fix off. Only a `careful` fix (see Rules) stays away then.
+- **Ignoring ends by itself when the point changes** (`GuardNgin_Ignored`, option `guardngin_ignored`). The ids stand in the settings as before, and beside each one stands what the person saw. A sign of a break-in is quiet only for exactly
+  that: the names of all files or places, also of the ones that the text leaves out, and what is in the files. The check gives this sum with `+ GuardNgin_Ignored::exact( $list, $paths, $job )`. Another point is here again when it says something
+  else, when its number is higher, or when it cannot wait any more. It is decided when a check has something new, before that is saved, so a request that is killed never hides something.
+  When a sign is gone, ignoring it is over too. A sign that was ignored with an older version, or from a result of an older version, is shown once more, because nobody knows what was seen then.
+- **Every sign of a break-in needs that sum, or something new stays hidden after "Ignore".** `$list`: everything that was found, not only what the text names, and also what the text does not say (the whole row of the database, not the piece that is shown). `$paths`:
+  the full path of each file and folder behind it. Never a name with a remark in brackets: "x (1).php" is a name. A folder counts with the names and the contents of all files below it. That can take more than one request: with `$job` it gives null then, and the check gives null too.
+  Files over 20 MB, and everything after the first 20,000 files, count with their size and their times: the time of the last change (ctime) cannot be set back by whoever changed the file.
+  `tests/test-signs.php` goes through every sign and every point that cannot wait: ignore it, change what is behind it, check, it must be here again. A new sign without a row in its table fails there.
+- Stored results (`guardngin_results`) can be from an older version, or half, because PHP was killed. Read them only with `GuardNgin_Runner::results()` or `whole()`: these leave out what is no result, make every point complete, and what is missing is never good news. `tests/samples/results.json` has real ones of 1.1.0, 1.2.1, 1.3.9 and 1.4.0.
 - An automatic fix has no button. It runs at the end of every round, and at once after "Check again" of one card: only for that card, and it is a round of its own, so the next night does not count it as tried. The card says "Fixed by itself". A button is there only when a person took the fix back, or when it did not work, and the point says why.
 
 GuardNgin sends no email at all, only the tests of forms. It has no button for a test email either. Everything is on the dashboard, in History and in the events.
@@ -166,8 +239,15 @@ Every night between 1 and 5 o'clock at the website there is a round (`GuardNgin_
 - Daily: what is quick and can be urgent. Weekly: everything. The table is `GuardNgin_Runner::RHYTHM`, by module or by `module.step`; what is not in it is weekly.
 - A daily round has as many short pieces as it needs. Normally all of them together take less than a minute; 300 seconds of work is the limit. What is left then waits for the weekly round.
 - The next night is planned anew each time, so summer time does not move it.
-- After an update of GuardNgin a complete round comes 5 to 10 minutes later, at any time of the day. Careful fixes, and https for the addresses, still wait for the night.
+- After an update of GuardNgin a complete round comes 1 to 3 minutes later, at any time of the day, when somebody opens the website or a real cron job calls it. Nothing waits for it. Careful fixes, and https for the addresses, still wait for the night.
 - "Check now" checks everything.
+- With a page cache visitors get saved pages, WordPress does not run, and nobody would start the next part. So the request of one part calls `wp-cron.php` for the next one by itself (`GuardNgin_Schedule::follow()` and `call()`): at its very end, when the lock `doing_cron` of WordPress is free again.
+- It never waits for a part that comes later: only what is due now is called, after a breath. The look at the website and the breath take 2 seconds together (`BREATH`). A later part stands in the list of timers, and a visitor or a call of `wp-cron.php` starts it. Every request that waits takes a place from visitors.
+- One website at a time on a server (`GuardNgin_Lock::pool()`): a lock with `flock` on `guardngin-<user id>.lock` in the folder of PHP for temporary files, for all websites of the same user. Only this user can read it (600 from the first moment; one with wider rights is replaced), because whoever can read a file can also lock it. Between two parts it is kept for 20 seconds, with a hash and no name. By that hash a website knows its own requests: a visitor who comes while it breathes does not make it wait. The others plan their timer 2 to 5 minutes later and hold nothing. After an hour a round goes on without the lock and without calls, one part for each visitor. The old pictures do that after 24 hours, for that night, and write one line in History (`old-pictures`). The test of a change never waits. When the lock cannot be made (no such folder, `open_basedir`, no `flock`), there are no calls at all. When GuardNgin is deleted, the file goes too, unless another website has it at that moment.
+- Before each call it looks how the website answers (`feels()`): `admin-ajax.php` without an action, because no cache keeps that. More than a second and three times slower than usual, or no good answer: the next part comes 10 minutes later.
+- After 4,000 calls a day (`guardngin_chain`) it ends. No call from a request that a visitor waits for: not with `ALTERNATE_WP_CRON`, not from a page. When the website cannot call itself, the visitors start the parts as before. A real cron job with `DISABLE_WP_CRON` works beside it.
+- The first request of a night must still come from outside: a visitor whose page is not saved yet, a search engine, a cron job. On a website where nobody comes past the cache in a whole night there is no round.
+- A round that is older than 3 hours and not over: the text about the timer on the dashboard and `wp guardngin log` say "did not finish". The next night does what was left.
 
 ## Events
 
@@ -186,11 +266,11 @@ When PHP dies twice in the same step, the step is reported as "did not finish" a
 
 ## Form test
 
-Contact Form 7 only, by itself and by hand. Other form plugins are listed on the dashboard as "not tested yet by GuardNgin", with the number of pages: many of them send their email later, in another request, and then nobody knows any more that it was a test.
+Contact Form 7 and Divi 4 only, by itself and by hand. Divi by itself only after one click on each website, see "Forms of Divi". Other form plugins are listed on the dashboard as "not tested yet by GuardNgin", with the number of pages: many of them send their email later, in another request, and then nobody knows any more that it was a test.
 
 There are two kinds of test:
 
-- **GuardNgin sends one**, once a month per form in a round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read. Both fields are taken out of the request before Contact Form 7 reads it, so an add-on that saves entries does not save them.
+- **GuardNgin sends one**, once a month per form in a round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. For Contact Form 7 it also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read. Both fields are taken out of the request before Contact Form 7 reads it, so an add-on that saves entries does not save them.
 - **A person** fills in a form on the website, with a field that is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not. It counts only while Contact Form 7 is really working on a form, so nobody can use the word to stop a password email.
 
 Every email of a test request goes to the test address only: To is replaced, Cc and Bcc are removed, and the mailer is emptied once more right before sending. An email that cannot be redirected is not sent at all. Without a test address nothing is sent.
@@ -200,12 +280,28 @@ Every email of a test request goes to the test address only: To is replaced, Cc 
 - A form with a field named like a login field (`log`, `pwd`, `user_login`, `user_pass`, `pass1`, `pass2`) is not tested by GuardNgin.
 - The test is sent by the server, not by a browser, so scripts for ads or statistics on the page do not run.
 
+- A test that failed is sent again every day by the timer until it works. So the point goes away by itself.
+
+### Forms of Divi
+
+The class `GuardNgin_Divitest`. The page is read fresh with its key, and the entry is sent as the script of Divi does it: all fields, the sum of the small captcha, and the list of the fields, which Divi compares with the form.
+
+- **The first one waits for a click.** The test is new, so a person is there when it runs on a website for the first time. The point is work for our team (`who` = team), with the button "Test this form now, and every month by itself" beside "Send test", which sends only one (`wp guardngin formauto <id> on`). One click is for all forms of Divi on this website, also for later ones (`GuardNgin_Check_Forms::DIVI` in `guardngin_form_auto`). After it each form has the switch "Test this form automatically". A form with an add-on of a stranger has its own click as before, and that one is not enough for the others.
+- **Closed by itself.** Divi knows no word for tests. So the two fields that start the form travel under another name (`guardngin_is_...`), and get their name back only in a request with the valid secret. Is the secret not known, for whatever reason, Divi sees no entry and sends nothing to anybody.
+- Right before WordPress makes the page, the request looks which add-ons are connected there (`GuardNgin_Formtest::gate`). One that nobody has allowed, or a key that is too old: it ends there, before anything was sent.
+- The text of the email says who gets a real one.
+- Divi says "thank you" also when the server could not send the email. The email log of GuardNgin knows it.
+- The same form on several pages (same fields, same address) counts once. Forms in the header, the footer and the library of Divi are found too. A form has a number from 1,000,000,000 on, made from its fields and its address: after a change it is a new form and is tested again.
+- Not tested, and the point says why: reCAPTCHA or another service against robots, a field for a file, fields of an add-on, Divi 5.
+- In forms with conditions all fields are filled in. A visitor sees some of them only after a choice.
+
 ### Forms with an add-on
 
 When another plugin or hook also gets the entry, the test is not sent by itself. After one "Send test" that worked, the form gets the switch "Test this form automatically" (`wp guardngin formauto <id> on`).
 
 - It goes off by itself when the form, its email or its list of add-ons changes. The dashboard says why.
 - Only when every add-on of the form is on a short list of add-ons that are known to be quiet (`GuardNgin_Check_Forms::QUIET`), and only when the settings of that add-on for this form are quiet too. All others never get the switch. The code of an unknown add-on is not judged: there are too many ways to save or send something.
+- Form Vault alone needs no click of its own: it is ours, it marks a test as one and tells nobody. The switch is on from the start, and a person can switch it off.
 - On the list: "Redirection for Contact Form 7" (`wpcf7-redirect`), when the form has nothing but a redirect or a thank-you popup. Any other action, also one that is switched off or unknown, means no switch. Both layouts are read: settings on the form (`_wpcf7_redirect_*`, versions 1) and actions as posts (`wpcf7r_action`, versions 2 and 3). Another version, an error of the database or no redirect at all: no switch.
 - Also on the list: Form Vault (`form-vault`, or `divi-form-vault` on older websites), version 2. It keeps a test in its own list, marked as a test, and tells nobody. Version 1 does not know tests: no switch. The same when other code listens to its hook `dfv_test_captured`.
 - To add one to the list, read its source first and write the function that looks at its settings.
@@ -233,7 +329,9 @@ A website with Contact Form 7 or a Divi form, and without Form Vault, gets it by
 - The home page and one page with each kind of form (Divi, Contact Form 7) must answer 200 up to `</html>`, before and after it, past the page cache. Broken before: nothing is installed. Broken after: Form Vault is switched off again, and that is not tried again by itself.
 - Before it is switched on, GuardNgin writes the time into the option `guardngin_vault` (`trial`). When PHP dies before the look at the pages, the first request after 3 minutes switches Form Vault off, before the later code of Form Vault runs.
 - Folder `divi-form-vault`: the same plugin, nothing to install. A folder `form-vault` of somebody else is not touched.
-- Before the first file is written, the site option `guardngin_vault_files` gets the version and the list of the files with their sizes. So a copy that is only half there (PHP was killed, the disk is full) is known as our own: GuardNgin fetches it again, checks the signature, replaces the whole folder and switches it on. One try a night. After three that did not work there is a point for the team, and only its button tries again. With files of somebody else between them nothing is touched, and the point says so.
+- Before the first file is written, the site option `guardngin_vault_files` gets the version and the list of the files with their sizes. So a copy that is only half there (PHP was killed, the disk is full) is known as our own: GuardNgin fetches it again, checks the signature, replaces the whole folder and switches it on. One try a night. After seven that did not work there is a point for the team, and only its button tries again. With files of somebody else between them nothing is touched, and the point says so.
+- An installation that did not work (GitHub or the website gives no answer, not enough time, a page that was broken before it) is tried again every night for a week, and the point is only information so long. At once a point for a person: a wrong signature, a folder that PHP may not write in, a website that forbids changes of files, and pages that were broken after it.
+- A download that was stopped leaves `form-vault-*.tmp` in the temporary folder. Before each download GuardNgin deletes its own ones that are older than a day.
 - The folder of the plugins, the folder of Form Vault or its main file cannot be read (no right, or the hosting company has switched off functions of PHP): the point says "could not look", never "not there" or "was deleted", and nothing is installed.
 - A person switched it off or deleted it: one Info line with a button, never by itself again. The same after Undo.
 - In a network the files are the same for all websites, the decision is not: each website remembers for itself whether Form Vault was ever on there (also from before GuardNgin, `dfv_version`) and whether GuardNgin did that. A copy that is not from GuardNgin is never switched on by itself.
@@ -269,6 +367,14 @@ When the plugin was deleted and only its tables are left, the point and the butt
 
 The look back does not read the tables of "Advanced CF7 DB". While they have enquiries that are not in Form Vault, it does not say that no failed email was found.
 
+### The old enquiries after the move
+
+`GuardNgin_Clean_Moved`. The point has a button only when all of this is true: the move is complete, `last_run` in the option `dfv_import_state` is more than 7 days old, a complete UpdraftPlus backup is newer than the move, and every old entry is in Form Vault. The backup is only one condition more: GuardNgin does not look for the enquiries in it. Every one is compared with Form Vault: number, form, time, and every text, byte for byte, under the name of its field, and each file in `uploads/advanced-cf7-upload` that it names must be on the server and be known to Form Vault. An enquiry that both plugins saved themselves counts when the texts are the same and the time differs by 5 minutes at most; each entry of Form Vault is used once. A line without a number, and a note that somebody wrote to an entry, count as missing. An entry in the trash counts as every other one. The same comparison runs again directly before the end, with the old tables moved aside.
+
+Form Vault remembers in the option `dfv_import_copied` which old entries it had. An entry that is in there and in none of its rows was deleted in Form Vault. When these are the only ones that are missing, the point shows how many, their days and their forms (never what is in them) and has the button "These were deleted on purpose". The person writes a reason, and it stands in History. The option `guardngin_clean_meant` then keeps one checksum of exactly these entries: with one more, one less or one other letter it does not count, and the point asks again. After that the old ones go with the rest, under the same rules. Undo in History takes the confirmation back. An entry that is in Form Vault only as a form test (`is_spam` = 2) is asked about in the same way, because Form Vault deletes tests by itself after 30 days. Spam and every other status stay there, so they count as there. An entry that Form Vault never had, that has another text or time there, or that it also saved itself, is never called "deleted".
+
+The click deletes the tables, posts, settings and the old plugin as in "Clean-up after removed plugins", with the same copy and the same Undo. The folder `uploads/advanced-cf7-upload` always stays, because Form Vault points to its files. It never runs by itself, not on a multisite, and not before version 1.6.0 (`GuardNgin_Clean_Moved::FROM`).
+
 ## How the website sends its email
 
 The point `email-way`, so that nobody adds an SMTP plugin for nothing. "Accepted by the server" is not "arrived": only a person can say that, with one of the three buttons. A test is a form test, or the password email to oneself. GuardNgin has no test email of its own.
@@ -277,6 +383,18 @@ The point `email-way`, so that nobody adds an SMTP plugin for nothing. "Accepted
 - Another way of sending starts without a test. A refused test takes the old answer away.
 - The mailboxes are at Google or Microsoft and SPF does not name this server: "Look". What DNS does not say for sure is no alarm.
 - The item has the field `email`, the same as `GuardNgin_Way::report()`: `id`, `way` (`website` or the name of the plugin), `needed` (`yes`, `no`, `unknown`), `tested_at` (seconds or null), `result` (`ok` = it arrived, `failed`, `unknown`).
+
+## Connection to GuardNgin Portal
+
+`GuardNgin_Portal::ADDRESS` is empty in this version. Then there is no field, no hook, no timer and no request. For a trial, put `define( 'GUARDNGIN_PORTAL', 'http://localhost:8020' );` into wp-config.php.
+
+- **The website sends, and nothing comes back.** Of an answer only the number is read. No answer can change or install something here.
+- Connect once, on the dashboard or with `wp guardngin connect <code>`. The website makes its own pair of keys. The private one is only in the database, never in a text, a log or an object cache.
+- A report goes out after every round, a minute after an urgent event, after a check by hand, and when GuardNgin is switched off. Always by the timer, never while a visitor waits. No answer: again after 1, 2 and 4 hours.
+- A copy of the website on another address sends nothing.
+- What is in a report: `GuardNgin_Report`. Titles, numbers and versions. Never the text under a point, a name, an email address, an IP address, a path, the name of a form, or who did something. In the names and versions of plugins and themes also phone numbers, paths and login names are replaced.
+- A new point with a title that is put together from pieces: `tests/test-portal.php` stops and asks for a decision. A new kind of id: add its beginning to `GuardNgin_Report::IDS`.
+- `includes/wire.php` and `tests/samples/portal/` are the same files as in the repository of GuardNgin Portal. Change them there.
 
 ## Command line
 
@@ -323,7 +441,7 @@ Not possible this way: PHP values of the website, form test, email log.
 - A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, or stopped by an error, three times: the old value comes back without a test. When that stops three times as well, the line is closed and a person reads it. Until then the point says that GuardNgin is still testing. Nobody ends an open line without the lock, also not `deactivate()`: when another request has it, the note stays. `aios-keys`, `visitor-files`, `innodb`, `config-rights` and `file-rights` do this. The rules in uploads (`guardngin_rules_open`), the rule in the cache folders (`guardngin_cache_open`), and the lines in .htaccess of the public folder and of wp-includes (`guardngin_htaccess_open`, `GuardNgin_Fixes::FILES`), have their own way back, and a fix never has both, and `cache-keys` is simply done again.
 - Well-known plugins that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
-- A fix says "already in order" only when it has looked in the same call. The list of the last check can be empty because nobody has looked yet, and it can be old. So `cache-no-php` and `file-rights` look themselves when they have nothing (more) to do, and `visitor-files` asks the website again about folders that it remembers as closed. Not enough time for that, or no answer = "not done", never "already". `tests/test-fresh.php` runs every fix on a website where nothing was checked, and a new fix needs a line there.
+- A fix says "already in order" only when it has looked in the same call. The list of the last check can be empty because nobody has looked yet, and it can be old. So `cache-no-php` and `file-rights` look themselves when they have nothing (more) to do, and `visitor-files` asks the website again about folders that it remembers as closed. Not enough time for that, or no answer = "not done", never "already". A fix can answer `fresh`: nothing was changed, and the same fix runs once more in a request of its own. So `cache-no-php` does its look and its rule in two or more requests on a slow website, by the timer and by the open page. `tests/test-fresh.php` runs every fix on a website where nothing was checked, and a new fix needs a line there.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
 
@@ -346,18 +464,20 @@ New uploads get their copy between two rounds, old pictures at night. See "Old p
 
 ### Old pictures
 
-- The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part of 45 seconds at most (15 of them for the pictures), then a minute of pause. Same rules and same function as for new uploads, which always go first.
+- The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part after the other, see "Schedule". When a part calls the next one, it begins no new file after 2 seconds and then takes a breath of 2 seconds: one place for PHP, and about half of the time. Otherwise (no calls, or by day) a part has 45 seconds at most, 15 of them for the pictures. Same rules and same function as for new uploads. Those have a timer of their own. At night they are in the same chain, at the latest when the old pictures are done.
 - Only while browsers really get the copies, and while no other picture plugin is active. There is no switch.
 - A finished picture has its numbers in `_guardngin_saved`: bytes that visitors get before and after, bytes of its copies, number of copies. A picture without that note is still to do, so the job goes on where it stopped, whatever was added, deleted or made again.
-- It stops for the night when the home page or the work is three times slower than usual, when the home page does not answer, at the limit of the night, or with less than 1 GB free on the disk (100 MB on a small one).
-- The limit of a hosting account is in no number that PHP can read. So the first part of a night makes no copies: the file `uploads/guardngin-space.tmp` must grow to 100 MB in at most 40 seconds, and goes at once. 50 MB of that always stay free. The rest is the limit of this night, 50 MB at most: a server with 2 MB a second proves about 80 MB, and then may write 30 MB. With 60 MB or less in that time the server is too slow, and there are no copies in this night. That is seen after 10 seconds.
-- Before each other part the same file must grow to 20 MB, and the copies of that part take half of it at most. After four seconds a smaller proof is enough (at least 4 MB). Nothing is held between two parts.
+- It stops for the night when the website is slower than usual for the third time (10 minutes of pause after the first two), when it does not answer, when the work is three times slower than usual, at the limit of the night (4 large proofs, so about 100 MB of new copies, or 2 GB written on the disk with all proofs), or with less than 1 GB free on the disk (100 MB on a small one).
+- The limit of a hosting account is in no number that PHP can read. So the first part of a night makes no copies: the file `uploads/guardngin-space.tmp` must grow to 61 MB in at most 40 seconds, or to as much as the pictures that wait can need, 75 MB at most, and goes at once. 50 MB of that always stay free. The rest, 11 to 25 MB, is for the next copies. When that is used up and pictures still wait, there is a new proof, 4 in a night (`PROOFS`), so about 100 MB of copies. From the second one on only while the website is as fast as at the beginning of the night. The file is written in pieces of 256 KB. Every 2 seconds GuardNgin looks at the website, and a slower one ends the proof and the night. By day one proof is all. With 60 MB or less in that time the server is too slow, and there are no copies in this night. That is seen after 10 seconds. A file that somebody took away meanwhile, for example because GuardNgin was switched off, says nothing about the space.
+- Before the other parts the same file must grow to three times the copies since the last such proof (8 to 20 MB), and the copies of the next minute take half of it at most. After four seconds a smaller proof is enough (at least 4 MB). All that is written in a night is counted, copies and proofs, because some hosting companies count it. Nothing is held between two parts.
 - One copy that is larger than half of the proof waits for the next part, which proves enough for it. Copies over 10 MB are left out.
 - The proof fails, or a copy cannot be written: nothing is written for a week, and the dashboard says that the space is nearly full. A full disk never counts as a fault of the picture. New uploads then try again every hour.
 - When nothing ran for three nights, because nobody opens the website then, it works by day in the same way, with five minutes of pause, and only in the background request of WordPress (not with `ALTERNATE_WP_CRON`).
 - When it stops for the night, the points about pictures on the dashboard are counted again, from the database only.
+- Each night begins with a look for pictures that have all their copies already, for example made on another computer. Only their numbers are noted, so thousands of them need some parts and no free space.
+- How many nights are left ("115 of 128 pictures wait. About 2 more nights.") comes from the last three nights: pictures and seconds. Before the first night is over there is no number. A night that could not begin its work, because the website was slow, counts too.
 - Once a week all finished pictures are measured again.
-- `GuardNgin_Pictures::saved()` and `wp guardngin pictures` give the totals. "Before" is what a visitor would get without WebP. The copies need extra space, so nothing here is saved space on the server.
+- `GuardNgin_Pictures::saved()` and `wp guardngin pictures` give the totals, and what the last night did and wrote. "Before" is what a visitor would get without WebP. The copies need extra space, so nothing here is saved space on the server.
 - WordPress starts timed jobs when somebody opens the website. A real cron job of the hosting company is better for a website without visitors at night.
 
 ### After GuardNgin is deleted
@@ -376,6 +496,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 |---|---|---|
 | `webp-rule` | sends `photo.jpg.webp` for `photo.jpg` to browsers that accept WebP | yes |
 | `uploads-no-php` | refuses PHP files in uploads (403) | yes, since 1.3.4 |
+| `uploads-https` | leads http to https here too, when `force-https` is on | yes, since 1.4.1 |
 
 - Both stand between `# BEGIN GuardNgin` and `# END GuardNgin`. All other lines stay. Undo of one keeps the other. The same block written by hand counts, and is left alone when it works.
 - Lines of somebody else between the markers, or markers that are not one pair: GuardNgin does not write.
@@ -389,6 +510,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written in uploads.
 - What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself, and neither does one that a cache mixed up.
 - Cache or CDN: a header of one in an answer (`cf-cache-status`, `x-cache`, `age` with `via` and others) = the rule for WebP is not written. After writing, the plain address is asked too, first as a new browser, then as an old one. When a later check sees an old browser get WebP twice while our rule is in, the rule goes out by itself (`webp-out` in History).
+- `uploads-https`: because of the next point but one, the rule of `force-https` in the public folder does not reach uploads once one of the other two rules is here, and pictures stayed open with http. So the same lines, with the same conditions, stand here too, between the rule for PHP files and the one for WebP. They come only while `force-https` of GuardNgin is on, and not alone: without another rule here the one above counts. Tested with a name that does not exist, over http (301 to the same address) and https (no redirect), and with a real picture and its copy. They go with Undo of `force-https`, when GuardNgin is switched off, and with the last other rule. Not `RewriteOptions Inherit`: the rules from above would run after ours and see the address of the copy (`photo.jpg.webp`), and all other rules above would come along. The rules in the cache folders and in wp-includes use no mod_rewrite, so the ones above still count there.
 - In a network only the main site writes. Its rules count for all sites.
 - With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, redirects that ask only for https or the name of the website, and rules that can never concern uploads: a pattern that begins with `^wp-admin/` or `^wp-includes/` and has no second choice, and `!^wp-includes/ - [S=3]` (any number). This holds with every `RewriteBase` and in a subfolder, because Apache compares with the path below the folder of the `.htaccess`. It does not count when uploads itself lies in a folder with such a name. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed. The 5G and 6G firewall rules of All-In-One Security count as harmless, but they stop working for uploads too: they refuse odd requests, and in uploads there are only files that the server sends as they are.
 - The rule for PHP files also refuses everything in a folder whose name ends in `.php`, pictures too. When uploads has such a folder, or too many folders to look at all, GuardNgin writes the rule only after a person has read that.
@@ -503,7 +625,7 @@ Two steps, `https-address` and `force-https`, never in the same night. Only the 
 
 **The rule.** First in the file, between `# BEGIN GuardNgin https` and `# END GuardNgin https`, with the safe change described above. It leads only when nothing says https: `HTTPS`, the port, and ten headers of proxies. A proxy that says nothing about http or https gets no redirect: a visit without https there costs less than a loop. The trial in a folder of its own has seen a loop before the file of the website is touched.
 
-- "Already" only when a file of GuardNgin, the home page and another page with a question all lead to the same address with https, with 301 or 308, and not by PHP. The home page alone says nothing: with a page as front page WordPress leads that one by itself (`redirect_canonical()`, header `X-Redirect-By: WordPress`), but no other page and no file. A host that does it before Apache counts.
+- "Already" only when a file of GuardNgin, the home page and another page with a question all lead to the same address with https in one step. It counts too when the redirect is a 302 or has the name of PHP in it, because hosting companies do that: the point is fine and says so, and no rule is tried. The home page alone says nothing: with a page as front page WordPress leads that one by itself (`redirect_canonical()`, header `X-Redirect-By: WordPress`), but no other page and no file. A host that does it before Apache counts.
 - Many servers send files before Apache reads the `.htaccess`. When only files still open with http, the rule stays, and the point says so without work for anybody.
 - Not led to https: everything but GET and HEAD, `/.well-known/`, `wp-cron.php`, `xmlrpc.php` and the answers of payment companies (`wc-api`). A 301 would lose what they send.
 - A rule of somebody else that asks for https: nothing is written, the point names it. A rule that leads www to the name without it is not touched. When it comes first, http with www takes two steps.
@@ -513,9 +635,19 @@ Two steps, `https-address` and `force-https`, never in the same night. Only the 
 
 **Time.** See "A change in steps". The check itself has one request. When a slow website needs more than that, the point says "GuardNgin changes this", and the change looks at everything again before it begins.
 
+**WP Rocket.** It keeps complete addresses in tables of its own (which fonts and pictures a page needs first), and "Clear cache" does not touch them. After `https-address`, its Undo, or a change that did not hold, WP Rocket empties the ones that have an address which is wrong now, with its own calls: `performance_hints_admin_controller`->`truncate_tables()` for the four lists, `rucss_admin_subscriber`->`truncate_used_css()` for the reduced CSS, before the saved pages are cleared. A table without such an address stays: WP Rocket would make the reduced CSS of all pages again for nothing. Somebody else changed the addresses: `security-https-rocket` counts ready entries that still have http, and the fix `rocket-lists` does the same. GuardNgin never writes in these tables. No such call in an older WP Rocket: nothing happens at all, and the point asks for an update. The addresses come back: they are in the pages. Then it is tried once more after 30 days, and after that there is only a notice for the team. The option `guardngin_rocket_lists` counts, because the log of the fixes forgets its oldest lines. Somebody who has corrected the cause can still call `wp guardngin fix rocket-lists`. The files with the reduced CSS are not read, only the address of their page.
+
 **Old addresses.** `security-https-old` counts posts, settings and stored addresses of Yoast SEO that still have http. Nothing is replaced in the database. `guid` is never counted and must never change. Yoast makes its addresses new by itself when `home` changes.
 
 `GuardNgin_Watch`, the time of the round and the name for the portal ignore http, https and www, so the change raises no alarm.
+
+### Seen once after the update to 1.4.1
+
+A sign of a break-in that somebody had closed as all right with "Ignore" is shown one more time, because older versions did not write down what the person saw. It is not a new sign: look at it again, and ignore it again when it is still all right. Other ignored points stay ignored. What was closed with "It is all right" (changes made outside WordPress) stays closed, and known administrators stay known.
+
+### Back to 1.4.0 or older
+
+Let a clean-up or its Undo come to its end first (`guardngin_clean_jobs` has it until then). The copies in the table `<prefix>guardngin_copy` stay, but only 1.4.1 or newer can use them, so use Undo before when you want something back. Ignored points stay ignored. The older versions do not look whether they have changed. A connection to GuardNgin Portal stops: use "Disconnect" before.
 
 ### Back to 1.3.9 or older
 
@@ -615,6 +747,17 @@ Only a release counts, never a tag or a branch. When GitHub does not answer the 
 - `PUBLIC_KEY` is empty: no updates at all, only "Upload plugin" by hand.
 - Private key lost, or in wrong hands: make a new pair and upload the new version by hand on every site.
 - Not covered: a zip that an administrator uploads by hand is not checked.
+
+## Comments, copies of All-In-One Security, WP Rocket (1.4.1)
+
+- `GuardNgin_Runner::MORE` adds steps of own files to a module: `cache` (`GuardNgin_Rocket_Look`), `content` (`GuardNgin_Idle`), `security` (`GuardNgin_Aios_Copies`). The files of the modules stay as they are.
+- Comments: they go off by themselves only when nobody uses them. Every approved comment counts, also the reviews and lessons of other plugins, which have types and states of their own. Only what a program or the team writes is left out (pingbacks, notes of orders, logs, the sample of WordPress), and spam. A comment that waits for approval does not count, but the point says how many wait. A shop with reviews keeps comments, because a new product takes the same setting. A question that failed is never "no comment".
+- Undo of it opens new posts again. Posts that were written in between keep their own setting, because nobody knows which of them a person has closed. The message says how many.
+- `aiowps_backups` and `uploads/aios`: one file of each ending is asked for, because a server can refuse `.sql` and give out `.zip`. "Closed" needs a refusal for every one. Only the answer code is read, one byte at most. With only PHP files inside, GuardNgin writes a file of its own (`guardngin-test-*.txt`) for the question and deletes it after it. The rule is written under such a name first and then renamed, so it is there completely or not at all. It is taken out again when the server does not follow it. An `.htaccess` of somebody else is never changed, also not an empty one.
+- RocketCDN goes off only when nobody has an account. An account counts also when WP Rocket has made a free one by itself, and an address that a person typed in counts as "own". Then nothing is changed.
+- "Genuine" compares with nothing outside. Whether the licence is valid is asked from WP Rocket itself (`rocket_valid_key()`). It leaves an error for the next page of wp-admin with a "no", so GuardNgin takes that out again, and a read-only run does not ask. A foreign copy is found by the parts that such copies change. When a later version keeps these parts in another file, nothing is known, and there is no point. No list of files exists at its maker, so "no sign" is all that can be said. The key and the email address are never read into a text, an option or the log.
+- Gallery: the pages get the same meta value as the box "Load JavaScript deferred" in the editor (`_rocket_exclude_defer_all_js`). Undo knows whether there was no value or an empty one.
+- `GUARDNGIN_ROCKET=<folder>:<folder> php tests/run.php calm` tests that real copies of WP Rocket have no sign of a foreign one. WP Rocket is not in this repository.
 
 ## Later, not in 1.0
 

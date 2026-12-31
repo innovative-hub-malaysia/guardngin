@@ -109,12 +109,17 @@ class GuardNgin_Check_Speed {
 		if ( ! $t::divi() || ! $page || ! self::first_animated( $page->post_content ) ) {
 			return array();
 		}
+		if ( (string) $page->ID === GuardNgin_Output::on( 'still' ) ) {
+			// The page still has it, visitors do not see it.
+			return array();
+		}
 		return array(
 			$t::tip(
 				'speed-animation',
 				'The first part of the home page appears with an animation',
-				'After a yes: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
-				'The first picture on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.'
+				'After a yes: press the button. The page itself stays as it is. By hand: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
+				'The first picture on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.',
+				'still-start'
 			),
 		);
 	}
@@ -126,15 +131,10 @@ class GuardNgin_Check_Speed {
 	 * @return bool
 	 */
 	public static function first_animated( $content ) {
-		preg_match_all( '~\[et_pb_section\b([^\]]*)\](.*?)\[/et_pb_section\]~s', $content, $m, PREG_SET_ORDER );
-		foreach ( $m as $section ) {
-			if ( preg_match( '~\bdisabled="on"|\bdisabled_on="on\|~', $section[1] ) ) {
-				continue;
-			}
-			return 1 === preg_match( '~\banimation_style="(?!none"|")~', $section[0] );
-		}
-		return false;
+		$first = GuardNgin_Output::first( $content );
+		return $first && preg_match( '~\banimation_style="(?!none"|")~', $first[1] );
 	}
+
 
 	/**
 	 * Settings that differ from the table.

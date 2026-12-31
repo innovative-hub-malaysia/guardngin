@@ -72,8 +72,8 @@ class GuardNgin_CLI {
 					continue;
 				}
 				// What only the dashboard needs. The output for scripts stays as it is.
-				$out[ $id ]['items'][ $n ] = array_diff_key( $i, array( 'unknown' => 1, 'since' => 1, 'unseen' => 1, 'other' => 1 ) );
-				$rows[] = array( 'module' => $id, 'status' => strtoupper( $i['status'] ), 'title' => $i['title'], 'detail' => $i['detail'], 'id' => $i['id'], 'fix' => $i['fix'] );
+				$out[ $id ]['items'][ $n ] = array_diff_key( $i, array( 'unknown' => 1, 'since' => 1, 'unseen' => 1, 'other' => 1, 'sum' => 1, 'seen' => 1 ) );
+				$rows[] = array( 'module' => $id, 'status' => strtoupper( $i['status'] ), 'title' => $i['title'], 'detail' => trim( $i['detail'] . ( isset( $i['team'] ) ? ' ' . $i['team'] : '' ) ), 'id' => $i['id'], 'fix' => $i['fix'] );
 			}
 			$out[ $id ]['items'] = array_values( $out[ $id ]['items'] );
 			unset( $out[ $id ]['lost'], $out[ $id ]['closed'], $out[ $id ]['version'] );
@@ -99,7 +99,7 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		do {
 			$r = $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] );
-		} while ( ! empty( $r['half'] ) );
+		} while ( ! empty( $r['half'] ) || ! empty( $r['fresh'] ) );
 		$this->say( $r );
 	}
 
@@ -193,12 +193,13 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Test a form with add-ons once a month by itself, or not any more. Possible after one test of it worked.
+	 * Test a form with add-ons once a month by itself, or not any more. Possible after one test of it worked. "on" for one form of
+	 * Divi allows it for all forms of Divi on this website, and nothing is sent before the next night.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <form>
-	 * : Number of the Contact Form 7 form.
+	 * : Number of the form, as "wp guardngin check" shows it in the id.
 	 *
 	 * <onoff>
 	 * : on or off.
@@ -210,7 +211,9 @@ class GuardNgin_CLI {
 		$forms = GuardNgin_Runner::load( 'forms' );
 		$item  = $this->locked(
 			static function ( $id ) use ( $forms, $args ) {
-				return $forms::automate( $id, 'on' === $args[1] );
+				$item = $forms::automate( $id, 'on' === $args[1] );
+				$item && $id >= GuardNgin_Divitest::FIRST && GuardNgin_Runner::slice( 'forms:divi' ); // One click is for all forms of Divi.
+				return $item;
 			},
 			(int) $args[0]
 		);
@@ -244,7 +247,7 @@ class GuardNgin_CLI {
 	 * ## OPTIONS
 	 *
 	 * [--events]
-	 * : New problems, solved ones, fixes and updates, as JSON.
+	 * : New problems, solved ones, fixes and updates, as JSON. unfinished: a sentence when the last check did not finish.
 	 *
 	 * [--since=<time>]
 	 * : Only what happened from this time on, in seconds since 1970.
@@ -258,9 +261,10 @@ class GuardNgin_CLI {
 	public function log( $args = array(), $assoc = array() ) {
 		if ( ! empty( $assoc['events'] ) ) {
 			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : ( isset( $assoc['since'] ) ? 0 : 200 ) );
-			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'unfinished' => trim( GuardNgin_Schedule::halted() ), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
+		GuardNgin_Schedule::halted() && WP_CLI::warning( trim( GuardNgin_Schedule::halted() ) );
 		guardngin_load_checks();
 		$rows = array();
 		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
@@ -278,9 +282,12 @@ class GuardNgin_CLI {
 	 *
 	 * done, all, left: pictures with numbers, that can get a copy, and left out because nobody knows who sent them. null =
 	 * not known. before, after: what visitors get, all sizes. disk: extra space that the copies use.
+	 * wait, nights: pictures that wait, and about how many nights they need. night: what the last night did, and all that it
+	 * wrote on the disk.
 	 */
 	public function pictures() {
-		WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'time' => time() ) + GuardNgin_Pictures::saved(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		$n = GuardNgin_Pictures::saved();
+		WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'time' => time() ) + $n + GuardNgin_Old_Pictures::numbers( $n ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**

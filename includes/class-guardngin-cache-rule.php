@@ -56,6 +56,10 @@ class GuardNgin_Cache_Rule {
 
 	/** Seconds that this request must still have before another folder begins, and that the questions after a wait need. */
 	const LEAST = 18;
+
+	/** Beside the folders in the option: a work that needs several requests, see work(). After so many it stops. */
+	const WORK = 'work';
+	const RUNS = 30;
 	const ROOM  = 4;
 
 	/** Seconds after which another request takes a rule out that is not proven. */
@@ -71,9 +75,6 @@ class GuardNgin_Cache_Rule {
 	/** Read at most so much of the end of a log, and so many logs. */
 	const LOG  = 2 * MB_IN_BYTES;
 	const LOGS = 6;
-
-	/** Seconds between two questions. Only the tests change it. @var float */
-	public static $pause = 1.0;
 
 	/** After so many seconds no other folder is started. Only the tests change it. @var float */
 	public static $start = 8.0;
@@ -119,6 +120,21 @@ class GuardNgin_Cache_Rule {
 	 */
 	private static function path( $name ) {
 		return WP_CONTENT_DIR . '/' . $name;
+	}
+
+	/**
+	 * Full paths of the files that are named in known().
+	 *
+	 * @param array $names wp-content/folder/file.
+	 * @return array
+	 */
+	public static function paths( $names ) {
+		return array_map(
+			static function ( $name ) {
+				return self::path( substr( $name, strlen( 'wp-content/' ) ) );
+			},
+			$names
+		);
 	}
 
 	/**
@@ -177,13 +193,13 @@ class GuardNgin_Cache_Rule {
 	 *               it that looks like a template, and how many there are, but = folders in them with a .htaccess that lets PHP open.
 	 */
 	public static function known() {
-		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'tpl' => array(), 'but' => array() );
+		$out = array( 'open' => array(), 'shut' => array(), 'dark' => array(), 'no' => array(), 'doubt' => array(), 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array() );
 		$all = self::state();
 		foreach ( self::folders() as $name ) {
 			$s     = isset( $all[ $name ] ) ? $all[ $name ] : array();
 			$is    = isset( $s['runs'] ) ? $s['runs'] : null;
 			$out[ null === $is ? 'dark' : ( $is ? 'open' : 'shut' ) ][] = $name;
-			foreach ( array( 'doubt', 'php', 'tpl', 'but' ) as $what ) {
+			foreach ( array( 'doubt', 'php', 'tpl', 'rest', 'but' ) as $what ) {
 				$out[ $what ] = array_merge( $out[ $what ], isset( $s[ $what ] ) ? $s[ $what ] : array() );
 			}
 			if ( $is ) {
@@ -656,10 +672,19 @@ class GuardNgin_Cache_Rule {
 		if ( ! $all ) {
 			return array( 'ok' => true, 'message' => ( is_multisite() && ! is_main_site() ? 'The main site of this network takes care of the cache folders.' : 'There is no cache folder on this website.' ) . ' Nothing was changed.' );
 		}
-		$new = self::look_first( $all );
-		if ( null === $new || ( $new && GuardNgin_Job::left() < self::LEAST ) ) {
-			return array( 'ok' => false, 'later' => true, 'message' => 'GuardNgin must look at the cache folders first, and that takes longer than one click. Nothing was changed. Press "Check again" in the part Files, and then the button there.' );
+		$work = self::work();
+		$todo = self::unseen( $all );
+		if ( ! $work['runs'] && GuardNgin_Job::left() < self::LEAST ) {
+			return self::fresh( $work );
 		}
+		if ( $todo ) {
+			$work['new'] = array_values( array_unique( array_merge( $work['new'], $todo ) ) );
+			if ( ! self::look_first( $work ) || GuardNgin_Job::left() < self::LEAST ) {
+				return self::fresh( $work );
+			}
+		}
+		self::note( self::WORK, null );
+		$new   = $work['new'];
 		$known = self::known();
 		$state = self::state();
 		$done  = array();
@@ -668,7 +693,7 @@ class GuardNgin_Cache_Rule {
 		$rest  = 0;
 		$quiet = $auto;
 		$yes   = 'PHP files are refused now in %s. Tested on the website: saved pages and files of the cache open as before.';
-		$end   = microtime( true ) + self::$start;
+		$end   = GuardNgin_Rules::now() + self::$start;
 		if ( $auto && ( $known['doubt'] || $known['php'] ) ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'A person must look at the PHP files in the cache folders first. Nothing was changed.' );
 		}
@@ -682,7 +707,7 @@ class GuardNgin_Cache_Rule {
 				if ( $auto && ( $done || $no || $wait || $rest ) ) {
 					break;
 				}
-				if ( microtime( true ) >= $end ) {
+				if ( GuardNgin_Rules::now() >= $end ) {
 					++$rest;
 					continue;
 				}
@@ -705,7 +730,7 @@ class GuardNgin_Cache_Rule {
 				$no[] = $known['no'][ $name ];
 				continue;
 			}
-			if ( ( $done || $wait || $no ) && ( microtime( true ) >= $end || GuardNgin_Job::left() < self::LEAST ) ) {
+			if ( ( $done || $wait || $no ) && ( GuardNgin_Rules::now() >= $end || GuardNgin_Job::left() < self::LEAST ) ) {
 				++$rest;
 				continue;
 			}
@@ -753,27 +778,71 @@ class GuardNgin_Cache_Rule {
 	}
 
 	/**
-	 * Look at the folders that nobody has looked at yet. Before a check nothing is known about them, also not what needs
-	 * PHP files there.
+	 * Folders that nobody has looked at yet. Before a check nothing is known about them, also not what needs PHP files there.
 	 *
 	 * @param array $all Folders.
-	 * @return array|null The folders that were looked at now. Null = there was not enough time.
+	 * @return array
 	 */
-	private static function look_first( $all ) {
+	private static function unseen( $all ) {
 		$state = self::state();
-		$new   = array_filter(
+		return array_filter(
 			$all,
 			static function ( $name ) use ( $state ) {
 				return ! isset( $state[ $name ]['time'] );
 			}
 		);
-		$job   = new GuardNgin_Job();
-		while ( $new && ! self::look( $job ) ) {
+	}
+
+	/**
+	 * Look at them, as far as this request comes.
+	 *
+	 * @param array $work See work(). data = where to go on.
+	 * @return bool Was that all?
+	 */
+	private static function look_first( &$work ) {
+		$job       = new GuardNgin_Job();
+		$job->data = $work['data'];
+		while ( ! self::look( $job ) ) {
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
-				return null;
+				$work['data'] = $job->data;
+				return false;
 			}
 		}
-		return $new;
+		$work['data'] = array();
+		return true;
+	}
+
+	/**
+	 * One click, or one night, can need more than one request: for the look, and for the rule itself, which gets one from its beginning.
+	 * On a slow website WordPress alone needs half of the time that PHP may live.
+	 *
+	 * @return array runs = requests until now, time = of the last one, data = place of the look, new = folders that it has looked at. What
+	 *               was found there has nobody read yet.
+	 */
+	private static function work() {
+		$state = self::state();
+		$none  = array( 'runs' => 0, 'time' => 0, 'data' => array(), 'new' => array() );
+		$work  = ( isset( $state[ self::WORK ] ) ? $state[ self::WORK ] : array() ) + $none;
+		// Somebody has closed the page in the middle of it.
+		return $work['time'] > time() - 15 * MINUTE_IN_SECONDS ? $work : array( 'new' => $work['new'] ) + $none;
+	}
+
+	/**
+	 * Nothing was changed. Whoever has started this starts it once more in another request.
+	 *
+	 * @param array $work See work().
+	 * @return array ok, message, fresh. Without fresh: it stops here.
+	 */
+	private static function fresh( $work ) {
+		$work['time'] = time();
+		if ( ++$work['runs'] <= self::RUNS ) {
+			self::note( self::WORK, $work );
+			if ( self::work()['runs'] === $work['runs'] ) {
+				return array( 'ok' => false, 'fresh' => true, 'message' => 'This website is slow, so GuardNgin does this in several steps. Keep this page open.' );
+			}
+		}
+		self::note( self::WORK, null );
+		return array( 'ok' => false, 'later' => true, 'message' => 'GuardNgin must look at the cache folders first, and that takes too long on this website. Nothing was changed.' );
 	}
 
 	/**
@@ -783,8 +852,8 @@ class GuardNgin_Cache_Rule {
 	 * @return string|bool|null Empty = the rule is in and works, true = closed already, text = why not, null = no clear answer.
 	 */
 	private static function close_one( $name ) {
-		$last = microtime( true ) + GuardNgin_Job::left() - self::ROOM;
-		$end  = min( $last, microtime( true ) + self::LIMIT * self::$pause );
+		$last = GuardNgin_Rules::now() + GuardNgin_Job::left() - self::ROOM;
+		$end  = min( $last, GuardNgin_Rules::now() + self::LIMIT );
 		$test = self::make( $name, false );
 		$is   = $test ? self::opens( $test ) : null;
 		if ( ! $is ) {
@@ -796,7 +865,7 @@ class GuardNgin_Cache_Rule {
 			return null;
 		}
 		$is = self::until( $try, $end );
-		if ( true === $is && microtime( true ) >= $last ) {
+		if ( true === $is && GuardNgin_Rules::now() >= $last ) {
 			return null; // The time of this request is over. That says nothing about the server.
 		}
 		$why = self::fails( $try, $is );
@@ -807,7 +876,7 @@ class GuardNgin_Cache_Rule {
 		if ( 200 !== $was[''][0] ) {
 			return null;
 		}
-		if ( microtime( true ) >= $end ) {
+		if ( GuardNgin_Rules::now() >= $end ) {
 			return null;
 		}
 		update_option( self::OPEN, array( 'name' => $name, 'time' => time() ), true );
@@ -816,8 +885,8 @@ class GuardNgin_Cache_Rule {
 			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
 		}
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
-		$is = self::until( $test, min( $last, max( $end, microtime( true ) + self::$start * self::$pause ) ) );
-		if ( true === $is && microtime( true ) >= $last ) {
+		$is = self::until( $test, min( $last, max( $end, GuardNgin_Rules::now() + self::$start ) ) );
+		if ( true === $is && GuardNgin_Rules::now() >= $last ) {
 			return null;
 		}
 		$why = self::fails( $test, $is );
@@ -844,13 +913,13 @@ class GuardNgin_Cache_Rule {
 	 * @return bool|null See opens(). An error of the server ends it at once.
 	 */
 	private static function until( $test, $end ) {
-		$end = min( $end, microtime( true ) + self::WAIT * self::$pause );
+		$end = min( $end, GuardNgin_Rules::now() + self::WAIT );
 		while ( true ) {
 			$is = self::opens( $test );
-			if ( true !== $is || microtime( true ) >= $end ) {
+			if ( true !== $is || GuardNgin_Rules::now() >= $end ) {
 				return $is;
 			}
-			usleep( (int) ( 1000000 * self::$pause ) );
+			GuardNgin_Rules::pause( 1 );
 		}
 	}
 
@@ -892,7 +961,7 @@ class GuardNgin_Cache_Rule {
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
 				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) || self::is_past( $s ) ) {
@@ -902,6 +971,7 @@ class GuardNgin_Cache_Rule {
 				}
 			}
 		}
+		$job->data += array( 'rest' => array() ); // A job of the version before.
 		// Which plugins and themes work here? Their code is read again when one is new or has another version.
 		if ( $job->data['todo'] && ! self::read_code( $job ) ) {
 			return false;
@@ -913,10 +983,10 @@ class GuardNgin_Cache_Rule {
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			$new               = array( 'runs' => self::runs( $name ), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
+			$new               = array( 'runs' => self::runs( $name ), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'rest' => $job->data['rest'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
 			// A look that missed something does not count for the next days.
 			self::note( $name, array( 'time' => GuardNgin_Sight::has( 'files' ) ? 0 : time() ) + $new );
-			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array() ) );
+			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
 		while ( $job->data['gone'] ) {
@@ -964,7 +1034,9 @@ class GuardNgin_Cache_Rule {
 			static function ( $f ) use ( $name, $job ) {
 				$file = $f->getFilename();
 				$path = wp_normalize_path( $f->getPathname() );
-				if ( false !== strpos( $path, '/' . self::PROBE ) || ! $f->isFile() ) {
+				$php  = preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file );
+				// Nearly all are saved pages: their names are enough.
+				if ( ( ! $php && '.htaccess' !== $file ) || false !== strpos( $path, '/' . self::PROBE ) || ! $f->isFile() ) {
 					return;
 				}
 				if ( '.htaccess' === $file ) {
@@ -972,10 +1044,15 @@ class GuardNgin_Cache_Rule {
 					if ( count( $job->data['but'] ) < 50 && self::lets_in( $text ) ) {
 						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
 					}
-				} elseif ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file ) && count( $job->data['php'] ) < 50 && ! self::harmless( $path ) ) {
+				} elseif ( ! self::harmless( $path ) ) {
 					$in = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
 					if ( ! self::is_template( $path ) ) {
-						$job->data['php'][] = $in;
+						if ( count( $job->data['php'] ) < 50 ) {
+							$job->data['php'][] = $in;
+						} else {
+							// Of all others one sum, see GuardNgin_Ignored::exact().
+							$job->data['rest'] = array( md5( implode( $job->data['rest'] ) . $in . GuardNgin_Ignored::content( $path ) ) );
+						}
 						return;
 					}
 					// Twig makes hundreds of folders. The first one in the cache says whose they are.
@@ -1241,10 +1318,10 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	public static function has_address( $path ) {
-		if ( ! preg_match( '~\.(php\d?|phtml|inc|js)$~i', $path ) || ! GuardNgin_Sight::is_file( $path ) || ! GuardNgin_Sight::readable( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 3 * MB_IN_BYTES ) {
+		if ( ! preg_match( '~\.(php\d?|phtml|inc|js)$~i', $path ) || ! GuardNgin_Sight::is_file( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 3 * MB_IN_BYTES ) {
 			return false;
 		}
-		$text = GuardNgin_Sight::text( $path );
+		$text = GuardNgin_Sight::text( $path ); // Says it when PHP may not read it.
 		$dirs = '/(?:' . implode( '|', array_map( 'preg_quote', self::FOLDERS ) ) . ')/';
 		if ( ! preg_match( '~' . $dirs . '~', $text ) ) {
 			return false;

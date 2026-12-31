@@ -565,7 +565,7 @@ class GuardNgin_Updates {
 			return $t::item( $id, 'ask', 'GuardNgin cannot look for new versions', 'No answer from github.com since ' . wp_date( 'Y-m-d', $o['ok'] ) . '. Ask the hosting company whether the server may connect to github.com and api.github.com.' ) + array( 'where' => 'hosting' );
 		}
 		if ( $new && $o['seen'] < time() - self::BEHIND ) {
-			return $t::item( $id, 'ask', 'GuardNgin did not update itself', 'Version ' . $o['version'] . ' is there since ' . wp_date( 'Y-m-d', $o['seen'] ) . '.' . $has . ' Update it under Plugins. When that works, find out why the timer of WordPress does not do it.' );
+			return $t::item( $id, 'ask', 'GuardNgin did not update itself', 'Version ' . $o['version'] . ' is there since ' . wp_date( 'Y-m-d', $o['seen'] ) . '.' . $has . ' Update it under Plugins. When that works, find out why the timer of WordPress does not do it.' ) + array( 'who' => 'you' );
 		}
 		return $t::item( $id, 'ok', 'GuardNgin ' . GUARDNGIN_VERSION, $new ? 'Version ' . $o['version'] . ' is installed by itself, from ' . wp_date( 'Y-m-d H:i', max( time(), self::start( $o ) ) ) . ' on.' : '' );
 	}

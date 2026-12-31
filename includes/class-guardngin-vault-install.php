@@ -38,7 +38,7 @@ class GuardNgin_Vault_Install {
 	const FILES = 'guardngin_vault_files';
 
 	/** So often GuardNgin tries to complete a half copy, once a night. Then it is for the team. */
-	const TRIES = 3;
+	const TRIES = 7;
 
 	/** Seconds until a trial counts as broken off. The look at the pages takes less. */
 	const TRIAL = 180;
@@ -49,6 +49,14 @@ class GuardNgin_Vault_Install {
 	 * @var string
 	 */
 	private static $version = '';
+
+	/**
+	 * Is the reason one that only a person can change? Then a person reads it at once. Everything else is first tried again every
+	 * night for a week.
+	 *
+	 * @var bool
+	 */
+	private static $person = false;
 
 	/**
 	 * The plugin Form Vault in the folder of the plugins. Whether Form Vault works on this website is another question, see
@@ -236,23 +244,23 @@ class GuardNgin_Vault_Install {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function install() {
-		$no   = static function ( $why ) {
-			return array( 'ok' => false, 'later' => true, 'message' => $why );
+		$no   = static function ( $why, $person = false ) {
+			return array( 'ok' => false, 'message' => $why ) + ( $person ? array( 'later' => true ) : array( 'later' => 'night', 'unsure' => true ) );
 		};
 		$now  = self::find();
 		if ( GuardNgin_Vault_Link::there() || $now['on'] ) {
 			return array( 'ok' => true, 'message' => 'Form Vault is on already.' );
 		}
 		if ( $now['blind'] ) {
-			return $no( 'GuardNgin could not look into the folder of the plugins, so nothing was installed. Ask the hosting company to correct the rights of the files in wp-content/plugins.' );
+			return $no( 'GuardNgin could not look into the folder of the plugins, so nothing was installed. Ask the hosting company to correct the rights of the files in wp-content/plugins.', true );
 		}
 		$forms = GuardNgin_Vault_Work::forms();
 		if ( ! $forms['cf7'] && ! $forms['divi'] ) {
-			return $no( 'This website has no form that Form Vault can save.' );
+			return $no( 'This website has no form that Form Vault can save.', true );
 		}
 		$whose = self::whose( $now['file'] );
 		if ( 'mixed' === $whose ) {
-			return $no( 'Form Vault is only half there, and other files are in the folder form-vault. GuardNgin does not touch them.' );
+			return $no( 'Form Vault is only half there, and other files are in the folder form-vault. GuardNgin does not touch them.', true );
 		}
 		if ( 'half' === $whose ) {
 			$r = self::record();
@@ -267,9 +275,10 @@ class GuardNgin_Vault_Install {
 			return $no( $bad . ' already now, without Form Vault. So GuardNgin could not see whether Form Vault does any harm. Correct that first.' );
 		}
 		if ( ! $now['file'] || 'half' === $whose ) {
-			$why = self::put();
+			self::$person = false;
+			$why          = self::put();
 			if ( '' !== $why ) {
-				return $no( $why );
+				return $no( $why, self::$person );
 			}
 			$now['file'] = 'form-vault/form-vault.php';
 		}
@@ -279,6 +288,7 @@ class GuardNgin_Vault_Install {
 			return $no( 'The database did not keep a note of GuardNgin, so Form Vault was not switched on.' );
 		}
 		GuardNgin_Vault_Link::$off = false;
+		GuardNgin_Fixes::only_a_person();
 		try {
 			$r   = activate_plugin( $now['file'] );
 			$bad = is_wp_error( $r ) ? 'WordPress could not switch it on: ' . GuardNgin_Text::short( $r->get_error_message() ) : self::look( $pages );
@@ -364,6 +374,7 @@ class GuardNgin_Vault_Install {
 	private static function put() {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		self::$person = true;
 		if ( ! wp_is_file_mod_allowed( 'guardngin_vault' ) ) {
 			return 'This website forbids new plugins (DISALLOW_FILE_MODS in wp-config.php). Ask the hosting company to remove that line, or install Form Vault by hand.';
 		}
@@ -376,7 +387,8 @@ class GuardNgin_Vault_Install {
 		if ( $half && ( ! $was || in_array( self::whose( '' ), array( 'mixed', 'other' ), true ) ) ) {
 			return 'There is a folder form-vault from another plugin.';
 		}
-		$zip = static::download();
+		self::$person = false;
+		$zip          = static::download();
 		if ( is_wp_error( $zip ) ) {
 			return $zip->get_error_message();
 		}
@@ -450,8 +462,10 @@ class GuardNgin_Vault_Install {
 		$no = static function ( $why ) {
 			return new WP_Error( 'guardngin_vault', 'Form Vault was not installed: ' . $why . '. Nothing changed on this website.' );
 		};
+		self::sweep();
 		foreach ( array( 'filesize', 'hash_file' ) as $f ) {
 			if ( ! function_exists( $f ) ) {
+				self::$person = true;
 				return $no( "the hosting company has switched off $f() in PHP, so GuardNgin cannot check the file" );
 			}
 		}
@@ -483,10 +497,27 @@ class GuardNgin_Vault_Install {
 		}
 		if ( ! static::proven( self::message( $zip, $version ), wp_remote_retrieve_body( $sig ) ) ) {
 			wp_delete_file( $zip );
+			self::$person = true; // Somebody can have changed it.
 			return $no( 'its signature is wrong' );
 		}
 		self::$version = $version;
 		return $zip;
+	}
+
+	/**
+	 * When PHP is killed in the download, its file stays in the temporary folder. Only files with the name that download() gives, and
+	 * only when they are older than a day: another website of this server can be in the middle of it.
+	 */
+	public static function sweep() {
+		try {
+			foreach ( new DirectoryIterator( get_temp_dir() ) as $f ) {
+				if ( preg_match( '~^form-vault-[a-zA-Z0-9]{6}(-\d+)?\.tmp$~D', $f->getFilename() ) && ! $f->isLink() && $f->isFile() && $f->getMTime() < time() - DAY_IN_SECONDS ) {
+					wp_delete_file( $f->getPathname() );
+				}
+			}
+		} catch ( Exception $e ) {
+			return; // PHP may not look there.
+		}
 	}
 
 	/**

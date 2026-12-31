@@ -869,7 +869,7 @@ class GuardNgin_Check_Hacked {
 	 */
 	public static function database( $job ) {
 		global $wpdb;
-		$job->data += array( 'from' => 0, 'at' => 0, 'end' => 0, 'about' => '', 'rows' => 0, 'failed' => 0, 'odd' => array(), 'code' => array(), 'spam' => array(), 'script' => array(), 'weak' => array(), 'hosts' => array(), 'unread' => array() );
+		$job->data += array( 'from' => 0, 'at' => 0, 'end' => 0, 'about' => '', 'rows' => 0, 'failed' => 0, 'odd' => array(), 'code' => array(), 'spam' => array(), 'script' => array(), 'weak' => array(), 'hosts' => array(), 'unread' => array(), 'sums' => array() );
 		$all        = self::sources();
 		$own        = self::own_hosts();
 		if ( '' === $job->data['about'] ) {
@@ -935,14 +935,22 @@ class GuardNgin_Check_Hacked {
 			// One piece alone does not say what it is.
 			$cache = (int) $row->size <= self::WHOLE && self::is_update_cache( (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_id = %d", $row->id ) ) );
 		}
+		$whole = (string) $row->size;
+		$found = array();
 		for ( $at = 0, $part = (string) $row->text; ; ) {
-			$r = 0 === $from ? self::judge_option( $row->name, $part, $own, $about, $cache ) : self::judge( $part, $own, $about ) + array( 'odd' => false );
+			$whole = md5( $whole . $part );
+			$r     = 0 === $from ? self::judge_option( $row->name, $part, $own, $about, $cache ) : self::judge( $part, $own, $about ) + array( 'odd' => false );
 			if ( $r['odd'] || ( 0 === $from && $r['code'] ) ) {
 				$job->data['odd'][ $label ] = $r['code'];
+				$found['odd']               = 1;
 			} elseif ( $r['code'] ) {
 				$job->data['code'][ $label ] = $r['code'];
+				$found['code']               = 1;
 			}
 			foreach ( array( 'spam', 'script' ) as $k ) {
+				if ( $r[ $k ] ) {
+					$found[ $k ] = 1;
+				}
 				if ( $r[ $k ] && count( $job->data[ $k ] ) < 200 ) {
 					$job->data[ $k ][ $label ] = $r[ $k ];
 				}
@@ -962,18 +970,22 @@ class GuardNgin_Check_Hacked {
 			}
 			$at += $step;
 			if ( $at >= (int) $row->size - 5000 ) {
-				return;
+				break;
 			}
 			if ( $at > 50 * $step ) {
 				$job->data['unread'][ $label ] = 1;
-				return;
+				break;
 			}
 			// phpcs:ignore WordPress.DB.PreparedSQL
 			$part = (string) $wpdb->get_var( $wpdb->prepare( "SELECT SUBSTRING( $text, %d, %d ) FROM $where AND $id = %d", $at + 1, self::PIECE, $row->id ) );
 			if ( '' === $part ) {
 				$job->data['unread'][ $label ] = 1;
-				return;
+				break;
 			}
+		}
+		foreach ( array_keys( $found ) as $k ) {
+			// The point shows one small piece of the row. Ignoring ends when anything in one of these rows changes.
+			$job->data['sums'][ $k ] = md5( ( isset( $job->data['sums'][ $k ] ) ? $job->data['sums'][ $k ] : '' ) . "$from $row->id $whole" );
 		}
 	}
 
@@ -994,23 +1006,30 @@ class GuardNgin_Check_Hacked {
 			}
 			return $t::join( $lines, 6 );
 		};
+		$sum  = static function ( $k ) use ( $d ) {
+			return GuardNgin_Ignored::exact( array( $d[ $k ], isset( $d['sums'][ $k ] ) ? $d['sums'][ $k ] : '' ) );
+		};
+		// Somebody has edited one of these pages: look again soon, and not only in a week.
+		$seen = static function ( $what ) {
+			return array( 'seen' => GuardNgin_Again::seen( array(), array_values( preg_filter( '~^[\w-]+ (\d+)$~D', '$1', array_map( 'strval', array_keys( $what ) ) ) ) ) );
+		};
 		if ( $d['odd'] ) {
-			$out[] = $t::item( 'security-odd-options', 'ask', 'Settings with a random name or hidden code: ' . count( $d['odd'] ), $list( $d['odd'] ) . '. A hacker can keep a copy here. Ask the hosting company for a copy of these rows of the options table, to see what they are, before anybody deletes them.' );
+			$out[] = $t::item( 'security-odd-options', 'ask', 'Settings with a random name or hidden code: ' . count( $d['odd'] ), $list( $d['odd'] ) . '. A hacker can keep a copy here. Ask the hosting company for a copy of these rows of the options table, to see what they are, before anybody deletes them.' ) + $sum( 'odd' );
 		} elseif ( $all ) {
 			$out[] = $t::item( 'security-odd-options', 'ok', 'No settings with a random name or hidden code' );
 		}
 		if ( $d['code'] ) {
-			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $d['code'] ), $list( $d['code'] ) . '. The number is the one in the address when you edit the page. Make a backup before you change anything, and find out how it came there.' );
+			$out[] = $t::item( 'security-odd-content', 'ask', 'Pages with hidden code: ' . count( $d['code'] ), $list( $d['code'] ) . '. The number is the one in the address when you edit the page. Make a backup before you change anything, and find out how it came there.' ) + $sum( 'code' ) + $seen( $d['code'] );
 		}
 		if ( $d['spam'] ) {
-			$out[] = $t::item( 'hacked-spam', 'ask', 'Spam links on this website: ' . count( $d['spam'] ), $list( $d['spam'] ) . '. Usually put there by a hacker, and often not visible. The number is the one in the address when you edit the page. Make a backup before you take them out, and find out how they came there.' );
+			$out[] = $t::item( 'hacked-spam', 'ask', 'Spam links on this website: ' . count( $d['spam'] ), $list( $d['spam'] ) . '. Usually put there by a hacker, and often not visible. The number is the one in the address when you edit the page. Make a backup before you take them out, and find out how they came there.' ) + $sum( 'spam' ) + $seen( $d['spam'] );
 		}
 		$weak = array_diff_key( $d['weak'], $d['odd'], $d['code'], $d['spam'], $d['script'] );
 		if ( $weak ) {
 			$out[] = $t::item( 'hacked-weak', 'info', 'Small signs that are usually normal: ' . count( $weak ), $list( $weak ) . '. One such sign alone is no hack: hotels, clinics, lenders, booking windows and old sliders have them. Look at them when something else is found too.' );
 		}
 		if ( $d['script'] ) {
-			$out[] = $t::item( 'hacked-scripts', 'ask', 'Doubtful scripts or hidden frames: ' . count( $d['script'] ), $list( $d['script'] ) . '. Normal services do not use such addresses, or several of these signs together. Find out who put it there. The number is the one in the address when you edit the page.' );
+			$out[] = $t::item( 'hacked-scripts', 'ask', 'Doubtful scripts or hidden frames: ' . count( $d['script'] ), $list( $d['script'] ) . '. Normal services do not use such addresses, or several of these signs together. Find out who put it there. The number is the one in the address when you edit the page.' ) + $sum( 'script' ) + $seen( $d['script'] );
 		} elseif ( $d['hosts'] ) {
 			$hosts = array();
 			foreach ( $d['hosts'] as $host => $label ) {
@@ -1034,6 +1053,8 @@ class GuardNgin_Check_Hacked {
 		$t   = 'GuardNgin_Tools';
 		$own = self::own_hosts();
 		$bad = array();
+		$is  = array();
+		$at  = array();
 		$n   = 0;
 		$all = _get_cron_array();
 		if ( ! $all ) {
@@ -1050,14 +1071,22 @@ class GuardNgin_Check_Hacked {
 						$files[] = self::file_of( $one['function'] );
 					}
 				}
-				$why = self::judge_timer( (string) $hook, (string) wp_json_encode( wp_list_pluck( (array) $jobs, 'args' ) ), array_filter( $files ), $own );
+				$args = (string) wp_json_encode( wp_list_pluck( (array) $jobs, 'args' ) );
+				$why  = self::judge_timer( (string) $hook, $args, array_filter( $files ), $own );
 				if ( $why ) {
 					$bad[ $hook ] = substr( $hook, 0, 60 ) . ' (' . $why . ')';
+					// With a random name alone the values say nothing: they can be other ones every day.
+					$is[] = array( $hook, $why, self::HIDDEN === $why ? $args : '' );
+					$at   = 0 === strpos( $why, self::PLACE ) ? array_merge( $at, array_filter( $files ) ) : $at;
 				}
 			}
 		}
-		return array( $t::item( 'hacked-timers', $bad ? 'ask' : 'ok', $bad ? 'Doubtful timed jobs: ' . count( $bad ) : 'No doubtful timed jobs: ' . $n . ' looked at', $bad ? $t::join( $bad, 6 ) . '. A hacker uses a timed job to come back after a clean-up. The plugin WP Crontrol shows what each one does. Find its owner before you delete it.' : '' ) );
+		return array( $t::item( 'hacked-timers', $bad ? 'ask' : 'ok', $bad ? 'Doubtful timed jobs: ' . count( $bad ) : 'No doubtful timed jobs: ' . $n . ' looked at', $bad ? $t::join( $bad, 6 ) . '. A hacker uses a timed job to come back after a clean-up. The plugin WP Crontrol shows what each one does. Find its owner before you delete it.' : '' ) + GuardNgin_Ignored::exact( $is, $at ) );
 	}
+
+	/** What judge_timer() says: hidden code in its values, or its code is in an odd place. */
+	const HIDDEN = 'hidden code in it';
+	const PLACE  = 'its code is in ';
 
 	/**
 	 * What is wrong with this timed job?
@@ -1071,7 +1100,7 @@ class GuardNgin_Check_Hacked {
 	public static function judge_timer( $hook, $args, $files, $own ) {
 		$r = self::judge( $args, $own );
 		if ( $r['code'] ) {
-			return 'hidden code in it';
+			return self::HIDDEN;
 		}
 		$home = array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, get_theme_root(), ABSPATH . 'wp-includes', ABSPATH . 'wp-admin' );
 		foreach ( $files as $f ) {
@@ -1082,7 +1111,7 @@ class GuardNgin_Check_Hacked {
 				$is   = $is || 0 === strpos( $path, wp_normalize_path( $dir ) . '/' ) || ( $real && 0 === strpos( $path, wp_normalize_path( $real ) . '/' ) );
 			}
 			if ( ! $is && ! ( dirname( wp_normalize_path( $f ) ) === wp_normalize_path( WP_CONTENT_DIR ) && in_array( basename( $f ), array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'sunrise.php' ), true ) ) ) {
-				return 'its code is in ' . GuardNgin_Tools::short( $f );
+				return self::PLACE . GuardNgin_Tools::short( $f );
 			}
 		}
 		return self::random_name( $hook ) ? 'random name' : '';
@@ -1136,7 +1165,7 @@ class GuardNgin_Check_Hacked {
 			$job->data['pages'] = array_slice( GuardNgin_Tools::sample_pages(), 0, 3 );
 		}
 		$aios       = (array) get_option( 'aio_wp_security_configs', array() );
-		$job->data += array( 'got' => array(), 'bad' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
+		$job->data += array( 'got' => array(), 'bad' => array(), 'all' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
 		$own        = self::own_hosts();
 		$eyes       = $job->data['closed'] ? array( 'visitor', 'phone', 'search' ) : array( 'visitor', 'phone', 'google', 'search' );
 		while ( $job->data['pages'] ) {
@@ -1154,6 +1183,7 @@ class GuardNgin_Check_Hacked {
 				$r = self::differences( $job->data['got'] );
 				if ( $r['bad'] ) {
 					$job->data['bad'][] = $name . ': ' . implode( ', ', $r['bad'] );
+					$job->data['all'][] = array( $name, self::differences( $job->data['got'], PHP_INT_MAX )['bad'] );
 				} elseif ( $r['unread'] ) {
 					$job->data['unread'][] = $name . ': ' . implode( ', ', $r['unread'] );
 				}
@@ -1165,7 +1195,7 @@ class GuardNgin_Check_Hacked {
 				return null;
 			}
 		}
-		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'] ) );
+		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'], $job->data['all'] ) );
 	}
 
 	/**
@@ -1175,12 +1205,13 @@ class GuardNgin_Check_Hacked {
 	 * @param array $unread Pages that could not be compared.
 	 * @param bool  $closed The security plugin refuses everybody who says to be Google.
 	 * @param int   $n      Pages.
+	 * @param array $all    The differences, nothing left out.
 	 * @return array
 	 */
-	public static function judge_google( $bad, $unread, $closed, $n ) {
+	public static function judge_google( $bad, $unread, $closed, $n, $all = array() ) {
 		$t = 'GuardNgin_Tools';
 		if ( $bad ) {
-			return $t::item( 'hacked-google', 'ask', 'The page that Google or its visitors get is not the normal one', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT );
+			return $t::item( 'hacked-google', 'ask', 'The page that Google or its visitors get is not the normal one', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT ) + GuardNgin_Ignored::exact( array( $bad, $all ) );
 		}
 		if ( $unread || ! $n ) {
 			return $t::item( 'hacked-google', 'ask', 'It could not be checked whether Google gets the same page', ( $unread ? implode( '. ', $unread ) . '. ' : '' ) . 'Often a firewall or a service in front of the website refuses this check, and that is no hack. Look in Google Search Console with the URL inspection instead.' ) + array( 'unknown' => 'try' );
@@ -1247,9 +1278,10 @@ class GuardNgin_Check_Hacked {
 	 * computer or with a phone is normal, and a title that changes between two normal looks is not compared.
 	 *
 	 * @param array $got visitor, phone, google, search => list of seen().
+	 * @param int   $max Name so many words or websites.
 	 * @return array bad, unread.
 	 */
-	public static function differences( $got ) {
+	public static function differences( $got, $max = 4 ) {
 		$out  = array( 'bad' => array(), 'unread' => array() );
 		$me   = $got['visitor'];
 		$who  = array( 'phone' => 'a visitor with a phone', 'google' => 'Google', 'search' => 'a visitor from a Google search' );
@@ -1306,11 +1338,11 @@ class GuardNgin_Check_Hacked {
 			}
 			$more = array_diff( $both( $list, 'words' ), $mine( 'words' ) );
 			if ( $more ) {
-				$out['bad'][] = $words . ' gets spam words: ' . GuardNgin_Tools::join( $more, 4 );
+				$out['bad'][] = $words . ' gets spam words: ' . GuardNgin_Tools::join( $more, $max );
 			}
 			$more = array_diff( $both( $list, 'hosts' ), $mine( 'hosts' ) );
 			if ( $more ) {
-				$out['bad'][] = $words . ' gets links to ' . GuardNgin_Tools::join( $more, 4 );
+				$out['bad'][] = $words . ' gets links to ' . GuardNgin_Tools::join( $more, $max );
 			}
 			if ( array_filter( array_column( array_merge( $list, $me ), 'unread' ) ) ) {
 				$out['unread'][] = 'a part of the page could not be read';
@@ -1329,7 +1361,7 @@ class GuardNgin_Check_Hacked {
 		$own = self::own_hosts();
 		if ( ! isset( $job->data['todo'] ) ) {
 			$r         = GuardNgin_Tools::robots();
-			$job->data = array( 'todo' => array(), 'guess' => array(), 'bad' => array(), 'spam' => array(), 'related' => array(), 'read' => 0, 'unread' => array(), 'n' => 0, 'cut' => false );
+			$job->data = array( 'todo' => array(), 'guess' => array(), 'bad' => array(), 'spam' => array(), 'related' => array(), 'read' => 0, 'unread' => array(), 'n' => 0, 'cut' => false, 'all' => array() );
 			$s         = self::seen( array( 'body' => '' ) + $r, $own );
 			if ( $s['to'] ) {
 				$job->data['bad'][] = 'robots.txt goes to ' . $s['to'];
@@ -1368,6 +1400,9 @@ class GuardNgin_Check_Hacked {
 				if ( $found['hosts'] ) {
 					$job->data['bad'][] = $name . ' has addresses of ' . GuardNgin_Tools::join( $found['hosts'], 3 );
 				}
+				if ( $found['doubt'] ) {
+					$job->data['all'][] = array( $name, GuardNgin_Ignored::exact( $found['doubt'] ) );
+				}
 				$job->data['spam'] = array_slice( array_merge( $job->data['spam'], $found['spam'] ), 0, 100 );
 				$job->data['n']   += $found['n'];
 				$job->data['cut']  = $job->data['cut'] || $r['cut'];
@@ -1394,10 +1429,11 @@ class GuardNgin_Check_Hacked {
 	 * @param string $xml   Sitemap.
 	 * @param array  $own   Hosts of this website.
 	 * @param string $about What the website is about.
-	 * @return array hosts = other websites, spam = own addresses with spam words, own = own addresses (first and last), n.
+	 * @return array hosts = other websites, spam = own addresses with spam words, own = own addresses (first and last), n,
+	 *               doubt = all of these websites and addresses with spam words.
 	 */
 	public static function judge_sitemap( $xml, $own, $about = '' ) {
-		$out = array( 'hosts' => array(), 'spam' => array(), 'related' => array(), 'own' => array(), 'n' => 0 );
+		$out = array( 'hosts' => array(), 'spam' => array(), 'related' => array(), 'own' => array(), 'doubt' => array(), 'n' => 0 );
 		preg_match_all( '~<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)~i', $xml, $m );
 		foreach ( $m[1] as $url ) {
 			$url  = html_entity_decode( $url, ENT_QUOTES );
@@ -1405,10 +1441,14 @@ class GuardNgin_Check_Hacked {
 			++$out['n'];
 			if ( $host ) {
 				$out['hosts'][ $host ] = $host;
+				$out['doubt'][ $host ] = 1;
 				continue;
 			}
 			$out['own'][] = $url;
 			$word         = self::spam_word( str_replace( array( '-', '_', '/', '+' ), ' ', rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ) ) );
+			if ( $word ) {
+				$out['doubt'][ $url ] = 1;
+			}
 			if ( $word && self::own_subject( $word, $about ) ) {
 				if ( ! self::visible_subject( $word, $about ) ) {
 					$out['related'][] = $word;
@@ -1449,7 +1489,7 @@ class GuardNgin_Check_Hacked {
 			$d['bad'][] = 'pages about something that the menu and the old pages do not have: ' . count( $d['related'] ) . ', such as ' . $d['related'][0];
 		}
 		if ( $d['bad'] ) {
-			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap leads Google to other pages', $t::join( array_unique( $d['bad'] ), 6 ) . '. An old address of this website is usually left from a move: correct it in the SEO plugin. An unknown one is a sign of a hack.' );
+			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap leads Google to other pages', $t::join( array_unique( $d['bad'] ), 6 ) . '. An old address of this website is usually left from a move: correct it in the SEO plugin. An unknown one is a sign of a hack.' ) + GuardNgin_Ignored::exact( array( array_unique( $d['bad'] ), isset( $d['all'] ) ? $d['all'] : array() ) );
 		}
 		if ( $d['unread'] ) {
 			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap could not be read', $t::join( $d['unread'], 4 ) . '. Open both in a browser. The sitemap is made by the SEO plugin.' ) + array( 'unknown' => 'try' );

@@ -43,9 +43,11 @@ class Left_Cache extends ArrayObject {
 	}
 }
 
-/** Lines of a log, the last one so many days old. */
+/** Lines of a log, the last one so many days old. The same text each time, also when a second has passed. */
 function a_log( $days = 30, $more = '' ) {
-	return '[' . gmdate( 'd-M-Y H:i:s', time() - (int) ( ( $days + 100 ) * 86400 ) ) . " UTC] PHP Warning:  Old in /home/x/public_html/wp-admin/a.php on line 1\nStack trace:\n#0 {main}\n[" . gmdate( 'd-M-Y H:i:s', time() - (int) ( $days * 86400 ) ) . " UTC] PHP Fatal error:  Uncaught Error: Call to undefined function shop_a() in /home/x/public_html/wp-content/plugins/shop/shop.php:7\n$more";
+	static $now = 0;
+	$now = $now ? $now : time();
+	return '[' . gmdate( 'd-M-Y H:i:s', $now - (int) ( ( $days + 100 ) * 86400 ) ) . " UTC] PHP Warning:  Old in /home/x/public_html/wp-admin/a.php on line 1\nStack trace:\n#0 {main}\n[" . gmdate( 'd-M-Y H:i:s', $now - (int) ( $days * 86400 ) ) . " UTC] PHP Fatal error:  Uncaught Error: Call to undefined function shop_a() in /home/x/public_html/wp-content/plugins/shop/shop.php:7\n$more";
 }
 
 /** Write a file of the website. */
@@ -119,6 +121,12 @@ function left_words( $items ) {
 		$list[ $i['id'] ] = $i['status'] . ' ' . $i['title'] . ' | ' . $i['detail'];
 	}
 	return $list;
+}
+
+/** What the check of the errors says about this log alone, without the days that it remembers from the log before. */
+function left_errors() {
+	unset( $GLOBALS['options'][ GuardNgin_Over::OPTION ] );
+	return left_words( GuardNgin_Check_Errors::logs() );
 }
 
 /** The points: id => status, title and detail. */
@@ -389,12 +397,12 @@ leftover_group( 'leftovers: a command on the server is no error of the website',
 	lay( $log, a_log() . $command( 60 ), 0 );
 	$say = left_points();
 	same( 'command: calm, and the log stays its 7 days', array( array( 'house-files-wait' ), 1 ), array( array_keys( $say ), preg_match( '~^info .*wp-admin/error_log \(younger than 7 days\)~', $say['house-files-wait'] ) ) );
-	same( 'command: Errors says the same', 1, preg_match( '~^ok No serious PHP errors in 7 days \| .*not counted: 1\.~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) );
+	same( 'command: Errors says the same', 1, preg_match( '~^ok No serious PHP errors in 7 days \| .*not counted: 1\.~', left_errors()['errors-php'] ) );
 	// The website too, before it.
 	lay( $log, a_log( 0.1 ) . $command( 60 ), 0 );
 	$say = left_points();
 	same( 'command: with an error of the website, and that one is named', array( array( 'house-files-log' ), 1, 0 ), array( array_keys( $say ), preg_match( '~The last one: Uncaught Error: Call to undefined function shop_a~', $say['house-files-log'] ), preg_match( '~wp-cli~', $say['house-files-log'] ) ) );
-	same( 'command: Errors counts one', 1, preg_match( '~^ask Serious PHP errors: 1 in 24 hours, 1 in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) );
+	same( 'command: Errors counts one', 1, preg_match( '~^ask The website stopped 1 time, last on .* and GuardNgin looks if it comes back~', left_errors()['errors-php'] ) );
 	// A small error, and a line of a plugin: nobody has typed them.
 	foreach ( array( 'PHP Warning:  Undefined variable $x in ' . ABSPATH . 'wp-content/plugins/shop/shop.php on line 3', 'The shop has a problem' ) as $n => $text ) {
 		lay( $log, a_log() . '[' . gmdate( 'd-M-Y H:i:s', time() - 7200 ) . " UTC] $text\n" . $command( 60 ), 0 );
@@ -405,9 +413,9 @@ leftover_group( 'leftovers: a command on the server is no error of the website',
 	same( 'command: too many to be sure', array( 'house-files-log' ), array_keys( left_points() ) );
 	// The day a log can go, Errors has nothing in it to count any more.
 	lay( $log, a_log( 7.01 ), 7.01 );
-	same( 'errors: 7 quiet days are the same for both', array( array( 'house-files' ), 1 ), array( array_keys( left_points() ), preg_match( '~^ok No serious PHP errors in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) ) );
+	same( 'errors: 7 quiet days are the same for both', array( array( 'house-files' ), 1 ), array( array_keys( left_points() ), preg_match( '~^ok No serious PHP errors in 7 days~', left_errors()['errors-php'] ) ) );
 	lay( $log, a_log( 6.99 ), 6.99 );
-	same( 'errors: one more hour, and both still have it', array( array( 'house-files-wait' ), 1 ), array( array_keys( left_points() ), preg_match( '~^info Serious PHP errors: 0 in 24 hours, 1 in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) ) );
+	same( 'errors: one more hour, and both still have it', array( array( 'house-files-wait' ), 1 ), array( array_keys( left_points() ), preg_match( '~^info The website stopped 1 time, last on .* and that is over~', left_errors()['errors-php'] ) ) );
 } );
 
 leftover_group( 'leftovers: they go', static function () {

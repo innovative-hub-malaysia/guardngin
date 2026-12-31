@@ -21,16 +21,41 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		foreach ( array_keys( (array) get_option( 'guardngin_copies', array() ) ) as $key ) {
 			delete_option( 'guardngin_copy_' . $key );
 		}
-		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email' ) as $name ) {
+		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email', 'chain' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
+		// lane connect
+		foreach ( array( 'ignored', 'portal', 'portal_key' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_portal_report' );
+		// lane quiet
+		delete_option( 'guardngin_again' );
+		delete_option( 'guardngin_stops' );
+		delete_option( 'guardngin_waiting' );
+		foreach ( array( 'https', 'still', 'videos' ) as $name ) {
+			delete_option( 'guardngin_out_' . $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_again' );
 		delete_option( 'external_updates-guardngin' );
 		delete_option( 'guardngin_watch' );
 		delete_option( 'guardngin_watch_notes' );
+		delete_option( 'guardngin_rocket_lists' ); // lane small141
 		foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies', '_guardngin_old', '_guardngin_saved' ) as $key ) {
 			delete_post_meta_by_key( $key );
 		}
 		delete_transient( 'guardngin_php_token' );
+		// lane clean: the copies of what removed plugins left behind, and the list of them.
+		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_clean_work' );
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'DROP TABLE IF EXISTS %i', $GLOBALS['wpdb']->prefix . 'guardngin_copy' ) );
+		// lane pictures: the file that proves free space. PHP can be killed while it is there.
+		$file = wp_get_upload_dir()['basedir'] . '/guardngin-space.tmp';
+		if ( is_file( $file ) || is_link( $file ) ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
 		foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'guardngin_old_pictures', 'guardngin_update_result', 'guardngin_keys', 'guardngin_used_css', 'guardngin_vault', 'guardngin_fix_open', 'puc_cron_check_updates-guardngin' ) as $hook ) {
 			wp_clear_scheduled_hook( $hook );
 		}
@@ -66,5 +91,10 @@ if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {
 		rmdir( WP_CONTENT_DIR . '/guardngin' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 }
+// lane pictures: the lock for all websites of this server account goes too, unless another website needs it now.
+if ( ! class_exists( 'GuardNgin_Lock', false ) && is_file( __DIR__ . '/includes/class-guardngin-lock.php' ) ) {
+	require_once __DIR__ . '/includes/class-guardngin-lock.php';
+}
+method_exists( 'GuardNgin_Lock', 'remove' ) && GuardNgin_Lock::remove();
 delete_site_option( 'external_updates-guardngin' );
 delete_site_option( 'guardngin_vault_files' );

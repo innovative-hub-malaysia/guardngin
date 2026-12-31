@@ -400,4 +400,125 @@ class GuardNgin_Vault_Link {
 		global $wpdb;
 		return "SELECT id, fields FROM {$wpdb->prefix}" . self::TABLE . ' WHERE id IN ';
 	}
+
+	// ---------------------------------------------------------------- lane clean: is every old enquiry here? See GuardNgin_Clean_Moved.
+
+	/** How it marks an enquiry that it took over: this, and the number that it had in the old plugin. */
+	const REF_CF7  = 'cf7db:advanced-cf7-db:';
+	const REF_POST = 'cpt:';
+
+	/**
+	 * Its folder on the server.
+	 *
+	 * @return string
+	 */
+	public static function folder() {
+		return defined( self::DIR ) ? untrailingslashit( constant( self::DIR ) ) : WP_PLUGIN_DIR . '/form-vault';
+	}
+
+	/**
+	 * When did the move of the old enquiries end?
+	 *
+	 * @return int Unix time. 0 = never, or it runs again.
+	 */
+	public static function ended() {
+		$s = get_option( 'dfv_import_state' );
+		return is_array( $s ) && ! empty( $s['done'] ) && empty( $s['running'] ) && ! empty( $s['last_run'] ) ? (int) strtotime( $s['last_run'] . ' UTC' ) : 0;
+	}
+
+	/**
+	 * Enquiries that it took over from an old plugin.
+	 *
+	 * @param string[] $times When they came in, GMT.
+	 * @return array[]|null id, ref, form, time, texts (name => text, without its own notes), files (names). Null = the database
+	 *                      did not answer.
+	 */
+	public static function moved_ones( $times ) {
+		return $times ? self::read_ones( "source = 'legacy' AND submitted_at IN ( " . implode( ', ', array_fill( 0, count( $times ), '%s' ) ) . ' )', array_values( $times ) ) : array();
+	}
+
+	/**
+	 * Enquiries that it saved itself, around some moments.
+	 *
+	 * @param string[] $times GMT.
+	 * @param int      $near  Seconds before and after.
+	 * @return array[]|null See moved_ones(). Their ref is empty.
+	 */
+	public static function own_ones( $times, $near ) {
+		$say = array();
+		$all = array();
+		foreach ( $times as $time ) {
+			$at    = (int) strtotime( $time . ' UTC' );
+			$say[] = 'submitted_at BETWEEN %s AND %s';
+			$all[] = gmdate( 'Y-m-d H:i:s', $at - $near );
+			$all[] = gmdate( 'Y-m-d H:i:s', $at + $near );
+		}
+		return $say ? self::read_ones( "source <> 'legacy' AND ( " . implode( ' OR ', $say ) . ' )', $all ) : array();
+	}
+
+	/**
+	 * Which of these old enquiries did it have once, and has them no more? It remembers which ones it had, so that a second move
+	 * does not bring back what somebody deleted.
+	 *
+	 * @param string[] $refs Its marks, see REF_CF7.
+	 * @return string[]|null The marks of those. Null = the database did not answer.
+	 */
+	public static function deleted_ones( $refs ) {
+		global $wpdb;
+		$had = get_option( 'dfv_import_copied' );
+		$out = array();
+		foreach ( $refs as $ref ) {
+			$cut = (int) strrpos( $ref, ':' );
+			if ( isset( $had[ substr( $ref, 0, $cut ) ][ substr( $ref, $cut + 1 ) ] ) ) {
+				$out[] = $ref;
+			}
+		}
+		if ( ! $out ) {
+			return $out;
+		}
+		// Also one with another time, or in a row that cannot be read, is still there.
+		$like = array_map( static function ( $ref ) use ( $wpdb ) {
+			return '%' . $wpdb->esc_like( $ref . '"' ) . '%';
+		}, $out );
+		$rows = $wpdb->get_col( $wpdb->prepare( 'SELECT fields FROM `' . $wpdb->prefix . self::TABLE . '` WHERE ' . implode( ' OR ', array_fill( 0, count( $like ), 'fields LIKE %s' ) ), $like ) ); // phpcs:ignore WordPress.DB
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+		$rows = implode( "\n", $rows );
+		return array_values( array_filter( $out, static function ( $ref ) use ( $rows ) {
+			return false === strpos( $rows, $ref . '"' );
+		} ) );
+	}
+
+	/**
+	 * Read enquiries as they are in its table.
+	 *
+	 * @param string $where SQL.
+	 * @param array  $v     Its values.
+	 * @return array[]|null See moved_ones().
+	 */
+	private static function read_ones( $where, $v ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_id, submitted_at, is_spam, fields FROM `' . $wpdb->prefix . self::TABLE . "` WHERE $where ORDER BY id", $v ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $rows as $row ) {
+			$f     = json_decode( (string) $row['fields'], true );
+			$f     = is_array( $f ) ? $f : array();
+			$out[] = array(
+				'id'    => (int) $row['id'],
+				'ref'   => isset( $f['_legacy_ref'] ) && is_string( $f['_legacy_ref'] ) ? $f['_legacy_ref'] : '',
+				'form'  => (string) $row['form_id'],
+				'time'  => (string) $row['submitted_at'],
+				'test'  => 2 === (int) $row['is_spam'], // Form Vault deletes a form test by itself.
+				'texts' => array_filter( $f, static function ( $name ) {
+					return '_' !== substr( (string) $name, 0, 1 );
+				}, ARRAY_FILTER_USE_KEY ),
+				'files' => isset( $f['_files'] ) && is_array( $f['_files'] ) ? array_values( $f['_files'] ) : array(),
+			);
+		}
+		return $out;
+	}
 }

@@ -13,6 +13,7 @@ require_once __DIR__ . '/class-guardngin-text.php';
 foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
+require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
 
 /**
  * Class GuardNgin_Fixes
@@ -26,7 +27,7 @@ class GuardNgin_Fixes {
 	const OFF = 'guardngin_fix_off';
 
 	/** Fixes that write a rule in uploads/.htaccess. */
-	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
+	const RULES = array( 'uploads-no-php' => 'php', 'uploads-https' => 'https', 'webp-rule' => 'webp' );
 
 	/** Fixes that write down their old and new value before the change, see note(), and who ends them when PHP was killed. */
 	const FINISH = array(
@@ -35,6 +36,14 @@ class GuardNgin_Fixes {
 		'innodb'        => array( 'GuardNgin_Tidy', 'finish_tables' ),
 		'config-rights' => array( 'GuardNgin_Rights', 'finish' ),
 		'file-rights'   => array( 'GuardNgin_Rights', 'finish' ),
+		// lane calm.
+		'copies-close'   => array( 'GuardNgin_Aios_Copies', 'finish' ),
+		'rocket-cdn-off' => array( 'GuardNgin_Rocket_Look', 'cdn_finish' ),
+		'gallery-defer'  => array( 'GuardNgin_Rocket_Look', 'gallery_finish' ),
+		// lane quiet
+		'https-files'   => array( 'GuardNgin_Output_Fix', 'finish' ),
+		'still-start'   => array( 'GuardNgin_Output_Fix', 'finish' ),
+		'videos-later'  => array( 'GuardNgin_Output_Fix', 'finish' ),
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -44,6 +53,14 @@ class GuardNgin_Fixes {
 		'innodb'        => 'the type of these tables in the database: %s',
 		'config-rights' => 'the rights of the file wp-config.php',
 		'file-rights'   => 'the rights of the files and folders of WordPress',
+		// lane calm.
+		'copies-close'   => 'the file .htaccess in these folders of wp-content: aiowps_backups, uploads/aios',
+		'rocket-cdn-off' => 'the CDN in WP Rocket: Settings > WP Rocket > CDN',
+		'gallery-defer'  => 'the box "Load JavaScript deferred" in the editor of the pages with a gallery',
+		// lane quiet
+		'https-files'   => 'a page with pictures',
+		'still-start'   => 'the first part of the home page',
+		'videos-later'  => 'a page with a video',
 	);
 
 	/** End of the message when a test in several requests did not come to its end, and the server is not to blame for that. */
@@ -75,8 +92,15 @@ class GuardNgin_Fixes {
 	const HTTPS = array( 'https-address', 'force-https' );
 
 	/**
+	 * Does the last fix wait for a request of its own? Then this one ends here, see apply().
+	 *
+	 * @var bool
+	 */
+	public static $fresh = false;
+
+	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back, retry = tried again after some days when PHP
-	 * was killed, because everything is as before then.
+	 * was killed, because everything is as before then. night = tried again every night for a week in that case, see until().
 	 *
 	 * careful = people notice it, and this is the question before the button. By itself such a fix runs only in the round
 	 * of the timer, at night, not for a point that a person ignores, and never a second time.
@@ -96,6 +120,7 @@ class GuardNgin_Fixes {
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
 			'https-address'      => array( 'title' => 'The addresses of the website start with https', 'auto' => true, 'undo' => true ),
+			'rocket-lists'       => array( 'title' => 'Let WP Rocket make its lists with old addresses new', 'auto' => true, 'undo' => false ),
 			'force-https'        => array( 'title' => 'Every visit with http leads to https', 'auto' => true, 'undo' => true ),
 			'hide-php'           => array( 'title' => 'Do not show the version of PHP', 'auto' => true, 'undo' => true ),
 			'hsts'               => array( 'title' => 'Browsers open the website only with https (HSTS)', 'auto' => true, 'undo' => true ),
@@ -104,15 +129,16 @@ class GuardNgin_Fixes {
 			'end-old-logins'     => array( 'title' => 'End old logins of administrators', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
-			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
+			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => true, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
+			'uploads-https'      => array( 'title' => 'Files in uploads lead from http to https too', 'auto' => true, 'undo' => true ),
 			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
 			'config-rights'      => array( 'title' => 'Set stricter rights for wp-config.php', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
-			'vault-install'      => array( 'title' => 'Install Form Vault, which keeps a copy of every enquiry', 'auto' => true, 'undo' => true ),
+			'vault-install'      => array( 'title' => 'Install Form Vault, which keeps a copy of every enquiry', 'auto' => true, 'undo' => true, 'night' => true ),
 			'vault-import'       => array( 'title' => 'Move the old enquiries into Form Vault', 'auto' => false, 'undo' => true ),
 			'vault-told'         => array( 'title' => 'The client has these enquiries now', 'auto' => false, 'undo' => true ),
 			'vault-partly-told'  => array( 'title' => 'Somebody looked at the enquiries of which one email failed', 'auto' => false, 'undo' => true ),
@@ -120,9 +146,20 @@ class GuardNgin_Fixes {
 			'email-inbox'        => array( 'title' => 'It arrived in the Inbox', 'auto' => false, 'undo' => true ),
 			'email-spam'         => array( 'title' => 'It landed in Spam', 'auto' => false, 'undo' => true ),
 			'email-nothing'      => array( 'title' => 'Nothing arrived', 'auto' => false, 'undo' => true ),
+			// lane calm.
+			'copies-close'       => array( 'title' => 'Close the folder with the copies of All-In-One Security', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'rocket-cdn-off'     => array( 'title' => 'Switch RocketCDN off, which WP Rocket had switched on by itself', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'gallery-defer'      => array( 'title' => 'Pages with a gallery of Divi load their scripts at once', 'auto' => true, 'undo' => true, 'retry' => true ),
+			// lane quiet
+			'https-files'        => array( 'title' => 'Load the files of this website over https', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'still-start'        => array( 'title' => 'Show the first part of the home page at once, without its animation', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? The first part of the home page appears at once then, without fading or sliding in. The page itself is not changed, and you can take it back with Undo.' ),
+			'videos-later'       => array( 'title' => 'Load videos when somebody plays them', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? A video without a picture of its own shows an empty box until somebody plays it. The pages themselves are not changed, and you can take it back with Undo.' ),
+			'search-on'          => array( 'title' => 'Let Google show this website', 'auto' => false, 'undo' => true, 'careful' => 'Is the website ready for visitors? After this Google may show it. You can take it back with Undo, but Google can need days to forget a page.' ),
+			'privacy-page'       => array( 'title' => 'Choose the privacy policy page in the settings', 'auto' => true, 'undo' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
-		);
+			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
+		) + GuardNgin_Clean_List::fixes();
 	}
 
 	/**
@@ -149,6 +186,7 @@ class GuardNgin_Fixes {
 	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
 	public static function next( $card = '' ) {
+		self::$fresh = false;
 		$all   = self::all();
 		$tried = array_column( $card ? array() : self::since(), 'fix' );
 		$going = GuardNgin_Steps::going();
@@ -175,6 +213,10 @@ class GuardNgin_Fixes {
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
 				}
+				$wait = $card ? null : self::soon( $i['fix'] );
+				if ( $wait && $wait['until'] > time() ) {
+					continue; // Tried in this night already.
+				}
 				if ( ! $on && $day && in_array( $i['fix'], self::HTTPS, true ) ) {
 					continue; // Everybody must log in once more. The next night does it.
 				}
@@ -193,7 +235,7 @@ class GuardNgin_Fixes {
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
 		$r = self::apply( $id, 'automatic', $card );
-		if ( ! empty( $r['half'] ) ) {
+		if ( ! empty( $r['half'] ) || self::$fresh ) {
 			return array();
 		}
 		return ( $r['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ) && isset( $todo[ $id ] ) ? $todo[ $id ] : array();
@@ -236,9 +278,12 @@ class GuardNgin_Fixes {
 	 * The last try of an automatic fix, when it did not work and is tried again: then a person can do it too.
 	 *
 	 * @param string $id Fix.
-	 * @return array|null Line of the log.
+	 * @return array|null Line of the log. Null also when it is tried again every night: that is no work for a person yet.
 	 */
 	public static function failed( $id ) {
+		if ( self::soon( $id ) ) {
+			return null;
+		}
 		$last = null;
 		foreach ( self::log() as $l ) {
 			$last = $l['fix'] === $id ? $l : $last;
@@ -263,6 +308,11 @@ class GuardNgin_Fixes {
 		}
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
+		}
+		$soon = 'fix' === $i['status'] ? self::soon( $i['fix'] ) : null;
+		if ( $soon ) {
+			$i['detail'] = 'GuardNgin tried this on ' . wp_date( 'Y-m-d', $soon['time'] ) . ', and it did not work: ' . $soon['message'] . ' It tries again every night. ' . $i['detail'];
+			return $i;
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
 		if ( $off ) {
@@ -301,9 +351,73 @@ class GuardNgin_Fixes {
 	 * @return array|null why (undone, failed, done = a careful one that worked), time, message. Null = it runs.
 	 */
 	public static function off( $id ) {
+		$off = self::waits( $id );
+		return $off && ( ! $off['until'] || $off['until'] > time() ) ? $off : null;
+	}
+
+	/**
+	 * What is remembered of a fix that does not run here. Until 1.4.0 one that is tried every night now waited for six days,
+	 * and a person was asked at once: such a note has no "first", and its week begins with that try.
+	 *
+	 * @param string $id Fix.
+	 * @return array|null
+	 */
+	private static function waits( $id ) {
 		$all = get_option( self::OFF, array() );
 		$off = is_array( $all ) && isset( $all[ $id ] ) ? $all[ $id ] : null;
-		return $off && ( ! $off['until'] || $off['until'] > time() ) ? $off : null;
+		if ( $off && ! isset( $off['first'] ) && $off['until'] && ! empty( self::all()[ $id ]['night'] ) ) {
+			$off['first'] = $off['time'];
+			$off['until'] = min( $off['until'], $off['time'] + 6 * HOUR_IN_SECONDS );
+		}
+		return $off;
+	}
+
+	/**
+	 * Is this one of the fixes that are tried again every night, and is its week not over?
+	 *
+	 * @param string $id Fix.
+	 * @return array|null why, time, message, until, first = time of the first try that did not work.
+	 */
+	private static function soon( $id ) {
+		$off = self::waits( $id );
+		return $off && ! empty( $off['first'] ) && $off['until'] && $off['first'] > time() - WEEK_IN_SECONDS ? $off : null;
+	}
+
+	/**
+	 * When did this fix begin not to work? Tries that are longer ago than the usual days have nothing to do with the one of now.
+	 *
+	 * @param string $id Fix.
+	 * @return int Now, when it is the first try.
+	 */
+	private static function first( $id ) {
+		$off = self::waits( $id );
+		return $off && ! empty( $off['first'] ) && $off['time'] > time() - 2 * WEEK_IN_SECONDS ? $off['first'] : time();
+	}
+
+	/**
+	 * When is a fix that did not work tried again by itself?
+	 *
+	 * @param string          $id    Fix.
+	 * @param bool|int|string $later A number = so many days, true = the usual ones, night = the next night, and after a week the usual
+	 *                               ones. Empty = never.
+	 * @return int Time. 0 = only when a person clicks.
+	 */
+	private static function until( $id, $later ) {
+		if ( ! $later ) {
+			return 0;
+		}
+		if ( 'night' === $later && self::first( $id ) > time() - WEEK_IN_SECONDS ) {
+			return time() + 6 * HOUR_IN_SECONDS;
+		}
+		return time() + ( is_int( $later ) ? $later : 6 ) * DAY_IN_SECONDS;
+	}
+
+	/**
+	 * For a fix that is tried again when PHP was killed in it: from here on it can be the change itself that kills PHP. So no night
+	 * does this again, only a person.
+	 */
+	public static function only_a_person() {
+		self::$line && self::stop( self::$line['fix'], 'failed', self::$line['message'] );
 	}
 
 	/**
@@ -325,17 +439,25 @@ class GuardNgin_Fixes {
 	 * @param string $why     undone, failed, done, or empty: it works.
 	 * @param string $message Reason.
 	 * @param int    $until   Try again after this time. 0 = only when a person clicks.
+	 * @param bool   $night   Is it one that is tried again every night?
 	 */
-	private static function stop( $id, $why, $message = '', $until = 0 ) {
+	private static function stop( $id, $why, $message = '', $until = 0, $night = false ) {
 		if ( empty( self::all()[ $id ]['auto'] ) || isset( self::RULES[ $id ] ) ) {
 			return;
 		}
 		$all = get_option( self::OFF, array() );
 		$all = is_array( $all ) ? $all : array();
 		$was = $all;
+		// lane clean: what a person took back stays so until it worked once more. A click that was refused, or a clean-up that only
+		// started, does not change that.
+		$slug = GuardNgin_Clean_List::slug( $id );
+		if ( isset( $all[ $id ] ) && 'undone' === $all[ $id ]['why'] && ( 'failed' === $why || ( '' === $why && '' !== $slug && GuardNgin_Clean::runs( $slug ) ) ) ) {
+			return;
+		}
+		$off = array( 'why' => $why, 'time' => time(), 'message' => $message, 'until' => $until ) + ( empty( self::all()[ $id ]['night'] ) ? array() : array( 'first' => $night ? self::first( $id ) : 0 ) );
 		unset( $all[ $id ] );
 		if ( $why ) {
-			$all[ $id ] = array( 'why' => $why, 'time' => time(), 'message' => $message, 'until' => $until );
+			$all[ $id ] = $off;
 		}
 		if ( $all !== $was ) {
 			update_option( self::OFF, $all, false );
@@ -372,7 +494,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function apply( $id, $by = '', $card = '' ) {
 		$all = self::all();
-		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Runner::readonly() ) {
+		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
@@ -397,14 +519,21 @@ class GuardNgin_Fixes {
 			}
 		}
 		$line['message'] = 'PHP stopped during this fix.';
+		$off             = get_option( self::OFF, array() );
+		self::$fresh     = false;
 		self::$line      = $line;
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
-		self::stop( $id, 'failed', $line['message'], empty( $all[ $id ]['retry'] ) ? 0 : time() + 6 * DAY_IN_SECONDS );
+		$night = ! empty( $all[ $id ]['night'] );
+		self::stop( $id, 'failed', $line['message'], self::until( $id, $night ? 'night' : ! empty( $all[ $id ]['retry'] ) ), $night );
 		add_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $id, $by ) {
+					// lane clean: one function for all of them.
+					if ( '' !== GuardNgin_Clean_List::slug( $id ) ) {
+						return GuardNgin_Clean::start( GuardNgin_Clean_List::slug( $id ), 'automatic' === $by );
+					}
 					return call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ), 'automatic' === $by );
 				},
 				'fix ' . $id
@@ -419,6 +548,13 @@ class GuardNgin_Fixes {
 			remove_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		}
 		self::$line = null;
+		if ( ! empty( $r['fresh'] ) ) {
+			// Nothing was changed, and nothing is said. The caller does it once more in another request.
+			self::$fresh = true;
+			update_option( self::OFF, $off, false );
+			update_option( self::LOG, array_values( wp_list_filter( self::log(), array( 'key' => $line['key'] ), 'NOT' ) ), false );
+			return $r;
+		}
 		if ( ! empty( $r['half'] ) ) {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
@@ -451,8 +587,8 @@ class GuardNgin_Fixes {
 	private static function close( $line, $r ) {
 		$id    = $line['fix'];
 		$by    = $line['by'];
-		// Days until the next try by itself. true = the usual ones.
-		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
+		$night = isset( $r['later'] ) && 'night' === $r['later'];
+		$later = self::until( $id, isset( $r['later'] ) ? $r['later'] : 0 );
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
 		// The same for something that is only put back, such as a rule that went with the cache.
@@ -466,7 +602,7 @@ class GuardNgin_Fixes {
 			$r = array_diff_key( $r, array( 'old' => 1, 'new' => 1 ) );
 		}
 		self::write( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ) );
-		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
+		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night );
 		self::settled();
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
@@ -910,14 +1046,18 @@ class GuardNgin_Fixes {
 	 * @param string $id      Fix.
 	 * @param bool   $ok      Did it work?
 	 * @param string $message Text for a person.
+	 * @param array  $new     For Undo. Null = what the line has already.
 	 */
-	public static function finish( $id, $ok, $message ) {
+	public static function finish( $id, $ok, $message, $new = null ) {
 		$log = self::log();
 		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
 			if ( $id === $log[ $n ]['fix'] ) {
 				if ( ! $log[ $n ]['undone'] ) {
-					$log[ $n ] = array_merge( $log[ $n ], array( 'ok' => $ok, 'message' => $message, 'old' => (array) $log[ $n ]['old'], 'new' => (array) $log[ $n ]['new'] ) );
+					$log[ $n ] = array_merge( $log[ $n ], array( 'ok' => $ok, 'message' => $message, 'old' => (array) $log[ $n ]['old'], 'new' => null === $new ? (array) $log[ $n ]['new'] : $new ) );
 					update_option( self::LOG, $log, false );
+					// lane clean: an automatic one that did not work is tried again after some days, and one that worked is not off.
+					// What is too large for the copy is too large after some days too.
+					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::LARGE ) ? 0 : time() + 6 * DAY_IN_SECONDS );
 				}
 				break;
 			}
@@ -1008,6 +1148,16 @@ class GuardNgin_Fixes {
 				$r = 'v' === $line['fix'][0] ? GuardNgin_Vault_Work::undo( $line ) : GuardNgin_Way::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane clean.
+			if ( GuardNgin_Clean_Moved::MEANT === $line['fix'] ) {
+				$r = GuardNgin_Clean_Moved::unsure( $line['new'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// lane clean: a large one goes on by itself, and taken_back() says its end.
+			if ( 'managewp-keep' === $line['fix'] || '' !== GuardNgin_Clean_List::slug( $line['fix'] ) ) {
+				$r = GuardNgin_Clean::undo( $line );
+				return $r['ok'] && empty( $r['runs'] ) ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( in_array( $line['fix'], array( 'visitor-files', 'innodb' ), true ) ) {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -1017,12 +1167,12 @@ class GuardNgin_Fixes {
 				if ( ! $r['ok'] ) {
 					return $r;
 				}
-				// Both steps are gone, and neither comes back by itself.
+				// Both steps are gone, and neither comes back by itself. The rule in uploads belongs to them, and comes with them again.
 				foreach ( self::HTTPS as $id ) {
 					self::stop( $id, 'undone' );
 				}
 				foreach ( $log as $k => $one ) {
-					$log[ $k ]['undone'] = in_array( $one['fix'], self::HTTPS, true ) && $one['ok'] && ! $one['undone'] ? time() : $one['undone'];
+					$log[ $k ]['undone'] = in_array( $one['fix'], array_merge( self::HTTPS, array( 'uploads-https' ) ), true ) && $one['ok'] && ! $one['undone'] ? time() : $one['undone'];
 				}
 				update_option( self::LOG, $log, false );
 				return self::undone( $n, $r['message'] );
@@ -1056,6 +1206,11 @@ class GuardNgin_Fixes {
 				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane calm.
+			if ( in_array( $line['fix'], array( 'copies-close', 'rocket-cdn-off', 'gallery-defer' ), true ) ) {
+				$r = 'copies-close' === $line['fix'] ? GuardNgin_Aios_Copies::open( $line['new']['folders'] ) : ( 'gallery-defer' === $line['fix'] ? GuardNgin_Rocket_Look::gallery_on( $line['old'] ) : GuardNgin_Rocket_Look::cdn_on( $line['old'] ) );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -1075,7 +1230,7 @@ class GuardNgin_Fixes {
 			foreach ( $line['old'] as $option => $value ) {
 				update_option( $option, $value );
 			}
-			return self::undone( $n, 'The old value is back.' );
+			return self::undone( $n, 'The old value is back.' . ( 'comments-off' === $line['fix'] ? GuardNgin_Comments::between( $line ) : '' ) ); // lane calm.
 		}
 		return array( 'ok' => false, 'message' => 'Not found in the log.' );
 	}
@@ -1098,6 +1253,38 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * Lane clean: a person says that old enquiries were deleted in Form Vault on purpose, and why.
+	 *
+	 * @param string $slug Name in the list.
+	 * @param string $mark Which ones: the checksum on the page.
+	 * @param string $why  Reason.
+	 * @return array ok, message, key of the line in History.
+	 */
+	public static function meant( $slug, $mark, $why ) {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
+		$r = GuardNgin_Clean_Moved::confirm( $slug, $mark, $why );
+		if ( ! $r['ok'] ) {
+			return $r;
+		}
+		$line = array_merge( self::line( GuardNgin_Clean_Moved::MEANT ), array( 'ok' => true, 'message' => $r['say'], 'old' => array(), 'new' => $r['new'] ) );
+		self::write( $line );
+		GuardNgin_Events::add( 'fix', $line['fix'], 'info', self::all()[ $line['fix'] ]['title'], array( 'ok' => true, 'by' => $line['by'], 'message' => $r['say'] ) );
+		return array( 'ok' => true, 'message' => $r['message'], 'key' => $line['key'] );
+	}
+
+	/**
+	 * Lane clean: the timer brought an Undo to its end.
+	 *
+	 * @param string $key Key of the line.
+	 */
+	public static function taken_back( $key ) {
+		$n = array_search( $key, array_column( self::log(), 'key' ), true );
+		false === $n || self::undone( $n, '' );
+	}
+
+	/**
 	 * The import of old enquiries is not over when PHP stops: a timer goes on. So its line in the log is not a failure yet. The same
 	 * for a test in several requests. When its next step never came, the line does not know that.
 	 *
@@ -1105,6 +1292,10 @@ class GuardNgin_Fixes {
 	 * @return string What a person reads then. Empty = the line says it itself.
 	 */
 	public static function unfinished( $line ) {
+		// lane clean.
+		if ( '' !== GuardNgin_Clean_List::slug( $line['fix'] ) ) {
+			return $line['undone'] ? '' : GuardNgin_Clean::unfinished( $line );
+		}
 		if ( ! empty( $line['half'] ) ) {
 			return GuardNgin_Steps::going() === $line['fix'] ? 'Not finished yet. ' . $line['message'] : 'The test was interrupted. ' . self::AGAIN;
 		}
@@ -1149,6 +1340,11 @@ class GuardNgin_Fixes {
 			return array( 'ok' => false, 'message' => GuardNgin_Text::short( $e->getMessage() ) );
 		}
 		return array( 'ok' => true, 'message' => $message, 'old' => $old, 'new' => $new );
+	}
+
+	/** Lane clean: a person keeps ManageWP. @return array */
+	private static function do_managewp_keep() {
+		return GuardNgin_Clean::keep_worker();
 	}
 
 	/** Expired transients. @return array */
@@ -1247,16 +1443,55 @@ class GuardNgin_Fixes {
 		return self::options( array( 'default_role' => $role ), 'Default role is now ' . $role . '.' );
 	}
 
-	/** Comments. @return array */
-	private static function do_comments_off() {
-		return self::options(
-			array(
-				'default_pingback_flag'  => '0',
-				'default_ping_status'    => 'closed',
-				'default_comment_status' => 'closed',
-			),
-			'Comments and pingbacks are off for new posts.'
-		);
+	/**
+	 * Comments.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_comments_off( $auto ) {
+		return self::options( ...GuardNgin_Comments::off( $auto ) ); // lane calm: by itself only where nobody uses them.
+	}
+
+	/** lane calm. Copies of All-In-One Security. @return array */
+	private static function do_copies_close() {
+		return GuardNgin_Aios_Copies::close();
+	}
+
+	/** RocketCDN. @return array */
+	private static function do_rocket_cdn_off() {
+		return GuardNgin_Rocket_Look::cdn_off();
+	}
+
+	/** Divi galleries. @return array */
+	private static function do_gallery_defer() {
+		return GuardNgin_Rocket_Look::gallery_off();
+	}
+
+	/** Search engines may show the website. The saved pages are made new, see GuardNgin_Output::init(). @return array */
+	private static function do_search_on() {
+		return self::options( array( 'blog_public' => '1' ), 'Google may show this website now. It can take some days until it does.' );
+	}
+
+	/** Own files over https, see GuardNgin_Output_Fix. @return array */
+	private static function do_https_files() {
+		return GuardNgin_Output_Fix::https();
+	}
+
+	/** The first part of the home page, see GuardNgin_Output_Fix. @return array */
+	private static function do_still_start() {
+		return GuardNgin_Output_Fix::start_still();
+	}
+
+	/** Videos, see GuardNgin_Output_Fix. @return array */
+	private static function do_videos_later() {
+		return GuardNgin_Output_Fix::later();
+	}
+
+	/** The privacy policy page, see GuardNgin_Privacy. @return array */
+	private static function do_privacy_page() {
+		$r = GuardNgin_Privacy::choose();
+		return isset( $r['new'] ) ? self::options( $r['new'], $r['message'] ) : $r;
 	}
 
 	/** Registration. @return array */
@@ -1272,6 +1507,11 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_uploads_no_php( $auto ) {
 		return GuardNgin_Rules::add_php( $auto );
+	}
+
+	/** http leads to https in uploads too. @return array */
+	private static function do_uploads_https() {
+		return GuardNgin_Rules::add_https();
 	}
 
 	/**
@@ -1393,6 +1633,11 @@ class GuardNgin_Fixes {
 	/** Addresses with https. @return array */
 	private static function do_https_address() {
 		return GuardNgin_Https::addresses();
+	}
+
+	/** Lists of WP Rocket with http. @return array */
+	private static function do_rocket_lists() {
+		return GuardNgin_Https::rocket_lists();
 	}
 
 	/** http leads to https. @return array */

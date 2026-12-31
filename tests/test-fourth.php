@@ -153,10 +153,10 @@ group( '9 names that a person knows', static function () {
 group( '10 a card with an ignored problem', static function () {
 	$note = static function ( ...$ignored ) {
 		GuardNgin_Settings::save( array( 'ignored' => $ignored ) );
-		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'php-version', 'ask', 'old' ), GuardNgin_Tools::item( 'php-modules', 'ok', 'fine' ) ) ) );
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'content-links', 'ask', 'old' ), GuardNgin_Tools::item( 'php-modules', 'ok', 'fine' ) ) ) );
 		return preg_match( '~<span class="gn-note">(.*?)</span>~', GuardNgin_Admin::card( 'php' ), $m ) ? $m[1] : '';
 	};
-	same( '10 one ignored', '1 ignored', $note( 'php-version' ) );
+	same( '10 one ignored', '1 ignored', $note( 'content-links' ) );
 	same( '10 nothing ignored', '1 thing to do', $note() );
 	same( '10 ignored, but it is fine now', '1 thing to do', $note( 'php-modules' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );

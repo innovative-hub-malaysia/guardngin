@@ -126,7 +126,9 @@ class GuardNgin_Check_Php {
 		if ( ! empty( $v['firewall'] ) ) {
 			$out[] = $t::item( 'php-prepend', 'ok', 'The firewall of ' . $v['firewall'] . ' is loaded before every page' );
 		} elseif ( $v['prepend'] && 'none' !== strtolower( $v['prepend'] ) ) {
-			$out[] = $t::item( 'php-prepend', 'ask', 'A file is loaded before every page', basename( $v['prepend'] ) . ' (auto_prepend_file). Usually a firewall, but a hacker can use this too. Ask the hosting company what is in this file, and who made it.' );
+			// Without a folder in the setting PHP looks for the file in several places.
+			$file  = GuardNgin_Sight::ask( 'stream_resolve_include_path', $v['prepend'] );
+			$out[] = $t::item( 'php-prepend', 'ask', 'A file is loaded before every page', basename( $v['prepend'] ) . ' (auto_prepend_file). Usually a firewall, but a hacker can use this too. Ask the hosting company what is in this file, and who made it.' ) + GuardNgin_Ignored::exact( array( $v['prepend'] ), array( $file ? $file : $v['prepend'] ) );
 		}
 		return $out;
 	}

@@ -1,0 +1,34 @@
+{
+ "note": "TEST KEYS, made for these samples only. They open nothing. Never put one into a real database.",
+ "code": "GN-7KQ2M-X4TRB-9HWCE-5NPAD",
+ "keys": {
+  "A": {
+   "name": "A",
+   "address": "https://example.com",
+   "private": "klDgegTxvGr24rcPMIXZvn/MdK9ffDqefrH7bIiyMPM=",
+   "public": "A2/UBRNdk/fwB+0V19vwCcTiaxwQ2w3MV8XXk/WFkbY=",
+   "key_id": "e4f7ecd7bd2af1070a316346ab324e47"
+  },
+  "B": {
+   "name": "B",
+   "address": "https://shop.example.com",
+   "private": "ElGWhBIAqMDgppnHJX3pZWxOXxrOG4WrxtdhmVr2VrE=",
+   "public": "I1lSlSxaJq6pQY4lWup/8AiTMbzTy+u/MJRcW6LftK0=",
+   "key_id": "afd392774ad87b4e45048a33ed6de98e"
+  },
+  "stranger": {
+   "name": "stranger",
+   "address": null,
+   "private": "/rUpH0RFCjVQzIlwC7M5zddooS4/SVbi7ppqfB+/1OA=",
+   "public": "zEoR5MQBCEfBbpzC7NULRTSg9Ku2ydwlW2048Tq9PCQ=",
+   "key_id": "a72424e46fd8db9e3b20269263f096cf"
+  },
+  "new": {
+   "name": "new",
+   "address": "https://example.com",
+   "private": "x9EZHPXM4ud6wVytih6nXxMqhF5fKNn5Q2EOJMSMPGk=",
+   "public": "CM+gOXLet8UkkcEKgClf+sETYvAC45V8/ubZdNkzcO4=",
+   "key_id": "a0441d4afe2ad939e5a307b6e5a95998"
+  }
+ }
+}

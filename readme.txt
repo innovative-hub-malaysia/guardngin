@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,12 +18,13 @@ The dashboard says how many things there are to do: first what needs you now, th
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
-* Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
+* Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
 * A website with Contact Form 7 or Divi forms gets our plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
-* A check every night, everything once a week. No emails: the dashboard shows what is wrong, and History what happened.
+* A check every night, everything once a week, and open points every hour. What was repaired goes away by itself. No emails: the dashboard shows what is wrong, and History what happened.
+* What a removed plugin left behind goes with one button, after a copy and a test. Its settings and timed jobs go by themselves after 30 days. Undo works for 30 days.
 * It updates itself, only with the right signature.
 * The email log keeps time, result and a masked address. The subject only for form tests.
 
@@ -45,6 +46,42 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.4.1 =
+
+**For the owner of the website**
+
+* Fewer warnings, and only about what still happens. What was repaired goes away by itself, most of it within an hour.
+* What only we or the hosting company can do is no work for you any more. It stands in a calm block of its own.
+* No text and no design is changed without a yes. After a yes, one click: the first part of the home page appears at once, videos load when somebody plays them, Google may show a website that was hidden. Each with Undo.
+* Contact forms made with Divi are tested once a month too, after one click by our team on each website. The email of a test comes to us only.
+* Pictures and styles that a page still asks for without https are loaded with https, and pictures lead to https like the pages do.
+* The check of the night and the smaller pictures go on by themselves, also when nobody visits the website. They work in short parts, for one website of a server at a time, and make a pause when the website is slower than usual.
+* Comments and pingbacks for new posts go off when nobody uses comments here. With reviews of a shop, or lessons of a course, they stay on. With Undo.
+* The privacy page is chosen in the settings when there is exactly one.
+
+**For our team**
+
+* "To do" is only what a person in WordPress can do. What can lose an enquiry, an order or the backup is never quiet: a wrong receiver in a form, a disk that is almost full and a certificate with less than 7 days are urgent.
+* PHP errors: over when they did not come back for more than a day. An error that comes again and again, also once a week or once a month, stays a thing to do, and many in an hour are urgent. When something broke off that a visitor sent, it is a thing to do from the first time on. After a repair of the file it is a notice, and a thing to do again when it comes back.
+* Open points are looked at again every hour, and when somebody opens the dashboard.
+* Forms: one that failed its test is tested every day until it works. A Divi form has the button "Test this form now, and every month by itself". Forms of Contact Form 7 with Form Vault need no click.
+* Emails: enquiries that nobody got are urgent only while the email does not work. An email that a plugin sends to nobody, because no address is typed in, names the plugin.
+* A new main email address that nobody has confirmed: the point says for how many days, and who has the link.
+* What a removed plugin left behind (tables, settings, timed jobs, folders) goes with one button for each plugin, 24 plugins so far. GuardNgin first proves that nothing uses it, makes a copy and compares it, tests the website, and only then deletes. Undo works for 30 days. Settings and timed jobs of such a plugin go by themselves 30 days after it was deleted. Enquiries, files of visitors, orders and users are never part of it, and nothing is deleted while there is an open sign of a break-in.
+* The remote control plugin that we do not use any more: remove it or keep it, with one click. Its keys are deleted and never copied.
+* WP Rocket: its adverts for RocketCDN are hidden, and RocketCDN goes off where nobody has an account for it. Pages with a gallery of Divi load their scripts at once, because the gallery can stand still otherwise. Both with Undo. After a change to https its own lists of old addresses are made new. A new point asks whether it is a genuine copy with a licence, and never shows the licence.
+* All-In-One Security: when visitors can open its copies of wp-config.php and .htaccess, GuardNgin closes the folder and tests it. With Undo.
+* When Form Vault could not be installed, GuardNgin tries it again every night for a week before it asks a person.
+* Backups: one number, how many are complete and of which days. Pages "not found": an address that opens again leaves the list. Files that prove a domain and folders of the hosting company are known now. A list of active plugins for which no page was found.
+* The check of the files asks a slow disk only half as often. The rule for PHP files in the cache folders comes in short steps.
+* A point that somebody ignored comes back when it changes, and says why. A new file is not hidden any more because an older one was ignored.
+* Prepared, and switched off in this version: a website can send our team a signed report about its state.
+
+**Seen once after the update**
+
+* A sign of a break-in that somebody had closed as all right with "Ignore" is shown one more time, because older versions did not write down what the person saw. Look at it again, and ignore it again when it is still all right. Other ignored points stay as they are.
+* The complete check starts some minutes after the update.
 
 = 1.4.0 =
 * A new dashboard. The first sentence says how many things there are to do. "Needs you now" comes first, then "To do", and everything that is fine is one line, "Working well". No score, no red numbers for things that GuardNgin does by itself.

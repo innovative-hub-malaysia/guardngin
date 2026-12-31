@@ -11,6 +11,7 @@ require_once __DIR__ . '/tools-pictures.php';
 class Oldpics_Db extends Fake_Db {
 	public $twice = 0;
 	public $slow  = 0;
+	public $asked = 0;
 	/** Pictures of staff. @return array */
 	private function pictures() {
 		$out = array_filter( array_keys( $GLOBALS['posts'] ), static function ( $id ) {
@@ -21,9 +22,13 @@ class Oldpics_Db extends Fake_Db {
 	}
 	public function get_var( $q ) {
 		if ( is_array( $q ) && strpos( $q[0], 's.meta_id IS NULL' ) ) {
+			++$this->asked;
 			$todo = array_filter( $this->pictures(), static function ( $id ) {
 				return '' === get_post_meta( $id, '_guardngin_saved' );
 			} );
+			if ( strpos( $q[0], 'COUNT(' ) ) {
+				return count( $todo );
+			}
 			foreach ( $todo as $id ) {
 				if ( '' !== get_post_meta( $id, '_guardngin_old' ) ) {
 					return $id;
@@ -38,6 +43,13 @@ class Oldpics_Db extends Fake_Db {
 			return array_unique( array_map( static function ( $id ) {
 				return get_post_field( 'post_author', $id );
 			}, array_keys( $GLOBALS['posts'] ) ) );
+		}
+		if ( is_array( $q ) && strpos( $q[0], 'p.ID > %d' ) ) {
+			$ids = array_filter( $this->pictures(), static function ( $id ) use ( $q ) {
+				return $id > end( $q[1] ) && '' === get_post_meta( $id, '_guardngin_saved' );
+			} );
+			sort( $ids );
+			return array_slice( $ids, 0, 200 );
 		}
 		if ( is_array( $q ) && strpos( $q[0], 'post_id > %d' ) ) {
 			GuardNgin_Old_Pictures::$disk->late += $this->slow;
@@ -91,12 +103,15 @@ class Fake_Disk {
 	public $speed = 0;
 	public $space = 0;
 	public $late  = 0;
+	public $from  = 0;
 	public $kill  = 0;
+	public $gone  = 0;
 	public $most  = 0;
 	public $wrote = 0;
-	/** Time. @return float */
+	/** Time. Only what the disk needs counts, not how busy this computer is. @return float */
 	public function now() {
-		return microtime( true ) + $this->late;
+		$this->from = $this->from ? $this->from : time();
+		return $this->from + $this->late;
 	}
 	/** MB that all files in uploads use. @return float */
 	public function used() {
@@ -112,6 +127,11 @@ class Fake_Disk {
 		$at = fstat( $f )['size'] + strlen( $data );
 		if ( $this->kill && $at > $this->kill * MB_IN_BYTES ) {
 			throw new Error( 'killed' );
+		}
+		if ( $this->gone && $at > $this->gone * MB_IN_BYTES ) {
+			// GuardNgin is switched off at this moment.
+			$this->gone = 0;
+			GuardNgin_Old_Pictures::release();
 		}
 		$this->late  += $this->speed ? strlen( $data ) / MB_IN_BYTES / $this->speed : 0;
 		$this->wrote += strlen( $data ) / MB_IN_BYTES;
@@ -138,6 +158,7 @@ function oldpics( $name, $run ) {
 			// So the tests do not write 100 MB each time.
 			GuardNgin_Old_Pictures::$disk = new Fake_Disk();
 			GuardNgin_Rules::set_sending( 'yes' );
+			at_hour( 3 );
 			foreach ( array( 11, 12, 13 ) as $id ) {
 				picture( "2020/$id.jpg", 900, 700 );
 				picture( "2020/$id-300x200.jpg", 300, 200 );
@@ -186,7 +207,8 @@ function noise( $name ) {
 /** One part. @return bool */
 function part( $seconds = 45 ) {
 	GuardNgin_Old_Pictures::$disk->late = 0;
-	return GuardNgin_Pictures::old( time() + $seconds );
+	GuardNgin_Old_Pictures::$disk->from = time();
+	return GuardNgin_Pictures::old( GuardNgin_Old_Pictures::$disk->from + $seconds );
 }
 
 /** Copies after one more part. @return int */
@@ -232,7 +254,7 @@ function small_files( $bytes, $run ) {
 /** Another night, some days later. */
 function later( $days ) {
 	$s = GuardNgin_Old_Pictures::state();
-	foreach ( array( 'night', 'last', 'counted', 'wait', 'seen' ) as $k ) {
+	foreach ( array( 'night', 'last', 'counted', 'wait', 'seen', 'again', 'end' ) as $k ) {
 		$s[ $k ] = empty( $s[ $k ] ) ? 0 : $s[ $k ] - $days * DAY_IN_SECONDS;
 	}
 	old_state( $s );
@@ -311,7 +333,7 @@ same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures 
 	return array( $i['id'], $i['status'], $i['title'] );
 }, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
 same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
-same( 'old: dashboard, what one picture is', array( 1, 1 ), array( preg_match( '~^Each picture counts once, with all its sizes\. 2 wait\. ~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ), preg_match( '~^Each picture counts once, with all its sizes\.$~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ) ) );
+same( 'old: dashboard, what one picture is', array( 1, 1 ), array( preg_match( '~^Each picture counts once, with all its sizes\. 2 of 4 pictures wait\. ~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ), preg_match( '~^Each picture counts once, with all its sizes\.$~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ) ) );
 same( 'old: dashboard, no answer', array( 'ask' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'all' => null ), array() ), 'status' ) );
 same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures in the media library have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: nobody knows who sent them' ) ), array_map( static function ( $i ) {
 	return array( $i['id'], $i['title'] );
@@ -368,8 +390,14 @@ oldpics( 'who may not', static function () use ( $P ) {
 	GuardNgin_Lock::give( $lock );
 	update_post_meta( 11, $P::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
 	$GLOBALS['cron'] = array();
-	same( 'old: new uploads go first, and get their timer back', array( true, 0, true ), array( night(), copies_made(), (bool) wp_next_scheduled( $P::HOOK ) ) );
+	$P::night();
+	$P::night();
+	same( 'old: new uploads come after them, and get their timer back', array( 6, false, true ), array( copies_made(), wp_next_scheduled( $P::NIGHT ), wp_next_scheduled( $P::HOOK ) && wp_next_scheduled( $P::HOOK ) <= time() + 2 ) );
 	delete_post_meta( 11, $P::QUEUE );
+	array_map( 'unlink', glob( $GLOBALS['uploads'] . '/2020/*.webp' ) );
+	foreach ( array( 11, 12, 13 ) as $id ) {
+		delete_post_meta( $id, $P::SAVED );
+	}
 	$GLOBALS['posts'][12]['post_author'] = 0;
 	$GLOBALS['posts'][13]['post_author'] = 77;
 	night();
@@ -379,10 +407,12 @@ oldpics( 'who may not', static function () use ( $P ) {
 oldpics( 'space', static function () use ( $P ) {
 	$O  = 'GuardNgin_Old_Pictures';
 	$up = $GLOBALS['uploads'];
-	old_state( array( 'last' => time(), 'night' => time(), 'limit' => 30 * MB_IN_BYTES, 'bytes' => 30 * MB_IN_BYTES ) );
-	same( 'old: enough for one night', array( false, 'limit', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
-	old_state( array( 'bytes' => 0 ) );
-	same( 'old: and it stays so until the next night', array( false, 0 ), array( night(), copies_made() ) );
+	foreach ( array( 'all that was written' => array( 'wrote' => $O::WRITE ) ) as $what => $much ) {
+		old_state( array( 'last' => time(), 'night' => time(), 'stop' => '', 'total' => 0, 'wrote' => 0 ) );
+		old_state( $much );
+		same( "old: enough for one night, $what", array( false, 'limit', 0, 0 ), array( night(), $O::state()['stop'], copies_made(), $O::$disk->wrote ) );
+		same( 'old: and it stays so until the next night', array( false, 0 ), array( night(), copies_made() ) );
+	}
 	old_state( array( 'last' => time() - 5 * HOUR_IN_SECONDS ) );
 	same( 'old: the next night goes on', array( false, '', 6 ), array( night(), $O::state()['stop'], copies_made() ) );
 	old_state( array( 'last' => time(), 'night' => time() - 21 * HOUR_IN_SECONDS, 'stop' => 'limit' ) );
@@ -566,7 +596,7 @@ oldpics( 'timer', static function () use ( $P ) {
 	at_hour( 3 );
 	$lock = GuardNgin_Lock::take();
 	$P::night();
-	same( 'timer: more to do, again after a minute', true, abs( wp_next_scheduled( $P::NIGHT ) - time() - 60 ) < 3 );
+	same( 'timer: more to do, again at once', true, abs( wp_next_scheduled( $P::NIGHT ) - time() - $S::BREATH ) < 2 );
 	GuardNgin_Lock::give( $lock );
 	$home              = $GLOBALS['server'];
 	$planned           = null;
@@ -576,7 +606,7 @@ oldpics( 'timer', static function () use ( $P ) {
 	};
 	$P::night();
 	same( 'timer: planned before the work', true, (bool) $planned );
-	same( 'timer: after the large proof the copies come in a minute', array( 0, true ), array( copies_made(), abs( wp_next_scheduled( $P::NIGHT ) - time() - 60 ) < 3 ) );
+	same( 'timer: after the large proof the copies come at once', array( 0, true ), array( copies_made(), abs( wp_next_scheduled( $P::NIGHT ) - time() - $S::BREATH ) < 2 ) );
 	$P::night();
 	same( 'timer: all done, no timer any more', array( 6, false ), array( copies_made(), wp_next_scheduled( $P::NIGHT ) ) );
 	unset( $GLOBALS['zone'] );
@@ -601,6 +631,12 @@ oldpics( 'nearly full', static function () use ( $P ) {
 		same( 'full: 3 MB are not enough to begin', array( false, 'space', 0, false ), array( night(), $O::state()['stop'], copies_made(), is_file( $file ) ) );
 	} );
 	$is || $O::full();
+	// Now is another question than then: the hosting company can have given more space since.
+	same( 'full: with space again it is not used up', array( false, false ), array( $O::used( $O::state() ), is_file( $file ) ) );
+	$is ? small_files( 3 * MB_IN_BYTES, static function () use ( $O, $file ) {
+		same( 'full: not even 10 MB', array( true, false ), array( $O::used( $O::state() ), is_file( $file ) ) );
+		same( 'full: no file is written when the disk took all files', array( false, false ), array( $O::used( array( 'wait' => 0 ) ), is_file( $file ) ) );
+	} ) : null;
 	$i = array_column( GuardNgin_Check_Pictures::judge_progress( $P::saved(), $O::state() ), null, 'id' )['pictures-space'];
 	same( 'full: a person sees it, with the day of the next try', array( 'ask', true ), array( $i['status'], false !== strpos( $i['detail'], wp_date( 'Y-m-d', time() + WEEK_IN_SECONDS ) ) ) );
 	for ( $n = 1; $n < 7; $n++ ) {
@@ -629,7 +665,7 @@ oldpics( 'proof', static function () use ( $P ) {
 } );
 
 // The first part of a night looks how much space there is, and makes no copies.
-foreach ( array( '50 MB/s' => array( 50, 100, 50, '' ), '2 MB/s' => array( 2, 80, 30, '' ), '1 MB/s' => array( 1, 10, 0, 'disk' ), '1.55 MB/s' => array( 1.55, 62, 12, '' ), '1.49 MB/s' => array( 1.49, 15, 0, 'disk' ) ) as $name => $c ) {
+foreach ( array( '50 MB/s' => array( 50, 61, 11, '' ), '2 MB/s' => array( 2, 61, 11, '' ), '1 MB/s' => array( 1, 10, 0, 'disk' ), '1.55 MB/s' => array( 1.55, 61, 11, '' ), '1.49 MB/s' => array( 1.49, 15, 0, 'disk' ) ) as $name => $c ) {
 	oldpics( "speed $name", static function () use ( $name, $c, $P ) {
 		$O               = 'GuardNgin_Old_Pictures';
 		$O::$disk->speed = $c[0];
@@ -641,13 +677,13 @@ foreach ( array( '50 MB/s' => array( 50, 100, 50, '' ), '2 MB/s' => array( 2, 80
 		later( 1 );
 		$O::$disk->wrote = 0;
 		$O::$disk->speed = 50;
-		same( "speed $name: every night anew", true, ! part() || $O::$disk->wrote > 99 );
+		same( "speed $name: every night anew", true, ! part() || $O::$disk->wrote > 60 );
 	} );
 }
 
 // Many nights on a small disk where the server gives no number. GUARDNGIN_LONG=1: with 150 MB of copies, some minutes.
 $many = getenv( 'GUARDNGIN_LONG' ) ? 100 : 24;
-foreach ( array( 30 => false, 80 => false, 105 => true, 200 => true ) as $free => $some ) {
+foreach ( array( 30 => false, 60 => false, 80 => true, 105 => true, 200 => true ) as $free => $some ) {
 	oldpics( "free $free", static function () use ( $free, $some, $many ) {
 		$O = 'GuardNgin_Old_Pictures';
 		$d = $O::$disk;
@@ -664,6 +700,7 @@ foreach ( array( 30 => false, 80 => false, 105 => true, 200 => true ) as $free =
 		for ( $n = 0; $n < 12; $n++ ) {
 			$before = $d->used();
 			for ( $k = 0; $k < 60 && part(); $k++ ) {
+				old_state( array( 'again' => 0 ) );
 				$low = min( $low, $d->space - $d->used() );
 			}
 			$low  = min( $low, $d->space - $d->used() );
@@ -675,10 +712,314 @@ foreach ( array( 30 => false, 80 => false, 105 => true, 200 => true ) as $free =
 		}
 		same( "free $free: at least 50 MB stay, or all of it", true, $low >= min( 50, $free ) );
 		same( "free $free: copies", $some, copies_made() > 0 );
-		same( "free $free: never more than 50 MB in one night", true, $most <= 50 );
+		same( "free $free: with all proofs of a night", true, $most <= max( 0, $free - 50 ) );
 		same( "free $free: it ends", $many > 24 || ! $some ? 'space' : '', $O::state()['stop'] );
 	} );
 }
+
+// One proof is not the whole night.
+oldpics( 'again in the same night', static function () use ( $P ) {
+	$O     = 'GuardNgin_Old_Pictures';
+	$d     = $O::$disk;
+	$asked = 0;
+	$GLOBALS['server'] = static function () use ( &$asked ) {
+		++$asked;
+		return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
+	};
+	for ( $id = 20; $id < 26; $id++ ) {
+		$file = noise( "2020/$id.jpg" );
+		attachment( $id, "2020/$id.jpg", array(), 900 * DAY_IN_SECONDS );
+	}
+	part();
+	same( 'again: the first proof', array( 61.0, 11 * MB_IN_BYTES, 0, 0 ), array( $d->wrote, $O::state()['limit'], $O::state()['tries'], copies_made() ) );
+	old_state( array( 'limit' => 5 * MB_IN_BYTES ) );
+	for ( $n = 0; $n < 9 && $O::state()['limit']; $n++ ) {
+		$more = part();
+	}
+	$s = $O::state();
+	$n = copies_made();
+	same( 'again: used up, more to do tonight', array( true, true, '', 0, 1 ), array( $more, $n > 0 && $n < 12, $s['stop'], $s['limit'], $s['proofs'] ) );
+	old_state( array( 'again' => time() + 60 ) );
+	$asked  = 0;
+	$before = $d->wrote;
+	same( 'again: a pause is a pause', array( true, 0, $before, $n ), array( part(), $asked, $d->wrote, copies_made() ) );
+	old_state( array( 'again' => time() - 1 ) );
+	same( 'again: then the website is asked, and the space is proved', array( true, 1, true, true, $n ), array( part(), $asked, $d->wrote > $before + 60, $O::state()['limit'] > $O::MOST / 2, copies_made() ) );
+	for ( $k = 0; $k < 20 && part(); $k++ ) {
+		continue;
+	}
+	$s   = $O::state();
+	$all = array_sum( array_map( 'filesize', glob( $GLOBALS['uploads'] . '/2020/*.webp' ) ) );
+	same( 'again: all is done in one night', array( 12, 9, $all ), array( copies_made(), $s['done'], $s['total'] ) );
+	same( 'again: all that was written is counted', (int) ( $d->wrote * MB_IN_BYTES ) + $all, (int) $s['wrote'] );
+	// A slow website ends the night, also between two proofs.
+	unlink( $file . '.webp' );
+	delete_post_meta( 25, $P::SAVED );
+	old_state( array( 'stop' => '', 'limit' => 0, 'again' => 0 ) );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 503, 'headers' => array(), 'body' => '' );
+	};
+	$before = $d->wrote;
+	same( 'again: not when the website has trouble', array( false, 'down', $before ), array( part(), $O::state()['stop'], $d->wrote ) );
+} );
+
+// Four large proofs in a night at most, and only while the website is as fast as at its beginning.
+oldpics( 'large proofs of a night', static function () {
+	$O    = 'GuardNgin_Old_Pictures';
+	$d    = $O::$disk;
+	$slow = static function ( $seconds ) {
+		$GLOBALS['server'] = static function () use ( $seconds ) {
+			usleep( (int) ( $seconds * 1000000 ) );
+			return array( 'code' => 400, 'headers' => array(), 'body' => '0' );
+		};
+	};
+	attachment( 20, '2020/20.jpg', array(), 900 * DAY_IN_SECONDS );
+	noise( '2020/20.jpg' );
+	$go = static function () use ( $O, $d ) {
+		$all = array();
+		for ( $n = 0; $n < 30; $n++ ) {
+			$d->wrote = 0;
+			$more     = part();
+			if ( $d->wrote > 50 ) {
+				$all[] = (int) $d->wrote;
+			}
+			if ( ! $more || $O::state()['again'] > time() ) {
+				break;
+			}
+			// So little that the large picture never fits.
+			$O::state()['limit'] && old_state( array( 'limit' => 1000 ) );
+		}
+		return array( $all, $more, $O::state()['stop'] );
+	};
+	// The three small ones have their copies.
+	part();
+	part();
+	delete_post_meta( 20, GuardNgin_Pictures::SAVED );
+	array_map( 'unlink', glob( $GLOBALS['uploads'] . '/2020/20.jpg.webp' ) );
+	later( 1 );
+	$O::$disk->wrote = 0;
+	list( $all, $more, $stop ) = $go();
+	same( 'proofs: four, none larger than 75 MB, and the night is over', array( 4, true, false, 'limit' ), array( count( $all ), max( $all ) <= 75, $more, $stop ) );
+	same( 'proofs: also when it is called again', array( false, 'limit' ), array( part(), $O::state()['stop'] ) );
+	// The website gets slower in the night, not enough to be "slower than usual".
+	later( 1 );
+	$slow( 0 );
+	part();
+	old_state( array( 'limit' => 1000 ) );
+	part();
+	same( 'proofs: ready for the second one', array( 0, 1 ), array( $O::state()['limit'], $O::state()['proofs'] ) );
+	$slow( 0.7 );
+	$d->wrote = 0;
+	same( 'proofs: not when it is slower than at the beginning', array( true, 0, '', true ), array( part(), $d->wrote, $O::state()['stop'], abs( $O::state()['again'] - time() - GuardNgin_Schedule::REST ) < 3 ) );
+	old_state( array( 'again' => 0 ) );
+	part();
+	old_state( array( 'again' => 0 ) );
+	same( 'proofs: after three times it is enough for this night', array( false, 0, 'site' ), array( part(), $d->wrote, $O::state()['stop'] ) );
+	// In the middle of a proof.
+	later( 1 );
+	$slow( 0 );
+	update_option( GuardNgin_Schedule::CHAIN, array( 'usual' => 0.05, 'good' => time() ) );
+	$slow( 1.1 );
+	$d->speed = 2;
+	$d->wrote = 0;
+	same( 'proofs: stopped at once when the website gets slower', array( false, 'site', true, false, 0 ), array( part(), $O::state()['stop'], $d->wrote >= 4 && $d->wrote < 6, is_file( $GLOBALS['uploads'] . $O::TMP ), $O::state()['wait'] > time() ? 1 : 0 ) );
+} );
+
+// GuardNgin is switched off, or deleted, while the file is being written.
+oldpics( 'switched off in a proof', static function () {
+	$O = 'GuardNgin_Old_Pictures';
+	$d = $O::$disk;
+	$d->gone = 30;
+	same( 'switched off: this says nothing about the space', array( false, '', false, false ), array( part(), $O::state()['stop'], $O::state()['wait'] > time(), is_file( $GLOBALS['uploads'] . $O::TMP ) ) );
+	later( 1 );
+	$d->gone = 63;
+	part();
+	$d->gone = 2;
+	same( 'switched off: the same in a small one', array( false, '', false ), array( part(), $O::state()['stop'], $O::state()['wait'] > time() ) );
+	same( 'switched off: and it goes on', 6, copies_after() );
+} );
+
+// Parts that follow each other at once are short.
+oldpics( 'half of the time', static function () use ( $P ) {
+	$O = 'GuardNgin_Old_Pictures';
+	$S = 'GuardNgin_Schedule';
+	$d = $O::$disk;
+	$L = 'GuardNgin_Lock';
+	same( 'half: without the lock of the server a part is a long one', 15, $S::seconds() );
+	$L::pool();
+	same( 'half: not in a request that calls no other', 15, $S::seconds() );
+	$GLOBALS['stub_timer'] = true;
+	same( 'half: at night', 2, $S::seconds() );
+	at_hour( 13 );
+	same( 'half: by day there are five minutes between two parts', 15, $S::seconds() );
+	at_hour( 3 );
+	same( 'half: no new file after two seconds', array( false, 0 ), array( $P::work( 11, microtime( true ) - 2.1, $P::OLD ), copies_made() ) );
+	part();
+	$d->wrote = 0;
+	part();
+	same( 'half: a small proof', array( 8.0, 6 ), array( $d->wrote, copies_made() ) );
+	picture( '2020/14.jpg', 900, 700 );
+	attachment( 14, '2020/14.jpg', array(), 900 * DAY_IN_SECONDS );
+	part();
+	same( 'half: that counts for the next parts too', array( 8.0, 7 ), array( $d->wrote, copies_made() ) );
+	picture( '2020/15.jpg', 900, 700 );
+	attachment( 15, '2020/15.jpg', array(), 900 * DAY_IN_SECONDS );
+	old_state( array( 'until' => time() - 1 ) );
+	part();
+	same( 'half: for a minute', array( 16.0, 8 ), array( $d->wrote, copies_made() ) );
+	picture( '2020/16.jpg', 900, 700 );
+	attachment( 16, '2020/16.jpg', array(), 900 * DAY_IN_SECONDS );
+	old_state( array( 'room' => 10 ) );
+	part();
+	same( 'half: and not for more than it proved', array( 16.0, 8 ), array( $d->wrote, copies_made() ) );
+	part();
+	same( 'half: then there is a new one', array( 24.0, 9 ), array( $d->wrote, copies_made() ) );
+	$L::leave_pool();
+} );
+
+// By day the space of one proof is enough, and a night goes on with what a day or an older version ended.
+oldpics( 'from an older version', static function () use ( $P ) {
+	$O   = 'GuardNgin_Old_Pictures';
+	$old = array( 'night' => time() - HOUR_IN_SECONDS, 'last' => time() - MINUTE_IN_SECONDS, 'seen' => time() - MINUTE_IN_SECONDS, 'limit' => 33554432, 'tries' => 1, 'bytes' => 33000000, 'need' => 2 * MB_IN_BYTES, 'stop' => 'limit', 'wait' => 0, 'pace' => 0.4, 'site' => 0.8, 'counted' => time(), 'place' => 0 );
+	at_hour( 13 );
+	update_option( $O::STATE, $old );
+	same( 'older: by day it stays at its end', array( false, 'limit', 0 ), array( part(), $O::state()['stop'], copies_made() ) );
+	at_hour( 3 );
+	update_option( $O::STATE, $old );
+	same( 'older: this night is over', array( false, 'limit', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
+	update_option( $O::STATE, array( 'night' => time() - DAY_IN_SECONDS, 'last' => time() - 22 * HOUR_IN_SECONDS ) + $old );
+	same( 'older: and in the next one', array( false, '', 6, array() ), array( night(), $O::state()['stop'], copies_made(), $O::state()['nights'] ) );
+	// By day.
+	unlink( $GLOBALS['uploads'] . '/2020/11.jpg.webp' );
+	unlink( $GLOBALS['uploads'] . '/2020/12.jpg.webp' );
+	delete_post_meta( 11, $P::SAVED );
+	delete_post_meta( 12, $P::SAVED );
+	at_hour( 13 );
+	old_state( array( 'limit' => 100, 'bytes' => 0, 'stop' => '' ) );
+	same( 'older: by day one proof is enough', array( false, 'limit' ), array( part(), $O::state()['stop'] ) );
+} );
+
+// Not more than the next pictures need.
+oldpics( 'as much as needed', static function () {
+	$O = 'GuardNgin_Old_Pictures';
+	$d = $O::$disk;
+	foreach ( array( array( 0, 61 ), array( 20 * MB_IN_BYTES, 75 ), array( 3 * MB_IN_BYTES, 68 ), array( 1000, 61 ) ) as $c ) {
+		update_option( $O::STATE, array( 'each' => $c[0], 'skim' => -1 ) );
+		$d->wrote = 0;
+		part();
+		same( "needed: {$c[0]} bytes for each of 3 pictures", array( (float) $c[1], ( $c[1] - 50 ) * MB_IN_BYTES ), array( $d->wrote, $O::state()['limit'] ) );
+	}
+	$d->wrote = 0;
+	part();
+	same( 'needed: a part with small copies', 8.0, $d->wrote );
+	// Killed in a large proof: what was to be written counts.
+	later( 1 );
+	delete_post_meta( 11, GuardNgin_Pictures::SAVED );
+	unlink( $GLOBALS['uploads'] . '/2020/11.jpg.webp' );
+	$d->kill = 55;
+	try {
+		part();
+	} catch ( Error $e ) {
+		same( 'needed: killed, and counted', true, $O::state()['wrote'] >= 55 * MB_IN_BYTES );
+	}
+	$d->kill = 0;
+} );
+
+// Copies that were made on another computer.
+oldpics( 'copies are there already', static function () use ( $P ) {
+	$O    = 'GuardNgin_Old_Pictures';
+	$up   = $GLOBALS['uploads'];
+	$many = 2000;
+	for ( $n = 0; $n < $many; $n++ ) {
+		$id = 1000 + $n;
+		file_put_contents( "$up/2020/p$id.png", 'picture' );
+		file_put_contents( "$up/2020/p$id.png.webp", 'copy' );
+		attachment( $id, "2020/p$id.png", array(), 900 * DAY_IN_SECONDS );
+	}
+	update_post_meta( 1001, $P::OLD, array( 'n' => 0, 'tries' => 1 ) );
+	// Without space too: nothing has to be written for them.
+	$O::$disk->space = 1;
+	$began = microtime( true );
+	for ( $k = 0; $k < 20 && part(); $k++ ) {
+		continue;
+	}
+	$used = microtime( true ) - $began;
+	$s    = $O::state();
+	same( 'there already: noted, also when the disk is full', array( $many, 3, 'space', 0 ), array( $P::saved()['done'], $P::saved()['all'] - $P::saved()['done'], $s['stop'], $s['done'] ) );
+	same( 'there already: quickly, with few questions', array( true, true, true ), array( $used < 60, $k < 8, $GLOBALS['wpdb']->asked < 60 ) );
+	same( 'there already: numbers and marks', array( '7|4|4|1', '' ), array( get_post_meta( 1001, $P::SAVED ), get_post_meta( 1001, $P::OLD ) ) );
+	same( 'there already: they say nothing about the speed', 0, $O::nights( 3, $s ) );
+	// The time ends in the middle: the next part goes on there.
+	foreach ( array( 1500, 1501, 1502 ) as $id ) {
+		delete_post_meta( $id, $P::SAVED );
+	}
+	later( 8 );
+	$O::$disk->space = 0;
+	old_state( array( 'night' => time(), 'last' => time(), 'counted' => time(), 'stop' => '', 'skim' => 1500 ) );
+	part();
+	same( 'there already: goes on at its place', array( '', '7|4|4|1', -1 ), array( get_post_meta( 1500, $P::SAVED ), get_post_meta( 1501, $P::SAVED ), $O::state()['skim'] ) );
+} );
+
+// Pictures and seconds of the nights: how many more?
+group( 'old nights', static function () {
+	$O   = 'GuardNgin_Old_Pictures';
+	$now = time();
+	at_hour( 3 );
+	$n   = static function ( $left, $nights, $s = array() ) use ( $O, $now ) {
+		return $O::nights( $left, $s + array( 'nights' => $nights, 'stop' => '', 'last' => $now, 'seen' => $now, 'night' => $now - 1260, 'end' => 0, 'done' => 0 ) );
+	};
+	same( 'nights: none yet', 0, $n( 115, array() ) );
+	same( 'nights: the first one still runs', 0, $n( 115, array(), array( 'end' => $now, 'done' => 13 ) ) );
+	same( 'nights: the first one has stopped', 9, $n( 115, array(), array( 'end' => $now, 'done' => 13, 'stop' => 'site' ) ) );
+	at_hour( 7 );
+	same( 'nights: the first one is over', 9, $n( 115, array(), array( 'end' => $now, 'done' => 13 ) ) );
+	at_hour( 3 );
+	same( 'nights: a whole one', 2, $n( 115, array( array( 60, 14400 ) ) ) );
+	same( 'nights: a short one and a long one', 2, $n( 115, array( array( 5, 1200 ), array( 60, 14400 ) ) ) );
+	same( 'nights: one of two could not work', 4, $n( 115, array( array( 0, 0 ), array( 60, 14400 ) ) ) );
+	same( 'nights: exactly', array( 1, 1, 2 ), array( $n( 1, array( array( 60, 14400 ) ) ), $n( 60, array( array( 60, 14400 ) ) ), $n( 61, array( array( 60, 14400 ) ) ) ) );
+	same( 'nights: nothing was finished', 0, $n( 115, array( array( 0, 14400 ) ) ) );
+	$say = static function ( $s, $done = 13 ) use ( $now ) {
+		return GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => $done, 'all' => 128, 'copies' => $done, 'before' => 0, 'after' => 0, 'disk' => 0 ), $s + array( 'stop' => '', 'last' => $now, 'seen' => $now, 'nights' => array( array( 60, 14400 ) ) ) )[0]['detail'];
+	};
+	same( 'nights: the sentence', 'Each picture counts once, with all its sizes. 115 of 128 pictures wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.', $say( array() ) );
+	same( 'nights: one picture, one night', 46, strpos( $say( array(), 127 ), '1 of 128 pictures waits. About 1 more night. ' ) );
+	same( 'nights: no number yet', 'Each picture counts once, with all its sizes. 115 of 128 pictures wait. GuardNgin makes their copies at night, a few at a time.', $say( array( 'nights' => array() ) ) );
+	same( 'nights: by day', 46, strpos( $say( array( 'seen' => $now - 5 * DAY_IN_SECONDS ) ), '115 of 128 pictures wait. About 2 more days. Nobody opened' ) );
+	foreach ( array( 'full' => array( 'stop' => 'space', 'wait' => $now + DAY_IN_SECONDS ), 'folder' => array( 'stop' => 'folder' ), 'it did not run' => array( 'last' => $now - 5 * DAY_IN_SECONDS, 'seen' => $now - 5 * DAY_IN_SECONDS ) ) as $what => $s ) {
+		same( "nights: no promise, $what", 0, preg_match( '~About~', $say( $s ) ) );
+	}
+	$sum = array( 'done' => 13, 'all' => 128 );
+	update_option( $O::STATE, array( 'nights' => array( array( 60, 14400 ) ), 'last' => $now, 'seen' => $now, 'done' => 4, 'total' => 5, 'wrote' => 6 ) );
+	same( 'nights: command line', array( 'wait' => 115, 'nights' => 2, 'night' => array( 'pictures' => 4, 'copies' => 5, 'written' => 6 ) ), $O::numbers( $sum ) );
+	same( 'nights: command line, all done, and no answer', array( array( 0, 0 ), array( null, null ) ), array_map( static function ( $n ) use ( $O ) {
+		return array_slice( array_values( $O::numbers( $n ) ), 0, 2 );
+	}, array( array( 'done' => 3, 'all' => 3 ), array( 'done' => null, 'all' => null ) ) ) );
+	unset( $GLOBALS['zone'] );
+} );
+
+oldpics( 'nights are kept', static function () {
+	$O = 'GuardNgin_Old_Pictures';
+	night();
+	same( 'kept: this night', array( 3, array() ), array( $O::state()['done'], $O::state()['nights'] ) );
+	for ( $id = 14; $id < 19; $id++ ) {
+		later( 1 );
+		picture( "2020/$id.jpg", 900, 700 );
+		attachment( $id, "2020/$id.jpg", array(), 900 * DAY_IN_SECONDS );
+		night();
+	}
+	same( 'kept: the last three', array( array( 1, 1, 1 ), 1 ), array( array_column( $O::state()['nights'], 0 ), $O::state()['done'] ) );
+	later( 1 );
+	old_state( array( 'end' => 0, 'stop' => 'space' ) );
+	picture( '2020/19.jpg', 900, 700 );
+	attachment( 19, '2020/19.jpg', array(), 900 * DAY_IN_SECONDS );
+	part();
+	same( 'kept: a night with a full disk says nothing', array( 1, 1, 1 ), array_column( $O::state()['nights'], 0 ) );
+	later( 1 );
+	old_state( array( 'end' => 0, 'stop' => 'site' ) );
+	part();
+	same( 'kept: one with a slow website does', array( 1, 1, 0 ), array_column( $O::state()['nights'], 0 ) );
+} );
 
 oldpics( 'killed', static function () use ( $P ) {
 	$O    = 'GuardNgin_Old_Pictures';
@@ -695,7 +1036,7 @@ oldpics( 'killed', static function () use ( $P ) {
 	$O::$disk->kill = 60;
 	same( 'killed: in the middle of the large proof', array( 'killed', true, 0 ), $die() );
 	$O::$disk->kill = 0;
-	same( 'killed: the next run removes the file and begins again', array( true, 100.0, false ), array( part(), $O::$disk->wrote - 60, is_file( $file ) ) );
+	same( 'killed: the next run removes the file and begins again', array( true, 61.0, false ), array( part(), $O::$disk->wrote - 60, is_file( $file ) ) );
 	later( 1 );
 	$O::$disk->kill = 60;
 	$die();
@@ -739,7 +1080,7 @@ oldpics( 'few visits', static function () {
 	later( 5 / 24 );
 	GuardNgin_Old_Pictures::$disk->wrote = 0;
 	part();
-	same( 'few visits: then it looks again', array( 6, true ), array( copies_made(), GuardNgin_Old_Pictures::$disk->wrote > 99 ) );
+	same( 'few visits: then it looks again', array( 6, true ), array( copies_made(), GuardNgin_Old_Pictures::$disk->wrote > 60 ) );
 } );
 
 oldpics( 'large copy', static function () use ( $P ) {
@@ -760,15 +1101,15 @@ oldpics( 'large copy', static function () use ( $P ) {
 	for ( $n = 0; $n < 9 && night(); $n++ ) {
 		continue;
 	}
-	same( 'large: no room any more in this night, so the next one', array( 'limit', '', '' ), array( $O::state()['stop'], get_post_meta( 20, $P::LEFT ), get_post_meta( 20, $P::SAVED ) ) );
-	later( 1 );
+	same( 'large: no room any more, and the disk is too slow for the next proof', array( 'disk', 0, '', '' ), array( $O::state()['stop'], $O::state()['limit'], get_post_meta( 20, $P::LEFT ), get_post_meta( 20, $P::SAVED ) ) );
+	old_state( array( 'stop' => '' ) );
 	$O::$disk->speed = 0;
 	night();
-	same( 'large: made in the next night', true, is_file( "$file.webp" ) );
+	same( 'large: made after it', true, is_file( "$file.webp" ) );
 	// The disk is too slow to prove that much within the time.
 	unlink( "$file.webp" );
 	delete_post_meta( 20, $P::SAVED );
-	$P::$did = array( 'bytes' => 0, 'room' => $O::LEAST / 2, 'asked' => $O::MOST ) + $P::$did;
+	$P::$did = array( 'bytes' => 0, 'last' => false, 'room' => $O::LEAST / 2, 'asked' => $O::MOST ) + $P::$did;
 	same( 'large: not for ever', array( true, array( '20.jpg: its copy is too large for this slow server' ) ), array( $P::work( 20, microtime( true ), $P::OLD ), get_post_meta( 20, $P::LEFT ) ) );
 	$P::$did['room'] = null;
 } );

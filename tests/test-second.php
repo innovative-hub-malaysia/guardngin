@@ -207,7 +207,7 @@ group( 'B2', static function () {
 	same( 'B2 no problem, no alert', array(), GuardNgin_Runner::problems( array( 'forms' => array( 'items' => $i ) ) ) );
 	foreach ( array( 'README.md', 'readme.txt' ) as $f ) {
 		if ( is_file( GUARDNGIN_DIR . $f ) ) {
-			same( "B2 $f says it", 1, preg_match( '~Contact Form 7 only~', file_get_contents( GUARDNGIN_DIR . $f ) ) );
+			same( "B2 $f says it", 1, preg_match( '~Contact Form 7 and Divi 4 only~', file_get_contents( GUARDNGIN_DIR . $f ) ) );
 		}
 	}
 } );
@@ -290,7 +290,7 @@ group( 'switch', static function () {
 
 group( 'switch: Form Vault', static function () {
 	foreach ( array( 'form-vault', 'divi-form-vault' ) as $name ) {
-		foreach ( array( '2.0.0' => 'off', '1.2.0' => 'none', '3.0.0' => 'none', '' => 'none' ) as $version => $want ) {
+		foreach ( array( '2.0.0' => 'on', '1.2.0' => 'none', '3.0.0' => 'none', '' => 'none' ) as $version => $want ) {
 			forms_site( array( "$name/$name.php" ) );
 			new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
 			add_on( $name );
@@ -298,12 +298,13 @@ group( 'switch: Form Vault', static function () {
 			file_put_contents( WP_PLUGIN_DIR . "/$name/$name.php", "<?php\n/**\n * Plugin Name: Form Vault\n" . ( $version ? " * Version: $version\n" : '' ) . " */\n" );
 			$i = GuardNgin_Check_Forms::send( 9 );
 			same( "vault: $name $version", array( 'ok', $want ), array( $i['status'], isset( $i['auto'] ) ? $i['auto'] : 'none' ) );
-			if ( 'off' === $want ) {
-				same( "vault: $name can be switched on", 'on', GuardNgin_Check_Forms::automate( 9, true )['auto'] );
-				$GLOBALS['options'][ GuardNgin_Check_Forms::LAST ][9]['time'] -= 100;
+			if ( 'on' === $want ) {
+				same( "vault: $name can be switched off and on", array( 'off', 'on' ), array( GuardNgin_Check_Forms::automate( 9, false )['auto'], GuardNgin_Check_Forms::automate( 9, true )['auto'] ) );
+				$GLOBALS['options'][ GuardNgin_Check_Forms::LAST ][9]['time'] -= 40 * 86400;
+				$GLOBALS['mails'] = array();
 				add_action( 'dfv_test_captured', 'strlen' );
-				$i = form_item( 9 );
-				same( "vault: $name, somebody listens to tests", array( false, 1 ), array( isset( $i['auto'] ), preg_match( '~switched off~', $i['title'] ) ) );
+				$i = form_item( 9, true );
+				same( "vault: $name, somebody listens to tests: no test, no switch", array( false, 1, array() ), array( isset( $i['auto'] ), preg_match( '~waits for a click~', $i['title'] ), receivers() ) );
 				unset( $GLOBALS['hooks']['dfv_test_captured'] );
 			}
 			unset( $GLOBALS['wp_filter'] );

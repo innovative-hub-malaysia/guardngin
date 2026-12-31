@@ -11,7 +11,7 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
 		require __DIR__ . "/test-$fresh_file.php";
 	}
@@ -59,6 +59,7 @@ $GLOBALS['fresh'] = array();
 group( 'fresh: options', static function () {
 	foreach ( array(
 		'default-role'     => array( array( 'default_role' => 'administrator' ), array( 'default_role' => 'subscriber' ) ),
+		'search-on'        => array( array( 'blog_public' => '0' ), array( 'blog_public' => '1' ) ),
 		'registration-off' => array( array( 'users_can_register' => '1' ), array( 'users_can_register' => '0' ) ),
 		'comments-off'     => array( array( 'default_comment_status' => 'open', 'default_ping_status' => 'open', 'default_pingback_flag' => '1' ), array( 'default_comment_status' => 'closed', 'default_ping_status' => 'closed', 'default_pingback_flag' => '0' ) ),
 	) as $id => list( $bad, $good ) ) {
@@ -374,6 +375,15 @@ fresh_aside( static function () {
 	} );
 } );
 
+web( 'fresh: the lists of WP Rocket', static function () {
+	rocket_site( true );
+	fresh_try( 'rocket-lists', 'never checked', static function () {
+		return 0 === rocket_ready();
+	} );
+	$r = GuardNgin_Fixes::apply( 'rocket-lists', 'anna' );
+	same( 'fresh rocket-lists: now there are none', array( true, 1 ), array( $r['ok'], preg_match( '~has no old addresses with http in its tables. Nothing was changed~', $r['message'] ) ) );
+} );
+
 web( 'fresh', static function () {
 	$file = static function () {
 		return walk( 'http://www.example.com/?p=7&a=1' ) === array( 'https://www.example.com/?p=7&a=1', 200 );
@@ -392,6 +402,13 @@ web( 'fresh', static function () {
 	file_put_contents( ABSPATH . '.htaccess', PLAIN_WP );
 	fresh();
 	fresh_try( 'force-https', 'remembered', $file );
+	$picture = static function () {
+		return $GLOBALS['uploads'] && 0 === strpos( (string) in_uploads( 'http' )[2], 'https://' );
+	};
+	with_uploads( array( 'php' ) );
+	$GLOBALS['options'] = array_diff_key( $GLOBALS['options'], array( 'guardngin_results' => 1 ) );
+	fresh_try( 'uploads-https', 'never checked', $picture );
+	no_uploads();
 } );
 
 leftover_group( 'fresh: files that PHP left', static function () {
@@ -405,6 +422,85 @@ leftover_group( 'fresh: files that PHP left', static function () {
 	fresh_try( 'known-files', 'checked', $gone );
 	lay( 'wp-admin/error_log', a_log() );
 	fresh_try( 'known-files', 'remembered', $gone );
+} );
+
+group( 'fresh: copies of All-In-One Security', static function () {
+	$file = WP_CONTENT_DIR . '/aiowps_backups/.htaccess';
+	$shut = static function () use ( $file ) {
+		clearstatcache();
+		return is_file( $file );
+	};
+	foreach ( array( 'the server follows' => true, 'the server does not follow' => false ) as $what => $follows ) {
+		calm_copies( CALM_COPY );
+		$GLOBALS['server'] = static function ( $url ) use ( $file, $follows ) {
+			$in = false !== strpos( $url, '/aiowps_backups/' );
+			$is = is_file( ABSPATH . rawurldecode( ltrim( strtok( substr( $url, strlen( 'https://www.example.com' ) ), '?' ), '/' ) ) );
+			return array( 'code' => $in && $follows && is_file( $file ) ? 403 : ( $is || ! $in ? 200 : 404 ), 'headers' => array(), 'body' => 'x' );
+		};
+		fresh_try( 'copies-close', $what, $shut );
+	}
+	calm_copies( array() );
+} );
+
+group( 'fresh: settings of WP Rocket', static function () {
+	$off = static function () {
+		return ! get_option( 'wp_rocket_settings' )['cdn'];
+	};
+	foreach ( array( 'nobody has an account' => array(), 'somebody has one' => array( 'rocketcdn_user_token' => 'x' ) ) as $what => $more ) {
+		calm_rocket( CALM_CDN, 200, $more );
+		fresh_try( 'rocket-cdn-off', $what, $off );
+	}
+	$GLOBALS['template'] = 'Divi';
+	calm_rocket( array( 'defer_all_js' => 1 ) );
+	$GLOBALS['postmeta'] = array();
+	$set                 = static function () {
+		return '1' === get_post_meta( 4, '_rocket_exclude_defer_all_js', true );
+	};
+	$GLOBALS['server'] = static function () use ( $set ) {
+		return array( 'code' => 200, 'headers' => array(), 'body' => $set() ? '<script src="a.js">' : '<script src="a.js" data-rocket-defer defer>' );
+	};
+	calm_db(
+		array(
+			"post_type = 'et_pb_layout'" => array(),
+			'SELECT DISTINCT p.ID'       => static function () use ( $set ) {
+				return $set() ? array() : array( '4' );
+			},
+		),
+		static function () use ( $set ) {
+			fresh_try( 'gallery-defer', 'never checked', $set );
+		}
+	);
+	$GLOBALS['active']   = array();
+	$GLOBALS['template'] = '';
+} );
+
+// lane clean. This database takes no copy, so nothing may go and the answer is no: tests/clean-trial.php does the whole way with a real one.
+group( 'fresh: what removed plugins left behind', static function () {
+	$GLOBALS['wpdb'] = new Fake_Db();
+	$names           = array( 'smush' => 'wp-smush-x', 'defender' => 'wp_defender_x', 'sucuri' => 'sucuriscan_x', 'yoast' => 'wpseo_tracking_only', 'task-manager' => 'updraft_task_manager_plugins', 'old-cf7' => 'vsz_cf7_x', 'old-divi' => 'lwp_cfdb_x', 'rank-math' => 'rank_math_version', 'yarpp' => 'yarpp', 'super-cache' => 'supercache_x' );
+	foreach ( GuardNgin_Clean_List::all() + GuardNgin_Clean_Moved::all() as $slug => $p ) {
+		$name = isset( $names[ $slug ] ) ? $names[ $slug ] : '';
+		foreach ( $name ? array() : $p['signs'] as $sign ) {
+			foreach ( array( $sign . 'x', $sign . '_x', $sign . '-x' ) as $try ) {
+				$name = '' === $name && GuardNgin_Clean_List::fits( $p['options'], $try ) ? $try : $name;
+			}
+		}
+		same( "fresh clean-$slug: the setting is one of this plugin", true, GuardNgin_Clean_List::fits( $p['options'], $name ) );
+		foreach ( array( 'never checked' => array(), 'nothing was left before' => array( 'housekeeping' => array( 'time' => time(), 'items' => array( GuardNgin_Tools::item( 'house-gone-' . $slug, 'ok', 'x' ) ) ) ) ) as $what => $results ) {
+			$GLOBALS['options'] = array( $name => 'x', 'active_plugins' => array(), 'guardngin_results' => $results );
+			fresh_try( GuardNgin_Clean_List::FIX . $slug, $what, static function () use ( $name ) {
+				return ! isset( $GLOBALS['options'][ $name ] );
+			} );
+		}
+	}
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'worker/init.php' ) );
+	fresh_try( 'managewp-keep', 'never asked', static function () {
+		return (bool) get_option( GuardNgin_Clean::KEEP );
+	} );
+	// That one needs a reason, so there is no button that does it alone.
+	fresh_try( GuardNgin_Clean_Moved::MEANT, 'without a reason', static function () {
+		return (bool) get_option( 'guardngin_clean_meant' );
+	} );
 } );
 
 // Its functions are there from now on, so this comes last. All enquiries are invented.
@@ -469,6 +565,34 @@ group( 'fresh: did the test email arrive?', static function () {
 		fresh_try( $id, 'an email was sent', $is );
 		same( "fresh $id: then the answer counts", true, $is() );
 	}
+} );
+// lane quiet
+group( 'fresh: the finished page', static function () {
+	$fill  = str_repeat( '<p>text</p>', 50 );
+	$pages = array( '/' => '<html><img src="http://www.example.com/a.jpg"><i class="x et_animated"></i><i class="y et_animated"></i><video src="/v.mp4"></video>' . $fill . '</html>' );
+	foreach ( array( 'https-files' => 'https', 'still-start' => 'still', 'videos-later' => 'videos' ) as $id => $what ) {
+		$is = static function () use ( $what ) {
+			$html = GuardNgin_Tools::get( 'https://www.example.com/?guardngin-look=x' )['body'];
+			return 'still' === $what ? 1 === substr_count( $html, 'et_animated' ) : ( 'https' === $what ? ! GuardNgin_Output::plain( $html )['own'] : ! GuardNgin_Output::waiting( $html ) );
+		};
+		foreach ( array( 'never checked' => '', 'remembered as done, but the page still shows it' => '7' ) as $name => $value ) {
+			$GLOBALS['options'] = array( 'show_on_front' => 'page', 'page_on_front' => '7' ) + ( $value ? array( GuardNgin_Output::SWITCHES[ $what ] => 'still' === $what ? '7' : '1' ) : array() );
+			output_site( $pages, $value ? 'same' : '' );
+			fresh_try( $id, $name, $is );
+		}
+	}
+	$GLOBALS['server'] = null;
+} );
+
+group( 'fresh: the privacy page', static function () {
+	foreach ( array( 'none is chosen' => '', 'a deleted page is chosen' => '99' ) as $name => $value ) {
+		$GLOBALS['options'] = $value ? array( 'wp_page_for_privacy_policy' => $value ) : array();
+		proofs_site( 'About us', 'Privacy Policy' );
+		fresh_try( 'privacy-page', $name, static function () {
+			return '41' === (string) get_option( 'wp_page_for_privacy_policy' );
+		} );
+	}
+	$GLOBALS['wpdb'] = new Fake_Db();
 } );
 $GLOBALS['server'] = null;
 $GLOBALS['cron']   = array();

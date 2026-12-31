@@ -17,7 +17,7 @@
 - [ ] The tests with the word list and with the list of private words, `GUARDNGIN_WORDS=<file> GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`: 0 failed and no line with SKIPPED. Neither list is in this repository
 - [ ] Block wordpress.org for the server and check again: the top says "Nothing to do" and what could not be checked, not "All fine". With an older day in the results (`since`): a point under "To do"
 - [ ] A sign of a break-in in the files of WordPress, then block wordpress.org for the server and check again: the sign is still the first point, and says "Seen on ... GuardNgin could not look again since." With wordpress.org open and the file corrected it is gone
-- [ ] Update from an older version: a complete round starts 5 to 10 minutes later. Until then the top says "GuardNgin was updated. The complete check comes in some minutes.", with and without things to do, never "All fine"
+- [ ] Update from an older version: a complete round starts 1 to 3 minutes later, when somebody opens the website. Until then the top says "GuardNgin was updated. The complete check comes in some minutes.", with and without things to do, never "All fine"
 - [ ] Stop the server in the middle of a round, also at its last step: the page says what did not finish, also after it is loaded again, until the next round
 - [ ] Switch JavaScript off: the page says that the buttons need it
 - [ ] Login page: the badge is under the form, also with a login address changed by All-In-One Security, on a dark page, on a phone and for "Lost your password?". No version, no link, no request to another server
@@ -95,6 +95,7 @@
 - [ ] "Advanced CF7 DB" deleted, its tables left: only the point with the button asks, nothing starts by itself. After the move "Housekeeping" says that they are in Form Vault, the tables are still there
 - [ ] Contact Form 7 with Flamingo or CFDB7, and a Divi form with the old plugin: two people within a minute are two, one person in two plugins is one
 - [ ] Look back, then delete the record of the mail plugin, then "Move the old enquiries": Form Vault still gets the marks
+- [ ] No connection to GitHub: the point about Form Vault is information for seven nights, one try each, then a point with a button. With a wrong signature it has the button at once
 - [ ] Form Vault loaded from `guardngin/vault/`, not in the list of plugins: the same points and numbers, nothing is installed
 - [ ] After the move, delete the old enquiries and the old plugin, "Check again": the same numbers, no button to move anything
 - [ ] Form test: the point says "Saved: yes, email: accepted"
@@ -103,7 +104,11 @@
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] `wp plugin uninstall guardngin --deactivate`: no `guardngin` option stays, nothing new in `debug.log`
-- [ ] The morning after a night with old pictures: the dashboard has the number of that night
+- [ ] The morning after a night with old pictures: the dashboard has the number of that night, and "About N more nights" when some wait
+- [ ] More than 25 MB of copies in one night: 2 to 4 large proofs, about 100 MB of copies at most, never less than 50 MB free. `wp guardngin pictures` says what was written
+- [ ] Page cache on, nobody visits the website, one uncached request at night: the round ends within minutes and the old pictures work until they are done or the night is over. `wp guardngin log` has no "did not finish"
+- [ ] An update of GuardNgin in the middle of a round at night: the round comes again with the first visitor after 1 to 3 minutes
+- [ ] Three websites of one hosting account, updated at the same time at night, old pictures wait on all: only one of them works at a time, and no page is more than a second slower than without GuardNgin
 - [ ] New login keys with WP Rocket: opening a page clears nothing, the timer does it once
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
 - [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
@@ -153,6 +158,7 @@
 - [ ] An administrator with a login of 8 days: gone the next night, one line in History, a login of today stays
 - [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
 - [ ] Apache or LiteSpeed with WP Rocket: after the first round a `.php` file in `wp-content/cache` answers 403, also as `x.php/a`, and the home page, its CSS and a saved page are as before. "Clear cache" and one more night: the rule is there again, no second line in History
+- [ ] A website that needs 4 seconds for a page: `cache-no-php` ends with the rule, by the timer and with the button, after some requests, and no request is stopped by the server
 - [ ] Autoptimize without static files: a question that names it, nothing by itself
 - [ ] A page cache that Apache reads without PHP, empty, and the home page needs some seconds: `cache-no-php` works at the first try. Once with `AddDefaultCharset Off` and once with `UTF-8`, once with gzip and once without
 - [ ] Updated from 1.3.6 or 1.3.7 with "did not give out the files in wp-content/cache as before" in the list: the next night tries it again
@@ -166,6 +172,8 @@
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
 - [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
 - [ ] The same with a page as front page and no rule for https: after the first night `curl -I` leads only the home page to https (`X-Redirect-By: WordPress`), and the point says "only on the home page". After the second night a page, a file and www too
+- [ ] The night after `force-https`, with our rules in uploads: `curl -I` with http for a picture leads to https, over https a browser that accepts WebP still gets the copy. Undo of `force-https`: `uploads/.htaccess` is as before it
+- [ ] A host that leads http to https itself with 302 or `X-Powered-By: PHP`: the point is fine, and GuardNgin writes nothing
 - [ ] With Yoast SEO or Rank Math: the first `<loc>` of `/sitemap_index.xml` has https after the first night, and http again after Undo
 - [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
 - [ ] After it: canonical, og:url and schema of a page from the page cache say https, on http and on https. A form on a saved page can be sent
@@ -176,9 +184,59 @@
 - [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request of a change over 24 seconds (18 and the start of WordPress on a very slow website). 10 seconds: "only up to 8 seconds", and the files are not touched
 - [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
 - [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
+- [ ] WP Rocket with "Preload fonts", addresses changed to https by hand: `security-https-rocket` comes with the weekly check, the fix empties the tables, and the page source has no preload with http
 - [ ] http website with a good certificate, robots.txt names the sitemap with https: only `security-https-address` speaks of it, and nobody is sent to the hosting company
 - [ ] An old `wp-admin/error_log` and `wp-admin/.rnd`: gone after the night, two options `guardngin_copy_...` with autoload off, History says what was in the log. Undo: both are back with the same time and rights
 - [ ] `error_log` with `<?php`, with 600 characters of base64 in the middle, as a link, or with a line of today: it stays, and a point says why. The one with `<?php` and the link are urgent, base64 is `house-files-unsure`
 - [ ] Undo while a new `error_log` is there: the other file is back, the line keeps its Undo. Move the new one away, Undo again: back too
 - [ ] `wp-admin/error_log` opens in the browser and has a line of today: `house-files-open`, under "To do". With a rule against it: only `house-files-log`
 - [ ] Take one marker out of the part of GuardNgin in `.htaccess`: the point, Undo and History say so
+- [ ] WP Rocket 3.24 or newer without an account for RocketCDN, CDN switched on: after the night it is off, Undo brings it back and it stays on
+- [ ] A page with a gallery of Divi and "Load JavaScript deferred" on: after the night the saved page has no deferred scripts, another page still has them
+- [ ] A plugin with a wrong function on one page: `errors-php` names the plugin and since when, under "To do". Repair the file and press "Check again": a line for our team at once, "The file was changed after the last error". Break it again and open the page: "To do". Repair it, wait an hour, open the dashboard: "that is over", without a round
+- [ ] A plugin that stops only for people who are logged in, the home page opens for visitors: six times is "Needs you now", "The website breaks off again and again". One new time is "To do". Quiet for some hours: a line for our team, not "over". After 26 hours: over
+- [ ] A plugin that stops in admin-ajax for a visitor, one time: "1 message or order of a visitor may be lost" under "To do", also on the next days. Repair the file: a line for our team
+- [ ] A log with the same error 24, 17 and 10 days ago: "The website breaks off from time to time" under "To do". Empty the log and check again: still there, "its line is not in the log any more". Repair the file: gone
+- [ ] Settings > General, type in another administration email and do not press the link: a question to the client. Set `since` in `guardngin_waiting` back by 4 days: "Nobody has confirmed the new main email address for 4 days" under "To do"
+- [ ] A form of Contact Form 7 with an empty receiver: "Needs you now". A form with an empty subject: "To do"
+- [ ] Uploads on a disk with less than 100 MB: "The space of this website is almost used up" under "Needs you now", gone when there is space again
+- [ ] The home page itself answers 500: "Needs you now". Repaired: gone within the hour, also with nobody on the dashboard
+- [ ] Redirection, a page with a picture that is not there, three visits: `content-404-page`. Take the picture out and clear the page cache: `content-404-over` with the next look
+- [ ] An open point for our team: not under "To do" and not counted, but in the block "For Innovative Hub", in `wp guardngin check` with its status and in the data for reports with `who`. With a connection: one folded line under "Working well"
+- [ ] Website on https with WP Rocket, a logo with `http://` in the settings of Divi: after the night no `http://` in `src` of the saved page, the text of the page is as before. Undo: as before, also the saved page
+- [ ] `still-start` and `videos-later`: only the first section, only videos without autoplay. Undo of both
+- [ ] A Divi form with text, email, phone, choice, box to tick, small captcha: nothing is sent at night, one point for our team. "Test this form now, and every month by itself": one email to the test address that names the address of the client, none to the client
+- [ ] After that click: no other Divi form waits, the next night tests them, and each one has the switch "Test this form automatically"
+- [ ] The same with reCAPTCHA: not sent, one notice for all of these forms
+- [ ] The same while the mail server is off: "the test failed (mail_failed)". Mail server on: the timer sends it again one day later and the point is gone
+- [ ] Mail server off, a visitor sends the Divi form: "enquiries reached nobody" under "Needs you now". Mail server on and a form test: "The email works again since ..." under "To do". Off again and another enquiry: "Needs you now" again
+- [ ] A plugin that sends a report by the timer, with no address in its settings: one line of information with the name of the plugin, nothing under "To do"
+- [ ] Code that connects `et_pb_contact_form_submit` in `template_redirect`: the test waits for a click, and the code got nothing
+- [ ] Kill PHP during a form test: "did not finish", the form is not sent twice, one day later the timer tests it
+
+## Connection to GuardNgin Portal, and ignored points
+
+- [ ] Without an address: no row on the dashboard, no timer `guardngin_portal_report`, no request
+- [ ] Connect with a code, press Check now: the report is there after a minute, without a visitor waiting for it
+- [ ] Put a PHP file into uploads and check: urgent on both sides. Ignore it: the other side says that somebody ignored it
+- [ ] Then add a second file, change the first one under the same name, or put another one in its place: each time it is back and urgent after the next night, and the page says why
+- [ ] Ignore a folder that is no plugin, and PHP files in the cache folder. Then put a file into a folder inside the first one, and change one letter in the last file of the other: both are here again with the next check
+- [ ] Delete the files: ignoring is over, and the sign is closed on the other side
+- [ ] Update from an older version with an ignored sign and an ignored ordinary point: the sign is shown once more, the other one stays ignored
+- [ ] Copy the website to another address: the copy sends nothing and says so
+- [ ] Switch GuardNgin off: a last report. Delete it: no option `guardngin_portal`, `guardngin_portal_key` or `guardngin_ignored` is left
+
+## Clean-up after removed plugins
+
+- [ ] Install Wordfence, delete it without its own clean-up, check: one point with one button. After the click its tables, `wflogs` and settings are gone. Undo: the same rows, files and rights
+- [ ] The same, but another plugin names a table of it in its code: no button, "still in use"
+- [ ] `kill -9` in the middle, then wait two minutes: finished, or as before. The website answers all the time
+- [ ] A sign of a break-in is open: the click deletes nothing and says why
+- [ ] A plugin that is gone for 30 days: its settings go at night, one line in History. After Undo they stay, also after a click on the page of before that was refused
+- [ ] A table with more than 200 MB, also with a complete backup: it stays, the others go, and the point says "too large for an own copy"
+- [ ] A short code of the removed plugin in a page, in a text widget, or in a module of Divi: no button, and the point names the page
+- [ ] LiteSpeed Cache replaced by WP Rocket with GuardNgin, then deleted: its tables and settings stay as long as the option `guardngin_cache_old` names it
+- [ ] ManageWP: Keep, then no question any more. Remove: plugin, loader and settings are gone, and no part of a key is in a dump of the database
+- [ ] ManageWP, and a page that answers 500 without it: everything is back, and its keys are the same bytes as before
+- [ ] MySQL 8 or newer: delete a large table and make a small one with the same name. GuardNgin goes by the size of now, not by the one that the database remembers for a day
+- [ ] Switch GuardNgin off in the middle of a clean-up: everything is back

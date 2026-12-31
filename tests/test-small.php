@@ -560,8 +560,16 @@ group( 'not found: something is broken on a page of this website', static functi
 		$is = $all( ...$rows );
 		return isset( $is['content-404-page'] ) ? $is['content-404-page'] : 'none: ' . implode( ' ', array_keys( $is ) );
 	};
+	// lane quiet: every page still names all of them, and nothing is there. What is over: tests/test-named.php.
+	$GLOBALS['server'] = static function ( $url ) {
+		$rows = array_column( $GLOBALS['wpdb']->rows, 0 );
+		$gone = in_array( rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ), array_map( 'rawurldecode', array_map( static function ( $u ) {
+			return explode( '?', $u )[0];
+		}, $rows ) ), true );
+		return array( 'code' => $gone ? 404 : 200, 'headers' => array(), 'body' => $gone ? '' : '"' . implode( '" "', $rows ) . '"' );
+	};
 	$say = $look( array( '/wp-content/uploads/2026/team photo.jpg', "$h/our-team/", 12, '2026-12-28 09:30:00' ), array( '/wp-content/uploads/2026/team photo.jpg', '', 2, '2026-12-29 09:30:00' ) );
-	same( 'broken: a picture, with the page and the date', 'ask Missing on pages of this website: 1 | A picture on the page /our-team/ is missing: team photo.jpg (14 times, last on 2026-12-28). Open the page, and put the right picture or link there. A redirect does not help a missing picture. When you have corrected it after that date, it is done.', $say );
+	same( 'broken: a picture, with the page and the date', 'ask Missing on pages of this website: 1 | A picture on the page /our-team/ is missing: team photo.jpg (14 times, last on 2026-12-28). Open the page, and put the right picture or link there. A redirect does not help a missing picture. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.', $say );
 	same( 'broken: no word about an old address', array( 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 3 ) ) ) );
 	same( 'broken: both kinds', array( 'content-404', 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 3 ), array( '/promo/', '', 7 ) ) ) );
 	foreach ( array(
@@ -593,6 +601,7 @@ group( 'not found: something is broken on a page of this website', static functi
 	same( 'broken: many', 1, preg_match( '~^ask Missing on pages of this website: 9 \| (?:A picture on the page /our-team/ is missing: \d\.png \(5 times, last on [\d-]+\)\. ){6}And 3 more\. Open~', $look( ...array_map( static function ( $n ) use ( $h ) {
 		return array( "/x/$n.png", "$h/our-team/", 5 );
 	}, range( 1, 9 ) ) ) ) );
+	$GLOBALS['server'] = null;
 } );
 
 /** The media library: names of the originals. */
@@ -809,12 +818,16 @@ group( 'PHP errors: only those of the website', static function () {
 	// WordPress allows wp-config.php one folder higher, and a website can keep its libraries there.
 	$higher = $at( 60 ) . "Parse error:  syntax error, unexpected identifier \"define\" in $up/wp-config.php on line 31";
 	same( 'errors: wp-config.php one folder higher', array( 1, 0, 60 ), $read( $higher ) );
+	// All runs of these tests on this computer have the same folder one level higher.
+	$lock = fopen( "$up/guardngin-tests.lock", 'c' );
+	flock( $lock, LOCK_EX );
 	// A path that does not exist here can be another name of the website, so this one has to exist.
 	file_put_contents( "$up/wp-config.php", '<?php' );
 	same( 'errors: wp-config.php one folder higher, and it is there', array( 1, 0, 60 ), $read( $higher ) );
 	file_put_contents( ABSPATH . 'wp-config.php', '<?php' );
 	same( 'errors: wp-config.php of another website', array( 0, 1, null ), $read( $higher ) );
 	unlink( "$up/wp-config.php" );
+	fclose( $lock );
 	unlink( ABSPATH . 'wp-config.php' );
 	$broken = $at( 60 ) . "Parse error:  syntax error, unexpected token \"}\" in $far/vendor/lib/a.php on line 3";
 	mkdir( "$far/vendor/lib", 0777, true );
@@ -855,11 +868,12 @@ group( 'PHP errors: only those of the website', static function () {
 	$log  = ABSPATH . 'error_log';
 	$look = static function ( ...$lines ) use ( $log ) {
 		file_put_contents( $log, implode( "\n", $lines ) . "\n" );
+		unset( $GLOBALS['options'][ GuardNgin_Over::OPTION ] ); // Another website each time.
 		return in_words( GuardNgin_Check_Errors::logs() )['errors-php'];
 	};
 	$command = $at( 60 ) . "Fatal error:  Uncaught Error: x in $cli(39) : eval()'d code:1";
 	$say     = $look( $page, $command, $command );
-	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\. They look like maintenance work on the server\.~', $say ) ) );
+	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask The website stopped 1 time, last on ' ), preg_match( '~Once, ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\. They look like maintenance work on the server\.~', $say ) ) );
 	same( 'errors: it never says what nobody can know', 0, preg_match( '~No visitor~', $say ) );
 	$say = $look( $command );
 	same( 'errors: only others, no problem', array( 0, 1 ), array( strpos( $say, 'ok No serious PHP errors in 7 days' ), preg_match( '~not counted: 1\b~', $say ) ) );
@@ -868,11 +882,11 @@ group( 'PHP errors: only those of the website', static function () {
 	$update = static function ( $from, $to, $data = array() ) use ( $now ) {
 		$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array( array( 'time' => $now - $to, 'type' => 'update', 'id' => 'plugin club', 'status' => 'info', 'title' => 'x', 'by' => '', 'data' => $data + array( 'time' => $now - $from ) ) );
 	};
-	$words = '~time of an update~';
+	$words = '~minutes of the update of~';
 	same( 'errors: no update known, no such words', 0, preg_match( $words, $look( $page ) ) );
 	$update( 7030, 6990 );
 	$say = $look( $page );
-	same( 'errors: during an update they count, and it says so', array( 0, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( $words, $say ) ) );
+	same( 'errors: during an update, but nobody could look at the pages: not over', array( 0, 1, 1 ), array( strpos( $say, 'ask The website stopped 1 time, last on ' ), preg_match( $words, $say ), preg_match( '~These could not be looked at: home page, REST API, admin-ajax\.~', $say ) ) );
 	same( 'errors: it came again later', 0, preg_match( $words, $look( $page, str_replace( $at( 7000 ), $at( 500 ), $page ) ) ) );
 	$update( 9000, 8900 );
 	same( 'errors: another time', 0, preg_match( $words, $look( $page ) ) );

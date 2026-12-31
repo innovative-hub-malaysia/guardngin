@@ -235,9 +235,7 @@ function _get_cron_array() {
 	$all = get_option( 'cron' );
 	return is_array( $all ) ? array_diff_key( $all, array( 'version' => 1 ) ) : array();
 }
-function get_rocket_option( $k, $d = '' ) {
-	return in_array( $k, array( 'remove_unused_css', 'lazyload', 'defer_all_js', 'delay_js', 'minify_css', 'minify_js', 'cache_mobile', 'do_caching_mobile_files' ), true ) ? 1 : $d;
-}
+require_once __DIR__ . '/rocket.php'; // get_rocket_option().
 function get_gmt_from_date( $t ) {
 	return $t;
 }
@@ -520,7 +518,6 @@ $GLOBALS['dark']   = 'light';
 $GLOBALS['server'] = 'sweep_server';
 // Questions of WordPress about updates.
 $GLOBALS['ajax'] = 'wp_remote_get';
-GuardNgin_Cache_Rule::$pause = 0.002;
 GuardNgin_Sight::$dns = static function ( $name, $type ) {
 	if ( 'net' === $GLOBALS['dark'] ) {
 		return false;

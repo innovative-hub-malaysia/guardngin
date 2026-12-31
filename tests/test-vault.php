@@ -147,6 +147,149 @@ group( 'vault: the installation', static function () {
 	same( 'the note is there before it is switched on', true, $during > time() - 5 );
 } );
 
+// What another night can bring is no work for a person: it is only said, for a week.
+group( 'vault: the installation did not work, and comes again every night', static function () {
+	$start = static function () {
+		vault_site();
+		vault_release( '2.2.0', false );
+		wipe( WP_PLUGIN_DIR . '/form-vault' );
+		$GLOBALS['site_options']                                       = array();
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ]['vault']      = array( 'time' => time(), 'items' => array_values( vault_points( 'here' ) ) );
+	};
+	// The clock goes on: everything that is remembered gets older.
+	$sleep = static function ( $hours ) {
+		$off = get_option( GuardNgin_Fixes::OFF );
+		foreach ( array( 'time', 'until', 'first' ) as $key ) {
+			empty( $off['vault-install'][ $key ] ) || $off['vault-install'][ $key ] -= $hours * HOUR_IN_SECONDS;
+		}
+		update_option( GuardNgin_Fixes::OFF, $off );
+		$log = GuardNgin_Fixes::log();
+		foreach ( $log as $n => $l ) {
+			$log[ $n ]['time'] -= $hours * HOUR_IN_SECONDS;
+		}
+		update_option( GuardNgin_Fixes::LOG, $log );
+		// A round has ended in between.
+		$GLOBALS['options'][ GuardNgin_Runner::HISTORY ] = array( array( 'time' => time(), 'problems' => array(), 'new' => array(), 'solved' => array(), 'log' => $log ? end( $log )['key'] : '' ) );
+	};
+	$is    = static function () {
+		$p = GuardNgin_Fixes::judge( vault_points( 'here' )['vault'] );
+		return array( $p['status'], preg_match( '~^GuardNgin tried this on \d{4}-\d\d-\d\d, and it did not work: .+\. It tries again every night\. ~', $p['detail'] ), GuardNgin_Fixes::failed( 'vault-install' ) );
+	};
+	$start();
+	GuardNgin_Fixes::next();
+	same( 'the first night: the signature is missing', array( 1, 1 ), array( count( GuardNgin_Fixes::log() ), preg_match( '~its signature is missing~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+	same( 'the point stays one that GuardNgin does by itself, and says why it waits', array( 'fix', 1, null ), $is() );
+	$html = GuardNgin_Board::things( GuardNgin_Runner::results(), false );
+	same( 'so it is nothing to do on the dashboard', array( array( 'vault' ), array(), array() ), array( array_column( $html['own'], 'id' ), array_column( $html['wait'], 'key' ), array_column( $html['now'], 'key' ) ) );
+	$sleep( 3 );
+	same( 'not again in the same night', array( null, 1 ), array( GuardNgin_Fixes::next(), count( GuardNgin_Fixes::log() ) ) );
+	for ( $night = 2; $night <= 7; $night++ ) {
+		$sleep( 2 === $night ? 21 : 24 );
+		GuardNgin_Fixes::next();
+		same( "night $night: tried again, and still nothing to do", array( $night, 'fix', 1, null ), array_merge( array( count( GuardNgin_Fixes::log() ) ), $is() ) );
+	}
+	same( 'one line in History for all of them', 1, count( GuardNgin_Events::all() ) );
+	$sleep( 25 );
+	GuardNgin_Fixes::next();
+	$p = GuardNgin_Fixes::judge( vault_points( 'here' )['vault'] );
+	same( 'after a week a person reads it, with a button', array( 8, 'ask', 'vault-install', 1 ), array( count( GuardNgin_Fixes::log() ), $p['status'], $p['fix'], preg_match( '~^GuardNgin tried to fix this on .+ It did not work: ~', $p['detail'] ) ) );
+	same( 'and it is tried again after some days', true, GuardNgin_Fixes::off( 'vault-install' )['until'] > time() + 5 * DAY_IN_SECONDS );
+
+	// 1.4.0 has tried it, and waited for six days. The same note after the update.
+	$start();
+	GuardNgin_Fixes::next();
+	$old = static function ( $change = array() ) {
+		$off = get_option( GuardNgin_Fixes::OFF );
+		unset( $off['vault-install']['first'] );
+		$off['vault-install'] = array_merge( $off['vault-install'], array( 'until' => $off['vault-install']['time'] + 6 * DAY_IN_SECONDS ), $change );
+		update_option( GuardNgin_Fixes::OFF, $off );
+	};
+	$old();
+	same( 'a try of 1.4.0: nothing to do for a person either', array( 'fix', 1, null ), $is() );
+	$sleep( 24 );
+	GuardNgin_Fixes::next();
+	same( 'a try of 1.4.0: the next night comes again', array( 2, 'fix', 1, null ), array_merge( array( count( GuardNgin_Fixes::log() ) ), $is() ) );
+	same( 'a try of 1.4.0: it counts for the week', true, get_option( GuardNgin_Fixes::OFF )['vault-install']['first'] < time() - 23 * HOUR_IN_SECONDS );
+	foreach ( array( 'only a person may do it again' => array( 'until' => 0 ), 'a person took it back' => array( 'why' => 'undone', 'until' => 0 ) ) as $what => $change ) {
+		$old( $change );
+		$sleep( 24 );
+		same( "a try of 1.4.0, $what: that stays", array( 'ask', null, 2 ), array( $is()[0], GuardNgin_Fixes::next(), count( GuardNgin_Fixes::log() ) ) );
+	}
+	$start();
+	GuardNgin_Fixes::next();
+	$old( array( 'until' => 0 ) );
+	$sleep( 200 );
+	GuardNgin_Fixes::apply( 'vault-install', 'ada' );
+	same( 'a try of 1.4.0, only a person may do it again: with the click its week begins', array( 'fix', 1, true ), array( $is()[0], $is()[1], get_option( GuardNgin_Fixes::OFF )['vault-install']['first'] > time() - 60 ) );
+
+	$start();
+	GuardNgin_Fixes::next();
+	$sleep( 24 );
+	vault_ours();
+	GuardNgin_Fixes::next();
+	same( 'it works in the second night', array( array( 'form-vault/form-vault.php' ), null ), array( get_option( 'active_plugins' ), GuardNgin_Fixes::off( 'vault-install' ) ) );
+
+	// PHP was killed in the download: then only what was written before it is there.
+	$start();
+	$inner             = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args = array() ) use ( $inner, &$then ) {
+		$then = strpos( $url, '.sig' ) ? array( get_option( GuardNgin_Fixes::OFF ), GuardNgin_Fixes::log() ) : $then;
+		return $inner( $url, $args );
+	};
+	GuardNgin_Fixes::next();
+	update_option( GuardNgin_Fixes::OFF, $then[0] );
+	update_option( GuardNgin_Fixes::LOG, $then[1] );
+	same( 'PHP was killed in the download: the same', array( 'PHP stopped during this fix.', 'fix', 1, null ), array_merge( array( $then[1][0]['message'] ), $is() ) );
+	$start();
+	vault_ours();
+	$GLOBALS['on_activate'] = static function () use ( &$then ) {
+		$then = get_option( GuardNgin_Fixes::OFF )['vault-install'];
+	};
+	GuardNgin_Fixes::apply( 'vault-install', 'automatic' );
+	same( 'while it is switched on, PHP can die because of Form Vault: only a person tries that again', array( 'failed', 0, true ), array( $then['why'], $then['until'], empty( $then['first'] ) ) );
+
+	// No night changes these.
+	foreach ( array(
+		'the wrong rights'              => static function () {
+			$GLOBALS['method'] = 'ftpext';
+		},
+		'a signature that is not ours'  => static function () {
+			vault_release(); // It has one, but GuardNgin has another key.
+		},
+	) as $what => $do ) {
+		$start();
+		$do();
+		GuardNgin_Fixes::next();
+		same( "$what: a person reads it at once", 'ask', $is()[0] );
+	}
+} );
+
+group( 'vault: a download that PHP did not survive', static function () {
+	vault_site();
+	vault_release();
+	$old  = array( 'form-vault-aB3dE6.tmp', 'form-vault-aB3dE6-1.tmp' );
+	$keep = array( 'form-vault-2.2.0-aB3dE6.tmp', 'form-vault-aB3dE6.zip', 'my-form-vault-aB3dE6.tmp', 'form-vault-new123.tmp' );
+	$lay  = static function () use ( $old, $keep ) {
+		foreach ( array_merge( $old, $keep ) as $name ) {
+			touch( ABSPATH . $name, time() - ( 'form-vault-new123.tmp' === $name ? 23 : 25 ) * HOUR_IN_SECONDS );
+		}
+	};
+	$left = static function () use ( $old, $keep ) {
+		return array_values( array_filter( array_merge( $old, $keep ), static function ( $name ) {
+			return file_exists( ABSPATH . $name );
+		} ) );
+	};
+	$lay();
+	vault_points( 'here' );
+	same( 'own files of yesterday go with the next check, nothing else does', $keep, $left() );
+	$lay();
+	unlink( Vault_Test::get() );
+	same( 'and before the next download', $keep, $left() );
+	array_map( 'unlink', array_map( static function ( $name ) {
+		return ABSPATH . $name;
+	}, $keep ) );
+} );
+
 group( 'vault: the points in the same request', static function () {
 	// The functions of Form Vault stay in the memory after it was switched off.
 	$here = static function () {
@@ -262,7 +405,7 @@ group( 'vault: a copy that is only half there', static function () {
 	$rec  = static function ( $key ) {
 		return get_site_option( GuardNgin_Vault_Install::FILES )[ $key ];
 	};
-	$half = array( 'ask', 'Form Vault could not be installed: 3 tries did not work', 'vault-install' );
+	$half = array( 'ask', 'Form Vault could not be installed: 7 tries did not work', 'vault-install' );
 	$tidy = array( 'fix', 'Nobody keeps a copy of the enquiries', 'vault-install' );
 
 	$new();
@@ -347,12 +490,14 @@ group( 'vault: a copy that is only half there', static function () {
 	same( 'the same night again: not a second time', array( 'Nobody keeps a copy of the enquiries', 1, 1 ), array( $night(), $rec( 'bad' ), count( $GLOBALS['steps'] ) ) );
 	$later();
 	same( 'the second night', array( 'PHP was killed', 2 ), array( $night(), $rec( 'bad' ) ) );
+	foreach ( range( 3, 7 ) as $n ) {
+		$later();
+		same( "night $n", array( 'PHP was killed', $n ), array( $night(), $rec( 'bad' ) ) );
+	}
 	$later();
-	same( 'the third night', array( 'PHP was killed', 3 ), array( $night(), $rec( 'bad' ) ) );
+	same( 'after a week it is for the team', array( $half[1], $half, 7 ), array( $night(), $is(), count( $GLOBALS['steps'] ) ) );
 	$later();
-	same( 'then it is for the team', array( $half[1], $half, 3 ), array( $night(), $is(), count( $GLOBALS['steps'] ) ) );
-	$later();
-	same( 'and it stays like that', array( $half[1], 3, 3 ), array( $night(), $rec( 'bad' ), count( $GLOBALS['steps'] ) ) );
+	same( 'and it stays like that', array( $half[1], 7, 7 ), array( $night(), $rec( 'bad' ), count( $GLOBALS['steps'] ) ) );
 	$GLOBALS['unpack'] = '';
 	same( 'the button still works', array( true, $all, 0 ), array( Vault_Test::install()['ok'], vault_folder(), $rec( 'bad' ) ) );
 
@@ -362,12 +507,12 @@ group( 'vault: a copy that is only half there', static function () {
 	$GLOBALS['site_options'] = array();
 	$GLOBALS['unpack']       = 'none';
 	same( 'no file at all, and WordPress gives no reason', 'WordPress could not unpack Form Vault. Often the disk is full.', Vault_Test::install()['message'] );
+	for ( $n = 2; $n <= 7; $n++ ) {
+		$later();
+		$night();
+	}
 	$later();
-	$night();
-	$later();
-	$night();
-	$later();
-	same( 'these tries count, too', array( $half, 3, false ), array( $is(), $rec( 'bad' ), file_exists( WP_PLUGIN_DIR . '/form-vault' ) ) );
+	same( 'these tries count, too', array( $half, 7, false ), array( $is(), $rec( 'bad' ), file_exists( WP_PLUGIN_DIR . '/form-vault' ) ) );
 
 	$new( array( 'form-vault.php' ), array( 'time' => time() - 86400 ) );
 	$F::stop( 'vault-install', 'undone' );
@@ -2621,6 +2766,86 @@ function way_later() {
 		return array( 'time' => $l['time'] - 60 ) + $l;
 	}, get_option( GuardNgin_Maillog::OPTION, array() ) ) );
 }
+
+group( 'vault: old enquiries, and the email works again', static function () {
+	vault_site();
+	$V = 'GuardNgin_Vault';
+	vault_files( 'form-vault', true );
+	vault_enquiry( 'divi', 1700000000, 'Ann' ); // Makes its table.
+	GuardNgin_Runner::load( 'maillog' );
+	$last = time() - 9 * DAY_IN_SECONDS;
+	$day  = wp_date( 'j F Y', time() - DAY_IN_SECONDS );
+	$is   = static function ( ...$lines ) use ( $last ) {
+		$GLOBALS['fv']['status']['unsent'] = array( 'open' => 160, 'first' => 1679270400, 'last' => $last );
+		update_option( GuardNgin_Maillog::OPTION, array_map( static function ( $l ) {
+			// Days ago, result, "test" or the mark of a form.
+			return ( 'test' === $l[2] || '' === $l[2] ? array() : array( 'form' => $l[2] ) ) + array( 'time' => time() - (int) ( $l[0] * DAY_IN_SECONDS ), 'result' => $l[1], 'to' => 'test' === $l[2] ? 't***@example.net' : 'a***@example.com', 'subject' => 'test' === $l[2] ? '[IHTEST www.example.com] x' : '' );
+		}, $lines ) );
+		$p = vault_points( 'unsent' )['vault-unsent'];
+		return ( empty( $p['calm'] ) ? 'now ' : 'to do ' ) . $p['title'];
+	};
+	$now  = 'now Enquiries that were saved, but nobody got the email: 160';
+	$old  = "to do Old enquiries that nobody got by email: 160. The email works again since $day";
+	$new  = static function () use ( $V ) {
+		$V::keep( array( 'again' => 0 ) );
+	};
+	$no   = 'failed (no connection)';
+	same( 'again: nothing is known since', $now, $is() );
+	same( 'again: an email that is of no form says nothing', $now, $is( array( 1, 'sent', '' ) ) );
+	same( 'again: three tests went out', $old, $is( array( 1, 'sent', 'test' ), array( 0.5, 'sent', 'test' ), array( 0.4, 'sent', 'test' ) ) );
+	same( 'again: said in the text', 1, preg_match( '~^Since 20 Mar 2023, .* The newest email of a form went out, so the website can send now\.$~', vault_points( 'unsent' )['vault-unsent']['detail'] ) );
+	same( 'again: the day stays when the log forgets it', $old, $is( array( 0.2, 'sent', '' ) ) );
+	same( 'again: and when a newer email went out', $old, $is( array( 0.2, 'sent', 'abc' ) ) );
+	same( 'again: the last test failed', $now, $is( array( 1, 'sent', 'test' ), array( 0.1, $no, 'test' ) ) );
+	$new();
+	same( 'again: an enquiry of a visitor went out', $old, $is( array( 1, 'sent', 'abc' ) ) );
+	same( 'again: a newer enquiry failed', $now, $is( array( 1, 'sent', 'abc' ), array( 0.5, $no, 'def' ) ) );
+	$new();
+	same( 'again: failed, then it went out. The day is the newer one', $old, $is( array( 3, 'sent', 'test' ), array( 2, $no, 'abc' ), array( 1, 'sent', 'def' ) ) );
+	$new();
+	same( 'again: only the copy for the visitor went out', $now, $is( array( 1, $no, 'abc' ), array( 1, 'sent', 'abc' ) ) );
+	same( 'again: the address of the client is refused, a test goes to another one', $now, $is( array( 9, 'failed (address refused)', 'abc' ), array( 1, 'sent', 'test' ) ) );
+	same( 'again: then only an enquiry can say it', $old, $is( array( 9, 'failed (address refused)', 'abc' ), array( 2, 'sent', 'test' ), array( 1, 'sent', 'def' ) ) );
+	$new();
+	same( 'again: from before the newest one that failed', $now, $is( array( 10, 'sent', 'test' ) ) );
+	same( 'again: the mailbox refuses the login now', $now, $is( array( 1, 'sent', 'test' ), array( 0.1, 'failed (login refused)', '' ) ) );
+	$is( array( 1, 'sent', 'test' ) );
+	update_option( GuardNgin_Way::OPTION, array( 'said' => 'nothing' ) + GuardNgin_Way::state() );
+	same( 'again: a person looked, and the test did not arrive', $now, $is( array( 1, 'sent', 'test' ) ) );
+	delete_option( GuardNgin_Way::OPTION );
+	$new();
+	// Two points ask, each with its own newest enquiry. The log forgets, the day stays for both.
+	$new();
+	$is( array( 1, 'sent', 'test' ) );
+	$W = 'GuardNgin_Way';
+	$W::again( $last - 900000 );
+	update_option( GuardNgin_Maillog::OPTION, array() );
+	same( 'again: one day for both points', array( true, true, true ), array( $W::again( $last - 900000 ) > 0, $W::again( $last ) > 0, $W::again( $last - 900000 ) === $W::again( $last ) ) );
+	$is( array( 0.1, $no, 'test' ) );
+	update_option( GuardNgin_Maillog::OPTION, array() );
+	same( 'again: a failed test ends it, also when the log forgets the test', 0, $W::again( $last ) );
+	// One thing, one card: the email log does not ask for the same enquiry again.
+	$log = static function () {
+		$p = GuardNgin_Check_Maillog::run()[0];
+		return $p['status'] . ' ' . $p['title'];
+	};
+	$GLOBALS['fv']['status'] = array( 'healthy' => true, 'saves_since' => time() - 5 * DAY_IN_SECONDS ) + $GLOBALS['fv']['status'];
+	$is( array( 2, $no, 'abc' ), array( 1, 'sent', 'test' ) );
+	$kept = $V::state( 'again' );
+	same( 'again: the email log says that it is over', 0, strpos( $log(), 'info Emails that did not arrive: 1. Emails work again since ' ) );
+	same( 'again: and does not touch the day that is kept', $kept, $V::state( 'again' ) );
+	$new();
+	$is( array( 2, $no, 'abc' ) );
+	same( 'again: not when nothing went out since', 'ask Emails that could not be sent: 1', $log() );
+	$is( array( 6, $no, 'abc' ), array( 1, 'sent', 'test' ) );
+	same( 'again: nor for an enquiry from before Form Vault', 'ask Emails that could not be sent: 1', $log() );
+	$new();
+	// A newer enquiry that nobody got: the day from before does not count for it.
+	$is( array( 1, 'sent', 'test' ) );
+	$last                              = time() - 60;
+	$GLOBALS['fv']['status']['unsent'] = array( 'open' => 161, 'first' => 1679270400, 'last' => $last );
+	same( 'again: a new one is urgent again', array( 'Enquiries that were saved, but nobody got the email: 161', true ), array( vault_points( 'unsent' )['vault-unsent']['title'], empty( vault_points( 'unsent' )['vault-unsent']['calm'] ) ) );
+} );
 
 group( 'email-way: without a plugin', static function () {
 	vault_site();

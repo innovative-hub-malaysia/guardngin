@@ -58,9 +58,6 @@ class GuardNgin_Tidy {
 	/** So many seconds for the tables of one night. */
 	const NIGHT = 10;
 
-	/** Seconds between two questions. Only the tests change it. @var float */
-	public static $pause = 1.0;
-
 	/** Files of a test that is running. They go when PHP stops. @var array */
 	private static $open = array();
 
@@ -162,11 +159,11 @@ class GuardNgin_Tidy {
 			if ( ! is_dir( self::path( $name ) ) || is_link( self::path( $name ) ) || self::is_closed( $name ) || self::in_use( $name ) ) {
 				continue;
 			}
-			if ( $end && microtime( true ) >= $end ) {
+			if ( $end && GuardNgin_Rules::now() >= $end ) {
 				++$rest;
 				continue;
 			}
-			$end = $end ? $end : microtime( true ) + $seconds;
+			$end = $end ? $end : GuardNgin_Rules::now() + $seconds;
 			if ( ! GuardNgin_Fixes::note( array(), array( 'folders' => array_merge( array_keys( array_filter( $done ) ), array( $name ) ) ) ) ) {
 				$wait[] = 'uploads/' . $name . ': GuardNgin could not write down what it does.';
 				continue;
@@ -183,7 +180,7 @@ class GuardNgin_Tidy {
 		$say = array();
 		if ( ! $done && ! $no && ! $wait ) {
 			// Closed folders are only remembered. Before anybody says that nothing is to do, they are asked again.
-			$still = self::still( $end ? $end : microtime( true ) + $seconds );
+			$still = self::still( $end ? $end : GuardNgin_Rules::now() + $seconds );
 			if ( $still['open'] ) {
 				return self::close( $seconds );
 			}
@@ -229,7 +226,7 @@ class GuardNgin_Tidy {
 			if ( ! is_dir( self::path( $name ) ) || is_link( self::path( $name ) ) || ! self::is_closed( $name ) || self::in_use( $name ) ) {
 				continue;
 			}
-			if ( microtime( true ) >= $end ) {
+			if ( GuardNgin_Rules::now() >= $end ) {
 				++$out['rest'];
 				continue;
 			}
@@ -309,7 +306,7 @@ class GuardNgin_Tidy {
 				if ( ! $mine && strlen( self::DENY ) !== @file_put_contents( $file, self::DENY, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 					return $say( 'WordPress may not write there.' );
 				}
-				$end = microtime( true ) + self::WAIT * self::$pause;
+				$end = GuardNgin_Rules::now() + self::WAIT;
 				do {
 					$is = $ask();
 					if ( false === $is ) {
@@ -317,8 +314,8 @@ class GuardNgin_Tidy {
 						self::know( $name, self::sum( $name ) );
 						return $say( '', false, true );
 					}
-					usleep( (int) ( self::$pause * 1000000 ) );
-				} while ( microtime( true ) < $end );
+					GuardNgin_Rules::pause( 1 );
+				} while ( GuardNgin_Rules::now() < $end );
 				if ( null === $is ) {
 					return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'with the new rule the website gave no clear answer, so it was taken out again.', true );
 				}
@@ -370,11 +367,11 @@ class GuardNgin_Tidy {
 					return null;
 				}
 			}
-			$stop = microtime( true ) + self::LIMIT;
+			$stop = GuardNgin_Rules::now() + self::LIMIT;
 			return $do(
 				static function () use ( $all, $word, $stop ) {
 					foreach ( array_slice( $all, 1 ) as $one ) {
-						$is = microtime( true ) < $stop ? self::opens( $one, $word ) : null;
+						$is = GuardNgin_Rules::now() < $stop ? self::opens( $one, $word ) : null;
 						if ( false !== $is ) {
 							return $is;
 						}
@@ -716,13 +713,13 @@ class GuardNgin_Tidy {
 	private static function turn( $names, $type, $seconds ) {
 		global $wpdb;
 		$out  = array( 'done' => array(), 'failed' => array() );
-		$end  = microtime( true ) + $seconds;
+		$end  = GuardNgin_Rules::now() + $seconds;
 		$loud = $wpdb->suppress_errors( true );
 		// Somebody works with the table for a long time: give up soon. Everybody else would have to wait behind this.
 		$wpdb->query( 'SET SESSION lock_wait_timeout = 5' );
 		try {
 			foreach ( $names as $name ) {
-				if ( microtime( true ) >= $end ) {
+				if ( GuardNgin_Rules::now() >= $end ) {
 					break;
 				}
 				if ( ! GuardNgin_Fixes::note( array(), array( 'tables' => array_merge( $out['done'], array( $name ) ) ) ) ) {

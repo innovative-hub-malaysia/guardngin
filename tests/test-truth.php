@@ -275,7 +275,7 @@ group( 'truth: no answer is not "nothing found"', static function () {
 		return $i['status'] . ' ' . $i['title'] . ( isset( $i['unknown'] ) ? ' ' . $i['unknown'] : '' );
 	};
 	$C   = 'GuardNgin_Check_Settings';
-	same( 'settings: Google', array( 'ok Google may show this site', 'ask This site is hidden from Google', 'ask This site is hidden from Google', 'info It could not be checked whether Google may show this site try' ), array( $say( $C::judge_search( true, true, false ) ), $say( $C::judge_search( true, true, true ) ), $say( $C::judge_search( false, false, false ) ), $say( $C::judge_search( true, false, false ) ) ) );
+	same( 'settings: Google', array( 'ok Google may show this site', 'ask This site is hidden from Google', 'fix This site is hidden from Google', 'info It could not be checked whether Google may show this site try' ), array( $say( $C::judge_search( true, true, false ) ), $say( $C::judge_search( true, true, true ) ), $say( $C::judge_search( false, false, false ) ), $say( $C::judge_search( true, false, false ) ) ) );
 	$two = static function ( $home, $site ) use ( $C ) {
 		$GLOBALS['options'] = array( 'home' => $home, 'siteurl' => $site ) + $GLOBALS['options'];
 		$i                  = $C::address();
@@ -775,10 +775,13 @@ group( 'truth: a part could not be checked', static function () {
 
 	// Too long: now it is for a person.
 	$html = gn_board( gn_gap( 'files-core', 'WordPress files could not be compared', 9 ) );
-	same( 'stuck: a thing to do', array( '1 thing to do', array( 'This could not be checked for 9 days' ), array() ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'Needs you now' ) ) );
-	same( 'stuck: it says what, and whom to tell', array( 1, 1, 1 ), array( substr_count( $html, 'WordPress files could not be compared. GuardNgin tried it again' ), substr_count( $html, 'Ask Innovative Hub and write' ), substr_count( $html, 'data-item="files-core"' ) ) );
+	same( 'stuck: work for somebody else, and never "All fine"', array( 'Nothing to do', array( 'This could not be checked for 9 days' ), array(), array() ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), gn_titles( $html, 'To do' ), gn_titles( $html, 'Needs you now' ) ) );
+	same( 'stuck: it says what, and for whom it is', array( 1, 1, 1 ), array( substr_count( $html, 'WordPress files could not be compared. GuardNgin tried it again' ), substr_count( gn_top( $html )['line'], '1 point is for Innovative Hub, not for you.' ), substr_count( $html, 'data-item="files-core"' ) ) );
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ), gn_gap( 'security-ssl', 'y', 20 ), gn_gap( 'php-values', 'z', 1 ) );
-	same( 'stuck: several are one thing', array( '1 thing to do', array( '2 points could not be checked for more than a week' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), substr_count( $html, '<span>Security and Files. ' ) ) );
+	same( 'stuck: several are one line', array( 'Nothing to do', array( '2 points could not be checked for more than a week' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), substr_count( $html, '<p>Security and Files. ' ) ) );
+	// The break-in check is never a quiet line, and the other points stay one.
+	$html = gn_board( gn_gap( 'files-core', 'x', 9 ), gn_gap( 'hacked-timers', 'y', 3 ) );
+	same( 'stuck: a break-in check that cannot look is a thing to do', array( '1 thing to do', array( 'This could not be checked for 3 days' ), array( 'This could not be checked for 9 days' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ), substr_count( $html, 'Ask Innovative Hub and write' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'files-core' ) ) );
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ) );
 	same( 'stuck: ignored is said', array( 'Nothing to do', 1, array( 'todo', '1 ignored' ), 1 ), array( gn_top( $html )['title'], substr_count( gn_top( $html )['line'], '1 point in Files was ignored.' ), gn_area( $html, 'files' ), substr_count( $html, 'Look at this again' ) ) );
@@ -1061,24 +1064,24 @@ group( 'truth: administrators', static function () {
 group( 'truth: words that say no more than the check', static function () {
 	$t    = 'GuardNgin_Tools';
 	$rows = array(
-		array( 'settings-address', 'Site address: http://a.test', 'Both addresses are the same, but they do not start with https.', 'The website has no lock in the browser', false ),
-		array( 'settings-address', 'Site address: https://a.test', 'WordPress address: https://a.test/wp. Both should be the same and start with https.', 'The two addresses of the website do not match', false ),
+		array( 'settings-address', 'Site address: http://a.test', 'Both addresses are the same, but they do not start with https.', 'The website has no lock in the browser', false, 'To do' ),
+		array( 'settings-address', 'Site address: https://a.test', 'WordPress address: https://a.test/wp. Both should be the same and start with https.', 'The two addresses of the website do not match', false, 'To do' ),
 		array( 'updates-itself', 'GuardNgin could not update itself', '', 'GuardNgin is not the newest version', false ),
 		array( 'updates-itself', 'GuardNgin cannot update itself', '', 'GuardNgin cannot update itself here', false ),
 		array( 'updates-itself', 'GuardNgin did not update itself', '', 'GuardNgin did not update itself', false ),
 		array( 'updates-itself', 'GuardNgin cannot look for new versions', '', 'GuardNgin cannot see if there is a new version', false ),
 		array( 'cache-works', 'WP Rocket is not active', '', 'GuardNgin does not see a cache on this website', false ),
 		array( 'cache-works', 'WP Rocket is active, but its cache does not work', '', 'The website is slower than it should be', false ),
-		array( 'security-plugin', 'All-In-One Security is not active', '', 'GuardNgin does not see a security plugin on this website', false ),
+		array( 'security-plugin', 'All-In-One Security is not active', '', 'GuardNgin does not see a security plugin on this website', false, 'To do' ),
 		array( 'pictures-rule', 'The rule for WebP copies needs its newer lines', '', 'The rule for the small pictures can be better', false ),
-		array( 'forms-page-9', 'Form "Contact": the form is not on the page', '', 'A contact form is not on its page', false ),
-		array( 'forms-page-9', 'Form "Contact": the page answers 500', '', 'The page with a contact form does not open', false ),
-		array( 'forms-page-9', 'Form "Contact": its script is missing on the page', '', 'A contact form may not work on its page', false ),
+		array( 'forms-page-9', 'Form "Contact": the form is not on the page', '', 'A contact form is not on its page', false, 'To do' ),
+		array( 'forms-page-9', 'Form "Contact": the page answers 500', '', 'The page with a contact form does not open', false, 'To do' ),
+		array( 'forms-page-9', 'Form "Contact": its script is missing on the page', '', 'A contact form may not work on its page', false, 'To do' ),
 		array( 'updates-itself', 'WordPress took the new version of GuardNgin back', '', 'GuardNgin is not the newest version', false ),
-		array( 'email-spf', 'SPF: no record', '', 'The domain does not say correctly who may send its emails', false ),
+		array( 'email-spf', 'SPF: no record', '', 'The domain does not say correctly who may send its emails', false, 'To do' ),
 		array( 'email-dkim', 'DKIM: no key found', '', 'GuardNgin does not see a signature for the emails of this company', false ),
 		array( 'email-dmarc', 'DMARC: no record', '', 'The domain does not say what to do with false emails', false ),
-		array( 'settings-admin-email', 'The administration email has the domain of this website, and the address for the form tests too', '', 'Nobody has checked who gets the messages of WordPress', false ),
+		array( 'settings-admin-email', 'The administration email has the domain of this website, and the address for the form tests too', '', 'Nobody has checked who gets the messages of WordPress', false, 'To do' ),
 		array( 'pictures-cdn', 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', '', 'New pictures get no small copy', false ),
 		array( 'security-ssl', 'SSL is valid for -3 days', '', 'The certificate of the website has ended', true ),
 		array( 'security-ssl', 'SSL is valid for 0 days', '', 'The certificate of the website ends today', true ),
@@ -1086,7 +1089,7 @@ group( 'truth: words that say no more than the check', static function () {
 		array( 'security-ssl', 'SSL is valid for 1 days', '', 'The lock in the browser ends in 1 day', false ),
 	);
 	foreach ( $rows as $x ) {
-		same( "exact: $x[1] $x[2]", array( $x[3] ), gn_titles( gn_board( $t::item( $x[0], 'ask', $x[1], $x[2] ) ), $x[4] ? 'Needs you now' : 'To do' ) );
+		same( "exact: $x[1] $x[2]", array( $x[3] ), gn_titles( gn_board( $t::item( $x[0], 'ask', $x[1], $x[2] ) ), $x[4] ? 'Needs you now' : ( $x[5] ?? 'note' ) ) );
 	}
 	// Something with which nobody can do anything is no thing to do.
 	$html = gn_board( $t::item( 'settings-permalinks', 'info', 'Permalinks: /%year%/%postname%/' ), $t::item( 'php-version', 'info', 'PHP 8.6.1 is newer than the recommended version' ) );
@@ -1097,7 +1100,7 @@ group( 'truth: words that say no more than the check', static function () {
 	foreach ( array( array( '/%postname%/', 'ok' ), array( '/%year%/%postname%/', 'info' ), array( '', 'info' ) ) as list( $form, $status ) ) {
 		same( "exact: page addresses $form", $status, GuardNgin_Check_Settings::judge_form( $form )['status'] );
 	}
-	same( 'exact: no https in two places is one thing', '1 thing to do', gn_top( gn_board( $t::item( 'settings-address', 'ask', $rows[0][1], $rows[0][2] ), $t::item( 'security-ssl', 'ask', 'The site address is not https' ) ) )['title'] );
+	same( 'exact: no https in two places is one point', array( 'The website has no lock in the browser' ), gn_titles( gn_board( $t::item( 'settings-address', 'ask', $rows[0][1], $rows[0][2] ), $t::item( 'security-ssl', 'ask', 'The site address is not https' ) ), 'To do' ) );
 } );
 
 group( 'truth: odd things in the results', static function () {
@@ -1147,7 +1150,7 @@ group( 'truth: the page tells what did not finish, and only a click counts', sta
 	same( 'page: in short words, without the answer of the server', array( 1, 0 ), array( substr_count( $js, "'The last check stopped early. '" ), preg_match( '~remember\( text|did not come to its end\. ~', $js ) ) );
 	same( 'page: "from the check before" only when something from it is on the page', 1, substr_count( $js, "board.querySelector( '.gn-part:not(.gn-well)' ) ? 'What you see is from the check before.' : 'Press Check now to do it again.'" ) );
 	same( 'page: nothing to do: only the part that is hidden then', array( 1, 1 ), array( substr_count( gn_board(), '<section class="gn-part' ), substr_count( gn_board(), '<section class="gn-part gn-well"' ) ) );
-	same( 'page: something to do: this part stays', 2, substr_count( gn_board( GuardNgin_Tools::item( 'content-404', 'ask', 'Pages that were not found: 11' ) ), '<section class="gn-part' ) );
+	same( 'page: something to do: this part stays', 2, substr_count( gn_board( GuardNgin_Tools::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), '<section class="gn-part' ) );
 	same( 'page: and nothing is called working well', array( 1, 1 ), array( substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ), '.gn-doubt > .gn-well { display: none; }' ), substr_count( gn_board(), 'gn-part gn-well"' ) ) );
 	update_option( $R::HISTORY, array() );
 	delete_option( $R::RESULTS );

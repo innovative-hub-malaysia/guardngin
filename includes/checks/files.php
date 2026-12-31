@@ -40,7 +40,7 @@ class GuardNgin_Check_Files {
 		if ( ! $sums ) {
 			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) + array( 'unknown' => 'try' ) );
 		}
-		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'wp-admin' => '', 'wp-includes' => '' );
+		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'rest' => '', 'wp-admin' => '', 'wp-includes' => '' );
 		$names      = array_keys( $sums );
 		for ( $max = count( $names ); $job->data['n'] < $max; ) {
 			$name = $names[ $job->data['n']++ ];
@@ -58,11 +58,16 @@ class GuardNgin_Check_Files {
 				ABSPATH . $dir,
 				static function ( $f ) use ( $job, $sums, $names ) {
 					$name = GuardNgin_Tools::short( $f->getPathname() );
-					if ( ( $f->isFile() || $f->isLink() ) && ! isset( $sums[ $name ] ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) && count( $job->data['extra'] ) < 2000 ) {
+					if ( ! isset( $sums[ $name ] ) && ( $f->isFile() || $f->isLink() ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) ) {
 						if ( GuardNgin_Leftovers::kind( $name ) ) {
 							return; // Only "Housekeeping" speaks about it, whatever is in it: it looks inside, also without the list of wordpress.org.
 						}
-						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
+						if ( count( $job->data['extra'] ) < 2000 ) {
+							$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
+						} else {
+							// Not named, but ignoring ends when one of these changes too.
+							$job->data['rest'] = md5( $job->data['rest'] . $name . GuardNgin_Ignored::content( $f->getPathname() ) );
+						}
 					}
 				},
 				$job->data[ $dir ]
@@ -77,20 +82,41 @@ class GuardNgin_Check_Files {
 		foreach ( array( 'cut', 'extra' ) as $k ) {
 			$r[ $k ] = array_merge( $r[ $k ], $root[ $k ] );
 		}
+		$changed = GuardNgin_Ignored::exact( $r['changed'], self::under( ABSPATH, $r['changed'] ), $job );
+		$extra   = GuardNgin_Ignored::exact( $r['extra'] ? array_merge( $r['extra'], array( $r['rest'] ) ) : array(), self::under( ABSPATH, $r['extra'] ), $job );
+		if ( null === $changed || null === $extra ) {
+			return null;
+		}
 		$out = $fire ? array( $t::item( 'files-core-firewall', 'ok', 'Files of the firewall in the public folder: ' . count( $fire ), $t::join( $fire ) . '. Leave them there: without them the website can stop.' ) ) : array();
 		if ( $r['changed'] ) {
-			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Ask the hosting company for a copy of these files first, because it can be a hack. Then put the official files back: Dashboard > Updates > Re-install.' );
+			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Ask the hosting company for a copy of these files first, because it can be a hack. Then put the official files back: Dashboard > Updates > Re-install.' ) + $changed + array( 'seen' => GuardNgin_Again::seen( $r['changed'] ) );
 		}
 		if ( $r['missing'] ) {
-			$out[] = $t::item( 'files-core-missing', 'ask', 'WordPress files are missing: ' . count( $r['missing'] ), $t::join( $r['missing'] ) . '. Put them back: Dashboard > Updates > Re-install.' );
+			$out[] = $t::item( 'files-core-missing', 'ask', 'WordPress files are missing: ' . count( $r['missing'] ), $t::join( $r['missing'] ) . '. Put them back: Dashboard > Updates > Re-install.' ) + array( 'seen' => GuardNgin_Again::seen( $r['missing'] ) );
 		}
 		if ( $r['cut'] ) {
-			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' );
+			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' ) + array( 'seen' => GuardNgin_Again::seen( $r['cut'] ) );
 		}
 		if ( $r['extra'] ) {
-			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' );
+			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $extra + array( 'seen' => GuardNgin_Again::seen( $r['extra'] ) );
 		}
 		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
+	}
+
+	/**
+	 * Full paths of files in a folder.
+	 *
+	 * @param string $dir   Folder.
+	 * @param array  $names Names in it.
+	 * @return array
+	 */
+	private static function under( $dir, $names ) {
+		return array_map(
+			static function ( $name ) use ( $dir ) {
+				return $dir . $name;
+			},
+			$names
+		);
 	}
 
 	/**
@@ -128,15 +154,21 @@ class GuardNgin_Check_Files {
 	 * @return array Name => md5. Empty when wordpress.org did not answer.
 	 */
 	private static function sums() {
-		static $sums = null;
-		if ( null === $sums ) {
+		if ( null === self::$sums ) {
 			require_once ABSPATH . 'wp-admin/includes/update.php';
-			$sums = get_core_checksums( get_bloginfo( 'version' ), get_locale() );
-			$sums = is_array( $sums ) ? $sums : get_core_checksums( get_bloginfo( 'version' ), 'en_US' );
-			$sums = is_array( $sums ) ? $sums : array();
+			$sums       = get_core_checksums( get_bloginfo( 'version' ), get_locale() );
+			$sums       = is_array( $sums ) ? $sums : get_core_checksums( get_bloginfo( 'version' ), 'en_US' );
+			self::$sums = is_array( $sums ) ? $sums : array();
 		}
-		return $sums;
+		return self::$sums;
 	}
+
+	/**
+	 * What it was in this request.
+	 *
+	 * @var array|null
+	 */
+	private static $sums = null;
 
 	/**
 	 * Compare one official file with the real one.
@@ -180,7 +212,7 @@ class GuardNgin_Check_Files {
 	public static function plugins( $job ) {
 		$t          = 'GuardNgin_Tools';
 		$all        = GuardNgin_Sight::plugins();
-		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'known' => 0, 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array() );
+		$job->data += array( 'todo' => array_keys( $all ), 'bad' => array(), 'none' => array(), 'known' => 0, 'good' => 0, 'n' => 0, 'at' => '', 'diff' => array(), 'paths' => array(), 'sums' => array(), 'seen' => array() );
 		while ( $job->data['todo'] ) {
 			$file = $job->data['todo'][0];
 			$slug = dirname( $file );
@@ -198,8 +230,14 @@ class GuardNgin_Check_Files {
 					GuardNgin_Sight::miss( 'net', 'downloads.wordpress.org' );
 				} else {
 					$done = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'], $job );
-					if ( $done && $job->data['diff'] ) {
-						$job->data['bad'][] = $all[ $file ]['Name'] . ': ' . $t::join( $job->data['diff'], 4 );
+					$sum  = $done ? GuardNgin_Ignored::exact( $job->data['diff'], $job->data['paths'], $job ) : null;
+					$done = null !== $sum;
+					if ( $sum ) {
+						$job->data['bad'][]         = $all[ $file ]['Name'] . ': ' . $t::join( $job->data['diff'], 4 );
+						$job->data['sums'][ $slug ] = $sum;
+						foreach ( array_slice( $job->data['diff'], 0, 5 ) as $name ) {
+							$job->data['seen'][] = $t::short( WP_PLUGIN_DIR . '/' . $slug . '/' . preg_replace( '~ \\((?:gone|changed|extra)\\)$~', '', $name ) );
+						}
 					} elseif ( $done ) {
 						++$job->data['good'];
 					}
@@ -209,14 +247,14 @@ class GuardNgin_Check_Files {
 				return null;
 			}
 			array_shift( $job->data['todo'] );
-			$job->data = array_merge( $job->data, array( 'n' => 0, 'at' => '', 'diff' => array() ) );
+			$job->data = array_merge( $job->data, array( 'n' => 0, 'at' => '', 'diff' => array(), 'paths' => array(), 'behind' => array() ) );
 			if ( $job->data['todo'] && ! GuardNgin_Job::more() ) {
 				return null;
 			}
 		}
 		$bad  = $job->data['bad'];
 		$none = $job->data['none'];
-		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) );
+		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) + GuardNgin_Ignored::exact( $job->data['sums'] ) + ( $bad ? array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) : array() ) );
 		// Never in silence: nobody compares the files of the known ones either.
 		$known = $job->data['known'] ? 'There is also no official list for ' . $t::known( $job->data['known'] ) . ', so changes in their files are not seen here.' : '';
 		if ( $none ) {
@@ -230,13 +268,15 @@ class GuardNgin_Check_Files {
 	/**
 	 * Folders in the plugins folder that WordPress does not know.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	public static function plugin_folders() {
+	public static function plugin_folders( $job ) {
 		$t       = 'GuardNgin_Tools';
 		$all     = GuardNgin_Sight::plugins( $closed );
 		$folders = array_flip( array_merge( array_map( 'dirname', array_keys( $all ) ), $closed ) );
 		$odd     = array();
+		$paths   = array();
 		if ( ! $all ) {
 			return array(); // Without the list every folder would be odd.
 		}
@@ -244,10 +284,15 @@ class GuardNgin_Check_Files {
 			$name = basename( $f );
 			$dir  = GuardNgin_Sight::is_dir( $f );
 			if ( $dir ? ! isset( $folders[ $name ] ) : ( 'index.php' !== $name && preg_match( self::PHP, $name ) && ! isset( $all[ $name ] ) ) ) {
-				$odd[] = $name . ( $dir && ! GuardNgin_Sight::glob( $f . '/*' ) ? ' (empty)' : '' );
+				$odd[]   = $name . ( $dir && ! GuardNgin_Sight::glob( $f . '/*' ) ? ' (empty)' : '' );
+				$paths[] = $f;
 			}
 		}
-		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these, so they cannot be deleted under Plugins. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) ) : array();
+		$sum = GuardNgin_Ignored::exact( $odd, $paths, $job );
+		if ( null === $sum ) {
+			return null;
+		}
+		return $odd ? array( $t::item( 'files-plugin-folders', 'ask', 'In the plugins folder, but not a plugin: ' . count( $odd ), $t::join( $odd ) . '. WordPress does not list these, so they cannot be deleted under Plugins. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $sum ) : array();
 	}
 
 	/**
@@ -271,10 +316,12 @@ class GuardNgin_Check_Files {
 			if ( false === $is ) {
 				// A picture that is not there cannot be a hack: some plugins ship without them.
 				if ( ! preg_match( '~\.(png|jpe?g|gif|svg|webp|md|txt|map|scss|less|po|pot)$~i', $name ) ) {
-					$job->data['diff'][] = $name . ' (gone)';
+					$job->data['diff'][]  = $name . ' (gone)';
+					$job->data['paths'][] = $path;
 				}
 			} elseif ( $is && $sums && ! in_array( $is, $sums, true ) ) {
-				$job->data['diff'][] = $name . ' (changed)';
+				$job->data['diff'][]  = $name . ' (changed)';
+				$job->data['paths'][] = $path;
 			}
 			if ( ! GuardNgin_Job::more() ) {
 				return false;
@@ -285,7 +332,8 @@ class GuardNgin_Check_Files {
 			static function ( $f ) use ( $job, $files, $dir ) {
 				$name = substr( wp_normalize_path( $f->getPathname() ), strlen( wp_normalize_path( $dir ) ) + 1 );
 				if ( preg_match( self::PHP, $name ) && ! isset( $files[ $name ] ) && $f->isFile() ) {
-					$job->data['diff'][] = $name . ' (extra)';
+					$job->data['diff'][]  = $name . ' (extra)';
+					$job->data['paths'][] = $f->getPathname();
 				}
 			},
 			$job->data['at']
@@ -309,7 +357,7 @@ class GuardNgin_Check_Files {
 				}
 				$name = GuardNgin_Tools::short( $f->getPathname() );
 				if ( ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
-					$job->data['php'][] = $name;
+					$job->data['php'][] = $f->getPathname();
 					return;
 				}
 				++$job->data['known_n'];
@@ -320,15 +368,16 @@ class GuardNgin_Check_Files {
 			},
 			$job->data['at']
 		);
-		if ( ! $all ) {
+		$sum = $all ? GuardNgin_Ignored::exact( $job->data['php'], $job->data['php'], $job ) : null;
+		if ( null === $sum ) {
 			return null;
 		}
-		$php   = $job->data['php'];
+		$php   = array_map( array( $t, 'short' ), $job->data['php'] );
 		$known = $job->data['known_n'];
 		if ( ! $php && $known ) {
 			return array( $t::item( 'files-uploads-php', 'ok', 'Only known PHP files in uploads: ' . $known . ( $known === $job->data['aios'] ? ' (All-In-One Security)' : '' ), 'They do nothing when somebody opens them: empty index.php files, or data after a stop. ' . implode( ', ', $job->data['known'] ) . ( $known > 4 ? ' and ' . ( $known - 4 ) . ' more' : '' ) . '.' ) );
 		}
-		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) );
+		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) + $sum + ( $php ? array( 'seen' => GuardNgin_Again::seen( $php ) ) : array() ) );
 	}
 
 	/**
@@ -408,7 +457,11 @@ class GuardNgin_Check_Files {
 		}
 		$t     = 'GuardNgin_Tools';
 		$k     = GuardNgin_Cache_Rule::known();
-		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) ) : array();
+		$sum   = GuardNgin_Ignored::exact( array_merge( $k['php'], $k['rest'] ), GuardNgin_Cache_Rule::paths( $k['php'] ), $job );
+		if ( null === $sum ) {
+			return null;
+		}
+		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) + $sum + array( 'seen' => GuardNgin_Again::seen( $k['php'] ) ) ) : array();
 		if ( $k['tpl'] ) {
 			$out[] = $t::item( 'files-cache-templates', 'info', 'Template files in the folder for saved pages: ' . array_sum( array_column( $k['tpl'], 1 ) ), 'They look like files of Smarty, Twig or Blade. GuardNgin cannot prove it. They are in ' . $t::join( array_keys( $k['tpl'] ), 5 ) . '. Usually a theme or a plugin makes them, and only that one opens them.' );
 		}
@@ -454,29 +507,79 @@ class GuardNgin_Check_Files {
 	}
 
 	/**
+	 * Is this a small file that proves to a service that the domain is ours? The name alone proves nothing: such a file is short
+	 * and has no code in it, and the one of Google names itself.
+	 *
+	 * @param string $name Name in the public folder.
+	 * @return string Whose. Empty = it is something else.
+	 */
+	private static function proof( $name ) {
+		$known = array(
+			'~^ms\d{6,12}\.txt$~i'                                              => 'Microsoft 365',
+			'~^google[0-9a-f]{8,}\.html$~i'                                      => 'Google',
+			'~^BingSiteAuth\.xml$~i'                                             => 'Bing',
+			'~^yandex_[0-9a-f]+\.(?:html|txt)$~i'                                => 'Yandex',
+			'~^baidu_verify_[\w-]+\.html$~i'                                     => 'Baidu',
+			'~^naver[0-9a-f]{20,}\.html$~i'                                      => 'Naver',
+			'~^pinterest-[0-9a-z]+\.html$~i'                                     => 'Pinterest',
+			'~^ahrefs_[0-9a-f]+$~i'                                              => 'Ahrefs',
+			'~^loaderio-[0-9a-f]+\.(?:html|txt)$~i'                              => 'loader.io',
+			'~^apple-developer-merchantid-domain-association(?:\.txt)?$~i'       => 'Apple Pay',
+			'~^apple-app-site-association$~i'                                    => 'app of Apple',
+			'~^assetlinks\.json$~i'                                              => 'app of Google',
+			'~^[0-9a-f]{32}\.txt$~i'                                             => 'IndexNow',
+		);
+		foreach ( $known as $regex => $whose ) {
+			if ( ! preg_match( $regex, $name ) ) {
+				continue;
+			}
+			// The one of Apple Pay is the longest, about 9 KB.
+			$text = GuardNgin_Sight::text( ABSPATH . $name, 20001 );
+			$self = 'Google' === $whose ? $name : ( 'IndexNow' === $whose ? substr( $name, 0, 32 ) : '' );
+			$fine = is_string( $text ) && strlen( $text ) <= 20000 && ! preg_match( '~<\?php|<\?=|<script|<iframe~i', $text ) && ( '' === $self || false !== stripos( $text, $self ) );
+			return $fine ? $whose : '';
+		}
+		return '';
+	}
+
+	/**
 	 * Old copies that anybody can download.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	public static function open_files() {
-		$t    = 'GuardNgin_Tools';
-		$open = array();
+	public static function open_files( $job ) {
+		$t     = 'GuardNgin_Tools';
+		$open  = array();
+		$paths = array();
 		foreach ( array( ABSPATH, WP_CONTENT_DIR . '/', WP_CONTENT_DIR . '/uploads/' ) as $dir ) {
 			foreach ( GuardNgin_Sight::names( $dir ) as $name ) {
 				if ( GuardNgin_Sight::is_file( $dir . $name ) && self::is_open_copy( $name ) ) {
-					$open[] = $t::short( $dir . $name );
+					$open[]  = $t::short( $dir . $name );
+					$paths[] = $dir . $name;
 				}
 			}
 		}
-		$known = '~^(\.htaccess(\.guardngin)?|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|google[0-9a-f]+\.html|BingSiteAuth\.xml|.*\.php)$~i';
+		$sum = GuardNgin_Ignored::exact( $open, $paths, $job );
+		if ( null === $sum ) {
+			return null;
+		}
+		$known = '~^(\.htaccess(\.guardngin)?|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|.*\.php)$~i';
 		$other = array();
+		$proof = array();
 		foreach ( GuardNgin_Sight::names( ABSPATH ) as $name ) {
+			$whose = GuardNgin_Sight::is_file( ABSPATH . $name ) ? self::proof( $name ) : '';
+			if ( $whose ) {
+				$proof[] = $name . ' (' . $whose . ')';
+				continue;
+			}
 			if ( GuardNgin_Sight::is_file( ABSPATH . $name ) && ! preg_match( $known, $name ) && ! self::is_open_copy( $name ) ) {
 				$other[] = $name;
 			}
 		}
 		$more = $other ? array( $t::item( 'files-public-other', 'info', 'Other files in the public folder: ' . count( $other ), $t::join( $other ) . '. Often the proof for a service that the domain is yours. Ask the hosting company to delete what is not needed any more.' ) ) : array();
-		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Anybody can download them. Ask the hosting company to send you a copy, and then to delete them on the server.' : '' ) ) );
+		$proof ? $more[] = $t::item( 'files-public-proof', 'ok', 'Proofs that the domain is yours: ' . count( $proof ), $t::join( $proof ) . '. Keep them: without its file a service can stop to work.' ) : null;
+		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Anybody can download them. Ask the hosting company to send you a copy, and then to delete them on the server.' : '' ) + $sum ) );
 	}
 
 	/**

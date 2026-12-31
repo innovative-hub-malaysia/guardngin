@@ -404,11 +404,17 @@ function gn_board( ...$items ) {
  * Titles of the rows of a group.
  *
  * @param string $html  Dashboard.
- * @param string $group Name of the group.
+ * @param string $group Name of the group, or note.
  * @return array
  */
 function gn_titles( $html, $group ) {
 	$html = explode( 'class="gn-areas"', $html )[0];
+	if ( 'note' === $group ) {
+		// The notices: what a person in wp-admin cannot solve. Of our team in their own block, of the client in one row.
+		preg_match_all( '~<span class="gn-nosign"></span><span class="gn-who"><b>(.*?)</b>~', preg_match( '~<section class="gn-part gn-team">.*?</section>~s', $html, $team ) ? $team[0] : '', $own );
+		preg_match_all( '~<li><p class="gn-strong">(.*?)</p>~', explode( 'data-key="notes"', $html . 'data-key="notes"' )[1], $m );
+		return array_map( 'html_entity_decode', array_merge( $own[1], $m[1] ) );
+	}
 	preg_match_all( '~<span class="screen-reader-text">' . $group . ': </span>(.*?)</b>~', $html, $m );
 	return array_map( 'html_entity_decode', $m[1] );
 }
@@ -448,7 +454,7 @@ group( 'look: numbers', static function () {
 	same( 'look: all are urgent', array( '2 things to do', '2 of them are urgent.' ), $h1( gn_board( $t::item( 'files-open-copies', 'ask', 'Old backups that anybody can download: 1' ), $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) ) );
 	same( 'look: both groups', array( '2 things to do', '1 of them is urgent.' ), $h1( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ), $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) ) );
 	// Two checks that say the same are one thing.
-	same( 'look: the same words count once', array( '1 thing to do', '' ), $h1( gn_board( $t::item( 'files-not-finished', 'ask', 'A part of this check did not finish' ), $t::item( 'speed-not-finished-2', 'ask', 'A part of this check did not finish' ) ) ) );
+	same( 'look: the same words count once', array( 'Nothing to do', '1 point is for Innovative Hub, not for you.' ), $h1( gn_board( $t::item( 'files-not-finished', 'ask', 'A part of this check did not finish' ), $t::item( 'speed-not-finished-2', 'ask', 'A part of this check did not finish' ) ) ) );
 	same( 'look: ideas and good news are nothing to do', array( 'All fine', '' ), $h1( gn_board( $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ), $t::item( 'php-version', 'info', 'PHP 8.3' ), $t::item( 'php-modules', 'ok', 'All there' ) ) ) );
 	$own = gn_board( $t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' ) );
 	same( 'look: what happens by itself is nothing to do', array( 'All fine', 1, 0 ), array( $h1( $own )[0], substr_count( $own, 'GuardNgin is on it</b>' ), substr_count( $own, 'data-do="fix"' ) ) );
@@ -465,6 +471,173 @@ group( 'look: numbers', static function () {
 	delete_option( GuardNgin_Runner::RESULTS );
 	$html = GuardNgin_Board::board();
 	same( 'look: before the first check', array( 1, 0, 1 ), array( substr_count( $html, 'Not checked yet' ), substr_count( $html, 'fine' ), substr_count( $html, 'data-do="all"' ) ) );
+} );
+
+/** Results of real checks on a test website, each by that version of GuardNgin, as if they were from five minutes ago. */
+function gn_samples() {
+	$all = json_decode( file_get_contents( __DIR__ . '/samples/results.json' ), true );
+	foreach ( $all as $v => $parts ) {
+		$late = time() - 300 - max( array_column( $parts, 'time' ) );
+		array_walk_recursive(
+			$parts,
+			static function ( &$x, $key ) use ( $late ) {
+				$x = in_array( $key, array( 'time', 'since' ), true ) ? $x + $late : $x;
+			}
+		);
+		$all[ $v ] = array_map(
+			static function ( $r ) {
+				return isset( $r['version'] ) ? array( 'version' => GUARDNGIN_VERSION ) + $r : $r;
+			},
+			$parts
+		);
+	}
+	return $all;
+}
+
+// A check that was cut off, an old version or a tool can leave a result without a field that this version always writes.
+group( 'look: old and half results', static function () {
+	$R    = 'GuardNgin_Runner';
+	$read = static function ( $all ) use ( $R ) {
+		update_option( $R::RESULTS, $all );
+		GuardNgin_Ignored::report(); // It reads the same option by itself.
+		GuardNgin_Again::open(); // And what the hourly look asks: `seen` of each open point.
+		return GuardNgin_Board::summary() . GuardNgin_Board::board() . implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array_keys( $R::modules() ) ) );
+	};
+	$fine = static function ( $html ) {
+		return preg_match( '~(\d+) of \d+ areas|All (\d+) areas~', $html, $m ) ? (int) end( $m ) : 0;
+	};
+	$bad  = static function () {
+		return $GLOBALS['failed'];
+	};
+	$seen = array();
+	foreach ( gn_samples() as $v => $all ) {
+		$was   = $bad();
+		$whole = $read( $all );
+		$list  = $R::results();
+		foreach ( $all as $id => $r ) {
+			foreach ( $r['items'] as $n => $i ) {
+				$seen[ $v ][] = $i === array_intersect_key( $list[ $id ]['items'][ $n ], $i ) || 'fix' === $i['status'];
+			}
+		}
+		same( "half, $v: complete results stay as they are, and give no warning", array( true, 0 ), array( ! in_array( false, $seen[ $v ], true ), $bad() - $was ) );
+		// One field away, in all results and in all points.
+		foreach ( array( 'time', 'seconds', 'items', 'version', 'part' ) as $key ) {
+			$was  = $bad();
+			$html = $read(
+				array_map(
+					static function ( $r ) use ( $key ) {
+						return array_diff_key( $r, array( $key => 1 ) );
+					},
+					$all
+				)
+			);
+			same( "half, $v: results without $key", array( 0, true ), array( $bad() - $was, $fine( $html ) <= $fine( $whole ) ) );
+		}
+		foreach ( array( 'id', 'status', 'title', 'detail', 'fix', 'step', 'time', 'unknown', 'since', 'say', 'where', 'confirm' ) as $key ) {
+			$was  = $bad();
+			$half = $all;
+			foreach ( $half as $id => $r ) {
+				foreach ( array_keys( $r['items'] ) as $n ) {
+					unset( $half[ $id ]['items'][ $n ][ $key ] );
+				}
+			}
+			$html = $read( $half );
+			same( "half, $v: points without $key", array( 0, true ), array( $bad() - $was, 'unknown' === $key || $fine( $html ) <= $fine( $whole ) ) );
+		}
+		// Something else in its place.
+		foreach ( array( null, false, '', 'text', 7, array() ) as $odd ) {
+			$was = $bad();
+			$read( array_map( static function () use ( $odd ) {
+				return $odd;
+			}, $all ) );
+			foreach ( array( 'time', 'seconds', 'part', 'items', 'lost', 'closed' ) as $key ) {
+				$read( array_map( static function ( $r ) use ( $odd, $key ) {
+					return array( $key => $odd ) + $r;
+				}, $all ) );
+			}
+			foreach ( array( 'id', 'status', 'title', 'detail', 'fix', 'time', 'since', 'unseen', 'fixes', 'say', 'step', 'where', 'unknown', 'other', 'confirm', 'rule', 'who', 'sum', 'meant', 'seen', 'now', 'calm', 'team' ) as $key ) {
+				$half = $all;
+				foreach ( $half as $id => $r ) {
+					foreach ( $r['items'] as $n => $i ) {
+						$half[ $id ]['items'][ $n ] = array( $key => $odd ) + $i;
+					}
+				}
+				$read( $half );
+			}
+			$half = $all;
+			foreach ( $half as $id => $r ) {
+				$half[ $id ]['items'][] = $odd;
+			}
+			$read( $half );
+			same( "half, $v: " . wp_json_encode( $odd ) . ' in the place of anything', 0, $bad() - $was );
+		}
+	}
+	foreach ( array( null, false, '', 'text', 7 ) as $odd ) {
+		$was = $bad();
+		same( 'half: ' . wp_json_encode( $odd ) . ' in the place of everything', array( 1, 0 ), array( substr_count( $read( $odd ), '<h1 tabindex="-1">Not checked yet</h1><p>The first check takes some minutes. Keep the page open until it is finished.</p><button' ), $bad() - $was ) );
+	}
+
+	// What the page says then. Something that is missing is never good news.
+	$t   = 'GuardNgin_Tools';
+	$one = static function ( $r ) use ( $read ) {
+		gn_board();
+		$all          = get_option( GuardNgin_Runner::RESULTS );
+		$all['files'] = $r;
+		$html         = $read( $all );
+		preg_match( '~<h1[^>]*>(.*?)</h1><p>(.*?)</p>~', $html, $m );
+		return array( $m[1], $m[2], GuardNgin_Admin::card( 'files' ) );
+	};
+	$ok  = array( 'time' => time(), 'items' => array( $t::item( 'files-rights', 'ok', 'Rights' ) ), 'version' => GUARDNGIN_VERSION );
+	same( 'half: without its seconds it is a check like the others, and no number is made up', array( 'All fine', 1 ), array( $one( $ok )[0], preg_match( '~Checked today at \d\d:\d\d\.<~', $one( $ok )[2] ) ) );
+	same( 'half: with them they are said', 1, preg_match( '~Checked today at \d\d:\d\d, 2\.5 s\.<~', $one( $ok + array( 'seconds' => 2.5 ) )[2] ) );
+	$r = $one( array( 'time' => null ) + $ok );
+	same( 'half: nobody knows when it was checked', array( '1 thing to do', 1, 0 ), array( $r[0], preg_match( '~Nobody knows when this was checked\.~', $r[2] ), preg_match( '~19\d\d|\d{4,} days~', $r[1] . $r[2] ) ) );
+	$r = $one( array( 'time' => null, 'items' => array( $ok['items'][0] + array( 'time' => time() - 60 ) ) ) + $ok );
+	same( 'half: its points know it', array( 'All fine', 1 ), array( $r[0], preg_match( '~Checked today at~', $r[2] ) ) );
+	$r = $one( array( 'items' => array( array( 'title' => 'x' ), $ok['items'][0] ) ) + $ok );
+	same( 'half: a point without a name is one that could not be checked', array( 'Nothing to do', 1 ), array( $r[0], preg_match( '~1 part could not be checked~', $r[1] ) ) );
+	$r = $one( array( 'items' => array( array( 'id' => 'files-uploads-php', 'status' => 'ask' ) ) ) + $ok );
+	same( 'half: a sign of a break-in without its text is still there', array( '1 thing to do', 'It is urgent.' ), array( $r[0], substr( $r[1], 0, 13 ) ) );
+
+	// The button of old enquiries has five parts. With one away, or another kind of data in it, there is no button.
+	$meant = array( 'slug' => 'old-cf7', 'mark' => 'abc', 'n' => 2, 'label' => 'They need not be there', 'ask' => 'Why?' );
+	$there = static function ( $meant ) use ( $one, $ok, $t, $bad ) {
+		$was = $bad();
+		return array( preg_match( '~data-do="meant"~', $one( array( 'items' => array( $t::item( 'files-rights', 'ask', 'Old' ) + array( 'meant' => $meant ) ) ) + $ok )[2] ), $bad() - $was );
+	};
+	same( 'half: the button of old enquiries', array( 1, 0 ), $there( $meant ) );
+	foreach ( array_keys( $meant ) as $key ) {
+		same( "half: the button of old enquiries without $key", array( array( 0, 0 ), array( 0, 0 ) ), array( $there( array_diff_key( $meant, array( $key => 1 ) ) ), $there( array( $key => array( 1 ) ) + $meant ) ) );
+	}
+
+	// Who writes: the next check, a new point, and the end of a round.
+	foreach ( gn_samples() as $v => $all ) {
+		$was = $bad();
+		foreach ( array( 'time', 'seconds', 'items' ) as $key ) {
+			update_option( $R::RESULTS, array_map( static function ( $r ) use ( $key ) {
+				return array_diff_key( $r, array( $key => 1 ) );
+			}, $all ) );
+			$R::run( 'email' );
+			$R::run( 'files:rights' );
+			$R::replace( 'forms', $t::item( 'forms-list', 'ok', 'x' ), true );
+			$R::close( 'files', 'files-uploads-php', 'x' );
+		}
+		foreach ( array( 'id', 'status', 'title' ) as $key ) {
+			$half = $all;
+			foreach ( $half as $id => $r ) {
+				foreach ( array_keys( $r['items'] ) as $n ) {
+					unset( $half[ $id ]['items'][ $n ][ $key ] );
+				}
+			}
+			update_option( $R::RESULTS, $half );
+			$R::run( 'email' );
+			$R::run( 'files:rights' );
+			$R::replace( 'forms', $t::item( 'forms-list', 'ok', 'x' ), true );
+			$R::close( 'files', 'files-uploads-php', 'x' );
+		}
+		same( "half, $v: also for the next check", array( 0, true ), array( $bad() - $was, isset( $R::results()['email']['seconds'] ) ) );
+	}
+	delete_option( $R::RESULTS );
 } );
 
 group( 'look: steps and buttons', static function () {
@@ -484,6 +657,8 @@ group( 'look: steps and buttons', static function () {
 	same( 'look: an idea', array( 1, 1, 0 ), array( substr_count( $html, '1 idea for the client' ), substr_count( $html, 'May we turn it off?' ), substr_count( $html, 'data-do="fix"' ) ) );
 	$html = gn_board( $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
 	same( 'look: the pictures have a bar', 1, substr_count( explode( 'class="gn-areas"', $html )[1], 'style="width:33%"' ) );
+	$html = gn_board( $t::item( 'pictures-webp', 'info', '13 of 128 pictures have a WebP copy', '115 of 128 pictures wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.' ), $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
+	same( 'look: and how many wait', 1, substr_count( $html, '4.0 MB now, 12.0 MB before. 115 of 128 pictures wait. About 2 more nights.<' ) );
 } );
 
 group( 'look: pages from other code', static function () {

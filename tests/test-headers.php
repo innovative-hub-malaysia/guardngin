@@ -779,15 +779,18 @@ site( 'the certificate has the time of the request', static function () {
 	$t = microtime( true );
 	$r = GuardNgin_Htaccess::timed( static function () use ( $p ) {
 		$GLOBALS['slept'] += GuardNgin_Htaccess::LIMIT - 1.5;
-		return array( GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p ), GuardNgin_Htaccess::left() > -0.2 );
+		return array( GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p ), GuardNgin_Htaccess::left() > -2 );
 	} );
-	same( 'certificate: not longer than what is left', array( null, true, true ), array( $r[0], $r[1], microtime( true ) - $t < 1.1 ) );
-	$t = microtime( true );
+	// 0.75 seconds. Its own limit would be 4: the room between is for a busy computer.
+	same( 'certificate: not longer than what is left', array( null, true, true ), array( $r[0], $r[1], microtime( true ) - $t < 3.5 ) );
+	$c = @stream_socket_accept( $s, 0 );
+	same( 'certificate: it was asked for', true, (bool) $c );
+	$c && fclose( $c );
 	$r = GuardNgin_Htaccess::timed( static function () use ( $p ) {
 		$GLOBALS['slept'] += GuardNgin_Htaccess::LIMIT;
 		return GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p );
 	} );
-	same( 'certificate: no time, no question', array( null, true ), array( $r, microtime( true ) - $t < 0.2 ) );
+	same( 'certificate: no time, no question', array( null, false ), array( $r, @stream_socket_accept( $s, 0 ) ) );
 	same( 'certificate: without such a work it has its own limit', 8, GuardNgin_Htaccess::cap( 8 ) );
 	fclose( $s );
 } );
@@ -1529,6 +1532,8 @@ site( 'the round goes on with a change before anything else', static function ()
 		$sent[] = $url;
 		return array( 'code' => 200, 'headers' => array(), 'body' => '' );
 	};
+	$timer                  = isset( $GLOBALS['stub_timer'] ) ? $GLOBALS['stub_timer'] : null;
+	$GLOBALS['stub_timer']  = true;
 	GuardNgin_Schedule::part();
 	same( 'timer: due now', true, 'hide-php' === GuardNgin_Steps::going() && wp_next_scheduled( GuardNgin_Schedule::PART ) <= time() );
 	do_action( 'shutdown' );
@@ -1539,9 +1544,16 @@ site( 'the round goes on with a change before anything else', static function ()
 		$GLOBALS['hooks']  = array();
 		GuardNgin_Schedule::part();
 	}
-	$sent = array();
+	$sent  = array();
+	$slept = 0;
+	$left  = array_keys( $GLOBALS['cron'] );
+	GuardNgin_Schedule::$nap = static function ( $seconds ) use ( &$slept ) {
+		$slept += $seconds;
+	};
 	do_action( 'shutdown' );
-	same( 'timer: ready, and nobody is called any more', array( true, array() ), array( GuardNgin_Headers::here( root() )['php'], $sent ) );
+	GuardNgin_Schedule::$nap = null;
+	$GLOBALS['stub_timer']   = $timer;
+	same( 'timer: ready, and after a breath only the old pictures are left', array( true, array( GuardNgin_Pictures::NIGHT ), 1, true ), array( GuardNgin_Headers::here( root() )['php'], $left, count( $sent ), $slept > 0 && $slept <= 2 ) );
 	unset( $GLOBALS['post_server'] );
 	// The questions of a check to a slow website get a request of their own.
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );

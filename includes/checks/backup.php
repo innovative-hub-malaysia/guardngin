@@ -50,7 +50,12 @@ class GuardNgin_Check_Backup {
 				$out[] = $t::item( 'backup-schedule-' . $what, 'ask', 'No automatic backup of the ' . $what, 'Set a schedule in UpdraftPlus > Settings.' );
 			}
 		}
-		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), 'Kept: ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files, ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' );
+		$of = array();
+		foreach ( array_keys( $good ) as $time ) {
+			$of[] = wp_date( 'j F Y', $time );
+		}
+		// One number for people. How many UpdraftPlus is told to keep is another number, and only for our team.
+		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), $of ? 'Of ' . $t::join( $of, 6 ) . '.' : '' ) + array( 'team' => 'UpdraftPlus is set to keep ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files and ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' );
 
 		$size = 0;
 		foreach ( GuardNgin_Sight::glob( $t::updraft_dir() . '/*' ) as $f ) {

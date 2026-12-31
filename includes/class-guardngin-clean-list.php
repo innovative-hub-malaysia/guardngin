@@ -1,0 +1,354 @@
+<?php
+/**
+ * What known plugins leave behind when they are removed. Only what is in this list can be deleted by GuardNgin. Everything
+ * else is only shown.
+ *
+ * Every line was compared on 2027-01-01 with the real plugin from wordpress.org: installed, used, deleted, and what stayed was
+ * counted. Not in the list on purpose, because a person wrote it, or it is a copy or a proof:
+ * - redirects (Redirection, Rank Math), titles and texts for Google (Yoast, Rank Math), numbers of visitors (WP Statistics)
+ * - enquiries, orders, users and files of visitors of any plugin
+ * - backups (ai1wm-backups, aiowps_backups, ithemes-security, wp-file-manager), files that Defender locked away
+ * - lists of sent emails: GuardNgin looks back into them
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Clean_List
+ */
+class GuardNgin_Clean_List {
+
+	/** Start of the names of its fixes. After it comes the plugin. */
+	const FIX = 'clean-';
+
+	/** ManageWP: it has its own point while it is installed, and its keys are never copied. */
+	const WORKER = 'managewp';
+
+	/** Names of ManageWP without a key or an address in them. Only these are in the copy. */
+	const HARMLESS = array( 'worker_migration_version', 'user_hit_count', 'mwp_core_autoupdate', 'mwp_maintenace_mode', 'mwp_incremental_update_active', 'mwp_public_keys_refresh_time', 'mwp_potential_key_time', 'mmb_network_admin_install' );
+
+	/**
+	 * Plugins that only name something and never use it: a list of tables to skip in a copy, a list of plugins that do not go
+	 * together, or a name of their own that looks alike. Each of these places was read in the real plugin (2027-01-01).
+	 */
+	const MENTIONS = array(
+		'wordfence'    => array( 'updraftplus', 'all-in-one-wp-security-and-firewall', 'simple-history', 'jetpack', 'complianz-gdpr' ),
+		'wp-optimize'  => array( 'updraftplus', 'autoptimize' ),
+		'easy-updates' => array( 'updraftplus' ),
+		'link-checker' => array( 'updraftplus' ),
+		'autoptimize'  => array( 'hummingbird-performance', 'litespeed-cache', 'sg-cachepress', 'simple-history', 'wp-smushit' ),
+		'rank-math'    => array( 'litespeed-cache', 'redirection', 'elementor' ),
+		'smush'        => array( 'wp-optimize' ),
+		'sucuri'       => array( 'google-site-kit' ),
+		'managewp'     => array( 'google-site-kit', 'breeze' ),
+	);
+
+	/** Do tables and folders of this list have a point of their own? The tests of the older points switch it off. @var bool */
+	public static $points = true;
+
+	/**
+	 * The plugins.
+	 *
+	 * - name    = for people.
+	 * - by      = parts of the names of the folders of the plugin and its family. While one of them is installed, also when it is
+	 *             switched off, nothing is touched.
+	 * - signs   = every name of this plugin in code has one of these in it.
+	 * - tables  = after the prefix of this website.
+	 * - options, jobs = settings and timed jobs.
+	 * - shows   = short codes and blocks in a page or widget that this plugin fills with life. Only their beginning.
+	 * - folders = in wp-content => files that this plugin writes there. With another file in it the folder is only shown.
+	 *
+	 * @return array
+	 */
+	public static function all() {
+		$logs = '(?:.*/)?(?:index\.(?:php|html)|\.htaccess|[\w.-]+\.(?:log|txt))';
+		return array(
+			self::WORKER    => array(
+				'name'    => 'ManageWP',
+				'by'      => array( 'worker', 'managewp' ),
+				'signs'   => array( 'mwp_', 'mmb_', 'worker_', 'user_hit_count' ),
+				'options' => '(?:mwp_|mmb_|_worker_)\w+|worker_migration_(?:version|lock)|user_hit_count',
+				'jobs'    => '(?:mwp_|mmb_)\w+',
+			),
+			'exactmetrics'  => array(
+				'name'    => 'ExactMetrics',
+				'by'      => array( 'google-analytics-dashboard-for-wp', 'exactmetrics' ),
+				'signs'   => array( 'exactmetrics' ),
+				'tables'  => 'exactmetrics_cache',
+				'options' => '(?:widget_)?exactmetrics[_-].+',
+				'jobs'    => 'exactmetrics_.+',
+				'shows'   => array( '[exactmetrics', '[gadwp_useroptout', 'wp:exactmetrics/' ),
+			),
+			'monsterinsights' => array(
+				'name'    => 'MonsterInsights',
+				'by'      => array( 'google-analytics-for-wordpress', 'google-analytics-premium', 'monsterinsights' ),
+				'signs'   => array( 'monsterinsights' ),
+				'tables'  => 'monsterinsights_cache',
+				'options' => '(?:widget_)?monsterinsights[_-].+',
+				'jobs'    => 'monsterinsights_.+',
+				'shows'   => array( '[monsterinsights', '[gadwp_useroptout', 'wp:monsterinsights/' ),
+			),
+			'simple-history' => array(
+				'name'    => 'Simple History',
+				'by'      => array( 'simple-history' ),
+				'signs'   => array( 'simple_history' ),
+				'tables'  => 'simple_history(?:_contexts)?',
+				'options' => 'simple_history_.+',
+				'jobs'    => 'simple_history/.+',
+			),
+			'wordfence'     => array(
+				'name'    => 'Wordfence',
+				'by'      => array( 'wordfence' ),
+				'signs'   => array( 'wordfence', 'Wordfence', 'wfls_', 'wflogs', 'wf_plugin', 'wfHits', 'wfConfig', 'wfconfig', 'wfhits', 'wfAudit', 'wfaudit', 'wfBad', 'wfbad', 'wfBlock', 'wfblock', 'wfCraw', 'wfcraw', 'wfFile', 'wffile', 'wfHoov', 'wfhoov', 'wfIssu', 'wfissu', 'wfKnow', 'wfknow', 'wfLeech', 'wfleech', 'wfLive', 'wflive', 'wfLock', 'wflock', 'wfLocs', 'wflocs', 'wfLogin', 'wflogin', 'wfNet', 'wfnet', 'wfNoti', 'wfnoti', 'wfPend', 'wfpend', 'wfRever', 'wfrever', 'wfScann', 'wfscann', 'wfSecu', 'wfsecu', 'wfSNIP', 'wfsnip', 'wfStatus', 'wfstatus', 'wfThrot', 'wfthrot', 'wfTraf', 'wftraf', 'wfVuln', 'wfvuln', 'wfWaf', 'wfwaf' ),
+				'tables'  => 'wf(?:auditevents|badleechers|blockedcommentlog|blockediplog|blocks|blocks7|blocksadv|config|crawlers|filechanges|filemods|hits|hoover|issues|knownfilelist|leechers|livetraffichuman|lockedout|locs|logins|net404s|notifications|pendingissues|reversecache|scanners|securityevents|snipcache|status|throttlelog|trafficrates|vulnscanners|waffailures|ls_2fa_secrets|ls_passkeys|ls_role_counts|ls_settings)',
+				'options' => 'wordfence_\w+|wordfenceActivated|wf_plugin_act_error|wfls_\w+',
+				'jobs'    => 'wordfence_\w+',
+				'shows'   => array( '[wordfence_' ),
+				'folders' => array( 'wflogs' => '(?:attack-data|config(?:-\w+)?|ips|rules|template|index)\.php|\.htaccess|geoip\.mmdb|GeoLite2-Country\.mmdb' ),
+			),
+			'solid-security' => array(
+				'name'    => 'Solid Security (iThemes Security)',
+				'by'      => array( 'better-wp-security', 'ithemes-security', 'solid-security' ),
+				'signs'   => array( 'itsec' ),
+				'tables'  => 'itsec_(?:bans|dashboard_events|dashboard_lockouts|distributed_storage|fingerprints|firewall_rules|geolocation_cache|lockouts|log|logs|mutexes|opaque_tokens|temp|user_groups|vulnerabilities)',
+				'options' => 'itsec[_-].+',
+				'jobs'    => 'itsec_\w+',
+				'shows'   => array( '[solid_security_' ),
+			),
+			'litespeed'     => array(
+				'name'    => 'LiteSpeed Cache',
+				'by'      => array( 'litespeed' ),
+				'signs'   => array( 'litespeed' ),
+				'tables'  => 'litespeed_(?:avatar|crawler|crawler_blacklist|cssjs|img_optm|img_optming|optimizer|url|url_file)',
+				'options' => 'litespeed[._-].+',
+				'jobs'    => 'litespeed_\w+',
+				'shows'   => array( '[esi ' ),
+			),
+			'wp-optimize'   => array(
+				'name'    => 'WP-Optimize',
+				'by'      => array( 'wp-optimize' ),
+				'signs'   => array( 'wpo_', 'wp-optimize' ),
+				'tables'  => 'wpo_404_detector',
+				'options' => 'wp-optimize-.+|wpo_(?:cache_config|minify_config|update_version|version)',
+				'jobs'    => 'wpo_\w+',
+				'folders' => array( 'uploads/wpo' => $logs ),
+			),
+			'aios'          => array(
+				'name'    => 'All-In-One Security',
+				'by'      => array( 'all-in-one-wp-security' ),
+				'signs'   => array( 'aiowps', 'aio_wp_security', 'aios_' ),
+				'tables'  => 'aiowps_(?:audit_log|debug_log|events|failed_logins|global_meta|logged_in_users|login_activity|login_lockdown|message_store|permanent_block)',
+				'options' => 'aio_wp_security_configs|aiowpsec_\w+|aios_\w+',
+				'jobs'    => 'aios_\w+|aiowps_\w+',
+				'shows'   => array( '[twofactor_user_settings', 'wp:twofactor/' ),
+			),
+			'w3tc'          => array(
+				'name'    => 'W3 Total Cache',
+				'by'      => array( 'w3-total-cache' ),
+				'signs'   => array( 'w3tc', 'w3_' ),
+				'options' => 'w3tc_\w+',
+				'jobs'    => 'w3tc_\w+|w3_(?:cdn|dbcache|minify|objectcache|pgcache)_\w+',
+				'folders' => array( 'w3tc-config' => '(?:index\.html|master(?:-admin|-preview)?\.(?:php|json))' ),
+			),
+			'autoptimize'   => array(
+				'name'    => 'Autoptimize',
+				'by'      => array( 'autoptimize' ),
+				'signs'   => array( 'autoptimize', 'ao_c' ),
+				'options' => 'autoptimize_\w+',
+				'jobs'    => 'ao_(?:cachechecker|ccss_\w+)',
+				'folders' => array( 'cache/autoptimize' => '(?:(?:js|css)/)?(?:index\.html|\.htaccess|[\w.-]+\.(?:js|css|js\.gz|css\.gz|js\.br|css\.br|none))' ),
+			),
+			'hummingbird'   => array(
+				'name'    => 'Hummingbird',
+				'by'      => array( 'hummingbird' ),
+				'signs'   => array( 'wphb' ),
+				'options' => 'wphb[_-].+',
+				'jobs'    => 'wphb_\w+',
+				'folders' => array( 'wphb-logs' => $logs ),
+			),
+			'smush'         => array(
+				'name'    => 'Smush',
+				'by'      => array( 'smush' ),
+				'signs'   => array( 'smush' ),
+				'tables'  => 'smush_dir_images',
+				'options' => 'wp[_-]smush[_-].+',
+				'jobs'    => 'wp_smush_\w+',
+			),
+			'yarpp'         => array(
+				'name'    => 'YARPP',
+				'by'      => array( 'yet-another-related-posts', 'yarpp' ),
+				'signs'   => array( 'yarpp' ),
+				'tables'  => 'yarpp_(?:related|keyword)_cache',
+				'options' => 'yarpp(?:_\w+)?|widget_yarpp_widget',
+				'shows'   => array( '[yarpp', 'wp:yarpp/' ),
+			),
+			'defender'      => array(
+				'name'    => 'Defender',
+				'by'      => array( 'defender' ),
+				'signs'   => array( 'defender_', 'wpdef_', 'wd_' ),
+				'tables'  => 'defender_(?:antibot|audit_log|email_log|lockout|lockout_log|scan|scan_item|unlockout)',
+				'options' => 'wp_defender_?\w*|defender_(?:free_install_date|postponed_notice_date)|wd_(?:dashboard_usage_notice_initialized|db_version|show_dashboard_usage_notice|show_feature_ai_abilities|show_usage_data)',
+				'jobs'    => 'wpdef_\w+|wp_defender_\w+',
+				'shows'   => array( '[wp_defender_' ),
+			),
+			'sucuri'        => array(
+				'name'    => 'Sucuri Security',
+				'by'      => array( 'sucuri' ),
+				'signs'   => array( 'sucuri' ),
+				'options' => 'sucuriscan_\w+',
+				'jobs'    => 'sucuriscan_\w+',
+				'folders' => array( 'uploads/sucuri' => 'sucuri-\w+\.php|index\.html|\.htaccess' ),
+			),
+			'really-simple' => array(
+				'name'    => 'Really Simple Security',
+				'by'      => array( 'really-simple' ),
+				'signs'   => array( 'rsssl' ),
+				'options' => 'rsssl_\w+|rlrsssl_options',
+				'jobs'    => 'rsssl_\w+',
+			),
+			'easy-updates'  => array(
+				'name'    => 'Easy Updates Manager',
+				'by'      => array( 'stops-core-theme-and-plugin-updates', 'easy-updates-manager' ),
+				'signs'   => array( 'eum_logs', 'mpsum', 'MPSUM' ),
+				'tables'  => 'eum_logs',
+				'options' => 'MPSUM|mpsum_\w+',
+			),
+			'super-cache'   => array(
+				'name'    => 'WP Super Cache',
+				'by'      => array( 'wp-super-cache' ),
+				'signs'   => array( 'wp_cache_', 'supercache', 'super_cache', 'ossdl_' ),
+				'options' => 'wpsupercache_\w+|supercache_\w+|super_cache_meta|ossdl_\w+',
+				'jobs'    => 'wp_cache_(?:add_site_cache_index|check_site_hook|full_preload_hook|gc|gc_watcher|preload_hook)',
+			),
+			'fastest-cache' => array(
+				'name'    => 'WP Fastest Cache',
+				'by'      => array( 'wp-fastest-cache' ),
+				'signs'   => array( 'FastestCache', 'WpFc', 'wpfc', 'wp_fastest_cache' ),
+				'options' => 'WpFastestCache\w*|WpFc\w+|wpfc[_-][\w-]+',
+				'jobs'    => 'wp_fastest_cache\w*',
+			),
+			'link-checker'  => array(
+				'name'    => 'Broken Link Checker',
+				'by'      => array( 'broken-link-checker' ),
+				'signs'   => array( 'blc_' ),
+				'tables'  => 'blc_(?:filters|instances|linkdata|links|postdata|synch)',
+				'options' => 'wsblc_\w+|(?:wpmudev_)?blc_\w+',
+				'jobs'    => 'blc_\w+',
+			),
+			'loginizer'     => array(
+				'name'    => 'Loginizer',
+				'by'      => array( 'loginizer' ),
+				'signs'   => array( 'loginizer' ),
+				'tables'  => 'loginizer_logs',
+				'options' => 'loginizer_\w+',
+				'jobs'    => 'loginizer_\w+',
+			),
+			'yoast'         => array(
+				'name'    => 'Yoast SEO',
+				'by'      => array( 'wordpress-seo', 'yoast', 'wpseo' ),
+				'signs'   => array( 'yoast_', 'wpseo' ),
+				'tables'  => 'yoast_(?:expiring_store|indexable|indexable_hierarchy|migrations|primary_term|seo_links|seo_meta)',
+				'options' => 'yoast_migrations_\w+|wpseo_tracking_only',
+				'jobs'    => 'wpseo[_-].+',
+				'shows'   => array( '[wpseo_', 'wp:yoast-seo/' ),
+			),
+			'rank-math'     => array(
+				'name'    => 'Rank Math',
+				'by'      => array( 'rank-math' ),
+				'signs'   => array( 'rank_math' ),
+				'tables'  => 'rank_math_(?:404_logs|internal_links|internal_meta)',
+				'options' => 'rank_math_(?:db_version|flush_rewrite|install_date|known_post_types|notifications|version)',
+				'jobs'    => 'rank_math/.+',
+				'shows'   => array( '[rank_math_', 'wp:rank-math/rich-snippet' ),
+			),
+			// One library in three plugins. As long as one of them is there, it stays.
+			'task-manager'  => array(
+				'name'    => 'WP-Optimize, All-In-One Security or Easy Updates Manager',
+				'by'      => array( 'wp-optimize', 'all-in-one-wp-security', 'stops-core-theme-and-plugin-updates', 'easy-updates-manager', 'updraft' ),
+				'signs'   => array( 'tm_task', 'updraft_task_manager', 'updraft_lock' ),
+				'tables'  => 'tm_(?:tasks|taskmeta)',
+				'options' => 'updraft_task_manager_(?:dbversion|plugins)|updraft_lock_(?:wpo|aios|load-url)[\w-]+',
+			),
+		);
+	}
+
+	/**
+	 * One plugin, with every part there.
+	 *
+	 * @param string $slug Its name in the list.
+	 * @return array|null
+	 */
+	public static function one( $slug ) {
+		// Old enquiries that are in Form Vault too: only for their own button, never in the list of what may go.
+		$all = self::all() + GuardNgin_Clean_Moved::all();
+		return isset( $all[ $slug ] ) ? $all[ $slug ] + array( 'tables' => '', 'options' => '', 'jobs' => '', 'folders' => array(), 'shows' => array() ) : null;
+	}
+
+	/**
+	 * Does a name belong to this part? The whole name, large and small letters count except for tables: some servers change them.
+	 *
+	 * @param string $rule Rule of the list, empty = nothing belongs to it.
+	 * @param string $name Name.
+	 * @param bool   $any  Letters do not count.
+	 * @return bool
+	 */
+	public static function fits( $rule, $name, $any = false ) {
+		return '' !== $rule && 1 === preg_match( '~^(?:' . $rule . ')$~D' . ( $any ? 'i' : '' ), $name );
+	}
+
+	/**
+	 * The fixes for GuardNgin_Fixes: one for each plugin.
+	 *
+	 * @return array Fix => title, auto, undo.
+	 */
+	public static function fixes() {
+		$out = array();
+		foreach ( self::all() as $slug => $p ) {
+			$out[ self::FIX . $slug ] = array( 'title' => self::WORKER === $slug ? 'Remove ManageWP' : 'Clean up after ' . $p['name'], 'auto' => true, 'undo' => true );
+		}
+		return $out + GuardNgin_Clean_Moved::fixes() + array( 'managewp-keep' => array( 'title' => 'Keep ManageWP', 'auto' => false, 'undo' => true ) );
+	}
+
+	/**
+	 * The plugin that a fix is about.
+	 *
+	 * @param string $fix Fix.
+	 * @return string Empty = it is another fix.
+	 */
+	public static function slug( $fix ) {
+		$slug = 0 === strpos( $fix, self::FIX ) ? substr( $fix, strlen( self::FIX ) ) : '';
+		return self::one( $slug ) ? $slug : '';
+	}
+
+	/**
+	 * Does this list have a point of its own for a table? Then the point for tables of removed plugins does not repeat it.
+	 *
+	 * @param string $table  Full name.
+	 * @param string $prefix Prefix of this website.
+	 * @return bool
+	 */
+	public static function has_table( $table, $prefix ) {
+		foreach ( self::$points && 0 === strpos( $table, $prefix ) ? self::all() : array() as $p ) {
+			if ( isset( $p['tables'] ) && self::fits( $p['tables'], substr( $table, strlen( $prefix ) ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+	/**
+	 * The same for a folder. All websites of a network share them, and only the first one has the point.
+	 *
+	 * @param string $path In wp-content.
+	 * @return bool
+	 */
+	public static function has_folder( $path ) {
+		foreach ( self::$points && is_main_site() ? self::all() : array() as $p ) {
+			if ( isset( $p['folders'][ $path ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

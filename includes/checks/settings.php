@@ -12,6 +12,12 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Check_Settings {
 
+	/** Option: a sign of the new administration email that waits (not the address), and since when GuardNgin knows it. */
+	const WAITING = 'guardngin_waiting';
+
+	/** After this time nobody will click any more by himself. */
+	const PATIENCE = 3 * DAY_IN_SECONDS;
+
 	/**
 	 * The check.
 	 *
@@ -40,9 +46,8 @@ class GuardNgin_Check_Settings {
 		$out[] = self::address();
 
 		$out[] = self::admin_email();
-		if ( get_option( 'new_admin_email' ) && get_option( 'new_admin_email' ) !== get_option( 'admin_email' ) ) {
-			$out[] = $t::item( 'settings-admin-email-waiting', 'ask', 'A new administration email waits for confirmation', 'Somebody must click the link in the email. Until then the old address stays.' );
-		}
+		$wait  = self::waiting();
+		$out   = array_merge( $out, $wait ? array( $wait ) : array() );
 
 		$zone  = (string) get_option( 'timezone_string' );
 		$gmt   = (float) get_option( 'gmt_offset' );
@@ -65,16 +70,9 @@ class GuardNgin_Check_Settings {
 		$fine  = $pp && 'publish' === get_post_status( $pp );
 		$out[] = $fine
 			? $t::item( 'settings-privacy', 'ok', 'Privacy policy page is published' )
-			: $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it. Do you have a text for it?' );
+			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it. Do you have a text for it?' ) );
 
-		$c     = array_filter(
-			array(
-				'pingbacks out' => (bool) get_option( 'default_pingback_flag' ),
-				'pingbacks in'  => 'open' === get_option( 'default_ping_status' ),
-				'comments'      => 'open' === get_option( 'default_comment_status' ),
-			)
-		);
-		$out[] = $t::item( 'settings-comments', $c ? 'fix' : 'ok', $c ? 'On for new posts: ' . implode( ', ', array_keys( $c ) ) : 'Comments and pingbacks are off for new posts', $c ? 'Only for new posts: pages that exist do not change. Leave it on when readers write comments here.' : '', $c ? 'comments-off' : '' );
+		$out[] = GuardNgin_Comments::point(); // lane calm: with comments of readers a person decides.
 		$open  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')" );
 		$wait  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0' AND comment_type IN ('','comment')" );
 		$out[] = $open
@@ -118,7 +116,13 @@ class GuardNgin_Check_Settings {
 		if ( $allowed && ! $read ) {
 			return $t::item( 'settings-search', 'info', 'It could not be checked whether Google may show this site', 'Settings > Reading allows it, but the home page did not open for the check.' ) + array( 'unknown' => 'try' );
 		}
-		return $t::item( 'settings-search', $allowed && ! $no ? 'ok' : 'ask', $allowed && ! $no ? 'Google may show this site' : 'This site is hidden from Google', $allowed && ! $no ? '' : ( $allowed ? 'The home page says noindex. Look in the SEO plugin.' : 'Settings > Reading: "Discourage search engines" is ticked.' ) );
+		if ( ! $allowed ) {
+			if ( function_exists( 'wp_get_environment_type' ) && 'production' !== wp_get_environment_type() ) {
+				return $t::item( 'settings-search', 'info', 'Hidden from Google, as a test website should be', 'WP_ENVIRONMENT_TYPE says that this is no real website.' );
+			}
+			return $t::item( 'settings-search', 'fix', 'This site is hidden from Google', 'Settings > Reading: "Discourage search engines" is ticked. That is right while a website is built. Press the button when it is ready for visitors.', 'search-on' );
+		}
+		return $t::item( 'settings-search', $no ? 'ask' : 'ok', $no ? 'This site is hidden from Google' : 'Google may show this site', $no ? 'The home page says noindex. Look in the SEO plugin.' : '' );
 	}
 
 	/**
@@ -130,6 +134,35 @@ class GuardNgin_Check_Settings {
 	public static function judge_form( $form ) {
 		$usual = in_array( $form, array( '/%postname%/', '/%postname%' ), true );
 		return GuardNgin_Tools::item( 'settings-permalinks', $usual ? 'ok' : 'info', 'Permalinks: ' . ( $form ? $form : 'plain' ), $usual ? '' : 'The standard is Post name. Do not change it on a live site: every address would change.' );
+	}
+
+	/**
+	 * Somebody typed in a new administration email, and nobody has clicked the link in the email about it. WordPress writes to the
+	 * old address until then, for years if need be, and that mailbox can be gone.
+	 *
+	 * @return array|null Item. Null = none is waiting.
+	 */
+	private static function waiting() {
+		$t   = 'GuardNgin_Tools';
+		$new = (string) get_option( 'new_admin_email' );
+		if ( '' === $new || get_option( 'admin_email' ) === $new ) {
+			get_option( self::WAITING ) && ! GuardNgin_Runner::readonly() ? delete_option( self::WAITING ) : null;
+			return null;
+		}
+		// WordPress makes a new link each time the address is typed in: then the days start again.
+		$link = get_option( 'adminhash' );
+		$is   = substr( wp_hash( $new . '|' . ( isset( $link['hash'] ) && is_string( $link['hash'] ) ? $link['hash'] : '' ) ), 0, 16 );
+		$seen = get_option( self::WAITING );
+		if ( ! isset( $seen['is'], $seen['since'] ) || $seen['is'] !== $is || $seen['since'] > time() ) {
+			$seen = array( 'is' => $is, 'since' => time() );
+			GuardNgin_Runner::readonly() || update_option( self::WAITING, $seen, false );
+		}
+		$long = time() - $seen['since'];
+		$who  = 'Whoever reads the emails of ' . GuardNgin_Maillog::mask( $new ) . ' has the email of WordPress with the link. It works for everybody who can log in as an administrator, so that person can also send you the link.';
+		if ( $long < self::PATIENCE ) {
+			return $t::item( 'settings-admin-email-waiting', 'ask', 'A new administration email waits for confirmation', $who . ' Until then the old address stays.' );
+		}
+		return $t::item( 'settings-admin-email-waiting', 'ask', 'Nobody has confirmed the new administration email for ' . (int) floor( $long / DAY_IN_SECONDS ) . ' days', $who . ' Until then WordPress writes to the old address, and perhaps nobody reads that any more. When the email is gone, type the new address in again under Settings > General: WordPress sends a new one.' ) + array( 'who' => 'you' );
 	}
 
 	/**

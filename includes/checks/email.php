@@ -83,7 +83,9 @@ class GuardNgin_Check_Email {
 		}
 		$spf   = array_values( preg_grep( '~^v=spf1\b~i', (array) $txt ) );
 		$bad   = self::judge_spf( $spf, $who['spf'] );
-		$out[] = false === $txt ? $dark( 'email-spf', 'SPF' ) : $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) );
+		$out[] = false === $txt ? $dark( 'email-spf', 'SPF' ) : $t::item( 'email-spf', $bad ? 'ask' : 'ok', $bad ? 'SPF: ' . $bad : 'SPF', implode( ' | ', $spf ) . ( $bad ? ( $spf ? '. ' : '' ) . $ask . 'to correct this. There must be exactly one TXT record that starts with v=spf1. It names every service that sends email for the domain, and ends with ~all.' : '' ) )
+			// Somebody saw that the emails of this website arrive: then no enquiry is lost by it.
+			+ ( $bad && 'ok' === GuardNgin_Way::report()['result'] ? array( 'who' => 'team' ) : array() );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
 		$out[] = $late && ( $need || ! $found ) ? $dark( 'email-dkim', 'DKIM' ) : $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
 		$no    = false === $dmarc;

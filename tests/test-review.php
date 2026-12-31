@@ -200,7 +200,22 @@ group( '12', static function () {
 	}
 	switch_to_blog( 1 );
 	defined( 'WP_UNINSTALL_PLUGIN' ) || define( 'WP_UNINSTALL_PLUGIN', 'x' );
+	// lane pictures: PHP was killed while this file proved free space.
+	$keep               = isset( $GLOBALS['uploads'] ) ? $GLOBALS['uploads'] : null;
+	$dir                = ABSPATH . 'uploads-12';
+	$GLOBALS['uploads'] = $dir;
+	mkdir( $dir );
+	file_put_contents( $dir . GuardNgin_Old_Pictures::TMP, 'x' );
+	GuardNgin_Lock::pool();
+	GuardNgin_Lock::leave_pool();
+	$lock = GuardNgin_Lock::$folder . '/guardngin-' . ( function_exists( 'posix_geteuid' ) ? posix_geteuid() : getmyuid() ) . '.lock';
+	$had  = is_file( $lock );
 	require GUARDNGIN_DIR . 'uninstall.php';
+	clearstatcache();
+	same( '12 the test file for free space goes too', false, is_file( $dir . GuardNgin_Old_Pictures::TMP ) );
+	same( '12 the lock of the server goes too', array( true, false ), array( $had, is_file( $lock ) ) );
+	rmdir( $dir );
+	$GLOBALS['uploads'] = $keep;
 	foreach ( array( 1, 2, 3 ) as $b ) {
 		same( "12 site $b", array( 'blogname' => 'stays' ), $GLOBALS['blogs'][ $b ] );
 	}

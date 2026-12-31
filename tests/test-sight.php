@@ -85,6 +85,9 @@ group( 'sight: folders and files', static function () use ( $sight_root ) {
 	chmod( "$d/no.php", 0 );
 	chmod( "$d/shut", 0 );
 	same( 'a folder inside that is closed is no empty folder', array( 'a.php no.php open open/b.php shut', array( 'files' => array( 'wp-content/sight/shut' ) ) ), $all() );
+	chmod( "$d/shut", 0444 );
+	same( 'a folder whose names can be read, but nothing in it', array( 'a.php no.php open open/b.php shut shut/c.php shut/deep', array( 'files' => array( 'wp-content/sight/shut' ) ) ), $all() );
+	chmod( "$d/shut", 0 );
 	$ask = static function ( $do, $path ) use ( $d ) {
 		$is   = null;
 		$miss = sight_missed( static function () use ( $do, $path, $d, &$is ) {
@@ -108,7 +111,113 @@ group( 'sight: folders and files', static function () use ( $sight_root ) {
 		GuardNgin_Tools::tail( "$d/no.php" );
 	} ) );
 	same( 'lines at the start of a closed file', array( 'name' => '' ), GuardNgin_Sight::data( "$d/no.php", array( 'name' => 'Plugin Name' ) ) );
+	$code = static function ( $path ) use ( $d ) {
+		$is = null;
+		return array( sight_missed( static function () use ( $path, $d, &$is ) {
+			$is = GuardNgin_Cache_Rule::has_address( "$d/$path" );
+		} ), $is );
+	};
+	same( 'the code of a plugin: closed, in a closed folder, not there', array( array( array( 'files' => array( $no ) ), false ), array( array( 'files' => array( $shut ) ), false ), array( array(), false ) ), array( $code( 'no.php' ), $code( 'shut/c.php' ), $code( 'none.php' ) ) );
 	chmod( "$d/shut", 0755 );
+	wipe( $d );
+} );
+
+/** Passes everything on to the real folder, and counts the questions. */
+class Sight_Disk {
+	public static $n = array();
+	public $context;
+	private $h;
+	private static function real( $path, $what ) {
+		$path                        = substr( $path, strlen( 'sightdisk://' ) );
+		self::$n[ basename( $path ) ][] = $what;
+		return $path;
+	}
+	public function url_stat( $path, $flags ) {
+		$path = self::real( $path, 'stat' );
+		return $flags & STREAM_URL_STAT_LINK ? @lstat( $path ) : @stat( $path );
+	}
+	public function dir_opendir( $path, $options ) {
+		$this->h = @opendir( self::real( $path, 'names' ) );
+		return (bool) $this->h;
+	}
+	public function dir_readdir() {
+		return readdir( $this->h );
+	}
+	public function dir_closedir() {
+		closedir( $this->h );
+		return true;
+	}
+	public function dir_rewinddir() {
+		rewinddir( $this->h );
+		return true;
+	}
+	public function stream_open( $path, $mode, $options, &$opened ) {
+		$this->h = @fopen( self::real( $path, 'open' ), $mode );
+		return (bool) $this->h;
+	}
+	public function stream_read( $n ) {
+		return fread( $this->h, $n );
+	}
+	public function stream_eof() {
+		return feof( $this->h );
+	}
+	public function stream_stat() {
+		return fstat( $this->h );
+	}
+}
+
+/** Every file, folder and link below, with the kind that the walk was told: 10 file, 4 folder, 12 link. */
+function sight_walk( $dir, $clock = null ) {
+	$out = array();
+	$at  = '';
+	do {
+		GuardNgin_Job::clock( $clock );
+		$done = GuardNgin_Tools::walk( $dir, static function ( $f, $s ) use ( &$out, $dir ) {
+			$out[] = substr( $f->getPathname(), strlen( $dir ) + 1 ) . ' ' . ( $s ? decoct( $s['mode'] >> 12 ) : '?' );
+		}, $at );
+	} while ( ! $done && count( $out ) < 100 );
+	GuardNgin_Job::clock( null );
+	return $out;
+}
+
+group( 'sight: a slow disk is asked only once about a file that is in order', static function () {
+	$d = WP_CONTENT_DIR . '/sight';
+	mkdir( "$d/sub/deep", 0777, true );
+	foreach ( array( 'a1.php', 'a2.jpg', 'sub/b1.php', 'sub/b2.jpg', 'sub/deep/c1.php' ) as $f ) {
+		file_put_contents( "$d/$f", '<?php // ' . $f );
+	}
+	symlink( "$d/sub", "$d/to-folder" );
+	symlink( "$d/a1.php", "$d/to-file" );
+	symlink( "$d/none", "$d/to-nothing" );
+	$all = array( 'a1.php 10', 'a2.jpg 10', 'sub 4', 'sub/b1.php 10', 'sub/b2.jpg 10', 'sub/deep 4', 'sub/deep/c1.php 10', 'to-file 12', 'to-folder 12', 'to-nothing 12' );
+	same( 'disk: each one once, with its kind, and no link is followed', $all, sight_walk( $d ) );
+	same( 'disk: the same in many requests', $all, sight_walk( $d, 0 ) );
+	stream_wrapper_register( 'sightdisk', 'Sight_Disk' );
+	$ask = static function ( $do ) {
+		clearstatcache();
+		Sight_Disk::$n = array();
+		$do();
+		return array_map( 'count', Sight_Disk::$n );
+	};
+	$n = $ask( static function () use ( $d ) {
+		sight_walk( "sightdisk://$d" );
+	} );
+	same( 'disk: a walk asks once for each file and link', array( 'a1.php' => 1, 'a2.jpg' => 1, 'b1.php' => 1, 'b2.jpg' => 1, 'c1.php' => 1, 'to-file' => 1, 'to-folder' => 1, 'to-nothing' => 1 ), array_diff_key( $n, array( 'sight' => 1, 'sub' => 1, 'deep' => 1 ) ) );
+	same( 'disk: and twice for a folder in it: what it is, and its names', array( 2, 2 ), array( $n['sub'], $n['deep'] ) );
+	foreach ( array( 'sum' => 'GuardNgin_Sight::sum', 'text' => 'GuardNgin_Sight::text', 'code of a plugin' => 'GuardNgin_Cache_Rule::has_address' ) as $name => $do ) {
+		same( "disk: $name, one question and then it is opened", array( 'stat', 'open' ), $ask( static function () use ( $do, $d ) {
+			call_user_func( $do, "sightdisk://$d/a1.php" );
+		} ) ? array_values( array_unique( Sight_Disk::$n['a1.php'] ) ) : array() );
+		same( "disk: $name, how many", true, count( Sight_Disk::$n['a1.php'] ) <= 3 );
+	}
+	stream_wrapper_unregister( 'sightdisk' );
+	// PHP forgets the path of a file that was read, not those of its folders.
+	clearstatcache( true );
+	GuardNgin_Sight::sum( "$d/sub/deep/c1.php" );
+	GuardNgin_Sight::text( "$d/sub/deep/c1.php" );
+	$kept = array_keys( realpath_cache_get() );
+	same( 'disk: the memory of PHP for paths does not get full of files', array( array(), true ), array( array_values( preg_grep( '~c1\.php$~', $kept ) ), ! ini_get( 'realpath_cache_size' ) || (bool) preg_grep( '~/sight/sub/deep$~', $kept ) ) );
+	array_map( 'unlink', array( "$d/to-folder", "$d/to-file", "$d/to-nothing" ) );
 	wipe( $d );
 } );
 
@@ -354,8 +463,14 @@ function sight_calls( $file ) {
  */
 function sight_direct() {
 	return array(
-		'It works only with the text, the number or the list that it gets, and looks at nothing outside. WordPress itself does not start without such functions' => 'abs array_change_key_case array_chunk array_column array_count_values array_diff array_diff_assoc array_diff_key array_fill array_fill_keys array_filter array_flip array_intersect array_intersect_key array_key_exists array_keys array_map array_merge array_pop array_replace array_unshift array_reverse array_shift array_slice array_sum array_udiff array_uintersect array_unique array_values arsort asort basename chr compact count ctype_digit current decoct dirname end explode filter_var floor hash hash_equals hash_hmac hexdec html_entity_decode implode in_array intdiv intval ip2long is_array is_int is_numeric is_object is_scalar is_string json_decode key krsort ksort lcfirst ltrim max md5 min pathinfo preg_grep preg_match preg_match_all preg_quote preg_replace preg_replace_callback preg_split rawurldecode rawurlencode reset round rsort rtrim serialize sha1 shuffle sort sprintf str_ireplace str_repeat str_replace str_split strcasecmp strcmp stripos stripslashes strlen strpos strrchr strripos strrpos strtok strtolower strtotime strval substr substr_count trim ucfirst unserialize usort version_compare',
+		'It works only with the text, the number or the list that it gets, and looks at nothing outside. WordPress itself does not start without such functions' => 'abs array_change_key_case array_chunk array_column array_count_values array_diff array_diff_assoc array_diff_key array_fill array_fill_keys array_filter array_flip array_intersect array_intersect_key array_key_exists array_keys array_map array_merge array_pop array_replace array_unshift array_reverse array_shift array_slice array_splice array_sum array_udiff array_uintersect array_unique array_values arsort asort basename chr compact count ctype_digit current decoct dirname end explode filter_var floor hash hash_equals hash_hmac hexdec html_entity_decode implode in_array intdiv intval ip2long is_array is_int is_numeric is_object is_scalar is_string json_decode key krsort ksort lcfirst ltrim max md5 min pathinfo preg_grep preg_match preg_match_all preg_quote preg_replace preg_replace_callback preg_split rawurldecode rawurlencode reset round rsort rtrim serialize sha1 shuffle sort sprintf str_ireplace str_repeat str_replace str_split strcasecmp strcmp stripos stripslashes strlen strpos strrchr strripos strrpos strtok strtolower strtoupper strtotime strval substr substr_count trim ucfirst unserialize usort version_compare',
 		'The clock'                                                                 => 'gmdate microtime time',
+		'call() asks whether PHP has it, and does not wait without it'              => 'schedule.nap:usleep',
+		// lane quiet
+		'PHP only forgets what it knew about files: the next question reads again'  => 'clearstatcache',
+		'Only text. WordPress brings mb_substr along when PHP has none'             => 'mb_substr urldecode substr_replace array_search array_combine preg_filter',
+		'It works only with the list or the number that it gets'                    => 'uasort ceil',
+		'Without it the page goes out as it came'                                 => 'output.start:ob_start output.page:headers_list',
 		'It asks about the code and the constants of this request, not about the server' => 'class_exists constant defined function_exists is_callable method_exists',
 		'It calls what it gets, and that is looked at by itself'                    => 'call_user_func',
 		'WordPress does not start without them, and the watch looks also when no step is running' => 'watch.sums:is_file watch.sums:is_dir watch.sums:is_readable watch.plugin:is_file quiet.load:is_file quiet.is_ours:realpath updates.signed:is_file updates.blocked:file_exists record.renamed:is_file record.version:is_file record.name:is_file',
@@ -364,13 +479,17 @@ function sight_direct() {
 		'WordPress brings it when PHP does not have it'                             => 'updates.verified:sodium_crypto_sign_verify_detached record.event:mb_substr',
 		'PHP forgets what it knew about a file'                                     => 'record.version:clearstatcache',
 		'A name for the number of a user. Without it the number stands there'       => 'files.owners:posix_getpwuid',
-		'A folder that cannot be opened stops it, and that is caught. It works also where scandir() and glob() are switched off' => 'vault-install.seek:new DirectoryIterator|vault-install.whose:new RecursiveDirectoryIterator|vault-install.whose:new RecursiveIteratorIterator',
+		'A folder that cannot be opened stops it, and that is caught. It works also where scandir() and glob() are switched off' => 'vault-install.seek:new DirectoryIterator|vault-install.sweep:new DirectoryIterator|vault-install.whose:new RecursiveDirectoryIterator|vault-install.whose:new RecursiveIteratorIterator',
 		'Each function is asked for before the download begins, and the answer names it' => 'vault-install.download:filesize vault-install.message:hash_file',
 		'Without it WordPress unpacks the zip itself'                               => 'vault-install.listed:new ZipArchive',
 		'Right before WordPress reads the same file'                                => 'vault.installer:is_file vault-work.undo:is_file vault-work.start:is_file',
 		'Only when it is there. Otherwise the names decide'                         => 'vault-link.inside:realpath',
 		'A list or an error in the memory of this request'                          => 'vault-past.zone:new DateTime|vault-past.texts:new RecursiveIteratorIterator|vault-past.texts:new RecursiveArrayIterator|vault-past.answered:new RuntimeException|vault-link.counts:new RuntimeException|formtest.only_us:new RuntimeException|schedule.is_night:new DateTimeImmutable|schedule.next:new DateTimeImmutable|schedule.kind:new DateTimeImmutable|schedule.zone:new DateTimeZone',
 		'It writes. Without it there is no proof, as in a folder that is closed'    => 'watch.write_proof:file_put_contents',
+		// lane connect
+		'A key cannot be made without them. connect() catches that, and does not come to save() then' => 'portal.connect:sodium_crypto_sign_keypair portal.connect:sodium_crypto_sign_secretkey portal.connect:sodium_crypto_sign_publickey portal.connect:base64_encode portal.save:base64_encode',
+		'WordPress does not start without it, and whoever wants a report catches an error' => 'portal.save:json_encode portal.json:json_encode|portal.json:new RuntimeException',
+		'Only in the answer to a question of GuardNgin Portal, never for a visitor'  => 'portal.alive:define portal.alive:ob_get_level portal.alive:ob_end_clean portal.alive:header',
 		'Code of this request: where a function is written'                         => 'new ReflectionClass|new ReflectionFunction|new ReflectionMethod',
 		'Only a path. Whoever gives it has asked before whether PHP may look there' => 'housekeeping.unnamed:new SplFileInfo|tools.walk:new SplFileInfo|forms.timer_and_mail:new SplFileInfo',
 		'What it cannot open stops it, and then the careful answer counts'          => 'forms.timer_and_mail:new RecursiveIteratorIterator|forms.timer_and_mail:new RecursiveDirectoryIterator',
@@ -395,7 +514,7 @@ group( 'sight: every function of PHP that is called without a question has a rea
 	same( 'the files of every request are found', array( true, true, true ), array( in_array( 'quiet', $m[1], true ), in_array( 'watch', $m[1], true ), count( $m[1] ) > 12 ) );
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array_map( static function ( $name ) {
 		return GUARDNGIN_DIR . "includes/class-guardngin-$name.php";
-	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', 'vault-install', 'vault-past', 'vault-work', 'way' ) ) ) ) ) as $file ) {
+	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest' ) ) ) ) ) as $file ) {
 		foreach ( sight_calls( $file ) as $name => $places ) {
 			foreach ( $places as $in ) {
 				$fits   = array_intersect( array( $name, "$in:$name" ), $may );
@@ -468,8 +587,9 @@ function sight_allowed() {
 	$options = 'It reads only options of WordPress. They are loaded at the start of every request, without them WordPress does not start';
 	return array(
 		'net'   => array(
-			'It reads only files and folders of this website'                           => 'backup.run cache.plugin cache.rocket cache.divi security.loaders security.config_copy security.firewall hacked.uploads files.uploads files.plugin_folders files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs vault.here',
-			'It reads only settings and tables of this website'                         => 'security.settings security.aios security.users security.logins security.old_addresses security.hidden hacked.picture hacked.changed hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload pictures.plugins pictures.progress pictures.problems housekeeping.database housekeeping.gone_tables forms.cf7 forms.others content.no_pictures content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record',
+			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It reads only files and folders of this website'                           => 'housekeeping.removed housekeeping.managewp backup.run cache.plugin cache.rocket cache.divi security.loaders security.config_copy security.copies security.firewall hacked.uploads files.uploads files.plugin_folders files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs vault.here',
+			'It reads only settings and tables of this website'                         => 'security.settings security.aios security.users security.logins security.old_addresses security.hidden hacked.picture hacked.changed hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload pictures.plugins pictures.progress pictures.problems housekeeping.database housekeeping.gone_tables forms.cf7 forms.divi forms.others content.no_pictures content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record cache.rocket_cdn cache.rocket_real cache.gallery content.idle',
 			'It asks the website only about a file that is missing'                     => 'content.pictures content.in_pages',
 			'It asks the website who PHP is only when somebody may change a file'       => 'files.rights',
 			'It says what wordpress.org said last. The steps ask_core, ask_plugins and ask_themes say that there is no new answer' => 'updates.compare',
@@ -477,21 +597,25 @@ function sight_allowed() {
 			'It says "The home page gives no answer", that is the finding'              => 'security.home_page',
 		),
 		'files' => array(
+			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
 			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org',
 			'updates.compare and updates.holes say that the folders of the plugins could not be read' => 'updates.ask_plugins updates.ask_list',
-			'It reads only settings and tables. Of wp-config.php it needs only the rights, and everybody may see those' => 'security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record',
+			'It reads only settings and tables. Of wp-config.php it needs only the rights, and everybody may see those' => 'security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record cache.rocket_cdn cache.gallery content.idle',
 			'The home folder of the account is not part of the website. Many servers close it' => 'housekeeping.home',
 		),
 		'inner' => array(
-			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record housekeeping.home',
-			'It needs only the names in folders that are open, and the size of files there' => 'backup.run security.config_copy files.open_files housekeeping.leftovers_left housekeeping.visitor_files housekeeping.temp_files housekeeping.gone_tables vault.here',
+			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It reads code only when a removed plugin left something, and then its point says which file could not be read' => 'housekeeping.removed',
+			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record housekeeping.home cache.rocket_cdn cache.gallery content.idle',
+			'It needs only the names in folders that are open, and the size of files there' => 'housekeeping.managewp backup.run security.config_copy security.copies files.open_files housekeeping.leftovers_left housekeeping.visitor_files housekeeping.temp_files housekeeping.gone_tables vault.here',
 			'A loader file that PHP may not read any more is a change, and it says so'  => 'hacked.changed',
 		),
 		'db'    => array(
-			'It reads only files and folders, and the names of the plugins'             => 'cache.plugin cache.rocket security.loaders security.config_copy security.firewall files.core files.plugins files.plugin_folders files.uploads files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs',
+			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It reads only files and folders, and the names of the plugins'             => 'housekeeping.managewp cache.plugin cache.rocket security.loaders security.config_copy security.copies security.firewall files.core files.plugins files.plugin_folders files.uploads files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs',
 			'It reads files, and asks the website. What it remembers is an option'      => 'files.cache_rule files.rights security.includes',
 			'It asks the website or another server, as a visitor does'                  => 'security.home_page speed.home pictures.uploads email.run forms.whatsapp content.robots content.sitemap updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list',
-			$options                                                                    => 'backup.run updates.compare updates.holes updates.record security.settings security.aios security.hidden hacked.timers speed.rocket speed.unused_css speed.divi speed.animation pictures.plugins errors.timer maillog.run vault.way',
+			$options                                                                    => 'backup.run updates.compare updates.holes updates.record security.settings security.aios security.hidden hacked.timers speed.rocket speed.unused_css speed.divi speed.animation pictures.plugins errors.timer maillog.run vault.way cache.rocket_cdn cache.rocket_real cache.gallery',
 			'Form Vault is not on this website, so nothing is asked'                    => 'vault.unsent vault.old',
 		),
 	);
@@ -543,7 +667,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		);
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
-	$quiet = 'php.run updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables forms.cf7 forms.others content.videos errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
+	$quiet = 'php.run cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.videos content.idle errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );

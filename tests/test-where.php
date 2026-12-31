@@ -20,7 +20,7 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 		}
 	}
 	function _get_cron_array() {
-		return $GLOBALS['cron'];
+		return gn_cron_list(); // lane quiet
 	}
 	function network_admin_url( $p = '' ) {
 		return 'https://www.example.com/wp-admin/network/' . $p;
@@ -45,7 +45,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ) ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy}.php', GLOB_BRACE ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
@@ -118,8 +118,11 @@ group( 'where: every point is decided', static function () {
 		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread', 'house-files', 'house-files-log', 'house-files-backup', 'house-files-wait', 'house-files-unsure',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
+		'security-copies', 'cache-rocket-cdn', 'cache-rocket-real', 'cache-gallery', 'cache-gallery-template', 'content-idle', // lane calm.
 		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-404-page', 'content-robots', 'content-sitemap', 'content-tests',
 		'errors-php', 'errors-timer-lost',
+		// lane quiet
+		'errors-php-now', 'files-public-proof', 'content-http-other', 'content-videos', 'content-404-over', 'forms-other-robots', 'maillog-nobody',
 		'maillog', 'maillog-login', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past', 'vault-maybe', 'vault-unknown', 'vault-uncovered', 'vault-old', 'email-way',
 	);
@@ -209,6 +212,7 @@ group( 'where: a check that stopped', static function () {
 
 group( 'where: dashboard', static function () {
 	$t    = 'GuardNgin_Tools';
+	GuardNgin_Board::$connected = false; // The database of these tests has no key of a connection.
 	$show = static function ( ...$items ) {
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items, 'version' => GUARDNGIN_VERSION ) ) + array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
 		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary(), GuardNgin_Board::board() );
@@ -218,19 +222,20 @@ group( 'where: dashboard', static function () {
 	same( 'label domain', 1, preg_match( '~<b>spf</b> <span class="gn-where">Needs domain access</span>~', $card ) );
 	same( 'label info', 1, preg_match( '~<b>isam</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
 	same( 'label none', 3, substr_count( $card, 'gn-where' ) );
-	same( 'count', array( 1, 1, 1 ), array( preg_match( '~>3 things to do</h1>~', $top ), substr_count( $page, '<b>old</b> <span class="gn-where">Needs hosting access</span>' ), substr_count( $page, '<b>spf</b> <span class="gn-where">Needs domain access</span>' ) ) );
+	same( 'count', array( 1, 1, 1 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( $page, '<b>old</b> <span class="gn-where">Needs hosting access</span>' ), substr_count( $page, '<b>spf</b> <span class="gn-where">Needs domain access</span>' ) ) );
 	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count one', array( 1, 1 ), array( preg_match( '~>2 things to do</h1>~', $top ), substr_count( $page, 'gn-where' ) ) );
+	same( 'count one', array( 1, 1 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?2 points are for~', $top ), substr_count( $page, 'gn-where' ) ) );
 	list( , $top, $page ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
-	same( 'count none', array( 1, 0 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
+	same( 'count none', array( 1, 0 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?1 point is for~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'php-version' ) ) );
 	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count without ignored', array( 1, 0 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
+	same( 'count without ignored', array( 1, 0 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?1 point is for~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
 	// Results of an older version: the place is looked up when they are shown, and is never saved.
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 	list( $card, , $page ) = $show( array( 'id' => 'php-version', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
 	same( 'old results', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $page, 'Needs hosting access' ) ) );
 	same( 'not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'where' ) );
+	GuardNgin_Board::$connected = null;
 } );
 
 group( 'where: command line and page', static function () {
@@ -252,6 +257,7 @@ group( 'where: command line and page', static function () {
 		return $k;
 	} )( array_keys( $errors ) ) );
 	same( 'json: a point that could not be read', array( 'The list of timed jobs could not be read', array() ), array( $timer['title'], array_values( array_intersect( array( 'unknown', 'since', 'unseen', 'other' ), array_keys( $timer ) ) ) ) );
+	same( 'json: all fields that stay inside', true, false !== strpos( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-cli.php' ), 'array_diff_key( $i, array( \'unknown\' => 1, \'since\' => 1, \'unseen\' => 1, \'other\' => 1, \'sum\' => 1, \'seen\' => 1 ) )' ) );
 
 	// Nothing may be possible on the command line only. A new command needs a row here.
 	$page = array(

@@ -29,9 +29,11 @@ class GuardNgin_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
+		// lane quiet
+		add_action( 'wp_ajax_guardngin_again', array( __CLASS__, 'ajax_again' ) );
 		// The website tells the command line which PHP it uses. Needs a key that works once.
 		add_action( 'wp_ajax_nopriv_guardngin_php', array( __CLASS__, 'php_values' ) );
 		add_action( 'wp_ajax_guardngin_php', array( __CLASS__, 'php_values' ) );
@@ -97,7 +99,7 @@ class GuardNgin_Admin {
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
 			$names[ $id ] = GuardNgin_Words::area( $id );
 		}
-		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names ) );
+		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
 	}
 
 	/** Stop when this is not an administrator who clicked on this page. */
@@ -182,7 +184,7 @@ class GuardNgin_Admin {
 		$data = array( 'more' => null !== $again, 'again' => $names );
 		if ( $id ) {
 			$log = GuardNgin_Fixes::log();
-			if ( $data['more'] && end( $log )['ok'] ) {
+			if ( $data['more'] && ! GuardNgin_Fixes::$fresh && end( $log )['ok'] ) {
 				$data['message'] = 'Fixed by itself: ' . end( $log )['message'];
 			}
 		}
@@ -198,6 +200,27 @@ class GuardNgin_Admin {
 		self::done( $lock, array( 'fixes' => implode( ' ', wp_list_pluck( wp_list_filter( $fixes, array( 'ok' => true ) ), 'message' ) ) ) );
 	}
 
+	/** Somebody has opened the page: look again at the open points that are older than some minutes. */
+	public static function ajax_again() {
+		self::allowed();
+		$lock = self::begin();
+		if ( is_array( GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND ) ) ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_success( array( 'more' => false ) ); // The round looks at everything.
+		}
+		$was  = GuardNgin_Again::mark();
+		$more = GuardNgin_Again::look( GuardNgin_Again::FRESH );
+		GuardNgin_Job::clock( null );
+		if ( ! $more ) {
+			GuardNgin_Again::plan();
+		}
+		if ( GuardNgin_Again::mark() === $was ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_success( array( 'more' => $more ) );
+		}
+		self::done( $lock, array( 'more' => $more ) );
+	}
+
 	/** One fix. The page asks again until it is done, and then checks the module again. */
 	public static function ajax_fix() {
 		self::allowed();
@@ -209,12 +232,13 @@ class GuardNgin_Admin {
 			GuardNgin_Runner::slice( 'security:aios' );
 			self::done( $lock, array( 'message' => $r['message'], 'login' => true ) );
 		}
-		if ( $r['ok'] || ! empty( $r['half'] ) ) {
+		$fresh = ! empty( $r['fresh'] );
+		if ( $r['ok'] || ! empty( $r['half'] ) || $fresh ) {
 			// With the line of History, so that the page can offer "Undo" at once. Not while a test in several requests goes on.
 			$log  = GuardNgin_Fixes::log();
 			$last = $log ? end( $log ) : array();
 			$key  = $r['ok'] && $last && $fix === $last['fix'] && ! empty( GuardNgin_Fixes::all()[ $fix ]['undo'] ) ? $last['key'] : '';
-			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => ! empty( $r['half'] ) ) );
+			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => ! empty( $r['half'] ) || $fresh, 'fresh' => $fresh ) );
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( $r['message'] );
@@ -232,23 +256,26 @@ class GuardNgin_Admin {
 	/** The question before a test: the add-ons as they are at this moment, not at the last check. */
 	public static function ajax_formask() {
 		self::allowed();
-		$text = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'warning' ), (int) self::post( 'form' ) );
+		$text = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'warning' ), (int) self::post( 'form' ), '' !== self::post( 'every' ) );
 		$text ? wp_send_json_success( array( 'message' => $text ) ) : wp_send_json_error( 'This form does not exist any more. Check again.' );
 	}
 
-	/** Send the test of one form now. */
+	/** Send the test of one form now. With "every" it is also the click that the automatic test waits for. */
 	public static function ajax_formtest() {
 		self::allowed();
-		$lock = self::begin();
-		$form = (int) self::post( 'form' );
-		$item = GuardNgin_Events::own(
-			static function () use ( $form ) {
+		$lock  = self::begin();
+		$form  = (int) self::post( 'form' );
+		$every = '' !== self::post( 'every' );
+		$item  = GuardNgin_Events::own(
+			static function () use ( $form, $every ) {
+				$every && call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'automate' ), $form, true );
 				return call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'send' ), $form );
 			},
 			'form test'
 		);
 		if ( $item ) {
 			GuardNgin_Runner::replace( 'forms', $item );
+			$every && GuardNgin_Runner::slice( 'forms:divi' ); // The other forms do not wait any more.
 			self::done( $lock, array( 'message' => $item['title'] . '. ' . $item['detail'] ) );
 		}
 		GuardNgin_Lock::give( $lock );
@@ -271,11 +298,14 @@ class GuardNgin_Admin {
 	/** Ignore a point, or look at it again. */
 	public static function ajax_ignore() {
 		self::allowed();
-		$item = sanitize_key( self::post( 'item' ) );
-		$list = (array) GuardNgin_Settings::get( 'ignored' );
-		$list = in_array( $item, $list, true ) ? array_diff( $list, array( $item ) ) : array_merge( $list, array( $item ) );
-		GuardNgin_Settings::save( array( 'ignored' => $list ) );
-		wp_send_json_success( array( 'html' => GuardNgin_Board::board() ) );
+		// lane connect: only what the person saw, see GuardNgin_Ignored.
+		$lock = self::begin();
+		$r    = GuardNgin_Ignored::press( self::post( 'module' ), sanitize_key( self::post( 'item' ) ), sanitize_key( self::post( 'key' ) ), self::post( 'to' ) );
+		if ( $r['ok'] ) {
+			self::done( $lock, array( 'message' => $r['message'] ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( $r['message'] );
 	}
 
 	/** A person knows this administrator. The page checks the module again. */
@@ -313,6 +343,15 @@ class GuardNgin_Admin {
 	public static function ajax_repaired() {
 		self::allowed();
 		self::changes( 'repaired', self::post( 'module' ), sanitize_key( self::post( 'key' ) ), self::post( 'item' ) );
+	}
+
+	/** Lane clean: old enquiries were deleted in Form Vault on purpose. The page checks the module again. */
+	public static function ajax_meant() {
+		self::allowed();
+		$lock = self::begin();
+		$r    = GuardNgin_Fixes::meant( sanitize_key( self::post( 'key' ) ), sanitize_key( self::post( 'item' ) ), self::post( 'why' ) );
+		GuardNgin_Lock::give( $lock );
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'], 'key' => $r['key'] ) ) : wp_send_json_error( $r['message'] );
 	}
 
 	/**

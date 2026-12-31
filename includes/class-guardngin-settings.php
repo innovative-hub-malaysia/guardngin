@@ -111,7 +111,12 @@ class GuardNgin_Settings {
 		// Point => why somebody ignores it. It goes together with the point.
 		$reasons          = (array) ( isset( $new['reasons'] ) ? $new['reasons'] : $all['reasons'] );
 		$clean['reasons'] = array_filter( array_map( 'sanitize_text_field', array_intersect_key( $reasons, array_flip( $clean['ignored'] ) ) ) );
+		// lane connect: what was seen, see GuardNgin_Ignored.
+		$was  = array_map( 'strval', array_filter( (array) $all['ignored'], 'is_scalar' ) );
+		$kept = GuardNgin_Quiet::load( 'ignored' );
+		$kept && GuardNgin_Ignored::add( array_diff( $clean['ignored'], $was ) );
 		update_option( self::OPTION, $clean );
+		$kept && GuardNgin_Ignored::drop( array_diff( $was, $clean['ignored'] ) );
 		return $clean;
 	}
 

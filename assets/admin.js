@@ -81,13 +81,13 @@
 	}
 
 	// A change on a slow website needs several requests. A step without an answer is no end: the timer goes on with it, for
-	// example when new addresses have ended this login.
+	// example when new addresses have ended this login. fresh: nothing was changed yet, so the timer does not go on with it.
 	function whole( what, data, going ) {
 		return ask( what, data ).then( function ( r ) {
 			if ( r.success && r.data.more ) {
 				step = r.data.message;
 				message( step );
-				return whole( what, data, true );
+				return whole( what, data, ! r.data.fresh );
 			}
 			if ( going && ! r.success && /^(The server stopped|The server did not take this|No connection)/.test( r.data ) ) {
 				r.data = 'This page got no answer. GuardNgin goes on with the test by itself. Open this page again in five minutes, and log in when WordPress asks for it.';
@@ -318,11 +318,17 @@
 
 	// The question before a button does something. For a form test the server says it now: add-ons can have changed
 	// since the last check. Gives true or false.
+	var why = '';
 	function sure( what, button ) {
+		// Lane clean: here a person writes a reason.
+		if ( 'meant' === what ) {
+			why = window.prompt( button.getAttribute( 'data-confirm' ), '' );
+			return Promise.resolve( null !== why );
+		}
 		if ( 'formtest' !== what ) {
 			return Promise.resolve( ( ! button.getAttribute( 'data-confirm' ) && 'fix' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.getAttribute( 'data-title' ) + '?' ) );
 		}
-		return send( 'formask', { form: button.getAttribute( 'data-form' ) } ).then( function ( r ) {
+		return send( 'formask', { form: button.getAttribute( 'data-form' ), every: button.getAttribute( 'data-every' ) || '' } ).then( function ( r ) {
 			if ( ! r.success ) {
 				message( r.data, true );
 			}
@@ -330,7 +336,31 @@
 		} );
 	}
 
+	// What was open when the page was made can be repaired by now. The server looks once more, in short pieces, and the page changes
+	// only when there is news and nobody has pressed a button.
+	function again( left ) {
+		if ( ! left || busy ) {
+			return;
+		}
+		send( 'again' ).then( function ( r ) {
+			if ( ! r.success || r.data.busy ) {
+				return;
+			}
+			if ( ! busy ) {
+				put( r.data );
+			}
+			if ( r.data.more ) {
+				wait( 1 ).then( function () {
+					again( left - 1 );
+				} );
+			}
+		} );
+	}
+
 	recall();
+	if ( board && gn.again ) {
+		again( 12 );
+	}
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '[data-do]' );
 		var card, module, what, key;
@@ -365,7 +395,7 @@
 				return alone( module );
 			}
 			message( slow );
-			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', every: button.getAttribute( 'data-every' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '', why: 'meant' === what ? why : '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
 					button.checked = ! button.checked;
@@ -379,7 +409,7 @@
 				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
 				// Not when the fix has ended the login of this page: its next request would be refused.
-				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
+				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || 'meant' === what || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
 					return ( r.success && 'undo' !== what ? alone( module ) : check( module ) ).then( function () {
 						// The button for it only now: before, the page is still busy.
 						if ( key ) {

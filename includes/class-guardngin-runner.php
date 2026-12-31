@@ -18,6 +18,11 @@ foreach ( array( 'vault-link', 'vault', 'vault-install', 'vault-past', 'vault-wo
 	}
 }
 
+// lane connect, for the same reason.
+foreach ( array( 'words', 'ignored' ) as $guardngin_name ) {
+	require_once __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
+}
+
 /**
  * Class GuardNgin_Runner
  */
@@ -79,6 +84,7 @@ class GuardNgin_Runner {
 		'security.firewall'    => 'weekly',
 		'security.config_copy' => 'weekly',
 		'security.website'     => 'weekly',
+		'security.copies'      => 'weekly', // lane calm.
 		'security.home_page'   => 'daily',
 		'security.hidden'      => 'weekly',
 		// Version of PHP and HSTS. A problem with the certificate must be seen before HSTS gets longer.
@@ -134,6 +140,22 @@ class GuardNgin_Runner {
 	);
 
 	/**
+	 * Steps that are in a class of their own, behind the steps of their module. Module => step => class. Its function has the name
+	 * of the step.
+	 *
+	 * @var array
+	 */
+	const MORE = array( // lane calm.
+		'cache'    => array(
+			'rocket_cdn'  => 'GuardNgin_Rocket_Look',
+			'rocket_real' => 'GuardNgin_Rocket_Look',
+			'gallery'     => 'GuardNgin_Rocket_Look',
+		),
+		'content'  => array( 'idle' => 'GuardNgin_Idle' ),
+		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
+	);
+
+	/**
 	 * The modules, in the order of a maintenance round. Name => title.
 	 *
 	 * @return array
@@ -168,7 +190,8 @@ class GuardNgin_Runner {
 	 */
 	public static function steps( $id ) {
 		$class = self::load( $id );
-		return method_exists( $class, 'steps' ) ? call_user_func( array( $class, 'steps' ) ) : array( 'run' );
+		$more  = isset( self::MORE[ $id ] ) ? array_keys( self::MORE[ $id ] ) : array(); // lane calm.
+		return array_merge( method_exists( $class, 'steps' ) ? call_user_func( array( $class, 'steps' ) ) : array( 'run' ), $more );
 	}
 
 	/**
@@ -389,7 +412,7 @@ class GuardNgin_Runner {
 	 * @return array|null The sign that was closed.
 	 */
 	public static function close( $id, $item, $mark ) {
-		$all = GuardNgin_Lock::fresh( self::RESULTS, array() );
+		$all = self::kept();
 		foreach ( isset( $all[ $id ]['items'] ) && ! self::readonly() ? $all[ $id ]['items'] : array() as $n => $i ) {
 			if ( $i['id'] === $item && self::is_kept( $i ) && hash_equals( GuardNgin_Fixes::mark( $i ), $mark ) ) {
 				// Until the next look nobody knows more.
@@ -419,7 +442,7 @@ class GuardNgin_Runner {
 	 */
 	private static function closed() {
 		$out = array();
-		foreach ( (array) get_option( self::RESULTS, array() ) as $r ) {
+		foreach ( self::whole( get_option( self::RESULTS, array() ) ) as $r ) {
 			$out += isset( $r['closed'] ) ? $r['closed'] : array();
 		}
 		return $out;
@@ -587,7 +610,7 @@ class GuardNgin_Runner {
 	 * @return array|null Items. Null = it goes on in the next request.
 	 */
 	public static function step( $id, $step, $job ) {
-		$do  = array( self::load( $id ), $step );
+		$do  = array( isset( self::MORE[ $id ][ $step ] ) ? self::MORE[ $id ][ $step ] : self::load( $id ), $step ); // lane calm.
 		$end = null;
 		GuardNgin_Sight::start( $job->missed );
 		try {
@@ -636,10 +659,10 @@ class GuardNgin_Runner {
 	 * @return array
 	 */
 	private static function merge( $id, $only, $steps, $new ) {
-		$all = self::readonly() ? array() : GuardNgin_Lock::fresh( self::RESULTS, array() );
+		$all = self::readonly() ? array() : self::kept();
 		$old = isset( $all[ $id ]['items'] ) ? $all[ $id ] : null;
 		if ( ! $old ) {
-			return $new;
+			return $new + array( 'some' => 1 ); // lane connect: the other steps never ran.
 		}
 		$ids  = array_column( $new['items'], 'id' );
 		$list = array();
@@ -653,7 +676,8 @@ class GuardNgin_Runner {
 		foreach ( array_merge( $list, $new['items'] ) as $i ) {
 			$by[ isset( $i['step'], $by[ $i['step'] ] ) ? $i['step'] : '' ][] = $i;
 		}
-		return array( 'time' => $old['time'], 'part' => $new['time'], 'seconds' => $old['seconds'], 'items' => array_merge( ...array_values( $by ) ) ) + array_intersect_key( $old, array( 'version' => 1 ) );
+		$out = array( 'time' => $old['time'], 'part' => $new['time'], 'seconds' => isset( $old['seconds'] ) ? $old['seconds'] : null, 'items' => array_merge( ...array_values( $by ) ) ) + array_intersect_key( $old, array( 'version' => 1, 'some' => 1 ) );
+		return isset( $out['seconds'] ) ? $out : array_diff_key( $out, array( 'seconds' => 1 ) );
 	}
 
 	/**
@@ -684,8 +708,7 @@ class GuardNgin_Runner {
 		if ( self::readonly() ) {
 			return $result;
 		}
-		$all         = GuardNgin_Lock::fresh( self::RESULTS, array() );
-		$all         = is_array( $all ) ? $all : array();
+		$all         = self::kept();
 		$new         = self::gaps( $result['items'], isset( $all[ $id ]['items'] ) ? $all[ $id ]['items'] : array() );
 		$new['lost'] = array_unique( array_merge( isset( $all[ $id ]['lost'] ) ? $all[ $id ]['lost'] : array(), $new['lost'] ) );
 		$result      = array( 'items' => $new['items'] ) + ( $new['lost'] ? array( 'lost' => $new['lost'] ) : array() ) + $result;
@@ -698,6 +721,10 @@ class GuardNgin_Runner {
 		);
 		if ( $closed ) {
 			$result['closed'] = $closed;
+		}
+		// lane connect: before the results are saved, see GuardNgin_Ignored.
+		foreach ( GuardNgin_Ignored::look( $id, $result['items'] ) as $name ) {
+			$result['closed'][ $name ] = time() - 1; // Its line in History comes after that.
 		}
 		$all[ $id ]  = $result;
 		update_option( self::RESULTS, $all, false );
@@ -712,7 +739,7 @@ class GuardNgin_Runner {
 	 * @param bool   $add  Add it when it is not there yet.
 	 */
 	public static function replace( $id, $item, $add = false ) {
-		$all = GuardNgin_Lock::fresh( self::RESULTS, array() );
+		$all = self::kept();
 		if ( ! isset( $all[ $id ]['items'] ) || self::readonly() ) {
 			return;
 		}
@@ -725,6 +752,10 @@ class GuardNgin_Runner {
 		}
 		if ( $add ) {
 			$all[ $id ]['items'][] = $item + array( 'time' => time() );
+		}
+		// lane connect
+		foreach ( GuardNgin_Ignored::look( $id, $all[ $id ]['items'] ) as $name ) {
+			$all[ $id ]['closed'][ $name ] = time() - 1;
 		}
 		update_option( self::RESULTS, $all, false );
 	}
@@ -746,8 +777,97 @@ class GuardNgin_Runner {
 	 * @return array
 	 */
 	public static function results() {
-		$all = get_option( self::RESULTS, array() );
-		return is_array( $all ) ? array_map( array( __CLASS__, 'judged' ), array_intersect_key( $all, self::modules() ) ) : array();
+		$all = array_filter(
+			array_intersect_key( self::whole( get_option( self::RESULTS, array() ) ), self::modules() ),
+			static function ( $r ) {
+				return isset( $r['items'] );
+			}
+		);
+		return array_map( array( __CLASS__, 'judged' ), $all );
+	}
+
+	/**
+	 * Kept results as every reader can use them. A check that was cut off, another version or a tool can leave a result without a field that
+	 * this version always writes. Nobody may stumble over that, and nothing that is missing is good news: without its points a part
+	 * was not checked, without a time nobody knows when (0), and a point without a name is one that could not be checked.
+	 *
+	 * @param mixed $all What is in the option.
+	 * @return array Module => result. What is complete stays exactly as it is. No points = no items.
+	 */
+	public static function whole( $all ) {
+		$all = array_filter( is_array( $all ) ? $all : array(), 'is_array' );
+		foreach ( $all as $id => $r ) {
+			foreach ( array( 'items', 'lost', 'closed' ) as $key ) {
+				if ( isset( $r[ $key ] ) && ! is_array( $r[ $key ] ) ) {
+					unset( $r[ $key ] );
+				}
+			}
+			foreach ( array( 'time', 'part', 'seconds' ) as $key ) {
+				if ( isset( $r[ $key ] ) && ! is_numeric( $r[ $key ] ) ) {
+					unset( $r[ $key ] );
+				}
+			}
+			$r = array_filter(
+				$r,
+				static function ( $v ) {
+					return null !== $v;
+				}
+			);
+			if ( isset( $r['items'] ) ) {
+				foreach ( $r['items'] as $n => $i ) {
+					$r['items'][ $n ] = self::point( $id, $i );
+				}
+			}
+			$all[ $id ] = $r + array( 'time' => isset( $r['items'] ) ? (int) max( array_merge( array( 0 ), array_column( $r['items'], 'time' ) ) ) : 0 );
+		}
+		return $all;
+	}
+
+	/**
+	 * One point of a kept result, complete.
+	 *
+	 * @param string $id Module.
+	 * @param mixed  $i  What was kept.
+	 * @return array Item.
+	 */
+	private static function point( $id, $i ) {
+		if ( ! is_array( $i ) || ! isset( $i['id'] ) || ! is_string( $i['id'] ) || '' === $i['id'] ) {
+			return GuardNgin_Tools::item( $id . '-not-finished', 'info', 'A part of this check did not finish' ) + array( 'unknown' => 'try' );
+		}
+		foreach ( array( 'status', 'title', 'detail', 'fix' ) as $key ) {
+			if ( ! isset( $i[ $key ] ) || ! is_string( $i[ $key ] ) ) {
+				$i[ $key ] = isset( $i[ $key ] ) && is_numeric( $i[ $key ] ) ? (string) $i[ $key ] : '';
+			}
+		}
+		foreach ( array( 'time', 'since', 'unseen' ) as $key ) {
+			if ( isset( $i[ $key ] ) && ! is_numeric( $i[ $key ] ) ) {
+				unset( $i[ $key ] );
+			}
+		}
+		foreach ( array( 'say', 'step', 'where', 'who', 'unknown', 'other', 'confirm', 'rule', 'sum', 'team' ) as $key ) {
+			if ( isset( $i[ $key ] ) && ! is_string( $i[ $key ] ) ) {
+				unset( $i[ $key ] );
+			}
+		}
+		foreach ( array( 'fixes', 'seen' ) as $key ) {
+			if ( isset( $i[ $key ] ) && ! is_array( $i[ $key ] ) ) {
+				unset( $i[ $key ] );
+			}
+		}
+		// The button of old enquiries: all of it, or no button.
+		if ( isset( $i['meant'] ) && ( ! is_array( $i['meant'] ) || 5 !== count( array_filter( array_intersect_key( $i['meant'], array( 'slug' => 1, 'mark' => 1, 'n' => 1, 'label' => 1, 'ask' => 1 ) ), 'is_scalar' ) ) ) ) {
+			unset( $i['meant'] );
+		}
+		return $i;
+	}
+
+	/**
+	 * The same for who changes them: the newest ones, not from the memory of this request.
+	 *
+	 * @return array Module => result.
+	 */
+	private static function kept() {
+		return self::whole( GuardNgin_Lock::fresh( self::RESULTS, array() ) );
 	}
 
 	/**
@@ -926,6 +1046,9 @@ class GuardNgin_Runner {
 					break;
 				}
 				$parts = GuardNgin_Fixes::next();
+				if ( GuardNgin_Fixes::$fresh ) {
+					break; // It is late in this request. The next part begins with this fix.
+				}
 				if ( null === $parts ) {
 					$round['todo']  = array_values( array_unique( $round['again'] ) );
 					$round['stage'] = 'again';
@@ -948,11 +1071,12 @@ class GuardNgin_Runner {
 	/**
 	 * Does this point need somebody at once?
 	 *
-	 * @param array $i Item. calm = its id is an urgent one, but not what it says now.
+	 * @param array $i Item. calm = its id is an urgent one, but not what it says now. now = the other way round. unknown = nobody could look,
+	 *                 that is no alarm.
 	 * @return bool
 	 */
-	private static function urgent( $i ) {
-		return in_array( $i['id'], GuardNgin_Events::URGENT, true ) && empty( $i['calm'] );
+	public static function urgent( $i ) { // lane connect: public, and unknown
+		return ( ! empty( $i['now'] ) || in_array( $i['id'], GuardNgin_Events::URGENT, true ) ) && empty( $i['calm'] ) && ! isset( $i['unknown'] );
 	}
 
 	/**
@@ -985,14 +1109,11 @@ class GuardNgin_Runner {
 		}
 		$problems = self::problems( self::results() );
 		$counts   = array( 'ok' => 0, 'info' => 0, 'tip' => 0, 'fix' => 0, 'ask' => 0 );
-		$infos    = array();
+		$infos    = self::infos();
 		foreach ( self::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
 				if ( isset( $counts[ $i['status'] ] ) ) {
 					++$counts[ $i['status'] ];
-				}
-				if ( 'info' === $i['status'] ) {
-					$infos[ $i['id'] ] = $i['title'];
 				}
 			}
 		}
@@ -1004,16 +1125,18 @@ class GuardNgin_Runner {
 				unset( $before[ $id ] ); // Not solved, and new when it is there again.
 			}
 		}
-		$log     = GuardNgin_Fixes::log();
-		$new     = array_diff_key( $problems, $before );
-		// A point that a person ignores now is not solved, and neither is one that nobody could look at.
-		$solved = array_diff_key( $before, $problems, array_flip( array_merge( self::ignored(), self::lost() ) ) );
-		// The same words as before, only as information since a new version of GuardNgin: nobody has solved anything.
-		$solved = array_diff_assoc( $solved, $infos );
-		if ( isset( $problems['maillog-login'] ) ) {
-			// Not solved: from some emails to all of them.
-			unset( $solved['maillog'] );
+		$said    = array();
+		foreach ( $history && isset( end( $history )['time'] ) ? GuardNgin_Events::all( (int) end( $history )['time'], 0 ) : array() as $e ) {
+			if ( in_array( $e['type'], array( 'problem', 'solved' ), true ) && ! isset( $said[ $e['id'] ] ) ) {
+				$said[ $e['id'] ] = $e['type'];
+				if ( 'solved' === $e['type'] ) {
+					unset( $before[ $e['id'] ] ); // Solved between two rounds, and said then. New when it is there again.
+				}
+			}
 		}
+		$log    = GuardNgin_Fixes::log();
+		$new    = array_diff_key( $problems, $before );
+		$solved = self::gone( $before, $problems, $infos, self::lost() );
 		$history[] = array(
 			'time'     => time(),
 			'kind'     => $kind,
@@ -1026,36 +1149,97 @@ class GuardNgin_Runner {
 			'solved'   => array_values( $solved ),
 		);
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
+		self::tell( $before, $problems, $solved );
+		GuardNgin_Copies::expire();
+		if ( $kind ) {
+			GuardNgin_Schedule::ended( $kind );
+		}
+		class_exists( 'GuardNgin_Again', false ) && GuardNgin_Again::plan();
+		return $problems;
+	}
+
+	/**
+	 * Look at some steps between two rounds. The same events as at the end of a round, but no line of a round in the history.
+	 *
+	 * @param callable $do Work with slice().
+	 * @return mixed Its answer.
+	 */
+	public static function between( $do ) {
+		$before = wp_list_pluck( self::problems( self::results() ), 'title' );
+		$out    = $do();
+		$now    = self::problems( self::results() );
+		self::tell( $before, $now, self::gone( $before, $now, self::infos(), self::lost( false ) ) );
+		return $out;
+	}
+
+	/**
+	 * Titles of all points that are only information.
+	 *
+	 * @return array Id => title.
+	 */
+	private static function infos() {
+		$out = array();
+		foreach ( self::results() as $r ) {
+			$out = wp_list_pluck( wp_list_filter( $r['items'], array( 'status' => 'info' ) ), 'title', 'id' ) + $out;
+		}
+		return $out;
+	}
+
+	/**
+	 * Which points are solved?
+	 *
+	 * @param array $before   Id => title.
+	 * @param array $problems Points now.
+	 * @param array $infos    See infos().
+	 * @param array $lost     See lost().
+	 * @return array Id => title of before.
+	 */
+	private static function gone( $before, $problems, $infos, $lost ) {
+		// A point that a person ignores now is not solved, and neither is one that nobody could look at.
+		$solved = array_diff_key( $before, $problems, array_flip( array_merge( self::ignored(), $lost ) ) );
+		// The same words as before, only as information since a new version of GuardNgin: nobody has solved anything.
+		$solved = array_diff_assoc( $solved, $infos );
+		if ( isset( $problems['maillog-login'] ) ) {
+			// Not solved: from some emails to all of them.
+			unset( $solved['maillog'] );
+		}
+		return $solved;
+	}
+
+	/**
+	 * An event for every point that is new, worse or solved.
+	 *
+	 * @param array $before   Id => title.
+	 * @param array $problems Points now.
+	 * @param array $solved   Id => title.
+	 */
+	private static function tell( $before, $problems, $solved ) {
 		foreach ( $problems as $id => $i ) {
-			if ( isset( $new[ $id ] ) ? ! self::told( $i ) : self::urgent( $i ) && self::worse( $before[ $id ], $i['title'] ) ) {
+			if ( isset( $before[ $id ] ) ? self::urgent( $i ) && self::worse( $before[ $id ], $i['title'] ) : ! self::told( $i ) ) {
 				self::event( $i );
 			}
 		}
 		foreach ( $solved as $id => $title ) {
 			GuardNgin_Events::add( 'solved', $id, 'info', $title );
 		}
-		GuardNgin_Copies::expire();
-		if ( $kind ) {
-			GuardNgin_Schedule::ended( $kind );
-		}
-		return $problems;
 	}
 
 	/**
 	 * Points that are gone from the results of this round only because their check could not look. The next round asks again.
 	 *
+	 * @param bool $forget The round is at its end.
 	 * @return array Ids.
 	 */
-	private static function lost() {
-		$all = GuardNgin_Lock::fresh( self::RESULTS, array() );
+	private static function lost( $forget = true ) {
+		$all = self::kept();
 		$out = array();
-		foreach ( is_array( $all ) ? $all : array() as $id => $r ) {
+		foreach ( $all as $id => $r ) {
 			if ( isset( $r['lost'] ) ) {
 				$out = array_merge( $out, $r['lost'] );
 				unset( $all[ $id ]['lost'] );
 			}
 		}
-		$out && update_option( self::RESULTS, $all, false );
+		$out && $forget && update_option( self::RESULTS, $all, false );
 		return $out;
 	}
 
@@ -1086,7 +1270,7 @@ class GuardNgin_Runner {
 	 * @param array $i Item, with its module.
 	 */
 	private static function event( $i ) {
-		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
+		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1, 'who' => 1 ) ) );
 	}
 
 	/**

@@ -1,6 +1,6 @@
 <?php
 /**
- * Form test of Contact Form 7: no email of a test reaches the client.
+ * Form test of Contact Form 7 and of Divi: no email of a test reaches the client.
  *
  * Two kinds of test:
  * - GuardNgin sends one itself. The request carries a secret that only this site knows. Every email of that request
@@ -33,6 +33,15 @@ class GuardNgin_Formtest {
 	const SPARE = 'guardngin_word';
 
 	/**
+	 * A test of a Divi form sends the two fields that start the form with this in front of their names. They get their names back
+	 * only when the secret is valid. So a test that is not known as one does nothing: Divi knows no word for tests.
+	 */
+	const HIDE = 'guardngin_is_';
+
+	/** The answer to such a test has this line, with the add-ons that got the entry. */
+	const HEADER = 'x-guardngin-also';
+
+	/**
 	 * Does this request carry a valid secret? Looked up once: an email can also leave at the very end of a request.
 	 *
 	 * @var bool|null
@@ -47,12 +56,23 @@ class GuardNgin_Formtest {
 	private static $word = false;
 
 	/**
+	 * Add-ons that may get the entry of our own test of a Divi form, null = another test.
+	 *
+	 * @var array|null
+	 */
+	private static $also = null;
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
 		self::$ours = null;
+		self::$also = null;
 		self::ours();
 		self::take_out();
+		if ( null !== self::$also ) {
+			add_action( 'template_redirect', array( __CLASS__, 'gate' ), PHP_INT_MAX );
+		}
 		self::last_in_line();
 		add_filter( 'wp_mail', array( __CLASS__, 'redirect' ), PHP_INT_MAX );
 		// The test comes from the server and cannot answer a check against robots.
@@ -79,17 +99,58 @@ class GuardNgin_Formtest {
 		foreach ( array( self::FIELD, self::SPARE ) as $field ) {
 			unset( $_POST[ $field ], $_REQUEST[ $field ] );
 		}
+		foreach ( array_keys( $_POST ) as $field ) {
+			if ( 0 !== strpos( (string) $field, self::HIDE ) ) {
+				continue;
+			}
+			$name = substr( $field, strlen( self::HIDE ) );
+			if ( null !== self::$also && self::hidden_name( $name ) ) {
+				$_POST[ $name ] = $_POST[ $field ];
+			}
+			unset( $_POST[ $field ], $_REQUEST[ $field ] );
+		}
 		// phpcs:enable
+	}
+
+	/**
+	 * Is this one of the two fields that start a form of Divi?
+	 *
+	 * @param string $name Name.
+	 * @return bool
+	 */
+	public static function hidden_name( $name ) {
+		return 1 === preg_match( '~^(?:et_pb_contactform_submit_|_wpnonce-et-pb-contact-form-submitted-)[\w-]+$~D', $name );
+	}
+
+	/**
+	 * Our own test of a Divi form, right before WordPress makes the page: is it still right to send it?
+	 *
+	 * Here the website is as for a visitor, and code that connects only on some pages is there too. With an add-on that nobody
+	 * has allowed, or with an old key in the page, the request ends here, before anything was sent.
+	 */
+	public static function gate() {
+		guardngin_load_checks();
+		$all = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'connected' ), GuardNgin_Divitest::HOOKS );
+		$new = array_diff( $all, self::$also );
+		$key = current( preg_grep( '~^_wpnonce-et-pb-contact-form-submitted-~', array_map( 'strval', array_keys( $_POST ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- it is looked at in the next line.
+		$ok  = $key && is_string( $_POST[ $key ] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ $key ] ) ), 'et-pb-contact-form-submit' );
+		if ( $new || ! $ok ) {
+			nocache_headers();
+			wp_send_json( array( 'guardngin' => $new ? 'others' : 'old key', 'also' => array_values( $new ) ) );
+		}
+		// Only whoever has the secret gets here. So an add-on that is gone is forgotten after this test.
+		GuardNgin_Sight::ask( 'headers_sent' ) || GuardNgin_Sight::ask( 'header', self::HEADER . ': ' . rawurlencode( implode( ',', $all ) ) );
 	}
 
 	/**
 	 * A new secret for one test. Only its hash is saved.
 	 *
+	 * @param array|null $also For a form of Divi: the add-ons that may get the entry too.
 	 * @return string
 	 */
-	public static function open() {
+	public static function open( $also = null ) {
 		$token = wp_generate_password( 40, false );
-		update_option( self::TOKEN, array( 'hash' => hash( 'sha256', $token ), 'until' => time() + self::VALID ), false );
+		update_option( self::TOKEN, array( 'hash' => hash( 'sha256', $token ), 'until' => time() + self::VALID ) + ( null === $also ? array() : array( 'also' => array_values( $also ) ) ), false );
 		return $token;
 	}
 
@@ -110,6 +171,7 @@ class GuardNgin_Formtest {
 			$token      = isset( $_POST[ self::FIELD ] ) ? $_POST[ self::FIELD ] : ''; // phpcs:ignore WordPress.Security -- a secret, compared with its hash.
 			$saved      = is_string( $token ) && '' !== $token ? get_option( self::TOKEN ) : null;
 			self::$ours = isset( $saved['hash'], $saved['until'] ) && $saved['until'] > time() && hash_equals( $saved['hash'], hash( 'sha256', $token ) );
+			self::$also = self::$ours && isset( $saved['also'] ) && is_array( $saved['also'] ) ? $saved['also'] : null;
 		}
 		return self::$ours;
 	}
@@ -159,10 +221,34 @@ class GuardNgin_Formtest {
 		if ( is_array( $mail ) && self::is_test() ) {
 			self::last_in_line();
 			$to              = GuardNgin_Settings::get( 'test_email' );
+			$mail            = null === self::$also ? $mail : self::note( $mail );
 			$mail['to']      = $to ? $to : self::NOWHERE;
 			$mail['headers'] = self::no_copies( isset( $mail['headers'] ) ? $mail['headers'] : '' );
 			$mail['subject'] = '[' . self::WORD . ' ' . wp_parse_url( home_url(), PHP_URL_HOST ) . '] ' . ( isset( $mail['subject'] ) ? $mail['subject'] : '' );
 		}
+		return $mail;
+	}
+
+	/**
+	 * Write into the email of our own test who gets it without the test. That can be seen only here: it is the setting of the form,
+	 * and what other code has made of it.
+	 *
+	 * @param array $mail wp_mail arguments.
+	 * @return array
+	 */
+	private static function note( $mail ) {
+		$to = isset( $mail['to'] ) ? $mail['to'] : '';
+		$to = is_array( $to ) ? implode( ', ', array_filter( $to, 'is_string' ) ) : (string) $to;
+		foreach ( isset( $mail['headers'] ) ? (array) $mail['headers'] : array() as $lines ) {
+			if ( is_string( $lines ) && preg_match_all( '~^\s*(b?cc)\s*:\s*(.+)$~im', $lines, $m, PREG_SET_ORDER ) ) {
+				foreach ( $m as $one ) {
+					$to .= ', ' . $one[1] . ' ' . trim( $one[2] );
+				}
+			}
+		}
+		$text = 'This is a test by GuardNgin. It came only to you. A real enquiry goes to: ' . ( '' === $to ? 'nobody, the form has no address' : $to ) . '.';
+		$body = isset( $mail['message'] ) && is_string( $mail['message'] ) ? $mail['message'] : '';
+		$mail['message'] = preg_match( '~</[a-z]~i', $body ) ? $body . '<p>' . esc_html( $text ) . '</p>' : rtrim( $body ) . "\r\n\r\n" . $text;
 		return $mail;
 	}
 

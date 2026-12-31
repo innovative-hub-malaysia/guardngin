@@ -1,0 +1,263 @@
+<?php
+/**
+ * The points about what removed plugins left behind, for "Housekeeping". One for each plugin.
+ *
+ * - settings and timed jobs: GuardNgin deletes them by itself at night, when the plugin has been gone for 30 days.
+ * - tables and folders: a person clicks once.
+ * - somebody still names it, or nobody can say it: only shown.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Clean_Look
+ */
+class GuardNgin_Clean_Look {
+
+	/** Start of the names of the points. */
+	const ID = 'house-gone-';
+
+	/**
+	 * Step of the check: what did plugins of the list leave?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function gone( $job ) {
+		if ( ! isset( $job->data['clean'] ) ) {
+			GuardNgin_Runner::readonly() || GuardNgin_Clean::expire();
+			$there = array();
+			$dark  = false;
+			foreach ( array_keys( GuardNgin_Clean_List::all() ) as $slug ) {
+				$gone = GuardNgin_Clean_Proof::gone( $slug );
+				$has  = $gone ? GuardNgin_Clean_Proof::found( $slug ) : array();
+				$dark = $dark || null === $gone || null === $has;
+				if ( $has && array_filter( $has ) ) {
+					$there[ $slug ] = self::able( $slug, $has );
+				}
+			}
+			if ( $dark ) {
+				// The step says by itself that the plugins or the database could not be read.
+				return array();
+			}
+			GuardNgin_Clean::saw( array_keys( $there ) );
+			$job->data['clean'] = array( 'there' => $there, 's' => $there ? GuardNgin_Clean_Proof::begin( $there ) : null );
+		}
+		$d = $job->data['clean'];
+		if ( ! $d['there'] ) {
+			return array();
+		}
+		if ( ! GuardNgin_Clean_Proof::search( $job->data['clean']['s'] ) ) {
+			return null;
+		}
+		$s   = $job->data['clean']['s'];
+		$out = array();
+		foreach ( $d['there'] as $slug => $has ) {
+			$out[] = self::item( $slug, $has, isset( $s['used'][ $slug ] ) ? array_keys( $s['used'][ $slug ] ) : array(), $s['unread'] );
+		}
+		return $out;
+	}
+
+	/**
+	 * Take out what GuardNgin cannot copy or give back, with the reason.
+	 *
+	 * @param string $slug Name in the list.
+	 * @param array  $has  See GuardNgin_Clean_Proof::found().
+	 * @return array The same, and stay: what it is => why it stays.
+	 */
+	private static function able( $slug, $has ) {
+		$has['stay'] = array();
+		foreach ( GuardNgin_Clean::shapes( $slug, $has['tables'] ) as $table => $shape ) {
+			if ( is_string( $shape ) ) {
+				$has['stay'][ 'table ' . $table ] = $shape;
+				$has['tables']                    = array_diff( $has['tables'], array( $table ) );
+			}
+		}
+		foreach ( $has['folders'] as $n => $path ) {
+			$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path, GuardNgin_Clean_List::one( $slug )['folders'][ $path ] );
+			if ( is_string( $all ) ) {
+				$has['stay'][ 'folder wp-content/' . $path ] = $all;
+				unset( $has['folders'][ $n ] );
+			}
+		}
+		$has['tables']  = array_values( $has['tables'] );
+		$has['folders'] = array_values( $has['folders'] );
+		return $has;
+	}
+
+	/**
+	 * Step of the check: is ManageWP installed?
+	 *
+	 * @return array
+	 */
+	public static function managewp() {
+		$t = 'GuardNgin_Tools';
+		if ( ! GuardNgin_Clean::has_worker() ) {
+			return array();
+		}
+		$id   = 'house-managewp';
+		$fix  = GuardNgin_Clean_List::FIX . GuardNgin_Clean_List::WORKER;
+		$on   = $t::active( GuardNgin_Clean_Proof::WORKER ) ? 'is on' : 'is installed, but off';
+		$what = 'The plugin ManageWP Worker ' . $on . '. ';
+		if ( GuardNgin_Clean::runs( GuardNgin_Clean_List::WORKER ) ) {
+			return array( $t::item( $id, 'info', 'GuardNgin is removing ManageWP', 'It goes on by itself, and the end is in History.' ) );
+		}
+		$off = GuardNgin_Fixes::off( $fix );
+		if ( $off && 'undone' === $off['why'] ) {
+			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody brought it back', $what . 'That was on ' . wp_date( 'Y-m-d', $off['time'] ) . '. When nobody uses it, delete the plugin under Plugins.' ) );
+		}
+		if ( get_option( GuardNgin_Clean::KEEP ) ) {
+			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody decided to keep it', $what . 'The decision is in History, with Undo.' ) );
+		}
+		if ( GuardNgin_Clean::was_ours() && ! GuardNgin_Clean_Proof::alarm() ) {
+			$say = $what . 'Innovative Hub does not use ManageWP any more. GuardNgin removes it by itself at night: the plugin, its loader file, its timed jobs and its settings. Undo brings the plugin back, but not its keys.';
+			return array( self::is_night() ? $t::item( $id, 'fix', 'ManageWP can still manage this website', $say, $fix ) : $t::item( $id, 'info', 'ManageWP goes by itself in the next nights', $say ) );
+		}
+		return array( $t::item( $id, 'ask', 'ManageWP can still manage this website', $what . 'Who has the account there can log in here, update and delete. Remove it when nobody uses it: GuardNgin takes the plugin, its loader file, its timed jobs and its settings away and keeps a copy for 30 days. Its keys and addresses are deleted and never kept, so after Undo the website has to be connected there again. Keep it when the client uses ManageWP on their own.', $fix ) + array( 'fixes' => array( 'managewp-keep' ), 'confirm' => 'GuardNgin removes ManageWP from this website. Its keys are deleted for ever. Go on?' ) );
+	}
+
+	/**
+	 * Is it the round of the night? What goes by itself goes only then.
+	 *
+	 * @return bool
+	 */
+	private static function is_night() {
+		return GuardNgin_Runner::$timed && GuardNgin_Schedule::is_night();
+	}
+
+	/**
+	 * One plugin in words.
+	 *
+	 * @param string $slug   Name in the list.
+	 * @param array  $has    See GuardNgin_Clean_Proof::found().
+	 * @param array  $used   Who still names it.
+	 * @param string $unread What could not be read.
+	 * @return array Item.
+	 */
+	public static function item( $slug, $has, $used = array(), $unread = '' ) {
+		$t     = 'GuardNgin_Tools';
+		$p     = GuardNgin_Clean_List::one( $slug );
+		$id    = self::ID . $slug;
+		$fix   = GuardNgin_Clean_List::FIX . $slug;
+		$n     = array( 'tables' => count( $has['tables'] ), 'folders' => count( $has['folders'] ), 'options' => count( $has['options'] ), 'jobs' => count( $has['jobs'] ) );
+		$title = $p['name'] . ' is gone, but it left something behind: ' . self::count( $n );
+		$list  = array();
+		if ( $has['tables'] ) {
+			$list[] = 'Tables: ' . $t::join( $has['tables'], 6 ) . '.';
+		}
+		if ( $has['folders'] ) {
+			$list[] = 'Folders: wp-content/' . $t::join( $has['folders'], 6 ) . '.';
+		}
+		if ( $has['options'] ) {
+			$list[] = 'Settings: ' . $t::join( array_keys( $has['options'] ), 4 ) . ' (' . max( 1, (int) round( array_sum( $has['options'] ) / 1024 ) ) . ' KB).';
+		}
+		if ( $has['jobs'] ) {
+			$list[] = 'Timed jobs: ' . $t::join( $has['jobs'], 4 ) . '.';
+		}
+		$stay = array();
+		foreach ( isset( $has['stay'] ) ? $has['stay'] : array() as $what => $why ) {
+			$stay[] = $what . ' (' . $why . ')';
+		}
+		if ( $stay ) {
+			$list[] = 'GuardNgin does not touch: ' . $t::join( $stay, 6 ) . '.';
+		}
+		$list = ' ' . implode( ' ', $list );
+		if ( ! array_filter( $n ) ) {
+			return $t::item( $id, 'info', $p['name'] . ' is gone, but it left something that GuardNgin does not touch', trim( $list ) ) + array( 'who' => 'team' );
+		}
+		if ( GuardNgin_Clean::runs( $slug ) ) {
+			return $t::item( $id, 'info', 'GuardNgin is cleaning up after ' . $p['name'], 'It goes on by itself, and the end is in History.' );
+		}
+		if ( $used ) {
+			return $t::item( $id, 'info', $p['name'] . ' is gone, but somebody still uses what it left: ' . self::count( $n ), 'It stays, because these name it: ' . $t::join( $used, 4 ) . '.' . $list );
+		}
+		if ( '' !== $unread ) {
+			return $t::item( $id, 'info', 'Nobody can say whether something still uses what ' . $p['name'] . ' left: ' . self::count( $n ), 'It stays, because GuardNgin could not read ' . $unread . '.' . $list ) + array( 'who' => 'team' );
+		}
+		if ( GuardNgin_Clean_Proof::kept( $slug ) ) {
+			return $t::item( $id, 'info', $title, 'Somebody ignores this point, so everything stays.' . $list );
+		}
+		$alarm = GuardNgin_Clean_Proof::alarm();
+		if ( $alarm ) {
+			return $t::item( $id, 'info', $title, $alarm . $list );
+		}
+		$off = GuardNgin_Fixes::off( $fix );
+		if ( $off && 'undone' === $off['why'] ) {
+			return $t::item( $id, 'info', $title, 'Somebody put this back on ' . wp_date( 'Y-m-d', $off['time'] ) . ', so everything stays.' . $list );
+		}
+		$since = GuardNgin_Clean::since( $slug );
+		$from  = ( $since ? $since : time() ) + GuardNgin_Clean::WAIT * DAY_IN_SECONDS;
+		$light = $has['options'] || $has['jobs'];
+		$heavy = ( $has['tables'] && ! GuardNgin_Clean_Proof::kept( $slug, 'tables' ) ) || ( $has['folders'] && ! GuardNgin_Clean_Proof::kept( $slug, 'folders' ) );
+		if ( $light && $from <= time() && self::is_night() && ! $off ) {
+			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes the settings and timed jobs now, with a copy for 30 days.' . $list, $fix );
+		}
+		if ( $heavy ) {
+			$copy = 'GuardNgin makes a copy first, compares it, tests the website, and keeps the copy for 30 days, so Undo puts everything back.';
+			return $t::item( $id, 'ask', $title, 'No plugin, theme or loader file names it. ' . $copy . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? A copy stays for 30 days.' );
+		}
+		if ( ! $light ) {
+			return $t::item( $id, 'info', $title, 'Somebody ignores the point about tables or folders of removed plugins, so they stay.' . $list );
+		}
+		return $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $list );
+	}
+
+	/**
+	 * Numbers in words.
+	 *
+	 * @param array $n tables, folders, options, jobs.
+	 * @return string
+	 */
+	public static function count( $n ) {
+		$say = array();
+		foreach ( array( 'tables' => 'table', 'folders' => 'folder', 'options' => 'setting', 'jobs' => 'timed job' ) as $kind => $word ) {
+			if ( ! empty( $n[ $kind ] ) ) {
+				$say[] = $n[ $kind ] . ' ' . $word . ( 1 === $n[ $kind ] ? '' : 's' );
+			}
+		}
+		$last = array_pop( $say );
+		return $say ? implode( ', ', $say ) . ' and ' . $last : (string) $last;
+	}
+
+	/**
+	 * After a job: the point says at once how it is now. Who uses it was looked at a moment ago.
+	 *
+	 * @param string $slug Name in the list.
+	 */
+	public static function refresh( $slug ) {
+		GuardNgin_Clean_Proof::forget();
+		if ( GuardNgin_Clean_Moved::is( $slug ) ) {
+			$item = GuardNgin_Clean_Moved::over( $slug );
+			$item && self::replace( $item['id'], $item );
+			return;
+		}
+		if ( GuardNgin_Clean_List::WORKER === $slug ) {
+			$items = self::managewp();
+			$item  = $items ? $items[0] : GuardNgin_Tools::item( 'house-managewp', 'ok', 'ManageWP is not on this website any more' );
+			self::replace( 'house-managewp', $item );
+			if ( GuardNgin_Clean::has_worker() ) {
+				return;
+			}
+		}
+		$has = GuardNgin_Clean_Proof::gone( $slug ) ? GuardNgin_Clean_Proof::found( $slug ) : null;
+		if ( null !== $has ) {
+			$p = GuardNgin_Clean_List::one( $slug );
+			self::replace( self::ID . $slug, array_filter( $has ) ? self::item( $slug, self::able( $slug, $has ) ) : GuardNgin_Tools::item( self::ID . $slug, 'ok', $p['name'] . ' is gone, and nothing of it is left' ) );
+		}
+	}
+
+	/**
+	 * Change a point that is there. A new one comes with the next check.
+	 *
+	 * @param string $id   Point.
+	 * @param array  $item Item.
+	 */
+	private static function replace( $id, $item ) {
+		$all = GuardNgin_Runner::results();
+		if ( isset( $all['housekeeping']['items'] ) && in_array( $id, array_column( $all['housekeeping']['items'], 'id' ), true ) ) {
+			GuardNgin_Runner::replace( 'housekeeping', $item );
+		}
+	}
+}

@@ -9,6 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
 require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php';
+require_once dirname( __DIR__ ) . '/class-guardngin-clean.php'; // lane clean: also in the request that updates GuardNgin.
 
 /**
  * Class GuardNgin_Check_Housekeeping
@@ -16,6 +17,12 @@ require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php';
 class GuardNgin_Check_Housekeeping {
 
 	const SIZE = 'guardngin_db_size';
+
+	/**
+	 * Folders in the home folder that the tools of hosting companies make and need: Softaculous, Installatron, WP Toolkit. The
+	 * LiteSpeed manager makes lscmData. They are no leftovers, whatever their name sounds like.
+	 */
+	const HOSTING = array( 'lscmData', 'softaculous_backups', 'application_backups', 'wordpress-backups' );
 
 	const UNREAD = 'Not all files of the plugins and themes could be read, so it is not known whether something still uses them. Leave them.';
 
@@ -55,7 +62,36 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'known_files', 'home', 'database', 'gone_tables' );
+		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'known_files', 'home', 'database', 'gone_tables', 'removed', 'moved', 'managewp' ); // The last three: lane clean.
+	}
+
+	/**
+	 * Lane clean: what known plugins left behind, one point for each.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function removed( $job ) {
+		return GuardNgin_Clean_Look::gone( $job );
+	}
+
+	/**
+	 * Lane clean: old enquiries that are in Form Vault too.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function moved( $job ) {
+		return GuardNgin_Clean_Moved::points( $job );
+	}
+
+	/**
+	 * Lane clean: is ManageWP installed?
+	 *
+	 * @return array
+	 */
+	public static function managewp() {
+		return GuardNgin_Clean_Look::managewp();
 	}
 
 	/**
@@ -72,7 +108,8 @@ class GuardNgin_Check_Housekeeping {
 				$has  = self::installed();
 				$left = array();
 				foreach ( self::leftovers() as $path => $plugins ) {
-					if ( GuardNgin_Sight::there( WP_CONTENT_DIR . '/' . $path ) && ! array_intersect( $plugins, $has ) ) {
+					// Lane clean: removed() has a point for these, with a button.
+					if ( GuardNgin_Sight::there( WP_CONTENT_DIR . '/' . $path ) && ! array_intersect( $plugins, $has ) && ! GuardNgin_Clean_List::has_folder( $path ) ) {
 						$left[] = $path;
 					}
 				}
@@ -104,7 +141,7 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $r['left'] ) {
 			return array( $t::item( 'house-leftovers', $used ? 'info' : 'ok', $used ? 'No leftovers that nothing uses' : 'No known leftovers in the website', $used ) );
 		}
-		return array( $t::item( 'house-leftovers', 'ask', 'Left behind by old plugins or the hosting: ' . count( $r['left'] ), trim( $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. ' . $used ) ) );
+		return array( $t::item( 'house-leftovers', 'ask', 'Left behind by old plugins or the hosting: ' . count( $r['left'] ), trim( $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. ' . $used ) ) + array( 'seen' => GuardNgin_Again::seen( preg_replace( '~^(?!wp-content/)~', 'wp-content/', $r['left'] ) ) ) );
 	}
 
 	/**
@@ -444,9 +481,9 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $home ) {
 			return array();
 		}
-		$dirs = array( '.trash' => $home . '/.trash', 'lscmData' => $home . '/lscmData' );
+		$dirs = array( '.trash' => $home . '/.trash' );
 		foreach ( array_merge( GuardNgin_Sight::glob( $home . '/*backup*', true ), GuardNgin_Sight::glob( $home . '/*-old', true ) ) as $dir ) {
-			$dirs[ basename( $dir ) ] = $dir;
+			in_array( basename( $dir ), self::HOSTING, true ) ? null : $dirs[ basename( $dir ) ] = $dir;
 		}
 		$found = self::count_folders(
 			$job,
@@ -559,6 +596,10 @@ class GuardNgin_Check_Housekeeping {
 			$job,
 			static function () use ( $wpdb ) {
 				$all  = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
+				// Lane clean: removed() has a point for these, with a button.
+				$all  = array_filter( $all, static function ( $table ) use ( $wpdb ) {
+					return ! GuardNgin_Clean_List::has_table( $table, $wpdb->prefix );
+				} );
 				$find = array();
 				foreach ( array_keys( self::old_tables( $all, $wpdb->base_prefix, self::installed() ) ) as $table ) {
 					$name = substr( $table, strlen( $wpdb->base_prefix ) );
@@ -624,7 +665,8 @@ class GuardNgin_Check_Housekeeping {
 		$mine = null === $in ? array() : array_intersect( $forms, array( $wpdb->prefix . 'cf7_vdata', $wpdb->prefix . 'cf7_vdata_entry' ) );
 		// Not in Form Vault yet: "Enquiries and website email" has the button for them.
 		$forms = array_diff( $forms, $mine );
-		if ( $in && $mine && ! $forms ) {
+		// Lane clean: moved() has a point for these when it can say more.
+		if ( $in && $mine && ! $forms && ! in_array( GuardNgin_Clean_Moved::ready( GuardNgin_Clean_Moved::CF7 ), array( 'go', 'backup' ), true ) ) {
 			$out[] = $t::item( 'house-old-enquiries', 'info', 'The old enquiries of a plugin that is gone are in Form Vault', $t::join( $mine ) . '. The plugin was Advanced CF7 DB. Nothing in these tables was deleted.' );
 		}
 		if ( $forms ) {

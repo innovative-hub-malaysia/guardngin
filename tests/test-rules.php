@@ -914,6 +914,9 @@ webp_rules( 'last details', static function () {
 	preg_match( "~foreach \( array\( ([^)]+) \) as .name \)~", $code, $m );
 	preg_match_all( '~function ajax_(\w+)~', $code, $all );
 	$on = explode( ', ', str_replace( "'", '', $m[1] ) );
+	// lane quiet: an answer with a line of its own.
+	preg_match_all( "~add_action\( 'wp_ajax_guardngin_(\w+)', array\( __CLASS__, 'ajax_~", $code, $own );
+	$on = array_merge( $on, $own[1] );
 	sort( $on );
 	sort( $all[1] );
 	same( 'details: every answer for the page is connected', $all[1], $on );
@@ -1008,7 +1011,7 @@ webp_rules( 'the request is old already', static function () {
 			return $real( $url, $args );
 		};
 		slow_server( 40 );
-		GuardNgin_Job::$from = $seconds ? microtime( true ) - $seconds : null;
+		GuardNgin_Job::$from = $seconds ? GuardNgin_Rules::now() - $seconds : null;
 		$ok                  = patience( 'webp-rule' )[0];
 		GuardNgin_Job::$from = null;
 		$GLOBALS['server']   = $real;
@@ -1018,7 +1021,7 @@ webp_rules( 'the request is old already', static function () {
 	};
 	same( 'old request: less time, never less than a test needs, and nothing stays', array( array( false, 25.0, null ), array( false, 20.0, null ), array( false, 15.0, null ) ), array( $has( 0 ), $has( 6 ), $has( 20 ) ) );
 	slow_server( 2 );
-	GuardNgin_Job::$from = microtime( true ) - 11;
+	GuardNgin_Job::$from = GuardNgin_Rules::now() - 11;
 	same( 'old request: a server that is quick enough', array( true, array( 'webp' ) ), array( patience( 'webp-rule' )[0], GuardNgin_Rules::here() ) );
 	GuardNgin_Job::$from = null;
 	unset( $GLOBALS['slow'] );

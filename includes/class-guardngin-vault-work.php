@@ -131,7 +131,7 @@ class GuardNgin_Vault_Work {
 	 * @param string $file Folder/file.php.
 	 * @return string Empty = another plugin.
 	 */
-	private static function name( $file ) {
+	public static function name( $file ) { // Public: lane clean.
 		$file = str_replace( '_', '-', strtolower( (string) $file ) );
 		if ( 0 === strpos( $file, 'advanced-cf7-db/' ) ) {
 			return GuardNgin_Vault_Link::CF7_DB;

@@ -6,6 +6,8 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/tools-pictures.php';
+
 foreach ( array(
 	'set_url_scheme'          => 'return preg_replace( "~^\w+://~", $b . "://", $a );',
 	'wp_login_url'            => 'return get_option( "siteurl" ) . "/wp-login.php";',
@@ -41,7 +43,7 @@ const WWW_BY_HAND = "<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteCond %{H
  * @param string $text Content.
  * @param array  $v    Variables of the server, REQUEST_URI too.
  * @param string $base Folder of the file, as an address.
- * @return string|null Where it leads, null = nowhere.
+ * @return string|null Where it leads, null = nowhere, "403" = closed, "webp" = the copy of this picture.
  */
 function rewrite( $text, $v, $base = '/' ) {
 	$conds = array();
@@ -58,6 +60,10 @@ function rewrite( $text, $v, $base = '/' ) {
 		if ( preg_match( '~^\s*RewriteCond (\S+) (\S+)(?: \[(.*)\])?$~', $line, $m ) ) {
 			$flags   = isset( $m[3] ) ? $m[3] : '';
 			$no      = '!' === $m[2][0];
+			if ( '-f' === $m[2] ) {
+				$conds[] = array( is_file( $fill( $m[1] ) ), false );
+				continue;
+			}
 			$conds[] = array( $no xor (bool) preg_match( '~' . substr( $m[2], (int) $no ) . '~' . ( false !== strpos( $flags, 'NC' ) ? 'i' : '' ), $fill( $m[1] ) ), false !== strpos( $flags, 'OR' ) );
 			continue;
 		}
@@ -78,6 +84,9 @@ function rewrite( $text, $v, $base = '/' ) {
 		if ( ! $all || ! preg_match( '~' . $m[1] . '~', (string) $path, $parts ) ) {
 			continue;
 		}
+		if ( isset( $m[3] ) && preg_match( '~^F\b|T=image/(webp)~', $m[3], $is ) ) {
+			return isset( $is[1] ) ? 'webp' : '403';
+		}
 		if ( preg_match( '~R=30\d~', isset( $m[3] ) ? $m[3] : '' ) ) {
 			return $fill( $m[2], $parts ) . ( '' === $v['QUERY_STRING'] ? '' : '?' . $v['QUERY_STRING'] );
 		}
@@ -91,6 +100,7 @@ function rewrite( $text, $v, $base = '/' ) {
 /** One visit. */
 function net( $url, $args, $method = 'GET' ) {
 	global $N;
+	$N['accept']  = isset( $args['headers']['Accept'] ) ? $args['headers']['Accept'] : '';
 	$N['asked'][] = $url;
 	$at           = $GLOBALS['slept'];
 	$GLOBALS['slept'] += 0.05;
@@ -140,7 +150,7 @@ function answer( $url, $method ) {
 	}
 	$real = 0 === strpos( $path, '/wp-content/plugins/' ) || 0 === strpos( $path, '/wp-includes/' );
 	if ( $N['edge'] && ! $safe && ( 'pages' !== $N['edge'][1] || ! $real ) ) {
-		return $say( $N['edge'][0], '', array( 'Location' => 'https://' . $u['host'] . $path . ( $q && 'path' !== $N['edge'][1] ? "?$q" : '' ) ) );
+		return $say( $N['edge'][0], '', array( 'Location' => 'https://' . $u['host'] . $path . ( $q && 'path' !== $N['edge'][1] ? "?$q" : '' ) ) + ( isset( $N['edge'][2] ) ? $N['edge'][2] : array() ) );
 	}
 	if ( $N['bare'] && $real ) {
 		return $say( 200, 'file' );
@@ -159,11 +169,34 @@ function answer( $url, $method ) {
 	$file = 0 === strpos( $path, '/wp-content/uploads/' ) ? $GLOBALS['uploads'] . substr( $path, 19 ) : ABSPATH . ltrim( $path, '/' );
 	$near = dirname( $file ) . '/.htaccess';
 	$mine = strpos( $path, 'guardngin-try' ) && 'off' !== $N['how'] ? (string) @file_get_contents( $near ) : '';
+	$base = dirname( $path ) . '/';
+	if ( '' === $mine && 0 === strpos( $path, '/wp-content/uploads/' ) && 'off' !== $N['how'] && empty( $N['uploads_off'] ) ) {
+		$mine = (string) @file_get_contents( $GLOBALS['uploads'] . '/.htaccess' );
+		$base = '/wp-content/uploads/';
+		$v   += array( 'REQUEST_FILENAME' => rawurldecode( $file ), 'HTTP_ACCEPT' => $N['accept'] );
+		$file = rawurldecode( $file );
+		$ours = strpos( $mine, 'https://' ) && ! strpos( $path, 'guardngin-try' );
+		if ( $ours && ! empty( $N['uploads_break'] ) ) {
+			return $say( 500 );
+		}
+		if ( $ours && ! empty( $N['uploads_loop'] ) && $safe ) {
+			return $say( 301, '', array( 'Location' => $url ) );
+		}
+		if ( ! empty( $N['uploads_deaf'] ) ) {
+			$mine = preg_replace( '~^# http leads to https here too.*?^RewriteRule \^ https://[^\n]*$~ms', '', $mine );
+		}
+	}
 	if ( 'refuse' === $N['how'] && false !== strpos( $root . $mine, 'GuardNgin' ) ) {
 		return $say( 500 );
 	}
 	// Rules in a folder take the place of those above it.
-	$to = false !== strpos( $mine, 'RewriteEngine' ) ? rewrite( $mine, $v, dirname( $path ) . '/' ) : rewrite( $root, $v );
+	$to = false !== strpos( $mine, 'RewriteEngine' ) ? rewrite( $mine, $v, $base ) : rewrite( $root, $v );
+	if ( '403' === $to ) {
+		return $say( 403 );
+	}
+	if ( 'webp' === $to ) {
+		return $say( 200, file_get_contents( "$file.webp" ), array( 'content-type' => 'image/webp' ) );
+	}
 	if ( $to ) {
 		return $say( 301, '', array( 'Location' => $to ) );
 	}
@@ -262,6 +295,9 @@ class Https_Db extends Fake_Db {
 	}
 	public function get_col( $q ) {
 		$this->sql[] = is_array( $q ) ? $q[0] : $q;
+		if ( strpos( end( $this->sql ), "'image/jpeg', 'image/png'" ) ) {
+			return array_keys( $GLOBALS['posts'] );
+		}
 		return $this->counts['options'];
 	}
 	public $prefix = 'wp_';
@@ -516,8 +552,18 @@ web( 'the home page alone says nothing', static function () {
 		$r = run_https( 'force-https' );
 		same( "host, $code: nothing to do", array( 'ok', true, 'http leads to https already. Nothing was changed.', PLAIN_WP ), array( look_https()['https-redirect'], $r[0], $r[1], rootfile() ) );
 	}
-	$edge( 302 );
-	same( 'host, 302: said, and what the rule cannot change goes back', array( 1, false, PLAIN_WP ), array( preg_match( '~^http does not lead to https everywhere \| The redirect is not a lasting one~', $say() ), run_https( 'force-https' )[0], rootfile() ) );
+	// In its own way: not a lasting one, or with the name of PHP. Every visitor is led, so there is no work, also when an older version tried its rule here.
+	foreach ( array( '302' => array( 302, 'all' ), 'PHP' => array( 301, 'all', array( 'X-Powered-By' => 'PHP/8.3' ) ), 'a name' => array( 301, 'all', array( 'X-Redirect-By' => 'host' ) ), '307 and a name' => array( 307, 'all', array( 'X-Redirect-By' => 'host' ) ) ) as $name => $how ) {
+		half_way( array( 'edge' => $how, 'www' => null ) );
+		$calm = 'http leads to https | The redirect is not a lasting one (301), or a plugin makes it. For visitors that is the same.';
+		same( "host, $name: nobody has work", array( 'ok', $calm ), array( look_https()['https-redirect'], $say() ) );
+		$r = run_https( 'force-https' );
+		same( "host, $name: nothing is tried", array( true, 'http leads to https already. Nothing was changed.', PLAIN_WP ), array( $r[0], $r[1], rootfile() ) );
+		update_option( 'guardngin_fix_off', array( 'force-https' => array( 'why' => 'failed', 'time' => time(), 'until' => time() + 80 * DAY_IN_SECONDS, 'message' => 'This server does not follow the rule as it should.' ) ) );
+		same( "host, $name: a refusal of an older version is not said any more", $calm, $say() );
+	}
+	$edge( 302, 'pages', array( 'bare' => true ) );
+	same( 'host, 302 only for pages: files are still said', 1, preg_match( '~everywhere \| Files do not\.~', $say() ) );
 	$edge( 301, 'path' );
 	same( 'host, it loses what stands behind the question mark: files yes, so it is left alone', array( 'ok', false, PLAIN_WP ), array( look_https()['https-redirect'], run_https( 'force-https' )[0], rootfile() ) );
 	// A server that sends files by itself.
@@ -540,6 +586,118 @@ web( 'the home page alone says nothing', static function () {
 	half_way( array( 'bare' => true ) );
 	file_put_contents( ABSPATH . '.htaccess', "RewriteEngine On\nRewriteCond %{HTTPS} off\nRewriteRule ^(.*)$ https://www.example.com/$1 [R=301,L]\n" );
 	same( 'files: a rule of somebody else for the pages', 1, preg_match( '~^http leads to https \| Only files~', $say() ) );
+} );
+
+/** A website with the rule for https, a picture with a copy, one without, and these rules of GuardNgin in uploads. */
+function with_uploads( $rules, $more = array() ) {
+	half_way( $more );
+	$dir = $GLOBALS['uploads'];
+	no_uploads();
+	foreach ( array( 5 => 'a b.jpg', 6 => 'c.jpg' ) as $id => $name ) {
+		file_put_contents( "$dir/$name", "picture $id, and it is longer than its copy" );
+		attachment( $id, $name );
+	}
+	file_put_contents( "$dir/a b.jpg.webp", 'copy' );
+	run_https( 'force-https' );
+	$text = $rules ? "# mine\n# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( $rules ) ) . "\n# END GuardNgin\n# end\n" : '';
+	$text && file_put_contents( "$dir/.htaccess", $text );
+	return $text;
+}
+
+/** The uploads folder is empty again. */
+function no_uploads() {
+	foreach ( array( '.htaccess', 'a b.jpg', 'a b.jpg.webp', 'c.jpg' ) as $name ) {
+		is_file( $GLOBALS['uploads'] . "/$name" ) && unlink( $GLOBALS['uploads'] . "/$name" );
+	}
+	$GLOBALS['posts']    = array();
+	$GLOBALS['postmeta'] = array();
+}
+
+/** What a visitor gets for some addresses in uploads: code, or where it leads, or the kind of picture. */
+function in_uploads( $scheme ) {
+	$out = array();
+	foreach ( array( 'a%20b.jpg' => 'image/webp,*/*', 'a%20b.jpg?' => 'image/png', 'c.jpg?a=1' => 'image/webp', 'x.php' => '', 'x.php/a' => '' ) as $name => $accept ) {
+		$r     = net( "$scheme://www.example.com/wp-content/uploads/$name", array( 'timeout' => 9, 'headers' => array( 'Accept' => $accept ) ) );
+		$out[] = isset( $r['headers']['Location'] ) ? $r['headers']['Location'] : ( 200 === $r['code'] ? strtok( $r['body'], ' ' ) : $r['code'] );
+	}
+	return $out;
+}
+
+web( 'files in uploads', static function () {
+	$file = $GLOBALS['uploads'] . '/.htaccess';
+	$say  = static function () {
+		return look_https( 'security-https-redirect' );
+	};
+	$fix  = static function () {
+		return GuardNgin_Fixes::apply( 'uploads-https', 'automatic' );
+	};
+	$safe = 'https://www.example.com/wp-content/uploads/';
+	$http = array( $safe . 'a%20b.jpg', $safe . 'a%20b.jpg', $safe . 'c.jpg?a=1', 403, 403 );
+	$good = array( 'copy', 'picture', 'picture', 403, 403 );
+	with_uploads( array() );
+	same( 'uploads, no rules of its own: nothing to do', array( 'ok', array_slice( $http, 0, 3 ) ), array( look_https()['https-redirect'], array_slice( in_uploads( 'http' ), 0, 3 ) ) );
+	foreach ( array( 'php webp', 'php', 'webp' ) as $rules ) {
+		$list = explode( ' ', $rules );
+		$was  = with_uploads( $list );
+		$open = in_uploads( 'http' );
+		same( "uploads, $rules: before, pictures stay on http", array( true, 'picture', 'fix uploads-https', 1 ), array( in_array( $open[0], array( 'copy', 'picture' ), true ), $open[2], look_https()['https-redirect'], preg_match( '~^http does not lead to https for pictures~', $say() ) ) );
+		$safe_was = in_uploads( 'https' );
+		$r        = $fix();
+		same( "uploads, $rules: it works", array( true, 1 ), array( $r['ok'], preg_match( '~Tested on the website~', $r['message'] ) ) );
+		same( "uploads, $rules: every address of a picture", array_slice( $http, 0, 3 ), array_slice( in_uploads( 'http' ), 0, 3 ) );
+		same( "uploads, $rules: with https all is as before", $safe_was, in_uploads( 'https' ) );
+		same( "uploads, $rules: the point", array( 'http leads to https | GuardNgin does it with a rule in the file .htaccess.', false ), array( $say(), GuardNgin_Rules::hides_https() ) );
+		same( "uploads, $rules: the file is right for the other rules", array( '', false ), array( GuardNgin_Rules::blocked(), GuardNgin_Rules::is_behind() ) );
+		same( "uploads, $rules: once more changes nothing", 1, preg_match( '~already~', $fix()['message'] ) );
+		// Undo of the small one.
+		$key = GuardNgin_Fixes::log()[ count( GuardNgin_Fixes::log() ) - 2 ]['key'];
+		same( "uploads, $rules: Undo", array( true, $was, true ), array( GuardNgin_Fixes::undo( $key )['ok'], file_get_contents( $file ), GuardNgin_Https::has_rule() ) );
+		same( "uploads, $rules: after Undo it is said, and nobody has work", 1, preg_match( '~^http leads to https \| .*Only files in uploads still open with http too\..*Somebody took the rule for them out\.$~', $say() ) );
+		same( "uploads, $rules: a click brings it back", true, GuardNgin_Fixes::apply( 'uploads-https', 'anna' )['ok'] );
+		// Undo of the large one takes it along.
+		foreach ( GuardNgin_Fixes::log() as $l ) {
+			$key = 'force-https' === $l['fix'] && $l['ok'] ? $l['key'] : $key;
+		}
+		$r = GuardNgin_Fixes::undo( $key );
+		same( "uploads, $rules: Undo of https", array( true, $was, false, array() ), array( $r['ok'], file_get_contents( $file ), GuardNgin_Https::has_rule(), array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+			return 'uploads-https' === $l['fix'] && $l['ok'] && ! $l['undone'];
+		} ) ) );
+		same( "uploads, $rules: without the rule of the public folder it cannot come", array( false, $was ), array( $fix()['ok'], file_get_contents( $file ) ) );
+	}
+	// GuardNgin is switched off.
+	$was = with_uploads( array( 'php', 'webp' ) );
+	$fix();
+	same( 'uploads, switched off: both rules go', array( true, false, $was ), array( GuardNgin_Https::leave(), GuardNgin_Https::has_rule(), file_get_contents( $file ) ) );
+	// The other two rules come and go beside it.
+	with_uploads( array( 'php' ) );
+	$fix();
+	$r = GuardNgin_Fixes::apply( 'webp-rule', 'anna' );
+	same( 'uploads: the rule for WebP comes later', array( true, array( 'php', 'https', 'webp' ), $good, $http ), array( $r['ok'], GuardNgin_Rules::here(), in_uploads( 'https' ), in_uploads( 'http' ) ) );
+	GuardNgin_Rules::undo( 'php' );
+	same( 'uploads: the one for PHP goes, this one stays', array( 'https', 'webp' ), GuardNgin_Rules::here() );
+	GuardNgin_Rules::undo( 'webp' );
+	same( 'uploads: alone it is not needed', array( array(), "# mine\n# end\n" ), array( GuardNgin_Rules::here(), file_get_contents( $file ) ) );
+	// It does not work, or breaks something.
+	$was = with_uploads( array( 'php', 'webp' ), array( 'uploads_off' => true ) );
+	$r   = $fix();
+	same( 'uploads, the server does not read the file there: then the one above counts, and there is nothing to change', 'ok', $r['ok'] ? 'ok' : $r['message'] );
+	$was = with_uploads( array( 'php', 'webp' ), array( 'uploads_break' => true ) );
+	$r   = $fix();
+	same( 'uploads, it breaks: as before', array( false, $was, 1 ), array( $r['ok'], file_get_contents( $file ), preg_match( '~^http leads to https \| .*The server does not follow the rule for them\.$~', $say() ) ) );
+	foreach ( array( 'uploads_deaf' => 'it does not lead', 'uploads_loop' => 'https leads to itself' ) as $how => $name ) {
+		$was = with_uploads( array( 'php', 'webp' ), array( $how => true ) );
+		$r   = $fix();
+		same( "uploads, $name: as before, and nobody has work", array( false, $was, true, 1 ), array( $r['ok'], file_get_contents( $file ), GuardNgin_Https::has_rule(), preg_match( '~^http leads to https \| .*Only files in uploads still open with http too~', $say() ) ) );
+	}
+	// PHP was killed in the middle: the next request puts the old content back.
+	$was = with_uploads( array( 'php', 'webp' ) );
+	$fix();
+	$with = file_get_contents( $file );
+	file_put_contents( $file, $was . "# new\n" );
+	update_option( GuardNgin_Rules::OPEN, array( 'time' => 1, 'key' => 'dead', 'was' => base64_encode( $with ), 'copy' => '' ) );
+	GuardNgin_Rules::back();
+	same( 'uploads, killed: the rule for https comes back too, and new lines stay', $with . "# new\n", file_get_contents( $file ) );
+	no_uploads();
 } );
 
 web( 'the sitemap of an SEO plugin', static function () {
@@ -567,13 +725,28 @@ web( 'the certificate', static function () {
 	foreach ( array( 7 => 'ask', 8 => 'fix https-address' ) as $days => $is ) {
 		same( "certificate: $days days", $is, $ready( array( 'days' => $days ) )['https-address'] );
 	}
+	foreach ( array( 22 => 'ok', 21 => 'ask', 7 => 'ask', 6 => 'ask now', 0 => 'ask now' ) as $days => $is ) {
+		plain_site( array( 'days' => $days ) );
+		$i = GuardNgin_Check_Security::website()[0];
+		same( "certificate: how loud with $days days", array( 'security-ssl', $is ), array( $i['id'], $i['status'] . ( empty( $i['now'] ) ? '' : ' now' ) ) );
+	}
 	same( 'certificate: 48 days are enough', 'fix https-address', $ready( array( 'days' => 48 ) )['https-address'] );
 	same( 'certificate: not for the other name, which leads here', 'ask', $ready( array( 'cert' => array( 'www.example.com' ) ) )['https-address'] );
 	same( 'certificate: not for the other name, and there is none', 'fix https-address', $ready( array( 'cert' => array( 'www.example.com' ), 'www' => null ) )['https-address'] );
 	same( 'certificate: none, one point', array( 'ssl' => 'ask' ), $ready( array( 'cert' => array() ) ) );
 	same( 'certificate: none, whom to ask', 1, preg_match( '~hosting company~', look_https( 'security-ssl' ) ) );
 	same( 'certificate: a bad one, one point', array( 'ssl' => 'ask' ), $ready( array( 'trust' => false ) ) );
-	same( 'certificate: a bad one, the words', 1, preg_match( '~^The SSL certificate is not valid \| .* After that GuardNgin changes the website to https\.$~', look_https( 'security-ssl' ) ) );
+	same( 'certificate: a bad one, the words', 1, preg_match( '~^The SSL certificate is not valid, and the website still uses http \| .* After that GuardNgin changes the website to https\.$~', look_https( 'security-ssl' ) ) );
+	$loud = static function () {
+		$i = GuardNgin_Check_Security::website()[0];
+		return array( $i['title'], GuardNgin_Ignored::kind( array( 'detail' => '' ) + $i ), GuardNgin_Ignored::kind( $i ) );
+	};
+	same( 'certificate: a bad one that nobody uses can wait, also when only the title is known', array( 'The SSL certificate is not valid, and the website still uses http', '', '' ), $loud() );
+	update_option( 'home', 'https://www.example.com' );
+	update_option( 'siteurl', 'https://www.example.com' );
+	same( 'certificate: a bad one with https is for now', array( 'The SSL certificate is not valid', 'now', 'now' ), $loud() );
+	update_option( 'home', 'http://www.example.com' );
+	update_option( 'siteurl', 'http://www.example.com' );
 	same( 'certificate: a bad one, nothing is changed', array( false, 'http://www.example.com' ), array( run_https( 'https-address' )[0], get_option( 'home' ) ) );
 	same( 'certificate: neither http nor https opens from here', array( 'ssl' => 'info', 'https-address' => 'info' ), $ready( array( 'cert' => array(), 'during' => static function () {
 		$GLOBALS['slept'] += 99;
@@ -1179,4 +1352,268 @@ web( 'the address in the settings', static function () {
 	same( 'settings: http, and the way to https is in Security', array( 'ok', 'ok', 'ok', 'ask' ), array(
 		$is( 'http://www.example.com', 'http://www.example.com' ), $is( 'https://www.example.com', 'http://www.example.com' ), $is( 'https://www.example.com', 'https://www.example.com' ), $is( 'https://www.example.com', 'https://example.com' ),
 	) );
+} );
+
+// ---------------------------------------------------------------- The lists of WP Rocket.
+
+require_once __DIR__ . '/rocket.php';
+
+/** The tables of WP Rocket: name without prefix => rows. */
+class Rocket_Lists_Db extends Https_Db {
+	public $tables = array();
+	private function rows( $sql ) {
+		preg_match( '~FROM `wp_(\w+)`~', $sql, $m );
+		return $this->tables[ $m[1] ];
+	}
+	public function get_col( $q ) {
+		$sql = is_array( $q ) ? $q[0] : $q;
+		if ( 0 === strpos( $sql, 'SHOW TABLES' ) ) {
+			$this->sql[] = $sql;
+			return array_merge( array( 'wp_wpr_rocket_cache' ), preg_filter( '~^~', 'wp_', array_keys( $this->tables ) ) );
+		}
+		if ( 0 === strpos( $sql, 'SHOW COLUMNS' ) ) {
+			$this->sql[] = $sql;
+			return array_keys( current( $this->rows( $sql ) ) );
+		}
+		return parent::get_col( $q );
+	}
+	public function get_var( $q ) {
+		if ( ! is_array( $q ) || ! strpos( $q[0], '`wp_wpr_' ) ) {
+			return parent::get_var( $q );
+		}
+		$this->sql[] = $q[0];
+		preg_match_all( '~`(\w+)` LIKE %s~', $q[0], $m );
+		$n = 0;
+		foreach ( $this->rows( $q[0] ) as $row ) {
+			$is = false;
+			foreach ( $m[1] as $k => $column ) {
+				// As MySQL: % is anything, and a backslash takes the meaning of the next sign away.
+				$is = $is || preg_match( '~^' . preg_replace_callback( '~\\\\(.)|%|.~s', static function ( $c ) {
+					return '%' === $c[0] ? '.*' : preg_quote( isset( $c[1] ) ? $c[1] : $c[0], '~' );
+				}, $q[1][0][ $k ] ) . '$~is', $row[ $column ] );
+			}
+			$n += $is && 'completed' === $row['status'] ? 1 : 0;
+		}
+		return (string) $n;
+	}
+	public function query( $q ) {
+		$this->sql[] = is_array( $q ) ? $q[0] : $q;
+		return parent::query( $q );
+	}
+}
+
+/** A part of WP Rocket with the name of the real one: it empties its tables, and leaves rows alone that it still works on. */
+class Rocket_Part {
+	private $names;
+	public function __construct( $names ) {
+		$this->names = $names;
+	}
+	private function clean( $step ) {
+		$GLOBALS['tried'] = get_option( 'guardngin_rocket_lists' );
+		step( $step );
+		foreach ( $this->names as $name ) {
+			$GLOBALS['wpdb']->tables[ $name ] = array_filter( $GLOBALS['wpdb']->tables[ $name ], static function ( $row ) {
+				return 'completed' !== $row['status'];
+			} ) + array( 'last' => array_fill_keys( array_keys( current( $GLOBALS['wpdb']->tables[ $name ] ) ), '' ) );
+		}
+	}
+	public function truncate_tables() {
+		$this->clean( 'lists' );
+	}
+	public function truncate_used_css() {
+		$this->clean( 'reduced' );
+	}
+}
+
+/** The box of WP Rocket with its parts. */
+class Rocket_Box {
+	private $parts;
+	public function __construct( $parts ) {
+		$this->parts = $parts;
+	}
+	public function has( $name ) {
+		return isset( $this->parts[ $name ] );
+	}
+	public function get( $name ) {
+		return $this->parts[ $name ];
+	}
+}
+
+/** A website with WP Rocket. $parts = which calls this version has. */
+function rocket_site( $https, $parts = array( 'performance_hints_admin_controller', 'rucss_admin_subscriber' ) ) {
+	$https && update_option( 'home', 'https://www.example.com' );
+	$https && update_option( 'siteurl', 'https://www.example.com' );
+	update_option( 'wp_rocket_settings', array( 'remove_unused_css' => 1 ) );
+	$row = static function ( $url, $column, $text, $status = 'completed' ) {
+		return array( 'id' => '1', 'url' => $url, $column => $text, 'status' => $status );
+	};
+	$font                = 'http:\/\/www.example.com\/a_b.woff2';
+	$GLOBALS['wpdb']     = new Rocket_Lists_Db();
+	$GLOBALS['steps']    = array();
+	$GLOBALS['wpdb']->tables = array(
+		'wpr_preload_fonts'               => array(
+			$row( 'https://www.example.com', 'fonts', '["' . $font . '"]' ),
+			$row( 'https://www.example.com/a', 'fonts', '["' . str_replace( 'www.', '', $font ) . '"]' ),
+			$row( 'https://www.example.com/b', 'fonts', '["https:\/\/www.example.com\/a.woff2","http:\/\/www.example.org\/a.woff2","\/x"]' ),
+			$row( 'https://www.example.com/c', 'fonts', '["' . $font . '"]', 'in-progress' ),
+		),
+		'wpr_above_the_fold'              => array( $row( 'https://www.example.com', 'lcp', '{"src":"http://www.example.com/a.jpg"}' ) ),
+		'wpr_lazy_render_content'         => array( $row( 'https://www.example.com', 'below_the_fold', '["abc"]' ) ),
+		'wpr_preconnect_external_domains' => array( $row( 'https://www.example.com', 'domains', '["https:\/\/fonts.gstatic.com"]' ) ),
+		'wpr_rucss_used_css'              => array( $row( 'http://www.example.com/a', 'css', '' ), $row( 'http://www.example.com/b', 'css', '' ) ),
+	);
+	$all = array(
+		'performance_hints_admin_controller' => new Rocket_Part( array( 'wpr_preload_fonts', 'wpr_above_the_fold', 'wpr_lazy_render_content', 'wpr_preconnect_external_domains' ) ),
+		'rucss_admin_subscriber'             => new Rocket_Part( array( 'wpr_rucss_used_css' ) ),
+	);
+	add_filter( 'rocket_container', static function () use ( $all, $parts ) {
+		return new Rocket_Box( array_intersect_key( $all, array_flip( $parts ) ) );
+	} );
+}
+
+/** The point as the page shows it: status, fix, and the text. */
+function rocket_point() {
+	$i = GuardNgin_Https::rocket_point();
+	return $i ? array( trim( $i[0]['status'] . ' ' . $i[0]['fix'] ), $i[0]['title'] . ' | ' . $i[0]['detail'], isset( $i[0]['who'] ) ? $i[0]['who'] : '' ) : array( '', '', '' );
+}
+
+/** WP Rocket has filled its tables again, all with https. $names = these only, the others stay. */
+function rocket_good( $names = null ) {
+	$was = $GLOBALS['wpdb']->tables;
+	$GLOBALS['wpdb']->tables = array();
+	$steps = $GLOBALS['steps'];
+	$parts = $GLOBALS['hooks']['rocket_container'];
+	$sql   = $GLOBALS['wpdb'];
+	rocket_site( strpos( get_option( 'home' ), 'https' ) === 0 );
+	$new = $GLOBALS['wpdb']->tables;
+	array_walk_recursive( $new, static function ( &$text ) {
+		$text = preg_replace( '~http:(?=//|\\\\/)~', 'https:', $text );
+	} );
+	$sql->tables                          = array_merge( $was, null === $names ? $new : array_intersect_key( $new, array_flip( $names ) ) );
+	$GLOBALS['wpdb']                      = $sql;
+	$GLOBALS['steps']                     = $steps;
+	$GLOBALS['hooks']['rocket_container'] = $parts;
+}
+
+/** So many rows of WP Rocket are ready. */
+function rocket_ready() {
+	return count( array_filter( array_merge( ...array_values( array_map( 'array_values', $GLOBALS['wpdb']->tables ) ) ), static function ( $row ) {
+		return 'completed' === $row['status'];
+	} ) );
+}
+
+web( 'WP Rocket forgets the old addresses with the change', static function () {
+	rocket_site( false );
+	same( 'rocket: no point before https', '', rocket_point()[0] );
+	same( 'rocket: and the fix does nothing', array( false, 8, array() ), array( GuardNgin_Https::rocket_lists()['ok'], rocket_ready(), $GLOBALS['steps'] ) );
+	$r = run_https( 'https-address' );
+	same( 'rocket: the addresses changed, the tables are empty', array( true, 0, 0 ), array( $r[0], rocket_ready(), substr_count( $r[1], 'WP Rocket' ) ) );
+	same( 'rocket: the tables first, then the saved pages', array( 'lists', 'reduced', 'pages' ), array_slice( $GLOBALS['steps'], 0, 3 ) );
+	same( 'rocket: what it still works on stays', array( 'in-progress' ), array_values( array_filter( array_column( $GLOBALS['wpdb']->tables['wpr_preload_fonts'], 'status' ) ) ) );
+	same( 'rocket: no point after it, and this was no try of the fix', array( '', false ), array( rocket_point()[0], get_option( 'guardngin_rocket_lists' ) ) );
+	// WP Rocket fills the tables again, with https. The second night and later changes leave them alone.
+	rocket_good();
+	$GLOBALS['slept'] += DAY_IN_SECONDS;
+	$GLOBALS['steps']  = array();
+	same( 'rocket: the rule for https empties no table that is right', array( true, array( 'pages' ), 8 ), array( run_https( 'force-https' )[0], array_values( array_unique( array_intersect( $GLOBALS['steps'], array( 'lists', 'reduced', 'pages' ) ) ) ), rocket_ready() ) );
+	$GLOBALS['steps'] = array();
+	$k                = '';
+	foreach ( GuardNgin_Fixes::log() as $l ) {
+		$k = 'https-address' === $l['fix'] && $l['ok'] ? $l['key'] : $k;
+	}
+	GuardNgin_Fixes::undo( $k );
+	same( 'rocket: Undo, now the ones with https are wrong', array( 'http://www.example.com', array( 'lists', 'reduced' ), 0 ), array( get_option( 'home' ), array_slice( $GLOBALS['steps'], 0, 2 ), rocket_ready() ) );
+	same( 'rocket: GuardNgin itself only reads the tables', array(), preg_grep( '~wpr_~', preg_grep( '~^(SELECT|SHOW)~', $GLOBALS['wpdb']->sql, PREG_GREP_INVERT ) ) );
+} );
+
+web( 'somebody else changed the addresses, and WP Rocket has the old ones', static function () {
+	rocket_site( true );
+	list( $is, $text ) = rocket_point();
+	same( 'by hand: the point, only ready ones of this website', array( 'fix rocket-lists', 1 ), array( $is, preg_match( '~^WP Rocket still uses old addresses with http: 5 \|.* It does this by itself in the next night\.$~', $text ) ) );
+	same( 'by hand: it comes with the check of old addresses', array( 'security-https-old', 'security-https-rocket' ), array_column( GuardNgin_Check_Security::old_addresses(), 'id' ) );
+	$r = GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' );
+	same( 'by hand: done', array( true, 1, 0 ), array( $r['ok'], preg_match( '~Old addresses with http in them: 5\.~', $r['message'] ), rocket_ready() ) );
+	same( 'by hand: the tables first, then the saved pages, and no mark is left', array( array( 'lists', 'reduced', 'pages' ), false ), array( array_slice( $GLOBALS['steps'], 0, 3 ), get_option( GuardNgin_Schedule::CLEARING ) ) );
+	same( 'by hand: solved', '', rocket_point()[0] );
+	same( 'by hand: the try is counted before the work begins, so a kill counts too', 1, $GLOBALS['tried']['n'] );
+	$GLOBALS['steps'] = array();
+	$r                = GuardNgin_Fixes::apply( 'rocket-lists', 'anna' );
+	same( 'by hand: nothing to do, so nothing is done and nothing is counted', array( true, 1, array(), 1 ), array( $r['ok'], preg_match( '~Nothing was changed~', $r['message'] ), $GLOBALS['steps'], get_option( 'guardngin_rocket_lists' )['n'] ) );
+	// The theme still names a font with http, so WP Rocket finds it again.
+	rocket_site( true );
+	list( $is, $text, $who ) = rocket_point();
+	same( 'again: never in a circle, a person looks for the cause', array( 'info', 'team', 1 ), array( $is, $who, preg_match( '~^WP Rocket saves old addresses with http again: 5 \|~', $text ) ) );
+	update_option( 'guardngin_fix_log', array() );
+	same( 'again: the log of the fixes has forgotten it, the count has not', 'info', rocket_point()[0] );
+	$GLOBALS['options']['guardngin_rocket_lists']['time'] -= 31 * DAY_IN_SECONDS;
+	same( 'again: after a month it is tried once more', 'fix rocket-lists', rocket_point()[0] );
+	$GLOBALS['rocket_off'] = true;
+	same( 'by hand: a table that WP Rocket does not use does not count, its licence has ended', 1, preg_match( '~: 3 \|~', rocket_point()[1] ) );
+	$GLOBALS['rocket_off'] = false;
+	update_option( 'wp_rocket_settings', array( 'remove_unused_css' => 0 ) );
+	same( 'by hand: the same when it is switched off', 1, preg_match( '~: 3 \|~', rocket_point()[1] ) );
+	update_option( 'wp_rocket_settings', array( 'remove_unused_css' => 1 ) );
+	same( 'again: the second time', true, GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' )['ok'] );
+	foreach ( array( 0, 31, 400 ) as $days ) {
+		rocket_site( true );
+		$GLOBALS['options']['guardngin_rocket_lists']['time'] -= $days * DAY_IN_SECONDS;
+		list( $is, $text, $who ) = rocket_point();
+		same( "again: after two times never by itself, $days days later", array( 'info', 'team', 1, 0 ), array( $is, $who, preg_match( '~ 2 times, the last time on .*does not do it again by itself~', $text ), preg_match( '~next night~', $text ) ) );
+	}
+} );
+
+web( 'only the table with an old address is emptied', static function () {
+	foreach ( array( 'lists' => array( 'wpr_rucss_used_css' ), 'reduced' => array( 'wpr_preload_fonts', 'wpr_above_the_fold' ) ) as $want => $good ) {
+		plain_site();
+		$GLOBALS['hooks']['rocket_container'] = array();
+		rocket_site( true );
+		rocket_good( $good );
+		$GLOBALS['steps'] = array();
+		$keep             = array_intersect_key( $GLOBALS['wpdb']->tables, array_flip( $good ) );
+		$r                = GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' );
+		same( "only $want: the other one stays as it is", array( true, array( $want ), $keep ), array( $r['ok'], array_values( array_intersect( $GLOBALS['steps'], array( 'lists', 'reduced' ) ) ), array_intersect_key( $GLOBALS['wpdb']->tables, array_flip( $good ) ) ) );
+	}
+} );
+
+web( 'a WP Rocket without that call', static function () {
+	foreach ( array( 'none' => array(), 'only one' => array( 'rucss_admin_subscriber' ) ) as $name => $parts ) {
+		plain_site();
+		$GLOBALS['hooks']['rocket_container'] = array();
+		rocket_site( false, $parts );
+		$r = run_https( 'https-address' );
+		same( "older, $name: the addresses change, and the message says what stays", array( true, 1 ), array( $r[0], preg_match( '~WP Rocket still has old addresses with http in its own tables: \d+\. .*Update WP Rocket\.$~', $r[1] ) ) );
+		$n = rocket_ready();
+		list( $is, $text, $who ) = rocket_point();
+		same( "older, $name: the point asks for an update", array( 'info', 'team', 1, $n ), array( $is, $who, preg_match( '~^This WP Rocket keeps old addresses with http: \d+ \|.* Update WP Rocket\.~', $text ), rocket_ready() ) );
+		// The command line can call it all the same.
+		$GLOBALS['steps'] = array();
+		$r                = GuardNgin_Fixes::apply( 'rocket-lists', 'command line' );
+		same( "older, $name: the fix does nothing at all", array( false, 1, $n, array(), false, false ), array( $r['ok'], preg_match( '~Nothing was changed\. Update WP Rocket~', $r['message'] ), rocket_ready(), $GLOBALS['steps'], get_option( 'guardngin_rocket_lists' ), get_option( GuardNgin_Schedule::CLEARING ) ) );
+	}
+	$GLOBALS['hooks']['rocket_container'] = array();
+	same( 'older: no box at all', 'info', rocket_point()[0] );
+} );
+
+web( 'the database refuses a question about the tables of WP Rocket', static function () {
+	rocket_site( true );
+	$GLOBALS['wpdb']->last_error = 'gone away';
+	$r = GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' );
+	same( 'refused: it does not say that there are none', array( false, 1, 8, array() ), array( $r['ok'], preg_match( '~did not answer.*Nothing was changed~', $r['message'] ), rocket_ready(), $GLOBALS['steps'] ) );
+} );
+
+web( 'WP Rocket stops in the middle', static function () {
+	rocket_site( true );
+	$GLOBALS['stop_at'] = 1;
+	$r                  = GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' );
+	$GLOBALS['stop_at'] = 0;
+	same( 'stop: an error of WP Rocket stops nothing, and the message says it', array( false, 1, true ), array( $r['ok'], preg_match( '~did not empty its tables\. Entries with http in them: 3\.~', $r['message'] ), in_array( 'pages', $GLOBALS['steps'], true ) ) );
+	same( 'stop: it did not work, so it is offered once more', array( 'fix rocket-lists', 1 ), array( rocket_point()[0], get_option( 'guardngin_rocket_lists' )['n'] ) );
+	rocket_site( true );
+	$GLOBALS['stop_at'] = 3;
+	GuardNgin_Fixes::apply( 'rocket-lists', 'automatic' );
+	$GLOBALS['stop_at'] = 0;
+	same( 'stop: tables empty, pages not cleared: the mark for a later request is there', array( 0, true ), array( rocket_ready(), (bool) get_option( GuardNgin_Schedule::CLEARING ) ) );
+	rocket_site( true );
+	list( $is, $text, $who ) = rocket_point();
+	same( 'stop: twice, then only a notice that does not say it worked', array( 'info', 'team', 1 ), array( $is, $who, preg_match( '~^WP Rocket keeps old addresses with http: 5 \|.* 2 times, the last time on .*did not come to an end\. .*again by itself~', $text ) ) );
 } );

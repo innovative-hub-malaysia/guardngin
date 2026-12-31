@@ -14,8 +14,9 @@ class GuardNgin_Check_Forms {
 
 	const LAST = 'guardngin_form_tests';
 
-	/** Forms with an add-on that a person allowed for the automatic test, and why GuardNgin stopped one. */
+	/** Forms with an add-on that a person allowed for the automatic test, and why GuardNgin stopped one. DIVI = all forms of Divi. */
 	const AUTO = 'guardngin_form_auto';
+	const DIVI = 'divi';
 
 	/** Days between two automatic tests, and how long a result is shown. */
 	const EVERY = 25;
@@ -23,6 +24,12 @@ class GuardNgin_Check_Forms {
 
 	/** Hooks that run when a form of Contact Form 7 is sent. */
 	const HOOKS = array( 'wpcf7_before_send_mail', 'wpcf7_mail_sent', 'wpcf7_mail_failed', 'wpcf7_submit' );
+
+	/** A form whose test failed is tested again after this time: nobody has to come back and press a button. */
+	const AFTER_FAILURE = DAY_IN_SECONDS;
+
+	/** Our own add-on under both of its names. Its settings are looked at all the same, see vault_does(). */
+	const OURS = array( 'form-vault', 'divi-form-vault' );
 
 	/** Field names of login and password forms. Another plugin could take the test for a login. */
 	const LOGIN = array( 'log', 'pwd', 'user_login', 'user_pass', 'pass1', 'pass2' );
@@ -53,7 +60,7 @@ class GuardNgin_Check_Forms {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'cf7', 'others', 'whatsapp' );
+		return array( 'cf7', 'divi', 'others', 'whatsapp' );
 	}
 
 	/**
@@ -104,6 +111,54 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
+	 * Contact forms of Divi: the same test. Forms that GuardNgin cannot send for the same reason are one point.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function divi( $job ) {
+		$t = 'GuardNgin_Tools';
+		if ( ! isset( $job->data['todo'] ) ) {
+			$job->data = array( 'todo' => array_keys( GuardNgin_Divitest::all( true ) ), 'out' => array(), 'robots' => 0 );
+		}
+		while ( $job->data['todo'] ) {
+			$form = GuardNgin_Divitest::all();
+			$form = isset( $form[ $job->data['todo'][0] ] ) ? $form[ $job->data['todo'][0] ] : null;
+			$why  = $form ? self::refuse( $form ) : null;
+			if ( $why && 'robots' === $why[3] ) {
+				$job->data['robots'] += $form->pages();
+			} elseif ( $form ) {
+				$job->data['out'][] = self::test( $form, $form->page() );
+			}
+			array_shift( $job->data['todo'] );
+			if ( $job->data['todo'] && ! GuardNgin_Job::more( 8 ) ) {
+				return null;
+			}
+		}
+		$n = $job->data['robots'];
+		if ( $n ) {
+			$job->data['out'][] = $t::item( 'forms-other-robots', 'info', 'Divi contact form with a check against robots on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form asks a service such as reCAPTCHA whether the visitor is a person. GuardNgin is a program, so it cannot send this form. A person must test it. The email of that test goes to the client.' ) + array( 'unknown' => 'never' );
+		}
+		return $job->data['out'];
+	}
+
+	/**
+	 * A form and its page.
+	 *
+	 * @param int $id Number.
+	 * @return array Form and page, or null twice.
+	 */
+	private static function find( $id ) {
+		if ( $id >= GuardNgin_Divitest::FIRST ) {
+			$all = GuardNgin_Divitest::all();
+			return isset( $all[ $id ] ) ? array( $all[ $id ], $all[ $id ]->page() ) : array( null, null );
+		}
+		$pages = class_exists( 'WPCF7_ContactForm' ) ? self::cf7_pages() : array();
+		$form  = isset( $pages[ $id ] ) ? wpcf7_contact_form( $id ) : null;
+		return $form ? array( $form, $pages[ $id ] ) : array( null, null );
+	}
+
+	/**
 	 * Settings of the form, and the form on its page.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
@@ -119,12 +174,18 @@ class GuardNgin_Check_Forms {
 			$v = new WPCF7_ConfigValidator( $form );
 			$v->validate();
 			$say = array();
+			$bad = array();
 			foreach ( $v->count_errors() ? (array) $v->collect_error_messages() : array() as $part => $errors ) {
+				$bad[] = $errors ? $part : '';
 				foreach ( (array) $errors as $e ) {
-					$say[] = $part . ': ' . wp_strip_all_tags( is_array( $e ) && isset( $e['message'] ) ? $e['message'] : '' );
+					$say[] = $part . ': ' . rtrim( wp_strip_all_tags( is_array( $e ) && isset( $e['message'] ) ? $e['message'] : '' ), '. ' );
 				}
 			}
-			$out[] = $t::item( 'forms-config-' . $id, $say ? 'ask' : 'ok', $name . ( $say ? ': settings with a mistake' : ': settings' ), $t::join( $say, 5 ) );
+			// Who gets the messages, and from whom: with a mistake there each of them can get lost. The second email is for the visitor.
+			$lost  = array_intersect( $bad, array( 'mail.recipient', 'mail.sender' ) );
+			// A receiver that a visitor can type in is a gift for spam, but the address is right.
+			$lost  = is_callable( array( $v, 'has_error' ) ) && $v->has_error( 'mail.recipient', 'unsafe_email_without_protection' ) ? array_diff( $lost, array( 'mail.recipient' ) ) : $lost;
+			$out[] = $t::item( 'forms-config-' . $id, $say ? 'ask' : 'ok', $name . ( $lost ? ': the receiver or the sender is wrong' : ( $say ? ': settings with a mistake' : ': settings' ) ), $t::join( $say, 5 ) ) + ( $lost ? array( 'now' => true ) + GuardNgin_Ignored::exact( array_merge( $say, array_intersect_key( (array) $form->prop( 'mail' ), array( 'recipient' => 1, 'sender' => 1 ) ) ) ) : array() );
 		}
 		$url   = get_permalink( $page );
 		$r     = $t::get( $url );
@@ -188,10 +249,11 @@ class GuardNgin_Check_Forms {
 	 * @param array      $integrations Plugins that also get the entry.
 	 * @param array|null $last         Last test of this form.
 	 * @param int        $now          Time.
+	 * @param bool       $failed       Did the last test fail? Then it does not wait for a month.
 	 * @return bool
 	 */
-	public static function due( $timed, $on, $integrations, $last, $now ) {
-		return $timed && $on && ! $integrations && ( empty( $last['time'] ) || $last['time'] < $now - self::EVERY * DAY_IN_SECONDS );
+	public static function due( $timed, $on, $integrations, $last, $now, $failed = false ) {
+		return $timed && $on && ! $integrations && ( empty( $last['time'] ) || $last['time'] < $now - ( $failed ? self::AFTER_FAILURE : self::EVERY * DAY_IN_SECONDS ) );
 	}
 
 	/**
@@ -212,11 +274,15 @@ class GuardNgin_Check_Forms {
 		}
 		$why = self::refuse( $form );
 		if ( $why ) {
-			return $t::item( $id, $why[0], $name . ': not tested', $why[1] ) + array( 'unknown' => 'never' );
+			return $t::item( $id, $why[0], $name . ': not tested', $why[1] ) + array( 'unknown' => $why[2] );
 		}
-		$last  = self::last( $form->id() );
-		$state = self::state( $form, $also );
-		if ( self::due( GuardNgin_Runner::$timed, (bool) GuardNgin_Settings::get( 'form_test' ), $state['on'] ? array() : $also, $last, time() ) ) {
+		$last   = self::last( $form->id() );
+		$state  = self::state( $form, $also );
+		$failed = $last && 'ask' === $last['item']['status'];
+		$waits  = self::waits( $form, $also );
+		$auto   = GuardNgin_Settings::get( 'form_test' ) && ( ! $also || $state['on'] ) && ! $waits;
+		// After a failed test also the hourly look of the timer sends one, so the point goes away by itself soon after the repair.
+		if ( ! $waits && ! ( self::is_plain( $form, $also ) && ! empty( $state['off'] ) ) && self::due( GuardNgin_Runner::$timed || ( $failed && GuardNgin_Again::$now && wp_doing_cron() ), (bool) GuardNgin_Settings::get( 'form_test' ), $state['on'] ? array() : $also, $last, time(), $failed ) ) {
 			return self::submit( $form, $page ) + self::buttons( $form, $also );
 		}
 		$button = self::buttons( $form, $also );
@@ -230,27 +296,64 @@ class GuardNgin_Check_Forms {
 		}
 		if ( $last && $last['time'] > time() - self::SHOW * DAY_IN_SECONDS ) {
 			$item           = $last['item'];
-			$item['detail'] = 'Test of ' . wp_date( 'Y-m-d H:i', $last['time'] ) . '. ' . $item['detail'];
+			$item['detail'] = 'Test of ' . wp_date( 'Y-m-d H:i', $last['time'] ) . '. ' . $item['detail'] . ( $failed && $auto ? ' GuardNgin tests this form again every day until it works.' : '' );
 			return $item + $button;
+		}
+		if ( ! empty( $state['off'] ) ) {
+			return $t::item( $id, 'info', $name . ': not tested', 'A person switched off the automatic test of this form.' ) + array( 'unknown' => 'never' ) + $button;
 		}
 		if ( $also && ! $state['on'] ) {
 			return $t::item( $id, 'ask', $name . ': the test waits for a click', $list . $next ) + $button;
 		}
+		if ( $waits ) {
+			// Our team knows whom to tell before the first one. Nobody else has to do anything.
+			return $t::item( $id, 'ask', $name . ': the automatic test waits for one click', 'After one click at one form GuardNgin tests all forms of Divi on this website once a month by itself. The email of a test never goes to the client.' ) + array( 'who' => 'team' ) + $button;
+		}
 		return $t::item( $id, 'info', $name . ': not tested yet', GuardNgin_Settings::get( 'form_test' ) ? 'The next automatic check sends a test. Or send it now.' : 'The automatic test is off.' ) + array( 'unknown' => 'never' ) + $button;
+	}
+
+	/**
+	 * Is this a form of Divi that has no add-on of a stranger? One with such an add-on has its own click, like every form.
+	 *
+	 * @param WPCF7_ContactForm|GuardNgin_Divitest $form Form.
+	 * @param array                                $also Its add-ons.
+	 * @return bool
+	 */
+	private static function is_plain( $form, $also ) {
+		return $form instanceof GuardNgin_Divitest && ( ! $also || self::only_ours( $also, $form->id() ) );
+	}
+
+	/**
+	 * Does the automatic test of this form wait for the first click on this website? The test of Divi forms is new, so a person
+	 * is there when it runs on a website for the first time. One click is enough for all forms of Divi.
+	 *
+	 * @param WPCF7_ContactForm|GuardNgin_Divitest $form Form.
+	 * @param array                                $also Its add-ons.
+	 * @return bool
+	 */
+	private static function waits( $form, $also ) {
+		$all = (array) GuardNgin_Lock::fresh( self::AUTO, array() );
+		return GuardNgin_Settings::get( 'form_test' ) && empty( $all[ self::DIVI ] ) && self::is_plain( $form, $also );
 	}
 
 	/**
 	 * What the dashboard may offer: a test by hand, and the switch for the automatic test.
 	 *
 	 * The switch exists only for a form with an add-on, after a test of this same form worked, and only when all its
-	 * add-ons are known to be quiet.
+	 * add-ons are known to be quiet. For a form of Divi it is there from the first click on, see waits().
 	 *
-	 * @param WPCF7_ContactForm $form Form.
-	 * @param array             $also Its add-ons.
-	 * @return array form, auto (on or off, missing = no switch).
+	 * @param WPCF7_ContactForm|GuardNgin_Divitest $form Form.
+	 * @param array                                $also Its add-ons.
+	 * @return array form, auto (on or off, missing = no switch), every (one more button, which tests it now and allows the automatic test).
 	 */
 	private static function buttons( $form, $also ) {
 		$out = array( 'form' => $form->id() );
+		if ( self::waits( $form, $also ) ) {
+			return $out + array( 'every' => true );
+		}
+		if ( self::is_plain( $form, $also ) ) {
+			return $out + ( GuardNgin_Settings::get( 'form_test' ) ? array( 'auto' => empty( self::state( $form, $also )['off'] ) ? 'on' : 'off' ) : array() );
+		}
 		if ( ! $also || self::forwarding( $also, $form->id() ) ) {
 			return $out;
 		}
@@ -285,12 +388,18 @@ class GuardNgin_Check_Forms {
 	/**
 	 * The question before a test by hand of this form, with its add-ons of this moment.
 	 *
-	 * @param int $id Form.
+	 * @param int  $id    Form.
+	 * @param bool $every Is it also the click for the automatic test?
 	 * @return string
 	 */
-	public static function warning( $id ) {
-		$form = class_exists( 'WPCF7_ContactForm' ) ? wpcf7_contact_form( $id ) : null;
-		return $form ? self::question( self::integrations( $form ) ) : '';
+	public static function warning( $id, $every = false ) {
+		if ( $id >= GuardNgin_Divitest::FIRST ) {
+			$form = self::find( $id )[0];
+		} else {
+			$form = class_exists( 'WPCF7_ContactForm' ) ? wpcf7_contact_form( $id ) : null;
+		}
+		$also = $form ? self::integrations( $form ) : array();
+		return $form ? self::question( $also ) . ( $every && self::waits( $form, $also ) ? ' From now on GuardNgin tests all forms of Divi on this website once a month by itself.' : '' ) : '';
 	}
 
 	/**
@@ -343,6 +452,12 @@ class GuardNgin_Check_Forms {
 	private static function state( $form, $also ) {
 		$all = (array) GuardNgin_Lock::fresh( self::AUTO, array() );
 		$one = isset( $all[ $form->id() ] ) ? $all[ $form->id() ] : array();
+		if ( ! empty( $one['off'] ) ) {
+			return array( 'on' => false, 'why' => '', 'time' => $one['time'], 'off' => true );
+		}
+		if ( self::only_ours( $also, $form->id() ) ) {
+			return array( 'on' => true, 'why' => '', 'time' => 0 );
+		}
 		if ( ! $one || ! empty( $one['why'] ) || ! $also ) {
 			return array( 'on' => false, 'why' => $one && $also && ! empty( $one['why'] ) ? $one['why'] : '', 'time' => $one ? $one['time'] : 0 );
 		}
@@ -367,6 +482,17 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
+	 * Is Form Vault the only add-on of this form, and is it quiet? It is ours and marks a test as one, so nobody has to allow it.
+	 *
+	 * @param array $also Add-ons.
+	 * @param int   $id   Form.
+	 * @return bool
+	 */
+	private static function only_ours( $also, $id ) {
+		return $also && ! array_diff( $also, self::OURS ) && ! self::forwarding( $also, $id );
+	}
+
+	/**
 	 * Switch the automatic test of a form with add-ons on or off, after a click.
 	 *
 	 * @param int  $id Form.
@@ -374,24 +500,26 @@ class GuardNgin_Check_Forms {
 	 * @return array|null Item, null when this form has no such switch.
 	 */
 	public static function automate( $id, $on ) {
-		$pages = class_exists( 'WPCF7_ContactForm' ) ? self::cf7_pages() : array();
-		$form  = isset( $pages[ $id ] ) ? wpcf7_contact_form( $id ) : null;
+		list( $form, $page ) = self::find( $id );
 		if ( ! $form || GuardNgin_Runner::readonly() ) {
 			return null;
 		}
 		$also = self::integrations( $form );
-		if ( ! isset( self::buttons( $form, $also )['auto'] ) ) {
+		if ( ! array_intersect_key( self::buttons( $form, $also ), array( 'auto' => 1, 'every' => 1 ) ) ) {
 			return null;
 		}
 		$all  = (array) GuardNgin_Lock::fresh( self::AUTO, array() );
 		$seen = isset( $all[ $id ]['seen'] ) ? $all[ $id ]['seen'] : array();
 		unset( $all[ $id ] );
-		if ( $on ) {
+		if ( self::is_plain( $form, $also ) || self::only_ours( $also, $id ) ) {
+			// On without a click, so only "off" has to be remembered. And the first click for the forms of Divi.
+			$all += $on ? ( self::is_plain( $form, $also ) ? array( self::DIVI => array( 'time' => time() ) ) : array() ) : array( $id => array( 'off' => true, 'time' => time() ) );
+		} elseif ( $on ) {
 			// Also what the timer saw and this page does not see. The person has read about it.
 			$all[ $id ] = array( 'sum' => self::sum( $form ), 'also' => array_values( array_unique( array_merge( $also, $seen ) ) ), 'time' => time() );
 		}
 		update_option( self::AUTO, $all, false );
-		return self::test( $form, $pages[ $id ] );
+		return self::test( $form, $page );
 	}
 
 	/**
@@ -411,16 +539,15 @@ class GuardNgin_Check_Forms {
 	 * @return array|null Item, null when there is no such form on a page.
 	 */
 	public static function send( $id ) {
-		$pages = class_exists( 'WPCF7_ContactForm' ) ? self::cf7_pages() : array();
-		$form  = isset( $pages[ $id ] ) ? wpcf7_contact_form( $id ) : null;
+		list( $form, $page ) = self::find( $id );
 		if ( ! $form || GuardNgin_Runner::readonly() ) {
 			return null;
 		}
 		$why = self::refuse( $form );
 		if ( $why ) {
-			return GuardNgin_Tools::item( 'forms-test-' . $id, $why[0], 'Form "' . $form->title() . '": not tested', $why[1] ) + array( 'unknown' => 'never' );
+			return GuardNgin_Tools::item( 'forms-test-' . $id, $why[0], 'Form "' . $form->title() . '": not tested', $why[1] ) + array( 'unknown' => $why[2] );
 		}
-		return self::submit( $form, $pages[ $id ] ) + self::buttons( $form, self::integrations( $form ) );
+		return self::submit( $form, $page ) + self::buttons( $form, self::integrations( $form ) );
 	}
 
 	/**
@@ -436,20 +563,27 @@ class GuardNgin_Check_Forms {
 	/**
 	 * Reasons why this form cannot be tested at all.
 	 *
-	 * @param WPCF7_ContactForm $form Form.
-	 * @return array|null Status and reason.
+	 * @param WPCF7_ContactForm|GuardNgin_Divitest $form Form.
+	 * @return array|null Status, reason, unknown ("try" = a later look can answer it), and a word for reasons that many forms share.
 	 */
 	private static function refuse( $form ) {
 		$safe = self::safe();
 		if ( $safe ) {
-			return array( 'ask', $safe );
+			return array( 'ask', $safe, 'never', '' );
 		}
-		$fields = self::fields( $form->scan_form_tags(), self::address() );
-		if ( is_string( $fields ) ) {
-			return array( 'info', $fields . ' A person must test it.' );
+		if ( $form instanceof GuardNgin_Divitest ) {
+			$why = $form->refuse();
+			if ( $why ) {
+				return $why;
+			}
+		} else {
+			$fields = self::fields( $form->scan_form_tags(), self::address() );
+			if ( is_string( $fields ) ) {
+				return array( 'info', $fields . ' A person must test it.', 'never', '' );
+			}
 		}
 		$late = self::mails_later( $form );
-		return $late ? array( 'info', implode( ', ', self::titles( $late ) ) . ' can send an email of its own later, when the test is over: its code has a timer and an email, or cannot be read. GuardNgin cannot stop that email, so the client could get it. A person must test this form, after the client was told.' ) : null;
+		return $late ? array( 'info', implode( ', ', self::titles( $late ) ) . ' can send an email of its own later, when the test is over: its code has a timer and an email, or cannot be read. GuardNgin cannot stop that email, so the client could get it. A person must test this form, after the client was told.', 'never', '' ) : null;
 	}
 
 	/**
@@ -488,9 +622,78 @@ class GuardNgin_Check_Forms {
 	 * @return array
 	 */
 	private static function submit( $form, $page ) {
-		$t      = 'GuardNgin_Tools';
-		$id     = 'forms-test-' . $form->id();
-		$name   = 'Form "' . $form->title() . '"';
+		$t    = 'GuardNgin_Tools';
+		$id   = 'forms-test-' . $form->id();
+		$name = 'Form "' . $form->title() . '"';
+		$divi = $form instanceof GuardNgin_Divitest;
+		$sum  = self::sum( $form );
+		$also = self::integrations( $form );
+		// Written before the test: when PHP stops half-way, the form is not sent a second time.
+		self::keep( $form->id(), $t::item( $id, 'ask', $name . ': the test did not finish', 'The server did not answer in time. Send the test again.' ) );
+		$start = time();
+		$was   = self::mails( $start ); // The email of the form before can be of the same second.
+		$sent  = $divi ? $form->send( $also, self::address() ) : self::send_cf7( $form, $page );
+		$state = $sent['state'];
+		// What was really connected in the page of a visitor counts more than what this request sees.
+		$also  = isset( $sent['seen'] ) ? $sent['seen'] : $also;
+		if ( 'mail_sent' === $state ) {
+			$n = self::mails( $start );
+			foreach ( $n as $kind => $count ) {
+				$n[ $kind ] = max( 0, $count - $was[ $kind ] );
+			}
+			// Divi says "thank you" also when the server could not send the email.
+			$state = $divi && $n['failed'] && ! $n['sent'] && ! $n['held'] ? 'mail_failed' : $state;
+		}
+		if ( 'mail_sent' === $state ) {
+			if ( $n['held'] && ! GuardNgin_Settings::get( 'test_email' ) ) {
+				$item = $t::item( $id, 'info', $name . ': works up to its email, sending was not tested', 'The form took the test and made its email. GuardNgin did not send it, because there is no address for tests. So nobody knows yet whether the server can send. To test that too, put GUARDNGIN_TEST_EMAIL in wp-config.php.' ) + array( 'unknown' => 'never' );
+			} elseif ( $n['held'] ) {
+				$item = $t::item( $id, 'ask', $name . ': GuardNgin stopped the email of the test', 'Another plugin changed the receiver again, so the client could have got it. Visitors are not affected. A person must test this form.' );
+			} elseif ( $n['sent'] ) {
+				$item = $t::item( $id, 'ok', $name . ': test sent', 'Emails: ' . $n['sent'] . ', to the test address. Check that it arrives, and not in Spam.' . ( $divi ? ( $form->pages() > 1 ? ' The same form is on ' . $form->pages() . ' pages.' : '' ) : ' The check against spam was skipped for this test, so that check itself was not tested.' ) );
+			} else {
+				$item = $t::item( $id, 'ask', $name . ': says "sent", but WordPress sent no email', 'Another plugin may send or stop the email. The client may be losing enquiries.' );
+			}
+		} elseif ( 'validation_failed' === $state ) {
+			$item = $t::item( $id, 'info', $name . ': the test was refused by a field', rtrim( $t::join( $sent['more'] ), '.' ) . '. The form itself answers. It needs a value that GuardNgin does not know.' );
+		} elseif ( 'others' === $state ) {
+			// Seen only in the page of a visitor. It is remembered, so the timer does not try again.
+			$also = array_values( array_unique( array_merge( $also, $sent['more'] ) ) );
+			$item = $t::item( $id, 'ask', $name . ': the test waits for a click', 'The entry also goes to: ' . $t::join( self::titles( $sent['more'] ) ) . '. So nothing was sent. Click only when a test entry there is no problem.' );
+		} elseif ( 'unknown' === $state ) {
+			$item = $t::item( $id, 'info', $name . ': not tested', 'The website did not take the test. Nothing was sent to anybody. ' . implode( ' ', $sent['more'] ) ) + array( 'unknown' => 'try' );
+		} else {
+			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.', 'old key' => 'The page has an old key for its form, so the form refuses everybody. A page cache keeps the page for too long. Clear the page cache.' );
+			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $sent['code'] ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );
+		}
+		return self::keep( $form->id(), GuardNgin_Vault_Work::tested( $item, $divi ? $sent['vault'] : $form->id(), $start, $state, ! empty( $n['held'] ) ), $sum, $also );
+	}
+
+	/**
+	 * The emails of tests in the log.
+	 *
+	 * @param int $start From this second on.
+	 * @return array sent, held and failed => how many.
+	 */
+	private static function mails( $start ) {
+		$n = array( 'sent' => 0, 'held' => 0, 'failed' => 0 );
+		foreach ( (array) GuardNgin_Lock::fresh( GuardNgin_Maillog::OPTION, array() ) as $l ) {
+			$kind = strtok( (string) $l['result'], ' ' );
+			if ( $l['time'] >= $start && isset( $n[ $kind ] ) && 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD ) ) {
+				++$n[ $kind ];
+			}
+		}
+		return $n;
+	}
+
+	/**
+	 * Send the test through a form of Contact Form 7.
+	 *
+	 * @param WPCF7_ContactForm $form Form.
+	 * @param int               $page Page with the form.
+	 * @return array state, code, more (fields that refused it).
+	 */
+	private static function send_cf7( $form, $page ) {
 		$fields = self::fields( $form->scan_form_tags(), self::address() ) + array(
 			'_wpcf7'                => $form->id(),
 			'_wpcf7_version'        => defined( 'WPCF7_VERSION' ) ? WPCF7_VERSION : '',
@@ -501,41 +704,16 @@ class GuardNgin_Check_Forms {
 			GuardNgin_Formtest::SPARE => GuardNgin_Formtest::WORD,
 			GuardNgin_Formtest::FIELD => GuardNgin_Formtest::open(),
 		);
-		$sum    = self::sum( $form );
-		$also   = self::integrations( $form );
-		// Written before the test: when PHP stops half-way, the form is not sent a second time.
-		self::keep( $form->id(), $t::item( $id, 'ask', $name . ': the test did not finish', 'The server did not answer in time. Send the test again.' ) );
-		$start = time();
-		$r     = self::post( rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' ), $fields, get_permalink( $page ) );
+		$r = self::post( rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' ), $fields, get_permalink( $page ) );
 		if ( ! is_wp_error( $r ) ) {
 			GuardNgin_Formtest::close();
 		}
-		$a     = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
-		$code  = is_wp_error( $r ) ? 'no answer' : wp_remote_retrieve_response_code( $r );
-		$state = isset( $a['status'] ) ? $a['status'] : '';
-		if ( 'mail_sent' === $state ) {
-			$n = array( 'sent' => 0, 'held' => 0 );
-			foreach ( (array) GuardNgin_Lock::fresh( GuardNgin_Maillog::OPTION, array() ) as $l ) {
-				if ( $l['time'] >= $start && isset( $n[ $l['result'] ] ) && 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD ) ) {
-					++$n[ $l['result'] ];
-				}
-			}
-			if ( $n['held'] && ! GuardNgin_Settings::get( 'test_email' ) ) {
-				$item = $t::item( $id, 'info', $name . ': works up to its email, sending was not tested', 'The form took the test and made its email. GuardNgin did not send it, because there is no address for tests. So nobody knows yet whether the server can send. To test that too, put GUARDNGIN_TEST_EMAIL in wp-config.php.' ) + array( 'unknown' => 'never' );
-			} elseif ( $n['held'] ) {
-				$item = $t::item( $id, 'ask', $name . ': GuardNgin stopped the email of the test', 'Another plugin changed the receiver again, so the client could have got it. Visitors are not affected. A person must test this form.' );
-			} elseif ( $n['sent'] ) {
-				$item = $t::item( $id, 'ok', $name . ': test sent', 'Emails: ' . $n['sent'] . ', to the test address. Check that it arrives, and not in Spam. The check against spam was skipped for this test, so that check itself was not tested.' );
-			} else {
-				$item = $t::item( $id, 'ask', $name . ': says "sent", but WordPress sent no email', 'Another plugin may send or stop the email. The client may be losing enquiries.' );
-			}
-		} elseif ( 'validation_failed' === $state ) {
-			$item = $t::item( $id, 'info', $name . ': the test was refused by a field', $t::join( wp_list_pluck( isset( $a['invalid_fields'] ) ? (array) $a['invalid_fields'] : array(), 'field' ) ) . '. The form itself answers. It needs a value that GuardNgin does not know.' );
-		} else {
-			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.' );
-			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $code ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );
-		}
-		return self::keep( $form->id(), GuardNgin_Vault_Work::tested( $item, $form->id(), $start, $state, ! empty( $n['held'] ) ), $sum, $also );
+		$a = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
+		return array(
+			'state' => isset( $a['status'] ) ? (string) $a['status'] : '',
+			'code'  => is_wp_error( $r ) ? 'no answer' : wp_remote_retrieve_response_code( $r ),
+			'more'  => wp_list_pluck( isset( $a['invalid_fields'] ) ? (array) $a['invalid_fields'] : array(), 'field' ),
+		);
 	}
 
 	/**
@@ -545,9 +723,26 @@ class GuardNgin_Check_Forms {
 	 * @return array Names.
 	 */
 	private static function integrations( $form ) {
-		$out = array_map( 'strval', array_keys( self::places( $form ) ) );
+		$out  = array_map( 'strval', array_keys( self::places( $form ) ) );
+		$last = $form instanceof GuardNgin_Divitest ? self::last( $form->id() ) : null;
+		foreach ( isset( $last['also'] ) ? $last['also'] : array() as $name ) {
+			// Seen in the page of a visitor, and not from here.
+			if ( ! in_array( $name, $out, true ) && ( in_array( $name, array( 'theme', 'other code' ), true ) || self::main_file( $name ) ) ) {
+				$out[] = $name;
+			}
+		}
 		sort( $out );
 		return $out;
+	}
+
+	/**
+	 * Names of everything that is connected to these hooks at this moment.
+	 *
+	 * @param array $hooks Hooks.
+	 * @return array
+	 */
+	public static function connected( $hooks ) {
+		return array_map( 'strval', array_keys( self::hooked( $hooks ) ) );
 	}
 
 	/**
@@ -557,7 +752,10 @@ class GuardNgin_Check_Forms {
 	 * @return array Name => folders and files. Without one: a service of Contact Form 7 itself.
 	 */
 	private static function places( $form ) {
-		$out   = array();
+		if ( $form instanceof GuardNgin_Divitest ) {
+			return self::hooked( GuardNgin_Divitest::HOOKS );
+		}
+		$out   = self::hooked( self::HOOKS );
 		$names = self::storing( self::active() );
 		// It connects its hook only on some pages.
 		if ( self::main_file( 'wpcf7-redirect' ) ) {
@@ -567,9 +765,26 @@ class GuardNgin_Check_Forms {
 			$names[] = 'flamingo';
 		}
 		foreach ( $names as $name ) {
-			$out[ $name ] = array( WP_PLUGIN_DIR . '/' . $name );
+			$out[ $name ][] = WP_PLUGIN_DIR . '/' . $name;
 		}
-		foreach ( self::HOOKS as $hook ) {
+		foreach ( array( 'sendinblue', 'constant_contact' ) as $service ) {
+			$set = $form->prop( $service );
+			if ( ! empty( $set['enable_contact_list'] ) || ! empty( $set['enable_transactional_email'] ) ) {
+				$out[ $service ] = array();
+			}
+		}
+		return array_map( 'array_unique', $out );
+	}
+
+	/**
+	 * Everything that is connected to these hooks, with the place of its code.
+	 *
+	 * @param array $hooks Hooks.
+	 * @return array Name => folders and files.
+	 */
+	private static function hooked( $hooks ) {
+		$out = array();
+		foreach ( $hooks as $hook ) {
 			foreach ( isset( $GLOBALS['wp_filter'][ $hook ] ) ? $GLOBALS['wp_filter'][ $hook ]->callbacks : array() as $list ) {
 				foreach ( $list as $one ) {
 					$file = wp_normalize_path( self::file_of( $one['function'] ) );
@@ -587,12 +802,6 @@ class GuardNgin_Check_Forms {
 						$out[ $name ][] = $file;
 					}
 				}
-			}
-		}
-		foreach ( array( 'sendinblue', 'constant_contact' ) as $service ) {
-			$set = $form->prop( $service );
-			if ( ! empty( $set['enable_contact_list'] ) || ! empty( $set['enable_transactional_email'] ) ) {
-				$out[ $service ] = array();
 			}
 		}
 		return array_map( 'array_unique', $out );
@@ -928,13 +1137,13 @@ class GuardNgin_Check_Forms {
 		global $wpdb;
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		foreach ( array( 'Divi contact form' => '[et_pb_contact_form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
+		foreach ( array( 'Divi 5 contact form' => '<!-- wp:divi/contact-form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
 			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
-				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 only. A person must test this one. The email of the test goes to the client.' ) + array( 'unknown' => 'never' );
+				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 and for forms of Divi 4. A person must test this one. The email of the test goes to the client.' ) + array( 'unknown' => 'never' );
 			}
 		}
-		if ( ! $out && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {
+		if ( ! $out && ! GuardNgin_Divitest::all() && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {
 			$out[] = $t::item( 'forms-none', 'info', 'No contact form found' );
 		}
 		return $out;

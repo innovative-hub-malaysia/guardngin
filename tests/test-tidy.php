@@ -13,7 +13,6 @@ if ( ! function_exists( 'content_url' ) ) {
 		return 'https://www.example.com/wp-content/' . ltrim( $p, '/' );
 	}
 }
-GuardNgin_Tidy::$pause = 0.001;
 
 /** A database whose tables have a type. */
 class Tidy_Db extends House_Db {

@@ -113,7 +113,7 @@ class GuardNgin_Job {
 		if ( null === $from ) {
 			$from = 'cli' !== PHP_SAPI && isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
 		}
-		return $from ? self::END - ( microtime( true ) - $from ) : PHP_INT_MAX;
+		return $from ? self::END - ( GuardNgin_Rules::now() - $from ) : PHP_INT_MAX;
 	}
 
 	/**

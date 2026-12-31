@@ -22,12 +22,14 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * PHP error logs.
+	 * PHP error logs. An error counts only while it still happens: see GuardNgin_Over.
 	 *
-	 * @return array
+	 * @param GuardNgin_Job|null $job Place.
+	 * @return array|null
 	 */
-	public static function logs() {
+	public static function logs( $job = null ) {
 		$t     = 'GuardNgin_Tools';
+		$job   = $job ? $job : new GuardNgin_Job();
 		$out   = array();
 		$files = array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log' );
 		$main  = GuardNgin_Sight::ask( 'ini_get', 'error_log' );
@@ -43,30 +45,30 @@ class GuardNgin_Check_Errors {
 			);
 			$files = array_merge( $files, $away ? array() : array( $main ) );
 		}
-		$sum   = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array() );
-		$read  = 0;
-		foreach ( $files as $f ) {
-			if ( ! GuardNgin_Sight::is_file( $f ) || ! GuardNgin_Sight::readable( $f ) ) {
-				continue;
+		$sum   = self::all( $files );
+		$pages = array();
+		if ( $sum['groups'] ) {
+			// The kinds of page only from the errors of this week.
+			$week  = array_filter( $sum['list'], static function ( $e ) {
+				return $e['time'] > time() - WEEK_IN_SECONDS;
+			} );
+			$pages = GuardNgin_Over::pages( array_merge( $week, $sum['groups'] ), $job );
+			if ( null === $pages ) {
+				return null;
 			}
-			++$read;
-			$r = self::read( $t::tail( $f, 3 * MB_IN_BYTES ), time() );
-			foreach ( array( 'day', 'week', 'memory', 'other' ) as $k ) {
-				$sum[ $k ] += $r[ $k ];
-			}
-			$sum['times'] = array_merge( $sum['times'], $r['times'] );
-			if ( $r['last'] > $sum['last'] ) {
-				$sum['last'] = $r['last'];
-				$sum['text'] = $r['text'];
-			}
+			// Once more: an error can have come back while we looked at the pages.
+			$sum = self::all( $files );
 		}
 		$other = $sum['other'] ? ' Other errors, not counted: ' . $sum['other'] . '. They look like maintenance work on the server.' : '';
-		if ( $dark && ! $sum['week'] ) {
+		if ( $dark && ! $sum['groups'] ) {
 			$out[] = $t::item( 'errors-php', 'info', 'The PHP error log could not be looked for', 'The hosting company has switched off ini_get, the function of PHP that says where it is. Ask them to switch it on.' . $other ) + array( 'unknown' => 'try' );
-		} elseif ( ! $read || ( $away && ! $sum['week'] ) ) {
+		} elseif ( ! $sum['groups'] && ( ! $sum['read'] || $away ) ) {
 			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' . $other ) + array( 'unknown' => 'never' );
-		} elseif ( $sum['week'] ) {
-			$out[] = $t::item( 'errors-php', $sum['day'] ? 'ask' : 'info', 'Serious PHP errors: ' . $sum['day'] . ' in 24 hours, ' . $sum['week'] . ' in 7 days', ( $sum['memory'] ? $sum['memory'] . ' because the memory was full. ' : '' ) . 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . ': ' . $sum['text'] . ( self::during_update( $sum['times'] ) ? ' All of them are from the time of an update, and none came after it.' : '' ) . $other );
+		} elseif ( $sum['groups'] ) {
+			// Would we see it when the error comes back? The command line can have other settings than the website.
+			$blind = $dark || $away ? 'Newer errors can be in a log that GuardNgin cannot read.' : '';
+			$blind = ! $blind && 'cli' !== PHP_SAPI && ! filter_var( GuardNgin_Sight::ask( 'ini_get', 'log_errors' ), FILTER_VALIDATE_BOOLEAN ) ? 'PHP does not write errors down now, so nobody sees whether they come back.' : $blind;
+			$out   = GuardNgin_Over::items( $sum, $pages, $blind, $other, GuardNgin_Again::seen_at( 'errors', 'logs' ) );
 		} else {
 			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', trim( ( $sum['last'] ? 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' ) . $other ) );
 		}
@@ -77,30 +79,30 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * Are all these errors from the minutes of an update that went through WordPress? Then the website was half old and half
-	 * new for a moment.
+	 * What all logs say together.
 	 *
-	 * @param array $times Times of the errors.
-	 * @return bool
+	 * @param array $files Paths.
+	 * @return array As read(), and read = how many logs could be read, groups = the errors that somebody must hear of.
 	 */
-	private static function during_update( $times ) {
-		$spans = array();
-		foreach ( $times ? GuardNgin_Events::all( min( $times ), 0 ) : array() as $e ) {
-			// Of an update from outside only the day is known, and one that broke off is noted much later.
-			if ( 'update' === $e['type'] && ! empty( $e['data']['time'] ) && ( ! isset( $e['data']['how'] ) || 'outside' !== $e['data']['how'] ) ) {
-				$spans[] = array( $e['data']['time'] - MINUTE_IN_SECONDS, min( $e['time'], $e['data']['time'] + 15 * MINUTE_IN_SECONDS ) + 2 * MINUTE_IN_SECONDS );
+	private static function all( $files ) {
+		clearstatcache();
+		$sum = array( 'day' => 0, 'week' => 0, 'last' => 0, 'other' => 0, 'list' => array(), 'read' => 0 );
+		foreach ( $files as $f ) {
+			if ( ! GuardNgin_Sight::is_file( $f ) || ! GuardNgin_Sight::readable( $f ) ) {
+				continue;
 			}
+			$r = self::read( GuardNgin_Tools::tail( $f, 3 * MB_IN_BYTES ), time() );
+			foreach ( array( 'day', 'week', 'other' ) as $k ) {
+				$sum[ $k ] += $r[ $k ];
+			}
+			$sum['list'] = array_merge( $sum['list'], $r['list'] );
+			$sum['last'] = max( $sum['last'], $r['last'] );
+			++$sum['read'];
 		}
-		foreach ( $times as $time ) {
-			$in = false;
-			foreach ( $spans as $s ) {
-				$in = $in || ( $time >= $s[0] && $time <= $s[1] );
-			}
-			if ( ! $in ) {
-				return false;
-			}
-		}
-		return (bool) $spans;
+		$all = GuardNgin_Over::groups( $sum['list'] );
+		GuardNgin_Over::remember( $all );
+		$sum['groups'] = GuardNgin_Over::recent( $all );
+		return $sum;
 	}
 
 	/**
@@ -108,10 +110,11 @@ class GuardNgin_Check_Errors {
 	 *
 	 * @param string $log Text.
 	 * @param int    $now Time.
-	 * @return array day, week, memory, last, text, times (of the week), other (in the week, not of the website).
+	 * @return array day, week, memory, last, text, times (of the week), list (of 90 days, for an error that comes once a week or
+	 *               more seldom), other (in the week, not of the website).
 	 */
 	public static function read( $log, $now ) {
-		$r     = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array() );
+		$r     = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array(), 'list' => array() );
 		$roots = self::roots();
 		preg_match_all( '~^\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] PHP (?:Fatal|Parse|Recoverable fatal) error:\s+(.*)$~m', $log, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 		foreach ( $m as $l ) {
@@ -123,9 +126,13 @@ class GuardNgin_Check_Errors {
 			}
 			// The lines below belong to it, until the next one with a time.
 			$end = preg_match( '~\n\[\d{2}-\w{3}-\d{4} ~', $log, $next, PREG_OFFSET_CAPTURE, $at ) ? $next[0][1] : strlen( $log );
-			if ( ! self::is_ours( substr( $log, $at, min( $end - $at, 100000 ) ), $roots ) ) {
+			$entry = substr( $log, $at, min( $end - $at, 100000 ) );
+			if ( ! self::is_ours( $entry, $roots ) ) {
 				$r['other'] += $time > $now - WEEK_IN_SECONDS ? 1 : 0;
 				continue;
+			}
+			if ( $time > $now - GuardNgin_Over::KEEP ) {
+				$r['list'][] = array( 'time' => $time, 'text' => substr( self::mask( $l[3] ), 0, 220 ) ) + GuardNgin_Over::place( $entry );
 			}
 			if ( $time > $now - WEEK_IN_SECONDS ) {
 				++$r['week'];

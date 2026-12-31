@@ -383,6 +383,12 @@ group( 'keys: PHP is killed after the change', static function () {
 		'innodb'        => array( array(), array( 'tables' => array( 'wp_a', 'wp_b' ) ), 'the type of these tables in the database: wp_a, wp_b' ),
 		'config-rights' => array( array(), array( 'files' => 1 ), 'the rights of the file wp-config.php' ),
 		'file-rights'   => array( array(), array( 'files' => 3 ), 'the rights of the files and folders of WordPress' ),
+		'copies-close'  => array( array(), array( 'folders' => array( 'aiowps_backups' ) ), 'the file .htaccess in these folders of wp-content: aiowps_backups, uploads/aios' ),
+		'rocket-cdn-off' => array( array( 'cdn' => 1 ), array( 'cdn' => 0 ), 'the CDN in WP Rocket: Settings > WP Rocket > CDN' ),
+		'gallery-defer' => array( array( 'pages' => array( 4 => null ) ), array( 'pages' => array( 4 ), 'see' => array( 4 ) ), 'the box "Load JavaScript deferred" in the editor of the pages with a gallery' ),
+		'https-files'   => array( array( 'guardngin_out_https' => false ), array( 'guardngin_out_https' => '1' ), 'a page with pictures' ),
+		'still-start'   => array( array( 'guardngin_out_still' => false ), array( 'guardngin_out_still' => '7' ), 'the first part of the home page' ),
+		'videos-later'  => array( array( 'guardngin_out_videos' => false ), array( 'guardngin_out_videos' => '1' ), 'a page with a video' ),
 	) as $id => list( $old, $new, $say ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time(), 'fix' => $id, 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'old' => $old, 'new' => $new, 'undone' => 0, 'open' => 2 * GuardNgin_Fixes::TRIES ) );
 		GuardNgin_Fixes::finish_open();

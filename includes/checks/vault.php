@@ -28,6 +28,9 @@ class GuardNgin_Check_Vault {
 	 */
 	public static function here() {
 		$t     = 'GuardNgin_Tools';
+		if ( class_exists( 'GuardNgin_Vault_Install' ) && ! GuardNgin_Runner::readonly() ) {
+			GuardNgin_Vault_Install::sweep();
+		}
 		$forms = GuardNgin_Vault_Work::forms();
 		$need  = $forms['cf7'] || $forms['divi'];
 		$away  = GuardNgin_Vault_Link::there() ? null : GuardNgin_Vault_Install::missing( $need );
@@ -79,8 +82,10 @@ class GuardNgin_Check_Vault {
 		if ( $u['n'] || $u['maybe'] ) {
 			$text = 'For ' . $u['maybe'] . ' more the server stopped while it was sending: maybe that email went out. ';
 			$text = $u['maybe'] ? ( $u['n'] ? $text : 'The server stopped while it was sending. ' ) : '';
-			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? 'Enquiries that were saved, but nobody got the email: ' . $u['n'] : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . self::refused() );
-			$item = $u['n'] ? $item : array( 'calm' => true ) + $item;
+			$new  = $u['n'] ? self::again( $u['last'] ) : '';
+			$name = $new ? 'Old enquiries that nobody got by email: ' . $u['n'] . '. ' . $new : 'Enquiries that were saved, but nobody got the email: ' . $u['n'];
+			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? $name : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . ( $new ? self::NEWER : self::refused() ) ) + GuardNgin_Ignored::exact( array( $u['n'], $u['maybe'], $u['first'], $u['last'] ) );
+			$item = $u['n'] && ! $new ? $item : array( 'calm' => true ) + $item;
 			$out[] = $counts ? $item : array( 'fix' => 'vault-told', 'confirm' => 'Does the client have all of these enquiries now?' ) + $item;
 		}
 		$p = GuardNgin_Vault::partly();
@@ -179,7 +184,23 @@ class GuardNgin_Check_Vault {
 		if ( $p['told'] ) {
 			return $t::item( 'vault-past', 'info', $title, 'A person noted on ' . wp_date( 'j M Y', $p['told'] ) . ' that the client knows.' );
 		}
-		return $t::item( 'vault-past', 'ask', $title, 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . self::refused(), 'vault-past-told' ) + array( 'confirm' => 'Does the client have all of these enquiries now?' );
+		$new  = self::again( $p['last'] );
+		$item = $t::item( 'vault-past', 'ask', $title . ( $new ? '. ' . $new : '' ), 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . ( $new ? self::NEWER : self::refused() ), 'vault-past-told' ) + GuardNgin_Ignored::exact( array( $p['n'], $p['first'], $p['last'] ) ) + array( 'confirm' => 'Does the client have all of these enquiries now?' );
+		return $new ? array( 'calm' => true ) + $item : $item;
+	}
+
+	/** Said when the email works again: these enquiries are something to tell once, and no alarm. */
+	const NEWER = 'The newest email of a form went out, so the website can send now.';
+
+	/**
+	 * Does the email work again since the newest of these enquiries?
+	 *
+	 * @param int $last Its time.
+	 * @return string For the title. Empty = no, or nobody knows.
+	 */
+	private static function again( $last ) {
+		$since = self::login() ? 0 : GuardNgin_Way::again( (int) $last );
+		return $since ? 'The email works again since ' . wp_date( 'j F Y', $since ) : '';
 	}
 
 	/**
@@ -305,11 +326,13 @@ class GuardNgin_Check_Vault {
 	private static function item( $s, $dns, $login = false ) {
 		$t    = 'GuardNgin_Tools';
 		$day  = $s['tested'] ? wp_date( 'j M Y', $s['tested'] ) : '';
+		// Refused or lost, and no email of a form went out since: the next enquiry reaches nobody.
+		$lost = ! $login && $s['tested'] && ( ! $s['accepted'] || 'nothing' === $s['said'] ) && ! GuardNgin_Way::again( $s['tested'], false );
 		$how  = ' ' . GuardNgin_Way::HOW;
 		if ( 'website' !== $s['way'] ) {
 			$works = $login ? 'The mailbox refuses its login now, so no email goes out.' : ( $s['tested'] ? ( $s['accepted'] ? 'Its login works: the test of ' . $day . ' was accepted.' : 'The test of ' . $day . ' was refused.' ) : 'Its login was not tested yet.' );
 			if ( $s['free'] ) {
-				$item = $t::item( 'email-way', 'ask', 'An SMTP plugin was added: ' . $s['way'], 'The website sent its email itself, and a person saw on ' . wp_date( 'j M Y', $s['free'] ) . ' that it arrived. ' . GuardNgin_Way::FREE . ' Ask who added it. Nobody knows why: switch it off, and test again. ' . $works );
+				$item = $t::item( 'email-way', 'ask', 'An SMTP plugin was added: ' . $s['way'], 'The website sent its email itself, and a person saw on ' . wp_date( 'j M Y', $s['free'] ) . ' that it arrived. ' . GuardNgin_Way::FREE . ' Ask who added it. Nobody knows why: switch it off, and test again. ' . $works ) + array( 'who' => 'team' );
 			} else {
 				// A refused login has its own point under "Email log".
 				$bad  = ! $login && ( ( $s['tested'] && ! $s['accepted'] ) || in_array( $s['said'], array( 'spam', 'nothing' ), true ) );
@@ -339,6 +362,7 @@ class GuardNgin_Check_Vault {
 			$item['fix']   = 'email-inbox';
 			$item['fixes'] = array( 'email-spam', 'email-nothing' );
 		}
+		$item = $lost && 'ask' === $item['status'] ? array_merge( $item, array( 'now' => true, 'who' => 'you' ) ) : $item;
 		return $item + array( 'email' => GuardNgin_Way::report( $s ) );
 	}
 

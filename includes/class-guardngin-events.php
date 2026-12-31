@@ -40,6 +40,8 @@ class GuardNgin_Events {
 		'maillog-login',
 		'vault-unsent',
 		'vault-past',
+		// lane quiet: visitors get an error page now, see GuardNgin_Over.
+		'errors-php-now',
 		// Events of GuardNgin_Watch. watch-confirm is not one of them: that is only something to do.
 		'watch-admin-new',
 		'watch-admin-double',

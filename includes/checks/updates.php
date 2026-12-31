@@ -335,7 +335,7 @@ class GuardNgin_Check_Updates {
 
 	/**
 	 * Known holes. One point for each plugin or theme, with the version that solves it in its name: when somebody ignores
-	 * a hole, the next one in the same plugin is seen again.
+	 * a hole, the next one in the same plugin is seen again. Also one that the same version solves, by its number.
 	 *
 	 * @return array
 	 */
@@ -363,7 +363,7 @@ class GuardNgin_Check_Updates {
 				$get = $x['new'] && GuardNgin_Holes::cmp( $x['new'], $fix, $x['after'] ? 'gt' : 'ge' );
 				$say = ( $x['after'] ? 'It needs a version newer than ' . $fix : 'Solved in version ' . $fix ) . '. ' . ( $get ? 'Version ' . $x['new'] . ' is ready: Dashboard > Updates. Backup first.' . $fit : 'WordPress does not offer it here. Get it from the maker, or switch this off.' );
 			}
-			$out[] = $t::item( 'updates-hole-' . sanitize_key( str_replace( '.', '-', $x['kind'] . '-' . ( 'core' === $x['kind'] ? '' : $x['slug'] . '-' ) . ( $fix ? $fix : 'no-fix' ) ) ), 'ask', 'Known security hole: ' . $x['name'] . ' ' . $x['version'], $say . $ids );
+			$out[] = $t::item( 'updates-hole-' . sanitize_key( str_replace( '.', '-', $x['kind'] . '-' . ( 'core' === $x['kind'] ? '' : $x['slug'] . '-' ) . ( $fix ? $fix : 'no-fix' ) ) ), 'ask', 'Known security hole: ' . $x['name'] . ' ' . $x['version'], $say . $ids ) + GuardNgin_Ignored::exact( array( $x['ids'] ) );
 		}
 		if ( ! $by['hit'] && $by['ok'] ) {
 			$out[] = $t::item( 'updates-holes', 'ok', 'No known security holes in ' . count( $by['ok'] ) . ' that could be compared', 'WordPress, plugins and themes, also switched-off ones. Public list: wpvulnerability.net.' );

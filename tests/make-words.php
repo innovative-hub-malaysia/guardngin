@@ -15,13 +15,16 @@
  */
 
 /** Rows for what a website cannot say about itself. The plugin never makes these ids. */
-const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
+const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
 const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files) \(|rights-open$|left$|left-includes$|left-https$|https$|point-kept$|others$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
-const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries' );
+const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
+	// lane quiet
+	'errors-php-now', 'errors-php-now (forms)', 'errors-php-now (saved)', 'errors-php-now (again and again)', 'forms-config-* (address)', 'pictures-space (used up)',
+);
 
 /** "Senior, at once", and still no sign of a break-in. Every other one is a sign. */
 const GN_NO_SIGN = array( 'watch-security-off', 'files-open-copies' );
@@ -97,6 +100,7 @@ const GN_BUTTONS = array(
 	'hsts-end'           => 'Fix',
 	'close-includes'     => 'Fix',
 	'https-address'      => 'Fix',
+	'rocket-lists'       => 'Fix',
 	'force-https'        => 'Fix',
 	'known-files'        => 'Clean up',
 	'end-old-logins'     => 'Fix',
@@ -104,6 +108,16 @@ const GN_BUTTONS = array(
 	'cache-no-php'       => 'Fix',
 	'config-rights'      => 'Fix',
 	'file-rights'        => 'Fix',
+	// lane calm.
+	'copies-close'       => 'Fix',
+	'rocket-cdn-off'     => 'Fix',
+	'gallery-defer'      => 'Fix',
+	// lane quiet
+	'privacy-page'       => 'Fix',
+	'search-on'          => 'Let Google show it',
+	'https-files'        => 'Fix',
+	'still-start'        => 'Turn the animation off',
+	'videos-later'       => 'Load videos later',
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */
@@ -159,6 +173,7 @@ const GN_LETTERS = array(
 	'speed-answer'       => 'The home page of {website} needs more than 2 seconds before it begins to answer. Please look at the load of the server and at the slow requests in its log, and tell us what you find.',
 	'pictures-new'       => 'The PHP of {website} cannot make WebP pictures. Please turn on the PHP module imagick, or gd with WebP.',
 	'pictures-space (folder)' => 'PHP may not write in the folder wp-content/uploads of {website}. Please correct the rights of this folder and of all folders in it.',
+	'pictures-space (used up)' => 'The space of the hosting account of {website} is almost used up. Please give it more space today, and tell us what fills it.',
 	'pictures-space'     => 'The space of the hosting account of {website} is nearly full. Please tell us what fills it, and what we can do to have more.',
 	'vault (closed)'     => 'PHP cannot read the folder wp-content/plugins of {website}, or a file in it. Please correct the owner and the rights there, so that PHP can read every folder and every file. Please also check that the function file_get_contents is not switched off.',
 	'email-way (refused)' => 'The server refuses the emails that WordPress sends from {website}. Please look in the mail log for the reason, and allow them.',

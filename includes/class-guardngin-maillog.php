@@ -83,13 +83,98 @@ class GuardNgin_Maillog {
 		$to    = is_array( $to ) ? $to : explode( ',', (string) $to );
 		$log   = self::all();
 		$form  = self::form();
-		$log[] = ( $form ? array( 'form' => $form ) : array() ) + array(
+		$names = array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 );
+		$more  = array();
+		if ( 'failed' === $result ) {
+			$by   = self::caller();
+			$more = ( $names ? array() : self::nobody( $to, $form, $by ) ) + array( 'visitor' => $form || self::visitor( $by ) ? 1 : 0 );
+		}
+		$log[] = ( $form ? array( 'form' => $form ) : array() ) + $more + array(
 			'time'    => time(),
 			'result'  => $result . ( $error ? self::kind( $error ) : '' ),
-			'to'      => implode( ', ', array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 ) ),
+			'to'      => implode( ', ', $names ),
 			'subject' => ( self::$own || GuardNgin_Formtest::is_test() ) && isset( $mail['subject'] ) ? substr( sanitize_text_field( $mail['subject'] ), 0, 160 ) : '',
 		);
 		update_option( self::OPTION, array_slice( $log, -self::MAX ), false );
+	}
+
+	/**
+	 * An email failed, and no address can be read in it. Often a plugin has a field for an address, and nobody typed one in: then
+	 * the email goes to nobody, every time, and nobody misses it.
+	 *
+	 * @param array  $to   Receivers as the plugin gave them.
+	 * @param string $form See form().
+	 * @param string $by   See caller().
+	 * @return array to = in words. by = folder of the plugin that wanted to send it. nobody = there is no address, and it is not the
+	 *               email of a visitor: an enquiry that reaches nobody gets lost.
+	 */
+	private static function nobody( $to, $form, $by ) {
+		$text   = array_filter( $to, 'is_string' );
+		$mailer = isset( $GLOBALS['phpmailer'] ) && is_object( $GLOBALS['phpmailer'] ) ? $GLOBALS['phpmailer'] : null;
+		$copies = $mailer && is_callable( array( $mailer, 'getAllRecipientAddresses' ) ) && $mailer->getAllRecipientAddresses();
+		$more   = $by ? array( 'by' => $by ) : array();
+		if ( trim( implode( '', $text ) ) ) {
+			return $more + array( 'to' => 'a wrong address' );
+		}
+		if ( $copies || count( $text ) < count( $to ) ) {
+			return $more + array( 'to' => 'an unknown address' );
+		}
+		return $more + array( 'to' => 'nobody' ) + ( $form || self::is_visitor() || self::sells( $by ) ? array() : array( 'nobody' => 1 ) );
+	}
+
+	/**
+	 * Does somebody who is not logged in open this page?
+	 *
+	 * @return bool
+	 */
+	private static function is_visitor() {
+		return ! wp_doing_cron() && ! ( defined( 'WP_CLI' ) && WP_CLI ) && ! ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() );
+	}
+
+	/**
+	 * Can this email be the question or the order of a visitor? WordPress itself only sends passwords and news about comments.
+	 *
+	 * @param string $by See caller().
+	 * @return bool
+	 */
+	private static function visitor( $by ) {
+		return ! self::$own && ! GuardNgin_Formtest::is_test() && '' !== $by && ( self::is_visitor() || self::sells( $by ) );
+	}
+
+	/**
+	 * Is this a plugin for forms, bookings or a shop? Some of them send the email of a form later, by the timer.
+	 *
+	 * @param string $folder Folder of a plugin.
+	 * @return bool
+	 */
+	public static function sells( $folder ) {
+		return (bool) preg_match( '~form|contact|enquir|inquir|lead|quote|book|shop|commerce|order~i', $folder );
+	}
+
+	/**
+	 * Which plugin called wp_mail()?
+	 *
+	 * @return string Its folder. Empty = none, or nobody knows.
+	 */
+	private static function caller() {
+		$files = array();
+		foreach ( (array) GuardNgin_Sight::ask( 'debug_backtrace', DEBUG_BACKTRACE_IGNORE_ARGS ) as $call ) {
+			if ( isset( $call['function'] ) && 'wp_mail' === $call['function'] && ! isset( $call['class'] ) ) {
+				$files = array(); // The files before this one only send it.
+			}
+			$files[] = isset( $call['file'] ) ? wp_normalize_path( $call['file'] ) : '';
+		}
+		$roots = array_filter( array( WP_PLUGIN_DIR, GuardNgin_Sight::ask( 'realpath', WP_PLUGIN_DIR ) ) );
+		foreach ( $files as $file ) {
+			foreach ( $roots as $root ) {
+				$root = wp_normalize_path( $root ) . '/';
+				$name = 0 === strpos( $file, $root ) ? explode( '/', substr( $file, strlen( $root ) ) )[0] : '';
+				if ( '' !== $name && basename( dirname( __DIR__ ) ) !== $name ) {
+					return $name;
+				}
+			}
+		}
+		return '';
 	}
 
 	/**

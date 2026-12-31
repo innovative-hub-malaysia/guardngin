@@ -206,7 +206,7 @@ class GuardNgin_Vault {
 	 */
 	public static function state( $key = null ) {
 		$all = get_option( self::OPTION, array() );
-		$all = ( is_array( $all ) ? $all : array() ) + array( 'seen' => 0, 'mine' => 0, 'trial' => 0, 'import' => 0, 'old' => array(), 'later' => array() );
+		$all = ( is_array( $all ) ? $all : array() ) + array( 'seen' => 0, 'mine' => 0, 'trial' => 0, 'import' => 0, 'old' => array(), 'later' => array(), 'again' => 0 );
 		return null === $key ? $all : $all[ $key ];
 	}
 
