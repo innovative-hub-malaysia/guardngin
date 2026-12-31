@@ -10,7 +10,12 @@
 defined( 'WPMU_PLUGIN_DIR' ) || define( 'WPMU_PLUGIN_DIR', WP_CONTENT_DIR . '/mu-plugins' );
 if ( ! function_exists( 'content_url' ) ) {
 	function content_url( $p = '' ) {
-		return 'https://www.example.com/wp-content/' . $p;
+		return ( empty( $GLOBALS['content_http'] ) ? 'https' : 'http' ) . '://www.example.com/wp-content/' . $p;
+	}
+}
+if ( ! function_exists( 'set_url_scheme' ) ) {
+	function set_url_scheme( $url, $scheme = null ) {
+		return preg_replace( '~^\w+://~', $scheme . '://', $url );
 	}
 }
 if ( ! function_exists( 'path_is_absolute' ) ) {
@@ -190,6 +195,10 @@ group( 'watch: the copy of wp-config.php', static function () {
 	$GLOBALS['asked'] = array();
 	same( 'copy: safe', 'ok', GuardNgin_Check_Security::config_copy()[0]['status'] );
 	same( 'copy: the copy itself is never opened', array( $url ), $GLOBALS['asked'] );
+	$GLOBALS['content_http'] = true;
+	$GLOBALS['asked']        = array();
+	same( 'copy: the command line says http, the website is https', array( 'ok', array( $url ) ), array( GuardNgin_Check_Security::config_copy()[0]['status'], $GLOBALS['asked'] ) );
+	unset( $GLOBALS['content_http'] );
 	chmod( $f, 0644 );
 	same( 'copy: rights', 1, preg_match( '~rights 644~', GuardNgin_Check_Security::config_copy()[0]['detail'] ) );
 	wipe( WP_CONTENT_DIR . '/aiowps_backups' );

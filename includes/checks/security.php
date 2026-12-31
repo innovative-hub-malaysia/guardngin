@@ -453,7 +453,9 @@ class GuardNgin_Check_Security {
 		foreach ( $list as $f ) {
 			$mode |= fileperms( $f ) & 0777;
 		}
-		$r = GuardNgin_Tools::get( content_url( 'aiowps_backups/index.html' ), array( 'redirection' => 0 ) );
+		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
+		$url = set_url_scheme( content_url( 'aiowps_backups/index.html' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
+		$r   = GuardNgin_Tools::get( $url, array( 'redirection' => 0 ) );
 		return array( self::judge_copy( $mode, $r['code'], is_file( $dir . 'index.html' ) ) );
 	}
 
@@ -476,7 +478,7 @@ class GuardNgin_Check_Security {
 				$loose ? 'Other accounts on the server may read the file: rights ' . decoct( $mode ) . '.' : '',
 			)
 		);
-		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $why ? 'A copy of wp-config.php is not protected well enough' : 'The copy of wp-config.php is protected', $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' );
+		return $t::item( 'security-config-copy', $why ? 'ask' : 'ok', $open || $loose ? 'A copy of wp-config.php is not protected well enough' : ( $why ? 'Is the copy of wp-config.php protected? It could not be checked' : 'The copy of wp-config.php is protected' ), $why ? implode( ' ', $why ) . ' All-In-One Security keeps this copy in wp-content/aiowps_backups. The password of the database is in it. Ask the hosting company to set the rights of the file to 600, and to close the folder for visitors.' : '' );
 	}
 
 	/**
