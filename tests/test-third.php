@@ -201,10 +201,10 @@ group( 'third 4: email of WordPress', static function () {
 	same( '4 only we failed', array(), updates_end( array( 'plugin' => array( update_result( $us, $fail ) ) ) ) );
 	same( '4 only we failed, without a reason', array(), updates_end( array( 'plugin' => array( update_result( $us, null ) ) ) ) );
 	same( '4 only we worked', array(), updates_end( array( 'plugin' => array( update_result( $us, true ) ) ) ) );
-	same( '4 others worked: their email, and no word of a failure', array( 'success: a,b' ), updates_end( array( 'plugin' => array( update_result( 'a/a.php', true ), update_result( $us, $fail ), update_result( 'b/b.php', true ) ) ) ) );
-	same( '4 others failed too', array( 'mixed: a,b' ), updates_end( array( 'plugin' => array( update_result( 'a/a.php', true ), update_result( $us, $fail ), update_result( 'b/b.php', $fail ) ) ) ) );
+	same( '4 others worked: no email, no word of a failure', array(), updates_end( array( 'plugin' => array( update_result( 'a/a.php', true ), update_result( $us, $fail ), update_result( 'b/b.php', true ) ) ) ) );
+	same( '4 others failed too: only about the one that failed', array( 'fail: b' ), updates_end( array( 'plugin' => array( update_result( 'a/a.php', true ), update_result( $us, $fail ), update_result( 'b/b.php', $fail ) ) ) ) );
 	same( '4 without us nothing changes', array( 'fail: a' ), updates_end( array( 'plugin' => array( update_result( 'a/a.php', $fail ) ) ) ) );
-	same( '4 a theme keeps its email', array( 'success: theme' ), updates_end( array( 'plugin' => array( update_result( $us, $fail ) ), 'theme' => $theme ) ) );
+	same( '4 a theme that worked: no email', array(), updates_end( array( 'plugin' => array( update_result( $us, $fail ) ), 'theme' => $theme ) ) );
 	$GLOBALS['wordpress_mails'] = array();
 	same( '4 somebody switched these emails off: they stay off', array( false, array() ), array( GuardNgin_Updates::no_email( false, array( update_result( 'a/a.php', true ), update_result( $us, $fail ) ) ), $GLOBALS['wordpress_mails'] ) );
 } );
@@ -240,7 +240,7 @@ group( 'third 4: dashboard and events', static function () {
 	$GLOBALS['cron'] = array();
 	updates_end( array( 'plugin' => array( update_result( $us, true ) ) ) );
 	do_action( GuardNgin_Updates::RESULT );
-	same( '4 gone after a good update', array( 'ok', false, array( 'solved', 'problem' ), array() ), array( $item()['status'], get_option( GuardNgin_Updates::FAILED ), array_column( GuardNgin_Events::all(), 'type' ), $GLOBALS['mails'] ) );
+	same( '4 gone after a good update', array( 'ok', false, array( 'solved', 'update', 'problem' ), array() ), array( $item()['status'], get_option( GuardNgin_Updates::FAILED ), array_column( GuardNgin_Events::all(), 'type' ), $GLOBALS['mails'] ) );
 	$GLOBALS['cron'] = array();
 	updates_end( array( 'plugin' => array( update_result( $us, true ), update_result( 'a/a.php', new WP_Error( 'x', 'y' ) ) ) ) );
 	same( '4 no work when all is well', array( array(), false ), array( $GLOBALS['cron'], get_option( GuardNgin_Updates::FAILED ) ) );

@@ -149,6 +149,7 @@ class GuardNgin_Schedule {
 			}
 			wp_clear_scheduled_hook( self::PART );
 			GuardNgin_Settings::upgrade();
+			GuardNgin_Updates::upgraded();
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 		}
 		self::set();

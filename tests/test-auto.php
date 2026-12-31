@@ -493,3 +493,145 @@ group( 'known administrators', static function () {
 	same( 'admins: a button for each one, escaped', array( 3, 1, 0 ), array( substr_count( $html, 'data-do="know"' ), substr_count( $html, 'data-item="Eve"' ), substr_count( $html, '<i>' ) ) );
 	unset( $GLOBALS['admins'] );
 } );
+
+/** Without a key: only the hooks, no update checker. */
+class Auto_No_Key extends GuardNgin_Updates {
+	const PUBLIC_KEY = '';
+}
+
+group( 'emails of WordPress about updates', static function () {
+	$fail = new WP_Error( 'x', 'reason' );
+	$one  = static function ( $kind, $name, $result, $from = '1.0', $to = '1.1' ) {
+		return (object) array( 'item' => (object) array( $kind => $name, 'new_version' => $to, 'current_version' => $from ), 'result' => $result, 'name' => $name, 'messages' => array() );
+	};
+	$end  = static function ( $results ) {
+		$GLOBALS['wordpress_mails'] = array();
+		$GLOBALS['hooks']           = array();
+		Auto_No_Key::init();
+		( new WP_Automatic_Updater() )->finish( $results );
+		return $GLOBALS['wordpress_mails'];
+	};
+	same( 'emails: all is well', array(), $end( array( 'plugin' => array( $one( 'plugin', 'a/a.php', true ) ), 'theme' => array( $one( 'theme', 't', true ) ) ) ) );
+	same( 'emails: in History', array( 'Updated by itself: t 1.0 > 1.1', 'Updated by itself: a/a.php 1.0 > 1.1' ), array_column( GuardNgin_Events::all(), 'title' ) );
+	same( 'emails: a theme failed', array( 'fail: u' ), $end( array( 'theme' => array( $one( 'theme', 't', true ), $one( 'theme', 'u', $fail ) ) ) ) );
+	same( 'emails: a plugin that failed alone', array( 'fail: a' ), $end( array( 'plugin' => array( $one( 'plugin', 'a', $fail ) ) ) ) );
+	same( 'emails: another plugin stopped them', false, GuardNgin_Updates::no_email( false, array( $one( 'plugin', 'a', $fail ) ) ) );
+	foreach ( array( 'success' => false, 'fail' => true, 'critical' => true, 'manual' => true ) as $type => $want ) {
+		same( "emails: WordPress $type", $want, apply_filters( 'auto_core_update_send_email', true, $type ) );
+	}
+	same( 'emails: nothing about accounts is touched', array(), array_values( preg_grep( '~password|user|email_change|admin_email|wp_mail~', array_keys( $GLOBALS['hooks'] ) ) ) );
+} );
+
+if ( ! function_exists( 'sodium_crypto_sign_keypair' ) ) {
+	echo "SKIPPED updates of its own: this PHP has no sodium.\n";
+	return;
+}
+$auto_pair = sodium_crypto_sign_keypair();
+define( 'AUTO_PUBLIC_KEY', base64_encode( sodium_crypto_sign_publickey( $auto_pair ) ) );
+/** With a key of its own. */
+class Auto_Updates extends GuardNgin_Updates {
+	const PUBLIC_KEY = AUTO_PUBLIC_KEY;
+}
+
+group( 'updates itself', static function () use ( $auto_pair ) {
+	$U    = 'Auto_Updates';
+	$url  = 'https://github.com/x/guardngin/releases/download/v9.1.0/guardngin-9.1.0.zip';
+	$item = (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '9.1.0', 'package' => $url );
+	$file = static function ( $time, $urgent, $version = '9.1.0', $first = '' ) use ( $auto_pair ) {
+		$text = $first ? $first : GuardNgin_Updates::info_message( $version, $time, $urgent );
+		return "$time\n$urgent\n" . base64_encode( sodium_crypto_sign_detached( $text, sodium_crypto_sign_secretkey( $auto_pair ) ) ) . "\n";
+	};
+	// One look of the timer. Gives its answer.
+	$ask  = static function ( $info = null, $fresh = true ) use ( $U, $url, $item ) {
+		if ( $fresh ) {
+			delete_option( $U::OFFER );
+		}
+		$GLOBALS['http']  = null === $info ? array() : array( "$url.info" => array( 200, '', $info ) );
+		$GLOBALS['asked'] = array();
+		$GLOBALS['doing'] = 'wp_maybe_auto_update';
+		$r                = $U::auto_update( null, $item );
+		$GLOBALS['doing'] = '';
+		return $r;
+	};
+	$wait = GuardNgin_Schedule::share( 'update', $U::SPREAD );
+	same( 'itself: a waiting time that can be tested', true, $wait > HOUR_IN_SECONDS );
+	// The Plugins screen.
+	$GLOBALS['asked'] = array();
+	same( 'itself: the screen says yes and asks nobody', array( true, array() ), array( $U::auto_update( false, $item ), $GLOBALS['asked'] ) );
+	same( 'itself: text in place of the link', array( 'Updates itself', 'x' ), array( $U::column( '<a>Disable</a>', GUARDNGIN_BASENAME ), $U::column( 'x', 'a/a.php' ) ) );
+	same( 'itself: other plugins are not our business', false, $U::auto_update( false, (object) array( 'plugin' => 'a/a.php' ) ) );
+	update_option( GuardNgin_Settings::OPTION, array( 'auto_update' => 0 ) );
+	same( 'itself: a 0 of 1.x does not count', true, $U::auto_update( false, $item ) );
+	$GLOBALS['hooks'] = array();
+	Auto_No_Key::init();
+	add_filter( 'auto_update_plugin', static function () {
+		return false;
+	}, 99, 2 );
+	same( 'itself: another plugin cannot switch it off', true, apply_filters( 'auto_update_plugin', null, $item ) );
+
+	// The waiting time.
+	same( 'itself: a new release waits', false, $ask( $file( time(), 0 ) ) );
+	same( 'itself: its time has come', true, $ask( $file( time() - $wait - 5, 0 ) ) );
+	same( 'itself: not a minute before', false, $ask( $file( time() - $wait + 60, 0 ) ) );
+	same( 'itself: urgent', true, $ask( $file( time(), 1 ) ) );
+	$ask( $file( time(), 0 ) );
+	same( 'itself: the file is asked for once', array( false, array() ), array( $ask( $file( time(), 0 ), false ), $GLOBALS['asked'] ) );
+	// Nothing, or nothing that is signed: from the first look on.
+	foreach ( array( 'missing' => null, 'nonsense' => 'hello', 'another version' => $file( time(), 1, '9.0.5' ), 'the signature of a zip' => $file( time(), 1, '', "guardngin release\n9.1.0\nx" ), 'changed after signing' => preg_replace( '~\n0\n~', "\n1\n", $file( time(), 0 ) ) ) as $name => $info ) {
+		same( "itself: $name: not urgent", false, $ask( $info ) );
+		$GLOBALS['options'][ $U::OFFER ]['seen'] = time() - $wait - 5;
+		same( "itself: $name: but not never", true, $ask( $info, false ) );
+	}
+	$ask( $file( time() + 9 * DAY_IN_SECONDS, 0 ) );
+	$GLOBALS['options'][ $U::OFFER ]['seen'] = time() - $wait - 5;
+	same( 'itself: a release from the future does not wait for ever', true, $ask( null, false ) );
+	update_option( $U::BAD, array( 'version' => '9.1.0', 'time' => time() ) );
+	same( 'itself: a version that did not work here, not even urgent', false, $ask( $file( time(), 1 ) ) );
+	delete_option( $U::BAD );
+	define( 'GUARDNGIN_EARLY', true );
+	same( 'itself: the first website at once', true, $ask( null ) );
+} );
+
+group( 'the point about itself', static function () {
+	$U   = 'Auto_Updates';
+	$say = static function ( $offer = array() ) use ( $U ) {
+		update_option( $U::OFFER, $offer + array( 'version' => '9.0.0', 'seen' => time(), 'time' => 0, 'urgent' => 0, 'ok' => time() ) );
+		$i = $U::point();
+		return array( $i['id'], $i['status'], $i['title'], isset( $i['where'] ) ? $i['where'] : '' );
+	};
+	same( 'point: well', array( 'updates-itself', 'ok', 'GuardNgin ' . GUARDNGIN_VERSION, '' ), $say() );
+	$say( array( 'version' => '99.1.0' ) );
+	same( 'point: a new version waits', 1, preg_match( '~^Version 99\.1\.0 is installed by itself, from \d~', $U::point()['detail'] ) );
+	same( 'point: seven days behind', array( 'updates-itself', 'ask', 'GuardNgin did not update itself', '' ), $say( array( 'version' => '99.1.0', 'seen' => time() - 8 * DAY_IN_SECONDS ) ) );
+	same( 'point: no connection', array( 'updates-itself', 'ask', 'GuardNgin cannot look for new versions', 'hosting' ), $say( array( 'ok' => time() - 4 * DAY_IN_SECONDS ) ) );
+	$GLOBALS['no_file_mods'] = true;
+	same( 'point: no changes of files', array( 'updates-itself', 'ask', 'GuardNgin cannot update itself', 'hosting' ), $say() );
+	unset( $GLOBALS['no_file_mods'] );
+	$off = static function () {
+		return true;
+	};
+	add_filter( 'automatic_updater_disabled', $off );
+	same( 'point: automatic updates are off', 'GuardNgin cannot update itself', $say()[2] );
+	remove_filter( 'automatic_updater_disabled', $off );
+	update_option( $U::FAILED, array( 'time' => time(), 'version' => '99.1.0', 'why' => 'its signature is wrong' ) );
+	same( 'point: refused', 'GuardNgin could not update itself', $say( array( 'version' => '99.1.0' ) )[2] );
+	update_option( $U::BAD, array( 'version' => '99.1.0', 'time' => time() ) );
+	same( 'point: put back', 'A new version of GuardNgin did not work here', $say( array( 'version' => '99.1.0' ) )[2] );
+	delete_option( $U::FAILED );
+	same( 'point: the version after it counts again', 'ok', $say( array( 'version' => '99.2.0' ) )[1] );
+
+	// The answer of GitHub.
+	delete_option( $U::OFFER );
+	$U::answered( null );
+	same( 'point: no answer changes nothing', false, get_option( $U::OFFER ) );
+	$U::answered( (object) array( 'version' => '99.1.0' ) );
+	$o = get_option( $U::OFFER );
+	same( 'point: seen for the first time', array( '99.1.0', true, true ), array( $o['version'], $o['seen'] > time() - 5, $o['ok'] > time() - 5 ) );
+	$GLOBALS['options'][ $U::OFFER ]['seen'] = 5;
+	$U::answered( (object) array( 'version' => '99.1.0' ) );
+	same( 'point: the first time stays', 5, get_option( $U::OFFER )['seen'] );
+	// After an update.
+	update_option( $U::BAD, array( 'version' => '0.9.0', 'time' => 5 ) );
+	$U::upgraded();
+	same( 'point: an old bad version is forgotten', false, get_option( $U::BAD ) );
+} );

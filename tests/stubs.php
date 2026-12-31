@@ -160,6 +160,15 @@ function apply_filters( $h, $v, ...$more ) {
 	}
 	return $v;
 }
+function doing_action( $h ) {
+	return ! empty( $GLOBALS['doing'] ) && $h === $GLOBALS['doing'];
+}
+function wp_is_file_mod_allowed( $c ) {
+	return empty( $GLOBALS['no_file_mods'] );
+}
+function wp_is_writable( $f ) {
+	return is_writable( $f );
+}
 function do_action( $h, ...$args ) {
 	$all = isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array();
 	ksort( $all );
