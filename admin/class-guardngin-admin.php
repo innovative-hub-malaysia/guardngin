@@ -420,7 +420,7 @@ class GuardNgin_Admin {
 		$title   = GuardNgin_Runner::modules()[ $id ];
 		$results = GuardNgin_Runner::results();
 		$r       = isset( $results[ $id ] ) ? $results[ $id ] : null;
-		$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+		$ignored = GuardNgin_Runner::ignored();
 		$words   = self::words();
 		$open    = $r ? GuardNgin_Runner::problems( array( $id => $r ) ) : array();
 		$state   = ! $r ? 'none' : ( wp_list_filter( $open, array( 'status' => 'ask' ) ) ? 'ask' : ( $open ? 'fix' : 'ok' ) );
@@ -466,7 +466,7 @@ class GuardNgin_Admin {
 					if ( 'hacked-changed' === $i['id'] && ! $skip ) {
 						$html .= self::changed( $i );
 					}
-					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] ) {
+					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] && ! in_array( $i['id'], GuardNgin_Runner::FIRM, true ) ) {
 						$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button>';
 					}
 					$html .= '</div>';

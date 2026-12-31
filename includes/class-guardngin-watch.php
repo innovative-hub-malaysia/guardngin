@@ -60,6 +60,8 @@ class GuardNgin_Watch {
 		'watch-file-mu'          => array( 'file', 'todo', 'A file in mu-plugins is new or changed' ),
 		'watch-file-loader'      => array( 'file', 'todo', 'A loader file in wp-content is new or changed' ),
 		'watch-file-uploads'     => array( 'file', 'todo', 'New PHP file in uploads' ),
+		'watch-ignored'          => array( 'guard', 'todo', 'A point of GuardNgin was put on the ignore list' ),
+		'watch-again'            => array( 'guard', 'todo', 'The comparison starts again. Look yourself at what may have changed before' ),
 	);
 
 	/**
@@ -75,6 +77,13 @@ class GuardNgin_Watch {
 	 * @var array
 	 */
 	private static $was = array();
+
+	/**
+	 * The confirmed administrators as they were when the comparison started, only while it runs.
+	 *
+	 * @var array|null
+	 */
+	private static $ok = null;
 
 	/**
 	 * Hooks.
@@ -139,46 +148,79 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Save a value with its signature.
+	 * Save a value with its signature and its number.
 	 *
 	 * @param string $name Option.
 	 * @param array  $data Value.
 	 */
 	private static function keep( $name, $data ) {
-		$data['sig'] = self::sign( $name, $data );
-		update_option( $name, $data, false );
+		list( $before, $ours ) = self::kept( $name );
+		$data['n']             = max( $ours && isset( $before['n'] ) ? (int) $before['n'] : 0, self::number( $name ) ) + 1;
+		$data['sig']           = self::sign( $name, $data );
+		// First the database, then the file: a request in between must not take the value of now for an old one.
+		if ( update_option( $name, $data, false ) && self::has_proof() ) {
+			self::write_proof( array( $name => $data['n'] ) + (array) self::proof() );
+		}
 	}
 
 	/**
 	 * Read a value.
 	 *
 	 * @param string $name Option.
-	 * @return array Value, and whether it is ours: true, false = changed by somebody else, null = there is none.
+	 * @return array Value, and whether it is ours: true, false = changed by somebody else, null = there is none. A value of
+	 *               ours from before the last one was put back by somebody else.
 	 */
 	private static function kept( $name ) {
 		$data = get_option( $name, null );
-		if ( null === $data ) {
-			return array( array(), null );
+		$ours = self::is_ours( $name, $data );
+		if ( $ours && self::is_older( $name, $data ) ) {
+			// Another request may have saved a newer one since this one has read it.
+			self::load();
+			$data = GuardNgin_Lock::fresh( $name, null );
+			$ours = self::is_ours( $name, $data ) && ! self::is_older( $name, $data );
 		}
-		$ours = is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && hash_equals( self::sign( $name, $data ), $data['sig'] );
-		return array( is_array( $data ) ? $data : array(), $ours );
+		return null === $data ? array( array(), null ) : array( is_array( $data ) ? $data : array(), $ours );
+	}
+
+	/**
+	 * Is this value signed by us?
+	 *
+	 * @param string $name Option.
+	 * @param mixed  $data Value.
+	 * @return bool
+	 */
+	private static function is_ours( $name, $data ) {
+		return is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && hash_equals( self::sign( $name, $data ), $data['sig'] );
+	}
+
+	/**
+	 * Is there a newer one than this value of ours?
+	 *
+	 * @param string $name Option.
+	 * @param array  $data Value.
+	 * @return bool
+	 */
+	private static function is_older( $name, $data ) {
+		return ( isset( $data['n'] ) ? (int) $data['n'] : 0 ) < self::number( $name );
 	}
 
 	/**
 	 * The notes. Notes that are not ours count as none.
 	 *
-	 * @return array list, and broken = there were some that are not ours.
+	 * @return array list, and broken = there were some that are not ours, or they were deleted.
 	 */
 	private static function notes() {
 		list( $data, $ours ) = self::kept( self::NOTES );
 		if ( ! $ours ) {
-			return array( array(), false === $ours );
+			// With a picture there are always notes, also empty ones.
+			return array( array(), false === $ours || null !== get_option( self::OPTION, null ) );
 		}
 		return array( $data['list'], ! empty( $data['broken'] ) );
 	}
 
 	/**
-	 * The file that says that there was a picture. Outside the database, for somebody who can only write there.
+	 * The file that says that there was a picture. Outside the database, for somebody who can only write there. It has the
+	 * number of the last picture and of the last notes, so that older ones cannot be put back.
 	 *
 	 * @return string
 	 */
@@ -187,45 +229,144 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Was there a picture of this website before? A proof with a signature of other keys came with files of another
-	 * website, and does not count.
+	 * What the proof says. A proof with a signature of other keys came with files of another website, and does not count.
+	 *
+	 * @return array|null Option => number. Null when there is none.
+	 */
+	private static function proof() {
+		$text = is_readable( self::proof_file() ) ? (string) file_get_contents( self::proof_file() ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( ! preg_match( '~: (\d+) (\d+) (\w+)\s*$~', $text, $m ) ) {
+			return null;
+		}
+		$all = array( self::OPTION => (int) $m[1], self::NOTES => (int) $m[2] );
+		if ( '' === self::keys() ) {
+			// Without keys in wp-config.php the signature depends on the database, so it says nothing.
+			return array( self::OPTION => 0, self::NOTES => 0 );
+		}
+		return hash_equals( self::sign( 'proof', $all ), $m[3] ) ? $all : null;
+	}
+
+	/**
+	 * Was there a picture of this website before?
 	 *
 	 * @return bool
 	 */
 	private static function has_proof() {
-		$text = is_readable( self::proof_file() ) ? (string) file_get_contents( self::proof_file() ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		// Without keys in wp-config.php the signature depends on the database, so it says nothing.
-		return '' !== $text && ( '' === self::keys() || false !== strpos( $text, self::sign( 'proof', array() ) ) );
+		return null !== self::proof();
+	}
+
+	/**
+	 * Number of the last value that we saved. 0 = not known, because the folder cannot be written.
+	 *
+	 * @param string $name Option.
+	 * @return int
+	 */
+	private static function number( $name ) {
+		$all = self::proof();
+		return $all ? $all[ $name ] : 0;
 	}
 
 	/**
 	 * Write the proof. It is a PHP file that stops at once, so nobody can read it from the internet on any server. When
 	 * the folder cannot be written there is none.
+	 *
+	 * @param array $numbers Option => number.
 	 */
-	private static function write_proof() {
-		if ( ! self::has_proof() && wp_mkdir_p( dirname( self::proof_file() ) ) ) {
-			@file_put_contents( self::proof_file(), "<?php\nexit; // GuardNgin keeps here that this website was looked at: " . self::sign( 'proof', array() ) . "\n", LOCK_EX ); // phpcs:ignore
+	private static function write_proof( $numbers ) {
+		$all = array( self::OPTION => (int) $numbers[ self::OPTION ], self::NOTES => (int) $numbers[ self::NOTES ] );
+		if ( wp_mkdir_p( dirname( self::proof_file() ) ) ) {
+			@file_put_contents( self::proof_file(), "<?php\nexit; // GuardNgin keeps here that this website was looked at: " . implode( ' ', $all ) . ' ' . self::sign( 'proof', $all ) . "\n", LOCK_EX ); // phpcs:ignore
 		}
+	}
+
+	/**
+	 * Did somebody change or delete what is kept here, and no comparison has said it yet?
+	 *
+	 * @return string Empty = no. changed, deleted, older = an old one was put back, or notes = only the notes.
+	 */
+	private static function trouble() {
+		$ours = self::kept( self::OPTION )[1];
+		if ( false === $ours ) {
+			$now = get_option( self::OPTION );
+			return self::is_ours( self::OPTION, $now ) ? 'older' : 'changed';
+		}
+		if ( null === $ours && self::was_there() ) {
+			return 'deleted';
+		}
+		return self::notes()[1] ? 'notes' : '';
+	}
+
+	/**
+	 * Is there an alarm about the picture? Then nobody counts as known until a person says so, and nothing else ends it.
+	 *
+	 * @return bool
+	 */
+	public static function alarm() {
+		return '' !== self::trouble() || isset( self::kept( self::OPTION )[0]['open']['picture:signature'] );
+	}
+
+	/**
+	 * What a person has to look at after such an alarm, in plain words. Empty when only the notes were changed: then the
+	 * picture itself is good, and everything was compared.
+	 *
+	 * @return string
+	 */
+	public static function lost() {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$sign               = $ours && isset( $all['open']['picture:signature'] ) ? $all['open']['picture:signature'] : array( 'lost' => 'notes' !== self::trouble() );
+		return self::alarm() && ! empty( $sign['lost'] ) ? 'GuardNgin cannot say what else was changed before this. Look yourself: site address and administration email (Settings > General), and whether the security plugin is on (Plugins). Then give every administrator a new password (Users).' : '';
 	}
 
 	/**
 	 * The known administrators that a person has confirmed. A name that is only in the database is left out.
 	 *
 	 * Without a picture of ours only what was confirmed since then counts: somebody could have deleted the picture and
-	 * then added a name.
+	 * then added a name. An account that came past WordPress is not the person that was confirmed, whatever its name is.
 	 *
 	 * @return array Logins.
 	 */
 	public static function approved() {
-		$list                = (array) GuardNgin_Settings::get( 'approved_admins' );
-		list( $all, $ours )  = self::kept( self::OPTION );
-		list( $notes )       = self::notes();
-		$had                 = $ours && isset( $all['parts']['approved'] ) ? $all['parts']['approved'] : array();
-		$out                 = array();
+		if ( null !== self::$ok ) {
+			return self::$ok;
+		}
+		$list    = (array) GuardNgin_Settings::get( 'approved_admins' );
+		$trouble = self::trouble();
+		$all     = $trouble ? array() : self::kept( self::OPTION )[0];
+		$notes   = self::notes()[0];
+		$had     = isset( $all['parts']['approved'] ) ? $all['parts']['approved'] : array();
+		$seen    = isset( $all['seen']['approved'] ) ? $all['seen']['approved'] : 0;
+		$new     = $list ? self::newcomers( $all, $notes ) : array();
+		$out     = array();
 		foreach ( $list as $login ) {
-			$key = strtolower( $login );
-			if ( isset( $had[ $key ] ) || ! empty( $notes[ 'approved:' . $key ]['value'] ) ) {
+			$key  = strtolower( $login );
+			$note = isset( $notes[ 'approved:' . $key ] ) && $notes[ 'approved:' . $key ]['time'] >= $seen ? $notes[ 'approved:' . $key ] : null;
+			// What a note says is newer than the picture, also "not any more".
+			$is = $note ? ! empty( $note['value'] ) && ( ! $trouble || ! empty( $note['value']['alarm'] ) ) : isset( $had[ $key ] );
+			if ( $is && ( ! isset( $new[ $key ] ) || ( $note && ! array_diff( $new[ $key ], $note['value']['ids'] ) ) ) ) {
 				$out[] = $login;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Accounts of administrators that are there now, not in the picture, and did not come through WordPress.
+	 *
+	 * @param array $all   Picture of ours.
+	 * @param array $notes Notes.
+	 * @return array Login in small letters => numbers of the accounts.
+	 */
+	private static function newcomers( $all, $notes ) {
+		$out = array();
+		if ( ! isset( $all['parts']['admins'] ) ) {
+			return $out;
+		}
+		foreach ( (array) self::present() as $id => $one ) {
+			$n    = 'admins:' . $id;
+			$old  = isset( $all['parts']['admins'][ $id ] ) ? $all['parts']['admins'][ $id ] : null;
+			$note = isset( $notes[ $n ]['value']['login'] ) && $notes[ $n ]['time'] >= $all['seen']['admins'] ? $notes[ $n ]['value'] : null;
+			if ( ( ! $old || $old['login'] !== $one['login'] ) && ( ! $note || $note['login'] !== $one['login'] ) ) {
+				$out[ strtolower( $one['login'] ) ][] = $id;
 			}
 		}
 		return $out;
@@ -233,30 +374,86 @@ class GuardNgin_Watch {
 
 	/**
 	 * Names of the list from before version 1.3, which kept no picture: a person confirms them once, all together. Only from
-	 * a first look. After a picture that was changed or deleted nobody knows where a name comes from.
+	 * a first look, and only accounts that were administrator then. After a picture that was changed or deleted nobody knows
+	 * where a name comes from.
 	 *
 	 * Needs the checks to be loaded.
 	 *
 	 * @return array Logins in the list that are not confirmed yet.
 	 */
 	public static function waiting() {
-		list( $all, $ours ) = self::kept( self::OPTION );
-		$names              = array();
-		if ( $ours ) {
-			foreach ( isset( $all['open'] ) ? $all['open'] : array() as $o ) {
-				if ( 'watch-confirm' === $o['id'] && ! empty( $o['before'] ) ) {
-					$names[] = (string) $o['key'];
-				}
+		if ( self::alarm() ) {
+			return array();
+		}
+		$all = self::kept( self::OPTION )[0];
+		$old = array();
+		foreach ( isset( $all['open'] ) ? $all['open'] : array() as $o ) {
+			if ( 'watch-confirm' === $o['id'] && ! empty( $o['before'] ) ) {
+				$old[ $o['key'] ] = $o['before'];
 			}
 		}
 		$out   = array();
-		$first = null === $ours && ! self::notes()[1] && ! self::was_there();
+		$there = self::accounts( self::present() );
+		$old   = self::never_seen( $all ) ? self::older_accounts( $there, self::notes()[0] ) : $old;
+		$known = array_map( 'strtolower', self::approved() );
 		foreach ( (array) GuardNgin_Settings::get( 'approved_admins' ) as $login ) {
-			if ( ( $first || in_array( strtolower( $login ), $names, true ) ) && ! self::is_known( $login ) ) {
+			$key = strtolower( $login );
+			if ( isset( $there[ $key ], $old[ $key ] ) && ! array_diff( $there[ $key ], $old[ $key ] ) && ! in_array( $key, $known, true ) ) {
 				$out[] = $login;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Administrators by name.
+	 *
+	 * @param array|null $admins User number => login and sums.
+	 * @return array Login in small letters => user numbers.
+	 */
+	private static function accounts( $admins ) {
+		$out = array();
+		foreach ( (array) $admins as $id => $one ) {
+			$out[ strtolower( $one['login'] ) ][] = $id;
+		}
+		return $out;
+	}
+
+	/**
+	 * Without the ones that became administrator since GuardNgin watches.
+	 *
+	 * @param array $accounts Login => user numbers.
+	 * @param array $notes    Notes.
+	 * @return array
+	 */
+	private static function older_accounts( $accounts, $notes ) {
+		return array_filter(
+			$accounts,
+			static function ( $ids ) use ( $notes ) {
+				foreach ( $ids as $id ) {
+					if ( isset( $notes[ 'admins:' . $id ] ) ) {
+						return false;
+					}
+				}
+				return true;
+			}
+		);
+	}
+
+	/**
+	 * Was the list of known administrators never looked at? Not the same as "no picture": the part before it may have
+	 * failed in the first check.
+	 *
+	 * @param array $all Picture of ours, or empty.
+	 * @return bool
+	 */
+	private static function never_seen( $all ) {
+		return ! isset( $all['parts']['approved'] ) && ! self::has_proof();
+	}
+
+	/** A hook of WordPress can come here before the checks are loaded. */
+	private static function load() {
+		class_exists( 'GuardNgin_Runner', false ) || guardngin_load_checks();
 	}
 
 	/**
@@ -265,6 +462,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function was_there() {
+		self::load();
 		return isset( GuardNgin_Runner::results()['hacked'] ) || self::has_proof();
 	}
 
@@ -288,20 +486,24 @@ class GuardNgin_Watch {
 		if ( ! self::may_approve() ) {
 			return false;
 		}
-		self::note( 'approved', strtolower( $login ), 1 );
+		// Only the accounts of now, and whether this was said with the alarm in view.
+		$key = strtolower( $login );
+		$all = self::accounts( self::present() );
+		self::note( 'approved', $key, array( 'ids' => isset( $all[ $key ] ) ? $all[ $key ] : array(), 'alarm' => self::alarm() ) );
 		return true;
 	}
 
 	/**
 	 * The settings of GuardNgin are saved: who is new in the list of known administrators, and may this request do that?
+	 * The same for the points to ignore: what comes there past WordPress is found by the comparison.
 	 *
 	 * @param mixed $new New settings.
 	 * @param mixed $old Settings before.
 	 * @return mixed The new settings, not changed.
 	 */
 	public static function approvals( $new, $old ) {
-		$names = static function ( $all ) {
-			return is_array( $all ) && isset( $all['approved_admins'] ) && is_array( $all['approved_admins'] ) ? array_map( 'strtolower', array_map( 'strval', $all['approved_admins'] ) ) : array();
+		$names = static function ( $all, $key = 'approved_admins' ) {
+			return is_array( $all ) && isset( $all[ $key ] ) && is_array( $all[ $key ] ) ? array_map( 'strtolower', array_map( 'strval', $all[ $key ] ) ) : array();
 		};
 		foreach ( array_diff( $names( $new ), $names( $old ) ) as $login ) {
 			if ( ! self::approve( $login ) ) {
@@ -310,6 +512,12 @@ class GuardNgin_Watch {
 		}
 		foreach ( array_diff( $names( $old ), $names( $new ) ) as $login ) {
 			self::note( 'approved', $login, null );
+		}
+		foreach ( self::may_approve() ? array_diff( $names( $new, 'ignored' ), $names( $old, 'ignored' ) ) : array() as $id ) {
+			self::note( 'ignored', $id, 1 );
+		}
+		foreach ( array_diff( $names( $old, 'ignored' ), $names( $new, 'ignored' ) ) as $id ) {
+			self::note( 'ignored', $id, null );
 		}
 		return $new;
 	}
@@ -345,7 +553,7 @@ class GuardNgin_Watch {
 		list( $type, $status, $title ) = self::EVENTS[ $id ];
 		if ( ! empty( $data['found'] ) ) {
 			// Found by the comparison: whoever is logged in now did not do it.
-			$title .= 'watch-confirm' === $id ? '' : ', not through WordPress';
+			$title .= in_array( $id, array( 'watch-confirm', 'watch-again' ), true ) ? '' : ', not through WordPress';
 			$status = 'info' === $status ? 'todo' : $status;
 		} elseif ( ! in_array( $id, self::URGENT, true ) && 'watch-approved' !== $id && ( self::is_own() || self::by_known() ) ) {
 			$status = 'info';
@@ -755,11 +963,10 @@ class GuardNgin_Watch {
 	 *               network is not in the list on the other sites.
 	 */
 	public static function look() {
-		$now = array( 'admins' => self::admins(), 'doubles' => null ) + self::options();
+		$now = array( 'admins' => self::present(), 'doubles' => null ) + self::options();
 		if ( is_main_site() ) {
 			if ( is_multisite() ) {
 				$now['supers'] = self::supers();
-				$now['admins'] = self::with_supers( $now['admins'], $now['supers'] );
 			}
 			$now['plugins'] = self::names( WP_PLUGIN_DIR );
 			$now['mu']      = is_dir( WPMU_PLUGIN_DIR ) ? self::sums( self::names( WPMU_PLUGIN_DIR ), WPMU_PLUGIN_DIR ) : array();
@@ -767,6 +974,29 @@ class GuardNgin_Watch {
 		}
 		$now['doubles'] = self::doubles( $now['admins'] );
 		return $now;
+	}
+
+	/**
+	 * Everybody who is administrator now. On the main site of a network also the administrators of the network.
+	 *
+	 * @return array|null User number => login and sums, null when it could not be read.
+	 */
+	private static function present() {
+		$all = self::admins();
+		$all = is_multisite() && is_main_site() ? self::with_supers( $all, self::supers() ) : $all;
+		if ( $all ) {
+			ksort( $all );
+		}
+		return $all;
+	}
+
+	/**
+	 * Their login names, straight from the database: a hack can hide a user in wp-admin.
+	 *
+	 * @return array
+	 */
+	public static function logins() {
+		return array_column( (array) self::present(), 'login' );
 	}
 
 	/**
@@ -851,7 +1081,7 @@ class GuardNgin_Watch {
 	/**
 	 * Settings, active plugins and the list of known administrators, by SQL.
 	 *
-	 * @return array settings, active, approved.
+	 * @return array settings, active, approved, ignored.
 	 */
 	private static function options() {
 		global $wpdb;
@@ -860,7 +1090,7 @@ class GuardNgin_Watch {
 			$row[ $r->option_name ] = (string) $r->option_value;
 		}
 		if ( ! isset( $row['siteurl'], $row['home'], $row['active_plugins'] ) ) {
-			return array( 'settings' => null, 'active' => null, 'approved' => null );
+			return array( 'settings' => null, 'active' => null, 'approved' => null, 'ignored' => null );
 		}
 		$list   = @unserialize( $row['active_plugins'], array( 'allowed_classes' => false ) ); // phpcs:ignore
 		$aios   = isset( $row['aio_wp_security_configs'] ) ? @unserialize( $row['aio_wp_security_configs'], array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
@@ -869,9 +1099,14 @@ class GuardNgin_Watch {
 			$active += array_fill_keys( array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ), 1 );
 		}
 		$known = array();
+		$skip  = array();
 		if ( isset( $row[ GuardNgin_Settings::OPTION ] ) ) {
 			$own   = @unserialize( $row[ GuardNgin_Settings::OPTION ], array( 'allowed_classes' => false ) ); // phpcs:ignore
-			$known = is_array( $own ) ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', isset( $own['approved_admins'] ) ? (array) $own['approved_admins'] : array() ) ), 1 ) : null;
+			$names = static function ( $key ) use ( $own ) {
+				return is_array( $own ) ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', isset( $own[ $key ] ) ? (array) $own[ $key ] : array() ) ), 1 ) : null;
+			};
+			$known = $names( 'approved_admins' );
+			$skip  = $names( 'ignored' );
 		}
 		// The security plugin closes the editor itself, so its setting counts only while it is active.
 		$aios_on = isset( $active[ self::SECURITY ] ) || ( is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ self::SECURITY ] ) );
@@ -886,6 +1121,7 @@ class GuardNgin_Watch {
 			),
 			'active'   => $active,
 			'approved' => $known,
+			'ignored'  => $skip,
 		);
 	}
 
@@ -981,41 +1217,87 @@ class GuardNgin_Watch {
 	 * @return array open = unexplained changes, first = parts seen for the first time, unread = parts that could not be read.
 	 */
 	public static function compare( $now, $time = 0 ) {
-		list( $all, $ours )     = self::kept( self::OPTION );
-		list( $notes, $broken ) = self::notes();
-		$said                   = $notes;
+		self::$ok = self::approved();
+		try {
+			return self::do_compare( $now, $time );
+		} finally {
+			self::$ok = null;
+		}
+	}
+
+	/**
+	 * See compare().
+	 *
+	 * @param array $now  Part => key => value.
+	 * @param int   $time Time when the look started.
+	 * @return array
+	 */
+	private static function do_compare( $now, $time ) {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$notes              = self::notes()[0];
+		$why                = self::trouble();
+		$ok                 = array_fill_keys( array_map( 'strtolower', self::$ok ), 1 );
 		// Nothing of a picture that somebody else has written is used.
-		$all   = $ours ? $all : array();
-		$open  = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
-		$parts = isset( $all['parts'] ) && is_array( $all['parts'] ) ? $all['parts'] : array();
-		$looks = isset( $all['looks'] ) && is_array( $all['looks'] ) ? $all['looks'] : array();
-		$seen  = isset( $all['seen'] ) && is_array( $all['seen'] ) ? $all['seen'] : array();
-		$time  = $time ? $time : time();
-		$out   = array( 'open' => array(), 'first' => array(), 'unread' => array() );
-		$news  = array();
-		// The picture is gone, but this check has run before: somebody deleted it.
-		$gone = null === $ours && self::was_there();
-		if ( false === $ours || $broken || $gone ) {
-			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed' );
-			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed', 'time' => time(), 'value' => 1 );
+		$all    = $ours ? $all : array();
+		$never  = ! self::alarm() && self::never_seen( $all );
+		$added  = self::newcomers( $all, $notes );
+		// For the first look at the list: who was administrator before GuardNgin watched. An open one came later.
+		$before = $never && isset( $now['admins'] ) ? self::older_accounts( self::accounts( $now['admins'] ), $notes ) : array();
+		$open   = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
+		$parts  = isset( $all['parts'] ) && is_array( $all['parts'] ) ? $all['parts'] : array();
+		$looks  = isset( $all['looks'] ) && is_array( $all['looks'] ) ? $all['looks'] : array();
+		$seen   = isset( $all['seen'] ) && is_array( $all['seen'] ) ? $all['seen'] : array();
+		$time   = $time ? $time : time();
+		$out    = array( 'open' => array(), 'first' => array(), 'unread' => array() );
+		$news   = array();
+		if ( $why ) {
+			$lost                      = 'notes' !== $why || ! empty( $open['picture:signature']['lost'] );
+			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $why );
+			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $why, 'time' => time(), 'value' => 1, 'lost' => $lost );
 		}
 		foreach ( $now as $part => $new ) {
-			if ( null === $new ) {
+			// Who was administrator at the first look at the list? Without that the names say nothing.
+			if ( null === $new || ( 'approved' === $part && $never && array_key_exists( 'admins', $now ) && null === $now['admins'] ) ) {
 				$out['unread'][] = $part;
 				continue;
 			}
-			if ( ! isset( $parts[ $part ] ) && 'approved' === $part ) {
+			if ( 'approved' === $part ) {
 				// Names that no person has confirmed are not trusted: they could come from anywhere.
-				$out['first'][] = $part;
-				foreach ( array_keys( $new ) as $key ) {
-					if ( empty( $notes[ 'approved:' . $key ]['value'] ) ) {
-						unset( $new[ $key ] );
-						$open[ 'approved:' . $key ] = array( 'id' => 'watch-confirm', 'part' => $part, 'key' => $key, 'time' => time(), 'value' => 1, 'before' => null === $ours && ! $gone && ! $broken );
+				$old = isset( $parts[ $part ] ) ? $parts[ $part ] : null;
+				foreach ( $open as $o ) {
+					if ( 'watch-admin-new' === $o['id'] && isset( $o['value']['login'] ) ) {
+						unset( $before[ strtolower( $o['value']['login'] ) ] );
 					}
 				}
-				foreach ( isset( $now['admins'] ) ? $now['admins'] : array() as $key => $one ) {
-					if ( ! isset( $new[ strtolower( $one['login'] ) ] ) ) {
-						$news['watch-confirm'][] = array( 'part' => 'admins', 'key' => $key );
+				foreach ( array_keys( $new ) as $key ) {
+					$n = 'approved:' . $key;
+					if ( isset( $ok[ $key ] ) ) {
+						continue;
+					}
+					// It does not count as known, however often it is seen.
+					unset( $new[ $key ] );
+					if ( isset( $open[ $n ] ) && ! self::explained( $open[ $n ] ) ) {
+						if ( $why ) {
+							$open[ $n ]['before'] = array();
+						}
+					} elseif ( $why || null === $old || ( isset( $old[ $key ] ) && isset( $added[ $key ] ) ) ) {
+						$open[ $n ] = self::unsure( $key, isset( $before[ $key ] ) ? $before[ $key ] : array() );
+					} else {
+						$news['watch-approved'][] = array( 'part' => $part, 'key' => $key );
+						$open[ $n ]               = array( 'id' => 'watch-approved', 'part' => $part, 'key' => $key, 'time' => time(), 'value' => 1 );
+					}
+				}
+				if ( null === $old || $why ) {
+					$out['first'][] = $part;
+					foreach ( isset( $now['admins'] ) ? $now['admins'] : array() as $key => $one ) {
+						if ( ! isset( $new[ strtolower( $one['login'] ) ] ) ) {
+							$news['watch-confirm'][] = array( 'part' => 'admins', 'key' => $key );
+						}
+					}
+				}
+				foreach ( $open as $n => $o ) {
+					if ( $o['part'] === $part && ( ! isset( $now[ $part ][ $o['key'] ] ) || self::explained( $o ) ) ) {
+						unset( $open[ $n ] );
 					}
 				}
 			} elseif ( ! isset( $parts[ $part ] ) && 'doubles' !== $part ) {
@@ -1032,19 +1314,9 @@ class GuardNgin_Watch {
 						continue;
 					}
 					$id = self::name_of( $part, $key, $a, $b );
-					// The login of a known administrator on another account number is not that person.
-					$other = 'admins' === $part && null === $a && null !== $b && in_array( strtolower( $b['login'] ), array_map( 'strtolower', array_column( $old, 'login' ) ), true );
-					$id    = $other ? 'watch-admin-new' : $id;
-					if ( 'approved' === $part && $id ) {
-						// It does not count as known, however often it is seen.
-						unset( $new[ $key ] );
-						if ( isset( $open[ $n ] ) && ! self::explained( $open[ $n ] ) ) {
-							continue;
-						}
-					}
 					if ( $id ) {
-						$news[ $id ][]              = array( 'part' => $part, 'key' => $key );
-						$open[ $part . ':' . $key ] = array( 'id' => $id, 'part' => $part, 'key' => $key, 'time' => time(), 'value' => $b, 'other' => $other );
+						$news[ $id ][] = array( 'part' => $part, 'key' => $key );
+						$open[ $n ]    = array( 'id' => $id, 'part' => $part, 'key' => $key, 'time' => time(), 'value' => $b );
 					}
 				}
 				foreach ( $open as $n => $o ) {
@@ -1063,17 +1335,39 @@ class GuardNgin_Watch {
 				}
 			}
 		}
-		$sign = isset( $open['picture:signature'] ) ? $open['picture:signature'] : null;
-		if ( $sign && ! isset( $news['watch-picture'] ) && isset( $now['admins'] ) && self::confirmed_since( $sign['time'], $now['admins'], $said ) ) {
+		if ( ! isset( $now['approved'] ) && isset( $parts['approved'] ) ) {
+			// The list was not read now. What does not count any more goes all the same.
+			$list = array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) );
+			foreach ( array_keys( array_diff_key( $parts['approved'], $ok ) ) as $key ) {
+				unset( $parts['approved'][ $key ] );
+				if ( in_array( (string) $key, $list, true ) ) {
+					$open[ 'approved:' . $key ] = self::unsure( $key );
+				}
+			}
+		}
+		$sign = isset( $open['picture:signature'] ) && ! $why ? $open['picture:signature'] : null;
+		if ( $sign && ! empty( $now['admins'] ) && isset( $now['settings'], $now['active'] ) && ! array_diff_key( self::accounts( $now['admins'] ), $ok ) ) {
+			// A person has confirmed everybody who is administrator now, all of them after the alarm.
 			unset( $open['picture:signature'] );
+			if ( ! empty( $sign['lost'] ) ) {
+				$news['watch-again'] = array();
+			}
 		}
 		$out['open'] = array_values( $open );
 		if ( self::readonly() ) {
 			return $out;
 		}
-		self::keep( self::OPTION, array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ) );
-		self::keep( self::NOTES, array( 'list' => $notes, 'broken' => false ) );
-		self::write_proof();
+		$save = array(
+			self::OPTION => array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ),
+			self::NOTES  => array( 'list' => $notes, 'broken' => false ),
+		);
+		// The first time the notes come first: a picture without notes is an alarm, also for a request in between.
+		foreach ( null === $ours ? array_reverse( $save ) : $save as $name => $data ) {
+			self::keep( $name, $data );
+		}
+		if ( isset( $parts['approved'] ) && ! self::has_proof() ) {
+			self::write_proof( array( self::OPTION => self::kept( self::OPTION )[0]['n'], self::NOTES => self::kept( self::NOTES )[0]['n'] ) );
+		}
 		foreach ( $news as $id => $list ) {
 			$keys = array();
 			foreach ( array_slice( $list, 0, 8 ) as $one ) {
@@ -1084,28 +1378,23 @@ class GuardNgin_Watch {
 				// Whatever was hidden this way is most likely an administrator: name them all.
 				$keys = array_merge( $keys, array_slice( array_column( isset( $now['admins'] ) ? $now['admins'] : array(), 'login' ), 0, 20 ) );
 			}
+			if ( 'watch-again' === $id ) {
+				$keys = array( 'site address ' . $now['settings']['home'], 'WordPress address ' . $now['settings']['siteurl'], 'administration email ' . strtok( $now['settings']['admin_email'], ' ' ), 'security plugin ' . ( GuardNgin_Tools::active( self::SECURITY ) ? 'on' : 'off' ), 'passwords of ' . implode( ', ', array_column( $now['admins'], 'login' ) ) );
+			}
 			self::event( $id, array( 'found' => 'check', 'count' => count( $list ), 'what' => $keys ), 'found' );
 		}
 		return $out;
 	}
 
 	/**
-	 * Has a person confirmed all administrators, the last of them after this time?
+	 * A name of the list that no person has confirmed.
 	 *
-	 * @param int   $time   Time.
-	 * @param array $admins Administrators.
-	 * @param array $notes  Notes since the last look.
-	 * @return bool
+	 * @param string $key    Login in small letters.
+	 * @param array  $before Accounts with this name from before the first look.
+	 * @return array Open change.
 	 */
-	private static function confirmed_since( $time, $admins, $notes ) {
-		$after = false;
-		foreach ( $notes as $n => $note ) {
-			$after = $after || ( 0 === strpos( $n, 'approved:' ) && ! empty( $note['value'] ) && $note['time'] >= $time );
-		}
-		foreach ( $admins as $one ) {
-			$after = $after && self::is_known( $one['login'] );
-		}
-		return $after;
+	private static function unsure( $key, $before = array() ) {
+		return array( 'id' => 'watch-confirm', 'part' => 'approved', 'key' => $key, 'time' => time(), 'value' => 1, 'before' => $before );
 	}
 
 	/**
@@ -1131,8 +1420,8 @@ class GuardNgin_Watch {
 				return null === $b ? '' : 'watch-admin-double';
 			case 'supers':
 				return null === $b ? '' : ( self::is_known( $key ) ? 'watch-admin-known' : 'watch-admin-new' );
-			case 'approved':
-				return null === $b ? '' : 'watch-approved';
+			case 'ignored':
+				return null === $b ? '' : 'watch-ignored';
 			case 'plugins':
 				return null === $b ? 'watch-plugin-deleted' : 'watch-plugin-installed';
 			case 'active':
@@ -1176,10 +1465,10 @@ class GuardNgin_Watch {
 			return $known || ! $there || ( 'watch-confirm' !== $o['id'] && $o['time'] < time() - self::DAYS * DAY_IN_SECONDS );
 		}
 		if ( 'doubles' === $o['part'] || 'picture' === $o['part'] ) {
-			// The first never becomes normal, the second needs a person: see confirmed_since().
+			// The first never becomes normal, the second needs a person: see compare().
 			return false;
 		}
-		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( empty( $o['other'] ) && in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( 'supers' === $o['part'] ? $o['key'] : $o['value']['login'] ) );
+		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( 'supers' === $o['part'] ? $o['key'] : $o['value']['login'] ) );
 	}
 
 	/**
@@ -1193,6 +1482,10 @@ class GuardNgin_Watch {
 	private static function word( $part, $key, $now ) {
 		if ( 'admins' === $part ) {
 			return isset( $now['admins'][ $key ]['login'] ) ? $now['admins'][ $key ]['login'] : 'user ' . $key;
+		}
+		if ( 'picture' === $part ) {
+			$words = array( 'changed' => 'the picture of the website was changed', 'deleted' => 'the picture of the website was deleted', 'older' => 'an old picture of the website was put back', 'notes' => 'the notes about changes in WordPress were changed or deleted' );
+			return isset( $words[ $key ] ) ? $words[ $key ] : (string) $key;
 		}
 		$words = array( 'siteurl' => 'WordPress address', 'home' => 'site address', 'admin_email' => 'administration email', 'register' => 'registration', 'editor' => 'file editor' );
 		return 'settings' === $part && isset( $words[ $key ] ) ? $words[ $key ] : (string) $key;
@@ -1214,9 +1507,15 @@ class GuardNgin_Watch {
 	 * @return array
 	 */
 	public static function open() {
-		$all = self::kept( self::OPTION )[0];
-		$out = array();
-		foreach ( isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array() as $o ) {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$list               = $ours && isset( $all['open'] ) ? $all['open'] : array();
+		$why                = self::trouble();
+		$out                = array();
+		if ( $why ) {
+			// No comparison has said it yet. What somebody else wrote there is not shown.
+			$list['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $why, 'time' => time(), 'value' => 1 );
+		}
+		foreach ( $list as $o ) {
 			if ( 'watch-confirm' === $o['id'] || self::explained( $o ) ) {
 				// The point about administrators says it, or somebody has said it since.
 				continue;
@@ -1229,13 +1528,14 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Is this change about who is administrator? Such a change is never closed by "This is known": it needs the name.
+	 * Is this change about who is administrator, or about the picture itself? Such a change is never closed by "This is
+	 * known": it needs the names, with "I know this person".
 	 *
 	 * @param array $o Open change.
 	 * @return bool
 	 */
 	private static function about_people( $o ) {
-		return in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-double', 'watch-approved', 'watch-confirm' ), true );
+		return in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-double', 'watch-approved', 'watch-confirm', 'watch-picture' ), true );
 	}
 
 	/**

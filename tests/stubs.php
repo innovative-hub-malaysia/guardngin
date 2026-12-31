@@ -500,6 +500,13 @@ class Fake_Db {
 	public $last_error = '';
 	public $broken     = '';
 	public function get_results( $q = null ) {
+		if ( isset( $GLOBALS['admins'] ) && is_array( $q ) && 0 === strpos( $q[0], 'SELECT u.ID, u.user_login, u.user_email' ) ) {
+			$out = array();
+			foreach ( $GLOBALS['admins'] as $n => $login ) {
+				$out[] = (object) array( 'ID' => $n + 1, 'user_login' => $login, 'user_email' => 'x@example.com', 'user_pass' => 'x' );
+			}
+			return $out;
+		}
 		if ( is_array( $q ) && false !== strpos( $q[0], 'meta_key LIKE' ) ) {
 			$this->last_error = 'old' === $this->broken ? 'no such table' : '';
 			$start            = stripslashes( rtrim( $q[1][1], '%' ) );
@@ -547,9 +554,6 @@ class Fake_Db {
 	public function get_col( $q ) {
 		if ( is_string( $q ) ) {
 			return array_reverse( array_keys( $GLOBALS['posts'] ) );
-		}
-		if ( 0 === strpos( $q[0], 'SELECT u.user_login' ) ) {
-			return isset( $GLOBALS['admins'] ) ? $GLOBALS['admins'] : array();
 		}
 		if ( false !== strpos( $q[0], 'wpcf7r_action' ) ) {
 			// As WordPress: an empty list when the question failed, and the next question forgets the error.

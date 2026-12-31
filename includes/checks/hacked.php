@@ -142,7 +142,7 @@ class GuardNgin_Check_Hacked {
 	 * @return array
 	 */
 	private static function unread( $r ) {
-		$words = array( 'admins' => 'administrators', 'doubles' => 'login names', 'settings' => 'settings', 'approved' => 'known administrators', 'supers' => 'administrators of the network', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads' );
+		$words = array( 'admins' => 'administrators', 'doubles' => 'login names', 'settings' => 'settings', 'approved' => 'known administrators', 'supers' => 'administrators of the network', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads', 'ignored' => 'ignored points' );
 		return $r['unread'] ? array( GuardNgin_Tools::item( 'hacked-not-compared' . ( array( 'uploads' ) === $r['unread'] ? '-uploads' : '' ), 'ask', 'Could not be compared with the last check: ' . count( $r['unread'] ), GuardNgin_Tools::join( array_intersect_key( $words, array_flip( $r['unread'] ) ) ) . '. The database or the server did not answer. Check again. When it stays, ask the hosting company whether PHP may read wp-content.' ) ) : array();
 	}
 
@@ -161,7 +161,17 @@ class GuardNgin_Check_Hacked {
 		if ( ! $n && GuardNgin_Watch::is_first() ) {
 			return array( GuardNgin_Tools::item( 'hacked-changed', 'info', 'First look at administrators, plugins and files', 'GuardNgin keeps what is there now. From the next check on it reports what was changed outside WordPress.' ) );
 		}
-		return array( GuardNgin_Tools::item( 'hacked-changed', $n ? 'ask' : 'ok', $n ? 'Changes made outside WordPress: ' . $n : 'No changes made outside WordPress', $n ? implode( '. ', $list ) . '. Somebody changed this directly in the files or the database, not in wp-admin: the hosting company, somebody of the team, or a hacker. Find out who.' . ( GuardNgin_Watch::closable() ? ' Is it all right? Then click "This is known".' : '' ) . ( GuardNgin_Watch::closable() < $n ? ' Administrators are confirmed in the part Security, with "I know this person".' : '' ) : 'Administrators, plugins, loader files, PHP files in uploads and the site address are compared with the last check.' ) );
+		if ( ! $n ) {
+			return array( GuardNgin_Tools::item( 'hacked-changed', 'ok', 'No changes made outside WordPress', 'Administrators, plugins, loader files, PHP files in uploads and the site address are compared with the last check.' ) );
+		}
+		$text = implode( '. ', $list ) . '. Somebody changed this directly in the files or the database, not in wp-admin: the hosting company, somebody of the team, or a hacker. Find out who.';
+		if ( GuardNgin_Watch::alarm() ) {
+			$text .= ' ' . trim( GuardNgin_Watch::lost() . ' It is normal after a backup was put back, the website was moved, or wp-config.php got new keys. This point goes away when every administrator is confirmed again: click "I know this person" in the part Security, then "Check again" here.' );
+		} elseif ( GuardNgin_Watch::closable() < $n ) {
+			$text .= ' Administrators are confirmed in the part Security, with "I know this person".';
+		}
+		$text .= GuardNgin_Watch::closable() ? ' ' . ( GuardNgin_Watch::closable() < $n ? 'Are the others all right?' : 'Is it all right?' ) . ' Then click "This is known".' : '';
+		return array( GuardNgin_Tools::item( 'hacked-changed', 'ask', 'Changes made outside WordPress: ' . $n, $text ) );
 	}
 
 	/**

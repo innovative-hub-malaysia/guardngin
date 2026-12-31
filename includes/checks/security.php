@@ -87,9 +87,9 @@ class GuardNgin_Check_Security {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
-		$real = wp_list_pluck( $rows, 'user_login' );
-		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
-		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ) );
+		$real = array_unique( array_merge( wp_list_pluck( $rows, 'user_login' ), GuardNgin_Watch::logins() ) );
+		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array() );
+		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm() );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
@@ -115,9 +115,10 @@ class GuardNgin_Check_Security {
 	 * @param array $ok   Known logins.
 	 * @param array $wait Logins from the list of before version 1.3, that a person confirms once.
 	 * @param array $made Login => when the account was made.
+	 * @param bool  $loud What GuardNgin compares with was changed or deleted.
 	 * @return array
 	 */
-	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array() ) {
+	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array(), $loud = false ) {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
@@ -136,8 +137,12 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' );
 		}
 		// calm: nobody is strange here, a person only has to say it once. GuardNgin_Runner does not call that urgent.
-		if ( ! $bad ) {
+		if ( ! $real ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators could not be read', 'The database did not answer. Click "Check again". When it stays, ask the hosting company.' ) + array( 'calm' => true );
+		} elseif ( ! $bad ) {
 			$out[] = $t::item( 'security-admins', 'ok', 'All administrators are known: ' . count( $real ) );
+		} elseif ( $loud ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Confirm every administrator again: ' . count( $bad ), $name( $bad ) . '. Somebody changed or deleted what GuardNgin compares with, see "Signs of a hack". So nobody counts as known until a person says so. Look at each name and at the date of the account. Click "I know this person" only when you are certain. If nobody knows it, take its administrator role away first.' );
 		} elseif ( ! $ok && ! $old ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $name( $real ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' ) + array( 'calm' => true );
 		} elseif ( ! $odd ) {

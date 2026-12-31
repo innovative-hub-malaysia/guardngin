@@ -14,6 +14,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Runner {
 
+	/** Points that nobody can ignore. */
+	const FIRM = array( 'security-admins', 'hacked-changed' );
+
 	const RESULTS = 'guardngin_results';
 	const ROUND   = 'guardngin_round';
 	const HISTORY = 'guardngin_history';
@@ -436,13 +439,23 @@ class GuardNgin_Runner {
 	}
 
 	/**
+	 * Points that a person ignores. Not the ones about administrators and about changes made outside WordPress: these have
+	 * a button of their own, and the list of ignored points is in the database.
+	 *
+	 * @return array Ids.
+	 */
+	public static function ignored() {
+		return array_values( array_diff( (array) GuardNgin_Settings::get( 'ignored' ), self::FIRM ) );
+	}
+
+	/**
 	 * Items of a list that still need something, without the ignored ones.
 	 *
 	 * @param array $results Module => result.
 	 * @return array Item id => item, with the module added.
 	 */
 	public static function problems( $results ) {
-		$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+		$ignored = self::ignored();
 		$out     = array();
 		foreach ( $results as $module => $r ) {
 			foreach ( (array) ( isset( $r['items'] ) ? $r['items'] : array() ) as $i ) {
@@ -461,7 +474,7 @@ class GuardNgin_Runner {
 	 * @return array Item id => item.
 	 */
 	public static function tips( $results ) {
-		$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+		$ignored = self::ignored();
 		$out     = array();
 		foreach ( $results as $id => $r ) {
 			foreach ( (array) ( isset( $r['items'] ) ? $r['items'] : array() ) as $i ) {
@@ -623,7 +636,7 @@ class GuardNgin_Runner {
 		$log     = GuardNgin_Fixes::log();
 		$new     = array_diff_key( $problems, $before );
 		// A point that a person ignores now is not solved.
-		$solved    = array_diff_key( $before, $problems, array_flip( (array) GuardNgin_Settings::get( 'ignored' ) ) );
+		$solved    = array_diff_key( $before, $problems, array_flip( self::ignored() ) );
 		$history[] = array(
 			'time'     => time(),
 			'kind'     => $kind,

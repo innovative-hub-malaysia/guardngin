@@ -731,7 +731,7 @@ group( 'watch: somebody who can write into the database', static function () {
 		watched_site();
 		person( 8, 'evil' );
 		$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = array( 'list' => $note(), 'broken' => false ) + $sig;
-		same( "forged note, signature $name", array( 'ask', array( 'watch-picture urgent', 'watch-admin-new urgent' ) ), array( daily()['status'], news() ) );
+		same( "forged note, signature $name", array( 'ask', array( 'watch-picture urgent', 'watch-admin-new urgent', 'watch-confirm todo' ) ), array( daily()['status'], news() ) );
 		daily();
 		same( 'reported once', array(), news() );
 	}
@@ -742,22 +742,25 @@ group( 'watch: somebody who can write into the database', static function () {
 	GuardNgin_Watch::plugin_on( 'two/two.php' );
 	news();
 	daily();
-	same( 'forged note, then a real one', array( 'watch-picture urgent', 'watch-admin-new urgent' ), news() );
-	// Notes of ours that were used up long ago, put back.
-	watched_site();
-	make_admin( 8, 'evil' );
-	$old = $GLOBALS['options'][ GuardNgin_Watch::NOTES ];
-	daily();
-	unset( $GLOBALS['people'][8] );
-	daily();
-	person( 8, 'evil' );
-	edit_picture( static function ( &$all ) {
-		$all['seen']['admins'] += 10;
-	} );
-	$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = $old;
-	news();
-	daily();
-	same( 'an old note put back', array( 'watch-admin-new urgent' ), news() );
+	same( 'forged note, then a real one', array( 'watch-picture urgent', 'watch-admin-new urgent', 'watch-confirm todo' ), news() );
+	// Notes of ours that were used up long ago, put back. Without the file only their time tells it.
+	foreach ( array( 0, 1 ) as $n ) {
+		watched_site();
+		make_admin( 8, 'evil' );
+		$old = $GLOBALS['options'][ GuardNgin_Watch::NOTES ];
+		daily();
+		unset( $GLOBALS['people'][8] );
+		daily();
+		person( 8, 'evil' );
+		edit_picture( static function ( &$all ) {
+			$all['seen']['admins'] += 10;
+		} );
+		$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = $old;
+		$n && unlink( WP_CONTENT_DIR . '/guardngin/proof-1.php' );
+		news();
+		daily();
+		same( 'an old note put back, file ' . ( $n ? 'gone' : 'there' ), $n ? array( 'watch-admin-new urgent' ) : array( 'watch-picture urgent', 'watch-admin-new urgent', 'watch-confirm todo' ), news() );
+	}
 
 	// The picture itself.
 	watched_site();
@@ -765,7 +768,7 @@ group( 'watch: somebody who can write into the database', static function () {
 	$u = $note()['admins:8']['value'];
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['parts']['admins'][8] = $u;
 	$p = daily();
-	same( 'picture changed', array( 'ask', array( 'changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[1]['data']['what'] ) );
+	same( 'picture changed', array( 'ask', array( 'the picture of the website was changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[1]['data']['what'] ) );
 	same( 'picture changed: event', array( 'watch-picture urgent', 'watch-confirm todo' ), news() );
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ] = array( 'parts' => array( 'admins' => 'x', 'mu' => 5 ), 'open' => array( array( 'id' => 'no' ) ), 'sig' => 'x' );
 	daily();
@@ -825,9 +828,6 @@ group( 'watch: somebody who can write into the database', static function () {
 	same( 'picture: time does not close it', array( 'ask', true ), array( daily()['status'], $list() ) );
 	confirm( 'anna' );
 	same( 'picture: one of two is confirmed', array( 'ask', true ), array( daily()['status'], $list() ) );
-	unset( $GLOBALS['people'][9] );
-	same( 'picture: the other one is gone, nobody said anything', array( 'ask', true ), array( daily()['status'], $list() ) );
-	person( 9, 'evil2' );
 	news();
 	confirm( 'evil2' );
 	same( 'picture: all are confirmed', array( 'ok', false ), array( daily()['status'], $list() ) );
@@ -836,16 +836,15 @@ group( 'watch: somebody who can write into the database', static function () {
 	watched_site();
 	confirm( 'anna' );
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['sig'] = str_repeat( 'a', 64 );
+	same( 'new keys: what was confirmed before it does not count any more', array(), GuardNgin_Watch::approved() );
 	same( 'new keys', array( 'ask', true ), array( daily()['status'], $list() ) );
-	confirm( 'anna' );
-	edit_picture( static function ( &$all ) {
-		$all['open']['picture:signature']['time'] += 100;
-	} );
-	same( 'new keys: confirmed before it was found', array( 'ask', true ), array( daily()['status'], $list() ) );
+	same( 'new keys: also not the next day', array( 'ask', true ), array( daily()['status'], $list() ) );
 	login_as( 1 );
 	GuardNgin_Watch::known();
 	login_as( 0 );
-	same( 'new keys: "this is known"', array( 'ok', false ), array( daily()['status'], $list() ) );
+	same( 'new keys: "this is known" does not close it', array( 'ask', true ), array( daily()['status'], $list() ) );
+	confirm( 'anna' );
+	same( 'new keys: everybody is confirmed', array( 'ok', false ), array( daily()['status'], $list() ) );
 	watched_site();
 	unlink( $file );
 	$empty();

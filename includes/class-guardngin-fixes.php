@@ -251,7 +251,8 @@ class GuardNgin_Fixes {
 		$line = self::line( 'known-admin' );
 		$self = is_user_logged_in() && 1 === count( $logins ) && 0 === strcasecmp( $logins[0], $line['by'] );
 		// Somebody has to be the first one: while nobody is known, nobody can be one of them.
-		$odd = ( $old || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $line['by'] ) && ! in_array( strtolower( $line['by'] ), $old, true );
+		// Not after somebody changed the picture: then there were known ones before.
+		$odd = ( $old || GuardNgin_Watch::alarm() || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $line['by'] ) && ! in_array( strtolower( $line['by'] ), $old, true );
 		foreach ( $logins as $login ) {
 			// Before the list is saved: a name that is in it already is not a change of the list.
 			if ( ! GuardNgin_Watch::approve( $login ) ) {
@@ -306,7 +307,7 @@ class GuardNgin_Fixes {
 			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
 		}
 		$who = self::who();
-		$odd = GuardNgin_Watch::approved() && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
+		$odd = ( GuardNgin_Watch::alarm() || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
 		GuardNgin_Watch::known();
 		GuardNgin_Events::add( 'guard', 'watch-known', $odd ? 'urgent' : 'info', 'Changes made outside WordPress were marked as known: ' . $n, array( 'what' => $item['detail'], 'by' => $who ) );
 		self::changed_now();
@@ -380,15 +381,7 @@ class GuardNgin_Fixes {
 	 * @return array
 	 */
 	public static function strangers() {
-		global $wpdb;
-		$all = $wpdb->get_col( $wpdb->prepare( "SELECT u.user_login FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s ORDER BY u.ID LIMIT 200", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
-		$out = array();
-		foreach ( (array) $all as $login ) {
-			if ( ! GuardNgin_Settings::knows( $login ) ) {
-				$out[] = $login;
-			}
-		}
-		return $out;
+		return array_values( array_udiff( array_unique( GuardNgin_Watch::logins() ), GuardNgin_Watch::approved(), 'strcasecmp' ) );
 	}
 
 	/**
