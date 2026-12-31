@@ -8,6 +8,10 @@
 - [ ] Check now: all 16 modules finish
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
 - [ ] Fix, then Undo in History: the old value is back
+- [ ] More than 20 expired transients, "Check again" on Housekeeping: no button, the card says "Fixed by itself", History has it. The next night does it again when it is needed
+- [ ] Undo of an automatic fix, then "Check again": it does not come back, the point says why and has a button
+- [ ] `wp guardngin check` without `--finish`: the same expired transients are still there
+- [ ] All-In-One Security active, WP-Optimize deleted: no point about `tm_tasks`. Both deleted: a point, with "(no rows)" for an empty table
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
 - [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once

@@ -43,7 +43,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added when the results are read.
-Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, events and the ignore list use it.
+Status: `ok`, `info`, `fix` (by itself, or one click when the fix is not automatic), `ask` (a person decides). The id never changes: history, events and the ignore list use it.
 The title goes in an event and later to the portal, so it has no user names, paths or personal data. Those belong in the detail.
 
 `GuardNgin_Tools::tip( id, title, detail, say )` is a recommendation: it would change how a page looks or what it says.
@@ -60,6 +60,7 @@ There is no Settings page. What should be on is on, on every website: the automa
 - "This is known", for changes made outside WordPress. It closes what is shown at that moment, a new change is reported again. It never confirms an administrator, and never closes the alarm that somebody changed what GuardNgin compares with.
 - A point can be ignored on the dashboard, but not "Unknown administrators" and "Changes made outside WordPress". An id that somebody writes into the ignore list in the database is reported. When a website ignored one of the two with an older version, the update takes it out of the list, and the card says for 30 days why the point is back.
 - An automatic fix that a person took out with Undo stays out.
+- An automatic fix has no button. It runs at the end of every round, and at once after "Check again" of one card: only for that card, and it is a round of its own, so the next night does not count it as tried. The card says "Fixed by itself". A button is there only when a person took the fix back, or when it did not work, and the point says why.
 
 GuardNgin sends no email at all, only the tests of forms. Everything is on the dashboard, in History and in the events.
 Emails of WordPress about automatic updates that went well are stopped, for all plugins, themes and WordPress itself: History has them. An email about a failed update stays, with only the failed ones in it, and never GuardNgin. Emails about passwords, addresses and accounts are never touched.
@@ -142,6 +143,7 @@ Not possible this way: PHP values of the website, form test, email log.
 
 - GuardNgin may change settings. It never changes the content or the look of a page: that is a recommendation.
 - A fix is automatic only when it is safe on every site and does not touch data of the client.
+- A table is "of a plugin that is gone" only when none of its known plugins is installed and no PHP file of the plugins, must-use plugins and themes names it. Plugins share tables: `tm_tasks` is used by All-In-One Security, WP-Optimize and Easy Updates Manager. A file or folder that cannot be read = not known, one Info line.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.

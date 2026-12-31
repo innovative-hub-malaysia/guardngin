@@ -14,7 +14,7 @@ Checks a WordPress website against one maintenance standard, fixes the safe thin
 
 GuardNgin looks at 16 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors and the email log.
 
-Every point is OK, Info, Fix (one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
+Every point is OK, Info, Fix (by itself, or one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself.
@@ -54,6 +54,8 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Unknown administrators and changes made outside WordPress cannot be ignored any more. Where they were ignored, the dashboard says why they are back.
 * No answer of GitHub is not shown as a failed update.
 * Form test: Form Vault 2 is known to be quiet.
+* Automatic fixes have no button any more. They run at once after "Check again" of one card, and the card says what was done.
+* Tables of plugins that are gone: a table that another plugin still uses is not named any more. The files of all plugins and themes are searched for it first.
 
 = 1.2.0 =
 * No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.
