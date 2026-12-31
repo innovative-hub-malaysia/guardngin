@@ -263,7 +263,6 @@ foreach ( array(
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
 	'is_super_admin'  => 'return in_array( $a, $GLOBALS["supers"], true );',
 	'wp_mkdir_p'             => 'return is_dir( $a ) || @mkdir( $a, 0777, true );',
-	'get_current_blog_id'    => 'return 1;',
 	'get_current_network_id' => 'return 1;',
 	'get_nav_menu_locations' => 'return $GLOBALS["menu"] ? array( "main" => 3 ) : array();',
 	'wp_get_nav_menu_items'  => 'return array_map( static function ( $t ) { return (object) array( "title" => $t ); }, $GLOBALS["menu"] );',
@@ -401,9 +400,7 @@ function news() {
  * @param array $logins Logins.
  */
 function save_known( $logins ) {
-	$old = get_option( 'guardngin_settings' );
-	$new = apply_filters( 'pre_update_option_guardngin_settings', array( 'approved_admins' => $logins ) + $old, $old );
-	update_option( 'guardngin_settings', $new );
+	update_option( 'guardngin_settings', array( 'approved_admins' => $logins ) + get_option( 'guardngin_settings' ) );
 }
 
 /**
@@ -1464,7 +1461,6 @@ group( 'watch: a run that may write nothing', static function () {
 		$child,
 		'<?php define( "GUARDNGIN_READONLY", true ); $argv = array( "run.php", "where" ); register_shutdown_function( static function () {
 			$GLOBALS["options"] = array();
-			function get_current_blog_id() { return 1; }
 			$call = new ReflectionMethod( "GuardNgin_Watch", "note" );
 			PHP_VERSION_ID < 80100 && $call->setAccessible( true );
 			$call->invoke( null, "active", "a/a.php", 1 );

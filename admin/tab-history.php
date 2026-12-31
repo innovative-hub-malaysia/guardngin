@@ -19,7 +19,7 @@ $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 5
 <?php else : ?>
 	<ul class="gn-log">
 		<?php foreach ( $guardngin_news as $guardngin_e ) : ?>
-			<li><?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_e['time'] ) ); ?> <b><?php echo esc_html( GuardNgin_Events::words( $guardngin_e ) ); ?></b> <?php echo esc_html( $guardngin_e['title'] . ( $guardngin_e['user'] ? ' (' . $guardngin_e['user'] . ')' : '' ) ); ?></li>
+			<li><?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_e['time'] ) ); ?> <b><?php echo esc_html( GuardNgin_Events::words( $guardngin_e ) ); ?></b> <?php echo esc_html( $guardngin_e['title'] . ( '' === GuardNgin_Events::more( $guardngin_e ) ? '' : ': ' . GuardNgin_Events::more( $guardngin_e ) ) . ( $guardngin_e['user'] ? ' (by ' . $guardngin_e['user'] . ')' : '' ) ); ?></li>
 		<?php endforeach; ?>
 	</ul>
 <?php endif; ?>

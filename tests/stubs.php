@@ -16,6 +16,7 @@ function update_option( $k, $v, $a = null ) {
 	if ( ! empty( $GLOBALS['throw_on'] ) && $k === $GLOBALS['throw_on'] ) {
 		throw new RuntimeException( 'another plugin stopped' );
 	}
+	$v = apply_filters( 'pre_update_option_' . $k, $v, get_option( $k ), $k );
 	// WordPress gives numbers back as text after a new page load.
 	$GLOBALS['options'][ $k ] = is_scalar( $v ) ? (string) $v : $v;
 	do_action( 'update_option_' . $k );
@@ -57,13 +58,19 @@ function wp_list_filter( $l, $want ) {
 		return array_intersect_assoc( $want, $i ) === $want;
 	} );
 }
-function wp_list_pluck( $l, $f ) {
-	return array_map(
-		static function ( $i ) use ( $f ) {
-			return $i[ $f ];
-		},
-		$l
-	);
+function wp_list_pluck( $l, $f, $by = null ) {
+	$out = array();
+	foreach ( $l as $k => $i ) {
+		$i = (array) $i;
+		$out[ null === $by ? $k : $i[ $by ] ] = $i[ $f ];
+	}
+	return $out;
+}
+function get_current_blog_id() {
+	return 1;
+}
+function wp_salt() {
+	return 'wp_salt of the tests, not from wp-config.php';
 }
 /**
  * Delete the test folder.

@@ -106,13 +106,13 @@ class GuardNgin_Settings {
 	}
 
 	/**
-	 * Is this user name in the list of known administrators?
+	 * Is this a known administrator: in the list, and confirmed by a person? See GuardNgin_Watch::approved().
 	 *
 	 * @param string $login User name.
 	 * @return bool
 	 */
 	public static function knows( $login ) {
-		return in_array( strtolower( $login ), array_map( 'strtolower', (array) self::get( 'approved_admins' ) ), true );
+		return in_array( strtolower( $login ), array_map( 'strtolower', GuardNgin_Watch::approved() ), true );
 	}
 
 	/**

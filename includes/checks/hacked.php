@@ -161,7 +161,7 @@ class GuardNgin_Check_Hacked {
 		if ( ! $n && GuardNgin_Watch::is_first() ) {
 			return array( GuardNgin_Tools::item( 'hacked-changed', 'info', 'First look at administrators, plugins and files', 'GuardNgin keeps what is there now. From the next check on it reports what changed without WordPress.' ) );
 		}
-		return array( GuardNgin_Tools::item( 'hacked-changed', $n ? 'ask' : 'ok', $n ? 'Changes that nobody made in WordPress: ' . $n : 'No changes past WordPress', $n ? implode( '. ', $list ) . '. Somebody changed this in the files or the database: the hosting company, somebody of the team, or a hacker. Find out who. This line goes away ' . GuardNgin_Watch::DAYS . ' days after the change.' : 'Administrators, plugins, loader files, PHP files in uploads and the site address are compared with the last check.' ) );
+		return array( GuardNgin_Tools::item( 'hacked-changed', $n ? 'ask' : 'ok', $n ? 'Changes that nobody made in WordPress: ' . $n : 'No changes past WordPress', $n ? implode( '. ', $list ) . '. Somebody changed this in the files or the database: the hosting company, somebody of the team, or a hacker. Find out who.' . ( GuardNgin_Watch::closable() ? ' Is it all right? Then click "This is known".' : '' ) . ( GuardNgin_Watch::closable() < $n ? ' Administrators are confirmed in Security, with "I know this person".' : '' ) : 'Administrators, plugins, loader files, PHP files in uploads and the site address are compared with the last check.' ) );
 	}
 
 	/**

@@ -32,6 +32,17 @@ class GuardNgin_Events {
 		'security-home-page',
 		'files-uploads-php',
 		'files-core-changed',
+		'security-odd-content',
+		'hacked-google',
+		'hacked-spam',
+		'hacked-changed',
+		// Events of GuardNgin_Watch. watch-confirm is not one of them: that is only something to do.
+		'watch-admin-new',
+		'watch-admin-double',
+		'watch-security-off',
+		'watch-address',
+		'watch-approved',
+		'watch-picture',
 	);
 
 	const TYPES = array( 'problem', 'solved', 'fix', 'update', 'user', 'plugin', 'file', 'login', 'guard' );
@@ -100,6 +111,8 @@ class GuardNgin_Events {
 			return;
 		}
 		$size   = strlen( (string) wp_json_encode( $data ) );
+		// Found by a check: whoever is logged in at that moment did not do it.
+		$found  = in_array( $type, array( 'problem', 'solved' ), true ) || ( isset( $data['found'] ) && 'check' === $data['found'] );
 		$list   = self::fresh();
 		$list[] = array(
 			'time'   => time(),
@@ -107,7 +120,7 @@ class GuardNgin_Events {
 			'id'     => substr( $id, 0, 100 ),
 			'status' => isset( self::MAX[ $status ] ) ? $status : 'info',
 			'title'  => self::cut( wp_strip_all_tags( $title ) ),
-			'user'   => self::who(),
+			'user'   => $found ? '' : self::who(),
 			'data'   => $size > self::DATA ? array( 'too_long' => $size ) : $data,
 		);
 		update_option( self::OPTION, self::keep( $list ), false );
@@ -141,6 +154,29 @@ class GuardNgin_Events {
 	public static function words( $event ) {
 		$words = array( 'problem' => 'New', 'solved' => 'Solved', 'fix' => 'Fix', 'update' => 'Update', 'user' => 'User', 'plugin' => 'Plugin', 'file' => 'File', 'login' => 'Login', 'guard' => 'GuardNgin' );
 		return ( 'urgent' === $event['status'] ? 'Urgent. ' : '' ) . $words[ $event['type'] ];
+	}
+
+	/**
+	 * The names and values of an event, for a person who reads History. The title has none of them.
+	 *
+	 * @param array $event Event.
+	 * @return string Not escaped. Empty when the title says all.
+	 */
+	public static function more( $event ) {
+		$d   = is_array( $event['data'] ) ? $event['data'] : array();
+		$get = static function ( $key ) use ( $d ) {
+			return isset( $d[ $key ] ) && is_scalar( $d[ $key ] ) ? (string) $d[ $key ] : '';
+		};
+		if ( 'update' === $event['type'] ) {
+			// The versions are in the title.
+			return $get( 'why' );
+		}
+		if ( 'fix' === $event['type'] ) {
+			return $get( 'message' );
+		}
+		$out = array( $get( 'login' ), '' !== $get( 'name' ) ? $get( 'name' ) : $get( 'plugin' ), '' !== $get( 'from' ) . $get( 'to' ) ? $get( 'from' ) . ' > ' . $get( 'to' ) : '' );
+		$out[] = isset( $d['what'] ) ? ( is_array( $d['what'] ) ? implode( ', ', array_filter( $d['what'], 'is_scalar' ) ) : $get( 'what' ) ) : '';
+		return implode( ', ', array_filter( $out, 'strlen' ) );
 	}
 
 	/**

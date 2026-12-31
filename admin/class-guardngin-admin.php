@@ -22,7 +22,7 @@ class GuardNgin_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'formask', 'formtest', 'formauto' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'formask', 'formtest', 'formauto' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// The website tells the command line which PHP it uses. Needs a key that works once.
@@ -239,6 +239,84 @@ class GuardNgin_Admin {
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
 	}
 
+	/** A person knows all administrators from before version 1.3. The page checks the module again. */
+	public static function ajax_knowall() {
+		self::allowed();
+		$names = isset( $_POST['item'] ) && is_string( $_POST['item'] ) ? json_decode( wp_unslash( $_POST['item'] ), true ) : null; // phpcs:ignore WordPress.Security -- after allowed(), compared with the names in the database.
+		$lock  = self::begin();
+		$r     = GuardNgin_Fixes::know_all( is_array( $names ) ? $names : array() );
+		GuardNgin_Lock::give( $lock );
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** A person knows the changes that nobody made in WordPress. */
+	public static function ajax_known() {
+		self::allowed();
+		self::changes( 'accept_changes', self::post( 'item' ) );
+	}
+
+	/** Names without an account go out of the list of known administrators. */
+	public static function ajax_dropnames() {
+		self::allowed();
+		self::changes( 'drop_names' );
+	}
+
+	/**
+	 * Do something with the point about changes past WordPress, and show its card again.
+	 *
+	 * @param string $method   Function of GuardNgin_Fixes.
+	 * @param string ...$more For that function.
+	 */
+	private static function changes( $method, ...$more ) {
+		$lock = self::begin();
+		$r    = GuardNgin_Fixes::$method( ...$more );
+		if ( $r['ok'] ) {
+			self::done( $lock, array( 'message' => $r['message'], 'html' => self::card( 'hacked' ) ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( $r['message'] );
+	}
+
+	/**
+	 * Buttons for administrators that no person has confirmed.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function people() {
+		$old  = GuardNgin_Fixes::waiting();
+		$html = '';
+		$one  = static function ( $login ) {
+			return '<button type="button" class="button button-small" data-do="know" data-item="' . esc_attr( $login ) . '" data-confirm="' . esc_attr( 'Do you know who uses the account ' . $login . ', and must it be an administrator?' ) . '">I know this person: ' . esc_html( $login ) . '</button> ';
+		};
+		foreach ( array_diff( GuardNgin_Fixes::strangers(), 1 < count( $old ) ? $old : array() ) as $login ) {
+			$html .= $one( $login );
+		}
+		if ( 1 < count( $old ) ) {
+			$names = implode( ', ', $old );
+			$html .= '<button type="button" class="button button-primary button-small" data-do="knowall" data-item="' . esc_attr( wp_json_encode( $old ) ) . '" data-confirm="' . esc_attr( 'Do you know who uses each of these accounts, and must all of them be administrators? ' . $names ) . '">I know all of these: ' . esc_html( $names ) . '</button> ';
+			$html .= '<details><summary>Or one at a time</summary>' . implode( '', array_map( $one, $old ) ) . '</details>';
+		}
+		return $html;
+	}
+
+	/**
+	 * Buttons for changes that nobody made in WordPress.
+	 *
+	 * @param array $i Item.
+	 * @return string HTML, escaped.
+	 */
+	private static function changed( $i ) {
+		$html = '';
+		if ( GuardNgin_Watch::closable() ) {
+			$html .= '<button type="button" class="button button-small" data-do="known" data-item="' . esc_attr( GuardNgin_Fixes::seen( $i ) ) . '" data-confirm="' . esc_attr( 'Do you know who made each of these changes, and are they all right? Administrators are not closed with this.' ) . '">This is known</button> ';
+		}
+		$names = GuardNgin_Fixes::droppable();
+		if ( $names ) {
+			$html .= '<button type="button" class="button button-small" data-do="dropnames" data-confirm="' . esc_attr( 'These names have no administrator account. Take them out of the list of known administrators? ' . implode( ', ', $names ) ) . '">Take out of the list: ' . esc_html( implode( ', ', $names ) ) . '</button> ';
+		}
+		return $html;
+	}
+
 	/** The page. */
 	public static function page() {
 		if ( ! GuardNgin_Settings::may_change() ) {
@@ -372,7 +450,7 @@ class GuardNgin_Admin {
 				$html .= $i['detail'] ? '<p>' . esc_html( $i['detail'] ) . '</p>' : '';
 				$html .= empty( $i['rule'] ) ? '' : '<details><summary>The rule for .htaccess</summary><pre>' . esc_html( $i['rule'] ) . '</pre></details>';
 				if ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || ! empty( $i['form'] ) || $i['fix'] ) {
-					$html .= '<p class="gn-actions">';
+					$html .= '<div class="gn-actions">';
 					if ( ! empty( $i['form'] ) && ! $skip ) {
 						$html .= '<button type="button" class="button button-small" data-do="formtest" data-form="' . (int) $i['form'] . '">Send test</button> ';
 					}
@@ -382,13 +460,16 @@ class GuardNgin_Admin {
 					if ( $i['fix'] && ! $skip ) {
 						$html .= '<button type="button" class="button button-primary button-small" data-do="fix" data-fix="' . esc_attr( $i['fix'] ) . '" data-confirm="' . esc_attr( isset( $i['confirm'] ) ? $i['confirm'] : '' ) . '">' . esc_html( GuardNgin_Fixes::all()[ $i['fix'] ]['title'] ) . '</button> ';
 					}
-					foreach ( 'security-admins' === $i['id'] && ! $skip ? GuardNgin_Fixes::strangers() : array() as $login ) {
-						$html .= '<button type="button" class="button button-small" data-do="know" data-item="' . esc_attr( $login ) . '" data-confirm="' . esc_attr( 'Do you know who uses the account ' . $login . ', and must it be an administrator?' ) . '">I know this person: ' . esc_html( $login ) . '</button> ';
+					if ( 'security-admins' === $i['id'] && ! $skip ) {
+						$html .= self::people();
+					}
+					if ( 'hacked-changed' === $i['id'] && ! $skip ) {
+						$html .= self::changed( $i );
 					}
 					if ( 'info' !== $i['status'] && 'ok' !== $i['status'] ) {
 						$html .= '<button type="button" class="button-link" data-do="ignore" data-item="' . esc_attr( $i['id'] ) . '">' . ( $skip ? 'Look at this again' : 'Ignore' ) . '</button>';
 					}
-					$html .= '</p>';
+					$html .= '</div>';
 				}
 				$html .= '</div></li>';
 			}

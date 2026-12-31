@@ -319,6 +319,10 @@ class GuardNgin_Record {
 		if ( ! class_exists( 'GuardNgin_Events' ) ) {
 			return;
 		}
+		if ( ! $ok && '' !== $now && 'auto' === $x['how'] && 'plugin:' . GUARDNGIN_BASENAME === $key ) {
+			// The point about GuardNgin itself says it, with the reason and what to do: GuardNgin_Updates::remember().
+			return;
+		}
 		if ( '' === $now ) {
 			$ok    = false;
 			$title = 'Update of ' . $x['name'] . ' broke off: its files are missing or damaged';

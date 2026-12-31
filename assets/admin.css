@@ -19,6 +19,7 @@
 .guardngin .gn-item { display: flex; gap: 12px; margin: 0; padding: 10px 0; border-top: 1px solid #f0f0f1; }
 .guardngin .gn-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .guardngin .gn-item p { margin: 4px 0 0; }
+.guardngin .gn-item .gn-actions { margin: 4px 0 0; }
 .guardngin .gn-label { flex: 0 0 56px; font-weight: 600; color: #50575e; }
 .guardngin .gn-where { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid #8c8f94; border-radius: 10px; font-size: 12px; color: #50575e; }
 .guardngin .gn-item.gn-ok .gn-label { color: #007017; }

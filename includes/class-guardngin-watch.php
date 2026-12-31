@@ -232,6 +232,43 @@ class GuardNgin_Watch {
 	}
 
 	/**
+	 * Names of the list from before version 1.3, which kept no picture: a person confirms them once, all together. Only from
+	 * a first look. After a picture that was changed or deleted nobody knows where a name comes from.
+	 *
+	 * Needs the checks to be loaded.
+	 *
+	 * @return array Logins in the list that are not confirmed yet.
+	 */
+	public static function waiting() {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$names              = array();
+		if ( $ours ) {
+			foreach ( isset( $all['open'] ) ? $all['open'] : array() as $o ) {
+				if ( 'watch-confirm' === $o['id'] && ! empty( $o['before'] ) ) {
+					$names[] = (string) $o['key'];
+				}
+			}
+		}
+		$out   = array();
+		$first = null === $ours && ! self::notes()[1] && ! self::was_there();
+		foreach ( (array) GuardNgin_Settings::get( 'approved_admins' ) as $login ) {
+			if ( ( $first || in_array( strtolower( $login ), $names, true ) ) && ! self::is_known( $login ) ) {
+				$out[] = $login;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Has this website been compared before? Then a picture that is missing was deleted.
+	 *
+	 * @return bool
+	 */
+	private static function was_there() {
+		return isset( GuardNgin_Runner::results()['hacked'] ) || self::has_proof();
+	}
+
+	/**
 	 * May this request say who is known? Only the command line, GuardNgin itself, and somebody who may change GuardNgin.
 	 *
 	 * @return bool
@@ -957,7 +994,7 @@ class GuardNgin_Watch {
 		$out   = array( 'open' => array(), 'first' => array(), 'unread' => array() );
 		$news  = array();
 		// The picture is gone, but this check has run before: somebody deleted it.
-		$gone = null === $ours && ( isset( GuardNgin_Runner::results()['hacked'] ) || self::has_proof() );
+		$gone = null === $ours && self::was_there();
 		if ( false === $ours || $broken || $gone ) {
 			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed' );
 			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed', 'time' => time(), 'value' => 1 );
@@ -973,7 +1010,7 @@ class GuardNgin_Watch {
 				foreach ( array_keys( $new ) as $key ) {
 					if ( empty( $notes[ 'approved:' . $key ]['value'] ) ) {
 						unset( $new[ $key ] );
-						$open[ 'approved:' . $key ] = array( 'id' => 'watch-confirm', 'part' => $part, 'key' => $key, 'time' => time(), 'value' => 1 );
+						$open[ 'approved:' . $key ] = array( 'id' => 'watch-confirm', 'part' => $part, 'key' => $key, 'time' => time(), 'value' => 1, 'before' => null === $ours && ! $gone && ! $broken );
 					}
 				}
 				foreach ( isset( $now['admins'] ) ? $now['admins'] : array() as $key => $one ) {
@@ -1135,10 +1172,11 @@ class GuardNgin_Watch {
 	private static function explained( $o ) {
 		if ( 'approved' === $o['part'] ) {
 			$known = in_array( (string) $o['key'], array_map( 'strtolower', self::approved() ), true );
-			return $known || ( 'watch-confirm' !== $o['id'] && $o['time'] < time() - self::DAYS * DAY_IN_SECONDS );
+			$there = in_array( (string) $o['key'], array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) ), true );
+			return $known || ! $there || ( 'watch-confirm' !== $o['id'] && $o['time'] < time() - self::DAYS * DAY_IN_SECONDS );
 		}
-		if ( 'doubles' === $o['part'] ) {
-			// That never becomes normal.
+		if ( 'doubles' === $o['part'] || 'picture' === $o['part'] ) {
+			// The first never becomes normal, the second needs a person: see confirmed_since().
 			return false;
 		}
 		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( empty( $o['other'] ) && in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( 'supers' === $o['part'] ? $o['key'] : $o['value']['login'] ) );
@@ -1179,8 +1217,8 @@ class GuardNgin_Watch {
 		$all = self::kept( self::OPTION )[0];
 		$out = array();
 		foreach ( isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array() as $o ) {
-			if ( 'watch-confirm' === $o['id'] ) {
-				// The point about administrators says it.
+			if ( 'watch-confirm' === $o['id'] || self::explained( $o ) ) {
+				// The point about administrators says it, or somebody has said it since.
 				continue;
 			}
 			$now = 'admins' === $o['part'] ? array( 'admins' => array( $o['key'] => $o['value'] ) ) : array();
@@ -1191,8 +1229,48 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Somebody looked at the unexplained changes and knows them, also new names in the list of known administrators.
-	 * For a button later.
+	 * Is this change about who is administrator? Such a change is never closed by "This is known": it needs the name.
+	 *
+	 * @param array $o Open change.
+	 * @return bool
+	 */
+	private static function about_people( $o ) {
+		return in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-double', 'watch-approved', 'watch-confirm' ), true );
+	}
+
+	/**
+	 * How many unexplained changes can a person close with "This is known"?
+	 *
+	 * @return int
+	 */
+	public static function closable() {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$n                  = 0;
+		foreach ( $ours && isset( $all['open'] ) ? $all['open'] : array() as $o ) {
+			$n += self::about_people( $o ) || self::explained( $o ) ? 0 : 1;
+		}
+		return $n;
+	}
+
+	/**
+	 * Names in the list of known administrators that came there past WordPress and are not confirmed.
+	 *
+	 * @return array Logins in small letters.
+	 */
+	public static function added() {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$out                = array();
+		foreach ( $ours && isset( $all['open'] ) ? $all['open'] : array() as $o ) {
+			if ( 'watch-approved' === $o['id'] && ! self::explained( $o ) ) {
+				$out[] = (string) $o['key'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Somebody looked at the unexplained changes and knows them. Not the ones about who is administrator: for these
+	 * approve() is needed, one name at a time.
 	 */
 	public static function known() {
 		if ( self::readonly() || ! self::may_approve() ) {
@@ -1200,8 +1278,7 @@ class GuardNgin_Watch {
 		}
 		list( $all, $ours ) = self::kept( self::OPTION );
 		if ( $ours ) {
-			$all['open']              = array();
-			$all['parts']['approved'] = array_fill_keys( array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) ), 1 );
+			$all['open'] = array_filter( $all['open'], array( __CLASS__, 'about_people' ) );
 			self::keep( self::OPTION, $all );
 		}
 	}

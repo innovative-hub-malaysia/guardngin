@@ -38,8 +38,8 @@ class GuardNgin_Fixes {
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => false, 'undo' => true ),
-			// Has its own button and function: know().
-			'known-admin'        => array( 'title' => 'Known administrator', 'auto' => false, 'undo' => true ),
+			// Has its own buttons and functions: know(), know_all().
+			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
 	}
 
@@ -210,36 +210,172 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * A person knows this administrator. Never in silence: a line in History, and an event with who clicked. The event is
-	 * urgent when the person who clicks is not in the list, also when that is about the own account.
+	 * A person knows this administrator. Also for a name that is in the list already and was never confirmed.
 	 *
 	 * @param string $login User name.
 	 * @return array ok, message.
 	 */
 	public static function know( $login ) {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
-			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
-		}
 		if ( ! in_array( $login, self::strangers(), true ) ) {
 			return array( 'ok' => false, 'message' => 'This is not an unknown administrator. Load the page again.' );
 		}
-		$list = (array) GuardNgin_Settings::get( 'approved_admins' );
-		$line = self::line( 'known-admin' );
-		$self = is_user_logged_in() && 0 === strcasecmp( $login, $line['by'] );
-		// Somebody has to be the first one: with an empty list nobody can be in it.
-		$odd = $list && is_user_logged_in() && ! GuardNgin_Settings::knows( $line['by'] );
-		GuardNgin_Settings::save( array( 'approved_admins' => array_merge( $list, array( $login ) ) ) );
-		if ( ! GuardNgin_Settings::knows( $login ) ) {
-			return array( 'ok' => false, 'message' => 'WordPress did not keep this name.' );
-		}
-		self::write( array_merge( $line, array( 'ok' => true, 'message' => $login . ' is in the list of known administrators now.', 'old' => array(), 'new' => array( 'login' => $login ) ) ) );
-		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator put their own account in the list of known administrators' : 'An administrator is in the list of known administrators now', array( 'login' => $login, 'by' => $line['by'] ) );
-		return array( 'ok' => true, 'message' => $login . ' is a known administrator now. Undo is in History.' );
+		return self::confirm( array( $login ) );
 	}
 
 	/**
-	 * User names of the administrators that are not in the list. Straight from the database, as the check does it: a hack
-	 * can hide a user in wp-admin.
+	 * A person knows all administrators from before version 1.3. One click for all of them.
+	 *
+	 * @param array $logins The names that the person has read. When they are not the ones of now, nothing happens.
+	 * @return array ok, message.
+	 */
+	public static function know_all( $logins ) {
+		if ( ! $logins || array_values( $logins ) !== self::waiting() ) {
+			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
+		}
+		return self::confirm( self::waiting() );
+	}
+
+	/**
+	 * Confirm administrators. Never in silence: a line in History, and an event with who clicked. The event is urgent when
+	 * the person who clicks is not a known one, also when that is about the own account.
+	 *
+	 * @param array $logins User names.
+	 * @return array ok, message.
+	 */
+	private static function confirm( $logins ) {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
+		$list = (array) GuardNgin_Settings::get( 'approved_admins' );
+		$old  = array_map( 'strtolower', GuardNgin_Watch::waiting() );
+		$line = self::line( 'known-admin' );
+		$self = is_user_logged_in() && 1 === count( $logins ) && 0 === strcasecmp( $logins[0], $line['by'] );
+		// Somebody has to be the first one: while nobody is known, nobody can be one of them.
+		$odd = ( $old || GuardNgin_Watch::approved() ) && is_user_logged_in() && ! GuardNgin_Settings::knows( $line['by'] ) && ! in_array( strtolower( $line['by'] ), $old, true );
+		foreach ( $logins as $login ) {
+			// Before the list is saved: a name that is in it already is not a change of the list.
+			if ( ! GuardNgin_Watch::approve( $login ) ) {
+				return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+			}
+			if ( ! in_array( strtolower( $login ), array_map( 'strtolower', $list ), true ) ) {
+				$list[] = $login;
+			}
+		}
+		GuardNgin_Settings::save( array( 'approved_admins' => $list ) );
+		if ( array_filter( $logins, array( 'GuardNgin_Settings', 'knows' ) ) !== $logins ) {
+			return array( 'ok' => false, 'message' => 'WordPress did not keep this name.' );
+		}
+		$one = 1 === count( $logins );
+		$who = implode( ', ', $logins );
+		self::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => array(), 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
+		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator confirmed their own account as known' : ( $one ? 'An administrator was confirmed as known' : 'Administrators were confirmed as known: ' . count( $logins ) ), array( 'login' => $who, 'by' => $line['by'] ) );
+		self::changed_now();
+		return array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ) . ' Undo is in History.' );
+	}
+
+	/**
+	 * Administrators that a person confirms with one click: in the list from before version 1.3, and administrator now.
+	 *
+	 * @return array User names, as in the database.
+	 */
+	public static function waiting() {
+		$old = array_map( 'strtolower', GuardNgin_Watch::waiting() );
+		return array_values(
+			array_filter(
+				self::strangers(),
+				static function ( $login ) use ( $old ) {
+					return in_array( strtolower( $login ), $old, true );
+				}
+			)
+		);
+	}
+
+	/**
+	 * A person has looked at the changes that nobody made in WordPress, and they are all right.
+	 *
+	 * @param string $seen What the person has read, see seen(). When something was found since, nothing happens.
+	 * @return array ok, message.
+	 */
+	public static function accept_changes( $seen ) {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
+		$item = self::changes();
+		$n    = GuardNgin_Watch::closable();
+		if ( ! $n || self::seen( $item ) !== $seen ) {
+			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
+		}
+		$who = self::who();
+		$odd = GuardNgin_Watch::approved() && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
+		GuardNgin_Watch::known();
+		GuardNgin_Events::add( 'guard', 'watch-known', $odd ? 'urgent' : 'info', 'Changes past WordPress were marked as known: ' . $n, array( 'what' => $item['detail'], 'by' => $who ) );
+		self::changed_now();
+		return array( 'ok' => true, 'message' => 'Marked as known. A new change is reported again.' );
+	}
+
+	/**
+	 * Take names out of the list of known administrators that somebody wrote there past WordPress, and that have no
+	 * administrator account. They never counted as known. Without this their red point could not be closed.
+	 *
+	 * @return array ok, message.
+	 */
+	public static function drop_names() {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
+		}
+		$out  = self::droppable();
+		$list = array();
+		foreach ( (array) GuardNgin_Settings::get( 'approved_admins' ) as $login ) {
+			if ( ! in_array( strtolower( $login ), $out, true ) ) {
+				$list[] = $login;
+			}
+		}
+		if ( ! $out ) {
+			return array( 'ok' => false, 'message' => 'The list has changed. Load the page again.' );
+		}
+		GuardNgin_Settings::save( array( 'approved_admins' => $list ) );
+		GuardNgin_Events::add( 'guard', 'watch-known', 'info', 'Names without an account were taken out of the list of known administrators: ' . count( $out ), array( 'login' => implode( ', ', $out ) ) );
+		self::changed_now();
+		return array( 'ok' => true, 'message' => 'Taken out of the list: ' . implode( ', ', $out ) . '.' );
+	}
+
+	/**
+	 * The names that drop_names() takes out.
+	 *
+	 * @return array Logins in small letters.
+	 */
+	public static function droppable() {
+		return array_values( array_diff( GuardNgin_Watch::added(), array_map( 'strtolower', self::strangers() ) ) );
+	}
+
+	/**
+	 * The point about changes past WordPress, as it is now.
+	 *
+	 * @return array Item.
+	 */
+	private static function changes() {
+		$class = GuardNgin_Runner::load( 'hacked' );
+		return $class::changed()[0];
+	}
+
+	/**
+	 * Short sum of what a person reads in a point.
+	 *
+	 * @param array $i Item.
+	 * @return string
+	 */
+	public static function seen( $i ) {
+		return md5( $i['title'] . '|' . $i['detail'] );
+	}
+
+	/** The point about changes past WordPress says at once what a person has just confirmed. */
+	private static function changed_now() {
+		GuardNgin_Runner::replace( 'hacked', self::changes() );
+	}
+
+	/**
+	 * User names of the administrators that no person has confirmed. Straight from the database, as the check does it: a
+	 * hack can hide a user in wp-admin.
 	 *
 	 * @return array
 	 */
@@ -310,14 +446,15 @@ class GuardNgin_Fixes {
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( 'known-admin' === $line['fix'] ) {
+				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
 				foreach ( (array) GuardNgin_Settings::get( 'approved_admins' ) as $login ) {
-					if ( 0 !== strcasecmp( $login, $line['new']['login'] ) ) {
+					if ( ! in_array( strtolower( $login ), $out, true ) ) {
 						$list[] = $login;
 					}
 				}
 				GuardNgin_Settings::save( array( 'approved_admins' => $list ) );
-				return self::undone( $n, 'This name is not in the list of known administrators any more.' );
+				return self::undone( $n, 'Not known any more: ' . implode( ', ', (array) $line['new']['login'] ) . '.' );
 			}
 			foreach ( $line['new'] as $option => $value ) {
 				if ( (string) get_option( $option ) !== (string) $value ) {

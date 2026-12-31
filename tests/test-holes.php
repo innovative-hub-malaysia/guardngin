@@ -210,7 +210,8 @@ group( 'holes: WordPress and themes', static function () {
 	$all = holes_round();
 	same( 'core hit', array( 'Known security hole: WordPress 6.4.1', 0 ), array( $all['updates-hole-core-7-2']['title'], strpos( $all['updates-hole-core-7-2']['detail'], 'Update to 7.2: Dashboard > Updates.' ) ) );
 	same( 'theme hit', 0, strpos( $all['updates-hole-theme-divi-5-12-0']['detail'], 'Solved in version 5.12.0. WordPress does not offer it here.' ) );
-	same( 'child theme: its name goes nowhere', array( false, 0 ), array( strpos( implode( ' ', $GLOBALS['asked'] ), 'client' ), strpos( $all['updates-holes-private']['detail'], 'Client Child 1.0.' ) ) );
+	same( 'child theme: its name goes nowhere', array( false, 0 ), array( strpos( implode( ' ', $GLOBALS['asked'] ), 'client' ), strpos( $all['updates-holes-private']['detail'], 'Child theme: Client Child 1.0. That is normal' ) ) );
+	same( 'child theme: nothing is said about plugins', 0, preg_match( '~[Pp]lugin|Look who~', $all['updates-holes-private']['detail'] ) );
 	// After the update the old answer does not count: it was about another version.
 	$GLOBALS['wp_is'] = '7.2';
 	$now              = array_column( GuardNgin_Check_Updates::holes(), null, 'id' );
@@ -358,7 +359,7 @@ group( 'holes: plugins made for one client', static function () {
 		$all  = holes_round();
 		$sent = (bool) strpos( implode( ' ', $GLOBALS['asked'] ), $plugin );
 		$id   = $sent ? 'updates-holes-unlisted' : 'updates-holes-private';
-		same( "private: '$uri' $update $offer $author is in the right line", array( 'info', 'Special 1.0.', false ), array( $all[ $id ]['status'], substr( $all[ $id ]['detail'], 0, 12 ), isset( $all[ $sent ? 'updates-holes-private' : 'updates-holes-unlisted' ] ) ) );
+		same( "private: '$uri' $update $offer $author is in the right line", array( 'info', 'Special 1.0.', false ), array( $all[ $id ]['status'], substr( str_replace( 'Plugins: ', '', $all[ $id ]['detail'] ), 0, 12 ), isset( $all[ $sent ? 'updates-holes-private' : 'updates-holes-unlisted' ] ) ) );
 		return $sent;
 	};
 	foreach ( array( '', 'https://www.example.com/', 'http://example.com/plugin', 'https://dev.example.com/', 'example.com', 'no address' ) as $uri ) {

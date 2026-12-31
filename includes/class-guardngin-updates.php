@@ -243,35 +243,12 @@ class GuardNgin_Updates {
 	}
 
 	/**
-	 * Automatic updates that worked, for History. GuardNgin_Record does it better when it is there.
-	 *
-	 * @param array $results Results by type.
-	 */
-	private static function record( $results ) {
-		if ( class_exists( 'GuardNgin_Record' ) ) {
-			return;
-		}
-		foreach ( array( 'core', 'plugin', 'theme' ) as $kind ) {
-			foreach ( isset( $results[ $kind ] ) ? (array) $results[ $kind ] : array() as $one ) {
-				if ( empty( $one->result ) || is_wp_error( $one->result ) ) {
-					continue;
-				}
-				$from = isset( $one->item->current_version ) && is_string( $one->item->current_version ) ? $one->item->current_version : '';
-				$to   = isset( $one->item->new_version ) ? (string) $one->item->new_version : '';
-				$name = 'core' === $kind ? 'WordPress' : ( isset( $one->name ) ? (string) $one->name : '' );
-				$to   = 'core' === $kind && isset( $one->item->current ) ? (string) $one->item->current : $to;
-				GuardNgin_Events::add( 'update', $kind . ':' . ( isset( $one->item->$kind ) && is_string( $one->item->$kind ) ? $one->item->$kind : '' ), 'info', 'Updated by itself: ' . $name . ( $from ? ' ' . $from . ' >' : '' ) . ( $to ? ' ' . $to : '' ), array( 'from' => $from, 'to' => $to ) );
-			}
-		}
-	}
-
-	/**
-	 * All automatic updates are done: keep a failure of this plugin, or forget the last one.
+	 * All automatic updates are done: keep a failure of this plugin, or forget the last one. History is the work of
+	 * GuardNgin_Record.
 	 *
 	 * @param array $results Results by type.
 	 */
 	public static function remember( $results ) {
-		self::record( $results );
 		foreach ( isset( $results['plugin'] ) ? (array) $results['plugin'] : array() as $one ) {
 			if ( ! self::is_us( $one ) ) {
 				continue;
@@ -321,7 +298,7 @@ class GuardNgin_Updates {
 			$f['reach'] = $r['code'] && $r['code'] < 500 ? 1 : 0;
 			update_option( self::FAILED, $f, false );
 		}
-		GuardNgin_Runner::found( 'updates', self::point() );
+		GuardNgin_Runner::found( 'updates', static::point() );
 		GuardNgin_Lock::give( $lock );
 	}
 
@@ -455,11 +432,19 @@ class GuardNgin_Updates {
 	}
 
 	/**
-	 * After an update, also of 1.x: start to count.
+	 * After an update, also of 1.x: start to count, and show the new version on the dashboard. This is the first request
+	 * with the new files, whoever did the update.
 	 */
 	public static function upgraded() {
 		$o = self::offer();
 		update_option( self::OFFER, array( 'ok' => time() ) + $o, false );
+		$f = self::failure();
+		if ( ! $f || isset( $f['reach'] ) || empty( $f['back'] ) ) {
+			static::tell();
+		} elseif ( ! wp_next_scheduled( self::RESULT ) ) {
+			// That one asks the home page, so nobody waits for it here.
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RESULT );
+		}
 	}
 
 	/**
@@ -498,7 +483,7 @@ class GuardNgin_Updates {
 		}
 		$o   = self::offer();
 		$new = $o['version'] && version_compare( $o['version'], GUARDNGIN_VERSION, '>' );
-		$f = self::failure();
+		$f   = self::failure();
 		if ( $f && ! empty( $f['back'] ) ) {
 			// Asked a minute later, see tell().
 			$next = 'The website answers with the version before, so do not install version ' . $f['version'] . ' by hand: nothing takes it back then. The next version is installed by itself.';

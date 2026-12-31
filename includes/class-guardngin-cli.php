@@ -227,7 +227,8 @@ class GuardNgin_CLI {
 	 * ## OPTIONS
 	 *
 	 * [--approved_admins=<logins>]
-	 * : User names of the known administrators, with a comma. "none" = nobody.
+	 * : User names of the known administrators, with a comma. "none" = nobody. This also confirms names that are in the
+	 * list already.
 	 *
 	 * [--ignored=<ids>]
 	 * : Points to ignore, with a comma. "none" = nothing.
@@ -243,7 +244,13 @@ class GuardNgin_CLI {
 			}
 		}
 		if ( $new ) {
-			GuardNgin_Settings::save( $new );
+			guardngin_load_checks();
+			$new = GuardNgin_Settings::save( $new );
+			if ( isset( $assoc['approved_admins'] ) ) {
+				// A name that was in the list before is no change of it, and still has to be confirmed.
+				array_map( array( 'GuardNgin_Watch', 'approve' ), $new['approved_admins'] );
+				GuardNgin_Events::add( 'user', 'known-admin', 'info', 'Known administrators were set on the command line: ' . count( $new['approved_admins'] ), array( 'login' => implode( ', ', $new['approved_admins'] ) ) );
+			}
 		}
 		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}

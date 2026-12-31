@@ -146,7 +146,7 @@
 	// since the last check. Gives true or false.
 	function sure( what, button ) {
 		if ( 'formtest' !== what ) {
-			return Promise.resolve( ( 'fix' !== what && 'know' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) );
+			return Promise.resolve( ( ! button.getAttribute( 'data-confirm' ) && 'fix' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.textContent + '?' ) );
 		}
 		return send( 'formask', { form: button.getAttribute( 'data-form' ) } ).then( function ( r ) {
 			if ( ! r.success ) {
@@ -195,7 +195,7 @@
 					}
 				}
 				// Also when it did not work: then the point can say something else now.
-				if ( 'fix' === what || 'know' === what ) {
+				if ( 'fix' === what || 'know' === what || 'knowall' === what ) {
 					return check( module );
 				}
 			} );

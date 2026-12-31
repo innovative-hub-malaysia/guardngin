@@ -57,6 +57,14 @@ class GuardNgin_Runner {
 		'security.website'     => 'weekly',
 		'security.home_page'   => 'daily',
 		'security.hidden'      => 'weekly',
+		// Changes past WordPress: administrators, plugins, loader files, settings, PHP files in uploads.
+		'hacked.picture'       => 'daily',
+		'hacked.uploads'       => 'daily',
+		'hacked.changed'       => 'daily',
+		'hacked.database'      => 'weekly',
+		'hacked.timers'        => 'weekly',
+		'hacked.google'        => 'weekly',
+		'hacked.sitemap'       => 'weekly',
 		'files.core'           => 'weekly',
 		'files.plugins'        => 'weekly',
 		'files.plugin_folders' => 'daily',
@@ -156,6 +164,9 @@ class GuardNgin_Runner {
 				foreach ( $steps as $step ) {
 					$last[] = $id . ':' . $step;
 				}
+			} elseif ( 'hacked' === $id ) {
+				// It goes through uploads too. Together, because its last step says what the others found.
+				array_unshift( $last, $id . ':' . implode( ',', $steps ) );
 			} elseif ( $steps ) {
 				$out[] = $id . ':' . implode( ',', $steps );
 			}
@@ -562,12 +573,28 @@ class GuardNgin_Runner {
 	/**
 	 * Does this point need somebody at once?
 	 *
-	 * @param string $id Point.
+	 * @param array $i Item. calm = its id is an urgent one, but not what it says now.
 	 * @return bool
 	 */
-	private static function urgent( $id ) {
-		// Without a list of known administrators every one of them is "not confirmed yet".
-		return in_array( $id, GuardNgin_Events::URGENT, true ) && ( 'security-admins' !== $id || GuardNgin_Settings::get( 'approved_admins' ) );
+	private static function urgent( $i ) {
+		return in_array( $i['id'], GuardNgin_Events::URGENT, true ) && empty( $i['calm'] );
+	}
+
+	/**
+	 * Is an urgent point worse than before, or another one? The same words with a smaller number are good news.
+	 *
+	 * @param string $before Title.
+	 * @param string $now    Title.
+	 * @return bool
+	 */
+	private static function worse( $before, $now ) {
+		$number = static function ( $title ) {
+			return preg_match( '~\d+$~', $title, $m ) ? (int) $m[0] : 0;
+		};
+		$words  = static function ( $title ) {
+			return preg_replace( '~\d+$~', '', $title );
+		};
+		return $before !== $now && ( $words( $before ) !== $words( $now ) || $number( $now ) > $number( $before ) );
 	}
 
 	/**
@@ -610,7 +637,7 @@ class GuardNgin_Runner {
 		);
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
 		foreach ( $problems as $id => $i ) {
-			if ( isset( $new[ $id ] ) ? ! self::told( $id ) : self::urgent( $id ) && $before[ $id ] !== $i['title'] ) {
+			if ( isset( $new[ $id ] ) ? ! self::told( $i ) : self::urgent( $i ) && self::worse( $before[ $id ], $i['title'] ) ) {
 				self::event( $i );
 			}
 		}
@@ -626,12 +653,16 @@ class GuardNgin_Runner {
 	/**
 	 * Is the newest event about this point "problem"? Then it is known already, also when that was between two rounds.
 	 *
-	 * @param string $id Point.
+	 * @param array $i Item.
 	 * @return bool
 	 */
-	private static function told( $id ) {
+	private static function told( $i ) {
 		foreach ( GuardNgin_Events::all( 0, 0 ) as $e ) {
-			if ( $e['id'] === $id && in_array( $e['type'], array( 'problem', 'solved' ), true ) ) {
+			if ( 'watch-confirm' === $e['id'] && 'security-admins' === $i['id'] && ! empty( $i['calm'] ) ) {
+				// GuardNgin_Watch has said the same: confirm them. One thing to do is one line.
+				return true;
+			}
+			if ( $e['id'] === $i['id'] && in_array( $e['type'], array( 'problem', 'solved' ), true ) ) {
 				return 'problem' === $e['type'];
 			}
 		}
@@ -644,7 +675,7 @@ class GuardNgin_Runner {
 	 * @param array $i Item, with its module.
 	 */
 	private static function event( $i ) {
-		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i['id'] ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
+		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
 	}
 
 	/**
@@ -656,7 +687,7 @@ class GuardNgin_Runner {
 	public static function found( $id, $item ) {
 		self::replace( $id, $item, true );
 		$bad  = isset( self::problems( array( $id => array( 'items' => array( $item ) ) ) )[ $item['id'] ] );
-		$told = self::told( $item['id'] );
+		$told = self::told( $item );
 		if ( $bad && ! $told ) {
 			self::event( $item + array( 'module' => $id ) );
 		} elseif ( 'ok' === $item['status'] && $told ) {

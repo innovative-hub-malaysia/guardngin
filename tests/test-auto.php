@@ -62,7 +62,7 @@ group( 'events: for the portal', static function () {
 		same( "events: title $in", $out, $E::all( 0, 1 )[0]['title'] );
 	}
 	// Every urgent id is a point that exists.
-	$code = implode( '', array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'includes/checks/*.php' ) ) );
+	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php' ) ) ) );
 	same( 'events: urgent ids', array(), array_values( array_filter( $E::URGENT, static function ( $id ) use ( $code ) {
 		return false === strpos( $code, "'$id'" );
 	} ) ) );
@@ -78,16 +78,15 @@ group( 'schedule: the table', static function () {
 	}
 	// A new step must be decided: put it in GuardNgin_Runner::RHYTHM.
 	same( 'table: steps without a row', array(), array_values( array_diff( $want, array_keys( $R::RHYTHM ) ) ) );
-	// The first four come with the known holes.
-	$later = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
-	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want, $later ) ) );
+	$holes = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
+	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want ) ) );
 	same( 'table: the known holes are daily', array( 'daily' ), array_values( array_unique( array_map( static function ( $s ) use ( $R ) {
 		return $R::rhythm( 'updates', substr( $s, 8 ) );
-	}, $later ) ) ) );
+	}, $holes ) ) ) );
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page', 'errors:logs,timer', 'maillog:run', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -251,13 +250,13 @@ group( 'schedule: rounds', static function () {
 		return array( $r['kind'], count( $r['todo'] ) );
 	};
 	$R::begin( 'daily' );
-	same( 'rounds: daily', array( 'daily', 7 ), $todo() );
+	same( 'rounds: daily', array( 'daily', 8 ), $todo() );
 	$R::begin( 'weekly' );
-	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 15 ), $todo() );
+	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 16 ), $todo() );
 	array_shift( $GLOBALS['options'][ $R::ROUND ]['todo'] );
 	$R::begin( 'daily' );
 	$R::begin( 'weekly' );
-	same( 'rounds: a weekly one goes on', array( 'weekly', 14 ), $todo() );
+	same( 'rounds: a weekly one goes on', array( 'weekly', 15 ), $todo() );
 
 	// A daily round has several pieces, but does not go on for ever.
 	same( 'rounds: one piece is short, a night can have many', true, GuardNgin_Job::HARD <= 20 && $R::DAILY >= 5 * GuardNgin_Job::HARD );
@@ -291,12 +290,21 @@ group( 'events of a round', static function () {
 	same( 'round: no email', array(), $GLOBALS['mails'] );
 	same( 'round: module, but no detail', array( array( 'where' => 'hosting', 'module' => 'security' ), false ), array( GuardNgin_Events::all()[0]['data'], strpos( wp_json_encode( GuardNgin_Events::all() ), 'secret' ) ) );
 	same( 'round: known', array(), $news( $http ) );
-	same( 'round: nobody is confirmed yet', array( 'problem security-admins todo' ), $news( $http, $adm ) );
+	same( 'round: nobody is confirmed yet', array( 'problem security-admins todo' ), $news( $http, array( 'calm' => true ) + $adm ) );
 	$news( $http );
-	GuardNgin_Settings::save( array( 'approved_admins' => array( 'anna' ) ) );
 	same( 'round: a stranger', array( 'problem security-admins urgent' ), $news( $http, $adm ) );
 	same( 'round: the same stranger', array(), $news( $http, $adm ) );
 	same( 'round: one more', array( 'problem security-admins urgent' ), $news( $http, array( 'title' => 'Unknown administrators: 2' ) + $adm ) );
+	same( 'round: one less is no alarm', array(), $news( $http, $adm ) );
+	same( 'round: from "please confirm" to a stranger', array( array(), array( 'problem security-admins urgent' ) ), array( $news( $http, array( 'title' => 'Confirm the administrators once more: 2', 'calm' => true ) + $adm ), $news( $http, $adm ) ) );
+	$GLOBALS['stub_user'] = array( 'id' => 7, 'caps' => array( 'manage_options' ) );
+	$news();
+	same( 'round: who clicked "Check now" did not make the problem', array( array( 'problem security-headers todo' ), '' ), array( $news( $http ), GuardNgin_Events::all()[0]['user'] ) );
+	GuardNgin_Events::add( 'user', 'watch-admin-new', 'urgent', 'x', array( 'found' => 'check' ) );
+	GuardNgin_Events::add( 'user', 'watch-admin-new', 'urgent', 'x', array() );
+	same( 'events: found by the comparison = nobody did it', array( 'user7', '' ), array_slice( array_column( GuardNgin_Events::all(), 'user' ), 0, 2 ) );
+	$GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
+	$news( $http, $adm );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'security-headers' ) ) );
 	same( 'round: ignored is not solved', array( 'solved security-admins info' ), $news( $http ) );
 	same( 'round: comes back', array( 'problem security-admins urgent' ), $news( $adm ) );
@@ -455,6 +463,8 @@ group( 'own work in fixes', static function () {
 
 group( 'known administrators', static function () {
 	$F                  = 'GuardNgin_Fixes';
+	$GLOBALS['hooks']   = array();
+	GuardNgin_Watch::init();
 	$GLOBALS['admins']  = array( 'anna', 'bob', 'Eve' );
 	$click              = static function ( $id, $login ) use ( $F ) {
 		$GLOBALS['stub_user'] = array( 'id' => $id, 'caps' => array( 'manage_options' ) );
@@ -512,10 +522,6 @@ group( 'emails of WordPress about updates', static function () {
 		return $GLOBALS['wordpress_mails'];
 	};
 	same( 'emails: all is well', array(), $end( array( 'plugin' => array( $one( 'plugin', 'a/a.php', true ) ), 'theme' => array( $one( 'theme', 't', true ) ) ) ) );
-	// GuardNgin_Record writes them down when it is there, with tests of its own.
-	if ( ! class_exists( 'GuardNgin_Record' ) ) {
-		same( 'emails: in History', array( 'Updated by itself: t 1.0 > 1.1', 'Updated by itself: a/a.php 1.0 > 1.1' ), array_column( GuardNgin_Events::all(), 'title' ) );
-	}
 	same( 'emails: a theme failed', array( 'fail: u' ), $end( array( 'theme' => array( $one( 'theme', 't', true ), $one( 'theme', 'u', $fail ) ) ) ) );
 	same( 'emails: a plugin that failed alone', array( 'fail: a' ), $end( array( 'plugin' => array( $one( 'plugin', 'a', $fail ) ) ) ) );
 	same( 'emails: another plugin stopped them', false, GuardNgin_Updates::no_email( false, array( $one( 'plugin', 'a', $fail ) ) ) );

@@ -89,7 +89,7 @@ class GuardNgin_Check_Security {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
 		$real = wp_list_pluck( $rows, 'user_login' );
 		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
-		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved() );
+		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ) );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
@@ -113,20 +113,37 @@ class GuardNgin_Check_Security {
 	 * @param array $real Logins in the database.
 	 * @param array $seen Logins that wp-admin shows.
 	 * @param array $ok   Known logins.
+	 * @param array $wait Logins from the list of before version 1.3, that a person confirms once.
+	 * @param array $made Login => when the account was made.
 	 * @return array
 	 */
-	public static function judge_admins( $real, $seen, $ok ) {
-		$t   = 'GuardNgin_Tools';
-		$out = array();
-		$hid = array_udiff( $real, $seen, 'strcasecmp' );
+	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array() ) {
+		$t    = 'GuardNgin_Tools';
+		$out  = array();
+		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
+		$bad  = array_udiff( $real, $ok, 'strcasecmp' );
+		$old  = array_uintersect( $bad, $wait, 'strcasecmp' );
+		$odd  = array_udiff( $bad, $wait, 'strcasecmp' );
+		$name = static function ( $list ) use ( $t, $made ) {
+			// An account that was made last week between others that are years old: a person sees that at once.
+			$all = array();
+			foreach ( $list as $login ) {
+				$all[] = $login . ( empty( $made[ $login ] ) ? '' : ' (account from ' . substr( $made[ $login ], 0, 10 ) . ')' );
+			}
+			return $t::join( $all, 15 );
+		};
 		if ( $hid ) {
 			$out[] = $t::item( 'security-hidden-admin', 'ask', 'Administrators that wp-admin does not show: ' . count( $hid ), $t::join( $hid ) . '. This is a sign of a hack. Ask the hosting company for a copy of all files and the database as they are now. Then ask them to remove these accounts, and to look for the code that hides them.' );
 		}
-		if ( ! $ok ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $t::join( $real, 15 ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' );
+		// calm: nobody is strange here, a person only has to say it once. GuardNgin_Runner does not call that urgent.
+		if ( ! $bad ) {
+			$out[] = $t::item( 'security-admins', 'ok', 'All administrators are known: ' . count( $real ) );
+		} elseif ( ! $ok && ! $old ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $name( $real ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' ) + array( 'calm' => true );
+		} elseif ( ! $odd ) {
+			$out[] = $t::item( 'security-admins', 'ask', 'Confirm the administrators once more: ' . count( $old ), $name( $old ) . '. You know them from before. Now GuardNgin also protects this list from somebody who can write into the database, so a person has to say once that it is right. Do all of them still belong here? Then one click is enough. If not, first delete that account under Users.' ) + array( 'calm' => true );
 		} else {
-			$bad   = array_udiff( $real, $ok, 'strcasecmp' );
-			$out[] = $t::item( 'security-admins', $bad ? 'ask' : 'ok', $bad ? 'Unknown administrators: ' . count( $bad ) : 'All administrators are known: ' . count( $real ), $bad ? $t::join( $bad ) . '. Not in the list of known administrators. Find out who made this account, and when.' : '' );
+			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. No person has confirmed this. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
 		}
 		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
 			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator has the login name that robots try first', 'The name is "admin". Make a new account, move the content to it, then delete this one.' );

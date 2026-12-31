@@ -311,10 +311,12 @@ class GuardNgin_Check_Updates {
 	public static function holes() {
 		$t    = 'GuardNgin_Tools';
 		$next = self::next_core();
-		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'private' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
+		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'private' => array(), 'child' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
 		$out  = array();
 		foreach ( GuardNgin_Holes::compare() as $x ) {
-			$by[ $x['state'] ][] = 'hit' === $x['state'] ? $x : trim( $x['name'] . ' ' . $x['version'] );
+			// Of the themes only child themes are not asked for.
+			$state          = 'private' === $x['state'] && 'theme' === $x['kind'] ? 'child' : $x['state'];
+			$by[ $state ][] = 'hit' === $state ? $x : trim( $x['name'] . ' ' . $x['version'] );
 		}
 		foreach ( $by['hit'] as $x ) {
 			$fix = 'core' === $x['kind'] ? $next['version'] : $x['fix'];
@@ -338,8 +340,13 @@ class GuardNgin_Check_Updates {
 		if ( $by['unlisted'] ) {
 			$out[] = $t::item( 'updates-holes-unlisted', 'info', 'Not in the list of known holes: ' . count( $by['unlisted'] ), $t::join( $by['unlisted'], 12 ) . '. Nobody has reported a hole there, or nobody has looked.' );
 		}
-		if ( $by['private'] ) {
-			$out[] = $t::item( 'updates-holes-private', 'info', 'Not checked, looks made for this website: ' . count( $by['private'] ), $t::join( $by['private'], 12 ) . '. The names were not sent to the public lists. Look who made them. A plugin from wordpress.org is only here when it has no readme.' );
+		if ( $by['private'] || $by['child'] ) {
+			$say   = array(
+				$by['private'] ? 'Plugins: ' . $t::join( $by['private'], 12 ) . '. Look who made them. A plugin from wordpress.org is only here when it has no readme.' : '',
+				$by['child'] ? 'Child theme: ' . $t::join( $by['child'], 12 ) . '. That is normal: it is made for one website, and gets no updates.' : '',
+				'The names were not sent to the public lists.',
+			);
+			$out[] = $t::item( 'updates-holes-private', 'info', 'Not checked, looks made for this website: ' . count( array_merge( $by['private'], $by['child'] ) ), implode( ' ', array_filter( $say ) ) );
 		}
 		$odd = array_merge( $by['numbers'], $by['unclear'] );
 		if ( $odd ) {
