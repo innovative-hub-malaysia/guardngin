@@ -1765,7 +1765,7 @@ site( 'old logins', static function () {
 	$r = GuardNgin_Fixes::apply( 'end-old-logins', 'automatic' );
 	same( 'logins: ended', array( true, 1, array( 'b' ), $start[3], $start[12] ), array( $r['ok'], preg_match( '~: 2\.$~', $r['message'] ), $keys( 2 ), $db->tokens[3], $db->tokens[12] ) );
 	same( 'logins: the next night nothing', 'ok', $point() );
-	same( 'logins: one line in History, no name', array( 1, 0 ), array( count( GuardNgin_Fixes::log() ), preg_match( '~user|admin@|192~', wp_json_encode( GuardNgin_Fixes::log() ) ) ) );
+	same( 'logins: one line in History, no name', array( 1, 0 ), array( count( GuardNgin_Fixes::log() ), preg_match( '~user|admin@|192\.~', wp_json_encode( GuardNgin_Fixes::log() ) ) ) );
 
 	// Somebody logs in at the same moment.
 	$db->tokens = $start;

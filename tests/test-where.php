@@ -42,7 +42,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php' ) ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
@@ -111,7 +111,7 @@ group( 'where: every point is decided', static function () {
 		'pictures-saved',
 		'pictures-nobody',
 		'settings-identity', 'settings-address', 'settings-admin-email', 'settings-admin-email-waiting', 'settings-timezone', 'settings-home', 'settings-search', 'settings-permalinks', 'settings-privacy', 'settings-comments', 'settings-open-comments', 'settings-waiting-comments',
-		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread',
+		'house-empty-files', 'house-downloads', 'house-myisam', 'house-old-enquiries', 'house-db-size', 'house-transients', 'house-rows', 'house-tables-unread', 'house-files', 'house-files-log', 'house-files-backup', 'house-files-wait',
 		'email-mx',
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
 		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-sitemap', 'content-tests',

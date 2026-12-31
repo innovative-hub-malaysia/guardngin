@@ -62,7 +62,7 @@ group( 'events: for the portal', static function () {
 		same( "events: title $in", $out, $E::all( 0, 1 )[0]['title'] );
 	}
 	// Every urgent id is a point that exists.
-	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php' ) ) ) );
+	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ) ) ) );
 	same( 'events: urgent ids', array(), array_values( array_filter( $E::URGENT, static function ( $id ) use ( $code ) {
 		return false === strpos( $code, "'$id'" );
 	} ) ) );

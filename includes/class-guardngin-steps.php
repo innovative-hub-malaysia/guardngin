@@ -9,7 +9,7 @@
  * So nothing outside a step may change what the work does next: no time, no random word, no file.
  *
  * A change that is in place already waits for its next step only some minutes. Then the old content comes back:
- * GuardNgin_Htaccess::finish() and GuardNgin_Https::finish().
+ * GuardNgin_Htaccess::finish(), GuardNgin_Https::finish() and GuardNgin_Leftovers::finish().
  *
  * @package GuardNgin
  */
@@ -237,6 +237,7 @@ class GuardNgin_Steps {
 		if ( $work && $work['open'] ) {
 			GuardNgin_Htaccess::drop( $work['open'] );
 			GuardNgin_Https::drop( $work['open'] );
+			class_exists( 'GuardNgin_Leftovers' ) && GuardNgin_Leftovers::NOTE === $work['open'] && GuardNgin_Leftovers::cancel();
 		}
 	}
 

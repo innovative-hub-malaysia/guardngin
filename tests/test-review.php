@@ -185,6 +185,7 @@ function own_options() {
 			$all[ $class . '::' . $one[1] ] = $one[2];
 		}
 	}
+	unset( $all['GuardNgin_Copies::DATA'] ); // Only the start of a name, see test-copies.php.
 	return array_values( array_filter( $all, static function ( $name ) use ( $code ) {
 		return preg_match( '~(?:(?:get|update|add|delete)_option|::fresh)\( ' . preg_quote( $name, '~' ) . '\b~', $code );
 	}, ARRAY_FILTER_USE_KEY ) );

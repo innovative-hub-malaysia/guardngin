@@ -712,6 +712,7 @@ class GuardNgin_Runner {
 		foreach ( $solved as $id => $title ) {
 			GuardNgin_Events::add( 'solved', $id, 'info', $title );
 		}
+		GuardNgin_Copies::expire();
 		if ( $kind ) {
 			GuardNgin_Schedule::ended( $kind );
 		}

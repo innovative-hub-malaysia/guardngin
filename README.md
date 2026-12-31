@@ -307,15 +307,18 @@ A file there that the server does not accept answers 500 for everything, and the
 
 | File | It goes only when |
 |---|---|
-| `error_log` in `wp-admin`, `wp-includes` or a folder below | The first line and the last lines are those of a log of PHP, no PHP code in the whole file, no new line for 7 days, and it is not the log that PHP is told to use |
+| `error_log` in `wp-admin`, `wp-includes` or a folder below | The first line and the last lines are those of a log of PHP, nothing in the whole file that a log never has, no new line for 7 days, and it is not the log that PHP is told to use |
 | `wp-admin/.rnd` | Exactly 1,024 bytes, no PHP code, and no PHP file of WordPress, the plugins, must-use plugins and themes names it |
 
-- Both: a real file without a second name, no link on the way, the same owner as `wp-load.php`, not larger than 64 MB. When one of these is wrong, `files-core-extra` names the file with the reason.
-- 7 days and not 1, because "Errors" counts the last 7 days with these logs. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first.
-- The newest complete backup of UpdraftPlus must hold the same file, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. Without that nothing is deleted, and `house-files-backup` says why: no backup, no files of WordPress in it (only UpdraftPlus Premium saves them), only in the remote storage, no PHP module zip, another content. A file that is younger than the backup waits for the next one.
+- Both: a real file without a second name, no link on the way, the same owner as `wp-load.php`, not larger than 64 MB.
+- The name alone says nothing. What a log never has (`SIGNS`): PHP code, bytes that are no text, more than 500 letters and numbers in one piece or 8 lines of them, a piece of more than 2,000 characters without a space, or more than half of the lines without a date and not of a stack trace. Measured on 13 real logs: at most 81 and 167 characters, and 11% of the lines. Such a file is the point `files-false-name`, urgent, with the reason. No fix and no click deletes it.
+- 7 days and not 1, because "Errors" counts the last 7 days with these logs. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first. When visitors can read a log that stays, `house-files-open` says so, and that is urgent.
+- `GuardNgin_Copies` makes the copy: gzip, name, rights, time and SHA-256, in one option for each file (`guardngin_copy_...`, not loaded at the start). It is read back, unpacked and compared before the file goes. Limits: 5 MB, 1 MB packed, 20 copies, and what `max_allowed_packet` allows. After 30 days the copy is deleted at the end of a round, with a line in History. Deleting GuardNgin deletes the copies too.
+- A file that cannot have a copy must be in the newest complete backup of UpdraftPlus on the server, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. `house-files-backup` says why not. The free UpdraftPlus has no files of WordPress in its backup.
 - The fix takes the names from the check, at most 2 days old, and looks at everything again before each file. It deletes one file by its full name, at most 20 in a round.
-- Then the home page, one more page and the login must answer as before. If not, the files come back from the backup, and the point says that somebody has to look.
-- There is no Undo. History has name, size, date and kind of each file and the name of the zip that holds it.
+- Then the home page, one more page and the login must answer as before. If not, or when the next steps never come, the files come back (`guardngin_leftovers_open`).
+- Undo puts the files back from their copies, never over a file that is there again. A file from the backup zip has no Undo.
+- History and the point say what was in the log (`tell()`). Only the words of PHP itself are shown, without personal data. A message that a plugin wrote itself is only counted. Of the lines `UDRPC` of UpdraftPlus the refused ones are counted; accepted ones are not in a log, and debug lines can hold keys, so no text of them is shown.
 
 ## A change in steps
 
@@ -358,6 +361,10 @@ Two steps, `https-address` and `force-https`, never in the same night. Only the 
 **Old addresses.** `security-https-old` counts posts, settings and stored addresses of Yoast SEO that still have http. Nothing is replaced in the database. `guid` is never counted and must never change. Yoast makes its addresses new by itself when `home` changes.
 
 `GuardNgin_Watch`, the time of the round and the name for the portal ignore http, https and www, so the change raises no alarm.
+
+### Back to 1.3.8 or older
+
+Nothing to do. The copies of deleted files (`guardngin_copies`, `guardngin_copy_...`) stay in the database, because the older versions do not know them. Use Undo before, when you want a file back.
 
 ### Back to 1.3.6 or older
 

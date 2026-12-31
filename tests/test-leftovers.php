@@ -21,6 +21,14 @@ foreach ( array(
 	}
 }
 
+/** The database says how large a question can be. */
+class Left_Db extends House_Db {
+	public $packet = '16777216';
+	public function get_var( $q ) {
+		return 'SELECT @@max_allowed_packet' === $q ? $this->packet : parent::get_var( $q );
+	}
+}
+
 /** Lines of a log, the last one so many days old. */
 function a_log( $days = 30, $more = '' ) {
 	return '[' . gmdate( 'd-M-Y H:i:s', time() - (int) ( ( $days + 100 ) * 86400 ) ) . " UTC] PHP Warning:  Old in /home/x/public_html/wp-admin/a.php on line 1\nStack trace:\n#0 {main}\n[" . gmdate( 'd-M-Y H:i:s', time() - (int) ( $days * 86400 ) ) . " UTC] PHP Fatal error:  Uncaught Error: Call to undefined function shop_a() in /home/x/public_html/wp-content/plugins/shop/shop.php:7\n$more";
@@ -80,6 +88,7 @@ function sweep() {
 	clearstatcache();
 	$GLOBALS['options'] = array();
 	$GLOBALS['answers'] = array();
+	$GLOBALS['bodies']  = array();
 	$GLOBALS['took']    = 0;
 }
 
@@ -122,6 +131,7 @@ function sweep_up() {
 function leftover_group( $name, $run ) {
 	group( $name, static function () use ( $run ) {
 		$GLOBALS['requests'] = array();
+		$db                  = $GLOBALS['wpdb'];
 		sweep();
 		foreach ( array( 'wp-admin/includes', 'wp-includes/widgets' ) as $dir ) {
 			is_dir( ABSPATH . $dir ) || mkdir( ABSPATH . $dir, 0777, true );
@@ -129,6 +139,7 @@ function leftover_group( $name, $run ) {
 		$load = is_file( ABSPATH . 'wp-load.php' );
 		$load || file_put_contents( ABSPATH . 'wp-load.php', '<?php' );
 		house( array( 'plugins/hello/hello.php' => '<?php // Nothing.' ), array() );
+		$GLOBALS['wpdb']   = new Left_Db();
 		$GLOBALS['server'] = static function ( $url ) {
 			$GLOBALS['slept'] += $GLOBALS['took'];
 			$path = parse_url( $url, PHP_URL_PATH );
@@ -137,11 +148,15 @@ function leftover_group( $name, $run ) {
 			if ( count( $all ) > 1 ) {
 				array_shift( $GLOBALS['answers'][ $path ] );
 			}
+			if ( isset( $GLOBALS['bodies'][ $path ] ) ) {
+				return array( 'code' => $code, 'headers' => array(), 'body' => $GLOBALS['bodies'][ $path ] );
+			}
 			return array( 'code' => $code, 'headers' => array(), 'body' => '<html><head><title>Example</title></head></html>' );
 		};
 		try {
 			$run();
 		} finally {
+			$GLOBALS['wpdb'] = $db;
 			$GLOBALS['server'] = null;
 			sweep();
 			$load || unlink( ABSPATH . 'wp-load.php' );
@@ -171,7 +186,10 @@ leftover_group( 'leftovers: what a file is', static function () {
 	}
 	// Across the border of two pieces.
 	$long = a_log( 130 ) . '[';
-	lay( $log, $long . str_repeat( 'x', MB_IN_BYTES - strlen( $long ) - 3 ) . '<?php' . "\n" . a_log() );
+	$fill = static function ( $n ) {
+		return substr( str_repeat( 'some words ', (int) ceil( $n / 11 ) ), 0, $n );
+	};
+	lay( $log, $long . $fill( MB_IN_BYTES - strlen( $long ) - 3 ) . '<?php' . "\n" . a_log() );
 	same( 'log with code between two pieces', 'odd has PHP code in it', state( $log ) );
 	lay( $log, a_log( 130 ) . str_repeat( "#1 a long line\n", 90000 ) . a_log() );
 	same( 'long log', 'good', state( $log ) );
@@ -179,7 +197,7 @@ leftover_group( 'leftovers: what a file is', static function () {
 	same( 'another first line', 'odd does not begin like a log of PHP', state( $log ) );
 	lay( $log, '' );
 	same( 'empty', 'odd does not begin like a log of PHP', state( $log ) );
-	lay( $log, a_log( 130 ) . str_repeat( 'x', 70000 ) );
+	lay( $log, a_log( 130 ) . $fill( 70000 ) );
 	same( 'other lines at the end', 'odd its last lines are not those of a log of PHP', state( $log ) );
 	lay( $log, a_log( 0.01 ), 30 );
 	same( 'a line of today, although the file looks old', 0, strpos( state( $log ), 'grows last line ' ) );
@@ -219,13 +237,16 @@ leftover_group( 'leftovers: what a file is', static function () {
 	ini_set( 'error_log', ABSPATH . $log );
 	same( 'the log in use', 0, strpos( state( $log ), 'used ' ) );
 	ini_set( 'error_log', (string) $ini );
+	$code = 'define( "ABSPATH", ' . var_export( ABSPATH, true ) . ' ); foreach ( array( "KB" => 1024, "MB" => 1048576, "DAY" => 86400 ) as $k => $v ) { define( $k . ( "DAY" === $k ? "_IN_SECONDS" : "_IN_BYTES" ), $v ); } require ' . var_export( GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', true ) . '; echo implode( " ", array_slice( GuardNgin_Leftovers::look( "wp-admin/error_log" ), 0, 2 ) );';
+	same( 'PHP does not say where its log is', 'used PHP of this server does not say where its log is', shell_exec( escapeshellarg( PHP_BINARY ) . ' -n -d disable_functions=ini_get -r ' . escapeshellarg( $code ) . ' 2>&1' ) );
 	same( 'the big log in the public folder is not one of them', array(), call_user_func( static function () {
 		lay( 'error_log', a_log() );
 		return array_values( array_diff( GuardNgin_Leftovers::find(), array( 'wp-admin/error_log', 'wp-admin/.rnd' ) ) );
 	} ) );
 } );
 
-leftover_group( 'leftovers: the backup', static function () {
+leftover_group( 'leftovers: the backup, for a file that cannot have a copy', static function () {
+	$GLOBALS['wpdb']->packet = '65536';
 	$log  = 'wp-admin/error_log';
 	$text = a_log();
 	lay( $log, $text );
@@ -233,7 +254,7 @@ leftover_group( 'leftovers: the backup', static function () {
 		$all = left_points();
 		return key( $all ) . ' ' . current( $all );
 	};
-	same( 'no backup', 1, preg_match( '~^house-files-backup ask .*: 1 \| wp-admin/error_log\. There is no complete backup yet~', $one() ) );
+	same( 'no backup', 1, preg_match( '~^house-files-backup ask .*: 1 \| wp-admin/error_log\. GuardNgin cannot keep a copy .* complete backup\. There is none yet~', $one() ) );
 	backed_up( null );
 	same( 'backup without WordPress', 1, preg_match( '~^house-files-backup ask .*has no files of WordPress itself~', $one() ) );
 	sweep();
@@ -301,7 +322,7 @@ leftover_group( 'leftovers: who names .rnd', static function () {
 	$first = GuardNgin_Check_Housekeeping::known_files( new GuardNgin_Job() );
 	$say   = left_points();
 	GuardNgin_Job::clock( null );
-	same( 'in pieces', array( null, true, array( 'house-files', 'house-files-log', 'house-files-backup' ) ), array( $first, $GLOBALS['pieces'] > 3, array_keys( $say ) ) );
+	same( 'in pieces', array( null, true, array( 'house-files', 'house-files-log' ) ), array( $first, $GLOBALS['pieces'] > 3, array_keys( $say ) ) );
 	same( 'a log that grows says its last error, without the path', 1, preg_match( '~^ask PHP writes errors into the folders of WordPress: 1 \| wp-admin/includes/error_log\. The last one: Uncaught Error: Call to undefined function shop_a\(\) in wp-content/plugins/shop/shop\.php:7\. Update ~', $say['house-files-log'] ) );
 } );
 
@@ -331,7 +352,7 @@ leftover_group( 'leftovers: they go', static function () {
 	same( 'the round does it', array( 'housekeeping' ), GuardNgin_Fixes::next() );
 	$log_line = GuardNgin_Fixes::log()[0];
 	same( 'they are gone, the others stay', array( array(), true, true, true ), array( $there(), is_file( ABSPATH . 'wp-admin/includes/error_log' ), is_file( ABSPATH . 'wp-admin/error_log.php' ), is_file( ABSPATH . 'error_log' ) ) );
-	same( 'History', array( true, 1, 1 ), array( $log_line['ok'], preg_match( '~^Deleted 3: .*wp-admin/error_log \(log of PHP errors, [\d,]+ bytes, of \d{4}-\d\d-\d\d, in the backup b3-wpcore\.zip\)~', $log_line['message'] ), preg_match( '~\.rnd \(random data of OpenSSL, 1,024 bytes, .* The website answers as before\.$~', $log_line['message'] ) ) );
+	same( 'History', array( true, 1, 1 ), array( $log_line['ok'], preg_match( '~^Deleted 3: .*wp-admin/error_log \(log of PHP errors, [\d,]+ bytes, of \d{4}-\d\d-\d\d, copy in the database\)~', $log_line['message'] ), preg_match( '~\.rnd \(random data of OpenSSL, 1,024 bytes, .* The website answers as before\.$~', $log_line['message'] ) ) );
 	$events = array_filter( get_option( 'guardngin_events' ), static function ( $e ) {
 		return 'A leftover file was deleted' === $e['title'];
 	} );
@@ -375,9 +396,14 @@ leftover_group( 'leftovers: they go', static function () {
 	$r = sweep_up();
 	same( 'another content since the check', array( array( $log ), 1 ), array( $there(), preg_match( '~error_log \(changed since the check\)~', $r['message'] ) ) );
 	$make();
+	$GLOBALS['wpdb']->packet = '65536';
+	$r = sweep_up();
+	same( 'no copy is possible: from the backup, without Undo', array( true, array(), 1, false ), array( $r['ok'], $there(), preg_match( '~, in the backup b3-wpcore\.zip\)~', $r['message'] ), isset( GuardNgin_Fixes::log()[0]['old'] ) ) );
+	$make();
 	backed_up( null, 1 );
 	$r = sweep_up();
-	same( 'a new backup without them', array( false, 3, 1 ), array( $r['ok'], count( $there() ), preg_match( '~^Nothing was deleted\. Not deleted: .*not in the newest complete backup~', $r['message'] ) ) );
+	same( 'no copy, and a new backup without them', array( false, 3, 1 ), array( $r['ok'], count( $there() ), preg_match( '~^Nothing was deleted\. Not deleted: .*not in the newest complete backup~', $r['message'] ) ) );
+	$GLOBALS['wpdb']->packet = '16777216';
 	$make();
 	$GLOBALS['options']['guardngin_leftovers']['time'] -= 3 * 86400;
 	$r = sweep_up();
@@ -391,13 +417,27 @@ leftover_group( 'leftovers: they go', static function () {
 		chmod( ABSPATH . 'wp-admin', 0555 );
 		$r = sweep_up();
 		chmod( ABSPATH . 'wp-admin', 0755 );
-		same( 'the server does not allow it', array( array( $log, 'wp-admin/.rnd' ), 1 ), array( $there(), preg_match( '~error_log \(the server did not allow it\)~', $r['message'] ) ) );
+		same( 'the server does not allow it, and no copy is left of what stays', array( array( $log, 'wp-admin/.rnd' ), array( $deep ), 1 ), array( $there(), array_column( GuardNgin_Copies::all(), 'name' ), preg_match( '~error_log \(the server did not allow it\)~', $r['message'] ) ) );
 	}
-	// The timer never comes back.
+	// The timer never comes back: a visitor brings the files back.
 	$make();
 	$GLOBALS['took'] = 8;
-	GuardNgin_Fixes::apply( 'known-files', 'automatic' );
-	same( 'the text when the timer does not go on', 1, preg_match( '~did not come in time\. History shows each file~', GuardNgin_Fixes::off( 'known-files' )['message'] ) );
+	$n = 0;
+	do {
+		GuardNgin_Fixes::apply( 'known-files', 'automatic' );
+	} while ( 3 === count( $there() ) && ++$n < 20 );
+	GuardNgin_Rules::finish();
+	$GLOBALS['slept'] += GuardNgin_Htaccess::WAIT + 1;
+	GuardNgin_Rules::finish();
+	same( 'the next steps can still come', true, count( $there() ) < 3 && isset( $GLOBALS['options']['guardngin_leftovers_open'] ) );
+	$GLOBALS['slept'] += GuardNgin_Steps::GAP + 1;
+	GuardNgin_Rules::finish();
+	same( 'the next steps did not come: all is as before', array( array_keys( $all ), false, true ), array( $there(), isset( $GLOBALS['options']['guardngin_leftovers_open'] ), array_map( static function ( $n ) {
+		return file_get_contents( ABSPATH . $n );
+	}, array_keys( $all ) ) === array_values( $all ) ) );
+	same( 'and History says so', 1, count( array_filter( get_option( 'guardngin_events' ), static function ( $e ) {
+		return 0 === strpos( $e['title'], 'Deleted leftover files were put back: ' ) && 'info' === $e['status'];
+	} ) ) );
 } );
 
 leftover_group( 'leftovers: the point of the files of WordPress', static function () {
@@ -416,8 +456,343 @@ leftover_group( 'leftovers: the point of the files of WordPress', static functio
 	$say = '';
 	foreach ( $out as $i ) {
 		$say .= 'files-core-extra' === $i['id'] ? $i['detail'] : '';
+		$false = 'files-false-name' === $i['id'] ? $i : ( isset( $false ) ? $false : null );
 	}
-	same( 'odd ones stay there, with the reason', array( 1, 1, 1, 0, 0 ), array( substr_count( $say, 'wp-admin/includes/error_log (has PHP code in it)' ), substr_count( $say, 'wp-admin/.rnd (has not the size of a file of OpenSSL)' ), substr_count( $say, 'wp-admin/odd.php' ), substr_count( $say, 'wp-admin/error_log' ), substr_count( $say, 'widgets/error_log' ) ) );
+	same( 'other files stay a point of their own', array( 1, 0 ), array( substr_count( $say, 'wp-admin/odd.php' ), substr_count( $say, 'error_log' ) + substr_count( $say, '.rnd' ) ) );
+	same( 'a false name is urgent, with the reason in the sentence', array( 'ask', 'Files that are not what their name says: 2', '', 1, 1, 0, 1, true, 'hosting' ), array( $false['status'], $false['title'], $false['fix'], substr_count( $false['detail'], 'wp-admin/includes/error_log is called error_log, but has PHP code in it' ), substr_count( $false['detail'], 'wp-admin/.rnd is called .rnd, but has not the size of a file of OpenSSL' ), substr_count( $false['detail'], 'widgets/error_log' ), substr_count( $false['detail'], 'Do not delete it' ), in_array( 'files-false-name', GuardNgin_Events::URGENT, true ), GuardNgin_Tools::place( array( 'items' => array( $false ) ) )['items'][0]['where'] ) );
 	unlink( ABSPATH . 'wp-admin/index.php' );
 	$had || unlink( ABSPATH . 'wp-admin/includes/update.php' );
+} );
+
+leftover_group( 'leftovers: a name that only looks alike', static function () {
+	foreach ( array( 'error_log.php', 'error.log', 'log.php', '.error_log', 'Error_Log', 'ERROR_LOG', 'error_log ', ' error_log', 'error_log.txt', 'error_log~', "error_log\0", 'error-log' ) as $name ) {
+		same( 'not known: ' . trim( json_encode( $name ), '"' ), array( '', '' ), array( GuardNgin_Leftovers::kind( 'wp-admin/' . $name ), GuardNgin_Leftovers::kind( 'wp-includes/x/' . $name ) ) );
+	}
+	// In the real folders: only one of them is found, and none of the others ever goes.
+	$others = array( 'error_log.php', 'error.log', 'log.php', '.error_log', 'error_log ' );
+	foreach ( $others as $name ) {
+		lay( 'wp-admin/includes/' . $name, a_log() );
+	}
+	mkdir( ABSPATH . 'wp-admin/error_log' );
+	lay( 'wp-admin/error_log/x', a_log() );
+	lay( 'wp-includes/widgets/error_log', a_log() );
+	same( 'found', array( 'wp-includes/widgets/error_log' ), GuardNgin_Leftovers::find() );
+	same( 'a folder with this name', 'odd a link, or not a file', state( 'wp-admin/error_log' ) );
+	left_points( true );
+	$GLOBALS['options']['guardngin_leftovers']['files'] += array( 'wp-admin/error_log' => 'x', 'wp-admin/includes/error.log' => hash( 'sha256', a_log() ) );
+	sweep_up();
+	clearstatcache();
+	same( 'only the real one is gone', array( false, true, 5 ), array( is_file( ABSPATH . 'wp-includes/widgets/error_log' ), is_file( ABSPATH . 'wp-admin/error_log/x' ), count( array_filter( $others, static function ( $n ) {
+		return is_file( ABSPATH . 'wp-admin/includes/' . $n );
+	} ) ) ) );
+	foreach ( $others as $name ) {
+		unlink( ABSPATH . 'wp-admin/includes/' . $name );
+	}
+	wipe( ABSPATH . 'wp-admin/error_log' );
+} );
+
+leftover_group( 'leftovers: something hidden in the middle of a log', static function () {
+	$log = 'wp-admin/error_log';
+	$mid = static function ( $text ) use ( $log ) {
+		lay( $log, a_log( 200 ) . $text . "\n" . str_repeat( a_log( 100 ), 10 ) . a_log() );
+		return state( $log );
+	};
+	$b64 = substr( base64_encode( str_repeat( hash( 'sha512', 'x', true ), 40 ) ), 0, 2000 );
+	same( 'packed in one piece', 'odd has packed data in it', $mid( substr( $b64, 0, 501 ) ) );
+	same( '500 are not enough', 'good', $mid( substr( $b64, 0, 500 ) ) );
+	same( 'packed, in a line with a date', 'odd has packed data in it', $mid( '[01-Jan-2024 10:00:00 UTC] PHP Warning:  ' . $b64 ) );
+	same( 'packed, over many short lines', 'odd has packed data in it', $mid( rtrim( chunk_split( $b64, 76, "\n" ) ) ) );
+	same( 'packed, over many short lines of Windows', 'odd has packed data in it', $mid( rtrim( chunk_split( $b64, 76, "\r\n" ) ) ) );
+	same( 'bytes that are no text', 'odd has bytes in it that are no text', $mid( "a \x00 b" ) );
+	same( 'letters of other languages, a tab and colours are text', 'good', $mid( "\tSalam \xe4\xbd\xa0 \x1b[31mred" ) );
+	same( 'a long piece without a space', 'odd has a very long piece without a space', $mid( substr( str_repeat( '{"a":"b"},', 201 ), 0, 2001 ) ) );
+	same( 'JSON of 2,000 is allowed', 'good', $mid( substr( str_repeat( '{"a":"b"},', 201 ), 0, 2000 ) ) );
+	same( 'code says more than the rest', 'odd has PHP code in it', $mid( $b64 . "\n\x00\n<?php" ) );
+	same( 'the rest of long SQL errors', 'good', $mid( str_repeat( "WHEN `type` = 9 THEN `IP`\n", 15 ) ) );
+	same( 'mostly other lines', 'odd has mostly lines that are not those of a log of PHP', $mid( str_repeat( "some words here\n", 100 ) ) );
+	// Across the border of two pieces, and lines of a second piece.
+	$head = a_log( 200 );
+	$fill = str_repeat( "#1 a line of a trace\n", (int) ( MB_IN_BYTES / 21 ) );
+	$fill = substr( $fill, 0, MB_IN_BYTES - strlen( $head ) - 251 ) . "\n";
+	lay( $log, $head . $fill . substr( $b64, 0, 501 ) . "\n" . a_log() );
+	same( 'packed across two pieces', 'odd has packed data in it', state( $log ) );
+	lay( $log, $head . $b64 . "\n" . $fill . '<?php' . "\n" . a_log() );
+	same( 'code in a later piece still says more', 'odd has PHP code in it', state( $log ) );
+	lay( $log, $head . $b64 . "\n" . $fill . a_log() );
+	same( 'packed in the first of two pieces', 'odd has packed data in it', state( $log ) );
+	lay( $log, $head . str_repeat( $fill, 3 ) . a_log() );
+	same( 'a long good log', 'good', state( $log ) );
+	lay( $log, $head . str_repeat( "some words here\n", 200000 ) . a_log() );
+	same( 'a long one with other lines', 'odd has mostly lines that are not those of a log of PHP', state( $log ) );
+	// Such a file never goes, whatever is in the option.
+	lay( $log, $head . $b64 . "\n" . a_log() );
+	left_points( true );
+	same( 'no point of this check, and nothing kept', array( array(), false ), array( left_points(), get_option( 'guardngin_leftovers' ) ) );
+	update_option( 'guardngin_leftovers', array( 'time' => time(), 'files' => array( $log => hash_file( 'sha256', ABSPATH . $log ) ) ) );
+	$r = GuardNgin_Fixes::apply( 'known-files' );
+	same( 'also not by a click', array( false, true, 1, array() ), array( $r['ok'], is_file( ABSPATH . $log ), preg_match( '~error_log \(has packed data in it\)~', $r['message'] ), GuardNgin_Copies::all() ) );
+} );
+
+leftover_group( 'leftovers: what a log says', static function () {
+	$log  = 'wp-admin/error_log';
+	$line = static function ( $day, $text ) {
+		return "[$day 01:02:03 UTC] $text\n";
+	};
+	$no   = 'UDRPC (key.of.somebody, error): ';
+	lay( $log, $line( '02-Jan-2020', 'PHP Warning:  Undefined array key 5 in /home/x/public_html/wp-content/plugins/shop/a.php on line 7' )
+		. $line( '03-Jan-2020', 'PHP Warning:  Undefined array key 71 in /home/x/public_html/wp-content/plugins/shop/a.php on line 7' )
+		. $line( '04-Jan-2020', 'PHP Notice:  Mail to anna@example.com failed in /opt/private/lib/mail.php on line 1' )
+		. str_repeat( $line( '05-Jan-2020', 'Order 881 of Anna Example, secret=abc123' ), 3 )
+		. $line( '06-Jan-2020', "WordPress database error Duplicate entry 'anna' for query INSERT INTO x VALUES ('anna')" )
+		. "a second line of it\n"
+		. $line( '17-Oct-2020', $no . 'Signature verification failed; discarding' )
+		. $line( '18-Oct-2020', $no . 'Could not decrypt incoming message' )
+		. $line( '19-Oct-2020', 'UDRPC (key.of.somebody, notice): Unencrypted symmetric key (hex): abcdef0123456789' )
+		. $line( '20-Oct-2020', 'PHP Deprecated:  strlen(): Passing null in /home/x/public_html/wp-includes/a.php on line 1' ) );
+	$say = GuardNgin_Leftovers::tell( $log );
+	same( 'numbers and days', 0, strpos( $say, '12 lines, 11 messages from 2020-01-02 to 2020-10-20. Most often: 3 x other messages (their text is left out); 2 x Undefined array key 5 in wp-content/plugins/shop/a.php on line 7; 1 x ' ) );
+	same( 'the remote control', 1, preg_match( '~ 2 messages for the remote control of UpdraftPlus were refused, the last one on 2020-10-18\. Other lines about the remote control of UpdraftPlus: 1\.$~', $say ) );
+	same( 'nothing private', 0, preg_match( '~anna|881|secret|abc|home/|private|symmetric|somebody|INSERT~i', $say ) );
+	lay( $log, $line( '02-Jan-2020', $no . 'Message dropped: apparently a replay (hash: x)' ) );
+	same( 'one is one', '1 line, 1 message from 2020-01-02 to 2020-01-02. 1 message for the remote control of UpdraftPlus was refused, the last one on 2020-01-02.', GuardNgin_Leftovers::tell( $log ) );
+	lay( $log, a_log() );
+	$p = left_points( true )['house-files'];
+	same( 'in the point, with the night', array( 1, 1 ), array( preg_match( '~by itself in the next night\..* wp-admin/error_log: 4 lines, 2 messages from ~', $p ), preg_match( '~^fix ~', $p ) ) );
+	sweep_up();
+	$e = array_values( array_filter( get_option( 'guardngin_events' ), static function ( $e ) {
+		return 'A leftover file was deleted' === $e['title'];
+	} ) );
+	same( 'and in History', 1, preg_match( '~copy in the database\)\. 4 lines, 2 messages from ~', $e[0]['data']['message'] ) );
+} );
+
+leftover_group( 'leftovers: can visitors read it', static function () {
+	$log  = 'wp-admin/error_log';
+	$text = a_log( 0.01 );
+	lay( $log, $text, 0 );
+	$ask = static function ( $code, $body ) use ( $log ) {
+		$GLOBALS['answers'][ '/' . $log ] = array( $code );
+		$GLOBALS['bodies'][ '/' . $log ]  = $body;
+		return left_points();
+	};
+	$say = $ask( 200, substr( $text, 0, 300 ) );
+	same( 'open: urgent, and the hosting company', array( array( 'house-files-open', 'house-files-log' ), 1, true ), array( array_keys( $say ), preg_match( '~^ask Visitors can read a log of PHP errors: 1 \| wp-admin/error_log\. .*hosting company~', $say['house-files-open'] ), in_array( 'house-files-open', GuardNgin_Events::URGENT, true ) ) );
+	same( 'the other point does not say the opposite', 0, preg_match( '~cannot read~', $say['house-files-log'] ) );
+	foreach ( array( 403 => 'No', 404 => 'No', 200 => '<html>The front page</html>' ) as $code => $body ) {
+		$say = $ask( $code, $body );
+		same( "closed: $code", array( array( 'house-files-log' ), 1, false ), array( array_keys( $say ), preg_match( '~Visitors cannot read the file\.~', $say['house-files-log'] ), in_array( 'house-files-log', GuardNgin_Events::URGENT, true ) ) );
+	}
+	foreach ( array( 0, 429, 503 ) as $code ) {
+		$say = $ask( $code, '' );
+		same( "no answer: $code, nothing is said about it", array( array( 'house-files-log' ), 0 ), array( array_keys( $say ), preg_match( '~Visitors~', $say['house-files-log'] ) ) );
+	}
+	lay( $log, a_log() );
+	$GLOBALS['bodies'] = array();
+	same( 'one that goes is not asked for', array( 'house-files' ), array_keys( left_points() ) );
+} );
+
+leftover_group( 'copies: made, proven, limited', static function () {
+	$log = 'wp-admin/error_log';
+	$C   = 'GuardNgin_Copies';
+	lay( $log, a_log() );
+	$was = GuardNgin_Leftovers::look( $log ) + array( 'mode' => 0640 );
+	$key = $C::save( $log, $was );
+	$one = $C::load( $key );
+	same( 'comes back', array( $log, a_log(), 0640, $was['time'] ), array( $one['name'], $one['text'], $one['mode'], $one['time'] ) );
+	same( 'plain text in the database', 1, preg_match( '~^[A-Za-z0-9+/]+=*$~', get_option( 'guardngin_copy_' . $key )['gzip'] ) );
+	same( 'the same file has one copy', array( $key, 1 ), array( $C::save( $log, $was ), count( $C::all() ) ) );
+	$GLOBALS['options'][ 'guardngin_copy_' . $key ]['gzip'] = base64_encode( gzencode( strrev( a_log() ) ) );
+	same( 'a copy with other bytes does not count', null, $C::load( $key ) );
+	$GLOBALS['options'][ 'guardngin_copy_' . $key ]['gzip'] = 'x';
+	same( 'broken', null, $C::load( $key ) );
+	$C::forget( array( $key ) );
+	same( 'nothing left', array( array(), false, false ), array( $C::all(), get_option( 'guardngin_copies' ), get_option( 'guardngin_copy_' . $key ) ) );
+	same( 'another content than the one that was looked at', '', $C::save( $log, array( 'sum' => str_repeat( '0', 64 ) ) + $was ) );
+
+	// Limits.
+	$noise = static function ( $n ) {
+		$out = '';
+		for ( $i = 0; strlen( $out ) < $n; $i++ ) {
+			$out .= hash( 'sha512', (string) $i, true );
+		}
+		return substr( $out, 0, $n );
+	};
+	lay( 'elsewhere.log', str_repeat( 'a line ', 100000 ) );
+	same( 'fits', '', $C::why_not( ABSPATH . 'elsewhere.log', 700000 ) );
+	same( 'too large', 'large', $C::why_not( ABSPATH . 'elsewhere.log', 5 * MB_IN_BYTES + 1 ) );
+	lay( 'elsewhere.log', $noise( 1100000 ) );
+	same( 'too large when it is packed', 'large', $C::why_not( ABSPATH . 'elsewhere.log', 1100000 ) );
+	lay( 'elsewhere.log', $noise( 900000 ) );
+	same( 'fits a usual database', '', $C::why_not( ABSPATH . 'elsewhere.log', 900000 ) );
+	$GLOBALS['wpdb']->packet = '1048576';
+	same( 'not a small one', 'database', $C::why_not( ABSPATH . 'elsewhere.log', 900000 ) );
+	$GLOBALS['wpdb']->packet = null;
+	same( 'nobody knows: as a small one', 'database', $C::why_not( ABSPATH . 'elsewhere.log', 900000 ) );
+	$GLOBALS['wpdb']->packet = '16777216';
+
+	// 30 days.
+	$key = $C::save( $log, $was );
+	$GLOBALS['options']['guardngin_copies'][ $key ]['made'] -= 31 * DAY_IN_SECONDS;
+	GuardNgin_Runner::finish( 'daily' );
+	same( 'the end of a round deletes old ones', array(), $C::all() );
+	$key = $C::save( $log, $was );
+	$C::expire( time() + 30 * DAY_IN_SECONDS - 60 );
+	same( 'still there', 1, count( $C::all() ) );
+	$C::expire( time() + 30 * DAY_IN_SECONDS + 60 );
+	$e = get_option( 'guardngin_events' );
+	same( 'gone, with a line in History', array( array(), false, 'Copies of deleted files were deleted after 30 days: 1', 'info' ), array( $C::all(), get_option( 'guardngin_copy_' . $key ), end( $e )['title'], end( $e )['status'] ) );
+
+	// No place: the files stay.
+	$all = array();
+	for ( $n = 0; $n < 20; $n++ ) {
+		$all[ "k$n" ] = array( 'name' => 'wp-admin/error_log', 'size' => 1, 'sum' => 'x', 'made' => time() );
+	}
+	update_option( 'guardngin_copies', $all );
+	$say = left_points();
+	same( 'full', array( array( 'house-files-wait' ), 1, '' ), array( array_keys( $say ), preg_match( '~error_log \(waits until older copies are deleted\)~', $say['house-files-wait'] ), $C::save( $log, $was ) ) );
+} );
+
+leftover_group( 'copies: without a proven one nothing goes', static function () {
+	$log = 'wp-admin/error_log';
+	foreach ( array( 'guardngin_copies', 'guardngin_leftovers_open' ) as $name ) {
+		sweep();
+		lay( $log, a_log() );
+		left_points( true );
+		$GLOBALS['refuse'] = $name;
+		$r = sweep_up();
+		unset( $GLOBALS['refuse'] );
+		same( "the database does not keep $name", array( false, true ), array( $r['ok'], is_file( ABSPATH . $log ) ) );
+	}
+	sweep();
+	lay( $log, a_log() );
+	left_points( true );
+	$old = GuardNgin_Copies::save( $log, GuardNgin_Leftovers::look( $log ) + array( 'mode' => 0644 ) );
+	$GLOBALS['options'][ 'guardngin_copy_' . $old ]['gzip'] = 'x';
+	$r   = sweep_up();
+	$key = $r['old']['files'][ $log ]['key'];
+	same( 'a broken copy of before is not used', array( true, false, a_log() ), array( $r['ok'], is_file( ABSPATH . $log ), GuardNgin_Copies::load( $key )['text'] ) );
+	// The database keeps something else than it was given.
+	sweep();
+	lay( $log, a_log() );
+	left_points( true );
+	add_filter( 'pre_update_option_guardngin_copies', $spoil = static function ( $all ) {
+		foreach ( array_keys( (array) $all ) as $key ) {
+			add_filter( 'pre_update_option_guardngin_copy_' . $key, static function ( $v ) {
+				return array( 'gzip' => substr( $v['gzip'], 0, -8 ) ) + $v;
+			} );
+		}
+		return $all;
+	} );
+	$r = sweep_up();
+	remove_filter( 'pre_update_option_guardngin_copies', $spoil );
+	same( 'a copy that was cut off', array( false, true, 1, array() ), array( $r['ok'], is_file( ABSPATH . $log ), preg_match( '~its copy in the database could not be proven~', $r['message'] ), GuardNgin_Copies::all() ) );
+} );
+
+leftover_group( 'leftovers: Undo', static function () {
+	$log = 'wp-admin/error_log';
+	$rnd = str_repeat( "\x01\xfe", 512 );
+	$go  = static function () use ( $log, $rnd ) {
+		sweep();
+		lay( $log, a_log() );
+		lay( 'wp-admin/.rnd', $rnd );
+		chmod( ABSPATH . $log, 0640 );
+		left_points( true );
+		$r = sweep_up();
+		clearstatcache();
+		same( 'gone', array( true, false, false ), array( $r['ok'], is_file( ABSPATH . $log ), is_file( ABSPATH . 'wp-admin/.rnd' ) ) );
+		return GuardNgin_Fixes::log()[0];
+	};
+	$line = $go();
+	$text = json_encode( $line );
+	same( 'the copy itself is not in the line', true, strlen( $text ) < 2000 );
+	$r = GuardNgin_Fixes::undo( $line['key'] );
+	clearstatcache();
+	same( 'both are back as they were', array( true, a_log(), $rnd, 0640, true ), array( $r['ok'], file_get_contents( ABSPATH . $log ), file_get_contents( ABSPATH . 'wp-admin/.rnd' ), fileperms( ABSPATH . $log ) & 0777, filemtime( ABSPATH . $log ) < time() - 29 * 86400 ) );
+	same( 'it does not begin again by itself', 'undone', GuardNgin_Fixes::off( 'known-files' )['why'] );
+	same( 'and the point does not promise it', array( 0, 1 ), array( preg_match( '~next night~', left_points()['house-files'] ), preg_match( '~a click does it~', left_points()['house-files'] ) ) );
+
+	$line = $go();
+	lay( $log, 'something new', 0 );
+	$r = GuardNgin_Fixes::undo( $line['key'] );
+	same( 'never over a new file', array( true, 'something new', 1 ), array( $r['ok'], file_get_contents( ABSPATH . $log ), preg_match( '~are back: wp-admin/\.rnd\. Not put back: wp-admin/error_log\.~', $r['message'] ) ) );
+
+	$line = $go();
+	lay( $log, a_log() );
+	$r = GuardNgin_Fixes::undo( $line['key'] );
+	same( 'the same file is there already', 'The files are back: wp-admin/.rnd, wp-admin/error_log.', $r['message'] );
+
+	$line = $go();
+	GuardNgin_Copies::expire( time() + 31 * DAY_IN_SECONDS );
+	$r = GuardNgin_Fixes::undo( $line['key'] );
+	same( 'after 30 days', array( false, 1, 0 ), array( $r['ok'], preg_match( '~older than 30 days~', $r['message'] ), GuardNgin_Fixes::log()[0]['undone'] ) );
+
+	// A line that somebody changed in the database never writes another file.
+	$line = $go();
+	$had  = $line['old']['files'][ $log ];
+	foreach ( array( 'wp-admin/evil.php', '../evil', 'wp-content/error_log' ) as $name ) {
+		$r = GuardNgin_Leftovers::undo( array( $name => $had ) );
+		same( "Undo does not write $name", array( false, false ), array( $r['ok'], file_exists( ABSPATH . $name ) ) );
+	}
+	backed_up( array( 'wp-admin/evil.php' => '<?php evil();' ) );
+	$evil = array( 'key' => '', 'zip' => 'b3-wpcore.zip', 'size' => 13, 'sum' => hash( 'sha256', '<?php evil();' ) ) + $had;
+	$r    = GuardNgin_Leftovers::undo( array( 'wp-admin/evil.php' => $evil ) );
+	same( 'also not from a zip', array( false, false ), array( $r['ok'], file_exists( ABSPATH . 'wp-admin/evil.php' ) ) );
+	$r = GuardNgin_Leftovers::undo( array( 'wp-includes/widgets/error_log' => $had ) );
+	same( 'a copy goes back only to its own place', array( false, false ), array( $r['ok'], file_exists( ABSPATH . 'wp-includes/widgets/error_log' ) ) );
+} );
+
+leftover_group( 'leftovers: PHP is killed', static function () {
+	$log = 'wp-admin/error_log';
+	$pre = static function () use ( $log ) {
+		sweep();
+		lay( $log, a_log() );
+		left_points( true );
+	};
+	$kill = static function () use ( $log ) {
+		$keep = null;
+		add_filter( 'pre_update_option_guardngin_steps', $stop = static function ( $v ) use ( $log, &$keep ) {
+			clearstatcache();
+			if ( ! is_file( ABSPATH . $log ) ) {
+				throw new RuntimeException( 'killed' );
+			}
+			$keep = $v;
+			return $v;
+		} );
+		try {
+			GuardNgin_Leftovers::delete();
+		} catch ( Throwable $e ) {
+			unset( $e );
+		}
+		remove_filter( 'pre_update_option_guardngin_steps', $stop );
+		// A killed PHP does not tidy up.
+		$GLOBALS['options']['guardngin_steps'] = $keep;
+	};
+	// Right after the deletion, before the step is written: the next request goes on, with the copy and Undo.
+	$pre();
+	$kill();
+	clearstatcache();
+	same( 'gone, with a note', array( false, array( $log ) ), array( is_file( ABSPATH . $log ), array_keys( $GLOBALS['options']['guardngin_leftovers_open']['files'] ) ) );
+	$r = GuardNgin_Leftovers::delete();
+	same( 'the next try knows it', array( true, false, array( $log ) ), array( $r['ok'], isset( $GLOBALS['options']['guardngin_leftovers_open'] ), array_keys( $r['old']['files'] ) ) );
+
+	$pre();
+	$kill();
+	GuardNgin_Steps::cancel();
+	same( 'GuardNgin is switched off: the file comes back at once', a_log(), @file_get_contents( ABSPATH . $log ) );
+
+	$pre();
+	$kill();
+	GuardNgin_Rules::finish();
+	same( 'not at once: somebody could still work on it', false, is_file( ABSPATH . $log ) );
+	$GLOBALS['slept'] += GuardNgin_Htaccess::WAIT + GuardNgin_Steps::GAP;
+	GuardNgin_Rules::finish();
+	clearstatcache();
+	same( 'a visitor brings it back', array( a_log(), false ), array( @file_get_contents( ABSPATH . $log ), isset( $GLOBALS['options']['guardngin_leftovers_open'] ) ) );
+} );
+
+group( 'copies: uninstall', static function () {
+	$had                = $GLOBALS['options'];
+	$GLOBALS['options'] = array( 'guardngin_copies' => array( 'abc' => array(), 'def' => array() ), 'guardngin_copy_abc' => 'x', 'guardngin_copy_def' => 'x', 'blogname' => 'stays' );
+	guardngin_uninstall_site();
+	same( 'every copy goes', array( 'blogname' => 'stays' ), $GLOBALS['options'] );
+	$GLOBALS['options'] = $had;
 } );

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.7
+Stable tag: 1.3.9
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,6 +44,12 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
+= 1.3.9 =
+* Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night when nothing uses them. Before that GuardNgin makes a copy in the database, reads it back and compares it. The website is tested, and Undo in History puts the files back for 30 days. A file over 5 MB must be in the newest complete backup on the server.
+* Before such a log goes, the point and History say what is in it: how many messages, from when, the most frequent ones, and refused messages for the remote control of UpdraftPlus. Without personal data.
+* A file that is called error_log but is not a log, because it has PHP code, packed data or something else in it, is never deleted. A person has to look at it first.
+* A new point says when visitors can read such a log.
+
 = 1.3.7 =
 * https for the whole website. When the certificate is there and the website still uses http, GuardNgin changes both addresses of WordPress to https at night. The next night every visit with http leads to https. Everybody logs in once more.
 * Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, a picture and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
@@ -51,7 +57,6 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
 * Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
 * One cause, one point: when only https is missing, the point about https says so and what GuardNgin does. The address in "Settings", HSTS and the sitemap in robots.txt do not repeat it.
-* Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night: only when nothing uses them and the newest complete backup on the server holds the same file. When one of them does not look right, a person is asked.
 * The point about the SSL certificate says what is wrong with it: ended, for another name, or not signed by somebody that browsers know.
 
 = 1.3.6 =
