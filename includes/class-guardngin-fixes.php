@@ -330,7 +330,8 @@ class GuardNgin_Fixes {
 		}
 		$one = 1 === count( $logins );
 		$who = implode( ', ', $logins );
-		self::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => array(), 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
+		// Without an old value version 1.2 says that it cannot undo this line. It would stop at a list of names.
+		self::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => $one ? array() : null, 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
 		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator confirmed their own account as known' : ( $one ? 'An administrator was confirmed as known' : 'Administrators were confirmed as known: ' . count( $logins ) ), array( 'login' => $who, 'by' => $line['by'] ) );
 		self::changed_now();
 		return array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ) . ' Undo is in History.' );
@@ -493,7 +494,7 @@ class GuardNgin_Fixes {
 			if ( $line['key'] !== $key ) {
 				continue;
 			}
-			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ! is_array( $line['old'] ) ) {
+			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
 			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {

@@ -85,6 +85,7 @@ group( 'join: a website from an older version', static function () {
 	same( 'old: and it stays', array( 'ok', array() ), array( $i['status'], $news ) );
 	login_as( 1 );
 	$log = $F::log();
+	same( 'old: version 1.2.1 cannot undo several names, so the line says so to it', array( null, array( 'user1', 'Ben' ) ), array( end( $log )['old'], end( $log )['new']['login'] ) );
 	same( 'old: undo takes back what one click did', array( true, array() ), array( $F::undo( end( $log )['key'] )['ok'], GuardNgin_Settings::get( 'approved_admins' ) ) );
 
 	// One by one, for a name that is in the list already.
