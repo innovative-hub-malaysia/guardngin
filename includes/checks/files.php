@@ -272,13 +272,27 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function uploads_rule() {
-		$t     = 'GuardNgin_Tools';
-		$file  = wp_get_upload_dir()['basedir'] . '/.htaccess';
-		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
+		$out    = self::php_rule();
+		$missed = GuardNgin_Rules::missed();
+		if ( $missed ) {
+			$out[] = GuardNgin_Tools::item( 'files-parents', 'ask', 'Rules in a folder above uploads do not work for uploads', 'Because uploads has rewrite rules of its own (GuardNgin), the server does not follow these for uploads: ' . GuardNgin_Tools::join( $missed, 5 ) . '. Does uploads need them, such as against hotlinks or for private files? Then use Undo in History for the rules of GuardNgin. Else choose Ignore. GuardNgin changes nothing here by itself.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Is PHP refused in uploads?
+	 *
+	 * @return array
+	 */
+	private static function php_rule() {
+		$t = 'GuardNgin_Tools';
 		if ( GuardNgin_Rules::stuck() ) {
 			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When pictures do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
 		}
+		$file  = GuardNgin_Rules::file();
+		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
 		$works = GuardNgin_Rules::stops_php( $half );
 		if ( $works || ( null === $works && $rule ) ) {
 			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) );
@@ -289,7 +303,11 @@ class GuardNgin_Check_Files {
 		$title = $half ? 'Uploads has a rule that stops PHP, but it misses addresses such as x.php/a' : ( $rule ? 'Uploads has a rule that stops PHP, but the server does not follow it' : 'Uploads has no rule that stops PHP' );
 		$no    = GuardNgin_Rules::blocked();
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
-			return array( $t::item( 'files-uploads-rule', 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.', 'uploads-no-php' ) );
+			$lost = GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
+			return array(
+				( $lost ? array( 'confirm' => GuardNgin_Parents::CONFIRM ) : array() ) +
+				$t::item( 'files-uploads-rule', 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ), 'uploads-no-php' ),
+			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );
 		return array( $rule + $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );

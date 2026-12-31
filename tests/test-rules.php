@@ -525,3 +525,41 @@ rules( 'time', static function () {
 	same( 'time: a question gets half of what is left, for one redirect', array( 5, true ), array( $seen[0], $seen[2] < 3.6 && $seen[2] > 3 ) );
 	same( 'time: no limit is left behind', 0, $until->getValue() );
 } );
+
+webp_rules( 'rules above uploads', static function () {
+	$above = dirname( $GLOBALS['uploads'] ) . '/.htaccess';
+	$hot   = "RewriteEngine On\nRewriteCond %{HTTP_REFERER} !example\nRewriteRule \\.jpg$ - [F]\n";
+	try {
+		file_put_contents( $above, $hot );
+		same( 'above: found, with its name', 1, count( GuardNgin_Parents::lost() ) );
+		same( 'above: the timer does not write', array( false, null, 'no', '' ), array( GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'], htaccess(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ) ) );
+		same( 'above: a person is asked and can click', array( 'pictures-rule', 'ask', 'webp-rule', '' ), webp_point() );
+		$i = GuardNgin_Check_Files::uploads_rule()[0];
+		same( 'above: the button for PHP says it too', array( 'fix', true, GuardNgin_Parents::CONFIRM ), array( $i['status'], false !== strpos( $i['detail'], 'HTTP_REFERER' ), $i['confirm'] ) );
+		same( 'above: after the click it is written, and accepted', array( true, array( 'webp' ), array() ), array( GuardNgin_Fixes::apply( 'webp-rule', 'anna' )['ok'], GuardNgin_Rules::here(), GuardNgin_Rules::missed() ) );
+		// More lines come later.
+		file_put_contents( $above, $hot . "RewriteRule ^private/ - [F]\n" );
+		$was  = htaccess();
+		$list = GuardNgin_Check_Files::uploads_rule();
+		same( 'above: new lines are reported, nothing is changed', array( array( 'files-uploads-rule', 'files-parents' ), 'ask', $was ), array( array_column( $list, 'id' ), $list[1]['status'], htaccess() ) );
+		same( 'above: the button does not ask again about what is lost already', false, isset( $list[0]['confirm'] ) );
+		// Uploads had rewrite rules of its own before: nothing more is lost.
+		htaccess( "RewriteEngine On\n" );
+		same( 'above: switched off already', array(), GuardNgin_Parents::lost() );
+		htaccess( "<IfModule mod_rewrite.c>\nRewriteEngine On\n</IfModule>\n" );
+		same( 'above: switched off already, in the usual block', array(), GuardNgin_Parents::lost() );
+		htaccess( "RewriteEngine On\nRewriteOptions Inherit\n" );
+		same( 'above: uploads still follows them', 2, count( GuardNgin_Parents::lost() ) );
+		unlink( $GLOBALS['uploads'] . '/.htaccess' );
+		if ( 0 !== posix_getuid() ) {
+			chmod( $above, 0 );
+			same( 'above: cannot be read', 1, preg_match( '~cannot be read$~', implode( '', GuardNgin_Parents::lost() ) ) );
+			chmod( $above, 0644 );
+		}
+		file_put_contents( $above, "# BEGIN WordPress\nRewriteEngine On\nRewriteRule . /index.php [L]\n# END WordPress\n" );
+		delete_option( GuardNgin_Rules::STATE );
+		same( 'above: only WordPress, so the timer writes', true, GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'] );
+	} finally {
+		unlink( $above );
+	}
+} );

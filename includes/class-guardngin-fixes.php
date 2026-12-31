@@ -109,7 +109,7 @@ class GuardNgin_Fixes {
 		// Written before the work: when PHP dies, the line stays, and the fix is not tried for ever.
 		self::write( $line );
 		try {
-			$r = call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ) );
+			$r = call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ), 'automatic' === $by );
 		} catch ( Throwable $e ) {
 			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
 		}
@@ -309,9 +309,14 @@ class GuardNgin_Fixes {
 		return GuardNgin_Rules::add_php();
 	}
 
-	/** WebP copies. @return array */
-	private static function do_webp_rule() {
-		return GuardNgin_Rules::add_webp();
+	/**
+	 * WebP copies.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_webp_rule( $auto ) {
+		return GuardNgin_Rules::add_webp( $auto );
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

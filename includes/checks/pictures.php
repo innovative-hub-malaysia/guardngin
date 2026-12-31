@@ -151,8 +151,10 @@ class GuardNgin_Check_Pictures {
 		if ( GuardNgin_Rules::stuck() ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies waits: uploads/.htaccess is not in order yet', 'See the part Files.' );
 		}
+		$lost = 'server' === $why || GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
+		$look = $lost ? array( 'confirm' => GuardNgin_Parents::CONFIRM ) : array();
 		if ( 'undone' === $why ) {
-			return $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy: the rule for browsers was taken out', 'Somebody used Undo. The button writes the rule again.', 'webp-rule' );
+			return $look + $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy: the rule for browsers was taken out', 'Somebody used Undo. The button writes the rule again.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ), 'webp-rule' );
 		}
 		if ( 'server' === $why ) {
 			if ( GuardNgin_Rules::is_part() ) {
@@ -165,6 +167,10 @@ class GuardNgin_Check_Pictures {
 		}
 		if ( ! $n || 'picture' === $why ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies comes with the first picture that can be used for a test' );
+		}
+		if ( $lost ) {
+			GuardNgin_Rules::set_sending( 'no' );
+			return $look + $t::item( 'pictures-rule', 'ask', 'New pictures get no WebP copy yet: a person must look at the rules above uploads', 'GuardNgin can write a rule in uploads/.htaccess that sends the copies. ' . GuardNgin_Parents::warning( $lost ), 'webp-rule' );
 		}
 		return $t::item( 'pictures-rule', 'fix', 'Browsers do not get WebP copies of the pictures yet', 'GuardNgin writes a rule in uploads/.htaccess, tests it on the website with one picture, and takes it out again when it does not work.', 'webp-rule' );
 	}

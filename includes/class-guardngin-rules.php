@@ -56,6 +56,13 @@ class GuardNgin_Rules {
 	private static $mine = '';
 
 	/**
+	 * Does the timer do it, and not a person?
+	 *
+	 * @var bool
+	 */
+	private static $auto = false;
+
+	/**
 	 * When must this test be over? 0 = no test.
 	 *
 	 * @var float
@@ -180,6 +187,15 @@ class GuardNgin_Rules {
 			$text .= '' === $text || "\n" === substr( $text, -1 ) ? $part . $eol : $eol . $part;
 		}
 		return '' === $text ? null : $text;
+	}
+
+	/**
+	 * What stands in uploads/.htaccess besides our part.
+	 *
+	 * @return string
+	 */
+	public static function others() {
+		return (string) self::with( self::read(), array() );
 	}
 
 	/**
@@ -517,7 +533,18 @@ class GuardNgin_Rules {
 			self::$mine = '';
 		}
 		self::remember( $rule, false === $ok ? array( 'why' => 'server', 'time' => time() ) : null );
+		$ok && self::remember( 'known', md5( implode( "\n", GuardNgin_Parents::lost() ) ) );
 		return $ok;
+	}
+
+	/**
+	 * Rules above uploads that do not work there because of our part, and that nobody has accepted yet with a click.
+	 *
+	 * @return array
+	 */
+	public static function missed() {
+		$lost = self::here() ? GuardNgin_Parents::lost() : array();
+		return $lost && md5( implode( "\n", $lost ) ) !== self::state( 'known' ) ? $lost : array();
 	}
 
 	/**
@@ -620,9 +647,11 @@ class GuardNgin_Rules {
 	 * Fix: browsers that can read WebP get the copies. Tested with one real picture. When the website has no copy yet,
 	 * one is made for the test, and it goes again when the rule does not work.
 	 *
+	 * @param bool $auto No person has clicked.
 	 * @return array
 	 */
-	public static function add_webp() {
+	public static function add_webp( $auto = false ) {
+		self::$auto = $auto;
 		return self::timed( 'try_webp' );
 	}
 
@@ -652,6 +681,9 @@ class GuardNgin_Rules {
 		} elseif ( self::blocked() ) {
 			$ok  = false;
 			$say = self::blocked();
+		} elseif ( self::$auto && GuardNgin_Parents::lost() ) {
+			self::set_sending( 'no' );
+			return array( 'ok' => false, 'message' => 'Rules in a folder above uploads would not work there any more. A person must decide. Nothing was changed.' );
 		} else {
 			$php = self::stops_php();
 			$ok  = self::add(
