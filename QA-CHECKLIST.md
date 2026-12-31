@@ -102,7 +102,7 @@
 - [ ] Apache with `AllowOverride None`, and one without `FileInfo`: the main `.htaccess` keeps its bytes and its inode, the point asks for the hosting company
 - [ ] Kill PHP (`kill -9`) right after the main `.htaccess` was written: a minute later the first visitor brings the old one back
 - [ ] HSTS on, then a second `Strict-Transport-Security` in the main `.htaccess`, in the server and in a plugin: `curl -I` never shows two, never the short one, and after "Check now" our line is out. Undo with the other one there: no `max-age=0`
-- [ ] A server that reads `.htaccess` 4, 8 and 20 seconds late: it works, it works, "did not show in time". No request over 18 seconds
+- [ ] A server that reads `.htaccess` 4, 8 and 20 seconds late: it works, it works, "did not show in time". No request of a change over 18 seconds
 - [ ] LiteSpeed: which kind of HSTS line does it get, or none ("does not let GuardNgin switch HSTS on safely")? The rest is the same as on Apache, and `wp-includes/version.php/x` answers 403
 - [ ] `.htaccess` without a line end at the end, and `echo '# x' >> .htaccess` during the test, then a test that fails: our lines are out, `# x` has its own line
 - [ ] Save the settings of WP Rocket and of All-In-One Security, and the permalinks: the part of GuardNgin is still there
@@ -128,7 +128,7 @@
 - [ ] Certificate that ended, for another name, or self-signed: "Not valid" with the reason, nothing is changed. No certificate: the point asks for the hosting company
 - [ ] A proxy that brings every visit over http ("Flexible"): nothing is changed, the point says why
 - [ ] Kill PHP (`kill -9`) right after the addresses changed: a minute later the first visitor brings the old ones back
-- [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request over 18 seconds. 10 seconds: "only up to 8 seconds", and the files are not touched
+- [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request of a change over 24 seconds (18 and the start of WordPress on a very slow website). 10 seconds: "only up to 8 seconds", and the files are not touched
 - [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
 - [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
 - [ ] http website with a good certificate, robots.txt names the sitemap with https: only `security-https-address` speaks of it, and nobody is sent to the hosting company

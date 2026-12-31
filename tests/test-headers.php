@@ -1237,7 +1237,7 @@ site( 'the way back when a step is missing', static function () {
 		each_takes( 1 );
 		unset( $GLOBALS['options']['guardngin_fix_off'] );
 		same( "missing: $fix, later it works", true, whole( $fix )['ok'] );
-		same( "missing: $fix, the old line says so", array( false, 1 ), array( isset( GuardNgin_Fixes::log()[0]['half'] ), preg_match( '~did not come in time~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+		same( "missing: $fix, the old line says so", array( false, 1 ), array( isset( GuardNgin_Fixes::log()[0]['half'] ), preg_match( '~^The test was interrupted\. .* tries it again by itself~', GuardNgin_Fixes::log()[0]['message'] ) ) );
 	}
 	// The next step comes, but the old content is back already.
 	again();

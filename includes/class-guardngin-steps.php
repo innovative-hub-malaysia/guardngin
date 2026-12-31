@@ -230,8 +230,12 @@ class GuardNgin_Steps {
 		return $work && $key === $work['open'] && $work['last'] > GuardNgin_Htaccess::now() - ( $work['busy'] ? GuardNgin_Htaccess::WAIT : self::GAP );
 	}
 
-	/** End the work, and put its change back when there is one. */
-	public static function cancel() {
+	/**
+	 * End the work, and put its change back when there is one.
+	 *
+	 * @param string $why One sentence for History, when GuardNgin knows it.
+	 */
+	public static function cancel( $why = '' ) {
 		$work = self::kept();
 		delete_option( self::OPTION );
 		if ( $work && $work['open'] ) {
@@ -239,6 +243,7 @@ class GuardNgin_Steps {
 			GuardNgin_Https::drop( $work['open'] );
 			class_exists( 'GuardNgin_Leftovers' ) && GuardNgin_Leftovers::NOTE === $work['open'] && GuardNgin_Leftovers::cancel();
 		}
+		$work && $why && GuardNgin_Fixes::broke_off( $work['fix'], $why );
 	}
 
 	/**

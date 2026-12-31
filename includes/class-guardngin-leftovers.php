@@ -39,6 +39,9 @@ class GuardNgin_Leftovers {
 	const MOST = 20;
 	const DAYS = 2;
 
+	/** So much of the end of a log is looked at for its last messages. */
+	const END = 64 * KB_IN_BYTES;
+
 	/** Exact size of the file of OpenSSL. */
 	const RANDOM = 1024;
 
@@ -171,9 +174,23 @@ class GuardNgin_Leftovers {
 		}
 		$last = max( $last, $stat['mtime'] );
 		if ( $last > $now - self::QUIET ) {
-			return array( 'is' => $last > $now - DAY_IN_SECONDS ? 'grows' : 'new', 'why' => 'last line ' . wp_date( 'Y-m-d H:i', $last ) );
+			return array( 'is' => $last > $now - DAY_IN_SECONDS && ! self::is_command( $read['end'], $now - DAY_IN_SECONDS ) ? 'grows' : 'new', 'why' => 'last line ' . wp_date( 'Y-m-d H:i', $last ) );
 		}
 		return $good;
+	}
+
+	/**
+	 * Are all messages since then from commands that somebody typed on the server? "Errors" does not count those, so there is
+	 * nothing to repair here either.
+	 *
+	 * @param string $end   End of the log.
+	 * @param int    $since Time.
+	 * @return bool False also when the text does not go back so far.
+	 */
+	private static function is_command( $end, $since ) {
+		$errors = GuardNgin_Runner::load( 'errors' );
+		$r      = $errors::messages( $end, $since );
+		return $r['n'] && '' === $r['text'] && ( $r['from'] <= $since || strlen( $end ) < self::END );
 	}
 
 	/**
@@ -220,7 +237,7 @@ class GuardNgin_Leftovers {
 					break;
 				}
 			}
-			$r['end'] = substr( $text, -64 * KB_IN_BYTES );
+			$r['end'] = substr( $text, -self::END );
 		}
 		$r['sum'] = hash_final( $hash );
 		return $r;
@@ -555,8 +572,13 @@ class GuardNgin_Leftovers {
 	 */
 	private static function last_error( $name ) {
 		$errors = GuardNgin_Runner::load( 'errors' );
-		preg_match_all( '~^\[[^\]\n]+\] (.+)$~m', GuardNgin_Tools::tail( ABSPATH . $name, 64 * KB_IN_BYTES ), $m );
-		return $m[1] ? rtrim( substr( $errors::mask( preg_replace( '~^PHP [\w ]+:\s+~', '', end( $m[1] ) ) ), 0, 220 ), '.' ) . '.' : 'it could not be read.';
+		$text   = GuardNgin_Tools::tail( ABSPATH . $name, self::END );
+		$last   = $errors::messages( $text, 0 )['text']; // Not one of a command on the server.
+		if ( '' === $last ) {
+			preg_match_all( '~^\[[^\]\n]+\] (.+)$~m', $text, $m );
+			$last = (string) end( $m[1] );
+		}
+		return '' !== $last ? rtrim( substr( $errors::mask( preg_replace( '~^PHP [\w ]+:\s+~', '', $last ) ), 0, 220 ), '.' ) . '.' : 'it could not be read.';
 	}
 
 	/**

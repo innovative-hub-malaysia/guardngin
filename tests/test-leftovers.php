@@ -98,6 +98,15 @@ function state( $name ) {
 	return trim( $r['is'] . ' ' . $r['why'] );
 }
 
+/** Items as id => status, title and detail. */
+function left_words( $items ) {
+	$list = array();
+	foreach ( $items as $i ) {
+		$list[ $i['id'] ] = $i['status'] . ' ' . $i['title'] . ' | ' . $i['detail'];
+	}
+	return $list;
+}
+
 /** The points: id => status, title and detail. */
 function left_points( $keep = false ) {
 	$job = new GuardNgin_Job();
@@ -106,11 +115,7 @@ function left_points( $keep = false ) {
 		if ( null !== $out ) {
 			$GLOBALS['pieces'] = $n + 1;
 			$keep && update_option( 'guardngin_results', array( 'housekeeping' => array( 'time' => time(), 'seconds' => 1, 'items' => $out ) ) );
-			$list = array();
-			foreach ( $out as $i ) {
-				$list[ $i['id'] ] = $i['status'] . ' ' . $i['title'] . ' | ' . $i['detail'];
-			}
-			return $list;
+			return left_words( $out );
 		}
 	}
 	return array( 'never ends' );
@@ -324,6 +329,35 @@ leftover_group( 'leftovers: who names .rnd', static function () {
 	GuardNgin_Job::clock( null );
 	same( 'in pieces', array( null, true, array( 'house-files', 'house-files-log' ) ), array( $first, $GLOBALS['pieces'] > 3, array_keys( $say ) ) );
 	same( 'a log that grows says its last error, without the path', 1, preg_match( '~^ask PHP writes errors into the folders of WordPress: 1 \| wp-admin/includes/error_log\. The last one: Uncaught Error: Call to undefined function shop_a\(\) in wp-content/plugins/shop/shop\.php:7\. Update ~', $say['house-files-log'] ) );
+} );
+
+leftover_group( 'leftovers: a command on the server is no error of the website', static function () {
+	$log     = 'wp-admin/error_log';
+	$command = static function ( $minutes ) {
+		return '[' . gmdate( 'd-M-Y H:i:s', time() - $minutes * 60 ) . " UTC] PHP Fatal error:  Uncaught Error: x in phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/wp-cli/php/a.php:3\nStack trace:\n#0 {main}\n  thrown in phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/wp-cli/php/a.php on line 3\n";
+	};
+	lay( $log, a_log() . $command( 60 ), 0 );
+	$say = left_points();
+	same( 'command: calm, and the log stays its 7 days', array( array( 'house-files-wait' ), 1 ), array( array_keys( $say ), preg_match( '~^info .*wp-admin/error_log \(younger than 7 days\)~', $say['house-files-wait'] ) ) );
+	same( 'command: Errors says the same', 1, preg_match( '~^ok No serious PHP errors in 7 days \| .*not counted: 1\.~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) );
+	// The website too, before it.
+	lay( $log, a_log( 0.1 ) . $command( 60 ), 0 );
+	$say = left_points();
+	same( 'command: with an error of the website, and that one is named', array( array( 'house-files-log' ), 1, 0 ), array( array_keys( $say ), preg_match( '~The last one: Uncaught Error: Call to undefined function shop_a~', $say['house-files-log'] ), preg_match( '~wp-cli~', $say['house-files-log'] ) ) );
+	same( 'command: Errors counts one', 1, preg_match( '~^ask Serious PHP errors: 1 in 24 hours, 1 in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) );
+	// A small error, and a line of a plugin: nobody has typed them.
+	foreach ( array( 'PHP Warning:  Undefined variable $x in ' . ABSPATH . 'wp-content/plugins/shop/shop.php on line 3', 'The shop has a problem' ) as $n => $text ) {
+		lay( $log, a_log() . '[' . gmdate( 'd-M-Y H:i:s', time() - 7200 ) . " UTC] $text\n" . $command( 60 ), 0 );
+		same( "command: another message of today, $n", array( 'house-files-log' ), array_keys( left_points() ) );
+	}
+	// So many commands that the end of the file does not go back a day: not known.
+	lay( $log, a_log() . '[' . gmdate( 'd-M-Y H:i:s', time() - 7200 ) . " UTC] PHP Warning:  x in " . ABSPATH . "a.php on line 3\n" . str_repeat( $command( 60 ), 300 ), 0 );
+	same( 'command: too many to be sure', array( 'house-files-log' ), array_keys( left_points() ) );
+	// The day a log can go, Errors has nothing in it to count any more.
+	lay( $log, a_log( 7.01 ), 7.01 );
+	same( 'errors: 7 quiet days are the same for both', array( array( 'house-files' ), 1 ), array( array_keys( left_points() ), preg_match( '~^ok No serious PHP errors in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) ) );
+	lay( $log, a_log( 6.99 ), 6.99 );
+	same( 'errors: one more hour, and both still have it', array( array( 'house-files-wait' ), 1 ), array( array_keys( left_points() ), preg_match( '~^info Serious PHP errors: 0 in 24 hours, 1 in 7 days~', left_words( GuardNgin_Check_Errors::logs() )['errors-php'] ) ) );
 } );
 
 leftover_group( 'leftovers: they go', static function () {
@@ -800,4 +834,33 @@ group( 'copies: uninstall', static function () {
 	guardngin_uninstall_site();
 	same( 'every copy goes', array( 'blogname' => 'stays' ), $GLOBALS['options'] );
 	$GLOBALS['options'] = $had;
+} );
+
+leftover_group( 'leftovers: one card for one file', static function () {
+	// "Files" compares WordPress with the list of wordpress.org, "Housekeeping" looks into these logs. Only one may speak.
+	is_file( ABSPATH . 'wp-admin/includes/update.php' ) || lay( 'wp-admin/includes/update.php', '<?php' );
+	$log   = 'wp-admin/error_log';
+	$cards = static function () use ( $log ) {
+		$job = new GuardNgin_Job();
+		do {
+			$files = GuardNgin_Check_Files::core( $job );
+		} while ( null === $files );
+		$out = array();
+		foreach ( left_words( $files ) + left_points() as $id => $text ) {
+			false === strpos( $text, $log ) || $out[] = $id;
+		}
+		return $out;
+	};
+	foreach ( array(
+		'can go'         => array( a_log(), 30, 'house-files' ),
+		'of this week'   => array( a_log( 3 ), 3, 'house-files-wait' ),
+		'of today'       => array( a_log( 0.1 ), 0, 'house-files-log' ),
+		'with code'      => array( a_log() . '<?php', 30, 'house-files-false' ),
+		'something else' => array( "hello\n", 30, 'house-files-false' ),
+		'empty'          => array( '', 30, 'house-files-false' ),
+		'too large'      => array( a_log( 30, str_repeat( a_log(), 20000 ) ), 30, 'house-files-backup' ),
+	) as $what => list( $text, $days, $id ) ) {
+		lay( $log, $text, $days );
+		same( "one card: $what", array( $id ), $cards() );
+	}
 } );

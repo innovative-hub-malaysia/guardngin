@@ -666,6 +666,15 @@ web( 'the rule behind a proxy', static function () {
 	same( 'proxy: each sign alone is enough', array(), $bad );
 } );
 
+web( 'a server that does not find its own website', static function () {
+	$dns                  = GuardNgin_Https::$dns;
+	GuardNgin_Https::$dns = static function ( $host ) {
+		return array( array(), '10.0.0.7' );
+	};
+	same( 'dns: the card says what to do', 1, preg_match( '~does not find this website from outside.* Ask the hosting company to check the DNS~', look_https( 'security-https-address' ) ) );
+	GuardNgin_Https::$dns = $dns;
+} );
+
 web( 'the rule in the file', static function () {
 	half_way();
 	same( 'rule: works, and it is the first one', array( true, 0 ), array( run_https( 'force-https' )[0], strpos( rootfile(), '# BEGIN GuardNgin https' ) ) );
@@ -689,6 +698,8 @@ web( 'the rule in the file', static function () {
 	half_way();
 	file_put_contents( ABSPATH . '.htaccess', "RewriteEngine On\nRewriteCond %{HTTPS} off\nRewriteRule ^(.*)$ https://www.example.com/$1 [R=301,L]\n" );
 	same( 'rule: others do it already', 'ok', look_https()['https-redirect'] );
+	$r = run_https( 'force-https' );
+	same( 'rule: and the fix does not say the opposite', array( false, 1, 0 ), array( $r[0], preg_match( '~rule for https of somebody else in the file \.htaccess, so GuardNgin adds none~', $r[1] ), preg_match( '~not lead~', $r[1] ) ) );
 	// The addresses are http again: no rule.
 	plain_site();
 	$r = run_https( 'force-https' );
@@ -847,6 +858,10 @@ web( 'https: the way back when a step is missing', static function () {
 	same( 'missing: the rule waits', array( true, true ), array( https_open( 'force-https' ), GuardNgin_Https::has_rule() ) );
 	same( 'missing: the rule, not too early', true, visitor_comes( 290 )[2] );
 	same( 'missing: the rule is out after 5 minutes', array( $new, $new, false ), visitor_comes( 11 ) );
+	$say = look_https( 'security-https-redirect' );
+	same( 'missing: nobody is asked for it', array( 1, 0 ), array( preg_match( '~The test was interrupted\. .*GuardNgin tries it again by itself~', $say ), preg_match( '~hosting company~', $say ) ) );
+	$GLOBALS['options']['guardngin_fix_off']['force-https']['message'] = 'The server does not follow the rule.';
+	same( 'missing: after a real failure the hosting company is', 1, preg_match( '~does not follow the rule\. Ask the hosting company~', look_https( 'security-https-redirect' ) ) );
 	// Only the timer goes on with it, and it comes first.
 	plain_site( array( 'slow' => 8 ) );
 	https_open( 'https-address' );
@@ -860,6 +875,9 @@ web( 'https: the way back when a step is missing', static function () {
 		https_open( 'https-address' );
 		GuardNgin_Schedule::$what( $arg );
 		GuardNgin_Quiet::over( false );
+		$line = array_slice( GuardNgin_Fixes::log(), -1 )[0];
+		same( "missing: $what, History knows the reason", array( 1, false, false ), array( preg_match( 'deactivate' === $what ? '~^GuardNgin was switched off in the middle~' : '~^GuardNgin was updated in the middle of the test\. .* tries it again by itself~', $line['message'] ), isset( $line['half'] ), $line['ok'] ) );
+		same( "missing: $what, not again at once", $line['message'], GuardNgin_Fixes::off( 'https-address' )['message'] );
 		same( "missing: $what", array( $old, $old, false, false ), array( get_option( 'home' ), get_option( 'siteurl' ), get_option( 'guardngin_steps' ), get_option( 'guardngin_https_open' ) ) );
 	}
 	// An error in a later request, and an address that somebody else has set in between.

@@ -44,6 +44,9 @@ class GuardNgin_Fixes {
 		'file-rights'   => 'the rights of the files and folders of WordPress',
 	);
 
+	/** End of the message when a test in several requests did not come to its end, and the server is not to blame for that. */
+	const AGAIN = 'Everything is as before, and GuardNgin tries it again by itself in some days.';
+
 	/** Start of the message then. */
 	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
 
@@ -354,7 +357,7 @@ class GuardNgin_Fixes {
 				// The next request of the same change. A person can have started it.
 				$line = array_diff_key( $l, array( 'half' => 1 ) );
 			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
-				self::write( array( 'message' => 'The next steps of the test did not come in time, so everything is as before.' ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+				self::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
 		}
 		$line['message'] = 'PHP stopped during this fix.';
@@ -381,7 +384,7 @@ class GuardNgin_Fixes {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
-			self::stop( $id, 'failed', 'The next steps of the test did not come in time, so everything is as before.', time() + 6 * DAY_IN_SECONDS );
+			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS );
 			GuardNgin_Schedule::go_on();
 			return $r;
 		}
@@ -838,6 +841,22 @@ class GuardNgin_Fixes {
 	 */
 	public static function is_mine( $id ) {
 		return ! in_array( $id, self::HTTPS, true ) || wp_doing_cron();
+	}
+
+	/**
+	 * GuardNgin itself ended the test of a change between two requests: say why.
+	 *
+	 * @param string $id  Fix.
+	 * @param string $why One sentence.
+	 */
+	public static function broke_off( $id, $why ) {
+		$message = $why . ' ' . self::AGAIN;
+		foreach ( self::log() as $l ) {
+			if ( ! empty( $l['half'] ) && $l['fix'] === $id ) {
+				self::write( array( 'message' => $message ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+				self::stop( $id, 'failed', $message, time() + 6 * DAY_IN_SECONDS );
+			}
+		}
 	}
 
 	/**

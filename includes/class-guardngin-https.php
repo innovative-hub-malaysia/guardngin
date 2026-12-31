@@ -350,7 +350,7 @@ class GuardNgin_Https {
 		if ( "\xEF\xBB\xBF" === substr( $text, 0, 3 ) ) {
 			return 'The file .htaccess starts with a hidden sign (BOM).';
 		}
-		return self::foreign( $text ) ? 'There is a rule for https of somebody else in the file .htaccess, and it does not lead every visit to https.' : '';
+		return self::foreign( $text ) ? 'There is a rule for https of somebody else in the file .htaccess, so GuardNgin adds none.' : '';
 	}
 
 	// ---------------------------------------------------------------- What a page says.
@@ -650,7 +650,7 @@ class GuardNgin_Https {
 	 */
 	private static function survey() {
 		if ( null === self::way( self::host() ) ) {
-			return 'The server does not find this website from outside, so nothing can be tested the way that a visitor comes.';
+			return 'The server does not find this website from outside, so nothing can be tested the way that a visitor comes. Ask the hosting company to check the DNS of the domain, and that this server finds its public address.';
 		}
 		$was   = array( 'pages' => array(), 'picture' => '', 'http' => 0 );
 		$pages = GuardNgin_Steps::step(
@@ -1369,7 +1369,8 @@ class GuardNgin_Https {
 		$why = self::person();
 		$why = $why ? $why : self::blocked();
 		$off = GuardNgin_Fixes::off( 'force-https' );
-		if ( ! $why && $off && 'failed' === $off['why'] ) {
+		// After a test that was interrupted nobody has to do anything: GuardNgin_Fixes::judge() says that it is tried again.
+		if ( ! $why && $off && 'failed' === $off['why'] && false === strpos( $off['message'], GuardNgin_Fixes::AGAIN ) ) {
 			$why = $off['message'];
 		}
 		if ( ! $why && self::has_rule() && 0 === strpos( ltrim( (string) GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) ), '# BEGIN ' . self::MARK ) ) {

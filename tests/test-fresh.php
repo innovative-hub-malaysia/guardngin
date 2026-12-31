@@ -11,7 +11,7 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
 		require __DIR__ . "/test-$fresh_file.php";
 	}
@@ -372,6 +372,39 @@ fresh_aside( static function () {
 		symlink( ABSPATH . 'real.php', ABSPATH . 'wp-config.php' );
 		fresh_try( 'config-rights', 'a link', $is( 'real.php', '640' ) );
 	} );
+} );
+
+web( 'fresh', static function () {
+	$file = static function () {
+		return walk( 'http://www.example.com/' ) === array( 'https://www.example.com/', 200 );
+	};
+	$is   = static function () {
+		return 'https://www.example.com' === get_option( 'home' );
+	};
+	fresh();
+	fresh_try( 'https-address', 'never checked', $is );
+	update_option( 'home', 'http://www.example.com' );
+	update_option( 'siteurl', 'http://www.example.com' );
+	fresh();
+	fresh_try( 'https-address', 'remembered', $is );
+	half_way();
+	fresh_try( 'force-https', 'never checked', $file );
+	file_put_contents( ABSPATH . '.htaccess', PLAIN_WP );
+	fresh();
+	fresh_try( 'force-https', 'remembered', $file );
+} );
+
+leftover_group( 'fresh: files that PHP left', static function () {
+	$gone = static function () {
+		clearstatcache();
+		return ! is_file( ABSPATH . 'wp-admin/error_log' );
+	};
+	lay( 'wp-admin/error_log', a_log() );
+	fresh_try( 'known-files', 'never checked', $gone );
+	left_points( true );
+	fresh_try( 'known-files', 'checked', $gone );
+	lay( 'wp-admin/error_log', a_log() );
+	fresh_try( 'known-files', 'remembered', $gone );
 } );
 
 same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) ) ) );

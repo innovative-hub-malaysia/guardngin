@@ -111,7 +111,7 @@ class GuardNgin_Schedule {
 				$timers();
 				// Nobody looks after these any more.
 				guardngin_load_checks();
-				GuardNgin_Steps::cancel();
+				GuardNgin_Steps::cancel( 'GuardNgin was switched off in the middle of the test.' );
 				$lock = GuardNgin_Lock::take();
 				if ( $lock ) {
 					GuardNgin_Fixes::finish_open();
@@ -145,7 +145,7 @@ class GuardNgin_Schedule {
 	private static function finish_change() {
 		if ( false !== get_option( 'guardngin_steps' ) ) {
 			guardngin_load_checks();
-			GuardNgin_Steps::cancel();
+			GuardNgin_Steps::cancel( 'GuardNgin was updated in the middle of the test.' );
 		}
 		if ( false !== get_option( 'guardngin_htaccess_open' ) ) {
 			guardngin_load_checks();

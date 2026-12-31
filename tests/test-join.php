@@ -657,3 +657,72 @@ group( 'join: the rule for WebP starts the count of the old pictures', static fu
 	$GLOBALS['options'] = array( GuardNgin_Runner::RESULTS => array( 'pictures' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) + array( 'step' => 'uploads' ) ) ) ) );
 	same( 'count: looked at again after the fix, not a day later', array( 'pictures:uploads', 'pictures:progress' ), GuardNgin_Fixes::next() );
 } );
+
+/**
+ * The classes of GuardNgin that a file uses, although guardngin.php does not load them with every request.
+ *
+ * @param string $file   Path.
+ * @param array  $loaded Small names of the classes that are always there.
+ * @return array "part.function: class", without the functions that load the checks themselves.
+ */
+function late_classes( $file, $loaded ) {
+	$part  = preg_replace( '~^class-guardngin-|\.php$~', '', basename( $file ) );
+	$all   = array_values( array_filter( token_get_all( file_get_contents( $file ) ), static function ( $t ) {
+		return ! is_array( $t ) || ! in_array( $t[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true );
+	} ) );
+	$word  = static function ( $n ) use ( $all ) {
+		return isset( $all[ $n ] ) ? ( is_array( $all[ $n ] ) ? $all[ $n ][1] : $all[ $n ] ) : '';
+	};
+	$in    = '';
+	$found = array();
+	$loads = array();
+	foreach ( $all as $n => $t ) {
+		if ( is_array( $t ) && T_FUNCTION === $t[0] && '(' !== $word( $n + 1 ) ) {
+			$in = $word( $n + 1 );
+		} elseif ( in_array( $word( $n ), array( 'guardngin_load_checks', 'require_once', 'load', 'installer' ), true ) ) {
+			$loads[ $in ] = 1;
+		} elseif ( '::' === $word( $n + 1 ) && 0 === strpos( $word( $n ), 'GuardNgin_' ) && ! in_array( strtolower( $word( $n ) ), $loaded, true ) ) {
+			$found[ $in ][ $word( $n ) ] = "$part.$in: " . $word( $n );
+		}
+	}
+	$found = array_diff_key( $found, $loads );
+	return $found ? array_values( array_merge( ...array_values( array_map( 'array_values', $found ) ) ) ) : array();
+}
+
+group( 'join: a plain request has every class that it uses', static function () {
+	// All tests together load every file, so a class that is missing on a real website is not missing here.
+	file_put_contents( ABSPATH . 'late.php', '<?php class A { function a() { GuardNgin_Quiet::log(); GuardNgin_Tools::item(); GuardNgin_Tools::ago(); } function b() { guardngin_load_checks(); GuardNgin_Tools::item(); } }' );
+	same( 'late: finds a class that comes later', array( 'late.a: GuardNgin_Tools' ), late_classes( ABSPATH . 'late.php', array( 'guardngin_quiet' ) ) );
+	unlink( ABSPATH . 'late.php' );
+	$main = file_get_contents( GUARDNGIN_DIR . 'guardngin.php' );
+	preg_match_all( "~^require_once GUARDNGIN_DIR \\. 'includes/class-guardngin-([a-z-]+)\\.php';~m", $main, $m );
+	$loaded = array_map( static function ( $f ) {
+		return 'guardngin_' . str_replace( '-', '_', $f );
+	}, $m[1] );
+	$is     = array();
+	foreach ( $m[1] as $f ) {
+		$is = array_merge( $is, late_classes( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", $loaded ) );
+	}
+	$may = array(
+		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
+		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.try_php: Parents|rules.try_webp: Parents',
+		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
+		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
+	);
+	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );
+	same( 'late: a class that a plain request does not have', array(), array_values( array_diff( $is, $may ) ) );
+	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
+	// And the checks bring all others: every class file is loaded by one of the lists.
+	$lists = $main;
+	foreach ( array( 'includes/class-guardngin-fixes.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php' ) as $f ) {
+		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
+	}
+	$never = array();
+	foreach ( glob( GUARDNGIN_DIR . 'includes/class-guardngin-*.php' ) as $f ) {
+		$name = substr( basename( $f, '.php' ), 16 );
+		if ( ! preg_match( '~class-guardngin-' . $name . '\.php\'|foreach \( array\([^)]*\'' . $name . '\'[^)]*\) as \$guardngin_file~', $lists ) ) {
+			$never[] = $name;
+		}
+	}
+	same( 'late: every file is loaded somewhere', array(), $never );
+} );
