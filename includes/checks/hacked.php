@@ -43,7 +43,7 @@ class GuardNgin_Check_Hacked {
 	const SPIES = '~\bgoogle ?bot|\bbingbot|document\s*\.\s*referrer\b.{0,200}\b(?:google|bing|yahoo|baidu|location)\b~is';
 
 	/** Hides an element outside the screen or without a size. Nobody needs that for a tab or a popup. */
-	const AWAY = '~(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-\d{3,}|font-size\s*:\s*0(?![.\d])~i';
+	const AWAY = '~(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-\d{3,}|font-size\s*:\s*0(?![.\d])|(?<![\w-])height\s*:\s*[01](?:px)?\s*(?:[;"\']|$)~i';
 
 	/** Names of elements that open with a click: hidden until then is normal. */
 	const OPENS = '~\b(?:class|id|role|data-[\w-]+)\s*=\s*["\'][^"\']*(?:tab|acc|popup|pop-up|modal|menu|nav|toggle|collaps|drop|slide|panel|dialog|lightbox|overlay|faq|more|mobile|hidden-|sub-|wa-|chat|carousel)~i';
@@ -487,7 +487,8 @@ class GuardNgin_Check_Hacked {
 	 *
 	 * @param string $text Text.
 	 * @param array  $r    Result of judge(). Changed by this function.
-	 * @return array Each: piece of HTML, how hidden: 2 = outside the screen or by a script, 1 = hidden, 0 = it opens with a click.
+	 * @return array Each: piece of HTML, how hidden: 2 = outside the screen, without a size or by a script, 1 = display none,
+	 *               0 = it opens with a click.
 	 */
 	private static function invisible( $text, &$r ) {
 		$out   = array();
@@ -517,7 +518,11 @@ class GuardNgin_Check_Hacked {
 					break;
 				}
 			}
-			$out[] = array( substr( $part, 0, $end ), preg_match( self::AWAY, $one[0][0] ) || ! preg_match( '~' . self::HIDES . '~i', $one[0][0] ) ? 2 : ( preg_match( self::OPENS, $one[0][0] ) ? 0 : 1 ) );
+			$how = 2;
+			if ( preg_match( '~' . self::HIDES . '~i', $one[0][0] ) && ! preg_match( self::AWAY, $one[0][0] ) ) {
+				$how = preg_match( self::OPENS, $one[0][0] ) ? 0 : ( preg_match( '~display\s*:\s*none~i', $one[0][0] ) ? 1 : 2 );
+			}
+			$out[] = array( substr( $part, 0, $end ), $how );
 		}
 		return $out;
 	}
@@ -626,7 +631,8 @@ class GuardNgin_Check_Hacked {
 	/**
 	 * Spam links. A word of the usual spam is one sign. Others are: the link is hidden, a word that only spam uses, many
 	 * links. Two signs are a finding, one is only information. That the website itself is about this excuses links that a
-	 * visitor can see, and one or two in a tab or a popup, never links that are really hidden.
+	 * visitor can see, and up to three with display none, as tabs and menus have it. Never links outside the screen or
+	 * without a size.
 	 *
 	 * @param string $text  Text.
 	 * @param array  $own   Hosts of this website.
@@ -641,15 +647,18 @@ class GuardNgin_Check_Hacked {
 		foreach ( self::invisible( $text, $r ) as $one ) {
 			list( $part, $hidden ) = $one;
 
-			$n = 0;
+			$n     = 0;
+			$other = 0;
 			foreach ( self::anchors( $part, $own, $r ) as $a ) {
 				if ( $a[1] ) {
+					$ours = self::own_subject( $a[1], $about );
 					++$n;
-					if ( $hidden || $n > 2 || preg_match( self::ONLY_SPAM, $a[1] ) ) {
+					$other += $ours ? 0 : 1;
+					if ( 2 === $hidden || $n > 3 || $other > 2 || ( $hidden && $other ) || preg_match( self::ONLY_SPAM, $a[1] ) ) {
 						$r['spam'] = 'hidden link: ' . $a[1] . ' (' . $a[0] . ')';
 						return;
 					}
-					if ( ! self::own_subject( $a[1], $about ) ) {
+					if ( ! $ours ) {
 						$r['weak']['link with a word of spam'] = $a[1] . ' (' . $a[0] . ')';
 					}
 				}

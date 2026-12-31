@@ -160,11 +160,13 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 - **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the picture for the comparison is lost, everybody has to be confirmed once.
 - GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. When `wp-content` cannot be written there is none. Then a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
-- The signatures use the security keys of `wp-config.php`. New keys give one urgent event, and everybody has to be confirmed again.
+- The signatures use the security keys of `wp-config.php`. New keys, or a database that was put back, give one urgent event. The point goes away when all administrators are confirmed again.
 - Somebody who can run PHP on the server can change everything, also GuardNgin. These checks find traces, they do not protect.
 - Changes past WordPress are found by the next daily check, not at once.
 - The database: settings, contents and the common page builders. Not comments, not the tables of other plugins, not what is only in the files of a theme.
-- Spam is found by words and links, in the usual languages. One or two links of a subject that fits the website, in a tab or a popup, are taken as normal. Links that a visitor can see are normal when they fit the website, however many they are. A hidden frame of an unknown booking or partner service is a question, not a finding.
+- Spam is found by words and links, in the usual languages. Up to three links of a subject that fits the website, hidden as in a tab or a menu, are taken as normal. Text in the colour of the background is not seen.
+- Many pages in the sitemap about something that spam likes are a question when the name, the menu and the old pages do not have the word itself: a lender called "ABC Credit" with ten pages about "pinjaman wang" gets it.
+- Links that a visitor can see are normal when they fit the website, however many they are. A hidden frame of an unknown booking or partner service is a question, not a finding.
 - Packed scripts are read when they use the common packer. Other ways to hide a script can stay unseen.
 - "As Google" looks with the name of Google, not from its addresses. Google Search Console shows what Google really gets.
 
