@@ -103,10 +103,15 @@ class GuardNgin_Parents {
 		$block   = '';
 		$if      = array();
 		$referer = 1 === preg_match( '~# BEGIN All In One WP Security(?:(?!# END All In One).)*HTTP_REFERER~is', $text );
-		foreach ( explode( "\n", preg_replace( '~\\\\\r?\n~', ' ', $text ) ) as $line ) {
-			$line = trim( preg_replace( '~\s+~', ' ', $line ) );
+		$lines   = array_map(
+			static function ( $line ) {
+				return trim( preg_replace( '~\s+~', ' ', $line ) );
+			},
+			explode( "\n", preg_replace( '~\\\\\r?\n~', ' ', $text ) )
+		);
+		foreach ( $lines as $n => $line ) {
 			if ( preg_match( '~^# ?(BEGIN|END) (.+)$~', $line, $m ) ) {
-				$block = 'BEGIN' === $m[1] ? $m[2] : '';
+				$block = 'BEGIN' === $m[1] && self::closed( array_slice( $lines, $n + 1 ), $m[2] ) ? $m[2] : '';
 				$if    = array();
 			} elseif ( preg_match( '~^RewriteCond ~i', $line ) ) {
 				$if[] = $line;
@@ -120,6 +125,22 @@ class GuardNgin_Parents {
 		}
 		$out = array_values( array_unique( $out ) );
 		return count( $out ) > 4 ? array_merge( array_slice( $out, 0, 4 ), array( 'and ' . ( count( $out ) - 4 ) . ' more' ) ) : $out;
+	}
+
+	/**
+	 * Does a block have its own end? Without it nobody knows which of the lines after it belong to it.
+	 *
+	 * @param array  $lines Lines after its first one.
+	 * @param string $name  Name. The last line can leave out a version: "BEGIN WP Rocket v3.20", "END WP Rocket".
+	 * @return bool
+	 */
+	private static function closed( $lines, $name ) {
+		foreach ( $lines as $line ) {
+			if ( preg_match( '~^# ?(BEGIN|END) (.+)$~', $line, $m ) ) {
+				return 'END' === $m[1] && 0 === strpos( $name . ' ', $m[2] . ' ' );
+			}
+		}
+		return false;
 	}
 
 	/**
