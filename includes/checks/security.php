@@ -81,15 +81,35 @@ class GuardNgin_Check_Security {
 	/**
 	 * Administrators straight from the database: a hack can hide a user in wp-admin.
 	 *
+	 * @return array Rows.
+	 */
+	private static function rows() {
+		global $wpdb;
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+	}
+
+	/**
+	 * Are the administrators known, and does wp-admin show them all?
+	 *
+	 * @param array|null $rows Rows of rows(), null = ask.
+	 * @return array
+	 */
+	public static function admins( $rows = null ) {
+		$rows = null === $rows ? self::rows() : $rows;
+		$real = array_unique( array_merge( wp_list_pluck( $rows, 'user_login' ), GuardNgin_Watch::logins() ) );
+		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array() );
+		return self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm() );
+	}
+
+	/**
+	 * Accounts.
+	 *
 	 * @return array
 	 */
 	public static function users() {
-		global $wpdb;
 		$t    = 'GuardNgin_Tools';
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
-		$real = array_unique( array_merge( wp_list_pluck( $rows, 'user_login' ), GuardNgin_Watch::logins() ) );
-		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array() );
-		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm() );
+		$rows = self::rows();
+		$out  = self::admins( $rows );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {

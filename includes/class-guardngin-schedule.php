@@ -151,6 +151,11 @@ class GuardNgin_Schedule {
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
+			// After the mark: when PHP stops here, it does not stop in every request.
+			if ( ! GuardNgin_Watch::first_look() ) {
+				wp_clear_scheduled_hook( self::HOOK );
+				wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+			}
 		}
 		self::set();
 	}

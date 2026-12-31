@@ -163,6 +163,8 @@ group( 'schedule: timers', static function () {
 			GuardNgin_Runner::HISTORY  => array( array( 'time' => 5, 'problems' => array( 'php-version' => 'Old PHP' ), 'log' => '' ) ),
 			GuardNgin_Runner::ROUND    => array( 'started' => time(), 'todo' => array( 'php' ), 'stage' => 'check', 'again' => array() ),
 			'guardngin_alerted'        => array( 'php-version' ),
+			// The first look has a test of its own, in test-join.php.
+			GuardNgin_Watch::OPTION    => array(),
 		);
 	};
 	$old( 'monthly' );

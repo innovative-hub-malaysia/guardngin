@@ -402,8 +402,161 @@ group( 'join: other ways in the database', static function () {
 	login_as( 0 );
 	daily();
 	same( 'network: it does', false, $W::alarm() );
+	// No administrator of the main site any more, but still one of the network.
+	$GLOBALS['people'][5]->roles = array( 'administrator' );
+	do_action( 'added_user_meta', 9, 5, 'wp_capabilities', array( 'administrator' => true ) );
+	do_action( 'update_user_meta', 9, 5, 'wp_capabilities', array( 'subscriber' => true ) );
+	$GLOBALS['people'][5]->roles = array( 'subscriber' );
+	do_action( 'updated_user_meta', 9, 5, 'wp_capabilities', array( 'subscriber' => true ) );
+	same( 'network: another role on the main site changes nothing', array(), $F::strangers() );
 	$GLOBALS['stub_multisite'] = array();
 	$GLOBALS['supers']         = array();
+} );
+
+group( 'join: between the update and the first night', static function () {
+	$F     = 'GuardNgin_Fixes';
+	$both  = array( 'security-admins urgent', 'watch-admin-new urgent' );
+	$found = static function ( $news ) use ( $both ) {
+		return array_values( array_intersect( $news, $both ) );
+	};
+	$login = static function ( $id, $hash ) {
+		// WordPress saves the password again at a login, before anybody is logged in.
+		$old                                  = clone $GLOBALS['people'][ $id ];
+		$GLOBALS['people'][ $id ]->user_pass  = $hash;
+		$GLOBALS['doing']                     = 'authenticate';
+		do_action( 'wp_set_password', 'x', $id, $old );
+		$GLOBALS['doing'] = '';
+	};
+	$calm = static function ( $i ) {
+		return array( $i['title'], ! empty( $i['calm'] ) );
+	};
+	// A known administrator logs in, changes the password, then the email.
+	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
+	$login( 1, 'hash newer' );
+	login_as( 2 );
+	$old                                   = clone $GLOBALS['people'][2];
+	$GLOBALS['people'][2]->user_pass       = 'hash of b2';
+	$GLOBALS['people'][2]->user_email      = 'b2@example.com';
+	do_action( 'profile_update', 2, $old );
+	login_as( 0 );
+	same( 'between: known ones wait, whatever they changed', array( 'anna', 'ben' ), $F::waiting() );
+	news();
+	list( $i, $news ) = night();
+	same( 'between: not urgent', array( array( 'Confirm the administrators once more: 2', true ), array( 'watch-confirm todo' ) ), array( $calm( $i ), $news ) );
+
+	// One that became administrator meanwhile, and logs in after that.
+	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
+	make_admin( 7, 'ben' );
+	$login( 7, 'hash newer' );
+	same( 'between: a new one waits for nobody', array( 'anna' ), $F::waiting() );
+	list( $i ) = night();
+	same( 'between: a new one is unknown', array( 'Unknown administrators: 1', false ), $calm( $i ) );
+	// The role was taken away, and comes back in the database.
+	old_site( array( 1 => 'anna', 7 => 'ben' ), array( 'anna', 'ben' ) );
+	do_action( 'deleted_user', 7 );
+	$login( 7, 'hash newer' );
+	list( $i ) = night();
+	same( 'between: the role comes back past WordPress', array( 'Unknown administrators: 1', false ), $calm( $i ) );
+	// The same between any two nights, with and without a login after it.
+	foreach ( array( 'login', 'no login' ) as $how ) {
+		old_site( array( 1 => 'anna', 7 => 'ben' ), array( 'anna', 'ben' ) );
+		confirm( 'anna', 'ben' );
+		night();
+		night();
+		do_action( 'deleted_user', 7 );
+		'login' === $how && $login( 7, 'hash newer' );
+		list( $i, $news ) = night();
+		same( "between: also later, $how", array( array( 'Unknown administrators: 1', false ), $both ), array( $calm( $i ), $found( $news ) ) );
+	}
+	// A new account from the database with a confirmed name, and a login.
+	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
+	confirm( 'anna', 'ben' );
+	night();
+	person( 7, 'ben' );
+	$login( 7, 'hash newer' );
+	list( $i, $news ) = night();
+	same( 'between: a login explains no new account', array( array( 'Unknown administrators: 1', false ), $both ), array( $calm( $i ), $found( $news ) ) );
+} );
+
+group( 'join: the update itself takes the first look', static function () {
+	$F     = 'GuardNgin_Fixes';
+	$S     = 'GuardNgin_Schedule';
+	$W     = 'GuardNgin_Watch';
+	$start = static function ( $ignored = array(), $busy = false ) use ( $S ) {
+		old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben', 'carl' ) );
+		$GLOBALS['cron']                                     = array();
+		$GLOBALS['stub_admin']                               = true;
+		$GLOBALS['options']['guardngin_settings']['ignored'] = $ignored;
+		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ]     = array( 'security' => array( 'time' => 7, 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'security-admins', 'ok', 'All administrators are known: 2' ) + array( 'step' => 'users' ) ) ) );
+		$GLOBALS['options'][ $S::VERSION ]                   = '1.1.9';
+		$lock                                                = $busy ? GuardNgin_Lock::take() : '';
+		$S::upgrade();
+		GuardNgin_Lock::give( $lock );
+	};
+	$start();
+	$i = GuardNgin_Runner::results()['security']['items'][0];
+	same( 'update: the dashboard says it at once', array( 'Confirm the administrators once more: 2', true, 1 ), array( $i['title'], ! empty( $i['calm'] ), buttons( 'security', 'knowall' ) ) );
+	same( 'update: one line in History, not urgent', array( 'watch-confirm todo' ), array_values( preg_grep( '~updates-itself|solved~', news(), PREG_GREP_INVERT ) ) );
+	// An account of the old list that comes in the database after that, and logs in.
+	person( 9, 'carl' );
+	$old = clone $GLOBALS['people'][9];
+	$GLOBALS['people'][9]->user_pass = 'hash newer';
+	$GLOBALS['doing']                = 'authenticate';
+	do_action( 'wp_set_password', 'x', 9, $old );
+	$GLOBALS['doing'] = '';
+	list( $i, $news ) = night();
+	same( 'update: a new account from the database is urgent on both', array( 'Unknown administrators: 1', array( 'security-admins urgent', 'watch-admin-new urgent' ), array( 'anna', 'ben' ) ), array( $i['title'], array_values( array_intersect( $news, array( 'security-admins urgent', 'watch-admin-new urgent' ) ) ), $F::waiting() ) );
+
+	// Somebody checks at this moment.
+	$start( array(), true );
+	same( 'update: no look while a check runs, but a round soon', array( false, true ), array( get_option( $W::OPTION ), $GLOBALS['cron'][ $S::HOOK ] <= time() + 5 * MINUTE_IN_SECONDS ) );
+	// The next update looks at nothing.
+	$start();
+	same( 'update: the round stays in the night when the look worked', $S::next(), $GLOBALS['cron'][ $S::HOOK ] );
+	$was = $GLOBALS['options'][ $W::OPTION ];
+	$GLOBALS['options'][ $S::VERSION ] = '1.1.10';
+	person( 9, 'evil' );
+	$S::upgrade();
+	same( 'update: only the first time', $was, $GLOBALS['options'][ $W::OPTION ] );
+
+	// Points that were ignored and cannot be any more.
+	same( 'ignored before: both lists are the same', GuardNgin_Settings::FIRM, GuardNgin_Runner::FIRM );
+	$start( array( 'security-admins', 'hacked-changed', 'updates-core' ) );
+	same( 'ignored before: out of the settings', array( 'updates-core' ), GuardNgin_Settings::get( 'ignored' ) );
+	same( 'ignored before: the card says why it is back', 1, substr_count( GuardNgin_Admin::card( 'security' ), 'was ignored on this website' ) );
+	login_as( 1 );
+	$F::know_all( array( 'anna', 'ben' ) );
+	login_as( 0 );
+	GuardNgin_Runner::replace( 'security', GuardNgin_Tools::item( 'security-admins', 'ok', 'All administrators are known: 2' ) );
+	same( 'ignored before: not when all is well', 0, substr_count( GuardNgin_Admin::card( 'security' ), 'was ignored on this website' ) );
+	$start();
+	same( 'ignored before: not on other websites', 0, substr_count( GuardNgin_Admin::card( 'security' ), 'was ignored on this website' ) );
+	GuardNgin_Settings::save( array( 'ignored' => array( 'security-admins', 'updates-core' ) ) );
+	same( 'ignored before: it cannot come back', array( 'updates-core' ), GuardNgin_Settings::get( 'ignored' ) );
+} );
+
+group( 'join: a login does not hide what was changed in the database', static function () {
+	$night = static function ( $do ) {
+		old_site( array( 1 => 'anna' ), array( 'anna' ) );
+		confirm( 'anna' );
+		night();
+		night();
+		$do();
+		$old                             = clone $GLOBALS['people'][1];
+		$GLOBALS['people'][1]->user_pass = 'hash newer';
+		$GLOBALS['doing']                = 'authenticate';
+		do_action( 'wp_set_password', 'x', 1, $old );
+		$GLOBALS['doing'] = '';
+		news();
+		return night()[1];
+	};
+	same( 'login: nothing was changed', array(), $night( static function () {} ) );
+	same( 'login: another password in the database', array( 'hacked-changed urgent', 'watch-admin-password todo' ), $night( static function () {
+		$GLOBALS['people'][1]->user_pass = 'hash of evil';
+	} ) );
+	same( 'login: another email in the database', array( 'hacked-changed urgent', 'watch-admin-email todo' ), $night( static function () {
+		$GLOBALS['people'][1]->user_email = 'evil@example.org';
+	} ) );
 } );
 
 group( 'join: History says what and who', static function () {

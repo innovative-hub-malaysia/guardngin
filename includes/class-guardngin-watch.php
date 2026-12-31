@@ -173,8 +173,8 @@ class GuardNgin_Watch {
 	private static function kept( $name ) {
 		$data = get_option( $name, null );
 		$ours = self::is_ours( $name, $data );
-		if ( $ours && self::is_older( $name, $data ) ) {
-			// Another request may have saved a newer one since this one has read it.
+		if ( null === $data ? self::has_proof() : $ours && self::is_older( $name, $data ) ) {
+			// Another request may have saved the first one, or a newer one, since this one has read it.
 			self::load();
 			$data = GuardNgin_Lock::fresh( $name, null );
 			$ours = self::is_ours( $name, $data ) && ! self::is_older( $name, $data );
@@ -362,14 +362,38 @@ class GuardNgin_Watch {
 			return $out;
 		}
 		foreach ( (array) self::present() as $id => $one ) {
-			$n    = 'admins:' . $id;
-			$old  = isset( $all['parts']['admins'][ $id ] ) ? $all['parts']['admins'][ $id ] : null;
-			$note = isset( $notes[ $n ]['value']['login'] ) && $notes[ $n ]['time'] >= $all['seen']['admins'] ? $notes[ $n ]['value'] : null;
-			if ( ( ! $old || $old['login'] !== $one['login'] ) && ( ! $note || $note['login'] !== $one['login'] ) ) {
+			$note = isset( $notes[ 'admins:' . $id ] ) && $notes[ 'admins:' . $id ]['time'] >= $all['seen']['admins'] ? $notes[ 'admins:' . $id ] : null;
+			if ( self::is_foreign( $one, isset( $all['parts']['admins'][ $id ] ) ? $all['parts']['admins'][ $id ] : null, $note ) ) {
 				$out[ strtolower( $one['login'] ) ][] = $id;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Did this administrator come past WordPress? Also one that lost the role in WordPress and has it again. That somebody
+	 * logged in, or has a new password, explains nothing.
+	 *
+	 * @param array      $one  Administrator now.
+	 * @param array|null $old  In the picture.
+	 * @param array|null $note Note since the picture, see note_user().
+	 * @return bool
+	 */
+	private static function is_foreign( $one, $old, $note ) {
+		if ( $note && ! empty( $note['joined'] ) && $note['value'] ) {
+			return $note['value']['login'] !== $one['login'];
+		}
+		return ! $old || $old['login'] !== $one['login'] || self::has_left( $note );
+	}
+
+	/**
+	 * Was this user no administrator any more at some time, and did not get the role again in WordPress?
+	 *
+	 * @param array|null $note Note of an administrator.
+	 * @return bool
+	 */
+	private static function has_left( $note ) {
+		return $note && ( null === $note['value'] || ! empty( $note['gone'] ) );
 	}
 
 	/**
@@ -420,7 +444,8 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Without the ones that became administrator since GuardNgin watches.
+	 * Without the ones that became administrator since GuardNgin watches, or were none for a moment. A new password or
+	 * email says nothing about that.
 	 *
 	 * @param array $accounts Login => user numbers.
 	 * @param array $notes    Notes.
@@ -431,7 +456,8 @@ class GuardNgin_Watch {
 			$accounts,
 			static function ( $ids ) use ( $notes ) {
 				foreach ( $ids as $id ) {
-					if ( isset( $notes[ 'admins:' . $id ] ) ) {
+					$note = isset( $notes[ 'admins:' . $id ] ) ? $notes[ 'admins:' . $id ] : null;
+					if ( $note && ( ! empty( $note['joined'] ) || self::has_left( $note ) ) ) {
 						return false;
 					}
 				}
@@ -589,8 +615,9 @@ class GuardNgin_Watch {
 	 * @param string $part  Part of the picture.
 	 * @param string $key   Key in it.
 	 * @param mixed  $value Value after the change, null = it is gone.
+	 * @param array  $more  More to remember, see note_user().
 	 */
-	private static function note( $part, $key, $value ) {
+	private static function note( $part, $key, $value, $more = array() ) {
 		if ( self::readonly() ) {
 			return;
 		}
@@ -598,7 +625,7 @@ class GuardNgin_Watch {
 
 		$n = $part . ':' . $key;
 		unset( $notes[ $n ] );
-		$notes[ $n ] = array( 'time' => time(), 'value' => $value );
+		$notes[ $n ] = array( 'time' => time(), 'value' => $value ) + $more;
 		self::keep( self::NOTES, array( 'list' => array_slice( $notes, -300, null, true ), 'broken' => $broken ) );
 	}
 
@@ -616,12 +643,29 @@ class GuardNgin_Watch {
 	/**
 	 * Note a user in the present state.
 	 *
-	 * @param int  $user  User.
-	 * @param bool $admin Administrator now?
+	 * joined = became administrator through WordPress. Only that explains a new administrator: one that somebody made in
+	 * the database logs in and gets a new password too. gone = was no administrator any more before this.
+	 *
+	 * @param int         $user   User.
+	 * @param bool        $admin  Administrator now?
+	 * @param bool        $joined Became administrator just now.
+	 * @param object|null $old    User data before the change, when WordPress gives it.
 	 */
-	private static function note_user( $user, $admin ) {
-		$u = $admin ? get_userdata( $user ) : false;
-		self::note( 'admins', $user, $u ? self::person( $u ) : null );
+	private static function note_user( $user, $admin, $joined = false, $old = null ) {
+		$u     = $admin ? get_userdata( $user ) : false;
+		$notes = self::notes()[0];
+		$was   = isset( $notes[ 'admins:' . $user ] ) ? $notes[ 'admins:' . $user ] : null;
+		$more  = array();
+		if ( $u ) {
+			list( $all, $ours ) = self::kept( self::OPTION );
+			$known              = $was ? $was['value'] : ( $ours && isset( $all['parts']['admins'][ $user ] ) ? $all['parts']['admins'][ $user ] : null );
+			if ( ! $joined && $known && is_object( $old ) && self::person( $old ) !== $known ) {
+				// Somebody changed this user past WordPress before. The next comparison must still see that.
+				return;
+			}
+			$more = $joined || ! empty( $was['joined'] ) ? array( 'joined' => 1 ) : ( self::has_left( $was ) ? array( 'gone' => 1 ) : array() );
+		}
+		self::note( 'admins', $user, $u ? self::person( $u ) : null, $more );
 	}
 
 	/**
@@ -685,7 +729,8 @@ class GuardNgin_Watch {
 		$is  = self::is_admin_rights( $now );
 		unset( self::$was[ $user ] );
 		if ( $was !== $is ) {
-			self::note_user( $user, $is );
+			// An administrator of the network stays one, whatever the role on this site is.
+			self::note_user( $user, $is || ( is_multisite() && is_super_admin( $user ) ), $is );
 		}
 		if ( $is && ! $was ) {
 			self::new_admin( $user );
@@ -701,7 +746,7 @@ class GuardNgin_Watch {
 		$u = get_userdata( $user );
 		if ( $u ) {
 			self::note( 'supers', strtolower( $u->user_login ), 1 );
-			self::note_user( $user, true );
+			self::note_user( $user, true, true );
 		}
 		self::new_admin( $user );
 	}
@@ -761,11 +806,11 @@ class GuardNgin_Watch {
 		}
 		$who = array( 'login' => $u->user_login, 'user_id' => (int) $user );
 		if ( strtolower( $u->user_email ) !== strtolower( $old->user_email ) ) {
-			self::note_user( $user, true );
+			self::note_user( $user, true, false, $old );
 			self::event( 'watch-admin-email', $who + array( 'from' => GuardNgin_Maillog::mask( $old->user_email ), 'to' => GuardNgin_Maillog::mask( $u->user_email ) ), $user );
 		}
 		if ( $u->user_pass !== $old->user_pass ) {
-			self::note_user( $user, true );
+			self::note_user( $user, true, false, $old );
 			self::event( 'watch-admin-password', $who, $user );
 		}
 	}
@@ -782,7 +827,7 @@ class GuardNgin_Watch {
 		if ( ! self::is_administrator( $u ) ) {
 			return;
 		}
-		self::note_user( $user, true );
+		self::note_user( $user, true, false, $old );
 		if ( doing_filter( 'authenticate' ) || ( is_object( $old ) && ! empty( $old->user_pass ) && wp_check_password( $password, $old->user_pass ) ) ) {
 			return;
 		}
@@ -1207,6 +1252,39 @@ class GuardNgin_Watch {
 	}
 
 	/**
+	 * The first look, right after an update from a version that did not compare, or after the installation. What comes
+	 * later past WordPress is found, and the dashboard does not show what the old version thought of the administrators.
+	 *
+	 * @return bool False = it did not work, a round has to do it.
+	 */
+	public static function first_look() {
+		self::load();
+		if ( self::readonly() || null !== get_option( self::OPTION, null ) || self::was_there() ) {
+			return true;
+		}
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			return false;
+		}
+		try {
+			if ( null !== GuardNgin_Lock::fresh( self::OPTION, null ) ) {
+				return true;
+			}
+			$class = GuardNgin_Runner::load( 'security' );
+			$start = time();
+			$r     = self::compare( self::look(), $start );
+			foreach ( $class::admins() as $i ) {
+				'security-admins' === $i['id'] && GuardNgin_Runner::replace( 'security', $i );
+			}
+			return ! array_intersect( array( 'admins', 'approved' ), $r['unread'] );
+		} catch ( Throwable $e ) {
+			return false;
+		} finally {
+			GuardNgin_Lock::give( $lock );
+		}
+	}
+
+	/**
 	 * Compare the website with the picture, report what nobody did in WordPress, and keep the new picture.
 	 *
 	 * The first time a part is seen it is only kept. A part that could not be read keeps its old picture, so that the
@@ -1310,7 +1388,10 @@ class GuardNgin_Watch {
 					$n = $part . ':' . $key;
 					// The same, or changed in WordPress to exactly this. A note from before the last look is an old one that
 					// somebody put back.
-					if ( $a === $b || ( isset( $notes[ $n ]['time'] ) && $notes[ $n ]['value'] === $b && $notes[ $n ]['time'] >= ( isset( $seen[ $part ] ) ? $seen[ $part ] : 0 ) ) ) {
+					$note = isset( $notes[ $n ] ) && $notes[ $n ]['time'] >= ( isset( $seen[ $part ] ) ? $seen[ $part ] : 0 ) ? $notes[ $n ] : null;
+					if ( 'admins' === $part && $b && self::is_foreign( $b, $a, $note ) ) {
+						$a = null;
+					} elseif ( $a === $b || ( $note && $note['value'] === $b ) ) {
 						continue;
 					}
 					$id = self::name_of( $part, $key, $a, $b );

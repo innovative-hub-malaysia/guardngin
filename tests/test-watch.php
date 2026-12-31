@@ -261,6 +261,7 @@ foreach ( array(
 	'get_user_meta'   => 'return isset( $GLOBALS["people"][ $a ] ) ? array_fill_keys( $GLOBALS["people"][ $a ]->roles, true ) : "";',
 	'wp_check_password' => 'return $b === "hash of " . $a;',
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
+	'get_users'       => 'return array_values( array_filter( $GLOBALS["people"], static function ( $u ) { return in_array( "administrator", $u->roles, true ); } ) );',
 	'is_super_admin'  => 'return in_array( $a, $GLOBALS["supers"], true );',
 	'wp_mkdir_p'             => 'return is_dir( $a ) || @mkdir( $a, 0777, true );',
 	'get_current_network_id' => 'return 1;',
@@ -367,7 +368,7 @@ class Watch_Db extends Fake_Db {
  * @param array  $roles Roles.
  */
 function person( $id, $login, $roles = array( 'administrator' ) ) {
-	$GLOBALS['people'][ $id ] = (object) array( 'ID' => $id, 'user_login' => $login, 'user_email' => $login . '@example.com', 'user_pass' => 'hash of ' . $login, 'roles' => $roles );
+	$GLOBALS['people'][ $id ] = (object) array( 'ID' => $id, 'user_login' => $login, 'user_email' => $login . '@example.com', 'user_pass' => 'hash of ' . $login, 'user_registered' => '2020-01-01 10:00:00', 'roles' => $roles );
 }
 
 /** A new page load for the watch: it forgets what it has reported. */
