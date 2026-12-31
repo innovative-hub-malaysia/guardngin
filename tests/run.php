@@ -18,6 +18,7 @@ foreach ( array( 'MINUTE' => 60, 'HOUR' => 3600, 'DAY' => 86400, 'WEEK' => 60480
 }
 define( 'KB_IN_BYTES', 1024 );
 define( 'MB_IN_BYTES', 1048576 );
+define( 'GB_IN_BYTES', 1073741824 );
 define( 'GUARDNGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
 define( 'GUARDNGIN_VERSION', '9.0.0' );
