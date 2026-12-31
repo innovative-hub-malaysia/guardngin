@@ -39,8 +39,8 @@ class GuardNgin_Check_Settings {
 
 		$home  = untrailingslashit( (string) get_option( 'home' ) );
 		$site  = untrailingslashit( (string) get_option( 'siteurl' ) );
-		$good  = $home === $site && 0 === strpos( $home, 'https://' );
-		$out[] = $t::item( 'settings-address', $good ? 'ok' : 'ask', 'Site address: ' . $home, $good ? '' : 'WordPress address: ' . $site . '. Both should be the same and start with https.' );
+		$good  = $home === $site;
+		$out[] = $t::item( 'settings-address', $good ? 'ok' : 'ask', 'Site address: ' . $home, $good ? '' : 'WordPress address: ' . $site . '. Both should be the same.' );
 
 		$out[] = self::admin_email();
 		if ( get_option( 'new_admin_email' ) && get_option( 'new_admin_email' ) !== get_option( 'admin_email' ) ) {

@@ -38,6 +38,7 @@ class GuardNgin_Tools {
 			'security-headers'       => 'hosting',
 			'security-php-version'   => 'hosting',
 			'security-hsts'          => 'hosting',
+			'security-https-redirect' => 'hosting',
 			'security-includes'      => 'hosting',
 			'security-odd-options'   => 'hosting',
 			'security-config-copy'   => 'hosting',

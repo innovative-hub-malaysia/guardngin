@@ -68,6 +68,9 @@ class GuardNgin_Runner {
 		// An update of WordPress can remove the file that closes wp-includes. The website itself is asked once a week.
 		'security.includes'    => 'daily',
 		'security.logins'      => 'daily',
+		// The fixes for it run at night, one step each night.
+		'security.https'       => 'daily',
+		'security.old_addresses' => 'weekly',
 		// Changes past WordPress: administrators, plugins, loader files, settings, PHP files in uploads.
 		'hacked.picture'       => 'daily',
 		'hacked.uploads'       => 'daily',

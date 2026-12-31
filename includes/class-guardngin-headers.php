@@ -160,6 +160,16 @@ class GuardNgin_Headers {
 	}
 
 	/**
+	 * HSTS that somebody else wrote in the file. The answer does not always show it: a condition can keep it for https.
+	 *
+	 * @return array Texts.
+	 */
+	private static function foreign() {
+		$text = self::with( (string) GuardNgin_Htaccess::read( self::file() ), array( 'php' => false, 'hsts' => null ) );
+		return preg_match( '~^[ \t]*Header[ \t][^\n]*\bStrict-Transport-Security"?[ \t]+"?([^"\r\n]*)~mi', $text, $m ) ? array( trim( $m[1] ) ) : array();
+	}
+
+	/**
 	 * What GuardNgin knows.
 	 *
 	 * @param string $key since, bad or zero.
@@ -202,6 +212,9 @@ class GuardNgin_Headers {
 		$url = wp_parse_url( home_url( '/' ) );
 		if ( 'https' !== $url['scheme'] ) {
 			return 'The address of this website is not https.';
+		}
+		if ( GuardNgin_Https::since() > time() - WEEK_IN_SECONDS ) {
+			return 'The website has https on every page for less than 7 days.';
 		}
 		if ( is_multisite() ) {
 			return 'This is a network, and the line would count for the addresses of all its websites.';
@@ -298,8 +311,9 @@ class GuardNgin_Headers {
 		$sent = self::sent( $home );
 		$age  = $here['hsts'];
 		if ( null === $age ) {
+			$sent = $sent ? $sent : self::foreign();
 			if ( $sent ) {
-				return $t::item( 'security-hsts', 'ok', 'HSTS is on', $what . 'The server or a plugin sends it already, so GuardNgin leaves it alone.' );
+				return $t::item( 'security-hsts', 'ok', 'HSTS is on', $what . 'Somebody else set it already (' . $sent[0] . '), so GuardNgin leaves it alone. Browsers that know it open this website only with https, for as long as it says.' );
 			}
 			$wait = self::not_ready( $home );
 			if ( $wait ) {
@@ -462,7 +476,7 @@ class GuardNgin_Headers {
 		$age  = self::here( GuardNgin_Htaccess::read( self::file() ) )['hsts'];
 		$home = GuardNgin_Htaccess::ask( home_url( '/' ), 1 );
 		$wait = self::not_ready( $home );
-		if ( ! $wait && null === $age && self::sent( $home ) ) {
+		if ( ! $wait && null === $age && ( self::sent( $home ) || self::foreign() ) ) {
 			$wait = 'The server or a plugin sends it already.';
 		}
 		if ( ! $wait && $age && ( ! self::due( $age ) || self::due( $age ) > time() ) ) {

@@ -111,6 +111,9 @@ class GuardNgin_Schedule {
 	 * Take the lines in the public folder and the file in wp-includes away.
 	 */
 	private static function leave() {
+		if ( GuardNgin_Https::has_rule() && GuardNgin_Https::leave() ) {
+			GuardNgin_Events::add( 'guard', 'https', 'info', 'The rule for https ended together with GuardNgin', array( 'what' => 'http does not lead to https any more. The addresses of the website still start with https.' ) );
+		}
 		$age = GuardNgin_Headers::leave();
 		if ( ! ( is_multisite() && ! is_main_site() ) && GuardNgin_Includes::is_ours() ) {
 			GuardNgin_Includes::open();

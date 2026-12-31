@@ -89,6 +89,15 @@ class GuardNgin_Htaccess {
 		}
 	}
 
+	/**
+	 * Seconds left for the change that is running.
+	 *
+	 * @return float
+	 */
+	public static function left() {
+		return self::$until - self::now();
+	}
+
 	/** Whatever is not finished goes back. */
 	public static function end() {
 		self::sweep( self::$dir );
@@ -108,16 +117,17 @@ class GuardNgin_Htaccess {
 	/**
 	 * Ask the website for an address, past every cache.
 	 *
-	 * @param string $url  Address.
-	 * @param int    $hops Redirects on this website that may be followed.
+	 * @param string $url   Address.
+	 * @param int    $hops  Redirects on this website that may be followed.
+	 * @param bool   $as_is Ask for exactly this address, as a visitor does.
 	 * @return array See GuardNgin_Tools::get().
 	 */
-	public static function ask( $url, $hops = 0 ) {
-		$time = self::$until ? min( 6, ( self::$until - self::now() ) / ( 1 + $hops ) ) : 6;
+	public static function ask( $url, $hops = 0, $as_is = false ) {
+		$time = self::$until ? min( 6, self::left() / ( 1 + $hops ) ) : 6;
 		if ( $time < 0.5 ) {
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => $hops, 'sslverify' => true ) );
+		return GuardNgin_Tools::get( $as_is ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => $hops, 'sslverify' => true ) );
 	}
 
 	/**
@@ -194,9 +204,10 @@ class GuardNgin_Htaccess {
 	 *
 	 * @param array         $lines Lines.
 	 * @param callable|null $good  Gets the answer for the file: is it as wanted?
+	 * @param callable|null $test  Asks for the file itself. Gets its address and its text, gives the same as this function.
 	 * @return bool|null True = this server accepts and follows them, false = it does not, null = it cannot be said.
 	 */
-	public static function try_lines( $lines, $good = null ) {
+	public static function try_lines( $lines, $good = null, $test = null ) {
 		$up  = wp_get_upload_dir();
 		$url = set_url_scheme( $up['baseurl'], (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
 		foreach ( (array) glob( $up['basedir'] . '/' . self::TRY_DIR . '*', GLOB_ONLYDIR ) as $left ) {
@@ -216,8 +227,16 @@ class GuardNgin_Htaccess {
 		$end = self::now() + 5;
 		while ( $there ) {
 			$late = self::now() >= $end;
-			$r    = self::ask( $url . '/' . $name . '/test.txt' );
-			$is   = $r['code'] >= 500 ? false : null;
+			if ( $test ) {
+				$is = $test( $url . '/' . $name . '/test.txt', $word );
+				if ( $is || $late ) {
+					break;
+				}
+				self::pause( 1 );
+				continue;
+			}
+			$r  = self::ask( $url . '/' . $name . '/test.txt' );
+			$is = $r['code'] >= 500 ? false : null;
 			if ( 200 === $r['code'] && $word === trim( $r['body'] ) ) {
 				// Without $good the file only has to open: these lines need no headers.
 				$is = ! $good || ( array( $word ) === self::header( $r, 'x-guardngin-try' ) && $good( $r ) );

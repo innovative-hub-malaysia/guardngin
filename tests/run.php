@@ -40,7 +40,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'tidy', 'htaccess', 'headers', 'includes', 'logins', 'fixes', 'parents', 'old-pictures', 'used-css', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'updates', 'tools', 'lock', 'job', 'tidy', 'htaccess', 'headers', 'https', 'includes', 'logins', 'fixes', 'parents', 'old-pictures', 'used-css', 'runner' ) as $f ) {
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}

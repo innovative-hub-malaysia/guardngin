@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -79,7 +79,7 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden', 'response', 'includes', 'logins' );
+		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden', 'response', 'includes', 'logins', 'https', 'old_addresses' );
 	}
 
 	/**
@@ -559,7 +559,7 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
-	 * What a visitor gets: SSL, redirect, headers.
+	 * The certificate.
 	 *
 	 * @return array
 	 */
@@ -567,19 +567,13 @@ class GuardNgin_Check_Security {
 		$t    = 'GuardNgin_Tools';
 		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$out  = array();
-		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
-			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Ask the hosting company to install an SSL certificate. Then change both addresses in Settings > General.' );
+		$days = self::ssl_days( $host );
+		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) && null === $days ) {
+			$out[] = $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate that can be read', 'Ask the hosting company to install one. After that GuardNgin changes the website to https.' );
 		} else {
-			$days  = self::ssl_days( $host );
 			$out[] = null === $days
 				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
 				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' );
-			$r     = $t::get( 'http://' . $host . '/', array( 'redirection' => 0 ) );
-			$to    = isset( $r['headers']['location'] ) ? (string) $r['headers']['location'] : '';
-			if ( $r['code'] ) {
-				$good  = 0 === strpos( $to, 'https://' );
-				$out[] = $t::item( 'security-https-redirect', $good ? 'ok' : 'ask', $good ? 'http goes to https' : 'http does not go to https', $good ? '' : 'Visitors can still open the unsafe address. The plugin Redirection can do it: Tools > Redirection > Site > Force a redirect from HTTP to HTTPS. Or ask the hosting company.' );
-			}
 		}
 		return $out;
 	}
@@ -616,6 +610,24 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
+	 * Do the addresses start with https, and does http lead there?
+	 *
+	 * @return array
+	 */
+	public static function https() {
+		return GuardNgin_Https::points();
+	}
+
+	/**
+	 * Old addresses with http in the database.
+	 *
+	 * @return array
+	 */
+	public static function old_addresses() {
+		return GuardNgin_Https::old_addresses();
+	}
+
+	/**
 	 * Do PHP files in wp-includes open directly?
 	 *
 	 * @return array
@@ -637,14 +649,15 @@ class GuardNgin_Check_Security {
 	 * Days left on the certificate.
 	 *
 	 * @param string $host Host name.
+	 * @param string $ip   Ask this address for it. Empty = as the server finds it.
 	 * @return int|null
 	 */
-	public static function ssl_days( $host ) {
+	public static function ssl_days( $host, $ip = '' ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . ( $ip ? $ip : $host ) . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}

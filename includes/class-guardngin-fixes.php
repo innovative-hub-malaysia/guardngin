@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -27,7 +27,10 @@ class GuardNgin_Fixes {
 	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
 
 	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
-	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes' );
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https' );
+
+	/** Two steps of one thing, only by the timer: the first one ends every login, also the one of a person who checks now. */
+	const HTTPS = array( 'https-address', 'force-https' );
 
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back.
@@ -45,6 +48,8 @@ class GuardNgin_Fixes {
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
+			'https-address'      => array( 'title' => 'The addresses of the website start with https', 'auto' => true, 'undo' => true ),
+			'force-https'        => array( 'title' => 'Every visit with http leads to https', 'auto' => true, 'undo' => true ),
 			'hide-php'           => array( 'title' => 'Do not show the version of PHP', 'auto' => true, 'undo' => true ),
 			'hsts'               => array( 'title' => 'Browsers open the website only with https (HSTS)', 'auto' => true, 'undo' => true ),
 			'hsts-end'           => array( 'title' => 'Take the line for HSTS out', 'auto' => true, 'undo' => false ),
@@ -78,7 +83,7 @@ class GuardNgin_Fixes {
 		$id    = '';
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) ) {
+				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ( in_array( $i['fix'], self::HTTPS, true ) && ! wp_doing_cron() ) ) {
 					continue;
 				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
@@ -539,6 +544,21 @@ class GuardNgin_Fixes {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( in_array( $line['fix'], self::HTTPS, true ) ) {
+				$r = GuardNgin_Https::undo();
+				if ( ! $r['ok'] ) {
+					return $r;
+				}
+				// Both steps are gone, and neither comes back by itself.
+				foreach ( self::HTTPS as $id ) {
+					self::stop( $id, 'undone' );
+				}
+				foreach ( $log as $k => $one ) {
+					$log[ $k ]['undone'] = in_array( $one['fix'], self::HTTPS, true ) && $one['ok'] && ! $one['undone'] ? time() : $one['undone'];
+				}
+				update_option( self::LOG, $log, false );
+				return self::undone( $n, $r['message'] );
+			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
 				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -631,7 +651,7 @@ class GuardNgin_Fixes {
 	}
 
 	/** Page cache, minified files and Divi CSS belong together: clearing only one breaks the look. @return array */
-	private static function do_rocket_bloat() {
+	public static function do_rocket_bloat() {
 		if ( ! function_exists( 'rocket_clean_domain' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
@@ -769,6 +789,16 @@ class GuardNgin_Fixes {
 	/** Tables of the old type. @return array */
 	private static function do_innodb() {
 		return GuardNgin_Tidy::to_innodb();
+	}
+
+	/** Addresses with https. @return array */
+	private static function do_https_address() {
+		return GuardNgin_Https::addresses();
+	}
+
+	/** http leads to https. @return array */
+	private static function do_force_https() {
+		return GuardNgin_Https::rule();
 	}
 
 	/** Version of PHP. @return array */

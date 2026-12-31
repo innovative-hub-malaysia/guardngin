@@ -86,7 +86,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
