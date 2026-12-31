@@ -10,8 +10,20 @@ defined( 'ABSPATH' ) || exit;
 $guardngin_rounds = array_reverse( GuardNgin_Runner::history() );
 $guardngin_log    = array_reverse( GuardNgin_Fixes::log() );
 $guardngin_fixes  = GuardNgin_Fixes::all();
+$guardngin_news   = GuardNgin_Events::all( 0, 100 );
 $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 50 );
 ?>
+<h2>What happened</h2>
+<?php if ( ! $guardngin_news ) : ?>
+	<p>Nothing yet.</p>
+<?php else : ?>
+	<ul class="gn-log">
+		<?php foreach ( $guardngin_news as $guardngin_e ) : ?>
+			<li><?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_e['time'] ) ); ?> <b><?php echo esc_html( GuardNgin_Events::words( $guardngin_e ) ); ?></b> <?php echo esc_html( $guardngin_e['title'] . ( $guardngin_e['user'] ? ' (' . $guardngin_e['user'] . ')' : '' ) ); ?></li>
+		<?php endforeach; ?>
+	</ul>
+<?php endif; ?>
+
 <h2>Checks</h2>
 <?php if ( ! $guardngin_rounds ) : ?>
 	<p>No complete check yet.</p>

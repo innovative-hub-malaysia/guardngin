@@ -1,0 +1,133 @@
+<?php
+/**
+ * What happened on this website: new problem, problem gone, fix done, update, new administrator. No emails.
+ *
+ * One list for the History tab, WP-CLI and the later portal. Loaded on every request, because an event can happen
+ * anywhere, such as at a login. The list itself is only read when somebody needs it.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Events
+ */
+class GuardNgin_Events {
+
+	const OPTION = 'guardngin_events';
+
+	/** How many of each kind of news, and for how long. Counted apart: a flood of logins cannot push out a hack. */
+	const MAX  = array( 'urgent' => 200, 'todo' => 200, 'info' => 300 );
+	const DAYS = 90;
+
+	/** Longest title, and largest data of one event in bytes. */
+	const TITLE = 200;
+	const DATA  = 2048;
+
+	const TYPES = array( 'problem', 'solved', 'fix', 'update', 'user', 'plugin', 'file', 'login', 'guard' );
+
+	/**
+	 * Write one event down.
+	 *
+	 * @param string $type   One of TYPES.
+	 * @param string $id     What it is about: id of the check, name of the fix, plugin, user.
+	 * @param string $status urgent, todo or info.
+	 * @param string $title  Short plain sentence.
+	 * @param array  $data   More about it. Too much is left out.
+	 */
+	public static function add( string $type, string $id, string $status, string $title, array $data = array() ) {
+		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
+			return;
+		}
+		$size   = strlen( (string) wp_json_encode( $data ) );
+		$list   = self::fresh();
+		$list[] = array(
+			'time'   => time(),
+			'type'   => in_array( $type, self::TYPES, true ) ? $type : 'guard',
+			'id'     => substr( $id, 0, 100 ),
+			'status' => isset( self::MAX[ $status ] ) ? $status : 'info',
+			'title'  => self::cut( wp_strip_all_tags( $title ) ),
+			'user'   => self::who(),
+			'data'   => $size > self::DATA ? array( 'too_long' => $size ) : $data,
+		);
+		update_option( self::OPTION, self::keep( $list ), false );
+	}
+
+	/**
+	 * Events, newest first.
+	 *
+	 * @param int $since Only from this time on.
+	 * @param int $limit How many at most.
+	 * @return array Each with time, type, id, status, title, user, data.
+	 */
+	public static function all( int $since = 0, int $limit = 200 ) {
+		$list = get_option( self::OPTION, array() );
+		$from = max( $since, time() - self::DAYS * DAY_IN_SECONDS );
+		$out  = array();
+		foreach ( array_reverse( is_array( $list ) ? $list : array() ) as $one ) {
+			if ( $one['time'] >= $from && count( $out ) < $limit ) {
+				$out[] = $one;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * One or two words for a person.
+	 *
+	 * @param array $event Event.
+	 * @return string
+	 */
+	public static function words( $event ) {
+		$words = array( 'problem' => 'New', 'solved' => 'Solved', 'fix' => 'Fix', 'update' => 'Update', 'user' => 'User', 'plugin' => 'Plugin', 'file' => 'File', 'login' => 'Login', 'guard' => 'GuardNgin' );
+		return ( 'urgent' === $event['status'] ? 'Urgent. ' : '' ) . $words[ $event['type'] ];
+	}
+
+	/**
+	 * Drop what is too old, and the oldest of a status that has too many.
+	 *
+	 * @param array $list Events, oldest first.
+	 * @return array
+	 */
+	private static function keep( $list ) {
+		$n   = array_fill_keys( array_keys( self::MAX ), 0 );
+		$out = array();
+		foreach ( array_reverse( $list ) as $one ) {
+			if ( $one['time'] >= time() - self::DAYS * DAY_IN_SECONDS && ++$n[ $one['status'] ] <= self::MAX[ $one['status'] ] ) {
+				$out[] = $one;
+			}
+		}
+		return array_reverse( $out );
+	}
+
+	/**
+	 * The list as it is in the database now: another request may have added something.
+	 *
+	 * @return array
+	 */
+	private static function fresh() {
+		require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
+		$list = GuardNgin_Lock::fresh( self::OPTION, array() );
+		return is_array( $list ) ? $list : array();
+	}
+
+	/**
+	 * Login name of the person who does this. Empty for the timer, a visitor, and before WordPress knows it.
+	 *
+	 * @return string
+	 */
+	private static function who() {
+		return function_exists( 'wp_get_current_user' ) && is_user_logged_in() ? (string) wp_get_current_user()->user_login : '';
+	}
+
+	/**
+	 * Cut a long title, never in the middle of a letter.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function cut( $text ) {
+		return strlen( $text ) > self::TITLE ? (string) preg_replace( '~[\xC0-\xFF]?[\x80-\xBF]*$~', '', substr( $text, 0, self::TITLE ) ) . '...' : $text;
+	}
+}

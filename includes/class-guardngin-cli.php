@@ -181,9 +181,28 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Show the fixes that were done.
+	 * Show the fixes that were done. With --events: everything that happened, newest first, as JSON.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--events]
+	 * : New problems, solved ones, fixes and updates, as JSON.
+	 *
+	 * [--since=<time>]
+	 * : Events from this time on, in seconds since 1970.
+	 *
+	 * [--limit=<number>]
+	 * : How many events at most. 200 without this.
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
 	 */
-	public function log() {
+	public function log( $args = array(), $assoc = array() ) {
+		if ( ! empty( $assoc['events'] ) ) {
+			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 200 );
+			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
 		guardngin_load_checks();
 		$rows = array();
 		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {

@@ -27,8 +27,9 @@ define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
 
-// Loaded on every request, so kept small: settings, self-update, form test, email log, schedule, new pictures.
+// Loaded on every request, so kept small: settings, events, self-update, form test, email log, schedule, new pictures.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-settings.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-events.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-updates.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-formtest.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-maillog.php';
