@@ -685,3 +685,8 @@ group( 'the dashboard says all', static function () {
 	unset( $GLOBALS['no_file_mods'] );
 	same( 'all: who can solve it, given by the point itself', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $card, 'Ask the hosting company to remove that line' ) ) );
 } );
+
+group( 'header', static function () {
+	preg_match( '~^ \* Update URI:\s+(\S+)$~m', file_get_contents( GUARDNGIN_DIR . 'guardngin.php' ), $m );
+	same( 'header: wordpress.org never offers a plugin with our name', GuardNgin_Updates::REPO_URL, $m[1] );
+} );

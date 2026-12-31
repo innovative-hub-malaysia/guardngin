@@ -106,6 +106,21 @@ group( 'B1', static function () {
 	same( 'B1 login fields in our own test', array( 'test@example.net' ), receivers() );
 } );
 
+group( 'form test without a test address', static function () {
+	forms_site();
+	delete_option( GuardNgin_Settings::OPTION );
+	new WPCF7_ContactForm( 9, array( 'text* your-name', 'email* your-email' ) );
+	$i = form_item( 9, true );
+	same( 'no address: the timer tests the form', array( 'info', 1, 1 ), array( $i['status'], preg_match( '~works up to its email, sending was not tested$~', $i['title'] ), preg_match( '~nobody knows yet whether the server can send~', $i['detail'] ) ) );
+	same( 'no address: nobody gets an email', array(), receivers() );
+	same( 'no address: the log says held', 'held', get_option( GuardNgin_Maillog::OPTION )[0]['result'] );
+	same( 'no address: it is not sent again the next night', 0, strpos( form_item( 9, true )['detail'], 'Test of ' ) );
+	same( 'no address: the question before a click is true', array( 1, 0 ), array( preg_match( '~not sent to anybody~', GuardNgin_Check_Forms::warning( 9 ) ), preg_match( '~comes to us~', GuardNgin_Check_Forms::warning( 9 ) ) ) );
+	delete_option( GuardNgin_Maillog::OPTION );
+	GuardNgin_Settings::save( array( 'test_email' => 'test@example.net' ) );
+	same( 'with an address: sent', array( 'ok', array( 'test@example.net' ) ), array( GuardNgin_Check_Forms::send( 9 )['status'], receivers() ) );
+} );
+
 group( 'B1 closed', static function () {
 	// Mail of our own test that cannot be redirected does not go out at all.
 	forms_site();
