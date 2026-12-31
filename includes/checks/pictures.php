@@ -146,9 +146,10 @@ class GuardNgin_Check_Pictures {
 		if ( null === $n['all'] ) {
 			return array( $t::item( 'pictures-webp', 'ask', 'The pictures could not be counted', 'The database gave no answer. Check again.' ) );
 		}
-		$wait = $n['all'] - $n['done'];
-		$none = $n['done'] - $n['copies'];
-		$text = $wait ? $wait . ' wait. GuardNgin makes their copies at night, a few at a time.' : '';
+		$wait  = $n['all'] - $n['done'];
+		$none  = $n['done'] - $n['copies'];
+		$again = ! empty( $s['wait'] ) && $s['wait'] > time();
+		$text  = $wait ? $wait . ' wait. GuardNgin makes their copies at night, a few at a time.' : '';
 		if ( $wait && in_array( $s['stop'], array( 'site', 'slow' ), true ) ) {
 			$text .= ' The last time it stopped early, because the server was slower than usual.';
 		}
@@ -160,8 +161,10 @@ class GuardNgin_Check_Pictures {
 		if ( $n['left'] ) {
 			$out[] = $t::item( 'pictures-nobody', 'info', $n['left'] . ( 1 === $n['left'] ? ' picture is' : ' pictures are' ) . ' left out: nobody knows who sent them', 'They have no author, or one who may not upload files any more. That can be a visitor, so GuardNgin does not touch them. Pictures from an import often have no author either.' );
 		}
-		if ( $wait && 'space' === $s['stop'] ) {
-			$out[] = $t::item( 'pictures-space', 'info', 'Copies of old pictures wait: there is not enough free space', 'The website works as before, and GuardNgin tries again the next night. Ask the hosting company for more space, or what fills it.' );
+		if ( $wait && 'folder' === $s['stop'] ) {
+			$out[] = $t::item( 'pictures-space', 'ask', 'Copies of pictures wait: PHP may not write in the uploads folder', 'New uploads do not work then either. Ask the hosting company to correct the rights of that folder.' );
+		} elseif ( $wait && ( 'space' === $s['stop'] || $again ) ) {
+			$out[] = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait', 'Emails, orders, uploads and backups need this space too, and stop when it is used up. Ask the hosting company for more space, or what fills it. GuardNgin stopped early and looks again ' . ( $again ? 'on ' . wp_date( 'Y-m-d', $s['wait'] ) : 'every night' ) . '.' );
 		}
 		$less = $n['before'] ? (int) round( 100 * ( 1 - $n['after'] / $n['before'] ) ) : 0;
 		if ( $less > 0 ) {
@@ -306,7 +309,8 @@ class GuardNgin_Check_Pictures {
 			}
 		}
 		$late = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_date_gmt < %s", GuardNgin_Pictures::QUEUE, gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
-		if ( $late ) {
+		// On a full disk they wait for space, and progress() says so.
+		if ( $late && GuardNgin_Old_Pictures::state()['wait'] < time() ) {
 			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work. Ask the hosting company whether wp-cron.php of this website runs.' );
 		}
 		return $out;

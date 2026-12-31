@@ -26,6 +26,9 @@ class GuardNgin_Pictures {
 	const LEFT   = '_guardngin_left';
 	const FAILED = '_guardngin_failed';
 
+	/** Until 1.2.0 a full disk was noted like this too, as if the picture was bad. These get another chance. */
+	const BEFORE = ': PHP stopped, or the file could not be written';
+
 	/** Post meta: size and time of each picture when its copy was made. */
 	const COPIES = '_guardngin_copies';
 
@@ -97,8 +100,8 @@ class GuardNgin_Pictures {
 	 */
 	public static function night() {
 		wp_clear_scheduled_hook( self::NIGHT );
+		guardngin_load_checks();
 		if ( ! GuardNgin_Schedule::is_night() ) {
-			guardngin_load_checks();
 			GuardNgin_Old_Pictures::release();
 			return;
 		}
@@ -331,7 +334,8 @@ class GuardNgin_Pictures {
 			self::plan( 2 * MINUTE_IN_SECONDS );
 			return;
 		}
-		$start = microtime( true );
+		$start             = microtime( true );
+		self::$did['full'] = false;
 		wp_raise_memory_limit( 'image' );
 		try {
 			if ( '' === GuardNgin_Rules::sending() && self::queue( 1 ) ) {
@@ -348,11 +352,14 @@ class GuardNgin_Pictures {
 					break;
 				}
 			}
+			if ( self::$did['full'] ) {
+				GuardNgin_Old_Pictures::full();
+			}
 		} finally {
 			GuardNgin_Lock::give( $lock );
 		}
 		if ( self::queue( 1 ) ) {
-			self::plan( MINUTE_IN_SECONDS );
+			self::plan( self::$did['full'] ? HOUR_IN_SECONDS : MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -376,8 +383,9 @@ class GuardNgin_Pictures {
 				$place['tries'] = 0;
 				continue;
 			}
-			$why = self::leave_out( $file );
-			$key = self::LEFT;
+			$name = wp_basename( $file );
+			$why  = self::leave_out( $file );
+			$key  = self::LEFT;
 			if ( ! $why && self::OLD === $row && ! is_writable( dirname( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
 				$why = 'PHP may not write in its folder';
 			}
@@ -385,7 +393,7 @@ class GuardNgin_Pictures {
 				$why = 'too many pixels for this server';
 			}
 			if ( ! $why && $place['tries'] >= self::TRIES ) {
-				$why = 'PHP stopped, or the file could not be written';
+				$why = 'PHP stopped, or its folder did not take the file';
 				$key = self::FAILED;
 				// PHP can stop between writing and moving.
 				if ( is_file( $file . '.webp.gn-tmp' ) ) {
@@ -405,9 +413,14 @@ class GuardNgin_Pictures {
 					if ( self::webp( $file ) ) {
 						self::remember( $id, $file );
 					}
+					self::note( $id, self::FAILED, $name );
 				} catch ( GuardNgin_Write_Error $e ) {
-					// A full disk: later again.
-					self::$did['full'] = true;
+					// Later again. A full disk is not the fault of the picture, so it costs no try.
+					if ( self::is_full( $file ) ) {
+						self::$did['full'] = true;
+						--$place['tries'];
+						update_post_meta( $id, $row, $place );
+					}
 					return false;
 				} catch ( GuardNgin_Changed $e ) {
 					// Somebody replaced or deleted it at this moment: later again.
@@ -422,7 +435,7 @@ class GuardNgin_Pictures {
 				}
 			}
 			if ( $why && is_file( $file ) ) {
-				self::note( $id, $key, wp_basename( $file ) . ': ' . $why );
+				self::note( $id, $key, $name, $why );
 			}
 			++$place['n'];
 			$place['tries'] = 0;
@@ -808,16 +821,82 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Remember a picture that was left out or failed.
+	 * Remember a picture that was left out or failed. An older note about the same file goes.
 	 *
 	 * @param int    $id   Attachment.
 	 * @param string $key  LEFT or FAILED.
-	 * @param string $text Name and reason.
+	 * @param string $name File.
+	 * @param string $why  Reason, empty = all is well now.
 	 */
-	private static function note( $id, $key, $text ) {
-		$list   = array_filter( (array) get_post_meta( $id, $key, true ) );
-		$list[] = $text;
-		update_post_meta( $id, $key, array_slice( array_values( array_unique( $list ) ), 0, 20 ) );
+	private static function note( $id, $key, $name, $why = '' ) {
+		$was  = array_filter( (array) get_post_meta( $id, $key, true ) );
+		$list = array();
+		foreach ( $was as $text ) {
+			if ( 0 !== strpos( $text, $name . ': ' ) ) {
+				$list[] = $text;
+			}
+		}
+		if ( $why ) {
+			$list[] = $name . ': ' . $why;
+		}
+		self::notes( $id, $key, $was, array_slice( $list, 0, 20 ) );
+	}
+
+	/**
+	 * Save the notes when they are not the same any more.
+	 *
+	 * @param int    $id   Attachment.
+	 * @param string $key  LEFT or FAILED.
+	 * @param array  $was  Notes until now.
+	 * @param array  $list New notes.
+	 */
+	private static function notes( $id, $key, $was, $list ) {
+		if ( ! $list && $was ) {
+			delete_post_meta( $id, $key );
+		} elseif ( $list !== $was ) {
+			update_post_meta( $id, $key, $list );
+		}
+	}
+
+	/**
+	 * Was a file of this picture marked as failed by an older version, maybe only because the disk was full? The note
+	 * goes. Newer notes say something else, so this happens once.
+	 *
+	 * @param int $id Attachment.
+	 * @return bool
+	 */
+	public static function again( $id ) {
+		$was  = array_filter( (array) get_post_meta( $id, self::FAILED, true ) );
+		$list = array();
+		foreach ( $was as $text ) {
+			if ( substr( $text, -strlen( self::BEFORE ) ) !== self::BEFORE ) {
+				$list[] = $text;
+			}
+		}
+		self::notes( $id, self::FAILED, $was, $list );
+		return count( $list ) < count( $was );
+	}
+
+	/**
+	 * A copy could not be written. Is the disk full, or is it only this file or its folder? A file of the same size
+	 * under another name tells it.
+	 *
+	 * @param string $file Picture.
+	 * @return bool
+	 */
+	private static function is_full( $file ) {
+		$tmp = dirname( $file ) . '/guardngin-test.tmp';
+		if ( is_link( $tmp ) || is_dir( $tmp ) || ! is_writable( dirname( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+			return false;
+		}
+		$n    = max( 1, (int) ( self::GAIN * filesize( $file ) ) );
+		$made = @file_put_contents( $tmp, str_repeat( 'x', $n ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- the size is compared.
+		clearstatcache( true, $tmp );
+		$full = $made !== $n || filesize( $tmp ) !== $n;
+		if ( is_file( $tmp ) ) {
+			unlink( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+		return $full;
 	}
 
 	/**

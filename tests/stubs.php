@@ -354,7 +354,7 @@ function wp_doing_ajax() {
 	return $GLOBALS['stub_ajax'];
 }
 function wp_doing_cron() {
-	return false;
+	return ! empty( $GLOBALS['stub_cron'] );
 }
 function wp_unslash( $v ) {
 	return is_array( $v ) ? array_map( 'wp_unslash', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v );

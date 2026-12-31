@@ -164,10 +164,12 @@ New uploads get their copy between two rounds, old pictures at night. See "Old p
 - The timed job `guardngin_old_pictures` starts after the round of the night and works until 6 in the morning of the website: one part of 15 seconds at most, then a minute of pause. Same rules and same function as for new uploads, which always go first.
 - Only while browsers really get the copies, and while no other picture plugin is active. There is no switch.
 - A finished picture has its numbers in `_guardngin_saved`: bytes that visitors get before and after, bytes of its copies, number of copies. A picture without that note is still to do, so the job goes on where it stopped, whatever was added, deleted or made again.
-- It stops for the night when the home page or the work is three times slower than usual, after 200 MB of copies, with less than 1 GB free, or when a file cannot be written. The limit of a hosting account is in no number that PHP can read. So on a disk that may be shared a file `uploads/guardngin-space.tmp` holds 10 MB during the work. When a write fails, that file goes and the website has room again. It also goes at the end of the night.
+- It stops for the night when the home page or the work is three times slower than usual, after 50 MB of copies, with less than 1 GB free, or when a file cannot be written.
+- The limit of a hosting account is in no number that PHP can read. So before the first copy of a night the file `uploads/guardngin-space.tmp` must grow to 100 MB. Then it goes, and the copies of the night use half of that at most: emails, orders and backups need space too. A slow disk writes 10 MB per part, and between two parts 5 MB stay free. The file also goes in the morning and whenever the job stops.
+- No 100 MB, or a copy that cannot be written: nothing is written for a week, and the dashboard says that the space is nearly full. A full disk never counts as a fault of the picture. New uploads then try again every hour.
 - Once a week all finished pictures are measured again.
 - `GuardNgin_Pictures::saved()` and `wp guardngin pictures` give the totals. "Before" is what a visitor would get without WebP. The copies need extra space, so nothing here is saved space on the server.
-- WordPress starts timed jobs when somebody opens the website. Without visitors at night it takes more nights, or a real cron job of the hosting company.
+- WordPress starts timed jobs when somebody opens the website. A real cron job of the hosting company is better for a website without visitors at night.
 
 ### After GuardNgin is deleted
 

@@ -126,7 +126,7 @@ pictures( 'disk', static function () use ( $P ) {
 		for ( $i = 0; $i < 8; $i++ ) {
 			$P::run();
 		}
-		same( 'pictures disk: not for ever', array( array( 'a.jpg: PHP stopped, or the file could not be written' ), '' ), array( get_post_meta( 5, $P::FAILED ), get_post_meta( 5, $P::QUEUE ) ) );
+		same( 'pictures disk: not for ever', array( array( 'a.jpg: PHP stopped, or its folder did not take the file' ), '' ), array( get_post_meta( 5, $P::FAILED ), get_post_meta( 5, $P::QUEUE ) ) );
 	}
 	chmod( dirname( $file ), 0777 );
 	same( 'pictures disk: original is safe', array( $was, array( 'a.jpg' ) ), array( md5_file( $file ), array_values( array_diff( scandir( dirname( $file ) ), array( '.', '..' ) ) ) ) );
