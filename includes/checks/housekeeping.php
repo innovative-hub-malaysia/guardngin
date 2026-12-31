@@ -288,6 +288,7 @@ class GuardNgin_Check_Housekeeping {
 		$used = array();
 		foreach ( $found as $name => $r ) {
 			$list[] = 'uploads/' . $name . ' (' . $r['n'] . ')';
+			GuardNgin_Tidy::ask_again( $name );
 			if ( ! GuardNgin_Tidy::is_closed( $name ) ) {
 				if ( GuardNgin_Tidy::in_use( $name ) ) {
 					$used[] = $name;

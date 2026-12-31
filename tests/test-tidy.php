@@ -68,7 +68,7 @@ class Tidy_Db extends House_Db {
 	}
 }
 
-/** A web server that looks at the real files. follows, deaf (ignores .htaccess), down, notfound (says 404 for forbidden), text (only that file type). */
+/** A web server that looks at the real files, with the nearest .htaccess. follows, deaf (ignores .htaccess), down, dies (an error with the rule), notfound (says 404 for forbidden), closed (forbids the folder without a file), refuses (forbids everything), elsewhere. */
 function tidy_server( $kind ) {
 	$GLOBALS['looked'] = 0;
 	$GLOBALS['server'] = static function ( $url ) use ( $kind ) {
@@ -77,14 +77,21 @@ function tidy_server( $kind ) {
 		$say  = static function ( $code, $body = '' ) {
 			return array( 'code' => $code, 'headers' => array(), 'body' => $body );
 		};
-		if ( 'down' === $kind || 'dies' === $kind && is_file( dirname( $path ) . '/.htaccess' ) ) {
+		if ( 'refuses' === $kind ) {
+			return $say( 403, 'no robots' );
+		}
+		$rule = '';
+		for ( $dir = dirname( $path ); strlen( $dir ) >= strlen( WP_CONTENT_DIR . '/uploads' ) && ! $rule; $dir = dirname( $dir ) ) {
+			$rule = is_file( "$dir/.htaccess" ) ? file_get_contents( "$dir/.htaccess" ) : '';
+		}
+		$inside = WP_CONTENT_DIR . '/uploads' !== dirname( $path );
+		if ( 'down' === $kind || 'dies' === $kind && $rule ) {
 			return new WP_Error( 'x', 'no answer' );
 		}
 		if ( 'elsewhere' === $kind || ! is_file( $path ) ) {
 			return $say( 404, 'not here' );
 		}
-		$rule   = is_file( dirname( $path ) . '/.htaccess' ) ? file_get_contents( dirname( $path ) . '/.htaccess' ) : '';
-		$closed = 'closed' === $kind || 'deaf' !== $kind && false !== strpos( $rule, 'denied' ) && ( 'slow' !== $kind || $GLOBALS['looked'] > 4 );
+		$closed = 'closed' === $kind && $inside || 'deaf' !== $kind && false !== strpos( $rule, 'denied' ) && ( 'slow' !== $kind || $GLOBALS['looked'] > 5 );
 		return $closed ? $say( 'notfound' === $kind ? 404 : 403, 'no' ) : $say( 200, file_get_contents( $path ) );
 	};
 }
@@ -133,17 +140,18 @@ group( 'visitors: a folder is closed', static function () {
 	tidy_server( 'follows' );
 	$GLOBALS['asked'] = array();
 	GuardNgin_Tidy::close();
-	same( 'only the test file was asked for', count( $GLOBALS['asked'] ), count( preg_grep( '~/advanced-cf7-upload/guardngin-test-[a-z0-9]+\.pdf\?~', $GLOBALS['asked'] ) ) );
+	same( 'only the test file was asked for', count( $GLOBALS['asked'] ), count( preg_grep( '~/uploads/(advanced-cf7-upload/)?guardngin-test-[a-z0-9]+\.pdf\?~', $GLOBALS['asked'] ) ) );
 } );
 
 group( 'visitors: it does not work', static function () {
 	$dir = WP_CONTENT_DIR . '/uploads/cfdb7_uploads';
-	foreach ( array( 'deaf' => array( 'does not follow the rule', false ), 'down' => array( 'no clear answer', true ), 'dies' => array( 'no clear answer, so it was taken out', true ), 'elsewhere' => array( 'no clear answer', true ) ) as $kind => $want ) {
+	foreach ( array( 'deaf' => array( 'still gives the files out with the rule', false ), 'refuses' => array( 'no clear answer', true ), 'down' => array( 'no clear answer', true ), 'dies' => array( 'no clear answer, so it was taken out', true ), 'elsewhere' => array( 'no clear answer', true ) ) as $kind => $want ) {
 		$GLOBALS['options'] = array();
 		sent( array( 'cfdb7_uploads/a.pdf' ) );
 		tidy_server( $kind );
 		$r = GuardNgin_Tidy::close();
-		same( "$kind: no", array( false, 1, $want[1] ), array( $r['ok'], substr_count( $r['message'], $want[0] ), ! empty( $r['later'] ) ) );
+		same( "$kind: no", array( false, 1, $want[1], $want[1] ), array( $r['ok'], substr_count( $r['message'], $want[0] ), ! empty( $r['later'] ), ! empty( $r['unsure'] ) ) );
+		same( "$kind: nothing beside the folder", array( '.', '..', 'cfdb7_uploads' ), scandir( WP_CONTENT_DIR . '/uploads' ) );
 		same( "$kind: all as before", array( '.', '..', 'a.pdf' ), scandir( $dir ) );
 		GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
 		$p = GuardNgin_Fixes::judge( visitor_point() );
@@ -170,6 +178,80 @@ group( 'visitors: it does not work', static function () {
 	same( 'old test file is not counted', 'Files sent by visitors, not closed yet: 1', visitor_point()['title'] );
 	GuardNgin_Tidy::close();
 	same( 'old test file is gone', array( '.', '..', '.htaccess', 'a.pdf' ), scandir( $dir ) );
+} );
+
+group( 'visitors: subfolders, a new server, the time', static function () {
+	$dir = WP_CONTENT_DIR . '/uploads/cfdb7_uploads';
+	// A subfolder can open what the folder closes.
+	foreach ( array( 'Require all granted' => false, "# Require all denied\nRequire all denied" => true ) as $text => $good ) {
+		$GLOBALS['options'] = array();
+		sent( array( 'cfdb7_uploads/a.pdf' => 'x', 'cfdb7_uploads/my sub/b.pdf' => 'x', 'cfdb7_uploads/my sub/.htaccess' => $text ) );
+		tidy_server( 'follows' );
+		same( 'subfolder: ' . strtok( $text, "\n" ), array( $good, $good, array( '.', '..', '.htaccess', 'b.pdf' ) ), array( GuardNgin_Tidy::close()['ok'], is_file( "$dir/.htaccess" ), scandir( "$dir/my sub" ) ) );
+	}
+	$many = array( 'cfdb7_uploads/a.pdf' => 'x' );
+	for ( $n = 0; $n < 7; $n++ ) {
+		$many[ "cfdb7_uploads/$n/.htaccess" ] = 'x';
+	}
+	$GLOBALS['options'] = array();
+	sent( $many );
+	same( 'too many subfolders: a person', array( false, 1, false ), array( GuardNgin_Tidy::close()['ok'], substr_count( GuardNgin_Tidy::close()['message'], 'many of its subfolders' ), is_file( "$dir/.htaccess" ) ) );
+
+	// Every week the website is asked again.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	tidy_server( 'follows' );
+	GuardNgin_Tidy::close();
+	$old = static function ( $days ) {
+		$k = get_option( GuardNgin_Tidy::CLOSED );
+		$k['cfdb7_uploads']['time'] = time() - $days * DAY_IN_SECONDS;
+		update_option( GuardNgin_Tidy::CLOSED, $k );
+	};
+	$age = static function () {
+		$k = get_option( GuardNgin_Tidy::CLOSED );
+		return isset( $k['cfdb7_uploads'] ) ? (int) round( ( time() - $k['cfdb7_uploads']['time'] ) / DAY_IN_SECONDS ) : null;
+	};
+	tidy_server( 'deaf' );
+	same( 'again: not on the same day', array( 'info', 0 ), array( visitor_point()['status'], $GLOBALS['looked'] ) );
+	tidy_server( 'follows' );
+	$old( 7 );
+	same( 'again: still closed', array( 'info', 0 ), array( visitor_point()['status'], $age() ) );
+	$old( 7 );
+	tidy_server( 'refuses' );
+	same( 'again: no clear answer, the old one counts', array( 'info', 7 ), array( visitor_point()['status'], $age() ) );
+	$old( 31 );
+	same( 'again: but not for ever', 'fix', visitor_point()['status'] );
+	$old( 7 );
+	tidy_server( 'deaf' );
+	same( 'again: a new server does not follow', array( 'fix', null ), array( visitor_point()['status'], $age() ) );
+	GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+	same( 'again: then a person', 'ask', GuardNgin_Fixes::judge( visitor_point() )['status'] );
+	same( 'again: no test file stays', array( array( '.', '..', 'a.pdf' ), array( '.', '..', 'cfdb7_uploads' ) ), array( scandir( $dir ), scandir( WP_CONTENT_DIR . '/uploads' ) ) );
+
+	// PHP stops in the middle: the shutdown function takes the untested files away.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	tidy_server( 'deaf' );
+	$real              = $GLOBALS['server'];
+	$left              = null;
+	$GLOBALS['server'] = static function ( $url ) use ( $real, $dir, &$left ) {
+		if ( is_file( "$dir/.htaccess" ) && null === $left ) {
+			$was = count( scandir( $dir ) );
+			GuardNgin_Tidy::clear();
+			$left = array( $was, scandir( $dir ), scandir( WP_CONTENT_DIR . '/uploads' ) );
+		}
+		return $real( $url );
+	};
+	GuardNgin_Tidy::close();
+	same( 'stopped: nothing stays', array( 5, array( '.', '..', 'a.pdf' ), array( '.', '..', 'cfdb7_uploads' ) ), $left );
+
+	// A slow website: one folder, the next ones another night.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf', 'wpforms/b.pdf', 'gravity_forms/c.pdf' ) );
+	tidy_server( 'follows' );
+	$r = GuardNgin_Tidy::close( 0.000001 );
+	same( 'slow: one at a time', array( true, array( 'cfdb7_uploads' ), 1 ), array( $r['ok'], $r['new']['folders'], substr_count( $r['message'], 'Folders for the next time: 2.' ) ) );
+	same( 'slow: then the rest', array( 'gravity_forms', 'wpforms' ), GuardNgin_Tidy::close()['new']['folders'] );
 } );
 
 group( 'visitors: the plugin is still there', static function () {

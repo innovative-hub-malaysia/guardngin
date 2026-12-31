@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Tidy {
 
-	/** Option: folder => sum of the .htaccess that was tested. Another file is another test. */
+	/** Option: folder => sum of the .htaccess that was tested (none = closed without one), and when. Another file is another test. */
 	const CLOSED = 'guardngin_closed';
 
 	/** Option: table => why it stays MyISAM, and when that was. */
@@ -43,14 +43,23 @@ class GuardNgin_Tidy {
 	/** So many seconds a server may need until it follows a new file. */
 	const WAIT = 12;
 
+	/** After so many seconds no other folder is started, it waits for the next night. */
+	const START = 8;
+
+	/** More subfolders with an own .htaccess than this are not tested one by one: then a person looks. */
+	const PLACES = 6;
+
 	/** A larger table is changed by a person at a quiet hour: the website waits for it as long as it takes. */
-	const LARGE = 50 * MB_IN_BYTES;
+	const LARGE = 25 * MB_IN_BYTES;
 
 	/** So many seconds for the tables of one night. */
 	const NIGHT = 10;
 
 	/** Seconds between two questions. Only the tests change it. @var float */
 	public static $pause = 1.0;
+
+	/** Files of a test that is running. They go when PHP stops. @var array */
+	private static $open = array();
 
 	// ---------------------------------------------------------------- Files of visitors.
 
@@ -82,8 +91,40 @@ class GuardNgin_Tidy {
 	 */
 	public static function is_closed( $name ) {
 		$known = get_option( self::CLOSED );
-		$file  = self::path( $name ) . '/.htaccess';
-		return is_array( $known ) && ! empty( $known[ $name ] ) && ( is_file( $file ) ? md5_file( $file ) : 'none' ) === $known[ $name ];
+		return is_array( $known ) && isset( $known[ $name ]['sum'] ) && self::sum( $name ) === $known[ $name ]['sum'] && $known[ $name ]['time'] > time() - 30 * DAY_IN_SECONDS;
+	}
+
+	/**
+	 * Sum of the .htaccess in a folder.
+	 *
+	 * @param string $name Name in FOLDERS.
+	 * @return string
+	 */
+	private static function sum( $name ) {
+		$file = self::path( $name ) . '/.htaccess';
+		return is_file( $file ) ? (string) md5_file( $file ) : 'none';
+	}
+
+	/**
+	 * Ask the website again whether a closed folder is still closed: it may have moved to a server that does not read
+	 * .htaccess. For the weekly check. Without a clear answer the last one counts, for 30 days.
+	 *
+	 * @param string $name Name in FOLDERS.
+	 */
+	public static function ask_again( $name ) {
+		$known = get_option( self::CLOSED );
+		if ( ! self::is_closed( $name ) || $known[ $name ]['time'] > time() - 5 * DAY_IN_SECONDS || GuardNgin_Runner::readonly() ) {
+			return;
+		}
+		$is = self::with_files(
+			$name,
+			static function ( $ask ) {
+				return $ask();
+			}
+		);
+		if ( is_bool( $is ) ) {
+			self::know( $name, $is ? '' : self::sum( $name ) );
+		}
 	}
 
 	/**
@@ -104,33 +145,53 @@ class GuardNgin_Tidy {
 	/**
 	 * Close the folders whose plugin is gone. Each one is tested on the website.
 	 *
+	 * @param float $seconds After these no other folder is started.
 	 * @return array ok, message, old, new.
 	 */
-	public static function close() {
+	public static function close( $seconds = self::START ) {
 		$done = array();
 		$no   = array();
-		$wait = false;
+		$wait = array();
+		$rest = 0;
+		$end  = 0;
 		foreach ( array_keys( self::FOLDERS ) as $name ) {
 			if ( ! is_dir( self::path( $name ) ) || is_link( self::path( $name ) ) || self::is_closed( $name ) || self::in_use( $name ) ) {
 				continue;
 			}
+			if ( $end && microtime( true ) >= $end ) {
+				++$rest;
+				continue;
+			}
+			$end = $end ? $end : microtime( true ) + $seconds;
 			$r = self::close_one( $name );
 			if ( '' === $r['why'] ) {
 				$done[ $name ] = $r['new'];
-				continue;
+			} elseif ( $r['unsure'] ) {
+				$wait[] = 'uploads/' . $name . ': ' . $r['why'];
+			} else {
+				$no[] = 'uploads/' . $name . ': ' . $r['why'];
 			}
-			$no[] = 'uploads/' . $name . ': ' . $r['why'];
-			$wait = $wait || $r['unsure'];
 		}
 		$say = array();
 		if ( $done ) {
 			$say[] = 'Nobody can open the files of visitors from outside any more: uploads/' . implode( ', uploads/', array_keys( $done ) ) . '. Tested on the website. No file was deleted.';
 		}
-		if ( $no ) {
-			$say[] = 'Not closed: ' . implode( ' ', $no );
+		if ( $no || $wait ) {
+			$say[] = 'Not closed: ' . implode( ' ', array_merge( $no, $wait ) );
+		}
+		if ( $rest ) {
+			$say[] = 'Folders for the next time: ' . $rest . '.';
 		}
 		$new = array_keys( array_filter( $done ) );
-		return array( 'ok' => (bool) $done, 'message' => $say ? implode( ' ', $say ) : 'There is no folder to close.' ) + ( $new ? array( 'old' => array(), 'new' => array( 'folders' => $new ) ) : array() ) + ( $wait ? array( 'later' => true ) : array() );
+		$out = array( 'ok' => (bool) $done, 'message' => $say ? implode( ' ', $say ) : 'There is no folder to close.' );
+		if ( $new ) {
+			$out += array( 'old' => array(), 'new' => array( 'folders' => $new ) );
+		}
+		if ( ! $done && ( $wait || $rest ) ) {
+			// Tried again in some days. One line in History is enough when the website never answers itself.
+			$out += array( 'later' => true ) + ( $no ? array() : array( 'unsure' => true ) );
+		}
+		return $out;
 	}
 
 	/**
@@ -140,66 +201,152 @@ class GuardNgin_Tidy {
 	 * @return array why (empty = closed), new (a file was written), unsure (no answer, so it is tried again).
 	 */
 	private static function close_one( $name ) {
-		$dir  = self::path( $name );
-		$file = $dir . '/.htaccess';
-		$no   = static function ( $why, $unsure = false ) {
-			return array( 'why' => $why, 'new' => false, 'unsure' => $unsure );
+		$file = self::path( $name ) . '/.htaccess';
+		$say  = static function ( $why, $unsure = false, $new = false ) {
+			return array( 'why' => $why, 'new' => $new, 'unsure' => $unsure );
 		};
-		foreach ( (array) glob( $dir . '/' . self::PROBE . '*' ) as $old ) {
-			wp_delete_file( $old ); // PHP stopped during an earlier test.
+		$r = self::with_files(
+			$name,
+			static function ( $ask ) use ( $name, $file, $say ) {
+				$had  = is_file( $file );
+				$mine = $had && self::DENY === file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				$is   = $ask();
+				if ( false === $is ) {
+					self::know( $name, self::sum( $name ) );
+					return $say( '', false, $mine );
+				}
+				if ( null === $is && ! $mine ) {
+					return $say( 'the website gave no clear answer.', true );
+				}
+				if ( $had && ! $mine ) {
+					return $say( 'there is a .htaccess of somebody else, and it does not close the folder. GuardNgin does not change it.' );
+				}
+				// Until it is proven, the file goes when PHP stops.
+				self::$open[] = $file;
+				if ( ! $mine && strlen( self::DENY ) !== @file_put_contents( $file, self::DENY, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+					return $say( 'WordPress may not write there.' );
+				}
+				$was = true === $is;
+				$end = microtime( true ) + self::WAIT * self::$pause;
+				do {
+					$is = $ask( $was );
+					if ( false === $is ) {
+						self::$open = array_diff( self::$open, array( $file ) );
+						self::know( $name, self::sum( $name ) );
+						return $say( '', false, true );
+					}
+					usleep( (int) ( self::$pause * 1000000 ) );
+				} while ( microtime( true ) < $end );
+				return null === $is
+					? $say( 'with the new rule the website gave no clear answer, so it was taken out again.', true )
+					: $say( 'the website still gives the files out with the rule, so it was taken out again. Ask the hosting company to close the folder.' );
+			}
+		);
+		return $r ? $r : $say( 'WordPress may not write there.' );
+	}
+
+	/**
+	 * Put test files where they are needed, do something with them, and take them away again: in the folder, in its
+	 * subfolders with an own .htaccess (that one can open what the folder closes), and one beside the folder, which has to
+	 * open. Without the last one a website that refuses the server itself would look like a closed folder.
+	 *
+	 * @param string   $name Name in FOLDERS.
+	 * @param callable $do   Gets a function that asks the website once: true = a file opens, false = all are closed, null =
+	 *                       it cannot be said.
+	 * @return mixed What $do gives back. Null when the files cannot be written.
+	 */
+	private static function with_files( $name, $do ) {
+		$dir    = self::path( $name );
+		$places = self::places( $dir );
+		if ( null === $places ) {
+			return array( 'why' => 'many of its subfolders have an own .htaccess. Ask the hosting company to close the folder.', 'new' => false, 'unsure' => false );
 		}
-		$word  = strtolower( wp_generate_password( 20, false ) );
-		$probe = self::PROBE . strtolower( wp_generate_password( 12, false ) ) . '.pdf'; // As most files of visitors: some rules are only for one ending.
-		if ( strlen( $word ) !== @file_put_contents( $dir . '/' . $probe, $word ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-			is_file( $dir . '/' . $probe ) && wp_delete_file( $dir . '/' . $probe );
-			return $no( 'WordPress may not write there.' );
+		static $ready = false;
+		if ( ! $ready ) {
+			$ready = true;
+			register_shutdown_function( array( __CLASS__, 'clear' ) );
+		}
+		// As most files of visitors: some rules are only for one ending.
+		$file = self::PROBE . strtolower( wp_generate_password( 12, false ) ) . '.pdf';
+		$word = strtolower( wp_generate_password( 20, false ) );
+		$all  = array( $file );
+		foreach ( $places as $place ) {
+			$all[] = $name . $place . '/' . $file;
 		}
 		try {
-			$had  = is_file( $file );
-			$mine = $had && self::DENY === file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			$is   = self::opens( $name, $probe, $word );
-			if ( false === $is ) {
-				self::know( $name, $had ? md5_file( $file ) : 'none' );
-				return array( 'why' => '', 'new' => $mine, 'unsure' => false );
-			}
-			if ( $had && ! $mine ) {
-				return $no( null === $is ? 'the website gave no clear answer.' : 'there is a .htaccess of somebody else, and it does not close the folder. GuardNgin does not change it.', null === $is );
-			}
-			if ( null === $is && ! $mine ) {
-				return $no( 'the website gave no clear answer.', true );
-			}
-			if ( ! $mine && strlen( self::DENY ) !== @file_put_contents( $file, self::DENY, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-				is_file( $file ) && wp_delete_file( $file );
-				return $no( 'WordPress may not write there.' );
-			}
-			$was = true === $is;
-			$end = microtime( true ) + self::WAIT * self::$pause;
-			do {
-				$is = self::opens( $name, $probe, $word, $was );
-				if ( false === $is ) {
-					self::know( $name, md5_file( $file ) );
-					return array( 'why' => '', 'new' => true, 'unsure' => false );
+			foreach ( $all as $one ) {
+				foreach ( (array) glob( dirname( self::path( $one ) ) . '/' . self::PROBE . '*' ) as $old ) {
+					// PHP was killed during an earlier test.
+					wp_delete_file( $old );
 				}
-				usleep( (int) ( self::$pause * 1000000 ) );
-			} while ( microtime( true ) < $end );
-			wp_delete_file( $file );
-			return null === $is ? $no( 'with the new rule the website gave no clear answer, so it was taken out again.', true ) : $no( 'this server does not follow the rule, so it was taken out again. Ask the hosting company to close the folder.' );
+			}
+			foreach ( $all as $one ) {
+				self::$open[] = self::path( $one );
+				if ( strlen( $word ) !== @file_put_contents( self::path( $one ), $word ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+					return null;
+				}
+			}
+			return $do(
+				static function ( $was = false ) use ( $all, $word ) {
+					foreach ( array_slice( $all, 1 ) as $one ) {
+						$is = self::opens( $one, $word, $was );
+						if ( false !== $is ) {
+							return $is;
+						}
+					}
+					return self::opens( $all[0], $word ) ? false : null;
+				}
+			);
 		} finally {
-			wp_delete_file( $dir . '/' . $probe );
+			self::clear();
 		}
 	}
 
 	/**
-	 * Can a visitor open a file in this folder? Asked with the test file, never with a file of a visitor.
+	 * Take away the files of a test that was not finished.
+	 */
+	public static function clear() {
+		foreach ( self::$open as $file ) {
+			is_file( $file ) && wp_delete_file( $file );
+			clearstatcache( true, $file );
+		}
+		self::$open = array();
+	}
+
+	/**
+	 * The folder itself and its subfolders that have an own .htaccess.
 	 *
-	 * @param string $name  Name in FOLDERS.
-	 * @param string $probe Test file.
-	 * @param string $word  What is in it.
-	 * @param bool   $was   It opened a moment ago. Only then "not found" means closed: some servers say that instead of "forbidden".
+	 * @param string $dir Folder.
+	 * @return array|null Path from the folder, the first one is empty. Null = too many.
+	 */
+	private static function places( $dir ) {
+		$out = array( '' );
+		try {
+			foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS | FilesystemIterator::UNIX_PATHS ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD ) as $f ) {
+				$sub = substr( wp_normalize_path( $f->getPath() ), strlen( wp_normalize_path( $dir ) ) );
+				if ( '.htaccess' === $f->getFilename() && $sub ) {
+					$out[] = $sub;
+				}
+				if ( count( $out ) > self::PLACES ) {
+					return null;
+				}
+			}
+		} catch ( Exception $e ) {
+			return null;
+		}
+		return $out;
+	}
+
+	/**
+	 * Can a visitor open a test file? A file of a visitor is never asked for.
+	 *
+	 * @param string $file Test file, from uploads on.
+	 * @param string $word What is in it.
+	 * @param bool   $was  It opened a moment ago. Only then "not found" means closed: some servers say that instead of "forbidden".
 	 * @return bool|null Null when it cannot be said: no answer, or an error of the server.
 	 */
-	private static function opens( $name, $probe, $word, $was = false ) {
-		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), content_url( 'uploads/' . $name . '/' . $probe ) ), array( 'timeout' => 5, 'redirection' => 1 ) );
+	private static function opens( $file, $word, $was = false ) {
+		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), content_url( 'uploads/' . implode( '/', array_map( 'rawurlencode', explode( '/', $file ) ) ) ) ), array( 'timeout' => 5, 'redirection' => 1 ) );
 		if ( false !== strpos( $r['body'], $word ) ) {
 			return true;
 		}
@@ -217,7 +364,7 @@ class GuardNgin_Tidy {
 		$known = is_array( $known ) ? $known : array();
 		unset( $known[ $name ] );
 		if ( $sum ) {
-			$known[ $name ] = $sum;
+			$known[ $name ] = array( 'sum' => $sum, 'time' => time() );
 		}
 		update_option( self::CLOSED, $known, false );
 	}
@@ -346,7 +493,9 @@ class GuardNgin_Tidy {
 		foreach ( $old as $name => $size ) {
 			if ( ! $can ) {
 				$why = 'this server has no InnoDB';
-			} elseif ( $ask || in_array( $name, $text, true ) ) {
+			} elseif ( $ask ) {
+				$why = 'the database did not say whether it has a full-text search';
+			} elseif ( in_array( $name, $text, true ) ) {
 				$why = 'it has a full-text search, and that finds other things with InnoDB';
 			} elseif ( $size > self::LARGE ) {
 				$why = 'it is large (' . GuardNgin_Tools::mb( $size ) . ')';
