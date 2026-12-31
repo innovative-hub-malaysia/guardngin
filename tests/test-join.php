@@ -726,3 +726,41 @@ group( 'join: a plain request has every class that it uses', static function () 
 	}
 	same( 'late: every file is loaded somewhere', array(), $never );
 } );
+
+group( 'join: a plain request really does it', static function () {
+	// A PHP of its own that loads only what guardngin.php loads, in the order of guardngin.php, with its real way to load the rest.
+	$main = file_get_contents( GUARDNGIN_DIR . 'guardngin.php' );
+	preg_match_all( "~^require_once GUARDNGIN_DIR \. '(includes/class-guardngin-[a-z-]+\.php)';~m", $main, $light );
+	preg_match( '~^function guardngin_load_checks\(\) \{.*?^\}~ms', $main, $load );
+	$stubs = file_get_contents( __DIR__ . '/stubs.php' );
+	same( 'plain: the stub is replaced', array( true, 1 ), array( count( $light[1] ) > 8, substr_count( $stubs, 'function guardngin_load_checks() {}' ) ) );
+	$dir = sys_get_temp_dir() . '/guardngin-plain-' . getmypid();
+	mkdir( $dir );
+	file_put_contents( "$dir/stubs.php", str_replace( 'function guardngin_load_checks() {}', $load[0], $stubs ) );
+	$do = static function ( $options, $code ) use ( $dir, $light ) {
+		is_dir( "$dir/site/wp-content/uploads" ) || mkdir( "$dir/site/wp-content/uploads", 0777, true ); // The stubs tidy up at the end.
+		file_put_contents(
+			"$dir/child.php",
+			'<?php foreach ( array( "GUARDNGIN_DIR" => ' . var_export( GUARDNGIN_DIR, true ) . ', "ABSPATH" => ' . var_export( "$dir/site/", true ) . ', "WP_CONTENT_DIR" => ' . var_export( "$dir/site/wp-content", true ) . ', "WP_PLUGIN_DIR" => ' . var_export( "$dir/site/wp-content/plugins", true ) . ', "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "GUARDNGIN_VERSION" => "9.0.0", "WPINC" => "wp-includes", "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824, "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800 ) as $k => $v ) { defined( $k ) || define( $k, $v ); }
+			ini_set( "log_errors", "0" );
+			ini_set( "display_errors", "1" );
+			require __DIR__ . "/stubs.php";
+			foreach ( ' . var_export( $light[1], true ) . ' as $f ) { require_once GUARDNGIN_DIR . $f; }
+			$GLOBALS["options"] = ' . var_export( $options, true ) . ';
+			$before = (int) class_exists( "GuardNgin_Runner", false );
+			' . $code . '
+			echo "ALIVE ", $before, (int) class_exists( "GuardNgin_Runner", false );'
+		);
+		return substr( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( "$dir/child.php" ) . ' 2>&1' ), -400 );
+	};
+	$visit = 'GuardNgin_Rules::finish();';
+	$old   = array( 'time' => 1, 'key' => 'x', 'files' => array() );
+	same( 'plain: a visitor, and nothing is open', 'ALIVE 00', $do( array(), $visit ) );
+	foreach ( array( 'htaccess', 'https', 'leftovers' ) as $what ) {
+		same( "plain: a visitor finds $what open", 'ALIVE 01', $do( array( "guardngin_{$what}_open" => $old ), $visit ) );
+	}
+	foreach ( array( 'update' => 'GuardNgin_Schedule::new_version( "/tmp/x/guardngin/" );', 'timer' => 'GuardNgin_Schedule::finish_fix();' ) as $what => $code ) {
+		same( "plain: $what", 'ALIVE 01', $do( array( 'guardngin_steps' => array( 'fix' => 'hide-php', 'sum' => 'x', 'last' => time(), 'busy' => false, 'open' => '', 'steps' => array() ) ), $code ) );
+	}
+	wipe( $dir );
+} );
