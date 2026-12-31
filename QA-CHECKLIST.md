@@ -72,6 +72,8 @@
 - [ ] Behind a CDN: no rule for WebP, one calm point. "Refuse PHP files in uploads" also stops `x.php/a`
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] The options table cannot be written, `WP_DEBUG_DISPLAY` is on: a Contact Form 7 form still answers, and its JSON has no `wpdberror`
+- [ ] WP Rocket on, "salt postfix" of All-In-One Security switched on: a point in Security. A minute later the page cache is new, one line in History, and a Divi contact form on a saved page works
+- [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after

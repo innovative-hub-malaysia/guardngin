@@ -56,6 +56,10 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Form test: Form Vault 2 is known to be quiet.
 * Automatic fixes have no button any more. They run at once after "Check again" of one card, and the card says what was done.
 * Tables and folders of plugins that are gone: what another plugin still uses, or the paid version of the same plugin, is not named any more. The files of all plugins and themes are searched first. Empty tables of a shop or form plugin are no visitor data.
+* The page cache is cleared once by itself when the login keys of WordPress change, because every saved page then has an old form key and its form does not work.
+* All-In-One Security: "salt postfix" must be off together with a page cache. It makes new login keys every week.
+* A mailbox that refuses the login is urgent, and the point says what to do: the website then sends no email at all.
+* No false alarm any more for the update cache of paid plugins, and for missing pictures in posts of a plugin that is gone.
 * When the database cannot be written and errors are shown, GuardNgin prints nothing into the answer of a form any more. The error is in the log of the server.
 * The form of a visitor never starts the question to GitHub for a new version.
 
