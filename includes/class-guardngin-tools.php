@@ -44,6 +44,8 @@ class GuardNgin_Tools {
 			'files-plugin-folders'   => 'hosting',
 			'files-uploads-php'      => 'hosting',
 			'files-uploads-rule'     => 'hosting',
+			'files-cache-rule'       => 'hosting',
+			'files-cache-php'        => 'hosting',
 			'files-htaccess'         => 'hosting',
 			'files-open-copies'      => 'hosting',
 			'files-owner'            => 'hosting',

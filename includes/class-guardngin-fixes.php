@@ -46,6 +46,7 @@ class GuardNgin_Fixes {
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
+			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true ),
 			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
@@ -271,7 +272,9 @@ class GuardNgin_Fixes {
 		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
-		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
+		// The same for something that is only put back, such as a rule that went with the cache.
+		$again = 'automatic' === $by && ( ! empty( $r['quiet'] ) || ( ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] ) ) );
+		unset( $r['quiet'] );
 		self::write( array_merge( $line, $r, $again ? array( 'again' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later );
 		$again || GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
@@ -557,6 +560,10 @@ class GuardNgin_Fixes {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( 'cache-no-php' === $line['fix'] ) {
+				$r = GuardNgin_Cache_Rule::open( $line['new']['folders'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'aios-keys' === $line['fix'] ) {
 				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -750,6 +757,16 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_uploads_no_php( $auto ) {
 		return GuardNgin_Rules::add_php( $auto );
+	}
+
+	/**
+	 * No PHP in the folders of a cache.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_cache_no_php( $auto ) {
+		return GuardNgin_Cache_Rule::close( $auto );
 	}
 
 	/** The check has seen an old browser get WebP. @return array */

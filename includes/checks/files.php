@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin the list of classes is still the one of the version before.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
+
 /**
  * Class GuardNgin_Check_Files
  */
@@ -20,7 +23,7 @@ class GuardNgin_Check_Files {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'open_files', 'owners' );
+		return array( 'core', 'plugins', 'plugin_folders', 'uploads', 'uploads_rule', 'cache_rule', 'open_files', 'owners' );
 	}
 
 	/**
@@ -357,6 +360,35 @@ class GuardNgin_Check_Files {
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );
 		return array( $rule + $t::item( 'files-uploads-rule', 'ask', $title, ( $no ? $no . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads, and to test it with a real PHP file.' ) );
+	}
+
+	/**
+	 * Is PHP refused in the folders of a cache, such as wp-content/cache?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Null = go on in the next request.
+	 */
+	public static function cache_rule( $job ) {
+		if ( ! GuardNgin_Cache_Rule::look( $job ) ) {
+			return null;
+		}
+		$t     = 'GuardNgin_Tools';
+		$k     = GuardNgin_Cache_Rule::known();
+		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) ) : array();
+		$title = 'PHP files can open in the cache folders';
+		$todo  = array_values( array_diff( $k['open'], array_keys( $k['no'] ) ) );
+		if ( $todo ) {
+			$why   = array_merge( $k['doubt'], $k['php'] ? array( 'There are PHP files that nobody knows.' ) : array() );
+			$out[] = ( $why ? array( 'confirm' => implode( ' ', $why ) . ' When a plugin needs PHP files there, parts of the pages can miss their look. Refuse them all the same?' ) : array() ) +
+				$t::item( 'files-cache-rule', $why ? 'ask' : 'fix', $title, 'A PHP file that somebody gets into ' . GuardNgin_Cache_Rule::names( $todo ) . ' could run. ' . ( $why ? 'The button' : 'GuardNgin' ) . ' writes a rule in the .htaccess of the folder, tests it on the website, and takes it out again when it does not work. Saved pages and all other files open as before.' . ( $why ? ' Read this first: ' . implode( ' ', $why ) : '' ), 'cache-no-php' );
+		} elseif ( $k['no'] ) {
+			$out[] = array( 'rule' => implode( "\n", GuardNgin_Cache_Rule::LINES ) ) + $t::item( 'files-cache-rule', 'ask', $title, implode( ' ', $k['no'] ) . ' Ask the hosting company for a rule that no PHP file can run in ' . GuardNgin_Cache_Rule::names( array_keys( $k['no'] ) ) . ', and to test it with a real PHP file.' );
+		} elseif ( $k['dark'] ) {
+			$out[] = $t::item( 'files-cache-rule', 'info', 'It is not known whether PHP files open in the cache folders', 'The website gave no clear answer to a test file in ' . GuardNgin_Cache_Rule::names( $k['dark'] ) . '. GuardNgin asks again next time.' );
+		} elseif ( $k['shut'] ) {
+			$out[] = $t::item( 'files-cache-rule', 'ok', 'PHP files are refused in the cache folders', GuardNgin_Cache_Rule::names( $k['shut'] ) . '. Tested on the website.' . ( $k['doubt'] ? ' ' . implode( ' ', $k['doubt'] ) . ' When a page misses its look, use Undo in History.' : '' ) );
+		}
+		return $out;
 	}
 
 	/**

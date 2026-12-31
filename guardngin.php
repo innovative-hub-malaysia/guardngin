@@ -68,6 +68,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tidy.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-keys.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-parents.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-old-pictures.php';

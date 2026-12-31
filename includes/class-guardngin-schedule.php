@@ -31,6 +31,9 @@ class GuardNgin_Schedule {
 	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
 	const CLEARING = 'guardngin_clearing';
 
+	/** Option while the rule for PHP files stands in a cache folder and is not proven yet, see GuardNgin_Cache_Rule. */
+	const CACHE_OPEN = 'guardngin_cache_open';
+
 	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
 	const KEYS = 'guardngin_keys';
 
@@ -48,6 +51,7 @@ class GuardNgin_Schedule {
 		add_action( self::PART, array( __CLASS__, 'part' ) );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'upgrade' ) ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'finish_cache_rule' ) ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
@@ -95,6 +99,7 @@ class GuardNgin_Schedule {
 				guardngin_load_checks();
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
+				GuardNgin_Cache_Rule::finish( true );
 			}
 		);
 		// The last line in History. After this the same process can delete GuardNgin.
@@ -134,6 +139,20 @@ class GuardNgin_Schedule {
 			switch_to_blog( $site->blog_id );
 			self::first();
 			restore_current_blog();
+		}
+	}
+
+	/**
+	 * PHP stopped while the rule in a cache folder was tested: take the rule out again.
+	 *
+	 * Runs in every request, so it asks only the options that WordPress has loaded anyway.
+	 */
+	public static function finish_cache_rule() {
+		$all  = wp_load_alloptions();
+		$open = empty( $all[ self::CACHE_OPEN ] ) ? null : maybe_unserialize( $all[ self::CACHE_OPEN ] );
+		if ( is_array( $open ) && $open['time'] < time() - 90 ) {
+			guardngin_load_checks();
+			GuardNgin_Cache_Rule::finish();
 		}
 	}
 

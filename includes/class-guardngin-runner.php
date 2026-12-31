@@ -77,6 +77,8 @@ class GuardNgin_Runner {
 		// PHP files in uploads. The longest one, so it is the last one of the day.
 		'files.uploads'        => 'daily',
 		'files.uploads_rule'   => 'weekly',
+		// "Clear cache" can take the rule away. Most days this only reads the file.
+		'files.cache_rule'     => 'daily',
 		'files.open_files'     => 'weekly',
 		'files.owners'         => 'weekly',
 		'speed.rocket'         => 'weekly',
