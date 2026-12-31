@@ -41,7 +41,7 @@ class GuardNgin_Updates {
 	/** Option: what is known about the newest version. version, seen, time, urgent, ok (last answer of GitHub). */
 	const OFFER = 'guardngin_offer';
 
-	/** Option: a version that did not work here and went out again. version, time. */
+	/** Option: a version that did not work here and went out again. version, time, why. */
 	const BAD = 'guardngin_bad_version';
 
 	/** The websites are spread over this time. */
@@ -67,6 +67,7 @@ class GuardNgin_Updates {
 		add_filter( 'auto_core_update_send_email', array( __CLASS__, 'no_core_email' ), PHP_INT_MAX, 2 );
 		add_action( 'automatic_updates_complete', array( __CLASS__, 'remember' ) );
 		add_action( self::RESULT, array( __CLASS__, 'tell' ) );
+		add_action( 'guardngin_open_update', array( __CLASS__, 'resume' ) );
 		add_filter( 'upgrader_pre_download', array( __CLASS__, 'download' ), PHP_INT_MAX, 4 );
 		// The last one: no other plugin switches it off.
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), PHP_INT_MAX, 2 );
@@ -114,7 +115,26 @@ class GuardNgin_Updates {
 			wp_delete_file( $file );
 			return self::refused( 'its signature is wrong' );
 		}
+		// The website still works with these files, so keep them until it works with the new ones.
+		require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-back.php';
+		$no = GuardNgin_Way_Back::begin( $version );
+		if ( $no && doing_action( 'wp_maybe_auto_update' ) ) {
+			wp_delete_file( $file );
+			return self::refused( 'no copy of this version could be made (' . $no . '), so there is no way back. Install it with a click and look at the website afterwards' );
+		}
+		if ( $no ) {
+			// A person is there and sees what happens.
+			GuardNgin_Events::add( 'update', 'updates-itself', 'info', 'GuardNgin ' . $version . ' is installed without a copy of the version before', array( 'why' => $no ) );
+		}
 		return $file;
+	}
+
+	/**
+	 * An update that nobody has judged: its process was killed.
+	 */
+	public static function resume() {
+		require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-back.php';
+		GuardNgin_Way_Back::resume();
 	}
 
 	/**
@@ -292,14 +312,22 @@ class GuardNgin_Updates {
 						'time'    => time(),
 						'version' => isset( $one->item->new_version ) ? (string) $one->item->new_version : '',
 						'why'     => $why ? wp_strip_all_tags( $why ) : 'WordPress gave no reason',
+						// WordPress asks the home page too, and takes "no answer" for a broken plugin.
+						'back'    => is_wp_error( $one->result ) && 'plugin_update_fatal_error_rollback_successful' === $one->result->get_error_code() ? 1 : 0,
 					),
 					false
 				);
 			}
-			// Not here: the files of this plugin can be other ones now than those in memory.
-			if ( ! wp_next_scheduled( self::RESULT ) ) {
-				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RESULT );
-			}
+			self::soon();
+		}
+	}
+
+	/**
+	 * Look at the result in a moment. Not here: the files of this plugin can be other ones now than those in memory.
+	 */
+	public static function soon() {
+		if ( ! wp_next_scheduled( self::RESULT ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RESULT );
 		}
 	}
 
@@ -406,7 +434,9 @@ class GuardNgin_Updates {
 	 * @return bool
 	 */
 	protected static function due( $version, $package ) {
-		if ( self::bad( $version ) ) {
+		$f = self::failure();
+		// Not every twelve hours again.
+		if ( self::bad( $version ) || ( $f && ! empty( $f['back'] ) && $version === $f['version'] ) ) {
 			return false;
 		}
 		$o = self::see( $version );
@@ -505,9 +535,12 @@ class GuardNgin_Updates {
 		$new = $o['version'] && version_compare( $o['version'], GUARDNGIN_VERSION, '>' );
 		$bad = $new ? self::bad( $o['version'] ) : null;
 		if ( $bad ) {
-			return $t::item( $id, 'ask', 'A new version of GuardNgin did not work here', 'Version ' . $bad['version'] . ', ' . wp_date( 'Y-m-d H:i', $bad['time'] ) . ': the website did not answer any more, so the version before came back.' . $has . ' It is not tried again by itself. The next version is.' );
+			return $t::item( $id, 'ask', 'A new version of GuardNgin did not work here', 'Version ' . $bad['version'] . ', ' . wp_date( 'Y-m-d H:i', $bad['time'] ) . ': ' . ( empty( $bad['why'] ) ? 'the website did not answer any more' : $bad['why'] ) . ', so the version before came back.' . $has . ' It is not tried again by itself. The next version is.' );
 		}
 		$f = self::failure();
+		if ( $f && ! empty( $f['back'] ) ) {
+			return $t::item( $id, 'ask', 'WordPress took the new version of GuardNgin back', 'Version ' . $f['version'] . ', ' . wp_date( 'Y-m-d H:i', $f['time'] ) . ': the home page did not answer when WordPress asked it.' . $has . ' Often the server cannot reach its own website. Update it under Plugins and look at the website afterwards.' );
+		}
 		if ( $f ) {
 			return $t::item( $id, 'ask', 'GuardNgin could not update itself', ( $f['version'] ? 'Version ' . $f['version'] . ', ' : '' ) . wp_date( 'Y-m-d H:i', $f['time'] ) . ': ' . rtrim( $f['why'], '. ' ) . '.' . $has . ' WordPress tries again by itself. When the signature is missing or wrong, look at the release first and do not install it by hand.' );
 		}

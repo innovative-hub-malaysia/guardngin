@@ -166,6 +166,54 @@ function doing_action( $h ) {
 function wp_is_file_mod_allowed( $c ) {
 	return empty( $GLOBALS['no_file_mods'] );
 }
+/** File access of WordPress, with real files in the folder of the test. */
+class Fake_Files {
+	public $broken = '';
+	public function wp_content_dir() {
+		return WP_CONTENT_DIR . '/';
+	}
+	public function wp_plugins_dir() {
+		return WP_PLUGIN_DIR . '/';
+	}
+	public function exists( $f ) {
+		return file_exists( $f );
+	}
+	public function delete( $f, $all = false ) {
+		foreach ( is_dir( $f ) ? array_diff( scandir( $f ), array( '.', '..' ) ) : array() as $one ) {
+			$this->delete( "$f/$one", true );
+		}
+		return is_dir( $f ) ? rmdir( $f ) : unlink( $f );
+	}
+}
+function WP_Filesystem() {
+	return false;
+}
+function copy_dir( $from, $to ) {
+	if ( 'copy' === $GLOBALS['wp_filesystem']->broken ) {
+		return new WP_Error( 'x', 'Could not copy file.' );
+	}
+	is_dir( $to ) || mkdir( $to, 0777, true );
+	foreach ( array_diff( scandir( $from ), array( '.', '..' ) ) as $one ) {
+		if ( 'half' === $GLOBALS['wp_filesystem']->broken && 'more.php' === $one ) {
+			continue;
+		}
+		is_dir( "$from/$one" ) ? copy_dir( "$from/$one", "$to/$one" ) : copy( "$from/$one", "$to/$one" );
+	}
+	return true;
+}
+function move_dir( $from, $to, $overwrite = false ) {
+	$fs = $GLOBALS['wp_filesystem'];
+	if ( $fs->broken && basename( $from ) === $fs->broken ) {
+		return new WP_Error( 'x', 'no' );
+	}
+	if ( file_exists( $to ) && ( ! $overwrite || ! $fs->delete( $to, true ) ) ) {
+		return new WP_Error( 'x', 'exists' );
+	}
+	return rename( $from, $to ) ? true : new WP_Error( 'x', 'no' );
+}
+function wp_login_url() {
+	return 'https://www.example.com/wp-login.php';
+}
 function wp_is_writable( $f ) {
 	return is_writable( $f );
 }
@@ -415,11 +463,16 @@ function untrailingslashit( $p ) {
 
 /** As in WordPress, only the used parts. */
 class WP_Error {
+	private $c;
 	private $m;
 	private $d;
 	public function __construct( $c = '', $m = '', $d = '' ) {
+		$this->c = $c;
 		$this->m = $m;
 		$this->d = $d;
+	}
+	public function get_error_code() {
+		return $this->c;
 	}
 	public function get_error_message() {
 		return $this->m;

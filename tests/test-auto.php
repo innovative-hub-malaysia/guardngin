@@ -635,3 +635,160 @@ group( 'the point about itself', static function () {
 	$U::upgraded();
 	same( 'point: an old bad version is forgotten', false, get_option( $U::BAD ) );
 } );
+
+/**
+ * One update in the order of WordPress: maintenance on, download, files in place, maintenance off, "complete", answer.
+ */
+class Auto_Upgrader {
+	public $result;
+	public $skin;
+	public $shown = array();
+	public function __construct() {
+		$this->skin = $this;
+	}
+	public function error( $e ) {
+		$this->shown[] = $e->get_error_message();
+	}
+	/**
+	 * @param bool   $click After a click (all plugins together), or by the timer.
+	 * @param string $stop  Where it goes wrong: "unpack", "install", "killed".
+	 */
+	public function update( $click, $url, $stop = '' ) {
+		$live = WP_PLUGIN_DIR . '/' . dirname( GUARDNGIN_BASENAME );
+		$ours = array( 'plugin' => GUARDNGIN_BASENAME );
+		file_put_contents( ABSPATH . '.maintenance', 'x' );
+		$GLOBALS['doing'] = $click ? '' : 'wp_maybe_auto_update';
+		$file             = Auto_Updates::download( false, $url, $this, $ours );
+		if ( is_wp_error( $file ) ) {
+			$this->result = $file;
+		} elseif ( 'unpack' === $stop ) {
+			$this->result = new WP_Error( 'x', 'unpack' );
+		} else {
+			$GLOBALS['wp_filesystem']->delete( $live, true );
+			if ( 'install' === $stop ) {
+				$this->result = apply_filters( 'upgrader_install_package_result', new WP_Error( 'x', 'install' ), $ours );
+			} else {
+				mkdir( $live );
+				file_put_contents( "$live/guardngin.php", 'new' );
+				$this->result = apply_filters( 'upgrader_install_package_result', array( 'destination_name' => 'guardngin' ), $ours );
+			}
+		}
+		if ( 'killed' === $stop ) {
+			return null;
+		}
+		if ( 'maintenance stays' !== $stop ) {
+			unlink( ABSPATH . '.maintenance' );
+		}
+		do_action( 'upgrader_process_complete', $this, $click ? array( 'type' => 'plugin', 'bulk' => true, 'plugins' => array( 'a/a.php', GUARDNGIN_BASENAME ) ) : $ours + array( 'type' => 'plugin' ) );
+		return $this->result;
+	}
+}
+
+group( 'the way back', static function () use ( $auto_pair ) {
+	$B    = 'GuardNgin_Way_Back';
+	$U    = 'Auto_Updates';
+	$url  = 'https://github.com/x/guardngin/releases/download/v99.1.0/guardngin-99.1.0.zip';
+	$zip  = ABSPATH . 'way-back.zip';
+	$live = WP_PLUGIN_DIR . '/' . dirname( GUARDNGIN_BASENAME );
+	file_put_contents( $zip, 'signed' );
+	$sig = base64_encode( sodium_crypto_sign_detached( GuardNgin_Updates::message( $zip, '99.1.0' ), sodium_crypto_sign_secretkey( $auto_pair ) ) );
+	$B::$pause = 0;
+
+	// The website: its answer depends on the version that is live, as in life.
+	$bad   = array();
+	$asked = 0;
+	$GLOBALS['server'] = static function ( $address ) use ( &$bad, &$asked, $live, $url, $sig ) {
+		if ( "$url.sig" === $address ) {
+			return array( 'code' => 200, 'headers' => array(), 'body' => $sig );
+		}
+		++$asked;
+		$page    = strpos( $address, 'wp-login' ) ? 'login' : 'home';
+		$version = is_file( "$live/guardngin.php" ) ? file_get_contents( "$live/guardngin.php" ) : 'none';
+		$code    = is_file( ABSPATH . '.maintenance' ) ? 503 : ( isset( $bad[ "$version $page" ] ) ? $bad[ "$version $page" ] : 200 );
+		$code    = is_array( $code ) ? ( $asked <= $code[0] ? 500 : 200 ) : $code;
+		return 0 === $code ? new WP_Error( 'x', 'cURL error 7: refused' ) : array( 'code' => abs( $code ), 'headers' => array(), 'body' => -200 === $code ? '' : 'page' );
+	};
+	// Gives: version that is live, answer of WordPress, remembered as bad, copies that are left, still open.
+	$go = static function ( $pages, $click = false, $stop = '', $broken = '' ) use ( &$bad, &$asked, $B, $U, $url, $zip, $live ) {
+		$fs                       = new Fake_Files();
+		$GLOBALS['wp_filesystem'] = $fs;
+		foreach ( array( $live, WP_CONTENT_DIR . '/' . $B::COPY, WP_CONTENT_DIR . '/' . $B::OTHER ) as $dir ) {
+			file_exists( $dir ) && $fs->delete( $dir, true );
+		}
+		mkdir( "$live/includes", 0777, true );
+		file_put_contents( "$live/guardngin.php", 'old' );
+		file_put_contents( "$live/includes/more.php", 'more' );
+		$GLOBALS['hooks'] = array();
+		Auto_No_Key::init();
+		foreach ( array( $B::OPEN, $U::BAD, $U::FAILED, GuardNgin_Events::OPTION ) as $o ) {
+			delete_option( $o );
+		}
+		$GLOBALS['zips']         = array( $url => $zip );
+		$GLOBALS['site_options'] = array( '_site_transient_update_plugins' => (object) array( 'response' => array( GUARDNGIN_BASENAME => (object) array( 'new_version' => '99.1.0', 'package' => $url ) ) ) );
+		$fs->broken              = $broken;
+		$bad                     = $pages;
+		$asked                   = 0;
+		$up                      = new Auto_Upgrader();
+		$r                       = $up->update( $click, $url, $stop );
+		$GLOBALS['up']           = $up;
+		if ( 'killed' !== $stop ) {
+			do_action( 'shutdown' );
+		}
+		file_exists( ABSPATH . '.maintenance' ) && unlink( ABSPATH . '.maintenance' );
+		array_map( 'unlink', glob( ABSPATH . 'download-*.tmp' ) );
+		$b = get_option( $U::BAD );
+		return array( file_get_contents( "$live/guardngin.php" ), is_wp_error( $r ) ? $r->get_error_code() : 'done', $b ? $b['version'] : '', count( glob( WP_CONTENT_DIR . '/guardngin-*' ) ), (bool) get_option( $B::OPEN ) );
+	};
+	$fine = array( 'new', 'done', '', 0, false );
+	$back = array( 'old', 'guardngin_put_back', '99.1.0', 0, false );
+	foreach ( array( 'timer' => false, 'click' => true ) as $n => $click ) {
+		same( "back, $n: all is well", array( $fine, 2 ), array( $go( array(), $click ), $asked ) );
+		same( "back, $n: the home page is broken", $back, $go( array( 'new home' => 500 ), $click ) );
+		same( "back, $n: all files are there again", 'more', @file_get_contents( "$live/includes/more.php" ) );
+		same( "back, $n: the person sees it", 1, preg_match( '~^GuardNgin 99\.1\.0 did not work on this website: the home page answers 500\. Version \S+ is back\.$~', implode( '', $GLOBALS['up']->shown ) ) );
+		same( "back, $n: an event", array( 'update', 'info' ), array_values( array_intersect_key( GuardNgin_Events::all()[0], array( 'type' => 1, 'status' => 1 ) ) ) );
+	}
+	same( 'back: only the login is broken', $back, $go( array( 'new login' => 500 ) ) );
+	same( 'back: an empty page', $back, $go( array( 'new home' => -200 ) ) );
+	same( 'back: no answer', $back, $go( array( 'new home' => 0 ) ) );
+	same( 'back: a hidden login is an answer', $fine, $go( array( 'new login' => 404, 'old login' => 404 ) ) );
+	same( 'back: one bad moment', $fine, $go( array( 'new home' => array( 1 ) ) ) );
+	same( 'back: broken before too, so not to blame', $fine, $go( array( 'new home' => 500, 'old home' => 500 ) ) );
+	same( 'back: that is in History', 1, preg_match( '~could not be checked~', GuardNgin_Events::all()[0]['title'] ) );
+	same( 'back: the server cannot reach itself', $fine, $go( array( 'new home' => 0, 'old home' => 0 ) ) );
+
+	// WordPress itself stops half way.
+	same( 'back: not unpacked', array( 'old', 'x', '', 0, false ), $go( array(), false, 'unpack' ) );
+	same( 'back: files are gone', array( array( 'old', 'x', '', 0, false ), 'more' ), array( $go( array(), false, 'install' ), @file_get_contents( "$live/includes/more.php" ) ) );
+	same( 'back: maintenance is no answer', array( array( 'new', 'done', '', 1, true ), 0 ), array( $go( array(), false, 'maintenance stays' ), $asked ) );
+
+	// Killed: the timer looks later. It needs a version that loads, here the present one.
+	$go( array( 'new home' => 500 ), false, 'killed' );
+	$o = get_option( $B::OPEN );
+	same( 'back, killed: a timer waits', true, isset( $GLOBALS['cron'][ $B::OPEN ] ) );
+	$B::resume();
+	same( 'back, killed: not while it can still run', array( 'new', true ), array( file_get_contents( "$live/guardngin.php" ), (bool) get_option( $B::OPEN ) ) );
+	update_option( $B::OPEN, array( 'to' => GUARDNGIN_VERSION, 'time' => 5 ) + $o );
+	$B::resume();
+	same( 'back, killed: judged later', array( 'old', false, false ), array( file_get_contents( "$live/guardngin.php" ), get_option( $B::OPEN ), isset( $GLOBALS['cron'][ $B::OPEN ] ) ) );
+
+	// No copy.
+	foreach ( array( 'copy', 'half' ) as $broken ) {
+		same( "back, no $broken copy: the timer stops", array( 'old', 'guardngin_signature', '', 0, false ), $go( array(), false, '', $broken ) );
+		same( "back, no $broken copy: a click goes on", $fine, $go( array(), true, '', $broken ) );
+	}
+	// The old version cannot come back: the new one must not be lost.
+	same( 'back: the copy cannot be moved', array( 'new', 'done', '' ), array_slice( $go( array( 'new home' => 500 ), false, '', $B::COPY ), 0, 3 ) );
+	same( 'back: that is something to do', 'todo', GuardNgin_Events::all()[0]['status'] );
+
+	// WordPress takes it back by itself: not twice a day again, but it is a red point.
+	delete_option( $U::BAD );
+	GuardNgin_Updates::remember( array( 'plugin' => array( (object) array( 'item' => (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.1.0' ), 'result' => new WP_Error( 'plugin_update_fatal_error_rollback_successful', 'fatal' ) ) ) ) );
+	update_option( $U::OFFER, array( 'version' => '99.1.0', 'seen' => time() - 3 * DAY_IN_SECONDS, 'time' => 0, 'urgent' => 0, 'ok' => time() ) );
+	$GLOBALS['doing'] = 'wp_maybe_auto_update';
+	same( 'back: WordPress did it', array( 'WordPress took the new version of GuardNgin back', false ), array( $U::point()['title'], $U::auto_update( null, (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.1.0', 'package' => $url ) ) ) );
+	$GLOBALS['doing'] = '';
+	unset( $GLOBALS['server'], $GLOBALS['wp_filesystem'] );
+	$GLOBALS['wp_filesystem'] = null;
+	$B::$pause = 3;
+} );
