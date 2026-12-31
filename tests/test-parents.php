@@ -45,4 +45,7 @@ foreach ( array( 'WP Rocket v3', 'All In One WP Security', 'GuardNgin' ) as $nam
 	same( "parents $name without its end", implode( ' | ', $private ), array_slice( parents( "# BEGIN $name", 'RewriteRule .* x [L]', ...$private ), -1 )[0] );
 	same( "parents $name, and another block before its end", 2, count( parents( "# BEGIN $name", 'RewriteRule .* x [L]', '# BEGIN Private', ...array_merge( $private, array( '# END Private', "# END $name" ) ) ) ) );
 }
+foreach ( array( GuardNgin_Parents::CONFIRM, file_get_contents( GUARDNGIN_DIR . 'README.md' ) ) as $n => $text ) {
+	same( "parents 5G and 6G are named: $n", 1, preg_match( '~5G and 6G firewall rules of All-In-One Security~', $text ) );
+}
 same( 'parents no rewrite rules, or in a comment', array(), parents( 'Options -Indexes', '# RewriteRule .* - [F]', '<Files x.php>', 'Require all denied', '</Files>' ) );

@@ -23,7 +23,7 @@ class GuardNgin_Parents {
 	const CERTIFICATE = '~^RewriteCond "?%\{REQUEST_URI\}"? "?!\S*(acme-challenge|cpanel-dcv|pki-validation|\.well-known)~i';
 
 	/** Question before the button does it. */
-	const CONFIRM = 'The rules above uploads that are named here will not work for uploads any more. Go on?';
+	const CONFIRM = 'The rules above uploads that are named here will not work for uploads any more, and neither will the 5G and 6G firewall rules of All-In-One Security. Go on?';
 
 	/**
 	 * What a person must know before the button.
