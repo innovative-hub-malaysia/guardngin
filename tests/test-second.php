@@ -397,16 +397,8 @@ group( 'B3', static function () {
 	same( 'B3 no advice to switch a cache plugin off', array( 'info', 1 ), array( $items[0]['status'], count( $items ) ) );
 } );
 
-/** WP Rocket and Divi: what was done, in order. A name in $GLOBALS['stop_at'] is where PHP stops. */
-function step( $name ) {
-	$GLOBALS['steps'][] = $name;
-	if ( count( $GLOBALS['steps'] ) === $GLOBALS['stop_at'] ) {
-		throw new RuntimeException( 'PHP stopped' );
-	}
-}
-function rocket_clean_domain() {
-	step( 'pages' );
-}
+// WP Rocket and Divi: what was done, in order.
+require_once __DIR__ . '/rocket.php';
 function rocket_clean_minify() {
 	step( 'minify' );
 }

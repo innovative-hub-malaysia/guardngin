@@ -6,6 +6,8 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/rocket.php';
+
 /**
  * A website with a list of known administrators from version 1.1 or 1.2, never compared before.
  *
