@@ -655,7 +655,7 @@ class GuardNgin_Fixes {
 		}
 		// Saved pages link these files. When PHP stops half-way, a later request clears the pages: GuardNgin_Schedule::finish_clearing().
 		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
-		rocket_clean_domain();
+		self::rocket_pages();
 		if ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'do_remove_static_resources' ) ) {
 			ET_Core_PageResource::do_remove_static_resources( 'all', 'all' );
 		}
@@ -663,9 +663,15 @@ class GuardNgin_Fixes {
 			rocket_clean_minify();
 		}
 		// Again: a visitor can have opened a page in between.
-		rocket_clean_domain();
+		self::rocket_pages();
 		delete_option( GuardNgin_Schedule::CLEARING );
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
+	}
+
+	/** The saved pages of WP Rocket. It does this once in a request and then never again, so its note of the first time goes. */
+	public static function rocket_pages() {
+		unset( $GLOBALS['wp_actions']['rocket_after_clean_domain'] );
+		rocket_clean_domain();
 	}
 
 	/** The form keys in the saved pages are old. The CSS files are still right. @return array */
@@ -675,7 +681,7 @@ class GuardNgin_Fixes {
 		}
 		// No mark for finish_clearing(), which runs in the request of a visitor: the pages still work, only their forms do
 		// not. When PHP stops here, the timer does it again: GuardNgin_Schedule::new_keys().
-		rocket_clean_domain();
+		self::rocket_pages();
 		return array( 'ok' => true, 'message' => 'The login keys of WordPress changed, so the page cache was cleared: saved pages had old form keys. It fills again by itself.' );
 	}
 

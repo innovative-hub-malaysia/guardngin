@@ -163,8 +163,10 @@ class GuardNgin_Schedule {
 			if ( ! $marked ) {
 				return;
 			}
+			require_once __DIR__ . '/class-guardngin-fixes.php';
 			try {
-				rocket_clean_domain();
+				// Something else can have cleared them in this request already, before the files were gone.
+				GuardNgin_Fixes::rocket_pages();
 			} catch ( Throwable $e ) {
 				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
 				return;

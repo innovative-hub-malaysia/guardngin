@@ -215,7 +215,7 @@ class GuardNgin_Login_Keys {
 			return false;
 		}
 		try {
-			rocket_clean_domain();
+			GuardNgin_Fixes::rocket_pages();
 		} catch ( Throwable $e ) {
 			return false;
 		}

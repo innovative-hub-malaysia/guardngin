@@ -79,14 +79,14 @@ function keys_request() {
  * @return mixed What it gives, or what it answered.
  */
 function keys_elsewhere( $do ) {
-	$keep = array( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'] );
+	$keep = array( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'], $GLOBALS['wp_actions'] );
 	try {
 		keys_request();
 		$out = $do();
 	} catch ( Answered $e ) {
 		$out = $e->data;
 	}
-	list( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'] ) = $keep;
+	list( $_POST, $GLOBALS['hooks'], $GLOBALS['aio_wp_security'], $GLOBALS['memory'], $GLOBALS['wp_actions'] ) = $keep;
 	return $out;
 }
 
@@ -130,6 +130,8 @@ function keys_site( $more = array(), $plugins = null ) {
 		return array( 'code' => null === $data ? 403 : 200, 'headers' => array(), 'body' => null === $data ? '' : json_encode( $data ) );
 	};
 	$GLOBALS['server']    = static function () {
+		// This visitor's page is saved, with the form key of this moment.
+		$GLOBALS['saved'][] = keys_on() ? 'old key' : 'new key';
 		return array( 'code' => $GLOBALS['home_says'][ (int) keys_on() ], 'headers' => array(), 'body' => 'x' );
 	};
 	keys_request();
@@ -234,6 +236,7 @@ group( 'keys: switched off in the night', static function () {
 	same( 'night: only this one setting', array_replace( $was, array( KEYS_NAME => '' ) ), $GLOBALS['options'][ KEYS_CONFIG ] );
 	same( 'night: no timer for new keys', false, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
 	same( 'night: the page cache, before and after the test', array( 'pages', 'pages' ), $GLOBALS['steps'] );
+	same( 'night: a page that was saved between both is gone too', array(), $GLOBALS['saved'] );
 	same( 'night: tested in new requests, before and after', 4, count( $GLOBALS['asked'] ) );
 	same( 'night: History says what it means', 1, preg_match( '~page cache was cleared.*[Ee]verybody who was logged in has to log in once more~', $line['message'] ) );
 	keys_request();
