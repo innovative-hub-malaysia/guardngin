@@ -100,9 +100,9 @@ function oldpics( $name, $run ) {
 			$GLOBALS['server'] = static function () {
 				return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
 			};
-			// Not every test has to write 100 MB. The tests of the proof itself do.
-			$proof                         = GuardNgin_Old_Pictures::$proof;
-			GuardNgin_Old_Pictures::$proof = 2 * MB_IN_BYTES;
+			// As on a slow disk: the smallest proof. So the tests do not write much.
+			$seconds                         = GuardNgin_Old_Pictures::$seconds;
+			GuardNgin_Old_Pictures::$seconds = array( 0, 10 );
 			GuardNgin_Rules::set_sending( 'yes' );
 			foreach ( array( 11, 12, 13 ) as $id ) {
 				picture( "2020/$id.jpg", 900, 700 );
@@ -115,8 +115,7 @@ function oldpics( $name, $run ) {
 				$GLOBALS['wpdb']   = $db;
 				$GLOBALS['server'] = null;
 				unset( $GLOBALS['zone'], $GLOBALS['stub_cron'] );
-				GuardNgin_Old_Pictures::$proof = $proof;
-				GuardNgin_Old_Pictures::$burst = 2;
+				GuardNgin_Old_Pictures::$seconds = $seconds;
 			}
 		}
 	);
@@ -141,6 +140,7 @@ function old_state( $new ) {
  */
 function small_files( $bytes, $run ) {
 	if ( ! function_exists( 'posix_setrlimit' ) || ! function_exists( 'pcntl_signal' ) ) {
+		echo "SKIPPED tests of a full disk: this PHP has no posix_setrlimit or pcntl_signal\n";
 		return false;
 	}
 	pcntl_signal( SIGXFSZ, SIG_IGN );
@@ -198,7 +198,7 @@ group( 'old held space', static function () use ( $O ) {
 	GuardNgin_Schedule::deactivate();
 	same( 'old: given back when GuardNgin is switched off', false, is_file( $file ) );
 	mkdir( $file );
-	same( 'old: it cannot be written', false, $O::prove( microtime( true ) ) );
+	same( 'old: it cannot be written', false, $O::prove() );
 	rmdir( $file );
 	wipe( $up );
 } );
@@ -302,7 +302,7 @@ oldpics( 'who may not', static function () use ( $P ) {
 oldpics( 'space', static function () use ( $P ) {
 	$O  = 'GuardNgin_Old_Pictures';
 	$up = $GLOBALS['uploads'];
-	old_state( array( 'last' => time(), 'night' => time(), 'proved' => true, 'bytes' => MB_IN_BYTES ) );
+	old_state( array( 'last' => time(), 'night' => time(), 'bytes' => $O::NIGHT ) );
 	same( 'old: enough for one night', array( false, 'limit', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
 	old_state( array( 'bytes' => 0 ) );
 	same( 'old: and it stays so until the next night', array( false, 0 ), array( night(), copies_made() ) );
@@ -362,7 +362,7 @@ oldpics( 'busy', static function () {
 	$GLOBALS['server'] = static function () {
 		return array( 'code' => 503, 'headers' => array(), 'body' => '' );
 	};
-	same( 'old: the website has trouble', array( false, 'site', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
+	same( 'old: the website has trouble', array( false, 'down', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
 	$s    = $O::state();
 	$slow = new ReflectionMethod( $O, 'slow' );
 	$one  = array( 'files' => 2, 'size' => 0.8, 'seconds' => 0.5 );
@@ -514,54 +514,83 @@ foreach ( array( 'class-guardngin-pictures.php', 'class-guardngin-old-pictures.p
 	same( "names: $file", 0, preg_match( '~(?<!wp_)basename\(|pathinfo\(~', file_get_contents( GUARDNGIN_DIR . 'includes/' . $file ) ) );
 }
 
-// No number of the server helps: the space must be proved. On a slow disk that takes many parts.
+// No number of the server helps: the space must be proved, a little more than the next part needs.
 oldpics( 'nearly full', static function () use ( $P ) {
-	$O         = 'GuardNgin_Old_Pictures';
-	$up        = $GLOBALS['uploads'];
-	$O::$proof = 100 * MB_IN_BYTES;
-	small_files( 11 * MB_IN_BYTES, static function () use ( $O, $P, $up ) {
-		same( 'full: 11 MB are not enough to begin', array( false, 'space', 0, false ), array( night(), $O::state()['stop'], copies_made(), is_file( $up . $O::TMP ) ) );
+	$O    = 'GuardNgin_Old_Pictures';
+	$file = $GLOBALS['uploads'] . $O::TMP;
+	$is   = small_files( 3 * MB_IN_BYTES, static function () use ( $O, $file ) {
+		same( 'full: 3 MB are not enough to begin', array( false, 'space', 0, false ), array( night(), $O::state()['stop'], copies_made(), is_file( $file ) ) );
 	} );
-	$O::full();
+	$is || $O::full();
 	$i = array_column( GuardNgin_Check_Pictures::judge_progress( $P::saved(), $O::state() ), null, 'id' )['pictures-space'];
 	same( 'full: a person sees it, with the day of the next try', array( 'ask', true ), array( $i['status'], false !== strpos( $i['detail'], wp_date( 'Y-m-d', time() + WEEK_IN_SECONDS ) ) ) );
 	for ( $n = 1; $n < 7; $n++ ) {
 		later( 1 );
-		same( "full: night $n does not even try", array( false, 'space', 0, false ), array( night(), $O::state()['stop'], copies_made(), $O::state()['proved'] ) );
+		$wait = $O::state()['wait'];
+		same( "full: night $n does not even try", array( false, 'space', 0, $wait ), array( night(), $O::state()['stop'], copies_made(), $O::state()['wait'] ) );
 	}
-	$O::$proof = 2 * MB_IN_BYTES;
 	later( 1.1 );
-	same( 'full: after a week it goes on when there is space', array( false, '', 6, 0 ), array( night(), $O::state()['stop'], copies_made(), $O::state()['wait'] ) );
+	same( 'full: after a week it goes on when there is space', array( false, '', 6, false ), array( night(), $O::state()['stop'], copies_made(), $O::state()['wait'] > time() ) );
 } );
 
 oldpics( 'proof', static function () use ( $P ) {
-	$O          = 'GuardNgin_Old_Pictures';
-	$file       = $GLOBALS['uploads'] . $O::TMP;
-	$O::$proof  = 25 * MB_IN_BYTES;
-	$O::$burst  = 0;
-	$held       = array();
-	for ( $n = 0; $n < 40 && night(); $n++ ) {
-		clearstatcache();
-		$held[] = is_file( $file ) ? filesize( $file ) / MB_IN_BYTES : 0;
-	}
-	// Each part writes 10 MB more, and then holds 5 MB less than it has proved.
-	same( 'proof: small parts, and never all of the space between them', array( 5, 10, 15 ), array_slice( $held, 0, 3 ) );
+	$O    = 'GuardNgin_Old_Pictures';
+	$file = $GLOBALS['uploads'] . $O::TMP;
 	clearstatcache();
-	same( 'proof: then nothing is held, and the copies come', array( false, 6, true ), array( is_file( $file ), copies_made(), $O::state()['proved'] ) );
-	old_state( array( 'bytes' => 13 * MB_IN_BYTES ) );
-	picture( '2020/14.jpg', 900, 700 );
-	attachment( 14, '2020/14.jpg', array(), 900 * DAY_IN_SECONDS );
-	same( 'proof: half of it stays free', array( false, 'limit', 6 ), array( night(), $O::state()['stop'], copies_made() ) );
+	same( 'proof: small on a slow disk, and nothing stays', array( $O::LEAST, false ), array( $O::prove(), is_file( $file ) ) );
+	same( 'proof: as much as one large copy needs', 9 * MB_IN_BYTES, $O::prove( 9 * MB_IN_BYTES - 5 ) );
+	$O::$seconds = array( 100, 100 );
+	same( 'proof: never more than this', $O::MOST, $O::prove() );
+	$O::$seconds = array( 0, 0 );
+	same( 'proof: a disk that writes nearly nothing', array( 0, false ), array( $O::prove(), is_file( $file ) ) );
+	same( 'proof: then it stops for this night', array( false, 'disk', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
+} );
+
+/** A picture with a large copy. */
+function noise( $name, $w, $h ) {
+	$file = $GLOBALS['uploads'] . '/' . $name;
+	if ( function_exists( 'imagecreatetruecolor' ) ) {
+		mt_srand( 5 );
+		$i = imagecreatetruecolor( $w, $h );
+		for ( $n = 0; $n < $w * $h; $n++ ) {
+			imagesetpixel( $i, $n % $w, intdiv( $n, $w ), mt_rand( 0, 0xFFFFFF ) );
+		}
+		imagejpeg( $i, $file, 100 );
+	} else {
+		$i = new Imagick();
+		$i->newImage( $w, $h, 'gray', 'jpeg' );
+		$i->addNoiseImage( Imagick::NOISE_RANDOM );
+		$i->setImageCompressionQuality( 100 );
+		$i->writeImage( $file );
+	}
+	return $file;
+}
+
+oldpics( 'large copy', static function () use ( $P ) {
+	$O    = 'GuardNgin_Old_Pictures';
+	$file = noise( '2020/20.jpg', 2400, 1800 );
+	attachment( 20, '2020/20.jpg', array(), 900 * DAY_IN_SECONDS );
+	same( 'large: more than this part has proved, so it waits', array( true, 0, 0 ), array( night(), copies_made(), get_post_meta( 20, $P::OLD )['tries'] ) );
+	for ( $n = 0; $n < 9 && night(); $n++ ) {
+		continue;
+	}
+	same( 'large: the next part proves enough for it', array( true, 7, '' ), array( is_file( "$file.webp" ) && filesize( "$file.webp" ) > $O::LEAST / 2, copies_made(), get_post_meta( 20, $P::LEFT ) ) );
+	// The disk is too slow to prove that much within the time.
+	unlink( "$file.webp" );
+	delete_post_meta( 20, $P::SAVED );
+	$P::$did = array( 'bytes' => 0, 'room' => $O::LEAST / 2, 'asked' => $O::MOST ) + $P::$did;
+	same( 'large: not for ever', array( true, array( '20.jpg: its copy is too large for this slow server' ) ), array( $P::work( 20, microtime( true ), $P::OLD ), get_post_meta( 20, $P::LEFT ) ) );
+	$P::$did['room'] = null;
 } );
 
 // A full disk is not the fault of the picture.
 oldpics( 'full costs no try', static function () use ( $P ) {
 	$O  = 'GuardNgin_Old_Pictures';
 	$is = small_files( 2000, static function () use ( $O, $P ) {
+		// The space was proved, and then something else filled the disk.
 		for ( $n = 0; $n < 8; $n++ ) {
-			// Proved, and then something else filled the disk.
-			old_state( array( 'last' => time(), 'night' => time(), 'proved' => true, 'stop' => '', 'wait' => 0 ) );
-			same( "no try: night $n", array( false, 'space', 0, true ), array( night(), $O::state()['stop'], copies_made(), $O::state()['wait'] > time() + 6 * DAY_IN_SECONDS ) );
+			$P::$did['full'] = false;
+			same( "no try: night $n", array( false, true, 0 ), array( $P::work( 13, microtime( true ), $P::OLD ), $P::$did['full'], copies_made() ) );
 		}
 		same( 'no try: nothing is marked as failed', array( '', 0 ), array( get_post_meta( 13, $P::FAILED ), get_post_meta( 13, $P::OLD )['tries'] ) );
 		// The same with a new upload.
@@ -571,15 +600,20 @@ oldpics( 'full costs no try', static function () use ( $P ) {
 			$P::run();
 		}
 		same( 'no try: a new upload waits, and is tried every hour', array( '', 0, true ), array( get_post_meta( 12, $P::FAILED ), get_post_meta( 12, $P::QUEUE )['tries'], wp_next_scheduled( $P::HOOK ) > time() + 3000 ) );
+		same( 'no try: and the old ones wait a week', array( 'space', true ), array( $O::state()['stop'], $O::state()['wait'] > time() + 6 * DAY_IN_SECONDS ) );
 	} );
 	if ( $is ) {
+		// PHP was killed in the middle of a test.
+		file_put_contents( $GLOBALS['uploads'] . $O::TMP, 'x' );
 		$P::run();
+		clearstatcache();
+		same( 'no try: the next run removes an old test file', false, is_file( $GLOBALS['uploads'] . $O::TMP ) );
 		later( 8 );
 		night();
 		same( 'no try: all copies when there is space again', array( 6, 3 ), array( copies_made(), $P::saved()['done'] ) );
 	}
-	$left = array_filter( scandir( $GLOBALS['uploads'] . '/2020' ), static function ( $f ) {
-		return ! preg_match( '~^\.|\.(jpg|webp)$~', $f );
+	$left = array_filter( array_merge( scandir( $GLOBALS['uploads'] . '/2020' ), scandir( $GLOBALS['uploads'] ) ), static function ( $f ) {
+		return ! preg_match( '~^\.|\.(jpg|webp)$|^2020$~', $f );
 	} );
 	same( 'no try: no other files stay', array(), array_values( $left ) );
 } );
@@ -635,8 +669,12 @@ oldpics( 'by day', static function () use ( $P ) {
 	$GLOBALS['stub_cron'] = false;
 	same( 'day: never in the request of a visitor', array( 0, false ), $go() );
 	$GLOBALS['stub_cron'] = true;
-	same( 'day: after three nights without work, one picture', array( 2, true ), $go() );
-	same( 'day: with a longer pause', true, wp_next_scheduled( $P::NIGHT ) > time() + 250 );
+	$lock = GuardNgin_Lock::take();
+	same( 'day: somebody else works, later', array( 0, true ), $go() );
+	same( 'day: with a longer pause than at night', true, wp_next_scheduled( $P::NIGHT ) > time() + 250 );
+	GuardNgin_Lock::give( $lock );
+	// This is also a slow disk.
+	same( 'day: after three nights without work the copies come', array( 6, false ), $go() );
 	at_hour( 3 );
 	night();
 	picture( '2020/14.jpg', 900, 700 );
@@ -644,7 +682,5 @@ oldpics( 'by day', static function () use ( $P ) {
 	at_hour( 13 );
 	same( 'day: a night with work ends it', array( 6, false ), $go() );
 	later( 4 );
-	$O::$proof = 25 * MB_IN_BYTES;
-	$O::$burst = 0;
-	same( 'day: no space is held between two parts', array( 6, false, false ), array_merge( $go(), array( is_file( $GLOBALS['uploads'] . $O::TMP ) ) ) );
+	same( 'day: and four days later it works by day again', array( 7, false ), $go() );
 } );

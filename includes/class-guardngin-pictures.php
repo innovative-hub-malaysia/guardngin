@@ -57,10 +57,12 @@ class GuardNgin_Pictures {
 
 	/**
 	 * What this request has done: bytes of new copies, files, millions of pixels, seconds, and whether the disk refused.
+	 * And for old pictures: room = bytes that may be written, null = no limit; asked = bytes that this part had to prove
+	 * for one large copy; need = bytes that the next part must prove.
 	 *
 	 * @var array
 	 */
-	public static $did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false );
+	public static $did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => null, 'asked' => 0, 'need' => 0 );
 
 	/**
 	 * Pictures of deleted attachments.
@@ -83,34 +85,38 @@ class GuardNgin_Pictures {
 	/**
 	 * Copies for old pictures: one part of the night. The timer calls this again and again, with a pause between.
 	 *
-	 * It takes the lock itself, so the caller must not have it. One call works SECONDS at most, also when $until is
-	 * later. Give it 30 seconds or more, or large pictures never get their turn. PHP can stop in the middle of a
+	 * It takes the lock itself, so the caller must not have it. One call makes pictures for SECONDS at most.
+	 * Before that it asks the home page and proves that there is space, so give it 45 seconds. PHP can stop in the middle of a
 	 * picture: plan the next call before this one.
 	 *
-	 * @param int  $until Unix time.
-	 * @param bool $day   By day: smaller parts.
+	 * @param int $until Unix time.
 	 * @return bool True = there is more to do tonight, call again. False = nothing more tonight.
 	 */
-	public static function old( $until, $day = false ) {
+	public static function old( $until ) {
 		guardngin_load_checks();
-		return GuardNgin_Old_Pictures::run( (int) $until, $day );
+		return GuardNgin_Old_Pictures::run( (int) $until );
 	}
 
 	/**
 	 * The timed job for old pictures: one part, then a pause of a minute, until all is done or the night is over. By day
-	 * one picture and five minutes, and only when nobody opens the website at night.
+	 * the pause is five minutes, and it works only when nobody opens the website at night.
 	 */
 	public static function night() {
 		wp_clear_scheduled_hook( self::NIGHT );
 		guardngin_load_checks();
 		$day = ! GuardNgin_Schedule::is_night();
 		if ( $day && ! GuardNgin_Old_Pictures::by_day() ) {
-			GuardNgin_Old_Pictures::release();
+			// PHP can be killed while the file is there. With the lock: nobody else is testing the disk now.
+			$lock = GuardNgin_Lock::take();
+			if ( $lock ) {
+				GuardNgin_Old_Pictures::release();
+				GuardNgin_Lock::give( $lock );
+			}
 			return;
 		}
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
-		$more = self::old( time() + 45, $day );
+		$more = self::old( time() + 45 );
 		wp_clear_scheduled_hook( self::NIGHT );
 		if ( $more ) {
 			wp_schedule_single_event( time() + ( $day ? 5 : 1 ) * MINUTE_IN_SECONDS, self::NIGHT );
@@ -340,6 +346,8 @@ class GuardNgin_Pictures {
 		$start             = microtime( true );
 		self::$did['full'] = false;
 		wp_raise_memory_limit( 'image' );
+		// PHP can be killed while a disk is tested.
+		GuardNgin_Old_Pictures::release();
 		try {
 			if ( '' === GuardNgin_Rules::sending() && self::queue( 1 ) ) {
 				// Nobody has tested yet whether browsers get the copies.
@@ -425,6 +433,16 @@ class GuardNgin_Pictures {
 						update_post_meta( $id, $row, $place );
 					}
 					return false;
+				} catch ( GuardNgin_No_Room $e ) {
+					$need = 2 * $e->getCode();
+					if ( $need <= GuardNgin_Old_Pictures::MOST && ( self::$did['bytes'] || self::$did['asked'] < $need ) ) {
+						// The next part starts with it, and proves enough space.
+						self::$did['need'] = $need;
+						--$place['tries'];
+						update_post_meta( $id, $row, $place );
+						return false;
+					}
+					$why = 'its copy is too large for this slow server';
 				} catch ( GuardNgin_Changed $e ) {
 					// Somebody replaced or deleted it at this moment: later again.
 					return false;
@@ -600,6 +618,7 @@ class GuardNgin_Pictures {
 	 * @param string $to   Its copy.
 	 * @param string $data Content of the copy.
 	 * @return bool False when it is not at least 10% smaller.
+	 * @throws GuardNgin_No_Room When it is larger than what may be written now.
 	 * @throws GuardNgin_Write_Error When the disk does not take it.
 	 * @throws RuntimeException When the new picture is not right.
 	 */
@@ -607,6 +626,9 @@ class GuardNgin_Pictures {
 		clearstatcache( true, $from );
 		if ( '' === $data || strlen( $data ) > self::GAIN * filesize( $from ) ) {
 			return false;
+		}
+		if ( null !== self::$did['room'] && self::$did['bytes'] + strlen( $data ) > self::$did['room'] ) {
+			throw new GuardNgin_No_Room( 'no room', strlen( $data ) );
 		}
 		$tmp = $to . '.gn-tmp';
 		try {
@@ -881,25 +903,15 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * A copy could not be written. Is the disk full, or is it only this file or its folder? A file of the same size
-	 * under another name tells it.
+	 * A copy could not be written. Is the disk full, or is it only this file or its folder? Another file, at least as
+	 * large, in uploads tells it.
 	 *
 	 * @param string $file Picture.
 	 * @return bool
 	 */
 	private static function is_full( $file ) {
-		$tmp = dirname( $file ) . '/guardngin-test.tmp';
-		if ( is_link( $tmp ) || is_dir( $tmp ) || ! is_writable( dirname( $file ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
-			return false;
-		}
-		$n    = max( 1, (int) ( self::GAIN * filesize( $file ) ) );
-		$made = @file_put_contents( $tmp, str_repeat( 'x', $n ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- the size is compared.
-		clearstatcache( true, $tmp );
-		$full = $made !== $n || filesize( $tmp ) !== $n;
-		if ( is_file( $tmp ) ) {
-			unlink( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		}
-		return $full;
+		$n = min( GuardNgin_Old_Pictures::MOST, MB_IN_BYTES * (int) ceil( filesize( $file ) / MB_IN_BYTES ) );
+		return is_writable( wp_get_upload_dir()['basedir'] ) && false === GuardNgin_Old_Pictures::prove( $n, $n ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 
 	/**
@@ -934,6 +946,11 @@ class GuardNgin_Pictures {
  * The disk did not take a file.
  */
 class GuardNgin_Write_Error extends RuntimeException {}
+
+/**
+ * The copy is larger than what may be written now. Its code is the number of bytes.
+ */
+class GuardNgin_No_Room extends RuntimeException {}
 
 /**
  * The picture is not the same any more.
