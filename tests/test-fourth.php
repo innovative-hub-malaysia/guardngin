@@ -37,9 +37,13 @@ group( '3 files of WordPress itself are no leftovers', static function () {
 	foreach ( array( 'readme.html', 'license.txt', 'wp-config-sample.php' ) as $f ) {
 		file_put_contents( ABSPATH . $f, 'x' );
 	}
-	same( '3 its own files', 'ok', GuardNgin_Check_Housekeeping::leftovers_left()[0]['status'] );
+	is_dir( WP_PLUGIN_DIR ) || mkdir( WP_PLUGIN_DIR, 0755, true );
+	$look = static function () {
+		return GuardNgin_Check_Housekeeping::leftovers_left( new GuardNgin_Job() )[0];
+	};
+	same( '3 its own files', 'ok', $look()['status'] );
 	file_put_contents( ABSPATH . '.litespeed_flag', 'x' );
-	same( '3 a real leftover', array( 'ask', 0 ), array( GuardNgin_Check_Housekeeping::leftovers_left()[0]['status'], strpos( GuardNgin_Check_Housekeeping::leftovers_left()[0]['detail'], '.litespeed_flag. Ask' ) ) );
+	same( '3 a real leftover', array( 'ask', 0 ), array( $look()['status'], strpos( $look()['detail'], '.litespeed_flag. ' ) ) );
 	array_map( 'unlink', array( ABSPATH . 'readme.html', ABSPATH . 'license.txt', ABSPATH . 'wp-config-sample.php', ABSPATH . '.litespeed_flag' ) );
 } );
 

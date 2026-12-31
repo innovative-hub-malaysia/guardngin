@@ -85,7 +85,7 @@ same( 'divi off', array(), GuardNgin_Check_Speed::divi_on( array( 'divi_dynamic_
 
 // Tables.
 $t = GuardNgin_Check_Housekeeping::old_tables( array( 'ab_posts', 'ab_wfconfig', 'ab_cf7_vdata', 'ab_litespeed_url', 'ab_yoast_seo_links' ), 'ab_', array( 'wordpress-seo' ) );
-same( 'old tables', array( 'data' => array( 'ab_cf7_vdata' ), 'rest' => array( 'ab_wfconfig', 'ab_litespeed_url' ) ), $t );
+same( 'old tables', array( 'ab_wfconfig' => array( 'rest', 'wordfence' ), 'ab_cf7_vdata' => array( 'data', 'advanced-cf7-db' ), 'ab_litespeed_url' => array( 'rest', 'litespeed-cache' ) ), $t );
 
 // Email.
 $g = '_spf.google.com';

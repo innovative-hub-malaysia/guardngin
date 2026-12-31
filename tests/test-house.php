@@ -94,7 +94,7 @@ function tables() {
 group( 'tables: who uses them', static function () {
 	$gone = static function ( $table, $plugins ) {
 		$r = GuardNgin_Check_Housekeeping::old_tables( array( $table ), 'ab_', $plugins );
-		return $r['data'] ? 'data' : ( $r['rest'] ? 'rest' : '' );
+		return $r ? current( $r )[0] : '';
 	};
 	foreach ( array( 'wp-optimize', 'wp-optimize-premium', 'all-in-one-wp-security-and-firewall', 'all-in-one-wp-security-and-firewall-premium', 'stops-core-theme-and-plugin-updates' ) as $plugin ) {
 		same( "tables: tasks of $plugin", array( '', '' ), array( $gone( 'ab_tm_tasks', array( $plugin ) ), $gone( 'ab_tm_taskmeta', array( $plugin ) ) ) );
@@ -123,7 +123,7 @@ group( 'tables: the files are asked', static function () {
 	house( array( 'plugins/hello/hello.php' => '<?php // Nothing.' ), $all );
 	$say = tables();
 	same( 'files: nobody names them', array( 'house-client-tables', 'house-old-tables' ), array_keys( $say ) );
-	same( 'files: which', array( 1, 1 ), array( preg_match( '~^ask Tables with visitor data of a plugin that is gone: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ), preg_match( '~^ask Tables of plugins that are gone: 3 \| ab_tm_tasks, ab_wfconfig \(no rows\), ab_wfhits\. ~', $say['house-old-tables'] ) ) );
+	same( 'files: which', array( 1, 1 ), array( preg_match( '~^ask Tables with visitor data of a plugin that is gone: 1 \| ab_gf_entry\. ~', $say['house-client-tables'] ), preg_match( '~^ask Tables of plugins that are gone: 3 \| ab_tm_tasks, ab_wfhits, ab_wfconfig \(no rows\)\. ~', $say['house-old-tables'] ) ) );
 
 	foreach ( array( 'plugins/renamed-plugin/src/deep/a.php', 'plugins/one-file.php', 'mu-plugins/loader.php', 'mu-plugins/more/a.php', 'themes/child/functions.php', 'db.php', 'plugins/renamed/a.inc' ) as $file ) {
 		house( array( $file => '<?php $wpdb->query( "SELECT * FROM {$wpdb->base_prefix}TM_Tasks" );' ), $all );
@@ -185,19 +185,108 @@ group( 'tables: not all was read', static function () {
 	wipe( WP_PLUGIN_DIR );
 	same( 'unread: no folder for plugins', $calm, tables() );
 	mkdir( WP_PLUGIN_DIR );
-	same( 'step: part of the module, and only there', array( true, 1 ), array( in_array( 'gone_tables', GuardNgin_Check_Housekeeping::steps(), true ), substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/checks/housekeeping.php' ), 'self::old_tables(' ) ) );
+	same( 'step: part of the module, and only there', array( true, 2 ), array( in_array( 'gone_tables', GuardNgin_Check_Housekeeping::steps(), true ), substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/checks/housekeeping.php' ), 'self::old_tables(' ) ) );
+} );
+
+group( 'tables: a shop that is gone', static function () {
+	// As on a real website: WooCommerce and Solid Security are gone, Wordfence is active.
+	$files = array( 'plugins/wordfence/wordfence.php' => '<?php', 'plugins/updraftplus/updraftplus.php' => '<?php' );
+	$shop  = array_fill_keys( array( 'ab_woocommerce_order_items', 'ab_woocommerce_order_itemmeta', 'ab_woocommerce_sessions', 'ab_woocommerce_api_keys', 'ab_woocommerce_tax_rates', 'ab_wc_orders', 'ab_wc_orders_meta', 'ab_wc_order_stats', 'ab_wc_customer_lookup', 'ab_wc_webhooks' ), 0 );
+	$rest  = array( 'ab_posts' => 9, 'ab_wfconfig' => 200, 'ab_wfhits' => 50, 'ab_wfls_settings' => 9, 'ab_itsec_logs' => 7, 'ab_itsec_lockouts' => 0 );
+	house( $files, array( 'ab_wc_category_lookup' => 3, 'ab_wc_product_meta_lookup' => 4 ) + $shop + $rest );
+	$say = tables();
+	same( 'shop: the tables with rows first, the empty ones as a number', 'ask Tables with visitor data of a plugin that is gone: 2 | ab_wc_category_lookup, ab_wc_product_meta_lookup. Without rows, so not in this list: 10. No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.', $say['house-client-tables'] );
+	same( 'shop: Solid Security is gone, Wordfence is not', array( 1, 0 ), array( preg_match( '~gone: 2 \| ab_itsec_logs, ab_itsec_lockouts \(no rows\)\. ~', $say['house-old-tables'] ), preg_match( '~ab_wf~', implode( $say ) ) ) );
+
+	house( $files, $shop + $rest );
+	$say = tables();
+	same( 'shop: nothing in it is no reason to be afraid', array( array( 'house-old-tables' ), 1, 0 ), array( array_keys( $say ), preg_match( '~gone: 12 \| ab_itsec_logs, ab_\w+ \(no rows\), ~', $say['house-old-tables'] ), preg_match( '~Enquiries|owner~', $say['house-old-tables'] ) ) );
+	// Another owner has rows: that says nothing about the shop.
+	house( $files, $shop + array( 'ab_gf_entry' => 5, 'ab_gf_form_view' => 0 ) );
+	$say = tables();
+	same( 'shop: each plugin for itself', array( 1, 1 ), array( preg_match( '~gone: 1 \| ab_gf_entry\. Without rows, so not in this list: 1\. ~', $say['house-client-tables'] ), preg_match( '~gone: 10 \|~', $say['house-old-tables'] ) ) );
+	house( $files, array( 'ab_wc_orders' => -1, 'ab_wc_orders_meta' => 0 ) );
+	same( 'shop: a table that cannot be read may have rows', array( 'house-client-tables' ), array_keys( tables() ) );
+	house( $files + array( 'plugins/woocommerce/woocommerce.php' => '<?php' ), $shop );
+	same( 'shop: still there', array(), tables() );
+} );
+
+/** The point about folders: status, title and detail. */
+function folders() {
+	$job = new GuardNgin_Job();
+	for ( $n = 0; $n < 200; $n++ ) {
+		$out = GuardNgin_Check_Housekeeping::leftovers_left( $job );
+		if ( null !== $out ) {
+			return $out[0]['id'] . ' ' . $out[0]['status'] . ' ' . $out[0]['title'] . ' | ' . $out[0]['detail'];
+		}
+	}
+	return 'never ends';
+}
+
+group( 'folders: who uses them', static function () {
+	$make = static function ( $names, $files = array() ) {
+		house( $files, array() );
+		foreach ( $names as $name ) {
+			is_dir( WP_CONTENT_DIR . '/' . $name ) || mkdir( WP_CONTENT_DIR . '/' . $name, 0777, true );
+		}
+	};
+	$drop = static function ( $names ) {
+		foreach ( $names as $name ) {
+			wipe( WP_CONTENT_DIR . '/' . $name );
+		}
+	};
+	$none = 'house-leftovers ok No known leftovers in the website | ';
+	$make( array() );
+	same( 'folders: none', $none, folders() );
+	foreach ( array( 'uploads/smush' => 'wp-smush-pro', 'uploads/wp-optimize' => 'wp-optimize-premium', 'cache/wpo-cache' => 'wp-optimize-premium', 'uploads/ithemes-security' => 'ithemes-security-pro', 'wphb-cache' => 'wp-hummingbird', 'uploads/really-simple-ssl' => 'really-simple-ssl-pro', 'uploads/wp-file-manager-pro' => 'wp-file-manager-pro', 'wflogs' => 'wordfence' ) as $name => $plugin ) {
+		$make( array( $name ), array( "plugins/$plugin/a.php" => '<?php' ) );
+		same( "folders: $name of $plugin", $none, folders() );
+		$make( array( $name ) );
+		same( "folders: $name of nobody", "house-leftovers ask Left behind by old plugins or the hosting: 1 | $name. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it.", folders() );
+		$drop( array( $name ) );
+	}
+
+	$two = array( 'wflogs', 'ai1wm-backups', 'themes-old' );
+	foreach ( array( 'plugins/renamed/a.php' => "WP_CONTENT_DIR . '/wflogs/'", 'mu-plugins/a.php' => '"$dir/wflogs"', 'themes/x/functions.php' => "define( 'LOGS', 'wflogs' );", 'object-cache.php' => '"{$dir}wflogs/x"' ) as $file => $text ) {
+		$make( $two, array( $file => '<?php ' . $text ) );
+		same( "folders: named in $file", 'house-leftovers ask Left behind by old plugins or the hosting: 2 | ai1wm-backups, themes-old. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. In use, because a plugin or theme here names them: wflogs.', folders() );
+		$drop( $two );
+		is_file( WP_CONTENT_DIR . '/object-cache.php' ) && unlink( WP_CONTENT_DIR . '/object-cache.php' );
+	}
+	$make( array( 'wflogs' ), array( 'plugins/x/a.php' => "'my-wflogs' '/wflogs2' '/wflogs-x' WFLOGS" ) );
+	same( 'folders: another name is not this one', 0, strpos( folders(), 'house-leftovers ask ' ) );
+	$make( array( 'wflogs' ), array( 'plugins/x/a.php' => "'wflogs'" ) );
+	same( 'folders: all are in use', 'house-leftovers info No leftovers that nothing uses | In use, because a plugin or theme here names them: wflogs.', folders() );
+
+	symlink( WP_CONTENT_DIR . '/wflogs', WP_PLUGIN_DIR . '/linked' );
+	$make( array( 'wflogs' ), array() );
+	symlink( WP_CONTENT_DIR . '/wflogs', WP_PLUGIN_DIR . '/linked' );
+	same( 'folders: not all was read', 'house-leftovers info Folders or files that may be left behind: 1 | wflogs. Not all files of the plugins and themes could be read, so it is not known whether something still uses them. Leave them.', folders() );
+	unlink( WP_PLUGIN_DIR . '/linked' );
+
+	$files = array( 'plugins/p9/a.php' => "'/wflogs'" );
+	for ( $n = 0; $n < 5; $n++ ) {
+		$files[ "plugins/p$n/a.php" ] = '<?php';
+	}
+	$make( array( 'wflogs', 'managewp' ), $files );
+	GuardNgin_Job::clock( 0 );
+	$first = GuardNgin_Check_Housekeeping::leftovers_left( new GuardNgin_Job() );
+	$say   = folders();
+	GuardNgin_Job::clock( null );
+	same( 'folders: in pieces', array( null, 1 ), array( $first, preg_match( '~: 1 \| managewp\. .* names them: wflogs\.$~', $say ) ) );
+	$drop( array( 'wflogs', 'managewp' ) );
 } );
 
 group( 'tables: the wrong point of 1.2 goes at the update', static function () {
 	$t = 'GuardNgin_Tools';
-	update_option( 'guardngin_results', array( 'housekeeping' => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'house-old-tables', 'ask', 'x' ), $t::item( 'house-rows', 'ok', 'y' ), $t::item( 'house-client-tables', 'ask', 'z' ) ) ), 'php' => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'php-version', 'ok', 'p' ) ) ) ) );
-	GuardNgin_Schedule::forget_tables();
+	update_option( 'guardngin_results', array( 'housekeeping' => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'house-old-tables', 'ask', 'x' ), $t::item( 'house-rows', 'ok', 'y' ), $t::item( 'house-client-tables', 'ask', 'z' ), $t::item( 'house-leftovers', 'ask', 'w' ) ) ), 'php' => array( 'time' => 5, 'seconds' => 1, 'items' => array( $t::item( 'php-version', 'ok', 'p' ) ) ) ) );
+	GuardNgin_Schedule::forget_leftovers();
 	$all = get_option( 'guardngin_results' );
 	same( 'update: only these points', array( array( 'house-rows' ), 5, array( 'php-version' ) ), array( array_column( $all['housekeeping']['items'], 'id' ), $all['housekeeping']['time'], array_column( $all['php']['items'], 'id' ) ) );
 	delete_option( 'guardngin_results' );
-	GuardNgin_Schedule::forget_tables();
+	GuardNgin_Schedule::forget_leftovers();
 	same( 'update: a website without results', false, get_option( 'guardngin_results' ) );
-	same( 'update: it is called', 1, preg_match( '~function upgrade\(\).*?self::forget_tables\(\);.*?\n\t\}~s', file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ) ) );
+	same( 'update: it is called', 1, preg_match( '~function upgrade\(\).*?self::forget_leftovers\(\);.*?\n\t\}~s', file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ) ) );
 } );
 
 /**

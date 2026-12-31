@@ -14,30 +14,35 @@ class GuardNgin_Check_Housekeeping {
 
 	const SIZE = 'guardngin_db_size';
 
+	const UNREAD = 'Not all files of the plugins and themes could be read, so it is not known whether something still uses them. Leave them.';
+
 	/**
-	 * Folders and files that belong to a plugin: path in wp-content => plugin folder.
+	 * Folders and files that belong to a plugin: path in wp-content => plugin folders, also of the paid version. Only the
+	 * first look, see leftovers_left().
 	 *
 	 * @return array
 	 */
 	public static function leftovers() {
+		$files    = array( 'wp-file-manager', 'wp-file-manager-pro' );
+		$optimize = array( 'wp-optimize', 'wp-optimize-premium' );
 		return array(
-			'litespeed'                => 'litespeed-cache',
-			'uploads/litespeed'        => 'litespeed-cache',
-			'wflogs'                   => 'wordfence',
-			'uploads/ithemes-security' => 'better-wp-security',
-			'uploads/wp-file-manager-pro' => 'wp-file-manager',
-			'uploads/wp-file-manager'  => 'wp-file-manager',
-			'uploads/sucuri'           => 'sucuri-scanner',
-			'uploads/wp-optimize'      => 'wp-optimize',
-			'cache/autoptimize'        => 'autoptimize',
-			'cache/wpo-cache'          => 'wp-optimize',
-			'w3tc-config'              => 'w3-total-cache',
-			'wphb-cache'               => 'hummingbird-performance',
-			'uploads/smush'            => 'wp-smushit',
-			'uploads/really-simple-ssl' => 'really-simple-ssl',
-			'ai1wm-backups'            => 'all-in-one-wp-migration',
-			'mwp-download'             => 'worker',
-			'managewp'                 => 'worker',
+			'litespeed'                   => array( 'litespeed-cache' ),
+			'uploads/litespeed'           => array( 'litespeed-cache' ),
+			'wflogs'                      => array( 'wordfence' ),
+			'uploads/ithemes-security'    => array( 'better-wp-security', 'ithemes-security-pro' ),
+			'uploads/wp-file-manager-pro' => $files,
+			'uploads/wp-file-manager'     => $files,
+			'uploads/sucuri'              => array( 'sucuri-scanner' ),
+			'uploads/wp-optimize'         => $optimize,
+			'cache/autoptimize'           => array( 'autoptimize' ),
+			'cache/wpo-cache'             => $optimize,
+			'w3tc-config'                 => array( 'w3-total-cache' ),
+			'wphb-cache'                  => array( 'hummingbird-performance', 'wp-hummingbird' ),
+			'uploads/smush'               => array( 'wp-smushit', 'wp-smush-pro' ),
+			'uploads/really-simple-ssl'   => array( 'really-simple-ssl', 'really-simple-ssl-pro' ),
+			'ai1wm-backups'               => array( 'all-in-one-wp-migration' ),
+			'mwp-download'                => array( 'worker' ),
+			'managewp'                    => array( 'worker' ),
 		);
 	}
 
@@ -51,30 +56,135 @@ class GuardNgin_Check_Housekeeping {
 	}
 
 	/**
-	 * Known leftovers.
+	 * Known leftovers that no installed file names.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function leftovers_left( $job ) {
+		$t = 'GuardNgin_Tools';
+		$r = self::unnamed(
+			$job,
+			static function () {
+				$has  = self::installed();
+				$left = array();
+				foreach ( self::leftovers() as $path => $plugins ) {
+					if ( file_exists( WP_CONTENT_DIR . '/' . $path ) && ! array_intersect( $plugins, $has ) ) {
+						$left[] = $path;
+					}
+				}
+				foreach ( array( '.litespeed_flag', 'lscmData', '.htaccess.bk' ) as $name ) {
+					if ( file_exists( ABSPATH . $name ) ) {
+						$left[] = $name;
+					}
+					if ( file_exists( WP_CONTENT_DIR . '/' . $name ) ) {
+						$left[] = 'wp-content/' . $name;
+					}
+				}
+				foreach ( array_merge( (array) glob( WP_CONTENT_DIR . '/*-old', GLOB_ONLYDIR ), (array) glob( WP_CONTENT_DIR . '/*-old-*', GLOB_ONLYDIR ) ) as $dir ) {
+					$left[] = basename( $dir );
+				}
+				$find = array();
+				foreach ( $left as $path ) {
+					// As a part of a path or a text of its own: '/smush/', "{$dir}smush", 'smush'.
+					$find[ $path ] = '~[/\'"\\\\}]' . preg_quote( basename( $path ), '~' ) . '(?![\w-])~';
+				}
+				return $find;
+			}
+		);
+		if ( ! $r ) {
+			return null;
+		}
+		if ( $r['left'] && $r['unread'] ) {
+			return array( $t::item( 'house-leftovers', 'info', 'Folders or files that may be left behind: ' . count( $r['left'] ), $t::join( $r['left'], 12 ) . '. ' . self::UNREAD ) );
+		}
+		$used = $r['used'] ? 'In use, because a plugin or theme here names them: ' . $t::join( $r['used'] ) . '.' : '';
+		if ( ! $r['left'] ) {
+			return array( $t::item( 'house-leftovers', $used ? 'info' : 'ok', $used ? 'No leftovers that nothing uses' : 'No known leftovers in the website', $used ) );
+		}
+		return array( $t::item( 'house-leftovers', 'ask', 'Left behind by old plugins or the hosting: ' . count( $r['left'] ), trim( $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. ' . $used ) ) );
+	}
+
+	/**
+	 * Folders in the plugins folder.
 	 *
 	 * @return array
 	 */
-	public static function leftovers_left() {
-		$t    = 'GuardNgin_Tools';
-		$left = array();
-		foreach ( self::leftovers() as $path => $plugin ) {
-			if ( file_exists( WP_CONTENT_DIR . '/' . $path ) && ( ! $plugin || ! is_dir( WP_PLUGIN_DIR . '/' . $plugin ) ) ) {
-				$left[] = $path;
+	private static function installed() {
+		return array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) );
+	}
+
+	/**
+	 * Which of these names stand in no PHP file of the plugins, must-use plugins, themes and drop-ins? A list of owners is
+	 * only a first look: several plugins can use one table or folder, and a plugin can have another folder name.
+	 *
+	 * @param GuardNgin_Job $job  Place.
+	 * @param callable      $make Gives name => pattern. Asked once, at the start.
+	 * @return array|null left and used = names, unread = not everything could be read, so "left" is not known.
+	 */
+	private static function unnamed( $job, $make ) {
+		if ( ! isset( $job->data['find'] ) ) {
+			$find      = $make();
+			$job->data = array( 'find' => $find, 'used' => array(), 'unread' => ! is_dir( WP_PLUGIN_DIR ), 'root' => 0, 'at' => '' );
+			foreach ( $find ? (array) glob( WP_CONTENT_DIR . '/*.php' ) : array() as $file ) {
+				self::search( $job, new SplFileInfo( $file ) );
 			}
 		}
-		foreach ( array( '.litespeed_flag', 'lscmData', '.htaccess.bk' ) as $name ) {
-			if ( file_exists( ABSPATH . $name ) ) {
-				$left[] = $name;
+		$themes = isset( $GLOBALS['wp_theme_directories'] ) ? (array) $GLOBALS['wp_theme_directories'] : array();
+		$roots  = array_values( array_unique( array_merge( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, WP_CONTENT_DIR . '/themes' ), $themes ) ) );
+		while ( isset( $roots[ $job->data['root'] ] ) && $job->data['find'] && ! $job->data['unread'] ) {
+			$dir = $roots[ $job->data['root'] ];
+			$all = GuardNgin_Tools::walk(
+				$dir,
+				static function ( $f ) use ( $job ) {
+					self::search( $job, $f );
+				},
+				$job->data['at']
+			);
+			if ( ! $all ) {
+				return null;
 			}
-			if ( file_exists( WP_CONTENT_DIR . '/' . $name ) ) {
-				$left[] = 'wp-content/' . $name;
+			$job->data['unread'] = $job->data['unread'] || ( is_dir( $dir ) && ! is_readable( $dir ) );
+			$job->data['at']     = '';
+			++$job->data['root'];
+		}
+		return array( 'left' => array_keys( $job->data['find'] ), 'used' => $job->data['used'], 'unread' => $job->data['unread'] );
+	}
+
+	/**
+	 * Take the names off the list that stand in this file.
+	 *
+	 * @param GuardNgin_Job $job Place, with the names that are left.
+	 * @param SplFileInfo   $f   File or folder.
+	 */
+	private static function search( $job, $f ) {
+		if ( ! $job->data['find'] || $job->data['unread'] ) {
+			return;
+		}
+		$path = $f->getPathname();
+		if ( 0 === strpos( realpath( $path ) . '/', realpath( GUARDNGIN_DIR ) . '/' ) ) {
+			return; // Our own lists name everything.
+		}
+		if ( is_dir( $path ) ) {
+			// walk() goes into no link, and into no folder that it cannot read.
+			$job->data['unread'] = is_link( $path ) || ! is_readable( $path );
+			return;
+		}
+		if ( ! preg_match( '~\.(php\d?|phtml|inc)$~i', $path ) ) {
+			return;
+		}
+		$text = is_readable( $path ) && filesize( $path ) < 10 * MB_IN_BYTES ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		foreach ( $job->data['find'] as $name => $pattern ) {
+			$is = false === $text ? false : preg_match( $pattern, $text );
+			if ( false === $is ) {
+				$job->data['unread'] = true;
+				return;
+			}
+			if ( $is ) {
+				$job->data['used'][] = $name;
+				unset( $job->data['find'][ $name ] );
 			}
 		}
-		foreach ( array_merge( (array) glob( WP_CONTENT_DIR . '/*-old', GLOB_ONLYDIR ), (array) glob( WP_CONTENT_DIR . '/*-old-*', GLOB_ONLYDIR ) ) as $dir ) {
-			$left[] = basename( $dir );
-		}
-		return array( $t::item( 'house-leftovers', $left ? 'ask' : 'ok', $left ? 'Left behind by old plugins or the hosting: ' . count( $left ) : 'No known leftovers in the website', $left ? $t::join( $left, 12 ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' : '' ) );
 	}
 
 	/**
@@ -301,109 +411,80 @@ class GuardNgin_Check_Housekeeping {
 	}
 
 	/**
-	 * Tables of plugins that are gone. The list below is only the first look: several plugins can use one table, and a
-	 * plugin can have another folder name. So the names are searched in all PHP files that are installed. Found = in
-	 * use. Not everything read = not known.
+	 * Tables of plugins that are gone, and that no installed file names.
 	 *
 	 * @param GuardNgin_Job $job Place.
 	 * @return array|null
 	 */
 	public static function gone_tables( $job ) {
 		global $wpdb;
-		if ( ! isset( $job->data['left'] ) ) {
-			$left = array();
-			$has  = array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) );
-			foreach ( self::old_tables( (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) ), $wpdb->base_prefix, $has ) as $kind => $tables ) {
-				$left += array_fill_keys( $tables, $kind );
+		$t = 'GuardNgin_Tools';
+		$r = self::unnamed(
+			$job,
+			static function () use ( $wpdb ) {
+				$all  = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
+				$find = array();
+				foreach ( array_keys( self::old_tables( $all, $wpdb->base_prefix, self::installed() ) ) as $table ) {
+					$name = substr( $table, strlen( $wpdb->base_prefix ) );
+					// Yoast SEO puts the names of its tables together from pieces.
+					$find[ $table ] = '~' . preg_quote( $name, '~' ) . ( 0 === stripos( $name, 'yoast_' ) ? '|Yoast\\\\WP\\\\Lib' : '' ) . '~i';
+				}
+				return $find;
 			}
-			$job->data = array( 'left' => $left, 'unread' => ! is_dir( WP_PLUGIN_DIR ), 'root' => 0, 'at' => '' );
-			foreach ( $left ? (array) glob( WP_CONTENT_DIR . '/*.php' ) : array() as $file ) {
-				self::search( $job, new SplFileInfo( $file ) );
-			}
+		);
+		if ( ! $r ) {
+			return null;
 		}
-		$themes = isset( $GLOBALS['wp_theme_directories'] ) ? (array) $GLOBALS['wp_theme_directories'] : array();
-		$roots  = array_values( array_unique( array_merge( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, WP_CONTENT_DIR . '/themes' ), $themes ) ) );
-		while ( isset( $roots[ $job->data['root'] ] ) && $job->data['left'] && ! $job->data['unread'] ) {
-			$dir = $roots[ $job->data['root'] ];
-			$all = GuardNgin_Tools::walk(
-				$dir,
-				static function ( $f ) use ( $job ) {
-					self::search( $job, $f );
-				},
-				$job->data['at']
-			);
-			if ( ! $all ) {
-				return null;
-			}
-			$job->data['unread'] = $job->data['unread'] || ( is_dir( $dir ) && ! is_readable( $dir ) );
-			$job->data['at']     = '';
-			++$job->data['root'];
+		if ( $r['left'] && $r['unread'] ) {
+			return array( $t::item( 'house-tables-unread', 'info', 'Tables that may be of a plugin that is gone: ' . count( $r['left'] ), $t::join( $r['left'] ) . '. ' . self::UNREAD ) );
 		}
-		return self::say_gone( $job->data['left'], $job->data['unread'] );
+		return self::say_gone( self::old_tables( $r['left'], $wpdb->base_prefix, self::installed() ) );
 	}
 
 	/**
-	 * Take the tables off the list that this file names.
+	 * The points about tables that nothing uses. Visitor data only when there is some: a plugin without a row in any of its
+	 * tables left no enquiry and no order.
 	 *
-	 * @param GuardNgin_Job $job Place, with the tables that are left.
-	 * @param SplFileInfo   $f   File or folder.
-	 */
-	private static function search( $job, $f ) {
-		if ( ! $job->data['left'] || $job->data['unread'] ) {
-			return;
-		}
-		$path = wp_normalize_path( $f->getPathname() );
-		$own  = wp_normalize_path( untrailingslashit( GUARDNGIN_DIR ) );
-		if ( 0 === strpos( $path, $own . '/' ) || realpath( $path ) === realpath( $own ) ) {
-			return; // The list below names every table.
-		}
-		if ( is_dir( $path ) ) {
-			// walk() goes into no link, and into no folder that it cannot read.
-			$job->data['unread'] = is_link( $path ) || ! is_readable( $path );
-			return;
-		}
-		if ( ! preg_match( '~\.(php\d?|phtml|inc)$~i', $path ) ) {
-			return;
-		}
-		$text = is_readable( $path ) && filesize( $path ) < 10 * MB_IN_BYTES ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		if ( false === $text ) {
-			$job->data['unread'] = true;
-			return;
-		}
-		global $wpdb;
-		foreach ( array_keys( $job->data['left'] ) as $table ) {
-			$name = strtolower( substr( $table, strlen( $wpdb->base_prefix ) ) );
-			// Yoast SEO puts the names of its tables together from pieces.
-			if ( false !== stripos( $text, $name ) || ( 0 === strpos( $name, 'yoast_' ) && false !== stripos( $text, 'Yoast\WP\Lib' ) ) ) {
-				unset( $job->data['left'][ $table ] );
-			}
-		}
-	}
-
-	/**
-	 * The points about tables that nothing uses.
-	 *
-	 * @param array $left   Table => data or rest.
-	 * @param bool  $unread Not everything could be read.
+	 * @param array $tables Table => kind and owner, see old_tables().
 	 * @return array
 	 */
-	private static function say_gone( $left, $unread ) {
+	private static function say_gone( $tables ) {
 		global $wpdb;
-		$t    = 'GuardNgin_Tools';
-		$list = array( 'data' => array(), 'rest' => array() );
-		if ( $left && $unread ) {
-			return array( $t::item( 'house-tables-unread', 'info', 'Tables that may be of a plugin that is gone: ' . count( $left ), $t::join( array_keys( $left ) ) . '. Not all files of the plugins and themes could be read, so it is not known whether something still uses them. Leave them.' ) );
+		$t     = 'GuardNgin_Tools';
+		$full  = array();
+		$empty = array();
+		foreach ( $tables as $table => $o ) {
+			$row = $wpdb->get_var( 'SELECT 1 FROM `' . str_replace( '`', '``', $table ) . '` LIMIT 1' ); // phpcs:ignore WordPress.DB.PreparedSQL -- a name from SHOW TABLES.
+			if ( null === $row && ! $wpdb->last_error ) {
+				$empty[ $table ] = $o;
+			} else {
+				$full[ $table ] = $o;
+			}
 		}
-		foreach ( $left as $table => $kind ) {
-			$row             = $wpdb->get_var( 'SELECT 1 FROM `' . str_replace( '`', '``', $table ) . '` LIMIT 1' ); // phpcs:ignore WordPress.DB.PreparedSQL -- a name from SHOW TABLES.
-			$list[ $kind ][] = $table . ( null === $row && ! $wpdb->last_error ? ' (no rows)' : '' );
+		$has  = array_column( $full, 1 );
+		$data = array();
+		$rest = array();
+		$none = 0;
+		foreach ( $full as $table => $o ) {
+			if ( 'data' === $o[0] ) {
+				$data[] = $table;
+			} else {
+				$rest[] = $table;
+			}
+		}
+		foreach ( $empty as $table => $o ) {
+			if ( 'data' === $o[0] && in_array( $o[1], $has, true ) ) {
+				++$none;
+			} else {
+				$rest[] = $table . ' (no rows)';
+			}
 		}
 		$out = array();
-		if ( $list['data'] ) {
-			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $list['data'] ), $t::join( $list['data'] ) . '. No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
+		if ( $data ) {
+			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
 		}
-		if ( $list['rest'] ) {
-			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $list['rest'] ), $t::join( $list['rest'] ) . '. No plugin or theme here names them. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
+		if ( $rest ) {
+			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $rest ), $t::join( $rest ) . '. No plugin or theme here names them. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
 		}
 		return $out;
 	}
@@ -417,7 +498,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @param array  $tables  Names.
 	 * @param string $prefix  Prefix.
 	 * @param array  $plugins Folders in the plugins folder.
-	 * @return array data = with client data, rest.
+	 * @return array Table => kind (data = with client data, or rest) and owner.
 	 */
 	public static function old_tables( $tables, $prefix, $plugins ) {
 		$woo = array( 'woocommerce' );
@@ -448,13 +529,13 @@ class GuardNgin_Check_Housekeeping {
 			array( 'rest', 'smush_dir_images', array( 'wp-smushit', 'wp-smush-pro' ) ),
 			array( 'rest', 'wpr_(rucss|rocket_cache|above_the_fold|lazy_render|preload_fonts)', array( 'wp-rocket' ) ),
 		);
-		$out = array( 'data' => array(), 'rest' => array() );
+		$out = array();
 		foreach ( $tables as $table ) {
 			$name = 0 === strpos( $table, $prefix ) ? substr( $table, strlen( $prefix ) ) : '';
 			foreach ( $owners as $o ) {
 				if ( preg_match( '~^' . $o[1] . '~i', $name ) ) {
 					if ( ! array_intersect( $o[2], $plugins ) ) {
-						$out[ $o[0] ][] = $table;
+						$out[ $table ] = array( $o[0], $o[2][0] );
 					}
 					break;
 				}
