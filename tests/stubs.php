@@ -56,8 +56,12 @@ function home_url( $p = '' ) {
 function admin_url( $p = '' ) {
 	return 'https://www.example.com/wp-admin/' . $p;
 }
+/** As in WordPress: two slashes become one, also in the middle of a text. */
 function wp_normalize_path( $p ) {
-	return str_replace( '\\', '/', $p );
+	$at      = strpos( $p, '://' );
+	$wrapper = false !== $at && in_array( substr( $p, 0, $at ), stream_get_wrappers(), true ) ? substr( $p, 0, $at + 3 ) : '';
+	$p       = preg_replace( '|(?<=.)/+|', '/', str_replace( '\\', '/', substr( $p, strlen( $wrapper ) ) ) );
+	return $wrapper . ( ':' === substr( $p, 1, 1 ) ? ucfirst( $p ) : $p );
 }
 function wp_list_filter( $l, $want ) {
 	return array_filter( $l, static function ( $i ) use ( $want ) {

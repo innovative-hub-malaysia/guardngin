@@ -454,6 +454,7 @@ group( 'A5', static function () {
 		"Uncaught mysqli_sql_exception: Duplicate entry 'anna.lee@example.com' for key 'email' in " . ABSPATH . 'wp-includes/class-wpdb.php:2351',
 		"Uncaught Error: Unknown value 'Anna Lee' for +60 12-345 6789 from 203.0.113.77 and 2001:db8:0:1:2:3:4:5 in /home/annalee/public_html/wp-content/themes/x/f.php:3",
 		"Uncaught Error: Cannot open https://user.example.com/reset?key=abc123&email=anna%40example.com in " . ABSPATH . 'wp-content/plugins/club/b.php:9',
+		'Uncaught Error: Cannot open https://user.example.com/anna-lee?key=abc123 in ' . ABSPATH . 'wp-content/plugins/club/b.php:9',
 		"require(): Failed opening required '/home/annalee/lib/x.php' (include_path='.:/usr/share/annalee') in /home/annalee/public_html/index.php on line 4",
 		'Uncaught Error: bad picture ' . ABSPATH . 'wp-content/uploads/2026/12/anna-lee-passport.jpg in ' . ABSPATH . 'wp-content/plugins/club/c.php:1',
 		str_repeat( 'x', 205 ) . ' anna.lee@example.com',

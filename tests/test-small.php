@@ -388,6 +388,11 @@ if ( ! function_exists( 'get_plugins' ) ) {
 		return $GLOBALS['plugins'];
 	}
 }
+if ( ! function_exists( 'path_is_absolute' ) ) {
+	function path_is_absolute( $p ) {
+		return '' !== $p && '/' === $p[0];
+	}
+}
 
 group( 'plugins that cannot be compared', static function () {
 	wipe( WP_PLUGIN_DIR );
@@ -414,4 +419,84 @@ group( 'plugins that cannot be compared', static function () {
 	$say = $look( array( 'evil/evil.php', 'WP Rocket' ), array( 'wp-rocket/evil.php', 'WP Rocket' ) );
 	same( 'compared: the name alone proves nothing, nor the folder alone', 0, strpos( $say, 'info Plugins that cannot be compared: 2 | WP Rocket, WP Rocket. ' ) );
 	same( 'compared: only GuardNgin itself', 1, preg_match( '~^ok .*\b1 plugin\b~', $look() ) );
+} );
+
+group( 'PHP errors: only those of the website', static function () {
+	$now  = time();
+	$at   = static function ( $ago ) use ( $now ) {
+		return '[' . gmdate( 'd-M-Y H:i:s', $now - $ago ) . ' UTC] PHP ';
+	};
+	$read = static function ( ...$lines ) use ( $now ) {
+		$r = GuardNgin_Check_Errors::read( implode( "\n", $lines ) . "\n", $now );
+		return array( $r['week'], $r['other'], $r['last'] ? $now - $r['last'] : null );
+	};
+	$in   = ABSPATH . 'wp-content/plugins/club/a.php';
+	$cli  = 'phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/eval-command/src/Eval_Command.php';
+	$page = $at( 7000 ) . "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 {main}\n  thrown in $in on line 12";
+	same( 'errors: a page', array( 1, 0, 7000 ), $read( $page ) );
+	foreach ( array(
+		'code typed in a command'        => "Fatal error:  Uncaught Error: Call to undefined function x() in $cli(39) : eval()'d code:1\nStack trace:\n#0 $cli(39): eval()\n#1 {main}\n  thrown in $cli(39) : eval()'d code on line 1",
+		'parse error in such a command'  => "Parse error:  syntax error, unexpected end of file in $cli(39) : eval()'d code on line 1",
+		'a plugin stops during a command' => "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(1): require()\n#2 {main}\n  thrown in $in on line 12",
+		'an installed command'           => 'Fatal error:  Uncaught Error: x in /usr/share/php/wp-cli/php/commands/eval.php:3',
+		'php with code on the line'      => "Fatal error:  Uncaught Error: Call to undefined function x() in Command line code:1\nStack trace:\n#0 {main}\n  thrown in Command line code on line 1",
+		'a packed program'               => 'Fatal error:  Uncaught Error: x in phar:///usr/local/bin/tool.phar/wp-content/a.php:3',
+		'a script somewhere else'        => 'Fatal error:  Uncaught Error: x in /home/user/check.php:3',
+		'memory of a script'             => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /opt/scripts/count.php on line 9',
+		'a message with more lines'      => "Fatal error:  Uncaught Exception: first\nsecond in /home/user/check.php:3\nStack trace:\n#0 {main}\n  thrown in /home/user/check.php on line 3",
+	) as $name => $text ) {
+		same( "errors: not a page, $name", array( 1, 1, 7000 ), $read( $page, $at( 60 ) . $text ) );
+	}
+	foreach ( array(
+		'a server path with another start' => 'Fatal error:  Uncaught Error: x in /home2/user/www/wp-content/plugins/club/a.php:12',
+		'WordPress itself'                 => 'Fatal error:  Uncaught Error: x in /home2/user/www/wp-includes/class-wpdb.php:12',
+		'a packed library of a plugin'     => 'Fatal error:  Uncaught Error: x in phar://' . ABSPATH . 'wp-content/plugins/club/lib.phar/a.php:3',
+		'no place at all'                  => 'Fatal error:  Maximum execution time of 30 seconds exceeded',
+		'code of a plugin for snippets'    => "Parse error:  syntax error, unexpected end of file in $in(39) : eval()'d code on line 1",
+		'words that look like it'          => "Fatal error:  Uncaught Error: no eval()'d code here in $in:12",
+	) as $name => $text ) {
+		same( "errors: the website, $name", array( 1, 0, 60 ), $read( $at( 60 ) . $text ) );
+	}
+	// Folders that are only linked here: PHP names the real place.
+	wipe( WP_PLUGIN_DIR );
+	mkdir( WP_PLUGIN_DIR, 0777, true );
+	$far = dirname( untrailingslashit( ABSPATH ) ) . '/guardngin-far-' . getmypid();
+	is_dir( $far ) || mkdir( $far );
+	file_put_contents( "$far/a.php", '<?php' );
+	symlink( $far, WP_PLUGIN_DIR . '/linked' );
+	same( 'errors: a linked plugin is a part of the website', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
+	unlink( WP_PLUGIN_DIR . '/linked' );
+	same( 'errors: the same file without the link is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
+	mkdir( "$far/wp-content" );
+	rename( "$far/a.php", "$far/wp-content/a.php" );
+	same( 'errors: another website on the same server is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/wp-content/a.php:12" ) );
+	wipe( $far );
+
+	// The point.
+	$log  = ABSPATH . 'error_log';
+	$look = static function ( ...$lines ) use ( $log ) {
+		file_put_contents( $log, implode( "\n", $lines ) . "\n" );
+		return in_words( GuardNgin_Check_Errors::logs() )['errors-php'];
+	};
+	$command = $at( 60 ) . "Fatal error:  Uncaught Error: x in $cli(39) : eval()'d code:1";
+	$say     = $look( $page, $command, $command );
+	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\b~', $say ) ) );
+	$say = $look( $command );
+	same( 'errors: only others, no problem', array( 0, 1 ), array( strpos( $say, 'ok No serious PHP errors in 7 days' ), preg_match( '~not counted: 1\b~', $say ) ) );
+
+	// In the minutes of an update.
+	$update = static function ( $from, $to, $data = array() ) use ( $now ) {
+		$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array( array( 'time' => $now - $to, 'type' => 'update', 'id' => 'plugin club', 'status' => 'info', 'title' => 'x', 'by' => '', 'data' => $data + array( 'time' => $now - $from ) ) );
+	};
+	$words = '~time of an update~';
+	same( 'errors: no update known, no such words', 0, preg_match( $words, $look( $page ) ) );
+	$update( 7030, 6990 );
+	$say = $look( $page );
+	same( 'errors: during an update they count, and it says so', array( 0, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( $words, $say ) ) );
+	same( 'errors: it came again later', 0, preg_match( $words, $look( $page, str_replace( $at( 7000 ), $at( 500 ), $page ) ) ) );
+	$update( 9000, 8900 );
+	same( 'errors: another time', 0, preg_match( $words, $look( $page ) ) );
+	$update( 7030, 6990, array( 'how' => 'outside' ) );
+	same( 'errors: an update whose time nobody knows', 0, preg_match( $words, $look( $page ) ) );
+	unlink( $log );
 } );
