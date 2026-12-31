@@ -322,6 +322,7 @@ class GuardNgin_Cache_Rule {
 		if ( ! is_array( $open ) || ( ! $now && $open['time'] > time() - self::LOST ) ) {
 			return;
 		}
+		array_map( array( __CLASS__, 'sweep' ), self::folders() );
 		if ( ! in_array( $open['name'], self::FOLDERS, true ) || self::strip( $open['name'] ) ) {
 			delete_option( self::OPEN );
 		} else {
@@ -342,6 +343,24 @@ class GuardNgin_Cache_Rule {
 		if ( self::$open ) {
 			self::strip( self::$open ) && delete_option( self::OPEN );
 			self::$open = '';
+		}
+	}
+
+	/**
+	 * Delete what a test left that was killed: its folders, and a file beside the .htaccess.
+	 *
+	 * @param string $name Cache folder.
+	 */
+	private static function sweep( $name ) {
+		foreach ( (array) glob( self::path( $name ) . '/' . self::PROBE . '*', GLOB_ONLYDIR ) as $old ) {
+			if ( ! in_array( $old, self::$tests, true ) && filemtime( $old ) < time() - self::LOST ) {
+				self::drop( $old );
+			}
+		}
+		foreach ( (array) glob( self::file( $name ) . '.*.gn-tmp' ) as $old ) {
+			if ( filemtime( $old ) < time() - HOUR_IN_SECONDS ) {
+				wp_delete_file( $old );
+			}
 		}
 	}
 
@@ -370,11 +389,7 @@ class GuardNgin_Cache_Rule {
 			$ready = true;
 			register_shutdown_function( array( __CLASS__, 'clear' ) );
 		}
-		foreach ( (array) glob( self::path( $name ) . '/' . self::PROBE . '*', GLOB_ONLYDIR ) as $old ) {
-			if ( ! in_array( $old, self::$tests, true ) && filemtime( $old ) < time() - self::LOST ) {
-				self::drop( $old );
-			}
-		}
+		self::sweep( $name );
 		$path          = $name . '/' . self::PROBE . strtolower( wp_generate_password( 12, false ) );
 		$dir           = WP_CONTENT_DIR . '/' . $path;
 		$word          = strtolower( wp_generate_password( 20, false ) );
@@ -727,7 +742,10 @@ class GuardNgin_Cache_Rule {
 	 */
 	public static function look( $job ) {
 		if ( ! isset( $job->data['todo'] ) ) {
-			GuardNgin_Runner::readonly() || self::finish();
+			if ( ! GuardNgin_Runner::readonly() ) {
+				self::finish();
+				array_map( array( __CLASS__, 'sweep' ), self::folders() );
+			}
 			$state     = self::state();
 			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
 			foreach ( self::folders() as $name ) {

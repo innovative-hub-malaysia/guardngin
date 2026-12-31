@@ -550,15 +550,42 @@ group( 'cache rule: PHP stops half-way', static function () {
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => '../uploads', 'time' => 1 );
 	GuardNgin_Schedule::finish_cache_rule();
 	same( 'stops: an odd name only goes', false, get_option( GuardNgin_Cache_Rule::OPEN ) );
+	// The same from the beginning, with everything that is there at the moment of the kill.
+	cache_site( array( 'cache/.htaccess' => $was ) );
+	cache_point();
+	$inner             = $GLOBALS['server'];
+	$at                = null;
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$at ) {
+		if ( ! $at && get_option( GuardNgin_Cache_Rule::OPEN ) && cache_htaccess() ) {
+			$at = $GLOBALS['options'];
+		}
+		return $inner( $url );
+	};
+	cache_night();
+	$GLOBALS['options'] = $at;
+	mkdir( WP_CONTENT_DIR . '/cache/guardngin-test-left' );
+	file_put_contents( WP_CONTENT_DIR . '/cache/guardngin-test-left/x.php', '<?php' );
+	touch( WP_CONTENT_DIR . '/cache/guardngin-test-left', time() - 200 );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ]['time'] -= 100;
+	GuardNgin_Schedule::finish_cache_rule();
+	same( 'killed: the file is as before, and the test folder is gone', array( $was, array() ), array( cache_htaccess(), cache_left() ) );
+	$i = GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] );
+	same( 'killed: a button, and why', array( 'ask', 'cache-no-php', 1 ), array( $i['status'], $i['fix'], preg_match( '~PHP stopped during this fix~', $i['detail'] ) ) );
+	same( 'killed: not for ever', true, $GLOBALS['options'][ GuardNgin_Fixes::OFF ]['cache-no-php']['until'] > time() );
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ]['cache-no-php']['until'] -= 7 * DAY_IN_SECONDS;
+	same( 'killed: after a week it is tried again by itself', array( 'fix', true, $was . CACHE_PART ), array( GuardNgin_Fixes::judge( cache_points()['files-cache-rule'] )['status'], cache_night()['ok'], cache_htaccess() ) );
 	// An old test folder goes, one of another request stays.
-	foreach ( array( 'old' => 200, 'new' => 5 ) as $n => $age ) {
+	cache_site();
+	cache_point();
+	foreach ( array( 'old' => 7200, 'new' => 5 ) as $n => $age ) {
+		file_put_contents( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", 'x' );
+		touch( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", time() - $age );
 		mkdir( WP_CONTENT_DIR . "/cache/guardngin-test-$n" );
 		file_put_contents( WP_CONTENT_DIR . "/cache/guardngin-test-$n/x.php", '<?php' );
 		touch( WP_CONTENT_DIR . "/cache/guardngin-test-$n", time() - $age );
 	}
-	cache_site_forget();
 	cache_point();
-	same( 'stops: old test folders go', array( 'cache/guardngin-test-new' ), cache_left() );
+	same( 'stops: old test folders go, also when the website is not asked', array( 'cache/.htaccess.new.gn-tmp', 'cache/guardngin-test-new' ), cache_left() );
 } );
 
 group( 'cache rule: small pieces, and a run that may not write', static function () {
@@ -589,9 +616,4 @@ group( 'cache rule: small pieces, and a run that may not write', static function
 function placed_cache( $i ) {
 	$i = GuardNgin_Tools::place( array( 'items' => array( $i ) ) )['items'][0];
 	return isset( $i['where'] ) ? $i['where'] : '';
-}
-
-/** Look at everything again. */
-function cache_site_forget() {
-	delete_option( GuardNgin_Cache_Rule::STATE );
 }

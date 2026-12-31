@@ -38,7 +38,8 @@ class GuardNgin_Fixes {
 	private static $line = null;
 
 	/**
-	 * All fixes. auto = always runs by itself, undo = the old value can come back.
+	 * All fixes. auto = always runs by itself, undo = the old value can come back, retry = tried again after some days when PHP
+	 * was killed, because everything is as before then.
 	 *
 	 * careful = people notice it, and this is the question before the button. By itself such a fix runs only in the round
 	 * of the timer, at night, not for a point that a person ignores, and never a second time.
@@ -62,7 +63,7 @@ class GuardNgin_Fixes {
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
-			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true ),
+			'cache-no-php'       => array( 'title' => 'Refuse PHP files in the cache folders', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'aios-keys'          => array( 'title' => 'Stop All-In-One Security from changing the login keys', 'auto' => true, 'undo' => true, 'careful' => 'Everybody who is logged in has to log in again after this, you too. Go on?' ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
@@ -284,7 +285,7 @@ class GuardNgin_Fixes {
 		self::$line = $line;
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
-		self::stop( $id, 'failed', $line['message'] );
+		self::stop( $id, 'failed', $line['message'], empty( $all[ $id ]['retry'] ) ? 0 : time() + 6 * DAY_IN_SECONDS );
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $id, $by ) {
