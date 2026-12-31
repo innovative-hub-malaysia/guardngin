@@ -566,6 +566,10 @@ class Fake_Db {
 		}
 	}
 	public $postmeta = 'wp_postmeta';
+	public $prefix   = 'wp_';
+	public function suppress_errors( $suppress = true ) {
+		return false;
+	}
 	public $options = 'wp_options';
 	public $posts   = 'wp_posts';
 	public $users    = 'wp_users';

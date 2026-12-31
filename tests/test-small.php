@@ -136,6 +136,137 @@ group( 'email log: a login that works again', static function () {
 	same( 'nothing refused: no such line', array( 'maillog' ), array_keys( $log( 'sent', $other, 'sent' ) ) );
 } );
 
+/** Enquiries with their time: 'vault' in the table of Form Vault, 'flamingo' in the posts of Flamingo. All in UTC, as both keep them. */
+class Small_Enquiries extends Fake_Db {
+	public $vault    = array();
+	public $flamingo = array();
+	public function get_var( $q ) {
+		if ( ! is_array( $q ) || ! preg_match( '~wp_dfv_submissions|flamingo_inbound~', $q[0], $m ) ) {
+			return parent::get_var( $q );
+		}
+		$own              = 'flamingo_inbound' === $m[0] ? $this->flamingo : $this->vault;
+		$this->last_error = null === $own ? 'no such table' : '';
+		if ( null === $own ) {
+			return null;
+		}
+		$should = 'flamingo_inbound' === $m[0] ? "~post_status = 'publish' AND post_date_gmt BETWEEN %s AND %s$~" : '~is_spam = 0 AND submitted_at BETWEEN %s AND %s$~';
+		same( 'enquiries: no spam and no test, in a time', 1, preg_match( $should, $q[0] ) );
+		return (string) count( array_filter( $own, static function ( $time ) use ( $q ) {
+			return gmdate( 'Y-m-d H:i:s', $time ) >= $q[1][0] && gmdate( 'Y-m-d H:i:s', $time ) <= $q[1][1];
+		} ) );
+	}
+}
+if ( ! function_exists( 'form_vault_status' ) ) {
+	function form_vault_status() {
+		return $GLOBALS['vault_says'];
+	}
+}
+
+group( 'email log: a refused login between two rounds', static function () {
+	$at    = strtotime( '-3 days 08:00' );
+	$no    = 'failed (login refused)';
+	$db    = null;
+	$fresh = static function () use ( &$db, $at ) {
+		$db                    = new Small_Enquiries();
+		$GLOBALS['wpdb']       = $db;
+		$GLOBALS['zone']       = '+08:00';
+		$GLOBALS['options']    = array();
+		$GLOBALS['vault_says'] = array( 'healthy' => false, 'saves_since' => $at - 9, 'unsent' => array( 'open' => 0, 'first' => 0, 'last' => 0 ) );
+	};
+	$look = static function ( $list, $form = array() ) use ( $at ) {
+		$GLOBALS['options']['guardngin_mail_log'] = array();
+		foreach ( $list as $n => $one ) {
+			$GLOBALS['options']['guardngin_mail_log'][] = array( 'time' => $at + 3600 * $n, 'result' => $one, 'to' => 'a***@example.com', 'subject' => '' ) + ( isset( $form[ $n ] ) ? array( 'form' => $form[ $n ] ) : array() );
+		}
+		return array_column( GuardNgin_Check_Maillog::run(), null, 'id' );
+	};
+	$news = static function () {
+		return array_map( static function ( $e ) {
+			return array( $e['type'], $e['id'], $e['status'] );
+		}, GuardNgin_Events::all() );
+	};
+
+	// Nobody knows of an enquiry: one line, and one event.
+	$fresh();
+	$db->vault    = array( $at - 9000, $at + 3 * 3600 );
+	$db->flamingo = null;
+	$all          = $look( array( 'sent', $no, $no, 'sent' ) );
+	same( 'between: one line of information', array( array( 'maillog', 'maillog-login' ), 'info' ), array( array_keys( $all ), $all['maillog-login']['status'] ) );
+	same( 'between: an event', array( array( 'solved', 'maillog-login', 'info' ) ), $news() );
+	$e = GuardNgin_Events::all()[0];
+	same( 'between: the event has no name in its title, and says when', array( 0, 1 ), array( preg_match( '~@|\d{4}-~', $e['title'] ), preg_match( '~' . wp_date( 'Y-m-d H:i', $at + 3600 ) . '~', GuardNgin_Events::more( $e ) ) ) );
+	$look( array( 'sent', $no, $no, 'sent' ) );
+	$look( array( 'sent', $no, $no, 'sent', 'sent' ) );
+	same( 'between: the event comes once', 1, count( $news() ) );
+	// This event is from now, and the log is from days ago: give it its real age.
+	$GLOBALS['options'][ GuardNgin_Events::OPTION ][0]['time'] = $at + 4 * 3600;
+	$look( array( 'sent', $no, $no, 'sent', 'sent', $no, 'sent' ) );
+	same( 'between: again for a later time', 2, count( $news() ) );
+	// A round has seen it while it lasted: its own events say it all.
+	$fresh();
+	GuardNgin_Events::add( 'problem', 'maillog-login', 'urgent', 'x' );
+	$look( array( 'sent', $no, 'sent' ) );
+	same( 'between: known already', array( array( 'problem', 'maillog-login', 'urgent' ) ), $news() );
+	$fresh();
+	$look( array( 'sent', $no, $no ) );
+	same( 'between: not while it lasts', array(), $news() );
+
+	// Enquiries came in that time.
+	foreach ( array( 'vault' => 'Form Vault', 'flamingo' => 'Flamingo' ) as $where => $name ) {
+		$fresh();
+		$db->$where = array( $at, $at + 3600 - 5, $at + 5400, $at + 7200 + 20, $at + 3 * 3600 );
+		$all        = $look( array( 'sent', $no, $no, 'sent' ) );
+		same( "enquiries in $name: a question, and no second line", array( array( 'maillog', 'maillog-enquiries' ), 'ask', 'Enquiries that did not arrive by email: 3' ), array( array_keys( $all ), $all['maillog-enquiries']['status'], $all['maillog-enquiries']['title'] ) );
+		same( "enquiries in $name: says when, why and where", 1, preg_match( '~' . wp_date( 'Y-m-d H:i', $at + 3600 ) . '.*' . wp_date( 'Y-m-d H:i', $at + 7200 ) . " the mailbox refused the login.*$name~", $all['maillog-enquiries']['detail'] ) );
+		same( "enquiries in $name: the round writes the event", array(), $news() );
+	}
+	$fresh();
+	$all = $look( array( 'sent', $no, $no, $no, 'failed (no connection)', 'sent' ), array( 1 => 'a', 2 => 'a', 3 => 'b', 4 => 'c' ) );
+	same( 'enquiries: the form itself, with two emails for one', 'Enquiries that did not arrive by email: 2', isset( $all['maillog-enquiries'] ) ? $all['maillog-enquiries']['title'] : '' );
+	$fresh();
+	$db->vault = array( $at + 3600, $at + 7200 );
+	$all       = $look( array( 'sent', $no, $no, 'sent' ), array( 1 => 'a', 2 => 'b' ) );
+	same( 'enquiries: the same ones are not counted twice', 'Enquiries that did not arrive by email: 2', $all['maillog-enquiries']['title'] );
+	$db->vault = array( $at + 3600 );
+	$all       = $look( array( 'sent', $no, $no, 'sent' ), array( 1 => 'a', 2 => 'b' ) );
+	same( 'enquiries: the larger number counts', array( 'Enquiries that did not arrive by email: 2', 0 ), array( $all['maillog-enquiries']['title'], preg_match( '~Form Vault~', $all['maillog-enquiries']['detail'] ) ) );
+	// Two times with a good one between them: only what fell into the bad ones.
+	$db->vault = array( $at + 3600, $at + 7200 + 1800, $at + 5 * 3600 );
+	$all       = $look( array( 'sent', $no, 'sent', 'sent', 'sent', $no, 'sent' ) );
+	same( 'enquiries: not the ones between two times', 'Enquiries that did not arrive by email: 2', $all['maillog-enquiries']['title'] );
+	// The new Form Vault knows for which ones somebody said "done".
+	$GLOBALS['vault_says']['healthy'] = true;
+	same( 'enquiries: all are done in Form Vault', array( 'maillog', 'maillog-login' ), array_keys( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) ) ) );
+	$GLOBALS['vault_says']['saves_since'] = $at + 9000;
+	same( 'enquiries: but it was not there yet at that time', true, isset( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) )['maillog-enquiries'] ) );
+	$GLOBALS['vault_says']['saves_since'] = $at - 9;
+	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at + 3600, 'last' => $at + 3600 );
+	same( 'enquiries: one is open', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
+	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at - 90000, 'last' => $at - 80000 );
+	same( 'enquiries: an open one from another time', false, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
+	$GLOBALS['wpdb'] = new Fake_Db();
+	$GLOBALS['zone'] = 'UTC';
+} );
+
+group( 'email log: an email of a form', static function () {
+	$GLOBALS['options'] = array();
+	$fail               = static function ( $post = array(), $fields = null ) {
+		$_POST                  = $post;
+		WPCF7_Submission::$data = $fields;
+		GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', '535 Incorrect authentication data', array( 'to' => 'x@example.com' ) ) );
+		$_POST                  = array();
+		WPCF7_Submission::$data = null;
+		$log                    = GuardNgin_Maillog::all();
+		return isset( end( $log )['form'] ) ? end( $log )['form'] : null;
+	};
+	same( 'form: an email of WordPress is none', null, $fail( array( 'log' => 'x' ) ) );
+	$one = $fail( array( 'your-name' => 'Ann' ), array( 'your-name' => 'Ann' ) );
+	same( 'form: Contact Form 7', true, is_string( $one ) && 6 === strlen( $one ) );
+	same( 'form: Divi, and one request is one enquiry', $one, $fail( array( 'et_pb_contactform_submit_0' => 'et_contact_proccess', 'et_pb_contact_name_0' => 'Ann' ) ) );
+	same( 'form: our own test is none', null, $fail( array(), array( 'your-name' => GuardNgin_Formtest::WORD ) ) );
+	same( 'form: nothing of the visitor is kept', 0, preg_match( '~Ann~', serialize( GuardNgin_Maillog::all() ) ) );
+} );
+
 /**
  * A website that answers these paths: text = 200, number = that code. Everything else is 404.
  *
