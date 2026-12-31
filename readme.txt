@@ -44,6 +44,7 @@ Optional in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );
 
 = 1.1.0 =
 * WebP works by itself: GuardNgin writes the rule that sends the copies to browsers, tests it with a real picture, and takes it out again when the server does not follow it. Then it makes no copies either.
+* It asks a person first when other rules in a folder above uploads, such as one against hotlinks, would not work there any more. Behind a CDN it writes no rule for WebP.
 * New button: refuse PHP files in uploads. Tested on the website, with Undo.
 * Points that cannot be solved inside WordPress have a label, and say what to ask the hosting company for.
 * Texts about All-In-One Security say to install it first when it is not there.
