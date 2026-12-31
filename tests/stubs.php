@@ -10,6 +10,9 @@ $GLOBALS['mails']   = array();
 $GLOBALS['mail_ok'] = true;
 
 function get_option( $k, $d = false ) {
+	if ( isset( $GLOBALS['cache'] ) ) {
+		return cached_option( $k, $d );
+	}
 	return array_key_exists( $k, $GLOBALS['options'] ) ? $GLOBALS['options'][ $k ] : $d;
 }
 function update_option( $k, $v, $a = null ) {
@@ -408,11 +411,44 @@ function rest_get_url_prefix() {
 function sanitize_text_field( $v ) {
 	return trim( strip_tags( (string) $v ) );
 }
-function wp_cache_delete() {}
-function wp_cache_get() {
-	return false;
+/**
+ * What a request of WordPress remembers of the options: all that load at the start in one piece ('alloptions'), the others
+ * one by one, and a list of those that do not exist. Only while $GLOBALS['cache'] is an array. $GLOBALS['at_start'] = names
+ * that load at the start.
+ */
+$GLOBALS['cache']    = null;
+$GLOBALS['at_start'] = array();
+function cached_option( $k, $d ) {
+	$c = &$GLOBALS['cache'];
+	if ( ! isset( $c['alloptions'] ) ) {
+		$c['alloptions'] = array_intersect_key( $GLOBALS['options'], array_flip( $GLOBALS['at_start'] ) );
+	}
+	if ( isset( $c['alloptions'][ $k ] ) ) {
+		return $c['alloptions'][ $k ];
+	}
+	if ( isset( $c['notoptions'][ $k ] ) ) {
+		return $d;
+	}
+	if ( ! isset( $c[ $k ] ) ) {
+		if ( ! array_key_exists( $k, $GLOBALS['options'] ) ) {
+			$c['notoptions'][ $k ] = true;
+			return $d;
+		}
+		$c[ $k ] = $GLOBALS['options'][ $k ];
+	}
+	return $c[ $k ];
 }
-function wp_cache_set() {}
+function wp_cache_delete( $k, $group = '' ) {
+	unset( $GLOBALS['cache'][ $k ] );
+}
+function wp_cache_get( $k, $group = '' ) {
+	return isset( $GLOBALS['cache'][ $k ] ) ? $GLOBALS['cache'][ $k ] : false;
+}
+function wp_cache_set( $k, $v, $group = '' ) {
+	if ( isset( $GLOBALS['cache'] ) ) {
+		$GLOBALS['cache'][ $k ] = $v;
+	}
+}
 function guardngin_load_checks() {}
 function wp_get_schedule( $h ) {
 	return isset( $GLOBALS['cron'][ $h ], $GLOBALS['cron_names'][ $h ] ) ? $GLOBALS['cron_names'][ $h ] : false;

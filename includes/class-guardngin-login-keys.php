@@ -258,8 +258,6 @@ class GuardNgin_Login_Keys {
 	 * @return mixed
 	 */
 	private static function read() {
-		// WordPress loads it together with others at the start.
-		wp_cache_delete( 'alloptions', 'options' );
 		return GuardNgin_Lock::fresh( self::OPTION );
 	}
 

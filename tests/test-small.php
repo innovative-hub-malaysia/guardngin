@@ -136,6 +136,33 @@ group( 'email log: a login that works again', static function () {
 	same( 'nothing refused: no such line', array( 'maillog' ), array_keys( $log( 'sent', $other, 'sent' ) ) );
 } );
 
+group( 'an option that another process has changed', static function () {
+	$start = static function ( $options, $at_start ) {
+		$GLOBALS['options']  = $options;
+		$GLOBALS['at_start'] = $at_start;
+		$GLOBALS['cache']    = array();
+	};
+	foreach ( array( 'loaded at the start' => array( 'x' ), 'loaded alone' => array() ) as $what => $list ) {
+		$start( array( 'x' => 'old', 'y' => 'y' ), $list );
+		get_option( 'x' );
+		$GLOBALS['options']['x'] = 'new';
+		same( "fresh, $what: WordPress does not see it", 'old', get_option( 'x' ) );
+		same( "fresh, $what: changed", 'new', GuardNgin_Lock::fresh( 'x' ) );
+		same( "fresh, $what: from then on", 'new', get_option( 'x' ) );
+		unset( $GLOBALS['options']['x'] );
+		same( "fresh, $what: deleted", 'none', GuardNgin_Lock::fresh( 'x', 'none' ) );
+		$GLOBALS['options']['x'] = 'again';
+		same( "fresh, $what: there again", 'again', GuardNgin_Lock::fresh( 'x', 'none' ) );
+	}
+	// All others that load at the start are not loaded again for nothing.
+	$start( array( 'x' => 'old', 'y' => 'y' ), array( 'y' ) );
+	get_option( 'y' );
+	$GLOBALS['options']['y'] = 'other';
+	GuardNgin_Lock::fresh( 'x' );
+	same( 'fresh: an option that loads alone leaves the others as they are', 'y', get_option( 'y' ) );
+	$GLOBALS['cache'] = null;
+} );
+
 /** Enquiries with their time: 'vault' in the table of Form Vault, 'flamingo' in the posts of Flamingo. All in UTC, as both keep them. */
 class Small_Enquiries extends Fake_Db {
 	public $vault    = array();
