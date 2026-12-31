@@ -38,7 +38,9 @@ const CACHE_FILES = array(
  * @param string $kind good, deaf (does not follow .htaccess), dies (an error with FilesMatch in .htaccess), slow (follows
  *                     a file that is some questions old), down, wall (refuses this server), shut (refuses PHP by itself),
  *                     breaks (with the rule in the real folder CSS is sent as text), late (dies only in the real folder),
- *                     nophp (sends the text of PHP files).
+ *                     nophp (sends the text of PHP files), half (refuses x.php by itself, but not x.php/a), all (with the
+ *                     rule it refuses every file), gone (404 for the whole folder), clears (somebody clears the cache in
+ *                     the middle of the test).
  */
 function cache_server( $kind ) {
 	$GLOBALS['cache_seen'] = array();
@@ -54,7 +56,13 @@ function cache_server( $kind ) {
 			return $say( 403, 'no robots' );
 		}
 		if ( '' === $path ) {
+			if ( 'clears' === $kind && cache_htaccess() ) {
+				unlink( WP_CONTENT_DIR . '/cache/.htaccess' );
+			}
 			return $say( isset( $GLOBALS['cache_home_code'] ) ? $GLOBALS['cache_home_code'] : 200, isset( $GLOBALS['cache_home'] ) ? $GLOBALS['cache_home'] : '<html>Home</html>' );
+		}
+		if ( 'gone' === $kind && 0 === strpos( $path, 'wp-content/' ) ) {
+			return $say( 404, 'not here' );
 		}
 		if ( 0 === strpos( $path, 'wp-includes/' ) ) {
 			return $say( 200, 'a{}', 'text/css' );
@@ -70,7 +78,7 @@ function cache_server( $kind ) {
 			$dirs[] = $file;
 		}
 		$name = basename( $file );
-		$no   = 'shut' === $kind && preg_match( '~\.php$~', $name );
+		$no   = ( 'shut' === $kind && preg_match( '~\.php$~', $name ) ) || ( 'half' === $kind && preg_match( '~\.php$~', $path ) );
 		foreach ( $dirs as $dir ) {
 			$text = is_file( "$dir/.htaccess" ) ? file_get_contents( "$dir/.htaccess" ) : '';
 			if ( 'slow' === $kind && $text ) {
@@ -92,6 +100,7 @@ function cache_server( $kind ) {
 				if ( $r[1] ? preg_match( '~' . $r[2] . '~', $name ) : fnmatch( $r[2], $name ) ) {
 					$no = false !== strpos( $r[3], 'denied' );
 				}
+				$no = $no || 'all' === $kind;
 			}
 			if ( 'breaks' === $kind && $real && false !== strpos( $text, '<FilesMatch' ) && '.css' === substr( $name, -4 ) ) {
 				return $say( 200, file_get_contents( $file ), 'text/plain' );
@@ -291,16 +300,18 @@ group( 'cache rule: other servers', static function () {
 	$i = cache_points()['files-cache-rule'];
 	same( 'server deaf: two folders, tested once, said once', array( 1, 1, 'ask', 1, 1 ), array( substr_count( $say, 'does not follow' ), preg_match( '~^Not possible: [^:]*\.htaccess\.$~', $say ), $i['status'], substr_count( $i['detail'], 'does not follow' ), preg_match( '~run in wp-content/cache, wp-content/et-cache,~', $i['detail'] ) ) );
 	// With an error in the first test folder the real folder is never touched.
-	cache_site( array(), 'dies' );
-	cache_point();
-	$GLOBALS['cache_wrote'] = false;
-	$inner                  = $GLOBALS['server'];
-	$GLOBALS['server']      = static function ( $url ) use ( $inner ) {
-		$GLOBALS['cache_wrote'] = $GLOBALS['cache_wrote'] || null !== cache_htaccess();
-		return $inner( $url );
-	};
-	cache_night();
-	same( 'server dies: the real folder never had the rule', false, $GLOBALS['cache_wrote'] );
+	foreach ( array( 'dies', 'all' ) as $kind ) {
+		cache_site( array(), $kind );
+		cache_point();
+		$GLOBALS['cache_wrote'] = false;
+		$inner                  = $GLOBALS['server'];
+		$GLOBALS['server']      = static function ( $url ) use ( $inner ) {
+			$GLOBALS['cache_wrote'] = $GLOBALS['cache_wrote'] || null !== cache_htaccess();
+			return $inner( $url );
+		};
+		cache_night();
+		same( "server $kind: the real folder never had the rule", false, $GLOBALS['cache_wrote'] );
+	}
 
 	cache_site( array(), 'slow' );
 	cache_point();
@@ -313,6 +324,32 @@ group( 'cache rule: other servers', static function () {
 	same( 'server shut: nothing to do', array( 'ok', '' ), cache_point() );
 	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'anna' );
 	same( 'server shut: nothing is written', array( true, null, 1 ), array( $r['ok'], cache_htaccess(), preg_match( '~already~', $r['message'] ) ) );
+
+	cache_site( array(), 'half' );
+	same( 'server half: x.php/a opens, so it is not refused', array( 'fix', 'cache-no-php' ), cache_point() );
+	same( 'server half: the rule', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+
+	cache_site( array(), 'all' );
+	cache_point();
+	same( 'server all: other files must open, so no rule', array( false, null, array() ), array( cache_night()['ok'], cache_htaccess(), cache_left() ) );
+
+	cache_site( array(), 'gone' );
+	same( 'server gone: 404 for everything says nothing', array( 'info', '' ), cache_point() );
+
+	cache_site( array(), 'clears' );
+	cache_point();
+	$r = cache_night();
+	same( 'server clears: the rule is not there, so it is not done', array( false, 1, null, array() ), array( $r['ok'], preg_match( '~no clear answer~', $r['message'] ), cache_htaccess(), cache_left() ) );
+	cache_server( 'good' );
+	same( 'server clears: the next time', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+
+	// The time is over after the first folder.
+	cache_site( array( 'et-cache/a.css' => 'b{}' ) );
+	cache_point();
+	GuardNgin_Cache_Rule::$start = 0.0;
+	$r                           = cache_night();
+	GuardNgin_Cache_Rule::$start = 8.0;
+	same( 'time: one folder now, the other the next time', array( true, 1, CACHE_PART, null, array( 'fix', 'cache-no-php' ) ), array( $r['ok'], preg_match( '~Folders for the next time: 1\.~', $r['message'] ), cache_htaccess(), cache_htaccess( 'et-cache' ), cache_point() ) );
 
 	foreach ( array( 'down', 'wall' ) as $kind ) {
 		cache_site( array(), $kind );
@@ -365,6 +402,18 @@ group( 'cache rule: somebody needs PHP there', static function () {
 	same( 'address in a comment', 'fix', cache_point()[0] );
 	cache_site( array( 'plugins/asleep/a.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
 	same( 'address in a plugin that is off', 'fix', cache_point()[0] );
+	// A new version of a plugin has such an address.
+	cache_site();
+	cache_point();
+	$again = static function () {
+		$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['cache']['time'] -= 7 * DAY_IN_SECONDS;
+		return cache_point()[0];
+	};
+	$file  = WP_CONTENT_DIR . '/plugins/hello/hello.php';
+	file_put_contents( WP_CONTENT_DIR . '/plugins/hello/b.js', 'var u = "https://www.example.com/wp-content/cache/thumb/show.php";' );
+	same( 'address in a new version: the same version is not read again', 'fix', $again() );
+	touch( $file, filemtime( $file ) + 60 );
+	same( 'address in a new version', 'ask', $again() );
 	cache_site( array( 'themes/child/functions.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
 	same( 'address in the theme', 'ask', cache_point()[0] );
 	cache_site( array( 'mu-plugins/x.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );

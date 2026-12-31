@@ -49,10 +49,9 @@ class GuardNgin_Cache_Rule {
 	/** Start of the name of a test folder. It is there for some seconds. */
 	const PROBE = 'guardngin-test-';
 
-	/** So many seconds a server may need until it follows a new file, one folder may take, and until no other is started. */
+	/** So many seconds a server may need until it follows a new file, and one folder may take. */
 	const WAIT  = 12;
 	const LIMIT = 25;
-	const START = 8;
 
 	/** Seconds after which another request takes a rule out that is not proven. */
 	const LOST = 90;
@@ -67,6 +66,9 @@ class GuardNgin_Cache_Rule {
 
 	/** Seconds between two questions. Only the tests change it. @var float */
 	public static $pause = 1.0;
+
+	/** After so many seconds no other folder is started. Only the tests change it. @var float */
+	public static $start = 8.0;
 
 	/** Logs of the web server. Null = look for them. Only the tests change it. @var array|null */
 	public static $logs = null;
@@ -586,7 +588,7 @@ class GuardNgin_Cache_Rule {
 		$wait  = array();
 		$rest  = 0;
 		$quiet = $auto;
-		$end   = microtime( true ) + self::START;
+		$end   = microtime( true ) + self::$start;
 		if ( self::is_open() ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'An earlier test of this rule is not finished yet. Nothing was changed.' );
 		}
@@ -598,7 +600,7 @@ class GuardNgin_Cache_Rule {
 				$no[] = $known['no'][ $name ];
 				continue;
 			}
-			if ( microtime( true ) >= $end ) {
+			if ( ( $done || $wait || $no ) && microtime( true ) >= $end ) {
 				++$rest;
 				continue;
 			}
@@ -676,7 +678,7 @@ class GuardNgin_Cache_Rule {
 			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
 		}
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
-		$is = self::until( $test, max( $end, microtime( true ) + self::START * self::$pause ) );
+		$is = self::until( $test, max( $end, microtime( true ) + self::$start * self::$pause ) );
 		if ( false !== $is || ! self::says( $test ) ) {
 			return true !== $is && self::is_ill( $test ) ? null : self::DEAF;
 		}
