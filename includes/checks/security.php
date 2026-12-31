@@ -141,9 +141,9 @@ class GuardNgin_Check_Security {
 		} elseif ( ! $ok && ! $old ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $name( $real ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' ) + array( 'calm' => true );
 		} elseif ( ! $odd ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Confirm the administrators once more: ' . count( $old ), $name( $old ) . '. You know them from before. Now GuardNgin also protects this list from somebody who can write into the database, so a person has to say once that it is right. Do all of them still belong here? Then one click is enough. If not, first delete that account under Users.' ) + array( 'calm' => true );
+			$out[] = $t::item( 'security-admins', 'ask', 'Confirm the administrators once more: ' . count( $old ), $name( $old ) . '. An older version of GuardNgin knows them already. The new one also protects this list from hackers, so it asks one more time. Do all of them still belong here? Then one click is enough. If not, first take the administrator role from that account, under Users.' ) + array( 'calm' => true );
 		} else {
-			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. No person has confirmed this. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
+			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. Nobody has confirmed them. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
 		}
 		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
 			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator has the login name that robots try first', 'The name is "admin". Make a new account, move the content to it, then delete this one.' );

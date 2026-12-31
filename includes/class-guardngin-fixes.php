@@ -308,7 +308,7 @@ class GuardNgin_Fixes {
 		$who = self::who();
 		$odd = GuardNgin_Watch::approved() && is_user_logged_in() && ! GuardNgin_Settings::knows( $who );
 		GuardNgin_Watch::known();
-		GuardNgin_Events::add( 'guard', 'watch-known', $odd ? 'urgent' : 'info', 'Changes past WordPress were marked as known: ' . $n, array( 'what' => $item['detail'], 'by' => $who ) );
+		GuardNgin_Events::add( 'guard', 'watch-known', $odd ? 'urgent' : 'info', 'Changes made outside WordPress were marked as known: ' . $n, array( 'what' => $item['detail'], 'by' => $who ) );
 		self::changed_now();
 		return array( 'ok' => true, 'message' => 'Marked as known. A new change is reported again.' );
 	}

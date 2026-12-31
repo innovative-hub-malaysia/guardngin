@@ -589,7 +589,7 @@ group( 'watch: own work and known people make no noise', static function () {
 	put( WP_PLUGIN_DIR . '/strange/strange.php', '<?php' );
 	news();
 	$point = daily();
-	same( 'files of somebody else are found', array( 'ask', 'Changes that nobody made in WordPress: 3', 0 ), array( $point['status'], $point['title'], substr_count( $point['detail'], 'newer' ) ) );
+	same( 'files of somebody else are found', array( 'ask', 'Changes made outside WordPress: 3', 0 ), array( $point['status'], $point['title'], substr_count( $point['detail'], 'newer' ) ) );
 	same( 'and reported once', array( 'watch-plugin-installed todo', 'watch-file-mu todo', 'watch-file-uploads todo' ), news() );
 	same( 'the point stays, the event does not come again', array( 'ask', array() ), array( daily()['status'], news() ) );
 } );

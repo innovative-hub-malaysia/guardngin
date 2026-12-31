@@ -9,7 +9,7 @@ Not every website comes with SSH. The plugin does only what is possible inside W
 | | Plugin | Dashboard |
 |---|---|---|
 | Works with | WordPress only | SSH, SFTP, hosting panel, DNS |
-| Checks | all 15 modules | reads them with `wp guardngin check --format=json` |
+| Checks | all 16 modules | reads them with `wp guardngin check --format=json` |
 | Solved there, by a fix or by a person | settings, plugins, themes, media library, pages, two rules in `uploads/.htaccess` | PHP version and values, files outside the media library, every other `.htaccess`, `wp-config.php`, database tables, cron job, DNS records |
 | Website without SSH | everything | not possible: the text of the point says what to ask the hosting company for |
 
@@ -21,10 +21,13 @@ The admin page shows a label, and the event of a new point has it in its data.
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads eight small files on every request, the checks only when needed. |
+| `guardngin.php` | Start. Loads ten small files on every request, the checks only when needed. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (30 rounds). Its table `RHYTHM` says what runs daily and what weekly. |
 | `includes/class-guardngin-schedule.php` | The timers: every night a daily round, once a week the full one. |
 | `includes/class-guardngin-events.php` | What happened on this website, for History and for the portal. |
+| `includes/class-guardngin-watch.php` | Administrators, plugins, loader files and addresses: reports a change at once, and compares them every night with a signed picture. |
+| `includes/class-guardngin-record.php` | Every update, whoever did it: one line in History with the version before. |
+| `includes/class-guardngin-holes.php` | Known security holes: asks the public lists, compares the versions. |
 | `includes/class-guardngin-settings.php` | The few values that are kept, and the fixed ones. |
 | `includes/class-guardngin-job.php` | One module in pieces: steps, place, time limits. |
 | `includes/class-guardngin-lock.php` | One check at a time, for the timer, the dashboard and the command line. |
@@ -53,6 +56,8 @@ There is no Settings page. What should be on is on, on every website: the automa
 
 - Test address: the constant `GUARDNGIN_TEST_EMAIL` in `wp-config.php` wins, then the address that an older version saved. Without one a form is tested up to its email, the email is held, and the point says that sending was not tested.
 - Known administrators: the button "I know this person" on the dashboard. It is in History, with who clicked, and can be undone there.
+- A website that comes from 1.1 or 1.2 has a list of known administrators already. A name counts now only when a person confirmed it, because whoever can write into the database could have added one. So the first check asks once: one point, never urgent, one button for all names of the old list. `wp guardngin set --approved_admins=...` does the same. An administrator who is not in the old list is urgent, and not in that button. When the picture was deleted or changed there is no button for all.
+- "This is known", for changes made outside WordPress. It closes what is shown at that moment, a new change is reported again. It never confirms an administrator.
 - A point can be ignored on the dashboard.
 - An automatic fix that a person took out with Undo stays out.
 
@@ -104,6 +109,7 @@ When another plugin or hook also gets the entry, the test is not sent by itself.
 - It goes off by itself when the form, its email or its list of add-ons changes. The dashboard says why.
 - Only when every add-on of the form is on a short list of add-ons that are known to be quiet (`GuardNgin_Check_Forms::QUIET`), and only when the settings of that add-on for this form are quiet too. All others never get the switch. The code of an unknown add-on is not judged: there are too many ways to save or send something.
 - On the list: "Redirection for Contact Form 7" (`wpcf7-redirect`), when the form has nothing but a redirect or a thank-you popup. Any other action, also one that is switched off or unknown, means no switch. Both layouts are read: settings on the form (`_wpcf7_redirect_*`, versions 1) and actions as posts (`wpcf7r_action`, versions 2 and 3). Another version, an error of the database or no redirect at all: no switch.
+- Also on the list: Form Vault (`form-vault`, or `divi-form-vault` on older websites), version 2. It keeps a test in its own list, marked as a test, and tells nobody. Version 1 does not know tests: no switch. The same when other code listens to its hook `dfv_test_captured`.
 - To add one to the list, read its source first and write the function that looks at its settings.
 
 Before "Send test" the dashboard asks, with the names of the add-ons: they may still save the entry or send an email of their own.
@@ -193,7 +199,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. When `wp-content` cannot be written there is none. Then a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
 - The signatures use the security keys of `wp-config.php`. New keys, or a database that was put back, give one urgent event. The point goes away when all administrators are confirmed again.
 - Somebody who can run PHP on the server can change everything, also GuardNgin. These checks find traces, they do not protect.
-- Changes past WordPress are found by the next daily check, not at once.
+- Changes made outside WordPress are found by the next daily check, not at once.
 - The database: settings, contents and the common page builders. Not comments, not the tables of other plugins, not what is only in the files of a theme.
 - Spam is found by words and links, in the usual languages. Up to three links of a subject that fits the website, hidden as in a tab or a menu, are taken as normal. Text in the colour of the background is not seen.
 - Many pages in the sitemap about something that spam likes are a question when the name, the menu and the old pages do not have the word itself: a lender called "ABC Credit" with ten pages about "pinjaman wang" gets it.

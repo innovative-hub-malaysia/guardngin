@@ -5,7 +5,7 @@
 - [ ] Description in the header: 200 characters or less
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
-- [ ] Check now: all 15 modules finish
+- [ ] Check now: all 16 modules finish
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
 - [ ] Fix, then Undo in History: the old value is back
 - [ ] Ignore a point: it leaves the count
@@ -35,6 +35,16 @@
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
 - [ ] Round by the timer with a new problem: one event, no email. The next round without news: no event
 - [ ] "I know this person": asks first, is in History with who clicked, Undo there takes it back
+- [ ] Update from 1.2 with two confirmed administrators: after the first check one point asks to confirm them once more, it is not urgent, one button takes both. The next night says nothing new
+- [ ] The same, and a third administrator was made meanwhile: urgent, and not in the button for all
+- [ ] New administrator, made in wp-admin by a known person: in History at once, urgent. Security plugin off: the same
+- [ ] A new file in mu-plugins by SFTP: after the check "Changes made outside WordPress". "This is known" closes it, the next check stays quiet, another change of the file is reported again
+- [ ] Our own fix, update and form test: no point and nothing urgent
+- [ ] Update of a plugin by a click and by the timer: one line each in History, with both versions
+- [ ] An old plugin version with a known hole: a point with the version that solves it. After the update it is gone at once or after "Check again"
+- [ ] wpvulnerability.net does not answer: "Not checked for known holes", never OK
+- [ ] With Form Vault 2: after one test there is a switch. With version 1: no switch
+- [ ] Delete GuardNgin: the folder wp-content/guardngin is gone too
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes

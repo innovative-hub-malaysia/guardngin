@@ -61,7 +61,7 @@ $guardngin_mail   = array_slice( array_reverse( GuardNgin_Maillog::all() ), 0, 5
 <?php endif; ?>
 
 <h2>Emails</h2>
-<p class="description">The last 50. GuardNgin never keeps the text. The subject is kept only for its own emails and the form tests, and the address is hidden except for its first letter and domain.</p>
+<p class="description">The last 50. GuardNgin never keeps the text. The subject is kept only for form tests. Of the address only the first letter and the domain are shown.</p>
 <ul class="gn-log">
 	<?php foreach ( $guardngin_mail as $guardngin_l ) : ?>
 		<li><?php echo esc_html( wp_date( 'Y-m-d H:i', $guardngin_l['time'] ) ); ?> <b><?php echo esc_html( $guardngin_l['result'] ); ?></b> <?php echo esc_html( $guardngin_l['to'] . ( '' === $guardngin_l['subject'] ? '' : ': ' . $guardngin_l['subject'] ) ); ?></li>

@@ -308,7 +308,7 @@ class GuardNgin_Admin {
 	private static function changed( $i ) {
 		$html = '';
 		if ( GuardNgin_Watch::closable() ) {
-			$html .= '<button type="button" class="button button-small" data-do="known" data-item="' . esc_attr( GuardNgin_Fixes::seen( $i ) ) . '" data-confirm="' . esc_attr( 'Do you know who made each of these changes, and are they all right? Administrators are not closed with this.' ) . '">This is known</button> ';
+			$html .= '<button type="button" class="button button-small" data-do="known" data-item="' . esc_attr( GuardNgin_Fixes::seen( $i ) ) . '" data-confirm="' . esc_attr( 'Do you know who made each of these changes, and are they all right? This does not confirm administrators.' ) . '">This is known</button> ';
 		}
 		$names = GuardNgin_Fixes::droppable();
 		if ( $names ) {

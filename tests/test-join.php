@@ -135,14 +135,14 @@ group( 'join: "This is known"', static function () {
 	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'evil';
 	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'ghost';
 	$i = night()[2];
-	same( 'known: what is found', array( 'Changes that nobody made in WordPress: 4', 1, 1 ), array( $i['title'], preg_match( '~click "This is known"~', $i['detail'] ), preg_match( '~confirmed in Security~', $i['detail'] ) ) );
+	same( 'known: what is found', array( 'Changes made outside WordPress: 4', 1, 1 ), array( $i['title'], preg_match( '~click "This is known"~', $i['detail'] ), preg_match( '~confirmed in the part Security~', $i['detail'] ) ) );
 	$card = GuardNgin_Admin::card( 'hacked' );
 	same( 'known: buttons', array( 1, 1 ), array( substr_count( $card, 'data-do="known"' ), substr_count( $card, '>Take out of the list: ghost<' ) ) );
 	login_as( 1 );
 	same( 'known: something else than on the page', false, $F::accept_changes( md5( 'x' ) )['ok'] );
 	same( 'known: done', array( true, 1, 'info' ), array( $F::accept_changes( $seen() )['ok'], GuardNgin_Watch::closable() ? 0 : 1, GuardNgin_Events::all( 0, 1 )[0]['status'] ) );
 	$i = GuardNgin_Runner::results()['hacked']['items'][0];
-	same( 'known: never an administrator', array( 'Changes that nobody made in WordPress: 3', array( 'user1' ), array( 'evil' ) ), array( $i['title'], GuardNgin_Watch::approved(), $F::strangers() ) );
+	same( 'known: never an administrator', array( 'Changes made outside WordPress: 3', array( 'user1' ), array( 'evil' ) ), array( $i['title'], GuardNgin_Watch::approved(), $F::strangers() ) );
 	same( 'known: no button when nothing is left for it', array( 0, false ), array( substr_count( GuardNgin_Admin::card( 'hacked' ), 'data-do="known"' ), $F::accept_changes( $seen() )['ok'] ) );
 	same( 'known: a name without an account goes out', array( true, array( 'user1', 'evil' ), array() ), array( $F::drop_names()['ok'], GuardNgin_Settings::get( 'approved_admins' ), $F::droppable() ) );
 	same( 'known: only once', false, $F::drop_names()['ok'] );

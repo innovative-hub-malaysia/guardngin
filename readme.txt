@@ -12,7 +12,7 @@ Checks a WordPress website against one maintenance standard, fixes the safe thin
 
 == Description ==
 
-GuardNgin looks at 15 parts of a website: backup, PHP, cache, updates, security, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors and the email log.
+GuardNgin looks at 16 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors and the email log.
 
 Every point is OK, Info, Fix (one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
@@ -29,9 +29,10 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 
 = Services it talks to =
 
-* wordpress.org: official file lists, to find changed files.
+* wordpress.org: official file lists, to find changed files, and which plugins were closed there or get no updates any more.
+* wpvulnerability.net: known security holes. It gets the short names of the plugins and themes, and the version of WordPress, never the address of the website. Names that look made for this website are not sent.
 * github.com: new versions of GuardNgin. Only a version with the right signature is installed.
-* The website itself: to look at the pages like a visitor.
+* The website itself: to look at the pages like a visitor, and like a visitor from Google.
 
 == Installation ==
 
@@ -42,6 +43,15 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.3.0 =
+* New part: signs of a hack. Changes made outside WordPress, hidden code and spam links in the database, doubtful timed jobs, another page for Google, foreign addresses in robots.txt or the sitemap.
+* Important changes are in History at once, with who made them: a new administrator, the security plugin switched off, another address of the website, a new plugin.
+* Known security holes in WordPress, plugins and themes, also switched-off ones. Plugins that were closed on wordpress.org, or had no update for two years.
+* Every update is in History, by a click or by itself, with the version before. An update that failed says so.
+* Known administrators have to be confirmed once more, with one click for all: the list is now protected from somebody who can write into the database.
+* New button: This is known, for changes made outside WordPress that are all right.
+* Form test: Form Vault 2 is known to be quiet.
 
 = 1.2.0 =
 * No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.
