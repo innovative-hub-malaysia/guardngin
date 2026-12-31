@@ -241,12 +241,12 @@ group( 'headers: every other byte stays', static function () {
 	foreach ( array( ROOT, rtrim( ROOT ), str_replace( "\n", "\r\n", ROOT ), '', "x", "a\n\n\n", "# BEGIN GuardNgin\nx\n# END GuardNgin\n", "\xff\xfe\n" ) as $n => $text ) {
 		foreach ( array( array( 'php' => true, 'hsts' => null ), array( 'php' => true, 'hsts' => 86400 ), array( 'php' => false, 'hsts' => 0 ) ) as $want ) {
 			$new = $H::with( $text, $want );
-			if ( 0 !== strpos( $new, $text ) || $H::here( $new ) !== $want || $H::with( $new, $no ) !== $text ) {
+			if ( 0 !== strncmp( $new, $text, strlen( $text ) ) || $H::here( $new ) !== $want || $H::with( $new, $no ) !== $text ) {
 				$bad[] = array( $n, $want );
 			}
 			// Another set of lines in the same place, also with lines of others behind it.
 			$mid = $H::with( $new . "\n# more\n", array( 'php' => true, 'hsts' => 2592000 ) );
-			if ( "\n# more\n" !== substr( $mid, -8 ) || 0 !== strpos( $mid, $text ) ) {
+			if ( "\n# more\n" !== substr( $mid, -8 ) || 0 !== strncmp( $mid, $text, strlen( $text ) ) ) {
 				$bad[] = array( $n, $want, 'middle' );
 			}
 		}
