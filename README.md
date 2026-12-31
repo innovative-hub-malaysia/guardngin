@@ -212,7 +212,7 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 | Fix | What it does | By itself |
 |---|---|---|
 | `webp-rule` | sends `photo.jpg.webp` for `photo.jpg` to browsers that accept WebP | yes |
-| `uploads-no-php` | refuses PHP files in uploads (403) | no, one click |
+| `uploads-no-php` | refuses PHP files in uploads (403) | yes, since 1.3.4 |
 
 - Both stand between `# BEGIN GuardNgin` and `# END GuardNgin`. All other lines stay. Undo of one keeps the other. The same block written by hand counts, and is left alone when it works.
 - Lines of somebody else between the markers, or markers that are not one pair: GuardNgin does not write.
@@ -228,7 +228,8 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - Cache or CDN: a header of one in an answer (`cf-cache-status`, `x-cache`, `age` with `via` and others) = the rule for WebP is not written. After writing, the plain address is asked too, first as a new browser, then as an old one. When a later check sees an old browser get WebP twice while our rule is in, the rule goes out by itself (`webp-out` in History).
 - In a network only the main site writes. Its rules count for all sites.
 - With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, and redirects that ask only for https or the name of the website. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed. The 5G and 6G firewall rules of All-In-One Security count as harmless, but they stop working for uploads too: they refuse odd requests, and in uploads there are only files that the server sends as they are.
-- The rule for PHP files also refuses everything in a folder whose name ends in `.php`, pictures too. When uploads has such a folder, GuardNgin writes the rule only after a person has read that.
+- The rule for PHP files also refuses everything in a folder whose name ends in `.php`, pictures too. When uploads has such a folder, or too many folders to look at all, GuardNgin writes the rule only after a person has read that.
+- A point with a question for a person (`confirm`) never runs by itself, also when an older version kept it as `fix`: `GuardNgin_Fixes::judge()`.
 
 ## Limits of "Signs of a hack"
 

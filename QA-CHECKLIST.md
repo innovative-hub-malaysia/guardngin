@@ -66,7 +66,7 @@
 - [ ] Delete the picture: its copies are gone
 - [ ] Full disk, broken picture: the original is the same, the check reports it
 - [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
-- [ ] "Refuse PHP files in uploads": a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other
+- [ ] "Refuse PHP files in uploads" runs by itself in the round: a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other, and the next round does not write it again: the point has a button and says why
 - [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
 - [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
 - [ ] A rule against hotlinks in the main `.htaccess`: the first round writes nothing, the point names the lines, the button asks first

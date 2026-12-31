@@ -949,6 +949,9 @@ class GuardNgin_Rules {
 
 	/** The work of add_php(). @return array */
 	private static function try_php() {
+		if ( self::$auto && 'undone' === self::why_not( 'php' ) ) {
+			return array( 'ok' => false, 'message' => 'Somebody took this rule out. GuardNgin does not write it again by itself. Nothing was changed.' );
+		}
 		$no = self::blocked();
 		if ( $no ) {
 			return array( 'ok' => false, 'message' => $no );
@@ -963,6 +966,9 @@ class GuardNgin_Rules {
 		$dirs = self::$auto ? self::folders() : array();
 		if ( array() !== $dirs ) {
 			return array( 'ok' => false, 'message' => ( $dirs ? 'A folder in uploads has a name that ends in .php.' : 'Uploads has too many folders to look for one with a name that ends in .php.' ) . ' A person must decide. Nothing was changed.' );
+		}
+		if ( self::$auto && ! self::here() && GuardNgin_Parents::lost() ) {
+			return array( 'ok' => false, 'message' => 'Rules in a folder above uploads would not work there any more. A person must decide. Nothing was changed.' );
 		}
 		$list = self::pictures();
 		$file = $list ? $list[0] : '';

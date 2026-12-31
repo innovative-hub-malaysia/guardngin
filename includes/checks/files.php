@@ -341,9 +341,12 @@ class GuardNgin_Check_Files {
 			$many = 'Uploads has too many folders to look at all of them. When the name of one ends in .php, the pictures in it will be refused.';
 			$ask  = $dirs ? 'Everything in these folders will be refused, pictures too: ' . $t::join( $dirs, 5 ) . '. ' : ( null === $dirs ? $many . ' ' : '' );
 			$ask .= $lost ? GuardNgin_Parents::CONFIRM : ( $ask ? 'Go on?' : '' );
+			// By itself only when there is no question for a person, and nobody took the rule out.
+			$out  = 'undone' === GuardNgin_Rules::why_not( 'php' );
+			$auto = ! $ask && ! $out;
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', array() === $dirs ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. ' . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );

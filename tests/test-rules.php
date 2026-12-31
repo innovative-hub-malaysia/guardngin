@@ -146,17 +146,76 @@ rules( 'php works', static function () {
 	$other = "# mine\r\nOptions -Indexes\r\n";
 	htaccess( $other );
 	same( 'rules php missing', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
-	same( 'rules php not by itself', null, ( static function () {
-		update_option( 'guardngin_results', array( 'files' => array( 'items' => GuardNgin_Check_Files::uploads_rule() ) ) );
-		return GuardNgin_Fixes::next();
-	} )() );
 	same( 'rules php written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
 	same( 'rules php only this rule, others stay', array( array( 'php' ), true, false ), array( GuardNgin_Rules::here(), 0 === strpos( htaccess(), $other ) && ! preg_match( '~[^\r]\n~', htaccess() ), get_option( GuardNgin_Rules::OPEN ) ) );
 	same( 'rules php found', array( 'ok', '', '' ), uploads_point() );
 	$key = GuardNgin_Fixes::log()[0]['key'];
 	same( 'rules php undo', array( true, $other ), array( GuardNgin_Fixes::undo( $key )['ok'], htaccess() ) );
 	same( 'rules php undo once', false, GuardNgin_Fixes::undo( $key )['ok'] );
-	same( 'rules php can be set again', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
+	same( 'rules php can be set again, by a person', array( 'ask', 'uploads-no-php', '' ), uploads_point() );
+} );
+
+/** What a round does with the point as it is now, or as an older version kept it. @return array Parts to check again, rules in the file, tries in History */
+function php_round( $items = null ) {
+	do {
+		$list = null === $items ? GuardNgin_Check_Files::uploads_rule() : $items;
+	} while ( null === $list );
+	update_option( 'guardngin_results', array( 'files' => array( 'time' => time(), 'items' => $list ) ) );
+	$n = count( GuardNgin_Fixes::log() );
+	return array( GuardNgin_Fixes::next(), GuardNgin_Rules::here(), count( GuardNgin_Fixes::log() ) - $n );
+}
+
+rules( 'php by itself', static function () {
+	$other = "# mine\r\nOptions -Indexes\r\n";
+	htaccess( $other );
+	$kept = GuardNgin_Check_Files::uploads_rule();
+	same( 'by itself: the round writes it', array( array( 'files' ), array( 'php' ), 1 ), php_round() );
+	same( 'by itself: tested, found, and nothing more to do', array( 'ok', array( null, array( 'php' ), 0 ) ), array( uploads_point()[0], php_round() ) );
+	same( 'by itself: Undo', array( true, $other ), array( GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'], htaccess() ) );
+	GuardNgin_Fixes::apply( 'expired-transients', 'x' );
+	GuardNgin_Runner::finish(); // Another night: what was tried before does not count.
+	same( 'by itself: after Undo it never comes back alone', array( null, array(), 0 ), php_round() );
+	same( 'by itself: not from a result of before the Undo either', array( null, array(), 0 ), php_round( $kept ) );
+	same( 'by itself: nor when it is asked for directly', array( false, $other ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'by itself: the point says why', array( 'ask', 1 ), array( $i['status'], substr_count( $i['detail'], 'Undo' ) ) );
+	same( 'by itself: a click brings it back', array( true, array( 'php' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
+} );
+
+rules( 'php by itself, a server that does not follow', static function () {
+	server( 'ignore' );
+	same( 'by itself: tried once, nothing stays', array( array( 'files' ), array(), 1, null ), array_merge( php_round(), array( htaccess() ) ) );
+	same( 'by itself: then a person, with the reason', array( array( 'ask', '', 'hosting' ), true ), array( uploads_point(), 0 === strpos( GuardNgin_Check_Files::uploads_rule()[0]['detail'], 'GuardNgin tried it' ) ) );
+	GuardNgin_Runner::finish();
+	same( 'by itself: not tried again every night', array( null, array(), 0 ), php_round() );
+} );
+
+rules( 'php by itself, rules above uploads', static function () {
+	$above = dirname( $GLOBALS['uploads'] ) . '/.htaccess';
+	try {
+		file_put_contents( $above, "RewriteEngine On\nRewriteRule \\.jpg$ - [F]\n" );
+		$i = GuardNgin_Check_Files::uploads_rule()[0];
+		same( 'above: a person is asked, with a question first', array( 'ask', 'uploads-no-php', true ), array( $i['status'], $i['fix'], ! empty( $i['confirm'] ) ) );
+		same( 'above: nothing by itself', array( null, array(), 0 ), php_round() );
+		same( 'above: nor for a result that version 1.3.2 kept', array( null, array(), 0 ), php_round( array( array( 'status' => 'fix' ) + $i ) ) );
+		same( 'above: nor when the rules came after the check', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+		same( 'above: a click does it', array( true, array( 'php' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
+	} finally {
+		unlink( $above );
+	}
+} );
+
+rules( 'php by itself, a rule is there', static function () {
+	$older = str_replace( array( '(/|$)', '(?i)' ), array( '$', '' ), BY_HAND );
+	htaccess( $older );
+	same( 'there: an older line by hand stays as it is', array( null, 0, $older ), array( php_round()[0], php_round()[2], htaccess() ) );
+	$half = "RewriteRule \\.php$ - [F,L,NC]\n";
+	htaccess( $half );
+	same( 'there: the half rule of somebody else stays, ours goes beside it', array( array( array( 'files' ), array( 'php' ), 1 ), true, 'ok' ), array( php_round(), false !== strpos( htaccess(), $half ), uploads_point()[0] ) );
+	wipe( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'] . '/shop.php' );
+	same( 'there: a folder with a name like a PHP file', array( null, array(), 0 ), php_round() );
 } );
 
 foreach ( array( 'ignore' => array( 'ask', '', 'hosting' ), 'error' => array( 'ask', '', 'hosting' ), 'dead' => array( 'fix', 'uploads-no-php', '' ) ) as $how => $after ) {
@@ -374,6 +433,18 @@ function webp_point() {
 	}
 }
 
+webp_rules( 'both rules in one round', static function () {
+	$job = new GuardNgin_Job( array() );
+	do {
+		$list = GuardNgin_Check_Pictures::uploads( $job );
+	} while ( null === $list );
+	update_option( 'guardngin_results', array( 'files' => array( 'time' => time(), 'items' => GuardNgin_Check_Files::uploads_rule() ), 'pictures' => array( 'time' => time(), 'items' => $list ) ) );
+	same( 'both: first the one for PHP', array( array( 'files' ), array( 'php' ) ), array( GuardNgin_Fixes::next(), GuardNgin_Rules::here() ) );
+	same( 'both: then the one for pictures', array( array( 'pictures' ), array( 'php', 'webp' ) ), array( GuardNgin_Fixes::next(), GuardNgin_Rules::here() ) );
+	same( 'both: and then nothing', null, GuardNgin_Fixes::next() );
+	same( 'both: they work together', array( 'ok', 'yes' ), array( uploads_point()[0], GuardNgin_Rules::sending() ) );
+} );
+
 webp_rules( 'check', static function () {
 	$copy = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
 	$fix  = array( 'pictures-rule', 'fix', 'webp-rule', '' );
@@ -572,7 +643,7 @@ webp_rules( 'rules above uploads', static function () {
 		same( 'above: the timer does not write', array( false, null, 'no', '' ), array( GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'], htaccess(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ) ) );
 		same( 'above: a person is asked and can click', array( 'pictures-rule', 'ask', 'webp-rule', '' ), webp_point() );
 		$i = GuardNgin_Check_Files::uploads_rule()[0];
-		same( 'above: the button for PHP says it too', array( 'fix', true, GuardNgin_Parents::CONFIRM ), array( $i['status'], false !== strpos( $i['detail'], 'HTTP_REFERER' ), $i['confirm'] ) );
+		same( 'above: the button for PHP says it too', array( 'ask', true, GuardNgin_Parents::CONFIRM ), array( $i['status'], false !== strpos( $i['detail'], 'HTTP_REFERER' ), $i['confirm'] ) );
 		same( 'above: after the click it is written, and accepted', array( true, array( 'webp' ), array() ), array( GuardNgin_Fixes::apply( 'webp-rule', 'anna' )['ok'], GuardNgin_Rules::here(), GuardNgin_Rules::missed() ) );
 		// More lines come later.
 		file_put_contents( $above, $hot . "RewriteRule ^private/ - [F]\n" );
@@ -875,7 +946,7 @@ webp_rules( 'a server that needs some seconds for a new file', static function (
 	$log = GuardNgin_Fixes::log();
 	GuardNgin_Fixes::undo( end( $log )['key'] );
 	same( 'slow: right after Undo the check gives no answer yet', null, GuardNgin_Check_Files::uploads_rule() );
-	same( 'slow: and then the right one', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
+	same( 'slow: and then the right one', array( 'ask', 'uploads-no-php', '' ), uploads_point() );
 	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
 	$log = GuardNgin_Fixes::log();
 	GuardNgin_Fixes::undo( end( $log )['key'] );

@@ -42,7 +42,7 @@ class GuardNgin_Fixes {
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
-			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => false, 'undo' => true ),
+			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => true, 'undo' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
 		);
@@ -135,10 +135,16 @@ class GuardNgin_Fixes {
 	/**
 	 * A point whose automatic fix does not run here any more: a person must look, and reads why.
 	 *
+	 * A result can be older than this version, or than the Undo of a rule: a point with a question for a person, and a rule
+	 * that a person took out, never run by themselves.
+	 *
 	 * @param array $i Item.
 	 * @return array
 	 */
 	public static function judge( $i ) {
+		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
+			$i['status'] = 'ask';
+		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
 		if ( $off ) {
 			$day         = wp_date( 'Y-m-d', $off['time'] );
