@@ -18,6 +18,7 @@ function update_option( $k, $v, $a = null ) {
 	}
 	// WordPress gives numbers back as text after a new page load.
 	$GLOBALS['options'][ $k ] = is_scalar( $v ) ? (string) $v : $v;
+	do_action( 'update_option_' . $k );
 	return true;
 }
 function delete_option( $k ) {
@@ -464,6 +465,11 @@ class Fake_Db {
 	public $postmeta = 'wp_postmeta';
 	public $options = 'wp_options';
 	public $posts   = 'wp_posts';
+	public $users    = 'wp_users';
+	public $usermeta = 'wp_usermeta';
+	public function get_blog_prefix() {
+		return 'wp_';
+	}
 	public $actions = array();
 	public $others  = array();
 	public $old        = array();
@@ -517,6 +523,9 @@ class Fake_Db {
 	public function get_col( $q ) {
 		if ( is_string( $q ) ) {
 			return array_reverse( array_keys( $GLOBALS['posts'] ) );
+		}
+		if ( 0 === strpos( $q[0], 'SELECT u.user_login' ) ) {
+			return isset( $GLOBALS['admins'] ) ? $GLOBALS['admins'] : array();
 		}
 		if ( false !== strpos( $q[0], 'wpcf7r_action' ) ) {
 			// As WordPress: an empty list when the question failed, and the next question forgets the error.

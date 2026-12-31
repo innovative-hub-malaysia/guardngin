@@ -17,7 +17,6 @@ class GuardNgin_Runner {
 	const RESULTS = 'guardngin_results';
 	const ROUND   = 'guardngin_round';
 	const HISTORY = 'guardngin_history';
-	const ALERTED = 'guardngin_alerted';
 	const ROUNDS  = 30;
 
 	/** Seconds of work in a daily round. What is left then waits for the weekly one. */
@@ -207,7 +206,7 @@ class GuardNgin_Runner {
 			GuardNgin_Job::clock();
 			$done = self::slice( $id );
 			GuardNgin_Job::clock( null );
-			$result = $done ? GuardNgin_Tools::place( self::$last ) : array();
+			$result = $done ? self::judged( self::$last ) : array();
 			if ( ! self::readonly() ) {
 				GuardNgin_Lock::give( $lock );
 			}
@@ -267,7 +266,14 @@ class GuardNgin_Runner {
 				++$job->tries;
 				$job->save( $part );
 				try {
-					$out = call_user_func( array( $class, $steps[ $job->step ] ), $job );
+					$do  = array( $class, $steps[ $job->step ] );
+					// Only the forms do something by themselves: the test that is due.
+					$out = 'forms' === $id ? GuardNgin_Events::own(
+						static function () use ( $do, $job ) {
+							return call_user_func( $do, $job );
+						},
+						'form test'
+					) : call_user_func( $do, $job );
 				} catch ( Throwable $e ) {
 					$out = array( GuardNgin_Tools::item( $name, 'ask', 'A part of this check did not finish', $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ')' ) );
 				}
@@ -391,7 +397,20 @@ class GuardNgin_Runner {
 	 */
 	public static function results() {
 		$all = get_option( self::RESULTS, array() );
-		return is_array( $all ) ? array_map( array( 'GuardNgin_Tools', 'place' ), array_intersect_key( $all, self::modules() ) ) : array();
+		return is_array( $all ) ? array_map( array( __CLASS__, 'judged' ), array_intersect_key( $all, self::modules() ) ) : array();
+	}
+
+	/**
+	 * What is only known when a result is read: a fix that stopped here, and where a point is solved.
+	 *
+	 * @param array $result Result of a module.
+	 * @return array
+	 */
+	private static function judged( $result ) {
+		if ( isset( $result['items'] ) ) {
+			$result['items'] = array_map( array( 'GuardNgin_Fixes', 'judge' ), $result['items'] );
+		}
+		return GuardNgin_Tools::place( $result );
 	}
 
 	/**
@@ -580,8 +599,8 @@ class GuardNgin_Runner {
 		);
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
 		foreach ( $problems as $id => $i ) {
-			if ( isset( $new[ $id ] ) || ( self::urgent( $id ) && $before[ $id ] !== $i['title'] ) ) {
-				GuardNgin_Events::add( 'problem', $id, self::urgent( $id ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
+			if ( isset( $new[ $id ] ) ? ! self::told( $id ) : self::urgent( $id ) && $before[ $id ] !== $i['title'] ) {
+				self::event( $i );
 			}
 		}
 		foreach ( $solved as $id => $title ) {
@@ -594,6 +613,47 @@ class GuardNgin_Runner {
 	}
 
 	/**
+	 * Is the newest event about this point "problem"? Then it is known already, also when that was between two rounds.
+	 *
+	 * @param string $id Point.
+	 * @return bool
+	 */
+	private static function told( $id ) {
+		foreach ( GuardNgin_Events::all( 0, 0 ) as $e ) {
+			if ( $e['id'] === $id && in_array( $e['type'], array( 'problem', 'solved' ), true ) ) {
+				return 'problem' === $e['type'];
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Write down that a point is a problem now.
+	 *
+	 * @param array $i Item, with its module.
+	 */
+	private static function event( $i ) {
+		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i['id'] ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
+	}
+
+	/**
+	 * A point that was found between two rounds: keep it, with an event at once when it is new, or when it is solved.
+	 *
+	 * @param string $id   Module.
+	 * @param array  $item Item.
+	 */
+	public static function found( $id, $item ) {
+		self::replace( $id, $item, true );
+		$bad  = isset( self::problems( array( $id => array( 'items' => array( $item ) ) ) )[ $item['id'] ] );
+		$told = self::told( $item['id'] );
+		if ( $bad && ! $told ) {
+			self::event( $item + array( 'module' => $id ) );
+		} elseif ( 'ok' === $item['status'] && $told ) {
+			GuardNgin_Events::add( 'solved', $item['id'], 'info', $item['title'] );
+		}
+	}
+
+	/**
 	 * Rounds, oldest first.
 	 *
 	 * @return array
@@ -601,61 +661,5 @@ class GuardNgin_Runner {
 	public static function history() {
 		$h = get_option( self::HISTORY, array() );
 		return is_array( $h ) ? $h : array();
-	}
-
-	/**
-	 * One email with the problems that were not in an earlier alert, and the fixes since the last round.
-	 *
-	 * Titles only: details can hold user names, paths or personal data, and email is not a safe place for that.
-	 * Nothing new = no email. A clean-up alone (temporary data) is not news, a changed setting or a failed fix is.
-	 *
-	 * @param array $problems Item id => item.
-	 * @param array $fixes    Lines of the fix log.
-	 * @return bool Sent or not.
-	 */
-	public static function alert( $problems, $fixes = array() ) {
-		$to = GuardNgin_Settings::get( 'alert_email' );
-		if ( ! $to ) {
-			return false;
-		}
-		$known = (array) get_option( self::ALERTED, array() );
-		$new   = array_diff_key( $problems, array_flip( $known ) );
-		$all   = GuardNgin_Fixes::all();
-		$news  = array_filter(
-			$fixes,
-			static function ( $l ) use ( $all ) {
-				// A server without the rule for WebP copies is no news: the pictures work as before.
-				return $l['ok'] ? ! empty( $all[ $l['fix'] ]['undo'] ) : 'webp-rule' !== $l['fix'];
-			}
-		);
-		$sent = false;
-		if ( $new || $news ) {
-			$titles = self::modules();
-			$text   = 'Website: ' . home_url( '/' ) . "\n";
-			$lines  = array( 0 => '', 1 => '' );
-			foreach ( $new as $i ) {
-				$lines[ empty( $i['where'] ) ? 0 : 1 ] .= '- ' . $titles[ $i['module'] ] . ': ' . $i['title'] . "\n";
-			}
-			$text .= $lines[0] ? "\nNew since the last alert:\n" . $lines[0] : '';
-			if ( $fixes ) {
-				$text .= "\nFixes:\n";
-				foreach ( $fixes as $l ) {
-					$text .= '- ' . ( isset( $all[ $l['fix'] ] ) ? $all[ $l['fix'] ]['title'] : $l['fix'] ) . ( $l['ok'] ? '. ' . $l['message'] : '. This did not work.' ) . "\n";
-				}
-			}
-			$text .= $lines[1] ? "\nAlso new, but not possible inside WordPress. These need the hosting company or the domain:\n" . $lines[1] : '';
-			$host = wp_parse_url( home_url(), PHP_URL_HOST );
-			$what = array_filter( array( $new ? count( $new ) . ' new' : '', $fixes ? count( $fixes ) . ' fixed' : '' ) );
-
-			GuardNgin_Maillog::$own = true;
-			$sent                   = wp_mail( $to, '[GuardNgin] ' . implode( ', ', $what ) . ' on ' . $host, wp_strip_all_tags( $text ) . "\n\nDetails: " . admin_url( 'admin.php?page=guardngin' ) );
-			GuardNgin_Maillog::$own = false;
-			if ( ! $sent ) {
-				return false;
-			}
-		}
-		// Solved problems leave the list, so that they are reported again when they come back.
-		update_option( self::ALERTED, array_keys( $problems ), false );
-		return $sent;
 	}
 }

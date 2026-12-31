@@ -297,9 +297,6 @@ webp_rules( 'only when it is safe', static function () {
 	server( 'closed' );
 	same( 'webp the website does not send the picture itself', array( false, false, array(), 'no', 'server', false ), webp_state() );
 	server( 'follow' );
-	GuardNgin_Settings::save( array( 'webp' => 0 ) );
-	same( 'webp the setting is off', array( false, false, array() ), array_slice( webp_state(), 0, 3 ) );
-	GuardNgin_Settings::save( array( 'webp' => 1 ) );
 	update_option( 'active_plugins', array( 'imagify/imagify.php' ) );
 	same( 'webp another picture plugin', array( false, false, array() ), array_slice( webp_state(), 0, 3 ) );
 	update_option( 'active_plugins', array() );
@@ -380,11 +377,6 @@ webp_rules( 'new pictures', static function () {
 	same( 'webp new: not even in the queue', false, $queue() );
 	server( 'follow' );
 	delete_option( GuardNgin_Rules::STATE );
-	GuardNgin_Settings::save( array( 'auto_fix' => array() ) );
-	$P::uploaded( array(), 6 );
-	$P::run();
-	same( 'webp new: the fix is not on, so nothing is written', array( null, false, false ), array( htaccess(), is_file( $copy ), $queue() ) );
-	GuardNgin_Settings::save( array( 'auto_fix' => array( 'webp-rule' => 1 ) ) );
 	$P::uploaded( array(), 6 );
 	$P::run();
 	same( 'webp new: tested with the first picture', array( array( 'webp' ), true ), array( GuardNgin_Rules::here(), is_file( $copy ) ) );
@@ -395,10 +387,10 @@ webp_rules( 'new pictures', static function () {
 group( 'webp round', static function () {
 	$t = 'GuardNgin_Tools';
 	update_option( 'guardngin_results', array( 'pictures' => array( 'items' => array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) ) ) );
-	GuardNgin_Settings::save( array( 'webp' => 0, 'alert_email' => 'alert@example.net' ) );
+	update_option( 'active_plugins', array( 'imagify/imagify.php' ) );
 	same( 'webp round: the module is checked again, also when it did not work', array( 'pictures' ), GuardNgin_Fixes::next() );
 	same( 'webp round: once per round', null, GuardNgin_Fixes::next() );
-	same( 'webp round: a server without it is no news', array( false, array() ), array( GuardNgin_Runner::alert( array(), GuardNgin_Fixes::log() ), $GLOBALS['mails'] ) );
+	same( 'webp round: a server without it is no alarm', array( array( 'info' ), array() ), array( array_column( GuardNgin_Events::all(), 'status' ), $GLOBALS['mails'] ) );
 } );
 
 // The run on a site without the plugin loads its own list of files.

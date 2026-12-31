@@ -101,7 +101,6 @@ group( '8', static function () {
 	same( '8 free again', true, (bool) $c );
 	GuardNgin_Lock::give( $c );
 
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net', 'auto_fix' => array() ) );
 	$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'started' => time(), 'todo' => array(), 'stage' => 'again', 'again' => array() );
 	same( '8 ends', true, GuardNgin_Runner::work() );
 	GuardNgin_Runner::work();
@@ -197,10 +196,10 @@ group( '13', static function () {
 
 group( '14', static function () {
 	$t = 'GuardNgin_Tools';
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net' ) );
-	GuardNgin_Runner::alert( GuardNgin_Runner::problems( array( 'errors' => array( 'items' => array( $t::item( 'errors-php', 'ask', 'Serious PHP errors: 3 in 24 hours', 'Last one: Uncaught Error: secret in /home/x' ) ) ) ) ) );
-	$b = $GLOBALS['mails'][0]['body'];
-	same( '14 no detail', array( 0, 1, true ), array( substr_count( $b, 'secret' ), substr_count( $b, 'Serious PHP errors: 3' ), false !== strpos( $b, 'admin.php?page=guardngin' ) ) );
+	update_option( GuardNgin_Runner::RESULTS, array( 'errors' => array( 'time' => time(), 'seconds' => 1, 'items' => array( $t::item( 'errors-php', 'ask', 'Serious PHP errors: 3 in 24 hours', 'Last one: Uncaught Error: secret in /home/x' ) ) ) ) );
+	GuardNgin_Runner::finish( 'daily' );
+	$b = wp_json_encode( GuardNgin_Events::all() );
+	same( '14 no detail', array( 0, 1 ), array( substr_count( $b, 'secret' ), substr_count( $b, 'Serious PHP errors: 3' ) ) );
 	$items = GuardNgin_Check_Security::judge_admins( array( 'known', 'evilguy', 'admin' ), array( 'known' ), array( 'known' ) );
 	same( '14 titles have no names', 0, preg_match( '~evilguy|: *known|"admin"~', implode( ' ', array_column( $items, 'title' ) ) ) );
 	same( '14 hidden and unknown', array( 'security-hidden-admin', 'security-admins', 'security-user-admin' ), array_column( $items, 'id' ) );
@@ -248,9 +247,9 @@ group( 'tips', static function () {
 	same( 'tip has no fix', array( 'tip', '' ), array( $tip['status'], $tip['fix'] ) );
 	same( 'tip is not a problem', array( 'x-1' ), array_keys( GuardNgin_Runner::problems( $all ) ) );
 	same( 'tip has its own list', array( 'speed-animation' ), array_keys( GuardNgin_Runner::tips( $all ) ) );
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net' ) );
-	GuardNgin_Runner::alert( GuardNgin_Runner::problems( $all ) );
-	same( 'tip is not in the email', array( 1, 0 ), array( substr_count( $GLOBALS['mails'][0]['subject'], '1 new' ), substr_count( $GLOBALS['mails'][0]['body'], 'animation' ) ) );
+	update_option( GuardNgin_Runner::RESULTS, $all );
+	GuardNgin_Runner::finish( 'daily' );
+	same( 'tip is no event', array( 'x-1' ), array_column( GuardNgin_Events::all(), 'id' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'speed-animation' ) ) );
 	same( 'tip can be ignored', array(), GuardNgin_Runner::tips( $all ) );
 	foreach ( array(

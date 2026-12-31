@@ -237,11 +237,7 @@ class GuardNgin_Updates {
 			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::RESULT );
 			return;
 		}
-		$item = call_user_func( array( GuardNgin_Runner::load( 'updates' ), 'itself' ) );
-		GuardNgin_Runner::replace( 'updates', $item, true );
-		if ( 'ask' === $item['status'] ) {
-			GuardNgin_Runner::alert( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) );
-		}
+		GuardNgin_Runner::found( 'updates', call_user_func( array( GuardNgin_Runner::load( 'updates' ), 'itself' ) ) );
 		GuardNgin_Lock::give( $lock );
 	}
 

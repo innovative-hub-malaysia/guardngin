@@ -15,11 +15,14 @@ class GuardNgin_Fixes {
 	const LOG = 'guardngin_fix_log';
 	const MAX = 100;
 
+	/** Option: automatic fixes that a person took back, or that did not work here. Fix => why, time, message, until. */
+	const OFF = 'guardngin_fix_off';
+
 	/** Fixes that write a rule in uploads/.htaccess. */
 	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
 
 	/**
-	 * All fixes. auto = may run by itself (setting), undo = the old value can come back.
+	 * All fixes. auto = always runs by itself, undo = the old value can come back.
 	 *
 	 * @return array
 	 */
@@ -35,22 +38,26 @@ class GuardNgin_Fixes {
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
 			'uploads-no-php'     => array( 'title' => 'Refuse PHP files in uploads', 'auto' => false, 'undo' => true ),
+			// Has its own button and function: know().
+			'known-admin'        => array( 'title' => 'Known administrator', 'auto' => false, 'undo' => true ),
 		);
 	}
 
 	/**
-	 * Do the next automatic fix that is switched on, needed, and not tried yet in this round.
+	 * Do the next automatic fix that is needed and not tried yet in this round. Also for a point that a person ignores:
+	 * that hides the point, it does not switch the fix off.
 	 *
 	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
 	public static function next() {
-		$on    = (array) GuardNgin_Settings::get( 'auto_fix' );
 		$all   = self::all();
 		$tried = array_column( self::since(), 'fix' );
 		$todo  = array();
-		foreach ( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) as $i ) {
-			if ( 'fix' === $i['status'] && ! empty( $all[ $i['fix'] ]['auto'] ) && ! empty( $on[ $i['fix'] ] ) && ! in_array( $i['fix'], $tried, true ) ) {
-				$todo[ $i['fix'] ][] = $i['module'] . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
+		foreach ( GuardNgin_Runner::results() as $module => $r ) {
+			foreach ( $r['items'] as $i ) {
+				if ( 'fix' === $i['status'] && ! empty( $all[ $i['fix'] ]['auto'] ) && ! in_array( $i['fix'], $tried, true ) ) {
+					$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
+				}
 			}
 		}
 		if ( ! $todo ) {
@@ -59,6 +66,60 @@ class GuardNgin_Fixes {
 		$id = key( $todo );
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
 		return self::apply( $id, 'automatic' )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
+	}
+
+	/**
+	 * A point whose automatic fix does not run here any more: a person must look, and reads why.
+	 *
+	 * @param array $i Item.
+	 * @return array
+	 */
+	public static function judge( $i ) {
+		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
+		if ( $off ) {
+			$day         = wp_date( 'Y-m-d', $off['time'] );
+			$i['status'] = 'ask';
+			$i['detail'] = trim( ( 'undone' === $off['why'] ? 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.' : 'GuardNgin tried to fix this on ' . $day . '. It did not work: ' . $off['message'] ) . ' ' . $i['detail'] );
+		}
+		return $i;
+	}
+
+	/**
+	 * Why does this automatic fix not run here?
+	 *
+	 * The rules in uploads/.htaccess are not here: GuardNgin_Rules remembers that itself, and the point says it.
+	 *
+	 * @param string $id Fix.
+	 * @return array|null why (undone, failed), time, message. Null = it runs.
+	 */
+	public static function off( $id ) {
+		$all = get_option( self::OFF, array() );
+		$off = is_array( $all ) && isset( $all[ $id ] ) ? $all[ $id ] : null;
+		return $off && ( ! $off['until'] || $off['until'] > time() ) ? $off : null;
+	}
+
+	/**
+	 * Remember that an automatic fix does not run here any more, or that it does again.
+	 *
+	 * @param string $id      Fix.
+	 * @param string $why     undone, failed, or empty: it works.
+	 * @param string $message Reason.
+	 * @param int    $until   Try again after this time. 0 = only when a person clicks.
+	 */
+	private static function stop( $id, $why, $message = '', $until = 0 ) {
+		if ( empty( self::all()[ $id ]['auto'] ) || isset( self::RULES[ $id ] ) ) {
+			return;
+		}
+		$all = get_option( self::OFF, array() );
+		$all = is_array( $all ) ? $all : array();
+		$was = $all;
+		unset( $all[ $id ] );
+		if ( $why ) {
+			$all[ $id ] = array( 'why' => $why, 'time' => time(), 'message' => $message, 'until' => $until );
+		}
+		if ( $all !== $was ) {
+			update_option( self::OFF, $all, false );
+		}
 	}
 
 	/**
@@ -90,32 +151,108 @@ class GuardNgin_Fixes {
 	 */
 	public static function apply( $id, $by = '' ) {
 		$all = self::all();
-		if ( ! isset( $all[ $id ] ) || GuardNgin_Runner::readonly() ) {
+		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Runner::readonly() ) {
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
-		$line = array(
+		$line = self::line( $id, $by );
+		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
+		self::write( $line );
+		self::stop( $id, 'failed', $line['message'] );
+		try {
+			$r = GuardNgin_Events::own(
+				static function () use ( $id, $by ) {
+					return call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ), 'automatic' === $by );
+				},
+				'fix ' . $id
+			);
+		} catch ( Throwable $e ) {
+			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
+		}
+		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
+		unset( $r['later'] );
+		self::write( array_merge( $line, $r ) );
+		self::stop( $id, $r['ok'] ? '' : 'failed', $r['message'], $later );
+		GuardNgin_Events::add( 'fix', $id, 'info', $all[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		return $r;
+	}
+
+	/**
+	 * A new line for the log.
+	 *
+	 * @param string $id Fix.
+	 * @param string $by Who started it.
+	 * @return array
+	 */
+	private static function line( $id, $by = '' ) {
+		return array(
 			'key'     => wp_generate_password( 12, false ),
 			'time'    => time(),
 			'fix'     => $id,
-			'by'      => $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ),
+			'by'      => $by ? $by : self::who(),
 			'ok'      => false,
 			'message' => 'PHP stopped during this fix.',
 			'old'     => null,
 			'new'     => null,
 			'undone'  => 0,
 		);
-		// Written before the work: when PHP dies, the line stays, and the fix is not tried for ever.
-		self::write( $line );
-		try {
-			$r = call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ), 'automatic' === $by );
-		} catch ( Throwable $e ) {
-			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
+	}
+
+	/**
+	 * Who does this?
+	 *
+	 * @return string
+	 */
+	private static function who() {
+		return is_user_logged_in() ? wp_get_current_user()->user_login : 'command line';
+	}
+
+	/**
+	 * A person knows this administrator. Never in silence: a line in History, and an event with who clicked. The event is
+	 * urgent when the person who clicks is not in the list, also when that is about the own account.
+	 *
+	 * @param string $login User name.
+	 * @return array ok, message.
+	 */
+	public static function know( $login ) {
+		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
-		self::write( array_merge( $line, $r ) );
-		return $r;
+		if ( ! in_array( $login, self::strangers(), true ) ) {
+			return array( 'ok' => false, 'message' => 'This is not an unknown administrator. Load the page again.' );
+		}
+		$list = (array) GuardNgin_Settings::get( 'approved_admins' );
+		$line = self::line( 'known-admin' );
+		$self = is_user_logged_in() && 0 === strcasecmp( $login, $line['by'] );
+		// Somebody has to be the first one: with an empty list nobody can be in it.
+		$odd = $list && is_user_logged_in() && ! GuardNgin_Settings::knows( $line['by'] );
+		GuardNgin_Settings::save( array( 'approved_admins' => array_merge( $list, array( $login ) ) ) );
+		if ( ! GuardNgin_Settings::knows( $login ) ) {
+			return array( 'ok' => false, 'message' => 'WordPress did not keep this name.' );
+		}
+		self::write( array_merge( $line, array( 'ok' => true, 'message' => $login . ' is in the list of known administrators now.', 'old' => array(), 'new' => array( 'login' => $login ) ) ) );
+		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator put their own account in the list of known administrators' : 'An administrator is in the list of known administrators now', array( 'login' => $login, 'by' => $line['by'] ) );
+		return array( 'ok' => true, 'message' => $login . ' is a known administrator now. Undo is in History.' );
+	}
+
+	/**
+	 * User names of the administrators that are not in the list. Straight from the database, as the check does it: a hack
+	 * can hide a user in wp-admin.
+	 *
+	 * @return array
+	 */
+	public static function strangers() {
+		global $wpdb;
+		$all = $wpdb->get_col( $wpdb->prepare( "SELECT u.user_login FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s ORDER BY u.ID LIMIT 200", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+		$out = array();
+		foreach ( (array) $all as $login ) {
+			if ( ! GuardNgin_Settings::knows( $login ) ) {
+				$out[] = $login;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -141,6 +278,21 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	public static function undo( $key ) {
+		return GuardNgin_Events::own(
+			static function () use ( $key ) {
+				return self::put_back( $key );
+			},
+			'undo'
+		);
+	}
+
+	/**
+	 * The work of undo().
+	 *
+	 * @param string $key Key of the log line.
+	 * @return array ok, message.
+	 */
+	private static function put_back( $key ) {
 		if ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
@@ -155,11 +307,17 @@ class GuardNgin_Fixes {
 			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
-				if ( $r['ok'] ) {
-					$log[ $n ]['undone'] = time();
-					update_option( self::LOG, $log, false );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( 'known-admin' === $line['fix'] ) {
+				$list = array();
+				foreach ( (array) GuardNgin_Settings::get( 'approved_admins' ) as $login ) {
+					if ( 0 !== strcasecmp( $login, $line['new']['login'] ) ) {
+						$list[] = $login;
+					}
 				}
-				return $r;
+				GuardNgin_Settings::save( array( 'approved_admins' => $list ) );
+				return self::undone( $n, 'This name is not in the list of known administrators any more.' );
 			}
 			foreach ( $line['new'] as $option => $value ) {
 				if ( (string) get_option( $option ) !== (string) $value ) {
@@ -169,11 +327,26 @@ class GuardNgin_Fixes {
 			foreach ( $line['old'] as $option => $value ) {
 				update_option( $option, $value );
 			}
-			$log[ $n ]['undone'] = time();
-			update_option( self::LOG, $log, false );
-			return array( 'ok' => true, 'message' => 'The old value is back.' );
+			return self::undone( $n, 'The old value is back.' );
 		}
 		return array( 'ok' => false, 'message' => 'Not found in the log.' );
+	}
+
+	/**
+	 * Write down that a fix was taken back. It does not come back by itself.
+	 *
+	 * @param int    $n       Place in the log.
+	 * @param string $message Text for the person.
+	 * @return array ok, message.
+	 */
+	private static function undone( $n, $message ) {
+		$log                 = self::log();
+		$log[ $n ]['undone'] = time();
+		update_option( self::LOG, $log, false );
+		$id = $log[ $n ]['fix'];
+		self::stop( $id, 'undone' );
+		GuardNgin_Events::add( 'known-admin' === $id ? 'user' : 'fix', $id, 'info', 'Taken back: ' . self::all()[ $id ]['title'], array( 'by' => self::who() ) );
+		return array( 'ok' => true, 'message' => $message );
 	}
 
 	/**
@@ -330,7 +503,7 @@ class GuardNgin_Fixes {
 	private static function do_empty_temp_files() {
 		GuardNgin_Runner::load( 'backup' );
 		if ( GuardNgin_Check_Backup::last_complete() < time() - 40 * DAY_IN_SECONDS ) {
-			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so nothing was deleted.' );
+			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so nothing was deleted.', 'later' => true );
 		}
 		$gone = array();
 		foreach ( GuardNgin_Tools::empty_leftovers() as $file ) {

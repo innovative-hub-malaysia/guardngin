@@ -5,6 +5,8 @@
  * @package GuardNgin
  */
 
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+
 group( 'events', static function () {
 	$E = 'GuardNgin_Events';
 	same( 'events: none', array(), $E::all() );
@@ -60,7 +62,10 @@ group( 'events: for the portal', static function () {
 		same( "events: title $in", $out, $E::all( 0, 1 )[0]['title'] );
 	}
 	// Every urgent id is a point that exists.
-	same( 'events: urgent ids', array(), array_values( array_diff( $E::URGENT, array_keys( points() ) ) ) );
+	$code = implode( '', array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'includes/checks/*.php' ) ) );
+	same( 'events: urgent ids', array(), array_values( array_filter( $E::URGENT, static function ( $id ) use ( $code ) {
+		return false === strpos( $code, "'$id'" );
+	} ) ) );
 } );
 
 group( 'schedule: the table', static function () {
@@ -328,4 +333,156 @@ group( 'own work', static function () {
 	same( 'own: nothing from outside', array(), array_filter( ( new ReflectionClass( $E ) )->getProperties(), static function ( $p ) {
 		return ! $p->isPrivate();
 	} ) );
+} );
+
+group( 'no settings', static function () {
+	// Values of 1.x: only the lists and the address for the form tests count.
+	update_option( GuardNgin_Settings::OPTION, array( 'test_email' => 'test@example.net', 'alert_email' => 'team@example.net', 'schedule' => 'off', 'form_test' => 0, 'test_phone' => '1', 'auto_fix' => array( 'default-role' => 0 ), 'auto_update' => 0, 'webp' => 0, 'shrink' => 1, 'approved_admins' => array( 'anna' ), 'ignored' => array( 'x-1' ) ) );
+	$s = GuardNgin_Settings::get();
+	same( 'settings: switches of 1.x do not count', array( 1, '0123456789', 1, false, false, false ), array( $s['form_test'], $s['test_phone'], $s['webp'], isset( $s['shrink'] ), isset( $s['alert_email'] ), isset( $s['auto_update'] ) ) );
+	GuardNgin_Settings::upgrade();
+	same( 'settings: and are gone after the update', array( 'test_email' => 'test@example.net', 'approved_admins' => array( 'anna' ), 'ignored' => array( 'x-1' ) ), get_option( GuardNgin_Settings::OPTION ) );
+	same( 'settings: the test address stays', 'test@example.net', GuardNgin_Settings::get( 'test_email' ) );
+	delete_option( GuardNgin_Settings::OPTION );
+	same( 'settings: none is built in yet', '', GuardNgin_Settings::get( 'test_email' ) );
+	GuardNgin_Settings::upgrade();
+	same( 'settings: nothing stored, nothing written', false, get_option( GuardNgin_Settings::OPTION ) );
+	same( 'settings: no page, and an old bookmark opens the dashboard', array( false, 0, true ), array( is_file( GUARDNGIN_DIR . 'admin/tab-settings.php' ), preg_match( "~'settings' *=>~", file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ) ), false !== strpos( file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ), "isset( \$tabs[ \$tab ] ) ? \$tab : 'dashboard'" ) ) );
+} );
+
+group( 'no email', static function () {
+	$t = 'GuardNgin_Tools';
+	$R = 'GuardNgin_Runner';
+	// Also when 1.x had an address for alerts.
+	update_option( GuardNgin_Settings::OPTION, array( 'alert_email' => 'team@example.net', 'test_email' => 'test@example.net', 'approved_admins' => array( 'anna' ) ) );
+	$GLOBALS['options'][ $R::RESULTS ] = array(
+		'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( $t::item( 'security-admins', 'ask', 'Unknown administrators: 1', 'evilguy' ), array( 'step' => 'settings' ) + $t::item( 'security-default-role', 'fix', 'Role of new users: editor', '', 'default-role' ) ) ),
+		'php'      => array( 'time' => time(), 'seconds' => 1, 'items' => array( $t::item( 'php-version', 'ask', 'Old PHP' ) ) ),
+	);
+	$GLOBALS['options']['default_role'] = 'editor';
+	$GLOBALS['options'][ $R::ROUND ]    = array( 'started' => time(), 'kind' => 'daily', 'used' => 0, 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array() );
+	$R::work();
+	same( 'no email: a round with an urgent problem and a fix', array( array(), 'subscriber', 1 ), array( $GLOBALS['mails'], get_option( 'default_role' ), count( wp_list_filter( GuardNgin_Events::all(), array( 'status' => 'urgent' ) ) ) ) );
+	$where = array();
+	foreach ( GuardNgin_Events::all() as $e ) {
+		if ( 'php-version' === $e['id'] ) {
+			$where = $e['data'];
+		}
+	}
+	same( 'no email: the event says who can solve it', array( 'where' => 'hosting', 'module' => 'php' ), $where );
+	$calls = array();
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $f ) {
+		foreach ( token_get_all( file_get_contents( $f ) ) as $x ) {
+			if ( is_array( $x ) && T_STRING === $x[0] && 'wp_mail' === $x[1] ) {
+				$calls[] = basename( $f );
+			}
+		}
+	}
+	same( 'no email: no call in the code', array(), $calls );
+} );
+
+group( 'fixes are always on', static function () {
+	$F    = 'GuardNgin_Fixes';
+	$R    = 'GuardNgin_Runner';
+	$t    = 'GuardNgin_Tools';
+	$GLOBALS['wpdb']->rows = array();
+	$role = static function ( $status = 'fix' ) use ( $R, $t ) {
+		update_option( $R::RESULTS, array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( array( 'step' => 'settings' ) + $t::item( 'security-default-role', $status, 'Role of new users: editor', 'Detail.', 'default-role' ) ) ) ) );
+	};
+	$point = static function () use ( $R ) {
+		$i = $R::results()['security']['items'][0];
+		return array( $i['status'], $i['detail'] );
+	};
+	$GLOBALS['options']['default_role'] = 'editor';
+	update_option( GuardNgin_Settings::OPTION, array( 'auto_fix' => array( 'default-role' => 0 ), 'ignored' => array( 'security-default-role' ) ) );
+	$role();
+	same( 'fixes: a 0 of 1.x and "ignore" do not switch it off', array( array( 'security:settings' ), 'subscriber' ), array( $F::next(), get_option( 'default_role' ) ) );
+	$e = GuardNgin_Events::all()[0];
+	same( 'fixes: an event, never urgent', array( 'fix', 'default-role', 'info', true ), array( $e['type'], $e['id'], $e['status'], $e['data']['ok'] ) );
+
+	// Undo by a person.
+	GuardNgin_Settings::save( array( 'ignored' => array() ) );
+	$F::undo( $F::log()[0]['key'] );
+	$R::finish();
+	$role();
+	list( $status, $detail ) = $point();
+	same( 'fixes: after Undo a person must look, and reads why', array( 'ask', 1 ), array( $status, preg_match( '~^Somebody took this fix back on \d{4}-\d\d-\d\d, so GuardNgin does not do it again by itself\. Detail\.$~', $detail ) ) );
+	same( 'fixes: and it does not come back', array( null, 'editor' ), array( $F::next(), get_option( 'default_role' ) ) );
+	// Also when the log has long forgotten the line.
+	update_option( $F::LOG, array() );
+	same( 'fixes: not even when the log is empty', null, $F::next() );
+	$F::apply( 'default-role', 'anna' );
+	$GLOBALS['options']['default_role'] = 'editor';
+	same( 'fixes: a click switches it on again', array( 'fix', array( 'security:settings' ) ), array( $point()[0], $F::next() ) );
+
+	// It does not work on this website.
+	$R::finish();
+	$GLOBALS['options']['default_role'] = 'editor';
+	$GLOBALS['throw_on']                = 'default_role';
+	same( 'fixes: failed', array(), $F::next() );
+	$GLOBALS['throw_on'] = '';
+	$R::finish();
+	same( 'fixes: not again, with the reason', array( 'ask', 1, null ), array( $point()[0], preg_match( '~^GuardNgin tried to fix this on .* It did not work: ~', $point()[1] ), $F::next() ) );
+	// What a check by hand shows is the same.
+	same( 'fixes: only for the automatic ones', null, $F::off( 'registration-off' ) );
+
+	// PHP died in the middle: the line before the work counts.
+	$GLOBALS['options'][ $F::OFF ] = array( 'default-role' => array( 'why' => 'failed', 'time' => time(), 'message' => 'x', 'until' => time() - 1 ) );
+	same( 'fixes: a reason that can pass is tried again later', null, $F::off( 'default-role' ) );
+	$F::apply( 'empty-temp-files', 'automatic' );
+	same( 'fixes: no backup yet is such a reason', true, $F::off( 'empty-temp-files' )['until'] > time() + 5 * DAY_IN_SECONDS );
+	same( 'fixes: own work', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php' ), "'fix ' . \$id" ) );
+} );
+
+group( 'own work in fixes', static function () {
+	$seen = array();
+	add_action( 'update_option_users_can_register', static function () use ( &$seen ) {
+		$seen[] = GuardNgin_Events::own_reason();
+	} );
+	$GLOBALS['options']['users_can_register'] = '1';
+	GuardNgin_Fixes::apply( 'registration-off' );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	update_option( 'users_can_register', '0' );
+	same( 'own: fix and undo are, a person is not', array( 'fix registration-off', 'undo', '' ), $seen );
+} );
+
+group( 'known administrators', static function () {
+	$F                  = 'GuardNgin_Fixes';
+	$GLOBALS['admins']  = array( 'anna', 'bob', 'Eve' );
+	$click              = static function ( $id, $login ) use ( $F ) {
+		$GLOBALS['stub_user'] = array( 'id' => $id, 'caps' => array( 'manage_options' ) );
+		$r                    = $F::know( $login );
+		$e                    = GuardNgin_Events::all( 0, 1 );
+		return array( $r['ok'], $e ? $e[0]['status'] : '', $e ? $e[0]['user'] : '' );
+	};
+	same( 'admins: nobody is known', array( 'anna', 'bob', 'Eve' ), $F::strangers() );
+	same( 'admins: the first one is no alarm', array( true, 'info', 'user1' ), $click( 1, 'anna' ) );
+	same( 'admins: small and capital letters', array( 'bob', 'Eve' ), $F::strangers() );
+	same( 'admins: by somebody who is not known', array( true, 'urgent', 'user1' ), $click( 1, 'bob' ) );
+	GuardNgin_Settings::save( array( 'approved_admins' => array( 'anna', 'user1' ) ) );
+	same( 'admins: by a known one', array( true, 'info', 'user1' ), $click( 1, 'bob' ) );
+	// An unknown administrator for the own account.
+	$GLOBALS['admins'][] = 'user5';
+	$r                   = $click( 5, 'user5' );
+	$e                   = GuardNgin_Events::all( 0, 1 )[0];
+	same( 'admins: nobody confirms the own account in silence', array( true, 'urgent', 'user5', 1, 'user5' ), array_merge( $r, array( substr_count( $e['title'], 'own account' ), $e['data']['login'] ) ) );
+	same( 'admins: no name in a title', 0, preg_match( '~anna|bob|user\d~', implode( ' ', array_column( GuardNgin_Events::all(), 'title' ) ) ) );
+	same( 'admins: only administrators, once', array( false, false ), array( $F::know( 'somebody' )['ok'], $F::know( 'bob' )['ok'] ) );
+	$GLOBALS['stub_user'] = array( 'id' => 3, 'caps' => array() );
+	same( 'admins: needs the right', false, $F::know( 'Eve' )['ok'] );
+	// History and Undo.
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
+	$log                  = $F::log();
+	$last                 = end( $log );
+	same( 'admins: line in History', array( 'known-admin', 'user5', true ), array( $last['fix'], $last['by'], $last['ok'] ) );
+	same( 'admins: undo', array( true, array( 'anna', 'user1', 'bob' ) ), array( $F::undo( $last['key'] )['ok'], GuardNgin_Settings::get( 'approved_admins' ) ) );
+	same( 'admins: undo once', false, $F::undo( $last['key'] )['ok'] );
+	same( 'admins: no other way in', false, $F::apply( 'known-admin' )['ok'] );
+
+	// The buttons.
+	update_option( GuardNgin_Runner::RESULTS, array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'security-admins', 'ask', 'Unknown administrators: 2', 'x' ), GuardNgin_Tools::item( 'security-headers', 'ask', 'x' ) ) ) ) );
+	$GLOBALS['admins'][] = '"><i>';
+	$html                = GuardNgin_Admin::card( 'security' );
+	same( 'admins: a button for each one, escaped', array( 3, 1, 0 ), array( substr_count( $html, 'data-do="know"' ), substr_count( $html, 'data-item="Eve"' ), substr_count( $html, '<i>' ) ) );
+	unset( $GLOBALS['admins'] );
 } );

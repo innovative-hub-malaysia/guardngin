@@ -126,7 +126,17 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		$forms = GuardNgin_Runner::load( 'forms' );
 		WP_CLI::line( $forms::warning( (int) $args[0] ) );
-		$item = $this->locked( array( $forms, 'send' ), (int) $args[0] );
+		$item = $this->locked(
+			static function ( $form ) use ( $forms ) {
+				return GuardNgin_Events::own(
+					static function () use ( $forms, $form ) {
+						return $forms::send( $form );
+					},
+					'form test'
+				);
+			},
+			(int) $args[0]
+		);
 		if ( empty( $item['id'] ) ) {
 			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'This form is on no page.' );
 		}
@@ -212,39 +222,12 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Read or change settings. Without options: show them.
+	 * Read or change the two lists of this website. Without options: show them. There are no settings.
 	 *
 	 * ## OPTIONS
 	 *
-	 * [--test_email=<email>]
-	 * : Address that receives the form tests.
-	 *
-	 * [--alert_email=<email>]
-	 * : Address that receives alerts.
-	 *
-	 * [--form_test=<onoff>]
-	 * : 1 = test the contact forms once a month, 0 = not.
-	 *
-	 * [--test_phone=<phone>]
-	 * : Phone number for the form test.
-	 *
-	 * [--test_country=<country>]
-	 * : Country for the form test.
-	 *
-	 * [--auto_update=<onoff>]
-	 * : 1 or 0.
-	 *
-	 * [--webp=<onoff>]
-	 * : 1 = make a WebP copy of new pictures, 0 = not.
-	 *
-	 * [--shrink=<onoff>]
-	 * : 1 = also replace a new JPG by a smaller one. Cannot be undone.
-	 *
 	 * [--approved_admins=<logins>]
-	 * : User names of the known administrators, with a comma.
-	 *
-	 * [--auto_fix=<ids>]
-	 * : The automatic fixes that stay on, with a comma. "none" = all off.
+	 * : User names of the known administrators, with a comma. "none" = nobody.
 	 *
 	 * [--ignored=<ids>]
 	 * : Points to ignore, with a comma. "none" = nothing.
@@ -253,26 +236,16 @@ class GuardNgin_CLI {
 	 * @param array $assoc Options.
 	 */
 	public function set( $args, $assoc ) {
-		$list = static function ( $v ) {
-			return 'none' === $v ? array() : array_filter( array_map( 'trim', explode( ',', (string) $v ) ) );
-		};
-		foreach ( array( 'test_email', 'alert_email' ) as $k ) {
-			if ( ! empty( $assoc[ $k ] ) && ! is_email( $assoc[ $k ] ) ) {
-				WP_CLI::error( $k . ' is not an email address.' );
-			}
-		}
+		$new = array();
 		foreach ( array( 'approved_admins', 'ignored' ) as $k ) {
 			if ( isset( $assoc[ $k ] ) ) {
-				$assoc[ $k ] = $list( $assoc[ $k ] );
+				$new[ $k ] = 'none' === $assoc[ $k ] ? array() : array_filter( array_map( 'trim', explode( ',', (string) $assoc[ $k ] ) ) );
 			}
 		}
-		if ( isset( $assoc['auto_fix'] ) ) {
-			$assoc['auto_fix'] = array_fill_keys( $list( $assoc['auto_fix'] ), 1 );
+		if ( $new ) {
+			GuardNgin_Settings::save( $new );
 		}
-		if ( $assoc ) {
-			GuardNgin_Settings::save( $assoc );
-		}
-		WP_CLI::line( wp_json_encode( GuardNgin_Settings::get(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**
