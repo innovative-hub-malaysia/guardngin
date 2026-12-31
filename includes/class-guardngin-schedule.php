@@ -95,6 +95,7 @@ class GuardNgin_Schedule {
 				guardngin_load_checks();
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
+				self::leave();
 			}
 		);
 		// The last line in History. After this the same process can delete GuardNgin.
@@ -104,6 +105,19 @@ class GuardNgin_Schedule {
 			}
 		);
 		GuardNgin_Quiet::over( true );
+	}
+
+	/**
+	 * Take the lines in the public folder and the file in wp-includes away.
+	 */
+	private static function leave() {
+		$age = GuardNgin_Headers::leave();
+		if ( ! ( is_multisite() && ! is_main_site() ) && GuardNgin_Includes::is_ours() ) {
+			GuardNgin_Includes::open();
+		}
+		if ( $age ) {
+			GuardNgin_Events::add( 'guard', 'hsts', 'info', 'HSTS ended together with GuardNgin', array( 'what' => 'Browsers can remember it until ' . wp_date( 'Y-m-d', time() + $age ) . '. Keep https working.' ) );
+		}
 	}
 
 	/**

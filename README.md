@@ -39,6 +39,10 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
+| `includes/class-guardngin-htaccess.php` | Safe change of a `.htaccess` outside uploads: trial folder, kept old content, test, way back. |
+| `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
+| `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
+| `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `admin/` | Dashboard, History. |
@@ -229,6 +233,25 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - In a network only the main site writes. Its rules count for all sites.
 - With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, and redirects that ask only for https or the name of the website. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed. The 5G and 6G firewall rules of All-In-One Security count as harmless, but they stop working for uploads too: they refuse odd requests, and in uploads there are only files that the server sends as they are.
 - The rule for PHP files also refuses everything in a folder whose name ends in `.php`, pictures too. When uploads has such a folder, GuardNgin writes the rule only after a person has read that.
+
+## Lines in the .htaccess of the public folder
+
+A file there that the server does not accept answers 500 for everything, and then WordPress cannot repair it. So:
+
+- Only `Header` lines in `<IfModule mod_headers.c>`, between `# BEGIN GuardNgin headers` and `# END GuardNgin headers`. Every other byte stays.
+- Nothing is written on Nginx, in a network except by the main site, or when the file is missing, a link, not writable, larger than 200 KB, has half a pair of markers or lines of somebody else in our part.
+- Order: ask the home page, another page and the login; try the same lines in a new folder in uploads (`guardngin-try-...`, one text file, deleted after it); keep the old content in the option `guardngin_htaccess_open` and in `.htaccess.guardngin` beside the file (rights 600); compare the file once more under a lock; write a new file and rename it; ask the three pages again.
+- It stays only when the home page has the same title and the new header, the others the same code, and nobody wrote into the old file meanwhile. An answer that the old file could give too counts after 12 seconds only. Everything else: the old content comes back in the same request. When others changed the file meanwhile, only our part goes.
+- PHP was killed: the first request after 60 seconds puts the old content back (`GuardNgin_Rules::finish()`). When every page answered 500, only a timer of the server that starts `wp-cron.php` without the web server could do that, or a person renames `.htaccess.guardngin`. The trial makes this nearly impossible.
+- `X-Powered-By`: only when it shows `PHP/...`. `WP Rocket/...` in the same header is no point.
+- HSTS: 86400, after 7 days 2592000, after 30 more days 31536000. Never `includeSubDomains` or `preload`. Before each step: https address, certificate in order for 14 days, http goes to https, home page 200. A problem with the certificate starts the time again. Not in a network, and not when another website is in a folder below (its own `wp-load.php`, or a folder named like a domain), because the file counts for that one too.
+- Undo of HSTS sends `max-age=0` for 30 days, then the timer takes the line out. When GuardNgin is switched off or deleted the whole part goes at once, because nobody would take a last line out later. Browsers then keep HSTS until their time is over, which does no harm while https works. History has the date.
+- A result that did not work is tried again: no answer after 6 days, a server that refuses after 90 days.
+- No check of GuardNgin watches the `.htaccess` of the public folder. The file change detection of All-In-One Security does, and will name it once after each change.
+
+`wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
+
+Old logins: `session_tokens` of everybody with `manage_options`. The update has the old text as a condition, so a login of the same moment is not lost. The person who clicks "Check now" keeps the own login until the next night.
 
 ## Limits of "Signs of a hack"
 

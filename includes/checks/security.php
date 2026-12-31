@@ -74,7 +74,7 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden' );
+		return array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'hidden', 'response', 'includes', 'logins' );
 	}
 
 	/**
@@ -597,8 +597,35 @@ class GuardNgin_Check_Security {
 		if ( isset( $missing['x-frame-options'], $r['headers']['content-security-policy'] ) && false !== stripos( (string) wp_json_encode( $r['headers']['content-security-policy'] ), 'frame-ancestors' ) ) {
 			unset( $missing['x-frame-options'] );
 		}
-		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) . ( isset( $r['headers']['strict-transport-security'] ) ? 'HSTS is on.' : 'HSTS is not on. Only after SSL has worked for a month: it cannot be undone quickly.' ) );
+		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) );
 		return $out;
+	}
+
+	/**
+	 * Does the website show the version of PHP, and is HSTS on?
+	 *
+	 * @return array
+	 */
+	public static function response() {
+		return GuardNgin_Headers::points();
+	}
+
+	/**
+	 * Do PHP files in wp-includes open directly?
+	 *
+	 * @return array
+	 */
+	public static function includes() {
+		return GuardNgin_Includes::points();
+	}
+
+	/**
+	 * Old logins of administrators.
+	 *
+	 * @return array
+	 */
+	public static function logins() {
+		return GuardNgin_Logins::points();
 	}
 
 	/**
@@ -607,7 +634,7 @@ class GuardNgin_Check_Security {
 	 * @param string $host Host name.
 	 * @return int|null
 	 */
-	private static function ssl_days( $host ) {
+	public static function ssl_days( $host ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}

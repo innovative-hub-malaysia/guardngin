@@ -7,6 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+foreach ( array( 'htaccess', 'headers', 'includes', 'logins' ) as $guardngin_file ) {
+	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
+}
+
 /**
  * Class GuardNgin_Fixes
  */
@@ -20,6 +25,9 @@ class GuardNgin_Fixes {
 
 	/** Fixes that write a rule in uploads/.htaccess. */
 	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
+
+	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes' );
 
 	/**
 	 * All fixes. auto = always runs by itself, undo = the old value can come back.
@@ -37,6 +45,11 @@ class GuardNgin_Fixes {
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
+			'hide-php'           => array( 'title' => 'Do not show the version of PHP', 'auto' => true, 'undo' => true ),
+			'hsts'               => array( 'title' => 'Browsers open the website only with https (HSTS)', 'auto' => true, 'undo' => true ),
+			'hsts-end'           => array( 'title' => 'Take the line for HSTS out', 'auto' => true, 'undo' => false ),
+			'close-includes'     => array( 'title' => 'Close the PHP files of WordPress for direct visits', 'auto' => true, 'undo' => true ),
+			'end-old-logins'     => array( 'title' => 'End old logins of administrators', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
@@ -82,7 +95,7 @@ class GuardNgin_Fixes {
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
+		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ? $todo[ $id ] : array();
 	}
 
 	/**
@@ -236,7 +249,8 @@ class GuardNgin_Fixes {
 		} catch ( Throwable $e ) {
 			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
 		}
-		$later = empty( $r['later'] ) ? 0 : time() + 6 * DAY_IN_SECONDS;
+		// Days until the next try by itself. true = the usual ones.
+		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
@@ -525,6 +539,10 @@ class GuardNgin_Fixes {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( in_array( $line['fix'], self::FILES, true ) ) {
+				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -745,6 +763,31 @@ class GuardNgin_Fixes {
 	/** Tables of the old type. @return array */
 	private static function do_innodb() {
 		return GuardNgin_Tidy::to_innodb();
+	}
+
+	/** Version of PHP. @return array */
+	private static function do_hide_php() {
+		return GuardNgin_Headers::hide_php();
+	}
+
+	/** HSTS, one step. @return array */
+	private static function do_hsts() {
+		return GuardNgin_Headers::hsts();
+	}
+
+	/** The end of HSTS. @return array */
+	private static function do_hsts_end() {
+		return GuardNgin_Headers::hsts_end();
+	}
+
+	/** PHP files in wp-includes. @return array */
+	private static function do_close_includes() {
+		return GuardNgin_Includes::close();
+	}
+
+	/** Old logins. @return array */
+	private static function do_end_old_logins() {
+		return GuardNgin_Logins::end();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

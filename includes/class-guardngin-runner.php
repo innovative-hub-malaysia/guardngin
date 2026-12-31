@@ -63,6 +63,11 @@ class GuardNgin_Runner {
 		'security.website'     => 'weekly',
 		'security.home_page'   => 'daily',
 		'security.hidden'      => 'weekly',
+		// Version of PHP and HSTS. A problem with the certificate must be seen before HSTS gets longer.
+		'security.response'    => 'daily',
+		// An update of WordPress can remove the file that closes wp-includes. The website itself is asked once a week.
+		'security.includes'    => 'daily',
+		'security.logins'      => 'daily',
 		// Changes past WordPress: administrators, plugins, loader files, settings, PHP files in uploads.
 		'hacked.picture'       => 'daily',
 		'hacked.uploads'       => 'daily',

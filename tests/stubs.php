@@ -604,7 +604,7 @@ class Fake_Db {
 		} ) ), 0, isset( $q[1][1] ) ? $q[1][1] : null );
 	}
 	public function get_var( $q ) {
-		if ( 'guardngin_rules_open' === $q[1][0] ) {
+		if ( in_array( $q[1][0], array( 'guardngin_rules_open', 'guardngin_htaccess_open' ), true ) ) {
 			return get_option( $q[1][0], null );
 		}
 		if ( false !== strpos( $q[0], 'post_content LIKE' ) ) {
