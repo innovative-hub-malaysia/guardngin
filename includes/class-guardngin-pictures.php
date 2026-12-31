@@ -112,14 +112,43 @@ class GuardNgin_Pictures {
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Lock::give( $lock );
 			}
+			if ( ! self::look_again() ) {
+				wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::NIGHT );
+			}
 			return;
 		}
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
 		$more = self::old( time() + 45 );
+		if ( ! $more && ! self::look_again() ) {
+			// Somebody is checking. The next call is planned already.
+			return;
+		}
 		wp_clear_scheduled_hook( self::NIGHT );
 		if ( $more ) {
 			wp_schedule_single_event( time() + ( $day ? 5 : 1 ) * MINUTE_IN_SECONDS, self::NIGHT );
+		}
+	}
+
+	/**
+	 * The old pictures are done for now: the points on the dashboard are from before this work. Only reads the database.
+	 *
+	 * @return bool False = later again, somebody has the lock or the time is up.
+	 */
+	private static function look_again() {
+		if ( GuardNgin_Runner::readonly() || ! isset( GuardNgin_Runner::results()['pictures'] ) ) {
+			return true;
+		}
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			return false;
+		}
+		GuardNgin_Job::clock();
+		try {
+			return GuardNgin_Runner::slice( 'pictures:progress,problems' );
+		} finally {
+			GuardNgin_Job::clock( null );
+			GuardNgin_Lock::give( $lock );
 		}
 	}
 

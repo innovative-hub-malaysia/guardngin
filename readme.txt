@@ -62,6 +62,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * No false alarm any more for the update cache of paid plugins, and for missing pictures in posts of a plugin that is gone.
 * When the database cannot be written and errors are shown, GuardNgin prints nothing into the answer of a form any more. The error is in the log of the server.
 * The form of a visitor never starts the question to GitHub for a new version.
+* The points about pictures are counted again when the old pictures stop for the night.
 
 = 1.2.1 =
 * Old pictures get a WebP copy too, a few at a time every night. The dashboard shows how far it is, and how much smaller the pictures are for visitors.

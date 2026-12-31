@@ -232,3 +232,31 @@ group( 'trial: switched off, deleted, all in one process', static function () {
 	wipe( $dir );
 	same( 'off: without its files it still does not stop PHP', 'CAUGHT ALIVE:2', substr( $out, -300 ) );
 } );
+
+group( 'trial: the picture points after the night', static function () {
+	$P                  = 'GuardNgin_Pictures';
+	$GLOBALS['wpdb']    = new Fake_Db();
+	$GLOBALS['cron']    = array();
+	$old                = array( 'time' => 5, 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'pictures-webp', 'info', '0 of 29 pictures have a WebP copy' ) + array( 'step' => 'progress' ), GuardNgin_Tools::item( 'pictures-big', 'info', 'x' ) + array( 'step' => 'uploads' ) ) );
+	$ids                = static function () {
+		return array_column( get_option( GuardNgin_Runner::RESULTS )['pictures']['items'], 'id' );
+	};
+	foreach ( array( 3 => 'night', 13 => 'morning' ) as $hour => $name ) {
+		$GLOBALS['options'] = array( GuardNgin_Runner::RESULTS => array( 'pictures' => $old ) );
+		$GLOBALS['cron']    = array();
+		$GLOBALS['zone']    = sprintf( '%+03d:00', ( $hour - (int) gmdate( 'G' ) + 36 ) % 24 - 12 );
+		// Here browsers do not get the copies, so the point goes when it is looked at again.
+		$lock = GuardNgin_Lock::take();
+		$P::night();
+		same( "$name: while a check runs, later", array( array( 'pictures-webp', 'pictures-big' ), true ), array( $ids(), isset( $GLOBALS['cron'][ $P::NIGHT ] ) ) );
+		GuardNgin_Lock::give( $lock );
+		$P::night();
+		same( "$name: looked at again, then it is over", array( array( 'pictures-big' ), false ), array( $ids(), isset( $GLOBALS['cron'][ $P::NIGHT ] ) ) );
+		same( "$name: the lock is free", true, '' !== ( $lock = GuardNgin_Lock::take() ) );
+		GuardNgin_Lock::give( $lock );
+	}
+	$GLOBALS['options'] = array();
+	$P::night();
+	same( 'night: without a first check there is no half result', false, get_option( GuardNgin_Runner::RESULTS ) );
+	unset( $GLOBALS['zone'] );
+} );

@@ -182,6 +182,7 @@ New uploads get their copy between two rounds, old pictures at night. See "Old p
 - One copy that is larger than half of the proof waits for the next part, which proves enough for it. Copies over 10 MB are left out.
 - The proof fails, or a copy cannot be written: nothing is written for a week, and the dashboard says that the space is nearly full. A full disk never counts as a fault of the picture. New uploads then try again every hour.
 - When nothing ran for three nights, because nobody opens the website then, it works by day in the same way, with five minutes of pause, and only in the background request of WordPress (not with `ALTERNATE_WP_CRON`).
+- When it stops for the night, the points about pictures on the dashboard are counted again, from the database only.
 - Once a week all finished pictures are measured again.
 - `GuardNgin_Pictures::saved()` and `wp guardngin pictures` give the totals. "Before" is what a visitor would get without WebP. The copies need extra space, so nothing here is saved space on the server.
 - WordPress starts timed jobs when somebody opens the website. A real cron job of the hosting company is better for a website without visitors at night.
