@@ -751,6 +751,10 @@ group( 'the way back', static function () use ( $auto_pair ) {
 		same( "back, $n: the person sees it", 1, preg_match( '~^GuardNgin 99\.1\.0 did not work on this website: the home page answers 500\. Version \S+ is back\.$~', implode( '', $GLOBALS['up']->shown ) ) );
 		same( "back, $n: an event", array( 'update', 'info' ), array_values( array_intersect_key( GuardNgin_Events::all()[0], array( 'type' => 1, 'status' => 1 ) ) ) );
 	}
+	update_option( 'guardngin_versions', array( 'plugin:' . GUARDNGIN_BASENAME => '99.1.0', 'plugin:a/a.php' => '1.0' ) );
+	$go( array( 'new home' => 500 ), true );
+	same( 'back: the list of versions knows it', array( 'plugin:' . GUARDNGIN_BASENAME => GUARDNGIN_VERSION, 'plugin:a/a.php' => '1.0' ), get_option( 'guardngin_versions' ) );
+	delete_option( 'guardngin_versions' );
 	same( 'back: only the login is broken', $back, $go( array( 'new login' => 500 ) ) );
 	same( 'back: an empty page', $back, $go( array( 'new home' => -200 ) ) );
 	same( 'back: no answer', $back, $go( array( 'new home' => 0 ) ) );

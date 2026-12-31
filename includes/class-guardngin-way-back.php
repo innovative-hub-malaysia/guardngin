@@ -189,6 +189,12 @@ class GuardNgin_Way_Back {
 					return null;
 				}
 				update_option( GuardNgin_Updates::BAD, array( 'version' => $open['to'], 'time' => time(), 'why' => $why ), false );
+				// GuardNgin_Record keeps the versions of its last look. This one is our own work, not an old version from outside.
+				$seen = get_option( 'guardngin_versions' );
+				if ( isset( $seen[ 'plugin:' . GUARDNGIN_BASENAME ] ) ) {
+					$seen[ 'plugin:' . GUARDNGIN_BASENAME ] = $open['from'];
+					update_option( 'guardngin_versions', $seen, false );
+				}
 				self::close( $fs );
 				GuardNgin_Updates::soon();
 				GuardNgin_Events::add( 'update', 'updates-itself', 'info', 'GuardNgin ' . $open['to'] . ' did not work here, version ' . $open['from'] . ' is back', array( 'why' => $why ) );
