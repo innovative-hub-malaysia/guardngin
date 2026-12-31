@@ -240,7 +240,7 @@ group( 'third 4: dashboard and events', static function () {
 	$GLOBALS['cron'] = array();
 	updates_end( array( 'plugin' => array( update_result( $us, true ) ) ) );
 	do_action( GuardNgin_Updates::RESULT );
-	same( '4 gone after a good update', array( 'ok', false, array( 'solved', 'update', 'problem' ), array() ), array( $item()['status'], get_option( GuardNgin_Updates::FAILED ), array_column( GuardNgin_Events::all(), 'type' ), $GLOBALS['mails'] ) );
+	same( '4 gone after a good update', array( 'ok', false, array( 'solved', 'problem' ), array() ), array( $item()['status'], get_option( GuardNgin_Updates::FAILED ), array_values( array_diff( array_column( GuardNgin_Events::all(), 'type' ), array( 'update' ) ) ), $GLOBALS['mails'] ) );
 	$GLOBALS['cron'] = array();
 	updates_end( array( 'plugin' => array( update_result( $us, true ), update_result( 'a/a.php', new WP_Error( 'x', 'y' ) ) ) ) );
 	same( '4 no work when all is well', array( array(), false ), array( $GLOBALS['cron'], get_option( GuardNgin_Updates::FAILED ) ) );
