@@ -536,7 +536,7 @@ group( 'join: the update itself takes the first look', static function () {
 } );
 
 group( 'join: a login does not hide what was changed in the database', static function () {
-	$night = static function ( $do ) {
+	$night = static function ( $do, $old_wp = '' ) {
 		old_site( array( 1 => 'anna' ), array( 'anna' ) );
 		confirm( 'anna' );
 		night();
@@ -544,8 +544,8 @@ group( 'join: a login does not hide what was changed in the database', static fu
 		$do();
 		$old                             = clone $GLOBALS['people'][1];
 		$GLOBALS['people'][1]->user_pass = 'hash newer';
-		$GLOBALS['doing']                = 'authenticate';
-		do_action( 'wp_set_password', 'x', 1, $old );
+		$GLOBALS['doing']                = 'reset' === $old_wp ? '' : 'authenticate';
+		$old_wp ? do_action( 'wp_set_password', 'x', 1 ) : do_action( 'wp_set_password', 'x', 1, $old );
 		$GLOBALS['doing'] = '';
 		news();
 		return night()[1];
@@ -557,6 +557,17 @@ group( 'join: a login does not hide what was changed in the database', static fu
 	same( 'login: another email in the database', array( 'hacked-changed urgent', 'watch-admin-email todo' ), $night( static function () {
 		$GLOBALS['people'][1]->user_email = 'evil@example.org';
 	} ) );
+	// Before WordPress 6.7 the hook has no old data.
+	$evil = static function () {
+		$GLOBALS['people'][1]->user_pass  = 'hash of evil';
+		$GLOBALS['people'][1]->user_email = 'evil@example.org';
+	};
+	same( 'login before 6.7: password and email in the database', array( 'hacked-changed urgent', 'watch-admin-email todo' ), $night( $evil, 'login' ) );
+	same( 'login before 6.7: another password in the database', array( 'hacked-changed urgent', 'watch-admin-password todo' ), $night( static function () {
+		$GLOBALS['people'][1]->user_pass = 'hash of evil';
+	}, 'login' ) );
+	same( 'reset before 6.7: another email in the database', array( 'hacked-changed urgent', 'watch-admin-email todo' ), $night( $evil, 'reset' ) );
+	same( 'reset before 6.7: nothing else was changed, no alarm', array(), $night( static function () {}, 'reset' ) );
 } );
 
 group( 'join: History says what and who', static function () {

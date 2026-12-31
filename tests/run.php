@@ -12,6 +12,7 @@ error_reporting( E_ALL );
 define( 'ABSPATH', str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-' . getmypid() . '/' );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
 define( 'WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins' );
+define( 'WPMU_PLUGIN_DIR', WP_CONTENT_DIR . '/mu-plugins' );
 define( 'WPINC', 'wp-includes' );
 foreach ( array( 'MINUTE' => 60, 'HOUR' => 3600, 'DAY' => 86400, 'WEEK' => 604800 ) as $k => $v ) {
 	define( $k . '_IN_SECONDS', $v );

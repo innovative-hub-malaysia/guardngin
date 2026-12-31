@@ -649,7 +649,8 @@ class GuardNgin_Watch {
 	 * @param int         $user   User.
 	 * @param bool        $admin  Administrator now?
 	 * @param bool        $joined Became administrator just now.
-	 * @param object|null $old    User data before the change, when WordPress gives it.
+	 * @param object|false|null $old User data before the change, when WordPress gives it. false = a new password, and
+	 *                               WordPress does not say what was there before.
 	 */
 	private static function note_user( $user, $admin, $joined = false, $old = null ) {
 		$u     = $admin ? get_userdata( $user ) : false;
@@ -659,7 +660,8 @@ class GuardNgin_Watch {
 		if ( $u ) {
 			list( $all, $ours ) = self::kept( self::OPTION );
 			$known              = $was ? $was['value'] : ( $ours && isset( $all['parts']['admins'][ $user ] ) ? $all['parts']['admins'][ $user ] : null );
-			if ( ! $joined && $known && is_object( $old ) && self::person( $old ) !== $known ) {
+			$before             = is_object( $old ) ? self::person( $old ) : ( false === $old && $known ? array_merge( self::person( $u ), array( 'pass' => $known['pass'] ) ) : $known );
+			if ( ! $joined && $known && $before !== $known ) {
 				// Somebody changed this user past WordPress before. The next comparison must still see that.
 				return;
 			}
@@ -827,7 +829,12 @@ class GuardNgin_Watch {
 		if ( ! self::is_administrator( $u ) ) {
 			return;
 		}
-		self::note_user( $user, true, false, $old );
+		if ( ! is_object( $old ) && doing_filter( 'authenticate' ) ) {
+			// Before WordPress 6.7. It saves a password again only when the database had an old kind of sum, as somebody
+			// who changes it there by hand would write. The next comparison must see that.
+			return;
+		}
+		self::note_user( $user, true, false, is_object( $old ) ? $old : false );
 		if ( doing_filter( 'authenticate' ) || ( is_object( $old ) && ! empty( $old->user_pass ) && wp_check_password( $password, $old->user_pass ) ) ) {
 			return;
 		}
