@@ -148,6 +148,9 @@ class GuardNgin_Check_Pictures {
 			return $served;
 		}
 		$why = GuardNgin_Rules::why_not( 'webp' );
+		if ( GuardNgin_Rules::stuck() ) {
+			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies waits: uploads/.htaccess is not in order yet', 'See the part Files.' );
+		}
 		if ( 'undone' === $why ) {
 			return $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy: the rule for browsers was taken out', 'Somebody used Undo. The button writes the rule again.', 'webp-rule' );
 		}

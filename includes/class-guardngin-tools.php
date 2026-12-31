@@ -40,6 +40,7 @@ class GuardNgin_Tools {
 			'files-plugin-folders'   => 'hosting',
 			'files-uploads-php'      => 'hosting',
 			'files-uploads-rule'     => 'hosting',
+			'files-htaccess'         => 'hosting',
 			'files-open-copies'      => 'hosting',
 			'files-owner'            => 'hosting',
 			'speed-compressed'       => 'hosting',

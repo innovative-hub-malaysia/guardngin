@@ -23,6 +23,12 @@ class GuardNgin_Rules {
 	/** Option while a rule is being tested: time, old content, and a copy that was made for the test. */
 	const OPEN = 'guardngin_rules_open';
 
+	/** Seconds: how long a test may work, and after how long another request puts the old content back. */
+	const LIMIT = 25;
+	const WAIT  = 60;
+
+	const STUCK = 'An earlier change of uploads/.htaccess is not finished yet. Nothing was changed.';
+
 	/** After this time a rule that did not work is tried again: the website may have moved. */
 	const AGAIN = 90 * DAY_IN_SECONDS;
 
@@ -41,6 +47,20 @@ class GuardNgin_Rules {
 		'RewriteRule \.(php[0-9]?|phtml|phar)$ - [F,L,NC]' => self::PHP[0],
 		'<FilesMatch "\.(png|jpe?g|webp)$">'               => self::VARY,
 	);
+
+	/**
+	 * Key of the old content that this process keeps, and the end of its test.
+	 *
+	 * @var string
+	 */
+	private static $mine = '';
+
+	/**
+	 * When must this test be over? 0 = no test.
+	 *
+	 * @var float
+	 */
+	private static $until = 0;
 
 	/**
 	 * Hooks.
@@ -104,18 +124,19 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * The rule lines between our markers, without comments.
+	 * The rule lines between our markers.
 	 *
 	 * @param string|null $text Content.
+	 * @param bool        $all  Comments too.
 	 * @return array
 	 */
-	private static function ours( $text ) {
+	private static function ours( $text, $all = false ) {
 		$part = preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b[^\n]*\n(.*?)^[ \t]*# END ' . self::MARK . '\b~ms', (string) $text, $m ) ? $m[1] : '';
 		return array_values(
 			array_filter(
 				array_map( 'trim', explode( "\n", $part ) ),
-				static function ( $line ) {
-					return '' !== $line && '#' !== $line[0];
+				static function ( $line ) use ( $all ) {
+					return '' !== $line && ( $all || '#' !== $line[0] );
 				}
 			)
 		);
@@ -134,14 +155,31 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * Content without our part.
+	 * The content with exactly these rules between our markers. Every other byte stays, also CRLF and a last line
+	 * without an end. Without a rule the markers go too, and the content is what it was before they came.
 	 *
-	 * @param string|null $text Content.
-	 * @return string
+	 * @param string|null $text  Content.
+	 * @param array       $rules php, webp.
+	 * @return string|null Null when nothing is left.
 	 */
-	private static function rest( $text ) {
-		$rest = preg_replace( '~^[ \t]*# BEGIN ' . self::MARK . '\b.*?^[ \t]*# END ' . self::MARK . '\b[^\n]*(\n|\z)~ms', '', (string) $text );
-		return null === $rest ? (string) $text : $rest;
+	private static function with( $text, $rules ) {
+		$text = (string) $text;
+		$old  = preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b.*?^[ \t]*# END ' . self::MARK . '\b[^\r\n]*(\r?\n|\z)~ms', $text, $m, PREG_OFFSET_CAPTURE );
+		$eol  = false !== strpos( $old ? $m[0][0] : $text, "\r\n" ) ? "\r\n" : "\n";
+		$part = implode( $eol, array_merge( array( '# BEGIN ' . self::MARK ), self::lines( $rules, self::ours( $text ) ), array( '# END ' . self::MARK ) ) );
+		if ( $old ) {
+			$head = substr( $text, 0, $m[0][1] );
+			$tail = substr( $text, $m[0][1] + strlen( $m[0][0] ) );
+			if ( $rules ) {
+				$text = $head . $part . $m[1][0] . $tail;
+			} else {
+				// Our part is the end of the file and has no line end: then the line end before it came with it.
+				$text = ( '' === $m[1][0] ? preg_replace( '~\r?\n\z~', '', $head ) : $head ) . $tail;
+			}
+		} elseif ( $rules ) {
+			$text .= '' === $text || "\n" === substr( $text, -1 ) ? $part . $eol : $eol . $part;
+		}
+		return '' === $text ? null : $text;
 	}
 
 	/**
@@ -163,110 +201,170 @@ class GuardNgin_Rules {
 			return 'In a network the main site takes care of it, for all sites.';
 		}
 		$text = (string) self::read();
-		// With only one of the two markers WordPress would delete everything after it.
+		if ( is_link( self::file() ) ) {
+			return 'uploads/.htaccess is a link to another file. GuardNgin leaves it alone.';
+		}
+		// With only one of the two markers nobody knows where our part ends.
 		if ( preg_match_all( '~# (BEGIN|END) ' . self::MARK . '\b~', $text, $m ) && array( 'BEGIN', 'END' ) !== $m[1] ) {
 			return 'The markers "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess are not one pair. GuardNgin leaves the file alone.';
 		}
-		if ( array_diff( self::ours( $text ), self::lines( array( 'php', 'webp' ) ), array_keys( self::OLDER ) ) ) {
+		if ( array_diff( self::ours( $text, true ), self::lines( array( 'php', 'webp' ) ), array_keys( self::OLDER ) ) ) {
 			return 'The part between "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess has lines of somebody else. GuardNgin leaves them alone.';
 		}
-		return is_writable( is_file( self::file() ) ? self::file() : dirname( self::file() ) ) ? '' : 'PHP may not write uploads/.htaccess.'; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return is_writable( dirname( self::file() ) ) && ( ! is_file( self::file() ) || is_writable( self::file() ) ) ? '' : 'PHP may not write uploads/.htaccess.'; // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 
 	/**
-	 * Put exactly these rules between our markers. All other lines stay. Without a rule the markers go too.
+	 * Put exactly these rules between our markers.
 	 *
 	 * @param array $rules php, webp.
 	 * @return bool
 	 */
 	private static function write( $rules ) {
-		$text = self::read();
-		if ( $rules ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-			insert_with_markers( self::file(), self::MARK, self::lines( $rules, self::ours( $text ) ) );
-		} elseif ( null !== $text ) {
-			self::put( '' === trim( self::rest( $text ) ) ? null : self::rest( $text ) );
-		}
-		$now = self::read();
-		return self::here( $now ) === $rules && self::same_rest( $text, $now );
+		return self::put( self::with( self::read(), $rules ) );
 	}
 
 	/**
-	 * Write the file, or delete it.
+	 * Write the file, or delete it. The new content goes in a file beside it, is read again, and takes the place in one
+	 * step: on a full disk the file is never empty or cut off.
 	 *
 	 * @param string|null $text Content.
+	 * @return bool Does the file have this content now?
 	 */
 	private static function put( $text ) {
+		$file = self::file();
+		$tmp  = $file . '.gn-tmp';
+		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
 		if ( null !== $text ) {
-			file_put_contents( self::file(), $text, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		} elseif ( is_file( self::file() ) ) {
-			unlink( self::file() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$n = @file_put_contents( $tmp, $text );
+			if ( strlen( $text ) === $n && file_get_contents( $tmp ) === $text ) {
+				@chmod( $tmp, is_file( $file ) ? fileperms( $file ) & 0777 : 0644 );
+				@rename( $tmp, $file );
+			}
+		} elseif ( is_file( $file ) ) {
+			@unlink( $file );
 		}
+		clearstatcache();
+		if ( is_file( $tmp ) ) {
+			@unlink( $tmp );
+		}
+		// phpcs:enable
+		return self::read() === $text;
 	}
 
 	/**
-	 * Do two contents differ only in our part?
+	 * The saved old content, asked from the database itself: another process may have changed it.
 	 *
-	 * @param string|null $a Content.
-	 * @param string|null $b Content.
+	 * @return array|null time, key, was, copy. After a failed try also tries and next.
+	 */
+	private static function kept() {
+		global $wpdb;
+		$keep = maybe_unserialize( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s LIMIT 1", self::OPEN ) ) );
+		return is_array( $keep ) ? $keep : null;
+	}
+
+	/**
+	 * Is an earlier change still not finished? Tries to finish it first.
+	 *
 	 * @return bool
 	 */
-	private static function same_rest( $a, $b ) {
-		$clean = static function ( $text ) {
-			return trim( str_replace( "\r", '', self::rest( $text ) ) );
-		};
-		return $clean( $a ) === $clean( $b );
+	public static function stuck() {
+		$keep = self::kept();
+		if ( ! $keep || GuardNgin_Runner::readonly() ) {
+			return (bool) $keep;
+		}
+		return ( isset( $keep['next'] ) || $keep['time'] < time() - self::WAIT ) ? ! self::back() : true;
 	}
 
 	/**
-	 * Keep the old content in a safe place, before anything is written.
+	 * Keep the old content in a safe place, before anything is written. A content that is kept there already is never
+	 * replaced, except by the same process.
 	 *
 	 * @param string $copy Copy of a picture that is made for the test.
 	 * @return bool
 	 */
 	private static function open( $copy = '' ) {
-		$text = self::read();
-		$keep = array( 'time' => time(), 'was' => null === $text ? null : base64_encode( $text ), 'copy' => $copy ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
+		$keep = self::kept();
+		if ( $keep && $keep['key'] !== self::$mine && self::stuck() ) {
+			return false;
+		}
+		self::$mine = wp_generate_password( 20, false );
+		$text       = self::read();
+		$keep       = array( 'time' => time(), 'key' => self::$mine, 'was' => null === $text ? null : base64_encode( $text ), 'copy' => $copy ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
 		update_option( self::OPEN, $keep, true );
 		static $hooked = false;
 		if ( ! $hooked ) {
 			$hooked = true;
 			// Also when PHP stops with an error or after its last second.
-			register_shutdown_function( array( __CLASS__, 'back' ) );
+			register_shutdown_function( array( __CLASS__, 'end' ) );
 		}
-		return get_option( self::OPEN ) === $keep;
+		return self::kept() === $keep;
 	}
 
 	/**
-	 * The test did not end well: the old content comes back, and a copy for the test goes.
+	 * The test went well. Only when the old content is still kept by this process: else somebody has put it back.
+	 *
+	 * @return bool
+	 */
+	private static function done() {
+		$keep = self::kept();
+		if ( ! $keep || $keep['key'] !== self::$mine || $keep['time'] < time() - self::WAIT + 15 ) {
+			return false;
+		}
+		delete_option( self::OPEN );
+		return ! self::kept();
+	}
+
+	/**
+	 * The test did not end well: put back what this process has kept.
+	 */
+	public static function end() {
+		$keep = self::$mine ? self::kept() : null;
+		if ( $keep && $keep['key'] === self::$mine ) {
+			self::back();
+		}
+		self::$mine = '';
+	}
+
+	/**
+	 * Put the old content back, and delete the copy for the test. The old content is only forgotten when the file reads
+	 * as it must. Otherwise it stays, and is tried again later.
+	 *
+	 * @return bool
 	 */
 	public static function back() {
-		$keep = get_option( self::OPEN );
-		if ( ! is_array( $keep ) ) {
-			return;
-		}
-		$was = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
-		$now = self::read();
-		if ( $now !== $was ) {
-			// Somebody else changed other lines in the meantime: then only our part goes back.
-			self::same_rest( $was, $now ) ? self::put( $was ) : self::write( self::here( $was ) );
+		$keep = self::kept();
+		if ( ! $keep ) {
+			return true;
 		}
 		if ( $keep['copy'] && is_file( $keep['copy'] ) ) {
 			unlink( $keep['copy'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}
-		delete_option( self::OPEN );
+		$was = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$now = self::read();
+		// Somebody else changed other lines in the meantime: then only our part goes back.
+		$goal = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ) );
+		if ( $now === $goal || self::put( $goal ) ) {
+			delete_option( self::OPEN );
+			return true;
+		}
+		$keep['tries'] = isset( $keep['tries'] ) ? $keep['tries'] + 1 : 1;
+		$keep['next']  = time() + array( 1, 10, 60, 600, 1440 )[ min( 4, $keep['tries'] - 1 ) ] * MINUTE_IN_SECONDS;
+		update_option( self::OPEN, $keep, true );
+		return false;
 	}
 
 	/**
 	 * PHP was killed during a test: put the old content back in the next request. Asks only what WordPress has loaded
-	 * anyway, and does not disturb a test that is still running.
+	 * anyway, does not disturb a test that is still running, and gives up after five tries. Then the checks go on with it.
 	 */
 	public static function finish() {
 		$all  = wp_load_alloptions();
 		$keep = empty( $all[ self::OPEN ] ) ? null : maybe_unserialize( $all[ self::OPEN ] );
-		if ( is_array( $keep ) && $keep['time'] < time() - MINUTE_IN_SECONDS ) {
-			self::back();
+		if ( ! is_array( $keep ) || ( isset( $keep['next'] ) ? $keep['next'] : $keep['time'] + self::WAIT ) > time() || ( isset( $keep['tries'] ) && $keep['tries'] >= 5 ) ) {
+			return;
 		}
+		self::back();
 	}
 
 	/**
@@ -315,8 +413,12 @@ class GuardNgin_Rules {
 	 */
 	private static function ask( $path, $accept = 'image/png,image/jpeg' ) {
 		$url = wp_get_upload_dir()['baseurl'] . '/' . str_replace( '%2F', '/', rawurlencode( $path ) );
-		// The number at the end: no cache may answer.
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => 5, 'headers' => array( 'Accept' => $accept ) ) );
+		$time = self::$until ? min( 5, ( self::$until - microtime( true ) ) / 2 ) : 5;
+		if ( $time < 0.5 ) {
+			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
+		}
+		// The number at the end: no cache may answer. One redirect at most, so one question takes at most twice the time.
+		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => 1, 'headers' => array( 'Accept' => $accept ) ) );
 	}
 
 	/**
@@ -407,11 +509,12 @@ class GuardNgin_Rules {
 		try {
 			$ok = self::write( array_values( array_intersect( array( 'php', 'webp' ), array_merge( self::here(), array( $rule ) ) ) ) ) ? $test() : null;
 		} finally {
-			if ( $ok ) {
-				delete_option( self::OPEN );
-			} else {
-				self::back();
+			// Not done = another request has put the old content back, or it took too long.
+			if ( ! $ok || ! self::done() || ! in_array( $rule, self::here(), true ) ) {
+				$ok = $ok ? null : $ok;
+				self::end();
 			}
+			self::$mine = '';
 		}
 		self::remember( $rule, false === $ok ? array( 'why' => 'server', 'time' => time() ) : null );
 		return $ok;
@@ -437,6 +540,30 @@ class GuardNgin_Rules {
 	 * @return array
 	 */
 	public static function add_php() {
+		return self::timed( 'try_php' );
+	}
+
+	/**
+	 * Run a fix with one limit for all its requests, and leave nothing half done.
+	 *
+	 * @param string $what try_php or try_webp.
+	 * @return array
+	 */
+	private static function timed( $what ) {
+		if ( self::stuck() ) {
+			return array( 'ok' => false, 'message' => self::STUCK );
+		}
+		self::$until = microtime( true ) + self::LIMIT;
+		try {
+			return self::$what();
+		} finally {
+			self::$until = 0;
+			self::end();
+		}
+	}
+
+	/** The work of add_php(). @return array */
+	private static function try_php() {
 		$no = self::blocked();
 		if ( $no ) {
 			return array( 'ok' => false, 'message' => $no );
@@ -496,6 +623,11 @@ class GuardNgin_Rules {
 	 * @return array
 	 */
 	public static function add_webp() {
+		return self::timed( 'try_webp' );
+	}
+
+	/** The work of add_webp(). @return array */
+	private static function try_webp() {
 		if ( ! GuardNgin_Settings::get( 'webp' ) || GuardNgin_Pictures::others() ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: the setting is off, or another plugin works on the pictures.' );
 		}
@@ -507,37 +639,33 @@ class GuardNgin_Rules {
 		$ok   = null;
 		$say  = '';
 		$good = array( 'copy', 'picture' );
-		try {
-			$now = self::sends( $file );
-			if ( $good === $now ) {
-				$ok  = true;
-				$say = 'Browsers get the WebP copies already. Nothing was changed.';
-				delete_option( self::OPEN );
-			} elseif ( in_array( 'none', $now, true ) ) {
-				$say = '';
-			} elseif ( array( 'picture', 'picture' ) !== $now ) {
-				$ok  = false;
-				$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested. Nothing was changed.';
-			} elseif ( self::blocked() ) {
-				$ok  = false;
-				$say = self::blocked();
-			} else {
-				$php = self::stops_php();
-				$ok  = self::add(
-					'webp',
-					static function () use ( $file, $good, $php ) {
-						$now = self::sends( $file );
-						if ( in_array( 'none', $now, true ) ) {
-							return null;
-						}
-						// The new rule must not switch off a rule for PHP files that stands in a folder above.
-						return $good === $now ? ( $php ? self::stops_php() : true ) : false;
-					},
-					$copy
-				);
-			}
-		} finally {
-			self::back();
+		$now  = self::sends( $file );
+		if ( $good === $now ) {
+			// The copy for the test stays.
+			$ok  = ! $copy || self::done() ? true : null;
+			$say = $ok ? 'Browsers get the WebP copies already. Nothing was changed.' : '';
+		} elseif ( in_array( 'none', $now, true ) ) {
+			$say = '';
+		} elseif ( array( 'picture', 'picture' ) !== $now ) {
+			$ok  = false;
+			$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested. Nothing was changed.';
+		} elseif ( self::blocked() ) {
+			$ok  = false;
+			$say = self::blocked();
+		} else {
+			$php = self::stops_php();
+			$ok  = self::add(
+				'webp',
+				static function () use ( $file, $good, $php ) {
+					$now = self::sends( $file );
+					if ( in_array( 'none', $now, true ) ) {
+						return null;
+					}
+					// The new rule must not switch off a rule for PHP files that stands in a folder above.
+					return $good === $now ? ( $php ? self::stops_php() : true ) : false;
+				},
+				$copy
+			);
 		}
 		if ( false === $ok ) {
 			self::remember( 'webp', array( 'why' => 'server', 'time' => time() ) );
@@ -570,7 +698,6 @@ class GuardNgin_Rules {
 				continue; // A broken picture, or a full disk: the next one.
 			}
 		}
-		self::back();
 		return array( '', '' );
 	}
 
@@ -593,14 +720,15 @@ class GuardNgin_Rules {
 	public static function undo( $rule ) {
 		$here = self::here();
 		$no   = in_array( $rule, $here, true ) ? self::blocked() : 'The rule is not there any more. Nothing was changed.';
+		$no   = self::stuck() ? self::STUCK : $no;
 		if ( ! $no && self::open() ) {
-			if ( self::write( array_values( array_diff( $here, array( $rule ) ) ) ) ) {
-				delete_option( self::OPEN );
+			if ( self::write( array_values( array_diff( $here, array( $rule ) ) ) ) && self::done() ) {
+				self::$mine = '';
 				self::remember( $rule, array( 'why' => 'undone', 'time' => time() ) );
 				'webp' === $rule && self::set_sending( 'no' );
 				return array( 'ok' => true, 'message' => 'The rule is out of uploads/.htaccess.' );
 			}
-			self::back();
+			self::end();
 		}
 		return array( 'ok' => false, 'message' => $no ? $no : 'uploads/.htaccess could not be written. Nothing was changed.' );
 	}

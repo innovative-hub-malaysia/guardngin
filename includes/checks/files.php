@@ -276,6 +276,9 @@ class GuardNgin_Check_Files {
 		$file  = wp_get_upload_dir()['basedir'] . '/.htaccess';
 		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
+		if ( GuardNgin_Rules::stuck() ) {
+			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When pictures do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
+		}
 		$works = GuardNgin_Rules::stops_php( $half );
 		if ( $works || ( null === $works && $rule ) ) {
 			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) );

@@ -77,7 +77,7 @@ function wipe( $dir ) {
 }
 
 // GuardNgin looks where wp_mail comes from, so it is in the same place as in WordPress.
-foreach ( array( WPINC . '/pluggable.php' => 'function wp_mail( $to, $subject, $body, $headers = "" ) { return stub_mail( $to, $subject, $body, $headers ); }', 'wp-admin/includes/plugin.php' => '', 'wp-admin/includes/misc.php' => 'function insert_with_markers( $f, $m, $l ) { return stub_markers( $f, $m, $l ); }' ) as $file => $code ) {
+foreach ( array( WPINC . '/pluggable.php' => 'function wp_mail( $to, $subject, $body, $headers = "" ) { return stub_mail( $to, $subject, $body, $headers ); }', 'wp-admin/includes/plugin.php' => '' ) as $file => $code ) {
 	is_dir( dirname( ABSPATH . $file ) ) || mkdir( dirname( ABSPATH . $file ), 0777, true );
 	file_put_contents( ABSPATH . $file, '<?php ' . $code );
 }
@@ -85,19 +85,6 @@ require ABSPATH . WPINC . '/pluggable.php';
 register_shutdown_function( static function () {
 	wipe( rtrim( ABSPATH, '/' ) );
 } );
-
-/** What insert_with_markers() does with a file: also its comment, and the rest of the file when the end is missing. */
-function stub_markers( $file, $marker, $lines ) {
-	if ( ! is_writable( is_file( $file ) ? $file : dirname( $file ) ) ) {
-		return false;
-	}
-	$old   = is_file( $file ) ? explode( "\n", str_replace( "\r\n", "\n", file_get_contents( $file ) ) ) : array( '' );
-	$begin = array_search( "# BEGIN $marker", $old, true );
-	$end   = array_search( "# END $marker", $old, true );
-	$pre   = false === $begin ? $old : array_slice( $old, 0, $begin );
-	$post  = false === $begin || false === $end ? array() : array_slice( $old, $end + 1 );
-	return (bool) file_put_contents( $file, implode( "\n", array_merge( $pre, array( "# BEGIN $marker", '# The directives (lines) between "BEGIN ' . $marker . '" and "END ' . $marker . '" are' ), $lines, array( "# END $marker" ), $post ) ) );
-}
 
 /**
  * The same steps as wp_mail(): filter, last look, the mailer with Cc and Bcc from the headers, last hook, send.
@@ -536,6 +523,9 @@ class Fake_Db {
 		} ) ), 0, $q[1][1] );
 	}
 	public function get_var( $q ) {
+		if ( 'guardngin_rules_open' === $q[1][0] ) {
+			return get_option( $q[1][0], null );
+		}
 		if ( false !== strpos( $q[0], 'post_content LIKE' ) ) {
 			foreach ( $this->others as $code => $n ) {
 				if ( false !== strpos( stripslashes( $q[1][0] ), $code ) ) {

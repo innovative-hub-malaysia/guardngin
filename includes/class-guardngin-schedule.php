@@ -68,6 +68,8 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( self::PART );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
+				// Nobody looks after it any more.
+				GuardNgin_Rules::back();
 			}
 		);
 	}

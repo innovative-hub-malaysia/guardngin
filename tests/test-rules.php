@@ -110,10 +110,10 @@ rules( 'php works', static function () {
 		return GuardNgin_Fixes::next();
 	} )() );
 	same( 'rules php written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
-	same( 'rules php only this rule, others stay', array( array( 'php' ), true, false ), array( GuardNgin_Rules::here(), 0 === strpos( htaccess(), "# mine\nOptions -Indexes\n" ), get_option( GuardNgin_Rules::OPEN ) ) );
+	same( 'rules php only this rule, others stay', array( array( 'php' ), true, false ), array( GuardNgin_Rules::here(), 0 === strpos( htaccess(), $other ) && ! preg_match( '~[^\r]\n~', htaccess() ), get_option( GuardNgin_Rules::OPEN ) ) );
 	same( 'rules php found', array( 'ok', '', '' ), uploads_point() );
 	$key = GuardNgin_Fixes::log()[0]['key'];
-	same( 'rules php undo', array( true, "# mine\nOptions -Indexes" ), array( GuardNgin_Fixes::undo( $key )['ok'], trim( htaccess() ) ) );
+	same( 'rules php undo', array( true, $other ), array( GuardNgin_Fixes::undo( $key )['ok'], htaccess() ) );
 	same( 'rules php undo once', false, GuardNgin_Fixes::undo( $key )['ok'] );
 	same( 'rules php can be set again', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
 } );
@@ -402,3 +402,126 @@ $list = file_get_contents( GUARDNGIN_DIR . 'tests/readonly-run.php' );
 same( 'read-only run loads every class', array(), array_values( array_filter( $files[1], static function ( $f ) use ( $list ) {
 	return 'cli' !== $f && false === strpos( $list, "'$f'" );
 } ) ) );
+
+rules( 'every byte stays', static function () {
+	$one = "# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( array( 'webp' ) ) ) . "\n# END GuardNgin";
+	foreach ( array(
+		'nothing'             => null,
+		'LF'                  => "Options -Indexes\n\n\n",
+		'no last line end'    => "Options -Indexes",
+		'CRLF'                => "# a\r\nOptions -Indexes\r\n",
+		'CRLF, no last end'   => "# a\r\nOptions -Indexes",
+		'other bytes, tabs'   => "\xEF\xBB\xBF# caf\xE9\t \n\tOptions -Indexes  \n",
+		'ours in the middle'  => "Options -Indexes\n$one\n# after\r\nFileETag None",
+		'ours at the end'     => "Options -Indexes\n$one",
+	) as $n => $was ) {
+		is_file( $GLOBALS['uploads'] . '/.htaccess' ) && unlink( $GLOBALS['uploads'] . '/.htaccess' );
+		null === $was || htaccess( $was );
+		$ok   = GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'];
+		$with = htaccess();
+		$log  = GuardNgin_Fixes::log();
+		same( "bytes $n: undo gives the same file", array( true, true, true, $was ), array( $ok, $with !== $was, GuardNgin_Fixes::undo( end( $log )['key'] )['ok'], htaccess() ) );
+	}
+	$text = "# x\r\nOptions -Indexes";
+	htaccess( $text );
+	chmod( $GLOBALS['uploads'] . '/.htaccess', 0640 );
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	clearstatcache();
+	same( 'bytes: the text before and the rights stay', array( 0, 0640, array( '.', '..', '.htaccess', 'a b.jpg' ) ), array( strpos( htaccess(), $text . "\r\n# BEGIN" ), fileperms( $GLOBALS['uploads'] . '/.htaccess' ) & 0777, scandir( $GLOBALS['uploads'] ) ) );
+	rename( $GLOBALS['uploads'] . '/.htaccess', $GLOBALS['uploads'] . '/real' );
+	file_put_contents( $GLOBALS['uploads'] . '/real', $text );
+	symlink( $GLOBALS['uploads'] . '/real', $GLOBALS['uploads'] . '/.htaccess' );
+	same( 'bytes: a link is left alone', array( false, $text, true ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess(), is_link( $GLOBALS['uploads'] . '/.htaccess' ) ) );
+} );
+
+rules( 'the disk is full', static function () {
+	// A folder with the name of the new file: nothing can be written there, as on a full disk.
+	$full = $GLOBALS['uploads'] . '/.htaccess.gn-tmp';
+	$was  = "Options -Indexes\r\n";
+	htaccess( $was );
+	mkdir( $full );
+	same( 'full: the file is as before, nothing waits', array( false, $was, false ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+	rmdir( $full );
+	// It gets full in the middle of the test, and the test fails.
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $full ) {
+		$rule = strpos( (string) htaccess(), 'BEGIN' );
+		$rule && ! is_dir( $full ) && mkdir( $full );
+		return array( 'code' => strpos( $url, '.jpg' ) && ! $rule ? 200 : 404, 'headers' => array(), 'body' => 'the picture' );
+	};
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	$with = htaccess();
+	$keep = get_option( GuardNgin_Rules::OPEN );
+	same( 'full: the old content is still kept', array( true, $was, 1 ), array( $with !== $was, base64_decode( $keep['was'] ), $keep['tries'] ) );
+	same( 'full: one red point, no other change offered', array( array( 'files-htaccess' ), array( 'ask', '', 'hosting' ) ), array( array_column( GuardNgin_Check_Files::uploads_rule(), 'id' ), uploads_point() ) );
+	same( 'full: no second change on top', array( false, GuardNgin_Rules::STUCK, $with ), array( GuardNgin_Fixes::apply( 'webp-rule', 'x' )['ok'], GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['message'], htaccess() ) );
+	$tries = static function () {
+		return get_option( GuardNgin_Rules::OPEN )['tries'];
+	};
+	$n = $tries();
+	GuardNgin_Rules::finish();
+	same( 'full: not in every request of a visitor', $n, $tries() );
+	for ( $i = 0; $i < 9; $i++ ) {
+		$keep         = get_option( GuardNgin_Rules::OPEN );
+		$keep['next'] = time() - 1;
+		$i || $keep['tries'] = 1;
+		update_option( GuardNgin_Rules::OPEN, $keep );
+		GuardNgin_Rules::finish();
+	}
+	same( 'full: five tries, then visitors are left alone', 5, $tries() );
+	rmdir( $full );
+	server( 'follow' );
+	same( 'full: the next check puts it back', array( 'ask', $was, false ), array( uploads_point()[0], htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+} );
+
+rules( 'two at the same time', static function () {
+	$was = "Options -Indexes\n";
+	htaccess( $was );
+	$other = array( 'time' => time() - 20, 'key' => 'another process', 'was' => base64_encode( $was ), 'copy' => '' );
+	update_option( GuardNgin_Rules::OPEN, $other );
+	htaccess( $was . BY_HAND );
+	same( 'two: the second one does nothing', array( false, $other, $was . BY_HAND ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], get_option( GuardNgin_Rules::OPEN ), htaccess() ) );
+	$other['time'] = time() - 100;
+	update_option( GuardNgin_Rules::OPEN, $other );
+	same( 'two: one that died is finished first', array( true, array( 'php' ), false ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here(), get_option( GuardNgin_Rules::OPEN ) ) );
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	same( 'two: and its old content was the start', $was, htaccess() );
+	// A visitor puts the old content back while the test still runs.
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $was ) {
+		$r = $real( $url, $args );
+		if ( strpos( $url, '.txt' ) ) {
+			htaccess( $was );
+			delete_option( GuardNgin_Rules::OPEN );
+		}
+		return $r;
+	};
+	same( 'two: never "done" when the rule is not there', array( false, $was ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+	// The test took longer than another request waits.
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		$keep = get_option( GuardNgin_Rules::OPEN );
+		if ( $keep ) {
+			$keep['time'] = time() - 50;
+			update_option( GuardNgin_Rules::OPEN, $keep );
+		}
+		return $real( $url, $args );
+	};
+	same( 'two: too slow is not done', array( false, $was, false ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+} );
+
+rules( 'time', static function () {
+	$until = new ReflectionProperty( 'GuardNgin_Rules', 'until' );
+	PHP_VERSION_ID < 80100 && $until->setAccessible( true );
+	$real              = $GLOBALS['server'];
+	$seen              = array();
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $until, &$seen ) {
+		$seen[] = $args['timeout'];
+		$until->setValue( null, $until->getValue() - 9 );
+		return $real( $url, $args );
+	};
+	$r = GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	same( 'time: three slow answers and the test is over', array( false, null, 3 ), array( $r['ok'], htaccess(), count( $seen ) ) );
+	same( 'time: a question gets half of what is left, for one redirect', array( 5, true ), array( $seen[0], $seen[2] < 3.6 && $seen[2] > 3 ) );
+	same( 'time: no limit is left behind', 0, $until->getValue() );
+} );
