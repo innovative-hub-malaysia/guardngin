@@ -74,6 +74,10 @@ class GuardNgin_Fixes {
 		if ( ! $id ) {
 			return null;
 		}
+		if ( 'webp-rule' === $id && ! in_array( 'pictures', $todo[ $id ], true ) ) {
+			// Only now it is known that browsers get the copies: then this step says how far the old pictures are.
+			$todo[ $id ][] = 'pictures:progress';
+		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
 		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) ? $todo[ $id ] : array();
 	}

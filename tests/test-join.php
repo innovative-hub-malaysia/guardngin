@@ -648,3 +648,9 @@ group( 'join: old pictures, new keys and the round share one lock', static funct
 	same( 'lock: the round is over, the old pictures have the night', array( true, false ), array( isset( $GLOBALS['cron'][ $N ] ), isset( $GLOBALS['cron'][ $S::PART ] ) ) );
 	same( 'lock: and it is free', true, (bool) GuardNgin_Lock::take() );
 } );
+
+group( 'join: the rule for WebP starts the count of the old pictures', static function () {
+	$GLOBALS['wpdb']    = new Fake_Db();
+	$GLOBALS['options'] = array( GuardNgin_Runner::RESULTS => array( 'pictures' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) + array( 'step' => 'uploads' ) ) ) ) );
+	same( 'count: looked at again after the fix, not a day later', array( 'pictures:uploads', 'pictures:progress' ), GuardNgin_Fixes::next() );
+} );
