@@ -108,16 +108,15 @@ pictures( 'upload', static function () use ( $P ) {
 	$P::run();
 	same( 'pictures an existing copy stays', 'mine', file_get_contents( "$file.webp" ) );
 	same( 'pictures no leftovers', array(), glob( $GLOBALS['uploads'] . '/2026/12/*.gn-tmp' ) );
-	GuardNgin_Settings::save( array( 'webp' => 0 ) );
+	update_option( GuardNgin_Settings::OPTION, array( 'webp' => 0, 'shrink' => 1, 'auto_fix' => array( 'webp-rule' => 0 ) ) );
 	$P::uploaded( array(), 5 );
-	same( 'pictures switched off', '', get_post_meta( 5, $P::QUEUE ) );
+	same( 'pictures a switch of an older version does not count', true, is_array( get_post_meta( 5, $P::QUEUE ) ) );
 } );
 
 pictures( 'png', static function () use ( $P ) {
 	$file = picture( 'a.png' );
 	$was  = md5_file( $file );
 	attachment( 5, 'a.png' );
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
 	$P::uploaded( array(), 5 );
 	$P::run();
 	same( 'pictures png copy, png itself never changed', array( true, $was ), array( is_file( "$file.webp" ), md5_file( $file ) ) );
@@ -127,39 +126,21 @@ pictures( 'png', static function () use ( $P ) {
 	}
 } );
 
-pictures( 'shrink', static function () use ( $P ) {
-	$file = picture( 'big.jpg', 900, 700, 97 );
-	chmod( $file, 0640 );
-	$old = filesize( $file );
-	attachment( 5, 'big.jpg', array( 'filesize' => $old ) );
-	same( 'pictures shrink is off at first', 0, GuardNgin_Settings::get( 'shrink' ) );
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
-	$P::uploaded( array(), 5 );
-	$P::run();
-	clearstatcache();
-	$new = filesize( $file );
-	same( 'pictures smaller, same pixels, same rights', array( true, 900, 700, 0640 ), array( $new <= 0.9 * $old, getimagesize( $file )[0], getimagesize( $file )[1], fileperms( $file ) & 0777 ) );
-	same( 'pictures quality now', $P::JPEG, $P::jpeg( $file )['quality'] );
-	same( 'pictures size in the data', $new, wp_get_attachment_metadata( 5 )['filesize'] );
-	same( 'pictures no backup copy', array( 'big.jpg', 'big.jpg.webp' ), array_values( array_diff( scandir( $GLOBALS['uploads'] ), array( '.', '..' ) ) ) );
-	$was = md5_file( $file );
-	$P::uploaded( array(), 5 );
-	$P::run();
-	same( 'pictures never compressed twice', $was, md5_file( $file ) );
-
-	$file = picture( 'old.jpg', 900, 700, 97 );
-	$was  = md5_file( $file );
-	attachment( 6, 'old.jpg', array(), 30 * 86400 );
-	$P::uploaded( array(), 6 );
-	$P::run();
-	same( 'pictures an old upload is not touched', array( $was, false ), array( md5_file( $file ), is_file( "$file.webp" ) ) );
-
-	picture( 'cam-scaled.jpg', 400, 300, 82 );
-	$raw = picture( 'cam.jpg', 900, 700, 97 );
+pictures( 'original', static function () use ( $P ) {
+	update_option( GuardNgin_Settings::OPTION, array( 'shrink' => 1 ) );
+	$file = picture( 'cam-scaled.jpg', 400, 300, 97 );
+	$raw  = picture( 'cam.jpg', 900, 700, 97 );
+	$was  = array( md5_file( $file ), md5_file( $raw ) );
 	attachment( 7, 'cam-scaled.jpg', array( 'original_image' => 'cam.jpg' ) );
 	$P::uploaded( array(), 7 );
 	$P::run();
-	same( 'pictures shrinks the uploaded file behind -scaled', $P::JPEG, $P::jpeg( $raw )['quality'] );
+	same( 'pictures the uploaded files stay as they are, with copies', array( $was, true, true ), array( array( md5_file( $file ), md5_file( $raw ) ), is_file( "$file.webp" ), is_file( "$raw.webp" ) ) );
+
+	$file = picture( 'old.jpg', 900, 700, 97 );
+	attachment( 6, 'old.jpg', array(), 30 * 86400 );
+	$P::uploaded( array(), 6 );
+	$P::run();
+	same( 'pictures new sizes of an old upload wait for the night', false, is_file( "$file.webp" ) );
 } );
 
 pictures( 'left out', static function () use ( $P ) {
@@ -184,7 +165,6 @@ pictures( 'left out', static function () use ( $P ) {
 	file_put_contents( "$up/cmyk.jpg", "\xFF\xD8\xFF\xC0\0\x14\x08\0\x10\0\x10\x04\x01\x11\0\x02\x11\0\x03\x11\0\x04\x11\0\xFF\xD9" );
 	same( 'pictures cmyk', 'CMYK colours', $P::leave_out( "$up/cmyk.jpg" ) );
 
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
 	$was = md5_file( "$up/turned.jpg" );
 	attachment( 5, 'turned.jpg' );
 	$P::uploaded( array(), 5 );
@@ -194,7 +174,6 @@ pictures( 'left out', static function () use ( $P ) {
 
 pictures( 'broken', static function () use ( $P ) {
 	$up = $GLOBALS['uploads'];
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
 	$jpg = file_get_contents( picture( 'x.jpg', 900, 700, 97 ) );
 	foreach ( array( 'half.jpg' => substr( $jpg, 0, 60000 ), 'text.jpg' => 'not a picture', 'empty.jpg' => '' ) as $name => $data ) {
 		file_put_contents( "$up/$name", $data );
@@ -212,7 +191,6 @@ pictures( 'broken', static function () use ( $P ) {
 pictures( 'disk', static function () use ( $P ) {
 	$file = picture( 'd/a.jpg', 900, 700, 97 );
 	$was  = md5_file( $file );
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
 	attachment( 5, 'd/a.jpg' );
 	$P::uploaded( array(), 5 );
 	chmod( dirname( $file ), 0555 );
@@ -316,7 +294,6 @@ pictures( 'check', static function () use ( $P ) {
 } );
 
 pictures( 'B4 visitors', static function () use ( $P ) {
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
 	$file = picture( 'a.jpg', 900, 700, 97 );
 	$was  = md5_file( $file );
 	foreach ( array( 'a visitor' => array( 0, array(), '0' ), 'a customer' => array( 20, array( 'read' ), '20' ), 'the picture of a visitor, sizes made again by staff' => array( 1, array( 'upload_files' ), '0' ), 'of a customer' => array( 1, array( 'upload_files' ), '20' ), 'a form that writes under the name of staff' => array( 0, array(), '1' ) ) as $name => $x ) {
@@ -370,15 +347,4 @@ pictures( 'A3 replaced', static function () use ( $P ) {
 	clearstatcache();
 	$P::uploaded( array(), 6 );
 	same( 'pictures A3 their old copy goes', false, is_file( "$other.webp" ) );
-
-	// GuardNgin makes the picture itself smaller: that is not "replaced".
-	GuardNgin_Settings::save( array( 'shrink' => 1 ) );
-	$big = picture( 'c.jpg', 900, 700, 97 );
-	attachment( 7, 'c.jpg' );
-	$P::uploaded( array(), 7 );
-	$P::run();
-	touch( "$big.webp", time() - 50 );
-	$was = md5_file( "$big.webp" );
-	$P::uploaded( array(), 7 );
-	same( 'pictures A3 our own smaller picture keeps its copy', $was, is_file( "$big.webp" ) ? md5_file( "$big.webp" ) : '' );
 } );

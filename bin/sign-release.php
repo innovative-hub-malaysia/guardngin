@@ -1,9 +1,10 @@
 <?php
 /**
- * Sign a release: php bin/sign-release.php build/guardngin-1.0.1.zip
+ * Sign a release: php bin/sign-release.php build/guardngin-1.0.1.zip [--urgent]
  *
  * Reads the private key only from the environment variable GUARDNGIN_SIGNING_KEY and never prints it.
- * Writes <zip>.sig next to the zip. Version and public key come from the zip itself, so a zip that the sites would
+ * Writes <zip>.sig next to the zip, and <zip>.info with the time of the release: the websites install it within 48 hours
+ * after that. --urgent = all of them at once. Version and public key come from the zip itself, so a zip that the sites would
  * refuse cannot be signed by mistake.
  *
  * @package GuardNgin
@@ -43,6 +44,10 @@ if ( ! preg_match( "~const PUBLIC_KEY = '([^']*)';~", $code, $m ) || ! hash_equa
 define( 'ABSPATH', __DIR__ );
 require dirname( __DIR__ ) . '/includes/class-guardngin-updates.php';
 $signature = sodium_crypto_sign_detached( GuardNgin_Updates::message( $zip, $version ), $secret );
+$time      = time();
+$urgent    = in_array( '--urgent', $argv, true ) ? 1 : 0;
+$info      = sodium_crypto_sign_detached( GuardNgin_Updates::info_message( $version, $time, $urgent ), $secret );
 sodium_memzero( $secret );
 file_put_contents( $zip . '.sig', base64_encode( $signature ) . "\n" );
-fwrite( STDOUT, "signed $zip, version $version\n" );
+file_put_contents( $zip . '.info', "$time\n$urgent\n" . base64_encode( $info ) . "\n" );
+fwrite( STDOUT, "signed $zip, version $version" . ( $urgent ? ', URGENT: all websites at once' : '' ) . "\n" );

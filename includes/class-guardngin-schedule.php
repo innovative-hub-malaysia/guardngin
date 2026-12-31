@@ -1,6 +1,8 @@
 <?php
 /**
- * The timer: starts a round, continues it in small parts, and sends an alert when something new is wrong.
+ * The timer: a short round every night and the complete one once a week, in small parts. There is no setting for it.
+ *
+ * Every website has its own minute and weekday, so the websites of one server do not run together.
  *
  * @package GuardNgin
  */
@@ -15,6 +17,16 @@ class GuardNgin_Schedule {
 	const HOOK = 'guardngin_round';
 	const PART = 'guardngin_round_part';
 
+	/** Option: when a round of each kind ended by itself, kind => time. */
+	const LAST = 'guardngin_last';
+
+	/** Option: version that has put its timers and settings in order. */
+	const VERSION = 'guardngin_version';
+
+	/** The night: from this hour on, for so many minutes, in the time zone of the website. */
+	const HOUR    = 1;
+	const MINUTES = 240;
+
 	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
 	const CLEARING = 'guardngin_clearing';
 
@@ -22,28 +34,12 @@ class GuardNgin_Schedule {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_filter( 'cron_schedules', array( __CLASS__, 'intervals' ) ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 		add_action( self::HOOK, array( __CLASS__, 'start' ) );
 		add_action( self::PART, array( __CLASS__, 'part' ) );
-		add_action( 'update_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'set' ) );
-		add_action( 'add_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'set' ) );
+		add_action( 'init', array( __CLASS__, 'upgrade' ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
-	}
-
-	/**
-	 * A month is not built in.
-	 *
-	 * @param array $list Intervals.
-	 * @return array
-	 */
-	public static function intervals( $list ) {
-		$list['guardngin_monthly'] = array(
-			'interval' => 30 * DAY_IN_SECONDS,
-			'display'  => 'Every 30 days',
-		);
-		return $list;
 	}
 
 	/**
@@ -52,7 +48,17 @@ class GuardNgin_Schedule {
 	 * @param bool $network Switched on for the whole network.
 	 */
 	public static function activate( $network = false ) {
-		self::each_site( $network, array( __CLASS__, 'set' ) );
+		self::each_site( $network, array( __CLASS__, 'first' ) );
+	}
+
+	/**
+	 * Plan the first round. Known results are not made again at once.
+	 */
+	public static function first() {
+		if ( ! wp_next_scheduled( self::HOOK ) && ! get_option( 'guardngin_results' ) ) {
+			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+		}
+		self::set();
 	}
 
 	/**
@@ -100,7 +106,7 @@ class GuardNgin_Schedule {
 	public static function new_site( $site ) {
 		if ( isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ GUARDNGIN_BASENAME ] ) ) {
 			switch_to_blog( $site->blog_id );
-			self::set();
+			self::first();
 			restore_current_blog();
 		}
 	}
@@ -129,19 +135,132 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Put the timer in line with the setting.
+	 * After an update, and when the timer is gone for another reason. Never in the request of a visitor.
 	 */
-	public static function set() {
-		$want = GuardNgin_Settings::get( 'schedule' );
-		$name = 'weekly' === $want ? 'weekly' : 'guardngin_monthly';
-		if ( 'off' === $want ) {
-			wp_clear_scheduled_hook( self::HOOK );
+	public static function upgrade() {
+		if ( ! is_admin() && ! wp_doing_cron() && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			return;
 		}
-		if ( wp_get_schedule( self::HOOK ) !== $name ) {
-			wp_clear_scheduled_hook( self::HOOK );
-			wp_schedule_event( time() + 5 * MINUTE_IN_SECONDS, $name, self::HOOK );
+		$all = wp_load_alloptions();
+		if ( ! isset( $all[ self::VERSION ] ) || GUARDNGIN_VERSION !== $all[ self::VERSION ] ) {
+			// A round that is half done counts steps of the old version. The complete one is due again next night.
+			foreach ( array( 'guardngin_round', 'guardngin_jobs', 'guardngin_alerted' ) as $name ) {
+				delete_option( $name );
+			}
+			wp_clear_scheduled_hook( self::PART );
+			GuardNgin_Settings::upgrade();
+			GuardNgin_Updates::upgraded();
+			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 		}
+		self::set();
+	}
+
+	/**
+	 * Plan the next night, when it is not planned yet.
+	 */
+	public static function set() {
+		if ( wp_get_schedule( self::HOOK ) ) {
+			// Until 1.1 the timer repeated itself every week or month.
+			wp_clear_scheduled_hook( self::HOOK );
+		}
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			// Not repeated by WordPress: "every 24 hours" leaves the night when the clocks change.
+			wp_schedule_single_event( self::next(), self::HOOK );
+		}
+	}
+
+	/**
+	 * A fixed number for this website, from its address.
+	 *
+	 * @param string $what Which number.
+	 * @param int    $max  From 0 up to one less than this.
+	 * @return int
+	 */
+	public static function share( $what, $max ) {
+		$address = untrailingslashit( preg_replace( '~^https?://(www\.)?~', '', strtolower( home_url() ) ) );
+		return hexdec( substr( md5( $what . '|' . $address ), 0, 7 ) ) % $max;
+	}
+
+	/**
+	 * Time of the round in the night of a day.
+	 *
+	 * @param DateTimeImmutable $day Any time on that day, in the time zone of the website.
+	 * @return DateTimeImmutable
+	 */
+	private static function night( $day ) {
+		$minute = self::share( 'minute', self::MINUTES );
+		return $day->setTime( self::HOUR + intdiv( $minute, 60 ), $minute % 60 );
+	}
+
+	/**
+	 * The next night.
+	 *
+	 * @param int|null $now Time.
+	 * @return int
+	 */
+	public static function next( $now = null ) {
+		$now = null === $now ? time() : $now;
+		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() );
+		$at  = self::night( $day )->getTimestamp();
+		return $at > $now ? $at : self::night( $day->setTime( 12, 0 )->modify( '+1 day' ) )->getTimestamp();
+	}
+
+	/**
+	 * Which round is it at this time? The complete one takes the place of the short one in its night. When it was
+	 * missed, because nobody opened the website, the next night does it.
+	 *
+	 * @param int|null $now Time.
+	 * @return string daily or weekly.
+	 */
+	public static function kind( $now = null ) {
+		$now  = null === $now ? time() : $now;
+		$last = self::last( 'weekly' );
+		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( wp_timezone() )->setTime( 12, 0 );
+		for ( $n = 0; $n < 8; $n++ ) {
+			$at = self::night( $day )->getTimestamp();
+			if ( $at <= $now && self::share( 'weekday', 7 ) === (int) $day->format( 'w' ) ) {
+				return $last < $at ? 'weekly' : 'daily';
+			}
+			$day = $day->modify( '-1 day' );
+		}
+		return 'weekly';
+	}
+
+	/**
+	 * When did a round of this kind end?
+	 *
+	 * @param string $kind daily or weekly.
+	 * @return int 0 = never.
+	 */
+	public static function last( $kind ) {
+		$all = get_option( self::LAST, array() );
+		return isset( $all[ $kind ] ) ? (int) $all[ $kind ] : 0;
+	}
+
+	/**
+	 * A round ended by itself.
+	 *
+	 * @param string $kind daily or weekly.
+	 */
+	public static function ended( $kind ) {
+		$all          = get_option( self::LAST, array() );
+		$all          = is_array( $all ) ? $all : array();
+		$all[ $kind ] = time();
+		update_option( self::LAST, $all, false );
+	}
+
+	/**
+	 * The rhythm in words, for the dashboard.
+	 *
+	 * @return string
+	 */
+	public static function words() {
+		$text = 'Checked by itself: the important points every day, everything every week.';
+		foreach ( array( 'daily' => 'Last daily check', 'weekly' => 'Last weekly check' ) as $kind => $name ) {
+			$text .= ' ' . $name . ': ' . ( self::last( $kind ) ? wp_date( 'Y-m-d H:i', self::last( $kind ) ) : 'not yet' ) . '.';
+		}
+		$next = wp_next_scheduled( self::HOOK );
+		return $text . ( $next ? ' Next: ' . wp_date( 'Y-m-d H:i', $next ) . ( 'weekly' === self::kind( max( $next, time() ) ) ? ' (everything).' : ' (the important points).' ) : ' The timer is missing. Load this page again.' );
 	}
 
 	/**
@@ -149,9 +268,11 @@ class GuardNgin_Schedule {
 	 */
 	public static function start() {
 		guardngin_load_checks();
+		// First the next night: whatever happens now, the timer goes on.
+		self::set();
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
-			GuardNgin_Runner::begin();
+			GuardNgin_Runner::begin( self::kind() );
 			self::go( $lock );
 			return;
 		}

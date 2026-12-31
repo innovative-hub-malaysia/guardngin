@@ -264,7 +264,7 @@ class GuardNgin_Check_Forms {
 	 * @return string
 	 */
 	private static function question( $also ) {
-		$text = 'This sends one test entry. The email comes to us, not to the client.';
+		$text = 'This sends one test entry. ' . ( GuardNgin_Settings::get( 'test_email' ) ? 'The email comes to us, not to the client.' : 'Its email is not sent to anybody.' );
 		$who  = array();
 		foreach ( $also as $name ) {
 			$who[] = 'theme' === $name ? 'the code of the theme' : ( 'other code' === $name ? 'other code on this website' : 'the add-on ' . self::title( $name ) );
@@ -415,20 +415,27 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
+	 * The address in the fields of a test. Without a test address one that cannot exist: the email is held anyway.
+	 *
+	 * @return string
+	 */
+	private static function address() {
+		$ours = GuardNgin_Settings::get( 'test_email' );
+		return $ours ? $ours : GuardNgin_Formtest::NOWHERE;
+	}
+
+	/**
 	 * Reasons why this form cannot be tested at all.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
 	 * @return array|null Status and reason.
 	 */
 	private static function refuse( $form ) {
-		if ( ! GuardNgin_Settings::get( 'test_email' ) ) {
-			return array( 'info', 'Fill in the test address in the GuardNgin settings. Then the form is tested once a month, and the client does not get the email.' );
-		}
 		$safe = self::safe();
 		if ( $safe ) {
 			return array( 'ask', $safe );
 		}
-		$fields = self::fields( $form->scan_form_tags(), GuardNgin_Settings::get( 'test_email' ) );
+		$fields = self::fields( $form->scan_form_tags(), self::address() );
 		if ( is_string( $fields ) ) {
 			return array( 'info', $fields . ' A person must test it.' );
 		}
@@ -464,7 +471,8 @@ class GuardNgin_Check_Forms {
 	}
 
 	/**
-	 * Send one test through the form, as a visitor. The email goes to the test address only.
+	 * Send one test through the form, as a visitor. The email goes to the test address only. Without that address it is
+	 * made and then held.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
 	 * @param int               $page Page with the form.
@@ -474,7 +482,7 @@ class GuardNgin_Check_Forms {
 		$t      = 'GuardNgin_Tools';
 		$id     = 'forms-test-' . $form->id();
 		$name   = 'Form "' . $form->title() . '"';
-		$fields = self::fields( $form->scan_form_tags(), GuardNgin_Settings::get( 'test_email' ) ) + array(
+		$fields = self::fields( $form->scan_form_tags(), self::address() ) + array(
 			'_wpcf7'                => $form->id(),
 			'_wpcf7_version'        => defined( 'WPCF7_VERSION' ) ? WPCF7_VERSION : '',
 			'_wpcf7_locale'         => $form->locale(),
@@ -503,7 +511,9 @@ class GuardNgin_Check_Forms {
 					++$n[ $l['result'] ];
 				}
 			}
-			if ( $n['held'] ) {
+			if ( $n['held'] && ! GuardNgin_Settings::get( 'test_email' ) ) {
+				$item = $t::item( $id, 'info', $name . ': works up to its email, sending was not tested', 'The form took the test and made its email. GuardNgin did not send it, because there is no address for tests. So nobody knows yet whether the server can send. To test that too, put GUARDNGIN_TEST_EMAIL in wp-config.php.' );
+			} elseif ( $n['held'] ) {
 				$item = $t::item( $id, 'ask', $name . ': GuardNgin stopped the email of the test', 'Another plugin changed the receiver again, so the client could have got it. Visitors are not affected. A person must test this form.' );
 			} elseif ( $n['sent'] ) {
 				$item = $t::item( $id, 'ok', $name . ': test sent', 'Emails: ' . $n['sent'] . ', to the test address. Check that it arrives, and not in Spam. The check against spam was skipped for this test, so that check itself was not tested.' );
@@ -511,7 +521,7 @@ class GuardNgin_Check_Forms {
 				$item = $t::item( $id, 'ask', $name . ': says "sent", but WordPress sent no email', 'Another plugin may send or stop the email. The client may be losing enquiries.' );
 			}
 		} elseif ( 'validation_failed' === $state ) {
-			$item = $t::item( $id, 'info', $name . ': the test was refused by a field', $t::join( wp_list_pluck( isset( $a['invalid_fields'] ) ? (array) $a['invalid_fields'] : array(), 'field' ) ) . '. The form itself answers. It needs a value that GuardNgin does not know. A phone number and a country can be set in the settings.' );
+			$item = $t::item( $id, 'info', $name . ': the test was refused by a field', $t::join( wp_list_pluck( isset( $a['invalid_fields'] ) ? (array) $a['invalid_fields'] : array(), 'field' ) ) . '. The form itself answers. It needs a value that GuardNgin does not know.' );
 		} else {
 			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.' );
 			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $code ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );

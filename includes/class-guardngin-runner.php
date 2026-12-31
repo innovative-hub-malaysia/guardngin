@@ -1,6 +1,6 @@
 <?php
 /**
- * Runs the checks one module at a time, keeps the results and the last 12 rounds, and sends the alert.
+ * Runs the checks one module at a time, and keeps the results and the last rounds.
  *
  * With GUARDNGIN_READONLY the checks run, but nothing is saved, fixed, submitted or sent.
  *
@@ -17,8 +17,66 @@ class GuardNgin_Runner {
 	const RESULTS = 'guardngin_results';
 	const ROUND   = 'guardngin_round';
 	const HISTORY = 'guardngin_history';
-	const ALERTED = 'guardngin_alerted';
-	const ROUNDS  = 12;
+	const ROUNDS  = 30;
+
+	/**
+	 * Seconds of work in all pieces of a daily round together. One piece is never longer than GuardNgin_Job::HARD. What is
+	 * left then waits for the weekly round.
+	 */
+	const DAILY = 300;
+
+	/**
+	 * How often the timer looks at each part: "module" (all its steps) or "module.step".
+	 *
+	 * Daily: what a hacker changes and what stops the website, short and mostly without other servers. A part that is
+	 * not in this list is weekly. A new step needs a row here: tests/test-auto.php names the ones that are missing.
+	 */
+	const RHYTHM = array(
+		'backup'               => 'daily',
+		'php'                  => 'weekly',
+		'cache'                => 'weekly',
+		// WordPress itself asks twice a day what is new. The daily round only reads that.
+		'updates.ask_core'     => 'weekly',
+		'updates.ask_plugins'  => 'weekly',
+		'updates.ask_themes'   => 'weekly',
+		'updates.compare'      => 'daily',
+		// Closed plugins, known holes, and updates outside WordPress: updates-closed-*, updates-hole-*, updates-holes*.
+		'updates.ask_org'      => 'daily',
+		'updates.ask_list'     => 'daily',
+		'updates.holes'        => 'daily',
+		'updates.record'       => 'daily',
+		// Administrators, also hidden ones.
+		'security.users'       => 'daily',
+		// Registration, role of new users, rights of wp-config.php.
+		'security.settings'    => 'daily',
+		// mu-plugins and drop-ins.
+		'security.loaders'     => 'daily',
+		'security.aios'        => 'weekly',
+		'security.firewall'    => 'weekly',
+		'security.config_copy' => 'weekly',
+		'security.website'     => 'weekly',
+		'security.home_page'   => 'daily',
+		'security.hidden'      => 'weekly',
+		'files.core'           => 'weekly',
+		'files.plugins'        => 'weekly',
+		'files.plugin_folders' => 'daily',
+		// PHP files in uploads. The longest one, so it is the last one of the day.
+		'files.uploads'        => 'daily',
+		'files.uploads_rule'   => 'weekly',
+		'files.open_files'     => 'weekly',
+		'files.owners'         => 'weekly',
+		'speed'                => 'weekly',
+		'pictures'             => 'weekly',
+		'settings'             => 'weekly',
+		'housekeeping'         => 'weekly',
+		'email'                => 'weekly',
+		'forms'                => 'weekly',
+		'content'              => 'weekly',
+		'errors.logs'          => 'daily',
+		'errors.timer'         => 'daily',
+		'errors.lost_jobs'     => 'weekly',
+		'maillog'              => 'daily',
+	);
 
 	/**
 	 * The modules, in the order of a maintenance round. Name => title.
@@ -43,6 +101,76 @@ class GuardNgin_Runner {
 			'errors'       => 'Errors',
 			'maillog'      => 'Email log',
 		);
+	}
+
+	/**
+	 * The steps of a module, in order.
+	 *
+	 * @param string $id Module.
+	 * @return array
+	 */
+	public static function steps( $id ) {
+		$class = self::load( $id );
+		return method_exists( $class, 'steps' ) ? call_user_func( array( $class, 'steps' ) ) : array( 'run' );
+	}
+
+	/**
+	 * How often does the timer look at this step?
+	 *
+	 * @param string $id   Module.
+	 * @param string $step Step.
+	 * @return string daily or weekly.
+	 */
+	public static function rhythm( $id, $step ) {
+		foreach ( array( $id . '.' . $step, $id ) as $key ) {
+			if ( isset( self::RHYTHM[ $key ] ) ) {
+				return self::RHYTHM[ $key ];
+			}
+		}
+		return 'weekly';
+	}
+
+	/**
+	 * What a round has to do: modules, or for a daily round "module:step,step".
+	 *
+	 * @param string $kind daily or weekly.
+	 * @return array
+	 */
+	public static function parts( $kind ) {
+		$ids = array_keys( self::modules() );
+		if ( 'daily' !== $kind ) {
+			return $ids;
+		}
+		$out  = array();
+		$last = array();
+		foreach ( $ids as $id ) {
+			$steps = array();
+			foreach ( self::steps( $id ) as $step ) {
+				if ( 'daily' === self::rhythm( $id, $step ) ) {
+					$steps[] = $step;
+				}
+			}
+			if ( 'files' === $id ) {
+				// They can take long, so they come at the end, each one alone.
+				foreach ( $steps as $step ) {
+					$last[] = $id . ':' . $step;
+				}
+			} elseif ( $steps ) {
+				$out[] = $id . ':' . implode( ',', $steps );
+			}
+		}
+		return array_merge( $out, $last );
+	}
+
+	/**
+	 * Module and steps of a part.
+	 *
+	 * @param string $part "module" or "module:step,step".
+	 * @return array Module, steps (null = all).
+	 */
+	public static function split( $part ) {
+		$two = explode( ':', $part, 2 );
+		return array( $two[0], isset( $two[1] ) ? explode( ',', $two[1] ) : null );
 	}
 
 	/**
@@ -71,7 +199,7 @@ class GuardNgin_Runner {
 	/**
 	 * Run one module from start to end, in as many pieces as it needs. For the command line.
 	 *
-	 * @param string $id Module.
+	 * @param string $id Module, or a part of it.
 	 * @return array time, seconds, items.
 	 */
 	public static function run( $id ) {
@@ -79,7 +207,7 @@ class GuardNgin_Runner {
 		do {
 			$lock = self::readonly() ? 'none' : self::wait();
 			if ( ! $lock ) {
-				return array( 'time' => time(), 'seconds' => 0, 'items' => array( self::broken( $id, 'Another check is running. Try again in two minutes.' ) ) );
+				return array( 'time' => time(), 'seconds' => 0, 'items' => array( self::broken( self::split( $id )[0], 'Another check is running. Try again in two minutes.' ) ) );
 			}
 			if ( $first ) {
 				GuardNgin_Job::clear( $id );
@@ -88,7 +216,7 @@ class GuardNgin_Runner {
 			GuardNgin_Job::clock();
 			$done = self::slice( $id );
 			GuardNgin_Job::clock( null );
-			$result = $done ? GuardNgin_Tools::place( self::$last ) : array();
+			$result = $done ? self::judged( self::$last ) : array();
 			if ( ! self::readonly() ) {
 				GuardNgin_Lock::give( $lock );
 			}
@@ -122,17 +250,22 @@ class GuardNgin_Runner {
 	/**
 	 * Work on one module until it is done or the time of this request is up. The caller has the lock.
 	 *
-	 * @param string $id Module.
-	 * @return bool True when the module is done and its result is kept.
+	 * @param string $part Module, or some of its steps: "module:step,step".
+	 * @return bool True when it is done and its result is kept.
 	 */
-	public static function slice( $id ) {
-		$start = microtime( true );
-		$job   = GuardNgin_Job::load( $id );
-		$class = self::load( $id );
-		$steps = method_exists( $class, 'steps' ) ? call_user_func( array( $class, 'steps' ) ) : array( 'run' );
-		$used  = $job->seconds;
+	public static function slice( $part ) {
+		$start             = microtime( true );
+		$job               = GuardNgin_Job::load( $part );
+		list( $id, $only ) = self::split( $part );
+		$class             = self::load( $id );
+		$steps             = self::steps( $id );
+		$used              = $job->seconds;
 		add_filter( 'http_request_args', array( 'GuardNgin_Job', 'http' ), PHP_INT_MAX, 2 );
 		while ( isset( $steps[ $job->step ] ) ) {
+			if ( $only && ! in_array( $steps[ $job->step ], $only, true ) ) {
+				++$job->step;
+				continue;
+			}
 			$name = $id . '-not-finished' . ( count( $steps ) > 1 ? '-' . $job->step : '' );
 			$out  = null;
 			if ( $job->tries >= GuardNgin_Job::TRIES || $job->slices >= GuardNgin_Job::SLICES ) {
@@ -141,9 +274,16 @@ class GuardNgin_Runner {
 				$out  = array( GuardNgin_Tools::item( $name, 'ask', 'A part of this check did not finish', $long ? 'It takes too long on this site.' : 'PHP stopped during this check, usually because of the memory limit. Ask the hosting company to raise memory_limit to 256M, and to send you the last lines of the PHP error log.' ) + ( $long ? array() : array( 'where' => 'hosting' ) ) );
 			} else {
 				++$job->tries;
-				$job->save( $id );
+				$job->save( $part );
 				try {
-					$out = call_user_func( array( $class, $steps[ $job->step ] ), $job );
+					$do  = array( $class, $steps[ $job->step ] );
+					// Only the forms do something by themselves: the test that is due.
+					$out = 'forms' === $id ? GuardNgin_Events::own(
+						static function () use ( $do, $job ) {
+							return call_user_func( $do, $job );
+						},
+						'form test'
+					) : call_user_func( $do, $job );
 				} catch ( Throwable $e ) {
 					$out = array( GuardNgin_Tools::item( $name, 'ask', 'A part of this check did not finish', $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ')' ) );
 				}
@@ -154,7 +294,9 @@ class GuardNgin_Runner {
 				++$job->slices;
 				break;
 			}
-			$job->items  = array_merge( $job->items, array_values( array_filter( (array) $out ) ) );
+			foreach ( array_filter( (array) $out ) as $item ) {
+				$job->items[] = array_merge( $item, array( 'step' => $steps[ $job->step ], 'time' => time() ) );
+			}
 			$job->data   = array();
 			$job->slices = 0;
 			++$job->step;
@@ -164,13 +306,47 @@ class GuardNgin_Runner {
 		}
 		remove_filter( 'http_request_args', array( 'GuardNgin_Job', 'http' ), PHP_INT_MAX );
 		if ( isset( $steps[ $job->step ] ) ) {
-			$job->save( $id );
+			$job->save( $part );
 			return false;
 		}
 		self::$last = array( 'time' => time(), 'seconds' => round( $job->seconds, 1 ), 'items' => $job->items );
+		if ( $only ) {
+			self::$last = self::merge( $id, $only, $steps, self::$last );
+		}
 		self::keep( $id, self::$last );
-		GuardNgin_Job::clear( $id );
+		GuardNgin_Job::clear( $part );
 		return true;
+	}
+
+	/**
+	 * New results of some steps in the kept result of their module. The other points stay as they were, with the time
+	 * when they were checked.
+	 *
+	 * @param string $id    Module.
+	 * @param array  $only  Steps that were done now.
+	 * @param array  $steps All steps, in order.
+	 * @param array  $new   Result of these steps.
+	 * @return array
+	 */
+	private static function merge( $id, $only, $steps, $new ) {
+		$all = self::readonly() ? array() : GuardNgin_Lock::fresh( self::RESULTS, array() );
+		$old = isset( $all[ $id ]['items'] ) ? $all[ $id ] : null;
+		if ( ! $old ) {
+			return $new;
+		}
+		$ids  = array_column( $new['items'], 'id' );
+		$list = array();
+		foreach ( $old['items'] as $i ) {
+			// A result of 1.1 or older does not say which step it is from.
+			if ( isset( $i['step'] ) ? ! in_array( $i['step'], $only, true ) : ! in_array( $i['id'], $ids, true ) ) {
+				$list[] = $i;
+			}
+		}
+		$by = array_fill_keys( array_merge( $steps, array( '' ) ), array() );
+		foreach ( array_merge( $list, $new['items'] ) as $i ) {
+			$by[ isset( $i['step'], $by[ $i['step'] ] ) ? $i['step'] : '' ][] = $i;
+		}
+		return array( 'time' => $old['time'], 'part' => $new['time'], 'seconds' => $old['seconds'], 'items' => array_merge( ...array_values( $by ) ) );
 	}
 
 	/**
@@ -203,12 +379,12 @@ class GuardNgin_Runner {
 		}
 		foreach ( $all[ $id ]['items'] as $n => $i ) {
 			if ( $i['id'] === $item['id'] ) {
-				$all[ $id ]['items'][ $n ] = $item;
+				$all[ $id ]['items'][ $n ] = $item + array_intersect_key( $i, array( 'step' => 1 ) ) + array( 'time' => time() );
 				$add                       = false;
 			}
 		}
 		if ( $add ) {
-			$all[ $id ]['items'][] = $item;
+			$all[ $id ]['items'][] = $item + array( 'time' => time() );
 		}
 		update_option( self::RESULTS, $all, false );
 	}
@@ -231,7 +407,20 @@ class GuardNgin_Runner {
 	 */
 	public static function results() {
 		$all = get_option( self::RESULTS, array() );
-		return is_array( $all ) ? array_map( array( 'GuardNgin_Tools', 'place' ), array_intersect_key( $all, self::modules() ) ) : array();
+		return is_array( $all ) ? array_map( array( __CLASS__, 'judged' ), array_intersect_key( $all, self::modules() ) ) : array();
+	}
+
+	/**
+	 * What is only known when a result is read: a fix that stopped here, and where a point is solved.
+	 *
+	 * @param array $result Result of a module.
+	 * @return array
+	 */
+	private static function judged( $result ) {
+		if ( isset( $result['items'] ) ) {
+			$result['items'] = array_map( array( 'GuardNgin_Fixes', 'judge' ), $result['items'] );
+		}
+		return GuardNgin_Tools::place( $result );
 	}
 
 	/**
@@ -280,23 +469,42 @@ class GuardNgin_Runner {
 	public static $timed = false;
 
 	/**
-	 * Start a round. A round that is already busy (younger than 3 days) goes on.
+	 * Start a round. A round that is already busy (younger than 3 days) goes on, except that a complete one does not
+	 * wait for a short one.
+	 *
+	 * @param string $kind daily or weekly.
 	 */
-	public static function begin() {
+	public static function begin( $kind = 'weekly' ) {
 		$round = GuardNgin_Lock::fresh( self::ROUND );
-		if ( is_array( $round ) && $round['started'] > time() - 3 * DAY_IN_SECONDS ) {
+		if ( is_array( $round ) && $round['started'] > time() - 3 * DAY_IN_SECONDS && ( 'weekly' !== $kind || self::of( $round ) === $kind ) ) {
 			return;
+		}
+		foreach ( is_array( $round ) ? $round['todo'] : array() as $part ) {
+			GuardNgin_Job::clear( $part );
 		}
 		update_option(
 			self::ROUND,
 			array(
 				'started' => time(),
-				'todo'    => array_keys( self::modules() ),
+				'kind'    => $kind,
+				'used'    => 0,
+				'todo'    => self::parts( $kind ),
 				'stage'   => 'check',
 				'again'   => array(),
+				'left'    => array(),
 			),
 			false
 		);
+	}
+
+	/**
+	 * Kind of a round.
+	 *
+	 * @param array $round Round.
+	 * @return string
+	 */
+	private static function of( $round ) {
+		return isset( $round['kind'] ) ? $round['kind'] : 'weekly';
 	}
 
 	/**
@@ -311,26 +519,37 @@ class GuardNgin_Runner {
 		if ( ! is_array( $round ) ) {
 			return true;
 		}
+		$round      += array( 'used' => 0, 'left' => array() );
 		self::$timed = true;
 		do {
+			if ( $round['todo'] && 'check' === $round['stage'] && 'daily' === self::of( $round ) && $round['used'] >= self::DAILY ) {
+				// A large or slow website: the rest keeps its last result until the weekly round.
+				array_map( array( 'GuardNgin_Job', 'clear' ), $round['todo'] );
+				$round['left'] = $round['todo'];
+				$round['todo'] = array();
+			}
 			if ( $round['todo'] ) {
-				if ( ! self::slice( $round['todo'][0] ) ) {
+				$start          = microtime( true );
+				$done           = self::slice( $round['todo'][0] );
+				$round['used'] += microtime( true ) - $start;
+				if ( ! $done ) {
+					update_option( self::ROUND, $round, false );
 					break;
 				}
 				array_shift( $round['todo'] );
 			} elseif ( 'check' === $round['stage'] ) {
-				$modules = GuardNgin_Fixes::next();
-				if ( null === $modules ) {
+				$parts = GuardNgin_Fixes::next();
+				if ( null === $parts ) {
 					$round['todo']  = array_values( array_unique( $round['again'] ) );
 					$round['stage'] = 'again';
 				} else {
-					$round['again'] = array_merge( $round['again'], $modules );
+					$round['again'] = array_merge( $round['again'], $parts );
 				}
 			} else {
 				// First forget the round, so that it can never end twice.
 				delete_option( self::ROUND );
 				self::$timed = false;
-				self::finish( true );
+				self::finish( self::of( $round ), $round['left'] );
 				return true;
 			}
 			update_option( self::ROUND, $round, false );
@@ -340,12 +559,24 @@ class GuardNgin_Runner {
 	}
 
 	/**
-	 * End of a round: history and the alert.
+	 * Does this point need somebody at once?
 	 *
-	 * @param bool $alert Send an email about new problems.
+	 * @param string $id Point.
+	 * @return bool
+	 */
+	private static function urgent( $id ) {
+		// Without a list of known administrators every one of them is "not confirmed yet".
+		return in_array( $id, GuardNgin_Events::URGENT, true ) && ( 'security-admins' !== $id || GuardNgin_Settings::get( 'approved_admins' ) );
+	}
+
+	/**
+	 * End of a round: history, and an event for every point that is new or solved. No email.
+	 *
+	 * @param string $kind daily or weekly, empty when a person did it.
+	 * @param array  $left Parts that had no time.
 	 * @return array Problems left.
 	 */
-	public static function finish( $alert = false ) {
+	public static function finish( $kind = '', $left = array() ) {
 		if ( self::readonly() ) {
 			return array();
 		}
@@ -358,24 +589,78 @@ class GuardNgin_Runner {
 				}
 			}
 		}
-		$fixes     = GuardNgin_Fixes::since();
-		$history   = self::history();
-		$before    = $history ? (array) end( $history )['problems'] : array();
-		$log       = GuardNgin_Fixes::log();
+		$fixes   = GuardNgin_Fixes::since();
+		$history = self::history();
+		$before  = $history ? (array) end( $history )['problems'] : array();
+		$log     = GuardNgin_Fixes::log();
+		$new     = array_diff_key( $problems, $before );
+		// A point that a person ignores now is not solved.
+		$solved    = array_diff_key( $before, $problems, array_flip( (array) GuardNgin_Settings::get( 'ignored' ) ) );
 		$history[] = array(
 			'time'     => time(),
+			'kind'     => $kind,
+			'left'     => $left,
 			'counts'   => $counts,
 			'fixed'    => count( wp_list_filter( $fixes, array( 'ok' => true ) ) ),
 			'log'      => $log ? end( $log )['key'] : '',
 			'problems' => wp_list_pluck( $problems, 'title' ),
-			'new'      => array_keys( array_diff_key( $problems, $before ) ),
-			'solved'   => array_values( array_diff_key( $before, $problems ) ),
+			'new'      => array_keys( $new ),
+			'solved'   => array_values( $solved ),
 		);
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
-		if ( $alert ) {
-			self::alert( $problems, $fixes );
+		foreach ( $problems as $id => $i ) {
+			if ( isset( $new[ $id ] ) ? ! self::told( $id ) : self::urgent( $id ) && $before[ $id ] !== $i['title'] ) {
+				self::event( $i );
+			}
+		}
+		foreach ( $solved as $id => $title ) {
+			GuardNgin_Events::add( 'solved', $id, 'info', $title );
+		}
+		if ( $kind ) {
+			GuardNgin_Schedule::ended( $kind );
 		}
 		return $problems;
+	}
+
+	/**
+	 * Is the newest event about this point "problem"? Then it is known already, also when that was between two rounds.
+	 *
+	 * @param string $id Point.
+	 * @return bool
+	 */
+	private static function told( $id ) {
+		foreach ( GuardNgin_Events::all( 0, 0 ) as $e ) {
+			if ( $e['id'] === $id && in_array( $e['type'], array( 'problem', 'solved' ), true ) ) {
+				return 'problem' === $e['type'];
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Write down that a point is a problem now.
+	 *
+	 * @param array $i Item, with its module.
+	 */
+	private static function event( $i ) {
+		GuardNgin_Events::add( 'problem', $i['id'], self::urgent( $i['id'] ) ? 'urgent' : 'todo', $i['title'], array_intersect_key( $i, array( 'module' => 1, 'where' => 1 ) ) );
+	}
+
+	/**
+	 * A point that was found between two rounds: keep it, with an event at once when it is new, or when it is solved.
+	 *
+	 * @param string $id   Module.
+	 * @param array  $item Item.
+	 */
+	public static function found( $id, $item ) {
+		self::replace( $id, $item, true );
+		$bad  = isset( self::problems( array( $id => array( 'items' => array( $item ) ) ) )[ $item['id'] ] );
+		$told = self::told( $item['id'] );
+		if ( $bad && ! $told ) {
+			self::event( $item + array( 'module' => $id ) );
+		} elseif ( 'ok' === $item['status'] && $told ) {
+			GuardNgin_Events::add( 'solved', $item['id'], 'info', $item['title'] );
+		}
 	}
 
 	/**
@@ -386,61 +671,5 @@ class GuardNgin_Runner {
 	public static function history() {
 		$h = get_option( self::HISTORY, array() );
 		return is_array( $h ) ? $h : array();
-	}
-
-	/**
-	 * One email with the problems that were not in an earlier alert, and the fixes since the last round.
-	 *
-	 * Titles only: details can hold user names, paths or personal data, and email is not a safe place for that.
-	 * Nothing new = no email. A clean-up alone (temporary data) is not news, a changed setting or a failed fix is.
-	 *
-	 * @param array $problems Item id => item.
-	 * @param array $fixes    Lines of the fix log.
-	 * @return bool Sent or not.
-	 */
-	public static function alert( $problems, $fixes = array() ) {
-		$to = GuardNgin_Settings::get( 'alert_email' );
-		if ( ! $to ) {
-			return false;
-		}
-		$known = (array) get_option( self::ALERTED, array() );
-		$new   = array_diff_key( $problems, array_flip( $known ) );
-		$all   = GuardNgin_Fixes::all();
-		$news  = array_filter(
-			$fixes,
-			static function ( $l ) use ( $all ) {
-				// A server without the rule for WebP copies is no news: the pictures work as before.
-				return $l['ok'] ? ! empty( $all[ $l['fix'] ]['undo'] ) : 'webp-rule' !== $l['fix'];
-			}
-		);
-		$sent = false;
-		if ( $new || $news ) {
-			$titles = self::modules();
-			$text   = 'Website: ' . home_url( '/' ) . "\n";
-			$lines  = array( 0 => '', 1 => '' );
-			foreach ( $new as $i ) {
-				$lines[ empty( $i['where'] ) ? 0 : 1 ] .= '- ' . $titles[ $i['module'] ] . ': ' . $i['title'] . "\n";
-			}
-			$text .= $lines[0] ? "\nNew since the last alert:\n" . $lines[0] : '';
-			if ( $fixes ) {
-				$text .= "\nFixes:\n";
-				foreach ( $fixes as $l ) {
-					$text .= '- ' . ( isset( $all[ $l['fix'] ] ) ? $all[ $l['fix'] ]['title'] : $l['fix'] ) . ( $l['ok'] ? '. ' . $l['message'] : '. This did not work.' ) . "\n";
-				}
-			}
-			$text .= $lines[1] ? "\nAlso new, but not possible inside WordPress. These need the hosting company or the domain:\n" . $lines[1] : '';
-			$host = wp_parse_url( home_url(), PHP_URL_HOST );
-			$what = array_filter( array( $new ? count( $new ) . ' new' : '', $fixes ? count( $fixes ) . ' fixed' : '' ) );
-
-			GuardNgin_Maillog::$own = true;
-			$sent                   = wp_mail( $to, '[GuardNgin] ' . implode( ', ', $what ) . ' on ' . $host, wp_strip_all_tags( $text ) . "\n\nDetails: " . admin_url( 'admin.php?page=guardngin' ) );
-			GuardNgin_Maillog::$own = false;
-			if ( ! $sent ) {
-				return false;
-			}
-		}
-		// Solved problems leave the list, so that they are reported again when they come back.
-		update_option( self::ALERTED, array_keys( $problems ), false );
-		return $sent;
 	}
 }

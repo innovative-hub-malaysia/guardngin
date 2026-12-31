@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings: one option, with defaults.
+ * What GuardNgin remembers about this website. There is no settings page: nothing here can be switched off.
  *
  * @package GuardNgin
  */
@@ -15,30 +15,31 @@ class GuardNgin_Settings {
 	const OPTION = 'guardngin_settings';
 
 	/**
-	 * Defaults. No address is built in: the plugin is public.
+	 * Mailbox for the form tests of all websites. Empty = no form is tested by itself. The only place for it.
+	 *
+	 * The constant GUARDNGIN_TEST_EMAIL and an address that a website stored with version 1.0 or 1.1 come first.
+	 */
+	const TEST_EMAIL = '';
+
+	/** The same on every website. A stored value of an older version does not count. */
+	const FIXED = array(
+		'form_test'    => 1,
+		'test_phone'   => '0123456789',
+		'test_country' => '',
+		'webp'         => 1,
+		'auto_fix'     => array( 'webp-rule' => 1 ),
+	);
+
+	/**
+	 * What is stored: the lists that a person fills on the dashboard, and the old address for the form tests.
 	 *
 	 * @return array
 	 */
 	public static function defaults() {
 		return array(
 			'test_email'      => '',
-			'alert_email'     => '',
-			'schedule'        => 'monthly',
-			'form_test'       => 1,
-			'test_phone'      => '0123456789',
-			'test_country'    => '',
-			'auto_fix'        => array(
-				'expired-transients' => 1,
-				'rocket-bloat'       => 1,
-				'default-role'       => 1,
-				'empty-temp-files'   => 1,
-				'webp-rule'          => 1,
-			),
 			'approved_admins' => array(),
 			'ignored'         => array(),
-			'auto_update'     => 1,
-			'webp'            => 1,
-			'shrink'          => 0,
 		);
 	}
 
@@ -62,22 +63,24 @@ class GuardNgin_Settings {
 	}
 
 	/**
-	 * All settings, or one.
+	 * All values, or one.
 	 *
-	 * @param string|null $key Setting name.
+	 * @param string|null $key Name.
 	 * @return mixed
 	 */
 	public static function get( $key = null ) {
 		$saved = get_option( self::OPTION, array() );
-		$all   = array_merge( self::defaults(), is_array( $saved ) ? $saved : array() );
-		foreach ( array( 'auto_fix', 'approved_admins', 'ignored' ) as $list ) {
+		$all   = array_merge( self::defaults(), is_array( $saved ) ? array_intersect_key( $saved, self::defaults() ) : array() );
+		foreach ( array( 'approved_admins', 'ignored' ) as $list ) {
 			$all[ $list ] = is_array( $all[ $list ] ) ? $all[ $list ] : array();
 		}
-		// A fix that is newer than the saved settings follows its default.
-		$all['auto_fix'] += self::defaults()['auto_fix'];
-		if ( defined( 'GUARDNGIN_TEST_EMAIL' ) && is_email( GUARDNGIN_TEST_EMAIL ) ) {
-			$all['test_email'] = GUARDNGIN_TEST_EMAIL;
+		foreach ( array( defined( 'GUARDNGIN_TEST_EMAIL' ) ? GUARDNGIN_TEST_EMAIL : '', $all['test_email'], self::TEST_EMAIL ) as $email ) {
+			if ( is_email( $email ) ) {
+				$all['test_email'] = $email;
+				break;
+			}
 		}
+		$all += self::FIXED;
 		return null === $key ? $all : ( isset( $all[ $key ] ) ? $all[ $key ] : null );
 	}
 
@@ -90,33 +93,35 @@ class GuardNgin_Settings {
 	public static function save( array $new ) {
 		$old   = get_option( self::OPTION, array() );
 		$all   = array_merge( self::defaults(), is_array( $old ) ? $old : array() );
-		$clean = array();
-		foreach ( array( 'test_email', 'alert_email' ) as $k ) {
-			$v           = isset( $new[ $k ] ) ? sanitize_email( trim( (string) $new[ $k ] ) ) : $all[ $k ];
-			$clean[ $k ] = is_email( $v ) ? $v : '';
-		}
-		$s                 = isset( $new['schedule'] ) ? (string) $new['schedule'] : $all['schedule'];
-		$clean['schedule'] = in_array( $s, array( 'off', 'weekly', 'monthly' ), true ) ? $s : 'monthly';
-		$clean['auto_fix'] = array();
-		foreach ( array_keys( self::defaults()['auto_fix'] ) as $id ) {
-			$from                     = isset( $new['auto_fix'] ) && is_array( $new['auto_fix'] ) ? $new['auto_fix'] : (array) $all['auto_fix'] + self::defaults()['auto_fix'];
-			$clean['auto_fix'][ $id ] = empty( $from[ $id ] ) ? 0 : 1;
-		}
+		$email = isset( $new['test_email'] ) ? $new['test_email'] : $all['test_email'];
+		$email = is_scalar( $email ) ? sanitize_email( trim( (string) $email ) ) : '';
+		$clean = array( 'test_email' => is_email( $email ) ? $email : '' );
+
 		$admins                   = isset( $new['approved_admins'] ) ? (array) $new['approved_admins'] : (array) $all['approved_admins'];
 		$clean['approved_admins'] = array_values( array_unique( array_filter( array_map( array( __CLASS__, 'login' ), $admins ) ) ) );
 		$ignored                  = isset( $new['ignored'] ) ? (array) $new['ignored'] : (array) $all['ignored'];
 		$clean['ignored']         = array_values( array_unique( array_filter( array_map( 'sanitize_key', $ignored ) ) ) );
-		foreach ( array( 'auto_update', 'form_test', 'webp', 'shrink' ) as $k ) {
-			$v           = isset( $new[ $k ] ) ? $new[ $k ] : $all[ $k ];
-			$clean[ $k ] = empty( $v ) ? 0 : 1;
-		}
-		foreach ( array( 'test_phone', 'test_country' ) as $k ) {
-			$v           = isset( $new[ $k ] ) && is_scalar( $new[ $k ] ) ? $new[ $k ] : $all[ $k ];
-			$clean[ $k ] = substr( sanitize_text_field( (string) $v ), 0, 60 );
-		}
-		$clean['test_phone'] = '' === $clean['test_phone'] ? self::defaults()['test_phone'] : $clean['test_phone'];
 		update_option( self::OPTION, $clean );
 		return $clean;
+	}
+
+	/**
+	 * Is this user name in the list of known administrators?
+	 *
+	 * @param string $login User name.
+	 * @return bool
+	 */
+	public static function knows( $login ) {
+		return in_array( strtolower( $login ), array_map( 'strtolower', (array) self::get( 'approved_admins' ) ), true );
+	}
+
+	/**
+	 * After an update: write the values again, without the settings that do not exist any more.
+	 */
+	public static function upgrade() {
+		if ( is_array( get_option( self::OPTION ) ) ) {
+			self::save( array() );
+		}
 	}
 
 	/**

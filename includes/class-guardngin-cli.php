@@ -35,7 +35,7 @@ class GuardNgin_CLI {
 	 * : Only what needs something.
 	 *
 	 * [--finish]
-	 * : End the round as well: automatic fixes, history. No email.
+	 * : End the round as well: automatic fixes, history, events.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
@@ -61,7 +61,7 @@ class GuardNgin_CLI {
 			GuardNgin_Lock::give( $lock );
 			array_map( array( 'GuardNgin_Runner', 'run' ), array_unique( $again ) );
 			$lock = GuardNgin_Runner::wait();
-			GuardNgin_Runner::finish( false );
+			GuardNgin_Runner::finish();
 			GuardNgin_Lock::give( $lock );
 			$out = array_intersect_key( GuardNgin_Runner::results(), $out );
 		}
@@ -126,7 +126,17 @@ class GuardNgin_CLI {
 		guardngin_load_checks();
 		$forms = GuardNgin_Runner::load( 'forms' );
 		WP_CLI::line( $forms::warning( (int) $args[0] ) );
-		$item = $this->locked( array( $forms, 'send' ), (int) $args[0] );
+		$item = $this->locked(
+			static function ( $form ) use ( $forms ) {
+				return GuardNgin_Events::own(
+					static function () use ( $forms, $form ) {
+						return $forms::send( $form );
+					},
+					'form test'
+				);
+			},
+			(int) $args[0]
+		);
 		if ( empty( $item['id'] ) ) {
 			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'This form is on no page.' );
 		}
@@ -181,9 +191,28 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Show the fixes that were done.
+	 * Show the fixes that were done. With --events: everything that happened, newest first, as JSON.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--events]
+	 * : New problems, solved ones, fixes and updates, as JSON.
+	 *
+	 * [--since=<time>]
+	 * : Events from this time on, in seconds since 1970.
+	 *
+	 * [--limit=<number>]
+	 * : How many events at most. Without this: 200, or all of them with --since.
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
 	 */
-	public function log() {
+	public function log( $args = array(), $assoc = array() ) {
+		if ( ! empty( $assoc['events'] ) ) {
+			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : ( isset( $assoc['since'] ) ? 0 : 200 ) );
+			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			return;
+		}
 		guardngin_load_checks();
 		$rows = array();
 		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
@@ -193,42 +222,12 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Read or change settings. Without options: show them.
+	 * Read or change the two lists of this website. Without options: show them. There are no settings.
 	 *
 	 * ## OPTIONS
 	 *
-	 * [--test_email=<email>]
-	 * : Address that receives the form tests.
-	 *
-	 * [--alert_email=<email>]
-	 * : Address that receives alerts.
-	 *
-	 * [--schedule=<schedule>]
-	 * : off, weekly or monthly.
-	 *
-	 * [--form_test=<onoff>]
-	 * : 1 = test the contact forms once a month, 0 = not.
-	 *
-	 * [--test_phone=<phone>]
-	 * : Phone number for the form test.
-	 *
-	 * [--test_country=<country>]
-	 * : Country for the form test.
-	 *
-	 * [--auto_update=<onoff>]
-	 * : 1 or 0.
-	 *
-	 * [--webp=<onoff>]
-	 * : 1 = make a WebP copy of new pictures, 0 = not.
-	 *
-	 * [--shrink=<onoff>]
-	 * : 1 = also replace a new JPG by a smaller one. Cannot be undone.
-	 *
 	 * [--approved_admins=<logins>]
-	 * : User names of the known administrators, with a comma.
-	 *
-	 * [--auto_fix=<ids>]
-	 * : The automatic fixes that stay on, with a comma. "none" = all off.
+	 * : User names of the known administrators, with a comma. "none" = nobody.
 	 *
 	 * [--ignored=<ids>]
 	 * : Points to ignore, with a comma. "none" = nothing.
@@ -237,26 +236,16 @@ class GuardNgin_CLI {
 	 * @param array $assoc Options.
 	 */
 	public function set( $args, $assoc ) {
-		$list = static function ( $v ) {
-			return 'none' === $v ? array() : array_filter( array_map( 'trim', explode( ',', (string) $v ) ) );
-		};
-		foreach ( array( 'test_email', 'alert_email' ) as $k ) {
-			if ( ! empty( $assoc[ $k ] ) && ! is_email( $assoc[ $k ] ) ) {
-				WP_CLI::error( $k . ' is not an email address.' );
-			}
-		}
+		$new = array();
 		foreach ( array( 'approved_admins', 'ignored' ) as $k ) {
 			if ( isset( $assoc[ $k ] ) ) {
-				$assoc[ $k ] = $list( $assoc[ $k ] );
+				$new[ $k ] = 'none' === $assoc[ $k ] ? array() : array_filter( array_map( 'trim', explode( ',', (string) $assoc[ $k ] ) ) );
 			}
 		}
-		if ( isset( $assoc['auto_fix'] ) ) {
-			$assoc['auto_fix'] = array_fill_keys( $list( $assoc['auto_fix'] ), 1 );
+		if ( $new ) {
+			GuardNgin_Settings::save( $new );
 		}
-		if ( $assoc ) {
-			GuardNgin_Settings::save( $assoc );
-		}
-		WP_CLI::line( wp_json_encode( GuardNgin_Settings::get(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**

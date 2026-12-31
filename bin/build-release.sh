@@ -8,6 +8,7 @@
 #
 #   bin/build-release.sh          build build/<slug>-<version>.zip only
 #   bin/build-release.sh --publish  also sign it, tag v<version> and create the Release
+#   bin/build-release.sh --publish --urgent  the same, and all websites install it at once, not within 48 hours
 #
 # --publish needs the private key in GUARDNGIN_SIGNING_KEY (environment only, never a file).
 # Without a good signature the sites refuse the update, so nothing is published then.
@@ -27,20 +28,22 @@ STABLE=$(sed -n 's/^Stable tag:[[:space:]]*//p' readme.txt | head -1)
 
 mkdir -p build
 ZIP="build/$SLUG-$VERSION.zip"
-rm -f "$ZIP" "$ZIP.sig"
+rm -f "$ZIP" "$ZIP.sig" "$ZIP.info"
 git archive --format=zip --prefix="$SLUG/" -o "$ZIP" HEAD
 echo "built $ZIP ($(du -h "$ZIP" | cut -f1))"
 unzip -l "$ZIP" | awk 'NR>3 {print $4}' | grep -q "^$SLUG/lib/plugin-update-checker/plugin-update-checker.php$" \
   || { echo "update checker missing from zip" >&2; exit 1; }
 
 if [ "${1:-}" = "--publish" ]; then
-  php bin/sign-release.php "$ZIP"
+  URGENT=""
+  [ "${2:-}" != "--urgent" ] || URGENT="--urgent"
+  php bin/sign-release.php "$ZIP" $URGENT
   unset GUARDNGIN_SIGNING_KEY
-  [ -s "$ZIP.sig" ] || { echo "no signature" >&2; exit 1; }
+  [ -s "$ZIP.sig" ] && [ -s "$ZIP.info" ] || { echo "no signature" >&2; exit 1; }
   TAG="v$VERSION"
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "$TAG"
   git push origin HEAD "$TAG"
   NOTES=$(awk -v v="= $VERSION =" '$0==v {f=1; next} /^= [0-9]/ {if(f) exit} f' readme.txt)
-  gh release create "$TAG" "$ZIP" "$ZIP.sig" --title "$TAG" --notes "${NOTES:-$TAG}"
+  gh release create "$TAG" "$ZIP" "$ZIP.sig" "$ZIP.info" --title "$TAG" --notes "${NOTES:-$TAG}"
   echo "published $TAG"
 fi

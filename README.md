@@ -1,6 +1,6 @@
 # GuardNgin
 
-Website care for WordPress: one standard, checked every month, on every maintained site.
+Website care for WordPress: one standard, checked every night, on every maintained site.
 
 ## Plugin and dashboard
 
@@ -15,34 +15,65 @@ Not every website comes with SSH. The plugin does only what is possible inside W
 
 A point that nobody can solve inside WordPress has the key `where`: `hosting` or `dns`. The list is `GuardNgin_Tools::WHERE`, by status and id. No key = it can be solved in wp-admin, or there is nothing to do.
 A new point goes in that list, or in the list of `tests/test-where.php`. Its text says what to ask the hosting company for, without a command line.
-The admin page shows a label, and the alert has these points under their own heading at the end.
+The admin page shows a label, and the event of a new point has it in its data.
 
 ## Parts
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads seven small files on every request, the checks only when needed. |
-| `includes/class-guardngin-runner.php` | Rounds, results, history (12 rounds), alert email. |
+| `guardngin.php` | Start. Loads eight small files on every request, the checks only when needed. |
+| `includes/class-guardngin-runner.php` | Rounds, results, history (30 rounds). Its table `RHYTHM` says what runs daily and what weekly. |
+| `includes/class-guardngin-schedule.php` | The timers: every night a daily round, once a week the full one. |
+| `includes/class-guardngin-events.php` | What happened on this website, for History and for the portal. |
+| `includes/class-guardngin-settings.php` | The few values that are kept, and the fixed ones. |
 | `includes/class-guardngin-job.php` | One module in pieces: steps, place, time limits. |
 | `includes/class-guardngin-lock.php` | One check at a time, for the timer, the dashboard and the command line. |
 | `includes/checks/*.php` | One file per module, class `GuardNgin_Check_<Name>` with `run()`, or `steps()` when it can take longer. |
 | `includes/class-guardngin-fixes.php` | Automatic and one-click fixes, log, undo. |
 | `includes/class-guardngin-formtest.php` | Test of Contact Form 7: its email never reaches the client. |
-| `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. Failures come to us, not to the client. |
-| `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
+| `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature, always by itself. Emails of WordPress about updates. |
+| `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
-| `admin/` | Dashboard, Settings, History. |
+| `admin/` | Dashboard, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added when the results are read.
-Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, alerts and the ignore list use it.
-The title can go out by email, so it has no user names, paths or personal data. Those belong in the detail.
+Status: `ok`, `info`, `fix` (one click), `ask` (a person decides). The id never changes: history, events and the ignore list use it.
+The title goes in an event and later to the portal, so it has no user names, paths or personal data. Those belong in the detail.
 
 `GuardNgin_Tools::tip( id, title, detail, say )` is a recommendation: it would change how a page looks or what it says.
-It has its own list on the dashboard with a sentence for the client. No fix button, not a problem, not in the alert.
+It has its own list on the dashboard with a sentence for the client. No fix button, not a problem, not an event.
 A real bug (broken picture, link, form, an error) stays a normal problem.
+
+## No settings, no emails
+
+There is no Settings page. What should be on is on, on every website: the automatic fixes, WebP copies, the form test, and the update of GuardNgin itself. Values that an older version saved for these are ignored and removed.
+
+- Test address: the constant `GUARDNGIN_TEST_EMAIL` in `wp-config.php` wins, then the address that an older version saved. Without one a form is tested up to its email, the email is held, and the point says that sending was not tested.
+- Known administrators: the button "I know this person" on the dashboard. It is in History, with who clicked, and can be undone there.
+- A point can be ignored on the dashboard.
+- An automatic fix that a person took out with Undo stays out.
+
+GuardNgin sends no email at all, only the tests of forms. Everything is on the dashboard, in History and in the events.
+Emails of WordPress about automatic updates that went well are stopped, for all plugins, themes and WordPress itself: History has them. An email about a failed update stays, with only the failed ones in it, and never GuardNgin. Emails about passwords, addresses and accounts are never touched.
+
+## Schedule
+
+Every night between 1 and 5 o'clock, in the time zone of the website, there is a round. The minute and the day of the weekly round come from the address of the website, so not all websites work at the same moment.
+
+- Daily: what is quick and can be urgent. Weekly: everything. The table is `GuardNgin_Runner::RHYTHM`, by module or by `module.step`; what is not in it is weekly.
+- A daily round has as many short pieces as it needs. Normally all of them together take less than a minute; 300 seconds of work is the limit. What is left then waits for the weekly round.
+- The next night is planned anew each time, so summer time does not move it.
+- "Check now" checks everything.
+
+## Events
+
+`GuardNgin_Events::all( $since )` gives what happened, newest first, for 90 days: a new problem, a problem that is gone, a fix, an update, an administrator. `wp guardngin log --events --since=<time>` gives the same as JSON.
+Status: `urgent`, `todo` or `info`. The ids that are urgent are in `GuardNgin_Events::URGENT`. A title never has a name, an address or a path.
+
+`GuardNgin_Events::own( $do, $why )` runs a piece of GuardNgin's own work: a fix, an undo, a form test. `is_own()` is true only inside that call, so our own changes make no noise. There is no option, constant or request field for it.
 
 ## Time
 
@@ -56,7 +87,7 @@ Contact Form 7 only, by itself and by hand. Other form plugins are listed on the
 
 There are two kinds of test:
 
-- **GuardNgin sends one**, once a month per form in the round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read. Both fields are taken out of the request before Contact Form 7 reads it, so an add-on that saves entries does not save them.
+- **GuardNgin sends one**, once a month per form in a round of the timer, or after a click on "Send test" (`wp guardngin formtest <id>`). "Check now" only shows the last result. The request carries a secret that is valid for this one test, one hour at most. Only its hash is saved. It also has a spare field with the word `IHTEST`, so a form without a text field is known as a test when the secret cannot be read. Both fields are taken out of the request before Contact Form 7 reads it, so an add-on that saves entries does not save them.
 - **A person** fills in a form on the website, with a field that is `IHTEST` or starts with that word (`^\s*IHTEST\b`, any case). `Ihtest2` and "this is about IHTEST" are not. It counts only while Contact Form 7 is really working on a form, so nobody can use the word to stop a password email.
 
 Every email of a test request goes to the test address only: To is replaced, Cc and Bcc are removed, and the mailer is emptied once more right before sending. An email that cannot be redirected is not sent at all. Without a test address nothing is sent.
@@ -81,16 +112,16 @@ No test at all, also not by hand, when an add-on of the form can send an email l
 
 ## Command line
 
-Optional. The dashboard, Settings and History have the same functions, and "Check for updates" on the Plugins screen looks for a new version of GuardNgin.
+Optional. The dashboard and History have the same functions, and "Check for updates" on the Plugins screen looks for a new version of GuardNgin.
 
 ```
 wp guardngin check [--module=php,cache] [--format=json] [--problems] [--finish]
 wp guardngin fix <id>
 wp guardngin formtest <form id>
 wp guardngin formauto <form id> on|off
-wp guardngin log
+wp guardngin log [--events] [--since=<time>] [--limit=<number>]
 wp guardngin undo <key>
-wp guardngin set --test_email=you@example.com --approved_admins=anna,bob
+wp guardngin set --approved_admins=anna,bob
 ```
 
 The website can use another PHP than the command line. Then the PHP values come from the website, through a key that works once.
@@ -115,9 +146,9 @@ For new uploads between two rounds. Old pictures are not touched.
 
 - Only uploads of a logged-in user who may upload files, and only when that kind of user is also the author of the picture. Files that visitors send are never touched, also when they land in the media library. Pictures from an import without a user are left out too.
 - An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks.
-- `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more. Setting `webp`, on.
+- `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more.
 - An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, the wrong copy goes at once and a new one is made. A file that is replaced by FTP is not noticed: delete its `.webp` by hand.
-- The uploaded JPG itself becomes quality 82 with the same pixels, only when its quality was higher and it saves 10% or more. Setting `shrink`, off: it cannot be undone, and no copy of the old file stays on the server. A PNG itself is never changed.
+- The uploaded picture itself is never changed.
 - Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
 - Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).
 - When a picture is deleted, its `.webp` goes too, but only when the picture is really gone.
@@ -158,25 +189,48 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 
 ## Privacy
 
-The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests and GuardNgin's own emails.
-Addresses that were not found are cut at `?`. The alert email has titles and numbers only.
+The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests.
+Addresses that were not found are cut at `?`. The title of an event has no names, addresses and paths.
 From the last PHP error the dashboard shows 220 characters: the kind of error and its place in the code. Addresses, numbers, values in quotes, whole paths and the text of exceptions are taken out.
 
 ## Release
 
 Change the version in `guardngin.php` (twice) and `readme.txt`, go through `QA-CHECKLIST.md`, then `bin/build-release.sh`. With `--publish` it signs the zip and makes the release.
 A site installs only the asset `guardngin-<version>.zip` of a release, never the source archive of GitHub.
+The header `Update URI` is our repository, so WordPress never takes a plugin with the same name from wordpress.org for this one.
 
-### When an update of GuardNgin fails
+### GuardNgin always updates itself
 
-WordPress emails the administrator of the site about automatic updates, and that is the client. The result of GuardNgin, good or bad, is taken out of that email. Other plugins and themes keep theirs; when plugins and themes were updated together, that can be two emails.
-A failure is kept in `guardngin_update_failed`. One minute later a timed job puts it on the dashboard (Updates and plugins) with the reason, and sends it to the alert address, once. No alert address: only the dashboard. It goes away after a good update, or after 14 days without a new failure.
-Not covered: the debug email that only development versions of WordPress send.
+There is no switch for it. On the Plugins screen the column says "Updates itself". The constant `GUARDNGIN_DISABLE_AUTO_UPDATE` of older versions has no effect any more.
+
+- Not all websites at once: each one waits a time of its own after the release, from its address, 48 hours at most. So a mistake is seen on a few websites first.
+- `define( 'GUARDNGIN_EARLY', true );` in `wp-config.php`: this website does not wait. For our first site.
+- `bin/build-release.sh --publish --urgent`: no website waits. They ask twice a day, so it still takes up to 12 hours.
+- A click on "update now" never waits.
+
+It is a red point (`updates-itself`) when an update was refused or failed, when automatic updates or changes of files are switched off, when the folder is not writable, when GitHub gave no answer for 3 days, when a version waits for more than 7 days, and when WordPress put the version before back.
+
+### When a new version breaks the website
+
+Before a file changes, GuardNgin looks at the signature and that the version is newer, and WordPress at the versions of WordPress and PHP that it needs. Whether it works on this website is known only afterwards.
+
+| Update | WordPress | What happens |
+|---|---|---|
+| by the timer | 6.6 and newer | WordPress opens the home page after the update. An error or no answer: it puts the version before back. |
+| by the timer | 6.2 to 6.5 | nothing comes back by itself |
+| by a click, or with WP-CLI | all | nothing comes back by itself: look at the website after the click |
+
+Also not covered: a version that breaks only wp-admin or the login, and PHP that is killed during the update. Then the folder of the plugin must be replaced by SFTP or by the hosting company.
+
+When WordPress put the version before back, the point is red, that version is not tried by the timer again, and the next one is. WordPress gives the same answer for a broken version and for a server that cannot open its own website. So a minute later GuardNgin opens the home page, now with the version before, and the point says which of the two it is.
+
+This is why the websites wait 48 hours at most, and why our first site has `GUARDNGIN_EARLY`: look at that one first.
 
 ### Signature
 
-A release has two files: `guardngin-<version>.zip` and `guardngin-<version>.zip.sig`. Before WordPress unpacks an update, the plugin checks the signature (Ed25519) with `GuardNgin_Updates::PUBLIC_KEY`. Missing or wrong: nothing is installed, by itself or by a click. The version is part of what is signed, so an old zip cannot come back as a new version.
+A release has three files: `guardngin-<version>.zip`, `guardngin-<version>.zip.sig` and `guardngin-<version>.zip.info`. Before WordPress unpacks an update, the plugin checks the signature (Ed25519) with `GuardNgin_Updates::PUBLIC_KEY`. Missing or wrong: nothing is installed, by itself or by a click. The version is part of what is signed, so an old zip cannot come back as a new version.
 
+- `.info` has the time of the release and "urgent", with a signature of its own. It only says when a website installs, never whether a zip is good. Missing or wrong: not urgent, and the waiting time starts when the website saw the version.
 - Once: `php bin/make-key.php | <password store>`. The private key goes to stdout only, the public key to the screen. Put the public key in `PUBLIC_KEY`, before the first site gets the plugin.
 - Every release: `bin/build-release.sh --publish` with the private key in the environment variable `GUARDNGIN_SIGNING_KEY`. Never in a file, never on GitHub.
 - `PUBLIC_KEY` is empty: no updates at all, only "Upload plugin" by hand.

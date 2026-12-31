@@ -63,12 +63,12 @@ class GuardNgin_Check_Files {
 			}
 		}
 		$r = $job->data;
-		foreach ( (array) glob( ABSPATH . '*.php' ) as $f ) {
-			if ( ! isset( $sums[ basename( $f ) ] ) && 'wp-config.php' !== basename( $f ) ) {
-				$r[ self::is_cut( basename( $f ), $names ) ? 'cut' : 'extra' ][] = basename( $f );
-			}
+		$root = self::root( $sums, $names );
+		$fire = $root['firewall'];
+		foreach ( array( 'cut', 'extra' ) as $k ) {
+			$r[ $k ] = array_merge( $r[ $k ], $root[ $k ] );
 		}
-		$out = array();
+		$out = $fire ? array( $t::item( 'files-core-firewall', 'ok', 'Files of the firewall in the public folder: ' . count( $fire ), $t::join( $fire ) . '. Leave them there: without them the website can stop.' ) ) : array();
 		if ( $r['changed'] ) {
 			$out[] = $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: ' . count( $r['changed'] ), $t::join( $r['changed'] ) . '. Ask the hosting company for a copy of these files first, because it can be a hack. Then put the official files back: Dashboard > Updates > Re-install.' );
 		}
@@ -81,7 +81,33 @@ class GuardNgin_Check_Files {
 		if ( $r['extra'] ) {
 			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' );
 		}
-		return $out ? $out : array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) );
+		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
+	}
+
+	/**
+	 * PHP files in the public folder that WordPress does not have. The file of a firewall is only known when there is
+	 * nothing in it but what that plugin writes.
+	 *
+	 * @param array $sums  Official files.
+	 * @param array $names Their names.
+	 * @return array firewall, cut, extra: names.
+	 */
+	public static function root( $sums, $names ) {
+		$security = GuardNgin_Runner::load( 'security' );
+		$out      = array( 'firewall' => array(), 'cut' => array(), 'extra' => array() );
+		foreach ( (array) glob( ABSPATH . '*.php' ) as $f ) {
+			$name = basename( $f );
+			if ( isset( $sums[ $name ] ) || 'wp-config.php' === $name ) {
+				continue;
+			}
+			$whose = $security::firewall_of( $f );
+			if ( $whose ) {
+				$out['firewall'][] = $name . ' (' . $whose . ')';
+			} else {
+				$out[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
+			}
+		}
+		return $out;
 	}
 
 	/**

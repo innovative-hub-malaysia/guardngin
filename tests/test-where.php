@@ -84,7 +84,8 @@ group( 'where: every point is decided', static function () {
 		'cache-works', 'cache-bloat', 'cache-divi',
 		'updates-core', 'updates-itself', 'updates-plugins', 'updates-unknown', 'updates-themes', 'updates-inactive', 'updates-not-needed', 'updates-extra-themes',
 		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-config-mode', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-login-name', 'security-https-redirect', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
-		'files-core', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
+		'security-aios-firewall',
+		'files-core', 'files-core-firewall', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
 		'speed-rocket', 'speed-cache-life', 'speed-delay', 'speed-divi', 'speed-used-css', 'speed-answer',
 		'pictures-webp', 'pictures-big',
 		'settings-identity', 'settings-address', 'settings-admin-email', 'settings-admin-email-waiting', 'settings-timezone', 'settings-home', 'settings-search', 'settings-permalinks', 'settings-privacy', 'settings-comments', 'settings-open-comments', 'settings-waiting-comments',
@@ -204,27 +205,6 @@ group( 'where: dashboard', static function () {
 	same( 'not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'where' ) );
 } );
 
-group( 'where: alert', static function () {
-	$t    = 'GuardNgin_Tools';
-	$send = static function ( $items, $fixes = array() ) {
-		$GLOBALS['mails'] = array();
-		unset( $GLOBALS['options'][ GuardNgin_Runner::ALERTED ] );
-		GuardNgin_Runner::alert( GuardNgin_Runner::problems( array( 'php' => array( 'items' => array_map( 'placed', $items ) ) ) ), $fixes );
-		return $GLOBALS['mails'][0];
-	};
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net', 'ignored' => array() ) );
-	$head = 'Also new, but not possible inside WordPress. These need the hosting company or the domain:';
-	$fix  = array( array( 'fix' => 'default-role', 'ok' => true, 'message' => 'done' ) );
-	$m    = $send( array( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'email-spf', 'ask', 'spf' ) ), $fix );
-	$rows = array_values( array_filter( explode( "\n", $m['body'] ) ) );
-	same( 'alert: order', array( 'New since the last alert:', '- PHP: core', 'Fixes:', '- New users start with the lowest role. done', $head, '- PHP: old', '- PHP: spf' ), array_slice( $rows, 1, 7 ) );
-	same( 'alert: one number', 1, preg_match( '~3 new, 1 fixed~', $m['subject'] ) );
-	$m = $send( array( $t::item( 'updates-core', 'ask', 'core' ) ) );
-	same( 'alert: no empty heading at the end', 0, substr_count( $m['body'], $head ) );
-	$m = $send( array( $t::item( 'php-version', 'ask', 'old' ) ) );
-	same( 'alert: no empty heading at the start', array( 0, 1 ), array( substr_count( $m['body'], 'New since' ), substr_count( $m['body'], $head ) ) );
-} );
-
 group( 'where: command line and page', static function () {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
 	$GLOBALS['cron'] = array( time() - 3 * DAY_IN_SECONDS => array( 'backup' => array() ) );
@@ -242,7 +222,7 @@ group( 'where: command line and page', static function () {
 		'formtest' => 'ajax_formtest',
 		'formauto' => 'ajax_formauto',
 		'log'      => 'page', // Tab History.
-		'set'      => 'save',
+		'set'      => 'ajax_ignore', // And ajax_know.
 	);
 	$has  = array_map( static function ( $m ) {
 		return $m->getName();
@@ -254,14 +234,6 @@ group( 'where: command line and page', static function () {
 	foreach ( $page as $method ) {
 		same( "page has $method", true, method_exists( 'GuardNgin_Admin', $method ) );
 	}
-	ob_start();
-	require GUARDNGIN_DIR . 'admin/tab-settings.php';
-	$html = ob_get_clean();
-	foreach ( array_keys( GuardNgin_Settings::defaults() ) as $key ) {
-		// "ignored" is the button Ignore on the dashboard.
-		same( "setting $key is on the page", true, 'ignored' === $key || 1 === preg_match( '~name="' . $key . '(\[\])?"~', $html ) );
-	}
 	same( 'page: ignore', true, method_exists( 'GuardNgin_Admin', 'ajax_ignore' ) );
-	same( 'page: how to look for a new version', 1, preg_match( '~<a href="https://www\.example\.com/wp-admin/network/plugins\.php">Plugins</a>, then "Check for updates"~', $html ) );
 	same( 'page: that link is really there', 1, preg_match( "~__\\('Check for updates', 'plugin-update-checker'\\)~", implode( '', array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'lib/plugin-update-checker/Puc/v5*/Plugin/Ui.php' ) ) ) ) );
 } );
