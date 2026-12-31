@@ -432,6 +432,9 @@ group( 'PHP errors: only those of the website', static function () {
 	};
 	$in   = ABSPATH . 'wp-content/plugins/club/a.php';
 	$cli  = 'phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/eval-command/src/Eval_Command.php';
+	$trace = static function ( $file ) {
+		return 'Fatal error:  Uncaught Error: Call to undefined function foo() in ' . ABSPATH . "$file:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(545): include_once()\n#1 " . ABSPATH . "index.php(17): require('/home/user/publ...')\n#2 {main}\n  thrown in " . ABSPATH . "$file on line 12";
+	};
 	$page = $at( 7000 ) . "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 {main}\n  thrown in $in on line 12";
 	same( 'errors: a page', array( 1, 0, 7000 ), $read( $page ) );
 	foreach ( array(
@@ -441,6 +444,14 @@ group( 'PHP errors: only those of the website', static function () {
 		'an installed command'           => 'Fatal error:  Uncaught Error: x in /usr/share/php/wp-cli/php/commands/eval.php:3',
 		'php with code on the line'      => "Fatal error:  Uncaught Error: Call to undefined function x() in Command line code:1\nStack trace:\n#0 {main}\n  thrown in Command line code on line 1",
 		'a packed program'               => 'Fatal error:  Uncaught Error: x in phar:///usr/local/bin/tool.phar/wp-content/a.php:3',
+		// As the program really writes it, in a file with another name.
+		'a command with another name'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar:///opt/tools/bin/wp/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(2243): WP_CLI\\Runner->do_early_invoke()\n#1 phar:///opt/tools/bin/wp/php/boot-phar.php(30): include('phar:///opt/too...')\n#2 /opt/tools/bin/wp(4): include('phar:///opt/too...')\n#3 {main}\n  thrown in $in on line 12",
+		'a command by its short name'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar://wp-cli.phar/php/boot-phar.php(20): include()\n#1 {main}\n  thrown in $in on line 12",
+		'a command that is not packed'   => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 /home/user/tools/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(9): require()\n#1 /home/user/tools/vendor/wp-cli/wp-cli/php/boot-fs.php(17): include()\n#2 {main}\n  thrown in $in on line 12",
+		'a command in the public folder' => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar://" . ABSPATH . "wp-cli.phar/php/boot-phar.php(20): include()\n#1 " . ABSPATH . "wp-cli.phar(4): include()\n#2 {main}\n  thrown in $in on line 12",
+		'php with code, in a plugin'     => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 Command line code(1): include('/home/user/publ...')\n#1 {main}\n  thrown in $in on line 12",
+		'php with code from a pipe'      => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 Standard input code(1): include('/home/user/publ...')\n#1 {main}\n  thrown in $in on line 12",
+		'one line from a pipe'           => 'Parse error:  syntax error, unexpected end of file in Standard input code on line 1',
 		'a script somewhere else'        => 'Fatal error:  Uncaught Error: x in /home/user/check.php:3',
 		'memory of a script'             => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /opt/scripts/count.php on line 9',
 		'a message with more lines'      => "Fatal error:  Uncaught Exception: first\nsecond in /home/user/check.php:3\nStack trace:\n#0 {main}\n  thrown in /home/user/check.php on line 3",
@@ -454,19 +465,49 @@ group( 'PHP errors: only those of the website', static function () {
 		'no place at all'                  => 'Fatal error:  Maximum execution time of 30 seconds exceeded',
 		'code of a plugin for snippets'    => "Parse error:  syntax error, unexpected end of file in $in(39) : eval()'d code on line 1",
 		'words that look like it'          => "Fatal error:  Uncaught Error: no eval()'d code here in $in:12",
+		// Only the place counts, never a word in a name or in the text.
+		'plugin wp-client-reports'         => $trace( 'wp-content/plugins/wp-client-reports/wp-client-reports.php' ),
+		'plugin wp-clicky, one line'       => 'Fatal error:  Cannot redeclare bar() in ' . ABSPATH . 'wp-content/plugins/wp-clicky/inc.php on line 9',
+		'a file class-wp-cli.php'          => 'Parse error:  syntax error, unexpected token "}" in ' . ABSPATH . 'wp-content/plugins/club/includes/class-wp-cli.php on line 40',
+		'a part of WP-CLI in a plugin'     => 'Fatal error:  Uncaught Exception: wp-config.php is not writable. in ' . ABSPATH . "wp-content/plugins/tool/vendor/wp-cli/wp-config-transformer/src/WPConfigTransformer.php:60\nStack trace:\n#0 " . ABSPATH . "wp-content/plugins/tool/tool.php(20): WPConfigTransformer->__construct()\n#1 " . ABSPATH . "index.php(17): require()\n#2 {main}\n  thrown in " . ABSPATH . 'wp-content/plugins/tool/vendor/wp-cli/wp-config-transformer/src/WPConfigTransformer.php on line 60',
+		'a text that names it'             => "Fatal error:  Uncaught Exception: Please run this with wp-cli, not in Command line code in $in:12\nStack trace:\n#0 {main}\n  thrown in $in on line 12",
+		'a text that names a packed file'  => "Fatal error:  Uncaught Exception: cannot open phar:///usr/local/bin/wp-cli.phar/x.php in $in:12\nStack trace:\n#0 " . ABSPATH . "index.php(17): fopen('phar:///usr/loc...')\n#1 {main}\n  thrown in $in on line 12",
+		'a library of the server'          => "Fatal error:  Uncaught Error: x in /usr/share/php/Mail.php:12\nStack trace:\n#0 $in(3): Mail->send()\n#1 {main}\n  thrown in /usr/share/php/Mail.php on line 12",
+		'a packed library of the server'   => "Fatal error:  Uncaught Error: x in phar:///usr/share/php/aws.phar/a.php:12\nStack trace:\n#0 $in(3): Aws->send()\n#1 {main}\n  thrown in phar:///usr/share/php/aws.phar/a.php on line 12",
+		'another path, WordPress itself'   => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-load.php on line 3',
+		'another path, the first file'     => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-blog-header.php on line 3',
 	) as $name => $text ) {
 		same( "errors: the website, $name", array( 1, 0, 60 ), $read( $at( 60 ) . $text ) );
 	}
 	// Folders that are only linked here: PHP names the real place.
 	wipe( WP_PLUGIN_DIR );
 	mkdir( WP_PLUGIN_DIR, 0777, true );
-	$far = dirname( untrailingslashit( ABSPATH ) ) . '/guardngin-far-' . getmypid();
+	$up  = dirname( untrailingslashit( ABSPATH ) );
+	$far = $up . '/guardngin-wp-cli-far-' . getmypid(); // The name of a website can have these letters too.
 	is_dir( $far ) || mkdir( $far );
 	file_put_contents( "$far/a.php", '<?php' );
 	symlink( $far, WP_PLUGIN_DIR . '/linked' );
 	same( 'errors: a linked plugin is a part of the website', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
 	unlink( WP_PLUGIN_DIR . '/linked' );
 	same( 'errors: the same file without the link is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
+	// WordPress allows wp-config.php one folder higher, and a website can keep its libraries there.
+	$higher = $at( 60 ) . "Parse error:  syntax error, unexpected identifier \"define\" in $up/wp-config.php on line 31";
+	same( 'errors: wp-config.php one folder higher', array( 1, 0, 60 ), $read( $higher ) );
+	file_put_contents( ABSPATH . 'wp-config.php', '<?php' );
+	file_put_contents( "$up/wp-config.php", '<?php' );
+	same( 'errors: wp-config.php of another website', array( 0, 1, null ), $read( $higher ) );
+	unlink( "$up/wp-config.php" );
+	unlink( ABSPATH . 'wp-config.php' );
+	$broken = $at( 60 ) . "Parse error:  syntax error, unexpected token \"}\" in $far/vendor/lib/a.php on line 3";
+	mkdir( "$far/vendor/lib", 0777, true );
+	mkdir( "$far/vendor/composer" );
+	file_put_contents( "$far/vendor/lib/a.php", '<?php }' );
+	file_put_contents( "$far/vendor/composer/autoload_real.php", '<?php' );
+	same( 'errors: a library that this website does not load', array( 0, 1, null ), $read( $broken ) );
+	include "$far/vendor/composer/autoload_real.php";
+	same( 'errors: a library outside that it loads, one line', array( 1, 0, 60 ), $read( $broken ) );
+	wipe( "$far/vendor" );
+	same( 'errors: a library one folder higher, for a plugin', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:3\nStack trace:\n#0 $in(3): a()\n#1 {main}\n  thrown in $far/a.php on line 3" ) );
 	mkdir( "$far/wp-content" );
 	rename( "$far/a.php", "$far/wp-content/a.php" );
 	same( 'errors: another website on the same server is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/wp-content/a.php:12" ) );
@@ -480,7 +521,8 @@ group( 'PHP errors: only those of the website', static function () {
 	};
 	$command = $at( 60 ) . "Fatal error:  Uncaught Error: x in $cli(39) : eval()'d code:1";
 	$say     = $look( $page, $command, $command );
-	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\b~', $say ) ) );
+	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\. They look like maintenance work on the server\.~', $say ) ) );
+	same( 'errors: it never says what nobody can know', 0, preg_match( '~No visitor~', $say ) );
 	$say = $look( $command );
 	same( 'errors: only others, no problem', array( 0, 1 ), array( strpos( $say, 'ok No serious PHP errors in 7 days' ), preg_match( '~not counted: 1\b~', $say ) ) );
 
