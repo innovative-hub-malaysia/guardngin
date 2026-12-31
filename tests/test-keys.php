@@ -109,6 +109,9 @@ function keys_site( $more = array(), $plugins = null ) {
 	is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR, 0755, true );
 	file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', "<?php // WP Rocket.\n" );
 	$GLOBALS['options']   = $more + array(
+		// As on most websites: hours, and no name of a city. keys_clock() says which hours.
+		'timezone_string' => '',
+		'gmt_offset'     => 8,
 		'active_plugins' => null === $plugins ? array( GuardNgin_Watch::SECURITY, 'wp-rocket/wp-rocket.php' ) : $plugins,
 		KEYS_CONFIG      => array(
 			'aiowps_disable_file_editing' => '1',
@@ -225,6 +228,19 @@ function keys_later( $seconds = 120 ) {
 	return true;
 }
 
+group( 'keys: a page cache that does not work is no reason', static function () {
+	keys_site();
+	same( 'no cache: WP_CACHE is not there', array( null, false ), array( keys_point(), GuardNgin_Fixes::apply( 'aios-keys', 'automatic' )['ok'] ) );
+	define( 'WP_CACHE', true );
+	keys_site();
+	same( 'no cache: now it is', 'fix', keys_point()['status'] );
+	foreach ( array( 'gone' => null, 'of another plugin' => '<?php // Another cache.' ) as $what => $text ) {
+		keys_site();
+		null === $text ? unlink( WP_CONTENT_DIR . '/advanced-cache.php' ) : file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', $text );
+		same( "no cache: its file is $what", array( null, false, true, array() ), array( keys_point(), GuardNgin_Fixes::apply( 'aios-keys', 'automatic' )['ok'], keys_on(), $GLOBALS['steps'] ) );
+	}
+} );
+
 group( 'keys: PHP is killed after the change', static function () {
 	$S   = 'GuardNgin_Schedule';
 	$do  = static function () {
@@ -321,6 +337,92 @@ group( 'keys: PHP is killed after the change', static function () {
 	GuardNgin_Quiet::over( false );
 } );
 
+group( 'keys: after the change', static function () {
+	// Another request plans the timer once more.
+	keys_site();
+	GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+	$GLOBALS['cron'][ KEYS_TIMER ] = time() + 100;
+	keys_request();
+	GuardNgin_Runner::begin( 'daily' );
+	same( 'after: the next round takes the timer out once more', false, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
+	keys_site();
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
+	GuardNgin_Runner::begin( 'daily' );
+	same( 'after: not when GuardNgin did not switch it off', true, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
+	keys_site();
+	GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+	GuardNgin_Runner::begin( 'daily' );
+	same( 'after: nor after Undo', true, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
+	keys_site();
+	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ]     = array( 'aios-keys' => array( 'why' => 'failed', 'time' => time() - 9, 'message' => 'x', 'until' => 0 ) );
+	GuardNgin_Runner::begin( 'daily' );
+	same( 'after: nor when a person switched it off later', true, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
+	// The result is older than the fix.
+	keys_site();
+	$R = 'GuardNgin_Runner';
+	update_option( $R::RESULTS, array( 'security' => array( 'time' => time() - 60, 'seconds' => 1, 'items' => GuardNgin_Check_Security::aios() ) ) );
+	GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
+	$i = array_column( $R::results()['security']['items'], null, 'id' )['security-aios-keys'];
+	same( 'after: before the next check nobody has changed it back', array( 'info', 0, 1 ), array( $i['status'], preg_match( '~changed it back~', $i['detail'] ), preg_match( '~^GuardNgin did this on .* The next check looks at it again\.~', $i['detail'] ) ) );
+} );
+
+group( 'keys: what is night here', static function () {
+	$S    = 'GuardNgin_Schedule';
+	$zone = static function ( $name, $offset, $php, $db ) {
+		keys_site();
+		$GLOBALS['options']['timezone_string'] = $name;
+		$GLOBALS['options']['gmt_offset']      = $offset;
+		$GLOBALS['zone']                       = $name ? $name : sprintf( '%+03d:00', $offset );
+		ini_set( 'date.timezone', $php );
+		$GLOBALS['wpdb']->minutes = $db;
+	};
+	// It is 18:30 UTC, so 02:30 in Kuala Lumpur.
+	$at  = gmmktime( 18, 30, 0, 12, 30, 2026 );
+	$day = gmmktime( 2, 30, 0, 12, 30, 2026 );
+	$had = ini_get( 'date.timezone' );
+	foreach ( array(
+		'a city'                                        => array( 'Asia/Kuala_Lumpur', 8, 'UTC', 0, true, false ),
+		'only hours, as on most websites'               => array( '', 8, 'UTC', 0, true, false ),
+		'hours as text'                                 => array( '', '8', 'UTC', 0, true, false ),
+		'half hours'                                    => array( '', 5.5, 'UTC', 0, false, false ),
+		'UTC by choice'                                 => array( 'UTC', 0, 'UTC', 480, false, true ),
+		'nobody set it, PHP knows'                      => array( '', 0, 'Asia/Kuala_Lumpur', 0, true, false ),
+		'nobody set it, only the server knows'          => array( '', 0, 'UTC', 480, true, false ),
+		'nobody set it, and the server is on UTC'       => array( '', 0, 'UTC', 0, false, false ),
+		'nobody set it, and the database says nothing'  => array( '', 0, 'Etc/UTC', null, false, false ),
+	) as $what => list( $name, $offset, $php, $db, $night, $utc ) ) {
+		$zone( $name, $offset, $php, $db );
+		same( "night: $what", array( $night, $utc ), array( $S::is_quiet( $at ), $S::is_quiet( $day ) ) );
+	}
+	// The round itself goes by the time of WordPress. When that is not at night, a person decides.
+	$zone( '', 0, 'UTC', 480 );
+	$i = keys_point();
+	same( 'night: the round comes by day there, so there is a button', array( 'ask', 'aios-keys', 1 ), array( $i['status'], $i['fix'], preg_match( '~Settings > General~', $i['detail'] ) ) );
+	keys_night();
+	same( 'night: and nothing by itself', array( true, array() ), array( keys_on(), GuardNgin_Fixes::log() ) );
+	$zone( '', 0, 'UTC', 0 );
+	same( 'night: nobody knows it, a button too', 'ask', keys_point()['status'] );
+	same( 'night: the button works', array( true, false ), array( GuardNgin_Fixes::apply( 'aios-keys' )['ok'], keys_on() ) );
+	// A point of the version before, which did not know this: the time of WordPress says night, and nobody has set it.
+	$zone( '', 0, 'UTC', 0 );
+	$fix = static function () {
+		keys_clock( 2 );
+		update_option( GuardNgin_Runner::RESULTS, array( 'security' => array( 'time' => time(), 'items' => array( GuardNgin_Tools::item( 'security-aios-keys', 'fix', 'x', 'x', 'aios-keys' ) ) ) ) );
+		GuardNgin_Runner::$timed = true;
+		GuardNgin_Fixes::next();
+		GuardNgin_Runner::$timed = false;
+		return keys_on();
+	};
+	same( 'night: an older point does not help', array( true, true ), array( $fix(), GuardNgin_Schedule::is_night() ) );
+	$GLOBALS['options']['gmt_offset'] = 8;
+	same( 'night: with hours it does', false, $fix() );
+	$zone( '', 8, 'UTC', 0 );
+	same( 'night: only hours, GuardNgin does it', 'fix', keys_point()['status'] );
+	ini_set( 'date.timezone', $had );
+} );
+
 group( 'keys: what GuardNgin signed stays its own', static function () {
 	$W    = 'GuardNgin_Watch';
 	$look = static function () use ( $W ) {
@@ -373,6 +475,7 @@ group( 'keys: the point', static function () {
 	keys_site( array(), array( GuardNgin_Watch::SECURITY, 'wp-rocket/wp-rocket.php', 'sg-cachepress/sg-cachepress.php' ) );
 	same( 'point: a second page cache too', 'ask', keys_point()['status'] );
 	keys_site( array(), array( GuardNgin_Watch::SECURITY ) );
+	unlink( WP_CONTENT_DIR . '/advanced-cache.php' );
 	same( 'point: no page cache, no point', null, keys_point() );
 	keys_site();
 	$GLOBALS['main_site'] = false;

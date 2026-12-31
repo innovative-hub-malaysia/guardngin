@@ -165,11 +165,17 @@ group( 'site: All-In-One Security changes the login keys', static function () {
 	same( 'keys: not in the list of what must be on', false, isset( $c::aios_on()['enable_salt_postfix'] ) );
 	same( 'keys: without a page cache nothing to say', false, isset( $ids()['security-aios-keys'] ) );
 	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
+	$GLOBALS['options']['gmt_offset']       = 8;
+	$GLOBALS['zone']                        = '+08:00';
+	defined( 'WP_CACHE' ) || define( 'WP_CACHE', true );
+	file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', "<?php // WP Rocket.\n" );
 	$item                                   = array_column( $c::aios(), null, 'id' );
 	same( 'keys: with one it is a point', 'fix', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
 	same( 'keys: with the reason and the click path', 1, preg_match( '~WP Rocket.*refresh the page.*WP Security > User Security > Salt~s', $item['security-aios-keys']['detail'] ) );
 	$GLOBALS['options']['aio_wp_security_configs'] = array( 'aiowps_enable_salt_postfix' => '' );
 	same( 'keys: off is right', false, isset( $ids()['security-aios-keys'] ) );
+	unlink( WP_CONTENT_DIR . '/advanced-cache.php' );
+	$GLOBALS['zone'] = 'UTC';
 } );
 
 group( 'site: new keys clear the page cache', static function () {

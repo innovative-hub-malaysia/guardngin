@@ -440,6 +440,45 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): a website whose
+	 * time zone was never set has the one of London, and its night can be the middle of the day here.
+	 *
+	 * @param int|null $now Time.
+	 * @return bool False also when nobody knows it.
+	 */
+	public static function is_quiet( $now = null ) {
+		$zone = self::zone();
+		if ( ! $zone ) {
+			return false;
+		}
+		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( $zone )->format( 'G' );
+		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+	}
+
+	/**
+	 * The time zone of WordPress when somebody has set it: a city, or a number of hours. Else the one of the server, when
+	 * that is not UTC: PHP says it, or the database. Often PHP says UTC on a server that has another one.
+	 *
+	 * @return DateTimeZone|null Null = nobody knows it.
+	 */
+	private static function zone() {
+		global $wpdb;
+		if ( get_option( 'timezone_string' ) || (float) get_option( 'gmt_offset' ) ) {
+			return wp_timezone();
+		}
+		$name = (string) ini_get( 'date.timezone' );
+		if ( $name && ! preg_match( '~^(Etc/)?(UTC|UCT|GMT([+-]?0)?|Greenwich|Universal|Zulu)$~i', $name ) ) {
+			try {
+				return new DateTimeZone( $name );
+			} catch ( Exception $e ) {
+				$name = '';
+			}
+		}
+		$minutes = (int) $wpdb->get_var( 'SELECT TIMESTAMPDIFF( MINUTE, UTC_TIMESTAMP(), NOW() )' );
+		return $minutes && abs( $minutes ) <= 14 * 60 ? new DateTimeZone( sprintf( '%s%02d:%02d', $minutes < 0 ? '-' : '+', intdiv( abs( $minutes ), 60 ), abs( $minutes ) % 60 ) ) : null;
+	}
+
+	/**
 	 * The next night.
 	 *
 	 * @param int|null $now Time.

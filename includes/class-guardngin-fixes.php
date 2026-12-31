@@ -95,7 +95,7 @@ class GuardNgin_Fixes {
 		$todo  = array();
 		$id    = '';
 		// Also without a card a person can have started this.
-		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_night();
+		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
 		$ignored = GuardNgin_Runner::ignored();
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
@@ -175,16 +175,21 @@ class GuardNgin_Fixes {
 	 * A result can be older than this version, or than the Undo of a rule: a point with a question for a person, and a rule
 	 * that a person took out, never run by themselves.
 	 *
-	 * @param array $i Item.
+	 * @param array $i    Item.
+	 * @param int   $time When this was checked, 0 = now.
 	 * @return array
 	 */
-	public static function judge( $i ) {
+	public static function judge( $i, $time = 0 ) {
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
 		if ( $off ) {
-			$day         = wp_date( 'Y-m-d', $off['time'] );
+			$day = wp_date( 'Y-m-d', $off['time'] );
+			if ( 'done' === $off['why'] && $time && $time <= $off['time'] ) {
+				// What this point says is from before the fix.
+				return array_merge( $i, array( 'status' => 'info', 'fix' => '', 'detail' => 'GuardNgin did this on ' . $day . '. The next check looks at it again. Before that: ' . $i['detail'] ) );
+			}
 			$i['status'] = 'ask';
 			$say         = array(
 				'undone' => 'Somebody took this fix back on ' . $day . ', so GuardNgin does not do it again by itself.',

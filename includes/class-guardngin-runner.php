@@ -446,7 +446,13 @@ class GuardNgin_Runner {
 	 */
 	private static function judged( $result ) {
 		if ( isset( $result['items'] ) ) {
-			$result['items'] = array_map( array( 'GuardNgin_Fixes', 'judge' ), $result['items'] );
+			$time            = isset( $result['time'] ) ? (int) $result['time'] : 0;
+			$result['items'] = array_map(
+				static function ( $i ) use ( $time ) {
+					return GuardNgin_Fixes::judge( $i, isset( $i['time'] ) ? (int) $i['time'] : $time );
+				},
+				$result['items']
+			);
 		}
 		return GuardNgin_Tools::place( $result );
 	}
@@ -520,6 +526,7 @@ class GuardNgin_Runner {
 		foreach ( is_array( $round ) ? $round['todo'] : array() as $part ) {
 			GuardNgin_Job::clear( $part );
 		}
+		self::readonly() || GuardNgin_Login_Keys::look_again();
 		update_option(
 			self::ROUND,
 			array(

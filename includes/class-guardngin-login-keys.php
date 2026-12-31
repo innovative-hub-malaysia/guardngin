@@ -54,12 +54,31 @@ class GuardNgin_Login_Keys {
 	}
 
 	/**
+	 * Page caches that save pages here. WP Rocket can be active while its cache does not work: then it is none.
+	 *
+	 * @return array Names.
+	 */
+	private static function caches() {
+		return array_values( array_diff( GuardNgin_Tools::page_caches(), GuardNgin_Tools::rocket_works() ? array() : array( 'WP Rocket' ) ) );
+	}
+
+	/**
+	 * The page cache that has the saved pages.
+	 *
+	 * @return string Name, empty = none, so nothing can have an old form key.
+	 */
+	public static function cache() {
+		$all = self::caches();
+		return $all ? $all[0] : '';
+	}
+
+	/**
 	 * Can GuardNgin clear the page cache here? Only of WP Rocket, and only when there is no second one.
 	 *
 	 * @return bool
 	 */
 	public static function can_clear() {
-		return array( 'WP Rocket' ) === GuardNgin_Tools::page_caches() && function_exists( 'rocket_clean_domain' );
+		return array( 'WP Rocket' ) === self::caches() && function_exists( 'rocket_clean_domain' );
 	}
 
 	/**
@@ -158,6 +177,16 @@ class GuardNgin_Login_Keys {
 		$back = self::back( $next );
 		self::clear();
 		return array( 'ok' => false, 'message' => $why . ( $back ? ' So the setting is on again, as before.' : ' The setting could not be switched on again. Do this in All-In-One Security: WP Security > User Security > Salt.' ) );
+	}
+
+	/**
+	 * For the next rounds: a request that ran at the same time as the change can have planned the timer once more.
+	 */
+	public static function look_again() {
+		$off = GuardNgin_Fixes::off( 'aios-keys' );
+		if ( $off && 'done' === $off['why'] && self::is_here() && ! self::is_on() && wp_next_scheduled( self::TIMER ) ) {
+			wp_clear_scheduled_hook( self::TIMER );
+		}
 	}
 
 	/**
@@ -277,7 +306,7 @@ class GuardNgin_Login_Keys {
 			GuardNgin_Schedule::keys_known();
 			return ' The page cache was cleared.';
 		}
-		$cache = GuardNgin_Tools::page_cache();
+		$cache = self::cache();
 		return $cache ? ' GuardNgin could not clear the page cache. Clear it now in ' . $cache . ', or the forms on saved pages do not work.' : '';
 	}
 

@@ -646,7 +646,12 @@ class Fake_Db {
 			return isset( $m[ $q[1][0] ] );
 		} ) ), 0, isset( $q[1][1] ) ? $q[1][1] : null );
 	}
+	/** Minutes between the clock of the server and UTC, null = it does not say. */
+	public $minutes = 0;
 	public function get_var( $q ) {
+		if ( is_string( $q ) && false !== strpos( $q, 'UTC_TIMESTAMP' ) ) {
+			return $this->minutes;
+		}
 		if ( 'guardngin_rules_open' === $q[1][0] ) {
 			return get_option( $q[1][0], null );
 		}

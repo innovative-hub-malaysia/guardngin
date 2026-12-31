@@ -31,8 +31,7 @@ class GuardNgin_Check_Cache {
 		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
 			return array( $t::item( 'cache-works', 'ask', 'WP Rocket is not active', 'GuardNgin can only check the cache of WP Rocket. Install it, or make sure that another cache works.' ) );
 		}
-		$dropin = WP_CONTENT_DIR . '/advanced-cache.php';
-		$works  = is_file( $dropin ) && false !== stripos( (string) file_get_contents( $dropin ), 'rocket' ) && defined( 'WP_CACHE' ) && WP_CACHE; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$works = $t::rocket_works();
 		return array( $t::item( 'cache-works', $works ? 'ok' : 'ask', $works ? 'WP Rocket cache is on' : 'WP Rocket is active, but its cache does not work', $works ? '' : 'Another cache plugin may be in the way: switch that off. Then switch WP Rocket off and on again under Plugins, because that writes its settings again. If this does not help, ask the hosting company to make wp-config.php and the folder wp-content writable.' ) );
 	}
 
