@@ -18,7 +18,7 @@ class GuardNgin_Check_Content {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'pictures', 'in_pages', 'links', 'not_found', 'robots', 'sitemap', 'tests', 'videos' );
+		return array( 'pictures', 'no_pictures', 'in_pages', 'links', 'not_found', 'robots', 'sitemap', 'tests', 'videos' );
 	}
 
 	/**
@@ -50,6 +50,67 @@ class GuardNgin_Check_Content {
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
+	}
+
+	/**
+	 * Originals in the media library that have the name of a picture, but something else is in them, such as the error page
+	 * that a server sent once in the place of a picture. Only the first 16 bytes are read, nothing is changed.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function no_pictures( $job ) {
+		global $wpdb;
+		$t    = 'GuardNgin_Tools';
+		$base = trailingslashit( wp_get_upload_dir()['basedir'] );
+		if ( strpos( $base, '://' ) ) {
+			return array(); // On another server: every file would be a request.
+		}
+		$job->data += array( 'last' => 0, 'n' => 0, 'bad' => array(), 'bad_n' => 0, 'closed' => 0 );
+		do {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_id > %d ORDER BY meta_id LIMIT 500", $job->data['last'] ) );
+			foreach ( $rows as $at => $r ) {
+				if ( $at && 0 === $at % 100 && ! GuardNgin_Job::more() ) {
+					return null;
+				}
+				$job->data['last'] = (int) $r->meta_id;
+				if ( ! preg_match( '~\.(jpe?g|png|gif|webp)$~i', $r->meta_value ) || strpos( $r->meta_value, '://' ) || ! is_file( $base . $r->meta_value ) ) {
+					continue; // A file that is gone is the business of pictures().
+				}
+				$start = is_readable( $base . $r->meta_value ) ? file_get_contents( $base . $r->meta_value, false, null, 0, 16 ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+				if ( false === $start ) {
+					++$job->data['closed'];
+					continue;
+				}
+				++$job->data['n'];
+				if ( ! self::is_picture( $start ) ) {
+					++$job->data['bad_n'];
+					if ( count( $job->data['bad'] ) < 5 ) {
+						$job->data['bad'][] = basename( $r->meta_value );
+					}
+				}
+			}
+			if ( count( $rows ) < 500 ) {
+				$n      = $job->data['bad_n'];
+				$closed = $job->data['closed'] ? 'Files that could not be read: ' . $job->data['closed'] . '.' : '';
+				if ( $n ) {
+					return array( $t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: ' . $n, implode( ', ', $job->data['bad'] ) . ( $n > 5 ? ' and ' . ( $n - 5 ) . ' more' : '' ) . '. Something else is in them, such as a saved error page, so browsers and Google show nothing there. Look for each name in the media library and upload the right picture. GuardNgin changes nothing here. ' . $closed ) );
+				}
+				return $job->data['n'] ? array( $t::item( 'content-no-picture', 'ok', 'The pictures in the media library are pictures', $closed ) ) : array();
+			}
+		} while ( GuardNgin_Job::more() );
+		return null;
+	}
+
+	/**
+	 * Do these first 16 bytes belong to a picture? Also of another kind than the name says: browsers look inside.
+	 *
+	 * @param string $start Start of the file.
+	 * @return bool
+	 */
+	private static function is_picture( $start ) {
+		// JPG, PNG, GIF, WebP. Then HEIC and AVIF, BMP, TIFF, Photoshop, icon, JPEG 2000 and XL.
+		return 1 === preg_match( '~^(\xFF\xD8\xFF|\x89PNG\r\n\x1A\n|GIF8[79]a|RIFF.{4}WEBP|.{4}ftyp|BM.{4}\x00{4}|II\*\x00|MM\x00\*|8BPS|\x00\x00\x01\x00|\x00\x00\x00\x0C(jP  |JXL )|\xFF\x0A)~s', $start );
 	}
 
 	/**

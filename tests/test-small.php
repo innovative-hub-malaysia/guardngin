@@ -304,3 +304,81 @@ group( 'not found: robots that guess', static function () {
 		return $GLOBALS['wpdb']->asked;
 	} )() ) );
 } );
+
+/** The media library: names of the originals. */
+class Small_Media extends Fake_Db {
+	public $names = array();
+	public function get_results( $q = null ) {
+		$out = array();
+		foreach ( $this->names as $id => $name ) {
+			$id > $q[1][0] && count( $out ) < 500 && $out[] = (object) array( 'meta_id' => $id, 'meta_value' => $name );
+		}
+		return $out;
+	}
+}
+
+group( 'pictures that are no pictures', static function () {
+	$up = $GLOBALS['uploads'];
+	is_dir( $up ) && wipe( $up );
+	mkdir( "$up/2024/05", 0777, true );
+	$look = static function ( $files, $time = null ) use ( $up ) {
+		$GLOBALS['wpdb'] = new Small_Media();
+		foreach ( $files as $name => $text ) {
+			$GLOBALS['wpdb']->names[ count( $GLOBALS['wpdb']->names ) + 1 ] = $name;
+			null === $text || file_put_contents( "$up/$name", $text );
+		}
+		return in_pieces( array( 'GuardNgin_Check_Content', 'no_pictures' ), $time );
+	};
+	$page = '<!DOCTYPE html><html><title>503 Service Unavailable</title></html>';
+	$jpg  = "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01";
+	$png  = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+	$webp = "RIFF\x24\x00\x00\x00WEBPVP8 ";
+	$good = array(
+		'a.jpg'           => $jpg,
+		'b.JPEG'          => $jpg,
+		'c.png'           => $png,
+		'd.gif'           => 'GIF89a' . str_repeat( "\x01", 10 ),
+		'e.gif'           => 'GIF87a' . str_repeat( "\x01", 10 ),
+		'f.webp'          => $webp,
+		'webp-as-jpg.jpg' => $webp,
+		'png-as-jpg.jpg'  => $png,
+		'phone.jpg'       => "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00",
+		'avif.png'        => "\x00\x00\x00\x1cftypavif\x00\x00\x00\x00",
+		'old.jpg'         => "BM\x36\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00\x28\x00",
+		'photoshop.jpg'   => "8BPS\x00\x01\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00",
+		'scan.jpg'        => "II*\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+		'scan2.jpg'       => "MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00",
+	);
+	$more = array(
+		// Not our business: other kinds, files that are gone, files somewhere else.
+		'x.svg'                         => '<svg xmlns="http://www.w3.org/2000/svg">',
+		'y.avif'                        => $page,
+		'z.heic'                        => $page,
+		'form.pdf'                      => '%PDF-1.7',
+		'gone.png'                      => null,
+		'https://cdn.example.net/a.png' => null,
+	);
+	same( 'no picture: all are fine', array( 'content-no-picture' => 'ok The pictures in the media library are pictures' ), $look( $good + $more ) );
+	$bad = array( '2024/05/logo.png' => $page, 'empty.jpg' => '', 'text.webp' => 'RIFF is a word', 'e1.gif' => 'GIF is one', 'e2.JPG' => "\n" . $jpg, '2024/05/last.jpeg' => '<?php echo 1;' );
+	$say = $look( $good + $bad + $more )['content-no-picture'];
+	same( 'no picture: how many, and five names without their folder', array( 'ask', 1, 0, 1 ), array( strtok( $say, ' ' ), preg_match( '~: 6 \| logo\.png, empty\.jpg, text\.webp, e1\.gif, e2\.JPG\b~', $say ), preg_match( '~2024|last\.jpeg~', $say ), preg_match( '~\b1 more\b~', $say ) ) );
+	same( 'no picture: nothing is changed', array( $page, '' ), array( file_get_contents( "$up/2024/05/logo.png" ), file_get_contents( "$up/empty.jpg" ) ) );
+	// A large library, in pieces.
+	$many = array();
+	for ( $n = 0; $n < 1200; $n++ ) {
+		$many[ "2024/05/p$n.jpg" ] = 1100 === $n ? $page : $jpg;
+	}
+	$say = $look( $many, 0 )['content-no-picture'];
+	same( 'no picture: in pieces', array( true, 1 ), array( $GLOBALS['pieces'] > 5, preg_match( '~: 1 \| p1100\.jpg\b~', $say ) ) );
+	if ( 0 !== posix_getuid() ) {
+		chmod( "$up/2024/05/p1.jpg", 0 );
+		same( 'no picture: a file that cannot be read is not called broken', 'ok', strtok( $look( array( '2024/05/p1.jpg' => null, 'a.jpg' => $jpg ) )['content-no-picture'], ' ' ) );
+		chmod( "$up/2024/05/p1.jpg", 0644 );
+	}
+	$GLOBALS['uploads'] = 's3://bucket/uploads';
+	same( 'no picture: files on another server are not read', array(), $look( array( 'a.jpg' => null ) ) );
+	$GLOBALS['uploads'] = $up;
+	same( 'no picture: a library without pictures', array(), $look( array( 'form.pdf' => null ) ) );
+	same( 'no picture: it is a step of the check', true, in_array( 'no_pictures', GuardNgin_Check_Content::steps(), true ) );
+	wipe( $up );
+} );
