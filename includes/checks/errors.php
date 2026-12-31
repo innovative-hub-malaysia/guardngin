@@ -47,7 +47,7 @@ class GuardNgin_Check_Errors {
 				$sum['text'] = $r['text'];
 			}
 		}
-		$other = $sum['other'] ? ' Errors of maintenance work on the server or of other programs, not counted: ' . $sum['other'] . '. No visitor saw them.' : '';
+		$other = $sum['other'] ? ' Other errors, not counted: ' . $sum['other'] . '. They look like maintenance work on the server.' : '';
 		if ( ! $read ) {
 			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' );
 		} elseif ( $sum['week'] ) {
@@ -89,7 +89,7 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
-	 * Count the fatal errors in a log. Those of commands on the server, and of other programs, count apart.
+	 * Count the fatal errors in a log. Those that look like commands on the server, or like other programs, count apart.
 	 *
 	 * @param string $log Text.
 	 * @param int    $now Time.
@@ -136,6 +136,12 @@ class GuardNgin_Check_Errors {
 		if ( get_option( 'home' ) !== get_option( 'siteurl' ) ) {
 			$all[] = dirname( ABSPATH ); // WordPress in a folder of its own, the first index.php is above it.
 		}
+		foreach ( get_included_files() as $file ) {
+			// Libraries that the website keeps outside its own folder, often one folder higher.
+			if ( 0 !== strpos( $file, 'phar://' ) && preg_match( '~[/\\\\]composer[/\\\\]autoload_real\.php$~', $file ) ) {
+				$all[] = dirname( $file, 2 );
+			}
+		}
 		foreach ( array( ABSPATH, WP_CONTENT_DIR, WP_CONTENT_DIR . '/themes', WP_PLUGIN_DIR, WPMU_PLUGIN_DIR ) as $dir ) {
 			$all = array_merge( $all, array_filter( (array) glob( untrailingslashit( $dir ) . '/*' ), 'is_link' ) );
 		}
@@ -148,6 +154,10 @@ class GuardNgin_Check_Errors {
 				}
 			}
 		}
+		// WordPress looks for wp-config.php one folder higher when there is none in its own.
+		foreach ( is_file( ABSPATH . 'wp-config.php' ) ? array() : array( dirname( ABSPATH ), @realpath( dirname( ABSPATH ) ) ) as $dir ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$dir ? $out[] = untrailingslashit( wp_normalize_path( $dir ) ) . '/wp-config.php' : null;
+		}
 		return array_values( $out );
 	}
 
@@ -155,24 +165,66 @@ class GuardNgin_Check_Errors {
 	 * Does this error come from the website? Not from a command on the server, and not from a program somewhere else on it.
 	 * In doubt it does.
 	 *
+	 * Only places count: the file that stopped, and the files that called it. Never a word in the message or in a name: a
+	 * plugin can have the folder wp-client-reports, and bring a part of WP-CLI along.
+	 *
 	 * @param string $entry Error with the lines below it.
 	 * @param array  $roots See roots().
 	 * @return bool
 	 */
 	private static function is_ours( $entry, $roots ) {
 		$entry = str_replace( '\\', '/', $entry ); // Not wp_normalize_path(): that breaks phar://.
-		foreach ( $roots as $root ) {
-			$entry = str_replace( 'phar://' . $root, $root, $entry ); // A packed library of a plugin.
+		// A file, also a packed one. "a.php(39) : eval()'d code" is code that a.php runs.
+		$file = '(?:((?:phar://|/|[a-z]:/)[^\n]+?)(?:\(\d+\) : eval\(\)\'d code)*|(?:Command line|Standard input) code)';
+		preg_match_all( '~^#\d+ ' . $file . '\(\d+\): ~mi', $entry, $calls );
+		$end = '(?::\d+| on line \d+)[ \r]*$~mi';
+		$place = null;
+		if ( preg_match( '~^\s+thrown in ' . $file . $end, $entry, $m ) || preg_match( '~^\[[^\n]* in ' . $file . $end, $entry, $m ) ) {
+			$place = isset( $m[1] ) ? $m[1] : ''; // Empty = code that was typed.
 		}
-		if ( preg_match( '~phar://|wp-cli|\bin (Command line|Standard input) code\b~i', $entry ) ) {
+		if ( self::is_command( null === $place ? $calls[1] : array_merge( array( $place ), $calls[1] ) ) ) {
 			return false;
 		}
-		// "in <file>:12", "in <file> on line 12", and for code that a file runs: "in <file>(39) : eval()'d code:1".
-		$place = '((?:/|[a-z]:/)[^\n]+?)(?:\(\d+\) : eval\(\)\'d code)*(?::\d+| on line \d+)[ \r]*$~mi';
-		if ( ! preg_match( '~^\s+thrown in ' . $place, $entry, $m ) && ! preg_match( '~^\[[^\n]* in ' . $place, $entry, $m ) ) {
+		if ( null === $place || self::is_inside( $place, $roots ) ) {
 			return true;
 		}
-		$is = static function ( $file ) use ( $roots ) {
+		foreach ( $calls[1] as $call ) {
+			if ( self::is_inside( $call, $roots ) ) {
+				return true; // A library somewhere else on the server, but a file of the website has called it.
+			}
+		}
+		// A file that is not there: the server may see the website under another path.
+		return 0 !== strpos( $place, 'phar://' ) && ! @realpath( $place ) && 1 === preg_match( '~/wp-(?:content|includes|admin)/|/(?:wp-[a-z-]+|xmlrpc)\.php$~', $place ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+	}
+
+	/**
+	 * Was this a command on the server? Only clear marks count: code that somebody typed, the packed WP-CLI, or a start in
+	 * the first file of WP-CLI.
+	 *
+	 * @param array $files The file that stopped, and those that called it. The last one is the start. Empty = typed code.
+	 * @return bool
+	 */
+	private static function is_command( $files ) {
+		$own = 'phar://' . wp_normalize_path( WP_CONTENT_DIR ) . '/';
+		foreach ( $files as $file ) {
+			// The packed file can have any name, such as "wp". One inside a plugin belongs to that plugin.
+			if ( '' === $file || ( preg_match( '~^phar://(?:.*/)?(?:wp-cli[^/]*\.phar|vendor/wp-cli)/~i', $file ) && 0 !== strpos( $file, $own ) ) ) {
+				return true;
+			}
+		}
+		return $files && 1 === preg_match( '~/wp-cli/php/(?:boot-fs|boot-phar|wp-cli)\.php$~', end( $files ) );
+	}
+
+	/**
+	 * Is this a file of the website?
+	 *
+	 * @param string $file  Path.
+	 * @param array  $roots See roots().
+	 * @return bool
+	 */
+	private static function is_inside( $file, $roots ) {
+		$file = (string) preg_replace( '~^phar://(?=/|[a-z]:/)~i', '', $file ); // A packed library of a plugin.
+		$in   = static function ( $file ) use ( $roots ) {
 			foreach ( $roots as $root ) {
 				if ( 0 === strpos( $file, $root ) ) {
 					return true;
@@ -180,12 +232,11 @@ class GuardNgin_Check_Errors {
 			}
 			return false;
 		};
-		if ( $is( $m[1] ) ) {
+		if ( $in( $file ) ) {
 			return true;
 		}
-		$real = @realpath( $m[1] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
-		// A file that is not there: the server may see the website under another path.
-		return $real ? $is( wp_normalize_path( $real ) ) : 1 === preg_match( '~/wp-(content|includes|admin)/~', $m[1] );
+		$real = @realpath( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- open_basedir.
+		return $real && $in( wp_normalize_path( $real ) );
 	}
 
 	/**

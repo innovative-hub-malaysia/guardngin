@@ -54,12 +54,31 @@ class GuardNgin_Login_Keys {
 	}
 
 	/**
+	 * Page caches that save pages here. WP Rocket can be active while its cache does not work: then it is none.
+	 *
+	 * @return array Names.
+	 */
+	private static function caches() {
+		return array_values( array_diff( GuardNgin_Tools::page_caches(), GuardNgin_Tools::rocket_works() ? array() : array( 'WP Rocket' ) ) );
+	}
+
+	/**
+	 * The page cache that has the saved pages.
+	 *
+	 * @return string Name, empty = none, so nothing can have an old form key.
+	 */
+	public static function cache() {
+		$all = self::caches();
+		return $all ? $all[0] : '';
+	}
+
+	/**
 	 * Can GuardNgin clear the page cache here? Only of WP Rocket, and only when there is no second one.
 	 *
 	 * @return bool
 	 */
 	public static function can_clear() {
-		return array( 'WP Rocket' ) === GuardNgin_Tools::page_caches() && function_exists( 'rocket_clean_domain' );
+		return array( 'WP Rocket' ) === self::caches() && function_exists( 'rocket_clean_domain' );
 	}
 
 	/**
@@ -101,20 +120,73 @@ class GuardNgin_Login_Keys {
 		}
 		GuardNgin_Watch::sign_again();
 		$next = (int) wp_next_scheduled( self::TIMER );
+		if ( ! GuardNgin_Fixes::note( array( 'next' => $next ), array( 'on' => false ) ) ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin could not write down the old value, so nothing was changed.', 'later' => true );
+		}
 		if ( ! self::set( false ) ) {
 			return array( 'ok' => false, 'message' => 'All-In-One Security did not keep the new value.' );
 		}
+		return self::test( $next );
+	}
+
+	/**
+	 * PHP was killed after the setting was switched off: test it now.
+	 *
+	 * @param array $old  Next time of its timer.
+	 * @param array $new  Not used.
+	 * @param bool  $back The test breaks off every time: only switch it on again.
+	 * @return array ok, message, old, new, later.
+	 */
+	public static function finish( $old, $new, $back ) {
+		$next = (int) $old['next'];
+		if ( ! self::is_here() ) {
+			return array( 'ok' => true, 'message' => 'All-In-One Security is not active any more, so there was nothing to test. Its setting is off.', 'old' => $old, 'new' => $new );
+		}
+		if ( self::is_on() ) {
+			return array( 'ok' => false, 'message' => 'The setting is on, as before.', 'later' => true );
+		}
+		return $back ? self::refuse( $next, 'The test broke off every time.' ) : self::test( $next );
+	}
+
+	/**
+	 * It is switched off. Does the website go on with it?
+	 *
+	 * @param int $next When its timer was due, 0 = it had none.
+	 * @return array ok, message, old, new, later.
+	 */
+	private static function test( $next ) {
 		wp_clear_scheduled_hook( self::TIMER );
 		self::follow( false );
 		self::clear();
 		$bad = self::bad();
 		$bad = $bad ? self::bad() : $bad;
 		if ( $bad ) {
-			$back = self::back( $next );
-			self::clear();
-			return array( 'ok' => false, 'message' => $bad['why'] . ( $back ? ' So the setting is on again, as before.' : ' The setting could not be switched on again. Do this in All-In-One Security: WP Security > User Security > Salt.' ) ) + ( $bad['unsure'] ? array( 'later' => true ) : array() );
+			return self::refuse( $next, $bad['why'] ) + ( $bad['unsure'] ? array( 'later' => true ) : array() );
 		}
 		return array( 'ok' => true, 'message' => 'All-In-One Security does not add anything to the login keys any more.' . self::cleared() . self::LOGIN, 'old' => array( 'next' => $next ), 'new' => array( 'on' => false ) );
+	}
+
+	/**
+	 * Switch it on again, because the website does not go on with the change.
+	 *
+	 * @param int    $next When its timer was due, 0 = it had none.
+	 * @param string $why  Reason.
+	 * @return array ok, message.
+	 */
+	private static function refuse( $next, $why ) {
+		$back = self::back( $next );
+		self::clear();
+		return array( 'ok' => false, 'message' => $why . ( $back ? ' So the setting is on again, as before.' : ' The setting could not be switched on again. Do this in All-In-One Security: WP Security > User Security > Salt.' ) );
+	}
+
+	/**
+	 * For the next rounds: a request that ran at the same time as the change can have planned the timer once more.
+	 */
+	public static function look_again() {
+		$off = GuardNgin_Fixes::off( 'aios-keys' );
+		if ( $off && 'done' === $off['why'] && self::is_here() && ! self::is_on() && wp_next_scheduled( self::TIMER ) ) {
+			wp_clear_scheduled_hook( self::TIMER );
+		}
 	}
 
 	/**
@@ -186,8 +258,6 @@ class GuardNgin_Login_Keys {
 	 * @return mixed
 	 */
 	private static function read() {
-		// WordPress loads it together with others at the start.
-		wp_cache_delete( 'alloptions', 'options' );
 		return GuardNgin_Lock::fresh( self::OPTION );
 	}
 
@@ -215,7 +285,7 @@ class GuardNgin_Login_Keys {
 			return false;
 		}
 		try {
-			rocket_clean_domain();
+			GuardNgin_Fixes::rocket_pages();
 		} catch ( Throwable $e ) {
 			return false;
 		}
@@ -234,7 +304,7 @@ class GuardNgin_Login_Keys {
 			GuardNgin_Schedule::keys_known();
 			return ' The page cache was cleared.';
 		}
-		$cache = GuardNgin_Tools::page_cache();
+		$cache = self::cache();
 		return $cache ? ' GuardNgin could not clear the page cache. Clear it now in ' . $cache . ', or the forms on saved pages do not work.' : '';
 	}
 

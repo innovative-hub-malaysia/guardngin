@@ -215,6 +215,7 @@ group( 'cache rule: which folders', static function () {
 	wipe( WP_CONTENT_DIR . '/elsewhere' );
 	cache_site();
 	$GLOBALS['stub_multisite'] = true;
+	$GLOBALS['main_site']      = false;
 	same( 'folders: another site of a network does nothing', array(), cache_points() );
 	$GLOBALS['main_site'] = true;
 	same( 'folders: the main site does', array( 'fix', 'cache-no-php' ), cache_point() );

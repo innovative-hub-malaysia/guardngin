@@ -120,6 +120,8 @@ function request( $post = array(), $fields = null ) {
 	WPCF7_Submission::$data = $fields;
 	$GLOBALS['hooks']       = array();
 	$GLOBALS['memory']      = array();
+	$GLOBALS['wp_actions']  = array();
+	$GLOBALS['rocket_dirs'] = null;
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );

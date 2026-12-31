@@ -37,6 +37,12 @@ class GuardNgin_Schedule {
 	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
 	const KEYS = 'guardngin_keys';
 
+	/** Option: time of a change that is not tested yet, see GuardNgin_Fixes::note(). Also the name of the timer that tests it. */
+	const FIX_OPEN = 'guardngin_fix_open';
+
+	/** A fix comes to its end in this time. After it, PHP was killed. */
+	const FIX_TIME = 90;
+
 	/** Option and timer of GuardNgin_Used_Css. */
 	const CSS = 'guardngin_used_css';
 
@@ -53,7 +59,9 @@ class GuardNgin_Schedule {
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'finish_cache_rule' ) ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_fix' ) ), PHP_INT_MAX );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
+		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
@@ -91,12 +99,14 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
 				wp_clear_scheduled_hook( self::KEYS );
+				wp_clear_scheduled_hook( self::FIX_OPEN );
 				wp_clear_scheduled_hook( self::CSS );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				// Nobody looks after these any more.
 				guardngin_load_checks();
+				GuardNgin_Fixes::finish_open();
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
 				GuardNgin_Cache_Rule::finish( true );
@@ -182,8 +192,10 @@ class GuardNgin_Schedule {
 			if ( ! $marked ) {
 				return;
 			}
+			require_once __DIR__ . '/class-guardngin-fixes.php';
 			try {
-				rocket_clean_domain();
+				// Something else can have cleared them in this request already, before the files were gone.
+				GuardNgin_Fixes::rocket_pages();
 			} catch ( Throwable $e ) {
 				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
 				return;
@@ -275,6 +287,37 @@ class GuardNgin_Schedule {
 			if ( ! in_array( 'cache-keys', array_column( GuardNgin_Events::all( time() - DAY_IN_SECONDS, 0 ), 'id' ), true ) ) {
 				GuardNgin_Events::add( 'guard', 'cache-keys', 'todo', 'The login keys of WordPress changed: clear the page cache', array( 'what' => 'The saved pages have old form keys, so their forms do not work. Clear the cache in ' . $cache ) );
 			}
+		} finally {
+			GuardNgin_Lock::give( $lock );
+		}
+	}
+
+	/**
+	 * Was PHP killed in a fix after its change and before the end of its test? Asks only what WordPress has loaded anyway;
+	 * the timer does the work.
+	 */
+	public static function look_at_fix() {
+		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
+			return;
+		}
+		$all = wp_load_alloptions();
+		if ( ! empty( $all[ self::FIX_OPEN ] ) && (int) $all[ self::FIX_OPEN ] <= time() - self::FIX_TIME && ! wp_next_scheduled( self::FIX_OPEN ) ) {
+			wp_schedule_single_event( time(), self::FIX_OPEN );
+		}
+	}
+
+	/**
+	 * Test the change of such a fix.
+	 */
+	public static function finish_fix() {
+		guardngin_load_checks();
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::FIX_OPEN );
+			return;
+		}
+		try {
+			GuardNgin_Fixes::finish_open();
 		} finally {
 			GuardNgin_Lock::give( $lock );
 		}
@@ -413,6 +456,45 @@ class GuardNgin_Schedule {
 	public static function is_night( $now = null ) {
 		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( wp_timezone() )->format( 'G' );
 		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+	}
+
+	/**
+	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): a website whose
+	 * time zone was never set has the one of London, and its night can be the middle of the day here.
+	 *
+	 * @param int|null $now Time.
+	 * @return bool False also when nobody knows it.
+	 */
+	public static function is_quiet( $now = null ) {
+		$zone = self::zone();
+		if ( ! $zone ) {
+			return false;
+		}
+		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( $zone )->format( 'G' );
+		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+	}
+
+	/**
+	 * The time zone of WordPress when somebody has set it: a city, or a number of hours. Else the one of the server, when
+	 * that is not UTC: PHP says it, or the database. Often PHP says UTC on a server that has another one.
+	 *
+	 * @return DateTimeZone|null Null = nobody knows it.
+	 */
+	private static function zone() {
+		global $wpdb;
+		if ( get_option( 'timezone_string' ) || (float) get_option( 'gmt_offset' ) ) {
+			return wp_timezone();
+		}
+		$name = (string) ini_get( 'date.timezone' );
+		if ( $name && ! preg_match( '~^(Etc/)?(UTC|UCT|GMT([+-]?0)?|Greenwich|Universal|Zulu)$~i', $name ) ) {
+			try {
+				return new DateTimeZone( $name );
+			} catch ( Exception $e ) {
+				$name = '';
+			}
+		}
+		$minutes = (int) $wpdb->get_var( 'SELECT TIMESTAMPDIFF( MINUTE, UTC_TIMESTAMP(), NOW() )' );
+		return $minutes && abs( $minutes ) <= 14 * 60 ? new DateTimeZone( sprintf( '%s%02d:%02d', $minutes < 0 ? '-' : '+', intdiv( abs( $minutes ), 60 ), abs( $minutes ) % 60 ) ) : null;
 	}
 
 	/**

@@ -361,6 +361,16 @@ class GuardNgin_Tools {
 	}
 
 	/**
+	 * Does WP Rocket save pages here? It can be active without that, and then no page has anything old in it.
+	 *
+	 * @return bool
+	 */
+	public static function rocket_works() {
+		$file = WP_CONTENT_DIR . '/advanced-cache.php';
+		return is_file( $file ) && false !== stripos( (string) file_get_contents( $file ), 'rocket' ) && defined( 'WP_CACHE' ) && WP_CACHE; // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	/**
 	 * Published pages to test: home, plus one of each kind.
 	 *
 	 * @return array Name => address.

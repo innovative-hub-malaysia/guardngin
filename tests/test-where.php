@@ -115,7 +115,7 @@ group( 'where: every point is decided', static function () {
 		'forms-unused', 'forms-config-', 'forms-page-', 'forms-test-', 'forms-other-', 'forms-none', 'forms-whatsapp',
 		'content-media', 'content-no-picture', 'content-pictures', 'content-links', 'content-slow', 'content-shown', 'content-webp-only', 'content-http', 'content-404', 'content-robots', 'content-sitemap', 'content-tests',
 		'errors-php', 'errors-timer-lost',
-		'maillog', 'maillog-login',
+		'maillog', 'maillog-login', 'maillog-enquiries',
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );

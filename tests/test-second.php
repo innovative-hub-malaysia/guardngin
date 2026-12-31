@@ -405,6 +405,7 @@ function rocket_clean_minify() {
 class ET_Core_PageResource {
 	public static function do_remove_static_resources() {
 		step( 'css' );
+		$GLOBALS['saved'][] = 'a page with the old files';
 	}
 }
 
@@ -417,6 +418,7 @@ group( 'B5', static function () {
 	};
 	same( 'B5 works', true, $do( 0 ) );
 	same( 'B5 pages first and last', array( 'pages', 'pages' ), array( $GLOBALS['steps'][0], end( $GLOBALS['steps'] ) ) );
+	same( 'B5 a page that a visitor opened in between is gone too', array(), $GLOBALS['saved'] );
 	same( 'B5 no mark stays', false, get_option( 'guardngin_clearing' ) );
 	foreach ( array( 1, 2, 3, 4 ) as $stop ) {
 		same( "B5 PHP stops at step $stop", false, $do( $stop ) );

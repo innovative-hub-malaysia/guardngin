@@ -136,6 +136,164 @@ group( 'email log: a login that works again', static function () {
 	same( 'nothing refused: no such line', array( 'maillog' ), array_keys( $log( 'sent', $other, 'sent' ) ) );
 } );
 
+group( 'an option that another process has changed', static function () {
+	$start = static function ( $options, $at_start ) {
+		$GLOBALS['options']  = $options;
+		$GLOBALS['at_start'] = $at_start;
+		$GLOBALS['cache']    = array();
+	};
+	foreach ( array( 'loaded at the start' => array( 'x' ), 'loaded alone' => array() ) as $what => $list ) {
+		$start( array( 'x' => 'old', 'y' => 'y' ), $list );
+		get_option( 'x' );
+		$GLOBALS['options']['x'] = 'new';
+		same( "fresh, $what: WordPress does not see it", 'old', get_option( 'x' ) );
+		same( "fresh, $what: changed", 'new', GuardNgin_Lock::fresh( 'x' ) );
+		same( "fresh, $what: from then on", 'new', get_option( 'x' ) );
+		unset( $GLOBALS['options']['x'] );
+		same( "fresh, $what: deleted", 'none', GuardNgin_Lock::fresh( 'x', 'none' ) );
+		$GLOBALS['options']['x'] = 'again';
+		same( "fresh, $what: there again", 'again', GuardNgin_Lock::fresh( 'x', 'none' ) );
+	}
+	// All others that load at the start are not loaded again for nothing.
+	$start( array( 'x' => 'old', 'y' => 'y' ), array( 'y' ) );
+	get_option( 'y' );
+	$GLOBALS['options']['y'] = 'other';
+	GuardNgin_Lock::fresh( 'x' );
+	same( 'fresh: an option that loads alone leaves the others as they are', 'y', get_option( 'y' ) );
+	$GLOBALS['cache'] = null;
+} );
+
+/** Enquiries with their time: 'vault' in the table of Form Vault, 'flamingo' in the posts of Flamingo. All in UTC, as both keep them. */
+class Small_Enquiries extends Fake_Db {
+	public $vault    = array();
+	public $flamingo = array();
+	public function get_var( $q ) {
+		if ( ! is_array( $q ) || ! preg_match( '~wp_dfv_submissions|flamingo_inbound~', $q[0], $m ) ) {
+			return parent::get_var( $q );
+		}
+		$own              = 'flamingo_inbound' === $m[0] ? $this->flamingo : $this->vault;
+		$this->last_error = null === $own ? 'no such table' : '';
+		if ( null === $own ) {
+			return null;
+		}
+		$should = 'flamingo_inbound' === $m[0] ? "~post_status = 'publish' AND post_date_gmt BETWEEN %s AND %s$~" : '~is_spam = 0 AND submitted_at BETWEEN %s AND %s$~';
+		same( 'enquiries: no spam and no test, in a time', 1, preg_match( $should, $q[0] ) );
+		return (string) count( array_filter( $own, static function ( $time ) use ( $q ) {
+			return gmdate( 'Y-m-d H:i:s', $time ) >= $q[1][0] && gmdate( 'Y-m-d H:i:s', $time ) <= $q[1][1];
+		} ) );
+	}
+}
+if ( ! function_exists( 'form_vault_status' ) ) {
+	function form_vault_status() {
+		return $GLOBALS['vault_says'];
+	}
+}
+
+group( 'email log: a refused login between two rounds', static function () {
+	$at    = strtotime( '-3 days 08:00' );
+	$no    = 'failed (login refused)';
+	$db    = null;
+	$fresh = static function () use ( &$db, $at ) {
+		$db                    = new Small_Enquiries();
+		$GLOBALS['wpdb']       = $db;
+		$GLOBALS['zone']       = '+08:00';
+		$GLOBALS['options']    = array();
+		$GLOBALS['vault_says'] = array( 'healthy' => false, 'saves_since' => $at - 9, 'unsent' => array( 'open' => 0, 'first' => 0, 'last' => 0 ) );
+	};
+	$look = static function ( $list, $form = array() ) use ( $at ) {
+		$GLOBALS['options']['guardngin_mail_log'] = array();
+		foreach ( $list as $n => $one ) {
+			$GLOBALS['options']['guardngin_mail_log'][] = array( 'time' => $at + 3600 * $n, 'result' => $one, 'to' => 'a***@example.com', 'subject' => '' ) + ( isset( $form[ $n ] ) ? array( 'form' => $form[ $n ] ) : array() );
+		}
+		return array_column( GuardNgin_Check_Maillog::run(), null, 'id' );
+	};
+	$news = static function () {
+		return array_map( static function ( $e ) {
+			return array( $e['type'], $e['id'], $e['status'] );
+		}, GuardNgin_Events::all() );
+	};
+
+	// Nobody knows of an enquiry: one line, and one event.
+	$fresh();
+	$db->vault    = array( $at - 9000, $at + 3 * 3600 );
+	$db->flamingo = null;
+	$all          = $look( array( 'sent', $no, $no, 'sent' ) );
+	same( 'between: one line of information', array( array( 'maillog', 'maillog-login' ), 'info' ), array( array_keys( $all ), $all['maillog-login']['status'] ) );
+	same( 'between: an event', array( array( 'solved', 'maillog-login', 'info' ) ), $news() );
+	$e = GuardNgin_Events::all()[0];
+	same( 'between: the event has no name in its title, and says when', array( 0, 1 ), array( preg_match( '~@|\d{4}-~', $e['title'] ), preg_match( '~' . wp_date( 'Y-m-d H:i', $at + 3600 ) . '~', GuardNgin_Events::more( $e ) ) ) );
+	$look( array( 'sent', $no, $no, 'sent' ) );
+	$look( array( 'sent', $no, $no, 'sent', 'sent' ) );
+	same( 'between: the event comes once', 1, count( $news() ) );
+	// This event is from now, and the log is from days ago: give it its real age.
+	$GLOBALS['options'][ GuardNgin_Events::OPTION ][0]['time'] = $at + 4 * 3600;
+	$look( array( 'sent', $no, $no, 'sent', 'sent', $no, 'sent' ) );
+	same( 'between: again for a later time', 2, count( $news() ) );
+	// A round has seen it while it lasted: its own events say it all.
+	$fresh();
+	GuardNgin_Events::add( 'problem', 'maillog-login', 'urgent', 'x' );
+	$look( array( 'sent', $no, 'sent' ) );
+	same( 'between: known already', array( array( 'problem', 'maillog-login', 'urgent' ) ), $news() );
+	$fresh();
+	$look( array( 'sent', $no, $no ) );
+	same( 'between: not while it lasts', array(), $news() );
+
+	// Enquiries came in that time.
+	foreach ( array( 'vault' => 'Form Vault', 'flamingo' => 'Flamingo' ) as $where => $name ) {
+		$fresh();
+		$db->$where = array( $at, $at + 3600 - 5, $at + 5400, $at + 7200 + 20, $at + 3 * 3600 );
+		$all        = $look( array( 'sent', $no, $no, 'sent' ) );
+		same( "enquiries in $name: a question, and no second line", array( array( 'maillog', 'maillog-enquiries' ), 'ask', 'Enquiries that did not arrive by email: 3' ), array( array_keys( $all ), $all['maillog-enquiries']['status'], $all['maillog-enquiries']['title'] ) );
+		same( "enquiries in $name: says when, why and where", 1, preg_match( '~' . wp_date( 'Y-m-d H:i', $at + 3600 ) . '.*' . wp_date( 'Y-m-d H:i', $at + 7200 ) . " the mailbox refused the login.*$name~", $all['maillog-enquiries']['detail'] ) );
+		same( "enquiries in $name: the round writes the event", array(), $news() );
+	}
+	$fresh();
+	$all = $look( array( 'sent', $no, $no, $no, 'failed (no connection)', 'sent' ), array( 1 => 'a', 2 => 'a', 3 => 'b', 4 => 'c' ) );
+	same( 'enquiries: the form itself, with two emails for one', 'Enquiries that did not arrive by email: 2', isset( $all['maillog-enquiries'] ) ? $all['maillog-enquiries']['title'] : '' );
+	$fresh();
+	$db->vault = array( $at + 3600, $at + 7200 );
+	$all       = $look( array( 'sent', $no, $no, 'sent' ), array( 1 => 'a', 2 => 'b' ) );
+	same( 'enquiries: the same ones are not counted twice', 'Enquiries that did not arrive by email: 2', $all['maillog-enquiries']['title'] );
+	$db->vault = array( $at + 3600 );
+	$all       = $look( array( 'sent', $no, $no, 'sent' ), array( 1 => 'a', 2 => 'b' ) );
+	same( 'enquiries: the larger number counts', array( 'Enquiries that did not arrive by email: 2', 0 ), array( $all['maillog-enquiries']['title'], preg_match( '~Form Vault~', $all['maillog-enquiries']['detail'] ) ) );
+	// Two times with a good one between them: only what fell into the bad ones.
+	$db->vault = array( $at + 3600, $at + 7200 + 1800, $at + 5 * 3600 );
+	$all       = $look( array( 'sent', $no, 'sent', 'sent', 'sent', $no, 'sent' ) );
+	same( 'enquiries: not the ones between two times', 'Enquiries that did not arrive by email: 2', $all['maillog-enquiries']['title'] );
+	// The new Form Vault knows for which ones somebody said "done".
+	$GLOBALS['vault_says']['healthy'] = true;
+	same( 'enquiries: all are done in Form Vault', array( 'maillog', 'maillog-login' ), array_keys( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) ) ) );
+	$GLOBALS['vault_says']['saves_since'] = $at + 9000;
+	same( 'enquiries: but it was not there yet at that time', true, isset( $look( array( 'sent', $no, 'sent' ), array( 1 => 'a' ) )['maillog-enquiries'] ) );
+	$GLOBALS['vault_says']['saves_since'] = $at - 9;
+	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at + 3600, 'last' => $at + 3600 );
+	same( 'enquiries: one is open', true, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
+	$GLOBALS['vault_says']['unsent'] = array( 'open' => 1, 'first' => $at - 90000, 'last' => $at - 80000 );
+	same( 'enquiries: an open one from another time', false, isset( $look( array( 'sent', $no, 'sent' ) )['maillog-enquiries'] ) );
+	$GLOBALS['wpdb'] = new Fake_Db();
+	$GLOBALS['zone'] = 'UTC';
+} );
+
+group( 'email log: an email of a form', static function () {
+	$GLOBALS['options'] = array();
+	$fail               = static function ( $post = array(), $fields = null ) {
+		$_POST                  = $post;
+		WPCF7_Submission::$data = $fields;
+		GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', '535 Incorrect authentication data', array( 'to' => 'x@example.com' ) ) );
+		$_POST                  = array();
+		WPCF7_Submission::$data = null;
+		$log                    = GuardNgin_Maillog::all();
+		return isset( end( $log )['form'] ) ? end( $log )['form'] : null;
+	};
+	same( 'form: an email of WordPress is none', null, $fail( array( 'log' => 'x' ) ) );
+	$one = $fail( array( 'your-name' => 'Ann' ), array( 'your-name' => 'Ann' ) );
+	same( 'form: Contact Form 7', true, is_string( $one ) && 6 === strlen( $one ) );
+	same( 'form: Divi, and one request is one enquiry', $one, $fail( array( 'et_pb_contactform_submit_0' => 'et_contact_proccess', 'et_pb_contact_name_0' => 'Ann' ) ) );
+	same( 'form: our own test is none', null, $fail( array(), array( 'your-name' => GuardNgin_Formtest::WORD ) ) );
+	same( 'form: nothing of the visitor is kept', 0, preg_match( '~Ann~', serialize( GuardNgin_Maillog::all() ) ) );
+} );
+
 /**
  * A website that answers these paths: text = 200, number = that code. Everything else is 404.
  *
@@ -143,11 +301,18 @@ group( 'email log: a login that works again', static function () {
  */
 function website( $web ) {
 	$GLOBALS['asked']  = array();
-	$GLOBALS['server'] = static function ( $url ) use ( $web ) {
+	$GLOBALS['sizes']  = array();
+	$GLOBALS['server'] = static function ( $url, $args = array() ) use ( $web ) {
 		$path = substr( $url, strlen( home_url() ) );
 		$is   = 0 === strpos( $url, home_url() ) && isset( $web[ $path ] ) ? $web[ $path ] : 404;
 		usleep( 3000 );
-		return is_array( $is ) ? array( 'code' => $is[0], 'headers' => array( 'location' => $is[1] ), 'body' => '' ) : array( 'code' => is_int( $is ) ? $is : 200, 'headers' => array(), 'body' => is_int( $is ) ? '' : $is );
+		$body = is_string( $is ) ? $is : '';
+		if ( isset( $args['limit_response_size'] ) ) {
+			// As WordPress: the rest is not loaded, and nobody says so.
+			$body = substr( $body, 0, $args['limit_response_size'] );
+		}
+		$GLOBALS['sizes'][ $path ] = strlen( $body );
+		return is_array( $is ) ? array( 'code' => $is[0], 'headers' => array( 'location' => $is[1] ), 'body' => '' ) : array( 'code' => is_int( $is ) ? $is : 200, 'headers' => array(), 'body' => $body );
 	};
 }
 
@@ -221,6 +386,44 @@ group( 'sitemap: a point of its own', static function () {
 	$say = $look( $web, 0.002 );
 	same( 'sitemap: in pieces', array( true, 'ask', count( $GLOBALS['asked'] ) ), array( $GLOBALS['pieces'] >= 5, strtok( $say, ' ' ), count( array_unique( $GLOBALS['asked'] ) ) ) );
 
+	// The most that can come together: three names to try, three parts, five pages. The last two stay for another day.
+	$web                 = array_diff_key( $web, array( '/map.xml' => 1 ) );
+	$web['/robots.txt']  = "User-agent: *\n";
+	$web['/part2.xml']   = $web['/part1.xml'];
+	$web['/sitemap.xml'] = sitemap( $parts, 'sitemapindex' );
+	foreach ( range( 1, 8 ) as $n ) {
+		$web[ "/part$n.xml" ] = sitemap( array( "/a$n/", "/b$n/" ) );
+		$web                 += array( "/a$n/" => 'x', "/b$n/" => 'x' );
+	}
+	$say = $look( $web );
+	same( 'sitemap: 10 requests, and it says how many pages it opened', array( 10, 'ok', 1 ), array( count( $GLOBALS['asked'] ), strtok( $say, ' ' ), preg_match( '~\b6 addresses in 3 of its 8 parts\. Looked at 3 of them~', $say ) ) );
+
+	// A very large file, and a very large page.
+	$many = array();
+	for ( $n = 0; $n < 50000; $n++ ) {
+		$many[] = "/a/?$n";
+	}
+	$big   = sitemap( $many );
+	$web   = array( '/robots.txt' => $robots, '/map.xml' => $big );
+	$limit = GuardNgin_Check_Content::SITEMAP;
+	foreach ( $many as $path ) {
+		$web[ $path ] = 'x';
+	}
+	$say = $look( $web );
+	same( 'sitemap: the test file is larger than the limit', true, strlen( $big ) > $limit );
+	same( 'sitemap: only the first part is loaded', $limit, $GLOBALS['sizes']['/map.xml'] );
+	same( 'sitemap: cut, and it says so', array( 'ok', 1, 1 ), array( strtok( $say, ' ' ), preg_match( '~more than (\d+) addresses\b~', $say, $m ), preg_match( '~first 5 MB~', $say ) ) );
+	same( 'sitemap: it counts what it has read', substr_count( substr( $big, 0, $limit ), '</loc>' ), (int) $m[1] );
+	// The file ends in the middle of an address: that half one is no page of the website.
+	foreach ( array( 'x/', '/', 'a/', 'c>', 'oc>', 'loc>', '/loc>', '</loc>' ) as $rest ) {
+		$file = '<urlset><url><loc>' . "$h/a/</loc></url><url><loc>$h/abc/xx/</loc></url></urlset>";
+		$end  = strpos( $file, 'xx/</loc>' ) + strlen( 'xx/</loc>' ) - strlen( $rest );
+		$say  = $look( array( '/robots.txt' => $robots, '/map.xml' => '<urlset>' . str_repeat( ' ', $limit - $end ) . substr( $file, 8 ), '/abc/xx/' => 404 ) + $pages );
+		same( "sitemap: cut before $rest", array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~more than 1 address\b~', $say ) ) );
+	}
+	$say = $look( array( '/robots.txt' => $robots . str_repeat( '# x', 400000 ), '/map.xml' => sitemap( array( '/a/' ) ), '/a/' => str_repeat( 'x', 3 * MB_IN_BYTES ) ) );
+	same( 'sitemap: a very large page and robots.txt are not loaded completely', array( 'ok', true, true ), array( strtok( $say, ' ' ), $GLOBALS['sizes']['/a/'] <= 2048, $GLOBALS['sizes']['/robots.txt'] <= 512 * KB_IN_BYTES ) );
+
 	// Without a line in robots.txt.
 	$say = $look( array( '/robots.txt' => "User-agent: *\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
 	same( 'sitemap: found, but robots.txt does not name it', array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~robots\.txt does not name it~', $say ) ) );
@@ -282,10 +485,10 @@ group( 'not found: robots that guess', static function () {
 	$fine = 'ok No address is asked for often and not found | Last 30 days, without robots.';
 	foreach ( array( '/sitemap.txt', '/news-sitemap.xml', '/news_sitemap.xml', '/sitemap-index.xml', '/sitemap.html', '/blog/sitemap1.xml' ) as $url ) {
 		same( "not found: $url without a link", $fine, $look( array( $url, '', 9 ) ) );
-		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com.my/', 1 ) ) ) );
+		same( "not found: $url from Google", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, '', 9 ), array( $url, 'https://www.google.com/', 1 ) ) ) );
 		same( "not found: $url from a page of this website", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}
-	foreach ( array( '/tel:+60312345678', '/about/mailto:x@example.com', '/tel%3A0312345678', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
+	foreach ( array( '/tel:+12025550123', '/about/mailto:x@example.com', '/tel%3A2025550123', '/-/-/-/', '/-/-/-/-/' ) as $url ) {
 		same( "not found: $url is a guess", $fine, $look( array( $url, '', 9 ), array( $url, 'https://other.example.net/', 9 ) ) );
 		same( "not found: $url with a link here is a broken link", 1, preg_match( '~^ask .*: 1 \|~', $look( array( $url, "$h/contact/", 3 ) ) ) );
 	}
@@ -432,6 +635,9 @@ group( 'PHP errors: only those of the website', static function () {
 	};
 	$in   = ABSPATH . 'wp-content/plugins/club/a.php';
 	$cli  = 'phar:///usr/local/bin/wp-cli.phar/vendor/wp-cli/eval-command/src/Eval_Command.php';
+	$trace = static function ( $file ) {
+		return 'Fatal error:  Uncaught Error: Call to undefined function foo() in ' . ABSPATH . "$file:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(545): include_once()\n#1 " . ABSPATH . "index.php(17): require('/home/user/publ...')\n#2 {main}\n  thrown in " . ABSPATH . "$file on line 12";
+	};
 	$page = $at( 7000 ) . "Fatal error:  Uncaught Error: Call to undefined function x() in $in:12\nStack trace:\n#0 " . ABSPATH . "wp-settings.php(560): include_once()\n#1 {main}\n  thrown in $in on line 12";
 	same( 'errors: a page', array( 1, 0, 7000 ), $read( $page ) );
 	foreach ( array(
@@ -441,6 +647,14 @@ group( 'PHP errors: only those of the website', static function () {
 		'an installed command'           => 'Fatal error:  Uncaught Error: x in /usr/share/php/wp-cli/php/commands/eval.php:3',
 		'php with code on the line'      => "Fatal error:  Uncaught Error: Call to undefined function x() in Command line code:1\nStack trace:\n#0 {main}\n  thrown in Command line code on line 1",
 		'a packed program'               => 'Fatal error:  Uncaught Error: x in phar:///usr/local/bin/tool.phar/wp-content/a.php:3',
+		// As the program really writes it, in a file with another name.
+		'a command with another name'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar:///opt/tools/bin/wp/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(2243): WP_CLI\\Runner->do_early_invoke()\n#1 phar:///opt/tools/bin/wp/php/boot-phar.php(30): include('phar:///opt/too...')\n#2 /opt/tools/bin/wp(4): include('phar:///opt/too...')\n#3 {main}\n  thrown in $in on line 12",
+		'a command by its short name'    => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar://wp-cli.phar/php/boot-phar.php(20): include()\n#1 {main}\n  thrown in $in on line 12",
+		'a command that is not packed'   => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 /home/user/tools/vendor/wp-cli/wp-cli/php/WP_CLI/Runner.php(9): require()\n#1 /home/user/tools/vendor/wp-cli/wp-cli/php/boot-fs.php(17): include()\n#2 {main}\n  thrown in $in on line 12",
+		'a command in the public folder' => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 phar://" . ABSPATH . "wp-cli.phar/php/boot-phar.php(20): include()\n#1 " . ABSPATH . "wp-cli.phar(4): include()\n#2 {main}\n  thrown in $in on line 12",
+		'php with code, in a plugin'     => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 Command line code(1): include('/home/user/publ...')\n#1 {main}\n  thrown in $in on line 12",
+		'php with code from a pipe'      => "Fatal error:  Uncaught Error: x in $in:12\nStack trace:\n#0 Standard input code(1): include('/home/user/publ...')\n#1 {main}\n  thrown in $in on line 12",
+		'one line from a pipe'           => 'Parse error:  syntax error, unexpected end of file in Standard input code on line 1',
 		'a script somewhere else'        => 'Fatal error:  Uncaught Error: x in /home/user/check.php:3',
 		'memory of a script'             => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /opt/scripts/count.php on line 9',
 		'a message with more lines'      => "Fatal error:  Uncaught Exception: first\nsecond in /home/user/check.php:3\nStack trace:\n#0 {main}\n  thrown in /home/user/check.php on line 3",
@@ -454,19 +668,49 @@ group( 'PHP errors: only those of the website', static function () {
 		'no place at all'                  => 'Fatal error:  Maximum execution time of 30 seconds exceeded',
 		'code of a plugin for snippets'    => "Parse error:  syntax error, unexpected end of file in $in(39) : eval()'d code on line 1",
 		'words that look like it'          => "Fatal error:  Uncaught Error: no eval()'d code here in $in:12",
+		// Only the place counts, never a word in a name or in the text.
+		'plugin wp-client-reports'         => $trace( 'wp-content/plugins/wp-client-reports/wp-client-reports.php' ),
+		'plugin wp-clicky, one line'       => 'Fatal error:  Cannot redeclare bar() in ' . ABSPATH . 'wp-content/plugins/wp-clicky/inc.php on line 9',
+		'a file class-wp-cli.php'          => 'Parse error:  syntax error, unexpected token "}" in ' . ABSPATH . 'wp-content/plugins/club/includes/class-wp-cli.php on line 40',
+		'a part of WP-CLI in a plugin'     => 'Fatal error:  Uncaught Exception: wp-config.php is not writable. in ' . ABSPATH . "wp-content/plugins/tool/vendor/wp-cli/wp-config-transformer/src/WPConfigTransformer.php:60\nStack trace:\n#0 " . ABSPATH . "wp-content/plugins/tool/tool.php(20): WPConfigTransformer->__construct()\n#1 " . ABSPATH . "index.php(17): require()\n#2 {main}\n  thrown in " . ABSPATH . 'wp-content/plugins/tool/vendor/wp-cli/wp-config-transformer/src/WPConfigTransformer.php on line 60',
+		'a text that names it'             => "Fatal error:  Uncaught Exception: Please run this with wp-cli, not in Command line code in $in:12\nStack trace:\n#0 {main}\n  thrown in $in on line 12",
+		'a text that names a packed file'  => "Fatal error:  Uncaught Exception: cannot open phar:///usr/local/bin/wp-cli.phar/x.php in $in:12\nStack trace:\n#0 " . ABSPATH . "index.php(17): fopen('phar:///usr/loc...')\n#1 {main}\n  thrown in $in on line 12",
+		'a library of the server'          => "Fatal error:  Uncaught Error: x in /usr/share/php/Mail.php:12\nStack trace:\n#0 $in(3): Mail->send()\n#1 {main}\n  thrown in /usr/share/php/Mail.php on line 12",
+		'a packed library of the server'   => "Fatal error:  Uncaught Error: x in phar:///usr/share/php/aws.phar/a.php:12\nStack trace:\n#0 $in(3): Aws->send()\n#1 {main}\n  thrown in phar:///usr/share/php/aws.phar/a.php on line 12",
+		'another path, WordPress itself'   => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-load.php on line 3',
+		'another path, the first file'     => 'Fatal error:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes) in /alias/site/wp-blog-header.php on line 3',
 	) as $name => $text ) {
 		same( "errors: the website, $name", array( 1, 0, 60 ), $read( $at( 60 ) . $text ) );
 	}
 	// Folders that are only linked here: PHP names the real place.
 	wipe( WP_PLUGIN_DIR );
 	mkdir( WP_PLUGIN_DIR, 0777, true );
-	$far = dirname( untrailingslashit( ABSPATH ) ) . '/guardngin-far-' . getmypid();
+	$up  = dirname( untrailingslashit( ABSPATH ) );
+	$far = $up . '/guardngin-wp-cli-far-' . getmypid(); // The name of a website can have these letters too.
 	is_dir( $far ) || mkdir( $far );
 	file_put_contents( "$far/a.php", '<?php' );
 	symlink( $far, WP_PLUGIN_DIR . '/linked' );
 	same( 'errors: a linked plugin is a part of the website', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
 	unlink( WP_PLUGIN_DIR . '/linked' );
 	same( 'errors: the same file without the link is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:12" ) );
+	// WordPress allows wp-config.php one folder higher, and a website can keep its libraries there.
+	$higher = $at( 60 ) . "Parse error:  syntax error, unexpected identifier \"define\" in $up/wp-config.php on line 31";
+	same( 'errors: wp-config.php one folder higher', array( 1, 0, 60 ), $read( $higher ) );
+	file_put_contents( ABSPATH . 'wp-config.php', '<?php' );
+	file_put_contents( "$up/wp-config.php", '<?php' );
+	same( 'errors: wp-config.php of another website', array( 0, 1, null ), $read( $higher ) );
+	unlink( "$up/wp-config.php" );
+	unlink( ABSPATH . 'wp-config.php' );
+	$broken = $at( 60 ) . "Parse error:  syntax error, unexpected token \"}\" in $far/vendor/lib/a.php on line 3";
+	mkdir( "$far/vendor/lib", 0777, true );
+	mkdir( "$far/vendor/composer" );
+	file_put_contents( "$far/vendor/lib/a.php", '<?php }' );
+	file_put_contents( "$far/vendor/composer/autoload_real.php", '<?php' );
+	same( 'errors: a library that this website does not load', array( 0, 1, null ), $read( $broken ) );
+	include "$far/vendor/composer/autoload_real.php";
+	same( 'errors: a library outside that it loads, one line', array( 1, 0, 60 ), $read( $broken ) );
+	wipe( "$far/vendor" );
+	same( 'errors: a library one folder higher, for a plugin', array( 1, 0, 60 ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/a.php:3\nStack trace:\n#0 $in(3): a()\n#1 {main}\n  thrown in $far/a.php on line 3" ) );
 	mkdir( "$far/wp-content" );
 	rename( "$far/a.php", "$far/wp-content/a.php" );
 	same( 'errors: another website on the same server is not', array( 0, 1, null ), $read( $at( 60 ) . "Fatal error:  Uncaught Error: x in $far/wp-content/a.php:12" ) );
@@ -480,7 +724,8 @@ group( 'PHP errors: only those of the website', static function () {
 	};
 	$command = $at( 60 ) . "Fatal error:  Uncaught Error: x in $cli(39) : eval()'d code:1";
 	$say     = $look( $page, $command, $command );
-	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\b~', $say ) ) );
+	same( 'errors: the point counts the website, and says when that was', array( 0, 1, 1 ), array( strpos( $say, 'ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), preg_match( '~Last one on the website ' . wp_date( 'Y-m-d H:i', $now - 7000 ) . '~', $say ), preg_match( '~not counted: 2\. They look like maintenance work on the server\.~', $say ) ) );
+	same( 'errors: it never says what nobody can know', 0, preg_match( '~No visitor~', $say ) );
 	$say = $look( $command );
 	same( 'errors: only others, no problem', array( 0, 1 ), array( strpos( $say, 'ok No serious PHP errors in 7 days' ), preg_match( '~not counted: 1\b~', $say ) ) );
 

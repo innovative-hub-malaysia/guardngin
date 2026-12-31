@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Cache_Rule {
 
-	/** Option: folder => runs, time, ours, why, until. And "code" => sum of the plugins that were read, and what was found. */
+	/** Option: folder => runs, time, own = our rule is in, why, until. And "code" => sum of the plugins that were read, and what was found. */
 	const STATE = 'guardngin_cache_rule';
 
 	/** Option while the rule stands in a real folder and is not proven yet: folder and time. */
@@ -589,13 +589,13 @@ class GuardNgin_Cache_Rule {
 				self::note( $name, array( 'runs' => false, 'time' => time() ) );
 			} elseif ( '' === $why ) {
 				$done[] = $name;
-				$quiet  = $quiet && ! empty( $state[ $name ]['ours'] );
-				self::note( $name, array( 'runs' => false, 'time' => time(), 'ours' => true, 'why' => null, 'until' => 0 ) );
+				$quiet  = $quiet && ! empty( $state[ $name ]['own'] );
+				self::note( $name, array( 'runs' => false, 'time' => time(), 'own' => true, 'why' => null, 'until' => 0 ) );
 			} elseif ( null === $why ) {
 				$wait[] = $name;
 			} else {
 				$no[] = $why;
-				self::note( $name, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'ours' => false ) );
+				self::note( $name, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
 			}
 		}
 		$say = array_filter(
@@ -722,7 +722,7 @@ class GuardNgin_Cache_Rule {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
 				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) ) {
 					$job->data['todo'][] = $name;
-				} elseif ( ! empty( $s['ours'] ) && ! self::is_there( $name ) ) {
+				} elseif ( ! empty( $s['own'] ) && ! self::is_there( $name ) ) {
 					$job->data['gone'][] = $name;
 				}
 			}

@@ -82,13 +82,30 @@ class GuardNgin_Maillog {
 		$to    = isset( $mail['to'] ) ? $mail['to'] : array();
 		$to    = is_array( $to ) ? $to : explode( ',', (string) $to );
 		$log   = self::all();
-		$log[] = array(
+		$form  = self::form();
+		$log[] = ( $form ? array( 'form' => $form ) : array() ) + array(
 			'time'    => time(),
 			'result'  => $result . ( $error ? self::kind( $error ) : '' ),
 			'to'      => implode( ', ', array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 ) ),
 			'subject' => ( self::$own || GuardNgin_Formtest::is_test() ) && isset( $mail['subject'] ) ? substr( sanitize_text_field( $mail['subject'] ), 0, 160 ) : '',
 		);
 		update_option( self::OPTION, array_slice( $log, -self::MAX ), false );
+	}
+
+	/**
+	 * Does a visitor send a form in this request? Only Contact Form 7 and Divi say so. For the question how many enquiries
+	 * did not arrive.
+	 *
+	 * @return string The same letters for all emails of this request, they say nothing. Empty = no form, or our own test.
+	 */
+	private static function form() {
+		static $mark = '';
+		$divi        = preg_grep( '~^et_pb_contactform_submit~', array_map( 'strval', array_keys( $_POST ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only the names of the fields.
+		if ( ( ! $divi && ! ( class_exists( 'WPCF7_Submission', false ) && WPCF7_Submission::get_instance() ) ) || GuardNgin_Formtest::is_test() ) {
+			return '';
+		}
+		$mark = $mark ? $mark : wp_generate_password( 6, false );
+		return $mark;
 	}
 
 	/**
