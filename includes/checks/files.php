@@ -298,7 +298,8 @@ class GuardNgin_Check_Files {
 	 * @return array|null Null = go on in the next request.
 	 */
 	public static function uploads_rule() {
-		if ( ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
+		// In the request that updates GuardNgin the class of the version before is still in memory.
+		if ( method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
 			return null;
 		}
 		$out    = self::php_rule();

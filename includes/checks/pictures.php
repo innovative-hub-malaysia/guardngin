@@ -98,7 +98,8 @@ class GuardNgin_Check_Pictures {
 				return null;
 			}
 		}
-		if ( $d['pair'] && GuardNgin_Rules::settling() ) {
+		// In the request that updates GuardNgin the class of the version before is still in memory.
+		if ( $d['pair'] && method_exists( 'GuardNgin_Rules', 'settling' ) && GuardNgin_Rules::settling() ) {
 			return null;
 		}
 		$rule = GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ? self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] ) : array();
@@ -213,7 +214,7 @@ class GuardNgin_Check_Pictures {
 		if ( $ok || $bad ) {
 			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone', 'cdn', 'cache' ), true ) ? 'no' : null ) );
 		}
-		if ( ! GuardNgin_Rules::stuck() && GuardNgin_Rules::is_behind() && ! ( $bad && ! empty( $served['old'] ) ) ) {
+		if ( method_exists( 'GuardNgin_Rules', 'is_behind' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::is_behind() && ! ( $bad && ! empty( $served['old'] ) ) ) {
 			return $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies is from an older version', 'Some servers call the copies jpeg with it. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' );
 		}
 		if ( $ok || ( ! $bad && 'yes' === GuardNgin_Rules::sending() ) ) {
