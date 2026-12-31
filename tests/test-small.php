@@ -325,6 +325,35 @@ function sitemap( $list, $kind = 'urlset' ) {
 	return $out . "</$kind>";
 }
 
+group( 'hacked: a very large robots.txt or sitemap', static function () {
+	$h                  = home_url();
+	$GLOBALS['wpdb']    = new Watch_Db();
+	$GLOBALS['options'] = array();
+	GuardNgin_Runner::load( 'hacked' );
+	$look   = static function ( $web ) {
+		website( $web );
+		return GuardNgin_Check_Hacked::sitemap( new GuardNgin_Job() )[0];
+	};
+	$robots = "User-agent: *\nSitemap: $h/map.xml\n";
+	$i      = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array_fill( 0, 50000, '/a-page/' ) ) ) );
+	same( 'large sitemap: the first 5 MB, and it says so', array( GuardNgin_Tools::SITEMAP, 'ok', 1 ), array( $GLOBALS['sizes']['/map.xml'], $i['status'], preg_match( '~^More than (\d+) addresses looked at\. GuardNgin read only the first 5 MB of a very large file\.$~', $i['detail'], $m ) ) );
+	same( 'large sitemap: so many', true, (int) $m[1] > 30000 );
+	// The end is in the middle of an address: that is not another website.
+	foreach ( array( 4, 9, 12, 20, strlen( "$h/abc/</loc>" ) - 1, strlen( "$h/abc/</loc>" ) ) as $n ) {
+		$text = '<urlset><url><loc>' . "$h/a/</loc></url>";
+		$text = $text . str_repeat( ' ', GuardNgin_Tools::SITEMAP - strlen( $text ) - $n - strlen( '<url><loc>' ) ) . "<url><loc>$h/abc/</loc></url></urlset>" . str_repeat( ' ', 99 );
+		same( "large sitemap: $n letters of the last address", 'ok', $look( array( '/robots.txt' => $robots, '/map.xml' => $text ) )['status'] );
+	}
+	foreach ( array( 9, 12, 20, 22 ) as $n ) {
+		$text = $robots . str_repeat( '#', GuardNgin_Tools::ROBOTS - strlen( $robots ) - strlen( "\nSitemap: " ) - $n ) . "\nSitemap: $h/other.xml\n";
+		$i    = $look( array( '/robots.txt' => $text, '/map.xml' => sitemap( array( '/a/' ) ) ) );
+		same( "large robots.txt: $n letters of the last address", array( GuardNgin_Tools::ROBOTS, 'ok', '1 address looked at.' ), array( $GLOBALS['sizes']['/robots.txt'], $i['status'], $i['detail'] ) );
+	}
+	// What is in the part that was read still counts.
+	$i = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array_merge( array( 'https://evil.example.net/x/' ), array_fill( 0, 50000, '/a-page/' ) ) ) ) );
+	same( 'large sitemap: another website in it', array( 'ask', 1 ), array( $i['status'], preg_match( '~addresses of evil\.example\.net~', $i['detail'] ) ) );
+} );
+
 group( 'robots.txt: only robots.txt', static function () {
 	$GLOBALS['options'] = array( 'blog_public' => '1' );
 	$look               = static function ( $web ) {
@@ -405,7 +434,7 @@ group( 'sitemap: a point of its own', static function () {
 	}
 	$big   = sitemap( $many );
 	$web   = array( '/robots.txt' => $robots, '/map.xml' => $big );
-	$limit = GuardNgin_Check_Content::SITEMAP;
+	$limit = GuardNgin_Tools::SITEMAP;
 	foreach ( $many as $path ) {
 		$web[ $path ] = 'x';
 	}

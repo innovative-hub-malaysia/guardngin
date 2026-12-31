@@ -12,9 +12,6 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Check_Content {
 
-	/** So much of one file of the sitemap is loaded. WordPress and the SEO plugins make files of 1,000 or 2,000 addresses, far below. */
-	const SITEMAP = 5 * MB_IN_BYTES;
-
 	/**
 	 * The parts of the check, in order.
 	 *
@@ -433,8 +430,8 @@ class GuardNgin_Check_Content {
 			--$d['left'];
 			list( $kind, $url ) = array_shift( $d['todo'] );
 			// Of a page only the answer counts.
-			$most = 'page' === $kind ? 2048 : ( 'robots' === $kind ? 512 * KB_IN_BYTES : self::SITEMAP );
-			self::read_sitemap( $d, $kind, $url, GuardNgin_Tools::get( $url, array( 'limit_response_size' => $most ) ) );
+			$r = 'page' === $kind ? GuardNgin_Tools::get( $url, array( 'limit_response_size' => 2048 ) ) : ( 'robots' === $kind ? GuardNgin_Tools::robots() : GuardNgin_Tools::sitemap( $url ) );
+			self::read_sitemap( $d, $kind, $url, $r );
 			if ( $d['todo'] ) {
 				continue;
 			}
@@ -516,11 +513,7 @@ class GuardNgin_Check_Content {
 		} else {
 			++$d['read'];
 		}
-		if ( strlen( $r['body'] ) >= self::SITEMAP ) {
-			// Only the beginning was loaded. The last address can be half of one.
-			++$d['cut'];
-			$r['body'] = substr( $r['body'], 0, (int) strripos( $r['body'], '</loc>' ) );
-		}
+		$d['cut'] += (int) $r['cut'];
 		preg_match_all( '~<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)~i', $r['body'], $m );
 		$list = array_map( 'html_entity_decode', $m[1] );
 		$own  = array_values( array_filter( $list, array( $t, 'same_site' ) ) );
@@ -550,7 +543,7 @@ class GuardNgin_Check_Content {
 		$say = '';
 		if ( $d['name'] ) {
 			$in  = $d['all'] ? ' in ' . ( $d['read'] < $d['all'] ? $d['read'] . ' of its ' : '' ) . $d['all'] . ( 1 === $d['all'] ? ' part' : ' parts' ) : '';
-			$say = $d['name'] . ': ' . ( $d['cut'] ? 'more than ' : '' ) . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . $in . ( $d['opened'] ? '. Looked at ' . $d['opened'] . ' of them: they open' : '' ) . '.' . ( $d['cut'] ? ' GuardNgin read only the first ' . GuardNgin_Tools::mb( self::SITEMAP ) . ' of a very large file.' : '' ) . ( $d['named'] || $d['wrong'] ? '' : ' robots.txt does not name it, so search engines know it only when somebody gave them the address.' );
+			$say = $d['name'] . ': ' . ( $d['cut'] ? 'more than ' : '' ) . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . $in . ( $d['opened'] ? '. Looked at ' . $d['opened'] . ' of them: they open' : '' ) . '.' . ( $d['cut'] ? ' GuardNgin read only the first ' . GuardNgin_Tools::mb( GuardNgin_Tools::SITEMAP ) . ' of a very large file.' : '' ) . ( $d['named'] || $d['wrong'] ? '' : ' robots.txt does not name it, so search engines know it only when somebody gave them the address.' );
 		}
 		if ( $d['bad'] ) {
 			return $t::item( 'content-sitemap', 'ask', 'Addresses in the sitemap that do not open: ' . count( $d['bad'] ), $t::join( $d['bad'], 8 ) . '. Search engines get them from the sitemap. Clear the page cache first. When they stay, look in the SEO plugin. ' . $say );

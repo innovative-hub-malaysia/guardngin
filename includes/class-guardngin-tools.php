@@ -13,6 +13,13 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Tools {
 
 	/**
+	 * So much of robots.txt and of one file of the sitemap is loaded. WordPress and the SEO plugins make files of 1,000 or
+	 * 2,000 addresses, far below.
+	 */
+	const ROBOTS  = 512 * KB_IN_BYTES;
+	const SITEMAP = 5 * MB_IN_BYTES;
+
+	/**
 	 * Points that nobody can solve inside WordPress: status => id => where.
 	 *
 	 * hosting = hosting panel, files outside the media library, PHP settings, database tables. dns = records of the domain.
@@ -167,6 +174,36 @@ class GuardNgin_Tools {
 			$url  = $go ? $to : $url;
 		} while ( $go );
 		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 );
+	}
+
+	/**
+	 * Read robots.txt of this site, but not more than the start of a very large file.
+	 *
+	 * @return array See get().
+	 */
+	public static function robots() {
+		$r = self::get( home_url( '/robots.txt' ), array( 'limit_response_size' => self::ROBOTS ) );
+		if ( strlen( $r['body'] ) >= self::ROBOTS ) {
+			// The last line can be half of one, and half an address looks like another website.
+			$r['body'] = substr( $r['body'], 0, (int) strrpos( $r['body'], "\n" ) );
+		}
+		return $r;
+	}
+
+	/**
+	 * Read a sitemap of this site, but not more than the start of a very large file.
+	 *
+	 * @param string $url Address.
+	 * @return array See get(). cut = there is more.
+	 */
+	public static function sitemap( $url ) {
+		$r        = self::get( $url, array( 'limit_response_size' => self::SITEMAP ) );
+		$r['cut'] = strlen( $r['body'] ) >= self::SITEMAP;
+		if ( $r['cut'] ) {
+			// The last address can be half of one.
+			$r['body'] = substr( $r['body'], 0, (int) strripos( $r['body'], '</loc>' ) );
+		}
+		return $r;
 	}
 
 	/**
