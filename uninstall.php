@@ -17,7 +17,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 	 * One site.
 	 */
 	function guardngin_uninstall_site() {
-		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'headers', 'includes', 'htaccess_open', 'https', 'https_open' ) as $name ) {
+		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		delete_option( 'external_updates-guardngin' );

@@ -469,7 +469,7 @@ class GuardNgin_Https {
 	 */
 	private static function certificate( $title ) {
 		$host = self::host();
-		$days = call_user_func( GuardNgin_Headers::$days ? GuardNgin_Headers::$days : array( GuardNgin_Runner::load( 'security' ), 'ssl_days' ), $host, (string) self::way( $host ) );
+		$days = call_user_func( GuardNgin_Headers::$days ? GuardNgin_Headers::$days : array( GuardNgin_Runner::load( 'security' ), 'ssl_days' ), $host, 443, (string) self::way( $host ) );
 		if ( null === $days ) {
 			return null;
 		}

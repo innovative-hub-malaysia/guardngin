@@ -78,7 +78,16 @@ class GuardNgin_Fixes {
 	 */
 	public static function next( $card = '' ) {
 		$all   = self::all();
-		$tried = $card ? array() : array_column( self::since(), 'fix' );
+		$tried = array();
+		$half  = array();
+		foreach ( $card ? array() : self::since() as $l ) {
+			// A slow server: the trial needed the whole time of one request, and the change is the next one. Only once.
+			if ( ! empty( $l['half'] ) && ! in_array( $l['fix'], $half, true ) ) {
+				$half[] = $l['fix'];
+			} else {
+				$tried[] = $l['fix'];
+			}
+		}
 		$todo  = array();
 		$id    = '';
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
@@ -255,6 +264,12 @@ class GuardNgin_Fixes {
 			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
 		}
 		// Days until the next try by itself. true = the usual ones.
+		if ( ! empty( $r['half'] ) ) {
+			unset( $r['later'] );
+			self::write( array_merge( $line, $r ) );
+			self::stop( $id, '' );
+			return $r;
+		}
 		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.

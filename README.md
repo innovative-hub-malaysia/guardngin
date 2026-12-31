@@ -240,16 +240,34 @@ A file there that the server does not accept answers 500 for everything, and the
 
 - Only `Header` lines in `<IfModule mod_headers.c>`, between `# BEGIN GuardNgin headers` and `# END GuardNgin headers`. Every other byte stays.
 - Nothing is written on Nginx, in a network except by the main site, or when the file is missing, a link, not writable, larger than 200 KB, has half a pair of markers or lines of somebody else in our part.
-- Order: ask the home page, another page and the login (no answer from one of them: stop, nothing is written); try the same lines in a new folder in uploads (`guardngin-try-...`, one text file, deleted after it); keep the old content in the option `guardngin_htaccess_open` and in `.htaccess.guardngin` beside the file (rights 600); compare the file once more under a lock; write a new file and rename it; ask the three pages again.
+- Order: ask the home page, another page and the login (no answer from one of them: stop, nothing is written); try the same lines in a new folder in uploads (`guardngin-try-...`, small text files, deleted after it); take the option `guardngin_htaccess_open` with `INSERT IGNORE`, so that only one process has it, and keep the old content there and in `.htaccess.guardngin` beside the file (rights 600 before the content goes in); compare the file once more under a lock; write a new file and rename it; ask the three pages again.
+- The trial has a sign that the server read the new file: another type for the text file, or for lines that close files a second file that is closed. No sign after 10 seconds: nothing is known, nothing is written, next try tomorrow. Only an answer 500, or the sign without the wanted result, is "this server refuses" (90 days). What a trial showed is kept for 2 days in `guardngin_htaccess_tried`.
+- One request has 18 seconds for everything (`LIMIT`), because some hosts stop PHP after 30. When the trial needed too much of it, the change is the next request of the same round.
+- Two processes: each one knows what it wrote itself. When the file is still that, the old content comes back. When it is not, only the own lines that this process changed go back. A process that wrote nothing puts nothing back.
 - It stays only when the home page has the same title and the new header, the others the same code, and nobody wrote into the old file meanwhile. An answer that the old file could give too counts after 12 seconds only. Everything else: the old content comes back in the same request. When others changed the file meanwhile, only our part goes.
 - PHP was killed: the first request after 60 seconds puts the old content back (`GuardNgin_Rules::finish()`). When every page answered 500, only a timer of the server that starts `wp-cron.php` without the web server could do that, or a person renames `.htaccess.guardngin`. The trial makes this nearly impossible.
 - `X-Powered-By`: only when it shows `PHP/...`. `WP Rocket/...` in the same header is no point.
-- HSTS: 86400, after 7 days 2592000, after 30 more days 31536000. Never `includeSubDomains` or `preload`. Before each step: https address, certificate in order for 14 days, http goes to https, home page 200. A problem with the certificate starts the time again. Not in a network, and not when another website is in a folder below (its own `wp-load.php`, or a folder named like a domain), because the file counts for that one too.
-- Undo of HSTS sends `max-age=0` for 30 days, then the timer takes the line out. When GuardNgin is switched off or deleted the whole part goes at once, because nobody would take a last line out later. Browsers then keep HSTS until their time is over, which does no harm while https works. History has the date.
-- A result that did not work is tried again: no answer after 6 days, a server that refuses after 90 days.
+- HSTS: 86400, after 7 days 2592000, after 30 more days 31536000. Never `includeSubDomains` or `preload`. Before each step: https address without a folder in it, certificate in order for 14 days (on the port of the address), http goes to https of the same name, home page 200. A problem with the certificate starts the time again. Not in a network, and not when another website is in a folder below (its own `wp-load.php`, or a folder named like a domain), because the file counts for that one too.
+- HSTS of somebody else always wins. The line is `Header set ... "expr=-z %{resp:Strict-Transport-Security}"`: it only counts when nobody else sends the header, so there are never two, and a longer value is never replaced, not even for a moment. A server that does not know the condition gets `Header always setifempty`, and one that does not know that either gets `Header always set`. The trial finds out which. Each night the answer and the file are looked at: somebody else sends it too, then our line goes (without `max-age=0`, that would switch off the other one), and it does not come back while the other one is there and for 7 days after. With the last kind of line a header that a plugin sends can be hidden by ours: then it is not seen.
+- Undo of HSTS sends `max-age=0` for 30 days, then the timer takes the line out. When somebody else sends HSTS, or the website does not answer, the line goes at once.
+- When GuardNgin is switched off or deleted the whole part goes at once, because nobody would take a last line out later. Lines of somebody else between our markers stay. Browsers then keep HSTS until their time is over, which does no harm while https works. History has the date, or, when the file could not be written, which lines are still in it.
+- A result that did not work is tried again: a server that is late after 1 day, no answer after 6 days, a server that refuses after 90 days.
 - No check of GuardNgin watches the `.htaccess` of the public folder. The file change detection of All-In-One Security does, and will name it once after each change.
 
 `wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
+
+### Back to 1.3.2 or older
+
+These versions do not know the lines, so nobody would look after them. Best: Plugins > Deactivate GuardNgin 1.3.3 first, and install the old version after that. Then nothing stays, only browsers remember HSTS (1, 30 or 365 days), so https must keep working.
+
+When the old version was installed over 1.3.3, this stays, and no page breaks because of it:
+
+- `.htaccess` of the public folder: everything from `# BEGIN GuardNgin headers` to `# END GuardNgin headers`. Take it out with the file manager of the hosting company. While the line for HSTS is there, it stays at its last step.
+- `wp-includes/.htaccess`: delete it, but only when it starts with the text of GuardNgin.
+- `.htaccess.guardngin` beside the first file, only after a change that was stopped: delete it.
+- The options `guardngin_headers`, `guardngin_includes`, `guardngin_htaccess_open` and `guardngin_htaccess_tried`. They do nothing.
+
+A change that is not proven yet goes back before the files of the plugin are replaced (`GuardNgin_Schedule::new_version()`), and in the first request of a new version.
 
 Old logins: `session_tokens` of everybody with `manage_options`. The update has the old text as a condition, so a login of the same moment is not lost. The person who clicks "Check now" keeps the own login until the next night.
 

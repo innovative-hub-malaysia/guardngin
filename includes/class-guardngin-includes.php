@@ -181,7 +181,10 @@ class GuardNgin_Includes {
 				$text = self::text();
 				$try  = GuardNgin_Htaccess::try_lines( explode( "\n", trim( $text ) ) );
 				if ( true !== $try ) {
-					return self::say( false === $try ? 'refused' : 'unsure' );
+					return self::say( false === $try ? 'refused' : 'late' );
+				}
+				if ( GuardNgin_Htaccess::is_half() ) {
+					return self::say( 'half' );
 				}
 				$why = GuardNgin_Htaccess::change(
 					self::file(),
@@ -220,9 +223,11 @@ class GuardNgin_Includes {
 			'write'   => array( 'WordPress may not write in the folder wp-includes.', 6 ),
 			'busy'    => array( 'Another program changed the same folder at the same time. GuardNgin tries again later.', 6 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so nothing was changed. GuardNgin tries again later.', 6 ),
+			'late'    => array( 'The server did not show in time that it reads a new file .htaccess, so nothing was changed. GuardNgin tries again tomorrow. When this text is still here after a week, ask the hosting company if the server follows the file .htaccess at all.', 1 ),
+			'half'    => array( 'The server follows the rule in a folder of its own, but it needed much time for that. The change itself is the next step.', 1 ),
 		);
 		return $why
-			? array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( 'unsure' === $why ? array( 'unsure' => true ) : array() )
+			? array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( in_array( $why, array( 'unsure', 'late' ), true ) ? array( 'unsure' => true ) : array() ) + ( 'half' === $why ? array( 'half' => true ) : array() )
 			: array( 'ok' => true, 'message' => 'Nobody can open the PHP files of WordPress in wp-includes directly any more. Tested on the website.', 'old' => array(), 'new' => array() );
 	}
 

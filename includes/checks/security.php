@@ -567,7 +567,7 @@ class GuardNgin_Check_Security {
 		$t    = 'GuardNgin_Tools';
 		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$out  = array();
-		$days = self::ssl_days( $host );
+		$days = self::ssl_days( $host, (int) wp_parse_url( home_url(), PHP_URL_PORT ) ?: 443 );
 		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) && null === $days ) {
 			$out[] = $t::item( 'security-ssl', 'ask', 'The website has no SSL certificate that can be read', 'Ask the hosting company to install one. After that GuardNgin changes the website to https.' );
 		} else {
@@ -649,15 +649,16 @@ class GuardNgin_Check_Security {
 	 * Days left on the certificate.
 	 *
 	 * @param string $host Host name.
+	 * @param int    $port Port of the address.
 	 * @param string $ip   Ask this address for it. Empty = as the server finds it.
 	 * @return int|null
 	 */
-	public static function ssl_days( $host, $ip = '' ) {
+	public static function ssl_days( $host, $port = 443, $ip = '' ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . ( $ip ? $ip : $host ) . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . ( $ip ? $ip : $host ) . ':' . (int) $port, $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}
