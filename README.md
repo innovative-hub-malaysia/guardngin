@@ -156,6 +156,18 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - In a network only the main site writes. Its rules count for all sites.
 - With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, and redirects that ask only for https or the name of the website. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed.
 
+## Limits of "Signs of a hack"
+
+- **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the picture for the comparison is lost, everybody has to be confirmed once.
+- GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. When `wp-content` cannot be written there is none. Then a picture that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
+- The signatures use the security keys of `wp-config.php`. New keys give one urgent event, and everybody has to be confirmed again.
+- Somebody who can run PHP on the server can change everything, also GuardNgin. These checks find traces, they do not protect.
+- Changes past WordPress are found by the next daily check, not at once.
+- The database: settings, contents and the common page builders. Not comments, not the tables of other plugins, not what is only in the files of a theme.
+- Spam is found by words and links, in the usual languages. One or two links of a subject that fits the website, in a tab or a popup, are taken as normal. Links that a visitor can see are normal when they fit the website, however many they are. A hidden frame of an unknown booking or partner service is a question, not a finding.
+- Packed scripts are read when they use the common packer. Other ways to hide a script can stay unseen.
+- "As Google" looks with the name of Google, not from its addresses. Google Search Console shows what Google really gets.
+
 ## Privacy
 
 The email log keeps time, result and a masked address (`a***@example.com`). The subject only for form tests and GuardNgin's own emails.
