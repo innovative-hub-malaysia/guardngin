@@ -90,3 +90,10 @@
 - [ ] The editor opens and shows its buttons with `wp-includes/.htaccess` in place
 - [ ] An administrator with a login of 8 days: gone the next night, one line in History, a login of today stays
 - [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
+- [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
+- [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
+- [ ] After it: canonical, og:url and schema of a page from the page cache say https, on http and on https. A form on a saved page can be sent
+- [ ] Undo of both, with a browser that knows HSTS: website and login open, no loop
+- [ ] Certificate that ended, for another name, or self-signed: "Not valid" with the reason, nothing is changed. No certificate: the point asks for the hosting company
+- [ ] A proxy that brings every visit over http ("Flexible"): nothing is changed, the point says why
+- [ ] Kill PHP (`kill -9`) right after the addresses changed: a minute later the first visitor brings the old ones back

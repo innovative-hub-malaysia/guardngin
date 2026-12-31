@@ -202,9 +202,9 @@ class GuardNgin_Https {
 			self::$ssl = self::outside(
 				static function () {
 					$url  = wp_parse_url( (string) get_option( 'home' ) );
-					$safe = isset( $url['scheme'], $url['port'] ) && 'https' === $url['scheme'];
-					$port = $safe ? (int) $url['port'] : 443;
-					$r    = GuardNgin_Htaccess::ask( 'https://' . self::host() . ( $safe ? ':' . $port : '' ) . '/' );
+					$safe = isset( $url['scheme'] ) && 'https' === strtolower( $url['scheme'] );
+					$port = $safe && isset( $url['port'] ) ? (int) $url['port'] : 443;
+					$r    = GuardNgin_Htaccess::ask( 'https://' . self::host() . ( 443 === $port ? '' : ':' . $port ) . '/' );
 					$ip   = (string) self::way( self::host() );
 					$out  = array( 'is' => 'unknown', 'days' => null, 'why' => '' );
 					if ( $r['code'] ) {
@@ -214,7 +214,8 @@ class GuardNgin_Https {
 					if ( self::is_untrusted( $r ) ) {
 						return array( 'is' => 'bad', 'why' => call_user_func( array( GuardNgin_Runner::load( 'security' ), 'ssl_problem' ), self::host(), $port, $ip ) ) + $out;
 					}
-					// Only when http opens it is https that is missing, and not the way from this server to itself.
+					// Only when http opens it is https that is missing, and not the way from this server to itself. A website with
+					// https in its address has it already.
 					return ! $r['slow'] && ! $safe && GuardNgin_Htaccess::ask( 'http://' . self::host() . '/' )['code'] ? array( 'is' => 'none' ) + $out : $out;
 				}
 			);

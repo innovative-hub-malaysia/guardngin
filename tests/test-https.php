@@ -92,6 +92,7 @@ function net( $url, $args, $method = 'GET' ) {
 	$at           = $GLOBALS['slept'];
 	$GLOBALS['slept'] += 0.05;
 	isset( $N['during'] ) && $N['during']( $url );
+	$N['straight'] += isset( $GLOBALS['hooks']['http_api_curl'] ) && array_filter( $GLOBALS['hooks']['http_api_curl'] ) ? 0 : 1;
 	$r = answer( $url, $method );
 	if ( $GLOBALS['slept'] - $at > $args['timeout'] ) {
 		$GLOBALS['slept'] = $at + $args['timeout'];
@@ -129,6 +130,9 @@ function answer( $url, $method ) {
 		return array( 'code' => $code, 'headers' => $headers, 'body' => $body );
 	};
 	if ( 'server' === $N['www'] && 'example.com' === $u['host'] ) {
+		if ( ! empty( $N['other_breaks'] ) && strpos( rootfile(), 'GuardNgin https' ) ) {
+			return $say( 500 );
+		}
 		return $say( 301, '', array( 'Location' => $u['scheme'] . '://www.example.com' . $path . ( $q ? "?$q" : '' ) ) );
 	}
 	$here = $safe && 'direct' === $N['way'];
@@ -155,7 +159,7 @@ function answer( $url, $method ) {
 	}
 	if ( 0 === strpos( $path, '/.well-known/' ) ) {
 		$GLOBALS['slept'] += $N['slow'];
-		return $say( 404 );
+		return $say( empty( $N['renew_breaks'] ) || ! strpos( $root, 'GuardNgin https' ) ? 404 : 500 );
 	}
 	if ( is_file( $file ) && '.php' !== substr( $file, -4 ) ) {
 		return $say( 200, ! empty( $N['other_folder'] ) && $safe ? 'another website' : file_get_contents( $file ) );
@@ -191,7 +195,8 @@ function answer( $url, $method ) {
 	if ( null === $N['yoast'] ) {
 		$N['yoast'] = $as; // The first visit decides what Yoast keeps.
 	}
-	$body = "<title>$page</title><link rel=\"canonical\" href=\"{$N['yoast']}://www.example.com/\"><meta property=\"og:url\" content=\"{$N['yoast']}://www.example.com/\">"
+	$name = isset( $N['titles'][ $key ] ) ? $N['titles'][ $key ] : $page;
+	$body = "<title>$name</title><link rel=\"canonical\" href=\"{$N['yoast']}://www.example.com/\"><meta property=\"og:url\" content=\"{$N['yoast']}://www.example.com/\">"
 		. "<script type=\"application/ld+json\">{\"@id\":\"{$N['yoast']}:\/\/www.example.com\/#website\",\"image\":{\"url\":\"http://www.example.com/old.png\"}}</script>"
 		. "<body class=\"$page\"><link rel=\"stylesheet\" href=\"$as://www.example.com/wp-content/cache/style.css\"><img src=\"$as://www.example.com/logo.png\">"
 		. ( 'Form' === $page ? '<input name="_wpnonce" value="' . mt_rand() . '">' : '' ) . $N['more'];
@@ -236,7 +241,7 @@ function plain_site( $more = array() ) {
 	$GLOBALS['home']    = &$GLOBALS['options']['home'];
 	$GLOBALS['N']       = $more + array(
 		'how' => 'ok', 'cert' => array( 'www.example.com', 'example.com' ), 'trust' => true, 'days' => 48, 'way' => 'direct', 'signs' => array(), 'php' => false, 'www' => 'file', 'own' => '', 'plugin' => '', 'yoast' => 'http', 'cache' => true, 'more' => '',
-		'saved' => array(), 'slow' => 0.2, 'asked' => array(), 'codes' => array(), 'files' => array( '/logo.png' => 'png', '/wp-content/cache/style.css' => 'a{}' ),
+		'saved' => array(), 'straight' => 0, 'titles' => array(), 'slow' => 0.2, 'asked' => array(), 'codes' => array(), 'files' => array( '/logo.png' => 'png', '/wp-content/cache/style.css' => 'a{}' ),
 	);
 	$GLOBALS['stub_timer'] = true;
 	file_put_contents( ABSPATH . '.htaccess', PLAIN_WP );
@@ -459,10 +464,14 @@ web( 'the certificate', static function () {
 	same( 'certificate: none', array( 'ssl' => 'ask', 'https-address' => 'info' ), $ready( array( 'cert' => array() ) ) );
 	same( 'certificate: none, whom to ask', 1, preg_match( '~hosting company~', look_https( 'security-ssl' ) ) );
 	same( 'certificate: a bad one', array( 'ssl' => 'ask', 'https-address' => 'info' ), $ready( array( 'trust' => false ) ) );
+	same( 'certificate: a bad one, the words', 1, preg_match( '~^The SSL certificate is not valid \| ~', look_https( 'security-ssl' ) ) );
 	same( 'certificate: a bad one, nothing is changed', array( false, 'http://www.example.com' ), array( run_https( 'https-address' )[0], get_option( 'home' ) ) );
 	same( 'certificate: neither http nor https opens from here', array( 'ssl' => 'info', 'https-address' => 'info' ), $ready( array( 'cert' => array(), 'during' => static function () {
 		$GLOBALS['slept'] += 99;
 	} ) ) );
+	same( 'certificate: https is only too slow now', 'info', $ready( array( 'during' => static function ( $url ) {
+		$GLOBALS['slept'] += 0 === strpos( $url, 'https' ) ? 6.5 : 0;
+	} ) )['ssl'] );
 	// The words for the hosting company: which part is wrong.
 	$why  = array( 'GuardNgin_Check_Security', 'problem_of' );
 	$cert = static function ( $names, $from = -5, $to = 50 ) {
@@ -483,7 +492,7 @@ web( 'the point about the certificate, when the website has https already', stat
 	foreach ( array( 'home', 'siteurl' ) as $name ) {
 		update_option( $name, 'https://www.example.com' );
 	}
-	foreach ( array( array( array(), 'ok' ), array( array( 'days' => 21 ), 'ask' ), array( array( 'trust' => false ), 'ask' ), array( array( 'cert' => array( 'example.com' ) ), 'ask' ), array( array( 'days' => null ), 'info' ), array( array( 'during' => static function () {
+	foreach ( array( array( array(), 'ok' ), array( array( 'days' => 21 ), 'ask' ), array( array( 'trust' => false ), 'ask' ), array( array( 'cert' => array( 'example.com' ) ), 'ask' ), array( array( 'days' => null ), 'info' ), array( array( 'cert' => array() ), 'info' ), array( array( 'during' => static function () {
 		$GLOBALS['slept'] += 99;
 	} ), 'info' ) ) as $n => $t ) {
 		$GLOBALS['N'] = $t[0] + $GLOBALS['N'];
@@ -511,6 +520,7 @@ web( 'reasons against the addresses', static function () {
 	$no( 'https leads back to http', 'leads back to http', array( 'back' => true ) );
 	$no( 'https shows an error', 'answers 500', array( 'codes' => array( 'https Home' => 500 ) ) );
 	$no( 'https shows another page', 'not the same as with http|answers 503', array( 'codes' => array( 'https Page' => 503 ) ) );
+	$no( 'https shows another title', 'not the same as with http', array( 'titles' => array( 'https Page' => 'Welcome to nginx' ) ) );
 	$no( 'a script of others over http', 'refuse a file.*http://cdn\.example\.net/x\.js', array( 'more' => '<script src="http://cdn.example.net/x.js"></script>' ) );
 	$no( 'PHP does not see https', 'Flexible', array( 'way' => 'proxy', 'signs' => array( 'X-Forwarded-Proto' => '{scheme}' ) ) );
 	$no( 'an address in wp-config.php cannot be tested here: a folder', 'in a folder or has a port', array(), static function () {
@@ -566,12 +576,24 @@ web( 'the addresses come back', static function () {
 	$back( 'a page with an error', 'answers 500', array( 'during' => static function () {
 		$GLOBALS['N']['codes'] = strpos( get_option( 'home' ), 'https' ) === 0 ? array( 'https Form' => 500 ) : array();
 	} ) );
+	$back( 'another page comes', 'is not the same as before', array( 'during' => static function () {
+		$GLOBALS['N']['titles'] = strpos( get_option( 'home' ), 'https' ) === 0 ? array( 'https Page' => 'Install' ) : array();
+	} ) );
 	$back( 'no answer any more', 'no clear answer', array( 'during' => static function () {
 		$GLOBALS['slept'] += strpos( get_option( 'home' ), 'https' ) === 0 ? 99 : 0;
 	} ) );
 	// A link to a licence in a comment, and the address of an old picture in the schema: no reason.
 	plain_site( array( 'more' => '<!-- http://www.example.com/x.js --><a href="http://www.example.com/">x</a><style>/* http://www.example.com/a.woff2 url(http://www.example.com/a.woff2) */</style>' ) );
-	same( 'back: control', true, run_https( 'https-address' )[0] );
+	walk( 'http://www.example.com/' );
+	$GLOBALS['N']['straight'] = 0;
+	$r                        = run_https( 'https-address' );
+	same( 'back: control, and no old page is left in the cache', array( true, 0, 0 ), array( $r[0], preg_match( '~old page~', $r[1] ), $GLOBALS['N']['straight'] ) );
+	look_https();
+	run_https( 'force-https' );
+	same( 'every question goes the way of a visitor', 0, $GLOBALS['N']['straight'] );
+	plain_site();
+	GuardNgin_Https::points(); // Alone in its request, so it asks for the certificate itself.
+	same( 'and in the part of the check that is alone in its request', 0, $GLOBALS['N']['straight'] );
 	// WordPress says no.
 	plain_site( array( 'stubborn' => true ) );
 	same( 'back: WordPress changes nothing', array( false, 'http://www.example.com', false ), array( run_https( 'https-address' )[0], get_option( 'home' ), get_option( 'guardngin_https_open' ) ) );
@@ -652,16 +674,19 @@ web( 'the rule in the file', static function () {
 	same( 'rule: others do it already', 'ok', look_https()['https-redirect'] );
 	// The addresses are http again: no rule.
 	plain_site();
-	same( 'rule: not before the addresses', array( false, PLAIN_WP ), array( run_https( 'force-https' )[0], rootfile() ) );
+	$r = run_https( 'force-https' );
+	same( 'rule: not before the addresses', array( false, 1, PLAIN_WP ), array( $r[0], preg_match( '~do not start with https yet~', $r[1] ), rootfile() ) );
 	// A page breaks with the rule: out at once.
 	half_way( array( 'during' => static function ( $url ) {
 		$GLOBALS['N']['codes'] = strpos( rootfile(), 'GuardNgin https' ) ? array( 'https Page' => 500 ) : array();
 	} ) );
 	same( 'rule: a page breaks', array( false, PLAIN_WP ), array( run_https( 'force-https' )[0], rootfile() ) );
-	// The folder of the certificate gives another answer with the rule.
-	half_way( array( 'during' => static function ( $url ) {
-		$GLOBALS['N']['files'] = strpos( rootfile(), 'GuardNgin https' ) ? array( '/logo.png' => 'x' ) + $GLOBALS['N']['files'] : $GLOBALS['N']['files'];
-	} ) );
+	// The folder of the certificate gives another answer with the rule, or the other name breaks.
+	foreach ( array( 'renew_breaks', 'other_breaks' ) as $what ) {
+		half_way( array( $what => true, 'www' => 'server' ) );
+		same( "rule: $what", array( false, PLAIN_WP ), array( run_https( 'force-https' )[0], rootfile() ) );
+	}
+	half_way( array( 'www' => 'server' ) );
 	same( 'rule: control', true, run_https( 'force-https' )[0] );
 } );
 
@@ -710,9 +735,20 @@ web( 'one request has 18 seconds', static function () {
 	run_https( 'none' );
 	$GLOBALS['options']['guardngin_https_seen']['same']                                                = true;
 	$GLOBALS['options']['guardngin_https_seen']['was']['pages']['https://www.example.com/']['title'] = 'Old';
+	add_filter( 'pre_update_option_home', static function ( $v ) {
+		$GLOBALS['N']['touched'] = true;
+		return $v;
+	} );
 	$r = run_https( 'https-address' );
+	same( 'time: the home page changed meanwhile, not touched', false, isset( $GLOBALS['N']['touched'] ) );
 	same( 'time: the home page changed meanwhile', array( false, 'http://www.example.com', false ), array( $r[0], get_option( 'home' ), get_option( 'guardngin_https_seen' ) ) );
 	same( 'time: and then it works', true, run_https( 'https-address' )[0] );
+	plain_site();
+	look_https();
+	$GLOBALS['options']['guardngin_https_seen']['same'] = true;
+	$GLOBALS['N']['asked']                              = array();
+	run_https( 'https-address' );
+	same( 'time: the folder is asked once', array(), preg_grep( '~guardngin-try~', $GLOBALS['N']['asked'] ) );
 } );
 
 // ---------------------------------------------------------------- After it.

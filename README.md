@@ -41,6 +41,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
 | `includes/class-guardngin-htaccess.php` | Safe change of a `.htaccess` outside uploads: trial folder, kept old content, test, way back. |
 | `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
+| `includes/class-guardngin-https.php` | https for the whole website: both addresses, and the rule in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
@@ -256,11 +257,41 @@ A file there that the server does not accept answers 500 for everything, and the
 
 `wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
 
+## https for the whole website
+
+Two steps, `https-address` and `force-https`, never in the same night. Only the timer does the first one, because it ends every login. HSTS waits 7 more days.
+
+**When.** One website (no network), both addresses with the same name, no folder, no port, not fixed in `wp-config.php`, no other WordPress in a folder below. The questions go the way of a visitor: name from the public DNS, not from the hosts file of the server (`way()`).
+
+- The certificate must be good for a browser: the question to https is asked with the check of name, date and chain. 7 days or fewer left = wait. Certificates of 90 days renew when 30 are left, so a lower number means that the renewal has failed for weeks, and 60 would refuse most good websites. When the other name (with or without www) leads here, it needs a good certificate too. A wildcard counts.
+- Home, one more page and one page with a form must be the same with https and with http: status, title, class of the body. No way back to http, no script or style with http from another website.
+- PHP must know that the visitor has https (login form with https). Behind a proxy that does not say so ("Flexible"), wp-admin would lead to itself for ever.
+- A random word in a file of uploads must come with https too: the same folder, not another website that looks like it.
+
+**The addresses.** The old ones go into the option `guardngin_https_open` first, then `wp_update_urls_to_https()`, then every page cache that GuardNgin knows and the CSS files of Divi are emptied. Test: the same pages, no file with http that a browser refuses, canonical, og:url and schema with https, two CSS files, a picture, the login, wp-admin, and http from outside. Not good: the old addresses, and the caches once more. PHP was killed: the first request after 60 seconds puts them back.
+
+**The rule.** First in the file, between `# BEGIN GuardNgin https` and `# END GuardNgin https`, with the safe change described above. It leads only when nothing says https: `HTTPS`, the port, and ten headers of proxies. A proxy that says nothing about http or https gets no redirect: a visit without https there costs less than a loop. The trial in a folder of its own has seen a loop before the file of the website is touched.
+
+- Not led to https: everything but GET and HEAD, `/.well-known/`, `wp-cron.php`, `xmlrpc.php` and the answers of payment companies (`wc-api`). A 301 would lose what they send.
+- A rule of somebody else that asks for https: nothing is written, the point names it. A rule that leads www to the name without it is not touched. When it comes first, http with www takes two steps.
+- Undo puts back the old addresses and takes the rule out, HSTS of GuardNgin first. HSTS of somebody else stays: those browsers keep to https, and that works without a loop, because https still opens.
+- Switched off or deleted: the rule goes, the addresses stay https.
+
+**Time.** One request has 18 seconds. What was seen before the change is kept for 30 minutes in `guardngin_https_seen`, so the change can be the next request. When a page needs so long without a cache that the test after the change would not fit (about 2 seconds), nothing is changed and the point says so.
+
+**Old addresses.** `security-https-old` counts posts, settings and stored addresses of Yoast SEO that still have http. Nothing is replaced in the database. `guid` is never counted and must never change. Yoast makes its addresses new by itself when `home` changes.
+
+`GuardNgin_Watch`, the time of the round and the name for the Portal ignore http, https and www, so the change raises no alarm.
+
+### Back to 1.3.3 or older
+
+Everything stays https and works. The older versions do not know the rule: take the part `GuardNgin https` out by hand if you must. The options `guardngin_https`, `guardngin_https_open` and `guardngin_https_seen` do nothing there.
+
 ### Back to 1.3.2 or older
 
-These versions do not know the lines, so nobody would look after them. Best: Plugins > Deactivate GuardNgin 1.3.3 first, and install the old version after that. Then nothing stays, only browsers remember HSTS (1, 30 or 365 days), so https must keep working.
+These versions do not know the lines, so nobody would look after them. Best: Plugins > Deactivate GuardNgin first, and install the old version after that. Then nothing stays, only browsers remember HSTS (1, 30 or 365 days), so https must keep working.
 
-When the old version was installed over 1.3.3, this stays, and no page breaks because of it:
+When the old version was installed over a newer one, this stays, and no page breaks because of it:
 
 - `.htaccess` of the public folder: everything from `# BEGIN GuardNgin headers` to `# END GuardNgin headers`. Take it out with the file manager of the hosting company. While the line for HSTS is there, it stays at its last step.
 - `wp-includes/.htaccess`: delete it, but only when it starts with the text of GuardNgin.
