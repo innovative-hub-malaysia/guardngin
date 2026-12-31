@@ -12,6 +12,8 @@
 - [ ] Undo of an automatic fix, then "Check again": it does not come back, the point says why and has a button
 - [ ] `wp guardngin check` without `--finish`: the same expired transients are still there
 - [ ] All-In-One Security active, WP-Optimize deleted: no point about `tm_tasks`. Both deleted: a point, with "(no rows)" for an empty table
+- [ ] WooCommerce deleted, all its tables empty: no words about orders. One order left: the point asks for the word of the owner
+- [ ] A folder `wp-content/wflogs` without Wordfence: a point. With a plugin that has `'/wflogs/'` in a PHP file: one Info line, in use
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
 - [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once

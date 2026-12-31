@@ -55,7 +55,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * No answer of GitHub is not shown as a failed update.
 * Form test: Form Vault 2 is known to be quiet.
 * Automatic fixes have no button any more. They run at once after "Check again" of one card, and the card says what was done.
-* Tables of plugins that are gone: a table that another plugin still uses is not named any more. The files of all plugins and themes are searched for it first.
+* Tables and folders of plugins that are gone: what another plugin still uses, or the paid version of the same plugin, is not named any more. The files of all plugins and themes are searched first. Empty tables of a shop or form plugin are no visitor data.
 
 = 1.2.0 =
 * No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.

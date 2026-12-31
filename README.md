@@ -143,7 +143,8 @@ Not possible this way: PHP values of the website, form test, email log.
 
 - GuardNgin may change settings. It never changes the content or the look of a page: that is a recommendation.
 - A fix is automatic only when it is safe on every site and does not touch data of the client.
-- A table is "of a plugin that is gone" only when none of its known plugins is installed and no PHP file of the plugins, must-use plugins and themes names it. Plugins share tables: `tm_tasks` is used by All-In-One Security, WP-Optimize and Easy Updates Manager. A file or folder that cannot be read = not known, one Info line.
+- A table or folder is "of a plugin that is gone" only when none of its known plugins is installed and no PHP file of the plugins, must-use plugins and themes names it. Plugins share tables: `tm_tasks` is used by All-In-One Security, WP-Optimize and Easy Updates Manager. A file or folder that cannot be read = not known, one Info line. UpdraftPlus and others name tables and folders of other plugins, so these are never reported beside them: that is the safe side.
+- Tables for enquiries and orders without a single row in any table of that plugin are ordinary old tables: nobody has to be asked about them.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - In a network only its administrator can use GuardNgin (`manage_network_options`). A new site gets its timer when GuardNgin is active for the whole network.
 - The plugin is public: no client names, no passwords, no email addresses in the code.
