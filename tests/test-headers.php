@@ -1281,7 +1281,13 @@ site( 'the rules of the steps', static function () {
 			$r                              = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
 			$time[]                         = $GLOBALS['slept'] - $at;
 		} while ( ! empty( $r['half'] ) && count( $time ) < 40 );
-		same( 'steps: a slow start, ' . json_encode( $each ), array( ! is_array( $each ), true ), array( $r['ok'], max( $time ) <= 15.51 ) );
+		same( 'steps: a slow start, ' . json_encode( $each ), array( true, true ), array( $r['ok'], max( $time ) <= 15.51 ) );
+	}
+	// One slow answer is a busy moment, two are a slow website.
+	foreach ( array( 1 => array( 8, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8 ), 2 => array( 8, 10, 10, 8, 8, 8, 8, 8 ) ) as $n => $each ) {
+		again();
+		each_takes( $each );
+		same( "steps: $n slow answers", 1 === $n, whole( 'hide-php' )['ok'] );
 	}
 	unset( $_SERVER['REQUEST_TIME_FLOAT'] );
 	// What HSTS will be is decided before the file changes.

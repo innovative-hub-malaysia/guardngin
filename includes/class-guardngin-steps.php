@@ -26,7 +26,7 @@ class GuardNgin_Steps {
 
 	/**
 	 * Option: fix, sum = what it belongs to, last = time of the last step, busy = a request works on it, gap = longest time
-	 * between two requests, runs = requests, open = key of the change that is in place, slow = seconds of the slowest answer,
+	 * between two requests, runs = requests, open = key of the change that is in place, slow = seconds of the two slowest answers,
 	 * steps = name => array( result ).
 	 */
 	const OPTION = 'guardngin_steps';
@@ -41,7 +41,7 @@ class GuardNgin_Steps {
 	/** Requests for one work. */
 	const MOST = 80;
 
-	/** Seconds: a page that needs so many is too slow. The texts say 8. */
+	/** Seconds: a website is too slow when two answers need so many. One alone is a busy moment. The texts say 8. */
 	const SLOWEST = 9;
 
 	/** The work of this request. Empty = none. @var array */
@@ -71,7 +71,7 @@ class GuardNgin_Steps {
 			}
 			$work = null;
 		}
-		$work         = $work ? $work : array( 'fix' => $fix, 'sum' => $sum, 'last' => $now, 'gap' => 0, 'runs' => 0, 'open' => '', 'slow' => 0, 'steps' => array() );
+		$work         = $work ? $work : array( 'fix' => $fix, 'sum' => $sum, 'last' => $now, 'gap' => 0, 'runs' => 0, 'open' => '', 'slow' => array( 0, 0 ), 'steps' => array() );
 		$work['gap']  = max( $work['gap'], $now - $work['last'] );
 		$work['busy'] = true;
 		++$work['runs'];
@@ -184,7 +184,9 @@ class GuardNgin_Steps {
 	 */
 	public static function took( $seconds ) {
 		if ( self::$work ) {
-			self::$work['slow'] = max( self::$work['slow'], $seconds );
+			self::$work['slow'][] = $seconds;
+			rsort( self::$work['slow'] );
+			self::$work['slow'] = array_slice( self::$work['slow'], 0, 2 );
 		}
 	}
 
@@ -194,7 +196,7 @@ class GuardNgin_Steps {
 	 * @return string Reason, empty when it is not.
 	 */
 	public static function too_slow() {
-		return self::$work && self::$work['slow'] >= self::SLOWEST ? 'A page needs ' . (int) round( self::$work['slow'] ) . ' seconds or more without a cache. GuardNgin does this only up to 8 seconds, because the website is tested after the change. Look in "Speed" first.' : '';
+		return self::$work && self::$work['slow'][1] >= self::SLOWEST ? 'A page needs ' . (int) round( self::$work['slow'][1] ) . ' seconds or more without a cache. GuardNgin does this only up to 8 seconds, because the website is tested after the change. Look in "Speed" first.' : '';
 	}
 
 	/**

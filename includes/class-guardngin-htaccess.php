@@ -240,10 +240,10 @@ class GuardNgin_Htaccess {
 			for ( $n = 0; $n < ( GuardNgin_Steps::is_on() ? 2 : 1 ) && ( ! $r || ( ! $r['code'] && $r['slow'] ) ); $n++ ) {
 				$r = GuardNgin_Steps::step(
 					'ask',
-					static function () use ( $url, $say, $as_is, $n ) {
+					static function () use ( $url, $say, $as_is ) {
 						$from = self::now();
 						$r    = self::ask( $url, 0, $as_is );
-						if ( $r['code'] || ( $n && $r['slow'] ) ) {
+						if ( $r['code'] || $r['slow'] ) {
 							GuardNgin_Steps::took( self::now() - $from );
 						}
 						return array(

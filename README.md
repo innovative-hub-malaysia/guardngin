@@ -270,7 +270,7 @@ A file there that the server does not accept answers 500 for everything, and the
 - Who starts the next request: the timer, which calls `wp-cron.php` itself at the end of each one, or the open page of a person who clicked. When that page is closed, the timer goes on after half a minute. A round does nothing else until the change is ready.
 - The way back: a change in place waits 5 minutes for its next step (`GAP`). Then the first visitor brings the old content back. When PHP was killed inside a request it is 60 seconds. The next try is after 6 days.
 - A timer that came later than 2 minutes in this same work (`SELDOM`): the change does not begin, and the point says why.
-- A page that needs 9 seconds or more (`SLOWEST`; the texts say "up to 8"): nothing is changed, with the reason. A question has 12 seconds, and one without an answer is asked twice.
+- Two answers that need 9 seconds or more (`SLOWEST`; the texts say "up to 8"): nothing is changed, with the reason. One alone is a busy moment of the server. A question has 12 seconds, and one without an answer is asked twice.
 - Meanwhile no other change of these files and no Undo of one begins. Another version of GuardNgin, or switching it off, ends the work and puts everything back.
 - Undo has one request and does not wait for a test that does not fit into it.
 
