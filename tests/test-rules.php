@@ -433,7 +433,7 @@ rules( 'every byte stays', static function () {
 
 rules( 'the disk is full', static function () {
 	// A folder with the name of the new file: nothing can be written there, as on a full disk.
-	$full = $GLOBALS['uploads'] . '/.htaccess.gn-tmp';
+	$full = $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail();
 	$was  = "Options -Indexes\r\n";
 	htaccess( $was );
 	mkdir( $full );
@@ -679,10 +679,10 @@ webp_rules( 'the server stops following', static function () {
 	server( 'follow' );
 	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
 	server( 'ignore' );
-	mkdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	mkdir( $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail() );
 	$run();
 	same( 'stops: still there, and the log says so', array( array( 'webp' ), true, false ), array( GuardNgin_Rules::here(), false !== strpos( $message(), 'The rule is still in uploads/.htaccess.' ), strpos( $message(), 'taken out' ) ) );
-	rmdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	rmdir( $GLOBALS['uploads'] . '/.htaccess' . GuardNgin_Rules::tail() );
 	// A cache came in between.
 	mixing();
 	same( 'stops: mixed up, found by the fix itself', array( false, $was, 'cache' ), array( $run()[0], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
@@ -777,4 +777,42 @@ webp_rules( 'last details', static function () {
 	sort( $on );
 	sort( $all[1] );
 	same( 'details: every answer for the page is connected', $all[1], $on );
+} );
+
+rules( 'files of other processes', static function () {
+	$up  = $GLOBALS['uploads'];
+	$all = array( '.htaccess.gn-tmp' => 7200, '.htaccess.1.gn-tmp' => 7200, '.htaccess' . preg_replace( '~[0-9]~', 'a', GuardNgin_Rules::tail() ) => 7200, '.htaccess.2.gn-tmp' => 60, '.htaccess.old' => 7200, 'x.gn-tmp' => 7200 );
+	foreach ( $all as $name => $age ) {
+		file_put_contents( "$up/$name", 'x' );
+		touch( "$up/$name", time() - $age );
+	}
+	same( 'temp: the rule is written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
+	same( 'temp: only an old leftover goes', array( '.htaccess', '.htaccess.2.gn-tmp', '.htaccess.old', 'a b.jpg', 'x.gn-tmp' ), array_values( array_diff( scandir( $up ), array( '.', '..' ) ) ) );
+} );
+
+rules( 'folders with a name like a PHP file', static function () {
+	$up = $GLOBALS['uploads'];
+	mkdir( "$up/2026/12/shop.php", 0777, true );
+	mkdir( "$up/my.php-guide" );
+	mkdir( "$up/a.jpg" );
+	touch( "$up/2026/12/x.php" );
+	same( 'folders: found, files and other names not', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
+	GuardNgin_Rules::$most = 5;
+	same( 'folders: found before the limit', array( '2026/12/shop.php' ), GuardNgin_Rules::folders() );
+	GuardNgin_Rules::$most = 2;
+	same( 'folders: too many is not "none"', null, GuardNgin_Rules::folders() );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'folders: too many, a person is asked', array( 'ask', true ), array( $i['status'], 0 === strpos( $i['confirm'], 'Uploads has too many folders' ) ) );
+	same( 'folders: too many, never by itself', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+	GuardNgin_Rules::$most = 5000;
+	mkdir( "$up/sites/2/2026/12/x.php", 0777, true );
+	same( 'folders: a site of a network too', true, in_array( 'sites/2/2026/12/x.php', GuardNgin_Rules::folders(), true ) );
+	rmdir( "$up/sites/2/2026/12/x.php" );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'folders: a person is asked, with the name', array( 'ask', 'uploads-no-php', 2 ), array( $i['status'], $i['fix'], substr_count( $i['detail'] . $i['confirm'], '2026/12/shop.php' ) ) );
+	same( 'folders: never by itself', array( false, null ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], htaccess() ) );
+	same( 'folders: after a click', array( true, array( 'php' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
+	same( 'folders: and then it stays red', array( 'ask', '', 'hosting' ), uploads_point() );
+	rmdir( "$up/2026/12/shop.php" );
+	same( 'folders: gone, all is well', 'ok', uploads_point()[0] );
 } );

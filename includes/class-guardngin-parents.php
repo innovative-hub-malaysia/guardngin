@@ -23,7 +23,7 @@ class GuardNgin_Parents {
 	const CERTIFICATE = '~^RewriteCond "?%\{REQUEST_URI\}"? "?!\S*(acme-challenge|cpanel-dcv|pki-validation|\.well-known)~i';
 
 	/** Question before the button does it. */
-	const CONFIRM = 'The rules above uploads that are named here will not work for uploads any more. Go on?';
+	const CONFIRM = 'The rules above uploads that are named here will not work for uploads any more, and neither will the 5G and 6G firewall rules of All-In-One Security. Go on?';
 
 	/**
 	 * What a person must know before the button.
@@ -103,10 +103,15 @@ class GuardNgin_Parents {
 		$block   = '';
 		$if      = array();
 		$referer = 1 === preg_match( '~# BEGIN All In One WP Security(?:(?!# END All In One).)*HTTP_REFERER~is', $text );
-		foreach ( explode( "\n", preg_replace( '~\\\\\r?\n~', ' ', $text ) ) as $line ) {
-			$line = trim( preg_replace( '~\s+~', ' ', $line ) );
+		$lines   = array_map(
+			static function ( $line ) {
+				return trim( preg_replace( '~\s+~', ' ', $line ) );
+			},
+			explode( "\n", preg_replace( '~\\\\\r?\n~', ' ', $text ) )
+		);
+		foreach ( $lines as $n => $line ) {
 			if ( preg_match( '~^# ?(BEGIN|END) (.+)$~', $line, $m ) ) {
-				$block = 'BEGIN' === $m[1] ? $m[2] : '';
+				$block = 'BEGIN' === $m[1] && self::closed( array_slice( $lines, $n + 1 ), $m[2] ) ? $m[2] : '';
 				$if    = array();
 			} elseif ( preg_match( '~^RewriteCond ~i', $line ) ) {
 				$if[] = $line;
@@ -120,6 +125,22 @@ class GuardNgin_Parents {
 		}
 		$out = array_values( array_unique( $out ) );
 		return count( $out ) > 4 ? array_merge( array_slice( $out, 0, 4 ), array( 'and ' . ( count( $out ) - 4 ) . ' more' ) ) : $out;
+	}
+
+	/**
+	 * Does a block have its own end? Without it nobody knows which of the lines after it belong to it.
+	 *
+	 * @param array  $lines Lines after its first one.
+	 * @param string $name  Name. The last line can leave out a version: "BEGIN WP Rocket v3.20", "END WP Rocket".
+	 * @return bool
+	 */
+	private static function closed( $lines, $name ) {
+		foreach ( $lines as $line ) {
+			if ( preg_match( '~^# ?(BEGIN|END) (.+)$~', $line, $m ) ) {
+				return 'END' === $m[1] && 0 === strpos( $name . ' ', $m[2] . ' ' );
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -142,6 +163,9 @@ class GuardNgin_Parents {
 			return ! $referer;
 		}
 		// A redirect to https or to the right name of the website: pictures are asked for with the right address anyway.
+		if ( preg_match( '~^RewriteRule \S*uploads~i', $line ) ) {
+			return false;
+		}
 		$address = preg_grep( self::ADDRESS, $if );
 		return $address && count( $address ) + count( preg_grep( self::CERTIFICATE, $if ) ) === count( $if ) && preg_match( '~^RewriteRule \S+ "?(https?:|%\{)\S* \[([^\]]*,)?R(=30\d)?(,[^\]]*)?\]$~i', $line );
 	}

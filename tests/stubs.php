@@ -354,7 +354,7 @@ function wp_doing_ajax() {
 	return $GLOBALS['stub_ajax'];
 }
 function wp_doing_cron() {
-	return false;
+	return ! empty( $GLOBALS['stub_cron'] );
 }
 function wp_unslash( $v ) {
 	return is_array( $v ) ? array_map( 'wp_unslash', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v );
@@ -548,7 +548,7 @@ class Fake_Db {
 		}
 		return array_slice( array_keys( array_filter( $GLOBALS['postmeta'], static function ( $m ) use ( $q ) {
 			return isset( $m[ $q[1][0] ] );
-		} ) ), 0, $q[1][1] );
+		} ) ), 0, isset( $q[1][1] ) ? $q[1][1] : null );
 	}
 	public function get_var( $q ) {
 		if ( 'guardngin_rules_open' === $q[1][0] ) {
@@ -671,4 +671,7 @@ function esc_html( $t ) {
 }
 function esc_attr( $t ) {
 	return esc_html( $t );
+}
+function wp_basename( $path, $suffix = '' ) {
+	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
 }

@@ -1,0 +1,655 @@
+<?php
+/**
+ * Old pictures: WebP copies for pictures that were there before GuardNgin, slowly and only at night. And what all
+ * copies save for visitors.
+ *
+ * A finished picture has the post meta SAVED. So the place is never lost, and pictures that are added, deleted or made
+ * again in between need nothing special: whatever has no SAVED is still to do.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Old_Pictures
+ */
+class GuardNgin_Old_Pictures {
+
+	/** Option: what this night has done, how fast the server usually is, and the place of the weekly count. */
+	const STATE = 'guardngin_old_pictures';
+
+	/** After this pause it is another night. Also after 20 hours, when something calls us all day. */
+	const PAUSE = 4 * HOUR_IN_SECONDS;
+
+	/** Bytes: free space that must stay when the server gives a number for it: on a large disk, and on any disk. */
+	const FREE  = 1024 * MB_IN_BYTES;
+	const SMALL = 100 * MB_IN_BYTES;
+
+	/**
+	 * Bytes: what is proved to be free before the first copy of a night, and what the copies of that night leave alone.
+	 * The rest is the limit of the night. See large().
+	 */
+	const LARGE = 100 * MB_IN_BYTES;
+	const KEEP  = 50 * MB_IN_BYTES;
+
+	/** Bytes that are proved to be free before each part: at least and at most. The part writes half of it. See prove(). */
+	const LEAST = 4 * MB_IN_BYTES;
+	const MOST  = 20 * MB_IN_BYTES;
+	const TMP   = '/guardngin-space.tmp';
+
+	/** After so many days without work at night, it also works by day. */
+	const NIGHTS = 3;
+
+	/**
+	 * Only for tests: writes the file of prove() and has a clock of its own.
+	 *
+	 * @var object|null
+	 */
+	public static $disk = null;
+
+	/** So many times slower than usual = the server is busy. */
+	const SLOW = 3;
+
+	/** Time that one file costs besides its pixels, as millions of pixels. */
+	const EACH = 0.1;
+
+	/**
+	 * One part of the night. See GuardNgin_Pictures::old().
+	 *
+	 * @param int $until Unix time.
+	 * @return bool More to do tonight?
+	 */
+	public static function run( $until ) {
+		if ( GuardNgin_Runner::readonly() ) {
+			// From before it was switched to this.
+			self::release();
+			return false;
+		}
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			return true;
+		}
+		try {
+			// PHP can be killed while the file is there.
+			self::release();
+			if ( ! self::may() ) {
+				return false;
+			}
+			$s  = self::state();
+			$go = self::part( $s, $until );
+			self::save( $s );
+			return $go;
+		} finally {
+			GuardNgin_Lock::give( $lock );
+		}
+	}
+
+	/**
+	 * Save the state after a part, and before work that can take PHP down.
+	 *
+	 * @param array $s State, changed here.
+	 */
+	private static function save( &$s ) {
+		$s['last'] = time();
+		$s['seen'] = GuardNgin_Schedule::is_night() ? $s['last'] : $s['seen'];
+		update_option( self::STATE, $s, false );
+	}
+
+	/**
+	 * Time.
+	 *
+	 * @return float
+	 */
+	private static function now() {
+		return self::$disk ? self::$disk->now() : microtime( true );
+	}
+
+	/**
+	 * Only where browsers really get the copies, and nobody else works on the pictures.
+	 *
+	 * @return bool
+	 */
+	public static function may() {
+		return ! GuardNgin_Runner::readonly() && 'yes' === GuardNgin_Rules::sending() && GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others();
+	}
+
+	/**
+	 * May it work by day? Only when nothing ran for some nights, because nobody opens this website at night. And never
+	 * in a request that a visitor waits for: with ALTERNATE_WP_CRON the timed jobs run in one.
+	 *
+	 * @return bool
+	 */
+	public static function by_day() {
+		if ( ! wp_doing_cron() || ( defined( 'ALTERNATE_WP_CRON' ) && ALTERNATE_WP_CRON ) || ! self::may() ) {
+			return false;
+		}
+		$s = self::state();
+		if ( ! $s['seen'] ) {
+			// The first time: wait for the nights.
+			$s['seen'] = time();
+			update_option( self::STATE, $s, false );
+		}
+		return $s['seen'] < time() - self::NIGHTS * DAY_IN_SECONDS;
+	}
+
+	/**
+	 * The disk did not take a file: no old pictures for a week.
+	 */
+	public static function full() {
+		update_option( self::STATE, array( 'stop' => 'space', 'wait' => time() + WEEK_IN_SECONDS ) + self::state(), false );
+	}
+
+	/**
+	 * What is stored about the job.
+	 *
+	 * @return array night, last, seen, limit, tries, bytes, need, stop, wait, pace, site, counted, place.
+	 */
+	public static function state() {
+		return (array) get_option( self::STATE, array() ) + array(
+			'night'   => 0,  // Start of this night.
+			'last'    => 0,  // End of the last part.
+			'seen'    => 0,  // When it last ran at night.
+			'limit'   => 0,  // Bytes that this night may write. 0 = the large proof was not made yet.
+			'tries'   => 0,  // Large proofs that were begun in this night.
+			'bytes'   => 0,  // New copies of this night.
+			'need'    => 0,  // A copy was larger than its part had proved: the next one proves this much.
+			'stop'    => '', // Why it stopped for this night: space, folder, limit, disk, killed, slow, site, down. Empty = not stopped.
+			'wait'    => 0,  // The disk was full: nothing is written before this time.
+			'pace'    => 0,  // Usual seconds for a million pixels.
+			'site'    => 0,  // Usual seconds for the home page.
+			'counted' => 0,  // End of the last weekly count.
+			'place'   => 0,  // Place in the weekly count.
+		);
+	}
+
+	/**
+	 * The work of run().
+	 *
+	 * @param array $s     State, changed here.
+	 * @param int   $until Unix time.
+	 * @return bool
+	 */
+	private static function part( &$s, $until ) {
+		// Space that was proved and not used yet is good until the next night, also when nobody comes for some hours.
+		$ready = $s['limit'] && ! $s['bytes'] && ! $s['stop'];
+		if ( ( $s['last'] < time() - self::PAUSE && ! $ready ) || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
+			$s = array( 'night' => time(), 'limit' => 0, 'tries' => 0, 'bytes' => 0, 'stop' => '' ) + $s;
+		}
+		if ( $s['stop'] ) {
+			return false;
+		}
+		if ( $s['wait'] < time() && GuardNgin_Pictures::queue( 1 ) ) {
+			// New uploads go first. They have their own timer. When that is lost, for example in a copy of the website, it
+			// would never come again by itself.
+			GuardNgin_Pictures::plan( MINUTE_IN_SECONDS );
+			return true;
+		}
+		$next = self::next();
+		$due  = $s['counted'] < time() - WEEK_IN_SECONDS;
+		if ( ! $next && ! $due ) {
+			return false;
+		}
+		if ( $until - time() < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		$s['stop'] = self::busy( $s, $until );
+		if ( $s['stop'] ) {
+			return false;
+		}
+		if ( $until - self::now() < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		if ( $next && ! $s['limit'] && ! self::space( $s ) ) {
+			return self::large( $s, $until );
+		}
+		if ( $due && ! self::recount( $s, min( self::now(), $until - GuardNgin_Pictures::SECONDS ) ) ) {
+			return true;
+		}
+		// The count can find a copy that is gone.
+		$next = $next ? $next : self::next();
+		if ( ! $next ) {
+			return false;
+		}
+		$s['stop'] = self::space( $s );
+		if ( $s['stop'] ) {
+			return false;
+		}
+		$left = $until - self::now();
+		if ( ! $s['limit'] || $left < GuardNgin_Pictures::SECONDS ) {
+			return true;
+		}
+		$n = self::prove( max( self::LEAST, $s['need'] ), self::MOST, min( 10, $left / 2 ), 4 );
+		if ( false === $n ) {
+			$s['stop'] = 'space';
+			$s['wait'] = time() + WEEK_IN_SECONDS;
+			return false;
+		}
+		if ( $n < self::LEAST ) {
+			$s['stop'] = 'disk';
+			return false;
+		}
+		// Never more than half of the proof, and never more than what is left of this night.
+		$rest = $s['limit'] - $s['bytes'];
+		wp_raise_memory_limit( 'image' );
+		GuardNgin_Pictures::$did = array( 'bytes' => 0, 'files' => 0, 'size' => 0, 'seconds' => 0, 'full' => false, 'room' => min( $n / 2, $rest ), 'last' => $rest < $n / 2, 'asked' => $s['need'], 'need' => 0 );
+		$did                     = &GuardNgin_Pictures::$did;
+		$before                  = $s['bytes'];
+		// work() counts from here, and has less time when the rest of this part took long.
+		$start = microtime( true ) - max( 0, GuardNgin_Pictures::SECONDS - ( $until - self::now() ) );
+		do {
+			$done       = GuardNgin_Pictures::work( $next, $start, GuardNgin_Pictures::OLD );
+			$s['bytes'] = $before + $did['bytes'];
+			$s['need']  = $did['need'];
+			if ( $did['full'] ) {
+				$s['stop'] = 'space';
+				$s['wait'] = time() + WEEK_IN_SECONDS;
+			} elseif ( $s['need'] / 2 > $s['limit'] - $s['bytes'] ) {
+				$s['stop'] = 'limit';
+			}
+			$next = $done ? self::next() : $next;
+		} while ( $done && $next && $s['bytes'] < $s['limit'] && microtime( true ) - $start < GuardNgin_Pictures::SECONDS / 2 );
+		// A new upload has no such limit.
+		$did['room'] = null;
+		$s['stop']   = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
+		return $next && ! $s['stop'];
+	}
+
+	/**
+	 * The first part of a night makes no copies. It proves how much space there is, because the limit of a hosting account
+	 * is in no number that PHP can read. KEEP bytes of it stay free for updates, backups, orders and emails. The rest is
+	 * for the copies of this night.
+	 *
+	 * @param array $s     State, changed here.
+	 * @param int   $until Unix time.
+	 * @return bool More to do tonight?
+	 */
+	private static function large( &$s, $until ) {
+		if ( $s['tries'] > 1 ) {
+			// The server stops PHP each time. Not again and again all night.
+			$s['stop'] = 'killed';
+			return false;
+		}
+		++$s['tries'];
+		self::save( $s );
+		$least = self::KEEP + self::MOST / 2;
+		$time  = min( 40, $until - self::now() - 2 );
+		$n     = self::prove( $least + 1, self::LARGE, $time, $time );
+		if ( false === $n ) {
+			$s['stop'] = 'space';
+			$s['wait'] = time() + WEEK_IN_SECONDS;
+		} elseif ( $n <= $least ) {
+			$s['stop'] = 'disk';
+		} else {
+			$s['limit'] = $n - self::KEEP;
+		}
+		return ! $s['stop'];
+	}
+
+	/**
+	 * Does the website answer slowly at this moment? Asks the home page past the page cache.
+	 *
+	 * @param array $s     State, changed here.
+	 * @param int   $until Unix time. The question has no more time than this, with one redirect.
+	 * @return string site = slower than usual, down = no good answer, or empty.
+	 */
+	private static function busy( &$s, $until ) {
+		$start = microtime( true );
+		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), array( 'timeout' => max( 1, min( 10, ( $until - time() ) / 2 ) ), 'redirection' => 1 ) );
+		$time  = microtime( true ) - $start;
+		if ( ! $r['code'] || $r['code'] >= 500 ) {
+			return 'down';
+		}
+		$bad       = self::is_slow( $time, $time, $s['site'] );
+		$s['site'] = self::usual( $s['site'], $time );
+		return $bad ? 'site' : '';
+	}
+
+	/**
+	 * Was this part much slower than usual?
+	 *
+	 * @param array $s   State, changed here.
+	 * @param array $did Files, millions of pixels and seconds.
+	 * @return string slow, or empty.
+	 */
+	private static function slow( &$s, $did ) {
+		if ( ! $did['files'] ) {
+			return '';
+		}
+		$pace      = $did['seconds'] / ( $did['size'] + self::EACH * $did['files'] );
+		$bad       = self::is_slow( $did['seconds'], $pace, $s['pace'] );
+		$s['pace'] = self::usual( $s['pace'], $pace );
+		return $bad ? 'slow' : '';
+	}
+
+	/**
+	 * Much slower than usual? Under two seconds that says nothing.
+	 *
+	 * @param float $seconds How long it took.
+	 * @param float $new     This time.
+	 * @param float $usual   Usual, 0 = not known.
+	 * @return bool
+	 */
+	public static function is_slow( $seconds, $new, $usual ) {
+		return $usual > 0 && $seconds > 2 && $new > self::SLOW * $usual;
+	}
+
+	/**
+	 * A slow average. A server that stays slower is the usual one after some nights.
+	 *
+	 * @param float $old Until now, 0 = nothing yet.
+	 * @param float $new This time.
+	 * @return float
+	 */
+	private static function usual( $old, $new ) {
+		return round( $old ? 0.8 * $old + 0.2 * $new : $new, 4 );
+	}
+
+	/**
+	 * May this part make copies? What can be known without writing.
+	 *
+	 * @param array $s State.
+	 * @return string limit = enough for this night, space = not enough space, folder = PHP may not write in uploads,
+	 *                empty = go on.
+	 */
+	private static function space( $s ) {
+		if ( $s['limit'] && $s['bytes'] >= $s['limit'] ) {
+			return 'limit';
+		}
+		$dir = wp_get_upload_dir()['basedir'];
+		// phpcs:disable WordPress.PHP.NoSilencedErrors -- can be closed for PHP.
+		$free = function_exists( 'disk_free_space' ) ? @disk_free_space( $dir ) : false;
+		$all  = function_exists( 'disk_total_space' ) ? @disk_total_space( $dir ) : false;
+		// phpcs:enable
+		if ( self::short( $free, $all ) || $s['wait'] > time() ) {
+			return 'space';
+		}
+		return is_writable( $dir ) ? '' : 'folder'; // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	/**
+	 * Do the numbers of the server say that space is short? Some servers give nonsense: then they say nothing. But a
+	 * possible number that is very small counts on every disk.
+	 *
+	 * @param float|false $free Free bytes.
+	 * @param float|false $all  Bytes of the disk.
+	 * @return bool
+	 */
+	public static function short( $free, $all ) {
+		return $free > 0 && ( ( $all > 2 * self::FREE && $free < self::FREE ) || ( $free <= $all && $free < self::SMALL ) );
+	}
+
+	/**
+	 * Prove that there is space: a file has to become that large. It goes at once, and is never held between two parts.
+	 *
+	 * An account may write only 1 or 2 MB a second on many shared servers, and its visitors wait for the same disk. So
+	 * the time has a limit, and it stops early when it is clear that the time is not enough.
+	 *
+	 * @param int   $need Bytes that are needed at least.
+	 * @param int   $most Bytes that are enough. More is never written.
+	 * @param float $time Seconds at most.
+	 * @param float $soon Seconds after which the needed bytes are enough.
+	 * @return int|false Bytes, less than needed when the disk is too slow. False = there is not enough space.
+	 */
+	public static function prove( $need = 0, $most = self::MOST, $time = 10, $soon = 4 ) {
+		$file = wp_get_upload_dir()['basedir'] . self::TMP;
+		if ( is_link( $file ) ) {
+			return false;
+		}
+		$need  = min( $most, max( min( $most, self::LEAST ), $need ) );
+		$part  = random_bytes( MB_IN_BYTES / 4 );
+		$began = self::now();
+		$n     = 0;
+		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the size is compared.
+		$f  = @fopen( $file, 'wb' );
+		$ok = (bool) $f;
+		while ( $ok && $n < $most ) {
+			$used = self::now() - $began;
+			if ( $used >= $time || ( $n >= $need && $used >= $soon ) || ( $used >= 10 && $n / $used * $time < $need ) ) {
+				break;
+			}
+			$ok = self::$disk ? self::$disk->write( $f, $part ) : strlen( $part ) === @fwrite( $f, $part );
+			$n += strlen( $part );
+		}
+		$ok = $ok && @fflush( $f );
+		$ok = $f && @fclose( $f ) && $ok;
+		// phpcs:enable
+		clearstatcache( true, $file );
+		$ok = $ok && is_file( $file ) && filesize( $file ) === $n;
+		self::release();
+		return $ok ? $n : false;
+	}
+
+	/**
+	 * Delete the file of prove(). Also called when PHP was killed before it could do that.
+	 */
+	public static function release() {
+		$file = wp_get_upload_dir()['basedir'] . self::TMP;
+		if ( is_file( $file ) || is_link( $file ) ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
+	/**
+	 * Who may upload, among the authors of the pictures. Files that visitors sent have no author, or a customer: those
+	 * are never touched, as with new uploads.
+	 *
+	 * @return string Numbers for a list in SQL. "-1" = nobody.
+	 */
+	private static function staff() {
+		global $wpdb;
+		$out = array( -1 );
+		foreach ( $wpdb->get_col( "SELECT DISTINCT post_author FROM $wpdb->posts WHERE post_type = 'attachment' AND post_author > 0" ) as $id ) {
+			if ( user_can( (int) $id, 'upload_files' ) ) {
+				$out[] = (int) $id;
+			}
+		}
+		return implode( ',', $out );
+	}
+
+	/**
+	 * The next picture without numbers: first the one that was started, then the newest.
+	 *
+	 * @return int Attachment, 0 = all are done.
+	 */
+	public static function next() {
+		global $wpdb;
+		$staff = self::staff();
+		// phpcs:disable WordPress.DB.PreparedSQL -- $staff has only numbers.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT p.ID FROM $wpdb->posts p
+				LEFT JOIN $wpdb->postmeta s ON s.post_id = p.ID AND s.meta_key = %s
+				LEFT JOIN $wpdb->postmeta o ON o.post_id = p.ID AND o.meta_key = %s
+				WHERE p.post_type = 'attachment' AND p.post_mime_type IN ( 'image/jpeg', 'image/png' ) AND p.post_author IN ( $staff ) AND s.meta_id IS NULL
+				ORDER BY o.meta_id IS NULL, p.ID DESC LIMIT 1",
+				GuardNgin_Pictures::SAVED,
+				GuardNgin_Pictures::OLD
+			)
+		);
+		// phpcs:enable
+	}
+
+	/**
+	 * Note the numbers of one picture: bytes that visitors get without and with copies, bytes of all its copies, and how
+	 * many of its files have one.
+	 *
+	 * @param int $id Attachment.
+	 */
+	public static function count( $id ) {
+		$now = self::is_double( $id ) ? '-' : implode( '|', self::measure( $id ) );
+		if ( (string) get_post_meta( $id, GuardNgin_Pictures::SAVED, true ) !== $now ) {
+			update_post_meta( $id, GuardNgin_Pictures::SAVED, $now );
+		}
+	}
+
+	/**
+	 * Is the same file counted already with another entry of the media library?
+	 *
+	 * @param int $id Attachment.
+	 * @return bool
+	 */
+	private static function is_double( $id ) {
+		global $wpdb;
+		$file = (string) get_post_meta( $id, '_wp_attached_file', true );
+		if ( '' === $file ) {
+			return false;
+		}
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT f.meta_value AS file, s.meta_value AS saved FROM $wpdb->postmeta f JOIN $wpdb->postmeta s ON s.post_id = f.post_id AND s.meta_key = %s WHERE f.meta_key = '_wp_attached_file' AND f.meta_value = %s AND f.post_id <> %d", GuardNgin_Pictures::SAVED, $file, $id ) ) as $row ) {
+			// The database can take capital and small letters for the same.
+			if ( $row->file === $file && '-' !== $row->saved ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Measure the files of one picture.
+	 *
+	 * @param int $id Attachment.
+	 * @return array Bytes before, after, of the copies, and number of copies.
+	 */
+	private static function measure( $id ) {
+		$meta = wp_get_attachment_metadata( $id, true );
+		$seen = array( wp_basename( (string) get_attached_file( $id ) ) );
+		foreach ( isset( $meta['sizes'] ) && is_array( $meta['sizes'] ) ? $meta['sizes'] : array() as $size ) {
+			$seen[] = isset( $size['file'] ) ? $size['file'] : '';
+		}
+		$out = array( 0, 0, 0, 0 );
+		foreach ( GuardNgin_Pictures::files( $id ) as $file ) {
+			clearstatcache( true, $file );
+			clearstatcache( true, $file . '.webp' );
+			if ( ! is_file( $file ) ) {
+				continue;
+			}
+			$old  = filesize( $file );
+			$copy = is_file( $file . '.webp' ) ? filesize( $file . '.webp' ) : 0;
+			$new  = $copy ? $copy : $old;
+			// The large original and sizes from before an edit are on no page.
+			if ( in_array( wp_basename( $file ), $seen, true ) ) {
+				$out[0] += $old;
+				// A little smaller counts as the same. Larger, made by something else, counts as it is.
+				$out[1] += $new > GuardNgin_Pictures::GAIN * $old ? max( $old, $new ) : $new;
+			}
+			$out[2] += $copy;
+			$out[3] += $copy ? 1 : 0;
+		}
+		return $out;
+	}
+
+	/**
+	 * Once a week: measure all finished pictures again, because files can change without WordPress, for example by FTP. A
+	 * picture that is not the same any more, or of which a copy is gone, gets its turn again.
+	 *
+	 * @param array $s     State, changed here.
+	 * @param float $start Start of this part.
+	 * @return bool False when the time is up. The next part goes on.
+	 */
+	private static function recount( &$s, $start ) {
+		global $wpdb;
+		do {
+			$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 50", GuardNgin_Pictures::SAVED, $s['place'] ) ) );
+			_prime_post_caches( $ids, false, true );
+			foreach ( $ids as $id ) {
+				if ( self::now() - $start > GuardNgin_Pictures::SECONDS / 2 ) {
+					return false;
+				}
+				$gone = 'attachment' !== get_post_type( $id );
+				if ( ! $gone && self::is_other( $id ) ) {
+					// Copies that show the picture from before.
+					GuardNgin_Pictures::drop_old_copies( $id );
+					$gone = true;
+				}
+				if ( GuardNgin_Pictures::again( $id ) || $gone || self::lacks( $id ) ) {
+					delete_post_meta( $id, GuardNgin_Pictures::SAVED );
+				} else {
+					self::count( $id );
+				}
+				$s['place'] = $id;
+			}
+		} while ( $ids );
+		$s['place']   = 0;
+		$s['counted'] = time();
+		return true;
+	}
+
+	/**
+	 * Do its files have other sizes than at the last count?
+	 *
+	 * @param int $id Attachment.
+	 * @return bool
+	 */
+	private static function is_other( $id ) {
+		$saved = explode( '|', (string) get_post_meta( $id, GuardNgin_Pictures::SAVED, true ) );
+		return isset( $saved[1] ) && self::measure( $id )[0] !== (int) $saved[0];
+	}
+
+	/**
+	 * Was there a copy that is gone now?
+	 *
+	 * @param int $id Attachment.
+	 * @return bool
+	 */
+	private static function lacks( $id ) {
+		$made = (array) get_post_meta( $id, GuardNgin_Pictures::COPIES, true );
+		foreach ( GuardNgin_Pictures::files( $id ) as $file ) {
+			if ( isset( $made[ wp_basename( $file ) ] ) && ! file_exists( $file . '.webp' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The totals. They are added up from the numbers of the pictures each time, so a deleted picture is never in them.
+	 *
+	 * All = pictures that have numbers, or may get them. So a finished picture stays in both, also when its author may not
+	 * upload any more. Some plugins for languages have several entries for one file: that is one picture.
+	 *
+	 * @return array See GuardNgin_Pictures::saved().
+	 */
+	public static function saved() {
+		global $wpdb;
+		$out   = array( 'done' => 0, 'all' => 0, 'left' => 0, 'before' => 0, 'after' => 0, 'copies' => 0, 'disk' => 0, 'sent' => 'yes' === GuardNgin_Rules::sending() );
+		$staff = explode( ',', self::staff() );
+		$files = array();
+		$last  = 0;
+		do {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT p.ID AS id, p.post_author AS author, f.meta_value AS file, s.meta_value AS saved FROM $wpdb->posts p
+					JOIN $wpdb->postmeta f ON f.post_id = p.ID AND f.meta_key = '_wp_attached_file'
+					LEFT JOIN $wpdb->postmeta s ON s.post_id = p.ID AND s.meta_key = %s
+					WHERE p.post_type = 'attachment' AND p.post_mime_type IN ( 'image/jpeg', 'image/png' ) AND p.ID > %d
+					ORDER BY p.ID LIMIT 2000",
+					GuardNgin_Pictures::SAVED,
+					$last
+				)
+			);
+			if ( $wpdb->last_error ) {
+				return array( 'done' => null, 'all' => null, 'left' => null ) + $out;
+			}
+			foreach ( $rows as $row ) {
+				$key = md5( $row->file, true );
+				$is  = null !== $row->saved ? 2 : ( in_array( (string) $row->author, $staff, true ) ? 1 : 0 );
+				// The same entry two times, when something wrote its file name twice.
+				$again         = $last === (int) $row->id;
+				$last          = (int) $row->id;
+				$files[ $key ] = max( $is, isset( $files[ $key ] ) ? $files[ $key ] : 0 );
+				$n             = array_map( 'intval', explode( '|', (string) $row->saved ) );
+				if ( 4 === count( $n ) && ! $again ) {
+					$out['before'] += $n[0];
+					$out['after']  += $n[1];
+					$out['disk']   += $n[2];
+					$out['copies'] += $n[3] ? 1 : 0;
+				}
+			}
+		} while ( $rows );
+		$n           = array_count_values( $files ) + array( 0, 0, 0 );
+		$out['done'] = $n[2];
+		$out['all']  = $n[1] + $n[2];
+		$out['left'] = $n[0];
+		return $out;
+	}
+}
