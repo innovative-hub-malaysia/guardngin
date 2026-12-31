@@ -650,3 +650,52 @@ rules( 'a file that PHP may not read', static function () {
 	chmod( $file, 0644 );
 	same( 'closed: nothing is written', array( true, false, 'Options -Indexes' ), array( $stuck, $r['ok'], htaccess() ) );
 } );
+
+webp_rules( 'the server stops following', static function () {
+	$out = 'The rule was taken out of uploads/.htaccess.';
+	$run = static function ( $id = 'webp-rule' ) {
+		$r = GuardNgin_Fixes::apply( $id, 'automatic' );
+		return array( $r['ok'], htaccess(), GuardNgin_Rules::here(), get_option( GuardNgin_Rules::OPEN ) );
+	};
+	$message = static function () {
+		$log = GuardNgin_Fixes::log();
+		return end( $log )['message'];
+	};
+	foreach ( array( null, "# mine\r\nOptions -Indexes" ) as $was ) {
+		server( 'follow' );
+		delete_option( GuardNgin_Rules::STATE );
+		is_file( GuardNgin_Rules::file() ) && unlink( GuardNgin_Rules::file() );
+		null === $was || htaccess( $was );
+		same( 'stops: first it works', true, $run()[0] );
+		server( 'ignore' );
+		same( 'stops: the rule goes out of the file, the rest stays', array( false, $was, array(), false ), $run() );
+		same( 'stops: and that is what the log says', true, false !== strpos( $message(), $out ) && 'no' === GuardNgin_Rules::sending() && 'server' === GuardNgin_Rules::why_not( 'webp' ) );
+		same( 'stops: next time nothing was there', true, ! $run()[0] && false !== strpos( $message(), 'uploads/.htaccess is as before.' ) );
+	}
+	// The other rule stays.
+	server( 'follow' );
+	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	server( 'ignore' );
+	same( 'stops: only this rule', array( false, array( 'php' ) ), array( $run()[0], GuardNgin_Rules::here() ) );
+	same( 'stops: the rule for PHP too', array( false, array(), $was ), array( $run( 'uploads-no-php' )[0], GuardNgin_Rules::here(), htaccess() ) );
+	// It cannot be taken out: then the log says that.
+	server( 'follow' );
+	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
+	server( 'ignore' );
+	mkdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	$run();
+	same( 'stops: still there, and the log says so', array( array( 'webp' ), true, false ), array( GuardNgin_Rules::here(), false !== strpos( $message(), 'The rule is still in uploads/.htaccess.' ), strpos( $message(), 'taken out' ) ) );
+	rmdir( $GLOBALS['uploads'] . '/.htaccess.gn-tmp' );
+	// A cache came in between.
+	mixing();
+	same( 'stops: mixed up, found by the fix itself', array( false, $was, 'cache' ), array( $run()[0], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
+	same( 'stops: with the reason', GuardNgin_Rules::MIXED . ' ' . $out, $message() );
+} );
+
+webp_rules( 'somebody else sends the copies, and a cache mixes them', static function () {
+	mixing();
+	$text = "RewriteEngine On\nRewriteRule x y [T=image/webp]\n";
+	htaccess( $text );
+	same( 'foreign: not ours, so not "ours was taken out"', array( false, $text, 'cdn' ), array( GuardNgin_Fixes::apply( 'webp-rule', 'x' )['ok'], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
+} );

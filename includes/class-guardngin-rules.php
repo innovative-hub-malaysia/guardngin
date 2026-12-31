@@ -585,9 +585,23 @@ class GuardNgin_Rules {
 			}
 			self::$mine = '';
 		}
-		self::remember( $rule, false === $ok ? array( 'why' => self::$why, 'time' => time() ) : null );
 		$ok && self::remember( 'known', md5( implode( "\n", GuardNgin_Parents::lost() ) ) );
 		return $ok;
+	}
+
+	/**
+	 * Take one rule out of the file.
+	 *
+	 * @param string $rule php or webp.
+	 * @return bool Is it out? The file is read again for that.
+	 */
+	private static function out( $rule ) {
+		self::end();
+		if ( ! self::blocked() && self::open() && ! ( self::write( array_values( array_diff( self::here(), array( $rule ) ) ) ) && self::done() ) ) {
+			self::end();
+		}
+		self::$mine = '';
+		return ! in_array( $rule, self::here(), true );
 	}
 
 	/**
@@ -601,20 +615,30 @@ class GuardNgin_Rules {
 	}
 
 	/**
-	 * Answer for the log of fixes.
+	 * Answer for the log of fixes. A rule that does not work goes out of the file, also when it stood there before.
+	 * What the answer says about the file is read from the file.
 	 *
+	 * @param string    $rule php or webp.
 	 * @param bool|null $ok   Works, does not work here, or not known.
-	 * @param string    $good Text when it works.
+	 * @param string    $say  Text when it works, or the reason why not.
+	 * @param bool      $had  Was the rule in the file before?
 	 * @return array
 	 */
-	private static function answer( $ok, $good ) {
+	private static function answer( $rule, $ok, $say, $had = false ) {
 		if ( $ok ) {
-			return array( 'ok' => true, 'message' => $good, 'old' => array(), 'new' => array() );
+			self::remember( $rule, null );
+			return array( 'ok' => true, 'message' => $say, 'old' => array(), 'new' => array() );
 		}
-		if ( false === $ok && 'cache' === self::$why ) {
-			return array( 'ok' => false, 'message' => self::MIXED . ' The rule was taken out again.' );
+		if ( false === $ok ) {
+			self::remember( $rule, array( 'why' => self::$why, 'time' => time() ) );
+			$had && self::out( $rule );
 		}
-		return array( 'ok' => false, 'message' => false === $ok ? 'This server does not follow the rule, so it was taken out again. The hosting company must set it.' : 'It could not be tested on the website, so nothing was changed.' );
+		if ( in_array( $rule, self::here(), true ) ) {
+			$end = 'The rule is still in uploads/.htaccess.';
+		} else {
+			$end = $had ? 'The rule was taken out of uploads/.htaccess.' : 'uploads/.htaccess is as before.';
+		}
+		return array( 'ok' => false, 'message' => ( $say ? $say : ( false === $ok ? 'This server does not follow the rule. The hosting company must set it.' : 'It could not be tested on the website.' ) ) . ' ' . $end );
 	}
 
 	/**
@@ -667,8 +691,9 @@ class GuardNgin_Rules {
 		};
 		$pair = array_values( array_filter( $list, array( __CLASS__, 'has_copy' ) ) );
 		$was  = $pair ? self::sends( $pair[0] ) : array();
+		$had  = in_array( 'php', self::here(), true );
 		if ( null === $works || 200 !== $ask() ) {
-			return self::answer( null, '' );
+			return self::answer( 'php', null, '', $had );
 		}
 		$ok = self::add(
 			'php',
@@ -680,7 +705,7 @@ class GuardNgin_Rules {
 				return 200 === $picture && ( ! $pair || self::sends( $pair[0] ) === $was ) ? self::stops_php() : false;
 			}
 		);
-		return self::answer( $ok, 'PHP files in uploads are refused now, and pictures still open. Tested on the website.' );
+		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now, and pictures still open. Tested on the website.' : '', $had );
 	}
 
 	/**
@@ -726,41 +751,48 @@ class GuardNgin_Rules {
 		$ok   = null;
 		$say  = '';
 		$good = array( 'copy', 'picture' );
+		$had  = in_array( 'webp', self::here(), true );
 		$now  = self::sends( $file );
-		if ( $good === $now && 'copy' === self::sends( $file, true )[1] ) {
+		if ( 'copy' === $now[1] || ( $good === $now && 'copy' === self::sends( $file, true )[1] ) ) {
 			$ok        = false;
-			self::$why = 'cache';
+			self::$why = $had ? 'cache' : 'cdn';
 			$say       = self::MIXED;
 		} elseif ( $good === $now ) {
 			// The copy for the test stays.
-			$ok  = ! $copy || self::done() ? true : null;
-			$say = $ok ? 'Browsers get the WebP copies already. Nothing was changed.' : '';
+			$ok = ! $copy || self::done() ? true : null;
+			if ( $ok ) {
+				self::set_sending( 'yes' );
+				return array( 'ok' => true, 'message' => 'Browsers get the WebP copies already. Nothing was changed.' );
+			}
 		} elseif ( in_array( 'none', $now, true ) ) {
 			$say = '';
 		} elseif ( array( 'picture', 'picture' ) !== $now ) {
 			$ok  = false;
-			$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested. Nothing was changed.';
+			$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested.';
 		} elseif ( self::$cdn ) {
 			$ok        = false;
 			self::$why = 'cdn';
-			$say       = 'There is a cache or CDN in front of the website (' . self::$cdn . '). It may give the WebP copy to browsers that cannot show it. Nothing was changed.';
+			$say       = 'There is a cache or CDN in front of the website (' . self::$cdn . '). It may give the WebP copy to browsers that cannot show it.';
 		} elseif ( self::blocked() ) {
 			$ok  = false;
 			$say = self::blocked();
-		} elseif ( self::$auto && GuardNgin_Parents::lost() ) {
+		} elseif ( self::$auto && ! self::here() && GuardNgin_Parents::lost() ) {
 			self::set_sending( 'no' );
 			return array( 'ok' => false, 'message' => 'Rules in a folder above uploads would not work there any more. A person must decide. Nothing was changed.' );
 		} else {
 			$php = self::stops_php();
 			$ok  = self::add(
 				'webp',
-				static function () use ( $file, $good, $php ) {
+				static function () use ( $file, $good, $php, &$say ) {
 					$now = self::sends( $file );
 					if ( $good === $now ) {
 						// The same address for both, as visitors ask it. A cache that ignores Vary mixes them up here.
 						$now = self::sends( $file, true );
 					}
-					self::$why = 'copy' === $now[1] ? 'cache' : 'server';
+					if ( 'copy' === $now[1] ) {
+						self::$why = 'cache';
+						$say       = self::MIXED;
+					}
 					if ( in_array( 'none', $now, true ) ) {
 						return null;
 					}
@@ -770,11 +802,8 @@ class GuardNgin_Rules {
 				$copy
 			);
 		}
-		if ( false === $ok ) {
-			self::remember( 'webp', array( 'why' => self::$why, 'time' => time() ) );
-		}
 		self::set_sending( $ok ? 'yes' : ( false === $ok ? 'no' : null ) );
-		return $say ? array( 'ok' => (bool) $ok, 'message' => $say ) : self::answer( $ok, 'Browsers that can read WebP get the smaller copies now. Tested on the website with one picture.' );
+		return self::answer( 'webp', $ok, $ok ? 'Browsers that can read WebP get the smaller copies now. Tested on the website with one picture.' : $say, $had );
 	}
 
 	/**
