@@ -87,6 +87,7 @@ group( 'where: every point is decided', static function () {
 		'security-aios-firewall',
 		'hacked-changed',
 		'hacked-not-compared',
+		'hacked-weak',
 		'hacked-spam',
 		'hacked-scripts',
 		'hacked-database',

@@ -37,6 +37,7 @@ class GuardNgin_Tools {
 			'security-headers'       => 'hosting',
 			'security-odd-options'   => 'hosting',
 			'security-config-copy'   => 'hosting',
+			'hacked-no-keys'         => 'hosting',
 			'files-core-cut'         => 'hosting',
 			'files-core-extra'       => 'hosting',
 			'files-plugin-folders'   => 'hosting',

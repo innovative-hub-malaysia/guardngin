@@ -5,6 +5,9 @@
  *
  * The hooks run in every request, so they only look at the change itself and save one small option.
  *
+ * Whoever can write into the database could also write "this is known" there. So the picture and the notes carry a
+ * signature made with the security keys of wp-config.php, which are not in the database.
+ *
  * @package GuardNgin
  */
 
@@ -18,7 +21,7 @@ class GuardNgin_Watch {
 	/** The picture: part => key => value, and "open" = changes that nobody has explained. */
 	const OPTION = 'guardngin_watch';
 
-	/** Changes that went through WordPress since the last picture: "part:key" => time, value after it. */
+	/** Changes that went through WordPress since the last picture. list = "part:key" => time, value after it; sig. */
 	const NOTES = 'guardngin_watch_notes';
 
 	/** The security plugin of our websites. */
@@ -28,7 +31,7 @@ class GuardNgin_Watch {
 	const DAYS = 30;
 
 	/** These stay urgent, whoever did it. */
-	const URGENT = array( 'watch-admin-new', 'watch-security-off', 'watch-address' );
+	const URGENT = array( 'watch-admin-new', 'watch-security-off', 'watch-address', 'watch-picture' );
 
 	/**
 	 * Every event: id => type, status, title. No names, addresses or paths in a title: they go into the data. The status
@@ -41,6 +44,8 @@ class GuardNgin_Watch {
 		'watch-admin-known'      => array( 'user', 'info', 'A known person became administrator' ),
 		'watch-admin-email'      => array( 'user', 'todo', 'The email address of an administrator was changed' ),
 		'watch-admin-password'   => array( 'user', 'todo', 'The password of an administrator was changed' ),
+		'watch-approved'         => array( 'user', 'urgent', 'A name was added to the list of known administrators' ),
+		'watch-picture'          => array( 'problem', 'urgent', 'What GuardNgin keeps for its comparison was changed or deleted' ),
 		'watch-plugin-installed' => array( 'plugin', 'todo', 'A plugin was installed' ),
 		'watch-plugin-on'        => array( 'plugin', 'todo', 'A plugin was switched on' ),
 		'watch-plugin-off'       => array( 'plugin', 'todo', 'A plugin was switched off' ),
@@ -77,6 +82,7 @@ class GuardNgin_Watch {
 		add_action( 'updated_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
 		add_action( 'added_user_meta', array( __CLASS__, 'rights' ), 10, 4 );
 		add_action( 'granted_super_admin', array( __CLASS__, 'super_admin' ) );
+		add_action( 'revoked_super_admin', array( __CLASS__, 'super_admin_gone' ) );
 		add_action( 'deleted_user', array( __CLASS__, 'user_gone' ) );
 		add_action( 'profile_update', array( __CLASS__, 'profile' ), 10, 2 );
 		add_action( 'wp_set_password', array( __CLASS__, 'password' ), 10, 3 );
@@ -90,6 +96,166 @@ class GuardNgin_Watch {
 		add_action( 'update_option_siteurl', array( __CLASS__, 'address' ), 10, 3 );
 		add_action( 'update_option_home', array( __CLASS__, 'address' ), 10, 3 );
 		add_action( 'update_option_admin_email', array( __CLASS__, 'site_email' ), 10, 2 );
+		add_filter( 'pre_update_option_' . GuardNgin_Settings::OPTION, array( __CLASS__, 'approvals' ), 10, 2 );
+		add_filter( 'rocket_advanced_cache_file', array( __CLASS__, 'rocket_file' ), PHP_INT_MAX );
+	}
+
+	/**
+	 * Security keys that are written in wp-config.php. The ones that WordPress makes itself are in the database, where
+	 * an attacker of the database can read them.
+	 *
+	 * @param array|null $all Values, null = of this website.
+	 * @return string Empty when there are none.
+	 */
+	public static function keys( $all = null ) {
+		if ( null === $all ) {
+			$all = array();
+			foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $name ) {
+				$all[] = defined( $name ) ? (string) constant( $name ) : '';
+			}
+		}
+		$good = array();
+		foreach ( $all as $key ) {
+			if ( strlen( $key ) >= 20 && 'put your unique phrase here' !== $key ) {
+				$good[] = $key;
+			}
+		}
+		return implode( '', array_unique( $good ) );
+	}
+
+	/**
+	 * Signature of a saved value, only good for this option on this website.
+	 *
+	 * @param string $name Option.
+	 * @param array  $data Value.
+	 * @return string
+	 */
+	private static function sign( $name, $data ) {
+		unset( $data['sig'] );
+		$keys = self::keys();
+		return hash_hmac( 'sha256', $name . '|' . get_current_blog_id() . '|' . serialize( $data ), '' === $keys ? wp_salt() : $keys ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- never read back.
+	}
+
+	/**
+	 * Save a value with its signature.
+	 *
+	 * @param string $name Option.
+	 * @param array  $data Value.
+	 */
+	private static function keep( $name, $data ) {
+		$data['sig'] = self::sign( $name, $data );
+		update_option( $name, $data, false );
+	}
+
+	/**
+	 * Read a value.
+	 *
+	 * @param string $name Option.
+	 * @return array Value, and whether it is ours: true, false = changed by somebody else, null = there is none.
+	 */
+	private static function kept( $name ) {
+		$data = get_option( $name, null );
+		if ( null === $data ) {
+			return array( array(), null );
+		}
+		$ours = is_array( $data ) && isset( $data['sig'] ) && is_string( $data['sig'] ) && hash_equals( self::sign( $name, $data ), $data['sig'] );
+		return array( is_array( $data ) ? $data : array(), $ours );
+	}
+
+	/**
+	 * The notes. Notes that are not ours count as none.
+	 *
+	 * @return array list, and broken = there were some that are not ours.
+	 */
+	private static function notes() {
+		list( $data, $ours ) = self::kept( self::NOTES );
+		if ( ! $ours ) {
+			return array( array(), false === $ours );
+		}
+		return array( $data['list'], ! empty( $data['broken'] ) );
+	}
+
+	/**
+	 * Is there something in the list of known administrators that did not come through WordPress? Those are left out.
+	 *
+	 * Before the first picture nothing can be compared. When the picture is not ours, that itself is reported.
+	 *
+	 * @return array Logins.
+	 */
+	public static function approved() {
+		$list                = (array) GuardNgin_Settings::get( 'approved_admins' );
+		list( $all, $ours )  = self::kept( self::OPTION );
+		list( $notes )       = self::notes();
+		if ( ! $ours || ! isset( $all['parts']['approved'] ) ) {
+			return $list;
+		}
+		$out = array();
+		foreach ( $list as $login ) {
+			$key = strtolower( $login );
+			if ( isset( $all['parts']['approved'][ $key ] ) || ! empty( $notes[ 'approved:' . $key ]['value'] ) ) {
+				$out[] = $login;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * May this request say who is known? Only the command line, GuardNgin itself, and somebody who may change GuardNgin.
+	 *
+	 * @return bool
+	 */
+	private static function may_approve() {
+		return ( defined( 'WP_CLI' ) && WP_CLI ) || self::is_own() || ( function_exists( 'wp_get_current_user' ) && is_user_logged_in() && GuardNgin_Settings::may_change() );
+	}
+
+	/**
+	 * A person says that this administrator is known. Needed when the name is in the list already, but did not come
+	 * there through WordPress.
+	 *
+	 * @param string $login User name.
+	 * @return bool
+	 */
+	public static function approve( $login ) {
+		if ( ! self::may_approve() ) {
+			return false;
+		}
+		self::note( 'approved', strtolower( $login ), 1 );
+		return true;
+	}
+
+	/**
+	 * The settings of GuardNgin are saved: who is new in the list of known administrators, and may this request do that?
+	 *
+	 * @param mixed $new New settings.
+	 * @param mixed $old Settings before.
+	 * @return mixed The new settings, not changed.
+	 */
+	public static function approvals( $new, $old ) {
+		$names = static function ( $all ) {
+			return is_array( $all ) && isset( $all['approved_admins'] ) && is_array( $all['approved_admins'] ) ? array_map( 'strtolower', array_map( 'strval', $all['approved_admins'] ) ) : array();
+		};
+		foreach ( array_diff( $names( $new ), $names( $old ) ) as $login ) {
+			if ( ! self::approve( $login ) ) {
+				self::event( 'watch-approved', array( 'login' => $login ), $login );
+			}
+		}
+		foreach ( array_diff( $names( $old ), $names( $new ) ) as $login ) {
+			self::note( 'approved', $login, null );
+		}
+		return $new;
+	}
+
+	/**
+	 * WP Rocket makes its loader file now: exactly this content is known.
+	 *
+	 * @param mixed $text Content.
+	 * @return mixed The same.
+	 */
+	public static function rocket_file( $text ) {
+		if ( is_string( $text ) && '' !== $text ) {
+			self::note( 'loaders', 'advanced-cache.php', self::sum_of( 'advanced-cache.php', $text ) );
+		}
+		return $text;
 	}
 
 	/**
@@ -112,7 +278,7 @@ class GuardNgin_Watch {
 			// Found by the comparison: whoever is logged in now did not do it.
 			$title .= ', not through WordPress';
 			$status = 'info' === $status ? 'todo' : $status;
-		} elseif ( ! in_array( $id, self::URGENT, true ) && ( self::is_own() || self::by_known() ) ) {
+		} elseif ( ! in_array( $id, self::URGENT, true ) && 'watch-approved' !== $id && ( self::is_own() || self::by_known() ) ) {
 			$status = 'info';
 		}
 		if ( empty( $data['found'] ) && self::is_own() ) {
@@ -148,11 +314,15 @@ class GuardNgin_Watch {
 	 * @param mixed  $value Value after the change, null = it is gone.
 	 */
 	private static function note( $part, $key, $value ) {
-		$notes = get_option( self::NOTES, array() );
-		$notes = is_array( $notes ) ? $notes : array();
+		if ( self::readonly() ) {
+			return;
+		}
+		list( $notes, $broken ) = self::notes();
 
-		$notes[ $part . ':' . $key ] = array( 'time' => time(), 'value' => $value );
-		update_option( self::NOTES, array_slice( $notes, -300, null, true ), false );
+		$n = $part . ':' . $key;
+		unset( $notes[ $n ] );
+		$notes[ $n ] = array( 'time' => time(), 'value' => $value );
+		self::keep( self::NOTES, array( 'list' => array_slice( $notes, -300, null, true ), 'broken' => $broken ) );
 	}
 
 	/**
@@ -194,7 +364,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function is_known( $login ) {
-		return in_array( strtolower( $login ), array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) ), true );
+		return false !== self::kept( self::OPTION )[1] && in_array( strtolower( $login ), array_map( 'strtolower', self::approved() ), true );
 	}
 
 	/**
@@ -251,7 +421,24 @@ class GuardNgin_Watch {
 	 * @param int $user User.
 	 */
 	public static function super_admin( $user ) {
+		$u = get_userdata( $user );
+		if ( $u ) {
+			self::note( 'supers', strtolower( $u->user_login ), 1 );
+			self::note_user( $user, true );
+		}
 		self::new_admin( $user );
+	}
+
+	/**
+	 * Somebody is no administrator of the network any more.
+	 *
+	 * @param int $user User.
+	 */
+	public static function super_admin_gone( $user ) {
+		$u = get_userdata( $user );
+		if ( $u ) {
+			self::note( 'supers', strtolower( $u->user_login ), null );
+		}
 	}
 
 	/**
@@ -501,6 +688,10 @@ class GuardNgin_Watch {
 	public static function look() {
 		$now = array( 'admins' => self::admins() ) + self::options();
 		if ( is_main_site() ) {
+			if ( is_multisite() ) {
+				$now['supers'] = self::supers();
+				$now['admins'] = self::with_supers( $now['admins'], $now['supers'] );
+			}
 			$now['plugins'] = self::names( WP_PLUGIN_DIR );
 			$now['mu']      = is_dir( WPMU_PLUGIN_DIR ) ? self::sums( self::names( WPMU_PLUGIN_DIR ), WPMU_PLUGIN_DIR ) : array();
 			$now['loaders'] = self::sums( array_fill_keys( array( 'advanced-cache.php', 'object-cache.php', 'db.php', 'db-error.php', 'maintenance.php', 'fatal-error-handler.php', 'install.php', 'sunrise.php' ), 1 ), WP_CONTENT_DIR );
@@ -525,24 +716,63 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Settings and active plugins, by SQL.
+	 * Administrators of the network, by SQL.
 	 *
-	 * @return array settings, active.
+	 * @return array|null Login in small letters => 1.
+	 */
+	private static function supers() {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_value FROM $wpdb->sitemeta WHERE meta_key = 'site_admins' AND site_id = %d", get_current_network_id() ) );
+		$list = $rows ? @unserialize( $rows[0]->meta_value, array( 'allowed_classes' => false ) ) : false; // phpcs:ignore
+		return is_array( $list ) && $list ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', $list ) ), 1 ) : null;
+	}
+
+	/**
+	 * Administrators of the main site and of the network together, so that email and password of both are compared.
+	 *
+	 * @param array|null $admins Administrators of the site.
+	 * @param array|null $supers Logins of the administrators of the network.
+	 * @return array|null
+	 */
+	private static function with_supers( $admins, $supers ) {
+		global $wpdb;
+		if ( null === $admins || null === $supers ) {
+			return null;
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, user_login, user_email, user_pass FROM $wpdb->users WHERE user_login IN ( " . implode( ', ', array_fill( 0, count( $supers ), '%s' ) ) . ' )', array_map( 'strval', array_keys( $supers ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+		foreach ( $rows as $u ) {
+			$admins[ (int) $u->ID ] = self::person( $u );
+		}
+		return $admins;
+	}
+
+	/**
+	 * Settings, active plugins and the list of known administrators, by SQL.
+	 *
+	 * @return array settings, active, approved.
 	 */
 	private static function options() {
 		global $wpdb;
 		$row = array();
-		foreach ( (array) $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options WHERE option_name IN ( 'siteurl', 'home', 'admin_email', 'users_can_register', 'active_plugins', 'aio_wp_security_configs' )" ) as $r ) {
+		foreach ( (array) $wpdb->get_results( "SELECT option_name, option_value FROM $wpdb->options WHERE option_name IN ( 'siteurl', 'home', 'admin_email', 'users_can_register', 'active_plugins', 'aio_wp_security_configs', '" . GuardNgin_Settings::OPTION . "' )" ) as $r ) {
 			$row[ $r->option_name ] = (string) $r->option_value;
 		}
 		if ( ! isset( $row['siteurl'], $row['home'], $row['active_plugins'] ) ) {
-			return array( 'settings' => null, 'active' => null );
+			return array( 'settings' => null, 'active' => null, 'approved' => null );
 		}
 		$list   = @unserialize( $row['active_plugins'], array( 'allowed_classes' => false ) ); // phpcs:ignore
 		$aios   = isset( $row['aio_wp_security_configs'] ) ? @unserialize( $row['aio_wp_security_configs'], array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
 		$active = is_array( $list ) ? array_fill_keys( array_map( 'strval', $list ), 1 ) : null;
 		if ( null !== $active && is_multisite() && is_main_site() ) {
 			$active += array_fill_keys( array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ), 1 );
+		}
+		$known = array();
+		if ( isset( $row[ GuardNgin_Settings::OPTION ] ) ) {
+			$own   = @unserialize( $row[ GuardNgin_Settings::OPTION ], array( 'allowed_classes' => false ) ); // phpcs:ignore
+			$known = is_array( $own ) ? array_fill_keys( array_map( 'strtolower', array_map( 'strval', isset( $own['approved_admins'] ) ? (array) $own['approved_admins'] : array() ) ), 1 ) : null;
 		}
 		// The security plugin closes the editor itself, so its setting counts only while it is active.
 		$aios_on = isset( $active[ self::SECURITY ] ) || ( is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ self::SECURITY ] ) );
@@ -556,6 +786,7 @@ class GuardNgin_Watch {
 				'editor'      => $closed ? 0 : 1,
 			),
 			'active'   => $active,
+			'approved' => $known,
 		);
 	}
 
@@ -591,13 +822,53 @@ class GuardNgin_Watch {
 		foreach ( (array) $names as $name => $one ) {
 			$file = $dir . '/' . $name;
 			if ( is_file( $file ) ) {
-				$sum          = is_readable( $file ) ? md5_file( $file ) : 'closed';
-				$out[ $name ] = GuardNgin_Check_Security::firewall_of( $file ) ? 'known' : $sum;
+				$out[ $name ] = GuardNgin_Check_Security::firewall_of( $file ) ? 'known' : ( is_readable( $file ) ? self::sum_of( $name, (string) file_get_contents( $file ) ) : 'closed' );
 			} elseif ( is_dir( $file ) ) {
 				$out[ $name ] = 'folder';
 			}
 		}
 		return null === $names ? null : $out;
+	}
+
+	/**
+	 * Sum of a file. For the loader file of caches also the sum of its structure.
+	 *
+	 * @param string $name Name.
+	 * @param string $text Content.
+	 * @return string
+	 */
+	private static function sum_of( $name, $text ) {
+		return md5( $text ) . ( 'advanced-cache.php' === $name ? ' ' . sha1( self::structure( $text ) ) : '' );
+	}
+
+	/**
+	 * The code of a file without the few things that may change by themselves: version numbers, plain numbers, and the
+	 * folder of this website at the start of a path. Everything else stays as it is, also the rest of each path, so a
+	 * path to another file is another structure.
+	 *
+	 * @param string $text PHP file.
+	 * @return string
+	 */
+	public static function structure( $text ) {
+		if ( ! function_exists( 'token_get_all' ) ) {
+			return $text;
+		}
+		$out  = '';
+		$root = wp_normalize_path( ABSPATH );
+		foreach ( token_get_all( $text ) as $one ) {
+			$kind = is_array( $one ) ? $one[0] : 0;
+			$word = is_array( $one ) ? $one[1] : $one;
+			if ( in_array( $kind, array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				continue;
+			}
+			if ( T_LNUMBER === $kind || T_DNUMBER === $kind || ( T_CONSTANT_ENCAPSED_STRING === $kind && preg_match( '~^(["\'])\d+(?:\.\d+){1,3}\1$~', $word ) ) ) {
+				$word = "\0number";
+			} elseif ( T_CONSTANT_ENCAPSED_STRING === $kind && 0 === strpos( substr( $word, 1 ), $root ) && false === strpos( $word, '..' ) ) {
+				$word = $word[0] . "\0site/" . substr( $word, 1 + strlen( $root ) );
+			}
+			$out .= ( preg_match( '~\w$~', $out ) && preg_match( '~^\w~', $word ) ? ' ' : '' ) . $word;
+		}
+		return $out;
 	}
 
 	/**
@@ -611,16 +882,23 @@ class GuardNgin_Watch {
 	 * @return array open = unexplained changes, first = parts seen for the first time, unread = parts that could not be read.
 	 */
 	public static function compare( $now, $time = 0 ) {
-		$all   = get_option( self::OPTION, array() );
-		$all   = is_array( $all ) ? $all : array();
-		$notes = get_option( self::NOTES, array() );
-		$notes = is_array( $notes ) ? $notes : array();
+		list( $all, $ours )     = self::kept( self::OPTION );
+		list( $notes, $broken ) = self::notes();
+		// Nothing of a picture that somebody else has written is used.
+		$all   = $ours ? $all : array();
 		$open  = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
 		$parts = isset( $all['parts'] ) && is_array( $all['parts'] ) ? $all['parts'] : array();
 		$looks = isset( $all['looks'] ) && is_array( $all['looks'] ) ? $all['looks'] : array();
+		$seen  = isset( $all['seen'] ) && is_array( $all['seen'] ) ? $all['seen'] : array();
 		$time  = $time ? $time : time();
 		$out   = array( 'open' => array(), 'first' => array(), 'unread' => array() );
 		$news  = array();
+		// The picture is gone, but this check has run before: somebody deleted it.
+		$gone = null === $ours && isset( GuardNgin_Runner::results()['hacked'] );
+		if ( false === $ours || $broken || $gone ) {
+			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed' );
+			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $gone ? 'deleted' : 'changed', 'time' => time(), 'value' => 1 );
+		}
 		foreach ( $now as $part => $new ) {
 			if ( null === $new ) {
 				$out['unread'][] = $part;
@@ -634,18 +912,26 @@ class GuardNgin_Watch {
 					$a = isset( $old[ $key ] ) ? $old[ $key ] : null;
 					$b = isset( $new[ $key ] ) ? $new[ $key ] : null;
 					$n = $part . ':' . $key;
-					// The same, or changed in WordPress to exactly this.
-					if ( $a === $b || ( isset( $notes[ $n ]['time'] ) && $notes[ $n ]['value'] === $b ) ) {
+					// The same, or changed in WordPress to exactly this. A note from before the last look is an old one that
+					// somebody put back.
+					if ( $a === $b || ( isset( $notes[ $n ]['time'] ) && $notes[ $n ]['value'] === $b && $notes[ $n ]['time'] >= ( isset( $seen[ $part ] ) ? $seen[ $part ] : 0 ) ) ) {
 						continue;
 					}
 					$id = self::name_of( $part, $key, $a, $b );
+					if ( 'approved' === $part && $id ) {
+						// It does not count as known, however often it is seen.
+						unset( $new[ $key ] );
+						if ( isset( $open[ $n ] ) && ! self::explained( $open[ $n ] ) ) {
+							continue;
+						}
+					}
 					if ( $id ) {
 						$news[ $id ][]              = array( 'part' => $part, 'key' => $key );
 						$open[ $part . ':' . $key ] = array( 'id' => $id, 'part' => $part, 'key' => $key, 'time' => time(), 'value' => $b );
 					}
 				}
 				foreach ( $open as $n => $o ) {
-					$is = isset( $new[ $o['key'] ] ) ? $new[ $o['key'] ] : null;
+					$is = isset( $now[ $part ][ $o['key'] ] ) ? $now[ $part ][ $o['key'] ] : null;
 					if ( $o['part'] === $part && ( $is !== $o['value'] || self::explained( $o ) ) ) {
 						unset( $open[ $n ] );
 					}
@@ -653,6 +939,7 @@ class GuardNgin_Watch {
 			}
 			$parts[ $part ] = $new;
 			$looks[ $part ] = isset( $looks[ $part ] ) ? 2 : 1;
+			$seen[ $part ]  = $time;
 			foreach ( $notes as $n => $when ) {
 				if ( 0 === strpos( $n, $part . ':' ) && $when['time'] <= $time ) {
 					unset( $notes[ $n ] );
@@ -663,13 +950,17 @@ class GuardNgin_Watch {
 		if ( self::readonly() ) {
 			return $out;
 		}
-		update_option( self::OPTION, array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'open' => $open ), false );
-		update_option( self::NOTES, $notes, false );
+		self::keep( self::OPTION, array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ) );
+		self::keep( self::NOTES, array( 'list' => $notes, 'broken' => false ) );
 		foreach ( $news as $id => $list ) {
 			$keys = array();
 			foreach ( array_slice( $list, 0, 8 ) as $one ) {
 				$word   = self::word( $one['part'], $one['key'], $now );
 				$keys[] = strlen( $word ) > 100 ? '...' . substr( $word, -97 ) : $word;
+			}
+			if ( 'watch-picture' === $id ) {
+				// Whatever was hidden this way is most likely an administrator: name them all.
+				$keys = array_merge( $keys, array_slice( array_column( isset( $now['admins'] ) ? $now['admins'] : array(), 'login' ), 0, 20 ) );
 			}
 			self::event( $id, array( 'found' => 'check', 'count' => count( $list ), 'what' => $keys ), 'found' );
 		}
@@ -695,6 +986,10 @@ class GuardNgin_Watch {
 					return self::is_known( $b['login'] ) ? 'watch-admin-known' : 'watch-admin-new';
 				}
 				return $a['email'] !== $b['email'] ? 'watch-admin-email' : 'watch-admin-password';
+			case 'supers':
+				return null === $b ? '' : ( self::is_known( $key ) ? 'watch-admin-known' : 'watch-admin-new' );
+			case 'approved':
+				return null === $b ? '' : 'watch-approved';
 			case 'plugins':
 				return null === $b ? 'watch-plugin-deleted' : 'watch-plugin-installed';
 			case 'active':
@@ -702,7 +997,7 @@ class GuardNgin_Watch {
 			case 'mu':
 				return null === $b || 'known' === $b ? '' : 'watch-file-mu';
 			case 'loaders':
-				return null === $b || 'known' === $b || self::by_cache( $key ) ? '' : 'watch-file-loader';
+				return null === $b || 'known' === $b || self::by_cache( $key, $a, $b ) ? '' : 'watch-file-loader';
 			case 'uploads':
 				return null === $b ? '' : 'watch-file-uploads';
 		}
@@ -714,18 +1009,15 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * WP Rocket writes its loader file again with every change of its settings: that is no news.
+	 * WP Rocket writes its loader file again now and then. That is no news while the structure is the one from before.
 	 *
-	 * @param string $name File in wp-content.
+	 * @param string      $name File in wp-content.
+	 * @param string|null $a    Sums before.
+	 * @param string      $b    Sums now.
 	 * @return bool
 	 */
-	private static function by_cache( $name ) {
-		if ( 'advanced-cache.php' !== $name || ! GuardNgin_Tools::active( 'wp-rocket/wp-rocket.php' ) ) {
-			return false;
-		}
-		$text = (string) @file_get_contents( WP_CONTENT_DIR . '/' . $name ); // phpcs:ignore
-		// Its own file loads the plugin and nothing else. Code that decodes or runs something is not from WP Rocket.
-		return false !== strpos( $text, 'WP_ROCKET' ) && ! preg_match( '~\b(ev[a]l|assert|create_function|base64_[d]ecode|gz\w+|str_rot13|hex2bin|curl_\w+|fsockopen)\s*\(|\$_(POST|REQUEST|COOKIE)|https?://(?![\w.-]*wp-rocket\.me)~i', $text );
+	private static function by_cache( $name, $a, $b ) {
+		return 'advanced-cache.php' === $name && null !== $a && GuardNgin_Tools::active( 'wp-rocket/wp-rocket.php' ) && preg_match( '~^\w+ (\w+)\|\w+ \1$~', $a . '|' . $b );
 	}
 
 	/**
@@ -735,7 +1027,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function explained( $o ) {
-		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( $o['value']['login'] ) );
+		return $o['time'] < time() - self::DAYS * DAY_IN_SECONDS || ( in_array( $o['id'], array( 'watch-admin-new', 'watch-admin-known' ), true ) && self::is_known( 'supers' === $o['part'] ? $o['key'] : $o['value']['login'] ) );
 	}
 
 	/**
@@ -760,7 +1052,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	public static function is_first() {
-		$all = get_option( self::OPTION, array() );
+		$all = self::kept( self::OPTION )[0];
 		return empty( $all['looks'] ) || in_array( 1, $all['looks'], true );
 	}
 
@@ -770,7 +1062,7 @@ class GuardNgin_Watch {
 	 * @return array
 	 */
 	public static function open() {
-		$all = get_option( self::OPTION, array() );
+		$all = self::kept( self::OPTION )[0];
 		$out = array();
 		foreach ( isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array() as $o ) {
 			$now = 'admins' === $o['part'] ? array( 'admins' => array( $o['key'] => $o['value'] ) ) : array();
@@ -781,13 +1073,18 @@ class GuardNgin_Watch {
 	}
 
 	/**
-	 * Somebody looked at the unexplained changes and knows them. For a button later.
+	 * Somebody looked at the unexplained changes and knows them, also new names in the list of known administrators.
+	 * For a button later.
 	 */
 	public static function known() {
-		$all = get_option( self::OPTION, array() );
-		if ( is_array( $all ) && ! self::readonly() ) {
-			$all['open'] = array();
-			update_option( self::OPTION, $all, false );
+		if ( self::readonly() || ! self::may_approve() ) {
+			return;
+		}
+		list( $all, $ours ) = self::kept( self::OPTION );
+		if ( $ours ) {
+			$all['open']              = array();
+			$all['parts']['approved'] = array_fill_keys( array_map( 'strtolower', (array) GuardNgin_Settings::get( 'approved_admins' ) ), 1 );
+			self::keep( self::OPTION, $all );
 		}
 	}
 }

@@ -89,7 +89,7 @@ class GuardNgin_Check_Security {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
 		$real = wp_list_pluck( $rows, 'user_login' );
 		$seen = wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' );
-		$out  = self::judge_admins( $real, $seen, (array) GuardNgin_Settings::get( 'approved_admins' ) );
+		$out  = self::judge_admins( $real, $seen, GuardNgin_Watch::approved() );
 		$same = array();
 		foreach ( $rows as $u ) {
 			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
@@ -376,6 +376,10 @@ class GuardNgin_Check_Security {
 		};
 		// Another file that was loaded before the firewall came must be a firewall too.
 		$fine = static function ( $text ) use ( $real, $deep ) {
+			if ( preg_match( '~^[a-z][a-z0-9.+-]+:~i', $real( $text ) ) ) {
+				// Such as phar:, which can be code inside a picture.
+				return false;
+			}
 			return '' === $text || false === self::there( $real( $text ) ) || ( $deep && '' !== self::firewall_of( $real( $text ), false ) );
 		};
 		if ( $t::active( self::AIOS ) ) {

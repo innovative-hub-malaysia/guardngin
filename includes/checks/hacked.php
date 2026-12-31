@@ -21,8 +21,11 @@ class GuardNgin_Check_Hacked {
 	/** Characters of a text that are read at once. */
 	const PIECE = 300000;
 
+	/** Rows of a table that one question may go through. */
+	const ROWS = 1000;
+
 	/** Runs code that was hidden, or takes it from the visitor. */
-	const RUNS = '~\b(?:ev[a]l|ass[e]rt|create_[f]unction)\s*\(\s*@?\s*(?:base64_[d]ecode|gzinf[l]ate|gzunc[o]mpress|gzd[e]code|str_[r]ot13|strrev|hex2bin|(?:raw)?urldecode|unescape|atob|decodeURIComponent|String\.fromCharCode|\$_(?:POST|GET|REQUEST|COOKIE|SERVER)\b)|\b(?:gzinf[l]ate|gzunc[o]mpress|gzd[e]code|str_[r]ot13)\s*\(\s*(?:base64_[d]ecode|str_[r]ot13|strrev|hex2bin)\s*\(|\$_(?:POST|GET|REQUEST|COOKIE)\s*\[[^\]]{1,60}\]\s*\(|\bev[a]l\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k|document\.write\s*\(\s*unescape\s*\(\s*["\'](?:%[0-9a-f]{2}){10}~i';
+	const RUNS = '~\b(?:ev[a]l|ass[e]rt|create_[f]unction)\s*\(\s*@?\s*(?:base64_[d]ecode|gzinf[l]ate|gzunc[o]mpress|gzd[e]code|str_[r]ot13|strrev|hex2bin|(?:raw)?urldecode|unescape|atob|decodeURIComponent|String\.fromCharCode|\$_(?:POST|GET|REQUEST|COOKIE|SERVER)\b)|\b(?:gzinf[l]ate|gzunc[o]mpress|gzd[e]code|str_[r]ot13)\s*\(\s*(?:base64_[d]ecode|str_[r]ot13|strrev|hex2bin)\s*\(|\$_(?:POST|GET|REQUEST|COOKIE)\s*\[[^\]]{1,60}\]\s*\(|document\.write\s*\(\s*unescape\s*\(\s*["\'](?:%[0-9a-f]{2}){10}~i';
 
 	/** Program code that has no reason to be hidden in a coded value. */
 	const PROGRAM = '~<\?php|\b(?:base64_[d]ecode|gzinf[l]ate|shell_[e]xec|passthru|proc_open|move_uploaded_file|fsockopen)\s*\(|\$_(?:POST|GET|REQUEST|COOKIE)\s*\[~i';
@@ -32,6 +35,29 @@ class GuardNgin_Check_Hacked {
 
 	/** Style that hides an element. */
 	const HIDES = 'display\s*:\s*none|visibility\s*:\s*hidden|(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-\d{3,}|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|height\s*:\s*[01]px[^"\']*overflow\s*:\s*hidden|overflow\s*:\s*hidden[^"\']*height\s*:\s*[01]px';
+
+	/** Script that was packed to make it short. Sliders and old players do this too: it is unpacked and judged. */
+	const PACKED = '~\bev[a]l\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k~i';
+
+	/** Hides an element outside the screen or without a size. Nobody needs that for a tab or a popup. */
+	const AWAY = '~(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-\d{3,}|font-size\s*:\s*0(?![.\d])~i';
+
+	/** Names of elements that open with a click: hidden until then is normal. */
+	const OPENS = '~\b(?:class|id|role|data-[\w-]+)\s*=\s*["\'][^"\']*(?:tab|acc|popup|pop-up|modal|menu|nav|toggle|collaps|drop|slide|panel|dialog|lightbox|overlay|faq|more|mobile|hidden-|sub-|wa-|chat|carousel)~i';
+
+	/**
+	 * Which of the words belong together, and which websites write about it as their own subject.
+	 *
+	 * @var array Subject => words of spam, words in the name, menu or old pages of a website where they are normal.
+	 */
+	const SUBJECTS = array(
+		'medicine' => array( '~viagra|cialis|levitra|sildenafil|tadalafil|pharmacy|виагра~iu', '~pharma|farmasi|apotek|clinic|klinik|\bhealth|kesihatan|\bsihat|medic|perubatan|doctor|doktor|hospital|\bdrugs?\b|viagra|sildenafil|药|藥|医|醫|诊所|健康~iu' ),
+		'loans'    => array( '~loan|pinjaman|pinjol|kredit|贷款|貸款|займ~iu', '~\bloans?\b|credit|kredit|financ|kewangan|\bbank|pinjam|lend(?:er|ing)|money|mortgage|propert|hartanah|real estate|realt[yo]|\bcars?\b|\bauto|motor|贷|貸|房|地产|地產|金融|银行|銀行|信用|汽车|汽車~iu' ),
+		'casinos'  => array( '~casino|gambling|betting|sportsbook|poker|slots? online|online slots?|赌场|賭場|娱乐城|娛樂城|カジノ|казино|카지노|คาสิโน~iu', '~casino|poker|\bgaming|hotel|resort|travel|\btours?\b|touris|holiday|vacation|cruise|pelancongan|percutian|macau|genting|酒店|旅游|旅遊|旅行|度假|澳门|澳門|云顶|雲頂|ホテル~iu' ),
+	);
+
+	/** Words that hardly anybody uses but spam. */
+	const ONLY_SPAM = '~kamagra|gacor|situs slot|judi|togel|sbobet|maxwin|pinjol|replica watch|cheap jerseys|essay writing|kredit ohne|cá cược|nhà cái|sòng bạc|六合彩|百家乐|百家樂|スーパーコピー|激安通販|สล็อต|บาคาร่า|พนัน|ставки|바카라|토토~iu';
 
 	/** Words of the usual spam, in the languages it comes in. */
 	const SPAM = '~\b(?:viagra|cialis|levitra|sildenafil|tadalafil|kamagra|online pharmacy|casinos?|gambling|sportsbook|sports? betting|online betting|slot gacor|slots? online|online slots?|situs slot|judi (?:online|bola|slot)|agen judi|togel|sbobet|maxwin|poker online|online poker|payday loans?|quick loans?|instant loans?|cash loans?|pinjaman (?:online|wang)|pinjol|replica watch(?:es)?|cheap jerseys|escort service|porn|essay writing service|kredit ohne schufa|cá cược|nhà cái|sòng bạc)\b|博彩|赌场|賭場|娱乐城|娛樂城|六合彩|百家乐|百家樂|贷款|貸款|カジノ|スーパーコピー|激安通販|คาสิโน|สล็อต|บาคาร่า|พนัน|казино|займы? онлайн|виагра|ставки на спорт|카지노|바카라|토토사이트~iu';
@@ -71,7 +97,12 @@ class GuardNgin_Check_Hacked {
 	public static function picture() {
 		GuardNgin_Runner::load( 'security' );
 		$start = time();
-		return self::unread( GuardNgin_Watch::compare( GuardNgin_Watch::look(), $start ) );
+		$out   = self::unread( GuardNgin_Watch::compare( GuardNgin_Watch::look(), $start ) );
+		if ( '' === GuardNgin_Watch::keys() ) {
+			$out[] = GuardNgin_Tools::item( 'hacked-no-keys', 'ask', 'wp-config.php has no security keys of its own', 'Ask the hosting company to put the eight security keys (AUTH_KEY and so on) into wp-config.php. ' .
+				'WordPress keeps them in the database now, so whoever can write there can also change what GuardNgin compares with. Everybody has to log in again afterwards.' );
+		}
+		return $out;
 	}
 
 	/**
@@ -107,7 +138,7 @@ class GuardNgin_Check_Hacked {
 	 * @return array
 	 */
 	private static function unread( $r ) {
-		$words = array( 'admins' => 'administrators', 'settings' => 'settings', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads' );
+		$words = array( 'admins' => 'administrators', 'settings' => 'settings', 'approved' => 'known administrators', 'supers' => 'administrators of the network', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads' );
 		return $r['unread'] ? array( GuardNgin_Tools::item( 'hacked-not-compared' . ( array( 'uploads' ) === $r['unread'] ? '-uploads' : '' ), 'ask', 'Could not be compared with the last check: ' . count( $r['unread'] ), GuardNgin_Tools::join( array_intersect_key( $words, array_flip( $r['unread'] ) ) ) . '. The database or the server did not answer. Check again. When it stays, ask the hosting company whether PHP may read wp-content.' ) ) : array();
 	}
 
@@ -223,18 +254,36 @@ class GuardNgin_Check_Hacked {
 	 *
 	 * @param string $text  Text.
 	 * @param array  $own   Hosts of this website.
-	 * @param string $about Name and description of the website: its own subject is no spam.
+	 * @param string $about What the website is about, see about(): its own subject is no spam.
 	 * @param int    $deep  How many coded values are inside each other.
-	 * @return array code, spam, script = short piece or empty; hosts = unknown servers; unread = not judged completely.
+	 * @return array code, spam, script = short piece or empty; weak = kind => short piece, signs that are often normal;
+	 *               hosts = unknown servers; unread = not judged completely.
 	 */
 	public static function judge( $text, $own, $about = '', $deep = 0 ) {
-		$r    = array( 'code' => '', 'spam' => '', 'script' => '', 'hosts' => array(), 'unread' => false );
+		$r    = array( 'code' => '', 'spam' => '', 'script' => '', 'weak' => array(), 'hosts' => array(), 'unread' => false );
+		$raw  = $text;
 		$text = self::plain( $text );
 		if ( self::found( self::RUNS, $text, $r, $m ) ) {
 			$r['code'] = self::excerpt( $text, $m[0][1] );
 		}
-		foreach ( self::decoded( $text, $r ) as $one ) {
+		foreach ( array_merge( self::decoded( $text, $r ), self::packed( $raw, $r ) ) as $one ) {
 			list( $kind, $inside, $at ) = $one;
+			if ( 'value' === $kind && preg_match( '~</\w+>~', $inside ) ) {
+				// HTML of a page builder. Code that it shows to the reader does nothing; code outside of that is a sign.
+				$shown = (string) preg_replace( '~<(code|pre|textarea)\b[^>]*>.*?</\1>~is', ' ', $inside );
+				$words = preg_match_all( self::PROGRAM, $shown, $m );
+				if ( false === $words ) {
+					$r['unread'] = true;
+				} elseif ( $words < 2 && ! preg_match( '~<\?(?:php|=)~i', $shown ) ) {
+					// The name of one function in a text is no program.
+					if ( self::found( self::PROGRAM, $inside, $r ) ) {
+						$r['weak']['program code shown in a text'] = self::excerpt( $text, $at );
+					}
+					$inside = (string) preg_replace( self::PROGRAM, ' ', $shown );
+				} else {
+					$inside = $shown;
+				}
+			}
 			if ( self::found( 'secret' === $kind ? self::SECRET : self::PROGRAM, $inside, $r ) ) {
 				$r['code'] = $r['code'] ? $r['code'] : self::excerpt( $text, $at );
 			} elseif ( $deep < 3 && ! preg_match( '~[\x00-\x08]~', $inside ) ) {
@@ -243,12 +292,20 @@ class GuardNgin_Check_Hacked {
 				foreach ( array( 'code', 'spam', 'script' ) as $k ) {
 					$r[ $k ] = $r[ $k ] ? $r[ $k ] : $in[ $k ];
 				}
+				$r['weak']  += $in['weak'];
 				$r['hosts']  = array_merge( $r['hosts'], $in['hosts'] );
 				$r['unread'] = $r['unread'] || $in['unread'];
 			}
 		}
 		self::scripts( $text, $own, $r );
 		self::links( $text, $own, $about, $r );
+		if ( self::found( self::PACKED, $text, $r, $m ) ) {
+			$r['weak']['packed script'] = self::excerpt( $text, $m[0][1] );
+		}
+		if ( 0 === $deep && count( $r['weak'] ) > 1 && ! $r['code'] && ! $r['spam'] && ! $r['script'] ) {
+			// Each of them is often normal, together they are not.
+			$r['script'] = implode( ' + ', array_keys( $r['weak'] ) );
+		}
 		$r['hosts'] = array_values( array_unique( $r['hosts'] ) );
 		return $r;
 	}
@@ -310,6 +367,58 @@ class GuardNgin_Check_Hacked {
 	}
 
 	/**
+	 * Packed scripts in a text, unpacked.
+	 *
+	 * @param string $raw Text as it is in the database, because the packed script needs its own signs.
+	 * @param array  $r   Result of judge(). Changed by this function.
+	 * @return array As decoded().
+	 */
+	private static function packed( $raw, &$r ) {
+		$out = array();
+		if ( ! self::found( self::PACKED, $raw, $r ) ) {
+			return $out;
+		}
+		// Inside JSON each backslash is there twice.
+		foreach ( array_unique( array( $raw, str_replace( '\\\\', '\\', $raw ) ) ) as $text ) {
+			if ( false === preg_match_all( '~\}\s*\(\s*\'((?:[^\'\\\\]|\\\\.)*+)\'\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\'((?:[^\'\\\\]|\\\\.)*+)\'\.split\(~s', $text, $m, PREG_SET_ORDER ) ) {
+				$r['unread'] = true;
+				continue;
+			}
+			foreach ( array_slice( $m, 0, 20 ) as $one ) {
+				$out[] = array( 'packed', self::unpacked( $one[1], (int) $one[2], explode( '|', $one[3] ) ), 0 );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A packed script as it was before: each short word stands for one of the list.
+	 *
+	 * @param string $text  Packed script.
+	 * @param int    $base  Number of different signs in the short words.
+	 * @param array  $words The words.
+	 * @return string
+	 */
+	private static function unpacked( $text, $base, $words ) {
+		$signs = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+		return (string) preg_replace_callback(
+			'~\b\w{1,4}\b~',
+			static function ( $m ) use ( $base, $words, $signs ) {
+				$n = 0;
+				foreach ( str_split( $m[0] ) as $sign ) {
+					$at = strpos( $signs, $sign );
+					if ( false === $at || $at >= $base ) {
+						return $m[0];
+					}
+					$n = $n * $base + $at;
+				}
+				return isset( $words[ $n ] ) && '' !== $words[ $n ] ? $words[ $n ] : $m[0];
+			},
+			stripslashes( $text )
+		);
+	}
+
+	/**
 	 * Scripts and frames of unknown servers.
 	 *
 	 * @param string $text Text.
@@ -330,8 +439,12 @@ class GuardNgin_Check_Hacked {
 			}
 			$tag    = isset( $one[2][0] ) ? $one[2][0] : '';
 			$hidden = isset( $one[1][0] ) && 'iframe' === strtolower( $one[1][0] ) && preg_match( '~' . self::HIDES . '|\b(?:width|height)\s*[=:]\s*["\']?\s*[01](?:px)?\s*(?:["\'\s;>]|$)~i', $tag );
-			if ( $hidden || preg_match( self::CHEAP, $host ) || preg_match( '~^(?:\d{1,3}(?:\.\d{1,3}){3}|0x[0-9a-f]+|\d{8,10}|\[.*)$~i', $host ) ) {
+			$cheap  = preg_match( self::CHEAP, $host ) || preg_match( '~^(?:\d{1,3}(?:\.\d{1,3}){3}|0x[0-9a-f]+|\d{8,10}|\[.*)$~i', $host );
+			if ( $cheap || ( $hidden && preg_match( self::AWAY, $tag ) ) ) {
 				$r['script'] = $r['script'] ? $r['script'] : ( $hidden ? 'hidden frame of ' : 'script of ' ) . $host;
+			} elseif ( $hidden ) {
+				// Booking windows and counters of partners are hidden too.
+				$r['weak']['hidden frame'] = $host;
 			}
 			$r['hosts'][] = $host;
 		}
@@ -342,7 +455,7 @@ class GuardNgin_Check_Hacked {
 	 *
 	 * @param string $text Text.
 	 * @param array  $r    Result of judge(). Changed by this function.
-	 * @return array Pieces of HTML.
+	 * @return array Each: piece of HTML, how hidden: 2 = outside the screen or by a script, 1 = hidden, 0 = it opens with a click.
 	 */
 	private static function invisible( $text, &$r ) {
 		$out   = array();
@@ -372,13 +485,13 @@ class GuardNgin_Check_Hacked {
 					break;
 				}
 			}
-			$out[] = substr( $part, 0, $end );
+			$out[] = array( substr( $part, 0, $end ), preg_match( self::AWAY, $one[0][0] ) || ! preg_match( '~' . self::HIDES . '~i', $one[0][0] ) ? 2 : ( preg_match( self::OPENS, $one[0][0] ) ? 0 : 1 ) );
 		}
 		return $out;
 	}
 
 	/**
-	 * Links to other websites.
+	 * Links to other websites that are not on the list of normal ones.
 	 *
 	 * @param string $text Text.
 	 * @param array  $own  Hosts of this website.
@@ -395,7 +508,8 @@ class GuardNgin_Check_Hacked {
 		foreach ( $m as $one ) {
 			$url  = '' !== $one[1][0] ? $one[1][0] : ( '' !== $one[2][0] ? $one[2][0] : $one[3][0] );
 			$host = self::foreign( $url, $own );
-			if ( $host ) {
+			// Links to WhatsApp, Facebook and the like are never spam, whatever their text says.
+			if ( $host && ! self::in_list( $host, self::HOSTS ) ) {
 				$words = self::spam_word( wp_strip_all_tags( $one[4][0] ) . ' ' . str_replace( array( '-', '_', '/', '+', '.' ), ' ', rawurldecode( $url ) ) );
 				$out[] = array( $host, $words ? $words : ( preg_match( self::SPAM_HOST, $host ) ? $host : '' ), $one[0][1] );
 			}
@@ -415,12 +529,58 @@ class GuardNgin_Check_Hacked {
 	}
 
 	/**
-	 * Spam links: hidden ones with a word of the usual spam, many hidden ones to unknown websites, or several open ones
-	 * on a website with another subject.
+	 * Is this word normal on a website about this?
+	 *
+	 * @param string $word  Word of the usual spam, or a host with one.
+	 * @param string $about What the website is about.
+	 * @return bool
+	 */
+	public static function own_subject( $word, $about ) {
+		if ( '' !== $word && false !== stripos( $about, $word ) ) {
+			return true;
+		}
+		if ( preg_match( self::ONLY_SPAM, $word ) ) {
+			return false;
+		}
+		foreach ( self::SUBJECTS as $one ) {
+			if ( preg_match( $one[0], $word ) && preg_match( $one[1], $about ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What this website is about: its name, description, addresses and menus. A subject of at least three of its oldest
+	 * pages and products counts too. Only old ones, because the pages of a hacker come later.
+	 *
+	 * @return string
+	 */
+	private static function about() {
+		global $wpdb;
+		$out = get_option( 'blogname' ) . ' ' . get_option( 'blogdescription' ) . ' ' . implode( ' ', self::own_hosts() );
+		foreach ( array_slice( array_unique( array_filter( (array) get_nav_menu_locations() ) ), 0, 5 ) as $menu ) {
+			foreach ( array_slice( (array) wp_get_nav_menu_items( $menu ), 0, 60 ) as $item ) {
+				$out .= is_object( $item ) ? ' ' . $item->title : '';
+			}
+		}
+		$titles = (array) $wpdb->get_col( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_type IN ( 'page', 'product' ) AND post_status = 'publish' AND post_date_gmt < %s ORDER BY ID LIMIT 200", gmdate( 'Y-m-d H:i:s', time() - 90 * DAY_IN_SECONDS ) ) );
+		foreach ( self::SUBJECTS as $one ) {
+			$some = preg_grep( $one[1], array_map( 'strval', $titles ) );
+			if ( $some && count( $some ) >= 3 ) {
+				$out .= ' ' . implode( ' ', array_slice( $some, 0, 3 ) );
+			}
+		}
+		return substr( wp_strip_all_tags( $out ), 0, 5000 );
+	}
+
+	/**
+	 * Spam links. A word of the usual spam is one sign, and only when it is not the subject of the website. Others are:
+	 * the link is hidden, a word that only spam uses, many links. Two signs are a finding, one is only information.
 	 *
 	 * @param string $text  Text.
 	 * @param array  $own   Hosts of this website.
-	 * @param string $about Name and description of the website.
+	 * @param string $about What the website is about.
 	 * @param array  $r     Result of judge(). Changed by this function.
 	 */
 	private static function links( $text, $own, $about, &$r ) {
@@ -428,29 +588,43 @@ class GuardNgin_Check_Hacked {
 			return;
 		}
 		$strange = array();
-		foreach ( self::invisible( $text, $r ) as $part ) {
+		foreach ( self::invisible( $text, $r ) as $one ) {
+			list( $part, $hidden ) = $one;
 			foreach ( self::anchors( $part, $own, $r ) as $a ) {
-				if ( $a[1] ) {
-					$r['spam'] = 'hidden link: ' . $a[1] . ' (' . $a[0] . ')';
-					return;
+				if ( $a[1] && ! self::own_subject( $a[1], $about ) ) {
+					if ( $hidden || preg_match( self::ONLY_SPAM, $a[1] ) ) {
+						$r['spam'] = 'hidden link: ' . $a[1] . ' (' . $a[0] . ')';
+						return;
+					}
+					$r['weak']['link with a word of spam'] = $a[1] . ' (' . $a[0] . ')';
+				} elseif ( $a[1] && 2 === $hidden ) {
+					$r['weak']['link outside the screen'] = $a[1] . ' (' . $a[0] . ')';
 				}
-				if ( ! self::in_list( $a[0], self::HOSTS ) ) {
-					$strange[ $a[0] ] = true;
-				}
+				$strange[ $a[0] ] = max( $hidden, isset( $strange[ $a[0] ] ) ? $strange[ $a[0] ] : 0 );
 			}
 		}
-		if ( count( $strange ) >= 5 ) {
-			$r['spam'] = 'hidden links to ' . count( $strange ) . ' websites, such as ' . key( $strange );
+		if ( count( array_filter( $strange ) ) >= 5 ) {
+			$r['spam'] = 'hidden links to ' . count( array_filter( $strange ) ) . ' websites, such as ' . key( array_filter( $strange ) );
 			return;
 		}
-		$open = array();
+		$open  = array();
+		$hosts = array();
+		$only  = 0;
 		foreach ( self::anchors( $text, $own, $r ) as $a ) {
-			if ( $a[1] && ! self::in_list( $a[0], self::HOSTS ) && false === stripos( $about, $a[1] ) ) {
-				$open[] = $a[1] . ' (' . $a[0] . ')';
+			if ( $a[1] && ! self::own_subject( $a[1], $about ) ) {
+				$open[]  = $a[1] . ' (' . $a[0] . ')';
+				$hosts[] = $a[0];
+				$only   += preg_match( self::ONLY_SPAM, $a[1] );
 			}
 		}
-		if ( count( $open ) >= 3 ) {
+		if ( count( $open ) < 3 ) {
+			return;
+		}
+		// An article links to several sources once. Spam repeats one website, or comes in large numbers.
+		if ( $only || max( array_count_values( $hosts ) ) >= 3 || count( $open ) >= 10 ) {
 			$r['spam'] = count( $open ) . ' links: ' . $open[0];
+		} else {
+			$r['weak']['links with words of spam'] = count( $open ) . ' links: ' . $open[0];
 		}
 	}
 
@@ -492,11 +666,11 @@ class GuardNgin_Check_Hacked {
 	 * @param string $name  Name.
 	 * @param string $value Value as it is in the database.
 	 * @param array  $own   Hosts of this website.
-	 * @param string $about Name and description of the website.
+	 * @param string $about What the website is about.
 	 * @return array As judge(), and odd = a random name with a large coded value.
 	 */
 	public static function judge_option( $name, $value, $own, $about = '' ) {
-		$none = array( 'code' => '', 'spam' => '', 'script' => '', 'hosts' => array(), 'unread' => false, 'odd' => false );
+		$none = array( 'code' => '', 'spam' => '', 'script' => '', 'weak' => array(), 'hosts' => array(), 'unread' => false, 'odd' => false );
 		// Our own results and events show what was found, so they would be found again. News of other websites is not ours.
 		if ( in_array( $name, array( 'guardngin_results', 'guardngin_jobs', 'guardngin_events', 'guardngin_history' ), true ) || preg_match( '~^_(?:site_)?transient_(?:timeout_|feed_|dash_)~', $name ) ) {
 			return $none;
@@ -513,14 +687,14 @@ class GuardNgin_Check_Hacked {
 	/**
 	 * Where to look in the database: settings, contents, and the pages of page builders. Not what visitors sent.
 	 *
-	 * @return array Each: id column, name column, text column, tables and condition.
+	 * @return array Each: id column, name column, text column, tables and condition, table, id column in it.
 	 */
 	private static function sources() {
 		global $wpdb;
 		return array(
-			array( 'option_id', 'option_name', 'option_value', "$wpdb->options WHERE 1 = 1" ),
-			array( 'ID', 'post_type', 'post_content', "$wpdb->posts WHERE post_content <> '' AND post_status NOT IN ( 'trash', 'auto-draft' ) AND post_type NOT IN ( 'revision', 'oembed_cache', 'flamingo_inbound', 'flamingo_outbound', 'flamingo_contact', 'feedback', 'nf_sub', 'scheduled-action' )" ),
-			array( 'm.meta_id', "CONCAT( p.post_type, ' ', p.ID )", 'm.meta_value', "$wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key IN ( '_elementor_data', '_fl_builder_data', '_bricks_page_content_2', '_bricks_page_header_2', '_bricks_page_footer_2', 'ct_builder_shortcodes', 'ct_builder_json' ) AND p.post_type <> 'revision' AND p.post_status NOT IN ( 'trash', 'auto-draft' )" ),
+			array( 'option_id', 'option_name', 'option_value', "$wpdb->options WHERE 1 = 1", $wpdb->options, 'option_id' ),
+			array( 'ID', 'post_type', 'post_content', "$wpdb->posts WHERE post_content <> '' AND post_status NOT IN ( 'trash', 'auto-draft' ) AND post_type NOT IN ( 'revision', 'oembed_cache', 'flamingo_inbound', 'flamingo_outbound', 'flamingo_contact', 'feedback', 'nf_sub', 'scheduled-action' )", $wpdb->posts, 'ID' ),
+			array( 'm.meta_id', "CONCAT( p.post_type, ' ', p.ID )", 'm.meta_value', "$wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key IN ( '_elementor_data', '_fl_builder_data', '_bricks_page_content_2', '_bricks_page_header_2', '_bricks_page_footer_2', 'ct_builder_shortcodes', 'ct_builder_json' ) AND p.post_type <> 'revision' AND p.post_status NOT IN ( 'trash', 'auto-draft' )", $wpdb->postmeta, 'meta_id' ),
 		);
 	}
 
@@ -532,29 +706,47 @@ class GuardNgin_Check_Hacked {
 	 */
 	public static function database( $job ) {
 		global $wpdb;
-		$job->data += array( 'from' => 0, 'at' => 0, 'rows' => 0, 'failed' => 0, 'odd' => array(), 'code' => array(), 'spam' => array(), 'script' => array(), 'hosts' => array(), 'unread' => array() );
+		$job->data += array( 'from' => 0, 'at' => 0, 'end' => 0, 'about' => '', 'rows' => 0, 'failed' => 0, 'odd' => array(), 'code' => array(), 'spam' => array(), 'script' => array(), 'weak' => array(), 'hosts' => array(), 'unread' => array() );
 		$all        = self::sources();
 		$own        = self::own_hosts();
-		$about      = get_option( 'blogname' ) . ' ' . get_option( 'blogdescription' ) . ' ' . implode( ' ', $own );
+		if ( '' === $job->data['about'] ) {
+			$job->data['about'] = self::about();
+		}
 		while ( isset( $all[ $job->data['from'] ] ) ) {
-			list( $id, $name, $text, $where ) = $all[ $job->data['from'] ];
+			list( $id, $name, $text, $where, $table, $key ) = $all[ $job->data['from'] ];
+			if ( $job->data['at'] >= $job->data['end'] ) {
+				// The next rows of the table by their number, so that the database never has to go through all of it at once.
+				$end = $wpdb->get_var( $wpdb->prepare( "SELECT MAX( id ) FROM ( SELECT $key AS id FROM $table WHERE $key > %d ORDER BY $key LIMIT %d ) AS part", $job->data['at'], self::ROWS ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+				if ( $wpdb->last_error ) {
+					++$job->data['failed'];
+				}
+				if ( ! $end || $wpdb->last_error ) {
+					++$job->data['from'];
+					$job->data['at']  = 0;
+					$job->data['end'] = 0;
+					continue;
+				}
+				$job->data['end'] = (int) $end;
+			}
 			// phpcs:ignore WordPress.DB.PreparedSQL
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT $id AS id, $name AS name, CHAR_LENGTH( $text ) AS size, LEFT( $text, %d ) AS text FROM $where AND $id > %d ORDER BY $id LIMIT 10", self::PIECE, $job->data['at'] ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT $id AS id, $name AS name, CHAR_LENGTH( $text ) AS size, LEFT( $text, %d ) AS text FROM $where AND $id > %d AND $id <= %d ORDER BY $id LIMIT 10", self::PIECE, $job->data['at'], $job->data['end'] ) );
 			if ( $wpdb->last_error || ! is_array( $rows ) ) {
 				++$job->data['failed'];
 				$rows = array();
 			}
 			foreach ( $rows as $row ) {
-				self::row( $job, $row, $job->data['from'], $own, $about );
+				self::row( $job, $row, $job->data['from'], $own );
 				$job->data['at'] = (int) $row->id;
 				++$job->data['rows'];
 				if ( ! GuardNgin_Job::more() ) {
 					return null;
 				}
 			}
-			if ( ! $rows ) {
-				++$job->data['from'];
-				$job->data['at'] = 0;
+			if ( count( $rows ) < 10 ) {
+				$job->data['at'] = $job->data['end'];
+				if ( ! GuardNgin_Job::more() ) {
+					return null;
+				}
 			}
 		}
 		return self::report( $job->data );
@@ -567,10 +759,10 @@ class GuardNgin_Check_Hacked {
 	 * @param object        $row   id, name, size, text.
 	 * @param int           $from  Number of the source.
 	 * @param array         $own   Hosts of this website.
-	 * @param string        $about Name and description of the website.
 	 */
-	private static function row( $job, $row, $from, $own, $about ) {
+	private static function row( $job, $row, $from, $own ) {
 		global $wpdb;
+		$about = $job->data['about'];
 		list( $id, , $text, $where ) = self::sources()[ $from ];
 
 		$label = 0 === $from ? ( 0 === strpos( $row->name, 'widget_' ) ? 'widgets (' . $row->name . ')' : 'setting ' . substr( $row->name, 0, 80 ) ) : ( 1 === $from ? $row->name . ' ' . $row->id : $row->name );
@@ -585,6 +777,11 @@ class GuardNgin_Check_Hacked {
 			foreach ( array( 'spam', 'script' ) as $k ) {
 				if ( $r[ $k ] && count( $job->data[ $k ] ) < 200 ) {
 					$job->data[ $k ][ $label ] = $r[ $k ];
+				}
+			}
+			foreach ( $r['weak'] as $kind => $piece ) {
+				if ( count( $job->data['weak'] ) < 200 ) {
+					$job->data['weak'][ $label ] = $kind . ': ' . $piece;
 				}
 			}
 			foreach ( $r['hosts'] as $host ) {
@@ -640,8 +837,12 @@ class GuardNgin_Check_Hacked {
 		if ( $d['spam'] ) {
 			$out[] = $t::item( 'hacked-spam', 'ask', 'Spam links on this website: ' . count( $d['spam'] ), $list( $d['spam'] ) . '. Usually put there by a hacker, and often not visible. The number is the one in the address when you edit the page. Make a backup before you take them out, and find out how they came there.' );
 		}
+		$weak = array_diff_key( $d['weak'], $d['odd'], $d['code'], $d['spam'], $d['script'] );
+		if ( $weak ) {
+			$out[] = $t::item( 'hacked-weak', 'info', 'Small signs that are usually normal: ' . count( $weak ), $list( $weak ) . '. One such sign alone is no hack: hotels, clinics, lenders, booking windows and old sliders have them. Look at them when something else is found too.' );
+		}
 		if ( $d['script'] ) {
-			$out[] = $t::item( 'hacked-scripts', 'ask', 'Scripts or hidden frames of a doubtful server: ' . count( $d['script'] ), $list( $d['script'] ) . '. Normal services do not use such an address. Find out who put it there. The number is the one in the address when you edit the page.' );
+			$out[] = $t::item( 'hacked-scripts', 'ask', 'Doubtful scripts or hidden frames: ' . count( $d['script'] ), $list( $d['script'] ) . '. Normal services do not use such addresses, or several of these signs together. Find out who put it there. The number is the one in the address when you edit the page.' );
 		} elseif ( $d['hosts'] ) {
 			$hosts = array();
 			foreach ( $d['hosts'] as $host => $label ) {
@@ -745,7 +946,8 @@ class GuardNgin_Check_Hacked {
 	/** Who asks for a page: name => browser, address where the visitor comes from. */
 	const EYES = array(
 		'visitor' => array( 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', '' ),
-		'google'  => array( 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/131.0.0.0 Safari/537.36', '' ),
+		'google'  => array( 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', '' ),
+		'phone'   => array( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', '' ),
 		'search'  => array( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', 'https://www.google.com/' ),
 	);
 
@@ -753,7 +955,8 @@ class GuardNgin_Check_Hacked {
 	const LIMIT = 'A hacker who looks at the internet address of Google itself is not found this way: the URL inspection in Google Search Console shows what Google really gets.';
 
 	/**
-	 * Some pages as a visitor, as Google, and as a visitor who comes from a Google search. A difference counts only when
+	 * Some pages as a visitor with a computer and with a phone, as Google (which looks with a phone), and as a visitor
+	 * with a phone who comes from a Google search. A difference to both normal visitors counts, and only when
 	 * it is there twice, because pages with changing parts are normal.
 	 *
 	 * @param GuardNgin_Job $job Place.
@@ -766,7 +969,7 @@ class GuardNgin_Check_Hacked {
 		$aios       = (array) get_option( 'aio_wp_security_configs', array() );
 		$job->data += array( 'got' => array(), 'bad' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
 		$own        = self::own_hosts();
-		$eyes       = $job->data['closed'] ? array( 'visitor', 'search' ) : array( 'visitor', 'google', 'search' );
+		$eyes       = $job->data['closed'] ? array( 'visitor', 'phone', 'search' ) : array( 'visitor', 'phone', 'google', 'search' );
 		while ( $job->data['pages'] ) {
 			$name = key( $job->data['pages'] );
 			$url  = current( $job->data['pages'] );
@@ -867,20 +1070,21 @@ class GuardNgin_Check_Hacked {
 	}
 
 	/**
-	 * Compare what the eyes saw. With two looks each, only what was there both times.
+	 * Compare what the eyes saw. With two looks each, only what was there both times. What a normal visitor gets with a
+	 * computer or with a phone is normal, and a title that changes between two normal looks is not compared.
 	 *
-	 * @param array $got visitor, google, search => list of seen().
+	 * @param array $got visitor, phone, google, search => list of seen().
 	 * @return array bad, unread.
 	 */
 	public static function differences( $got ) {
 		$out  = array( 'bad' => array(), 'unread' => array() );
 		$me   = $got['visitor'];
-		$who  = array( 'google' => 'Google', 'search' => 'a visitor from a Google search' );
+		$who  = array( 'phone' => 'a visitor with a phone', 'google' => 'Google', 'search' => 'a visitor from a Google search' );
 		$both = static function ( $list, $key ) {
 			$sets = array_column( $list, $key );
 			return 1 === count( $sets ) ? $sets[0] : array_intersect( ...$sets );
 		};
-		$mine = static function ( $key ) use ( $me ) {
+		$mine = static function ( $key ) use ( &$me ) {
 			return array_merge( ...array_column( $me, $key ) );
 		};
 		if ( count( array_filter( array_column( $me, 'to' ) ) ) === count( $me ) ) {
@@ -892,6 +1096,10 @@ class GuardNgin_Check_Hacked {
 		} ) ) {
 			$out['unread'][] = 'the page does not open for a visitor';
 			return $out;
+		}
+		$steady = 1 === count( array_unique( array_column( $me, 'title' ) ) );
+		if ( isset( $got['phone'] ) ) {
+			$steady = $steady && 1 === count( array_unique( array_column( $got['phone'], 'title' ) ) );
 		}
 		foreach ( array_intersect_key( $who, $got ) as $eye => $words ) {
 			$list = $got[ $eye ];
@@ -908,10 +1116,19 @@ class GuardNgin_Check_Hacked {
 			$codes = array_diff( array_column( $list, 'code' ), array( 200 ) );
 			if ( $codes ) {
 				$out['unread'][] = $words . ( end( $codes ) ? ' gets the answer ' . end( $codes ) : ' gets no answer' );
+				if ( 'phone' === $eye ) {
+					// Google looks with a phone too: without this there is nothing to compare with.
+					return $out;
+				}
+				continue;
+			}
+			if ( 'phone' === $eye ) {
+				// Another page for phones is normal, only sending them away is not.
+				$me = array_merge( $me, $list );
 				continue;
 			}
 			$titles = array_column( $list, 'title' );
-			if ( ! array_intersect( $titles, array_column( $me, 'title' ) ) ) {
+			if ( $steady && ! array_intersect( $titles, array_column( $me, 'title' ) ) ) {
 				$out['bad'][] = $words . ' gets another title: ' . ( $titles[0] ? $titles[0] : '(empty)' );
 			}
 			$more = array_diff( $both( $list, 'words' ), $mine( 'words' ) );
@@ -963,7 +1180,7 @@ class GuardNgin_Check_Hacked {
 				return null;
 			}
 		}
-		$about = get_option( 'blogname' ) . ' ' . get_option( 'blogdescription' ) . ' ' . implode( ' ', $own );
+		$about = self::about();
 		while ( $job->data['todo'] || ( ! $job->data['read'] && $job->data['guess'] ) ) {
 			$sure = (bool) $job->data['todo'];
 			$url  = $sure ? array_shift( $job->data['todo'] ) : array_shift( $job->data['guess'] );
@@ -978,7 +1195,7 @@ class GuardNgin_Check_Hacked {
 				if ( $found['hosts'] ) {
 					$job->data['bad'][] = $name . ' has addresses of ' . GuardNgin_Tools::join( $found['hosts'], 3 );
 				}
-				$job->data['spam'] = array_slice( array_merge( $job->data['spam'], $found['spam'] ), 0, 50 );
+				$job->data['spam'] = array_slice( array_merge( $job->data['spam'], $found['spam'] ), 0, 100 );
 				$job->data['n']   += $found['n'];
 				if ( 'sitemapindex' === strtolower( $kind[1] ) ) {
 					// The first and the last ones: spam pages are new.
@@ -1000,7 +1217,7 @@ class GuardNgin_Check_Hacked {
 	 *
 	 * @param string $xml   Sitemap.
 	 * @param array  $own   Hosts of this website.
-	 * @param string $about Name and description of the website.
+	 * @param string $about What the website is about.
 	 * @return array hosts = other websites, spam = own addresses with spam words, own = own addresses (first and last), n.
 	 */
 	public static function judge_sitemap( $xml, $own, $about = '' ) {
@@ -1016,7 +1233,7 @@ class GuardNgin_Check_Hacked {
 			}
 			$out['own'][] = $url;
 			$word         = self::spam_word( str_replace( array( '-', '_', '/', '+' ), ' ', rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) ) ) );
-			if ( $word && false === stripos( $about, $word ) ) {
+			if ( $word && ! self::own_subject( $word, $about ) ) {
 				$out['spam'][] = $word;
 			}
 		}
@@ -1032,14 +1249,30 @@ class GuardNgin_Check_Hacked {
 	 */
 	public static function report_sitemap( $d ) {
 		$t = 'GuardNgin_Tools';
+		$weak = '';
 		if ( count( $d['spam'] ) >= 3 ) {
-			$d['bad'][] = 'pages with spam words in the address: ' . count( $d['spam'] ) . ', such as ' . $d['spam'][0];
+			$weak = 'pages with spam words in the address: ' . count( $d['spam'] ) . ', such as ' . $d['spam'][0];
+			// A blog may write about something. Words that only spam uses, several subjects or a great many are more than that.
+			$kinds = array();
+			foreach ( $d['spam'] as $word ) {
+				$kind = $word;
+				foreach ( self::SUBJECTS as $name => $one ) {
+					$kind = preg_match( $one[0], $word ) ? $name : $kind;
+				}
+				$kinds[ $kind ] = true;
+			}
+			if ( preg_grep( self::ONLY_SPAM, $d['spam'] ) || count( $kinds ) > 1 || count( $d['spam'] ) >= 30 ) {
+				$d['bad'][] = $weak;
+			}
 		}
 		if ( $d['bad'] ) {
 			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap leads Google to other pages', $t::join( array_unique( $d['bad'] ), 6 ) . '. An old address of this website is usually left from a move: correct it in the SEO plugin. An unknown one is a sign of a hack.' );
 		}
 		if ( $d['unread'] ) {
 			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap could not be read', $t::join( $d['unread'], 4 ) . '. Open both in a browser. The sitemap is made by the SEO plugin.' );
+		}
+		if ( $weak ) {
+			return $t::item( 'hacked-sitemap', 'info', 'The sitemap has some pages about a subject that spam likes', $weak . '. Look whether the website really writes about this.' );
 		}
 		return $d['read'] ? $t::item( 'hacked-sitemap', 'ok', 'robots.txt and the sitemap name only this website', $d['n'] . ' addresses looked at.' ) : $t::item( 'hacked-sitemap', 'info', 'No sitemap found', 'Nothing in robots.txt leads to another website.' );
 	}

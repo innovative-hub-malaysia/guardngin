@@ -71,6 +71,11 @@ group( 'watch: files of the firewall', static function () {
 		return $s::firewall_of( put( $boot, $text ) );
 	};
 	$GLOBALS['options'] = $on;
+	put( WP_PLUGIN_DIR . '/all-in-one-wp-security-and-firewall/classes/firewall/wp-security-firewall.php' );
+	foreach ( array( 'phar:///x/a.jpg/b.php', 'data://text/plain,x', 'php://input' ) as $odd ) {
+		same( "aios: older file $odd", '', $is( aios_boot( '', $odd ) ) );
+	}
+	$GLOBALS['options'] = $on;
 	put( ABSPATH . 'wp-content/plugins/all-in-one-wp-security-and-firewall/classes/firewall/wp-security-firewall.php', '<?php' );
 	same( 'firewall: as written', 'All-In-One Security', $is( aios_boot() ) );
 	same( 'firewall: whole paths', 'All-In-One Security', $is( aios_boot( '', '', true ) ) );
@@ -188,7 +193,22 @@ group( 'watch: the copy of wp-config.php', static function () {
 
 // ---- Changes at once -------------------------------------------------------------------------------------------------
 
-if ( ! class_exists( 'GuardNgin_Events', false ) && ! is_file( GUARDNGIN_DIR . 'includes/class-guardngin-events.php' ) ) {
+// The real class when it is here. Before the branches are merged: the one of lane auto, when git has it.
+$real = GUARDNGIN_DIR . 'includes/class-guardngin-events.php';
+if ( ! class_exists( 'GuardNgin_Events', false ) && ! is_file( $real ) ) {
+	$text = (string) shell_exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' show lane-auto:includes/class-guardngin-events.php 2>/dev/null' );
+	$real = sys_get_temp_dir() . '/guardngin-events-' . getmypid() . '.php';
+	if ( false !== strpos( $text, 'class GuardNgin_Events' ) ) {
+		file_put_contents( $real, $text );
+		require $real;
+		unlink( $real );
+		$GLOBALS['real_events'] = true;
+	}
+} else {
+	class_exists( 'GuardNgin_Events', false ) || require $real;
+	$GLOBALS['real_events'] = true;
+}
+if ( ! class_exists( 'GuardNgin_Events', false ) ) {
 	/** As in lane auto: only what these tests need. */
 	class GuardNgin_Events {
 		public static $own = false;
@@ -214,12 +234,18 @@ if ( ! class_exists( 'GuardNgin_Events', false ) && ! is_file( GUARDNGIN_DIR . '
 	}
 }
 $GLOBALS['people'] = array();
+$GLOBALS['menu']   = array();
+defined( 'AUTH_KEY' ) || define( 'AUTH_KEY', 'only for the tests, long enough' );
 foreach ( array(
 	'get_userdata'    => 'return isset( $GLOBALS["people"][ $a ] ) ? clone $GLOBALS["people"][ $a ] : false;',
 	'get_user_meta'   => 'return isset( $GLOBALS["people"][ $a ] ) ? array_fill_keys( $GLOBALS["people"][ $a ]->roles, true ) : "";',
 	'wp_check_password' => 'return $b === "hash of " . $a;',
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
-	'is_super_admin'  => 'return false;',
+	'is_super_admin'  => 'return in_array( $a, $GLOBALS["supers"], true );',
+	'get_current_blog_id'    => 'return 1;',
+	'get_current_network_id' => 'return 1;',
+	'get_nav_menu_locations' => 'return $GLOBALS["menu"] ? array( "main" => 3 ) : array();',
+	'wp_get_nav_menu_items'  => 'return array_map( static function ( $t ) { return (object) array( "title" => $t ); }, $GLOBALS["menu"] );',
 	'_get_cron_array' => 'return $GLOBALS["cron"];',
 	'get_theme_root'  => 'return WP_CONTENT_DIR . "/themes";',
 ) as $name => $code ) {
@@ -228,10 +254,15 @@ foreach ( array(
 	}
 }
 
+$GLOBALS['supers'] = array();
+
 /** Users and options as the comparison reads them, and rows for the search. */
 class Watch_Db extends Fake_Db {
 	public $usermeta = 'wp_usermeta';
 	public $users    = 'wp_users';
+	public $sitemeta = 'wp_sitemeta';
+	public $titles   = array();
+	public $asked    = array();
 	public $down     = false;
 	public $table    = array();
 	public function get_blog_prefix() {
@@ -242,6 +273,18 @@ class Watch_Db extends Fake_Db {
 		$this->last_error = $this->down ? 'gone away' : '';
 		if ( $this->down ) {
 			return array();
+		}
+		if ( false !== strpos( $sql, 'wp_sitemeta' ) ) {
+			$logins = array();
+			foreach ( $GLOBALS['supers'] as $id ) {
+				$logins[] = $GLOBALS['people'][ $id ]->user_login;
+			}
+			return $logins ? array( (object) array( 'meta_value' => serialize( $logins ) ) ) : array();
+		}
+		if ( false !== strpos( $sql, 'user_login IN' ) ) {
+			return array_values( array_filter( $GLOBALS['people'], static function ( $u ) use ( $q ) {
+				return in_array( strtolower( $u->user_login ), $q[1][0], true );
+			} ) );
 		}
 		if ( false !== strpos( $sql, 'wp_usermeta' ) ) {
 			return array_values( array_filter( $GLOBALS['people'], static function ( $u ) {
@@ -255,24 +298,44 @@ class Watch_Db extends Fake_Db {
 			}
 			return $out;
 		}
-		foreach ( array( 'FROM wp_options' => 0, 'FROM wp_posts' => 1, 'FROM wp_postmeta' => 2 ) as $from => $n ) {
-			if ( false !== strpos( $sql, $from ) ) {
-				$out = array();
-				foreach ( isset( $this->table[ $n ] ) ? $this->table[ $n ] : array() as $id => $row ) {
-					if ( $id > $q[1][1] && count( $out ) < 10 ) {
-						$out[] = (object) array( 'id' => (string) $id, 'name' => $row[0], 'size' => (string) strlen( $row[1] ), 'text' => substr( $row[1], 0, $q[1][0] ) );
-					}
-				}
-				return $out;
+		$n = $this->source( $sql );
+		if ( null === $n ) {
+			return array();
+		}
+		$this->asked[] = $q[1][2] - $q[1][1];
+		$out           = array();
+		foreach ( $this->table[ $n ] as $id => $row ) {
+			if ( $id > $q[1][1] && $id <= $q[1][2] && count( $out ) < 10 ) {
+				$out[] = (object) array( 'id' => (string) $id, 'name' => $row[0], 'size' => (string) strlen( $row[1] ), 'text' => substr( $row[1], 0, $q[1][0] ) );
 			}
 		}
-		return array();
+		return $out;
+	}
+	/** Which of the three tables is this question about? */
+	private function source( $sql ) {
+		if ( ! preg_match( '~FROM (wp_options|wp_postmeta|wp_posts)\b~', $sql, $m ) ) {
+			return null;
+		}
+		$n = array_search( $m[1], array( 'wp_options', 'wp_posts', 'wp_postmeta' ), true );
+		return isset( $this->table[ $n ] ) ? $n : null;
 	}
 	public function get_var( $q ) {
+		$n = $this->source( $q[0] );
 		if ( false !== strpos( $q[0], 'SUBSTRING' ) ) {
-			return substr( $this->table[ false !== strpos( $q[0], 'wp_options' ) ? 0 : 1 ][ $q[1][2] ][1], $q[1][0] - 1, $q[1][1] );
+			return substr( $this->table[ $n ][ $q[1][2] ][1], $q[1][0] - 1, $q[1][1] );
+		}
+		if ( false !== strpos( $q[0], 'MAX( id )' ) ) {
+			$this->last_error = $this->down ? 'gone away' : '';
+			$ids              = array();
+			foreach ( null === $n || $this->down ? array() : array_keys( $this->table[ $n ] ) as $id ) {
+				$id > $q[1][0] && $ids[] = $id;
+			}
+			return $ids ? (string) max( array_slice( $ids, 0, $q[1][1] ) ) : null;
 		}
 		return parent::get_var( $q );
+	}
+	public function get_col( $q ) {
+		return false !== strpos( $q[0], 'SELECT post_title' ) ? $this->titles : parent::get_col( $q );
 	}
 }
 
@@ -311,6 +374,35 @@ function news() {
 	return $out;
 }
 
+/**
+ * Somebody saves the list of known administrators, with the filter of WordPress.
+ *
+ * @param array $logins Logins.
+ */
+function save_known( $logins ) {
+	$old = get_option( 'guardngin_settings' );
+	$new = apply_filters( 'pre_update_option_guardngin_settings', array( 'approved_admins' => $logins ) + $old, $old );
+	update_option( 'guardngin_settings', $new );
+}
+
+/**
+ * Change what the watch has kept, with a right signature.
+ *
+ * @param callable $do Changes the value.
+ */
+function edit_picture( $do ) {
+	$keep = new ReflectionMethod( 'GuardNgin_Watch', 'keep' );
+	PHP_VERSION_ID < 80100 && $keep->setAccessible( true );
+	$all = $GLOBALS['options'][ GuardNgin_Watch::OPTION ];
+	$do( $all );
+	$keep->invoke( null, GuardNgin_Watch::OPTION, $all );
+}
+
+/** An administrator who may change GuardNgin, or nobody. */
+function login_as( $id ) {
+	$GLOBALS['stub_user'] = array( 'id' => $id, 'caps' => $id ? array( 'manage_options', 'manage_network_options' ) : array() );
+}
+
 /** What the daily check does. */
 function daily() {
 	GuardNgin_Check_Hacked::picture();
@@ -324,6 +416,8 @@ function watched_site() {
 	$GLOBALS['wpdb']      = new Watch_Db();
 	$GLOBALS['main_site'] = true;
 	$GLOBALS['people']    = array();
+	$GLOBALS['supers']    = array();
+	login_as( 0 );
 	$GLOBALS['uploads']   = WP_CONTENT_DIR . '/uploads';
 	wipe( WP_CONTENT_DIR );
 	put( WP_CONTENT_DIR . '/uploads/2026/12/a.jpg' );
@@ -405,7 +499,7 @@ group( 'watch: hooks', static function () {
 	do_action( 'update_option_home', 'http://example.com/', 'https://www.example.com', 'home' );
 	same( 'switched off again, and https: no news', array(), news() );
 	foreach ( GuardNgin_Watch::EVENTS as $id => $e ) {
-		same( "title of $id", array( 0, true ), array( preg_match( '~[/@\\\\]|\.php~', $e[2] ), 'urgent' !== $e[1] || in_array( $id, GuardNgin_Watch::URGENT, true ) ) );
+		same( "title of $id", array( 0, true ), array( preg_match( '~[/@\\\\]|\.php~', $e[2] ), ! in_array( $e[1], array( 'urgent' ), true ) || 'watch-approved' === $id || in_array( $id, GuardNgin_Watch::URGENT, true ) ) );
 	}
 } );
 
@@ -422,7 +516,8 @@ group( 'watch: own work and known people make no noise', static function () {
 	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array() );
 	$all();
 	same( 'somebody who is not in the list', array( 'watch-plugin-on todo', 'watch-registration-on todo' ), news() );
-	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'user1';
+	login_as( 1 );
+	save_known( array( 'anna', 'ben', 'user1' ) );
 	$all();
 	same( 'a known administrator', array( 'watch-plugin-on info', 'watch-registration-on info' ), news() );
 	$urgent = static function () {
@@ -471,7 +566,8 @@ group( 'watch: past WordPress', static function () {
 	same( 'the event says that the check found it', array( 'check', array( 'evil' ), 1 ), array( $e['data']['found'], $e['data']['what'], preg_match( '~, not through WordPress$~', $e['title'] ) ) );
 	same( 'database', array( 'watch-admin-new urgent', 'watch-address urgent', 'watch-editor-on todo', 'watch-security-off urgent' ), news() );
 	same( 'database: the point', 1, preg_match( '~known ones: evil \(\d{4}-\d\d-\d\d\)\. ~', $p['detail'] ) );
-	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'evil';
+	login_as( 1 );
+	save_known( array( 'anna', 'ben', 'evil' ) );
 	same( 'confirmed: that line goes', false, strpos( daily()['detail'], 'evil (' ) );
 	news();
 
@@ -493,9 +589,9 @@ group( 'watch: past WordPress', static function () {
 	GuardNgin_Watch::plugin_on( 'two/two.php' );
 	$GLOBALS['options']['active_plugins'][] = 'two/two.php';
 	GuardNgin_Watch::compare( GuardNgin_Watch::look(), time() - 60 );
-	same( 'younger note waits', array( 'active:two/two.php' ), array_keys( get_option( GuardNgin_Watch::NOTES ) ) );
+	same( 'younger note waits', array( 'active:two/two.php' ), array_keys( get_option( GuardNgin_Watch::NOTES )['list'] ) );
 	daily();
-	same( 'older note is used up', array(), get_option( GuardNgin_Watch::NOTES ) );
+	same( 'older note is used up', array(), get_option( GuardNgin_Watch::NOTES )['list'] );
 	news();
 
 	// Back to normal, gone, too old.
@@ -506,10 +602,15 @@ group( 'watch: past WordPress', static function () {
 	same( 'mu is gone', 'ok', daily()['status'] );
 	put( $f, '<?php echo 1;' );
 	daily();
-	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['open']['mu:x.php']['time'] -= 31 * DAY_IN_SECONDS;
+	edit_picture( static function ( &$all ) {
+		$all['open']['mu:x.php']['time'] -= 31 * DAY_IN_SECONDS;
+	} );
 	same( 'after 30 days', 'ok', daily()['status'] );
 	put( $f, '<?php echo 2;' );
 	same( 'changed again', 'ask', daily()['status'] );
+	GuardNgin_Watch::known();
+	same( 'nobody is logged in: not known', 'ask', daily()['status'] );
+	login_as( 1 );
 	GuardNgin_Watch::known();
 	same( 'known', 'ok', daily()['status'] );
 
@@ -518,27 +619,189 @@ group( 'watch: past WordPress', static function () {
 	person( 8, 'evil' );
 	$GLOBALS['wpdb']->down = true;
 	$i                     = GuardNgin_Check_Hacked::picture()[0];
-	same( 'no answer is not ok', array( 'hacked-not-compared', 'ask', 1 ), array( $i['id'], $i['status'], preg_match( '~administrators, settings, active plugins~', $i['detail'] ) ) );
+	same( 'no answer is not ok', array( 'hacked-not-compared', 'ask', 1 ), array( $i['id'], $i['status'], preg_match( '~administrators, settings, known administrators, active plugins~', $i['detail'] ) ) );
 	same( 'no answer: no event', array(), news() );
 	$GLOBALS['wpdb']->down = false;
 	daily();
 	same( 'found when it answers again', array( 'watch-admin-new urgent' ), news() );
 
-	// WP Rocket writes its loader file itself.
+	// WP Rocket writes its loader file itself, through its own filter.
 	watched_site();
 	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
 	GuardNgin_Watch::plugin_on( 'wp-rocket/wp-rocket.php' );
-	news();
-	$cache = put( WP_CONTENT_DIR . '/advanced-cache.php', "<?php\ndefined( 'ABSPATH' ) || exit;\ndefine( 'WP_ROCKET_ADVANCED_CACHE', true );\n" );
-	same( 'loader of WP Rocket', 'ok', daily()['status'] );
-	put( $cache, "<?php\ndefine( 'WP_ROCKET_ADVANCED_CACHE', true );\n\$x = \$_POST['x'];" );
-	same( 'loader of WP Rocket with more in it', 'ask', daily()['status'] );
-	news();
+	$file  = WP_CONTENT_DIR . '/advanced-cache.php';
+	$code  = "<?php\nuse WP_Rocket\\Buffer\\Cache;\ndefined( 'ABSPATH' ) || exit;\ndefine( 'WP_ROCKET_ADVANCED_CACHE', true );\n\$rocket_path = '" . ABSPATH . "wp-content/plugins/wp-rocket/';\nif ( version_compare( phpversion(), '7.3', '<' ) || 10 > 9 ) { return; }\nrequire \$rocket_path . 'inc/a.php';\n( new Cache( \$rocket_path ) )->maybe_init_process();\n";
+	$write = static function ( $text ) use ( $file ) {
+		put( $file, $text );
+		$out = array( daily()['status'], news() );
+		login_as( 1 );
+		GuardNgin_Watch::known();
+		login_as( 0 );
+		return $out;
+	};
+	same( 'loader that nobody announced', array( 'ask', array( 'watch-plugin-on todo', 'watch-file-loader todo' ) ), $write( $code ) );
+	$more = $code . '// another version';
+	same( 'the filter gives the content back', $more, apply_filters( 'rocket_advanced_cache_file', $more . "\n\$new = 1;" ) === $more . "\n\$new = 1;" ? $more : '' );
+	same( 'loader made by WP Rocket', array( 'ok', array() ), $write( $more . "\n\$new = 1;" ) );
+	same( 'back in the structure from before: another one', array( 'ask', array( 'watch-file-loader todo' ) ), $write( $code ) );
+	$same = str_replace( array( "'7.3'", '10 > 9', 'exit;' ), array( "'7.4.1'", '11 > 9', "exit; // Text.\n\n" ), $code );
+	same( 'loader with another version, number and comment', array( 'ok', array() ), $write( $same ) );
+	foreach ( array(
+		'system'           => "\n@system(\$_GET['c']);",
+		'include'          => "\ninclude '/tmp/x';",
+		'include here'     => "\ninclude '" . ABSPATH . "wp-content/uploads/x.php';",
+		'writes a file'    => "\nfile_put_contents( __DIR__ . '/uploads/x.php', file_get_contents( 'php://input' ) );",
+		'call_user_func'   => "\ncall_user_func( \$_SERVER['HTTP_X'], \$_SERVER['HTTP_Y'] );",
+		'backticks'        => "\n`id`;",
+		'after the end'    => "\n?>x",
+	) as $name => $more ) {
+		same( "loader with more in it: $name", array( 'ask', array( 'watch-file-loader todo' ) ), $write( $code . $more ) );
+		$write( $code );
+	}
+	same( 'loader with another path', array( 'ask', array( 'watch-file-loader todo' ) ), $write( str_replace( 'plugins/wp-rocket/', 'uploads/wp-rocket/', $code ) ) );
+	$write( $code );
+	same( 'loader with a path that climbs out', array( 'ask', array( 'watch-file-loader todo' ) ), $write( str_replace( 'wp-content/plugins/wp-rocket/', '../x/', $code ) ) );
+	$write( $code );
+	same( 'loader with another file at the end', array( 'ask', array( 'watch-file-loader todo' ) ), $write( str_replace( 'inc/a.php', 'inc/b.php', $code ) ) );
+	same( 'structure: names do not run together', false, GuardNgin_Watch::structure( '<?php new Cache;' ) === GuardNgin_Watch::structure( '<?php newCache;' ) );
 
 	// The first look compares nothing.
 	watched_site();
 	unset( $GLOBALS['options'][ GuardNgin_Watch::OPTION ] );
 	same( 'first look is not ok', 'info', daily()['status'] );
+	$GLOBALS['options']['guardngin_settings']['approved_admins'] = array( 'anna' );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );
+
+group( 'watch: somebody who can write into the database', static function () {
+	$note = static function () {
+		$u = $GLOBALS['people'][8];
+		return array( 'admins:8' => array( 'time' => time(), 'value' => array( 'login' => 'evil', 'email' => substr( sha1( strtolower( $u->user_email ) ), 0, 12 ), 'pass' => substr( sha1( $u->user_pass ), 0, 12 ) ) ) );
+	};
+	// A note without our signature, or with a wrong one.
+	foreach ( array( 'none' => array(), 'wrong' => array( 'sig' => hash_hmac( 'sha256', 'x', 'guess' ) ), 'no text' => array( 'sig' => array() ) ) as $name => $sig ) {
+		watched_site();
+		person( 8, 'evil' );
+		$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = array( 'list' => $note(), 'broken' => false ) + $sig;
+		same( "forged note, signature $name", array( 'ask', array( 'watch-picture urgent', 'watch-admin-new urgent' ) ), array( daily()['status'], news() ) );
+		daily();
+		same( 'reported once', array(), news() );
+	}
+	// A real change after the forged note must not sign it.
+	watched_site();
+	person( 8, 'evil' );
+	$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = array( 'list' => $note() );
+	GuardNgin_Watch::plugin_on( 'two/two.php' );
+	news();
+	daily();
+	same( 'forged note, then a real one', array( 'watch-picture urgent', 'watch-admin-new urgent' ), news() );
+	// Notes of ours that were used up long ago, put back.
+	watched_site();
+	make_admin( 8, 'evil' );
+	$old = $GLOBALS['options'][ GuardNgin_Watch::NOTES ];
+	daily();
+	unset( $GLOBALS['people'][8] );
+	daily();
+	person( 8, 'evil' );
+	edit_picture( static function ( &$all ) {
+		$all['seen']['admins'] += 10;
+	} );
+	$GLOBALS['options'][ GuardNgin_Watch::NOTES ] = $old;
+	news();
+	daily();
+	same( 'an old note put back', array( 'watch-admin-new urgent' ), news() );
+
+	// The picture itself.
+	watched_site();
+	person( 8, 'evil' );
+	$u = $note()['admins:8']['value'];
+	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['parts']['admins'][8] = $u;
+	$p = daily();
+	same( 'picture changed', array( 'ask', array( 'changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[0]['data']['what'] ) );
+	same( 'picture changed: event', array( 'watch-picture urgent' ), news() );
+	$GLOBALS['options'][ GuardNgin_Watch::OPTION ] = 'x';
+	daily();
+	same( 'picture is nonsense', array( 'watch-picture urgent' ), news() );
+	unset( $GLOBALS['options'][ GuardNgin_Watch::OPTION ] );
+	$GLOBALS['options']['guardngin_results'] = array( 'hacked' => array( 'items' => array() ) );
+	$p = daily();
+	same( 'picture deleted', array( 'ask', array( 'watch-picture urgent' ) ), array( $p['status'], news() ) );
+
+	// The list of known administrators.
+	watched_site();
+	person( 8, 'evil' );
+	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'Evil';
+	$p = daily();
+	same( 'known list changed in the database', array( 'ask', array( 'watch-admin-new urgent', 'watch-approved urgent' ) ), array( $p['status'], news() ) );
+	daily();
+	same( 'known list: reported once', array(), news() );
+	same( 'known list: still not known', array( 'anna', 'ben' ), GuardNgin_Watch::approved() );
+	make_admin( 9, 'Evil' );
+	same( 'known list: not known for a hook', array( 'watch-admin-new urgent' ), news() );
+	same( 'known list: nobody may say so', array( false, array( 'anna', 'ben' ) ), array( GuardNgin_Watch::approve( 'Evil' ), GuardNgin_Watch::approved() ) );
+	login_as( 1 );
+	same( 'known list: a person says so', array( true, array( 'anna', 'ben', 'Evil' ) ), array( GuardNgin_Watch::approve( 'Evil' ), GuardNgin_Watch::approved() ) );
+	news();
+	daily();
+	same( 'known list: and it stays', array( array( 'anna', 'ben', 'Evil' ), array() ), array( GuardNgin_Watch::approved(), news() ) );
+	login_as( 0 );
+	save_known( array( 'anna', 'ben', 'Evil', 'other' ) );
+	same( 'known list saved by code without a person', array( array( 'watch-approved urgent' ), array( 'anna', 'ben', 'Evil' ) ), array( news(), GuardNgin_Watch::approved() ) );
+
+	// Keys, and a run that may write nothing.
+	same( 'keys', array( '', '', str_repeat( 'a', 30 ) . str_repeat( 'b', 30 ) ), array( GuardNgin_Watch::keys( array() ), GuardNgin_Watch::keys( array( 'put your unique phrase here', 'short' ) ), GuardNgin_Watch::keys( array( str_repeat( 'a', 30 ), str_repeat( 'b', 30 ), str_repeat( 'a', 30 ) ) ) ) );
+	same( 'keys of the database are not used', false, strpos( serialize( array_column( array( GuardNgin_Watch::keys() ), 0 ) ), 'wp_salt' ) );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );
+
+group( 'watch: administrators of a network', static function () {
+	watched_site();
+	$GLOBALS['stub_multisite'] = array( 1, 2 );
+	person( 5, 'nina', array( 'editor' ) );
+	$GLOBALS['supers'] = array( 1, 5 );
+	daily();
+	news();
+	person( 6, 'evil', array( 'subscriber' ) );
+	$GLOBALS['supers'][] = 6;
+	daily();
+	same( 'network administrator from the database', array( 'watch-admin-new urgent' ), news() );
+	$GLOBALS['people'][5]->user_pass = 'hash of other';
+	daily();
+	same( 'password of a network administrator', array( 'watch-admin-password todo' ), news() );
+	person( 7, 'ben', array( 'subscriber' ) );
+	$GLOBALS['supers'][] = 7;
+	do_action( 'granted_super_admin', 7 );
+	daily();
+	same( 'made through WordPress', array( 'watch-admin-known info' ), news() );
+	$GLOBALS['supers'] = array();
+	$i                 = GuardNgin_Check_Hacked::picture()[0];
+	same( 'not readable is said', array( 'ask', 1 ), array( $i['status'], preg_match( '~administrators of the network~', $i['detail'] ) ) );
+	$GLOBALS['stub_multisite'] = array();
+	$GLOBALS['wpdb']           = $GLOBALS['old_db'];
+} );
+
+group( 'watch: the real events class', static function () {
+	if ( empty( $GLOBALS['real_events'] ) ) {
+		echo "NOTE: GuardNgin_Events is not here, a small copy was used\n";
+		return;
+	}
+	watched_site();
+	login_as( 1 );
+	make_admin( 8, 'evil' );
+	$e = GuardNgin_Events::all()[0];
+	same( 'event', array( 'user', 'watch-admin-new', 'urgent', 'user1', 'evil' ), array( $e['type'], $e['id'], $e['status'], $e['user'], $e['data']['login'] ) );
+	news();
+	for ( $i = 0; $i < 40; $i++ ) {
+		put( WP_CONTENT_DIR . '/uploads/' . str_repeat( 'long', 30 ) . "/$i.php", '<?php echo 1;' );
+	}
+	daily();
+	$e = GuardNgin_Events::all()[0];
+	same( 'a long list still fits', array( 'watch-file-uploads', 40, 8 ), array( $e['id'], $e['data']['count'], count( $e['data']['what'] ) ) );
+	foreach ( GuardNgin_Watch::EVENTS as $id => $one ) {
+		same( "type of $id", true, in_array( $one[0], GuardNgin_Events::TYPES, true ) && strlen( $one[2] ) < 170 );
+	}
+	news();
+	login_as( 0 );
 	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
 } );
 
@@ -613,6 +876,41 @@ group( 'hacked: normal contents stay quiet', static function () {
 	}
 } );
 
+group( 'hacked: real businesses stay quiet', static function () {
+	$own  = array( 'example.com' );
+	$ev   = 'ev' . 'al';
+	$link = static function ( $host, $text ) {
+		return "<a href=\"https://$host\">$text</a> ";
+	};
+	// Name of the website, content, the small signs that are only information.
+	$all = array(
+		'lender: popup with WhatsApp, zh'  => array( 'ABC Credit', '<div id="popup" style="display:none"><h3>联系我们</h3>' . $link( 'wa.me/60?text=' . rawurlencode( '我要申请贷款' ), 'WhatsApp' ) . '</div>', '' ),
+		'the same, name says nothing'      => array( 'ABC', '<div id="x" style="display:none">' . $link( 'wa.me/60?text=' . rawurlencode( '我要申请贷款' ), 'WhatsApp' ) . '</div>', '' ),
+		'lender: tab with WhatsApp, ms'    => array( 'ABC', '<div class="tab" style="display:none">' . $link( 'api.whatsapp.com/send?phone=60&text=Saya%20berminat%20pinjaman%20wang', 'Mohon sekarang' ) . '</div>', '' ),
+		'lender: tab with Facebook'        => array( 'ABC', '<div style="display: none;">' . $link( 'www.facebook.com/abc', 'Quick loans in KL' ) . '</div>', '' ),
+		'pharmacy: article with sources'   => array( 'Farmasi Sihat', '<p>' . $link( 'a.example.org/viagra', 'Viagra' ) . $link( 'b.example.org/cialis', 'Cialis' ) . $link( 'c.example.org/levitra', 'Levitra' ) . '</p>', '' ),
+		'pharmacy: accordion with source'  => array( 'Farmasi Sihat', '<div class="acc" style="display:none">' . $link( 'a.example.org/sildenafil', 'Sildenafil leaflet' ) . '</div>', '' ),
+		'hotel: things to do'              => array( 'Highlands Hotel', $link( 'resort.example.net/casino', 'Casino' ) . $link( 'skycasino.example.org/', 'SkyCasino' ) . $link( 'tickets.example.net/casino-tour', 'Tour' ), '' ),
+		'hotel: tab with a casino'         => array( 'Highlands Hotel', '<div class="tab-pane" style="display:none">' . $link( 'resort.example.net/casino', 'Casino de Luxe' ) . '</div>', '' ),
+		'hotel: hidden booking frame'      => array( 'Highlands Hotel', '<iframe src="https://booking.example.net/widget?h=1" style="display:none;width:100%"></iframe>', 'hidden frame' ),
+		'property agent: loans of banks'   => array( '好房产', $link( 'a.example.net/home-loan', '房屋贷款 A' ) . $link( 'b.example.net/loan', '房屋贷款 B' ) . $link( 'c.example.net/loan', '贷款计算器' ), '' ),
+		'food blog: article about casinos' => array( 'Notes of a cook', $link( 'a.example.net/casino', 'Casino' ) . $link( 'b.example.net/casino', 'Casino' ) . $link( 'c.example.net/casino', 'Casino' ), 'links with words of spam' ),
+		'food blog: tab with a casino'     => array( 'Notes of a cook', '<div class="tab-pane" style="display:none">' . $link( 'a.example.net/casino', 'Casino' ) . '</div>', 'link with a word of spam' ),
+		'shop: counter of a partner'       => array( 'Shop', '<iframe src="https://track.example.net/pixel?id=1" width="1" height="1" frameborder="0"></iframe>', 'hidden frame' ),
+		'shop: packed script'              => array( 'Shop', "<script>$ev(function(p,a,c,k,e,d){e=function(c){return c};return p}('0 1',2,2,'hello|world'.split('|'),0,{}))</script>", 'packed script' ),
+		'developer: coded HTML about PHP'  => array( 'Dev blog', base64_encode( '<p>In PHP you write <code>&lt;?php echo 1; ?&gt;</code> and never <code>base64_' . 'decode( $x )</code>, or <pre><?php echo 1; ?></pre>.</p>' . str_repeat( ' text', 30 ) ), 'program code shown in a text' ),
+		'developer: function in a text'    => array( 'Dev blog', base64_encode( '<p>Never use base64_' . 'decode( $x ) on input.</p>' . str_repeat( ' text', 40 ) ), 'program code shown in a text' ),
+		'charity: words without a link'    => array( 'Kedai', '<p>Kami tidak terlibat dengan judi online, pinjaman wang atau slot gacor.</p>', '' ),
+		'brands in a tab'                  => array( 'Shop', '<div class="tab-pane" style="display:none">' . implode( '', array_map( static function ( $n ) use ( $link ) {
+			return $link( "brand$n.example.net/", 'Brand' );
+		}, range( 1, 8 ) ) ) . '</div>', '' ),
+	);
+	foreach ( $all as $name => $one ) {
+		$r = GuardNgin_Check_Hacked::judge( $one[1], $own, $one[0] . ' example.com' );
+		same( "business: $name", array( '', $one[2] ), array( trim( str_replace( 'hosts', '', finds( $r ) ) ), implode( ' ', array_keys( $r['weak'] ) ) ) );
+	}
+} );
+
 group( 'hacked: signs', static function () {
 	$own  = array( 'example.com' );
 	$c    = 'GuardNgin_Check_Hacked';
@@ -631,20 +929,24 @@ group( 'hacked: signs', static function () {
 		'the same with spaces'           => array( 'code', "$ev ( @$b ( 'eA==' ) )" ),
 		'packed twice'                   => array( 'code', "gzinf" . "late($b('eA=='))" ),
 		'code from the visitor'          => array( 'code', '$_POST["a"]($_POST["b"]);' ),
-		'JavaScript, packed'             => array( 'code', "$ev(function(p,a,c,k,e,d){return p}('0',1,1,''.split('|'),0,{}))" ),
+		'packed script of a bad server'  => array( 'script hosts', "$ev(function(p,a,c,k,e,d){return p}('0.1=\\'2://3.4.5/6.7\\'',10,8,'s|src|https|x|example|top|a|js'.split('|'),0,{}))" ),
+		'packed script with hidden code' => array( 'code', "$ev(function(p,a,c,k,e,d){return p}('0(1(\\'2\\'))',10,3,'$ev|atob|eA'.split('|'),0,{}))" ),
+		'two weak signs together'        => array( 'script hosts', "<script>$ev(function(p,a,c,k,e,d){return p}('0',10,1,'hello'.split('|'),0,{}))</script><iframe src=\"https://a.example.net/\" width=\"1\" height=\"1\"></iframe>" ),
+		'PHP in coded HTML'              => array( 'code', base64_encode( '<p>Text</p><code>x</code>' . $php ) ),
 		'script as numbers'              => array( 'code', '<script>x=String.fromCharCode(' . $num( '<script src=//x.example.net>' ) . ')</script>' ),
 		'address in hex'                 => array( 'code', '<script>var a="' . $hex( 'https://x.example.net/a' ) . '"</script>' ),
 		'address in hex, in JSON'        => array( 'code', json_encode( array( 'html' => '<script>var a="' . $hex( 'https://x.example.net/a' ) . '"</script>' ) ) ),
 		'PHP in a coded value'           => array( 'code', serialize( array( 'x' => base64_encode( $php ) ) ) ),
 		'PHP packed in a coded value'    => array( 'code', base64_encode( gzdeflate( $php . sha1( 'x' ) . md5( 'y' ) . sha1( 'z' ) . md5( 'q' ) . sha1( 'w' ) ) ) ),
 		'PHP as hex'                     => array( 'code', bin2hex( $php ) ),
+		'PHP without its start, in HTML' => array( 'code', base64_encode( 'echo "<b>x</b>"; pass' . 'thru( $_PO' . 'ST["a"] );' . str_repeat( ' ', 100 ) ) ),
 		'coded in coded'                 => array( 'code', base64_encode( 'x ' . base64_encode( $php ) ) ),
 		'WPBakery with a bad script'     => array( 'script hosts', '[vc_raw_html]' . base64_encode( rawurlencode( '<script src="https://a.example.top/x.js"></script>' . str_repeat( ' ', 60 ) ) ) . '[/vc_raw_html]' ),
 		'WPBakery with a long text'      => array( 'script hosts', '[vc_raw_html]' . base64_encode( rawurlencode( str_repeat( '<p>ab</p>', 400 ) . '<script src="https://a.example.top/x.js"></script>' ) ) . '[/vc_raw_html]' ),
 		'script of a number'             => array( 'script hosts', '<script src="http://203.0.113.5/a.js"></script>' ),
 		'script without quotes'          => array( 'script hosts', "<script type='text/javascript' src=//a.example.icu/x.js></script>" ),
 		'script made by a script'        => array( 'script hosts', "s.src = 'https://a.example.top/x.js';" ),
-		'hidden frame'                   => array( 'script hosts', '<iframe src="https://a.example.net/" width="1" height="1"></iframe>' ),
+		'hidden frame of a number'       => array( 'script hosts', '<iframe src="https://203.0.113.5/" width="1" height="1"></iframe>' ),
 		'hidden frame by style'          => array( 'script hosts', '<iframe style="position:absolute;left:-9999px" src="https://a.example.net/"></iframe>' ),
 		'hidden spam link'               => array( 'spam', "<div style=\"display:none\">$link</div>" ),
 		'off the screen'                 => array( 'spam', "<p>Hello</p><div style='position:absolute; left:-5000px'><div>x</div>$link</div>" ),
@@ -655,6 +957,8 @@ group( 'hacked: signs', static function () {
 		'many hidden links'              => array( 'spam', '<div style="display:none">' . implode( '', array_map( static function ( $n ) {
 			return "<a href=\"https://site$n.example.net/\">a</a>";
 		}, range( 1, 6 ) ) ) . '</div>' ),
+		'hidden link, class of its own'  => array( 'spam', "<div class=\"tab\" style=\"display:none\"><a href=\"https://a.example.net/\">slot gacor</a></div>" ),
+		'open links, only spam says so'  => array( 'spam', '<a href="https://a.example.net/">togel</a> <a href="https://b.example.net/">sbobet</a> <a href="https://c.example.net/">togel</a>' ),
 		'many open links'                => array( 'spam', str_repeat( $link, 3 ) ),
 	);
 	foreach ( $bad as $name => $one ) {
@@ -705,10 +1009,10 @@ group( 'hacked: reading the database', static function () {
 	$db->table[0][12]  = array( 'abc_cache', $ev );
 	$db->table[1][200] = array( 'page', str_repeat( 'Long text. ', 40000 ) . "<script>$ev</script>" );
 	$db->table[1][201] = array( 'post', '<script src="https://widget.example.net/a.js"></script>' );
-	$db->table[2][7]   = array( 'page 12', json_encode( array( 'html' => '<iframe width="0" height="0" src="https://b.example.net/"></iframe>' ) ) );
+	$db->table[2][7]   = array( 'page 12', json_encode( array( 'html' => '<iframe width="0" height="0" src="https://b.example.top/"></iframe>' ) ) );
 	list( $all )       = $scan();
 	same( 'found', array( 'security-odd-options' => 'ask', 'security-odd-content' => 'ask', 'hacked-spam' => 'ask', 'hacked-scripts' => 'ask', 'hacked-database' => 'ok' ), $status( $all ) );
-	same( 'found: where', array( 1, 1, 1, 1 ), array( preg_match( '~^setting abc_cache \[ev~', $all['security-odd-options']['detail'] ), preg_match( '~^page 200 \[~', $all['security-odd-content']['detail'] ), preg_match( '~^widgets \(widget_text\) \[hidden link: viagra~', $all['hacked-spam']['detail'] ), preg_match( '~^page 12 \[hidden frame of b\.example\.net\]~', $all['hacked-scripts']['detail'] ) ) );
+	same( 'found: where', array( 1, 1, 1, 1 ), array( preg_match( '~^setting abc_cache \[ev~', $all['security-odd-options']['detail'] ), preg_match( '~^page 200 \[~', $all['security-odd-content']['detail'] ), preg_match( '~^widgets \(widget_text\) \[hidden link: viagra~', $all['hacked-spam']['detail'] ), preg_match( '~^page 12 \[hidden frame of b\.example\.top\]~', $all['hacked-scripts']['detail'] ) ) );
 	unset( $db->table[2][7] );
 	same( 'an unknown server is only information', array( 'info', 1 ), array( $scan()[0]['hacked-scripts']['status'], preg_match( '~^widget\.example\.net \(post 201\)~', $scan()[0]['hacked-scripts']['detail'] ) ) );
 
@@ -717,6 +1021,16 @@ group( 'hacked: reading the database', static function () {
 	list( $slow, $n ) = $scan();
 	GuardNgin_Job::clock( null );
 	same( 'in pieces', array( true, $scan()[0] ), array( $n > 30, $slow ) );
+
+	// A big table is read by ranges, also with large holes between the numbers.
+	$db->table = array( array(), array(), array() );
+	for ( $i = 1; $i <= 2500; $i++ ) {
+		$db->table[2][ $i * 7 + ( $i > 1200 ? 5000000 : 0 ) ] = array( 'page 1', 'Text' );
+	}
+	$db->table[2][9000000] = array( 'page 77', str_repeat( 'Long text. ', 40000 ) . $ev );
+	$db->asked             = array();
+	list( $all )           = $scan();
+	same( 'big table', array( 'The database was looked through: 2501 settings and pages', 1 ), array( $all['hacked-database']['title'], preg_match( '~^page 77 ~', $all['security-odd-content']['detail'] ) ) );
 
 	$db->down    = true;
 	list( $all ) = $scan();
@@ -759,7 +1073,8 @@ group( 'hacked: timed jobs', static function () {
 function as_google( $web ) {
 	$n                 = array();
 	$GLOBALS['server'] = static function ( $url, $args ) use ( $web, &$n ) {
-		$who       = false !== strpos( $args['user-agent'], 'Googlebot' ) ? 'google' : ( empty( $args['headers']['referer'] ) ? 'visitor' : 'search' );
+		$phone     = strpos( $args['user-agent'], 'Mobile' ) ? 'phone' : 'visitor';
+		$who       = false !== strpos( $args['user-agent'], 'Googlebot' ) ? 'google' : ( empty( $args['headers']['referer'] ) ? $phone : 'search' );
 		$n[ $who ] = isset( $n[ $who ] ) ? $n[ $who ] + 1 : 1;
 		$r         = $web( $who, $n[ $who ] );
 		return is_string( $r ) ? array( 'code' => 200, 'headers' => array(), 'body' => $r ) : $r;
@@ -777,7 +1092,7 @@ group( 'hacked: the page that Google gets', static function () {
 	$i    = as_google( static function () use ( $page ) {
 		return $page;
 	} );
-	same( 'google: three questions are enough, each past the cache', 3, count( array_unique( $GLOBALS['asked'] ) ) );
+	same( 'google: four questions are enough, each past the cache', 4, count( array_unique( $GLOBALS['asked'] ) ) );
 	same( 'google: the same page', array( 'ok', 1 ), array( $i['status'], preg_match( '~Search Console~', $i['detail'] ) ) );
 	$go  = static function ( $to ) {
 		return array( 'code' => 302, 'headers' => array( 'Location' => $to ), 'body' => '' );
@@ -811,6 +1126,29 @@ group( 'hacked: the page that Google gets', static function () {
 		return 'google' === $who && 1 === $n ? str_replace( 'Example', 'Sale', $page ) : $page;
 	} );
 	same( 'google: another title only once', 'ok', $i['status'] );
+	$i = as_google( static function () use ( $page ) {
+		static $all = 0;
+		return str_replace( 'Example', ( ++$all ) . ' visitors', $page );
+	} );
+	same( 'google: a title that always changes', 'ok', $i['status'] );
+	$i = as_google( static function ( $who ) use ( $page ) {
+		static $all = 0;
+		return str_replace( 'Example', ( ++$all ) . ' visitors' . ( 'google' === $who ? ' of the casino' : '' ), $page );
+	} );
+	same( 'google: a title that always changes, and spam in it', array( 'ask', 0 ), array( $i['status'], strpos( $i['detail'], 'home: Google gets spam words: casino. ' ) ) );
+	$phone = str_replace( array( 'Example', 'Text' ), array( 'Mobile', '<a href="https://app.example.org/">Get the app</a>' ), $page );
+	$i     = as_google( static function ( $who ) use ( $page, $phone ) {
+		return 'visitor' === $who ? $page : $phone;
+	} );
+	same( 'google: another page for all phones', 'ok', $i['status'] );
+	$i = as_google( static function ( $who ) use ( $page, $go ) {
+		return 'phone' === $who ? $go( 'https://spam.example.org/' ) : $page;
+	} );
+	same( 'google: phones are sent away', array( 'ask', 0 ), array( $i['status'], strpos( $i['detail'], 'home: a visitor with a phone is sent to spam.example.org' ) ) );
+	$i = as_google( static function ( $who ) use ( $page, $phone ) {
+		return 'visitor' === $who ? $page : ( 'phone' === $who ? array( 'code' => 403, 'headers' => array(), 'body' => '' ) : $phone );
+	} );
+	same( 'google: phones are refused, so nothing to compare with', array( 'ask', 1 ), array( $i['status'], preg_match( '~could not be checked~', $i['title'] ) ) );
 	$i = as_google( static function () use ( $go ) {
 		return $go( 'https://spam.example.org/' );
 	} );
@@ -835,8 +1173,10 @@ group( 'hacked: the page that Google gets', static function () {
 } );
 
 group( 'hacked: robots.txt and sitemap', static function () {
-	$h    = 'https://www.example.com';
-	$look = static function ( $web ) use ( $h ) {
+	$h                  = 'https://www.example.com';
+	$GLOBALS['wpdb']    = new Watch_Db();
+	$GLOBALS['options'] = array();
+	$look               = static function ( $web ) use ( $h ) {
 		$GLOBALS['http'] = array();
 		foreach ( $web as $path => $r ) {
 			$GLOBALS['http'][ $h . $path ] = is_string( $r ) ? array( 200, '', $r ) : $r;
@@ -869,5 +1209,56 @@ group( 'hacked: robots.txt and sitemap', static function () {
 	same( 'sitemap: robots.txt does not answer', array( 'ask', 0 ), array( $r[0], strpos( $r[1], 'robots.txt answers 500' ) ) );
 	$r = $look( array( '/robots.txt' => "Sitemap: $h/gone.xml", '/gone.xml' => array( 404, '' ) ) );
 	same( 'sitemap: the named one is gone', array( 'ask', 0 ), array( $r[0], strpos( $r[1], 'gone.xml answers 404' ) ) );
+	// A website about just this, and a blog that writes about it.
+	$zh = static function ( $word ) use ( $h ) {
+		return "$h/" . rawurlencode( $word ) . '/';
+	};
+	foreach ( array(
+		'pharmacy'       => array( 'Farmasi Sihat', array( "$h/produk/viagra-100mg/", "$h/produk/cialis-20mg/", "$h/produk/sildenafil-50mg/" ), 'ok' ),
+		'lender'         => array( 'ABC Credit Sdn Bhd', array( "$h/pinjaman-wang-berlesen/", "$h/pinjaman-online-segera/", "$h/quick-loans/", "$h/cash-loans-kl/" ), 'ok' ),
+		'lender, zh'     => array( 'ABC Credit', array( $zh( '个人贷款' ), $zh( '商业贷款' ), $zh( '房屋贷款' ) ), 'ok' ),
+		'property agent' => array( '好房产', array( $zh( '房屋贷款' ), $zh( '贷款计算器' ), $zh( '贷款' ) ), 'ok' ),
+		'hotel'          => array( 'Highlands Hotel', array( "$h/blog/casino-guide/", "$h/blog/casino-dress-code/", "$h/blog/casino-hours/" ), 'ok' ),
+		'blog'           => array( 'Notes of a cook', array( "$h/casino-guide/", "$h/casino-food/", "$h/casino-hours/" ), 'info' ),
+		'hacked hotel'   => array( 'Highlands Hotel', array( "$h/situs-slot/", "$h/togel/", "$h/slot-gacor/" ), 'ask' ),
+		'hacked bakery'  => array( 'A bakery', array( "$h/casino-a/", "$h/viagra-b/", "$h/casino-c/" ), 'ask' ),
+		'hacked in bulk' => array( 'A bakery', array_map( static function ( $n ) use ( $h ) {
+			return "$h/casino-$n/";
+		}, range( 1, 40 ) ), 'ask' ),
+	) as $name => $one ) {
+		$GLOBALS['options'] = array( 'blogname' => $one[0] );
+		same( "sitemap: $name", $one[2], $look( array( '/wp-sitemap.xml' => $map( ...$one[1] ) ) )[0] );
+	}
+	$loans                     = array( "$h/quick-loans-a/", "$h/quick-loans-b/", "$h/quick-loans-c/" );
+	$GLOBALS['options']        = array( 'blogname' => 'ABC' );
+	$GLOBALS['menu']           = array( 'Home', 'Personal loan' );
+	$menu                      = $look( array( '/wp-sitemap.xml' => $map( ...$loans ) ) )[0];
+	$GLOBALS['menu']           = array();
+	$GLOBALS['wpdb']->titles   = array( 'Home', 'Business loan', 'Car loan', 'Loan calculator' );
+	$pages                     = $look( array( '/wp-sitemap.xml' => $map( ...$loans ) ) )[0];
+	$GLOBALS['wpdb']->titles   = array( 'Home', 'Business loan', 'Car loan' );
+	same( 'sitemap: subject of the menu, of three old pages, of two', array( 'ok', 'ok', 'info' ), array( $menu, $pages, $look( array( '/wp-sitemap.xml' => $map( ...$loans ) ) )[0] ) );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+	$GLOBALS['options'] = array();
+	$GLOBALS['wpdb'] = new Watch_Db();
 	same( 'sitemap: one page about a casino is normal', 'ok', $look( array( '/wp-sitemap.xml' => $map( "$h/casino-hotel/", "$h/a/" ) ) )[0] );
+} );
+
+group( 'watch: a run that may write nothing', static function () {
+	$child = sys_get_temp_dir() . '/guardngin-readonly-' . getmypid() . '.php';
+	file_put_contents(
+		$child,
+		'<?php define( "GUARDNGIN_READONLY", true ); $argv = array( "run.php", "where" ); register_shutdown_function( static function () {
+			$GLOBALS["options"] = array();
+			$call = new ReflectionMethod( "GuardNgin_Watch", "note" );
+			PHP_VERSION_ID < 80100 && $call->setAccessible( true );
+			$call->invoke( null, "active", "a/a.php", 1 );
+			GuardNgin_Watch::compare( array( "active" => array() ) );
+			GuardNgin_Watch::known();
+			echo "KEPT:", count( $GLOBALS["options"] );
+		} ); require ' . var_export( __DIR__ . '/run.php', true ) . ';'
+	);
+	$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $child ) . ' 2>&1' );
+	unlink( $child );
+	same( 'nothing is kept', 'KEPT:0', substr( $out, (int) strrpos( $out, 'KEPT:' ) ) );
 } );
