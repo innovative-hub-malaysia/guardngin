@@ -24,13 +24,12 @@ class GuardNgin_Headers {
 	const MARK = 'GuardNgin headers';
 
 	/**
-	 * Ways to write the line. The first two only count when nobody else sends the header, so a value of somebody else is
-	 * never doubled and never replaced. A server that knows neither gets the plain one.
+	 * Ways to write the line. Both only count when nobody else sends the header, so a value of somebody else is never
+	 * replaced. A server that knows neither gets no line: a plain one would hide what somebody else sends, for good.
 	 */
 	const HOW = array(
 		''      => 'Header set %s "%s" "expr=-z %%{resp:%s}"',
 		'empty' => 'Header always setifempty %s "%s"',
-		'plain' => 'Header always set %s "%s"',
 	);
 
 	const HSTS = 'Strict-Transport-Security';
@@ -43,6 +42,9 @@ class GuardNgin_Headers {
 
 	/** Days that the certificate must be valid. */
 	const DAYS = 14;
+
+	/** What such a server means for HSTS. Nobody has to do anything. */
+	const UNSAFE = 'This server does not understand the lines that leave HSTS of somebody else alone.';
 
 	/** Days left on the certificate, for the tests: a function instead of a question to the server. @var callable|null */
 	public static $days = null;
@@ -100,7 +102,7 @@ class GuardNgin_Headers {
 			'php'  => false !== strpos( $part, 'Header unset X-Powered-By' ),
 			'hsts' => preg_match( '~^[ \t]*Header (.*?)' . self::HSTS . ' "max-age=(\d+)"~m', $part, $m ) ? (int) $m[2] : null,
 		);
-		$how  = $m ? array( 'always setifempty ' => 'empty', 'always set ' => 'plain' ) : array();
+		$how  = $m ? array( 'always setifempty ' => 'empty' ) : array();
 		return isset( $how[ $m ? $m[1] : '' ] ) ? $out + array( 'how' => $how[ $m[1] ] ) : $out;
 	}
 
@@ -146,9 +148,13 @@ class GuardNgin_Headers {
 	 * @param string $text Content of now.
 	 * @param array  $was  See here(), before the change.
 	 * @param array  $set  See here(), after it.
-	 * @return string
+	 * @param string $old  Content before the change.
+	 * @return string|false False = the own lines cannot be told from those of somebody else.
 	 */
-	public static function back_to( $text, $was, $set ) {
+	public static function back_to( $text, $was, $set, $old = '' ) {
+		if ( '' === self::part( $text ) || ! self::has_pair( $text ) ) {
+			return self::pick_out( $text, $was, $set, $old );
+		}
 		$here = self::here( $text );
 		$want = $here;
 		if ( $here['php'] === $set['php'] ) {
@@ -161,6 +167,54 @@ class GuardNgin_Headers {
 			return $text;
 		}
 		return self::has_others( $text ) ? self::strip( $text, $here['php'] && ! $want['php'], $here['hsts'] !== $want['hsts'] ) : self::with( $text, $want );
+	}
+
+	/**
+	 * The markers are damaged: somebody wrote right behind the last one, because the file had no line end there, or took one
+	 * away. The lines of the change still have to go, because nobody has tested them.
+	 *
+	 * @param string $text Content of now.
+	 * @param array  $was  See back_to().
+	 * @param array  $set  See back_to().
+	 * @param string $old  See back_to().
+	 * @return string|false See back_to().
+	 */
+	private static function pick_out( $text, $was, $set, $old ) {
+		$new  = array_diff( self::lines( $set ), self::lines( $was ), array( '<IfModule mod_headers.c>', '</IfModule>' ) );
+		$here = array_count_values( array_map( 'trim', explode( "\n", $text ) ) );
+		if ( ! array_intersect_key( $here, array_flip( $new ) ) ) {
+			return $text;
+		}
+		$end  = '# END ' . self::MARK;
+		$rule = '~^[ \t]*# BEGIN ' . self::MARK . '[ \t]*(\r?\n)';
+		foreach ( self::lines( $set ) as $line ) {
+			$rule .= '[ \t]*' . preg_quote( $line, '~' ) . '[ \t]*\r?\n';
+		}
+		if ( 1 === substr_count( $text, '# BEGIN ' . self::MARK ) && 1 === substr_count( $text, $end ) && preg_match( $rule . '[ \t]*' . $end . '([^\r\n]*)~m', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			$eol  = $m[1][0];
+			$rest = ltrim( $m[2][0] );
+			$part = self::lines( $was ) ? implode( $eol, array_merge( array( '# BEGIN ' . self::MARK ), self::lines( $was ), array( $end ) ) ) : '';
+			// A comment gets a line of its own. Anything else is a comment only because it stands behind the marker: it stays
+			// there, because nobody has tested what it does.
+			if ( '' === $rest || '#' === $rest[0] ) {
+				$part .= ( '' === $part ? '' : $eol ) . $rest;
+			} else {
+				$part = ( '' === $part ? $end : $part ) . $m[2][0];
+			}
+			return substr_replace( $text, $part, $m[0][1], strlen( $m[0][0] ) );
+		}
+		// One by one: a line that is there once, and was not there before, came with the change.
+		$before = array_count_values( array_map( 'trim', explode( "\n", $old ) ) );
+		foreach ( $new as $line ) {
+			if ( isset( $here[ $line ] ) && ( $here[ $line ] > 1 || isset( $before[ $line ] ) ) ) {
+				return false;
+			}
+		}
+		$out = '';
+		foreach ( preg_split( '~(?<=\n)~', $text ) as $line ) {
+			$out .= in_array( trim( $line ), $new, true ) ? '' : $line;
+		}
+		return $out;
 	}
 
 	/**
@@ -264,28 +318,39 @@ class GuardNgin_Headers {
 	}
 
 	/**
-	 * The HSTS of somebody else: the server, a plugin, or other lines in the same file. With a plain line the own value can
-	 * hide it in the answer, so the file counts too.
+	 * The HSTS of somebody else: the server, a plugin, or other lines in the same file. The own line never hides it.
 	 *
 	 * @param array $r Answer.
 	 * @return array Texts.
 	 */
 	private static function others( $r ) {
-		$text = (string) GuardNgin_Htaccess::read( self::file() );
-		$here = self::here( $text );
-		$sent = self::sent( $r );
+		$here = self::here( GuardNgin_Htaccess::read( self::file() ) );
+		$sent = array_filter( self::sent( $r ), 'strlen' );
 		$own  = null === $here['hsts'] ? false : array_search( 'max-age=' . $here['hsts'], $sent, true );
 		if ( false !== $own ) {
 			unset( $sent[ $own ] );
-		}
-		if ( ! $sent ) {
-			$rest = self::strip( $text, true, true );
-			$sent = preg_match( '~^[ \t]*Header[ \t][^\n]*\b' . self::HSTS . '\b"?[ \t]+(?:"([^"\r\n]*)"|([^\s"]+))~mi', (string) $rest, $m ) && false === stripos( $m[0], 'unset' ) ? array( trim( end( $m ) ) ) : array();
 		}
 		if ( $sent ) {
 			self::remember( array( 'other' => time() ) );
 		}
 		return array_values( $sent );
+	}
+
+	/**
+	 * A line for HSTS of somebody else in the same file. It can have a condition, so it does not have to be sent.
+	 *
+	 * @return string Its value, empty when there is none.
+	 */
+	private static function in_file() {
+		$text = (string) GuardNgin_Htaccess::read( self::file() );
+		$rest = self::strip( $text, true, true );
+		preg_match_all( '~^[ \t]*Header[ \t]+(?:(?:always|onsuccess)[ \t]+)?(\w+)[ \t]+"?' . self::HSTS . '\b"?[ \t]+(?:"([^"\r\n]*)"|([^\s"]+))~mi', null === $rest ? $text : $rest, $all, PREG_SET_ORDER );
+		foreach ( $all as $m ) {
+			if ( 'unset' !== strtolower( $m[1] ) && '' !== trim( end( $m ) ) ) {
+				return trim( end( $m ) );
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -393,7 +458,24 @@ class GuardNgin_Headers {
 		$home = GuardNgin_Htaccess::ask( home_url( '/' ), 1 );
 		$here = self::here( GuardNgin_Htaccess::read( self::file() ) );
 		$no   = self::blocked();
-		return array( self::php_point( $home, $here, $no ), self::hsts_point( $home, $here, $no ) );
+		return array_merge( array( self::php_point( $home, $here, $no ), self::hsts_point( $home, $here, $no ) ), self::damage() );
+	}
+
+	/**
+	 * Is there something of GuardNgin in the file that it cannot put in order by itself?
+	 *
+	 * @return array Items.
+	 */
+	private static function damage() {
+		$t    = 'GuardNgin_Tools';
+		$open = GuardNgin_Htaccess::is_left() && self::file() === GuardNgin_Htaccess::stuck_file();
+		if ( ! $open && self::has_pair( (string) GuardNgin_Htaccess::read( self::file() ) ) ) {
+			return array();
+		}
+		$marks = '"# BEGIN ' . self::MARK . '" and "# END ' . self::MARK . '"';
+		return array(
+			$t::item( 'security-htaccess', 'ask', $open ? 'The file .htaccess could not be put back after a test' : 'The part of GuardNgin in the file .htaccess is damaged', ( $open ? 'Lines that were not tested can still be in it. The old content is beside it, in ' . basename( self::file() ) . '.guardngin. ' : 'Another change came at the same moment. ' ) . 'Ask the hosting company to open .htaccess in the public folder: the lines between ' . $marks . ' can go, and these two lines too. Text behind the last one belongs to somebody else and needs a line of its own. Until then GuardNgin changes nothing in this file.' ),
+		);
 	}
 
 	/**
@@ -438,11 +520,18 @@ class GuardNgin_Headers {
 			if ( $else ) {
 				return $t::item( 'security-hsts', 'ok', 'HSTS is on', $what . ( self::state( 'took' ) ? 'Another place sends it now, so GuardNgin took its own line out: ' : 'Another place sends it already, so GuardNgin leaves it alone: ' ) . implode( ' and ', $else ) . '.' );
 			}
+			$line = 200 === $home['code'] ? self::in_file() : '';
+			if ( '' !== $line ) {
+				return $t::item( 'security-hsts', 'info', 'There is an HSTS line in .htaccess, but the website does not send it', $what . 'The line says: ' . $line . '. It is not from GuardNgin, so it stays as it is, and GuardNgin adds none of its own.' );
+			}
 			$wait = self::not_ready( $home );
 			if ( $wait ) {
 				return $t::item( 'security-hsts', 'info', 'HSTS is not on yet', $what . 'GuardNgin does not switch it on now: ' . $wait );
 			}
 			$off = GuardNgin_Fixes::off( 'hsts' );
+			if ( ! $no && $off && 'failed' === $off['why'] && 0 === strpos( $off['message'], self::UNSAFE ) ) {
+				return $t::item( 'security-hsts', 'info', 'This server does not let GuardNgin switch HSTS on safely', $what . self::UNSAFE . ' So GuardNgin leaves it off. The website works without it.' );
+			}
 			$why = $no ? $no : ( $off && 'failed' === $off['why'] ? $off['message'] : '' );
 			if ( $why ) {
 				return $t::item( 'security-hsts', 'ask', 'HSTS could not be switched on', $what . $why . ' Ask the hosting company to send this with every page: Strict-Transport-Security: max-age=86400. After some weeks without a problem it can be 31536000.' );
@@ -558,7 +647,7 @@ class GuardNgin_Headers {
 						}
 					}
 					if ( true !== $try ) {
-						return self::say( $other ? 'other' : ( false === $try ? 'refused' : 'late' ) );
+						return self::say( $other ? 'other' : ( false === $try ? ( $new ? 'unsafe' : 'refused' ) : 'late' ) );
 					}
 					if ( GuardNgin_Htaccess::is_half() ) {
 						return self::say( 'half' );
@@ -595,7 +684,7 @@ class GuardNgin_Headers {
 		$how   = empty( $want['how'] ) ? '' : $want['how'];
 		$keep  = 'X-GuardNgin-Keep';
 		$lines = self::lines( $want );
-		if ( $new && 'plain' !== $how ) {
+		if ( $new ) {
 			$first = 'empty' === $how ? 'Header always set ' : 'Header set ';
 			$lines = array_merge( $lines, array( '<IfModule mod_headers.c>', $first . $keep . ' "first"', self::line( $keep, 'second', $how ), '</IfModule>' ) );
 		}
@@ -606,11 +695,22 @@ class GuardNgin_Headers {
 					return true;
 				}
 				$own = 'max-age=' . $want['hsts'];
-				if ( array_diff( self::sent( $r ), array( $own ) ) ) {
+				$rest = array_diff( self::sent( $r ), array( $own ) );
+				// The own line, but the server does not understand it: it sends the condition as a part of the value, or nothing.
+				$odd = array_filter(
+					$rest,
+					static function ( $value ) {
+						return '' === trim( $value ) || false !== stripos( $value, 'expr=' ) || false !== strpos( $value, 'resp:' );
+					}
+				);
+				if ( count( $rest ) > count( $odd ) ) {
 					$other = true;
 					return null;
 				}
-				return array( $own ) === self::sent( $r ) && ( 'plain' === $how || array( 'first' ) === GuardNgin_Htaccess::header( $r, strtolower( $keep ) ) );
+				if ( $odd ) {
+					return false;
+				}
+				return array( $own ) === self::sent( $r ) && array( 'first' ) === GuardNgin_Htaccess::header( $r, strtolower( $keep ) );
 			}
 		);
 	}
@@ -651,8 +751,10 @@ class GuardNgin_Headers {
 	private static function say( $why ) {
 		$all = array(
 			'refused' => array( 'This server does not allow these lines. GuardNgin tried them in a folder of their own, and did not touch the file .htaccess of the website.', 90 ),
+			'unsafe'  => array( self::UNSAFE . ' GuardNgin tried them in a folder of their own, and did not touch the file .htaccess of the website.', 90 ),
 			'deaf'    => array( 'The server does not follow these lines in the file .htaccess of the website. The old file is back.', 90 ),
 			'error'   => array( 'The website answered with an error after the change. The old file .htaccess came back at once.', 90 ),
+			'left'    => array( 'The website was not as good as before, and the old file .htaccess could not come back completely. GuardNgin tries again. See the point about .htaccess in Security.', 6 ),
 			'write'   => array( 'WordPress may not write the file .htaccess. Nothing was changed.', 6 ),
 			'busy'    => array( 'Another program changed the file .htaccess at the same time. Its change stays, and GuardNgin tries again later.', 6 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so nothing was changed. GuardNgin tries again later.', 6 ),
@@ -684,7 +786,8 @@ class GuardNgin_Headers {
 				$age  = self::here( GuardNgin_Htaccess::read( self::file() ) )['hsts'];
 				$home = GuardNgin_Htaccess::ask( home_url( '/' ), 1 );
 				$else = self::others( $home );
-				$wait = $else ? 'Another place sends it already: ' . implode( ' and ', $else ) . '.' : self::not_ready( $home );
+				$line = null === $age ? self::in_file() : '';
+				$wait = $else ? 'Another place sends it already: ' . implode( ' and ', $else ) . '.' : ( '' === $line ? self::not_ready( $home ) : 'There is an HSTS line in the file .htaccess already: ' . $line . '.' );
 				if ( ! $wait && $age && ( ! self::due( $age ) || self::due( $age ) > time() ) ) {
 					$wait = 'It is too early to make it longer.';
 				}

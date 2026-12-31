@@ -220,6 +220,7 @@ class GuardNgin_Includes {
 			'refused' => array( 'This server does not allow the rule. GuardNgin tried it in a folder of its own, and changed nothing in wp-includes.', 90 ),
 			'deaf'    => array( 'The server does not follow a rule in wp-includes, so it was taken out again.', 90 ),
 			'error'   => array( 'With the rule the files of the pages did not open any more, so it was taken out again at once.', 90 ),
+			'left'    => array( 'The website was not as good as before, and the file .htaccess in wp-includes could not be put back. GuardNgin tries again.', 6 ),
 			'write'   => array( 'WordPress may not write in the folder wp-includes.', 6 ),
 			'busy'    => array( 'Another program changed the same folder at the same time. GuardNgin tries again later.', 6 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so nothing was changed. GuardNgin tries again later.', 6 ),
