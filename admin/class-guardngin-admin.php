@@ -144,7 +144,11 @@ class GuardNgin_Admin {
 		self::allowed();
 		$lock  = self::begin();
 		$again = GuardNgin_Fixes::next();
-		self::done( $lock, array( 'more' => null !== $again, 'again' => (array) $again ) );
+		$names = array();
+		foreach ( (array) $again as $part ) {
+			$names[] = GuardNgin_Runner::split( $part )[0];
+		}
+		self::done( $lock, array( 'more' => null !== $again, 'again' => $names ) );
 	}
 
 	/** End of a round from the page. */
@@ -152,7 +156,7 @@ class GuardNgin_Admin {
 		self::allowed();
 		$lock  = self::begin();
 		$fixes = GuardNgin_Fixes::since();
-		GuardNgin_Runner::finish( false );
+		GuardNgin_Runner::finish();
 		self::done( $lock, array( 'html' => self::cards(), 'fixes' => implode( ' ', wp_list_pluck( wp_list_filter( $fixes, array( 'ok' => true ) ), 'message' ) ) ) );
 	}
 
@@ -232,7 +236,6 @@ class GuardNgin_Admin {
 			array(
 				'test_email'      => self::post( 'test_email' ),
 				'alert_email'     => self::post( 'alert_email' ),
-				'schedule'        => self::post( 'schedule' ),
 				'form_test'       => self::post( 'form_test' ),
 				'test_phone'      => self::post( 'test_phone' ),
 				'test_country'    => self::post( 'test_country' ),
@@ -360,7 +363,7 @@ class GuardNgin_Admin {
 		}
 		$note    = ! $r ? 'not checked yet' : ( $open ? count( $open ) . ' to look at' : 'OK' . ( $hidden ? ', ' . $hidden . ' ignored' : '' ) );
 		$html    = '<details class="gn-card gn-' . $state . '" data-module="' . esc_attr( $id ) . '"' . ( $open ? ' open' : '' ) . '><summary><span class="gn-name">' . esc_html( $title ) . '</span> <span class="gn-note">' . esc_html( $note ) . '</span></summary>';
-		$html   .= '<p class="gn-tools"><button type="button" class="button button-small" data-do="check">Check again</button>' . ( $r ? ' ' . esc_html( wp_date( 'Y-m-d H:i', $r['time'] ) . ', ' . $r['seconds'] . ' s' ) : '' ) . '</p>';
+		$html   .= '<p class="gn-tools"><button type="button" class="button button-small" data-do="check">Check again</button>' . ( $r ? ' ' . esc_html( wp_date( 'Y-m-d H:i', $r['time'] ) . ', ' . $r['seconds'] . ' s' . ( isset( $r['part'] ) ? '. Important points: ' . wp_date( 'Y-m-d H:i', $r['part'] ) : '' ) ) : '' ) . '</p>';
 		if ( $r ) {
 			$items = $r['items'];
 			$order = array_flip( array_keys( $words ) );

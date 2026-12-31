@@ -41,7 +41,7 @@ class GuardNgin_Fixes {
 	/**
 	 * Do the next automatic fix that is switched on, needed, and not tried yet in this round.
 	 *
-	 * @return array|null Modules to check again, null when nothing is left.
+	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
 	public static function next() {
 		$on    = (array) GuardNgin_Settings::get( 'auto_fix' );
@@ -50,7 +50,7 @@ class GuardNgin_Fixes {
 		$todo  = array();
 		foreach ( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) as $i ) {
 			if ( 'fix' === $i['status'] && ! empty( $all[ $i['fix'] ]['auto'] ) && ! empty( $on[ $i['fix'] ] ) && ! in_array( $i['fix'], $tried, true ) ) {
-				$todo[ $i['fix'] ][] = $i['module'];
+				$todo[ $i['fix'] ][] = $i['module'] . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
 			}
 		}
 		if ( ! $todo ) {

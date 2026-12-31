@@ -362,13 +362,18 @@ function wp_cache_get() {
 function wp_cache_set() {}
 function guardngin_load_checks() {}
 function wp_get_schedule( $h ) {
-	return isset( $GLOBALS['cron'][ $h ] ) ? 'guardngin_monthly' : false;
+	return isset( $GLOBALS['cron'][ $h ], $GLOBALS['cron_names'][ $h ] ) ? $GLOBALS['cron_names'][ $h ] : false;
 }
 function wp_schedule_event( $t, $name, $h ) {
-	$GLOBALS['cron'][ $h ] = $t;
+	$GLOBALS['cron'][ $h ]       = $t;
+	$GLOBALS['cron_names'][ $h ] = $name;
 }
 function wp_schedule_single_event( $t, $h ) {
 	$GLOBALS['cron'][ $h ] = $t;
+	unset( $GLOBALS['cron_names'][ $h ] );
+}
+function wp_timezone() {
+	return new DateTimeZone( isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC' );
 }
 function wp_clear_scheduled_hook( $h ) {
 	unset( $GLOBALS['cron'][ $h ] );

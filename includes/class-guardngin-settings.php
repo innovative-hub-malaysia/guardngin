@@ -23,7 +23,6 @@ class GuardNgin_Settings {
 		return array(
 			'test_email'      => '',
 			'alert_email'     => '',
-			'schedule'        => 'monthly',
 			'form_test'       => 1,
 			'test_phone'      => '0123456789',
 			'test_country'    => '',
@@ -95,8 +94,6 @@ class GuardNgin_Settings {
 			$v           = isset( $new[ $k ] ) ? sanitize_email( trim( (string) $new[ $k ] ) ) : $all[ $k ];
 			$clean[ $k ] = is_email( $v ) ? $v : '';
 		}
-		$s                 = isset( $new['schedule'] ) ? (string) $new['schedule'] : $all['schedule'];
-		$clean['schedule'] = in_array( $s, array( 'off', 'weekly', 'monthly' ), true ) ? $s : 'monthly';
 		$clean['auto_fix'] = array();
 		foreach ( array_keys( self::defaults()['auto_fix'] ) as $id ) {
 			$from                     = isset( $new['auto_fix'] ) && is_array( $new['auto_fix'] ) ? $new['auto_fix'] : (array) $all['auto_fix'] + self::defaults()['auto_fix'];
@@ -117,6 +114,15 @@ class GuardNgin_Settings {
 		$clean['test_phone'] = '' === $clean['test_phone'] ? self::defaults()['test_phone'] : $clean['test_phone'];
 		update_option( self::OPTION, $clean );
 		return $clean;
+	}
+
+	/**
+	 * After an update: write the settings again, without those that do not exist any more.
+	 */
+	public static function upgrade() {
+		if ( is_array( get_option( self::OPTION ) ) ) {
+			self::save( array() );
+		}
 	}
 
 	/**

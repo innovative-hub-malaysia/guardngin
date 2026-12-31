@@ -61,7 +61,7 @@ class GuardNgin_CLI {
 			GuardNgin_Lock::give( $lock );
 			array_map( array( 'GuardNgin_Runner', 'run' ), array_unique( $again ) );
 			$lock = GuardNgin_Runner::wait();
-			GuardNgin_Runner::finish( false );
+			GuardNgin_Runner::finish();
 			GuardNgin_Lock::give( $lock );
 			$out = array_intersect_key( GuardNgin_Runner::results(), $out );
 		}
@@ -192,14 +192,14 @@ class GuardNgin_CLI {
 	 * : Events from this time on, in seconds since 1970.
 	 *
 	 * [--limit=<number>]
-	 * : How many events at most. 200 without this.
+	 * : How many events at most. Without this: 200, or all of them with --since.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
 	 */
 	public function log( $args = array(), $assoc = array() ) {
 		if ( ! empty( $assoc['events'] ) ) {
-			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : 200 );
+			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : ( isset( $assoc['since'] ) ? 0 : 200 ) );
 			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			return;
 		}
@@ -221,9 +221,6 @@ class GuardNgin_CLI {
 	 *
 	 * [--alert_email=<email>]
 	 * : Address that receives alerts.
-	 *
-	 * [--schedule=<schedule>]
-	 * : off, weekly or monthly.
 	 *
 	 * [--form_test=<onoff>]
 	 * : 1 = test the contact forms once a month, 0 = not.

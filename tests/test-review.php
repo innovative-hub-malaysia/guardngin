@@ -47,14 +47,12 @@ group( '4', static function () {
 	$GLOBALS['options']['default_role'] = 'reader_club';
 	same( '4 the fix itself refuses too', array( false, 'reader_club' ), array( GuardNgin_Fixes::apply( 'default-role' )['ok'], get_option( 'default_role' ) ) );
 	$GLOBALS['options']                 = array( 'default_role' => 'editor' );
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net' ) );
 	GuardNgin_Fixes::apply( 'default-role', 'automatic' );
 	same( '4 fixed', 'subscriber', get_option( 'default_role' ) );
-	GuardNgin_Runner::finish( true );
-	same( '4 fixes are in the email', 1, isset( $GLOBALS['mails'][0] ) ? substr_count( $GLOBALS['mails'][0]['body'], 'Default role is now subscriber' ) : 0 );
-	$GLOBALS['mails'] = array();
-	GuardNgin_Runner::finish( true );
-	same( '4 only once', array(), $GLOBALS['mails'] );
+	GuardNgin_Runner::finish( 'daily' );
+	same( '4 counted in the history, no email', array( 1, array() ), array( GuardNgin_Runner::history()[0]['fixed'], $GLOBALS['mails'] ) );
+	GuardNgin_Runner::finish( 'daily' );
+	same( '4 only once', 0, GuardNgin_Runner::history()[1]['fixed'] );
 } );
 
 group( '5', static function () {

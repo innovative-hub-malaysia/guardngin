@@ -18,14 +18,6 @@ if ( isset( $_GET['saved'] ) ) { // phpcs:ignore WordPress.Security.NonceVerific
 	<?php wp_nonce_field( GuardNgin_Admin::NONCE ); ?>
 	<table class="form-table" role="presentation">
 		<tr>
-			<th scope="row"><label for="gn-schedule">Check by itself</label></th>
-			<td><select name="schedule" id="gn-schedule">
-				<?php foreach ( array( 'monthly' => 'Every month', 'weekly' => 'Every week', 'off' => 'Never' ) as $guardngin_k => $guardngin_v ) : ?>
-					<option value="<?php echo esc_attr( $guardngin_k ); ?>" <?php selected( $guardngin_s['schedule'], $guardngin_k ); ?>><?php echo esc_html( $guardngin_v ); ?></option>
-				<?php endforeach; ?>
-			</select></td>
-		</tr>
-		<tr>
 			<th scope="row"><label for="gn-alert">Send alerts to</label></th>
 			<td><input type="email" class="regular-text" name="alert_email" id="gn-alert" value="<?php echo esc_attr( $guardngin_s['alert_email'] ); ?>">
 			<p class="description">One email when the automatic check finds something new or fixed a setting. Empty = no emails.</p></td>

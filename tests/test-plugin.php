@@ -32,7 +32,7 @@ same( 'mail log is short', 200, count( GuardNgin_Maillog::all() ) );
 
 // Settings.
 $s = GuardNgin_Settings::save( array( 'schedule' => 'hourly', 'alert_email' => 'nonsense', 'auto_fix' => array( 'default-role' => 1, 'format-disk' => 1 ), 'approved_admins' => array( ' anna ', 'anna', '', 'b<b>o</b>b' ), 'ignored' => array( 'x-y', '<script>' ) ) );
-same( 'settings schedule', 'monthly', $s['schedule'] );
+same( 'settings: no schedule any more', false, isset( $s['schedule'] ) );
 same( 'settings bad email', '', $s['alert_email'] );
 same( 'settings keep others', 'test@example.net', $s['test_email'] );
 same( 'settings only known fixes', array( 'expired-transients' => 0, 'rocket-bloat' => 0, 'default-role' => 1, 'empty-temp-files' => 0, 'webp-rule' => 0 ), $s['auto_fix'] );
@@ -77,13 +77,13 @@ same( 'round reports it', 'php-not-finished', GuardNgin_Runner::results()['php']
 // History.
 GuardNgin_Settings::save( array( 'auto_fix' => array(), 'ignored' => array() ) );
 $GLOBALS['options'][ GuardNgin_Runner::HISTORY ] = array( array( 'time' => 1, 'problems' => array( 'gone-1' => 'gone' ) ) );
-GuardNgin_Runner::finish( false );
+GuardNgin_Runner::finish();
 $h = GuardNgin_Runner::history();
 same( 'history', array( array( 'php-not-finished' ), array( 'gone' ) ), array( end( $h )['new'], end( $h )['solved'] ) );
-for ( $i = 0; $i < 15; $i++ ) {
-	GuardNgin_Runner::finish( false );
+for ( $i = 0; $i < 35; $i++ ) {
+	GuardNgin_Runner::finish();
 }
-same( 'history is short', 12, count( GuardNgin_Runner::history() ) );
+same( 'history is short', 30, count( GuardNgin_Runner::history() ) );
 
 // Fix and undo.
 $GLOBALS['options']['users_can_register'] = '1';

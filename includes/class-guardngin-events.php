@@ -25,6 +25,15 @@ class GuardNgin_Events {
 	const TITLE = 200;
 	const DATA  = 2048;
 
+	/** Check ids that cannot wait: signs of a hack, or the website does not work. Another number in the title is news too. */
+	const URGENT = array(
+		'security-hidden-admin',
+		'security-admins',
+		'security-home-page',
+		'files-uploads-php',
+		'files-core-changed',
+	);
+
 	const TYPES = array( 'problem', 'solved', 'fix', 'update', 'user', 'plugin', 'file', 'login', 'guard' );
 
 	/**
@@ -33,7 +42,7 @@ class GuardNgin_Events {
 	 * @param string $type   One of TYPES.
 	 * @param string $id     What it is about: id of the check, name of the fix, plugin, user.
 	 * @param string $status urgent, todo or info.
-	 * @param string $title  Short plain sentence.
+	 * @param string $title  Short plain sentence. Never a name, an email address or a path: those belong in $data.
 	 * @param array  $data   More about it. Too much is left out.
 	 */
 	public static function add( string $type, string $id, string $status, string $title, array $data = array() ) {
@@ -58,7 +67,7 @@ class GuardNgin_Events {
 	 * Events, newest first.
 	 *
 	 * @param int $since Only from this time on.
-	 * @param int $limit How many at most.
+	 * @param int $limit How many at most. 0 = all of them.
 	 * @return array Each with time, type, id, status, title, user, data.
 	 */
 	public static function all( int $since = 0, int $limit = 200 ) {
@@ -66,7 +75,7 @@ class GuardNgin_Events {
 		$from = max( $since, time() - self::DAYS * DAY_IN_SECONDS );
 		$out  = array();
 		foreach ( array_reverse( is_array( $list ) ? $list : array() ) as $one ) {
-			if ( $one['time'] >= $from && count( $out ) < $limit ) {
+			if ( $one['time'] >= $from && ( $limit <= 0 || count( $out ) < $limit ) ) {
 				$out[] = $one;
 			}
 		}
@@ -122,12 +131,13 @@ class GuardNgin_Events {
 	}
 
 	/**
-	 * Cut a long title, never in the middle of a letter.
+	 * Cut a long title, never in the middle of a letter. An email address or a whole path that is still in it goes out.
 	 *
 	 * @param string $text Text.
 	 * @return string
 	 */
 	private static function cut( $text ) {
+		$text = (string) preg_replace( array( '~[^\s<>"\'()]+@[a-z0-9.-]+\.[a-z]{2,}~i', '~(?<![\w.:/])(?:[a-z]:)?(?:[\\\\/][\w.-]+){2,}[\\\\/]?~i' ), array( '(email)', '(path)' ), $text );
 		return strlen( $text ) > self::TITLE ? (string) preg_replace( '~[\xC0-\xFF]?[\x80-\xBF]*$~', '', substr( $text, 0, self::TITLE ) ) . '...' : $text;
 	}
 }
