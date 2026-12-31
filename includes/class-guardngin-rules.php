@@ -26,11 +26,20 @@ class GuardNgin_Rules {
 	/** After this time a rule that did not work is tried again: the website may have moved. */
 	const AGAIN = 90 * DAY_IN_SECONDS;
 
-	const PHP  = array( 'RewriteRule \.(php[0-9]?|phtml|phar)$ - [F,L,NC]' );
+	/** The end also stops x.php/a, which opens x.php. */
+	const PHP  = array( 'RewriteRule \.(php[0-9]?|phtml|phar)(/|$) - [F,L,NC]' );
 	const WEBP = array(
 		'RewriteCond %{HTTP_ACCEPT} image/webp',
 		'RewriteCond %{REQUEST_FILENAME}.webp -f',
 		'RewriteRule \.(png|jpe?g)$ %{REQUEST_URI}.webp [T=image/webp,E=GNWEBP:1,L,NC]',
+	);
+
+	const VARY = '<FilesMatch "(?i)\.(png|jpe?g|webp)$">';
+
+	/** Lines that were written by hand before version 1.1.0, and the line they have now. They count, and nobody rewrites them. */
+	const OLDER = array(
+		'RewriteRule \.(php[0-9]?|phtml|phar)$ - [F,L,NC]' => self::PHP[0],
+		'<FilesMatch "\.(png|jpe?g|webp)$">'               => self::VARY,
 	);
 
 	/**
@@ -44,20 +53,35 @@ class GuardNgin_Rules {
 	 * The lines for one or both rules.
 	 *
 	 * @param array $rules php, webp.
+	 * @param array $keep  Lines that are there now: an older way to write one of them stays.
 	 * @return array
 	 */
-	public static function lines( $rules ) {
+	public static function lines( $rules, $keep = array() ) {
 		$php  = in_array( 'php', $rules, true );
 		$webp = in_array( 'webp', $rules, true );
-		return array_merge(
+		$older = array_flip( array_intersect_key( self::OLDER, array_flip( $keep ) ) );
+		$lines = array_merge(
 			$php ? array( '# No PHP file may open in uploads' ) : array(),
 			array( '<IfModule mod_rewrite.c>', 'RewriteEngine On' ),
 			$php ? self::PHP : array(),
 			$webp ? array( '# Send the WebP copy (picture.jpg.webp) when it exists and the browser can read it' ) : array(),
 			$webp ? self::WEBP : array(),
 			array( '</IfModule>' ),
-			$webp ? array( '<IfModule mod_headers.c>', '<FilesMatch "(?i)\.(png|jpe?g|webp)$">', 'Header append Vary Accept', '</FilesMatch>', '</IfModule>', 'AddType image/webp .webp' ) : array()
+			$webp ? array( '<IfModule mod_headers.c>', self::VARY, 'Header append Vary Accept', '</FilesMatch>', '</IfModule>', 'AddType image/webp .webp' ) : array()
 		);
+		foreach ( $lines as $n => $line ) {
+			$lines[ $n ] = isset( $older[ $line ] ) ? $older[ $line ] : $line;
+		}
+		return $lines;
+	}
+
+	/**
+	 * Is the rule for PHP files the older one, which does not stop x.php/a?
+	 *
+	 * @return bool
+	 */
+	public static function is_older() {
+		return in_array( array_keys( self::OLDER )[0], self::ours( self::read() ), true );
 	}
 
 	/**
@@ -105,6 +129,7 @@ class GuardNgin_Rules {
 	 */
 	public static function here( $text = false ) {
 		$lines = self::ours( false === $text ? self::read() : $text );
+		$lines = array_merge( $lines, array_intersect_key( self::OLDER, array_flip( $lines ) ) );
 		return array_values( array_filter( array( in_array( self::PHP[0], $lines, true ) ? 'php' : '', in_array( self::WEBP[2], $lines, true ) ? 'webp' : '' ) ) );
 	}
 
@@ -142,7 +167,7 @@ class GuardNgin_Rules {
 		if ( preg_match_all( '~# (BEGIN|END) ' . self::MARK . '\b~', $text, $m ) && array( 'BEGIN', 'END' ) !== $m[1] ) {
 			return 'The markers "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess are not one pair. GuardNgin leaves the file alone.';
 		}
-		if ( array_diff( self::ours( $text ), self::lines( array( 'php', 'webp' ) ) ) ) {
+		if ( array_diff( self::ours( $text ), self::lines( array( 'php', 'webp' ) ), array_keys( self::OLDER ) ) ) {
 			return 'The part between "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess has lines of somebody else. GuardNgin leaves them alone.';
 		}
 		return is_writable( is_file( self::file() ) ? self::file() : dirname( self::file() ) ) ? '' : 'PHP may not write uploads/.htaccess.'; // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -158,7 +183,7 @@ class GuardNgin_Rules {
 		$text = self::read();
 		if ( $rules ) {
 			require_once ABSPATH . 'wp-admin/includes/misc.php';
-			insert_with_markers( self::file(), self::MARK, self::lines( $rules ) );
+			insert_with_markers( self::file(), self::MARK, self::lines( $rules, self::ours( $text ) ) );
 		} elseif ( null !== $text ) {
 			self::put( '' === trim( self::rest( $text ) ) ? null : self::rest( $text ) );
 		}
@@ -296,14 +321,20 @@ class GuardNgin_Rules {
 
 	/**
 	 * Does the website refuse PHP files in uploads? Asked with a name that does not exist: no PHP file is ever written.
+	 * The address x.php/a opens x.php too, so both are asked.
 	 *
+	 * @param bool $half Set to true when only x.php/a gets through.
 	 * @return bool|null Null when it cannot be said: no answer, or everything there is refused.
 	 */
-	public static function stops_php() {
+	public static function stops_php( &$half = false ) {
+		$half = false;
 		$name = 'guardngin-' . strtolower( wp_generate_password( 10, false ) );
-		$php  = self::ask( $name . '.php' )['code'];
-		if ( 403 !== $php ) {
-			return $php && $php < 500 ? false : null;
+		foreach ( array( '.php', '.php/x' ) as $end ) {
+			$code = self::ask( $name . $end )['code'];
+			if ( 403 !== $code ) {
+				$half = '.php' !== $end && $code && $code < 500;
+				return $code && $code < 500 ? false : null;
+			}
 		}
 		$other = self::ask( $name . '.txt' )['code'];
 		return $other && 403 !== $other ? true : null;
@@ -410,7 +441,10 @@ class GuardNgin_Rules {
 		if ( $no ) {
 			return array( 'ok' => false, 'message' => $no );
 		}
-		$works = self::stops_php();
+		$works = self::stops_php( $half );
+		if ( $half && self::is_older() ) {
+			return array( 'ok' => false, 'message' => 'The rule that is there was written by hand. GuardNgin does not change it.' );
+		}
 		if ( $works ) {
 			return array( 'ok' => true, 'message' => 'This website refuses PHP files in uploads already. Nothing was changed.' );
 		}

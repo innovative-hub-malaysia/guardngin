@@ -276,11 +276,14 @@ class GuardNgin_Check_Files {
 		$file  = wp_get_upload_dir()['basedir'] . '/.htaccess';
 		$text  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$rule  = preg_match( '~php~i', $text ) && preg_match( '~denied|deny|\[F~i', $text );
-		$works = GuardNgin_Rules::stops_php();
+		$works = GuardNgin_Rules::stops_php( $half );
 		if ( $works || ( null === $works && $rule ) ) {
 			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) );
 		}
-		$title = $rule ? 'Uploads has a rule that stops PHP, but the server does not follow it' : 'Uploads has no rule that stops PHP';
+		if ( $half && GuardNgin_Rules::is_older() ) {
+			return array( array( 'rule' => implode( "\n", GuardNgin_Rules::PHP ) ) + $t::item( 'files-uploads-rule', 'ask', 'The rule that stops PHP in uploads misses addresses such as x.php/a', 'It was written by hand, so GuardNgin does not change it. Ask the hosting company to put the line below in the place of the RewriteRule for php in uploads/.htaccess.' ) );
+		}
+		$title = $half ? 'Uploads has a rule that stops PHP, but it misses addresses such as x.php/a' : ( $rule ? 'Uploads has a rule that stops PHP, but the server does not follow it' : 'Uploads has no rule that stops PHP' );
 		$no    = GuardNgin_Rules::blocked();
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
 			return array( $t::item( 'files-uploads-rule', 'fix', $title, 'A PHP file that somebody gets into uploads could run. The button writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.', 'uploads-no-php' ) );

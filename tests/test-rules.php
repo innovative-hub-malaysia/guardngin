@@ -28,7 +28,7 @@ function server( $how ) {
 		if ( 'error' === $how && $text ) {
 			return $say( 500 );
 		}
-		if ( 'follow' === $how && strpos( $text, '[F,L,NC]' ) && preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $name ) ) {
+		if ( 'follow' === $how && preg_match_all( '~^RewriteRule (\S+) - \[F,L,NC\]~m', $text, $m ) && preg_match( '~' . implode( '|', $m[1] ) . '~i', $name ) ) {
 			return $say( 403 );
 		}
 		if ( 'always' === $how && $text && is_file( "$file.webp" ) ) {
@@ -84,7 +84,7 @@ const BY_HAND = <<<'HTACCESS'
 # No PHP file may open in uploads
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule \.(php[0-9]?|phtml|phar)$ - [F,L,NC]
+RewriteRule \.(php[0-9]?|phtml|phar)(/|$) - [F,L,NC]
 # Send the WebP copy (picture.jpg.webp) when it exists and the browser can read it
 RewriteCond %{HTTP_ACCEPT} image/webp
 RewriteCond %{REQUEST_FILENAME}.webp -f
@@ -150,6 +150,31 @@ rules( 'php by hand', static function () {
 	file_put_contents( $GLOBALS['uploads'] . '/a b.jpg.webp', 'the copy' );
 	same( 'rules one is added, the other stays', array( true, array( 'php', 'webp' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
 	same( 'rules undo keeps the other', array( true, array( 'webp' ) ), array( GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[1]['key'] )['ok'], GuardNgin_Rules::here() ) );
+} );
+
+rules( 'php by hand, the older line', static function () {
+	$older = str_replace( array( '(/|$)', '(?i)' ), array( '$', '' ), BY_HAND );
+	htaccess( $older );
+	same( 'rules older: both count', array( 'php', 'webp' ), GuardNgin_Rules::here() );
+	$i = GuardNgin_Check_Files::uploads_rule()[0];
+	same( 'rules older: a person is asked, with the right line', array( 'ask', '', implode( '', GuardNgin_Rules::PHP ) ), array( $i['status'], $i['fix'], $i['rule'] ) );
+	same( 'rules older: never rewritten', array( false, $older ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+	htaccess( "# BEGIN GuardNgin\n" . implode( "\n", array_slice( explode( "\n", $older ), 1, 4 ) ) . "\n</IfModule>\n# END GuardNgin\n" );
+	file_put_contents( $GLOBALS['uploads'] . '/a b.jpg.webp', 'the copy' );
+	same( 'rules older: the line stays when the other rule comes', array( true, array( 'php', 'webp' ), true ), array( GuardNgin_Fixes::apply( 'webp-rule', 'x' )['ok'], GuardNgin_Rules::here(), GuardNgin_Rules::is_older() ) );
+	htaccess( "RewriteRule \\.php$ - [F,L,NC]\n" );
+	same( 'rules somebody else stops only half: ours can be added', array( 'fix', 'uploads-no-php', '' ), uploads_point() );
+	same( 'rules and then both ways are stopped', array( true, 'ok' ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], uploads_point()[0] ) );
+} );
+
+group( 'rules pattern', static function () {
+	preg_match( '~^RewriteRule (\S+) ~', GuardNgin_Rules::PHP[0], $m );
+	foreach ( array( 'x.php', 'x.php/a', 'x.PHP7/x', 'x.php5', 'x.phtml/a', 'x.phar' ) as $yes ) {
+		same( "rules pattern stops $yes", 1, preg_match( "~$m[1]~i", $yes ) );
+	}
+	foreach ( array( 'my.php-guide.jpg', 'old.php-files/b.jpg', 'php/a.jpg', 'a.phps.jpg' ) as $no ) {
+		same( "rules pattern leaves $no", 0, preg_match( "~$m[1]~i", $no ) );
+	}
 } );
 
 rules( 'never touched', static function () {
@@ -276,7 +301,7 @@ webp_rules( 'only when it is safe', static function () {
 	// A rule for PHP files that stands higher does not work any more when uploads gets rules of its own.
 	$real              = $GLOBALS['server'];
 	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $up ) {
-		return strpos( $url, '.php?' ) && ! is_file( "$up/.htaccess" ) ? array( 'code' => 403, 'headers' => array(), 'body' => '' ) : $real( $url, $args );
+		return strpos( $url, '.php' ) && ! is_file( "$up/.htaccess" ) ? array( 'code' => 403, 'headers' => array(), 'body' => '' ) : $real( $url, $args );
 	};
 	same( 'webp must not switch off the rule for PHP files', array( false, false, array(), 'no', 'server', false ), webp_state() );
 	server( 'follow' );
