@@ -150,6 +150,7 @@ class GuardNgin_Schedule {
 			wp_clear_scheduled_hook( self::PART );
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
+			self::forget_tables();
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() ) {
@@ -158,6 +159,25 @@ class GuardNgin_Schedule {
 			}
 		}
 		self::set();
+	}
+
+	/**
+	 * Until 1.2 a table was "of a plugin that is gone" after a look at one list, and that was wrong for tables that
+	 * several plugins use. The kept point would stay up to a week and ask somebody to delete them.
+	 */
+	public static function forget_tables() {
+		$all = get_option( 'guardngin_results' );
+		if ( empty( $all['housekeeping']['items'] ) ) {
+			return;
+		}
+		$items = array();
+		foreach ( $all['housekeeping']['items'] as $i ) {
+			if ( ! in_array( $i['id'], array( 'house-old-tables', 'house-client-tables' ), true ) ) {
+				$items[] = $i;
+			}
+		}
+		$all['housekeeping']['items'] = $items;
+		update_option( 'guardngin_results', $all, false );
 	}
 
 	/**

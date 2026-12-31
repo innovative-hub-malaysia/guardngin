@@ -47,7 +47,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'home', 'database' );
+		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'home', 'database', 'gone_tables' );
 	}
 
 	/**
@@ -290,16 +290,8 @@ class GuardNgin_Check_Housekeeping {
 			$out[] = $t::item( 'house-myisam', 'info', 'Tables of the old type MyISAM: ' . count( $isam ), $t::join( $isam, 6 ) . '. InnoDB is safer after a crash. Make a backup, ask the hosting company to change these tables to InnoDB, and test the website.' );
 		}
 
-		$gone = self::old_tables( array_keys( $top ), $wpdb->base_prefix, array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) ) );
-		if ( $gone['data'] ) {
-			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $gone['data'] ), $t::join( $gone['data'] ) . '. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
-		}
-		if ( $gone['rest'] ) {
-			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $gone['rest'] ), $t::join( $gone['rest'] ) . '. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
-		}
-
 		$expired = $t::expired_transients();
-		$out[]   = $t::item( 'house-transients', $expired > 20 ? 'fix' : 'ok', 'Expired temporary data: ' . $expired, $expired > 20 ? 'Safe to delete.' : '', $expired > 20 ? 'expired-transients' : '' );
+		$out[]   = $t::item( 'house-transients', $expired > 20 ? 'fix' : 'ok', 'Expired temporary data: ' . $expired, $expired > 20 ? 'WordPress makes it again when it is needed.' : '', $expired > 20 ? 'expired-transients' : '' );
 
 		$lost  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->postmeta m LEFT JOIN $wpdb->posts p ON p.ID = m.post_id WHERE p.ID IS NULL" );
 		$rev   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_type = 'revision'" );
@@ -309,7 +301,118 @@ class GuardNgin_Check_Housekeeping {
 	}
 
 	/**
-	 * Tables that belong to a plugin whose folder is gone.
+	 * Tables of plugins that are gone. The list below is only the first look: several plugins can use one table, and a
+	 * plugin can have another folder name. So the names are searched in all PHP files that are installed. Found = in
+	 * use. Not everything read = not known.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function gone_tables( $job ) {
+		global $wpdb;
+		if ( ! isset( $job->data['left'] ) ) {
+			$left = array();
+			$has  = array_map( 'basename', (array) glob( WP_PLUGIN_DIR . '/*', GLOB_ONLYDIR ) );
+			foreach ( self::old_tables( (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) ), $wpdb->base_prefix, $has ) as $kind => $tables ) {
+				$left += array_fill_keys( $tables, $kind );
+			}
+			$job->data = array( 'left' => $left, 'unread' => ! is_dir( WP_PLUGIN_DIR ), 'root' => 0, 'at' => '' );
+			foreach ( $left ? (array) glob( WP_CONTENT_DIR . '/*.php' ) : array() as $file ) {
+				self::search( $job, new SplFileInfo( $file ) );
+			}
+		}
+		$themes = isset( $GLOBALS['wp_theme_directories'] ) ? (array) $GLOBALS['wp_theme_directories'] : array();
+		$roots  = array_values( array_unique( array_merge( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, WP_CONTENT_DIR . '/themes' ), $themes ) ) );
+		while ( isset( $roots[ $job->data['root'] ] ) && $job->data['left'] && ! $job->data['unread'] ) {
+			$dir = $roots[ $job->data['root'] ];
+			$all = GuardNgin_Tools::walk(
+				$dir,
+				static function ( $f ) use ( $job ) {
+					self::search( $job, $f );
+				},
+				$job->data['at']
+			);
+			if ( ! $all ) {
+				return null;
+			}
+			$job->data['unread'] = $job->data['unread'] || ( is_dir( $dir ) && ! is_readable( $dir ) );
+			$job->data['at']     = '';
+			++$job->data['root'];
+		}
+		return self::say_gone( $job->data['left'], $job->data['unread'] );
+	}
+
+	/**
+	 * Take the tables off the list that this file names.
+	 *
+	 * @param GuardNgin_Job $job Place, with the tables that are left.
+	 * @param SplFileInfo   $f   File or folder.
+	 */
+	private static function search( $job, $f ) {
+		if ( ! $job->data['left'] || $job->data['unread'] ) {
+			return;
+		}
+		$path = wp_normalize_path( $f->getPathname() );
+		$own  = wp_normalize_path( untrailingslashit( GUARDNGIN_DIR ) );
+		if ( 0 === strpos( $path, $own . '/' ) || realpath( $path ) === realpath( $own ) ) {
+			return; // The list below names every table.
+		}
+		if ( is_dir( $path ) ) {
+			// walk() goes into no link, and into no folder that it cannot read.
+			$job->data['unread'] = is_link( $path ) || ! is_readable( $path );
+			return;
+		}
+		if ( ! preg_match( '~\.(php\d?|phtml|inc)$~i', $path ) ) {
+			return;
+		}
+		$text = is_readable( $path ) && filesize( $path ) < 10 * MB_IN_BYTES ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( false === $text ) {
+			$job->data['unread'] = true;
+			return;
+		}
+		global $wpdb;
+		foreach ( array_keys( $job->data['left'] ) as $table ) {
+			$name = strtolower( substr( $table, strlen( $wpdb->base_prefix ) ) );
+			// Yoast SEO puts the names of its tables together from pieces.
+			if ( false !== stripos( $text, $name ) || ( 0 === strpos( $name, 'yoast_' ) && false !== stripos( $text, 'Yoast\WP\Lib' ) ) ) {
+				unset( $job->data['left'][ $table ] );
+			}
+		}
+	}
+
+	/**
+	 * The points about tables that nothing uses.
+	 *
+	 * @param array $left   Table => data or rest.
+	 * @param bool  $unread Not everything could be read.
+	 * @return array
+	 */
+	private static function say_gone( $left, $unread ) {
+		global $wpdb;
+		$t    = 'GuardNgin_Tools';
+		$list = array( 'data' => array(), 'rest' => array() );
+		if ( $left && $unread ) {
+			return array( $t::item( 'house-tables-unread', 'info', 'Tables that may be of a plugin that is gone: ' . count( $left ), $t::join( array_keys( $left ) ) . '. Not all files of the plugins and themes could be read, so it is not known whether something still uses them. Leave them.' ) );
+		}
+		foreach ( $left as $table => $kind ) {
+			$row             = $wpdb->get_var( 'SELECT 1 FROM `' . str_replace( '`', '``', $table ) . '` LIMIT 1' ); // phpcs:ignore WordPress.DB.PreparedSQL -- a name from SHOW TABLES.
+			$list[ $kind ][] = $table . ( null === $row && ! $wpdb->last_error ? ' (no rows)' : '' );
+		}
+		$out = array();
+		if ( $list['data'] ) {
+			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $list['data'] ), $t::join( $list['data'] ) . '. No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
+		}
+		if ( $list['rest'] ) {
+			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $list['rest'] ), $t::join( $list['rest'] ) . '. No plugin or theme here names them. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Tables whose known plugins are not installed. Only the first look, see gone_tables().
+	 *
+	 * Compared with the sources of these plugins on wordpress.org in December 2026. Starts that another plugin uses too
+	 * are written out: wfu_ is WordPress File Upload, wc_users_voted and others are wpDiscuz.
 	 *
 	 * @param array  $tables  Names.
 	 * @param string $prefix  Prefix.
@@ -317,37 +420,40 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array data = with client data, rest.
 	 */
 	public static function old_tables( $tables, $prefix, $plugins ) {
+		$woo = array( 'woocommerce' );
+		// The same library in all of them.
+		$tasks  = array( 'wp-optimize', 'wp-optimize-premium', 'all-in-one-wp-security-and-firewall', 'all-in-one-wp-security-and-firewall-premium', 'stops-core-theme-and-plugin-updates' );
 		$owners = array(
-			'cf7_vdata'    => array( 'data', array( 'advanced-cf7-db' ) ),
-			'db7_forms'    => array( 'data', array( 'contact-form-cfdb7' ) ),
-			'divi_cf_db'   => array( 'data', array( 'divi-contact-form-db' ) ),
-			'gf_'          => array( 'data', array( 'gravityforms' ) ),
-			'wpforms_'     => array( 'data', array( 'wpforms', 'wpforms-lite' ) ),
-			'frmt_'        => array( 'data', array( 'forminator' ) ),
-			'nf3_'         => array( 'data', array( 'ninja-forms' ) ),
-			'fluentform_'  => array( 'data', array( 'fluentform' ) ),
-			'wc_'          => array( 'data', array( 'woocommerce' ) ),
-			'woocommerce_' => array( 'data', array( 'woocommerce' ) ),
-			'wf'           => array( 'rest', array( 'wordfence' ) ),
-			'itsec_'       => array( 'rest', array( 'better-wp-security', 'ithemes-security-pro' ) ),
-			'litespeed_'   => array( 'rest', array( 'litespeed-cache' ) ),
-			'aiowps_'      => array( 'rest', array( 'all-in-one-wp-security-and-firewall' ) ),
-			'wpfm_backup'  => array( 'rest', array( 'wp-file-manager' ) ),
-			'tm_task'      => array( 'rest', array( 'wp-optimize' ) ),
-			'defender_'    => array( 'rest', array( 'defender-security' ) ),
-			'yoast_'       => array( 'rest', array( 'wordpress-seo' ) ),
-			'rank_math_'   => array( 'rest', array( 'seo-by-rank-math' ) ),
-			'redirection_' => array( 'rest', array( 'redirection' ) ),
-			'yarpp_'       => array( 'rest', array( 'yet-another-related-posts-plugin' ) ),
-			'smush_dir'    => array( 'rest', array( 'wp-smushit' ) ),
-			'wpr_'         => array( 'rest', array( 'wp-rocket' ) ),
+			array( 'data', 'cf7_vdata', array( 'advanced-cf7-db' ) ),
+			array( 'data', 'db7_forms', array( 'contact-form-cfdb7' ) ),
+			array( 'data', 'gf_', array( 'gravityforms' ) ),
+			array( 'data', 'wpforms_', array( 'wpforms', 'wpforms-lite' ) ),
+			array( 'data', 'frmt_', array( 'forminator' ) ),
+			array( 'data', 'nf3_', array( 'ninja-forms' ) ),
+			array( 'data', 'fluentform_', array( 'fluentform', 'fluentformpro' ) ),
+			array( 'data', 'wc_(admin_note|category_lookup|customer_lookup|download_log|email_unsub|order|product_|rate_limits|reserved_stock|stock_notif|tax_rate|webhooks)', $woo ),
+			array( 'data', 'woocommerce_', $woo ),
+			array( 'rest', 'wfls_', array( 'wordfence', 'wordfence-login-security' ) ),
+			array( 'rest', 'wf(audit|badleech|block|config|crawlers|filechanges|filemods|hits|hoover|issues|knownfile|leechers|livetraffic|lockedout|locs|logins|net404|notifications|pendingissues|reversecache|scanners|securityevents|snipcache|status|throttle|trafficrates|vulnscanners|waffail)', array( 'wordfence' ) ),
+			array( 'rest', 'itsec_', array( 'better-wp-security', 'ithemes-security-pro' ) ),
+			array( 'rest', 'litespeed_', array( 'litespeed-cache' ) ),
+			array( 'rest', 'aiowps_', array( 'all-in-one-wp-security-and-firewall', 'all-in-one-wp-security-and-firewall-premium' ) ),
+			array( 'rest', 'wpfm_backup', array( 'wp-file-manager', 'wp-file-manager-pro' ) ),
+			array( 'rest', 'tm_(tasks|taskmeta)$', $tasks ),
+			array( 'rest', 'defender_', array( 'defender-security', 'wp-defender' ) ),
+			array( 'rest', 'yoast_', array( 'wordpress-seo', 'wordpress-seo-premium' ) ),
+			array( 'rest', 'rank_math_', array( 'seo-by-rank-math' ) ),
+			array( 'rest', 'redirection_', array( 'redirection' ) ),
+			array( 'rest', 'yarpp_', array( 'yet-another-related-posts-plugin' ) ),
+			array( 'rest', 'smush_dir_images', array( 'wp-smushit', 'wp-smush-pro' ) ),
+			array( 'rest', 'wpr_(rucss|rocket_cache|above_the_fold|lazy_render|preload_fonts)', array( 'wp-rocket' ) ),
 		);
 		$out = array( 'data' => array(), 'rest' => array() );
 		foreach ( $tables as $table ) {
-			$name = 0 === strpos( $table, $prefix ) ? substr( $table, strlen( $prefix ) ) : $table;
-			foreach ( $owners as $start => $o ) {
-				if ( 0 === strpos( $name, $start ) ) {
-					if ( ! array_intersect( $o[1], $plugins ) ) {
+			$name = 0 === strpos( $table, $prefix ) ? substr( $table, strlen( $prefix ) ) : '';
+			foreach ( $owners as $o ) {
+				if ( preg_match( '~^' . $o[1] . '~i', $name ) ) {
+					if ( ! array_intersect( $o[2], $plugins ) ) {
 						$out[ $o[0] ][] = $table;
 					}
 					break;
