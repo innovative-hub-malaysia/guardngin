@@ -56,6 +56,13 @@ class GuardNgin_Updates {
 	private static $why = '';
 
 	/**
+	 * The offer had no zip of ours, so nothing was refused: the next try can be good.
+	 *
+	 * @var bool
+	 */
+	private static $later = false;
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
@@ -69,6 +76,7 @@ class GuardNgin_Updates {
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), PHP_INT_MAX, 2 );
 		add_filter( 'plugin_auto_update_setting_html', array( __CLASS__, 'column' ), PHP_INT_MAX, 2 );
 		add_filter( 'puc_request_update_result-guardngin', array( __CLASS__, 'answered' ) );
+		add_filter( 'puc_vcs_update_detection_strategies-guardngin', array( __CLASS__, 'only_releases' ), PHP_INT_MAX );
 		if ( '' === static::PUBLIC_KEY ) {
 			return;
 		}
@@ -77,6 +85,30 @@ class GuardNgin_Updates {
 		// The zip attached to the release, never GitHub's source archive (wrong folder name).
 		$api = $checker->getVcsApi();
 		$api->enableReleaseAssets( self::ASSET, $api::REQUIRE_RELEASE_ASSETS );
+	}
+
+	/**
+	 * Look for a release only. When GitHub does not answer that question, the library would take the newest tag, with the
+	 * source archive of GitHub. That one is never signed.
+	 *
+	 * @param array $ways Name => where the library looks, one after the other.
+	 * @return array
+	 */
+	public static function only_releases( $ways ) {
+		return array_intersect_key( (array) $ways, array( 'latest_release' => 1 ) );
+	}
+
+	/**
+	 * Is this the address of the zip of a release? This does not say that the zip is good, see download().
+	 *
+	 * @param string $package Address.
+	 * @param string $version Version.
+	 * @return bool
+	 */
+	private static function is_release( $package, $version ) {
+		$v = preg_quote( (string) $version, '~' );
+		// Any owner: the repository can move, and only the signature counts.
+		return 1 === preg_match( '~^https://github\.com/[\w.-]+/guardngin/releases/download/v?' . $v . '/guardngin-' . $v . '\.zip$~D', (string) $package );
 	}
 
 	/**
@@ -93,10 +125,15 @@ class GuardNgin_Updates {
 		if ( ! is_array( $extra ) || ! isset( $extra['plugin'] ) || GUARDNGIN_BASENAME !== $extra['plugin'] || is_wp_error( $reply ) ) {
 			return $reply;
 		}
+		self::$later = false;
 		$offers  = get_site_transient( 'update_plugins' );
 		$version = isset( $offers->response[ GUARDNGIN_BASENAME ]->new_version ) ? (string) $offers->response[ GUARDNGIN_BASENAME ]->new_version : '';
 		if ( ! version_compare( $version, GUARDNGIN_VERSION, '>' ) ) {
 			return self::refused( 'the offered version is not newer' );
+		}
+		if ( ! self::is_release( $package, $version ) ) {
+			self::$later = true;
+			return new WP_Error( 'guardngin_later', 'GuardNgin was not updated: GitHub gave no complete answer. Try again later. Nothing changed on this website.' );
 		}
 		$answer = wp_safe_remote_get( $package . '.sig', array( 'timeout' => 15, 'limit_response_size' => 1024 ) );
 		if ( is_wp_error( $answer ) || 200 !== (int) wp_remote_retrieve_response_code( $answer ) ) {
@@ -250,7 +287,7 @@ class GuardNgin_Updates {
 	 */
 	public static function remember( $results ) {
 		foreach ( isset( $results['plugin'] ) ? (array) $results['plugin'] : array() as $one ) {
-			if ( ! self::is_us( $one ) ) {
+			if ( ! self::is_us( $one ) || ( self::$later && true !== $one->result ) ) {
 				continue;
 			}
 			if ( true === $one->result ) {
@@ -371,15 +408,16 @@ class GuardNgin_Updates {
 	}
 
 	/**
-	 * GitHub has answered.
+	 * GitHub has answered. An answer without the zip of a release is none.
 	 *
 	 * @param object|null $update Newest version, null = no answer.
-	 * @return object|null Not changed.
+	 * @return object|null
 	 */
 	public static function answered( $update ) {
-		if ( isset( $update->version ) ) {
-			update_option( self::OFFER, array( 'ok' => time() ) + self::see( (string) $update->version ), false );
+		if ( ! isset( $update->version, $update->download_url ) || ! self::is_release( $update->download_url, $update->version ) ) {
+			return null;
 		}
+		update_option( self::OFFER, array( 'ok' => time() ) + self::see( (string) $update->version ), false );
 		return $update;
 	}
 
@@ -391,13 +429,17 @@ class GuardNgin_Updates {
 	 * @return bool
 	 */
 	protected static function due( $version, $package ) {
+		// An offer from before, or of somebody else: WordPress would try it in vain.
+		if ( ! self::is_release( $package, $version ) ) {
+			return false;
+		}
 		$f = self::failure();
 		// Not every twelve hours again.
 		if ( $f && ! empty( $f['back'] ) && $version === $f['version'] ) {
 			return false;
 		}
 		$o = self::see( $version );
-		if ( ! $o['time'] && $package ) {
+		if ( ! $o['time'] ) {
 			$o = array_merge( $o, static::info( $version, $package ) );
 			update_option( self::OFFER, $o, false );
 		}

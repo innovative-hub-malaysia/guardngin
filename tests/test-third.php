@@ -220,7 +220,7 @@ group( 'third 4: dashboard and events', static function () {
 	// WordPress loses the reason of a refused download, so the plugin keeps it.
 	$GLOBALS['site_options'] = array( '_site_transient_update_plugins' => (object) array( 'response' => array( $us => (object) array( 'new_version' => '9.1.0' ) ) ) );
 	$GLOBALS['http']         = array();
-	GuardNgin_Updates::download( false, 'https://example.com/x.zip', null, array( 'plugin' => $us ) );
+	GuardNgin_Updates::download( false, 'https://github.com/x/guardngin/releases/download/v9.1.0/guardngin-9.1.0.zip', null, array( 'plugin' => $us ) );
 	updates_end( array( 'plugin' => array( update_result( $us, null ) ) ) );
 	same( '4 looked at in a new request', array( true, array() ), array( isset( $GLOBALS['cron'][ GuardNgin_Updates::RESULT ] ), $GLOBALS['mails'] ) );
 	do_action( GuardNgin_Updates::RESULT );

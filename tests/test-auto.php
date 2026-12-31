@@ -630,11 +630,11 @@ group( 'the point about itself', static function () {
 	delete_option( $U::OFFER );
 	$U::answered( null );
 	same( 'point: no answer changes nothing', false, get_option( $U::OFFER ) );
-	$U::answered( (object) array( 'version' => '99.1.0' ) );
+	$U::answered( (object) array( 'version' => '99.1.0', 'download_url' => 'https://github.com/x/guardngin/releases/download/v99.1.0/guardngin-99.1.0.zip' ) );
 	$o = get_option( $U::OFFER );
 	same( 'point: seen for the first time', array( '99.1.0', true, true ), array( $o['version'], $o['seen'] > time() - 5, $o['ok'] > time() - 5 ) );
 	$GLOBALS['options'][ $U::OFFER ]['seen'] = 5;
-	$U::answered( (object) array( 'version' => '99.1.0' ) );
+	$U::answered( (object) array( 'version' => '99.1.0', 'download_url' => 'https://github.com/x/guardngin/releases/download/v99.1.0/guardngin-99.1.0.zip' ) );
 	same( 'point: the first time stays', 5, get_option( $U::OFFER )['seen'] );
 	// After an update.
 	$GLOBALS['options'][ $U::OFFER ]['ok'] = 5;
@@ -678,8 +678,70 @@ group( 'WordPress took it back', static function () {
 		same( "back: the server gets $n from its own website", array( 0, 1 ), array( preg_match( '~by hand~', $point['detail'] ), preg_match( '~update GuardNgin under Plugins~', $point['detail'] ) ) );
 	}
 	$GLOBALS['doing'] = 'wp_maybe_auto_update';
-	same( 'back: the next version is tried', true, $U::auto_update( null, (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.2.0' ) ) );
+	same( 'back: the next version is tried', true, $U::auto_update( null, (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.2.0', 'package' => 'https://github.com/x/guardngin/releases/download/v99.2.0/guardngin-99.2.0.zip' ) ) );
 	$GLOBALS['doing'] = '';
+} );
+
+// GitHub gives the releases slowly or not at all, and still answers the question for the tags.
+group( 'GitHub answers only half', static function () {
+	$U   = 'Auto_Updates';
+	$zip = 'https://github.com/x/guardngin/releases/download/v99.1.0/guardngin-99.1.0.zip';
+	$old = 'https://api.github.com/repos/x/guardngin/zipball/refs/tags/v99.1.0';
+	$GLOBALS['hooks'] = array();
+	Auto_No_Key::init();
+	foreach ( array( 'Api', 'Reference', 'ReleaseAssetSupport', 'ReleaseFilteringFeature', 'GitHubApi' ) as $file ) {
+		require_once GUARDNGIN_DIR . 'lib/plugin-update-checker/Puc/v5p7/Vcs/' . $file . '.php';
+	}
+	// The real library, as init() and the library itself set it up.
+	$ask = static function ( $latest ) use ( $U, $old ) {
+		$api  = 'YahnisElsts\\PluginUpdateChecker\\v5p7\\Vcs\\GitHubApi';
+		$api  = new $api( $U::REPO_URL );
+		$at   = 'https://api.github.com/repos/innovative-hub-malaysia/guardngin';
+		$GLOBALS['asked'] = array();
+		$GLOBALS['http']  = array(
+			$at . '/releases/latest' => $latest,
+			$at . '/tags'            => array( 200, '', wp_json_encode( array( array( 'name' => 'v99.1.0', 'zipball_url' => $old ) ) ) ),
+			$at . '/branches/main'   => array( 200, '', wp_json_encode( array( 'name' => 'main', 'commit' => array( 'commit' => array( 'author' => array( 'date' => '2026-12-31' ) ) ) ) ) ),
+		);
+		$api->setSlug( 'guardngin' );
+		$api->setStrategyFilterName( 'puc_vcs_update_detection_strategies-guardngin' );
+		$api->enableReleaseAssets( $U::ASSET, $api::REQUIRE_RELEASE_ASSETS );
+		$r = $api->chooseReference( 'main' );
+		return array( $r ? $r->downloadUrl : null, count( $GLOBALS['asked'] ) );
+	};
+	$release = static function ( $assets ) use ( $old ) {
+		return array( 200, '', wp_json_encode( array( 'tag_name' => 'v99.1.0', 'zipball_url' => $old, 'created_at' => '2026-12-31', 'assets' => $assets ) ) );
+	};
+	same( 'half: a release', array( $zip, 1 ), $ask( $release( array( array( 'name' => 'guardngin-99.1.0.zip', 'browser_download_url' => $zip, 'download_count' => 1 ) ) ) ) );
+	same( 'half: no answer about releases is no answer', array( null, 1 ), $ask( 'cURL error 28: timed out' ) );
+	same( 'half: an error is no answer', array( null, 1 ), $ask( array( 403, '' ) ) );
+	same( 'half: a release without its zip yet', array( null, 1 ), $ask( $release( array() ) ) );
+	$lib = file_get_contents( GUARDNGIN_DIR . 'lib/plugin-update-checker/Puc/v5p7/Vcs/PluginUpdateChecker.php' );
+	same( 'half: the library still has this filter', 1, substr_count( $lib, "getUniqueName('vcs_update_detection_strategies')" ) );
+
+	// Such an offer comes anyway, for example from before this version.
+	foreach ( array( $U::OFFER, $U::FAILED ) as $o ) {
+		delete_option( $o );
+	}
+	$GLOBALS['cron'] = array();
+	same( 'half: an offer of the archive is no answer', array( null, false ), array( $U::answered( (object) array( 'version' => '99.1.0', 'download_url' => $old ) ), get_option( $U::OFFER ) ) );
+	foreach ( array( $old, 'https://github.com/x/guardngin/releases/download/v99.0.0/guardngin-99.0.0.zip', 'https://example.com/guardngin-99.1.0.zip', $zip . '?x', '' ) as $package ) {
+		$GLOBALS['doing'] = 'wp_maybe_auto_update';
+		same( "half: the timer does not try $package", array( false, false ), array( $U::auto_update( null, (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.1.0', 'package' => $package ) ), get_option( $U::OFFER ) ) );
+		$GLOBALS['doing'] = '';
+	}
+	$GLOBALS['asked']        = array();
+	$GLOBALS['site_options'] = array( '_site_transient_update_plugins' => (object) array( 'response' => array( GUARDNGIN_BASENAME => (object) array( 'new_version' => '99.1.0', 'package' => $old ) ) ) );
+	$r                       = $U::download( false, $old, null, array( 'plugin' => GUARDNGIN_BASENAME ) );
+	same( 'half: a click stops, and says to try later', array( 'guardngin_later', 1, array() ), array( $r->get_error_code(), substr_count( $r->get_error_message(), 'Try again later' ), $GLOBALS['asked'] ) );
+	$U::remember( array( 'plugin' => array( (object) array( 'item' => (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.1.0' ), 'name' => 'GuardNgin', 'result' => $r ) ) ) );
+	same( 'half: that is no failed update', array( false, array(), 'ok' ), array( get_option( $U::FAILED ), $GLOBALS['cron'], $U::point()['status'] ) );
+	// The next try with the real zip is judged again.
+	$U::download( false, $zip, null, array( 'plugin' => GUARDNGIN_BASENAME ) );
+	$U::remember( array( 'plugin' => array( (object) array( 'item' => (object) array( 'plugin' => GUARDNGIN_BASENAME, 'new_version' => '99.1.0' ), 'name' => 'GuardNgin', 'result' => null ) ) ) );
+	same( 'half: a release without a signature is refused', 'its signature is missing', get_option( $U::FAILED )['why'] );
+	delete_option( $U::FAILED );
+	unset( $GLOBALS['site_options'] );
 } );
 
 // The alert email is gone. What it said must be on the dashboard, in full.
