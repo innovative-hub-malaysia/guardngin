@@ -439,7 +439,7 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Does a kept point ask a person for something that GuardNgin does by itself since then?
+	 * Does a kept point ask a person for something that GuardNgin does by itself since then, or that was no question?
 	 *
 	 * @param string $was The version before.
 	 * @return bool
@@ -451,6 +451,10 @@ class GuardNgin_Schedule {
 			array( '1.3.4', 'files', array( 'files-uploads-rule' ) ),
 			array( '1.3.4', 'security', array( 'security-aios-keys' ) ),
 			array( '1.3.6', 'security', array( 'security-config-mode', 'security-config-copy' ) ),
+			array( '1.3.8', 'files', array( 'files-uploads-rule', 'files-core-extra' ) ),
+			array( '1.3.8', 'pictures', array( 'pictures-rule' ) ),
+			array( '1.3.8', 'content', array( 'content-pictures', 'content-404' ) ),
+			array( '1.3.8', 'housekeeping', array( 'house-db-size' ) ),
 		) as list( $since, $module, $ids ) ) {
 			foreach ( version_compare( $was, $since, '<' ) && ! empty( $all[ $module ]['items'] ) ? $all[ $module ]['items'] : array() as $i ) {
 				if ( 'ask' === $i['status'] && in_array( $i['id'], $ids, true ) ) {

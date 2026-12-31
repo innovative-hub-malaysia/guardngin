@@ -22,6 +22,9 @@ class GuardNgin_Parents {
 	/** The exception for certificates, which hosting panels add to every rule. */
 	const CERTIFICATE = '~^RewriteCond "?%\{REQUEST_URI\}"? "?!\S*(acme-challenge|cpanel-dcv|pki-validation|\.well-known)~i';
 
+	/** The line that lets every other address jump over the rules for wp-includes. It does nothing else. */
+	const JUMP = '~^RewriteRule (["\']?)!\^wp-includes/\1 - \[S=\d+\]$~i';
+
 	/** Question before the button does it. */
 	const CONFIRM = 'The rules above uploads that are named here will not work for uploads any more, and neither will the 5G and 6G firewall rules of All-In-One Security. Go on?';
 
@@ -38,11 +41,15 @@ class GuardNgin_Parents {
 	/**
 	 * Rules above uploads that would not work for uploads any more.
 	 *
+	 * @param bool $all Also the ones that can never concern uploads, as until 1.3.7.
 	 * @return array One text per block or group of rules. Empty = nothing is missed.
 	 */
-	public static function lost() {
-		$dir = wp_normalize_path( wp_get_upload_dir()['basedir'] );
-		$out = array();
+	public static function lost( $all = false ) {
+		$up   = wp_get_upload_dir();
+		$dir  = wp_normalize_path( $up['basedir'] );
+		$path = $dir . '/';
+		$web  = (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH );
+		$out  = array();
 		// Other lines in uploads itself have switched them off already.
 		if ( self::cuts( GuardNgin_Rules::others() ) ) {
 			return $out;
@@ -60,7 +67,9 @@ class GuardNgin_Parents {
 				$out[] = self::name( $file ) . ': cannot be read';
 				continue;
 			}
-			foreach ( self::judge( $text ) as $what ) {
+			// Apache compares with the path below the folder of the file, whatever RewriteBase says. Other servers with the address.
+			$apart = ! $all && ! preg_match( '~/wp-(admin|includes)~i', substr( $path, strlen( rtrim( $dir, '/' ) ) ) . ' ' . $web );
+			foreach ( self::judge( $text, $apart ) as $what ) {
 				$out[] = self::name( $file ) . ': ' . $what;
 			}
 			if ( self::cuts( $text ) ) {
@@ -95,10 +104,11 @@ class GuardNgin_Parents {
 	/**
 	 * The rewrite rules in one file that matter for uploads.
 	 *
-	 * @param string $text Content.
+	 * @param string $text  Content.
+	 * @param bool   $apart Uploads does not lie in a folder with a name like wp-admin or wp-includes.
 	 * @return array Name of a block, or the first lines.
 	 */
-	public static function judge( $text ) {
+	public static function judge( $text, $apart = true ) {
 		$out     = array();
 		$block   = '';
 		$if      = array();
@@ -116,7 +126,7 @@ class GuardNgin_Parents {
 			} elseif ( preg_match( '~^RewriteCond ~i', $line ) ) {
 				$if[] = $line;
 			} elseif ( preg_match( '~^RewriteRule ~i', $line ) ) {
-				if ( ! self::harmless( $line, $if, $block, $referer ) ) {
+				if ( ! ( $apart && self::is_elsewhere( $line, $if ) ) && ! self::harmless( $line, $if, $block, $referer ) ) {
 					$own   = '' === $block || 'WordPress' === $block;
 					$out[] = $own ? substr( implode( ' | ', array_merge( $if, array( $line ) ) ), 0, 200 ) : 'block "' . substr( $block, 0, 60 ) . '"';
 				}
@@ -141,6 +151,39 @@ class GuardNgin_Parents {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Is it certain that this rule never concerns a file in uploads? Its pattern begins with the folder wp-admin or
+	 * wp-includes, and has no second choice such as "^wp-includes/|x".
+	 *
+	 * @param string $line The rule.
+	 * @param array  $if   Its conditions.
+	 * @return bool
+	 */
+	private static function is_elsewhere( $line, $if ) {
+		if ( ! $if && preg_match( self::JUMP, $line ) ) {
+			return true;
+		}
+		if ( ! preg_match( '~^RewriteRule (?:"(\^[^"]*)"|\'(\^[^\']*)\'|(\^\S*)) ~i', $line, $m ) ) {
+			return false;
+		}
+		$rule = end( $m );
+		if ( ! preg_match( '~^\^wp-(admin|includes)/~i', $rule ) ) {
+			return false;
+		}
+		if ( false === strpos( $rule, '|' ) ) {
+			return true;
+		}
+		if ( preg_match( '~\\\\Q|\(\?~', $rule ) ) {
+			return false;
+		}
+		// What is left without classes and groups is the outer part. A choice there is a second pattern.
+		$rule = preg_replace( array( '~\\\\.~', '~\[\^?\]?[^\]]*\]~' ), 'x', $rule );
+		do {
+			$rule = preg_replace( '~\([^()]*\)~', 'x', $rule, -1, $n );
+		} while ( $n );
+		return false === strpos( $rule, '|' );
 	}
 
 	/**

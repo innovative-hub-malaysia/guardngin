@@ -812,8 +812,8 @@ group( 'rights: after the update', static function () {
 	$S                     = 'GuardNgin_Schedule';
 	$t                     = 'GuardNgin_Tools';
 	$GLOBALS['stub_admin'] = true;
-	$start                 = static function ( $version, $id, $status = 'ask' ) use ( $S, $t ) {
-		$GLOBALS['options'] = array( $S::VERSION => $version, 'guardngin_results' => array( 'security' => array( 'time' => time(), 'items' => array( $t::item( $id, $status, 'x' ) ) ) ) );
+	$start                 = static function ( $version, $id, $status = 'ask', $module = 'security' ) use ( $S, $t ) {
+		$GLOBALS['options'] = array( $S::VERSION => $version, 'guardngin_results' => array( $module => array( 'time' => time(), 'items' => array( $t::item( $id, $status, 'x' ) ) ) ) );
 		$GLOBALS['cron']    = array();
 		$S::ended( 'weekly' );
 		$S::upgrade();
@@ -821,6 +821,11 @@ group( 'rights: after the update', static function () {
 	};
 	same( 'update: an old question is looked at the next night', array( 'weekly', 'weekly' ), array( $start( '1.3.4', 'security-config-mode' ), $start( '1.3.5', 'security-config-copy' ) ) );
 	same( 'update: nothing was asked, or it is a later one', array( 'daily', 'daily', 'daily' ), array( $start( '1.3.4', 'security-config-mode', 'ok' ), $start( '1.3.4', 'security-admins' ), $start( '1.3.6', 'security-config-mode' ) ) );
+	foreach ( array( 'files' => array( 'files-uploads-rule', 'files-core-extra' ), 'pictures' => array( 'pictures-rule' ), 'content' => array( 'content-404', 'content-pictures' ), 'housekeeping' => array( 'house-db-size' ) ) as $module => $ids ) {
+		foreach ( $ids as $id ) {
+			same( "update to 1.3.8: $id", array( 'weekly', 'weekly', 'daily' ), array( $start( '1.3.6', $id, 'ask', $module ), $start( '1.3.7', $id, 'ask', $module ), $start( '1.3.8', $id, 'ask', $module ) ) );
+		}
+	}
 	$GLOBALS['stub_admin'] = false;
 } );
 

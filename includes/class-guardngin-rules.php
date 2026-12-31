@@ -835,7 +835,11 @@ class GuardNgin_Rules {
 	 */
 	public static function missed() {
 		$lost = self::here() ? GuardNgin_Parents::lost() : array();
-		return $lost && md5( implode( "\n", $lost ) ) !== self::state( 'known' ) ? $lost : array();
+		$sum  = static function ( $lost ) {
+			return md5( implode( "\n", $lost ) );
+		};
+		// Until 1.3.7 the list was longer. Who has accepted that one has accepted this one too.
+		return $lost && ! in_array( self::state( 'known' ), array( $sum( $lost ), $sum( GuardNgin_Parents::lost( true ) ) ), true ) ? $lost : array();
 	}
 
 	/**

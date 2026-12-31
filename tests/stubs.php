@@ -797,7 +797,7 @@ class WP_Automatic_Updater {
 $GLOBALS['postmeta'] = array();
 $GLOBALS['posts']    = array();
 function wp_get_upload_dir() {
-	return array( 'basedir' => $GLOBALS['uploads'], 'baseurl' => 'https://www.example.com/wp-content/uploads' );
+	return array( 'basedir' => $GLOBALS['uploads'], 'baseurl' => isset( $GLOBALS['uploads_url'] ) ? $GLOBALS['uploads_url'] : 'https://www.example.com/wp-content/uploads' );
 }
 function get_post_meta( $id, $k, $one = false ) {
 	return isset( $GLOBALS['postmeta'][ $id ][ $k ] ) ? $GLOBALS['postmeta'][ $id ][ $k ] : '';

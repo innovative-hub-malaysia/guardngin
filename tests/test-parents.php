@@ -50,3 +50,45 @@ foreach ( array( GuardNgin_Parents::CONFIRM, file_get_contents( GUARDNGIN_DIR . 
 	same( "parents 5G and 6G are named: $n", 1, preg_match( '~5G and 6G firewall rules of All-In-One Security~', $text ) );
 }
 same( 'parents no rewrite rules, or in a comment', array(), parents( 'Options -Indexes', '# RewriteRule .* - [F]', '<Files x.php>', 'Require all denied', '</Files>' ) );
+
+// The well-known block that keeps wp-admin/includes and wp-includes closed. It can never concern a file in uploads.
+$well = array( 'RewriteRule ^wp-admin/includes/ - [F,L]', 'RewriteRule !^wp-includes/ - [S=3]', 'RewriteRule ^wp-includes/[^/]+\.php$ - [F,L]', 'RewriteRule ^wp-includes/js/tinymce/langs/.+\.php - [F,L]', 'RewriteRule ^wp-includes/theme-compat/ - [F,L]' );
+same( 'parents the well-known block', array(), parents( '<IfModule mod_rewrite.c>', 'RewriteEngine On', 'RewriteBase /', ...array_merge( $well, array( '</IfModule>' ) ) ) );
+same( 'parents the well-known block of a website in a folder', array(), parents( 'RewriteEngine On', 'RewriteBase /blog/', ...$well ) );
+same( 'parents the well-known block with a name', array(), parents( '# BEGIN Secure', ...array_merge( $well, array( '# END Secure' ) ) ) );
+same( 'parents the well-known block, and a rule behind it', array( 'RewriteRule \.php$ - [F]' ), parents( ...array_merge( $well, array( 'RewriteRule \.php$ - [F]' ) ) ) );
+foreach ( array(
+	'in quotes'           => 'RewriteRule "^wp-includes/x y" - [F]',
+	'in other quotes'     => "RewriteRule '^wp-includes/x' - [F]",
+	'small letters'       => 'rewriterule ^wp-admin/install\.php - [nc,f]',
+	'a choice in it'      => 'RewriteRule ^wp-includes/(js|(css|x[)|])\|)/ - [F]',
+	'a choice in a class' => 'RewriteRule ^wp-includes/[|]a[]|]$ - [F]',
+	'another S'           => 'RewriteRule !^wp-includes/ - [S=12]',
+) as $n => $line ) {
+	same( "parents never in uploads, $n", array(), parents( $line ) );
+}
+same( 'parents never in uploads, with a question', array(), parents( 'RewriteCond %{REQUEST_METHOD} POST', 'RewriteRule ^wp-includes/ - [F]' ) );
+foreach ( array(
+	'a choice'                  => 'RewriteRule ^wp-includes/|\.php$ - [F]',
+	'a choice after a group'    => 'RewriteRule ^wp-includes/(a|b)|x - [F]',
+	'a choice after a class'    => 'RewriteRule ^wp-includes/[\]]|x[a] - [F]',
+	'a choice in a quotation'   => 'RewriteRule ^wp-includes/\Q[\E|x[a] - [F]',
+	'a choice in a comment'     => 'RewriteRule ^wp-includes/(?#()|x) - [F]',
+	'no slash'                  => 'RewriteRule ^wp-includes - [F]',
+	'no beginning'              => 'RewriteRule wp-includes/ - [F]',
+	'every wp folder'           => 'RewriteRule ^wp-(admin|includes|content)/ - [F]',
+	'in a folder'               => 'RewriteRule ^blog/wp-includes/ - [F]',
+	'a slash before it'         => 'RewriteRule ^/wp-includes/ - [F]',
+	'other folder'              => 'RewriteRule ^wp-content/x/ - [F]',
+	'not in wp-includes'        => 'RewriteRule !^wp-includes/ - [F]',
+	'S and refused'             => 'RewriteRule !^wp-includes/ - [S=3,F]',
+	'S for a file'              => 'RewriteRule !^wp-includes/x - [S=3]',
+	'S for wp-admin'            => 'RewriteRule !^wp-admin/ - [S=3]',
+	'S and another address'     => 'RewriteRule !^wp-includes/ /x [S=3]',
+	'S without the negation'    => 'RewriteRule . - [S=3]',
+) as $n => $line ) {
+	same( "parents still a question: $n", 1, count( parents( $line ) ) );
+}
+same( 'parents S with a question before it', 1, count( parents( 'RewriteCond %{REQUEST_METHOD} POST', $well[1] ) ) );
+// Uploads can lie in a folder with such a name. Then nothing is proven.
+same( 'parents uploads in such a folder', 5, count( GuardNgin_Parents::judge( implode( "\n", $well ), false ) ) );

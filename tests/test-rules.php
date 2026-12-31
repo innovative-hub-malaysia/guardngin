@@ -667,6 +667,35 @@ webp_rules( 'rules above uploads', static function () {
 		file_put_contents( $above, "# BEGIN WordPress\nRewriteEngine On\nRewriteRule . /index.php [L]\n# END WordPress\n" );
 		delete_option( GuardNgin_Rules::STATE );
 		same( 'above: only WordPress, so the timer writes', true, GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'] );
+		// Rules for wp-admin/includes and wp-includes never concern uploads.
+		$never = "RewriteRule ^wp-admin/includes/ - [F,L]\nRewriteRule !^wp-includes/ - [S=1]\nRewriteRule ^wp-includes/[^/]+\\.php$ - [F,L]\n";
+		$clean = static function () {
+			is_file( $GLOBALS['uploads'] . '/.htaccess' ) && unlink( $GLOBALS['uploads'] . '/.htaccess' );
+			array_map( 'delete_option', array( GuardNgin_Rules::STATE, GuardNgin_Rules::OPEN ) );
+		};
+		$clean();
+		file_put_contents( $above, "RewriteEngine On\nRewriteBase /\n$never" );
+		same( 'above: only wp-includes, so no question and the timer writes', array( 'fix', false, true, true ), array( GuardNgin_Check_Files::uploads_rule()[0]['status'], isset( GuardNgin_Check_Files::uploads_rule()[0]['confirm'] ), GuardNgin_Fixes::apply( 'uploads-no-php', 'automatic' )['ok'], GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'] ) );
+		same( 'above: only wp-includes, and nothing is missed', array( array(), 3 ), array( GuardNgin_Rules::missed(), count( GuardNgin_Parents::lost( true ) ) ) );
+		// A person has accepted the longer list with an older version. That is still an answer to the shorter one.
+		file_put_contents( $above, $hot . $never );
+		$state = get_option( GuardNgin_Rules::STATE );
+		update_option( GuardNgin_Rules::STATE, array( 'known' => md5( implode( "\n", GuardNgin_Parents::lost( true ) ) ) ) + $state );
+		same( 'above: accepted with an older version', array( array(), 1 ), array( GuardNgin_Rules::missed(), count( GuardNgin_Parents::lost() ) ) );
+		file_put_contents( $above, $hot . $never . "RewriteRule ^private/ - [F]\n" );
+		same( 'above: accepted with an older version, and a new line after it', 2, count( GuardNgin_Rules::missed() ) );
+		// The folder of uploads can have such a name itself.
+		file_put_contents( $above, "RewriteEngine On\n$never" );
+		$clean();
+		$GLOBALS['uploads_url'] = 'https://example.com/WP-Includes/uploads';
+		same( 'above: the address of uploads is in such a folder', 3, count( GuardNgin_Parents::lost() ) );
+		unset( $GLOBALS['uploads_url'] );
+		$real = $GLOBALS['uploads'];
+		foreach ( array( 'wp-includes/files' => 3, 'wp-admin2' => 3, 'my-wp-admin' => 0 ) as $name => $n ) {
+			$GLOBALS['uploads'] = dirname( $real ) . '/' . $name;
+			same( "above: uploads is $name", $n, count( GuardNgin_Parents::lost() ) );
+		}
+		$GLOBALS['uploads'] = $real;
 	} finally {
 		unlink( $above );
 	}
