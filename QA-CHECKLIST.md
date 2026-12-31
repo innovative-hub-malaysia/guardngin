@@ -123,4 +123,5 @@
 - [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
 - [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
 - [ ] http website with a good certificate, robots.txt names the sitemap with https: only `security-https-address` speaks of it, and nobody is sent to the hosting company
+- [ ] An old `wp-admin/error_log` and `wp-admin/.rnd`, both in the newest complete backup: gone after the night, History names the zip. Not in the backup, with `<?php` inside, a link, or a line of today: they stay, and a point says why
 - [ ] Take one marker out of the part of GuardNgin in `.htaccess`: the point, Undo and History say so

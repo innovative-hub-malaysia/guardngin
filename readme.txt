@@ -17,7 +17,7 @@ GuardNgin looks at 16 parts of a website: backup, PHP, cache, updates, security,
 Every point is OK, Info, Fix (by itself, or one click) or Look (a person decides). What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
-* Nothing of the client is ever deleted by itself.
+* Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
 * Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
@@ -51,6 +51,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
 * Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
 * One cause, one point: when only https is missing, the point about https says so and what GuardNgin does. The address in "Settings", HSTS and the sitemap in robots.txt do not repeat it.
+* Old error logs of PHP in wp-admin and wp-includes, and the file .rnd of OpenSSL, are deleted at night: only when nothing uses them and the newest complete backup on the server holds the same file. When one of them does not look right, a person is asked.
 * The point about the SSL certificate says what is wrong with it: ended, for another name, or not signed by somebody that browsers know.
 
 = 1.3.6 =

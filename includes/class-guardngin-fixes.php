@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'leftovers' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -47,8 +47,8 @@ class GuardNgin_Fixes {
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
 
-	/** Fixes that change another .htaccess. Their point is looked at again also when they did not work: then it says why. */
-	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https' );
+	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files' );
 
 	/** Two steps of one thing, only by the timer: the first one ends every login, also the one of a person who checks now. */
 	const HTTPS = array( 'https-address', 'force-https' );
@@ -70,6 +70,7 @@ class GuardNgin_Fixes {
 			'cache-keys'         => array( 'title' => 'Clear the page cache after a change of the login keys', 'auto' => true, 'undo' => false ),
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
+			'known-files'        => array( 'title' => 'Delete files that PHP and OpenSSL left in the folders of WordPress', 'auto' => true, 'undo' => false ),
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
@@ -332,7 +333,7 @@ class GuardNgin_Fixes {
 				// The next request of the same change. A person can have started it.
 				$line = array_diff_key( $l, array( 'half' => 1 ) );
 			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
-				self::write( array( 'message' => 'The next steps of the test did not come in time, so everything is as before.' ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+				self::write( array( 'message' => self::late( $l['fix'] ) ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
 		}
 		$line['message'] = 'PHP stopped during this fix.';
@@ -359,7 +360,7 @@ class GuardNgin_Fixes {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
-			self::stop( $id, 'failed', 'The next steps of the test did not come in time, so everything is as before.', time() + 6 * DAY_IN_SECONDS );
+			self::stop( $id, 'failed', self::late( $id ), time() + 6 * DAY_IN_SECONDS );
 			GuardNgin_Schedule::go_on();
 			return $r;
 		}
@@ -532,6 +533,16 @@ class GuardNgin_Fixes {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The timer did not go on with a change.
+	 *
+	 * @param string $id Fix.
+	 * @return string
+	 */
+	private static function late( $id ) {
+		return 'The next steps of the test did not come in time' . ( GuardNgin_Leftovers::FIX === $id ? '. History shows each file that was deleted.' : ', so everything is as before.' );
 	}
 
 	/**
@@ -1131,6 +1142,11 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_aios_keys( $auto ) {
 		return GuardNgin_Login_Keys::off( $auto );
+	}
+
+	/** Files that PHP and OpenSSL left in the folders of WordPress. @return array */
+	private static function do_known_files() {
+		return GuardNgin_Leftovers::delete();
 	}
 
 	/** Tables of the old type. @return array */

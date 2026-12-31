@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'leftovers' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -57,8 +57,16 @@ class GuardNgin_Check_Files {
 				ABSPATH . $dir,
 				static function ( $f ) use ( $job, $sums, $names ) {
 					$name = GuardNgin_Tools::short( $f->getPathname() );
-					if ( $f->isFile() && ! isset( $sums[ $name ] ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) && count( $job->data['extra'] ) < 2000 ) {
-						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
+					if ( ( $f->isFile() || $f->isLink() ) && ! isset( $sums[ $name ] ) && ! ( WPINC . '/.htaccess' === $name && GuardNgin_Includes::is_ours() ) && count( $job->data['extra'] ) < 2000 ) {
+						$why = '';
+						if ( GuardNgin_Leftovers::kind( $name ) ) {
+							$look = GuardNgin_Leftovers::look( $name );
+							if ( 'odd' !== $look['is'] ) {
+								return; // A known kind of file, and it is what its name says: a point of "Housekeeping".
+							}
+							$why = ' (' . $look['why'] . ')';
+						}
+						$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name . $why;
 					}
 				},
 				$job->data[ $dir ]

@@ -46,6 +46,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-https.php` | https for the whole website: both addresses, and the rule in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
+| `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
 | `includes/class-guardngin-login-keys.php` | Stops All-In-One Security from changing the login keys, and starts it again with Undo. |
@@ -300,9 +301,25 @@ A file there that the server does not accept answers 500 for everything, and the
 
 `wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
 
+## Leftover files in the folders of WordPress
+
+`GuardNgin_Leftovers`, point `house-files` in "Housekeeping", fix `known-files`. Everything else that does not belong there stays in `files-core-extra` for a person, because it can be a hack.
+
+| File | It goes only when |
+|---|---|
+| `error_log` in `wp-admin`, `wp-includes` or a folder below | The first line and the last lines are those of a log of PHP, no PHP code in the whole file, no new line for 7 days, and it is not the log that PHP is told to use |
+| `wp-admin/.rnd` | Exactly 1,024 bytes, no PHP code, and no PHP file of WordPress, the plugins, must-use plugins and themes names it |
+
+- Both: a real file without a second name, no link on the way, the same owner as `wp-load.php`, not larger than 64 MB. When one of these is wrong, `files-core-extra` names the file with the reason.
+- 7 days and not 1, because "Errors" counts the last 7 days with these logs. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first.
+- The newest complete backup of UpdraftPlus must hold the same file, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. Without that nothing is deleted, and `house-files-backup` says why: no backup, no files of WordPress in it (only UpdraftPlus Premium saves them), only in the remote storage, no PHP module zip, another content. A file that is younger than the backup waits for the next one.
+- The fix takes the names from the check, at most 2 days old, and looks at everything again before each file. It deletes one file by its full name, at most 20 in a round.
+- Then the home page, one more page and the login must answer as before. If not, the files come back from the backup, and the point says that somebody has to look.
+- There is no Undo. History has name, size, date and kind of each file and the name of the zip that holds it.
+
 ## A change in steps
 
-`GuardNgin_Steps`, for `hide-php`, `hsts`, `close-includes`, `https-address` and `force-https`. On shared hosting a page without a cache often needs 3 to 6 seconds, and one change has 10 to 25 questions.
+`GuardNgin_Steps`, for `hide-php`, `hsts`, `close-includes`, `https-address`, `force-https` and `known-files`. On shared hosting a page without a cache often needs 3 to 6 seconds, and one change has 10 to 25 questions.
 
 - The work is written as if it had all the time. Every question and every change is a step (`step()`, or `part()` for several with one result), and its result is kept in the option `guardngin_steps`. When less than 13 seconds of a request are left, the work stops before the next question. The next request does the work from the start: known steps give their result at once.
 - So nothing outside a step may change what comes next: no time, no random word, no content of a file. That is the one rule for new code there.

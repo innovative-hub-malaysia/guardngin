@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
+require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php';
+
 /**
  * Class GuardNgin_Check_Housekeeping
  */
@@ -52,7 +55,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'home', 'database', 'gone_tables' );
+		return array( 'leftovers_left', 'old_copies', 'visitor_files', 'temp_files', 'known_files', 'home', 'database', 'gone_tables' );
 	}
 
 	/**
@@ -160,18 +163,19 @@ class GuardNgin_Check_Housekeeping {
 	 *
 	 * @param GuardNgin_Job $job  Place.
 	 * @param callable      $make Gives name => pattern. Asked once, at the start.
+	 * @param bool          $core Look in WordPress itself too?
 	 * @return array|null left and used = names, unread = not everything could be read, so "left" is not known.
 	 */
-	private static function unnamed( $job, $make ) {
+	private static function unnamed( $job, $make, $core = false ) {
 		if ( ! isset( $job->data['find'] ) ) {
 			$find      = $make();
 			$job->data = array( 'find' => $find, 'used' => array(), 'unread' => ! is_dir( WP_PLUGIN_DIR ), 'root' => 0, 'at' => '' );
-			foreach ( $find ? (array) glob( WP_CONTENT_DIR . '/*.php' ) : array() as $file ) {
+			foreach ( $find ? array_merge( (array) glob( WP_CONTENT_DIR . '/*.php' ), $core ? (array) glob( ABSPATH . '*.php' ) : array() ) : array() as $file ) {
 				self::search( $job, new SplFileInfo( $file ) );
 			}
 		}
 		$themes = isset( $GLOBALS['wp_theme_directories'] ) ? (array) $GLOBALS['wp_theme_directories'] : array();
-		$roots  = array_values( array_unique( array_merge( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, WP_CONTENT_DIR . '/themes' ), $themes ) ) );
+		$roots  = array_values( array_unique( array_merge( array( WP_PLUGIN_DIR, WPMU_PLUGIN_DIR, WP_CONTENT_DIR . '/themes' ), $themes, $core ? array( ABSPATH . 'wp-admin', ABSPATH . WPINC ) : array() ) ) );
 		while ( isset( $roots[ $job->data['root'] ] ) && $job->data['find'] && ! $job->data['unread'] ) {
 			$dir = $roots[ $job->data['root'] ];
 			$all = GuardNgin_Tools::walk(
@@ -383,6 +387,34 @@ class GuardNgin_Check_Housekeeping {
 			$out[] = $t::item( 'house-empty-files', 'fix', 'Empty files of a write test: ' . count( $tmp ), $t::join( array_map( 'basename', $tmp ), 3 ), 'empty-temp-files' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Files of a known kind that PHP or OpenSSL left in the folders of WordPress.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function known_files( $job ) {
+		return GuardNgin_Leftovers::check(
+			$job,
+			static function ( $job, $name ) {
+				$place       = new GuardNgin_Job();
+				$place->data = isset( $job->data['names'] ) ? $job->data['names'] : array();
+				$r           = self::unnamed(
+					$place,
+					static function () use ( $name ) {
+						return array( $name => '~' . preg_quote( basename( $name ), '~' ) . '(?![\w-])~' );
+					},
+					true
+				);
+				$job->data['names'] = $place->data;
+				if ( ! $r ) {
+					return null;
+				}
+				return $r['unread'] ? 'unread' : ( $r['used'] ? 'named' : '' );
+			}
+		);
 	}
 
 	/**
