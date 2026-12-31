@@ -617,3 +617,34 @@ oldpics( 'read only', static function () use ( $P ) {
 	clearstatcache();
 	same( 'read only: the held space is given back at night', array( false, 0 ), array( is_file( $file ), copies_made() ) );
 } );
+
+// Nobody opens this website at night.
+oldpics( 'by day', static function () use ( $P ) {
+	$O = 'GuardNgin_Old_Pictures';
+	at_hour( 13 );
+	$GLOBALS['stub_cron'] = true;
+	$go = static function () use ( $P ) {
+		$GLOBALS['cron'] = array();
+		$P::night();
+		return array( copies_made(), (bool) wp_next_scheduled( $P::NIGHT ) );
+	};
+	same( 'day: not on the first day', array( 0, false ), $go() );
+	later( 2 );
+	same( 'day: not after two', array( 0, false ), $go() );
+	later( 1.1 );
+	$GLOBALS['stub_cron'] = false;
+	same( 'day: never in the request of a visitor', array( 0, false ), $go() );
+	$GLOBALS['stub_cron'] = true;
+	same( 'day: after three nights without work, one picture', array( 2, true ), $go() );
+	same( 'day: with a longer pause', true, wp_next_scheduled( $P::NIGHT ) > time() + 250 );
+	at_hour( 3 );
+	night();
+	picture( '2020/14.jpg', 900, 700 );
+	attachment( 14, '2020/14.jpg', array(), 900 * DAY_IN_SECONDS );
+	at_hour( 13 );
+	same( 'day: a night with work ends it', array( 6, false ), $go() );
+	later( 4 );
+	$O::$proof = 25 * MB_IN_BYTES;
+	$O::$burst = 0;
+	same( 'day: no space is held between two parts', array( 6, false, false ), array_merge( $go(), array( is_file( $GLOBALS['uploads'] . $O::TMP ) ) ) );
+} );

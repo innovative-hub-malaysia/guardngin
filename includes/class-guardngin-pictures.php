@@ -87,30 +87,33 @@ class GuardNgin_Pictures {
 	 * later. Give it 30 seconds or more, or large pictures never get their turn. PHP can stop in the middle of a
 	 * picture: plan the next call before this one.
 	 *
-	 * @param int $until Unix time.
+	 * @param int  $until Unix time.
+	 * @param bool $day   By day: smaller parts.
 	 * @return bool True = there is more to do tonight, call again. False = nothing more tonight.
 	 */
-	public static function old( $until ) {
+	public static function old( $until, $day = false ) {
 		guardngin_load_checks();
-		return GuardNgin_Old_Pictures::run( (int) $until );
+		return GuardNgin_Old_Pictures::run( (int) $until, $day );
 	}
 
 	/**
-	 * The timed job for old pictures: one part, then a pause of a minute, until all is done or the night is over.
+	 * The timed job for old pictures: one part, then a pause of a minute, until all is done or the night is over. By day
+	 * one picture and five minutes, and only when nobody opens the website at night.
 	 */
 	public static function night() {
 		wp_clear_scheduled_hook( self::NIGHT );
 		guardngin_load_checks();
-		if ( ! GuardNgin_Schedule::is_night() ) {
+		$day = ! GuardNgin_Schedule::is_night();
+		if ( $day && ! GuardNgin_Old_Pictures::by_day() ) {
 			GuardNgin_Old_Pictures::release();
 			return;
 		}
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
-		$more = self::old( time() + 45 );
+		$more = self::old( time() + 45, $day );
 		wp_clear_scheduled_hook( self::NIGHT );
 		if ( $more ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::NIGHT );
+			wp_schedule_single_event( time() + ( $day ? 5 : 1 ) * MINUTE_IN_SECONDS, self::NIGHT );
 		}
 	}
 

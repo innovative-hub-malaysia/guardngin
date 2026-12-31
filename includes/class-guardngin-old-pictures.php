@@ -32,6 +32,9 @@ class GuardNgin_Old_Pictures {
 	const GAP   = 5 * MB_IN_BYTES;
 	const TMP   = '/guardngin-space.tmp';
 
+	/** After so many days without work at night, small parts are allowed by day. */
+	const NIGHTS = 3;
+
 	/**
 	 * Bytes that must be free before the first copy of a night. The copies of the night take half of it, the rest stays
 	 * for emails, orders and backups. Smaller only in tests.
@@ -56,10 +59,11 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * One part of the night. See GuardNgin_Pictures::old().
 	 *
-	 * @param int $until Unix time.
+	 * @param int  $until Unix time.
+	 * @param bool $day   By day: one picture, and no space is held between two parts.
 	 * @return bool More to do tonight?
 	 */
-	public static function run( $until ) {
+	public static function run( $until, $day = false ) {
 		if ( GuardNgin_Runner::readonly() ) {
 			// From before it was switched to this.
 			self::release();
@@ -75,8 +79,9 @@ class GuardNgin_Old_Pictures {
 			if ( ! self::may() ) {
 				return false;
 			}
-			$go        = self::part( $s, $until );
+			$go        = self::part( $s, $until, $day );
 			$s['last'] = time();
+			$s['seen'] = $day ? $s['seen'] : time();
 			update_option( self::STATE, $s, false );
 			return $go;
 		} finally {
@@ -97,6 +102,25 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
+	 * May it work by day? Only when nothing ran for some nights, because nobody opens this website at night. And never
+	 * in a request that a visitor waits for: with ALTERNATE_WP_CRON the timed jobs run in one.
+	 *
+	 * @return bool
+	 */
+	public static function by_day() {
+		if ( ! wp_doing_cron() || ( defined( 'ALTERNATE_WP_CRON' ) && ALTERNATE_WP_CRON ) || ! self::may() ) {
+			return false;
+		}
+		$s = self::state();
+		if ( ! $s['seen'] ) {
+			// The first time: wait for the nights.
+			$s['seen'] = time();
+			update_option( self::STATE, $s, false );
+		}
+		return $s['seen'] < time() - self::NIGHTS * DAY_IN_SECONDS;
+	}
+
+	/**
 	 * The disk did not take a file: no old pictures for a week.
 	 */
 	public static function full() {
@@ -106,12 +130,13 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * What is stored about the job.
 	 *
-	 * @return array night, last, bytes, proved, stop, wait, pace, site, counted, place.
+	 * @return array night, last, seen, bytes, proved, stop, wait, pace, site, counted, place.
 	 */
 	public static function state() {
 		return (array) get_option( self::STATE, array() ) + array(
 			'night'   => 0,  // Start of this night.
 			'last'    => 0,  // End of the last part.
+			'seen'    => 0,  // When it last ran at night.
 			'bytes'   => 0,  // New copies of this night.
 			'proved'  => false, // Is it proved for this night that there is space?
 			'stop'    => '', // Why it stopped for this night: space, folder, limit, slow, site. Empty = not stopped.
@@ -128,9 +153,10 @@ class GuardNgin_Old_Pictures {
 	 *
 	 * @param array $s     State, changed here.
 	 * @param int   $until Unix time.
+	 * @param bool  $day   See run().
 	 * @return bool
 	 */
-	private static function part( &$s, $until ) {
+	private static function part( &$s, $until, $day ) {
 		if ( $s['last'] < time() - self::PAUSE || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
 			$s = array( 'night' => time(), 'bytes' => 0, 'proved' => false, 'stop' => '' ) + $s;
 		}
@@ -171,8 +197,9 @@ class GuardNgin_Old_Pictures {
 		do {
 			$s['stop'] = self::space( $s, $start );
 			if ( 'later' === $s['stop'] ) {
-				$s['stop'] = '';
-				return true;
+				// By day nobody may come for hours, so nothing is held until then.
+				$s['stop'] = $day ? 'slow' : '';
+				return ! $day;
 			}
 			if ( $s['stop'] ) {
 				break;
@@ -188,7 +215,7 @@ class GuardNgin_Old_Pictures {
 				$s['wait'] = time() + WEEK_IN_SECONDS;
 			}
 			$next = $done ? self::next() : $next;
-		} while ( $done && $next && ! $s['stop'] && microtime( true ) - $start < GuardNgin_Pictures::SECONDS / 2 );
+		} while ( ! $day && $done && $next && ! $s['stop'] && microtime( true ) - $start < GuardNgin_Pictures::SECONDS / 2 );
 		$s['stop'] = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
 		return $next && ! $s['stop'];
 	}
