@@ -75,7 +75,7 @@ function holes_site( $plugins, $down = array() ) {
 	$GLOBALS['down']         = $down;
 	$t                       = (object) array( 'response' => array(), 'no_update' => array() );
 	foreach ( $plugins as $file => $p ) {
-		$GLOBALS['plugins'][ $file ] = array( 'Name' => $p[0], 'Version' => $p[1], 'UpdateURI' => '' );
+		$GLOBALS['plugins'][ $file ] = array( 'Name' => $p[0], 'Version' => $p[1], 'UpdateURI' => '', 'PluginURI' => 'https://maker.example.org/' );
 		if ( isset( $p[2] ) ) {
 			$new                                                   = isset( $p[3] ) ? $p[3] : $p[1];
 			$t->{$new === $p[1] ? 'no_update' : 'response'}[ $file ] = (object) array( 'id' => 'org' === $p[2] ? 'w.org/plugins/' . dirname( $file ) : $file, 'slug' => dirname( $file ), 'new_version' => $new );
@@ -306,6 +306,74 @@ group( 'holes: ranges', static function () {
 	same( 'its maker says it is this plugin', true, isset( holes_round()['updates-hole-plugin-contact-form-7-6-2-5'] ) );
 } );
 
+group( 'holes: test versions', static function () {
+	foreach ( array( '4.0.0-RC1' => '4.0.0', '3.0-beta1' => '3.0', '2.0b' => '2.0', '6.0-rc2' => '6.0', '10.0.0-dev' => '10.0.0', '4.0-RC1' => '4.0.0', '3.1-beta1' => '3.1' ) as $test => $final ) {
+		same( "test version $test", array( true, false, true ), array( GuardNgin_Holes::cmp( $test, $final, 'lt' ), GuardNgin_Holes::cmp( $final, $test, 'le' ), GuardNgin_Holes::cmp( $test, '1.9', 'gt' ) ) );
+	}
+	foreach ( array( array( '5.0', '5.0.0', 'eq' ), array( '5.0.0-RC1', '5.0-RC1', 'eq' ), array( '5.0.0.1', '5.0', 'gt' ), array( '10.0', '1', 'gt' ), array( '20.0.10', '20.0.1', 'gt' ), array( '1.10', '1.9', 'gt' ) ) as $c ) {
+		same( 'version ' . implode( ' ', $c ), true, GuardNgin_Holes::cmp( ...$c ) );
+	}
+	$GLOBALS['lists'] = array( 'p' => array( array( null, null, '4.0.0', 'lt', '0' ) ) );
+	holes_site( array( 'p/p.php' => array( 'P', '4.0.0-RC1' ) ) );
+	same( 'test version: its hole is seen', true, isset( holes_round()['updates-hole-plugin-p-4-0-0'] ) );
+	$GLOBALS['lists'] = array();
+} );
+
+group( 'holes: an answer that is too big', static function () {
+	$many = static function ( $n ) {
+		$out = array();
+		for ( $i = 1; $i <= $n; $i++ ) {
+			$out[] = array( null, null, "0.$i", 'lt', '0' );
+		}
+		return $out;
+	};
+	$state = static function ( $ranges ) {
+		$GLOBALS['lists'] = array( 'p' => $ranges );
+		holes_site( array( 'p/p.php' => array( 'P', '1.0' ) ) );
+		$all = holes_round();
+		return array( isset( $all['updates-holes-unasked'] ) ? $all['updates-holes-unasked']['status'] : '', $all['updates-holes']['title'] );
+	};
+	same( 'big: 500 ranges are read', array( '', 'No known security holes in 2 that could be compared' ), $state( $many( 500 ) ) );
+	same( 'big: more is not checked', array( 'ask', 'No known security holes in 1 that could be compared' ), $state( $many( 501 ) ) );
+	$GLOBALS['lists'] = array();
+	$real             = $GLOBALS['server'];
+	foreach ( array( 1 => array( 1048576, false ), 2 => array( 1048577, true ) ) as $n => $x ) {
+		holes_site( array( 'p/p.php' => array( 'P', '1.0' ) ) );
+		$real              = $GLOBALS['server'];
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $x ) {
+			$GLOBALS['limit'] = $args['limit_response_size'];
+			return strpos( $url, 'net/plugin/p/' ) ? array( 'code' => 200, 'headers' => array(), 'body' => str_pad( '{"error":0,"data":{"plugin":"p","name":"P","vulnerability":null}}', $x[0] ) ) : $real( $url, $args );
+		};
+		same( "big: bytes $n", $x[1], isset( holes_round()['updates-holes-unasked'] ) );
+	}
+	same( 'big: not even read', 1048577, $GLOBALS['limit'] );
+} );
+
+group( 'holes: plugins made for one client', static function () {
+	$sent = static function ( $plugin, $uri, $update = '', $offer = null ) {
+		holes_site( array( "$plugin/x.php" => array( 'Special', '1.0', $offer ) ) );
+		$GLOBALS['plugins'][ "$plugin/x.php" ]['PluginURI'] = $uri;
+		$GLOBALS['plugins'][ "$plugin/x.php" ]['UpdateURI'] = $update;
+		$all = holes_round();
+		same( "private: $uri $update $offer is in no good number", 'Special 1.0.', substr( $all['updates-holes-unlisted']['detail'], 0, 12 ) );
+		return (bool) strpos( implode( ' ', $GLOBALS['asked'] ), $plugin );
+	};
+	foreach ( array( '', 'https://www.example.com/', 'http://example.com/plugin', 'https://dev.example.com/', 'example.com', 'no address' ) as $uri ) {
+		same( "private: '$uri' goes nowhere", false, $sent( 'client-special', $uri ) );
+	}
+	same( 'private: updates switched off by its maker', false, $sent( 'client-special', '', 'false' ) );
+	same( 'sold: Plugin URI', true, $sent( 'client-special', 'https://maker.example.org/' ) );
+	same( 'sold: a name that only ends the same', true, $sent( 'client-special', 'https://notexample.com/' ) );
+	same( 'sold: Update URI', true, $sent( 'client-special', '', 'https://maker.example.org/x' ) );
+	same( 'sold: an offer of its maker', true, $sent( 'client-special', '', '', 'own' ) );
+
+	// It was on wordpress.org last week, has no address in its head, and is closed now: no offer any more.
+	holes_site( array( 'display-widgets/x.php' => array( 'Display Widgets', '2.7' ) ) );
+	$GLOBALS['plugins']['display-widgets/x.php']['PluginURI'] = '';
+	$GLOBALS['options'][ GuardNgin_Holes::OPTION ] = array( 'org/display-widgets' => array( 'time' => time() - 2 * DAY_IN_SECONDS, 'state' => 'open', 'name' => 'Display Widgets', 'version' => '2.7', 'changed' => time() ) );
+	same( 'private: known there before, so it is asked again', true, isset( holes_round()['updates-closed-display-widgets-security'] ) );
+} );
+
 group( 'holes: in small pieces', static function () {
 	holes_site( array( $GLOBALS['holes_cf7'] => array( 'Contact Form 7', '6.2.7', 'org' ), 'hello-dolly/hello.php' => array( 'Hello Dolly', '1.7.2', 'org' ) ) );
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
@@ -404,12 +472,15 @@ group( 'updates that do not fit', static function () {
 	same( 'fit: exactly this version', false, isset( $look()['updates-need-wordpress'] ) );
 	$needs( $other, null, null );
 	$all = $look();
-	same( 'fit: the maker does not say it', array( 'Updates that do not say what they need: 1', 0, 'Plugin updates: 1' ), array( $all['updates-need-unknown']['title'], strpos( $all['updates-need-unknown']['detail'], 'Other 2.' ), $all['updates-plugins']['title'] ) );
+	same( 'fit: the maker does not say it', array( false, 'Plugin updates: 1', 1 ), array( isset( $all['updates-need-unknown'] ), $all['updates-plugins']['title'], preg_match( '~after each one\. Not known which PHP and WordPress they need, look at the website of the maker first: Other 2\.$~', $all['updates-plugins']['detail'] ) ) );
 
 	$GLOBALS['themes'] = array( 'shop' => new Fake_Theme( 'Shop', '1.0' ) );
 	$GLOBALS['site_options']['_site_transient_update_themes'] = (object) array( 'response' => array( 'shop' => array( 'new_version' => '2.0', 'requires' => '9.0', 'requires_php' => '7.4' ), 'gone' => array( 'new_version' => '2.0' ) ) );
 	$all = $look();
 	same( 'fit: themes', array( 'No theme update that fits this website', 0 ), array( $all['updates-themes']['title'], strpos( $all['updates-need-wordpress']['detail'], 'Shop 2.0 needs WordPress 9.0.' ) ) );
+
+	$GLOBALS['site_options']['_site_transient_update_themes']->response['shop'] = array( 'new_version' => '2.0' );
+	same( 'fit: a theme that does not say it', 'Shop 1.0 > 2.0. Not known which PHP and WordPress they need, look at the website of the maker first: Shop 2.0.', $look()['updates-themes']['detail'] );
 
 	$core = static function ( $php ) {
 		$GLOBALS['site_options']['_site_transient_update_core'] = (object) array( 'updates' => array( (object) array( 'response' => 'upgrade', 'current' => '8.0', 'php_version' => $php ) ) );
@@ -420,7 +491,7 @@ group( 'updates that do not fit', static function () {
 	$all = $look();
 	same( 'fit: not WordPress itself', array( 'Version 8.0 does not fit this website yet: it needs PHP 99.0. Do not update before that.', 0 ), array( $all['updates-core']['detail'], strpos( $all['updates-need-php']['detail'], 'WordPress 8.0 needs PHP 99.0' ) ) );
 	$GLOBALS['site_options'] = array();
-	same( 'fit: nothing waits', array( 'Newest version.', false, false ), array( $look()['updates-core']['detail'], isset( $look()['updates-need-unknown'] ), isset( $look()['updates-need-php'] ) ) );
+	same( 'fit: nothing waits', array( 'Newest version.', false, false ), array( $look()['updates-core']['detail'], isset( $look()['updates-need-wordpress'] ), isset( $look()['updates-need-php'] ) ) );
 } );
 
 if ( ! class_exists( 'GuardNgin_Events' ) ) {
@@ -694,6 +765,51 @@ group( 'record: found by the round', static function () {
 	record_events();
 	GuardNgin_Check_Updates::record();
 	same( 'record: the round does not repeat an update of WordPress', array(), record_events() );
+
+	// The new version has another main file.
+	$main = WP_PLUGIN_DIR . '/shop/';
+	$move = static function ( $name, $version, $extra = '' ) use ( $main ) {
+		return static function () use ( $main, $name, $version, $extra ) {
+			unlink( $main . 'shop.php' );
+			file_put_contents( $main . 'main.php', "<?php\n/*\n * Plugin Name: $name\n * Version: $version\n */" );
+			$extra && file_put_contents( $main . 'extra.php', "<?php\n/*\n * Plugin Name: Extra\n * Version: 7.0\n */" );
+			return array();
+		};
+	};
+	$new = static function () use ( $main ) {
+		wipe( rtrim( $main, '/' ) );
+		record_site();
+		GuardNgin_Check_Updates::record();
+	};
+	$new();
+	wp_run( array( 'plugin' => 'shop/shop.php' ), $move( 'My Shop', '2.0', 'extra' ) );
+	same( 'renamed: the same name', array( array( 'info Updated: My Shop 1.0 > 2.0' ), 'plugin:shop/main.php' ), array( record_events(), $GLOBALS['last_event']['id'] ) );
+	$new();
+	wp_run( array( 'plugin' => 'shop/shop.php' ), $move( 'My Shop Two', '2.0' ) );
+	same( 'renamed: another name, the only one', array( 'info Updated: My Shop 1.0 > 2.0' ), record_events() );
+	$GLOBALS['plugins'] = array( 'shop/main.php' => array( 'Name' => 'My Shop Two', 'Version' => '2.0' ) );
+	GuardNgin_Check_Updates::record();
+	same( 'renamed: told once', array(), record_events() );
+	$new();
+	$move( 'My Shop', '2.0' )();
+	$GLOBALS['options'][ GuardNgin_Record::OPEN ] = array( 'plugin:shop/shop.php' => array( 'name' => 'My Shop', 'from' => '1.0', 'to' => '2.0', 'time' => time() - 2 * HOUR_IN_SECONDS, 'who' => '', 'how' => 'tool' ) );
+	GuardNgin_Check_Updates::record();
+	same( 'renamed: found later', array( 'info Updated: My Shop 1.0 > 2.0' ), record_events() );
+	// Only the second plugin of the folder is left: that is not the new main file.
+	$new();
+	file_put_contents( $main . 'extra.php', "<?php\n/*\n * Plugin Name: Extra\n * Version: 7.0\n */" );
+	$GLOBALS['plugins']['shop/extra.php'] = array( 'Name' => 'Extra', 'Version' => '7.0' );
+	GuardNgin_Check_Updates::record();
+	wp_run( array( 'plugin' => 'shop/shop.php' ), static function () use ( $main ) {
+		unlink( $main . 'shop.php' );
+		return array();
+	} );
+	same( 'renamed: not a second plugin that was there before', array( 'todo Update of My Shop broke off: its files are missing or damaged' ), record_events() );
+	$new();
+	on_disk( 'theme', '3.0' );
+	on_disk( 'plugin', '2.0' );
+	GuardNgin_Check_Updates::record();
+	record_events();
 
 	$GLOBALS['stub_multisite'] = array( 1, 2 );
 	on_disk( 'theme', '3.1' );

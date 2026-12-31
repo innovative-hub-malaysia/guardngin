@@ -264,14 +264,46 @@ class GuardNgin_Record {
 		}
 		unset( self::$mine[ $key ], $all[ $key ], $x['failed'] );
 		update_option( self::OPEN, $all, false );
-		$now = self::version( $key );
+		$seen = self::read( self::SEEN );
+		$key  = self::renamed( $key, $x['name'], $seen );
+		$now  = self::version( $key );
 		self::event( $key, $x, $now, $ok, $why );
 		// The next round must not report it again.
-		$seen = self::read( self::SEEN );
 		if ( $seen && '' !== $now ) {
 			$seen[ $key ] = $now;
 			update_option( self::SEEN, $seen, false );
 		}
+	}
+
+	/**
+	 * A new version can have another main file in the same folder.
+	 *
+	 * @param string $key  Kind and file.
+	 * @param string $name Name of the plugin before.
+	 * @param array  $seen Versions of the last look.
+	 * @return string The key of now. The same one when nothing better is there.
+	 */
+	private static function renamed( $key, $name, $seen ) {
+		$folder = 0 === strpos( $key, 'plugin:' ) ? dirname( substr( $key, 7 ) ) : '.';
+		if ( '.' === $folder || is_file( self::file( $key ) ) ) {
+			return $key;
+		}
+		$new = array();
+		foreach ( (array) glob( WP_PLUGIN_DIR . '/' . $folder . '/*.php' ) as $file ) {
+			$one = 'plugin:' . $folder . '/' . basename( (string) $file );
+			$is  = get_file_data( $file, array( 'n' => 'Plugin Name', 'v' => 'Version' ) );
+			if ( ! $is['n'] || ! $is['v'] ) {
+				continue;
+			}
+			if ( wp_strip_all_tags( $is['n'] ) === $name ) {
+				return $one;
+			}
+			// A second plugin that was in this folder before is not the new main file.
+			if ( ! isset( $seen[ $one ] ) ) {
+				$new[] = $one;
+			}
+		}
+		return 1 === count( $new ) ? $new[0] : $key;
 	}
 
 	/**
@@ -330,7 +362,7 @@ class GuardNgin_Record {
 				$busy[ $key ] = 1;
 				continue;
 			}
-			$now = self::version( $key );
+			$now = self::version( self::renamed( $key, $x['name'], self::read( self::SEEN ) ) );
 			self::close( $key, '' !== $now && $now !== $x['from'], 'PHP stopped during the update' );
 		}
 		$seen = self::read( self::SEEN );

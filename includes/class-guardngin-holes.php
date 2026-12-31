@@ -37,6 +37,10 @@ class GuardNgin_Holes {
 	const WAIT = 8;
 	const STOP = 3;
 
+	/** Largest answer (the biggest real one has 156 KB), and most ranges of versions in it. More is no answer. */
+	const BYTES  = MB_IN_BYTES;
+	const RANGES = 500;
+
 	/** Nobody changed the plugin for this long. */
 	const LEFT = 730 * DAY_IN_SECONDS;
 
@@ -98,6 +102,7 @@ class GuardNgin_Holes {
 		$version = get_bloginfo( 'version' );
 		$out     = array( self::thing( 'core', $version, 'WordPress', $version, null ) );
 		$offers  = self::offers( 'update_plugins' );
+		$kept    = self::kept();
 		foreach ( get_plugins() as $file => $p ) {
 			if ( GUARDNGIN_BASENAME === $file ) {
 				continue;
@@ -110,7 +115,11 @@ class GuardNgin_Holes {
 			$uri          = isset( $p['UpdateURI'] ) ? (string) $p['UpdateURI'] : '';
 			$one['org']   = $org;
 			$one['other'] = ( $offer && ! $org ) || ( '' !== $uri && ! preg_match( '~^(https?://)?(www\.)?(wordpress\.org|w\.org)/~i', $uri ) );
-			$out[]        = $one;
+			// Nobody offers it to others, so it is made for this website, often with the name of the client in it. Its name
+			// goes nowhere, unless wordpress.org had it before: then it can be closed now.
+			$had        = isset( $kept[ 'org/' . $one['slug'] ]['state'] ) && 'none' !== $kept[ 'org/' . $one['slug'] ]['state'];
+			$one['ask'] = $one['ask'] && ( $offer || $had || self::elsewhere( $uri ) || self::elsewhere( isset( $p['PluginURI'] ) ? $p['PluginURI'] : '' ) );
+			$out[]      = $one;
 		}
 		$offers = self::offers( 'update_themes' );
 		foreach ( wp_get_themes() as $slug => $theme ) {
@@ -124,6 +133,22 @@ class GuardNgin_Holes {
 			$out[] = $one;
 		}
 		return $out;
+	}
+
+	/**
+	 * Is this an address on another domain than this website? Without one, or with "false", nobody else has the plugin.
+	 *
+	 * @param string $uri Address in the head of a plugin.
+	 * @return bool
+	 */
+	private static function elsewhere( $uri ) {
+		$uri  = trim( (string) $uri );
+		$bare = static function ( $url ) {
+			return preg_replace( '~^www\.~', '', strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) );
+		};
+		$host = $bare( strpos( $uri, '://' ) ? $uri : 'https://' . $uri );
+		$own  = $bare( home_url( '/' ) );
+		return false !== strpos( $host, '.' ) && $host !== $own && '.' . $own !== substr( $host, -strlen( $own ) - 1 ) && '.' . $host !== substr( $own, -strlen( $host ) - 1 );
 	}
 
 	/**
@@ -230,13 +255,14 @@ class GuardNgin_Holes {
 				'timeout'             => GuardNgin_Job::cap( self::WAIT ),
 				'redirection'         => 0,
 				'user-agent'          => self::AGENT,
-				'limit_response_size' => 8 * MB_IN_BYTES,
+				'limit_response_size' => self::BYTES + 1,
 			)
 		);
 		if ( is_wp_error( $r ) ) {
 			return array( 0, null );
 		}
-		$json = json_decode( (string) wp_remote_retrieve_body( $r ), true );
+		$body = (string) wp_remote_retrieve_body( $r );
+		$json = strlen( $body ) > self::BYTES ? null : json_decode( $body, true );
 		return array( (int) wp_remote_retrieve_response_code( $r ), is_array( $json ) ? $json : null );
 	}
 
@@ -267,6 +293,9 @@ class GuardNgin_Holes {
 			$n = md5( (string) wp_json_encode( $one ) );
 			if ( ! isset( $holes[ $n ] ) || ! $holes[ $n ][3] ) {
 				$holes[ $n ] = array_merge( $one, array( $id ) );
+			}
+			if ( count( $holes ) > self::RANGES ) {
+				return null;
 			}
 		}
 		// A thing without a name is not in the list. For WordPress itself the answer is about exactly this version.
@@ -373,7 +402,7 @@ class GuardNgin_Holes {
 	}
 
 	/**
-	 * Compare two versions. 5.0 and 5.0.0 are the same.
+	 * Compare two versions. 5.0 and 5.0.0 are the same, and 5.0.0-RC1 comes before both of them.
 	 *
 	 * @param string $a   Version.
 	 * @param string $b   Version.
@@ -382,7 +411,8 @@ class GuardNgin_Holes {
 	 */
 	public static function cmp( $a, $b, $how ) {
 		$bare = static function ( $v ) {
-			return preg_replace( '~(\.0+)+$~', '', ltrim( trim( (string) $v ), 'vV' ) );
+			// Only the zeros at the end of the number itself, also when a word such as -RC1 follows.
+			return preg_replace( '~^(\d+(?:\.\d+)*?)(?:\.0+)+(?![\d.]*\d)~', '$1', ltrim( trim( (string) $v ), 'vV' ) );
 		};
 		return version_compare( $bare( $a ), $bare( $b ), $how );
 	}

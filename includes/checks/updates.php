@@ -150,7 +150,7 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' : '' );
+		$out[] = $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' );
 
 		$silent = array();
 		foreach ( array_diff_key( $all, $new, $same, array( GUARDNGIN_BASENAME => 1 ) ) as $p ) {
@@ -174,7 +174,7 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		$out[] = $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) );
+		$out[] = $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
 		$out   = array_merge( $out, self::too_new( $wait ) );
 
 		$off = array();
@@ -263,6 +263,18 @@ class GuardNgin_Check_Updates {
 	}
 
 	/**
+	 * Updates whose maker does not say which PHP and WordPress they need, as the end of a detail. Then the list is empty.
+	 *
+	 * @param array $wait From fits().
+	 * @return string
+	 */
+	private static function unsaid( &$wait ) {
+		$names          = isset( $wait['silent'] ) ? $wait['silent'] : array();
+		$wait['silent'] = array();
+		return $names ? ' Not known which PHP and WordPress they need, look at the website of the maker first: ' . GuardNgin_Tools::join( $names, 12 ) . '.' : '';
+	}
+
+	/**
 	 * Updates that must wait, and what they need.
 	 *
 	 * @param array $wait From fits().
@@ -286,9 +298,6 @@ class GuardNgin_Check_Updates {
 		}
 		if ( $text['WordPress'] ) {
 			$out[] = $t::item( 'updates-need-wordpress', 'ask', 'Updates that need a newer WordPress: ' . count( $text['WordPress'] ), $t::join( $text['WordPress'], 12 ) . '. This website has WordPress ' . get_bloginfo( 'version' ) . '. First update WordPress to ' . $most['WordPress'] . ' or newer: Dashboard > Updates.' );
-		}
-		if ( ! empty( $wait['silent'] ) ) {
-			$out[] = $t::item( 'updates-need-unknown', 'info', 'Updates that do not say what they need: ' . count( $wait['silent'] ), $t::join( $wait['silent'], 12 ) . '. Before the update, look at the website of the maker for the PHP and WordPress version.' );
 		}
 		return $out;
 	}
