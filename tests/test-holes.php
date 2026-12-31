@@ -353,5 +353,285 @@ group( 'updates that do not fit', static function () {
 	same( 'fit: nothing waits', array( 'Newest version.', false, false ), array( $look()['updates-core']['detail'], isset( $look()['updates-need-unknown'] ), isset( $look()['updates-need-php'] ) ) );
 } );
 
+if ( ! class_exists( 'GuardNgin_Events' ) ) {
+	/** Until the real one of lane auto is there: the same interface. */
+	class GuardNgin_Events {
+		private static $own = array();
+		public static function add( string $type, string $id, string $status, string $title, array $data = array() ) {
+			$GLOBALS['options']['guardngin_events'][] = array( 'time' => time(), 'type' => $type, 'id' => substr( $id, 0, 100 ), 'status' => $status, 'title' => $title, 'user' => '', 'data' => $data );
+		}
+		public static function all( int $since = 0, int $limit = 200 ) {
+			return array_reverse( (array) get_option( 'guardngin_events', array() ) );
+		}
+		public static function own( callable $do, string $why ) {
+			self::$own[] = $why;
+			try {
+				return $do();
+			} finally {
+				array_pop( self::$own );
+			}
+		}
+		public static function is_own(): bool {
+			return (bool) self::$own;
+		}
+	}
+}
+if ( ! class_exists( 'Core_Upgrader' ) ) {
+	class Core_Upgrader {}
+	class Language_Pack_Upgrader {}
+}
+if ( ! function_exists( 'get_theme_root' ) ) {
+	function get_theme_root() {
+		return WP_CONTENT_DIR . '/themes';
+	}
+}
+
+/**
+ * Put a version of something on the disk. Empty = delete it.
+ *
+ * @param string $what    core, plugin or theme.
+ * @param string $version Version.
+ */
+function on_disk( $what, $version ) {
+	$files = array(
+		'core'   => array( ABSPATH . WPINC . '/version.php', "<?php\n/** @global string \$wp_version */\n\$wp_version = '$version';\n" ),
+		'plugin' => array( WP_PLUGIN_DIR . '/shop/shop.php', "<?php\n/*\n * Plugin Name: My Shop\n * Version: $version\n */" ),
+		'theme'  => array( WP_CONTENT_DIR . '/themes/look/style.css', "/*\nTheme Name: My Look\nVersion: $version\n*/" ),
+	);
+	list( $file, $text ) = $files[ $what ];
+	is_dir( dirname( $file ) ) || mkdir( dirname( $file ), 0777, true );
+	'' === $version ? unlink( $file ) : file_put_contents( $file, $text );
+}
+
+/** A website with version 1.0 of everything, and nothing in the record. */
+function record_site() {
+	$GLOBALS['options']      = array();
+	$GLOBALS['hooks']        = array();
+	$GLOBALS['plugins']      = array( 'shop/shop.php' => array( 'Name' => 'My Shop', 'Version' => '1.0' ) );
+	$GLOBALS['themes']       = array( 'look' => new Fake_Theme( 'My Look', '1.0' ) );
+	$GLOBALS['site_options'] = array(
+		'_site_transient_update_plugins' => (object) array( 'response' => array( 'shop/shop.php' => (object) array( 'new_version' => '2.0' ) ) ),
+		'_site_transient_update_themes'  => (object) array( 'response' => array( 'look' => array( 'new_version' => '2.0' ) ) ),
+	);
+	foreach ( array( 'core', 'plugin', 'theme' ) as $what ) {
+		on_disk( $what, '1.0' );
+	}
+	GuardNgin_Record::init();
+}
+
+/**
+ * The hooks of WP_Upgrader::run() in WordPress 7.2, in the same order.
+ *
+ * @param array         $extra    hook_extra.
+ * @param callable|null $copy     Puts the new files there, gives the result. Null = the download did not work.
+ * @param array         $options  Other options.
+ * @param object        $upgrader Upgrader.
+ */
+function wp_run( $extra, $copy, $options = array(), $upgrader = null ) {
+	$upgrader = $upgrader ? $upgrader : new stdClass();
+	apply_filters( 'upgrader_package_options', $options + array( 'clear_destination' => true, 'hook_extra' => $extra ) );
+	apply_filters( 'upgrader_pre_download', false, 'https://example.com/x.zip', $upgrader, $extra );
+	if ( ! $copy ) {
+		return;
+	}
+	apply_filters( 'upgrader_source_selection', '/tmp/x/shop/', '/tmp/x', $upgrader, $extra );
+	$result = $copy();
+	same( 'record: the result is not changed', true, apply_filters( 'upgrader_install_package_result', $result, $extra ) === $result );
+}
+
+/**
+ * Status and title of the events, oldest first. Then the list is empty again.
+ *
+ * @return array
+ */
+function record_events() {
+	$all                   = GuardNgin_Events::all();
+	$GLOBALS['last_event'] = $all ? $all[0] : null;
+	$out                   = array();
+	foreach ( array_reverse( $all ) as $e ) {
+		same( 'record: type', 'update', $e['type'] );
+		$out[] = $e['status'] . ' ' . $e['title'];
+	}
+	unset( $GLOBALS['options']['guardngin_events'] );
+	return $out;
+}
+
+/**
+ * New files of a version that arrive well.
+ *
+ * @param string $what    core, plugin or theme.
+ * @param string $version Version.
+ * @return callable
+ */
+function arrives( $what, $version ) {
+	return static function () use ( $what, $version ) {
+		on_disk( $what, $version );
+		return array( 'destination' => 'x' );
+	};
+}
+
+group( 'record: by hand', static function () {
+	record_site();
+	$GLOBALS['stub_user']['id'] = 3;
+	wp_run( array( 'plugin' => 'shop/shop.php' ), static function () {
+		same( 'record: the old version is written down before the files change', '1.0', get_option( GuardNgin_Record::OPEN )['plugin:shop/shop.php']['from'] );
+		return arrives( 'plugin', '2.0' )();
+	} );
+	same( 'record: plugin', array( 'info Updated: My Shop 1.0 > 2.0' ), record_events() );
+	$d = $GLOBALS['last_event']['data'];
+	same( 'record: who and how', array( 'user3', 'person', '1.0', '2.0', true ), array( $d['who'], $d['how'], $d['from'], $d['to'], $d['ok'] ) );
+	wp_run( array( 'theme' => 'look' ), arrives( 'theme', '2.0' ) );
+	same( 'record: theme', array( 'info Updated: My Look 1.0 > 2.0' ), record_events() );
+	do_action( 'shutdown' );
+	same( 'record: finished ones are not told twice', array( array(), array() ), array( record_events(), get_option( GuardNgin_Record::OPEN ) ) );
+
+	// WordPress itself.
+	apply_filters( 'upgrader_pre_download', false, 'https://downloads.wordpress.org/release/wordpress-1.1.2-new-bundled.zip', new Core_Upgrader(), array() );
+	$open = get_option( GuardNgin_Record::OPEN )['core:'];
+	same( 'record: WordPress, the version it should get', array( '1.0', '1.1.2' ), array( $open['from'], $open['to'] ) );
+	on_disk( 'core', '1.1.2' );
+	do_action( '_core_updated_successfully', '1.1.2' );
+	same( 'record: WordPress', array( 'info Updated: WordPress 1.0 > 1.1.2' ), record_events() );
+
+	// A zip over the old plugin, with an older version in it.
+	$zip                  = new stdClass();
+	$zip->new_plugin_data = array( 'Version' => '1.5' );
+	wp_run( array( 'type' => 'plugin', 'action' => 'install' ), arrives( 'plugin', '1.5' ), array(), $zip );
+	same( 'record: uploaded zip', array( 'info Older version installed: My Shop 2.0 > 1.5' ), record_events() );
+	// The first try of an upload, before somebody clicks "Replace".
+	wp_run( array( 'type' => 'plugin', 'action' => 'install' ), static function () {
+		return new WP_Error( 'folder_exists', 'Destination folder already exists.' );
+	}, array( 'clear_destination' => false ), $zip );
+	do_action( 'shutdown' );
+	same( 'record: the question before a replace is no failure', array(), record_events() );
+} );
+
+group( 'record: it did not work', static function () {
+	$plugin = array( 'plugin' => 'shop/shop.php' );
+	record_site();
+	// The old files are gone for a moment, WordPress puts them back at the end of the request.
+	wp_run( $plugin, static function () {
+		on_disk( 'plugin', '' );
+		return new WP_Error( 'copy_failed', 'Could not copy file.' );
+	} );
+	add_action( 'shutdown', static function () {
+		on_disk( 'plugin', '1.0' );
+	}, 10, 0 );
+	same( 'record: not told too early', array(), record_events() );
+	do_action( 'shutdown' );
+	same( 'record: failed', array( 'todo Update failed: My Shop stays at 1.0, not 2.0' ), record_events() );
+	$d = $GLOBALS['last_event']['data'];
+	same( 'record: reason', array( 'Could not copy file.', false, 'tool' ), array( $d['why'], $d['ok'], $d['how'] ) );
+
+	record_site();
+	$upgrader       = new stdClass();
+	$upgrader->skin = new class() {
+		public function get_errors() {
+			return new WP_Error( 'no_package', 'Update package not available.' );
+		}
+	};
+	wp_run( $plugin, null, array(), $upgrader );
+	apply_filters( 'upgrader_pre_download', false, 'x', new Language_Pack_Upgrader(), array() );
+	do_action( 'shutdown' );
+	same( 'record: no download', array( array( 'todo Update failed: My Shop stays at 1.0, not 2.0' ), 'Update package not available.' ), array( record_events(), $GLOBALS['last_event']['data']['why'] ) );
+
+	record_site();
+	wp_run( $plugin, static function () {
+		on_disk( 'plugin', '' );
+		return new WP_Error( 'x', 'x' );
+	} );
+	do_action( 'shutdown' );
+	same( 'record: files are gone', array( 'todo Update of My Shop broke off: its files are missing or damaged' ), record_events() );
+} );
+
+group( 'record: by itself', static function () {
+	record_site();
+	$plugin = array( 'plugin' => 'shop/shop.php' );
+	$auto   = static function ( $kind, $result ) {
+		do_action( 'automatic_updates_complete', array( $kind => array( (object) array( 'item' => (object) array( 'plugin' => 'shop/shop.php', 'theme' => 'look' ), 'name' => 'x', 'result' => $result ) ) ) );
+	};
+	do_action( 'pre_auto_update', 'plugin' );
+	wp_run( $plugin, arrives( 'plugin', '2.0' ) );
+	same( 'record auto: WordPress still tests the website', array(), record_events() );
+	$auto( 'plugin', true );
+	same( 'record auto: calm, and says who', array( array( 'info Updated: My Shop 1.0 > 2.0, by WordPress itself' ), 'auto' ), array( record_events(), $GLOBALS['last_event']['data']['how'] ) );
+
+	// It broke the website, and WordPress put the old version back.
+	$back = static function () use ( $plugin, $auto ) {
+		on_disk( 'plugin', '1.0' );
+		do_action( 'pre_auto_update', 'plugin' );
+		wp_run( $plugin, arrives( 'plugin', '2.0' ) );
+		on_disk( 'plugin', '1.0' );
+		$auto( 'plugin', new WP_Error( 'x', 'The update contained a fatal error.' ) );
+		do_action( 'shutdown' );
+	};
+	$back();
+	$events = GuardNgin_Events::all();
+	same( 'record auto: put back', array( 1, 'todo', 'Update failed: My Shop stays at 1.0, not 2.0, by WordPress itself', 'The update contained a fatal error.' ), array( count( $events ), $events[0]['status'], $events[0]['title'], $events[0]['data']['why'] ) );
+	$back();
+	same( 'record auto: the same failure is told once', 1, count( GuardNgin_Events::all() ) );
+	$GLOBALS['site_options']['_site_transient_update_plugins']->response['shop/shop.php']->new_version = '2.1';
+	$back();
+	same( 'record auto: a failure of another version is news', 2, count( GuardNgin_Events::all() ) );
+	record_events();
+
+	do_action( 'pre_auto_update', 'core' );
+	apply_filters( 'upgrader_pre_download', false, 'https://downloads.wordpress.org/release/wordpress-1.1.zip', new Core_Upgrader(), array() );
+	do_action( '_core_updated_successfully', '1.1' );
+	apply_filters( 'upgrader_pre_download', false, 'https://downloads.wordpress.org/release/wordpress-1.0-rollback.zip', new Core_Upgrader(), array() );
+	do_action( '_core_updated_successfully', '1.0' );
+	$auto( 'core', new WP_Error( 'rollback_was_required', 'Rolled back.' ) );
+	do_action( 'shutdown' );
+	same( 'record auto: WordPress rolled back', array( 'todo Update failed: WordPress stays at 1.0, not 1.1, by WordPress itself' ), record_events() );
+} );
+
+group( 'record: our own work', static function () {
+	if ( ! method_exists( 'GuardNgin_Events', 'own' ) ) {
+		return; // Not in this copy of the events yet.
+	}
+	record_site();
+	GuardNgin_Check_Updates::record();
+	GuardNgin_Events::own( static function () {
+		wp_run( array( 'plugin' => 'shop/shop.php' ), arrives( 'plugin', '2.0' ) );
+	}, 'update' );
+	same( 'own: calm, and says who', array( array( 'info Updated: My Shop 1.0 > 2.0, by GuardNgin' ), 'guardngin' ), array( record_events(), $GLOBALS['last_event']['data']['how'] ) );
+	// Somebody else changed the theme at the same moment: that must still be found.
+	on_disk( 'theme', '9.0' );
+	GuardNgin_Check_Updates::record();
+	same( 'own: another change is still found', array( 'info Updated, not through WordPress: My Look 1.0 > 9.0' ), record_events() );
+	wp_run( array( 'plugin' => 'shop/shop.php' ), arrives( 'plugin', '3.0' ) );
+	same( 'own: not after it', array( 'info Updated: My Shop 2.0 > 3.0' ), record_events() );
+} );
+
+group( 'record: found by the round', static function () {
+	record_site();
+	GuardNgin_Check_Updates::record();
+	same( 'record: the first look only remembers', array( array(), '1.0' ), array( record_events(), get_option( GuardNgin_Record::SEEN )['core:'] ) );
+	on_disk( 'theme', '3.0' );
+	GuardNgin_Check_Updates::record();
+	same( 'record: not through WordPress', array( array( 'info Updated, not through WordPress: My Look 1.0 > 3.0' ), 'outside' ), array( record_events(), $GLOBALS['last_event']['data']['how'] ) );
+	GuardNgin_Check_Updates::record();
+	same( 'record: told once', array(), record_events() );
+	wp_run( array( 'plugin' => 'shop/shop.php' ), arrives( 'plugin', '2.0' ) );
+	record_events();
+	GuardNgin_Check_Updates::record();
+	same( 'record: the round does not repeat an update of WordPress', array(), record_events() );
+
+	// PHP was killed in the middle.
+	$dead = static function ( $age, $from, $to ) {
+		$GLOBALS['options'][ GuardNgin_Record::OPEN ] = array( 'plugin:shop/shop.php' => array( 'name' => 'My Shop', 'from' => $from, 'to' => $to, 'time' => time() - $age, 'who' => 'anna', 'how' => 'person' ) );
+		GuardNgin_Check_Updates::record();
+		return record_events();
+	};
+	on_disk( 'plugin', '4.0' );
+	same( 'record: perhaps still working', array(), $dead( 60, '2.0', '4.0' ) );
+	same( 'record: finished later, by the right person', array( array( 'info Updated: My Shop 2.0 > 4.0' ), 'anna' ), array( $dead( 2 * HOUR_IN_SECONDS, '2.0', '4.0' ), $GLOBALS['last_event']['data']['who'] ) );
+	same( 'record: broke off', array( 'todo Update failed: My Shop stays at 4.0, not 5.0' ), $dead( 2 * HOUR_IN_SECONDS, '4.0', '5.0' ) );
+
+	$GLOBALS['plugins'] = array();
+	GuardNgin_Check_Updates::record();
+	same( 'record: a deleted plugin is no update', array( array(), false ), array( record_events(), isset( get_option( GuardNgin_Record::SEEN )['plugin:shop/shop.php'] ) ) );
+} );
+
 // The other files have their own small website.
 $GLOBALS['server'] = null;

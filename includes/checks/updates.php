@@ -8,6 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-holes.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-record.php';
 
 /**
  * Class GuardNgin_Check_Updates
@@ -47,7 +48,7 @@ class GuardNgin_Check_Updates {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', 'ask_org', 'ask_list', 'holes' );
+		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', 'ask_org', 'ask_list', 'holes', 'record' );
 	}
 
 	/**
@@ -103,6 +104,16 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function ask_list( $job ) {
 		return GuardNgin_Holes::ask( 'list', $job );
+	}
+
+	/**
+	 * Updates that broke off, or that did not go through WordPress. They are events, not points.
+	 *
+	 * @return array
+	 */
+	public static function record() {
+		GuardNgin_Record::look();
+		return array();
 	}
 
 	/**
