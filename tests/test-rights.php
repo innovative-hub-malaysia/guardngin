@@ -460,6 +460,11 @@ group( 'rights: what is left alone', static function () {
 		$line            = GuardNgin_Fixes::log()[0];
 		GuardNgin_Fixes::undo( $line['key'] );
 		same( 'group is handed on, and lost: Undo gives the right to write back', array( true, true, '777' ), array( $r['ok'], null !== $line['old'], substr( $mode( 'wp-content/uploads/shared' ), -3 ) ) );
+		// The same after PHP was killed: the folder has its new rights already, only the sign is gone.
+		rights_site( $shared );
+		chmod( ABSPATH . 'wp-content/uploads/shared', 0755 );
+		$r = GuardNgin_Rights::finish( GuardNgin_Rights::pack( array( 'wp-content/uploads/shared' => array( 02777, 02755 ) ) ), null, false );
+		same( 'group is handed on, and lost before a kill: it counts as changed, with Undo', array( true, false ), array( $r['ok'], empty( $r['old'] ) ) );
 	}
 	GuardNgin_Rights::$groups = null;
 
