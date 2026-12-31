@@ -43,8 +43,9 @@ class GuardNgin_Cache_Rule {
 	/** Our part of the file, with its line end. */
 	const PART = '~^[ \t]*# BEGIN GuardNgin\b.*?^[ \t]*# END GuardNgin\b[^\r\n]*(\r?\n|\z)~ms';
 
-	/** A reason that is true for every folder of the same server. */
+	/** Reasons that are true for every folder of the same server. */
 	const DEAF = 'The server does not follow a rule in .htaccess.';
+	const DIES = 'With this rule in .htaccess the other files of the folder do not open any more.';
 
 	/** Start of the name of a test folder. It is there for some seconds. */
 	const PROBE = 'guardngin-test-';
@@ -56,7 +57,10 @@ class GuardNgin_Cache_Rule {
 	/** Seconds after which another request takes a rule out that is not proven. */
 	const LOST = 90;
 
-	/** The website is asked again after so many days, and a rule that did not work is tried again after so many. */
+	/**
+	 * The website is asked again after so many days. A rule that did not work is tried again then too: the server can have
+	 * been late or ill at this moment. When it does not work for the same reason, the next try is after so many as AGAIN.
+	 */
 	const DAYS  = 6;
 	const AGAIN = 90;
 
@@ -151,6 +155,17 @@ class GuardNgin_Cache_Rule {
 	}
 
 	/**
+	 * Until 1.3.7 a front page that came from PHP before the rule and from the page cache after it was "not as before", and
+	 * a server that was late or ill once counted for 90 days. So everything that was refused then is tried once more.
+	 */
+	public static function forget_refusals() {
+		foreach ( self::state() as $name => $s ) {
+			empty( $s['why'] ) || self::note( $name, array( 'why' => null, 'until' => 0 ) );
+		}
+		GuardNgin_Fixes::try_again( 'cache-no-php' );
+	}
+
+	/**
 	 * What the last look has found.
 	 *
 	 * @return array open = PHP files open in these folders, shut, dark = could not be tested, no = folder => why no rule can be
@@ -234,7 +249,7 @@ class GuardNgin_Cache_Rule {
 			$head = substr( $text, 0, $m[0][1] );
 			$tail = substr( $text, $m[0][1] + strlen( $m[0][0] ) );
 			// Our part is the end of the file and has no line end: then the line end before it came with it.
-			$text = $on ? $head . $part . $m[1][0] . $tail : ( '' === $m[1][0] ? preg_replace( '~\r?\n\z~', '', $head ) : $head ) . $tail;
+			$text = $on ? $head . $part . $m[1][0] . $tail : ( '' === $m[1][0] && substr( $head, -strlen( $eol ) ) === $eol ? (string) substr( $head, 0, -strlen( $eol ) ) : $head ) . $tail;
 		} elseif ( $on ) {
 			$text .= '' === $text || "\n" === substr( $text, -1 ) ? $part . $eol : $eol . $part;
 		}
@@ -308,7 +323,16 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	private static function is_open() {
-		return is_array( GuardNgin_Lock::fresh( self::OPEN ) );
+		$open = GuardNgin_Lock::fresh( self::OPEN );
+		return is_array( $open ) && '' !== $open['name'];
+	}
+
+	/**
+	 * Write down that there are test folders now. When PHP is killed, another request takes them away: finish().
+	 */
+	private static function mark() {
+		// Some seconds more, so that they are old enough for sweep() when the mark is.
+		self::is_open() || update_option( self::OPEN, array( 'name' => '', 'time' => time() + 5 ), true );
 	}
 
 	/**
@@ -317,10 +341,7 @@ class GuardNgin_Cache_Rule {
 	 * @param bool $now Do not wait.
 	 */
 	public static function finish( $now = false ) {
-		if ( ! $now && ! self::is_open() ) {
-			return;
-		}
-		$open = get_option( self::OPEN );
+		$open = GuardNgin_Lock::fresh( self::OPEN );
 		if ( ! is_array( $open ) || ( ! $now && $open['time'] > time() - self::LOST ) ) {
 			return;
 		}
@@ -340,6 +361,9 @@ class GuardNgin_Cache_Rule {
 	public static function clear() {
 		foreach ( self::$tests as $dir ) {
 			self::drop( $dir );
+		}
+		if ( self::$tests && ! self::$open && ! self::is_open() ) {
+			delete_option( self::OPEN );
 		}
 		self::$tests = array();
 		if ( self::$open ) {
@@ -396,6 +420,7 @@ class GuardNgin_Cache_Rule {
 		$dir           = WP_CONTENT_DIR . '/' . $path;
 		$word          = strtolower( wp_generate_password( 20, false ) );
 		self::$tests[] = $dir;
+		self::mark();
 		$files         = array( 'w.txt' => $word, 'x.php' => "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( '$word' );\n" ) + ( $rule ? array( '.htaccess' => self::with( null, true ) ) : array() );
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result counts.
 		if ( ! @mkdir( $dir ) ) {
@@ -472,14 +497,31 @@ class GuardNgin_Cache_Rule {
 	}
 
 	/**
-	 * Does the website give no answer now, or is it too busy? Then a test says nothing about the rule. Another error, such
-	 * as 500, comes from the rule.
+	 * Does this answer only mean that the website has no time, or cannot be reached? Then a test says nothing about the rule.
+	 * Another error, such as 500, comes from the rule.
 	 *
-	 * @param array $test See make().
+	 * @param int $code Code.
 	 * @return bool
 	 */
-	private static function is_ill( $test ) {
-		return in_array( self::ask( self::url( $test[0] . '/w.txt' ) )['code'], array( 0, 429, 502, 503, 504 ), true );
+	private static function is_ill( $code ) {
+		return in_array( $code, array( 0, 429, 502, 503, 504 ), true );
+	}
+
+	/**
+	 * Why does the rule not work in this test folder?
+	 *
+	 * @param array     $test See make().
+	 * @param bool|null $is   See until().
+	 * @return string|null Empty = it works: no PHP file opens, and the text file does. Null = no clear answer.
+	 */
+	private static function fails( $test, $is ) {
+		if ( true === $is ) {
+			return self::DEAF;
+		}
+		if ( self::says( $test ) ) {
+			return false === $is ? '' : null;
+		}
+		return self::is_ill( self::ask( self::url( $test[0] . '/w.txt' ) )['code'] ) ? null : self::DIES;
 	}
 
 	/**
@@ -503,13 +545,20 @@ class GuardNgin_Cache_Rule {
 	}
 
 	/**
-	 * What visitors get from this folder and on the front page: kind of answer, and its content for the files.
+	 * What visitors get from this folder and on the front page.
+	 *
+	 * The front page comes from PHP at the first visit, and from the page cache after it. So it is opened once before the
+	 * first look, and what may differ all the same does not count: the charset, and whether the page is packed on its way.
+	 * wp_remote_get() has unpacked the content already.
 	 *
 	 * @param array|null $before Answer of before: ask the same again. Files that are gone since do not count.
 	 * @param string     $name   Folder.
-	 * @return array Address => what it answers.
+	 * @return array Address => code, type, kind of content, and for files: sum of the file, sum of the answer.
 	 */
 	private static function visit( $name, $before = null ) {
+		if ( null === $before ) {
+			self::ask( home_url( '/' ), true );
+		}
 		$list = array();
 		foreach ( null === $before ? self::samples( $name ) : array_keys( $before ) as $path ) {
 			if ( '' !== $path && is_file( WP_CONTENT_DIR . '/' . $path ) ) {
@@ -517,17 +566,21 @@ class GuardNgin_Cache_Rule {
 			}
 		}
 		$out  = array();
-		$head = static function ( $r, $key ) {
-			$v = isset( $r['headers'][ $key ] ) ? $r['headers'][ $key ] : '';
-			return strtolower( is_array( $v ) ? (string) end( $v ) : (string) $v );
+		$type = static function ( $r ) {
+			$v = isset( $r['headers']['content-type'] ) ? $r['headers']['content-type'] : '';
+			return trim( strtok( strtolower( is_array( $v ) ? (string) end( $v ) : (string) $v ), ';' ) );
+		};
+		// Still packed here means that the header for it is missing: a visitor sees only signs.
+		$kind = static function ( $r ) {
+			return '' === trim( $r['body'] ) ? 'empty' : ( 0 === strpos( $r['body'], "\x1f\x8b" ) ? 'packed' : 'text' );
 		};
 		foreach ( $list as $path => $sum ) {
 			$r            = self::ask( self::url( $path ) );
-			$out[ $path ] = array( $r['code'], $head( $r, 'content-type' ), $head( $r, 'content-encoding' ), $sum, md5( $r['body'] ) );
+			$out[ $path ] = array( $r['code'], $type( $r ), $kind( $r ), $sum, md5( $r['body'] ) );
 		}
 		// Without a number at the end: only then a saved page comes, straight from the cache folder.
 		$r       = self::ask( home_url( '/' ), true );
-		$out[''] = array( $r['code'], $head( $r, 'content-type' ), '' !== trim( $r['body'] ) );
+		$out[''] = array( $r['code'], $type( $r ), $kind( $r ) );
 		return $out;
 	}
 
@@ -561,8 +614,11 @@ class GuardNgin_Cache_Rule {
 	private static function same( $was, $now ) {
 		foreach ( $now as $path => $a ) {
 			$b = $was[ $path ];
-			if ( ! $a[0] ) {
-				return $b[0] ? null : true;
+			if ( ! $a[0] && ! $b[0] ) {
+				continue;
+			}
+			if ( self::is_ill( $a[0] ) && $a[0] !== $b[0] ) {
+				return null;
 			}
 			if ( array_slice( $a, 0, 3 ) !== array_slice( $b, 0, 3 ) || ( isset( $a[4] ) && $a[3] === $b[3] && $a[4] !== $b[4] ) ) {
 				return false;
@@ -602,6 +658,7 @@ class GuardNgin_Cache_Rule {
 		$wait  = array();
 		$rest  = 0;
 		$quiet = $auto;
+		$yes   = 'PHP files are refused now in %s. Tested on the website: saved pages and files of the cache open as before.';
 		$end   = microtime( true ) + self::$start;
 		if ( $auto && ( $known['doubt'] || $known['php'] ) ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'A person must look at the PHP files in the cache folders first. Nothing was changed.' );
@@ -654,22 +711,26 @@ class GuardNgin_Cache_Rule {
 				$done[] = $name;
 				$quiet  = $quiet && ! empty( $state[ $name ]['own'] );
 				self::note( $name, array( 'runs' => false, 'time' => time(), 'own' => true, 'why' => null, 'until' => 0 ) );
+				// PHP can be killed in the next folder. The rule in this one is proven and stays, so it needs its Undo now.
+				GuardNgin_Fixes::so_far( sprintf( $yes, self::names( $done ) ) . ' PHP stopped before the other folders.', array( 'folders' => $done ) );
 			} elseif ( null === $why ) {
 				$wait[] = $name;
 			} else {
 				$no[] = $why;
 				// The other folders need no test of up to WAIT seconds each: they get the same answer.
-				foreach ( self::DEAF === $why ? array_diff( array_merge( $known['open'], array( $name ) ), $done ) : array( $name ) as $one ) {
-					self::note( $one, array( 'why' => $why, 'until' => time() + self::AGAIN * DAY_IN_SECONDS, 'own' => false ) );
+				$every = in_array( $why, array( self::DEAF, self::DIES ), true );
+				foreach ( $every ? array_diff( array_merge( $known['open'], array( $name ) ), $done ) : array( $name ) as $one ) {
+					$same = isset( $state[ $one ]['why'] ) && $state[ $one ]['why'] === $why;
+					self::note( $one, array( 'why' => $why, 'until' => time() + ( $same ? self::AGAIN : self::DAYS ) * DAY_IN_SECONDS, 'own' => false ) );
 				}
-				if ( self::DEAF === $why ) {
+				if ( $every ) {
 					break;
 				}
 			}
 		}
 		$say = array_filter(
 			array(
-				$done ? 'PHP files are refused now in ' . self::names( $done ) . '. Tested on the website: saved pages and files of the cache open as before.' : '',
+				$done ? sprintf( $yes, self::names( $done ) ) : '',
 				$no ? 'Not possible: ' . implode( ' ', array_unique( $no ) ) : '',
 				$wait ? 'The website gave no clear answer for ' . self::names( $wait ) . '. Nothing was changed there.' : '',
 				$rest ? 'Folders for the next time: ' . $rest . '.' : '',
@@ -724,9 +785,9 @@ class GuardNgin_Cache_Rule {
 		if ( ! $try ) {
 			return null;
 		}
-		$is = self::until( $try, $end );
-		if ( false !== $is || ! self::says( $try ) ) {
-			return true !== $is && self::is_ill( $try ) ? null : self::DEAF;
+		$why = self::fails( $try, self::until( $try, $end ) );
+		if ( '' !== $why ) {
+			return $why;
 		}
 		$was = self::visit( $name );
 		if ( 200 !== $was[''][0] ) {
@@ -741,9 +802,9 @@ class GuardNgin_Cache_Rule {
 			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
 		}
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
-		$is = self::until( $test, max( $end, microtime( true ) + self::$start * self::$pause ) );
-		if ( false !== $is || ! self::says( $test ) ) {
-			return true !== $is && self::is_ill( $test ) ? null : self::DEAF;
+		$why = self::fails( $test, self::until( $test, max( $end, microtime( true ) + self::$start * self::$pause ) ) );
+		if ( '' !== $why ) {
+			return $why;
 		}
 		$as = self::same( $was, self::visit( $name, $was ) );
 		if ( ! $as ) {

@@ -401,6 +401,10 @@ class GuardNgin_Schedule {
 			$was   = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			$house = self::has_old_points( $was );
 			self::forget_leftovers();
+			if ( version_compare( $was, '1.3.8', '<' ) ) {
+				guardngin_load_checks();
+				GuardNgin_Cache_Rule::forget_refusals();
+			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
 			// This version does by itself what a kept point asks a person to do: look at everything again next night.

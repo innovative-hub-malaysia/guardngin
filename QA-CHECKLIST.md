@@ -108,6 +108,8 @@
 - [ ] Switch GuardNgin off: both `.htaccess` are as before, History says until when browsers remember HSTS
 - [ ] Apache or LiteSpeed with WP Rocket: after the first round a `.php` file in `wp-content/cache` answers 403, also as `x.php/a`, and the home page, its CSS and a saved page are as before. "Clear cache" and one more night: the rule is there again, no second line in History
 - [ ] Autoptimize without static files: a question that names it, nothing by itself
+- [ ] A page cache that Apache reads without PHP, empty, and the home page needs some seconds: `cache-no-php` works at the first try. Once with `AddDefaultCharset Off` and once with `UTF-8`, once with gzip and once without
+- [ ] Updated from 1.3.6 or 1.3.7 with "did not give out the files in wp-content/cache as before" in the list: the next night tries it again
 - [ ] A server that ignores `.htaccess`: no rule and no test folder stay in the cache folders, the text asks for the hosting company
 - [ ] Kill PHP during that test: two minutes later the first visitor takes the rule out
 - [ ] `chmod 644 wp-config.php`, `chmod 666 index.php`, `chmod 777 wp-content/uploads`: after the next complete round 640, 644, 755, the website works, two lines in History, and Undo gives the same rights back. The same with `wp-config.php` one folder higher

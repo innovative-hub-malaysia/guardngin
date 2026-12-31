@@ -250,6 +250,18 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * This automatic fix did not work, but the reason was wrong: the next night tries it again. Not when a person took it back.
+	 *
+	 * @param string $id Fix.
+	 */
+	public static function try_again( $id ) {
+		$off = self::off( $id );
+		if ( $off && 'failed' === $off['why'] ) {
+			self::stop( $id, '' );
+		}
+	}
+
+	/**
 	 * Remember that an automatic fix does not run here any more, or that it does again.
 	 *
 	 * @param string $id      Fix.
@@ -371,7 +383,7 @@ class GuardNgin_Fixes {
 		// The same for something that is only put back, such as a rule that went with the cache.
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
 		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
-		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id );
+		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id, $line['key'] );
 		unset( $r['quiet'] );
 		if ( $same ) {
 			// Not in History, but in the log: without it the same round would try the fix once more. One such line is enough.
@@ -383,6 +395,19 @@ class GuardNgin_Fixes {
 		self::settled();
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
+	}
+
+	/**
+	 * For a fix with several parts: this part is done and proven. Written now with its Undo, because PHP can be killed in the
+	 * next part. The end of the fix writes the line once more.
+	 *
+	 * @param string $message What is done until now.
+	 * @param array  $new     For Undo.
+	 */
+	public static function so_far( $message, $new ) {
+		if ( self::$line ) {
+			self::write( array_merge( self::$line, array( 'ok' => true, 'message' => $message, 'old' => array(), 'new' => $new ) ) );
+		}
 	}
 
 	/**
@@ -506,12 +531,13 @@ class GuardNgin_Fixes {
 	/**
 	 * Does an earlier line have an Undo for this fix?
 	 *
-	 * @param string $id Fix.
+	 * @param string $id  Fix.
+	 * @param string $key Line of now.
 	 * @return bool
 	 */
-	private static function has_undo( $id ) {
+	private static function has_undo( $id, $key ) {
 		foreach ( self::log() as $l ) {
-			if ( $l['fix'] === $id && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
+			if ( $l['fix'] === $id && $l['key'] !== $key && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
 				return true;
 			}
 		}
