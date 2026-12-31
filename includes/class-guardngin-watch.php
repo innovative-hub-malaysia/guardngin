@@ -946,6 +946,7 @@ class GuardNgin_Watch {
 	public static function compare( $now, $time = 0 ) {
 		list( $all, $ours )     = self::kept( self::OPTION );
 		list( $notes, $broken ) = self::notes();
+		$said                   = $notes;
 		// Nothing of a picture that somebody else has written is used.
 		$all   = $ours ? $all : array();
 		$open  = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
@@ -1025,6 +1026,10 @@ class GuardNgin_Watch {
 				}
 			}
 		}
+		$sign = isset( $open['picture:signature'] ) ? $open['picture:signature'] : null;
+		if ( $sign && ! isset( $news['watch-picture'] ) && isset( $now['admins'] ) && self::confirmed_since( $sign['time'], $now['admins'], $said ) ) {
+			unset( $open['picture:signature'] );
+		}
 		$out['open'] = array_values( $open );
 		if ( self::readonly() ) {
 			return $out;
@@ -1045,6 +1050,25 @@ class GuardNgin_Watch {
 			self::event( $id, array( 'found' => 'check', 'count' => count( $list ), 'what' => $keys ), 'found' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Has a person confirmed all administrators, the last of them after this time?
+	 *
+	 * @param int   $time   Time.
+	 * @param array $admins Administrators.
+	 * @param array $notes  Notes since the last look.
+	 * @return bool
+	 */
+	private static function confirmed_since( $time, $admins, $notes ) {
+		$after = false;
+		foreach ( $notes as $n => $note ) {
+			$after = $after || ( 0 === strpos( $n, 'approved:' ) && ! empty( $note['value'] ) && $note['time'] >= $time );
+		}
+		foreach ( $admins as $one ) {
+			$after = $after && self::is_known( $one['login'] );
+		}
+		return $after;
 	}
 
 	/**

@@ -816,6 +816,37 @@ group( 'watch: somebody who can write into the database', static function () {
 	$p = daily();
 	same( 'all deleted, proof is there', array( 'ask', array( 'watch-picture urgent', 'watch-confirm todo' ) ), array( $p['status'], news() ) );
 	same( 'all deleted: nobody is known', array( array(), array() ), array( GuardNgin_Watch::approved(), daily() ? news() : array() ) );
+	// The point goes away when a person confirms everybody, and by nothing else.
+	$list = static function () {
+		return isset( get_option( GuardNgin_Watch::OPTION )['open']['picture:signature'] );
+	};
+	edit_picture( static function ( &$all ) {
+		$all['open']['picture:signature']['time'] -= 100 * DAY_IN_SECONDS;
+	} );
+	same( 'picture: time does not close it', array( 'ask', true ), array( daily()['status'], $list() ) );
+	confirm( 'anna' );
+	same( 'picture: one of two is confirmed', array( 'ask', true ), array( daily()['status'], $list() ) );
+	unset( $GLOBALS['people'][9] );
+	same( 'picture: the other one is gone, nobody said anything', array( 'ask', true ), array( daily()['status'], $list() ) );
+	person( 9, 'evil2' );
+	news();
+	confirm( 'evil2' );
+	same( 'picture: all are confirmed', array( 'ok', false ), array( daily()['status'], $list() ) );
+	same( 'picture: and it stays ok', 'ok', daily()['status'] );
+	// New security keys: the signatures of before are wrong. Confirmed before it was seen does not count.
+	watched_site();
+	confirm( 'anna' );
+	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['sig'] = str_repeat( 'a', 64 );
+	same( 'new keys', array( 'ask', true ), array( daily()['status'], $list() ) );
+	confirm( 'anna' );
+	edit_picture( static function ( &$all ) {
+		$all['open']['picture:signature']['time'] += 100;
+	} );
+	same( 'new keys: confirmed before it was found', array( 'ask', true ), array( daily()['status'], $list() ) );
+	login_as( 1 );
+	GuardNgin_Watch::known();
+	login_as( 0 );
+	same( 'new keys: "this is known"', array( 'ok', false ), array( daily()['status'], $list() ) );
 	watched_site();
 	unlink( $file );
 	$empty();
@@ -1023,6 +1054,8 @@ group( 'hacked: real businesses stay quiet', static function () {
 		'hotel: things to do'              => array( 'Highlands Hotel', $link( 'resort.example.net/casino', 'Casino' ) . $link( 'skycasino.example.org/', 'SkyCasino' ) . $link( 'tickets.example.net/casino-tour', 'Tour' ), '' ),
 		'hotel: tab with a casino'         => array( 'Highlands Hotel', '<div class="tab-pane" style="display:none">' . $link( 'resort.example.net/casino', 'Casino de Luxe' ) . '</div>', '' ),
 		'hotel: known booking frame'       => array( 'Highlands Hotel', '<iframe src="https://app.thebookingbutton.com/widget?h=1" style="display:none;width:100%"></iframe>', '' ),
+		'pharmacy: tab with three sources' => array( 'Farmasi Sihat', '<div class="tab-pane" style="display:none">' . $link( 'a.example.org/viagra', 'Viagra' ) . $link( 'b.example.org/cialis', 'Cialis' ) . $link( 'c.example.org/levitra', 'Levitra' ) . '</div>', '' ),
+		'pharmacy: hidden, no class'       => array( 'Farmasi Sihat', '<div style="display:none">' . $link( 'a.example.org/sildenafil', 'Sildenafil leaflet' ) . '</div>', '' ),
 		'property agent: loans of banks'   => array( '好房产', $link( 'a.example.net/home-loan', '房屋贷款 A' ) . $link( 'b.example.net/loan', '房屋贷款 B' ) . $link( 'c.example.net/loan', '贷款计算器' ), '' ),
 		'food blog: article about casinos' => array( 'Notes of a cook', $link( 'a.example.net/casino', 'Casino' ) . $link( 'b.example.net/casino', 'Casino' ) . $link( 'c.example.net/casino', 'Casino' ), 'links with words of spam' ),
 		'food blog: tab with a casino'     => array( 'Notes of a cook', '<div class="tab-pane" style="display:none">' . $link( 'a.example.net/casino', 'Casino' ) . '</div>', 'link with a word of spam' ),
@@ -1116,11 +1149,13 @@ group( 'hacked: signs', static function () {
 		return sprintf( $wrap, $out );
 	};
 	foreach ( array(
-		'hotel, hidden'                  => array( 'Highlands Hotel', $many( 1, 'casino', '<div style="display:none">%s</div>' ) ),
-		'clinic, hidden'                 => array( 'Klinik Sihat', $many( 1, 'viagra', '<div style="display:none">%s</div>' ) ),
+		'hotel, four hidden'             => array( 'Highlands Hotel', $many( 4, 'casino', '<div style="display:none">%s</div>' ) ),
+		'clinic, without a size'         => array( 'Klinik Sihat', $many( 1, 'viagra', '<div class="tab" style="height:0px;overflow:hidden">%s</div>' ) ),
+		'clinic, letters without a size' => array( 'Klinik Sihat', $many( 1, 'viagra', '<div style="display:none;font-size:0">%s</div>' ) ),
+		'bakery, one hidden'             => array( 'A bakery', $many( 1, 'casino', '<div style="display:none">%s</div>' ) ),
 		'clinic, outside the screen'     => array( 'Klinik Sihat', $many( 1, 'viagra', '<div style="position:absolute;left:-9999px">%s</div>' ) ),
-		'its own name says so, hidden'   => array( 'Casino Royal', $many( 1, 'casino', '<div style="display:none">%s</div>' ) ),
-		'hotel, many in a menu'          => array( 'Highlands Hotel', $many( 3, 'casino', '<div class="menu" style="display:none">%s</div>' ) ),
+		'its own name says so, outside'  => array( 'Casino Royal', $many( 1, 'casino', '<div style="text-indent:-9999px">%s</div>' ) ),
+		'hotel, many in a menu'          => array( 'Highlands Hotel', $many( 4, 'casino', '<div class="menu" style="display:none">%s</div>' ) ),
 		'bakery, many in a menu'         => array( 'A bakery', $many( 4, 'casino', '<div class="menu" style="display:none">%s</div>' ) ),
 		'bakery, open, several websites' => array( 'A bakery', $many( 5, 'casino' ) ),
 		'car dealer, open'               => array( 'Auto Motor Trading', $many( 5, 'payday loans' ) ),
@@ -1178,6 +1213,7 @@ group( 'hacked: reading the database', static function () {
 	list( $all )       = $scan();
 	same( 'found', array( 'security-odd-options' => 'ask', 'security-odd-content' => 'ask', 'hacked-spam' => 'ask', 'hacked-scripts' => 'ask', 'hacked-database' => 'ok' ), $status( $all ) );
 	same( 'found: where', array( 1, 1, 1, 1 ), array( preg_match( '~^setting abc_cache \[ev~', $all['security-odd-options']['detail'] ), preg_match( '~^page 200 \[~', $all['security-odd-content']['detail'] ), preg_match( '~^widgets \(widget_text\) \[hidden link: viagra~', $all['hacked-spam']['detail'] ), preg_match( '~^page 12 \[hidden frame of b\.example\.top\]~', $all['hacked-scripts']['detail'] ) ) );
+	same( 'a doubtful script is a question, never urgent', false, in_array( 'hacked-scripts', array_merge( GuardNgin_Watch::URGENT, defined( 'GuardNgin_Events::URGENT' ) ? GuardNgin_Events::URGENT : array() ), true ) );
 	unset( $db->table[2][7] );
 	same( 'an unknown server is only information', array( 'info', 1 ), array( $scan()[0]['hacked-scripts']['status'], preg_match( '~^widget\.example\.net \(post 201\)~', $scan()[0]['hacked-scripts']['detail'] ) ) );
 
