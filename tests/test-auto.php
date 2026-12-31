@@ -624,6 +624,8 @@ group( 'the point about itself', static function () {
 	same( 'point: the version after it counts again', 'ok', $say( array( 'version' => '99.2.0' ) )[1] );
 
 	// The answer of GitHub.
+	$lib = implode( '', array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'lib/plugin-update-checker/Puc/v5*/UpdateChecker.php' ) ) );
+	same( 'point: the update checker still has the hook that tells it', array( 1, 1 ), array( substr_count( $lib, "getUniqueName('request_update_result')" ), substr_count( $lib, "\$name = 'puc_' . \$baseTag;" ) ) );
 	delete_option( $U::OFFER );
 	$U::answered( null );
 	same( 'point: no answer changes nothing', false, get_option( $U::OFFER ) );
