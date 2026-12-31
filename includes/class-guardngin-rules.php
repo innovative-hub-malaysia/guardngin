@@ -426,6 +426,108 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * Do browsers get the WebP copies, as far as the last test knows?
+	 *
+	 * @return string yes, no, or empty when it was not tested.
+	 */
+	public static function sending() {
+		return (string) self::state( 'sends' );
+	}
+
+	/**
+	 * Note the result of a test of the copies.
+	 *
+	 * @param string|null $is yes, no, or null for not known.
+	 */
+	public static function set_sending( $is ) {
+		self::remember( 'sends', $is );
+	}
+
+	/**
+	 * Fix: browsers that can read WebP get the copies. Tested with one real picture. When the website has no copy yet,
+	 * one is made for the test, and it goes again when the rule does not work.
+	 *
+	 * @return array
+	 */
+	public static function add_webp() {
+		if ( ! GuardNgin_Settings::get( 'webp' ) || GuardNgin_Pictures::others() ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: the setting is off, or another plugin works on the pictures.' );
+		}
+		list( $file, $copy ) = self::pair();
+		if ( ! $file ) {
+			return array( 'ok' => false, 'message' => 'There is no picture yet that can be used for a test. Nothing was changed.' );
+		}
+		$ok   = null;
+		$say  = '';
+		$good = array( 'copy', 'picture' );
+		try {
+			$now = self::sends( $file );
+			if ( $good === $now ) {
+				$ok  = true;
+				$say = 'Browsers get the WebP copies already. Nothing was changed.';
+				delete_option( self::OPEN );
+			} elseif ( in_array( 'none', $now, true ) ) {
+				$say = '';
+			} elseif ( array( 'picture', 'picture' ) !== $now ) {
+				$ok  = false;
+				$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested. Nothing was changed.';
+			} elseif ( self::blocked() ) {
+				$ok  = false;
+				$say = self::blocked();
+			} else {
+				$php = self::stops_php();
+				$ok  = self::add(
+					'webp',
+					static function () use ( $file, $good, $php ) {
+						$now = self::sends( $file );
+						if ( in_array( 'none', $now, true ) ) {
+							return null;
+						}
+						// The new rule must not switch off a rule for PHP files that stands in a folder above.
+						return $good === $now ? ( $php ? self::stops_php() : true ) : false;
+					},
+					$copy
+				);
+			}
+		} finally {
+			self::back();
+		}
+		if ( false === $ok ) {
+			self::remember( 'webp', array( 'why' => 'server', 'time' => time() ) );
+		}
+		self::set_sending( $ok ? 'yes' : ( false === $ok ? 'no' : null ) );
+		return $say ? array( 'ok' => (bool) $ok, 'message' => $say ) : self::answer( $ok, 'Browsers that can read WebP get the smaller copies now. Tested on the website with one picture.' );
+	}
+
+	/**
+	 * A picture with a copy.
+	 *
+	 * @return array Picture, and its copy when it was made just now. Empty when there is none.
+	 */
+	private static function pair() {
+		$list = self::pictures();
+		foreach ( $list as $file ) {
+			if ( self::has_copy( $file ) ) {
+				return array( $file, '' );
+			}
+		}
+		foreach ( GuardNgin_Pictures::engine() ? array_slice( $list, 0, 8 ) : array() as $file ) {
+			if ( GuardNgin_Pictures::leave_out( $file ) || GuardNgin_Pictures::too_big( $file ) || file_exists( $file . '.webp' ) || ! self::open( $file . '.webp' ) ) {
+				continue;
+			}
+			try {
+				if ( GuardNgin_Pictures::webp( $file ) ) {
+					return array( $file, $file . '.webp' );
+				}
+			} catch ( Throwable $e ) {
+				continue; // A broken picture, or a full disk: the next one.
+			}
+		}
+		self::back();
+		return array( '', '' );
+	}
+
+	/**
 	 * Has this picture a WebP copy?
 	 *
 	 * @param string $file Path.
@@ -448,6 +550,7 @@ class GuardNgin_Rules {
 			if ( self::write( array_values( array_diff( $here, array( $rule ) ) ) ) ) {
 				delete_option( self::OPEN );
 				self::remember( $rule, array( 'why' => 'undone', 'time' => time() ) );
+				'webp' === $rule && self::set_sending( 'no' );
 				return array( 'ok' => true, 'message' => 'The rule is out of uploads/.htaccess.' );
 			}
 			self::back();

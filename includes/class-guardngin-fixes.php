@@ -16,7 +16,7 @@ class GuardNgin_Fixes {
 	const MAX = 100;
 
 	/** Fixes that write a rule in uploads/.htaccess. */
-	const RULES = array( 'uploads-no-php' => 'php' );
+	const RULES = array( 'uploads-no-php' => 'php', 'webp-rule' => 'webp' );
 
 	/**
 	 * All fixes. auto = may run by itself (setting), undo = the old value can come back.
@@ -29,6 +29,7 @@ class GuardNgin_Fixes {
 			'rocket-bloat'       => array( 'title' => 'Clear the page cache and the theme CSS files together', 'auto' => true, 'undo' => false ),
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
+			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
@@ -305,6 +306,11 @@ class GuardNgin_Fixes {
 	/** No PHP in uploads. @return array */
 	private static function do_uploads_no_php() {
 		return GuardNgin_Rules::add_php();
+	}
+
+	/** WebP copies. @return array */
+	private static function do_webp_rule() {
+		return GuardNgin_Rules::add_webp();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

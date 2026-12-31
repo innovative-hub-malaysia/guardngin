@@ -35,7 +35,10 @@ $s = GuardNgin_Settings::save( array( 'schedule' => 'hourly', 'alert_email' => '
 same( 'settings schedule', 'monthly', $s['schedule'] );
 same( 'settings bad email', '', $s['alert_email'] );
 same( 'settings keep others', 'test@example.net', $s['test_email'] );
-same( 'settings only known fixes', array( 'expired-transients' => 0, 'rocket-bloat' => 0, 'default-role' => 1, 'empty-temp-files' => 0 ), $s['auto_fix'] );
+same( 'settings only known fixes', array( 'expired-transients' => 0, 'rocket-bloat' => 0, 'default-role' => 1, 'empty-temp-files' => 0, 'webp-rule' => 0 ), $s['auto_fix'] );
+update_option( GuardNgin_Settings::OPTION, array( 'auto_fix' => array( 'expired-transients' => 0, 'rocket-bloat' => 1, 'default-role' => 0, 'empty-temp-files' => 0 ) ) );
+same( 'settings of an older version: the new fix is on, the others stay', array( 0, 1, 0, 0, 1 ), array_values( GuardNgin_Settings::get( 'auto_fix' ) ) );
+same( 'settings saved again without touching the fixes', array( 0, 1, 0, 0, 1 ), array_values( GuardNgin_Settings::save( array( 'schedule' => 'weekly' ) )['auto_fix'] ) );
 same( 'settings admins', array( 'anna', 'bob' ), $s['approved_admins'] );
 same( 'settings ignored', array( 'x-y', 'script' ), $s['ignored'] );
 

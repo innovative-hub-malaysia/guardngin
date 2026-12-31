@@ -32,6 +32,7 @@ class GuardNgin_Settings {
 				'rocket-bloat'       => 1,
 				'default-role'       => 1,
 				'empty-temp-files'   => 1,
+				'webp-rule'          => 1,
 			),
 			'approved_admins' => array(),
 			'ignored'         => array(),
@@ -72,6 +73,8 @@ class GuardNgin_Settings {
 		foreach ( array( 'auto_fix', 'approved_admins', 'ignored' ) as $list ) {
 			$all[ $list ] = is_array( $all[ $list ] ) ? $all[ $list ] : array();
 		}
+		// A fix that is newer than the saved settings follows its default.
+		$all['auto_fix'] += self::defaults()['auto_fix'];
 		if ( defined( 'GUARDNGIN_TEST_EMAIL' ) && is_email( GUARDNGIN_TEST_EMAIL ) ) {
 			$all['test_email'] = GUARDNGIN_TEST_EMAIL;
 		}
@@ -96,7 +99,7 @@ class GuardNgin_Settings {
 		$clean['schedule'] = in_array( $s, array( 'off', 'weekly', 'monthly' ), true ) ? $s : 'monthly';
 		$clean['auto_fix'] = array();
 		foreach ( array_keys( self::defaults()['auto_fix'] ) as $id ) {
-			$from                     = isset( $new['auto_fix'] ) && is_array( $new['auto_fix'] ) ? $new['auto_fix'] : $all['auto_fix'];
+			$from                     = isset( $new['auto_fix'] ) && is_array( $new['auto_fix'] ) ? $new['auto_fix'] : (array) $all['auto_fix'] + self::defaults()['auto_fix'];
 			$clean['auto_fix'][ $id ] = empty( $from[ $id ] ) ? 0 : 1;
 		}
 		$admins                   = isset( $new['approved_admins'] ) ? (array) $new['approved_admins'] : (array) $all['approved_admins'];

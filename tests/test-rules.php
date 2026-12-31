@@ -206,3 +206,80 @@ rules( 'PHP stops', static function () {
 		same( 'rules lines of others stay', array( array(), true ), array( GuardNgin_Rules::here(), false !== strpos( (string) htaccess(), '# new' ) ) );
 	}
 } );
+
+if ( ! GuardNgin_Pictures::engine() ) {
+	echo "SKIPPED rules for WebP: this PHP has no imagick or gd with WebP\n";
+	return;
+}
+
+/** Status, and whether the copy and the file with the rules are there. @return array */
+function webp_state() {
+	$r = GuardNgin_Fixes::apply( 'webp-rule', 'x' );
+	return array( $r['ok'], is_file( $GLOBALS['uploads'] . '/2026/a b.jpg.webp' ), GuardNgin_Rules::here(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ), (bool) get_option( GuardNgin_Rules::OPEN ) );
+}
+
+/** Like rules(), with a real picture. */
+function webp_rules( $name, $run ) {
+	rules( "webp $name", static function () use ( $run ) {
+		picture( '2026/a b.jpg' );
+		$GLOBALS['posts'] = array();
+		attachment( 6, '2026/a b.jpg' );
+		$run();
+	} );
+}
+
+webp_rules( 'works', static function () {
+	htaccess( "Options -Indexes\n" );
+	same( 'webp written, with its first copy', array( true, true, array( 'webp' ), 'yes', '', false ), webp_state() );
+	same( 'webp the rule for PHP goes with it', array( true, array( 'php', 'webp' ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::here() ) );
+	same( 'webp undo keeps the other', array( true, array( 'php' ), 'no', 'undone' ), array( GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] )['ok'], GuardNgin_Rules::here(), GuardNgin_Rules::sending(), GuardNgin_Rules::why_not( 'webp' ) ) );
+	same( 'webp again by hand', array( true, true, array( 'php', 'webp' ), 'yes', '', false ), webp_state() );
+	same( 'webp nothing left to do', array( true, true, array( 'php', 'webp' ), 'yes', '', false ), webp_state() );
+} );
+
+foreach ( array( 'ignore' => array( 'no', 'server' ), 'error' => array( 'no', 'server' ), 'dead' => array( '', '' ) ) as $how => $want ) {
+	webp_rules( $how, static function () use ( $how, $want ) {
+		server( $how );
+		same( "webp $how: no rule, no copy", array( false, false, array(), $want[0], $want[1], false ), webp_state() );
+		same( "webp $how: no file left", null, htaccess() );
+		if ( 'ignore' === $how ) {
+			file_put_contents( $GLOBALS['uploads'] . '/2026/a b.jpg.webp', 'made before' );
+			same( 'webp a copy that was there stays', array( false, true ), array_slice( webp_state(), 0, 2 ) );
+		}
+	} );
+}
+
+webp_rules( 'only when it is safe', static function () {
+	$up = $GLOBALS['uploads'];
+	server( 'closed' );
+	same( 'webp the website does not send the picture itself', array( false, false, array(), 'no', 'server', false ), webp_state() );
+	server( 'follow' );
+	GuardNgin_Settings::save( array( 'webp' => 0 ) );
+	same( 'webp the setting is off', array( false, false, array() ), array_slice( webp_state(), 0, 3 ) );
+	GuardNgin_Settings::save( array( 'webp' => 1 ) );
+	update_option( 'active_plugins', array( 'imagify/imagify.php' ) );
+	same( 'webp another picture plugin', array( false, false, array() ), array_slice( webp_state(), 0, 3 ) );
+	update_option( 'active_plugins', array() );
+	// A rule for PHP files that stands higher does not work any more when uploads gets rules of its own.
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $up ) {
+		return strpos( $url, '.php?' ) && ! is_file( "$up/.htaccess" ) ? array( 'code' => 403, 'headers' => array(), 'body' => '' ) : $real( $url, $args );
+	};
+	same( 'webp must not switch off the rule for PHP files', array( false, false, array(), 'no', 'server', false ), webp_state() );
+	server( 'follow' );
+	$GLOBALS['posts'] = array();
+	same( 'webp no picture', array( false, false, array() ), array_slice( webp_state(), 0, 3 ) );
+} );
+
+webp_rules( 'PHP stops', static function () {
+	$seen              = null;
+	$GLOBALS['during'] = static function ( $text ) use ( &$seen ) {
+		$seen = $text && ! $seen ? array( $text, get_option( GuardNgin_Rules::OPEN ) ) : $seen;
+	};
+	webp_state();
+	unset( $GLOBALS['during'] );
+	$seen[1]['time'] -= 61;
+	update_option( GuardNgin_Rules::OPEN, $seen[1] );
+	GuardNgin_Rules::finish();
+	same( 'webp the rule and the copy for the test are gone', array( null, false ), array( htaccess(), is_file( $GLOBALS['uploads'] . '/2026/a b.jpg.webp' ) ) );
+} );
