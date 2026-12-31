@@ -12,6 +12,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Check_Content {
 
+	/** So much of one file of the sitemap is loaded. WordPress and the SEO plugins make files of 1,000 or 2,000 addresses, far below. */
+	const SITEMAP = 5 * MB_IN_BYTES;
+
 	/**
 	 * The parts of the check, in order.
 	 *
@@ -421,7 +424,7 @@ class GuardNgin_Check_Content {
 	public static function sitemap( $job ) {
 		$d = &$job->data;
 		if ( ! isset( $d['left'] ) ) {
-			$d = array( 'left' => 10, 'todo' => array( array( 'robots', home_url( '/robots.txt' ) ) ), 'guess' => array(), 'parts' => array(), 'pages' => array(), 'named' => false, 'name' => '', 'wrong' => array(), 'closed' => array(), 'packed' => 0, 'all' => 0, 'read' => 0, 'n' => 0, 'opened' => 0, 'bad' => array() );
+			$d = array( 'left' => 10, 'todo' => array( array( 'robots', home_url( '/robots.txt' ) ) ), 'guess' => array(), 'parts' => array(), 'pages' => array(), 'named' => false, 'name' => '', 'wrong' => array(), 'closed' => array(), 'packed' => 0, 'cut' => 0, 'all' => 0, 'read' => 0, 'n' => 0, 'opened' => 0, 'bad' => array() );
 		}
 		while ( $d['todo'] && $d['left'] > 0 ) {
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
@@ -429,7 +432,9 @@ class GuardNgin_Check_Content {
 			}
 			--$d['left'];
 			list( $kind, $url ) = array_shift( $d['todo'] );
-			self::read_sitemap( $d, $kind, $url, GuardNgin_Tools::get( $url ) );
+			// Of a page only the answer counts.
+			$most = 'page' === $kind ? 2048 : ( 'robots' === $kind ? 512 * KB_IN_BYTES : self::SITEMAP );
+			self::read_sitemap( $d, $kind, $url, GuardNgin_Tools::get( $url, array( 'limit_response_size' => $most ) ) );
 			if ( $d['todo'] ) {
 				continue;
 			}
@@ -511,6 +516,11 @@ class GuardNgin_Check_Content {
 		} else {
 			++$d['read'];
 		}
+		if ( strlen( $r['body'] ) >= self::SITEMAP ) {
+			// Only the beginning was loaded. The last address can be half of one.
+			++$d['cut'];
+			$r['body'] = substr( $r['body'], 0, (int) strripos( $r['body'], '</loc>' ) );
+		}
 		preg_match_all( '~<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)~i', $r['body'], $m );
 		$list = array_map( 'html_entity_decode', $m[1] );
 		$own  = array_values( array_filter( $list, array( $t, 'same_site' ) ) );
@@ -540,7 +550,7 @@ class GuardNgin_Check_Content {
 		$say = '';
 		if ( $d['name'] ) {
 			$in  = $d['all'] ? ' in ' . ( $d['read'] < $d['all'] ? $d['read'] . ' of its ' : '' ) . $d['all'] . ( 1 === $d['all'] ? ' part' : ' parts' ) : '';
-			$say = $d['name'] . ': ' . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . $in . ( $d['opened'] ? '. Looked at ' . $d['opened'] . ' of them: they open' : '' ) . '.' . ( $d['named'] || $d['wrong'] ? '' : ' robots.txt does not name it, so search engines know it only when somebody gave them the address.' );
+			$say = $d['name'] . ': ' . ( $d['cut'] ? 'more than ' : '' ) . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . $in . ( $d['opened'] ? '. Looked at ' . $d['opened'] . ' of them: they open' : '' ) . '.' . ( $d['cut'] ? ' GuardNgin read only the first ' . GuardNgin_Tools::mb( self::SITEMAP ) . ' of a very large file.' : '' ) . ( $d['named'] || $d['wrong'] ? '' : ' robots.txt does not name it, so search engines know it only when somebody gave them the address.' );
 		}
 		if ( $d['bad'] ) {
 			return $t::item( 'content-sitemap', 'ask', 'Addresses in the sitemap that do not open: ' . count( $d['bad'] ), $t::join( $d['bad'], 8 ) . '. Search engines get them from the sitemap. Clear the page cache first. When they stay, look in the SEO plugin. ' . $say );
@@ -554,7 +564,7 @@ class GuardNgin_Check_Content {
 		if ( ! $d['name'] ) {
 			return $t::item( 'content-sitemap', 'info', 'No sitemap found', get_option( 'blog_public' ) ? 'That breaks nothing: search engines also find the pages through links. With a sitemap they see new pages sooner. The SEO plugin can make one.' : 'Search engines are kept away on purpose (Settings > Reading), so none is needed now.' );
 		}
-		if ( ! $d['n'] && $d['read'] >= $d['all'] ) {
+		if ( ! $d['n'] && ! $d['cut'] && $d['read'] >= $d['all'] ) {
 			return $t::item( 'content-sitemap', 'info', 'The sitemap is empty', $say . ' Look in the SEO plugin which kinds of pages belong in it.' );
 		}
 		return $t::item( 'content-sitemap', 'ok', 'The sitemap works', $say );

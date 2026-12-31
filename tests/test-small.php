@@ -143,11 +143,18 @@ group( 'email log: a login that works again', static function () {
  */
 function website( $web ) {
 	$GLOBALS['asked']  = array();
-	$GLOBALS['server'] = static function ( $url ) use ( $web ) {
+	$GLOBALS['sizes']  = array();
+	$GLOBALS['server'] = static function ( $url, $args = array() ) use ( $web ) {
 		$path = substr( $url, strlen( home_url() ) );
 		$is   = 0 === strpos( $url, home_url() ) && isset( $web[ $path ] ) ? $web[ $path ] : 404;
 		usleep( 3000 );
-		return is_array( $is ) ? array( 'code' => $is[0], 'headers' => array( 'location' => $is[1] ), 'body' => '' ) : array( 'code' => is_int( $is ) ? $is : 200, 'headers' => array(), 'body' => is_int( $is ) ? '' : $is );
+		$body = is_string( $is ) ? $is : '';
+		if ( isset( $args['limit_response_size'] ) ) {
+			// As WordPress: the rest is not loaded, and nobody says so.
+			$body = substr( $body, 0, $args['limit_response_size'] );
+		}
+		$GLOBALS['sizes'][ $path ] = strlen( $body );
+		return is_array( $is ) ? array( 'code' => $is[0], 'headers' => array( 'location' => $is[1] ), 'body' => '' ) : array( 'code' => is_int( $is ) ? $is : 200, 'headers' => array(), 'body' => $body );
 	};
 }
 
@@ -220,6 +227,44 @@ group( 'sitemap: a point of its own', static function () {
 	// One request each: it goes on where it was, and the end is the same.
 	$say = $look( $web, 0.002 );
 	same( 'sitemap: in pieces', array( true, 'ask', count( $GLOBALS['asked'] ) ), array( $GLOBALS['pieces'] >= 5, strtok( $say, ' ' ), count( array_unique( $GLOBALS['asked'] ) ) ) );
+
+	// The most that can come together: three names to try, three parts, five pages. The last two stay for another day.
+	$web                 = array_diff_key( $web, array( '/map.xml' => 1 ) );
+	$web['/robots.txt']  = "User-agent: *\n";
+	$web['/part2.xml']   = $web['/part1.xml'];
+	$web['/sitemap.xml'] = sitemap( $parts, 'sitemapindex' );
+	foreach ( range( 1, 8 ) as $n ) {
+		$web[ "/part$n.xml" ] = sitemap( array( "/a$n/", "/b$n/" ) );
+		$web                 += array( "/a$n/" => 'x', "/b$n/" => 'x' );
+	}
+	$say = $look( $web );
+	same( 'sitemap: 10 requests, and it says how many pages it opened', array( 10, 'ok', 1 ), array( count( $GLOBALS['asked'] ), strtok( $say, ' ' ), preg_match( '~\b6 addresses in 3 of its 8 parts\. Looked at 3 of them~', $say ) ) );
+
+	// A very large file, and a very large page.
+	$many = array();
+	for ( $n = 0; $n < 50000; $n++ ) {
+		$many[] = "/a/?$n";
+	}
+	$big   = sitemap( $many );
+	$web   = array( '/robots.txt' => $robots, '/map.xml' => $big );
+	$limit = GuardNgin_Check_Content::SITEMAP;
+	foreach ( $many as $path ) {
+		$web[ $path ] = 'x';
+	}
+	$say = $look( $web );
+	same( 'sitemap: the test file is larger than the limit', true, strlen( $big ) > $limit );
+	same( 'sitemap: only the first part is loaded', $limit, $GLOBALS['sizes']['/map.xml'] );
+	same( 'sitemap: cut, and it says so', array( 'ok', 1, 1 ), array( strtok( $say, ' ' ), preg_match( '~more than (\d+) addresses\b~', $say, $m ), preg_match( '~first 5 MB~', $say ) ) );
+	same( 'sitemap: it counts what it has read', substr_count( substr( $big, 0, $limit ), '</loc>' ), (int) $m[1] );
+	// The file ends in the middle of an address: that half one is no page of the website.
+	foreach ( array( 'x/', '/', 'a/', 'c>', 'oc>', 'loc>', '/loc>', '</loc>' ) as $rest ) {
+		$file = '<urlset><url><loc>' . "$h/a/</loc></url><url><loc>$h/abc/xx/</loc></url></urlset>";
+		$end  = strpos( $file, 'xx/</loc>' ) + strlen( 'xx/</loc>' ) - strlen( $rest );
+		$say  = $look( array( '/robots.txt' => $robots, '/map.xml' => '<urlset>' . str_repeat( ' ', $limit - $end ) . substr( $file, 8 ), '/abc/xx/' => 404 ) + $pages );
+		same( "sitemap: cut before $rest", array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~more than 1 address\b~', $say ) ) );
+	}
+	$say = $look( array( '/robots.txt' => $robots . str_repeat( '# x', 400000 ), '/map.xml' => sitemap( array( '/a/' ) ), '/a/' => str_repeat( 'x', 3 * MB_IN_BYTES ) ) );
+	same( 'sitemap: a very large page and robots.txt are not loaded completely', array( 'ok', true, true ), array( strtok( $say, ' ' ), $GLOBALS['sizes']['/a/'] <= 2048, $GLOBALS['sizes']['/robots.txt'] <= 512 * KB_IN_BYTES ) );
 
 	// Without a line in robots.txt.
 	$say = $look( array( '/robots.txt' => "User-agent: *\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
