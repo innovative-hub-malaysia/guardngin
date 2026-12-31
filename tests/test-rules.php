@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+// Inside the website: these tests also write in the folders above uploads.
+$GLOBALS['uploads'] = ABSPATH . 'wp-content/uploads-rules';
+is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR );
+
 /**
  * Start the web server.
  *
@@ -698,4 +702,57 @@ webp_rules( 'somebody else sends the copies, and a cache mixes them', static fun
 	$text = "RewriteEngine On\nRewriteRule x y [T=image/webp]\n";
 	htaccess( $text );
 	same( 'foreign: not ours, so not "ours was taken out"', array( false, $text, 'cdn' ), array( GuardNgin_Fixes::apply( 'webp-rule', 'x' )['ok'], htaccess(), GuardNgin_Rules::why_not( 'webp' ) ) );
+} );
+
+group( 'menu', static function () {
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+	if ( ! function_exists( 'add_menu_page' ) ) {
+		/** Keeps the place. */
+		function add_menu_page( ...$all ) {
+			$GLOBALS['menu_place'] = end( $all );
+		}
+	}
+	GuardNgin_Admin::menu();
+	same( 'menu: between Plugins (65) and Users (70)', true, $GLOBALS['menu_place'] > 65 && $GLOBALS['menu_place'] < 70 );
+} );
+
+webp_rules( 'small things', static function () {
+	$file = GuardNgin_Rules::file();
+	// Written by hand, with an empty line in our part: also those bytes come back.
+	GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	$was = str_replace( "RewriteEngine On\n", "RewriteEngine On\n\n  ", htaccess() );
+	htaccess( $was );
+	server( 'ignore' );
+	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
+	same( 'small: our own part byte by byte too', $was, htaccess() );
+	unlink( $file );
+	// Another process keeps its own old content while the test runs.
+	server( 'follow' );
+	$other             = array( 'time' => time(), 'key' => 'another', 'was' => null, 'copy' => '' );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $other ) {
+		if ( strpos( (string) htaccess(), 'BEGIN' ) !== false ) {
+			update_option( GuardNgin_Rules::OPEN, $other );
+		}
+		return $real( $url, $args );
+	};
+	same( 'small: the old content of another process is not forgotten', array( false, $other ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], get_option( GuardNgin_Rules::OPEN ) ) );
+	same( 'small: undo waits too', GuardNgin_Rules::STUCK, GuardNgin_Rules::undo( 'php' )['message'] );
+	$copy = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
+	server( 'follow' );
+	is_file( $copy ) || file_put_contents( $copy, 'copy' );
+	delete_option( GuardNgin_Rules::STATE );
+	same( 'small: the pictures wait for the file', 'info', GuardNgin_Check_Pictures::copies( GuardNgin_Tools::item( 'pictures-rule', 'ask', 'x' ), 1 )['status'] );
+	delete_option( GuardNgin_Rules::OPEN );
+	is_file( $file ) && unlink( $file );
+	$near = dirname( $GLOBALS['uploads'] ) . '/.htaccess';
+	$far  = dirname( $GLOBALS['uploads'], 2 ) . '/.htaccess';
+	try {
+		file_put_contents( $far, "RewriteEngine On\nRewriteRule \\.jpg$ - [F]\n" );
+		same( 'small: found two folders above, but not missed while we have no rule', array( 1, array() ), array( count( GuardNgin_Parents::lost() ), GuardNgin_Rules::missed() ) );
+		file_put_contents( $near, "RewriteEngine On\n" );
+		same( 'small: a nearer folder has switched it off already', array(), GuardNgin_Parents::lost() );
+	} finally {
+		array_map( 'unlink', array_filter( array( $near, $far ), 'is_file' ) );
+	}
 } );

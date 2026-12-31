@@ -37,4 +37,6 @@ foreach ( array(
 ) as $n => $lines ) {
 	same( "parents $n", 1, count( parents( ...$lines ) ) );
 }
+same( 'parents two lines are one rule', array( 'RewriteRule .* - [F]' ), parents( 'RewriteRule \\', '.* - [F]' ) );
+same( 'parents a rule that refuses, in the block of WP Rocket', array( 'block "WP Rocket"' ), parents( '# BEGIN WP Rocket', 'RewriteRule .* - [F,L]', '# END WP Rocket' ) );
 same( 'parents no rewrite rules, or in a comment', array(), parents( 'Options -Indexes', '# RewriteRule .* - [F]', '<Files x.php>', 'Require all denied', '</Files>' ) );
