@@ -18,5 +18,4 @@ defined( 'ABSPATH' ) || exit;
 echo GuardNgin_Admin::cards(); // phpcs:ignore WordPress.Security.EscapeOutput -- every part is escaped in card().
 ?>
 </div>
-<?php $guardngin_next = wp_next_scheduled( GuardNgin_Schedule::HOOK ); ?>
-<p class="description"><?php echo esc_html( $guardngin_next ? 'Next check by itself: ' . wp_date( 'Y-m-d H:i', $guardngin_next ) . '.' : 'No automatic check: see Settings.' ); ?></p>
+<p class="description"><?php echo esc_html( GuardNgin_Schedule::words() ); ?></p>

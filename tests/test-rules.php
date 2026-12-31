@@ -388,10 +388,9 @@ group( 'webp round', static function () {
 	$t = 'GuardNgin_Tools';
 	update_option( 'guardngin_results', array( 'pictures' => array( 'items' => array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) ) ) );
 	update_option( 'active_plugins', array( 'imagify/imagify.php' ) );
-	GuardNgin_Settings::save( array( 'alert_email' => 'alert@example.net' ) );
 	same( 'webp round: the module is checked again, also when it did not work', array( 'pictures' ), GuardNgin_Fixes::next() );
 	same( 'webp round: once per round', null, GuardNgin_Fixes::next() );
-	same( 'webp round: a server without it is no news', array( false, array() ), array( GuardNgin_Runner::alert( array(), GuardNgin_Fixes::log() ), $GLOBALS['mails'] ) );
+	same( 'webp round: a server without it is no alarm', array( array( 'info' ), array() ), array( array_column( GuardNgin_Events::all(), 'status' ), $GLOBALS['mails'] ) );
 } );
 
 // The run on a site without the plugin loads its own list of files.

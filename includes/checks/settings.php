@@ -99,16 +99,11 @@ class GuardNgin_Check_Settings {
 		$t     = 'GuardNgin_Tools';
 		$mail  = strtolower( (string) get_option( 'admin_email' ) );
 		$part  = substr( strrchr( $mail, '@' ), 1 );
-		$ours  = array();
-		foreach ( array( 'alert_email', 'test_email' ) as $k ) {
-			$a = strtolower( (string) GuardNgin_Settings::get( $k ) );
-			if ( $a ) {
-				$ours[] = substr( strrchr( $a, '@' ), 1 );
-			}
-		}
+		$test  = strtolower( (string) GuardNgin_Settings::get( 'test_email' ) );
+		$ours  = $test ? array( substr( strrchr( $test, '@' ), 1 ) ) : array();
 		$public = array( 'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com' );
 		if ( $part && in_array( $part, array_diff( $ours, $public ), true ) ) {
-			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the alert or test address', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
+			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
 		}
 		$site = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		$own  = $part === $site || '.' . $part === substr( $site, -strlen( $part ) - 1 );

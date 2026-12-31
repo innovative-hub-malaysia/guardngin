@@ -18,6 +18,7 @@ function update_option( $k, $v, $a = null ) {
 	}
 	// WordPress gives numbers back as text after a new page load.
 	$GLOBALS['options'][ $k ] = is_scalar( $v ) ? (string) $v : $v;
+	do_action( 'update_option_' . $k );
 	return true;
 }
 function delete_option( $k ) {
@@ -158,6 +159,63 @@ function apply_filters( $h, $v, ...$more ) {
 		}
 	}
 	return $v;
+}
+function doing_action( $h ) {
+	return ! empty( $GLOBALS['doing'] ) && $h === $GLOBALS['doing'];
+}
+function wp_is_file_mod_allowed( $c ) {
+	return empty( $GLOBALS['no_file_mods'] );
+}
+/** File access of WordPress, with real files in the folder of the test. */
+class Fake_Files {
+	public $broken = '';
+	public function wp_content_dir() {
+		return WP_CONTENT_DIR . '/';
+	}
+	public function wp_plugins_dir() {
+		return WP_PLUGIN_DIR . '/';
+	}
+	public function exists( $f ) {
+		return file_exists( $f );
+	}
+	public function delete( $f, $all = false ) {
+		foreach ( is_dir( $f ) ? array_diff( scandir( $f ), array( '.', '..' ) ) : array() as $one ) {
+			$this->delete( "$f/$one", true );
+		}
+		return is_dir( $f ) ? rmdir( $f ) : unlink( $f );
+	}
+}
+function WP_Filesystem() {
+	return false;
+}
+function copy_dir( $from, $to ) {
+	if ( 'copy' === $GLOBALS['wp_filesystem']->broken ) {
+		return new WP_Error( 'x', 'Could not copy file.' );
+	}
+	is_dir( $to ) || mkdir( $to, 0777, true );
+	foreach ( array_diff( scandir( $from ), array( '.', '..' ) ) as $one ) {
+		if ( 'half' === $GLOBALS['wp_filesystem']->broken && 'more.php' === $one ) {
+			continue;
+		}
+		is_dir( "$from/$one" ) ? copy_dir( "$from/$one", "$to/$one" ) : copy( "$from/$one", "$to/$one" );
+	}
+	return true;
+}
+function move_dir( $from, $to, $overwrite = false ) {
+	$fs = $GLOBALS['wp_filesystem'];
+	if ( $fs->broken && basename( $from ) === $fs->broken ) {
+		return new WP_Error( 'x', 'no' );
+	}
+	if ( file_exists( $to ) && ( ! $overwrite || ! $fs->delete( $to, true ) ) ) {
+		return new WP_Error( 'x', 'exists' );
+	}
+	return rename( $from, $to ) ? true : new WP_Error( 'x', 'no' );
+}
+function wp_login_url() {
+	return 'https://www.example.com/wp-login.php';
+}
+function wp_is_writable( $f ) {
+	return is_writable( $f );
 }
 function do_action( $h, ...$args ) {
 	$all = isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array();
@@ -362,13 +420,18 @@ function wp_cache_get() {
 function wp_cache_set() {}
 function guardngin_load_checks() {}
 function wp_get_schedule( $h ) {
-	return isset( $GLOBALS['cron'][ $h ] ) ? 'guardngin_monthly' : false;
+	return isset( $GLOBALS['cron'][ $h ], $GLOBALS['cron_names'][ $h ] ) ? $GLOBALS['cron_names'][ $h ] : false;
 }
 function wp_schedule_event( $t, $name, $h ) {
-	$GLOBALS['cron'][ $h ] = $t;
+	$GLOBALS['cron'][ $h ]       = $t;
+	$GLOBALS['cron_names'][ $h ] = $name;
 }
 function wp_schedule_single_event( $t, $h ) {
 	$GLOBALS['cron'][ $h ] = $t;
+	unset( $GLOBALS['cron_names'][ $h ] );
+}
+function wp_timezone() {
+	return new DateTimeZone( isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC' );
 }
 function wp_clear_scheduled_hook( $h ) {
 	unset( $GLOBALS['cron'][ $h ] );
@@ -400,11 +463,16 @@ function untrailingslashit( $p ) {
 
 /** As in WordPress, only the used parts. */
 class WP_Error {
+	private $c;
 	private $m;
 	private $d;
 	public function __construct( $c = '', $m = '', $d = '' ) {
+		$this->c = $c;
 		$this->m = $m;
 		$this->d = $d;
+	}
+	public function get_error_code() {
+		return $this->c;
 	}
 	public function get_error_message() {
 		return $this->m;
@@ -459,6 +527,11 @@ class Fake_Db {
 	public $postmeta = 'wp_postmeta';
 	public $options = 'wp_options';
 	public $posts   = 'wp_posts';
+	public $users    = 'wp_users';
+	public $usermeta = 'wp_usermeta';
+	public function get_blog_prefix() {
+		return 'wp_';
+	}
 	public $actions = array();
 	public $others  = array();
 	public $old        = array();
@@ -512,6 +585,9 @@ class Fake_Db {
 	public function get_col( $q ) {
 		if ( is_string( $q ) ) {
 			return array_reverse( array_keys( $GLOBALS['posts'] ) );
+		}
+		if ( 0 === strpos( $q[0], 'SELECT u.user_login' ) ) {
+			return isset( $GLOBALS['admins'] ) ? $GLOBALS['admins'] : array();
 		}
 		if ( false !== strpos( $q[0], 'wpcf7r_action' ) ) {
 			// As WordPress: an empty list when the question failed, and the next question forgets the error.

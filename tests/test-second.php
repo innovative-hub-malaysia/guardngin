@@ -568,6 +568,14 @@ group( 'A1 scripts', static function () {
 	same( 'A1 sign', array( 0, 'signed' ), array( $r[0], substr( $r[1], 0, 6 ) ) );
 	same( 'A1 sign never shows the key', false, strpos( $r[1] . $r[2] . file_get_contents( "$zip.sig" ), $key ) );
 	same( 'A1 the plugin takes this signature', true, sodium_crypto_sign_verify_detached( base64_decode( trim( file_get_contents( "$zip.sig" ) ) ), GuardNgin_Updates::message( $zip, '9.1.0' ), base64_decode( $public ) ) );
+	$info = static function () use ( $zip, $public ) {
+		list( $time, $urgent, $signature ) = explode( "\n", trim( file_get_contents( "$zip.info" ) ) );
+		return array( abs( time() - $time ) < 60, $urgent, sodium_crypto_sign_verify_detached( base64_decode( $signature ), GuardNgin_Updates::info_message( '9.1.0', $time, $urgent ), base64_decode( $public ) ) );
+	};
+	same( 'A1 the plugin takes the release time', array( true, '0', true ), $info() );
+	$run( $sign . escapeshellarg( $zip ) . ' --urgent', $key );
+	same( 'A1 an urgent release', array( true, '1', true ), $info() );
+	unlink( "$zip.info" );
 	unlink( "$zip.sig" );
 	copy( $zip, ABSPATH . 'guardngin-9.2.0.zip' );
 	foreach ( array( 'no key' => array( $zip, null ), 'wrong key' => array( $zip, base64_encode( sodium_crypto_sign_secretkey( sodium_crypto_sign_keypair() ) ) ), 'public key' => array( $zip, $public ), 'other version in the name' => array( ABSPATH . 'guardngin-9.2.0.zip', $key ) ) as $n => $x ) {
