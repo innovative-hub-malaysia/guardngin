@@ -121,10 +121,11 @@ function root( $text = false ) {
 class Login_Db extends Fake_Db {
 	public $tokens = array();
 	public $before = null;
+	public $hidden = array();
 	public $n      = 0;
 	public function get_col( $q ) {
 		$this->last_error = 'people' === $this->broken ? 'gone' : '';
-		return is_array( $q ) && strpos( $q[0], 'DISTINCT user_id' ) ? array_map( 'strval', array_keys( $this->tokens ) ) : parent::get_col( $q );
+		return is_array( $q ) && strpos( $q[0], 'DISTINCT user_id' ) ? array_map( 'strval', array_diff( array_keys( $this->tokens ), $this->hidden ) ) : parent::get_col( $q );
 	}
 	public function get_results( $q = null ) {
 		if ( is_array( $q ) && strpos( $q[0], 'session_tokens' ) ) {
@@ -398,8 +399,32 @@ site( 'somebody writes at the same time', static function () {
 			root( $add . ROOT );
 		}
 	};
-	$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	$node = fileinode( ABSPATH . '.htaccess' );
+	$r    = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
 	same( 'same time: before the write', array( false, $add . ROOT, 1 ), array( $r['ok'], root(), preg_match( '~at the same time~', $r['message'] ) ) );
+	same( 'same time: and nothing was written, not even for a moment', $node, fileinode( ABSPATH . '.htaccess' ) );
+
+	// Another program holds the file at this moment, as WordPress does while it writes.
+	$GLOBALS['options'] = array();
+	root( ROOT );
+	unset( $GLOBALS['W']['during'] );
+	$h = fopen( ABSPATH . '.htaccess', 'r+' );
+	flock( $h, LOCK_EX );
+	same( 'same time: locked', array( false, ROOT, $node ), array( GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'], root(), fileinode( ABSPATH . '.htaccess' ) ) );
+	fclose( $h );
+
+	// While this change is tested another process took over the kept content. Its rights: 600, it can hold rules of others.
+	$GLOBALS['options']     = array();
+	$rights                 = null;
+	$GLOBALS['W']['during'] = static function () use ( &$rights ) {
+		if ( ! $rights && strpos( (string) root(), 'GuardNgin headers' ) ) {
+			$rights = fileperms( ABSPATH . '.htaccess.guardngin' ) & 0777;
+			$GLOBALS['options']['guardngin_htaccess_open']['key'] = 'another';
+		}
+	};
+	same( 'same time: another process has the change now', array( false, 0600 ), array( GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'], $rights ) );
+	unset( $GLOBALS['W']['during'], $GLOBALS['options']['guardngin_htaccess_open'] );
+	@unlink( ABSPATH . '.htaccess.guardngin' );
 
 	// After the write, during the test, and then the test says no: only the own part goes.
 	$GLOBALS['options'] = array();
@@ -554,6 +579,12 @@ site( 'HSTS waits', static function () {
 		$GLOBALS['slept'] += 4;
 	};
 	same( 'wait: a slow website', array( false, ROOT ), array( GuardNgin_Fixes::apply( 'hsts', 'automatic' )['ok'], root() ) );
+	$GLOBALS['options']     = array();
+	$first                  = 2;
+	$GLOBALS['W']['during'] = static function () use ( &$first ) {
+		$GLOBALS['slept'] += $first-- > 0 ? 6 : 0;
+	};
+	same( 'wait: the time went away before the start', array( false, ROOT ), array( GuardNgin_Fixes::apply( 'hsts', 'automatic' )['ok'], root() ) );
 	unset( $GLOBALS['W']['during'] );
 	$GLOBALS['options'] = array();
 	$GLOBALS['days']    = 13;
@@ -567,6 +598,10 @@ site( 'HSTS waits', static function () {
 site( 'HSTS of somebody else', static function () {
 	$GLOBALS['W']['own'] = 'max-age=63072000; includeSubDomains';
 	same( 'other: left alone', array( 'ok', 1, false, ROOT ), array( heads()['hsts'], preg_match( '~HSTS is on~', said( 'hsts' ) ), GuardNgin_Fixes::apply( 'hsts', 'automatic' )['ok'], root() ) );
+	$GLOBALS['options']    = array();
+	$GLOBALS['W']['asked'] = array();
+	$r                     = GuardNgin_Fixes::apply( 'hsts', 'automatic' );
+	same( 'other: not even a trial', array( 1, array() ), array( preg_match( '~already~', $r['message'] ), preg_grep( '~guardngin-try~', $GLOBALS['W']['asked'] ) ) );
 	same( 'other: the lines about PHP go in without a word on HSTS', array( true, ROOT . H1 ), array( GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'], root() ) );
 	unset( $GLOBALS['W']['own'] );
 	$GLOBALS['options'] = array();
@@ -642,6 +677,8 @@ site( 'wp-includes closed by others', static function () {
 	unset( $GLOBALS['W']['rule'], $GLOBALS['W']['no_info'] );
 	file_put_contents( $file, "# mine\n" );
 	same( 'others: a file of somebody else', array( 'ask', false, "# mine\n" ), array( closed(), GuardNgin_Fixes::apply( 'close-includes', 'automatic' )['ok'], file_get_contents( $file ) ) );
+	$GLOBALS['options'] = array();
+	same( 'others: and says so', 1, preg_match( '~in wp-includes already~', GuardNgin_Fixes::apply( 'close-includes', 'automatic' )['message'] ) );
 } );
 
 site( 'wp-includes and a server that does not follow', static function () {
@@ -776,6 +813,17 @@ site( 'old logins', static function () {
 	$GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
 	GuardNgin_Logins::end();
 	same( 'logins: but the next night', array(), $keys( 2 ) );
+
+	// A super admin of a network has no role on this website.
+	$db->tokens                = array( 2 => tokens( array( 'a' => 9 ) ), 5 => tokens( array( 'a' => 9 ) ) );
+	$db->hidden                = array( 5 );
+	$GLOBALS['supers']         = array( '5' );
+	same( 'logins: one website has no super admins', 'fix1', $point() );
+	$GLOBALS['stub_multisite'] = array( 1 );
+	same( 'logins: super admins of a network', 'fix2', $point() );
+	$GLOBALS['stub_multisite'] = false;
+	$db->hidden                = array();
+	unset( $GLOBALS['supers'] );
 
 	$db->tokens = array( 2 => tokens( array( 'a' => 20 ), -1 ), 3 => 'no list', 4 => 'a:1:{s:1:"x";O:8:"stdClass":0:{}}' );
 	same( 'logins: what is over, or is no list, does not count', 'ok', $point() );
