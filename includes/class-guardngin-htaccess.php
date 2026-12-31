@@ -25,9 +25,17 @@ class GuardNgin_Htaccess {
 	/** Start of the name of the folder in uploads where new lines are tried. */
 	const TRY_DIR = 'guardngin-try-';
 
-	/** Seconds: a whole change, how late a server follows a new file, and after how long another request puts it back. */
-	const LIMIT = 28;
+	/** Option: what a trial showed. Sum of the lines => array( time, does the server follow them? ). */
+	const TRIED = 'guardngin_htaccess_tried';
+
+	/**
+	 * Seconds: everything in one request, a trial, how late a server follows a new file, what a change needs at least, and
+	 * after how long another request puts it back. Some hosts stop PHP after 30.
+	 */
+	const LIMIT = 18;
+	const TRIAL = 10;
 	const SLOW  = 12;
+	const LEAST = 9;
 	const WAIT  = 60;
 
 	/** A larger file is not the usual one: a person looks first. */
@@ -35,6 +43,12 @@ class GuardNgin_Htaccess {
 
 	/** Key of the change that this process makes. @var string */
 	private static $mine = '';
+
+	/** Did this request need a trial? @var bool */
+	private static $trial = false;
+
+	/** What this process wrote: file, was (content before), text. Empty = nothing. @var array */
+	private static $wrote = array();
 
 	/** End of the change that is running. 0 = none. @var float */
 	private static $until = 0;
@@ -72,6 +86,9 @@ class GuardNgin_Htaccess {
 	 * @return mixed What it gives back.
 	 */
 	public static function timed( $do ) {
+		if ( self::$until ) {
+			return $do(); // A part of a work that has its limit already.
+		}
 		static $ready = false;
 		if ( ! $ready ) {
 			$ready = true;
@@ -80,6 +97,7 @@ class GuardNgin_Htaccess {
 		}
 		$ignore      = ignore_user_abort( true );
 		self::$until = self::now() + self::LIMIT;
+		self::$trial = false;
 		try {
 			return $do();
 		} finally {
@@ -89,17 +107,41 @@ class GuardNgin_Htaccess {
 		}
 	}
 
-	/** Whatever is not finished goes back. */
+	/**
+	 * Seconds left for the work that is running.
+	 *
+	 * @return float
+	 */
+	public static function left() {
+		return self::$until - self::now();
+	}
+
+	/**
+	 * Did a trial take so much of the time that the change must wait for the next request? That one needs no trial any more.
+	 *
+	 * @return bool
+	 */
+	public static function is_half() {
+		return self::$trial && self::left() < self::LEAST;
+	}
+
+	/** Whatever is not finished goes back. Only what this process wrote itself. */
 	public static function end() {
 		self::sweep( self::$dir );
 		self::$dir = '';
 		if ( self::$mine ) {
 			$keep = self::kept();
 			if ( $keep && $keep['key'] === self::$mine ) {
-				self::back();
+				self::$wrote ? self::back() : self::forget( $keep );
+			} elseif ( self::$wrote ) {
+				// Another process has the note now, and it holds what that one knows. This one takes its own lines out.
+				$now  = self::read( self::$wrote['file'] );
+				$goal = self::before( self::$wrote, $now );
+				$now === $goal || self::put( self::$wrote['file'], $goal, $now );
 			}
 		}
-		self::$mine = '';
+		self::$mine  = '';
+		self::$wrote = array();
 		self::shut();
 	}
 
@@ -113,7 +155,7 @@ class GuardNgin_Htaccess {
 	 * @return array See GuardNgin_Tools::get().
 	 */
 	public static function ask( $url, $hops = 0 ) {
-		$time = self::$until ? min( 6, ( self::$until - self::now() ) / ( 1 + $hops ) ) : 6;
+		$time = self::$until ? min( 6, self::left() / ( 1 + $hops ) ) : 6;
 		if ( $time < 0.5 ) {
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
@@ -190,56 +232,105 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
-	 * Try lines in a new folder in uploads, with one small text file in it. Nothing else can break there.
+	 * What an earlier trial of the same lines showed. A server that reads new files late has no time left for the change in
+	 * the same request, so the next one goes on from here.
+	 *
+	 * @param array     $lines Lines.
+	 * @param bool|null $is    Remember this.
+	 * @return bool|null Null = nothing is known.
+	 */
+	private static function known( $lines, $is = null ) {
+		$all = get_option( self::TRIED );
+		$all = array_filter(
+			is_array( $all ) ? $all : array(),
+			static function ( $one ) {
+				return is_array( $one ) && isset( $one[0], $one[1] ) && $one[0] > time() - 2 * DAY_IN_SECONDS;
+			}
+		);
+		$key = md5( implode( "\n", $lines ) );
+		if ( null !== $is && ! GuardNgin_Runner::readonly() ) {
+			$all[ $key ] = array( time(), $is );
+			update_option( self::TRIED, $all, false );
+		}
+		return isset( $all[ $key ] ) ? (bool) $all[ $key ][1] : null;
+	}
+
+	/**
+	 * Try lines in a new folder in uploads, with a small text file in it. Nothing else can break there.
+	 *
+	 * A server can read a new .htaccess some seconds late. So there is a sign that it was read, made of lines that need the
+	 * same permission as the ones to try: another type of the file, or a second file that is closed. Without the sign nothing
+	 * is known.
 	 *
 	 * @param array         $lines Lines.
-	 * @param callable|null $good  Gets the answer for the file: is it as wanted?
+	 * @param callable|null $good  Gets the answer for the file: is it as wanted? It says null when that has another reason
+	 *                             than the server. Without this function: lines that close files, they need no headers.
 	 * @return bool|null True = this server accepts and follows them, false = it does not, null = it cannot be said.
 	 */
 	public static function try_lines( $lines, $good = null ) {
-		$up  = wp_get_upload_dir();
-		$url = set_url_scheme( $up['baseurl'], (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
+		$up = wp_get_upload_dir();
 		foreach ( (array) glob( $up['basedir'] . '/' . self::TRY_DIR . '*', GLOB_ONLYDIR ) as $left ) {
 			// PHP was killed during an earlier trial.
 			filemtime( $left ) < time() - HOUR_IN_SECONDS && self::sweep( $left );
 		}
+		$is = self::known( $lines );
+		if ( null !== $is ) {
+			return $is;
+		}
+		self::$trial = true;
+		$url  = set_url_scheme( $up['baseurl'], (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
 		$name = self::TRY_DIR . strtolower( wp_generate_password( 12, false ) );
 		$word = strtolower( wp_generate_password( 20, false ) );
 		self::$dir = $up['basedir'] . '/' . $name;
-		// The sign that the server reads this file. Not for lines without headers: a server can allow these and no headers.
-		$sign = $good ? array( '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try ' . $word, '</IfModule>' ) : array();
+		$sign = $good
+			? array( '<IfModule mod_mime.c>', 'AddType text/x-guardngin .txt', '</IfModule>', '<IfModule mod_headers.c>', 'Header set X-GuardNgin-Try ' . $word, '</IfModule>' )
+			: array( '<Files "closed.txt">', '<IfModule mod_authz_core.c>', 'Require all denied', '</IfModule>', '<IfModule !mod_authz_core.c>', 'Order allow,deny', 'Deny from all', '</IfModule>', '</Files>' );
 		$text = implode( "\n", array_merge( $lines, $sign, array( '' ) ) );
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is looked at.
-		$there = @mkdir( self::$dir, 0755 ) && strlen( $text ) === @file_put_contents( self::$dir . '/.htaccess', $text ) && strlen( $word ) === @file_put_contents( self::$dir . '/test.txt', $word );
+		$there = @mkdir( self::$dir, 0755 );
+		foreach ( array( '.htaccess' => $text, 'test.txt' => $word, 'closed.txt' => $word ) as $file => $content ) {
+			$there = $there && strlen( $content ) === @file_put_contents( self::$dir . '/' . $file, $content );
+		}
 		// phpcs:enable
-		$is  = null;
-		$end = self::now() + 5;
+		$end = self::now() + ( self::$until ? min( self::TRIAL, self::left() - 1 ) : self::TRIAL );
 		while ( $there ) {
 			$late = self::now() >= $end;
 			$r    = self::ask( $url . '/' . $name . '/test.txt' );
-			$is   = $r['code'] >= 500 ? false : null;
-			if ( 200 === $r['code'] && $word === trim( $r['body'] ) ) {
-				// Without $good the file only has to open: these lines need no headers.
-				$is = ! $good || ( array( $word ) === self::header( $r, 'x-guardngin-try' ) && $good( $r ) );
+			if ( 500 === $r['code'] ) {
+				$is = false; // The others, like 503 and 508, say that the server has too much work.
+			} elseif ( 200 === $r['code'] && $word === trim( $r['body'] ) ) {
+				if ( $good ) {
+					$sent = array( $word ) === self::header( $r, 'x-guardngin-try' );
+					if ( $sent || 0 === strpos( implode( self::header( $r, 'content-type' ) ), 'text/x-guardngin' ) ) {
+						$is = $sent ? $good( $r ) : false;
+						if ( null === $is ) {
+							break;
+						}
+					}
+				} else {
+					$code = self::ask( $url . '/' . $name . '/closed.txt' )['code'];
+					$is   = in_array( $code, array( 401, 403, 404 ), true ) ? true : ( 500 === $code ? false : null );
+				}
 			}
-			if ( $is || $late || $r['code'] >= 500 ) {
+			if ( null !== $is || $late ) {
 				break;
 			}
 			self::pause( 1 );
 		}
 		self::sweep( self::$dir );
 		self::$dir = '';
+		null === $is || self::known( $lines, $is );
 		return $is;
 	}
 
 	/**
-	 * Take such a folder away. Only the two files that GuardNgin puts there.
+	 * Take such a folder away. Only the files that GuardNgin puts there.
 	 *
 	 * @param string $dir Folder.
 	 */
 	private static function sweep( $dir ) {
 		if ( $dir && is_dir( $dir ) && ! is_link( $dir ) && 0 === strpos( basename( $dir ), self::TRY_DIR ) ) {
-			foreach ( array( '/test.txt', '/.htaccess' ) as $name ) {
+			foreach ( array( '/test.txt', '/closed.txt', '/.htaccess' ) as $name ) {
 				is_file( $dir . $name ) && wp_delete_file( $dir . $name );
 			}
 			@rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- not when somebody put something there.
@@ -302,16 +393,20 @@ class GuardNgin_Htaccess {
 	 * @return string Empty = it stays. busy (somebody else changes it, nothing written), write, error, unsure, deaf (the server does not follow).
 	 */
 	public static function change( $file, $was, $text, $test, $new = true ) {
-		if ( self::stuck() || self::$until - self::now() < self::SLOW + 2 ) {
+		if ( self::stuck() || self::left() < ( $new ? self::LEAST : self::SLOW + 2 ) ) {
 			return self::kept() ? 'busy' : 'unsure';
 		}
-		self::$mine = wp_generate_password( 20, false );
-		$keep       = array( 'time' => (int) self::now(), 'key' => self::$mine, 'file' => $file, 'was' => null === $was ? null : base64_encode( $was ), 'sum' => null === $text ? '' : md5( $text ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
-		update_option( self::OPEN, $keep, true );
+		self::$wrote = array();
+		self::$mine  = wp_generate_password( 20, false );
+		$keep       = array( 'time' => (int) self::now(), 'key' => self::$mine, 'file' => $file, 'was' => null === $was ? null : base64_encode( $was ), 'sum' => null === $text ? '' : md5( $text ), 'set' => self::set( $file, $was, $text ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- any bytes must survive the database.
+		if ( 0 === self::claim( $keep ) ) {
+			self::$mine = '';
+			return 'busy'; // Another process was faster.
+		}
 		if ( self::kept() !== $keep || ( null !== $was && ! self::beside( $file, $was ) ) ) {
 			return self::stop( 'write' );
 		}
-		$done = self::put( $file, $text, $was );
+		$done = self::put( $file, $text, $was, true );
 		if ( ! $done ) {
 			return self::stop( self::read( $file ) === $was ? 'write' : 'busy' );
 		}
@@ -325,7 +420,7 @@ class GuardNgin_Htaccess {
 			if ( $late ) {
 				return self::stop( 'deaf' );
 			}
-			if ( self::$until - self::now() < 2 ) {
+			if ( self::left() < 2 ) {
 				return self::stop( 'unsure' );
 			}
 			self::pause( $new ? 1 : 3 );
@@ -339,7 +434,8 @@ class GuardNgin_Htaccess {
 			return self::stop( 'busy' );
 		}
 		self::forget( $keep );
-		self::$mine = '';
+		self::$mine  = '';
+		self::$wrote = array();
 		self::shut();
 		return '';
 	}
@@ -356,6 +452,66 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
+	 * Take the note for this change, when nobody else has it. MySQL lets only one process write the row.
+	 *
+	 * @param array $keep Note.
+	 * @return int|false 0 = another process has it.
+	 */
+	private static function claim( $keep ) {
+		global $wpdb;
+		$n = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'yes')", self::OPEN, maybe_serialize( $keep ) ) );
+		// WordPress does not know of this row yet.
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( self::OPEN, 'options' );
+		return false === $n ? false : (int) $n;
+	}
+
+	/**
+	 * Which own lines does a change of the .htaccess in the public folder change?
+	 *
+	 * @param string      $file Path.
+	 * @param string|null $was  Content before.
+	 * @param string|null $text New content.
+	 * @return array|null Lines before and after, see GuardNgin_Headers::here(). Null = another file.
+	 */
+	private static function set( $file, $was, $text ) {
+		return GuardNgin_Headers::file() === $file ? array( GuardNgin_Headers::here( (string) $was ), GuardNgin_Headers::here( (string) $text ) ) : null;
+	}
+
+	/**
+	 * The content without a change. When somebody else changed the file in the meantime, only the own lines go back, and only
+	 * those that are still as this change wrote them.
+	 *
+	 * @param array             $change file, was, text or sum, set.
+	 * @param string|null|false $now    Content of now.
+	 * @return string|null|false
+	 */
+	private static function before( $change, $now ) {
+		if ( ( is_string( $now ) ? md5( $now ) : '' ) === $change['sum'] ) {
+			return $change['was'];
+		}
+		if ( ! is_string( $now ) || GuardNgin_Headers::file() !== $change['file'] ) {
+			return $now;
+		}
+		$set = empty( $change['set'] ) ? array( GuardNgin_Headers::here( (string) $change['was'] ), GuardNgin_Headers::here( $now ) ) : $change['set'];
+		return GuardNgin_Headers::back_to( $now, $set[0], $set[1] );
+	}
+
+	/**
+	 * Write a file that nobody else can read before it has its rights.
+	 *
+	 * @param string $file   Path.
+	 * @param string $text   Content.
+	 * @param int    $rights Rights.
+	 * @return bool
+	 */
+	private static function write( $file, $text, $rights ) {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+		return 0 === @file_put_contents( $file, '' ) && @chmod( $file, $rights ) && strlen( $text ) === @file_put_contents( $file, $text );
+	}
+
+	/**
 	 * Keep the old content beside the file, for a person of the hosting company.
 	 *
 	 * @param string $file Path.
@@ -363,8 +519,7 @@ class GuardNgin_Htaccess {
 	 * @return bool
 	 */
 	private static function beside( $file, $was ) {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-		return ! is_link( $file . self::BESIDE ) && strlen( $was ) === @file_put_contents( $file . self::BESIDE, $was ) && @chmod( $file . self::BESIDE, 0600 );
+		return ! is_link( $file . self::BESIDE ) && self::write( $file . self::BESIDE, $was, 0600 );
 	}
 
 	/**
@@ -374,9 +529,10 @@ class GuardNgin_Htaccess {
 	 * @param string      $file   Path.
 	 * @param string|null $text   Content.
 	 * @param string|null $expect Content of now.
+	 * @param bool        $mine   Is it the change that this process makes, and not the way back?
 	 * @return bool Does the file have the new content now?
 	 */
-	public static function put( $file, $text, $expect ) {
+	public static function put( $file, $text, $expect, $mine = false ) {
 		$tmp = $file . GuardNgin_Rules::tail();
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
 		foreach ( (array) glob( $file . '.*.gn-tmp' ) as $left ) {
@@ -391,11 +547,19 @@ class GuardNgin_Htaccess {
 			return false;
 		}
 		if ( null !== $text ) {
-			$ok = strlen( $text ) === @file_put_contents( $tmp, $text ) && file_get_contents( $tmp ) === $text && @chmod( $tmp, $h ? fileperms( $file ) & 0777 : 0644 );
+			$ok = self::write( $tmp, $text, 0600 ) && file_get_contents( $tmp ) === $text && @chmod( $tmp, $h ? fileperms( $file ) & 0777 : 0644 );
 			// A file with another owner is one that the server may refuse, or that its owner cannot change any more.
 			clearstatcache();
 			$ok = $ok && ( ! $h || ( fileowner( $tmp ) === fileowner( $file ) && ( filegroup( $tmp ) === filegroup( $file ) || @chgrp( $tmp, filegroup( $file ) ) ) ) );
-			$ok && self::read( $file ) === $expect && @rename( $tmp, $file );
+			if ( $ok && self::read( $file ) === $expect ) {
+				if ( $mine ) {
+					// Before the step: PHP can stop right after it.
+					self::$wrote = array( 'file' => $file, 'was' => $expect, 'sum' => md5( $text ), 'set' => self::set( $file, $expect, $text ) );
+				}
+				if ( ! @rename( $tmp, $file ) && $mine ) {
+					self::$wrote = array();
+				}
+			}
 			is_file( $tmp ) && @unlink( $tmp );
 		} elseif ( self::read( $file ) === $expect && null !== $expect ) {
 			@unlink( $file );
@@ -477,13 +641,7 @@ class GuardNgin_Htaccess {
 		$was  = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 		$lost = self::lost();
 		$now  = self::read( $keep['file'] );
-		$sum  = is_string( $now ) ? md5( $now ) : '';
-		if ( $sum === $keep['sum'] ) {
-			$goal = null === $lost ? $was : $lost;
-		} else {
-			// Somebody else changed the file in the meantime: only the lines of GuardNgin go back, or nothing.
-			$goal = is_string( $now ) && GuardNgin_Headers::file() === $keep['file'] ? GuardNgin_Headers::with( $now, GuardNgin_Headers::here( (string) $was ) ) : $now;
-		}
+		$goal = null !== $lost && is_string( $now ) && md5( $now ) === $keep['sum'] ? $lost : self::before( array( 'was' => $was ) + $keep, $now );
 		if ( $now === $goal || self::put( $keep['file'], $goal, $now ) ) {
 			self::forget( $keep );
 			return true;
@@ -492,6 +650,16 @@ class GuardNgin_Htaccess {
 		$keep['next']  = (int) self::now() + array( 1, 10, 60, 600, 1440 )[ min( 4, $keep['tries'] - 1 ) ] * MINUTE_IN_SECONDS;
 		update_option( self::OPEN, $keep, true );
 		return false;
+	}
+
+	/**
+	 * The file of a change that could not be put back.
+	 *
+	 * @return string Path, empty when there is none.
+	 */
+	public static function stuck_file() {
+		$keep = self::kept();
+		return $keep ? (string) $keep['file'] : '';
 	}
 
 	/**

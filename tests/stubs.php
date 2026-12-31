@@ -321,6 +321,9 @@ function get_site_transient( $k ) {
 function wp_load_alloptions() {
 	return $GLOBALS['options'];
 }
+function maybe_serialize( $v ) {
+	return $v;
+}
 function maybe_unserialize( $v ) {
 	return $v;
 }
@@ -569,6 +572,17 @@ class Fake_Db {
 		list( $sql, $a ) = $q;
 		if ( db_fails( $sql ) ) {
 			return false;
+		}
+		if ( 0 === strpos( $sql, 'INSERT IGNORE' ) && 'guardngin_htaccess_open' === $a[0] ) {
+			// The note of a change is read as an option.
+			if ( isset( $GLOBALS['options'][ $a[0] ] ) ) {
+				return 0;
+			}
+			if ( isset( $GLOBALS['refuse'] ) && $a[0] === $GLOBALS['refuse'] ) {
+				return false;
+			}
+			$GLOBALS['options'][ $a[0] ] = $a[1];
+			return 1;
 		}
 		if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) {
 			if ( isset( $this->rows[ $a[0] ] ) ) {

@@ -570,7 +570,7 @@ class GuardNgin_Check_Security {
 		if ( 'https' !== wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
 			$out[] = $t::item( 'security-ssl', 'ask', 'The site address is not https', 'Ask the hosting company to install an SSL certificate. Then change both addresses in Settings > General.' );
 		} else {
-			$days  = self::ssl_days( $host );
+			$days  = self::ssl_days( $host, (int) wp_parse_url( home_url(), PHP_URL_PORT ) ?: 443 );
 			$out[] = null === $days
 				? $t::item( 'security-ssl', 'info', 'The SSL certificate could not be read', 'The server may not be allowed to connect to itself.' )
 				: $t::item( 'security-ssl', $days > 21 ? 'ok' : 'ask', 'SSL is valid for ' . $days . ' days', $days > 21 ? '' : 'It should have renewed by itself. Ask the hosting company to renew it.' );
@@ -637,14 +637,15 @@ class GuardNgin_Check_Security {
 	 * Days left on the certificate.
 	 *
 	 * @param string $host Host name.
+	 * @param int    $port Port of the address.
 	 * @return int|null
 	 */
-	public static function ssl_days( $host ) {
+	public static function ssl_days( $host, $port = 443 ) {
 		if ( ! function_exists( 'openssl_x509_parse' ) ) {
 			return null;
 		}
 		$ctx = stream_context_create( array( 'ssl' => array( 'capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'peer_name' => $host ) ) );
-		$s   = @stream_socket_client( 'ssl://' . $host . ':443', $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		$s   = @stream_socket_client( 'ssl://' . $host . ':' . (int) $port, $no, $err, GuardNgin_Job::cap( 8 ), STREAM_CLIENT_CONNECT, $ctx ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		if ( ! $s ) {
 			return null;
 		}
