@@ -33,7 +33,7 @@ class GuardNgin_Quiet {
 		$other = null;
 		$other = set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- put back below.
 			static function ( $no, $text, $file = '', $line = 0, ...$more ) use ( &$other ) {
-				if ( ( error_reporting() & $no ) && 0 === strpos( $file, dirname( __DIR__ ) . DIRECTORY_SEPARATOR ) ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions, WordPress.PHP.DiscouragedPHPFunctions
+				if ( ( error_reporting() & $no ) && self::is_ours( $file ) ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions, WordPress.PHP.DiscouragedPHPFunctions
 					self::log( $text, $file, $line );
 					return true;
 				}
@@ -52,6 +52,32 @@ class GuardNgin_Quiet {
 				$db->last_error = $error;
 			}
 		}
+	}
+
+	/**
+	 * Does an error come from GuardNgin? From its files, or from a file of WordPress that GuardNgin has called. When another
+	 * plugin is in between, such as on a hook, it is the error of that plugin.
+	 *
+	 * @param string $file File with the error.
+	 * @return bool
+	 */
+	private static function is_ours( $file ) {
+		// Without the first one, which is the handler itself.
+		$files = array_merge( array( $file ), array_column( array_slice( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 1 ), 'file' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+		$core  = array();
+		foreach ( array_unique( array( ABSPATH, rtrim( (string) realpath( ABSPATH ), '/' ) . '/' ) ) as $dir ) {
+			$core[] = $dir . WPINC . '/';
+			$core[] = $dir . 'wp-admin/';
+		}
+		foreach ( $files as $one ) {
+			foreach ( $core as $dir ) {
+				if ( 0 === strpos( $one, $dir ) ) {
+					continue 2;
+				}
+			}
+			return 0 === strpos( $one, dirname( __DIR__ ) . DIRECTORY_SEPARATOR );
+		}
+		return false;
 	}
 
 	/**

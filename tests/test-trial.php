@@ -115,3 +115,33 @@ group( 'trial: what kind of email error', static function () {
 		same( "kind: $text", $want, GuardNgin_Maillog::all()[0]['result'] );
 	}
 } );
+
+group( 'trial: a warning in a file of WordPress', static function () {
+	$core = ABSPATH . WPINC . '/trial-core.php';
+	$them = ABSPATH . 'trial-plugin.php';
+	file_put_contents( $core, "<?php\nfunction trial_core( \$do = null ) {\n\tif ( \$do ) {\n\t\treturn \$do();\n\t}\n\ttrigger_error( 'from core' );\n\treturn 'done';\n}\n" );
+	file_put_contents( $them, "<?php\nfunction trial_plugin() {\n\treturn trial_core();\n}\n" );
+	require $core;
+	require $them;
+	$seen = array();
+	set_error_handler( static function ( $no, $text ) use ( &$seen ) {
+		$seen[] = $text;
+		return true;
+	} );
+	$log  = ini_set( 'log_errors', '1' );
+	$file = ini_set( 'error_log', ABSPATH . 'trial.log' );
+	$back = GuardNgin_Quiet::run( static function () {
+		return trial_core();
+	} );
+	same( 'core: our call is not printed, but in the log', array( 'done', array(), true ), array( $back, $seen, is_file( ABSPATH . 'trial.log' ) && false !== strpos( file_get_contents( ABSPATH . 'trial.log' ), 'from core' ) ) );
+	GuardNgin_Quiet::run( static function () {
+		return trial_core( 'trial_plugin' ); // As a hook that another plugin uses.
+	} );
+	same( 'core: the call of another plugin is its own', array( 'from core' ), $seen );
+	trial_core();
+	same( 'core: after our work nothing is kept back', 2, count( $seen ) );
+	ini_set( 'log_errors', (string) $log );
+	ini_set( 'error_log', (string) $file );
+	restore_error_handler();
+	array_map( 'unlink', array_filter( array( $core, $them, ABSPATH . 'trial.log' ), 'is_file' ) );
+} );
