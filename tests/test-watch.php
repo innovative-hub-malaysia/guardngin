@@ -305,7 +305,7 @@ class Watch_Db extends Fake_Db {
 		$this->asked[] = $q[1][2] - $q[1][1];
 		$out           = array();
 		foreach ( $this->table[ $n ] as $id => $row ) {
-			if ( $id > $q[1][1] && $id <= $q[1][2] && count( $out ) < 10 ) {
+			if ( '' !== $row[1] && $id > $q[1][1] && $id <= $q[1][2] && count( $out ) < 10 ) {
 				$out[] = (object) array( 'id' => (string) $id, 'name' => $row[0], 'size' => (string) strlen( $row[1] ), 'text' => substr( $row[1], 0, $q[1][0] ) );
 			}
 		}
@@ -719,6 +719,9 @@ group( 'watch: somebody who can write into the database', static function () {
 	$p = daily();
 	same( 'picture changed', array( 'ask', array( 'changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[0]['data']['what'] ) );
 	same( 'picture changed: event', array( 'watch-picture urgent' ), news() );
+	$GLOBALS['options'][ GuardNgin_Watch::OPTION ] = array( 'parts' => array( 'admins' => 'x', 'mu' => 5 ), 'open' => array( array( 'id' => 'no' ) ), 'sig' => 'x' );
+	daily();
+	same( 'picture with wrong parts', array( 'watch-picture urgent' ), news() );
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ] = 'x';
 	daily();
 	same( 'picture is nonsense', array( 'watch-picture urgent' ), news() );
@@ -972,6 +975,7 @@ group( 'hacked: signs', static function () {
 	same( 'option: a good name is no excuse for code', 'code', finds( $c::judge_option( 'elementor_settings', "$ev($b('eA=='))", $own ) ) );
 	same( 'option: code in temporary data', 'code', finds( $c::judge_option( '_transient_x', "$ev($b('eA=='))", $own ) ) );
 
+	same( 'subject: words that only spam uses are never one', array( true, false, false ), array( $c::own_subject( 'pinjaman online', 'ABC Credit' ), $c::own_subject( 'pinjol', 'ABC Credit' ), $c::own_subject( 'pinjaman online', 'Home, About, Contact' ) ) );
 	same( 'excerpt', array( true, 1, 'a b' ), array( strlen( $c::excerpt( str_repeat( '赌', 200 ), 31 ) ) <= 90, preg_match( '~~u', $c::excerpt( str_repeat( '赌', 200 ), 31 ) ), $c::excerpt( "a\n\n b" ) ) );
 	ini_set( 'pcre.backtrack_limit', '50' );
 	$r = $c::judge( '<a href="https://x.example.net/">' . str_repeat( 'x', 3000 ) . '</a>', $own );
@@ -1026,6 +1030,10 @@ group( 'hacked: reading the database', static function () {
 	$db->table = array( array(), array(), array() );
 	for ( $i = 1; $i <= 2500; $i++ ) {
 		$db->table[2][ $i * 7 + ( $i > 1200 ? 5000000 : 0 ) ] = array( 'page 1', 'Text' );
+	}
+	// Rows that the question leaves out, for a whole range.
+	for ( $i = 1; $i <= 1500; $i++ ) {
+		$db->table[2][ 6000000 + $i ] = array( 'page 1', '' );
 	}
 	$db->table[2][9000000] = array( 'page 77', str_repeat( 'Long text. ', 40000 ) . $ev );
 	$db->asked             = array();
