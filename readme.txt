@@ -59,7 +59,9 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Serious PHP errors: errors of commands that somebody typed on the server do not count, also with the tools of cPanel.
 * The mail server of the domain: GuardNgin compares it itself, and asks only when it has changed, with the old one, the new one and the dates.
 * The size of the database is compared from the beginning again after tables were changed to InnoDB, because they need more space then.
-* Old PHP logs in the folders of WordPress, known PHP files in uploads, compiled templates in the cache folders: GuardNgin knows them and says so.
+* Old PHP logs in the folders of WordPress and known PHP files in uploads: GuardNgin knows them and says so.
+* Template files of Smarty, Twig and Blade in the cache folders are a calm point of their own with the names of the folders. GuardNgin cannot prove that such a file is what it looks like. With commands in it, it stays a question.
+* A point about PHP files in the cache folders ends with the next check after the files are gone.
 * Clearer words: on how many pages a form is that nobody has tested, and what counts as one picture.
 * A point can be ignored with a reason from the command line. The dashboard shows the reason.
 * Rights of files: folders that hand on their group to new files stay as they are when the server would take that away. When wp-config.php is a link, the point says so.

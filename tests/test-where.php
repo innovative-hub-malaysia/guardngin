@@ -108,7 +108,7 @@ group( 'where: every point is decided', static function () {
 		'hacked-timers',
 		'hacked-google',
 		'hacked-sitemap',
-		'files-core', 'files-core-firewall', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
+		'files-cache-templates', 'files-core', 'files-core-firewall', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
 		'speed-rocket', 'speed-cache-life', 'speed-delay', 'speed-divi', 'speed-used-css', 'speed-answer',
 		'pictures-webp', 'pictures-big',
 		'pictures-saved',

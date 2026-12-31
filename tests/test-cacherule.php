@@ -689,7 +689,6 @@ group( 'cache rule: PHP files that are there', static function () {
 		'wpo'       => "<?php\nif (!defined('ABSPATH')) die('No direct access allowed');\n\n\$GLOBALS['wpo_cache_config'] = 1;\n",
 		'guard or'  => "<?php\n// A file.\ndefined( 'ABSPATH' ) || exit;\nfunction a() {}\n",
 		'guard {'   => "<?php\n/** A. */\nif ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n",
-		'twig'      => "<?php\n\nuse Twig\\Environment;\n\n/* index.twig */\nclass __TwigTemplate_ab12 extends Template\n{\n}\n",
 		'empty'     => '',
 	);
 	foreach ( $fine as $n => $text ) {
@@ -709,7 +708,8 @@ group( 'cache rule: PHP files that are there', static function () {
 		same( "there $n: no name in the title", false, strpos( $i['files-cache-php']['title'], 'x.php' ) );
 		same( "there $n: not by itself", array( false, null ), array( cache_night()['ok'], cache_htaccess() ) );
 	}
-	// Compiled templates, as Smarty 4.6.5, Smarty 5.9.5 and Blade 13.50 have written them here. Only the folders are others.
+	// Compiled templates, as Smarty 4.6.5, Smarty 5.9.5, Blade 13.50, Twig 1.44 and Twig 3.11 have written them here, only shorter
+	// and with other folders. Nobody can prove that a file is one: such a file is a calm point of its own, never "nothing".
 	$sum    = str_repeat( '0123456789abcdef', 2 );
 	$smarty = array(
 		"cache/smarty/{$sum}01234567_0.file.page.tpl.php"  => "<?php\n/* Smarty version 4.6.5, created on 2026-12-31 18:19:13\n  from '/home/user/theme/page.tpl' */\n\n/* @var Smarty_Internal_Template \$_smarty_tpl */\nif (\$_smarty_tpl->_decodeProperties(\$_smarty_tpl, array (\n  'version' => '4.6.5',\n),false)) {\nfunction content_6b (Smarty_Internal_Template \$_smarty_tpl) {\n?>\n<p><?php echo htmlspecialchars((string)\$_smarty_tpl->tpl_vars['name']->value, ENT_QUOTES, 'UTF-8', true);?>\n</p><?php\n}\n}\n",
@@ -720,11 +720,57 @@ group( 'cache rule: PHP files that are there', static function () {
 	$short  = "cache/acorn/framework/views/$sum.php";
 	$say    = static function ( $files ) {
 		cache_site( $files + array( 'themes/child/views/page.blade.php' => '<p>{{ $name }}</p>' ) );
-		$i = cache_points();
-		return isset( $i['files-cache-php'] ) ? $i['files-cache-php']['title'] : 'nothing';
+		return array_values( array_map(
+			static function ( $one ) {
+				return $one['status'] . ' ' . $one['title'];
+			},
+			array_diff_key( cache_points(), array( 'files-cache-rule' => 1 ) )
+		) );
 	};
-	same( 'template: Smarty and Blade are no question', 'nothing', $say( $smarty + array( $short => $blade, "cache/acorn/framework/views/{$sum}01234567.php" => "$blade\n" ) ) );
+	$twig   = array(
+		'cache/timber/ab/abc1.php' => "<?php\n\nuse Twig\\Environment;\nuse Twig\\Template;\n\n/* page.twig */\nclass __TwigTemplate_ab12 extends \\Twig\\Template\n{\n    protected function doDisplay(array \$context, array \$blocks = [])\n    {\n        // line 3\n        echo \"<script>const a = `x`; system('x')</script>\";\n        echo twig_escape_filter(\$this->env, call_user_func_array(\$this->env->getFunction('fn')->getCallable(), [\"wp_head\"]), \"html\", null, true);\n        echo twig_join_filter(twig_array_map(\$this->env, (\$context[\"posts\"] ?? null), function (\$p) use (\$context, \$macros) { return 1; }), \", \");\n    }\n}\n",
+		'cache/timber/cd/abc2.php' => "<?php\n\nuse Twig\\Environment;\n\n/* a.twig */\nclass __TwigTemplate_ab13 extends Template\n{\n    protected function doDisplay(array \$context, array \$blocks = []): iterable\n    {\n        yield \$this->env->getRuntime('Twig\\Runtime\\EscaperRuntime')->escape(\$this->env->getFilter('mine')->getCallable()((\$context[\"a\"] ?? null)), \"html\", null, true);\n        yield implode('', iterator_to_array((function () use (&\$context) { yield 1; })(), false));\n    }\n}\n",
+	);
+	$calm   = static function ( $n ) {
+		return array( "info Template files in the folder for saved pages: $n" );
+	};
+	same( 'template: Smarty, Twig and Blade are a calm point', $calm( 6 ), $say( $smarty + $twig + array( $short => $blade, "cache/acorn/framework/views/{$sum}01234567.php" => "$blade\n" ) ) );
+	$i = cache_points()['files-cache-templates']['detail'];
+	same( 'template: it says that nobody can prove it, and which folders', array( 1, 1, 1, 1, 0 ), array( preg_match( '~GuardNgin cannot prove it~', $i ), preg_match( '~wp-content/cache/smarty\b~', $i ), preg_match( '~wp-content/cache/timber\b~', $i ), preg_match( '~wp-content/cache/acorn\b~', $i ), preg_match( '~\.php~', $i ) ) );
 	same( 'template: and the rule comes by itself', array( true, CACHE_PART ), array( cache_night()['ok'], cache_htaccess() ) );
+	$shell = 'PHP files in the cache folders that nobody knows: 1';
+	foreach ( array(
+		'the first lines of Smarty'  => array( array_keys( $smarty )[1], static function ( $code ) use ( $smarty ) {
+			return array_values( $smarty )[1] . "<?php $code ?>";
+		} ),
+		'the class of Twig'          => array( 'cache/timber/ab/x.php', static function ( $code ) use ( $twig ) {
+			return array_values( $twig )[1] . "$code\n";
+		} ),
+		'the last line of Blade'     => array( $short, static function ( $code ) use ( $blade ) {
+			return "<?php $code ?>$blade";
+		} ),
+	) as $as => list( $file, $make ) ) {
+		foreach ( array(
+			'a value as a function'   => '$a = "sys" . "tem"; $a( 1 );',
+			'a value from a list'     => '$a[0]( 1 );',
+			'a value in brackets'     => '( $a )( 1 );',
+			'a text as a function'    => "'x'( 1 );",
+			'a new thing by a value'  => 'new $a( 1 );',
+			'eval'                    => 'eval( 1 );',
+			'a file by a value'       => 'include $a;',
+			'base64'                  => 'echo base64_decode( 1 );',
+			'a request'               => '$a = $_REQUEST;',
+			'a request, other way'    => 'echo filter_input( 1, "a" );',
+			'array_map with a name'   => "array_map( 'x', \$a );",
+			'usort with a name'       => 'usort( $a, "x" );',
+			'a command'               => 'echo `id`;',
+			'a new file'              => "file_put_contents( 'x', 1 );",
+		) as $what => $code ) {
+			same( "template: $as and $what, a person looks", array( "ask $shell" ), $say( array( $file => $make( $code ) ) + array( 'themes/child/views/page.blade.php' => '' ) ) );
+		}
+		$i = $say( array( $file => $make( 'echo strtoupper( "eval( 1 )" );' ) ) );
+		same( "template: $as and nothing special is no proof, but calm", $calm( 1 ), $i );
+	}
 	$name = array_keys( $smarty )[1];
 	$text = $smarty[ $name ];
 	foreach ( array(
@@ -740,9 +786,52 @@ group( 'cache rule: PHP files that are there', static function () {
 		'Smarty with a hidden way in'    => array( $name => str_replace( '<p>', '<p><?php echo `id`; ?>', $text ) ),
 		'only the name of Smarty'        => array( $name => '<?php echo 1;' ),
 		'Smarty, its sign further down'  => array( $name => "<?php echo 1; ?>\n" . $text ),
+		'very long'                      => array( $name => $text . str_repeat( ' ', 300 * KB_IN_BYTES ) ),
 	) as $what => $files ) {
-		same( "template: $what, a person looks", 'PHP files in the cache folders that nobody knows: 1', $say( $files ) );
+		same( "template: $what, a person looks", array( "ask $shell" ), $say( $files ) );
 	}
+
+	// The files are gone. The next look says so, and not the one in six days.
+	$hack = array( 'cache/a/x.php' => '<?php eval( $_POST["a"] );', 'cache/a/y.php' => '<?php eval( $_POST["b"] );' );
+	$now  = static function () {
+		return array_diff( array_keys( cache_points() ), array( 'files-cache-rule' ) );
+	};
+	same( 'gone: at first there are two', array( "ask PHP files in the cache folders that nobody knows: 2", $calm( 2 )[0] ), $say( $hack + $twig ) );
+	unlink( WP_CONTENT_DIR . '/cache/a/x.php' );
+	same( 'gone: one of them', 'PHP files in the cache folders that nobody knows: 1', cache_points()['files-cache-php']['title'] );
+	unlink( WP_CONTENT_DIR . '/cache/a/y.php' );
+	same( 'gone: both, the templates are still there', array( 'files-cache-templates' ), $now() );
+	array_map( 'unlink', array_merge( glob( WP_CONTENT_DIR . '/cache/timber/ab/*' ), glob( WP_CONTENT_DIR . '/cache/timber/cd/*' ) ) );
+	same( 'gone: the templates too', array(), $now() );
+	cache_site( array( 'cache/js/.htaccess' => "<Files *.php>\nRequire all granted\n</Files>\n" ) );
+	same( 'gone: a deeper .htaccess is a question', 'ask', cache_point()[0] );
+	unlink( WP_CONTENT_DIR . '/cache/js/.htaccess' );
+	same( 'gone: and none any more', 'fix', cache_point()[0] );
+	$asked = count( $GLOBALS['asked'] );
+	cache_points();
+	same( 'gone: nothing is gone, so nobody looks again', $asked, count( $GLOBALS['asked'] ) );
+} );
+
+group( 'cache rule: a fix before any check', static function () {
+	// A second PHP that has not loaded the checks, as "wp guardngin fix cache-no-php" and the round at night.
+	$child = sys_get_temp_dir() . '/guardngin-cachefirst-' . getmypid() . '.php';
+	file_put_contents(
+		$child,
+		'<?php define( "ABSPATH", sys_get_temp_dir() . "/" ); define( "GUARDNGIN_DIR", ' . var_export( GUARDNGIN_DIR, true ) . ' );
+		foreach ( array( "job", "runner", "cache-rule" ) as $f ) { require GUARDNGIN_DIR . "includes/class-guardngin-$f.php"; }
+		$job       = new GuardNgin_Job();
+		$job->data = array( "todo" => array(), "gone" => array() );
+		GuardNgin_Cache_Rule::look( $job );
+		$file = sys_get_temp_dir() . "/guardngin-cachefirst-" . getmypid() . "/index.php";
+		mkdir( dirname( $file ) );
+		file_put_contents( $file, "<?php // Silence is golden." );
+		echo "FIRST:", GuardNgin_Cache_Rule::harmless( $file ) ? "harmless" : "not known";
+		unlink( $file );
+		rmdir( dirname( $file ) );'
+	);
+	$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $child ) . ' 2>&1' );
+	unlink( $child );
+	same( 'a fix before any check: it knows the empty index.php', 'FIRST:harmless', $out );
 } );
 
 group( 'cache rule: the log of the server', static function () {
