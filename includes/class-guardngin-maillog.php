@@ -101,13 +101,26 @@ class GuardNgin_Maillog {
 	/**
 	 * Kind of error, in fixed words: the text itself can hold addresses.
 	 *
+	 * "login refused" is an urgent point, so only the words of a server that really refused the login count. An address
+	 * such as weblogin@example.com says nothing.
+	 *
 	 * @param string $error Text.
 	 * @return string
 	 */
 	private static function kind( $error ) {
-		foreach ( array( 'unauthenticated|\bdmarc\b|\bspf\b|\bdkim\b' => 'sender not trusted', 'authenticat|login|password' => 'login refused', 'connect|timed? ?out' => 'no connection', 'recipient|address' => 'address refused', 'instantiate' => 'PHP mail does not work' ) as $find => $words ) {
-			if ( preg_match( '~' . $find . '~i', (string) $error ) ) {
-				return ' (' . $words . ')';
+		$kinds = array(
+			array( 'unauthenticated|\bdmarc\b|\bspf\b|\bdkim\b', 'sender not trusted' ),
+			array( 'could not authenticate|(?:^|[\s:(])53[458][ -]', 'login refused' ),
+			array( 'recipient|no such user|user unknown|unknown user|mailbox (?:unavailable|not found)', 'address refused' ),
+			array( 'authentication (?:failed|failure|unsuccessful|rejected|required|error|credentials)|(?:incorrect|invalid|bad) (?:authentication|login|credentials|password|user ?name)|(?:login|password) (?:is |was )?(?:failed|denied|refused|rejected|incorrect|invalid|wrong|not accepted)|invalid_grant', 'login refused' ),
+			array( 'connect|timed? ?out', 'no connection' ),
+			array( 'address', 'address refused' ),
+			array( 'instantiate', 'PHP mail does not work' ),
+		);
+		$error = (string) preg_replace( '~[^\s<>@,;"\']+@[a-z0-9.-]+~i', ' ', (string) $error );
+		foreach ( $kinds as $one ) {
+			if ( preg_match( '~' . $one[0] . '~i', $error ) ) {
+				return ' (' . $one[1] . ')';
 			}
 		}
 		return '';

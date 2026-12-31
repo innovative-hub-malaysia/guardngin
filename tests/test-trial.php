@@ -94,3 +94,24 @@ group( 'trial: a visitor never clears the page cache for new keys', static funct
 	$visit();
 	same( 'keys: done, and it is over', array( 4, false ), array( count( $GLOBALS['steps'] ), isset( $GLOBALS['cron'][ $S::KEYS ] ) ) );
 } );
+
+group( 'trial: what kind of email error', static function () {
+	foreach ( array(
+		'550 No such user weblogin@example.com'                                                => 'failed (address refused)',
+		'SMTP Error: The following recipients failed: login@example.com: 550 5.1.1 User unknown' => 'failed (address refused)',
+		'Invalid address:  (From): password-reset'                                             => 'failed (address refused)',
+		'SMTP Error: Could not authenticate.'                                                  => 'failed (login refused)',
+		'535 5.7.8 Username and Password not accepted.'                                        => 'failed (login refused)',
+		'Authentication failed for the address info@example.com: 535 5.7.3'                    => 'failed (login refused)',
+		'534-5.7.9 Application-specific password required.'                                    => 'failed (login refused)',
+		'530 5.7.0 Authentication Required.'                                                   => 'failed (login refused)',
+		'Invalid login'                                                                        => 'failed (login refused)',
+		'552 Message rejected: it speaks about a password'                                     => 'failed',
+		'550 Rejected: connect@example.com' => 'failed',
+		'SMTP connect() failed. login.example.com'                                             => 'failed (no connection)',
+	) as $text => $want ) {
+		$GLOBALS['options'] = array();
+		GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', $text, array( 'to' => 'x@example.com' ) ) );
+		same( "kind: $text", $want, GuardNgin_Maillog::all()[0]['result'] );
+	}
+} );
