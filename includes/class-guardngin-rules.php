@@ -56,7 +56,7 @@ class GuardNgin_Rules {
 			$webp ? array( '# Send the WebP copy (picture.jpg.webp) when it exists and the browser can read it' ) : array(),
 			$webp ? self::WEBP : array(),
 			array( '</IfModule>' ),
-			$webp ? array( '<IfModule mod_headers.c>', '<FilesMatch "\.(png|jpe?g|webp)$">', 'Header append Vary Accept', '</FilesMatch>', '</IfModule>', 'AddType image/webp .webp' ) : array()
+			$webp ? array( '<IfModule mod_headers.c>', '<FilesMatch "(?i)\.(png|jpe?g|webp)$">', 'Header append Vary Accept', '</FilesMatch>', '</IfModule>', 'AddType image/webp .webp' ) : array()
 		);
 	}
 

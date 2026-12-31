@@ -91,7 +91,7 @@ RewriteCond %{REQUEST_FILENAME}.webp -f
 RewriteRule \.(png|jpe?g)$ %{REQUEST_URI}.webp [T=image/webp,E=GNWEBP:1,L,NC]
 </IfModule>
 <IfModule mod_headers.c>
-<FilesMatch "\.(png|jpe?g|webp)$">
+<FilesMatch "(?i)\.(png|jpe?g|webp)$">
 Header append Vary Accept
 </FilesMatch>
 </IfModule>
