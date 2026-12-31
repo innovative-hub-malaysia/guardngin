@@ -22,13 +22,13 @@ class GuardNgin_Old_Pictures {
 	/** After this pause it is another night. Also after 20 hours, when something calls us all day. */
 	const PAUSE = 4 * HOUR_IN_SECONDS;
 
-	/** Bytes: new copies in one night, free space that must stay, and the piece that is written to try the space. */
+	/** Bytes: new copies in one night, free space that must stay, and the file that holds space for the website. */
 	const NIGHT = 200 * MB_IN_BYTES;
 	const FREE  = 1024 * MB_IN_BYTES;
-	const TRIAL = 20 * MB_IN_BYTES;
+	const KEEP  = 10 * MB_IN_BYTES;
 	const TMP   = '/guardngin-space.tmp';
 
-	/** A disk up to this size belongs to this website alone. A larger one is shared, and then only a trial knows the limit. */
+	/** A disk up to this size belongs to this website alone. A larger one can be shared, and then its numbers say nothing. */
 	const OWN = 100 * GB_IN_BYTES;
 
 	/** So many times slower than usual = the server is busy. */
@@ -51,13 +51,9 @@ class GuardNgin_Old_Pictures {
 		if ( ! $lock ) {
 			return true;
 		}
-		$s    = self::state();
-		$file = wp_get_upload_dir()['basedir'] . self::TMP;
+		$s  = self::state();
+		$go = false;
 		try {
-			if ( is_file( $file ) ) {
-				// PHP was stopped while it tried the space.
-				unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			}
 			if ( ! self::may() ) {
 				return false;
 			}
@@ -66,6 +62,9 @@ class GuardNgin_Old_Pictures {
 			update_option( self::STATE, $s, false );
 			return $go;
 		} finally {
+			if ( ! $go ) {
+				self::release();
+			}
 			GuardNgin_Lock::give( $lock );
 		}
 	}
@@ -82,14 +81,13 @@ class GuardNgin_Old_Pictures {
 	/**
 	 * What is stored about the job.
 	 *
-	 * @return array night, last, bytes, tried, stop, pace, site, counted, place.
+	 * @return array night, last, bytes, stop, pace, site, counted, place.
 	 */
 	public static function state() {
 		return (array) get_option( self::STATE, array() ) + array(
 			'night'   => 0,  // Start of this night.
 			'last'    => 0,  // End of the last part.
 			'bytes'   => 0,  // New copies of this night.
-			'tried'   => -1, // Bytes when the space was tried.
 			'stop'    => '', // Why it stopped for this night: space, limit, slow, site. Empty = not stopped.
 			'pace'    => 0,  // Usual seconds for a million pixels.
 			'site'    => 0,  // Usual seconds for the home page.
@@ -107,7 +105,7 @@ class GuardNgin_Old_Pictures {
 	 */
 	private static function part( &$s, $until ) {
 		if ( $s['last'] < time() - self::PAUSE || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
-			$s = array( 'night' => time(), 'bytes' => 0, 'tried' => -1, 'stop' => '' ) + $s;
+			$s = array( 'night' => time(), 'bytes' => 0, 'stop' => '' ) + $s;
 		}
 		if ( $s['stop'] ) {
 			return false;
@@ -147,6 +145,10 @@ class GuardNgin_Old_Pictures {
 			$s['stop'] = self::space( $s );
 			if ( $s['stop'] ) {
 				break;
+			}
+			if ( microtime( true ) - $start > GuardNgin_Pictures::SECONDS / 2 ) {
+				// A slow disk: the pictures get the next part, with all its time.
+				return true;
 			}
 			$done       = GuardNgin_Pictures::work( $next, $start, GuardNgin_Pictures::OLD );
 			$s['bytes'] = $before + $did['bytes'];
@@ -221,7 +223,7 @@ class GuardNgin_Old_Pictures {
 	 * @param array $s State, changed here.
 	 * @return string limit = enough for this night, space = not enough space, empty = go on.
 	 */
-	private static function space( &$s ) {
+	private static function space( $s ) {
 		if ( $s['bytes'] >= self::NIGHT ) {
 			return 'limit';
 		}
@@ -233,16 +235,7 @@ class GuardNgin_Old_Pictures {
 		if ( self::short( $free, $all ) ) {
 			return 'space';
 		}
-		if ( self::plenty( $free, $all ) ) {
-			return '';
-		}
-		if ( $s['tried'] < 0 || $s['bytes'] - $s['tried'] >= self::TRIAL ) {
-			if ( ! self::trial( $dir ) ) {
-				return 'space';
-			}
-			$s['tried'] = $s['bytes'];
-		}
-		return '';
+		return self::plenty( $free, $all ) || self::hold() ? '' : 'space';
 	}
 
 	/**
@@ -257,7 +250,7 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Are the numbers of the server good enough, so that no trial is needed? Only on a disk that is not shared.
+	 * Are the numbers of the server good enough, so that no space must be held? Only on a disk that is not shared.
 	 *
 	 * @param float|false $free Free bytes.
 	 * @param float|false $all  Bytes of the disk.
@@ -268,36 +261,51 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Write a file and delete it again. The numbers of the server know nothing about the limit of a hosting account, and
-	 * the copies must never take the last space of a website.
+	 * Hold KEEP bytes for this night. The limit of a hosting account is in no number that PHP can read. So when the
+	 * copies reach it, a write fails, this file goes, and the website has room again: they never take its last space.
 	 *
-	 * @param string $dir Folder.
-	 * @return bool Is there room for TRIAL bytes?
+	 * Written once per night. An account may write only 1 or 2 MB a second on many shared servers, and its visitors wait
+	 * for the same disk.
+	 *
+	 * @return bool Is it there, complete?
 	 */
-	public static function trial( $dir ) {
-		$file = $dir . self::TMP;
+	public static function hold() {
+		$file = wp_get_upload_dir()['basedir'] . self::TMP;
 		if ( is_link( $file ) ) {
 			return false;
+		}
+		clearstatcache( true, $file );
+		if ( is_file( $file ) && self::KEEP === filesize( $file ) ) {
+			return true;
 		}
 		$part = random_bytes( MB_IN_BYTES );
 		$n    = 0;
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the size is compared.
-		try {
-			$f = @fopen( $file, 'wb' );
-			while ( $f && $n < self::TRIAL && MB_IN_BYTES === @fwrite( $f, $part ) ) {
-				$n += MB_IN_BYTES;
-			}
-			$ok = $f && @fflush( $f );
-			$ok = $f && @fclose( $f ) && $ok;
-			clearstatcache( true, $file );
-			return $ok && self::TRIAL === $n && filesize( $file ) === $n;
-		} finally {
-			if ( is_file( $file ) ) {
-				unlink( $file );
-			}
+		$f = @fopen( $file, 'wb' );
+		while ( $f && $n < self::KEEP && MB_IN_BYTES === @fwrite( $f, $part ) ) {
+			$n += MB_IN_BYTES;
 		}
+		$ok = $f && @fflush( $f );
+		$ok = $f && @fclose( $f ) && $ok;
 		// phpcs:enable
+		clearstatcache( true, $file );
+		if ( $ok && is_file( $file ) && self::KEEP === filesize( $file ) ) {
+			return true;
+		}
+		self::release();
+		return false;
 	}
+
+	/**
+	 * Give the held space back: at the end of the night, and when anything stops the work.
+	 */
+	public static function release() {
+		$file = wp_get_upload_dir()['basedir'] . self::TMP;
+		if ( is_file( $file ) || is_link( $file ) ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
 	/**
 	 * Who may upload, among the authors of the pictures. Files that visitors sent have no author, or a customer: those
 	 * are never touched, as with new uploads.

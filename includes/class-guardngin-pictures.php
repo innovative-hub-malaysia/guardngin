@@ -98,6 +98,8 @@ class GuardNgin_Pictures {
 	public static function night() {
 		wp_clear_scheduled_hook( self::NIGHT );
 		if ( ! GuardNgin_Schedule::is_night() ) {
+			guardngin_load_checks();
+			GuardNgin_Old_Pictures::release();
 			return;
 		}
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.

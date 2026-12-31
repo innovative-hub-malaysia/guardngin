@@ -76,7 +76,9 @@ class GuardNgin_Schedule {
 				wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				wp_clear_scheduled_hook( 'guardngin_open_update' );
-				// Nobody looks after it any more.
+				// Nobody looks after these any more.
+				guardngin_load_checks();
+				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
 			}
 		);

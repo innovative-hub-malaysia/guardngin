@@ -137,18 +137,32 @@ $P = 'GuardNgin_Pictures';
 $O  = 'GuardNgin_Old_Pictures';
 $gb = 1024 * MB_IN_BYTES;
 same( 'old: free space', array( true, false, false, false, false ), array( $O::short( $gb / 2, 50 * $gb ), $O::short( 9 * $gb, 50 * $gb ), $O::short( false, false ), $O::short( 0, 50 * $gb ), $O::short( $gb / 2, $gb / 4 ) ) );
-same( 'old: a trial is needed on a shared disk, and when nothing is known', array( true, false, false, false, false ), array( $O::plenty( 9 * $gb, 50 * $gb ), $O::plenty( 900 * $gb, 4000 * $gb ), $O::plenty( 1.5 * $gb, 50 * $gb ), $O::plenty( false, false ), $O::plenty( 60 * $gb, 50 * $gb ) ) );
+same( 'old: space is held on a shared disk, and when nothing is known', array( true, false, false, false, false ), array( $O::plenty( 9 * $gb, 50 * $gb ), $O::plenty( 900 * $gb, 4000 * $gb ), $O::plenty( 1.5 * $gb, 50 * $gb ), $O::plenty( false, false ), $O::plenty( 60 * $gb, 50 * $gb ) ) );
 same( 'old: much slower than usual', array( true, false, false, false ), array( $O::is_slow( 7, 7, 2 ), $O::is_slow( 5, 5, 2 ), $O::is_slow( 1, 1, 0.1 ), $O::is_slow( 9, 9, 0 ) ) );
 
-group( 'old trial', static function () use ( $O ) {
+group( 'old held space', static function () use ( $O ) {
 	is_dir( $GLOBALS['uploads'] ) || mkdir( $GLOBALS['uploads'], 0777, true );
-	$up = $GLOBALS['uploads'];
-	same( 'old: the trial leaves nothing', array( true, array() ), array( $O::trial( $up ), glob( "$up/*.tmp" ) ) );
-	same( 'old: a trial in a folder that is not there', false, @$O::trial( "$up/none" ) );
-	file_put_contents( $up . $O::TMP, 'x' );
+	$up   = $GLOBALS['uploads'];
+	$file = $up . $O::TMP;
+	file_put_contents( $file, 'x' );
+	same( 'old: a half file is written again', array( true, $O::KEEP ), array( $O::hold(), filesize( $file ) ) );
+	touch( $file, 1000 );
+	clearstatcache();
+	same( 'old: only once', array( true, 1000 ), array( $O::hold(), filemtime( $file ) ) );
 	GuardNgin_Rules::set_sending( 'no' );
 	GuardNgin_Pictures::old( time() + 45 );
-	same( 'old: what a killed trial left is gone, also when there is no work', false, is_file( $up . $O::TMP ) );
+	same( 'old: given back when there is no work', false, is_file( $file ) );
+	$O::hold();
+	$GLOBALS['zone'] = sprintf( '%+03d:00', ( 13 - (int) gmdate( 'G' ) + 36 ) % 24 - 12 );
+	GuardNgin_Pictures::night();
+	unset( $GLOBALS['zone'] );
+	same( 'old: given back in the morning', false, is_file( $file ) );
+	$O::hold();
+	GuardNgin_Schedule::deactivate();
+	same( 'old: given back when GuardNgin is switched off', false, is_file( $file ) );
+	mkdir( $file );
+	same( 'old: it cannot be written', false, $O::hold() );
+	rmdir( $file );
 	wipe( $up );
 } );
 
@@ -270,12 +284,12 @@ oldpics( 'disk full', static function () use ( $P ) {
 		chmod( $up, 0777 );
 		return;
 	}
-	same( 'old: the trial is refused, nothing is made', array( false, 'space', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
+	same( 'old: no space can be held, nothing is made', array( false, 'space', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
 	chmod( $up, 0777 );
 	// The copy itself is refused: its temporary name is taken by a folder.
 	mkdir( "$up/2020/13.jpg.webp.gn-tmp" );
 	old_state( array( 'last' => 0 ) );
-	same( 'old: a failed write stops the night', array( false, 'space', 0 ), array( night(), $O::state()['stop'], copies_made() ) );
+	same( 'old: a failed write stops the night, and the held space is free', array( false, 'space', 0, false ), array( night(), $O::state()['stop'], copies_made(), is_file( $up . $O::TMP ) ) );
 	same( 'old: the place is kept', array( 'n' => 0, 'tries' => 1 ), get_post_meta( 13, $P::OLD ) );
 	rmdir( "$up/2020/13.jpg.webp.gn-tmp" );
 	old_state( array( 'last' => 0 ) );
