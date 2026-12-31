@@ -220,6 +220,7 @@ foreach ( array(
 	'wp_check_password' => 'return $b === "hash of " . $a;',
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
 	'is_super_admin'  => 'return false;',
+	'_get_cron_array' => 'return $GLOBALS["cron"];',
 	'get_theme_root'  => 'return WP_CONTENT_DIR . "/themes";',
 ) as $name => $code ) {
 	if ( ! function_exists( $name ) ) {
@@ -529,4 +530,330 @@ group( 'watch: past WordPress', static function () {
 	unset( $GLOBALS['options'][ GuardNgin_Watch::OPTION ] );
 	same( 'first look is not ok', 'info', daily()['status'] );
 	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );
+
+// ---- Inside the database -------------------------------------------------------------------------------------------
+
+/**
+ * What judge() found: names of the findings.
+ *
+ * @param array $r Result of judge() or judge_option().
+ * @return string Such as "code spam", empty = clean.
+ */
+function finds( $r ) {
+	return implode( ' ', array_keys( array_filter( array( 'code' => $r['code'], 'spam' => $r['spam'], 'script' => $r['script'], 'odd' => ! empty( $r['odd'] ), 'unread' => $r['unread'], 'hosts' => $r['hosts'] ) ) ) );
+}
+
+group( 'hacked: normal contents stay quiet', static function () {
+	$own  = array( 'example.com' );
+	$c    = 'GuardNgin_Check_Hacked';
+	$html = '<div class="x"><script type="text/javascript" src="https://js.hsforms.net/forms/v2.js"></script><script>hbspt.forms.create({portalId: "1"});</script></div>';
+	$png  = base64_encode( str_repeat( "\x89PNG\r\n\x1a\n" . md5( 'x', true ), 40 ) );
+	$json = base64_encode( json_encode( array_fill( 0, 30, array( 'type' => 'text', 'href' => 'https://www.example.com/a' ) ) ) );
+	$menu = '<ul style="display: none"><li><a href="https://www.facebook.com/x">Facebook</a></li><li><a href="https://wa.me/60">WhatsApp</a></li><li><a href="/contact">Contact</a></li><li><a href="https://partner.example.net/">Partner</a></li></ul>';
+	$good = array(
+		'plain text'                   => '<p>We are specialists. Socialism, a time slot, a loan of a book, our pharmacy.</p>',
+		'Divi section'                 => '[et_pb_section fb_built="1" custom_padding="0px||0px||true"][et_pb_code]<!-- [et_pb_line_break_holder] --><iframe src="https://www.google.com/maps/embed?pb=1" width="600" height="450" style="border:0;"></iframe>[/et_pb_code][/et_pb_section]',
+		'Divi 5 block'                 => '<!-- wp:divi/code {"content":{"innerContent":{"desktop":{"value":"\u003cscript src=\u0022https://static.elfsight.com/platform/platform.js\u0022\u003e\u003c/script\u003e"}}}} /-->',
+		'Elementor data'               => json_encode( array( array( 'id' => 'a1b2c3d', 'settings' => array( 'html' => $html, 'background' => array( 'url' => 'https://www.example.com/a.jpg' ) ) ) ) ),
+		'WPBakery raw HTML'            => '[vc_raw_html]' . base64_encode( rawurlencode( $html ) ) . '[/vc_raw_html]',
+		'picture in the text'          => '<img src="data:image/png;base64,' . $png . '">',
+		'picture without its type'     => $png,
+		'font in CSS'                  => '@font-face{src:url(data:application/font-woff2;charset=utf-8;base64,' . $png . ')}',
+		'template of a builder'        => $json,
+		'packed template'              => base64_encode( gzdeflate( str_repeat( '{"type":"section","text":"Hello"}', 300 ) . md5( 'a' ) ) . str_repeat( md5( 'b', true ), 8 ) ),
+		'slider with JavaScript'       => 'a:1:{s:9:"custom_js";s:60:"jQuery(document).ready(function(){revapi1.revolution({delay:9000});});";}',
+		'Google Tag Manager'           => "<script>(function(w,d,s,l,i){var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-X');</script><noscript><iframe src=\"https://www.googletagmanager.com/ns.html?id=GTM-X\" height=\"0\" width=\"0\" style=\"display:none;visibility:hidden\"></iframe></noscript>",
+		'old Google Analytics'         => "<script>document.write(unescape(\"%3Cscript src='https://ssl.google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E\"));</script>",
+		'hidden email address'         => '<script>document.write(String.fromCharCode(105,110,102,111,64,101,120,97,109,112,108,101,46,99,111,109))</script>',
+		'mobile menu that is hidden'   => $menu,
+		'text for screen readers'      => '<a style="position:absolute;left:-9999px" href="#content">Skip</a>',
+		'own script and frame'         => '<script src="/wp-content/a.js"></script><script src="https://cdn.example.com/a.js"></script><iframe src="//www.youtube.com/embed/x" width="100%" height="100"></iframe>',
+		'one link to a casino hotel'   => '<p>We stayed at <a href="https://hotel.example.net/">the casino hotel</a>.</p>',
+		'code example in a text'       => '<pre>&lt;script src="http://203.0.113.5/a.js"&gt;&lt;/script&gt;</pre>',
+		'long hex key'                 => str_repeat( 'deadbeef0123', 60 ),
+	);
+	foreach ( $good as $name => $text ) {
+		same( "good: $name", '', finds( $c::judge( $text, $own, 'Example, a website' ) ) );
+	}
+	// A shop or a casino may write about its own subject.
+	$links = str_repeat( '<a href="https://partner.example.net/">casino</a> ', 4 );
+	same( 'good: own subject', array( '', 'spam' ), array( finds( $c::judge( $links, $own, 'The best casino in town' ) ), finds( $c::judge( $links, $own, 'A bakery' ) ) ) );
+	same( 'good: unknown server is only named', array( 'hosts', array( 'widget.example.net' ) ), array( finds( $c::judge( '<script src="https://widget.example.net/a.js"></script>', $own ) ), $c::judge( '<script src="https://widget.example.net/a.js"></script>', $own )['hosts'] ) );
+
+	$options = array(
+		'et_divi'                          => serialize( array( 'divi_integration_head' => $html, 'custom_css' => str_repeat( '.a{color:red}', 500 ) ) ),
+		'wp_rocket_settings'               => serialize( array( 'critical_css' => str_repeat( 'a{b:c}', 900 ), 'consumer_key' => md5( 'x' ) ) ),
+		'wpseo'                            => serialize( array( 'semrush_tokens' => $json ) ),
+		'revslider-addons'                 => $json,
+		'woocommerce_some_settings'        => serialize( array( 'logo' => 'data:image/png;base64,' . $png ) ),
+		'elementor_pro_license_data'       => $json,
+		// Paid plugins keep the answer about new versions under a sum as name.
+		md5( 'plugin of a shop' )          => serialize( array( 'timeout' => 1, 'value' => json_encode( array( 'new_version' => '1.2', 'sections' => array( 'changelog' => str_repeat( '<li>Fix for the slider</li>', 60 ) ) ) ) ) ),
+		'20261231'                         => '1',
+		'_transient_feed_' . md5( 'x' )    => '<script src="http://203.0.113.5/a.js"></script>',
+		'_site_transient_update_plugins'   => '<iframe src="https://news.example.net/" width="0" height="0"></iframe>',
+		'guardngin_results'                => 'found: ev' . 'al(base64_' . 'decode("x"))',
+	);
+	foreach ( $options as $name => $value ) {
+		same( "good: option $name", '', finds( $c::judge_option( (string) $name, $value, $own ) ) );
+	}
+	foreach ( array( 'widget_custom_html', 'theme_mods_Divi', 'wpseotracking', 'permalink_structure', 'aiowpsec_db_version', 'woocommercequeue', 'fs_accounts', 'rewrite_rules' ) as $name ) {
+		same( "good: name $name", false, $c::random_name( $name ) );
+	}
+} );
+
+group( 'hacked: signs', static function () {
+	$own  = array( 'example.com' );
+	$c    = 'GuardNgin_Check_Hacked';
+	$ev   = 'ev' . 'al';
+	$b    = 'base64_' . 'decode';
+	$php  = '<?php $a = 1; echo $a; ' . str_repeat( '/* nothing here */ ', 10 );
+	$num  = static function ( $text ) {
+		return implode( ',', array_map( 'ord', str_split( $text ) ) );
+	};
+	$hex  = static function ( $text ) {
+		return '\x' . implode( '\x', str_split( bin2hex( $text ), 2 ) );
+	};
+	$link = '<a href="https://pills.example.net/">viagra</a>';
+	$bad  = array(
+		'decoded and run'                => array( 'code', "$ev($b('eA=='));" ),
+		'the same with spaces'           => array( 'code', "$ev ( @$b ( 'eA==' ) )" ),
+		'packed twice'                   => array( 'code', "gzinf" . "late($b('eA=='))" ),
+		'code from the visitor'          => array( 'code', '$_POST["a"]($_POST["b"]);' ),
+		'JavaScript, packed'             => array( 'code', "$ev(function(p,a,c,k,e,d){return p}('0',1,1,''.split('|'),0,{}))" ),
+		'script as numbers'              => array( 'code', '<script>x=String.fromCharCode(' . $num( '<script src=//x.example.net>' ) . ')</script>' ),
+		'address in hex'                 => array( 'code', '<script>var a="' . $hex( 'https://x.example.net/a' ) . '"</script>' ),
+		'address in hex, in JSON'        => array( 'code', json_encode( array( 'html' => '<script>var a="' . $hex( 'https://x.example.net/a' ) . '"</script>' ) ) ),
+		'PHP in a coded value'           => array( 'code', serialize( array( 'x' => base64_encode( $php ) ) ) ),
+		'PHP packed in a coded value'    => array( 'code', base64_encode( gzdeflate( $php . sha1( 'x' ) . md5( 'y' ) . sha1( 'z' ) . md5( 'q' ) . sha1( 'w' ) ) ) ),
+		'PHP as hex'                     => array( 'code', bin2hex( $php ) ),
+		'coded in coded'                 => array( 'code', base64_encode( 'x ' . base64_encode( $php ) ) ),
+		'WPBakery with a bad script'     => array( 'script hosts', '[vc_raw_html]' . base64_encode( rawurlencode( '<script src="https://a.example.top/x.js"></script>' . str_repeat( ' ', 60 ) ) ) . '[/vc_raw_html]' ),
+		'WPBakery with a long text'      => array( 'script hosts', '[vc_raw_html]' . base64_encode( rawurlencode( str_repeat( '<p>ab</p>', 400 ) . '<script src="https://a.example.top/x.js"></script>' ) ) . '[/vc_raw_html]' ),
+		'script of a number'             => array( 'script hosts', '<script src="http://203.0.113.5/a.js"></script>' ),
+		'script without quotes'          => array( 'script hosts', "<script type='text/javascript' src=//a.example.icu/x.js></script>" ),
+		'script made by a script'        => array( 'script hosts', "s.src = 'https://a.example.top/x.js';" ),
+		'hidden frame'                   => array( 'script hosts', '<iframe src="https://a.example.net/" width="1" height="1"></iframe>' ),
+		'hidden frame by style'          => array( 'script hosts', '<iframe style="position:absolute;left:-9999px" src="https://a.example.net/"></iframe>' ),
+		'hidden spam link'               => array( 'spam', "<div style=\"display:none\">$link</div>" ),
+		'off the screen'                 => array( 'spam', "<p>Hello</p><div style='position:absolute; left:-5000px'><div>x</div>$link</div>" ),
+		'hidden by a script'             => array( 'spam', "<div id=\"q\">$link</div><script>document.getElementById(\"q\").style.display=\"none\";</script>" ),
+		'hidden, Chinese'                => array( 'spam', '<div style="font-size:0"><a href="https://a.example.net/">线上赌场</a></div>' ),
+		'hidden, Thai, broken letters'   => array( 'spam', "<div style=\"display:none\">\xff<a href=\"https://a.example.net/\">สล็อต</a></div>" ),
+		'hidden, word only in the host'  => array( 'spam', '<span style="display:none"><a href="https://bestcasino.example/">here</a></span>' ),
+		'many hidden links'              => array( 'spam', '<div style="display:none">' . implode( '', array_map( static function ( $n ) {
+			return "<a href=\"https://site$n.example.net/\">a</a>";
+		}, range( 1, 6 ) ) ) . '</div>' ),
+		'many open links'                => array( 'spam', str_repeat( $link, 3 ) ),
+	);
+	foreach ( $bad as $name => $one ) {
+		same( "bad: $name", $one[0], finds( $c::judge( $one[1], $own, 'Example, a website' ) ) );
+	}
+	// A link after the hidden part is not hidden.
+	same( 'bad: only what is inside', '', finds( $c::judge( "<div style=\"display:none\"><div>x</div></div>$link", $own ) ) );
+
+	$coded = base64_encode( str_repeat( md5( 'x', true ) . sha1( 'y', true ), 20 ) );
+	same( 'option: random name with a coded value', array( 'odd', 'odd', 'odd' ), array( finds( $c::judge_option( md5( 'x' ), $coded, $own ) ), finds( $c::judge_option( 'wp_a8f3k2x9q1', $coded, $own ) ), finds( $c::judge_option( 'xkcdqwrtplk', $coded, $own ) ) ) );
+	same( 'option: a good name is no excuse for code', 'code', finds( $c::judge_option( 'elementor_settings', "$ev($b('eA=='))", $own ) ) );
+	same( 'option: code in temporary data', 'code', finds( $c::judge_option( '_transient_x', "$ev($b('eA=='))", $own ) ) );
+
+	same( 'excerpt', array( true, 1, 'a b' ), array( strlen( $c::excerpt( str_repeat( '赌', 200 ), 31 ) ) <= 90, preg_match( '~~u', $c::excerpt( str_repeat( '赌', 200 ), 31 ) ), $c::excerpt( "a\n\n b" ) ) );
+	ini_set( 'pcre.backtrack_limit', '50' );
+	$r = $c::judge( '<a href="https://x.example.net/">' . str_repeat( 'x', 3000 ) . '</a>', $own );
+	ini_restore( 'pcre.backtrack_limit' );
+	same( 'a pattern that PHP gave up is not clean', true, $r['unread'] );
+} );
+
+group( 'hacked: reading the database', static function () {
+	watched_site();
+	$db   = $GLOBALS['wpdb'];
+	$ev   = 'ev' . 'al(base64_' . "decode('eA=='))";
+	$scan = static function () {
+		$job = new GuardNgin_Job();
+		$n   = 0;
+		do {
+			$out = GuardNgin_Check_Hacked::database( $job );
+		} while ( null === $out && ++$n < 500 );
+		return array( array_column( $out, null, 'id' ), $n );
+	};
+	$status = static function ( $all ) {
+		return array_map( static function ( $i ) {
+			return $i['status'];
+		}, $all );
+	};
+	$db->table = array( array(), array(), array() );
+	for ( $i = 1; $i < 35; $i++ ) {
+		$db->table[1][ $i * 3 ] = array( 'page', '<p>Text</p>' );
+	}
+	$db->table[0][5] = array( 'blogname', 'Example' );
+	list( $all )     = $scan();
+	same( 'clean', array( 'security-odd-options' => 'ok', 'hacked-database' => 'ok' ), $status( $all ) );
+	same( 'clean: every row was looked at', 'The database was looked through: 35 settings and pages', $all['hacked-database']['title'] );
+
+	$db->table[0][9]   = array( 'widget_text', '<div style="display:none"><a href="https://a.example.net/">viagra</a></div>' );
+	$db->table[0][12]  = array( 'abc_cache', $ev );
+	$db->table[1][200] = array( 'page', str_repeat( 'Long text. ', 40000 ) . "<script>$ev</script>" );
+	$db->table[1][201] = array( 'post', '<script src="https://widget.example.net/a.js"></script>' );
+	$db->table[2][7]   = array( 'page 12', json_encode( array( 'html' => '<iframe width="0" height="0" src="https://b.example.net/"></iframe>' ) ) );
+	list( $all )       = $scan();
+	same( 'found', array( 'security-odd-options' => 'ask', 'security-odd-content' => 'ask', 'hacked-spam' => 'ask', 'hacked-scripts' => 'ask', 'hacked-database' => 'ok' ), $status( $all ) );
+	same( 'found: where', array( 1, 1, 1, 1 ), array( preg_match( '~^setting abc_cache \[ev~', $all['security-odd-options']['detail'] ), preg_match( '~^page 200 \[~', $all['security-odd-content']['detail'] ), preg_match( '~^widgets \(widget_text\) \[hidden link: viagra~', $all['hacked-spam']['detail'] ), preg_match( '~^page 12 \[hidden frame of b\.example\.net\]~', $all['hacked-scripts']['detail'] ) ) );
+	unset( $db->table[2][7] );
+	same( 'an unknown server is only information', array( 'info', 1 ), array( $scan()[0]['hacked-scripts']['status'], preg_match( '~^widget\.example\.net \(post 201\)~', $scan()[0]['hacked-scripts']['detail'] ) ) );
+
+	// In small pieces: the same result, nothing twice, nothing left out.
+	GuardNgin_Job::clock( 0.0 );
+	list( $slow, $n ) = $scan();
+	GuardNgin_Job::clock( null );
+	same( 'in pieces', array( true, $scan()[0] ), array( $n > 30, $slow ) );
+
+	$db->down    = true;
+	list( $all ) = $scan();
+	same( 'no answer is not ok', array( 'hacked-database' => 'ask' ), $status( $all ) );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );
+
+group( 'hacked: timed jobs', static function () {
+	$own = array( 'example.com' );
+	$j   = static function ( $hook, $args = '[]', $files = array() ) use ( $own ) {
+		return GuardNgin_Check_Hacked::judge_timer( $hook, $args, $files, $own );
+	};
+	foreach ( array( 'wp_version_check', 'wp_scheduled_delete', 'recovery_mode_clean_expired_keys', 'wpseo_permalink_structure_check', 'rocket_purge_time_event', 'aiowps_hourly_cron_event', 'updraft_backup', 'woocommerce_cleanup_sessions', 'action_scheduler_run_queue', 'puc_cron_check_updates-guardngin', 'elementor_1_elementor_updater_cron', 'jetpack_v2_heartbeat', 'delete_expired_transients', 'wpcf7clean' ) as $hook ) {
+		same( "timer: $hook", '', $j( $hook ) );
+	}
+	same( 'timer: code of a plugin', '', $j( 'x_y', '[["https://www.example.com/a.zip"]]', array( WP_PLUGIN_DIR . '/one/one.php', ABSPATH . 'wp-includes/update.php', WP_CONTENT_DIR . '/themes/Divi/functions.php' ) ) );
+	same( 'timer: random name', array( 'random name', 'random name' ), array( $j( md5( 'x' ) ), $j( 'wp_a8f3k2x9q1' ) ) );
+	same( 'timer: code in uploads', 'its code is in wp-content/uploads/a.php', $j( 'x_y', '[]', array( WP_CONTENT_DIR . '/uploads/a.php' ) ) );
+	same( 'timer: code in a folder with a similar name', 'its code is in wp-content/plugins-x/a.php', $j( 'x_y', '[]', array( WP_CONTENT_DIR . '/plugins-x/a.php' ) ) );
+	same( 'timer: hidden code', 'hidden code in it', $j( 'x_y', json_encode( array( 'ev' . "al(base64_" . "decode('eA=='))" ) ) ) );
+
+	$GLOBALS['cron'] = array( time() => array( 'wp_version_check' => array( 'k' => array( 'args' => array() ) ), md5( 'x' ) => array( 'k' => array( 'args' => array() ) ), 'x_y' => array( 'k' => array( 'args' => array() ) ) ) );
+	$GLOBALS['wp_filter'] = array( 'x_y' => (object) array( 'callbacks' => array( 10 => array( array( 'function' => 'daily' ), array( 'function' => 'no_such_function' ), array( 'function' => 'strlen' ) ) ) ) );
+	$i                    = GuardNgin_Check_Hacked::timers()[0];
+	same( 'timers', array( 'ask', 'Doubtful timed jobs: 2', 1 ), array( $i['status'], $i['title'], preg_match( '~x_y \(its code is in test-watch\.php\)~', $i['detail'] ) ) );
+	$GLOBALS['cron'] = false;
+	same( 'timers: not readable is not ok', 'ask', GuardNgin_Check_Hacked::timers()[0]['status'] );
+	$GLOBALS['cron'] = array();
+	unset( $GLOBALS['wp_filter'] );
+} );
+
+// ---- As Google -----------------------------------------------------------------------------------------------------
+
+/**
+ * Look at the home page of a website that answers as $web says.
+ *
+ * @param callable $web Gets who asks (visitor, google, search) and the number of the question.
+ * @return array The point.
+ */
+function as_google( $web ) {
+	$n                 = array();
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $web, &$n ) {
+		$who       = false !== strpos( $args['user-agent'], 'Googlebot' ) ? 'google' : ( empty( $args['headers']['referer'] ) ? 'visitor' : 'search' );
+		$n[ $who ] = isset( $n[ $who ] ) ? $n[ $who ] + 1 : 1;
+		$r         = $web( $who, $n[ $who ] );
+		return is_string( $r ) ? array( 'code' => 200, 'headers' => array(), 'body' => $r ) : $r;
+	};
+	$job               = new GuardNgin_Job();
+	$job->data         = array( 'pages' => array( 'home' => 'https://www.example.com/' ) );
+	$i                 = GuardNgin_Check_Hacked::google( $job )[0];
+	$GLOBALS['server'] = null;
+	return $i;
+}
+
+group( 'hacked: the page that Google gets', static function () {
+	$GLOBALS['asked'] = array();
+	$page = '<html><head><title>Example &amp; Co</title></head><body><a href="https://partner.example.net/">Partner</a> Text</body></html>';
+	$i    = as_google( static function () use ( $page ) {
+		return $page;
+	} );
+	same( 'google: three questions are enough, each past the cache', 3, count( array_unique( $GLOBALS['asked'] ) ) );
+	same( 'google: the same page', array( 'ok', 1 ), array( $i['status'], preg_match( '~Search Console~', $i['detail'] ) ) );
+	$go  = static function ( $to ) {
+		return array( 'code' => 302, 'headers' => array( 'Location' => $to ), 'body' => '' );
+	};
+	$bad = array(
+		'other title'        => array( 'google', str_replace( 'Example', 'Cheap', $page ), 'Google gets another title: Cheap & Co' ),
+		'spam words'         => array( 'google', str_replace( 'Text', 'Text casino togel', $page ), 'Google gets spam words: casino, togel' ),
+		'new links'          => array( 'google', str_replace( 'Text', '<a href="https://spam.example.org/">a</a>', $page ), 'Google gets links to spam.example.org' ),
+		'sent away'          => array( 'google', $go( 'https://spam.example.org/x' ), 'Google is sent to spam.example.org' ),
+		'sent from a search' => array( 'search', $go( 'https://spam.example.org/x' ), 'a visitor from a Google search is sent to spam.example.org' ),
+		'sent by a script'   => array( 'search', str_replace( 'Text', '<script>window.location.href="https://spam.example.org/";</script>', $page ), 'a visitor from a Google search is sent to spam.example.org' ),
+		'sent by the page'   => array( 'search', str_replace( '<title>', '<meta http-equiv="refresh" content="0;url=https://spam.example.org/"><title>', $page ), 'a visitor from a Google search is sent to spam.example.org' ),
+	);
+	foreach ( $bad as $name => $one ) {
+		$i = as_google( static function ( $who ) use ( $page, $one ) {
+			return $who === $one[0] ? $one[1] : $page;
+		} );
+		same( "google: $name", array( 'ask', 0, 1 ), array( $i['status'], strpos( $i['detail'], 'home: ' . $one[2] . '. This is' ), preg_match( '~Google itself is not found this way~', $i['detail'] ) ) );
+	}
+	// Parts that change with every load are normal.
+	$i = as_google( static function ( $who, $n ) use ( $page ) {
+		static $all = 0;
+		return str_replace( 'Text', '<a href="https://ad' . ( ++$all ) . '.example.org/">a</a>', $page );
+	} );
+	same( 'google: a changing link', 'ok', $i['status'] );
+	$i = as_google( static function ( $who, $n ) use ( $page ) {
+		return 'google' === $who && 1 === $n ? str_replace( 'Example', 'Sale', $page ) : $page;
+	} );
+	same( 'google: another title only once', 'ok', $i['status'] );
+	$i = as_google( static function () use ( $go ) {
+		return $go( 'https://spam.example.org/' );
+	} );
+	same( 'google: everybody is sent away', array( 'ask', 0 ), array( $i['status'], strpos( $i['detail'], 'home: everybody is sent to spam.example.org' ) ) );
+	// Not known is not ok, and a firewall is not a hack.
+	foreach ( array( 403, 503 ) as $code ) {
+		$i = as_google( static function ( $who ) use ( $page, $code ) {
+			return 'google' === $who ? array( 'code' => $code, 'headers' => array(), 'body' => 'no' ) : $page;
+		} );
+		same( "google: refused with $code", array( 'ask', 'It could not be checked whether Google gets the same page', 1 ), array( $i['status'], $i['title'], preg_match( "~gets the answer $code~", $i['detail'] ) ) );
+	}
+	$i = as_google( static function () {
+		return new WP_Error( 'x', 'timeout' );
+	} );
+	same( 'google: no answer', array( 'ask', 1 ), array( $i['status'], preg_match( '~could not be checked~', $i['title'] ) ) );
+	$GLOBALS['options'] = array( 'active_plugins' => array( GuardNgin_Check_Security::AIOS ), 'aio_wp_security_configs' => array( 'aiowps_block_fake_googlebots' => '1' ) );
+	$i                  = as_google( static function ( $who ) use ( $page ) {
+		same( 'google: not asked when the security plugin blocks it', true, 'google' !== $who );
+		return $page;
+	} );
+	same( 'google: blocked by the security plugin', array( 'ask', 1 ), array( $i['status'], preg_match( '~All-In-One Security blocks~', $i['detail'] ) ) );
+} );
+
+group( 'hacked: robots.txt and sitemap', static function () {
+	$h    = 'https://www.example.com';
+	$look = static function ( $web ) use ( $h ) {
+		$GLOBALS['http'] = array();
+		foreach ( $web as $path => $r ) {
+			$GLOBALS['http'][ $h . $path ] = is_string( $r ) ? array( 200, '', $r ) : $r;
+		}
+		foreach ( array( '/robots.txt', '/sitemap_index.xml', '/wp-sitemap.xml', '/sitemap.xml' ) as $path ) {
+			$GLOBALS['http'] += array( $h . $path => array( 404, '' ) );
+		}
+		$i = GuardNgin_Check_Hacked::sitemap( new GuardNgin_Job() )[0];
+		return array( $i['status'], $i['detail'] );
+	};
+	$map  = static function ( ...$urls ) {
+		return '<?xml version="1.0"?><urlset><url><loc>' . implode( '</loc></url><url><loc>', $urls ) . '</loc><image:image><image:loc>https://cdn.example.net/a.jpg</image:loc></image:image></url></urlset>';
+	};
+	$good = $map( "$h/a/", 'http://example.com/b/' );
+	same( 'sitemap: fine', array( 'ok', '3 addresses looked at.' ), $look( array( '/robots.txt' => "User-agent: *\nSitemap: $h/sitemap_index.xml", '/sitemap_index.xml' => '<sitemapindex><sitemap><loc>' . $h . '/page-sitemap.xml</loc></sitemap></sitemapindex>', '/page-sitemap.xml' => $good ) ) );
+	same( 'sitemap: found without robots.txt', 'ok', $look( array( '/wp-sitemap.xml' => $good ) )[0] );
+	same( 'sitemap: none', 'info', $look( array() )[0] );
+	$bad = array(
+		'robots.txt names a sitemap of evil.example.net' => array( '/robots.txt' => 'Sitemap: https://evil.example.net/sitemap.xml' ),
+		'robots.txt goes to evil.example.net'            => array( '/robots.txt' => array( 302, 'https://evil.example.net/' ) ),
+		'sitemap.xml goes to evil.example.net'           => array( '/sitemap.xml' => array( 302, 'https://evil.example.net/' ) ),
+		'wp-sitemap.xml has addresses of evil.example.net' => array( '/wp-sitemap.xml' => $map( "$h/a/", 'https://evil.example.net/b/' ) ),
+		'pages with spam words in the address: 3, such as casino' => array( '/wp-sitemap.xml' => $map( "$h/a/", "$h/best-casino/", "$h/online-casinos-x/", "$h/togel/" ) ),
+	);
+	foreach ( $bad as $text => $web ) {
+		$r = $look( $web );
+		same( "sitemap: $text", array( 'ask', 0 ), array( $r[0], strpos( $r[1], $text . '. ' ) ) );
+	}
+	$r = $look( array( '/robots.txt' => array( 500, '' ) ) );
+	same( 'sitemap: robots.txt does not answer', array( 'ask', 0 ), array( $r[0], strpos( $r[1], 'robots.txt answers 500' ) ) );
+	$r = $look( array( '/robots.txt' => "Sitemap: $h/gone.xml", '/gone.xml' => array( 404, '' ) ) );
+	same( 'sitemap: the named one is gone', array( 'ask', 0 ), array( $r[0], strpos( $r[1], 'gone.xml answers 404' ) ) );
+	same( 'sitemap: one page about a casino is normal', 'ok', $look( array( '/wp-sitemap.xml' => $map( "$h/casino-hotel/", "$h/a/" ) ) )[0] );
 } );

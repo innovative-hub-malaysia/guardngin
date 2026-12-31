@@ -283,7 +283,7 @@ class GuardNgin_Check_Hacked {
 				$add( 'value', 0 === strlen( $m[0] ) % 2 ? hex2bin( $m[0] ) : '', $m[1] );
 				continue;
 			}
-			$bin = base64_decode( substr( $m[0], 0, 4 * (int) floor( strlen( rtrim( $m[0], '=' ) ) / 4 ) ) ); // phpcs:ignore
+			$bin = base64_decode( $m[0] ); // phpcs:ignore
 			// Packed: unpack a limited part. Pictures and random values give nothing.
 			foreach ( array( 'gzinflate', 'gzuncompress', 'gzdecode' ) as $unpack ) {
 				$big = function_exists( $unpack ) ? @$unpack( $bin, self::PIECE ) : false; // phpcs:ignore
@@ -293,7 +293,7 @@ class GuardNgin_Check_Hacked {
 				}
 			}
 			// WPBakery puts the HTML in the address form first.
-			$add( 'value', preg_match( '~^(?:%[0-9a-f]{2}|[\w.\~+-])+$~i', substr( $bin, 0, 2000 ) ) ? rawurldecode( $bin ) : $bin, $m[1] );
+			$add( 'value', preg_match( '~^(?:%[0-9a-f]{2}|[\w.\~+-])++%?[0-9a-f]?$~i', substr( $bin, 0, 2000 ) ) ? rawurldecode( $bin ) : $bin, $m[1] );
 		}
 		foreach ( $all( '~fromCharCode\s*\(((?:\s*(?:0x[0-9a-f]+|\d+)\s*,){9,}+\s*(?:0x[0-9a-f]+|\d+)\s*)\)~i' ) as $m ) {
 			$codes = '';
@@ -760,8 +760,11 @@ class GuardNgin_Check_Hacked {
 	 * @return array|null
 	 */
 	public static function google( $job ) {
+		if ( ! isset( $job->data['pages'] ) ) {
+			$job->data['pages'] = array_slice( GuardNgin_Tools::sample_pages(), 0, 3 );
+		}
 		$aios       = (array) get_option( 'aio_wp_security_configs', array() );
-		$job->data += array( 'pages' => array_slice( GuardNgin_Tools::sample_pages(), 0, 3 ), 'got' => array(), 'bad' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
+		$job->data += array( 'got' => array(), 'bad' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
 		$own        = self::own_hosts();
 		$eyes       = $job->data['closed'] ? array( 'visitor', 'search' ) : array( 'visitor', 'google', 'search' );
 		while ( $job->data['pages'] ) {
