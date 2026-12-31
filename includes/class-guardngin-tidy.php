@@ -579,16 +579,26 @@ class GuardNgin_Tidy {
 	public static function to_myisam( $names ) {
 		global $wpdb;
 		$list = array();
-		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) ) as $row ) {
-			if ( 'InnoDB' === $row->Engine && in_array( $row->Name, (array) $names, true ) ) {
+		$gone = array_combine( (array) $names, (array) $names );
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
+		if ( ! $rows ) {
+			return array( 'ok' => false, 'message' => 'The database gave no list of its tables. Nothing was changed.' );
+		}
+		foreach ( $rows as $row ) {
+			if ( 'InnoDB' === $row->Engine && isset( $gone[ $row->Name ] ) ) {
 				$list[] = $row->Name;
 			}
+			unset( $gone[ $row->Name ] );
+		}
+		$say = $gone ? ' Not there any more: ' . GuardNgin_Tools::join( array_values( $gone ), 20 ) . '.' : '';
+		if ( $gone && count( $gone ) === count( (array) $names ) ) {
+			return array( 'ok' => false, 'message' => 'Nothing was changed.' . $say );
 		}
 		$r    = self::turn( $list, 'MyISAM', 2 * self::NIGHT );
 		$left = count( $list ) - count( $r['done'] );
 		return $left
-			? array( 'ok' => false, 'message' => 'Changed back: ' . count( $r['done'] ) . '. Still InnoDB: ' . $left . '. Try it again.' . ( $r['failed'] ? ' The database said: ' . current( $r['failed'] ) : '' ) )
-			: array( 'ok' => true, 'message' => 'The tables have the old type again.' );
+			? array( 'ok' => false, 'message' => 'Changed back: ' . count( $r['done'] ) . '. Still InnoDB: ' . $left . '. Try it again.' . ( $r['failed'] ? ' The database said: ' . current( $r['failed'] ) : '' ) . $say )
+			: array( 'ok' => true, 'message' => 'The tables have the old type again.' . $say );
 	}
 
 	/**

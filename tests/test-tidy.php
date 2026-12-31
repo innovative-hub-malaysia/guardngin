@@ -394,6 +394,15 @@ group( 'tables: the change', static function () {
 	same( 'undo: only the named ones that are there', array( true, array( 'ab_a' => $I, 'ab_b' => 'InnoDB', 'ab_c' => $I ) ), array( GuardNgin_Tidy::to_myisam( array( 'ab_a', 'ab_gone', 'ab_c' ) )['ok'], $db->type ) );
 	$db = isam( array( 'ab_a' => 'InnoDB' ), array( 'no' => array( 'ab_a' => 'x' ) ) );
 	same( 'undo: says when it did not work', false, GuardNgin_Tidy::to_myisam( array( 'ab_a' ) )['ok'] );
+	// Tables that somebody has deleted since.
+	isam( array( 'ab_a' => 'InnoDB', 'ab_c' => $I ) );
+	same( 'undo: names the tables that are gone', array( 'ok' => true, 'message' => 'The tables have the old type again. Not there any more: ab_gone, ab_x.' ), GuardNgin_Tidy::to_myisam( array( 'ab_a', 'ab_gone', 'ab_c', 'ab_x' ) ) );
+	isam( array( 'ab_a' => 'InnoDB', 'ab_b' => 'InnoDB' ), array( 'no' => array( 'ab_a' => 'x' ) ) );
+	same( 'undo: also when another one did not work', 'Changed back: 1. Still InnoDB: 1. Try it again. The database said: x Not there any more: ab_gone.', GuardNgin_Tidy::to_myisam( array( 'ab_a', 'ab_b', 'ab_gone' ) )['message'] );
+	isam( array() );
+	same( 'undo: no list is not the same as gone', 'The database gave no list of its tables. Nothing was changed.', GuardNgin_Tidy::to_myisam( array( 'ab_a' ) )['message'] );
+	$db = isam( array( 'ab_b' => 'InnoDB' ) );
+	same( 'undo: all are gone, so it is no success', array( array( 'ok' => false, 'message' => 'Nothing was changed. Not there any more: ab_a, ab_gone.' ), array( 'ab_b' => 'InnoDB' ) ), array( GuardNgin_Tidy::to_myisam( array( 'ab_a', 'ab_gone' ) ), $db->type ) );
 } );
 
 group( 'tables: the point', static function () {
