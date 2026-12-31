@@ -305,7 +305,12 @@ class GuardNgin_Fixes {
 		return self::options( array( 'users_can_register' => '0' ), 'Registration is off.' );
 	}
 
-	/** No PHP in uploads. @return array */
+	/**
+	 * No PHP in uploads.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
 	private static function do_uploads_no_php( $auto ) {
 		return GuardNgin_Rules::add_php( $auto );
 	}
