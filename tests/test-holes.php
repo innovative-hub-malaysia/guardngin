@@ -302,5 +302,56 @@ group( 'plugins that nobody looks after', static function () {
 	$GLOBALS['org']['hello-dolly'] = $keep;
 } );
 
+group( 'updates that do not fit', static function () {
+	file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
+	$cf7   = $GLOBALS['holes_cf7'];
+	$other = 'other/other.php';
+	holes_site( array( $cf7 => array( 'Contact Form 7', '6.2.4', 'org', '6.2.7' ), $other => array( 'Other', '1', 'own', '2' ) ) );
+	$needs = static function ( $file, $php, $wp ) {
+		$o = $GLOBALS['site_options']['_site_transient_update_plugins']->response[ $file ];
+		$o->requires_php = $php;
+		$o->requires     = $wp;
+	};
+	$look = static function () {
+		return array_column( GuardNgin_Check_Updates::compare(), null, 'id' );
+	};
+	$needs( $cf7, '99.3', '7.1' );
+	$needs( $other, '7.4', '6.2' );
+	$all = $look();
+	same( 'fit: only what fits is offered', array( 'Plugin updates: 1', 0 ), array( $all['updates-plugins']['title'], strpos( $all['updates-plugins']['detail'], 'Other 1 > 2.' ) ) );
+	same( 'fit: PHP', array( 'ask', 0, 1, 'hosting' ), array( $all['updates-need-php']['status'], strpos( $all['updates-need-php']['detail'], 'Contact Form 7 6.2.7 needs PHP 99.3. This website has PHP ' . PHP_VERSION . '. Do not install them' ), preg_match( '~hosting company for PHP 99\.3 or newer~', $all['updates-need-php']['detail'] ), GuardNgin_Tools::place( array( 'items' => array( $all['updates-need-php'] ) ) )['items'][0]['where'] ) );
+	same( 'fit: nothing else is said', array( false, false ), array( isset( $all['updates-need-wordpress'] ), isset( $all['updates-need-unknown'] ) ) );
+	same( 'fit: a hole says it too', 1, preg_match( '~Backup first\. It needs PHP 99\.3 first\.~', holes_round()['updates-hole-plugin-contact-form-7-6-2-5']['detail'] ) );
+
+	$needs( $other, false, '7.3' );
+	$all = $look();
+	same( 'fit: nothing fits', array( 'info', 'No plugin update that fits this website' ), array( $all['updates-plugins']['status'], $all['updates-plugins']['title'] ) );
+	same( 'fit: WordPress', 'Other 2 needs WordPress 7.3. This website has WordPress 7.2. First update WordPress to 7.3 or newer: Dashboard > Updates.', $all['updates-need-wordpress']['detail'] );
+	$GLOBALS['wp_is'] = '7.3-RC1';
+	same( 'fit: a test version counts, as in WordPress', false, isset( $look()['updates-need-wordpress'] ) );
+	$GLOBALS['wp_is'] = '7.2';
+	$needs( $other, PHP_VERSION, '7.2.0' );
+	same( 'fit: exactly this version', false, isset( $look()['updates-need-wordpress'] ) );
+	$needs( $other, null, null );
+	$all = $look();
+	same( 'fit: the maker does not say it', array( 'Updates that do not say what they need: 1', 0, 'Plugin updates: 1' ), array( $all['updates-need-unknown']['title'], strpos( $all['updates-need-unknown']['detail'], 'Other 2.' ), $all['updates-plugins']['title'] ) );
+
+	$GLOBALS['themes'] = array( 'shop' => new Fake_Theme( 'Shop', '1.0' ) );
+	$GLOBALS['site_options']['_site_transient_update_themes'] = (object) array( 'response' => array( 'shop' => array( 'new_version' => '2.0', 'requires' => '9.0', 'requires_php' => '7.4' ), 'gone' => array( 'new_version' => '2.0' ) ) );
+	$all = $look();
+	same( 'fit: themes', array( 'No theme update that fits this website', 0 ), array( $all['updates-themes']['title'], strpos( $all['updates-need-wordpress']['detail'], 'Shop 2.0 needs WordPress 9.0.' ) ) );
+
+	$core = static function ( $php ) {
+		$GLOBALS['site_options']['_site_transient_update_core'] = (object) array( 'updates' => array( (object) array( 'response' => 'upgrade', 'current' => '8.0', 'php_version' => $php ) ) );
+	};
+	$core( '7.4' );
+	same( 'fit: WordPress itself', 'Version 8.0 is ready. Backup first.', $look()['updates-core']['detail'] );
+	$core( '99.0' );
+	$all = $look();
+	same( 'fit: not WordPress itself', array( 'Version 8.0 does not fit this website yet: it needs PHP 99.0. Do not update before that.', 0 ), array( $all['updates-core']['detail'], strpos( $all['updates-need-php']['detail'], 'WordPress 8.0 needs PHP 99.0' ) ) );
+	$GLOBALS['site_options'] = array();
+	same( 'fit: nothing waits', array( 'Newest version.', false, false ), array( $look()['updates-core']['detail'], isset( $look()['updates-need-unknown'] ), isset( $look()['updates-need-php'] ) ) );
+} );
+
 // The other files have their own small website.
 $GLOBALS['server'] = null;

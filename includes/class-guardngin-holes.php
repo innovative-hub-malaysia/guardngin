@@ -91,7 +91,7 @@ class GuardNgin_Holes {
 	/**
 	 * WordPress, all plugins (also switched-off ones) and all themes on this website, without GuardNgin itself.
 	 *
-	 * @return array Each with kind, slug, key, name, version, org (WordPress says it is from wordpress.org), new, ask.
+	 * @return array Each with kind, slug, key, name, version, org (WordPress says it is from wordpress.org), new, offer, ask.
 	 */
 	public static function things() {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -147,6 +147,7 @@ class GuardNgin_Holes {
 			'org'     => false,
 			'other'   => false,
 			'new'     => $offer && isset( $offer->new_version ) ? (string) $offer->new_version : '',
+			'offer'   => $offer,
 			'ask'     => (bool) preg_match( '~^[a-z0-9][a-z0-9._-]*$~', $slug ),
 		);
 	}

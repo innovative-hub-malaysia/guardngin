@@ -91,6 +91,8 @@ group( 'where: every point is decided', static function () {
 		'updates-closed-',
 		'updates-old',
 		'updates-old-unasked',
+		'updates-need-wordpress',
+		'updates-need-unknown',
 		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-config-mode', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-login-name', 'security-https-redirect', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
 		'files-core', 'files-parents', 'files-core-changed', 'files-core-missing', 'files-plugins', 'files-plugins-unknown',
 		'speed-rocket', 'speed-cache-life', 'speed-delay', 'speed-divi', 'speed-used-css', 'speed-answer',
