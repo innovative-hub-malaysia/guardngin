@@ -17,7 +17,7 @@ function server( $how ) {
 		$file            = $GLOBALS['uploads'] . '/' . $name;
 		$text            = is_file( $GLOBALS['uploads'] . '/.htaccess' ) ? file_get_contents( $GLOBALS['uploads'] . '/.htaccess' ) : '';
 		$say             = static function ( $code, $body = '', $type = 'text/html' ) {
-			return array( 'code' => $code, 'headers' => array( 'content-type' => $type ), 'body' => $body );
+			return array( 'code' => $code, 'headers' => array( 'content-type' => $type ) + ( isset( $GLOBALS['front'] ) ? $GLOBALS['front'] : array() ), 'body' => $body );
 		};
 		if ( isset( $GLOBALS['during'] ) ) {
 			$GLOBALS['during']( $text );
@@ -282,7 +282,8 @@ webp_rules( 'only when it is safe', static function () {
 	server( 'silent' );
 	same( 'webp no answer says nothing about the server', array( false, false, array(), '', '', false ), webp_state() );
 	server( 'always' );
-	same( 'webp an old browser gets the copy too: the rule does not stay', array( false, false, array(), 'no', 'server', false ), webp_state() );
+	same( 'webp an old browser gets the copy too: the rule does not stay', array( false, false, array(), 'no', 'cache', false ), webp_state() );
+	delete_option( GuardNgin_Rules::STATE );
 	file_put_contents( "$up/2026/a b.jpg.webp", 'x' );
 	htaccess( '# of somebody else' );
 	same( 'webp check: old browsers cannot show it', array( array( 'pictures-rule', 'ask', '', 'hosting' ), 'no' ), array( webp_point(), GuardNgin_Rules::sending() ) );
@@ -326,7 +327,7 @@ webp_rules( 'PHP stops', static function () {
 function webp_point() {
 	$job = new GuardNgin_Job( array() );
 	foreach ( GuardNgin_Tools::place( array( 'items' => GuardNgin_Check_Pictures::uploads( $job ) ) )['items'] as $i ) {
-		if ( in_array( $i['id'], array( 'pictures-rule', 'pictures-not-sent' ), true ) ) {
+		if ( in_array( $i['id'], array( 'pictures-rule', 'pictures-not-sent', 'pictures-cdn' ), true ) ) {
 			return array( $i['id'], $i['status'], $i['fix'], isset( $i['where'] ) ? $i['where'] : '' );
 		}
 	}
@@ -562,4 +563,75 @@ webp_rules( 'rules above uploads', static function () {
 	} finally {
 		unlink( $above );
 	}
+} );
+
+group( 'cdn headers', static function () {
+	foreach ( array( array( 'cf-cache-status' => 'HIT' ), array( 'x-cache' => 'MISS' ), array( 'x-served-by' => 'x' ), array( 'x-proxy-cache' => 'HIT' ), array( 'cdn-cache' => 'HIT' ), array( 'age' => '5', 'via' => '1.1 varnish' ), array( 'server' => 'cloudflare' ) ) as $yes ) {
+		same( 'cdn: ' . key( $yes ), true, '' !== GuardNgin_Rules::cdn( $yes ) );
+	}
+	same( 'cdn: a normal server', '', GuardNgin_Rules::cdn( array( 'server' => 'Apache', 'content-type' => 'image/jpeg', 'cache-control' => 'max-age=5', 'vary' => 'Accept', 'etag' => 'x', 'age' => '0' ) ) );
+} );
+
+/** A cache that ignores Vary, in front of the server. It asks the server for an address with a number each time. */
+function mixing() {
+	server( 'follow' );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['kept']   = array();
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real ) {
+		if ( strpos( $url, '?' ) ) {
+			return $real( $url, $args );
+		}
+		if ( ! isset( $GLOBALS['kept'][ $url ] ) ) {
+			$GLOBALS['kept'][ $url ] = $real( $url, $args );
+		}
+		return $GLOBALS['kept'][ $url ];
+	};
+}
+
+webp_rules( 'a CDN in front', static function () {
+	try {
+		$GLOBALS['front'] = array( 'cf-cache-status' => 'DYNAMIC' );
+		$r                = GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
+		same( 'cdn: nothing is written, no copies', array( false, null, 'cdn', 'no' ), array( $r['ok'], htaccess(), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending() ) );
+		same( 'cdn: a calm point without a button', array( 'pictures-cdn', 'ask', '', 'hosting' ), webp_point() );
+		same( 'cdn: the rule for PHP does not care', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
+	} finally {
+		unset( $GLOBALS['front'] );
+	}
+} );
+
+webp_rules( 'a cache without a header that mixes', static function () {
+	mixing();
+	same( 'mix: the test with the plain address finds it', array( false, null, 'cache', 'no' ), array( GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'], htaccess(), GuardNgin_Rules::why_not( 'webp' ), GuardNgin_Rules::sending() ) );
+	$s                 = get_option( GuardNgin_Rules::STATE );
+	$s['webp']['time'] = time() - 400 * DAY_IN_SECONDS;
+	update_option( GuardNgin_Rules::STATE, $s );
+	same( 'mix: also not tried again after a year', 'cache', GuardNgin_Rules::why_not( 'webp' ) );
+} );
+
+webp_rules( 'a cache that comes later', static function () {
+	server( 'follow' );
+	GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
+	$file   = $GLOBALS['uploads'] . '/2026/a b.jpg';
+	$served = new ReflectionMethod( 'GuardNgin_Check_Pictures', 'served' );
+	PHP_VERSION_ID < 80100 && $served->setAccessible( true );
+	is_file( "$file.webp" ) || file_put_contents( "$file.webp", 'copy' );
+	same( 'later: good', array( 'ok', array( 'webp' ) ), array( $served->invoke( null, $file )['status'], GuardNgin_Rules::here() ) );
+	// One wrong answer is not enough.
+	$real              = $GLOBALS['server'];
+	$n                 = 0;
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, &$n ) {
+		return $real( $url, 2 === ++$n ? array( 'headers' => array( 'Accept' => 'image/webp' ) ) : $args );
+	};
+	$served->invoke( null, $file );
+	same( 'later: one wrong answer changes nothing', array( array( 'webp' ), 3 ), array( GuardNgin_Rules::here(), $n ) );
+	mixing();
+	$answer = $served->invoke( null, $file );
+	$log    = GuardNgin_Fixes::log();
+	same( 'later: our rule is out by itself, and in History', array( null, 'cache', 'webp-out', 'automatic', true ), array( htaccess(), GuardNgin_Rules::why_not( 'webp' ), end( $log )['fix'], end( $log )['by'], end( $log )['ok'] ) );
+	$i = GuardNgin_Check_Pictures::copies( $answer, 1 );
+	same( 'later: the point says to clear the cache', array( 'pictures-cdn', 'ask', '', true, 'no' ), array( $i['id'], $i['status'], $i['fix'], false !== strpos( $i['detail'], 'Clear that cache once' ), GuardNgin_Rules::sending() ) );
+	$n = count( $log );
+	$served->invoke( null, $file );
+	same( 'later: done once', $n, count( GuardNgin_Fixes::log() ) );
 } );

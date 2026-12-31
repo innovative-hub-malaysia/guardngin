@@ -47,6 +47,7 @@ class GuardNgin_Tools {
 			'speed-autoload'         => 'hosting',
 			'pictures-new'           => 'hosting',
 			'pictures-rule'          => 'hosting',
+			'pictures-cdn'           => 'hosting',
 			'pictures-late'          => 'hosting',
 			'house-leftovers'        => 'hosting',
 			'house-bk-pictures'      => 'hosting',

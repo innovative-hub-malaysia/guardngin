@@ -137,17 +137,20 @@ class GuardNgin_Check_Pictures {
 		$ok  = $served ? 'ok' === $served['status'] : null;
 		$bad = $served && 'ask' === $served['status'];
 		if ( $ok || $bad ) {
-			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone' ), true ) ? 'no' : null ) );
+			GuardNgin_Rules::set_sending( $ok ? 'yes' : ( in_array( GuardNgin_Rules::why_not( 'webp' ), array( 'server', 'undone', 'cdn', 'cache' ), true ) ? 'no' : null ) );
 		}
 		if ( $ok || ( ! $bad && 'yes' === GuardNgin_Rules::sending() ) ) {
 			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : '' );
 		}
-		if ( $bad && ! empty( $served['old'] ) ) {
-			// Old browsers get a picture that they cannot show. No rule of ours does that, and no copy may be added.
+		$why = GuardNgin_Rules::why_not( 'webp' );
+		if ( $bad && ! empty( $served['old'] ) && 'cache' !== $why ) {
+			// Old browsers get a picture that they cannot show, and not because of us. No copy may be added.
 			GuardNgin_Rules::set_sending( 'no' );
 			return $served;
 		}
-		$why = GuardNgin_Rules::why_not( 'webp' );
+		if ( in_array( $why, array( 'cdn', 'cache' ), true ) ) {
+			return $t::item( 'pictures-cdn', 'ask', 'cache' === $why ? 'GuardNgin took its rule for WebP out: browsers that cannot show WebP got it too' : 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', ( 'cache' === $why ? GuardNgin_Rules::MIXED . ' Clear that cache once. ' : '' ) . 'The pictures work as before. Ask the hosting company, or whoever looks after the CDN, whether it keeps two versions of one address (Vary: Accept), or let the CDN make WebP itself.' );
+		}
 		if ( GuardNgin_Rules::stuck() ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies waits: uploads/.htaccess is not in order yet', 'See the part Files.' );
 		}
@@ -186,10 +189,18 @@ class GuardNgin_Check_Pictures {
 		$up  = wp_get_upload_dir();
 		$url = $up['baseurl'] . str_replace( '%2F', '/', rawurlencode( substr( wp_normalize_path( $file ), strlen( wp_normalize_path( $up['basedir'] ) ) ) ) );
 		$is  = array();
-		foreach ( array( 'image/webp,*/*', 'image/png,image/jpeg' ) as $accept ) {
+		$old = 'image/png,image/jpeg';
+		foreach ( array( 'image/webp,*/*', $old, $old ) as $n => $accept ) {
+			if ( 2 === $n && 'webp' !== $is[1] ) {
+				break; // Asked twice only when the answer is bad.
+			}
 			$r    = $t::get( $url, array( 'timeout' => 6, 'headers' => array( 'Accept' => $accept ), 'limit_response_size' => 2048 ) );
 			$type = isset( $r['headers']['content-type'] ) ? $r['headers']['content-type'] : '';
-			$is[] = 200 === $r['code'] ? ( false !== strpos( is_array( $type ) ? end( $type ) : $type, 'webp' ) ? 'webp' : 'other' ) : 'error';
+			$is[ min( 1, $n ) ] = 200 === $r['code'] ? ( false !== strpos( is_array( $type ) ? end( $type ) : $type, 'webp' ) ? 'webp' : 'other' ) : 'error';
+		}
+		if ( 'webp' === $is[1] && in_array( 'webp', GuardNgin_Rules::here(), true ) && ! GuardNgin_Rules::blocked() && ! GuardNgin_Rules::stuck() ) {
+			// Our own rule does harm here: out, without waiting for a person.
+			GuardNgin_Fixes::apply( 'webp-out', 'automatic' );
 		}
 		return self::judge_served( $is[0], $is[1], self::rule() );
 	}

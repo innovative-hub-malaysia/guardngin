@@ -27,6 +27,7 @@ class GuardNgin_Rules {
 	const LIMIT = 25;
 	const WAIT  = 60;
 
+	const MIXED = 'Browsers that cannot show WebP got a WebP picture: a cache or CDN in front of the website mixes them up.';
 	const STUCK = 'An earlier change of uploads/.htaccess is not finished yet. Nothing was changed.';
 
 	/** After this time a rule that did not work is tried again: the website may have moved. */
@@ -61,6 +62,20 @@ class GuardNgin_Rules {
 	 * @var bool
 	 */
 	private static $auto = false;
+
+	/**
+	 * Header of a cache or CDN in front of the website, seen in an answer of this test.
+	 *
+	 * @var string
+	 */
+	private static $cdn = '';
+
+	/**
+	 * Why the rule does not stay, when the test says no.
+	 *
+	 * @var string
+	 */
+	private static $why = 'server';
 
 	/**
 	 * When must this test be over? 0 = no test.
@@ -413,11 +428,12 @@ class GuardNgin_Rules {
 	 * Why is this rule not there, as far as GuardNgin knows?
 	 *
 	 * @param string $rule php or webp.
-	 * @return string server = it did not work here, undone = a person took it out, picture = nothing to test with, empty = not tried.
+	 * @return string server = it did not work here, cdn = a cache in front may mix up the two, cache = it did mix them up,
+	 *                undone = a person took it out, picture = nothing to test with, empty = not tried.
 	 */
 	public static function why_not( $rule ) {
 		$s = self::state( $rule );
-		return isset( $s['why'], $s['time'] ) && ( 'undone' === $s['why'] || $s['time'] > time() - self::AGAIN ) ? $s['why'] : '';
+		return isset( $s['why'], $s['time'] ) && ( in_array( $s['why'], array( 'undone', 'cache' ), true ) || $s['time'] > time() - self::AGAIN ) ? $s['why'] : '';
 	}
 
 	/**
@@ -425,16 +441,38 @@ class GuardNgin_Rules {
 	 *
 	 * @param string $path   Path in uploads.
 	 * @param string $accept What the browser can show.
+	 * @param bool   $plain  The address as visitors use it: then a cache in front may answer.
 	 * @return array code and body.
 	 */
-	private static function ask( $path, $accept = 'image/png,image/jpeg' ) {
+	private static function ask( $path, $accept = 'image/png,image/jpeg', $plain = false ) {
 		$url = wp_get_upload_dir()['baseurl'] . '/' . str_replace( '%2F', '/', rawurlencode( $path ) );
 		$time = self::$until ? min( 5, ( self::$until - microtime( true ) ) / 2 ) : 5;
 		if ( $time < 0.5 ) {
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
 		// The number at the end: no cache may answer. One redirect at most, so one question takes at most twice the time.
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => 1, 'headers' => array( 'Accept' => $accept ) ) );
+		$r         = GuardNgin_Tools::get( $plain ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => 1, 'headers' => array( 'Accept' => $accept ) ) );
+		self::$cdn = self::$cdn ? self::$cdn : self::cdn( $r['headers'] );
+		return $r;
+	}
+
+	/**
+	 * Does this answer come through a cache or CDN? Many of them keep one file per address and do not look at Vary.
+	 *
+	 * @param array $headers Headers, small letters.
+	 * @return string Name of the header, or empty.
+	 */
+	public static function cdn( $headers ) {
+		foreach ( array_keys( $headers ) as $name ) {
+			if ( preg_match( '~^(cf-(cache-status|ray)$|cdn-|x-(served-by$|varnish|cdn|hcdn|bdcdn|qc-|sucuri|amz-cf-|akamai|edge-|fastly|azure-ref)|x-([a-z]+-)*cache)~', $name ) ) {
+				return $name;
+			}
+		}
+		$server = isset( $headers['server'] ) && is_string( $headers['server'] ) ? $headers['server'] : '';
+		if ( preg_match( '~cloudflare|cloudfront|bunnycdn|akamai|sucuri|keycdn~i', $server, $m ) ) {
+			return $m[0];
+		}
+		return isset( $headers['age'], $headers['via'] ) ? 'age' : '';
 	}
 
 	/**
@@ -492,10 +530,10 @@ class GuardNgin_Rules {
 	 * @param string $file Picture.
 	 * @return array For a new and an old browser: copy, picture, other (another file or an error) or none (no answer).
 	 */
-	private static function sends( $file ) {
+	private static function sends( $file, $plain = false ) {
 		$out = array();
 		foreach ( array( 'image/webp,*/*', 'image/png,image/jpeg' ) as $accept ) {
-			$r    = self::ask( self::path( $file ), $accept );
+			$r    = self::ask( self::path( $file ), $accept, $plain );
 			$type = isset( $r['headers']['content-type'] ) ? $r['headers']['content-type'] : '';
 			$webp = false !== strpos( is_array( $type ) ? end( $type ) : $type, 'webp' );
 			$is   = $r['code'] ? 'other' : 'none';
@@ -532,7 +570,7 @@ class GuardNgin_Rules {
 			}
 			self::$mine = '';
 		}
-		self::remember( $rule, false === $ok ? array( 'why' => 'server', 'time' => time() ) : null );
+		self::remember( $rule, false === $ok ? array( 'why' => self::$why, 'time' => time() ) : null );
 		$ok && self::remember( 'known', md5( implode( "\n", GuardNgin_Parents::lost() ) ) );
 		return $ok;
 	}
@@ -558,6 +596,9 @@ class GuardNgin_Rules {
 		if ( $ok ) {
 			return array( 'ok' => true, 'message' => $good, 'old' => array(), 'new' => array() );
 		}
+		if ( false === $ok && 'cache' === self::$why ) {
+			return array( 'ok' => false, 'message' => self::MIXED . ' The rule was taken out again.' );
+		}
 		return array( 'ok' => false, 'message' => false === $ok ? 'This server does not follow the rule, so it was taken out again. The hosting company must set it.' : 'It could not be tested on the website, so nothing was changed.' );
 	}
 
@@ -580,6 +621,8 @@ class GuardNgin_Rules {
 		if ( self::stuck() ) {
 			return array( 'ok' => false, 'message' => self::STUCK );
 		}
+		self::$cdn   = '';
+		self::$why   = 'server';
 		self::$until = microtime( true ) + self::LIMIT;
 		try {
 			return self::$what();
@@ -669,7 +712,11 @@ class GuardNgin_Rules {
 		$say  = '';
 		$good = array( 'copy', 'picture' );
 		$now  = self::sends( $file );
-		if ( $good === $now ) {
+		if ( $good === $now && 'copy' === self::sends( $file, true )[1] ) {
+			$ok        = false;
+			self::$why = 'cache';
+			$say       = self::MIXED;
+		} elseif ( $good === $now ) {
 			// The copy for the test stays.
 			$ok  = ! $copy || self::done() ? true : null;
 			$say = $ok ? 'Browsers get the WebP copies already. Nothing was changed.' : '';
@@ -678,6 +725,10 @@ class GuardNgin_Rules {
 		} elseif ( array( 'picture', 'picture' ) !== $now ) {
 			$ok  = false;
 			$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested. Nothing was changed.';
+		} elseif ( self::$cdn ) {
+			$ok        = false;
+			self::$why = 'cdn';
+			$say       = 'There is a cache or CDN in front of the website (' . self::$cdn . '). It may give the WebP copy to browsers that cannot show it. Nothing was changed.';
 		} elseif ( self::blocked() ) {
 			$ok  = false;
 			$say = self::blocked();
@@ -690,6 +741,11 @@ class GuardNgin_Rules {
 				'webp',
 				static function () use ( $file, $good, $php ) {
 					$now = self::sends( $file );
+					if ( $good === $now ) {
+						// The same address for both, as visitors ask it. A cache that ignores Vary mixes them up here.
+						$now = self::sends( $file, true );
+					}
+					self::$why = 'copy' === $now[1] ? 'cache' : 'server';
 					if ( in_array( 'none', $now, true ) ) {
 						return null;
 					}
@@ -700,7 +756,7 @@ class GuardNgin_Rules {
 			);
 		}
 		if ( false === $ok ) {
-			self::remember( 'webp', array( 'why' => 'server', 'time' => time() ) );
+			self::remember( 'webp', array( 'why' => self::$why, 'time' => time() ) );
 		}
 		self::set_sending( $ok ? 'yes' : ( false === $ok ? 'no' : null ) );
 		return $say ? array( 'ok' => (bool) $ok, 'message' => $say ) : self::answer( $ok, 'Browsers that can read WebP get the smaller copies now. Tested on the website with one picture.' );
@@ -749,14 +805,14 @@ class GuardNgin_Rules {
 	 * @param string $rule php or webp.
 	 * @return array ok, message.
 	 */
-	public static function undo( $rule ) {
+	public static function undo( $rule, $why = 'undone' ) {
 		$here = self::here();
 		$no   = in_array( $rule, $here, true ) ? self::blocked() : 'The rule is not there any more. Nothing was changed.';
 		$no   = self::stuck() ? self::STUCK : $no;
 		if ( ! $no && self::open() ) {
 			if ( self::write( array_values( array_diff( $here, array( $rule ) ) ) ) && self::done() ) {
 				self::$mine = '';
-				self::remember( $rule, array( 'why' => 'undone', 'time' => time() ) );
+				self::remember( $rule, array( 'why' => $why, 'time' => time() ) );
 				'webp' === $rule && self::set_sending( 'no' );
 				return array( 'ok' => true, 'message' => 'The rule is out of uploads/.htaccess.' );
 			}

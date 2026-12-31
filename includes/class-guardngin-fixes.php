@@ -30,6 +30,7 @@ class GuardNgin_Fixes {
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
+			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => false, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
@@ -307,6 +308,12 @@ class GuardNgin_Fixes {
 	/** No PHP in uploads. @return array */
 	private static function do_uploads_no_php() {
 		return GuardNgin_Rules::add_php();
+	}
+
+	/** The check has seen an old browser get WebP. @return array */
+	private static function do_webp_out() {
+		$r = GuardNgin_Rules::undo( 'webp', 'cache' );
+		return $r['ok'] ? array( 'ok' => true, 'message' => GuardNgin_Rules::MIXED . ' ' . $r['message'] ) : $r;
 	}
 
 	/**
