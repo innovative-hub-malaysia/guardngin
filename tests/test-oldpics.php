@@ -684,3 +684,33 @@ oldpics( 'by day', static function () use ( $P ) {
 	later( 4 );
 	same( 'day: and four days later it works by day again', array( 7, false ), $go() );
 } );
+
+// What a person reads must be true in every state.
+group( 'old sentences', static function () {
+	$n    = array( 'left' => 0, 'done' => 1, 'all' => 4, 'copies' => 1, 'before' => 0, 'after' => 0, 'disk' => 0 );
+	$now  = time();
+	$say  = static function ( $s ) use ( $n ) {
+		return implode( ' | ', array_map( static function ( $i ) {
+			return $i['title'] . '. ' . $i['detail'];
+		}, GuardNgin_Check_Pictures::judge_progress( $n, $s + array( 'stop' => '' ) ) ) );
+	};
+	$day   = $now - 5 * DAY_IN_SECONDS;
+	$cases = array(
+		'new'          => array( array(), 'at night, a few at a time', 'by day|slow|space|full' ),
+		'night'        => array( array( 'last' => $now, 'seen' => $now ), 'at night, a few at a time', 'by day|slow|space|full' ),
+		'day'          => array( array( 'last' => $now, 'seen' => $day ), 'works by day', 'at night, a few|slow|space|full' ),
+		'nobody'       => array( array( 'last' => $day, 'seen' => $day ), 'did not run since ' . wp_date( 'Y-m-d', $day ), 'at night, a few|by day|slow|space|full' ),
+		'slow'         => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'slow' ), 'slower than usual', 'space|full|answer' ),
+		'home page'    => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'site' ), 'slower than usual', 'space|full|answer' ),
+		'down'         => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'down' ), 'did not answer', 'slower|space|full' ),
+		'disk'         => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'disk' ), 'writes files very slowly', 'usual|space|full' ),
+		'full'         => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'space', 'wait' => $now + 3 * DAY_IN_SECONDS ), 'not before ' . wp_date( 'Y-m-d', $now + 3 * DAY_IN_SECONDS ), 'at night|by day|slow|every' ),
+		'full, day'    => array( array( 'last' => $now, 'seen' => $day, 'stop' => 'site', 'wait' => $now + 3 * DAY_IN_SECONDS ), 'nearly full', 'at night|by day|slow|every' ),
+		'little space' => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'space' ), 'every time', 'at night|by day|slow|not before' ),
+		'folder'       => array( array( 'last' => $now, 'seen' => $now, 'stop' => 'folder' ), 'may not write', 'at night|by day|slow|full' ),
+	);
+	foreach ( $cases as $name => $c ) {
+		$text = $say( $c[0] );
+		same( "sentences: $name", array( true, 0 ), array( false !== strpos( $text, $c[1] ), preg_match( '~' . $c[2] . '~', $text ) ) );
+	}
+} );

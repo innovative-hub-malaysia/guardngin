@@ -148,11 +148,9 @@ class GuardNgin_Check_Pictures {
 		}
 		$wait  = $n['all'] - $n['done'];
 		$none  = $n['done'] - $n['copies'];
-		$again = ! empty( $s['wait'] ) && $s['wait'] > time();
-		$text  = $wait ? $wait . ' wait. GuardNgin makes their copies at night, a few at a time.' : '';
-		if ( $wait && in_array( $s['stop'], array( 'site', 'slow' ), true ) ) {
-			$text .= ' The last time it stopped early, because the server was slower than usual.';
-		}
+		$s    += array( 'last' => 0, 'seen' => 0, 'wait' => 0 );
+		$again = $s['wait'] > time();
+		$text  = $wait ? $wait . ' wait. ' . self::progress_words( $s, $again ) : '';
 		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the picture was left out.' : '';
 		$out   = array();
 		if ( $n['all'] || ! $n['left'] ) {
@@ -162,15 +160,39 @@ class GuardNgin_Check_Pictures {
 			$out[] = $t::item( 'pictures-nobody', 'info', $n['left'] . ( 1 === $n['left'] ? ' picture is' : ' pictures are' ) . ' left out: nobody knows who sent them', 'They have no author, or one who may not upload files any more. That can be a visitor, so GuardNgin does not touch them. Pictures from an import often have no author either.' );
 		}
 		if ( $wait && 'folder' === $s['stop'] ) {
-			$out[] = $t::item( 'pictures-space', 'ask', 'Copies of pictures wait: PHP may not write in the uploads folder', 'New uploads do not work then either. Ask the hosting company to correct the rights of that folder.' );
+			$out[] = $t::item( 'pictures-space', 'ask', 'Copies of pictures wait: PHP may not write in the uploads folder', 'New uploads may not work either. Ask the hosting company to correct the rights of that folder.' );
 		} elseif ( $wait && ( 'space' === $s['stop'] || $again ) ) {
-			$out[] = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait', 'Emails, orders, uploads and backups need this space too, and stop when it is used up. Ask the hosting company for more space, or what fills it. GuardNgin stopped early and looks again ' . ( $again ? 'on ' . wp_date( 'Y-m-d', $s['wait'] ) : 'every night' ) . '.' );
+			$out[] = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait', 'Emails, orders, uploads and backups need this space too, and stop when it is used up. Ask the hosting company for more space, or what fills it. GuardNgin leaves the rest of it alone. ' . ( $again ? 'It tries again, but not before ' . wp_date( 'Y-m-d', $s['wait'] ) . '.' : 'It looks again every time before it makes copies.' ) );
 		}
 		$less = $n['before'] ? (int) round( 100 * ( 1 - $n['after'] / $n['before'] ) ) : 0;
 		if ( $less > 0 ) {
 			$out[] = $t::item( 'pictures-saved', 'ok', 'Pictures are ' . $less . '% smaller for visitors', 'All sizes of ' . $n['done'] . ' pictures together: ' . $t::mb( $n['before'] ) . ' before, ' . $t::mb( $n['after'] ) . ' now. The original pictures stay, so the copies use ' . $t::mb( $n['disk'] ) . ' more space on the server.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * When the pictures that wait get their turn.
+	 *
+	 * @param array $s     State of the job.
+	 * @param bool  $again The disk was full, and the week is not over.
+	 * @return string
+	 */
+	private static function progress_words( $s, $again ) {
+		if ( $again || in_array( $s['stop'], array( 'space', 'folder' ), true ) ) {
+			return 'GuardNgin cannot make their copies now, see below.';
+		}
+		if ( $s['last'] && $s['last'] < time() - GuardNgin_Old_Pictures::NIGHTS * DAY_IN_SECONDS ) {
+			return 'The job for them did not run since ' . wp_date( 'Y-m-d', $s['last'] ) . '. WordPress starts it when somebody opens the website. A real cron job of the hosting company helps.';
+		}
+		$text = $s['last'] > $s['seen'] && $s['seen'] ? 'Nobody opened the website in the last nights, so GuardNgin works by day, a few at a time.' : 'GuardNgin makes their copies at night, a few at a time.';
+		$why  = array(
+			'site' => 'the home page was slower than usual',
+			'down' => 'the home page did not answer',
+			'slow' => 'the server was slower than usual',
+			'disk' => 'the server writes files very slowly',
+		);
+		return $text . ( isset( $why[ $s['stop'] ] ) ? ' The last time it stopped early, because ' . $why[ $s['stop'] ] . '.' : '' );
 	}
 
 	/**
