@@ -108,6 +108,7 @@ if ( ! function_exists( 'rocket_clean_files' ) ) {
 	}
 	/** Has the queue this job? */
 	function as_next_scheduled_action( $hook, $args = null ) {
+		$GLOBALS['queue_asked'] = 1 + ( isset( $GLOBALS['queue_asked'] ) ? $GLOBALS['queue_asked'] : 0 );
 		return in_array( json_encode( array( $hook, $args ) ), $GLOBALS['queue'], true ) ? true : false;
 	}
 }
@@ -236,6 +237,22 @@ used_css( 'WP Rocket is the owner', static function () {
 		sort( $ids );
 		return $ids;
 	} )() ) );
+} );
+
+used_css( 'the queue is asked last', static function () {
+	for ( $i = 1; $i <= 300; $i++ ) {
+		css_row( $i, $i % 2 ? 'pending' : 'in-progress', 0 );
+	}
+	css_row( 400, 'to-submit', 3 );
+	css_row( 401, 'in-progress', 30 );
+	$GLOBALS['queue_asked'] = 0;
+	css_point();
+	same( 'css: fresh pages and pages of days ago cost no question to the queue', 0, $GLOBALS['queue_asked'] );
+	same( 'css: only the page that is started now does, once', array( array( 401 ), 3 ), array( css_run(), $GLOBALS['queue_asked'] ) );
+	$GLOBALS['queue_asked'] = 0;
+	css_row( 402, 'in-progress', 3 );
+	css_point();
+	same( 'css: a page between the two does', true, $GLOBALS['queue_asked'] > 0 && $GLOBALS['queue_asked'] <= 3 );
 } );
 
 /** Its own function. */

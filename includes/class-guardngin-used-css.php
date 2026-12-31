@@ -106,12 +106,13 @@ class GuardNgin_Used_Css {
 	 * @return bool
 	 */
 	private static function waits( $row ) {
-		$own = 'to-submit' === $row->status || self::is_owned( $row );
-		if ( ! in_array( $row->status, array( 'to-submit', 'pending', 'in-progress', 'failed' ), true ) || ( isset( $row->next_retry_time ) && self::ago( $row->next_retry_time ) < 0 ) ) {
+		$age = self::ago( $row->modified );
+		// The age first: the queue costs up to three questions to the database for each page.
+		if ( $age <= HOUR_IN_SECONDS || ! in_array( $row->status, array( 'to-submit', 'pending', 'in-progress', 'failed' ), true ) || ( isset( $row->next_retry_time ) && self::ago( $row->next_retry_time ) < 0 ) ) {
 			return false;
 		}
 		// WP Rocket still has these in its own queue, and a long queue takes hours.
-		return self::ago( $row->modified ) > ( $own ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+		return $age > DAY_IN_SECONDS || ( 'to-submit' !== $row->status && ! self::is_owned( $row ) );
 	}
 
 	/**
@@ -124,6 +125,22 @@ class GuardNgin_Used_Css {
 		if ( ! function_exists( 'as_next_scheduled_action' ) || 'failed' === $row->status ) {
 			return false;
 		}
+		// One run asks for the same rows several times.
+		static $known = array();
+		$key          = $row->id . '|' . $row->status . '|' . $row->modified;
+		if ( ! isset( $known[ $key ] ) ) {
+			$known[ $key ] = self::in_queue( $row );
+		}
+		return $known[ $key ];
+	}
+
+	/**
+	 * Ask the queue. See is_owned().
+	 *
+	 * @param object $row Row.
+	 * @return bool
+	 */
+	private static function in_queue( $row ) {
 		foreach ( array( array( 'rocket_saas_job_check_status', array( $row->url, (bool) $row->is_mobile, 'rucss' ) ), array( 'rocket_saas_job_check_status', array( $row->url, (bool) $row->is_mobile, 'all' ) ), array( 'rocket_rucss_job_check_status', array( (int) $row->id ) ) ) as $job ) {
 			if ( false !== as_next_scheduled_action( $job[0], $job[1] ) ) {
 				return true;
@@ -372,7 +389,7 @@ class GuardNgin_Used_Css {
 	}
 
 	/**
-	 * Clear the saved copy of one page.
+	 * Clear the saved copy of one page. WP Rocket clears the pages below this address too, as when a post is saved.
 	 *
 	 * @param string $url Address.
 	 */
