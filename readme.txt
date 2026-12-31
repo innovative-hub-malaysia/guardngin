@@ -48,6 +48,8 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * https for the whole website. When the certificate is there and the website still uses http, GuardNgin changes both addresses of WordPress to https at night. The next night every visit with http leads to https. Everybody logs in once more.
 * Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, a picture and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
 * When GuardNgin may not change it, the point says why.
+* A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
+* Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
 * The point about the SSL certificate says what is wrong with it: ended, for another name, or not signed by somebody that browsers know.
 
 = 1.3.3 =

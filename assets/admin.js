@@ -26,7 +26,10 @@
 		} );
 		return fetch( gn.url, { method: 'POST', body: body, credentials: 'same-origin' } ).then( function ( r ) {
 			return r.json().catch( function () {
-				return { success: false, data: 'The server stopped (' + r.status + ').' };
+				return null;
+			} ).then( function ( answer ) {
+				// WordPress says 0 to somebody who is not logged in any more.
+				return answer && 'object' === typeof answer ? answer : { success: false, data: 'The server stopped (' + r.status + ').' };
 			} );
 		} ).catch( function () {
 			return { success: false, data: 'No connection to the server.' };
@@ -47,6 +50,21 @@
 				return left ? wait( 3 ).then( function () {
 					return ask( name, data, left - 1 );
 				} ) : { success: false, data: 'Another check is running. Try again in a few minutes.' };
+			}
+			return r;
+		} );
+	}
+
+	// A change on a slow website needs several requests. A step without an answer is no end: the timer goes on with it, for
+	// example when new addresses have ended this login.
+	function whole( name, data, going ) {
+		return ask( name, data ).then( function ( r ) {
+			if ( r.success && r.data.more ) {
+				message( r.data.message );
+				return whole( name, data, true );
+			}
+			if ( going && ! r.success && /^(The server stopped|No connection)/.test( r.data ) ) {
+				r.data = 'This page got no answer. GuardNgin goes on with the test by itself. Open this page again in five minutes, and log in when WordPress asks for it.';
 			}
 			return r;
 		} );
@@ -205,7 +223,7 @@
 				return alone( module );
 			}
 			message( slow );
-			return ask( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
 					button.checked = ! button.checked;

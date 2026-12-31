@@ -243,6 +243,27 @@ function heads() {
 	return $out;
 }
 
+/** Do all requests of a fix, as the round does. Gives its last answer, and time = the seconds of each request. */
+function whole( $fix, $between = 2 ) {
+	$time = array();
+	do {
+		$at     = $GLOBALS['slept'];
+		$r      = GuardNgin_Fixes::apply( $fix, 'automatic' );
+		$time[] = round( $GLOBALS['slept'] - $at, 3 );
+		if ( ! empty( $r['half'] ) ) {
+			$GLOBALS['slept'] += $between;
+			GuardNgin_Htaccess::finish(); // A visitor comes in between.
+		}
+	} while ( ! empty( $r['half'] ) && count( $time ) < 99 );
+	return $r + array( 'time' => $time );
+}
+
+/** The same, for a test that only needs to know if it worked. */
+function requests( $fix ) {
+	$r = whole( $fix );
+	return array( $r['ok'], $r['time'] );
+}
+
 /** Text of a point. */
 function said( $id ) {
 	foreach ( array_merge( GuardNgin_Check_Security::response(), GuardNgin_Check_Security::includes() ) as $i ) {
@@ -397,7 +418,7 @@ site( 'another page, or the login, is worse', static function () {
 
 site( 'a server that reads the file late', static function () {
 	$GLOBALS['W']['slow'] = 6;
-	$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	$r = whole( 'hide-php' );
 	same( 'slow: 6 seconds', array( true, ROOT . H1, true ), array( $r['ok'], root(), $GLOBALS['slept'] >= 6 ) );
 	$log              = GuardNgin_Fixes::log();
 	$GLOBALS['slept'] += 60;
@@ -410,7 +431,7 @@ site( 'a server that reads the file late', static function () {
 
 site( 'a server that never reads it', static function () {
 	$GLOBALS['W']['slow'] = 500;
-	$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	$r = whole( 'hide-php' );
 	same( 'deaf', array( false, ROOT, 1 ), array( $r['ok'], root(), preg_match( '~does not follow~', $r['message'] ) ) );
 } );
 
@@ -695,7 +716,7 @@ site( 'somebody writes right behind the last marker', static function () {
 	// Killed while HSTS came to the lines for PHP: those come back whole.
 	$one = GuardNgin_Headers::with( $plain, array( 'php' => true, 'hsts' => null ) );
 	$two = GuardNgin_Headers::with( $one, array( 'php' => true, 'hsts' => 86400 ) );
-	foreach ( array( '# x' => "$one\n# x", 'Options x' => $one . 'Options x' ) as $more => $want ) {
+	foreach ( array( '# x' => "$one\n# x", '   # x' => "$one\n   # x", "\t# x" => "$one\n\t# x", 'Options x' => $one . 'Options x' ) as $more => $want ) {
 		root( $two . $more );
 		$GLOBALS['options'] = array( 'guardngin_htaccess_open' => array( 'time' => time() - 61, 'key' => 'x', 'file' => $file, 'was' => base64_encode( $one ), 'sum' => md5( $two ), 'set' => array( GuardNgin_Headers::here( $one ), GuardNgin_Headers::here( $two ) ) ) );
 		GuardNgin_Rules::finish();
@@ -907,15 +928,23 @@ site( 'HSTS: undo while another place sends it', static function () {
 		same( "undo ($knows): out at once, never max-age=0", array( true, ROOT, array( $long ), false, 1 ), array( $r['ok'], root(), shown( 'strict-transport-security' ), $zero, preg_match( '~Another place still sends HSTS~', $r['message'] ) ) );
 		unset( $GLOBALS['W']['during'] );
 	}
-	// Alone, but the website gives no answer: the line goes all the same.
+	// Alone, but there is no time for the whole test: browsers are told all the same. The line for it works already.
 	$GLOBALS['options'] = array();
 	unset( $GLOBALS['W']['own'] );
 	root( ROOT );
 	GuardNgin_Fixes::apply( 'hsts', 'automatic' );
 	$GLOBALS['W']['dead'] = 'cURL error 28';
 	$r                    = GuardNgin_Fixes::undo( key_of( 'hsts' ) );
-	same( 'undo: without an answer', array( true, ROOT, 1 ), array( $r['ok'], root(), preg_match( '~could not tell browsers~', $r['message'] ) ) );
+	same( 'undo: without an answer', array( true, 0, 1 ), array( $r['ok'], GuardNgin_Headers::here( root() )['hsts'], preg_match( '~to forget it~', $r['message'] ) ) );
 	unset( $GLOBALS['W']['dead'] );
+	$GLOBALS['options'] = array();
+	root( ROOT );
+	GuardNgin_Fixes::apply( 'hsts', 'automatic' );
+	$GLOBALS['W']['codes'] = array( '/' => 500 );
+	$r                     = GuardNgin_Fixes::undo( key_of( 'hsts' ) );
+	same( 'undo: with an error the line goes', array( true, ROOT, 1 ), array( $r['ok'], root(), preg_match( '~could not tell browsers~', $r['message'] ) ) );
+	$GLOBALS['W']['codes'] = array();
+	root( ROOT );
 	// The other one came while the way out was running: "forget it" would count for both.
 	$GLOBALS['options'] = array();
 	GuardNgin_Fixes::apply( 'hsts', 'automatic' );
@@ -1002,21 +1031,41 @@ site( 'HSTS: a folder, a port, another name', static function () {
 	same( 'name: control', 'fix hsts', heads()['hsts'] );
 } );
 
-// ---------------------------------------------------------------- Late servers, and the time of one request.
-
-/** Do all steps of a fix, as the round does: next request, next clock. Gives the seconds of each request. */
-function requests( $fix ) {
-	$out = array();
-	for ( $n = 0; $n < 4; $n++ ) {
-		$at    = $GLOBALS['slept'];
-		$r     = GuardNgin_Fixes::apply( $fix, 'automatic' );
-		$out[] = (int) ceil( $GLOBALS['slept'] - $at );
-		if ( empty( $r['half'] ) ) {
-			break;
+site( 'a marker is gone', static function () {
+	foreach ( array( '# BEGIN GuardNgin headers', '# END GuardNgin headers' ) as $mark ) {
+		$GLOBALS['options'] = array();
+		root( ROOT );
+		foreach ( array( 'hide-php', 'hsts' ) as $fix ) {
+			GuardNgin_Fixes::apply( $fix, 'automatic' );
 		}
+		$text = str_replace( "$mark\n", '', root() );
+		root( $text );
+		same( "marker: without $mark, HSTS is still sent", array( 'max-age=86400' ), shown( 'strict-transport-security' ) );
+		same( "marker: without $mark, no other place is blamed", array( 'info', 0, 1 ), array( heads()['hsts'], preg_match( '~[Aa]nother place~', said( 'hsts' ) ), preg_match( '~line of GuardNgin has lost its marker.*max-age=86400~', said( 'hsts' ) ) ) );
+		same( "marker: without $mark, no guess about the cause", array( 'ask', 0 ), array( heads()['htaccess'], preg_match( '~same moment~', said( 'htaccess' ) ) ) );
+		foreach ( array( 'hide-php', 'hsts' ) as $fix ) {
+			$r = GuardNgin_Fixes::undo( key_of( $fix ) );
+			same( "marker: without $mark, undo of $fix", array( false, 1, 0, $text ), array( $r['ok'], preg_match( '~damaged.*A person has to look~', $r['message'] ), preg_match( '~not there any more~', $r['message'] ), root() ) );
+		}
+		// A line of somebody else is still a line of somebody else.
+		root( str_replace( 'max-age=86400', 'max-age=63072000; includeSubDomains', $text ) );
+		same( "marker: without $mark, a changed line is not ours", 0, preg_match( '~lost its marker~', said( 'hsts' ) ) );
 	}
-	return array( $r['ok'], $out );
-}
+	$GLOBALS['options'] = array();
+	root( ROOT );
+	GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	$key = key_of( 'hide-php' );
+	root( ROOT );
+	// The same line in another place, and our part is in order: a person copied it, so it is not ours to change.
+	root( GuardNgin_Headers::with( ROOT, array( 'php' => false, 'hsts' => 86400 ) ) );
+	$line = implode( "\n", preg_grep( '~max-age~', explode( "\n", root() ) ) );
+	root( GuardNgin_Headers::with( ROOT, array( 'php' => true, 'hsts' => null ) ) . "$line\n" );
+	same( 'marker: a copy of the line', 0, preg_match( '~lost its marker~', said( 'hsts' ) ) );
+	root( ROOT );
+	same( 'marker: control, the lines are really gone', 1, preg_match( '~not there any more~', GuardNgin_Fixes::undo( $key )['message'] ) );
+} );
+
+// ---------------------------------------------------------------- Late servers, and the time of one request.
 
 /** Requests that took too long. */
 function too_long( $time ) {
@@ -1037,7 +1086,7 @@ site( 'a server that reads new files late', static function () {
 			served( ABSPATH . '.htaccess' );
 			$GLOBALS['slept'] += 60;
 			list( $ok, $time ) = requests( $fix );
-			same( "late $slow s: $fix works, each request under 18 s", array( true, true, array() ), array( $ok, count( $time ) <= 2, too_long( $time ) ) );
+			same( "late $slow s: $fix works, each request under 18 s", array( true, array() ), array( $ok, too_long( $time ) ) );
 			@unlink( ABSPATH . 'wp-includes/.htaccess' );
 		}
 	}
@@ -1048,7 +1097,7 @@ site( 'a server that reads new files late', static function () {
 			$GLOBALS['W']       = array( 'slow' => 30, 'trylag' => 30, 'seen' => array(), 'how' => $how ) + $GLOBALS['W'];
 			root( ROOT );
 			$node  = fileinode( ABSPATH . '.htaccess' );
-			$r     = GuardNgin_Fixes::apply( $fix, 'automatic' );
+			$r     = whole( $fix );
 			$until = $GLOBALS['options']['guardngin_fix_off'][ $fix ]['until'] - time();
 			same( "too late ($how): $fix", array( false, $node, false, 1, true ), array( $r['ok'], fileinode( ABSPATH . '.htaccess' ), is_file( ABSPATH . 'wp-includes/.htaccess' ), preg_match( '~did not show in time~', $r['message'] ), $until <= DAY_IN_SECONDS ) );
 		}
@@ -1069,72 +1118,381 @@ site( 'too much work is no refusal', static function () {
 	unset( $GLOBALS['W']['during'], $GLOBALS['W']['busy'] );
 } );
 
-site( 'slow pages: no request takes longer than 18 seconds', static function () {
-	foreach ( array( 0.5, 1.2, 2, 3.5 ) as $each ) {
+/** Every answer takes so many seconds. */
+function each_takes( $seconds ) {
+	$n                      = 0;
+	$GLOBALS['W']['during'] = static function () use ( $seconds, &$n ) {
+		$all               = (array) $seconds;
+		$GLOBALS['slept'] += $all[ $n++ % count( $all ) ];
+	};
+}
+
+/** The files as they were? */
+function untouched() {
+	return ROOT === root() && ! is_file( ABSPATH . 'wp-includes/.htaccess' );
+}
+
+/** Start again with nothing changed. */
+function again() {
+	$GLOBALS['options'] = array();
+	@unlink( ABSPATH . 'wp-includes/.htaccess' );
+	root( ROOT );
+	$GLOBALS['W']['seen'] = array();
+}
+
+/** A time that jumps, the same in every run. */
+function jumping() {
+	mt_srand( 7 );
+	$out = array();
+	for ( $n = 0; $n < 97; $n++ ) {
+		$out[] = mt_rand( 10, 60 ) / 10;
+	}
+	return $out;
+}
+
+site( 'slow pages: as many requests as needed, none longer than 18 seconds', static function () {
+	foreach ( array( '0.5' => 0.5, '2' => 2, '3' => 3, '5' => 5, '8' => 8, '1 to 6' => jumping() ) as $name => $each ) {
 		foreach ( array( 'hide-php', 'hsts', 'close-includes' ) as $fix ) {
-			$GLOBALS['options']     = array();
-			$GLOBALS['W']['during'] = static function () use ( $each ) {
-				$GLOBALS['slept'] += $each;
-			};
-			root( ROOT );
-			$GLOBALS['W']['seen'] = array();
-			list( $ok, $time )    = requests( $fix );
-			same( "slow pages $each s: $fix", array( array(), true ), array( too_long( $time ), $ok || ( ROOT === root() && ! is_file( ABSPATH . 'wp-includes/.htaccess' ) ) ) );
-			if ( $ok ) {
-				$at = $GLOBALS['slept'];
-				same( "slow pages $each s: $fix, undo", array( true, true ), array( GuardNgin_Fixes::undo( key_of( $fix ) )["ok"], round( $GLOBALS["slept"] - $at, 3 ) <= 18 ) );
-			}
-			@unlink( ABSPATH . 'wp-includes/.htaccess' );
+			again();
+			each_takes( $each );
+			$r = whole( $fix );
+			same( "slow $name s: $fix", array( true, array(), false, false, false ), array( $r['ok'], too_long( $r['time'] ), untouched(), get_option( 'guardngin_steps' ), get_option( 'guardngin_htaccess_open' ) ) );
+			same( "slow $name s: $fix, one line in the log", array( 1, true, false ), array( count( GuardNgin_Fixes::log() ), GuardNgin_Fixes::log()[0]['ok'], isset( GuardNgin_Fixes::log()[0]['half'] ) ) );
+			$at = $GLOBALS['slept'];
+			$u  = GuardNgin_Fixes::undo( key_of( $fix ) );
+			same( "slow $name s: $fix, undo", array( true, true, 'hsts' !== $fix, 'hsts' === $fix ? 0 : null ), array( $u['ok'], round( $GLOBALS['slept'] - $at, 3 ) <= 18, untouched(), GuardNgin_Headers::here( root() )['hsts'] ) );
 		}
 	}
+	// Slower than that: the reason, and nothing was written, not even for a moment.
+	foreach ( array( 9.5, 11, 14, 60 ) as $each ) {
+		foreach ( array( 'hide-php', 'hsts', 'close-includes' ) as $fix ) {
+			again();
+			each_takes( $each );
+			$node = fileinode( ABSPATH . '.htaccess' );
+			$r    = whole( $fix );
+			same( "too slow $each s: $fix", array( false, 1, array(), true, $node ), array( $r['ok'], preg_match( '~only up to 8 seconds~', $r['message'] ), too_long( $r['time'] ), untouched(), fileinode( ABSPATH . '.htaccess' ) ) );
+		}
+	}
+	// One answer that does not come is asked again.
+	again();
+	$n                      = 0;
+	$GLOBALS['W']['during'] = static function () use ( &$n ) {
+		$GLOBALS['slept'] += 0 === ++$n % 4 ? 60 : 1;
+	};
+	same( 'slow: some answers do not come', true, whole( 'hide-php' )['ok'] );
+	again();
 	unset( $GLOBALS['W']['during'] );
 } );
 
-site( 'the second half comes in the same round, and only once', static function () {
-	$GLOBALS['W']['during'] = static function ( $url ) {
-		$GLOBALS['slept'] += strpos( $url, 'guardngin-try' ) ? 3.5 : 0.5;
-	};
-	$GLOBALS['W']['trylag'] = 5;
-	$card = static function () {
-		$GLOBALS['options']['guardngin_results'] = array( 'security' => array( 'time' => time(), 'items' => array( array( 'id' => 'security-php-version', 'status' => 'fix', 'fix' => 'hide-php', 'title' => 'x', 'detail' => '', 'step' => 'response' ) ) ) );
-	};
-	$card();
-	$round = array();
-	for ( $n = 0; $n < 3; $n++ ) {
-		$did     = GuardNgin_Fixes::next();
-		$round[] = array( $did, root() === ROOT );
+/** Requests until the change is in place and waits for its test. */
+function until_open( $fix ) {
+	for ( $n = 0; $n < 50; $n++ ) {
+		$r = GuardNgin_Fixes::apply( $fix, 'automatic' );
+		if ( get_option( 'guardngin_htaccess_open' ) || empty( $r['half'] ) ) {
+			return ! empty( $r['half'] );
+		}
+		$GLOBALS['slept'] += 2;
 	}
-	same( 'half: trial, change, and then no third time', array( array( array( 'security:response' ), true ), array( array( 'security:response' ), false ), array( null, false ) ), $round );
-	same( 'half: said in the log', array( true, false, true ), array( ! empty( GuardNgin_Fixes::log()[0]['half'] ), GuardNgin_Fixes::log()[0]['ok'], GuardNgin_Fixes::log()[1]['ok'] ) );
-	// The database does not keep what the trial showed: not again and again in one round.
-	$GLOBALS['options'] = array();
-	$GLOBALS['refuse']  = 'guardngin_htaccess_tried';
-	root( ROOT );
-	$card();
-	same( 'half: only once more', array( array( 'security:response' ), array( 'security:response' ), null, ROOT ), array( GuardNgin_Fixes::next(), GuardNgin_Fixes::next(), GuardNgin_Fixes::next(), root() ) );
-	unset( $GLOBALS['refuse'] );
+	return false;
+}
+
+site( 'the way back when a step is missing', static function () {
 	foreach ( array( 'hide-php', 'hsts', 'close-includes' ) as $fix ) {
-		$GLOBALS['options'] = array();
-		root( ROOT );
-		list( $ok, $time ) = requests( $fix );
-		$known             = isset( $known ) ? $known : get_option( 'guardngin_htaccess_tried' );
-		same( "half: $fix in two requests", array( true, 2, array() ), array( $ok, count( $time ), too_long( $time ) ) );
+		again();
+		each_takes( 8 );
+		same( "missing: $fix is in place", array( true, false, true ), array( until_open( $fix ), untouched(), (bool) get_option( 'guardngin_steps' ) ) );
+		$GLOBALS['slept'] += 290;
+		GuardNgin_Htaccess::finish();
+		same( "missing: $fix, not too early", false, untouched() );
+		$GLOBALS['slept'] += 11;
+		GuardNgin_Htaccess::finish();
+		same( "missing: $fix, back after 5 minutes", array( true, false ), array( untouched(), get_option( 'guardngin_htaccess_open' ) ) );
+		same( "missing: $fix, not again tonight", true, isset( $GLOBALS['options']['guardngin_fix_off'][ $fix ] ) );
+		$log = GuardNgin_Fixes::log();
+		each_takes( 1 );
+		unset( $GLOBALS['options']['guardngin_fix_off'] );
+		same( "missing: $fix, later it works", true, whole( $fix )['ok'] );
+		same( "missing: $fix, the old line says so", array( false, 1 ), array( isset( GuardNgin_Fixes::log()[0]['half'] ), preg_match( '~did not come in time~', GuardNgin_Fixes::log()[0]['message'] ) ) );
 	}
-	unlink( ABSPATH . 'wp-includes/.htaccess' );
-	// Slow pages, and no trial was needed: that is no first half.
-	$GLOBALS['W']['during'] = static function () {
-		$GLOBALS['slept'] += 3.2;
+	// The next step comes, but the old content is back already.
+	again();
+	each_takes( 8 );
+	until_open( 'hide-php' );
+	GuardNgin_Htaccess::back();
+	$r = whole( 'hide-php' );
+	same( 'missing: nobody goes on with a change that is gone', array( false, true, 1 ), array( $r['ok'], untouched(), preg_match( '~no clear answer~', $r['message'] ) ) );
+	// Between two requests somebody writes into the file.
+	again();
+	each_takes( 8 );
+	until_open( 'hide-php' );
+	file_put_contents( ABSPATH . '.htaccess', "# mine\n" . root() );
+	$r = whole( 'hide-php' );
+	same( 'missing: a line of somebody else in between stays', array( 0, 1 ), array( strpos( root(), "# mine\n" ), (int) ( false === get_option( 'guardngin_htaccess_open' ) ) ) );
+	// The page becomes bad while the change waits.
+	again();
+	each_takes( 5 );
+	until_open( 'hide-php' );
+	$GLOBALS['W']['codes'] = array( '/' => 500, '/page/' => 500, '/wp-login.php' => 500 );
+	$r                     = whole( 'hide-php' );
+	same( 'missing: an error in a later request', array( false, true ), array( $r['ok'], untouched() ) );
+	$GLOBALS['W']['codes'] = array();
+	again();
+	unset( $GLOBALS['W']['during'] );
+} );
+
+site( 'the rules of the steps', static function () {
+	// A website that is slow, and a server that follows late: at least three tries, whatever the clock says.
+	foreach ( array( 'hide-php', 'close-includes' ) as $fix ) {
+		again();
+		each_takes( 8 );
+		$GLOBALS['W']['trylag'] = 70;
+		same( "steps: late and slow, $fix", true, whole( $fix, 60 )['ok'] );
+		unset( $GLOBALS['W']['trylag'] );
+	}
+	// The change and the first question after it are one request: a website that is broken now does not wait for the timer.
+	foreach ( array( 3, 5, 8 ) as $each ) {
+		again();
+		each_takes( $each );
+		$GLOBALS['W']['asked'] = array();
+		until_open( 'hide-php' );
+		$n = 0;
+		foreach ( array_keys( $GLOBALS['options']['guardngin_steps']['steps'] ) as $name ) {
+			$n += $n || preg_match( '~^\d+ change$~', $name ) ? 1 : 0;
+		}
+		same( "steps: a question right after the change, $each s", true, $n > 2 );
+	}
+	// What a trial has shown is not asked again in these days.
+	again();
+	each_takes( 0.1 );
+	foreach ( array( true, false ) as $first ) {
+		$GLOBALS['W']['asked'] = array();
+		root( ROOT );
+		GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+		same( 'steps: the trial, ' . ( $first ? 'first time' : 'known' ), $first, array() !== preg_grep( '~guardngin-try~', $GLOBALS['W']['asked'] ) );
+	}
+	// What HSTS will be is decided before the file changes.
+	again();
+	each_takes( 8 );
+	same( 'steps: HSTS says how long', 1, preg_match( '~HSTS is on, for 1 day:~', whole( 'hsts' )['message'] ) );
+	// Proven, but PHP stopped before it was said: the next request says it.
+	again();
+	each_takes( 8 );
+	until_open( 'hide-php' );
+	unset( $GLOBALS['options']['guardngin_htaccess_open'] );
+	@unlink( ABSPATH . '.htaccess.guardngin' );
+	same( 'steps: proven already', array( true, false ), array( whole( 'hide-php' )['ok'], untouched() ) );
+	// Somebody writes into the old file in the same request, and that request has no time for the end of the test.
+	again();
+	each_takes( 8 );
+	$h    = fopen( ABSPATH . '.htaccess', 'r+' );
+	$wait = $GLOBALS['W']['during'];
+	$GLOBALS['W']['during'] = static function () use ( &$h, $wait ) {
+		$wait();
+		if ( $h && strpos( (string) root(), 'GuardNgin headers' ) ) {
+			fseek( $h, 0, SEEK_END );
+			fwrite( $h, "# mine\n" );
+			fclose( $h );
+			$h = null;
+		}
 	};
-	$GLOBALS['options']     = array( 'guardngin_htaccess_tried' => $known );
-	root( ROOT );
-	$old = $GLOBALS['uploads'] . '/guardngin-try-old';
-	mkdir( $old );
-	touch( $old . '/closed.txt' );
-	touch( $old, time() - 7200 );
-	$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
-	same( 'half: not because of slow pages', array( false, true, 1, ROOT ), array( $r['ok'], empty( $r['half'] ), preg_match( '~no clear answer~', $r['message'] ), root() ) );
-	same( 'half: the folder of an old trial goes, also when no trial is needed', false, is_dir( $old ) );
-	unset( $GLOBALS['W']['during'], $GLOBALS['W']['trylag'] );
+	$r = whole( 'hide-php' );
+	same( 'steps: into the old file, and its change stays', array( false, ROOT . "# mine\n", 1, false ), array( $r['ok'], root(), preg_match( '~changed the same file at the same time~', $r['message'] ), get_option( 'guardngin_steps' ) ) );
+	// The website got another address, or the test never ends: the change goes back.
+	foreach ( array( 'siteurl', 'runs' ) as $what ) {
+		again();
+		each_takes( 8 );
+		until_open( 'hide-php' );
+		$key = $GLOBALS['options']['guardngin_steps']['open'];
+		if ( 'runs' === $what ) {
+			$GLOBALS['options']['guardngin_steps']['runs'] = 80;
+			$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+			same( 'steps: no end', array( false, false, 1, true, false ), array( $r['ok'], ! empty( $r['half'] ), preg_match( '~did not come to an end~', $r['message'] ), untouched(), get_option( 'guardngin_steps' ) ) );
+		} else {
+			$GLOBALS['options']['siteurl'] = 'https://new.example.com';
+			$r = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+			same( 'steps: another address, from the start', array( true, true, 1 ), array( ! empty( $r['half'] ), untouched(), $GLOBALS['options']['guardngin_steps']['runs'] ) );
+			unset( $GLOBALS['options']['siteurl'] );
+		}
+	}
+	// A note of somebody else does not wait because this work goes on.
+	again();
+	each_takes( 8 );
+	GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	root( ROOT . H1 );
+	$GLOBALS['options']['guardngin_htaccess_open'] = array( 'time' => (int) GuardNgin_Htaccess::now() - 61, 'key' => 'other', 'file' => ABSPATH . '.htaccess', 'was' => base64_encode( ROOT ), 'sum' => md5( ROOT . H1 ) );
+	GuardNgin_Htaccess::finish();
+	same( 'steps: the note of another process goes back in time', ROOT, root() );
+	// And nobody else takes the place of a change that waits.
+	again();
+	until_open( 'hide-php' );
+	$now               = root();
+	$GLOBALS['slept'] += 100;
+	$why               = GuardNgin_Htaccess::timed( static function () {
+		return GuardNgin_Htaccess::change( ABSPATH . 'wp-includes/.htaccess', null, "# x\n", static function () {
+			return true;
+		} );
+	} );
+	same( 'steps: one change at a time', array( 'busy', $now, false ), array( $why, root(), is_file( ABSPATH . 'wp-includes/.htaccess' ) ) );
+	// When the next steps never come, the next try is after 6 days and not after 90.
+	$until = $GLOBALS['options']['guardngin_fix_off']['hide-php']['until'] - time();
+	same( 'steps: the next try', true, $until > 5 * DAY_IN_SECONDS && $until <= 6 * DAY_IN_SECONDS );
+	GuardNgin_Htaccess::back();
+	again();
+	unset( $GLOBALS['W']['during'] );
+} );
+
+site( 'PHP is killed in a step', static function () {
+	// Every moment of the whole change once: at each question, and each time before GuardNgin remembers a step. The request ends
+	// there, without any of our own code after it. Then the next step never comes, or it comes at once.
+	foreach ( array( 'hide-php', 'hsts', 'close-includes' ) as $fix ) {
+		foreach ( array( false, true ) as $goes_on ) {
+			$bad = array();
+			$yes = 0;
+			for ( $at = 1; $at < 200; $at++ ) {
+				again();
+				$GLOBALS['hooks'] = array();
+				$n    = 0;
+				$tick = static function ( $v = null ) use ( &$n, $at ) {
+					if ( ++$n === $at ) {
+						$GLOBALS['killed'] = array( $GLOBALS['options'], root(), GuardNgin_Htaccess::read( ABSPATH . 'wp-includes/.htaccess' ) );
+					}
+					return $v;
+				};
+				$GLOBALS['W']['during'] = static function () use ( $tick ) {
+					$GLOBALS['slept'] += 3;
+					$tick();
+				};
+				add_filter( 'pre_update_option_guardngin_steps', $tick );
+				whole( $fix );
+				if ( $n < $at ) {
+					break;
+				}
+				// What was there at that moment, and nothing else.
+				list( $GLOBALS['options'], $text, $in ) = $GLOBALS['killed'];
+				root( $text );
+				null === $in ? @unlink( ABSPATH . 'wp-includes/.htaccess' ) : file_put_contents( ABSPATH . 'wp-includes/.htaccess', $in );
+				// Proven, and the note is gone: it stays.
+				$ok = ! untouched() && ! get_option( 'guardngin_htaccess_open' );
+				if ( $goes_on ) {
+					$GLOBALS['slept'] += 11;
+					$ok = whole( $fix )['ok'];
+				}
+				// Between two requests it is 5 minutes, see above.
+				$GLOBALS['slept'] += empty( $GLOBALS['killed'][0]['guardngin_steps'] ) || $GLOBALS['killed'][0]['guardngin_steps']['busy'] ? 61 : 301;
+				GuardNgin_Htaccess::finish();
+				if ( $ok === untouched() || get_option( 'guardngin_htaccess_open' ) ) {
+					$bad[] = $at;
+				}
+				$yes += $ok ? 1 : 0;
+			}
+			same( "killed: $fix, " . ( $goes_on ? 'and the next step comes: ready, or as before' : 'as before after a minute' ), array( array(), true, true ), array( $bad, $at > 20 && $at < 200, $goes_on ? $yes > 10 : $yes < 3 ) );
+		}
+	}
+	wipe( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'], 0777, true );
+	foreach ( glob( ABSPATH . '{.htaccess.*,wp-includes/.htaccess.*}', GLOB_BRACE ) as $f ) {
+		unlink( $f );
+	}
+	again();
+	unset( $GLOBALS['W']['during'], $GLOBALS['killed'] );
+} );
+
+site( 'a change that waits, and everybody else', static function () {
+	// The timer of WordPress comes too seldom: then the change does not begin.
+	again();
+	each_takes( 8 );
+	$node = fileinode( ABSPATH . '.htaccess' );
+	$r    = whole( 'hide-php', 200 );
+	same( 'seldom: nothing was written', array( false, $node, 1 ), array( $r['ok'], fileinode( ABSPATH . '.htaccess' ), preg_match( '~timer of WordPress~', $r['message'] ) ) );
+	// Another change and Undo have to wait.
+	again();
+	each_takes( 0.1 );
+	GuardNgin_Fixes::apply( 'close-includes', 'automatic' );
+	each_takes( 8 );
+	until_open( 'hide-php' );
+	$now = root();
+	same( 'others: another change waits', array( false, 1 ), array( ( $r = GuardNgin_Fixes::apply( 'hsts' ) )['ok'], preg_match( '~still testing another change: Do not show the version~', $r['message'] ) ) );
+	same( 'others: Undo waits', array( false, 1, true ), array( ( $r = GuardNgin_Fixes::undo( key_of( 'close-includes' ) ) )['ok'], preg_match( '~still testing~', $r['message'] ), GuardNgin_Includes::is_ours() ) );
+	same( 'others: the change is still there, and gets ready', array( $now, true ), array( root(), whole( 'hide-php' )['ok'] ) );
+	// Another version of GuardNgin, and GuardNgin goes.
+	again();
+	until_open( 'hide-php' );
+	GuardNgin_Schedule::new_version( '/tmp/x/guardngin/' );
+	same( 'others: another version comes', array( true, false ), array( untouched(), get_option( 'guardngin_steps' ) ) );
+	again();
+	until_open( 'hide-php' );
+	GuardNgin_Schedule::deactivate();
+	GuardNgin_Quiet::over( false );
+	same( 'others: GuardNgin leaves', array( true, false ), array( untouched(), get_option( 'guardngin_steps' ) ) );
+	again();
+	unset( $GLOBALS['W']['during'] );
+} );
+
+site( 'the round goes on with a change before anything else', static function () {
+	again();
+	each_takes( 5 );
+	$GLOBALS['options']['guardngin_results'] = array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( array( 'id' => 'security-php-version', 'status' => 'fix', 'fix' => 'hide-php', 'title' => 'x', 'detail' => '', 'step' => 'response' ), array( 'id' => 'security-includes', 'status' => 'fix', 'fix' => 'close-includes', 'title' => 'x', 'detail' => '', 'step' => 'includes' ) ) ) );
+	$did = array();
+	do {
+		$r     = GuardNgin_Fixes::next();
+		$did[] = array( $r, GuardNgin_Steps::going() );
+		$GLOBALS['slept'] += 2;
+	} while ( null !== $r && count( $did ) < 60 );
+	$names = array_values( array_filter( array_column( $did, 1 ) ) );
+	$parts = array_values( array_filter( array_column( $did, 0 ) ) );
+	same( 'round: one after the other, then both points again', array( array( 'hide-php', 'close-includes' ), array( array( 'security:response' ), array( 'security:includes' ) ), true ), array( array_values( array_unique( $names ) ), $parts, count( $did ) < 60 ) );
+	same( 'round: both are done', array( true, true ), array( GuardNgin_Headers::here( root() )['php'], GuardNgin_Includes::is_ours() ) );
+	// The timer: the next step is due at once, and somebody starts it, also when nobody visits the website.
+	again();
+	$GLOBALS['hooks'] = array();
+	same( 'timer: half', true, ! empty( GuardNgin_Fixes::apply( 'hide-php', 'wp-admin' )['half'] ) );
+	$sent                   = array();
+	$GLOBALS['post_server'] = static function ( $url ) use ( &$sent ) {
+		$sent[] = $url;
+		return array( 'code' => 200, 'headers' => array(), 'body' => '' );
+	};
+	GuardNgin_Schedule::part();
+	same( 'timer: due now', true, 'hide-php' === GuardNgin_Steps::going() && wp_next_scheduled( GuardNgin_Schedule::PART ) <= time() );
+	do_action( 'shutdown' );
+	same( 'timer: started at the end of the request', array( 'https://www.example.com/wp-cron.php' ), $sent );
+	$GLOBALS['hooks'] = array();
+	for ( $n = 0; $n < 40 && GuardNgin_Steps::going(); $n++ ) {
+		$GLOBALS['slept'] += 2;
+		$GLOBALS['hooks']  = array();
+		GuardNgin_Schedule::part();
+	}
+	$sent = array();
+	do_action( 'shutdown' );
+	same( 'timer: ready, and nobody is called any more', array( true, array() ), array( GuardNgin_Headers::here( root() )['php'], $sent ) );
+	unset( $GLOBALS['post_server'] );
+	// The questions of a check to a slow website get a request of their own.
+	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
+	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
+	$clock->setValue( null, array( microtime( true ) - 4, 10 ) );
+	foreach ( array( 'response', 'includes', 'https', 'website' ) as $step ) {
+		same( "check: $step waits for the next request", null, GuardNgin_Check_Security::$step() );
+	}
+	$clock->setValue( null, array( microtime( true ) - 1, 10 ) );
+	same( 'check: control', true, is_array( GuardNgin_Check_Security::response() ) );
+	$clock->setValue( null, null );
+	// The one that has begun comes first, also when another one is before it in the list.
+	again();
+	until_open( 'close-includes' );
+	$GLOBALS['options']['guardngin_results'] = array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( array( 'id' => 'security-php-version', 'status' => 'fix', 'fix' => 'hide-php', 'title' => 'x', 'detail' => '', 'step' => 'response' ) ) ) );
+	$log = GuardNgin_Fixes::log();
+	same( 'round: first the one that waits', array( array(), 'close-includes', count( $log ) ), array( GuardNgin_Fixes::next(), end( $log )['fix'], count( GuardNgin_Fixes::log() ) ) );
+	// A person clicked, and closed the page: the timer goes on, and the point is looked at again.
+	again();
+	same( 'closed page: half', true, ! empty( GuardNgin_Fixes::apply( 'hide-php', 'wp-admin' )['half'] ) );
+	same( 'closed page: the timer knows', true, (bool) wp_next_scheduled( GuardNgin_Schedule::PART ) );
+	$GLOBALS['options']['guardngin_results'] = array( 'security' => array( 'time' => time(), 'seconds' => 1, 'items' => array( array( 'id' => 'security-php-version', 'status' => 'fix', 'fix' => 'hide-php', 'title' => 'x', 'detail' => '', 'step' => 'response' ) ) ) );
+	for ( $n = 0; $n < 60 && ! GuardNgin_Runner::work(); $n++ ) {
+		$GLOBALS['slept'] += 2;
+	}
+	$items = $GLOBALS['options']['guardngin_results']['security']['items'];
+	same( 'closed page: done, and the point says it', array( true, 'ok', 'wp-admin', false ), array( GuardNgin_Headers::here( root() )['php'], $items[ array_search( 'security-php-version', array_column( $items, 'id' ), true ) ]['status'], GuardNgin_Fixes::log()[0]['by'], get_option( GuardNgin_Runner::ROUND ) ) );
+	again();
+	unset( $GLOBALS['W']['during'] );
 } );
 
 // ---------------------------------------------------------------- GuardNgin leaves.
@@ -1163,6 +1521,12 @@ site( 'GuardNgin leaves: only what is true is said', static function () {
 	// Half of the markers: nobody knows where the part ends.
 	$half = str_replace( "# END GuardNgin headers\n", '', $full );
 	same( 'leave: markers are broken', array( $half, false, true ), array_slice( $run( $half ), 0, 3 ) );
+	// Only the first marker is gone: the lines are still there, and that is said. What GuardNgin knows about them stays.
+	$half = str_replace( "# BEGIN GuardNgin headers\n", '', $full );
+	same( 'leave: only the last marker is there', array( $half, false, true, false, true ), $run( $half ) );
+	same( 'leave: and that one line is HSTS', 1, preg_match( '~One of them is HSTS~', implode( array_map( static function ( $e ) {
+		return $e['data']['what'] ?? '';
+	}, GuardNgin_Events::all( 0, 0 ) ) ) ) );
 	$twice = $full . "# BEGIN GuardNgin headers\nx\n# END GuardNgin headers\n";
 	same( 'leave: markers are there twice', array( $twice, false, true ), array_slice( $run( $twice ), 0, 3 ) );
 	if ( function_exists( 'posix_geteuid' ) && posix_geteuid() ) {
@@ -1254,7 +1618,7 @@ site( 'wp-includes and a server that does not follow', static function () {
 	foreach ( array( 'refuse' => 'does not allow', 'off' => 'did not show in time' ) as $how => $why ) {
 		$GLOBALS['options']  = array();
 		$GLOBALS['W']['how'] = $how;
-		$r                   = GuardNgin_Fixes::apply( 'close-includes', 'automatic' );
+		$r                   = whole( 'close-includes' );
 		same( "includes $how", array( false, false, 1, 'ask' ), array( $r['ok'], is_file( $file ), preg_match( "~$why~", $r['message'] ), closed() ) );
 	}
 	$GLOBALS['options'] = array();

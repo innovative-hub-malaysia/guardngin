@@ -39,6 +39,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy. |
 | `includes/class-guardngin-old-pictures.php` | Old pictures: WebP copies at night, and what all copies save. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website for up to 12 seconds (LiteSpeed follows a new file late), put back. |
+| `includes/class-guardngin-steps.php` | A change that needs several requests because the website is slow. |
 | `includes/class-guardngin-htaccess.php` | Safe change of a `.htaccess` outside uploads: trial folder, kept old content, test, way back. |
 | `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-https.php` | https for the whole website: both addresses, and the rule in the `.htaccess` of the public folder. |
@@ -243,20 +244,34 @@ A file there that the server does not accept answers 500 for everything, and the
 - Nothing is written on Nginx, in a network except by the main site, or when the file is missing, a link, not writable, larger than 200 KB, has half a pair of markers or lines of somebody else in our part.
 - Order: ask the home page, another page and the login (no answer from one of them: stop, nothing is written); try the same lines in a new folder in uploads (`guardngin-try-...`, small text files, deleted after it); take the option `guardngin_htaccess_open` with `INSERT IGNORE`, so that only one process has it, and keep the old content there and in `.htaccess.guardngin` beside the file (rights 600 before the content goes in); compare the file once more under a lock; write a new file and rename it; ask the three pages again.
 - The trial has a sign that the server read the new file: another type for the text file, or for lines that close files a second file that is closed. No sign after 10 seconds: nothing is known, nothing is written, next try tomorrow. Only an answer 500, or the sign without the wanted result, is "this server refuses" (90 days). What a trial showed is kept for 2 days in `guardngin_htaccess_tried`.
-- One request has 18 seconds for everything (`LIMIT`), because some hosts stop PHP after 30. When the trial needed too much of it, the change is the next request of the same round.
+- One request has 18 seconds for everything (`LIMIT`), because some hosts stop PHP after 30. A slow website needs more requests: see "A change in steps" below.
 - Two processes: each one knows what it wrote itself. When the file is still that, the old content comes back. When it is not, only the own lines that this process changed go back. A process that wrote nothing puts nothing back.
-- It stays only when the home page has the same title and the new header, the others the same code, and nobody wrote into the old file meanwhile. An answer that the old file could give too counts after 12 seconds only. Everything else: the old content comes back in the same request. When others changed the file meanwhile, only our part goes.
+- It stays only when the home page has the same title and the new header, the others the same code, and nobody wrote into the old file meanwhile. An answer that the old file could give too counts after 12 seconds only. Everything else: the old content comes back at once. When others changed the file meanwhile, only our part goes.
 - Somebody wrote right behind our last marker (the file had no line end there): the own lines still go. A comment behind the marker gets a line of its own; anything else stays behind it, because it did not count until then. Without the markers, a line goes when it is there once and was not there before. When that cannot be told, nothing is touched and the note stays. Whatever is left of our part is a point, `security-htaccess`. A file that was there before is never deleted.
-- PHP was killed: the first request after 60 seconds puts the old content back (`GuardNgin_Rules::finish()`). When every page answered 500, only a timer of the server that starts `wp-cron.php` without the web server could do that, or a person renames `.htaccess.guardngin`. The trial makes this nearly impossible.
+- PHP was killed: the first request after 60 seconds (after 5 minutes when the change waited between two requests) puts the old content back (`GuardNgin_Rules::finish()`). When every page answered 500, only a timer of the server that starts `wp-cron.php` without the web server could do that, or a person renames `.htaccess.guardngin`. The trial makes this nearly impossible.
 - `X-Powered-By`: only when it shows `PHP/...`. `WP Rocket/...` in the same header is no point.
 - HSTS: 86400, after 7 days 2592000, after 30 more days 31536000. Never `includeSubDomains` or `preload`. Before each step: https address without a folder in it, certificate in order for 14 days (on the port of the address), http goes to https of the same name, home page 200. A problem with the certificate starts the time again. Not in a network, and not when another website is in a folder below (its own `wp-load.php`, or a folder named like a domain), because the file counts for that one too.
 - HSTS of somebody else always wins. The line is `Header set ... "expr=-z %{resp:Strict-Transport-Security}"`: it only counts when nobody else sends the header, so there are never two, and a longer value is never replaced, not even for a moment. A server that does not know the condition gets `Header always setifempty`. One that does not know that either, or that sends the condition as a part of the value or an empty value, gets no line at all: a plain `Header always set` would hide HSTS of somebody else for good. That is information, not work, and it is tried again after 90 days. The trial finds out which. Each night the answer and the file are looked at: somebody else sends it too, then our line goes (without `max-age=0`, that would switch off the other one), and it does not come back while the other one is there and for 7 days after. With `setifempty` a server that adds its own `Header set` later sends two headers until the next night: accepted, because ours is the short one and goes then. A line for HSTS of somebody else in the file that is not sent (it can have a condition) is only named: GuardNgin changes nothing and adds none.
-- Undo of HSTS sends `max-age=0` for 30 days, then the timer takes the line out. When somebody else sends HSTS, or the website does not answer, the line goes at once.
+- Undo of HSTS sends `max-age=0` for 30 days, then the timer takes the line out. When somebody else sends HSTS, or the website answers with an error, the line goes at once. On a slow website there is no time for the whole test, so only the value of the line changes: the line itself works already.
 - When GuardNgin is switched off or deleted the whole part goes at once, because nobody would take a last line out later. Lines of somebody else between our markers stay. Browsers then keep HSTS until their time is over, which does no harm while https works. History has the date, or, when the file could not be written, which lines are still in it.
 - A result that did not work is tried again: a server that is late after 1 day, no answer after 6 days, a server that refuses after 90 days.
 - No check of GuardNgin watches the `.htaccess` of the public folder. The file change detection of All-In-One Security does, and will name it once after each change.
 
 `wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
+
+## A change in steps
+
+`GuardNgin_Steps`, for `hide-php`, `hsts`, `close-includes`, `https-address` and `force-https`. On shared hosting a page without a cache often needs 3 to 6 seconds, and one change has 10 to 25 questions.
+
+- The work is written as if it had all the time. Every question and every change is a step (`step()`, or `part()` for several with one result), and its result is kept in the option `guardngin_steps`. When less than 13 seconds of a request are left, the work stops before the next question. The next request does the work from the start: known steps give their result at once.
+- So nothing outside a step may change what comes next: no time, no random word, no content of a file. That is the one rule for new code there.
+- The change needs 15 seconds in its request, so the first question about the home page comes right after it. A website that is broken then gets the old content back in the same request.
+- Who starts the next request: the timer, which calls `wp-cron.php` itself at the end of each one, or the open page of a person who clicked. When that page is closed, the timer goes on after half a minute. A round does nothing else until the change is ready.
+- The way back: a change in place waits 5 minutes for its next step (`GAP`). Then the first visitor brings the old content back. When PHP was killed inside a request it is 60 seconds. The next try is after 6 days.
+- A timer that came later than 2 minutes in this same work (`SELDOM`): the change does not begin, and the point says why.
+- A page that needs 9 seconds or more (`SLOWEST`; the texts say "up to 8"): nothing is changed, with the reason. A question has 12 seconds, and one without an answer is asked twice.
+- Meanwhile no other change of these files and no Undo of one begins. Another version of GuardNgin, or switching it off, ends the work and puts everything back.
+- Undo has one request and does not wait for a test that does not fit into it.
 
 ## https for the whole website
 
@@ -279,7 +294,7 @@ Two steps, `https-address` and `force-https`, never in the same night. Only the 
 - Undo puts back the old addresses and takes the rule out, HSTS of GuardNgin first. HSTS of somebody else stays: those browsers keep to https, and that works without a loop, because https still opens.
 - Switched off or deleted: the rule goes, the addresses stay https.
 
-**Time.** One request has 18 seconds. What was seen before the change is kept for 30 minutes in `guardngin_https_seen`, so the change can be the next request. When a page needs so long without a cache that the test after the change would not fit (about 2 seconds), nothing is changed and the point says so.
+**Time.** See "A change in steps". The check itself has one request. When a slow website needs more than that, the point says "GuardNgin changes this", and the change looks at everything again before it begins.
 
 **Old addresses.** `security-https-old` counts posts, settings and stored addresses of Yoast SEO that still have http. Nothing is replaced in the database. `guid` is never counted and must never change. Yoast makes its addresses new by itself when `home` changes.
 
@@ -287,7 +302,7 @@ Two steps, `https-address` and `force-https`, never in the same night. Only the 
 
 ### Back to 1.3.3 or older
 
-Everything stays https and works. The older versions do not know the rule: take the part `GuardNgin https` out by hand if you must. The options `guardngin_https`, `guardngin_https_open` and `guardngin_https_seen` do nothing there.
+Everything stays https and works. The older versions do not know the rule: take the part `GuardNgin https` out by hand if you must. The options `guardngin_https`, `guardngin_https_open` and `guardngin_steps` do nothing there.
 
 ### Back to 1.3.2 or older
 

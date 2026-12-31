@@ -94,7 +94,10 @@ class GuardNgin_CLI {
 	 */
 	public function fix( $args ) {
 		guardngin_load_checks();
-		$this->say( $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] ) );
+		do {
+			$r = $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] );
+		} while ( ! empty( $r['half'] ) );
+		$this->say( $r );
 	}
 
 	/**

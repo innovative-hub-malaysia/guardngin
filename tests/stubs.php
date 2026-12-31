@@ -50,6 +50,9 @@ function wp_strip_all_tags( $t ) {
 function wp_parse_url( $u, $p = -1 ) {
 	return parse_url( $u, $p );
 }
+function site_url( $p = '' ) {
+	return home_url( '/' . ltrim( $p, '/' ) );
+}
 function home_url( $p = '' ) {
 	return ( isset( $GLOBALS['home'] ) ? $GLOBALS['home'] : 'https://www.example.com' ) . $p;
 }

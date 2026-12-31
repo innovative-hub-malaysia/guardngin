@@ -174,13 +174,13 @@ class GuardNgin_Admin {
 		self::done( $lock, array( 'html' => self::cards(), 'fixes' => implode( ' ', wp_list_pluck( wp_list_filter( $fixes, array( 'ok' => true ) ), 'message' ) ) ) );
 	}
 
-	/** One fix. The page checks the module again. */
+	/** One fix. The page asks again until it is done, and then checks the module again. */
 	public static function ajax_fix() {
 		self::allowed();
 		$lock = self::begin();
 		$r    = GuardNgin_Fixes::apply( self::post( 'fix' ) );
-		if ( $r['ok'] ) {
-			self::done( $lock, array( 'message' => $r['message'] ) );
+		if ( $r['ok'] || ! empty( $r['half'] ) ) {
+			self::done( $lock, array( 'message' => $r['message'], 'more' => ! empty( $r['half'] ) ) );
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( $r['message'] );

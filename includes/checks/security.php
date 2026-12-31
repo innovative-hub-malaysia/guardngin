@@ -564,6 +564,9 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function website() {
+		if ( ! GuardNgin_Job::more( 3 ) ) {
+			return null; // A slow website: these questions need a request of their own.
+		}
 		$t = 'GuardNgin_Tools';
 		$r = GuardNgin_Https::ssl();
 		if ( 'none' === $r['is'] ) {
@@ -606,6 +609,9 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function response() {
+		if ( ! GuardNgin_Job::more( 3 ) ) {
+			return null; // A slow website: these questions need a request of their own.
+		}
 		return GuardNgin_Headers::points();
 	}
 
@@ -615,6 +621,9 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function https() {
+		if ( ! GuardNgin_Job::more( 3 ) ) {
+			return null; // A slow website: these questions need a request of their own.
+		}
 		return GuardNgin_Https::points();
 	}
 
@@ -633,6 +642,9 @@ class GuardNgin_Check_Security {
 	 * @return array
 	 */
 	public static function includes() {
+		if ( ! GuardNgin_Job::more( 3 ) ) {
+			return null; // A slow website: these questions need a request of their own.
+		}
 		return GuardNgin_Includes::points();
 	}
 

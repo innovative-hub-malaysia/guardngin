@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -73,26 +73,25 @@ class GuardNgin_Fixes {
 	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
 	 * does not count it.
 	 *
+	 * A change that needs several requests comes first until it ends: nothing else happens on the website in the meantime.
+	 *
 	 * @param string $card Only what this module needs, after a person checked it alone.
 	 * @return array|null Parts to check again ("module:step"), null when nothing is left.
 	 */
 	public static function next( $card = '' ) {
 		$all   = self::all();
-		$tried = array();
-		$half  = array();
-		foreach ( $card ? array() : self::since() as $l ) {
-			// A slow server: the trial needed the whole time of one request, and the change is the next one. Only once.
-			if ( ! empty( $l['half'] ) && ! in_array( $l['fix'], $half, true ) ) {
-				$half[] = $l['fix'];
-			} else {
-				$tried[] = $l['fix'];
-			}
+		$tried = array_column( $card ? array() : self::since(), 'fix' );
+		$going = GuardNgin_Steps::going();
+		if ( $going && ! self::is_mine( $going ) ) {
+			return null; // The timer goes on with it.
 		}
-		$todo  = array();
-		$id    = '';
+		$todo = array();
+		$id   = $going;
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ( in_array( $i['fix'], self::HTTPS, true ) && ! wp_doing_cron() ) ) {
+				// The one that goes on counts as "not working" until it ends, so its point does not say "fix" now.
+				$on = $going && isset( $i['fix'] ) && $going === $i['fix'];
+				if ( ! $on && ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ! self::is_mine( $i['fix'] ) ) ) {
 					continue;
 				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
@@ -109,7 +108,11 @@ class GuardNgin_Fixes {
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		return self::apply( $id, 'automatic', $card )['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ? $todo[ $id ] : array();
+		$r = self::apply( $id, 'automatic', $card );
+		if ( ! empty( $r['half'] ) ) {
+			return array();
+		}
+		return ( $r['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ) && isset( $todo[ $id ] ) ? $todo[ $id ] : array();
 	}
 
 	/**
@@ -249,7 +252,20 @@ class GuardNgin_Fixes {
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
+		$going = GuardNgin_Steps::going();
+		if ( $going !== $id && in_array( $id, self::FILES, true ) && self::busy() ) {
+			return array( 'ok' => false, 'message' => self::busy() );
+		}
 		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
+		foreach ( self::log() as $l ) {
+			if ( ! empty( $l['half'] ) && $l['fix'] === $id && $going === $id ) {
+				// The next request of the same change. A person can have started it.
+				$line = array_diff_key( $l, array( 'half' => 1 ) );
+			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
+				self::write( array( 'message' => 'The next steps of the test did not come in time, so everything is as before.' ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+			}
+		}
+		$line['message'] = 'PHP stopped during this fix.';
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		self::stop( $id, 'failed', $line['message'] );
@@ -263,13 +279,14 @@ class GuardNgin_Fixes {
 		} catch ( Throwable $e ) {
 			$r = array( 'ok' => false, 'message' => 'It stopped with an error: ' . $e->getMessage() );
 		}
-		// Days until the next try by itself. true = the usual ones.
 		if ( ! empty( $r['half'] ) ) {
-			unset( $r['later'] );
+			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			self::write( array_merge( $line, $r ) );
-			self::stop( $id, '' );
+			self::stop( $id, 'failed', 'The next steps of the test did not come in time, so everything is as before.', time() + 6 * DAY_IN_SECONDS );
+			GuardNgin_Schedule::go_on();
 			return $r;
 		}
+		// Days until the next try by itself. true = the usual ones.
 		$later = empty( $r['later'] ) ? 0 : time() + ( true === $r['later'] ? 6 : (int) $r['later'] ) * DAY_IN_SECONDS;
 		unset( $r['later'] );
 		// Tried again and again without an answer of the website: one line in History is enough.
@@ -507,12 +524,12 @@ class GuardNgin_Fixes {
 	 * @param array $line Line.
 	 */
 	private static function write( $line ) {
-		$log  = self::log();
-		$last = $log ? count( $log ) - 1 : 0;
-		if ( $log && $log[ $last ]['key'] === $line['key'] ) {
-			$log[ $last ] = $line;
-		} else {
+		$log = self::log();
+		$n   = array_search( $line['key'], array_column( $log, 'key' ), true );
+		if ( false === $n ) {
 			$log[] = $line;
+		} else {
+			$log[ $n ] = $line;
 		}
 		update_option( self::LOG, array_values( array_slice( $log, -self::MAX ) ), false );
 	}
@@ -533,6 +550,27 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * May this request do this fix by itself? The two steps for https are only for the timer.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	public static function is_mine( $id ) {
+		return ! in_array( $id, self::HTTPS, true ) || wp_doing_cron();
+	}
+
+	/**
+	 * Is a change waiting for its next step? Then no other one may come in between.
+	 *
+	 * @return string Words for a person, empty when there is none.
+	 */
+	private static function busy() {
+		$going = GuardNgin_Steps::going();
+		$all   = self::all();
+		return isset( $all[ $going ] ) ? 'GuardNgin is still testing another change: ' . $all[ $going ]['title'] . '. Try again in some minutes.' : '';
+	}
+
+	/**
 	 * The work of undo().
 	 *
 	 * @param string $key Key of the log line.
@@ -550,6 +588,10 @@ class GuardNgin_Fixes {
 			}
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
+			}
+			$busy = in_array( $line['fix'], self::FILES, true ) ? self::busy() : '';
+			if ( $busy ) {
+				return array( 'ok' => false, 'message' => $busy );
 			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );

@@ -277,10 +277,10 @@ function look_https( $id = '' ) {
 	return $id ? '' : $out;
 }
 
-/** A fix as the round does it, with a second request when it says so. Gives ok, message, and the seconds of the longest request. */
+/** A fix as the round does it, with all its requests. Gives ok, message, the seconds of the longest request, and their number. */
 function run_https( $fix ) {
 	$long = 0;
-	for ( $n = 1; $n < 4; $n++ ) {
+	for ( $n = 1; $n < 99; $n++ ) {
 		fresh();
 		unset( $GLOBALS['options']['guardngin_fix_off'] );
 		$at   = $GLOBALS['slept'];
@@ -289,6 +289,9 @@ function run_https( $fix ) {
 		if ( empty( $r['half'] ) ) {
 			break;
 		}
+		$GLOBALS['slept'] += 2;
+		GuardNgin_Htaccess::finish(); // A visitor comes in between.
+		GuardNgin_Https::finish();
 	}
 	return array( $r['ok'], $r['message'], $long, $n );
 }
@@ -472,7 +475,7 @@ web( 'the certificate', static function () {
 		$GLOBALS['slept'] += 99;
 	} ) ) );
 	same( 'certificate: https is only too slow now', 'info', $ready( array( 'during' => static function ( $url ) {
-		$GLOBALS['slept'] += 0 === strpos( $url, 'https' ) ? 6.5 : 0;
+		$GLOBALS['slept'] += 0 === strpos( $url, 'https' ) ? 13 : 0;
 	} ) )['ssl'] );
 	// The words for the hosting company: which part is wrong.
 	$why  = array( 'GuardNgin_Check_Security', 'problem_of' );
@@ -541,7 +544,6 @@ web( 'reasons against the addresses', static function () {
 	$no( 'two names', 'different names', array(), static function () {
 		update_option( 'siteurl', 'http://example.com' );
 	} );
-	$no( 'very slow pages', 'too slow to test', array( 'slow' => 2.3 ) );
 	$GLOBALS['stub_multisite'] = array( 1 );
 	$no( 'network', 'network' );
 	$GLOBALS['stub_multisite'] = false;
@@ -608,12 +610,12 @@ web( 'the addresses come back', static function () {
 	same( 'back: WordPress changes nothing', array( false, 'http://www.example.com', false ), array( run_https( 'https-address' )[0], get_option( 'home' ), get_option( 'guardngin_https_open' ) ) );
 	// Killed in the middle: the next request, but not too early. An address that somebody else set stays.
 	plain_site();
-	$GLOBALS['options']['guardngin_https_open'] = array( 'home' => 'http://www.example.com', 'siteurl' => 'http://www.example.com', 'time' => time() - 20, 'key' => 'x' );
+	$GLOBALS['options']['guardngin_https_open'] = array( 'home' => 'http://www.example.com', 'siteurl' => 'http://www.example.com', 'time' => (int) GuardNgin_Htaccess::now() - 20, 'key' => 'x' );
 	update_option( 'home', 'https://www.example.com' );
 	update_option( 'siteurl', 'https://www.example.com' );
 	GuardNgin_Https::finish();
 	same( 'back: killed, it can still run', 'https://www.example.com', get_option( 'home' ) );
-	$GLOBALS['options']['guardngin_https_open']['time'] = time() - 61;
+	$GLOBALS['options']['guardngin_https_open']['time'] = (int) GuardNgin_Htaccess::now() - 61;
 	update_option( 'siteurl', 'https://new.example.net' );
 	GuardNgin_Https::finish();
 	same( 'back: killed', array( 'http://www.example.com', 'https://new.example.net', false ), array( get_option( 'home' ), get_option( 'siteurl' ), get_option( 'guardngin_https_open' ) ) );
@@ -649,6 +651,10 @@ web( 'the rule behind a proxy', static function () {
 		$r    = run_https( 'force-https' );
 		same( "proxy, $name: seen in the trial, the file was never touched", array( false, PLAIN_WP, $node, array( 200 ) ), array( $r[0], rootfile(), fileinode( ABSPATH . '.htaccess' ), walk( 'https://www.example.com/' ) ) );
 	}
+	// The server knows it and WordPress does not: wp-admin would lead to itself.
+	half_way( array( 'way' => 'proxy', 'php' => false, 'signs' => array( 'X-Forwarded-Proto' => '{scheme}' ) ) );
+	$r = run_https( 'force-https' );
+	same( 'proxy: PHP does not see https', array( false, 1, PLAIN_WP ), array( $r[0], preg_match( '~Flexible~', $r[1] ), rootfile() ) );
 	// All signs at once say https, whatever the server sees.
 	$bad = array();
 	foreach ( array( 'HTTPS' => 'on', 'HTTPS ' => '1', 'SERVER_PORT' => '443', 'HTTP:X-Forwarded-Proto' => 'https', 'HTTP:X-Forwarded-Protocol' => 'https', 'HTTP:X-Forwarded-Scheme' => 'https', 'HTTP:X-Url-Scheme' => 'https', 'HTTP:X-Forwarded-Ssl' => 'on', 'HTTP:Front-End-Https' => 'on', 'HTTP:X-Forwarded-Port' => '443', 'HTTP:CloudFront-Forwarded-Proto' => 'https', 'HTTP:CF-Visitor' => '{"scheme":"https"}', 'HTTP:Forwarded' => 'proto=https' ) as $name => $value ) {
@@ -756,63 +762,216 @@ web( 'somebody writes into the part with the rule', static function () {
 
 // ---------------------------------------------------------------- Time.
 
-web( 'one request has 18 seconds', static function () {
-	foreach ( array( 0.2, 0.7, 1.2, 1.6, 1.9 ) as $slow ) {
-		plain_site( array( 'slow' => $slow ) );
-		$at = $GLOBALS['slept'];
-		$is = look_https();
-		same( "time $slow: the check", array( 'fix https-address', true ), array( $is['https-address'], $GLOBALS['slept'] - $at < 19 ) );
-		$r = run_https( 'https-address' );
-		same( "time $slow: the addresses", array( true, true, true ), array( $r[0], $r[2] <= 18.01, $r[3] <= 2 ) );
-		$r = run_https( 'force-https' );
-		same( "time $slow: the rule", array( true, true, true ), array( $r[0], $r[2] <= 18.01, $r[3] <= 2 ) );
-	}
-	// Slower than that: the reason, and the website never has the change for some seconds.
-	foreach ( array( 2.3, 2.9, 4 ) as $slow ) {
-		plain_site( array( 'slow' => $slow ) );
-		add_filter( 'pre_update_option_home', static function ( $v ) {
-			$GLOBALS['N']['touched'] = true;
-			return $v;
-		} );
-		$r = run_https( 'https-address' );
-		same( "time $slow: the addresses, not touched", array( false, 1, false, true ), array( $r[0], preg_match( '~too slow to test~', $r[1] ), isset( $GLOBALS['N']['touched'] ), $r[2] <= 18.01 ) );
-		half_way( array( 'slow' => $slow ) );
-		$node = fileinode( ABSPATH . '.htaccess' );
-		$r    = run_https( 'force-https' );
-		same( "time $slow: the rule, not touched", array( false, 1, $node, true ), array( $r[0], preg_match( '~too slow to test~', $r[1] ), fileinode( ABSPATH . '.htaccess' ), $r[2] <= 18.01 ) );
-	}
-	// Seen half an hour ago is too old, and so is what was seen with another address.
-	plain_site();
-	look_https();
-	$GLOBALS['N']['asked'] = array();
-	run_https( 'https-address' );
-	same( 'time: what the check has seen is not asked again', array(), preg_grep( '~^http://www.example.com/\?p=7~', $GLOBALS['N']['asked'] ) );
-	plain_site();
-	look_https();
-	$GLOBALS['slept'] += 1801;
-	$GLOBALS['N']['asked'] = array();
-	run_https( 'https-address' );
-	same( 'time: after half an hour it is', 1, count( preg_grep( '~^http://www.example.com/\?p=7~', $GLOBALS['N']['asked'] ) ) );
-	// The home page is another one now than some minutes ago: look again, and change nothing.
-	plain_site();
-	look_https();
-	run_https( 'none' );
-	$GLOBALS['options']['guardngin_https_seen']['same']                                                = true;
-	$GLOBALS['options']['guardngin_https_seen']['was']['pages']['https://www.example.com/']['title'] = 'Old';
+/** Does somebody write the addresses? */
+function watch_home() {
 	add_filter( 'pre_update_option_home', static function ( $v ) {
 		$GLOBALS['N']['touched'] = true;
 		return $v;
 	} );
+}
+
+web( 'as many requests as needed, none longer than 18 seconds', static function () {
+	mt_srand( 7 );
+	$jump = static function () {
+		$GLOBALS['N']['slow'] = mt_rand( 10, 60 ) / 10;
+	};
+	foreach ( array( '0.2' => 0.2, '1.9' => 1.9, '3' => 3, '5' => 5, '8' => 8, '1 to 6' => null ) as $name => $slow ) {
+		$more = null === $slow ? array( 'during' => $jump ) : array( 'slow' => $slow );
+		plain_site( $more );
+		fresh();
+		$at = $GLOBALS['slept'];
+		$is = GuardNgin_Https::points()[0];
+		same( "time $name: the check", array( 'https-address', true ), array( isset( $is['fix'] ) ? $is['fix'] : $is, $GLOBALS['slept'] - $at <= 18.01 ) );
+		same( "time $name: the check only looks", array(), glob( $GLOBALS['uploads'] . '/*' ) );
+		$r = run_https( 'https-address' );
+		same( "time $name: the addresses", array( true, true, 'https://www.example.com', false, false ), array( $r[0], $r[2] <= 18.01, get_option( 'home' ), get_option( 'guardngin_steps' ), get_option( 'guardngin_https_open' ) ) );
+		same( "time $name: how many logins end", 1, substr_count( $r[1], 'log in once more' ) );
+		$r = run_https( 'force-https' );
+		same( "time $name: the rule", array( true, true, true, false ), array( $r[0], $r[2] <= 18.01, GuardNgin_Https::has_rule(), get_option( 'guardngin_steps' ) ) );
+		$k = '';
+		foreach ( GuardNgin_Fixes::log() as $l ) {
+			$k = 'force-https' === $l['fix'] && $l['ok'] ? $l['key'] : $k;
+		}
+		$at = $GLOBALS['slept'];
+		$r  = GuardNgin_Fixes::undo( $k );
+		same( "time $name: undo", array( true, true, false, 'http://www.example.com' ), array( $r['ok'], $GLOBALS['slept'] - $at <= 18.01, GuardNgin_Https::has_rule(), get_option( 'home' ) ) );
+	}
+	// Slower than that: the reason, and the website never has the change for some seconds.
+	foreach ( array( 9.5, 11, 14 ) as $slow ) {
+		plain_site( array( 'slow' => $slow ) );
+		watch_home();
+		$r = run_https( 'https-address' );
+		same( "time $slow: the addresses, not touched", array( false, 1, false, true ), array( $r[0], preg_match( '~only up to 8 seconds~', $r[1] ), isset( $GLOBALS['N']['touched'] ), $r[2] <= 18.01 ) );
+		half_way( array( 'slow' => $slow ) );
+		$node = fileinode( ABSPATH . '.htaccess' );
+		$r    = run_https( 'force-https' );
+		same( "time $slow: the rule, not touched", array( false, 1, $node, true ), array( $r[0], preg_match( '~only up to 8 seconds~', $r[1] ), fileinode( ABSPATH . '.htaccess' ), $r[2] <= 18.01 ) );
+	}
+} );
+
+/** Requests until the change waits for its test. */
+function https_open( $fix ) {
+	$note = 'force-https' === $fix ? 'guardngin_htaccess_open' : 'guardngin_https_open';
+	for ( $n = 0; $n < 60; $n++ ) {
+		fresh();
+		$r = GuardNgin_Fixes::apply( $fix, 'automatic' );
+		if ( get_option( $note ) || empty( $r['half'] ) ) {
+			return ! empty( $r['half'] );
+		}
+		$GLOBALS['slept'] += 2;
+	}
+	return false;
+}
+
+/** What a visitor does with every request. */
+function visitor_comes( $later ) {
+	$GLOBALS['slept'] += $later;
+	fresh();
+	GuardNgin_Htaccess::finish();
+	GuardNgin_Https::finish();
+	return array( get_option( 'home' ), get_option( 'siteurl' ), GuardNgin_Https::has_rule() );
+}
+
+web( 'https: the way back when a step is missing', static function () {
+	$old  = 'http://www.example.com';
+	$new  = 'https://www.example.com';
+	plain_site( array( 'slow' => 8 ) );
+	same( 'missing: the addresses wait', array( true, $new ), array( https_open( 'https-address' ), get_option( 'home' ) ) );
+	same( 'missing: not too early', array( $new, $new, false ), visitor_comes( 290 ) );
+	same( 'missing: the old addresses after 5 minutes', array( $old, $old, false ), visitor_comes( 11 ) );
 	$r = run_https( 'https-address' );
-	same( 'time: the home page changed meanwhile, not touched', false, isset( $GLOBALS['N']['touched'] ) );
-	same( 'time: the home page changed meanwhile', array( false, 'http://www.example.com', false ), array( $r[0], get_option( 'home' ), get_option( 'guardngin_https_seen' ) ) );
-	same( 'time: and then it works', true, run_https( 'https-address' )[0] );
-	plain_site();
-	look_https();
-	$GLOBALS['options']['guardngin_https_seen']['same'] = true;
-	$GLOBALS['N']['asked']                              = array();
-	run_https( 'https-address' );
-	same( 'time: the folder is asked once', array(), preg_grep( '~guardngin-try~', $GLOBALS['N']['asked'] ) );
+	same( 'missing: and later it works', true, $r[0] );
+	$GLOBALS['N']['slow'] = 8;
+	same( 'missing: the rule waits', array( true, true ), array( https_open( 'force-https' ), GuardNgin_Https::has_rule() ) );
+	same( 'missing: the rule, not too early', true, visitor_comes( 290 )[2] );
+	same( 'missing: the rule is out after 5 minutes', array( $new, $new, false ), visitor_comes( 11 ) );
+	// Only the timer goes on with it, and it comes first.
+	plain_site( array( 'slow' => 8 ) );
+	https_open( 'https-address' );
+	$GLOBALS['stub_timer'] = false;
+	same( 'missing: a page of a person does not go on with it', null, GuardNgin_Fixes::next() );
+	same( 'missing: nor a round without the timer, and it does not hang', true, GuardNgin_Runner::work() );
+	$GLOBALS['stub_timer'] = true;
+	// Another version comes, and GuardNgin goes: no addresses that nobody has tested.
+	foreach ( array( 'new_version' => '/tmp/x/guardngin/', 'deactivate' => false ) as $what => $arg ) {
+		plain_site( array( 'slow' => 8 ) );
+		https_open( 'https-address' );
+		GuardNgin_Schedule::$what( $arg );
+		GuardNgin_Quiet::over( false );
+		same( "missing: $what", array( $old, $old, false, false ), array( get_option( 'home' ), get_option( 'siteurl' ), get_option( 'guardngin_steps' ), get_option( 'guardngin_https_open' ) ) );
+	}
+	// An error in a later request, and an address that somebody else has set in between.
+	plain_site( array( 'slow' => 5 ) );
+	https_open( 'https-address' );
+	$GLOBALS['N']['codes'] = array( 'https Page' => 500 );
+	$r                     = run_https( 'https-address' );
+	same( 'missing: an error later', array( false, $old, $old ), array( $r[0], get_option( 'home' ), get_option( 'siteurl' ) ) );
+	wipe( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'], 0777, true );
+} );
+
+web( 'https: the rules of the steps', static function () {
+	// Proven, but PHP stopped before it was said.
+	plain_site( array( 'slow' => 8 ) );
+	https_open( 'https-address' );
+	unset( $GLOBALS['options']['guardngin_https_open'] );
+	same( 'steps: proven already', array( true, 'https://www.example.com', 'http://www.example.com' ), array( run_https( 'https-address' )[0], get_option( 'home' ), get_option( 'guardngin_https' )['home'] ) );
+	// The old addresses came back while the work slept: nothing is said to be ready.
+	plain_site( array( 'slow' => 8 ) );
+	https_open( 'https-address' );
+	$GLOBALS['options']['guardngin_https_open']['key'] = 'another';
+	same( 'steps: the note is of somebody else', false, run_https( 'https-address' )[0] );
+	// A timer that comes too seldom.
+	plain_site( array( 'slow' => 8 ) );
+	watch_home();
+	for ( $n = 0; $n < 40; $n++ ) {
+		fresh();
+		$r = GuardNgin_Fixes::apply( 'https-address', 'automatic' );
+		if ( empty( $r['half'] ) ) {
+			break;
+		}
+		$GLOBALS['slept'] += 200;
+	}
+	same( 'steps: the timer comes too seldom', array( false, 1, false ), array( $r['ok'], preg_match( '~timer of WordPress~', $r['message'] ), isset( $GLOBALS['N']['touched'] ) ) );
+	// A question right after the change, in the same request.
+	foreach ( array( 2, 2.5, 3, 3.7, 4.4, 5, 5.5, 6, 7, 8 ) as $slow ) {
+		plain_site( array( 'slow' => $slow ) );
+		if ( ! https_open( 'https-address' ) ) {
+			continue; // Ready in one request.
+		}
+		$n = 0;
+		foreach ( array_keys( $GLOBALS['options']['guardngin_steps']['steps'] ) as $name ) {
+			$n += $n || preg_match( '~^\d+ change$~', $name ) ? 1 : 0;
+		}
+		same( "steps: a question right after the change, $slow s", true, $n > 1 );
+	}
+	// What the first requests found out about the other name counts in the last ones too.
+	half_way( array( 'slow' => 8, 'www' => 'server', 'other_breaks' => true ) );
+	$r = run_https( 'force-https' );
+	same( 'steps: the other name is tested in a later request', array( false, false ), array( $r[0], GuardNgin_Https::has_rule() ) );
+	$ways = array();
+	$note = static function () use ( &$ways ) {
+		if ( get_option( 'guardngin_htaccess_open' ) || get_option( 'guardngin_https_open' ) ) {
+			$p = new ReflectionProperty( 'GuardNgin_Https', 'way' );
+			PHP_VERSION_ID < 80100 && $p->setAccessible( true );
+			$ways[] = count( $p->getValue() );
+		}
+	};
+	plain_site( array( 'slow' => 8, 'www' => 'server', 'during' => $note ) );
+	same( 'steps: every question goes the way from outside, for both names', array( true, array( 2 ) ), array( run_https( 'https-address' )[0], array_values( array_unique( $ways ) ) ) );
+	$ways = array();
+	half_way( array( 'slow' => 8, 'www' => 'server', 'during' => $note ) );
+	same( 'steps: and with the rule', array( true, array( 2 ) ), array( run_https( 'force-https' )[0], array_values( array_unique( $ways ) ) ) );
+} );
+
+web( 'https: PHP is killed in a step', static function () {
+	foreach ( array( 'https-address', 'force-https' ) as $fix ) {
+		foreach ( array( false, true ) as $goes_on ) {
+			$bad = array();
+			$yes = 0;
+			for ( $at = 1; $at < 200; $at++ ) {
+				unset( $GLOBALS['hooks']['pre_update_option_guardngin_steps'] );
+				$n    = 0;
+				$more = array( 'slow' => 3 );
+				'force-https' === $fix ? half_way( $more ) : plain_site( $more );
+				$was                    = array( get_option( 'home' ), get_option( 'siteurl' ), false );
+				$text                   = rootfile();
+				$tick                   = static function ( $v = null ) use ( &$n, $at ) {
+					if ( ++$n === $at ) {
+						$GLOBALS['killed'] = array( unserialize( serialize( $GLOBALS['options'] ) ), rootfile(), $GLOBALS['N'] );
+					}
+					return $v;
+				};
+				$GLOBALS['N']['during'] = static function () use ( $tick ) {
+					$tick();
+				};
+				add_filter( 'pre_update_option_guardngin_steps', $tick );
+				run_https( $fix );
+				if ( $n < $at ) {
+					break;
+				}
+				unset( $GLOBALS['home'] );
+				$GLOBALS['options'] = $GLOBALS['killed'][0];
+				$GLOBALS['home']    = &$GLOBALS['options']['home'];
+				$GLOBALS['N']       = array( 'during' => null ) + $GLOBALS['killed'][2];
+				file_put_contents( ABSPATH . '.htaccess', $GLOBALS['killed'][1] );
+				$GLOBALS['slept'] += 11;
+				// Proven, and the note is gone: it stays.
+				$ok = ! get_option( 'guardngin_https_open' ) && ! get_option( 'guardngin_htaccess_open' ) && array( get_option( 'home' ), get_option( 'siteurl' ), GuardNgin_Https::has_rule() ) !== $was;
+				$ok = $goes_on ? run_https( $fix )[0] : $ok;
+				$is = visitor_comes( empty( $GLOBALS['killed'][0]['guardngin_steps'] ) || $GLOBALS['killed'][0]['guardngin_steps']['busy'] ? 61 : 301 );
+				if ( $ok ? $is === $was : ( $is !== $was || rootfile() !== $text ) ) {
+					$bad[] = $at;
+				}
+				$yes += $ok ? 1 : 0;
+			}
+			same( "killed: $fix, " . ( $goes_on ? 'and the next step comes: ready, or as before' : 'as before after a minute' ), array( array(), true, true ), array( $bad, $at > 20 && $at < 200, $goes_on ? $yes > 10 : $yes < 3 ) );
+		}
+	}
+	unset( $GLOBALS['killed'] );
+	wipe( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'], 0777, true );
+	array_map( 'unlink', (array) glob( ABSPATH . '.htaccess.*' ) );
 } );
 
 // ---------------------------------------------------------------- After it.

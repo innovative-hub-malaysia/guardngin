@@ -96,6 +96,7 @@ class GuardNgin_Schedule {
 				guardngin_load_checks();
 				GuardNgin_Old_Pictures::release();
 				GuardNgin_Rules::back();
+				GuardNgin_Steps::cancel();
 				self::leave();
 			}
 		);
@@ -109,10 +110,14 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * A change of a .htaccess that is not proven goes back at once, because the version changes: an older one does not know
+	 * A change of a .htaccess or of the addresses that is not proven goes back at once, because the version changes: an older one does not know
 	 * how to do that.
 	 */
 	private static function finish_change() {
+		if ( false !== get_option( 'guardngin_steps' ) ) {
+			guardngin_load_checks();
+			GuardNgin_Steps::cancel();
+		}
 		if ( false !== get_option( 'guardngin_htaccess_open' ) ) {
 			guardngin_load_checks();
 			GuardNgin_Htaccess::back();
@@ -145,7 +150,7 @@ class GuardNgin_Schedule {
 		}
 		$r = GuardNgin_Headers::leave();
 		if ( $r['left'] ) {
-			GuardNgin_Events::add( 'guard', 'left', 'todo', 'Lines of GuardNgin are still in a file', array( 'what' => 'WordPress could not change the file ' . $r['left'] . '. Ask the hosting company to take everything out from "# BEGIN GuardNgin headers" to "# END GuardNgin headers", but not what somebody else wrote in between. No page breaks because of these lines.' . ( $r['age'] ? ' One of them is HSTS, so browsers go on to open this website only with https.' : '' ) ) );
+			GuardNgin_Events::add( 'guard', 'left', 'todo', 'Lines of GuardNgin are still in a file', array( 'what' => 'WordPress could not change the file ' . $r['left'] . '. Ask the hosting company to take everything out from "# BEGIN GuardNgin headers" to "# END GuardNgin headers", but not what somebody else wrote in between. When one of these two lines is missing, take out only the other one and the lines with X-Powered-By and with max-age. No page breaks because of these lines.' . ( $r['age'] ? ' One of them is HSTS, so browsers go on to open this website only with https.' : '' ) ) );
 		} elseif ( $r['age'] ) {
 			GuardNgin_Events::add( 'guard', 'hsts', 'info', 'HSTS ended together with GuardNgin', array( 'what' => 'Browsers can remember it until ' . wp_date( 'Y-m-d', time() + $r['age'] ) . '. Keep https working.' ) );
 		}
@@ -569,6 +574,22 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * A change goes on in the next request. The page of a person asks for it, but it can be closed: then the timer does it.
+	 */
+	public static function go_on() {
+		if ( ! wp_next_scheduled( self::PART ) ) {
+			wp_schedule_single_event( time() + 30, self::PART );
+		}
+	}
+
+	/**
+	 * Start the timer of WordPress for the next step, at the end of the request of this one: only then it is free again.
+	 */
+	public static function call() {
+		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 3, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+	}
+
+	/**
 	 * Work with the lock.
 	 *
 	 * @param string $lock Lock.
@@ -580,7 +601,11 @@ class GuardNgin_Schedule {
 		wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::PART );
 		$done = GuardNgin_Runner::work();
 		wp_clear_scheduled_hook( self::PART );
-		if ( ! $done ) {
+		if ( ! $done && GuardNgin_Steps::going() ) {
+			// A change waits for its test, also when nobody opens the website now.
+			wp_schedule_single_event( time(), self::PART );
+			add_action( 'shutdown', array( __CLASS__, 'call' ) );
+		} elseif ( ! $done ) {
 			wp_schedule_single_event( time() + 10, self::PART );
 		} elseif ( ! wp_next_scheduled( GuardNgin_Pictures::NIGHT ) ) {
 			// The checks come first, then the old pictures have the rest of the night.

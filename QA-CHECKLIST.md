@@ -98,3 +98,7 @@
 - [ ] Certificate that ended, for another name, or self-signed: "Not valid" with the reason, nothing is changed. No certificate: the point asks for the hosting company
 - [ ] A proxy that brings every visit over http ("Flexible"): nothing is changed, the point says why
 - [ ] Kill PHP (`kill -9`) right after the addresses changed: a minute later the first visitor brings the old ones back
+- [ ] A website with 3, 5 and 8 seconds for a page without a cache, and one that jumps between 1 and 6: all five changes work, no request over 18 seconds. 10 seconds: "only up to 8 seconds", and the files are not touched
+- [ ] The same with nobody on the website: the timer goes on by itself. Then stop `wp-cron.php` in the middle: 5 minutes later the first visitor brings everything back
+- [ ] Click on a change in "Security" of a slow website and close the page: the change is ready some minutes later, and the point says so
+- [ ] Take one marker out of the part of GuardNgin in `.htaccess`: the point, Undo and History say so

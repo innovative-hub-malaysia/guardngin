@@ -73,10 +73,15 @@ class GuardNgin_Includes {
 	 * Ask for a file in wp-includes.
 	 *
 	 * @param string $name Name.
-	 * @return array Answer.
+	 * @return array Answer. say = is it empty?
 	 */
 	private static function ask( $name ) {
-		return GuardNgin_Htaccess::ask( set_url_scheme( includes_url( $name ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) ) );
+		return GuardNgin_Htaccess::page(
+			set_url_scheme( includes_url( $name ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) ),
+			static function ( $r ) {
+				return '' === trim( $r['body'] );
+			}
+		);
 	}
 
 	/**
@@ -89,7 +94,7 @@ class GuardNgin_Includes {
 		$is = false;
 		foreach ( array( 'version.php', 'version.php/x' ) as $name ) {
 			$r = self::ask( $name );
-			if ( 200 === $r['code'] && '' === trim( $r['body'] ) ) {
+			if ( 200 === $r['code'] && $r['say'] ) {
 				return true;
 			}
 			$is = in_array( $r['code'], array( 401, 403, 404, 410 ), true ) ? $is : null;
@@ -163,33 +168,17 @@ class GuardNgin_Includes {
 	 * @return array ok, message, old, new.
 	 */
 	public static function close() {
-		return GuardNgin_Htaccess::timed(
+		return GuardNgin_Htaccess::work(
+			'close-includes',
 			static function () {
-				$no = null === GuardNgin_Htaccess::read( self::file() ) ? GuardNgin_Htaccess::blocked( self::file() ) : 'There is a file .htaccess in wp-includes already.';
-				if ( $no ) {
-					return array( 'ok' => false, 'message' => $no . ' Nothing was changed.', 'later' => true );
-				}
-				$is = self::opens();
-				if ( false === $is ) {
-					self::remember();
-					return array( 'ok' => true, 'message' => 'They are closed already. Nothing was changed.' );
-				}
-				$was = self::ask( self::EDITOR )['code'];
-				if ( null === $is || ! $was || 200 !== self::ask( self::SCRIPT )['code'] ) {
-					return self::say( 'unsure' );
-				}
-				$text = self::text();
-				$try  = GuardNgin_Htaccess::try_lines( explode( "\n", trim( $text ) ) );
-				if ( true !== $try ) {
-					return self::say( false === $try ? 'refused' : 'late' );
-				}
-				if ( GuardNgin_Htaccess::is_half() ) {
-					return self::say( 'half' );
+				$was = GuardNgin_Steps::part( 'before', array( __CLASS__, 'before' ) );
+				if ( is_array( $was ) ) {
+					return $was;
 				}
 				$why = GuardNgin_Htaccess::change(
 					self::file(),
 					null,
-					$text,
+					self::text(),
 					static function () use ( $was ) {
 						$code = self::ask( self::SCRIPT )['code'];
 						if ( 200 !== $code ) {
@@ -210,6 +199,33 @@ class GuardNgin_Includes {
 	}
 
 	/**
+	 * Everything before the change.
+	 *
+	 * @return array|int Code of the file for the editor, or ok and message: then nothing is changed.
+	 */
+	public static function before() {
+		$no = null === GuardNgin_Htaccess::read( self::file() ) ? GuardNgin_Htaccess::blocked( self::file() ) : 'There is a file .htaccess in wp-includes already.';
+		if ( $no ) {
+			return array( 'ok' => false, 'message' => $no . ' Nothing was changed.', 'later' => true );
+		}
+		$is = self::opens();
+		if ( false === $is ) {
+			self::remember();
+			return array( 'ok' => true, 'message' => 'They are closed already. Nothing was changed.' );
+		}
+		$was  = self::ask( self::EDITOR )['code'];
+		$slow = GuardNgin_Steps::too_slow();
+		if ( $slow ) {
+			return array( 'ok' => false, 'message' => 'Nothing was changed. ' . $slow, 'later' => 1 );
+		}
+		if ( null === $is || ! $was || 200 !== self::ask( self::SCRIPT )['code'] ) {
+			return self::say( 'unsure' );
+		}
+		$try = GuardNgin_Htaccess::try_lines( explode( "\n", trim( self::text() ) ) );
+		return true === $try ? $was : self::say( false === $try ? 'refused' : 'late' );
+	}
+
+	/**
 	 * The result in words.
 	 *
 	 * @param string $why See GuardNgin_Htaccess::change(). refused = already in the folder for the trial.
@@ -225,10 +241,10 @@ class GuardNgin_Includes {
 			'busy'    => array( 'Another program changed the same folder at the same time. GuardNgin tries again later.', 6 ),
 			'unsure'  => array( 'The website gave no clear answer to its own server, so nothing was changed. GuardNgin tries again later.', 6 ),
 			'late'    => array( 'The server did not show in time that it reads a new file .htaccess, so nothing was changed. GuardNgin tries again tomorrow. When this text is still here after a week, ask the hosting company if the server follows the file .htaccess at all.', 1 ),
-			'half'    => array( 'The server follows the rule in a folder of its own, but it needed much time for that. The change itself is the next step.', 1 ),
+			'seldom'  => array( GuardNgin_Htaccess::SELDOM, 6 ),
 		);
 		return $why
-			? array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( in_array( $why, array( 'unsure', 'late' ), true ) ? array( 'unsure' => true ) : array() ) + ( 'half' === $why ? array( 'half' => true ) : array() )
+			? array( 'ok' => false, 'message' => $all[ $why ][0], 'later' => $all[ $why ][1] ) + ( in_array( $why, array( 'unsure', 'late' ), true ) ? array( 'unsure' => true ) : array() )
 			: array( 'ok' => true, 'message' => 'Nobody can open the PHP files of WordPress in wp-includes directly any more. Tested on the website.', 'old' => array(), 'new' => array() );
 	}
 
