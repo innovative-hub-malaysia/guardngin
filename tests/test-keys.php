@@ -459,6 +459,69 @@ group( 'keys: what GuardNgin signed stays its own', static function () {
 	keys_request();
 	$GLOBALS['options'][ KEYS_CONFIG ][ KEYS_NAME ] = '';
 	same( 'signed: the update signs it again, so it holds without that part', false, $look() );
+	// The fix does it too: something can have been signed the old way since the update.
+	keys_site();
+	$look();
+	$old( $W::OPTION );
+	same( 'signed: the fix works', true, GuardNgin_Fixes::apply( 'aios-keys', 'automatic' )['ok'] );
+	same( 'signed: the fix signs it again before the change', false, $look() );
+	// Somebody has changed it past WordPress. GuardNgin never signs that, not with an update and not with the fix.
+	foreach ( array( 'update', 'fix' ) as $what ) {
+		foreach ( array( false, true ) as $older ) {
+			keys_site();
+			$look();
+			$older && $old( $W::OPTION );
+			$GLOBALS['options'][ $W::OPTION ]['parts']['plugins'] = array( 'a' => 1, 'evil' => 1 );
+			$sig = $GLOBALS['options'][ $W::OPTION ]['sig'];
+			if ( 'update' === $what ) {
+				$GLOBALS['options'][ GuardNgin_Schedule::VERSION ] = '1.3.2';
+				keys_request();
+				same( "signed, $what: it ran", GUARDNGIN_VERSION, get_option( GuardNgin_Schedule::VERSION ) );
+			} else {
+				same( "signed, $what: it ran", true, GuardNgin_Fixes::apply( 'aios-keys', 'automatic' )['ok'] );
+			}
+			same( "signed, $what: a changed picture is not signed", array( $sig, true ), array( $GLOBALS['options'][ $W::OPTION ]['sig'], $look() ) );
+		}
+	}
+} );
+
+group( 'keys: only the one who asks gets the answer', static function () {
+	keys_site();
+	$P      = 'GuardNgin_Check_Php';
+	$answer = static function ( $post, $token ) use ( $P ) {
+		return keys_elsewhere( static function () use ( $post, $token, $P ) {
+			unset( $GLOBALS['options'][ '_transient_' . $P::TOKEN ] );
+			null === $token || set_transient( $P::TOKEN, $token, 60 );
+			$_POST = $post;
+			$P::answer();
+		} );
+	};
+	$key = str_repeat( 'k', 40 );
+	$sum = hash( 'sha256', $key );
+	foreach ( array(
+		'nobody has asked'        => array( array( 'key' => $key ), null ),
+		'nobody, and an empty key' => array( array( 'key' => '' ), '' ),
+		'no key'                  => array( array(), $sum ),
+		'an empty key'            => array( array( 'key' => '' ), hash( 'sha256', '' ) ),
+		'a wrong key'             => array( array( 'key' => 'x' . $key ), $sum ),
+		'the sum of the key'      => array( array( 'key' => $sum ), $sum ),
+	) as $what => list( $post, $token ) ) {
+		same( "answer: $what", null, $answer( $post, $token ) );
+	}
+	$is = $answer( array( 'key' => $key ), $sum );
+	same( 'answer: the right key', array( PHP_VERSION, true ), array( $is['version'], $is['login_keys'] ) );
+	// The real way, both ends: the key works while ask() waits, and not afterwards.
+	$seen            = array();
+	$inner           = $GLOBALS['ajax'];
+	$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner, &$seen ) {
+		$seen[] = $args['body']['key'];
+		return $inner( $url, $args );
+	};
+	same( 'answer: ask() gets it', PHP_VERSION, $P::ask()['version'] );
+	same( 'answer: the key is over then', array( 1, null ), array( count( $seen ), keys_elsewhere( static function () use ( $seen, $P ) {
+		$_POST = array( 'key' => $seen[0] );
+		$P::answer();
+	} ) ) );
 } );
 
 group( 'keys: the point', static function () {
