@@ -31,6 +31,7 @@ The admin page shows a label, and the alert has these points under their own hea
 | `includes/class-guardngin-updates.php` | New versions from GitHub, only with the right signature. Failures come to us, not to the client. |
 | `includes/class-guardngin-pictures.php` | New pictures: WebP copy, smaller original. |
 | `includes/class-guardngin-rules.php` | The two rules in `uploads/.htaccess`: write, test on the website, put back. |
+| `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `admin/` | Dashboard, Settings, History. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
@@ -145,11 +146,15 @@ find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname
 - Both stand between `# BEGIN GuardNgin` and `# END GuardNgin`. All other lines stay. Undo of one keeps the other. The same block written by hand counts, and is left alone when it works.
 - Lines of somebody else between the markers, or markers that are not one pair: GuardNgin does not write.
 - Order: ask the website first (it may work already), keep the old content in the option `guardngin_rules_open`, write, ask again. Not good = the old content comes back, byte by byte. When PHP was killed, the first request after a minute does that.
+- Every other byte stays, also CRLF and a last line without an end. The new content goes in a file beside it and takes the place in one step, so a full disk cannot empty the file.
+- The old content is forgotten only when the file reads as before. Otherwise it is tried again after 1 and 10 minutes, 1 and 10 hours, then only by the checks. The point `files-htaccess` is red, and no other rule is written.
+- One test takes 25 seconds at most. The rule counts only when the old content is still ours at the end: another request may have put it back.
 - WebP is tested with one real picture and its copy, as a new and as an old browser, and the files must be the same bytes. Without a copy one is made for the test. It goes again when the rule does not work.
 - PHP is tested with a name that does not exist: 403 is good. No PHP file is ever written.
-- What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself.
+- What did not work is kept in `guardngin_rules` and tried again after 90 days. A rule that a person took out with Undo does not come back by itself, and neither does one that a cache mixed up.
+- Cache or CDN: a header of one in an answer (`cf-cache-status`, `x-cache`, `age` with `via` and others) = the rule for WebP is not written. After writing, the plain address is asked too, first as a new browser, then as an old one. When a later check sees an old browser get WebP twice while our rule is in, the rule goes out by itself (`webp-out` in History).
 - In a network only the main site writes. Its rules count for all sites.
-- With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. When one of those refused PHP files, the test sees it and the new rule goes out again. Other rules from above, such as one against hotlinks, are not tested.
+- With rewrite rules of its own, uploads does not follow the rewrite rules of the folders above it any more. So GuardNgin reads those files first. Known as harmless: the lines of WordPress, WP Rocket, All-In-One Security without its rule against hotlinks, our own, and redirects that ask only for https or the name of the website. Anything else, or a file that cannot be read: the timer writes nothing, a person sees the lines and decides with the button. Lines that come later are reported (`files-parents`), never changed.
 
 ## Privacy
 

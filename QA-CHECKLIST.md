@@ -39,6 +39,10 @@
 - [ ] "Refuse PHP files in uploads": a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other
 - [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
 - [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
+- [ ] A rule against hotlinks in the main `.htaccess`: the first round writes nothing, the point names the lines, the button asks first
+- [ ] `uploads/.htaccess` with CRLF and without a last line end: Fix and Undo give the same bytes (`shasum`)
+- [ ] Full disk during the test: the file is never empty, one red point, and it is put back when there is space again
+- [ ] Behind a CDN: no rule for WebP, one calm point. "Refuse PHP files in uploads" also stops `x.php/a`
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick

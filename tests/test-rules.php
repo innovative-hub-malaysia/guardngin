@@ -635,3 +635,18 @@ webp_rules( 'a cache that comes later', static function () {
 	$served->invoke( null, $file );
 	same( 'later: done once', $n, count( GuardNgin_Fixes::log() ) );
 } );
+
+rules( 'a file that PHP may not read', static function () {
+	if ( 0 === posix_getuid() ) {
+		return;
+	}
+	$file = $GLOBALS['uploads'] . '/.htaccess';
+	htaccess( 'Options -Indexes' );
+	update_option( GuardNgin_Rules::OPEN, array( 'time' => 1, 'key' => 'k', 'was' => null, 'copy' => '' ) );
+	chmod( $file, 0200 );
+	$stuck = GuardNgin_Rules::stuck();
+	delete_option( GuardNgin_Rules::OPEN );
+	$r = GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	chmod( $file, 0644 );
+	same( 'closed: nothing is written', array( true, false, 'Options -Indexes' ), array( $stuck, $r['ok'], htaccess() ) );
+} );

@@ -141,7 +141,9 @@ class GuardNgin_Rules {
 	 * @return string|null Null when there is no file.
 	 */
 	private static function read() {
-		clearstatcache( true, self::file() );
+		if ( self::closed() ) {
+			return '';
+		}
 		return is_file( self::file() ) ? (string) file_get_contents( self::file() ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 
@@ -162,6 +164,16 @@ class GuardNgin_Rules {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Is there a file that PHP may not read? Then nobody knows what would be lost.
+	 *
+	 * @return bool
+	 */
+	private static function closed() {
+		clearstatcache( true, self::file() );
+		return is_file( self::file() ) && ! is_readable( self::file() );
 	}
 
 	/**
@@ -230,6 +242,9 @@ class GuardNgin_Rules {
 	public static function blocked() {
 		if ( self::is_part() ) {
 			return 'In a network the main site takes care of it, for all sites.';
+		}
+		if ( self::closed() ) {
+			return 'PHP may not read uploads/.htaccess.';
 		}
 		$text = (string) self::read();
 		if ( is_link( self::file() ) ) {
@@ -375,7 +390,7 @@ class GuardNgin_Rules {
 		$now = self::read();
 		// Somebody else changed other lines in the meantime: then only our part goes back.
 		$goal = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ) );
-		if ( $now === $goal || self::put( $goal ) ) {
+		if ( ! self::closed() && ( $now === $goal || self::put( $goal ) ) ) {
 			delete_option( self::OPEN );
 			return true;
 		}
