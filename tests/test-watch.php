@@ -815,6 +815,7 @@ group( 'watch: somebody who can write into the database', static function () {
 		}
 	} );
 	daily();
+	same( 'a month later: only the name that was added', array( 'evil3' ), GuardNgin_Events::all()[0]['data']['what'] );
 	same( 'a month later: the name again, the ones to confirm are no news', array( array( 'watch-approved urgent' ), array( 'anna' ) ), array( news(), GuardNgin_Watch::approved() ) );
 	// Proof of another website, and a folder that cannot be written.
 	watched_site();
