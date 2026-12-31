@@ -18,7 +18,7 @@ class GuardNgin_Check_Content {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'pictures', 'in_pages', 'links', 'not_found', 'robots', 'tests', 'videos' );
+		return array( 'pictures', 'in_pages', 'links', 'not_found', 'robots', 'sitemap', 'tests', 'videos' );
 	}
 
 	/**
@@ -275,30 +275,175 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * Robots.txt: the sitemap line must use the address of the site.
+	 * Robots.txt: is it there, and does it keep search engines away? The sitemap has a point of its own.
 	 *
 	 * @return array
 	 */
 	public static function robots() {
 		$t = 'GuardNgin_Tools';
 		$r = $t::get( home_url( '/robots.txt' ) );
+		if ( in_array( $r['code'], array( 404, 410 ), true ) ) {
+			return array( $t::item( 'content-robots', 'info', 'No robots.txt', 'That is no problem: search engines may look at every page then.' ) );
+		}
 		if ( 200 !== $r['code'] ) {
-			return array( $t::item( 'content-robots', 'info', 'No robots.txt', 'The address answers ' . $r['code'] . '.' ) );
+			return array( $t::item( 'content-robots', 'info', 'robots.txt could not be read', 'The address ' . $t::answer( $r ) . '.' ) );
 		}
 		if ( preg_match( '~^\s*Disallow:\s*/\s*$~mi', $r['body'] ) && preg_match( '~User-agent:\s*\*\s*[\r\n]+(?:(?!User-agent).)*?Disallow:\s*/\s*$~mis', $r['body'] ) ) {
+			if ( ! get_option( 'blog_public' ) ) {
+				return array( $t::item( 'content-robots', 'info', 'robots.txt keeps search engines away, on purpose', 'Settings > Reading says the same: this website should not be in Google. Change it there when the website is ready.' ) );
+			}
 			return array( $t::item( 'content-robots', 'ask', 'robots.txt closes the whole site for Google', 'Look in the SEO plugin. When there is a real file robots.txt in the public folder, ask the hosting company to delete it.' ) );
 		}
-		preg_match_all( '~^\s*Sitemap:\s*(\S+)~mi', $r['body'], $m );
-		$wrong = array_filter(
-			$m[1],
-			static function ( $u ) {
-				return 0 !== strpos( $u, home_url( '/' ) );
-			}
-		);
-		if ( ! $m[1] ) {
-			return array( $t::item( 'content-robots', 'info', 'robots.txt has no sitemap line' ) );
+		return array( $t::item( 'content-robots', 'ok', 'robots.txt lets search engines in' ) );
+	}
+
+	/**
+	 * The sitemap: its address, how many addresses are in it, and whether some of them open. 10 requests at most, never to
+	 * another website. That it names another website, or spam, is the business of GuardNgin_Check_Hacked::sitemap().
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function sitemap( $job ) {
+		$d = &$job->data;
+		if ( ! isset( $d['left'] ) ) {
+			$d = array( 'left' => 10, 'todo' => array( array( 'robots', home_url( '/robots.txt' ) ) ), 'guess' => array(), 'parts' => array(), 'pages' => array(), 'named' => false, 'name' => '', 'wrong' => array(), 'closed' => array(), 'packed' => 0, 'all' => 0, 'read' => 0, 'n' => 0, 'opened' => 0, 'bad' => array() );
 		}
-		return array( $t::item( 'content-robots', $wrong ? 'ask' : 'ok', $wrong ? 'robots.txt has a sitemap with another address' : 'robots.txt', $t::join( $wrong ? $wrong : $m[1], 3 ) ) );
+		while ( $d['todo'] && $d['left'] > 0 ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return null;
+			}
+			--$d['left'];
+			list( $kind, $url ) = array_shift( $d['todo'] );
+			self::read_sitemap( $d, $kind, $url, GuardNgin_Tools::get( $url ) );
+			if ( $d['todo'] ) {
+				continue;
+			}
+			// The next kind of address, when all of the last kind were asked for.
+			if ( $d['guess'] && ! $d['name'] ) {
+				$d['todo'][] = array( 'guess', array_shift( $d['guess'] ) );
+			} elseif ( $d['parts'] ) {
+				$d['todo']  = self::some( 'part', $d['parts'], 3 );
+				$d['parts'] = array();
+			} elseif ( $d['pages'] ) {
+				$d['todo']  = self::some( 'page', $d['pages'], 5 );
+				$d['pages'] = array();
+			}
+		}
+		return array( self::report_sitemap( $d ) );
+	}
+
+	/**
+	 * Some of these addresses, others in every round.
+	 *
+	 * @param string $kind part or page.
+	 * @param array  $urls Addresses.
+	 * @param int    $most So many.
+	 * @return array Pairs of kind and address.
+	 */
+	private static function some( $kind, $urls, $most ) {
+		shuffle( $urls );
+		$out = array();
+		foreach ( array_slice( array_values( array_unique( $urls ) ), 0, $most ) as $url ) {
+			$out[] = array( $kind, $url );
+		}
+		return $out;
+	}
+
+	/**
+	 * What one answer says about the sitemap.
+	 *
+	 * @param array  $d    Findings, changed here.
+	 * @param string $kind robots, named, guess, part or page.
+	 * @param string $url  Address.
+	 * @param array  $r    Answer.
+	 */
+	private static function read_sitemap( &$d, $kind, $url, $r ) {
+		$t = 'GuardNgin_Tools';
+		if ( 'robots' === $kind ) {
+			preg_match_all( '~^\s*Sitemap:\s*(\S+)~mi', 200 === $r['code'] ? $r['body'] : '', $m );
+			foreach ( array_filter( array_unique( $m[1] ), array( $t, 'same_site' ) ) as $one ) {
+				if ( preg_match( '~\.gz$~i', $one ) ) {
+					++$d['packed'];
+				} elseif ( 0 !== strpos( $one, home_url( '/' ) ) ) {
+					$d['wrong'][] = $one;
+				} elseif ( count( $d['todo'] ) < 2 ) {
+					$d['todo'][] = array( 'named', $one );
+				}
+			}
+			$d['named'] = $d['todo'] || $d['packed'];
+			$d['guess'] = $d['named'] ? array() : array( home_url( '/sitemap_index.xml' ), home_url( '/wp-sitemap.xml' ), home_url( '/sitemap.xml' ) );
+			return;
+		}
+		if ( 'page' === $kind ) {
+			// 403 and others: the website does not like robots, a visitor can open the page. No answer is slow, not broken.
+			if ( 200 === $r['code'] ) {
+				++$d['opened'];
+			} elseif ( $r['code'] >= 300 && ! in_array( $r['code'], array( 403, 405, 429 ), true ) ) {
+				$d['bad'][] = $url . ' (' . $r['code'] . ')';
+			}
+			return;
+		}
+		if ( 200 !== $r['code'] || ! preg_match( '~<(urlset|sitemapindex)\b~i', $r['body'], $is ) ) {
+			if ( 'part' === $kind ) {
+				$d['bad'][] = $url . ' (' . ( 200 === $r['code'] ? 'no sitemap' : ( $r['code'] ? $r['code'] : 'no answer' ) ) . ')';
+			} elseif ( 'named' === $kind ) {
+				$d['closed'][] = $url . ' ' . ( 200 === $r['code'] ? 'is not a sitemap' : $t::answer( $r ) );
+			}
+			return;
+		}
+		if ( 'part' !== $kind ) {
+			$d['name'] = $d['name'] ? $d['name'] : $url;
+		} else {
+			++$d['read'];
+		}
+		preg_match_all( '~<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)~i', $r['body'], $m );
+		$list = array_map( 'html_entity_decode', $m[1] );
+		$own  = array_values( array_filter( $list, array( $t, 'same_site' ) ) );
+		if ( 'sitemapindex' === strtolower( $is[1] ) ) {
+			if ( 'part' !== $kind ) {
+				$d['all']  += count( $list );
+				$d['parts'] = array_merge( $d['parts'], preg_grep( '~\.gz$~i', $own, PREG_GREP_INVERT ) );
+			}
+			return;
+		}
+		$d['n'] += count( $list );
+		shuffle( $own );
+		$d['pages'] = array_merge( $d['pages'], array_slice( $own, 0, 5 ) );
+	}
+
+	/**
+	 * The point about the sitemap.
+	 *
+	 * @param array $d Findings.
+	 * @return array
+	 */
+	private static function report_sitemap( $d ) {
+		$t = 'GuardNgin_Tools';
+		if ( $d['closed'] ) {
+			return $t::item( 'content-sitemap', 'ask', 'The sitemap does not open', 'robots.txt gives this address to search engines: ' . $t::join( $d['closed'], 3 ) . '. Look in the SEO plugin whether its sitemap is on, and clear the page cache.' );
+		}
+		$say = '';
+		if ( $d['name'] ) {
+			$in  = $d['all'] ? ' in ' . ( $d['read'] < $d['all'] ? $d['read'] . ' of its ' : '' ) . $d['all'] . ( 1 === $d['all'] ? ' part' : ' parts' ) : '';
+			$say = $d['name'] . ': ' . $d['n'] . ( 1 === $d['n'] ? ' address' : ' addresses' ) . $in . ( $d['opened'] ? '. Looked at ' . $d['opened'] . ' of them: they open' : '' ) . '.' . ( $d['named'] || $d['wrong'] ? '' : ' robots.txt does not name it, so search engines know it only when somebody gave them the address.' );
+		}
+		if ( $d['bad'] ) {
+			return $t::item( 'content-sitemap', 'ask', 'Addresses in the sitemap that do not open: ' . count( $d['bad'] ), $t::join( $d['bad'], 8 ) . '. Search engines get them from the sitemap. Clear the page cache first. When they stay, look in the SEO plugin. ' . $say );
+		}
+		if ( $d['wrong'] ) {
+			return $t::item( 'content-sitemap', 'ask', 'robots.txt names the sitemap with another address', $t::join( $d['wrong'], 3 ) . '. The website is ' . home_url( '/' ) . ', so search engines first go to an old address. Correct it in the SEO plugin. ' . $say );
+		}
+		if ( ! $d['name'] && $d['packed'] ) {
+			return $t::item( 'content-sitemap', 'info', 'The sitemap is a packed file', 'robots.txt names it. GuardNgin does not read packed files, search engines do.' );
+		}
+		if ( ! $d['name'] ) {
+			return $t::item( 'content-sitemap', 'info', 'No sitemap found', get_option( 'blog_public' ) ? 'That breaks nothing: search engines also find the pages through links. With a sitemap they see new pages sooner. The SEO plugin can make one.' : 'Search engines are kept away on purpose (Settings > Reading), so none is needed now.' );
+		}
+		if ( ! $d['n'] && $d['read'] >= $d['all'] ) {
+			return $t::item( 'content-sitemap', 'info', 'The sitemap is empty', $say . ' Look in the SEO plugin which kinds of pages belong in it.' );
+		}
+		return $t::item( 'content-sitemap', 'ok', 'The sitemap works', $say );
 	}
 
 	/**

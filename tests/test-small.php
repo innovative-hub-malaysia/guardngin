@@ -22,16 +22,16 @@ function in_words( $items ) {
 }
 
 /**
- * A step in as many requests as it needs, each with almost no time.
+ * A step in as many requests as it needs.
  *
- * @param callable $step Step.
- * @param bool     $slow Every request has time for one piece only.
+ * @param callable   $step Step.
+ * @param float|null $time Work time of one request in seconds. Null = no limit.
  * @return array Items as in_words().
  */
-function in_pieces( $step, $slow = false ) {
+function in_pieces( $step, $time = null ) {
 	$job = new GuardNgin_Job();
 	for ( $n = 1; $n < 200; $n++ ) {
-		GuardNgin_Job::clock( $slow ? 0 : null );
+		GuardNgin_Job::clock( $time );
 		$out = $step( $job );
 		GuardNgin_Job::clock( null );
 		if ( null !== $out ) {
@@ -134,4 +134,114 @@ group( 'email log: a login that works again', static function () {
 	$all = $log( $no, 'sent', $other );
 	same( 'refused, works, and then another failure', array( 'maillog', 'maillog-login', 0, 0 ), array( array_keys( $all )[0], array_keys( $all )[1], strpos( $all['maillog'], 'ask Emails that could not be sent: 1 ' ), strpos( $all['maillog-login'], 'info ' ) ) );
 	same( 'nothing refused: no such line', array( 'maillog' ), array_keys( $log( 'sent', $other, 'sent' ) ) );
+} );
+
+/**
+ * A website that answers these paths: text = 200, number = that code. Everything else is 404.
+ *
+ * @param array $web Path => answer.
+ */
+function website( $web ) {
+	$GLOBALS['asked']  = array();
+	$GLOBALS['server'] = static function ( $url ) use ( $web ) {
+		$path = substr( $url, strlen( home_url() ) );
+		$is   = 0 === strpos( $url, home_url() ) && isset( $web[ $path ] ) ? $web[ $path ] : 404;
+		usleep( 3000 );
+		return is_array( $is ) ? array( 'code' => $is[0], 'headers' => array( 'location' => $is[1] ), 'body' => '' ) : array( 'code' => is_int( $is ) ? $is : 200, 'headers' => array(), 'body' => is_int( $is ) ? '' : $is );
+	};
+}
+
+/** A sitemap with these paths or addresses. @return string */
+function sitemap( $list, $kind = 'urlset' ) {
+	$out = '<?xml version="1.0" encoding="UTF-8"?><' . $kind . ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+	foreach ( $list as $one ) {
+		$out .= '<url><loc>' . ( '/' === $one[0] ? home_url( $one ) : $one ) . '</loc><image:image><image:loc>https://cdn.example.net/a.jpg</image:loc></image:image></url>';
+	}
+	return $out . "</$kind>";
+}
+
+group( 'robots.txt: only robots.txt', static function () {
+	$GLOBALS['options'] = array( 'blog_public' => '1' );
+	$look               = static function ( $web ) {
+		website( $web );
+		return in_words( GuardNgin_Check_Content::robots() );
+	};
+	$open = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php\n";
+	$shut = "User-agent: *\nDisallow: /\n";
+	same( 'robots: there, and it lets search engines in', 'ok', strtok( $look( array( '/robots.txt' => $open ) )['content-robots'], ' ' ) );
+	same( 'robots: no word about the sitemap', array( 1, 0 ), array( count( $look( array( '/robots.txt' => $open ) ) ), preg_match( '~sitemap~i', implode( $look( array( '/robots.txt' => $open . 'Sitemap: https://other.example.net/x.xml' ) ) ) ) ) );
+	same( 'robots: none is no problem', 'info', strtok( $look( array() )['content-robots'], ' ' ) );
+	same( 'robots: it keeps everybody away', 'ask', strtok( $look( array( '/robots.txt' => $shut ) )['content-robots'], ' ' ) );
+	$GLOBALS['options']['blog_public'] = '0';
+	$say                               = $look( array( '/robots.txt' => $shut ) )['content-robots'];
+	same( 'robots: on purpose, calm words', array( 'info', 1 ), array( strtok( $say, ' ' ), preg_match( '~on purpose~', $say ) ) );
+	unset( $GLOBALS['server'] );
+} );
+
+group( 'sitemap: a point of its own', static function () {
+	$GLOBALS['options'] = array( 'blog_public' => '1' );
+	$h                  = home_url();
+	same( 'sitemap: a step of its own, after robots.txt', 1, array_search( 'sitemap', GuardNgin_Check_Content::steps(), true ) - array_search( 'robots', GuardNgin_Check_Content::steps(), true ) );
+	$look = static function ( $web, $time = null ) {
+		website( $web );
+		$out = in_pieces( array( 'GuardNgin_Check_Content', 'sitemap' ), $time );
+		same( 'sitemap: one point, never more than 10 requests, never another website', array( array( 'content-sitemap' ), true, array() ), array( array_keys( $out ), count( $GLOBALS['asked'] ) <= 10, array_values( array_filter( $GLOBALS['asked'], static function ( $url ) {
+			return ! GuardNgin_Tools::same_site( $url );
+		} ) ) ) );
+		return $out['content-sitemap'];
+	};
+	$robots = "User-agent: *\nSitemap: $h/map.xml\n";
+	$pages  = array( '/a/' => 'x', '/b/' => 'x', '/c/' => 'x' );
+
+	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array_keys( $pages ) ) ) + $pages );
+	same( 'sitemap: works, with its address, the number and what was opened', array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( "~$h/map\.xml\b.*\b3 addresses\. Looked at 3 of them: they open\.~", $say ) ) );
+	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array( '/a/', '/gone/', '/c/' ) ), '/gone/' => 410 ) + $pages );
+	same( 'sitemap: a page that is gone', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( "~do not open: 1 \| $h/gone/ \(410\)~", $say ) ) );
+	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array( '/a/', '/shut/', '/busy/' ) ), '/shut/' => 403, '/busy/' => 429 ) + $pages );
+	same( 'sitemap: a page that refuses robots is no broken page, but it was not opened either', array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~3 addresses\. Looked at 1 of them~', $say ) ) );
+	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array( '/a/', '/moved/' ) ), '/moved/' => array( 301, "$h/b/" ) ) + $pages );
+	same( 'sitemap: a page that moved on this website opens', 'ok', strtok( $say, ' ' ) );
+
+	// The parts of a large website.
+	$parts = array();
+	$web   = array( '/robots.txt' => $robots ) + $pages;
+	foreach ( range( 1, 8 ) as $n ) {
+		$parts[]            = "/part$n.xml";
+		$web[ "/part$n.xml" ] = sitemap( array( '/a/', '/b/', '/c/' ) );
+	}
+	$web['/map.xml'] = sitemap( $parts, 'sitemapindex' );
+	$say             = $look( $web );
+	same( 'sitemap: many parts, it says how many it read', array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~\b9 addresses in 3 of its 8 parts\. Looked at 3 of them~', $say ) ) );
+	$web['/map.xml'] = sitemap( array( '/part1.xml', '/part2.xml' ), 'sitemapindex' );
+	same( 'sitemap: all parts', 1, preg_match( '~\b6 addresses in 2 parts~', $look( $web ) ) );
+	$web['/part2.xml'] = 500;
+	$say               = $look( $web );
+	same( 'sitemap: a part that does not open', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( "~$h/part2\.xml \(500\)~", $say ) ) );
+	// One request each: it goes on where it was, and the end is the same.
+	$say = $look( $web, 0.002 );
+	same( 'sitemap: in pieces', array( true, 'ask', count( $GLOBALS['asked'] ) ), array( $GLOBALS['pieces'] >= 5, strtok( $say, ' ' ), count( array_unique( $GLOBALS['asked'] ) ) ) );
+
+	// Without a line in robots.txt.
+	$say = $look( array( '/robots.txt' => "User-agent: *\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
+	same( 'sitemap: found, but robots.txt does not name it', array( 'ok', 1 ), array( strtok( $say, ' ' ), preg_match( '~robots\.txt does not name it~', $say ) ) );
+	$say = $look( $pages );
+	same( 'sitemap: none, calm words', array( 'info', 1 ), array( strtok( $say, ' ' ), preg_match( '~^info No sitemap~', $say ) ) );
+	$GLOBALS['options']['blog_public'] = '0';
+	same( 'sitemap: none on purpose', array( 1, 1 ), array( preg_match( '~^info No sitemap~', $look( $pages ) ), preg_match( '~on purpose~', $look( $pages ) ) ) );
+	$GLOBALS['options']['blog_public'] = '1';
+
+	// The address itself.
+	$say = $look( array( '/robots.txt' => $robots ) + $pages );
+	same( 'sitemap: named, but not there', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( "~$h/map\.xml answers 404~", $say ) ) );
+	$say = $look( array( '/robots.txt' => $robots, '/map.xml' => '<html>Hello</html>' ) );
+	same( 'sitemap: a page in its place', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( '~is not a sitemap~', $say ) ) );
+	same( 'sitemap: empty', 1, preg_match( '~^info The sitemap is empty~', $look( array( '/robots.txt' => $robots, '/map.xml' => sitemap( array() ) ) ) ) );
+	$other = str_replace( 'https://', 'http://', $h );
+	$say   = $look( array( '/robots.txt' => "Sitemap: $other/map.xml\n", '/wp-sitemap.xml' => sitemap( array( '/a/' ) ) ) + $pages );
+	same( 'sitemap: the old address of the website', array( 'ask', 1 ), array( strtok( $say, ' ' ), preg_match( "~another address.*$other/map\.xml~", $say ) ) );
+	// Another website: the part about a hack says that. Here it is only not opened.
+	$say = $look( array( '/robots.txt' => "Sitemap: https://evil.example.net/x.xml\n", '/wp-sitemap.xml' => sitemap( array( '/a/', 'https://evil.example.net/y/' ) ) ) + $pages );
+	same( 'sitemap: another website is not opened', array( 'ok', 0 ), array( strtok( $say, ' ' ), preg_match( '~evil~', $say ) ) );
+	same( 'sitemap: packed files are not read, and no problem', 'info', strtok( $look( array( '/robots.txt' => "Sitemap: $h/map.xml.gz\n", '/map.xml.gz' => "\x1f\x8b" ) ), ' ' ) );
+	unset( $GLOBALS['server'] );
 } );
