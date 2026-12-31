@@ -86,8 +86,7 @@ class GuardNgin_Check_Housekeeping {
 				}
 				$find = array();
 				foreach ( $left as $path ) {
-					// As a part of a path or a text of its own: '/smush/', "{$dir}smush", 'smush'.
-					$find[ $path ] = '~[/\'"\\\\}]' . preg_quote( basename( $path ), '~' ) . '(?![\w-])~';
+					$find[ $path ] = self::pattern( $path );
 				}
 				return $find;
 			}
@@ -103,6 +102,47 @@ class GuardNgin_Check_Housekeeping {
 			return array( $t::item( 'house-leftovers', $used ? 'info' : 'ok', $used ? 'No leftovers that nothing uses' : 'No known leftovers in the website', $used ) );
 		}
 		return array( $t::item( 'house-leftovers', 'ask', 'Left behind by old plugins or the hosting: ' . count( $r['left'] ), trim( $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. ' . $used ) ) );
+	}
+
+	/**
+	 * How a PHP file names this folder: as a part of a path or a text of its own, '/smush/', "{$dir}smush", 'smush'. A
+	 * longer name, or a file such as smush.php, is something else.
+	 *
+	 * @param string $path Path in wp-content.
+	 * @return string Pattern.
+	 */
+	private static function pattern( $path ) {
+		$name = preg_quote( basename( $path ), '~' ) . '(?![\w-]|\.\w)';
+		if ( ! self::is_plugin( $path ) ) {
+			return '~[/\'"\\\\}]' . $name . '~';
+		}
+		// The plugin has the same name. These are the plugin: 'x/x.php', 'x/main.php', plugins/x. In doubt it is the folder.
+		$main = '(?!/' . preg_quote( basename( $path ), '~' ) . '\.php)';
+		return '~\b' . preg_quote( dirname( $path ), '~' ) . '/' . $name . '|(?:(?<!plugins)/|[\\\\}])' . $name . $main . '|[\'"]' . $name . $main . '(?!/(?!index\.)[\w.-]+\.php)~';
+	}
+
+	/**
+	 * Has a plugin the same name as this folder?
+	 *
+	 * @param string $path Path in wp-content.
+	 * @return bool
+	 */
+	private static function is_plugin( $path ) {
+		$all = self::leftovers();
+		return isset( $all[ $path ] ) && in_array( basename( $path ), array_merge( ...array_values( $all ) ), true );
+	}
+
+	/**
+	 * A file that gives a plugin a class of its own ('autoptimize' => Autoptimize::class): there the name in front of an
+	 * arrow is the plugin and never its folder.
+	 *
+	 * @param string $path Path in wp-content.
+	 * @param string $text PHP.
+	 * @return string The text without these.
+	 */
+	private static function without_classes( $path, $text ) {
+		$key = '[\'"]' . preg_quote( basename( $path ), '~' ) . '[\'"]\s*=>';
+		return preg_match( '~' . $key . '\s*[\w\\\\]+::class~', $text ) ? (string) preg_replace( '~' . $key . '~', '', $text ) : $text;
 	}
 
 	/**
@@ -176,6 +216,9 @@ class GuardNgin_Check_Housekeeping {
 		$text = is_readable( $path ) && filesize( $path ) < 10 * MB_IN_BYTES ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
 		foreach ( $job->data['find'] as $name => $pattern ) {
 			$is = false === $text ? false : preg_match( $pattern, $text );
+			if ( $is && self::is_plugin( $name ) ) {
+				$is = preg_match( $pattern, self::without_classes( $name, $text ) );
+			}
 			if ( false === $is ) {
 				$job->data['unread'] = true;
 				return;
