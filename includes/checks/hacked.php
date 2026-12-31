@@ -740,29 +740,77 @@ class GuardNgin_Check_Hacked {
 
 	/**
 	 * Is this the answer about a new version that a paid plugin keeps under a sum as name? The updater of EDD Software
-	 * Licensing does that, in many plugins: exactly timeout and value, and value is JSON with new_version and slug, or "false".
+	 * Licensing does that, in many plugins: timeout and value, and value is JSON with new_version and slug, or empty.
 	 *
-	 * With code or a coded piece in it, it is not. The download link has a long key, so addresses do not count.
+	 * With a script or coded pieces in it, it is not. Only the download link has a long key: that is one short address in
+	 * a field of its own.
 	 *
 	 * @param string $value The complete value.
 	 * @return bool
 	 */
 	public static function is_update_cache( $value ) {
 		$all = @unserialize( $value, array( 'allowed_classes' => false ) ); // phpcs:ignore
-		if ( ! is_array( $all ) || 2 !== count( $all ) || ! isset( $all['timeout'], $all['value'] ) || ! is_int( $all['timeout'] ) || ! is_string( $all['value'] ) ) {
+		if ( ! is_array( $all ) || ! isset( $all['timeout'] ) || ! is_int( $all['timeout'] ) || ! array_key_exists( 'value', $all ) ) {
 			return false;
 		}
-		if ( 'false' === $all['value'] ) {
+		$json = $all['value'];
+		if ( in_array( $json, array( null, false, '', 'false', 'null' ), true ) ) {
+			$json = array();
+		} else {
+			$json = is_string( $json ) ? json_decode( $json, true ) : null;
+			if ( ! is_array( $json ) || ! isset( $json['new_version'], $json['slug'] ) || ! is_string( $json['new_version'] ) || ! is_string( $json['slug'] ) ) {
+				return false;
+			}
+		}
+		foreach ( array( 'package', 'download_link', 'download_url' ) as $key ) {
+			if ( isset( $json[ $key ] ) && is_string( $json[ $key ] ) && preg_match( '~^https?://[^\s"\'<>\\\\]{1,1000}$~D', $json[ $key ] ) ) {
+				unset( $json[ $key ] );
+			}
+		}
+		unset( $all['value'] );
+		// Written again, also the names of the fields, so that no letter hides behind its number.
+		$text = wp_json_encode( array( $json, $all ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		return is_string( $text ) && ! self::has_script( $text ) && ! self::has_coded_pieces( $text );
+	}
+
+	/**
+	 * Is there a script or PHP code in this text?
+	 *
+	 * @param string $text Text.
+	 * @return bool Yes also when PHP gave up.
+	 */
+	private static function has_script( $text ) {
+		return 0 !== preg_match( '~<script|javascript:|<\?(?:php|=)|\bev' . 'al\s*\(|fromCharCode|<[a-z][^<>]{0,1000}\son[a-z]{3,20}\s*=~i', $text );
+	}
+
+	/**
+	 * Are there coded pieces in this text, one long or many short ones? Real pictures do not count. A coded piece
+	 * changes from small letters to capitals, and between letters and numbers, all the time. Words, addresses and names of
+	 * functions do not. The same piece again counts once.
+	 *
+	 * @param string $text Text.
+	 * @return bool Yes also when PHP gave up.
+	 */
+	private static function has_coded_pieces( $text ) {
+		$text = preg_replace_callback(
+			'~data:image/(?:png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]++)~i',
+			static function ( $m ) {
+				$bin = (string) base64_decode( $m[1] ); // phpcs:ignore
+				return preg_match( '~^(?:\x89PNG\r\n|\xFF\xD8\xFF|GIF8[79]a|RIFF.{4}WEBP)~s', $bin ) && ! self::has_script( $bin ) ? ' ' : $m[1];
+			},
+			$text
+		);
+		// Lines that only divide a text.
+		$text = null === $text ? null : preg_replace( '~([=_+/-])\1{3,}+~', ' ', $text );
+		if ( null === $text || 0 !== preg_match( '~[A-Za-z0-9+/=_-]{200}~', $text ) || false === preg_match_all( '~[A-Za-z0-9+/=_-]{16,}+~', $text, $m ) ) {
 			return true;
 		}
-		$json = json_decode( $all['value'], true );
-		if ( ! is_array( $json ) || ! isset( $json['new_version'], $json['slug'] ) || ! is_string( $json['new_version'] ) || ! is_string( $json['slug'] ) ) {
-			return false;
+		$sum = 0;
+		foreach ( array_unique( $m[0] ) as $one ) {
+			$turns = preg_match_all( '~[a-z](?=[A-Z0-9])|[A-Z](?=[0-9])|[0-9](?=[A-Za-z])~', $one );
+			$sum  += $turns >= 0.25 * strlen( $one ) ? strlen( $one ) : 0;
 		}
-		// Written again, so that no letter hides behind its number.
-		$text = (string) wp_json_encode( $json, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-		$text = preg_replace( '~https?://[^\s"\\\\<>]{1,2000}+(?![^\s"\\\\<>])~i', ' ', $text );
-		return is_string( $text ) && 0 === preg_match( '~<\?(?:php|=)|\bev' . 'al\s*\(|[A-Za-z0-9+/=_-]{200}~i', $text );
+		return $sum >= 300;
 	}
 
 	/**

@@ -79,7 +79,7 @@ group( 'site: update cache of paid plugins', static function () {
 	$ev = 'ev' . 'al(base64_' . "decode('eA=='))";
 	foreach ( array(
 		'another name'       => array( 'a8f3k2x9q1', $cache( $json() ) ),
-		'one more field'     => array( $name, $cache( $json(), array( 'x' => 1 ) ) ),
+		'coded third field'  => array( $name, $cache( $json(), array( 'x' => $long ) ) ),
 		'timeout is text'    => array( $name, serialize( array( 'timeout' => 'x', 'value' => $json() ) ) ),
 		'no version'         => array( $name, $cache( json_encode( array( 'slug' => 'x', 'package' => 'https://shop.example.net/' . $long . $long ) ) ) ),
 		'no slug'            => array( $name, $cache( json_encode( array( 'new_version' => '1', 'package' => 'https://shop.example.net/x' ) ) ) ),
