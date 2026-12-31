@@ -36,6 +36,7 @@ class GuardNgin_Events {
 		'hacked-google',
 		'hacked-spam',
 		'hacked-changed',
+		'maillog-login',
 		// Events of GuardNgin_Watch. watch-confirm is not one of them: that is only something to do.
 		'watch-admin-new',
 		'watch-admin-double',

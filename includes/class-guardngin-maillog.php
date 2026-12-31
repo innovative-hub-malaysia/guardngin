@@ -105,7 +105,7 @@ class GuardNgin_Maillog {
 	 * @return string
 	 */
 	private static function kind( $error ) {
-		foreach ( array( 'authenticat|login|password' => 'login refused', 'connect|timed? ?out' => 'no connection', 'recipient|address' => 'address refused', 'instantiate' => 'PHP mail does not work' ) as $find => $words ) {
+		foreach ( array( 'unauthenticated|\bdmarc\b|\bspf\b|\bdkim\b' => 'sender not trusted', 'authenticat|login|password' => 'login refused', 'connect|timed? ?out' => 'no connection', 'recipient|address' => 'address refused', 'instantiate' => 'PHP mail does not work' ) as $find => $words ) {
 			if ( preg_match( '~' . $find . '~i', (string) $error ) ) {
 				return ' (' . $words . ')';
 			}

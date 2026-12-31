@@ -640,6 +640,10 @@ class GuardNgin_Runner {
 		$new     = array_diff_key( $problems, $before );
 		// A point that a person ignores now is not solved.
 		$solved    = array_diff_key( $before, $problems, array_flip( self::ignored() ) );
+		if ( isset( $problems['maillog-login'] ) ) {
+			// Not solved: from some emails to all of them.
+			unset( $solved['maillog'] );
+		}
 		$history[] = array(
 			'time'     => time(),
 			'kind'     => $kind,

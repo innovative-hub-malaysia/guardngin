@@ -281,3 +281,55 @@ group( 'site: old advice goes with the update', static function () {
 	$all = get_option( 'guardngin_results' );
 	same( 'old advice: only what was wrong goes, a sign of a hack stays', array( array( 'security-odd-options' ), array( 'content-media' ) ), array( array_column( $all['security']['items'], 'id' ), array_column( $all['content']['items'], 'id' ) ) );
 } );
+
+group( 'site: the mailbox refuses the login', static function () {
+	GuardNgin_Runner::load( 'maillog' );
+	$log  = static function ( ...$list ) {
+		$GLOBALS['options']['guardngin_mail_log'] = array();
+		foreach ( $list as $n => $one ) {
+			$GLOBALS['options']['guardngin_mail_log'][] = array( 'time' => time() - 100000 + 3600 * $n, 'result' => $one, 'to' => 'a***@example.com', 'subject' => '' );
+		}
+		return GuardNgin_Check_Maillog::run();
+	};
+	$no   = 'failed (login refused)';
+	$item = $log( 'sent', $no, $no, 'held' );
+	same( 'mail login: one point, about everything', array( 1, 'maillog-login', 'ask' ), array( count( $item ), $item[0]['id'], $item[0]['status'] ) );
+	same( 'mail login: the title says it', 'This website sends no email at all, also no enquiries: the mailbox refuses the login', $item[0]['title'] );
+	same( 'mail login: what to do', 1, preg_match( '~password of the mailbox.*mail plugin.*hosting company~s', $item[0]['detail'] ) );
+	same( 'mail login: since when, and how many', 1, preg_match( '~Since ' . wp_date( 'Y-m-d H:i', time() - 96400 ) . '.*: 2\b~', $item[0]['detail'] ) );
+	same( 'mail login: urgent', true, in_array( 'maillog-login', GuardNgin_Events::URGENT, true ) );
+	same( 'mail login: it works again', array( 'maillog', 'Emails that could not be sent: 1' ), array( $log( $no, 'sent' )[0]['id'], $log( $no, 'sent' )[0]['title'] ) );
+	same( 'mail login: another reason since', 'maillog', $log( $no, 'failed (no connection)' )[0]['id'] );
+	foreach ( array( 'easy-wp-smtp/easy-wp-smtp.php' => 'Easy WP SMTP', 'wp-mail-smtp/wp_mail_smtp.php' => 'WP Mail SMTP', 'wp-mail-smtp-pro/wp_mail_smtp.php' => 'WP Mail SMTP', 'fluent-smtp/fluent-smtp.php' => 'FluentSMTP', 'post-smtp/postman-smtp.php' => 'Post SMTP' ) as $file => $name ) {
+		$GLOBALS['options']['active_plugins'] = array( 'other/other.php', $file );
+		same( "mail login: names $name", true, false !== strpos( $log( $no )[0]['detail'], "in $name" ) );
+	}
+
+	// Which errors are a refused login?
+	foreach ( array(
+		'SMTP Error: Could not authenticate.'                                                  => $no,
+		'535 5.7.8 Username and Password not accepted.'                                        => $no,
+		'535 Incorrect authentication data'                                                    => $no,
+		'550-5.7.26 Unauthenticated email from example.com is not accepted due to DMARC policy' => 'failed (sender not trusted)',
+		'550 SPF authentication failed'                                                        => 'failed (sender not trusted)',
+		'SMTP connect() failed.'                                                               => 'failed (no connection)',
+	) as $text => $want ) {
+		$GLOBALS['options'] = array();
+		GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', $text, array( 'to' => 'x@example.com' ) ) );
+		same( "mail login: $text", $want, GuardNgin_Maillog::all()[0]['result'] );
+	}
+
+	// It gets worse: the old point is not solved.
+	$GLOBALS['options'] = array(
+		'guardngin_history' => array( array( 'problems' => array( 'maillog' => 'Emails that could not be sent: 3' ), 'log' => '' ) ),
+		'guardngin_results' => array( 'maillog' => array( 'time' => time(), 'items' => array( GuardNgin_Tools::item( 'maillog-login', 'ask', 'x' ) ) ) ),
+	);
+	GuardNgin_Runner::finish();
+	same( 'mail login: only the news, urgent', array( array( 'maillog-login', 'urgent' ) ), array_map( static function ( $e ) {
+		return array( $e['id'], $e['status'] );
+	}, GuardNgin_Events::all() ) );
+	same( 'mail login: nothing solved in the history of rounds', array(), GuardNgin_Runner::history()[1]['solved'] );
+	$GLOBALS['options']['guardngin_results']['maillog']['items'] = array( GuardNgin_Tools::item( 'maillog', 'ok', 'Emails sent' ) );
+	GuardNgin_Runner::finish();
+	same( 'mail login: solved later', 'solved', GuardNgin_Events::all()[0]['type'] );
+} );
