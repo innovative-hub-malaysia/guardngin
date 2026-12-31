@@ -35,7 +35,9 @@
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
 - [ ] Round by the timer with a new problem: one event, no email. The next round without news: no event
 - [ ] "I know this person": asks first, is in History with who clicked, Undo there takes it back
-- [ ] Update from 1.2 with two confirmed administrators: after the first check one point asks to confirm them once more, it is not urgent, one button takes both. The next night says nothing new
+- [ ] Update from 1.2 with two confirmed administrators, by a click and by the timer: on the next page of wp-admin one point asks to confirm them once more, it is not urgent, one button takes both. The next night says nothing new
+- [ ] The same, and one of the two changes the password before the first night: still calm
+- [ ] Update from 1.2 where "Unknown administrators" was ignored: the card says why it is back
 - [ ] The same, and a third administrator was made meanwhile: urgent, and not in the button for all
 - [ ] New administrator, made in wp-admin by a known person: in History at once, urgent. Security plugin off: the same
 - [ ] A new file in mu-plugins by SFTP: after the check "Changes made outside WordPress". "This is known" closes it, the next check stays quiet, another change of the file is reported again
