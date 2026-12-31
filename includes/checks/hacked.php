@@ -808,7 +808,7 @@ class GuardNgin_Check_Hacked {
 	public static function judge_google( $bad, $unread, $closed, $n ) {
 		$t = 'GuardNgin_Tools';
 		if ( $bad ) {
-			return $t::item( 'hacked-google', 'ask', 'Google or its visitors get another page than normal visitors', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT );
+			return $t::item( 'hacked-google', 'ask', 'The page that Google or its visitors get is not the normal one', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT );
 		}
 		if ( $unread || $closed || ! $n ) {
 			return $t::item( 'hacked-google', 'ask', 'It could not be checked whether Google gets the same page', ( $unread ? implode( '. ', $unread ) . '. ' : '' ) . ( $closed ? 'All-In-One Security blocks everybody who says to be Google, also this check: AIOS > Firewall > PHP rules, "block fake Googlebots". ' : 'Often a firewall or a service in front of the website refuses this check, and that is no hack. ' ) . 'Look in Google Search Console with the URL inspection instead.' );
@@ -821,10 +821,10 @@ class GuardNgin_Check_Hacked {
 	 *
 	 * @param array $r   Answer of GuardNgin_Tools::get().
 	 * @param array $own Hosts of this website.
-	 * @return array code, to = other website it sends to, title, words, hosts, unread.
+	 * @return array code, to = other website it sends to, script = the same written in a script, title, words, hosts, unread.
 	 */
 	public static function seen( $r, $own ) {
-		$out = array( 'code' => $r['code'], 'to' => '', 'title' => '', 'words' => array(), 'hosts' => array(), 'unread' => false );
+		$out = array( 'code' => $r['code'], 'to' => '', 'script' => '', 'title' => '', 'words' => array(), 'hosts' => array(), 'unread' => false );
 		$to  = isset( $r['headers']['location'] ) ? $r['headers']['location'] : '';
 		if ( $r['code'] >= 300 && $r['code'] < 400 ) {
 			$out['to'] = self::foreign( (string) ( is_array( $to ) ? end( $to ) : $to ), $own );
@@ -834,8 +834,17 @@ class GuardNgin_Check_Hacked {
 		}
 		$html = substr( $r['body'], 0, 2 * MB_IN_BYTES );
 		// Some send away with a line in the page, not with the answer of the server.
-		if ( preg_match( '~<meta\b[^>]*http-equiv\s*=\s*["\']?refresh\b[^>]*url\s*=\s*["\']?\s*((?:https?:)?//[^"\'\s>]+)~i', $html, $m ) || preg_match( '~\blocation(?:\.href)?\s*=\s*["\']((?:https?:)?//[^"\']+)~i', $html, $m ) || preg_match( '~\blocation\.(?:replace|assign)\(\s*["\']((?:https?:)?//[^"\']+)~i', $html, $m ) ) {
+		if ( preg_match( '~<meta\b[^>]*http-equiv\s*=\s*["\']?refresh\b[^>]*url\s*=\s*["\']?\s*((?:https?:)?//[^"\'\s>]+)~i', $html, $m ) ) {
 			$out['to'] = self::foreign( $m[1], $own );
+		} elseif ( preg_match_all( '~\blocation(?:\.href)?\s*=\s*["\']((?:https?:)?//[^"\']+)|\blocation\.(?:replace|assign)\(\s*["\']((?:https?:)?//[^"\']+)~i', $html, $all, PREG_SET_ORDER ) ) {
+			// Buttons do this too, so it counts only when a visitor does not get it, and never for WhatsApp and the like.
+			foreach ( $all as $m ) {
+				$host = self::foreign( end( $m ), $own );
+				if ( $host && ! self::in_list( $host, self::HOSTS ) ) {
+					$out['script'] = $host;
+					break;
+				}
+			}
 		}
 		$out['title'] = preg_match( '~<title\b[^>]*>(.*?)</title>~is', $html, $m ) ? self::excerpt( trim( html_entity_decode( $m[1], ENT_QUOTES ) ) ) : '';
 		$text         = wp_strip_all_tags( (string) preg_replace( '~<(script|style)\b.*?</\1>~is', ' ', $html ) );
@@ -889,6 +898,11 @@ class GuardNgin_Check_Hacked {
 			$to   = array_unique( array_column( $list, 'to' ) );
 			if ( 1 === count( $to ) && $to[0] && ! in_array( $to[0], array_column( $me, 'to' ), true ) ) {
 				$out['bad'][] = $words . ' is sent to ' . $to[0];
+				continue;
+			}
+			$to = array_unique( array_column( $list, 'script' ) );
+			if ( 1 === count( $to ) && $to[0] && ! in_array( $to[0], array_column( $me, 'script' ), true ) ) {
+				$out['bad'][] = $words . ' is sent to ' . $to[0] . ' by a script';
 				continue;
 			}
 			$codes = array_diff( array_column( $list, 'code' ), array( 200 ) );

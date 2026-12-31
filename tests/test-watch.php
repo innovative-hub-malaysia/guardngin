@@ -488,6 +488,16 @@ group( 'watch: past WordPress', static function () {
 	daily();
 	same( 'password in the database', array( 'watch-admin-password todo' ), news() );
 
+	// A note is used up by the comparison, but one that is younger than the look waits for the next.
+	watched_site();
+	GuardNgin_Watch::plugin_on( 'two/two.php' );
+	$GLOBALS['options']['active_plugins'][] = 'two/two.php';
+	GuardNgin_Watch::compare( GuardNgin_Watch::look(), time() - 60 );
+	same( 'younger note waits', array( 'active:two/two.php' ), array_keys( get_option( GuardNgin_Watch::NOTES ) ) );
+	daily();
+	same( 'older note is used up', array(), get_option( GuardNgin_Watch::NOTES ) );
+	news();
+
 	// Back to normal, gone, too old.
 	watched_site();
 	$f = put( WPMU_PLUGIN_DIR . '/x.php', '<?php echo 1;' );
@@ -778,7 +788,7 @@ group( 'hacked: the page that Google gets', static function () {
 		'new links'          => array( 'google', str_replace( 'Text', '<a href="https://spam.example.org/">a</a>', $page ), 'Google gets links to spam.example.org' ),
 		'sent away'          => array( 'google', $go( 'https://spam.example.org/x' ), 'Google is sent to spam.example.org' ),
 		'sent from a search' => array( 'search', $go( 'https://spam.example.org/x' ), 'a visitor from a Google search is sent to spam.example.org' ),
-		'sent by a script'   => array( 'search', str_replace( 'Text', '<script>window.location.href="https://spam.example.org/";</script>', $page ), 'a visitor from a Google search is sent to spam.example.org' ),
+		'sent by a script'   => array( 'search', str_replace( 'Text', '<script>window.location.href="https://spam.example.org/";</script>', $page ), 'a visitor from a Google search is sent to spam.example.org by a script' ),
 		'sent by the page'   => array( 'search', str_replace( '<title>', '<meta http-equiv="refresh" content="0;url=https://spam.example.org/"><title>', $page ), 'a visitor from a Google search is sent to spam.example.org' ),
 	);
 	foreach ( $bad as $name => $one ) {
@@ -787,6 +797,10 @@ group( 'hacked: the page that Google gets', static function () {
 		} );
 		same( "google: $name", array( 'ask', 0, 1 ), array( $i['status'], strpos( $i['detail'], 'home: ' . $one[2] . '. This is' ), preg_match( '~Google itself is not found this way~', $i['detail'] ) ) );
 	}
+	$i = as_google( static function ( $who ) use ( $page ) {
+		return str_replace( 'Text', '<button onclick="location.href=\'https://shop.example.org/\'">Shop</button>' . ( 'search' === $who ? '<b onclick="location.href=\'https://wa.me/1\'">Chat</b>' : '' ), $page );
+	} );
+	same( 'google: a button to another website', 'ok', $i['status'] );
 	// Parts that change with every load are normal.
 	$i = as_google( static function ( $who, $n ) use ( $page ) {
 		static $all = 0;
