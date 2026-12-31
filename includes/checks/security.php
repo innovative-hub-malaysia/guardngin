@@ -30,7 +30,6 @@ class GuardNgin_Check_Security {
 			'enforce_strong_password'             => 'strong passwords',
 			'hibp_user_profile_update'            => 'refuse leaked passwords',
 			'disable_application_password'        => 'application passwords off',
-			'enable_salt_postfix'                 => 'salt postfix',
 			'disable_file_editing'                => 'PHP file editing off',
 			'auto_delete_default_wp_files'        => 'delete default WordPress files',
 			'enable_automated_fcd_scan'           => 'file change detection',
@@ -301,6 +300,11 @@ class GuardNgin_Check_Security {
 		);
 		if ( $r['on'] ) {
 			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
+		}
+		$cache = $t::page_cache();
+		// In a network the setting of the main site counts for all.
+		if ( $cache && ! empty( $c['aiowps_enable_salt_postfix'] ) && is_main_site() ) {
+			$out[] = $t::item( 'security-aios-keys', 'ask', 'All-In-One Security makes new login keys every week, together with a page cache', 'The pages that ' . $cache . ' has saved then hold an old form key. A form such as the one of Divi answers "Please refresh the page and try again", until the cache is new. Switch it off: WP Security > User Security > Salt, "Enable salt postfix". Everybody who is logged in has to log in again after that.' );
 		}
 		$slug = isset( $c['aiowps_login_page_slug'] ) ? (string) $c['aiowps_login_page_slug'] : '';
 		if ( ! empty( $c['aiowps_enable_rename_login_page'] ) && '-admin' !== substr( $slug, -6 ) ) {

@@ -30,6 +30,12 @@ class GuardNgin_Schedule {
 	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
 	const CLEARING = 'guardngin_clearing';
 
+	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
+	const KEYS = 'guardngin_keys';
+
+	/** The page cache is cleared for new keys so many times a day at most: a plugin could give other keys every time. */
+	const KEYS_A_DAY = 3;
+
 	/**
 	 * Hooks.
 	 */
@@ -38,6 +44,8 @@ class GuardNgin_Schedule {
 		add_action( self::PART, array( __CLASS__, 'part' ) );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'upgrade' ) ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
+		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_keys' ) ), PHP_INT_MAX );
+		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
 	}
@@ -72,6 +80,7 @@ class GuardNgin_Schedule {
 			static function () {
 				wp_clear_scheduled_hook( self::HOOK );
 				wp_clear_scheduled_hook( self::PART );
+				wp_clear_scheduled_hook( self::KEYS );
 				wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 				wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
 				// Nobody looks after it any more.
@@ -152,6 +161,71 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Sum of the keys that forms and logins use, also with what a security plugin adds to them. It says nothing about them.
+	 *
+	 * @return string
+	 */
+	private static function keys() {
+		return substr( hash( 'sha256', 'guardngin|' . wp_salt( 'nonce' ) . '|' . wp_salt( 'auth' ) ), 0, 16 );
+	}
+
+	/**
+	 * Did the keys change? New ones in wp-config.php, or All-In-One Security. Every saved page then has an old form key, and
+	 * its form does not work. Asks only what WordPress has loaded anyway; the timer does the work.
+	 */
+	public static function look_at_keys() {
+		if ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) {
+			return;
+		}
+		$all = wp_load_alloptions();
+		if ( empty( $all[ self::KEYS ] ) ) {
+			update_option( self::KEYS, self::keys(), true );
+		} elseif ( self::keys() !== $all[ self::KEYS ] && ! wp_next_scheduled( self::KEYS ) ) {
+			wp_schedule_single_event( time(), self::KEYS );
+		}
+	}
+
+	/**
+	 * The keys are new: clear the page cache once.
+	 */
+	public static function new_keys() {
+		guardngin_load_checks();
+		$now = self::keys();
+		if ( GuardNgin_Lock::fresh( self::KEYS ) === $now ) {
+			return;
+		}
+		$lock = GuardNgin_Lock::take();
+		if ( ! $lock ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::KEYS );
+			return;
+		}
+		try {
+			$cache = GuardNgin_Tools::page_cache();
+			$done  = array();
+			foreach ( GuardNgin_Fixes::log() as $l ) {
+				if ( 'cache-keys' === $l['fix'] && $l['time'] > time() - DAY_IN_SECONDS ) {
+					$done[] = $l['time'];
+				}
+			}
+			if ( count( $done ) >= self::KEYS_A_DAY ) {
+				wp_schedule_single_event( min( $done ) + DAY_IN_SECONDS + MINUTE_IN_SECONDS, self::KEYS );
+				return;
+			}
+			// First noted, then cleared: whatever happens now, it is not done again and again.
+			if ( ! update_option( self::KEYS, $now, true ) || ! $cache ) {
+				return;
+			}
+			if ( 'WP Rocket' === $cache ) {
+				GuardNgin_Fixes::apply( 'cache-keys', 'automatic', 'cache' );
+			} elseif ( ! in_array( 'cache-keys', array_column( GuardNgin_Events::all( time() - DAY_IN_SECONDS, 0 ), 'id' ), true ) ) {
+				GuardNgin_Events::add( 'guard', 'cache-keys', 'todo', 'The login keys of WordPress changed: clear the page cache', array( 'what' => 'The saved pages have old form keys, so their forms do not work. Clear the cache in ' . $cache ) );
+			}
+		} finally {
+			GuardNgin_Lock::give( $lock );
+		}
+	}
+
+	/**
 	 * After an update, and when the timer is gone for another reason. Never in the request of a visitor.
 	 */
 	public static function upgrade() {
@@ -181,20 +255,23 @@ class GuardNgin_Schedule {
 	/**
 	 * Until 1.2 a table or folder was "of a plugin that is gone" after a look at one list, and that was wrong for those
 	 * that several plugins or the paid version use. The kept point would stay up to a week and ask somebody to delete them.
+	 * The same for pictures in posts that nobody can open, and for the advice to let All-In-One Security change the keys.
 	 */
 	public static function forget_leftovers() {
 		$all = get_option( 'guardngin_results' );
-		if ( empty( $all['housekeeping']['items'] ) ) {
-			return;
-		}
-		$items = array();
-		foreach ( $all['housekeeping']['items'] as $i ) {
-			if ( ! in_array( $i['id'], array( 'house-old-tables', 'house-client-tables', 'house-leftovers' ), true ) ) {
-				$items[] = $i;
+		foreach ( array( 'housekeeping' => array( 'house-old-tables', 'house-client-tables', 'house-leftovers' ), 'content' => array( 'content-pictures' ), 'security' => array( 'security-aios-on' ) ) as $module => $ids ) {
+			if ( empty( $all[ $module ]['items'] ) ) {
+				continue;
 			}
+			$items = array();
+			foreach ( $all[ $module ]['items'] as $i ) {
+				if ( ! in_array( $i['id'], $ids, true ) ) {
+					$items[] = $i;
+				}
+			}
+			$all[ $module ]['items'] = $items;
+			update_option( 'guardngin_results', $all, false );
 		}
-		$all['housekeeping']['items'] = $items;
-		update_option( 'guardngin_results', $all, false );
 	}
 
 	/**

@@ -30,6 +30,8 @@ class GuardNgin_Fixes {
 		return array(
 			'expired-transients' => array( 'title' => 'Delete expired temporary data', 'auto' => true, 'undo' => false ),
 			'rocket-bloat'       => array( 'title' => 'Clear the page cache and the theme CSS files together', 'auto' => true, 'undo' => false ),
+			// Runs from GuardNgin_Schedule::new_keys(), not for a point.
+			'cache-keys'         => array( 'title' => 'Clear the page cache after a change of the login keys', 'auto' => true, 'undo' => false ),
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
@@ -599,6 +601,18 @@ class GuardNgin_Fixes {
 		rocket_clean_domain();
 		delete_option( GuardNgin_Schedule::CLEARING );
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
+	}
+
+	/** The form keys in the saved pages are old. The CSS files are still right. @return array */
+	private static function do_cache_keys() {
+		if ( ! function_exists( 'rocket_clean_domain' ) ) {
+			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
+		}
+		// When PHP stops here, a later request goes on: GuardNgin_Schedule::finish_clearing().
+		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		rocket_clean_domain();
+		delete_option( GuardNgin_Schedule::CLEARING );
+		return array( 'ok' => true, 'message' => 'The login keys of WordPress changed, so the page cache was cleared: saved pages had old form keys. It fills again by itself.' );
 	}
 
 	/**

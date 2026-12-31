@@ -166,3 +166,118 @@ group( 'site: posts of a plugin that is gone', static function () {
 	same( 'gone type: the pages to open', array( 'post', 'page' ), GuardNgin_Tools::seen_types( true ) );
 	unset( $GLOBALS['types'] );
 } );
+
+group( 'site: All-In-One Security changes the login keys', static function () {
+	$c                  = 'GuardNgin_Check_Security';
+	$GLOBALS['options'] = array( 'active_plugins' => array( $c::AIOS ), 'aio_wp_security_configs' => array( 'aiowps_enable_salt_postfix' => '1' ) );
+	$ids                = static function () use ( $c ) {
+		return array_column( $c::aios(), 'status', 'id' );
+	};
+	same( 'keys: not in the list of what must be on', false, isset( $c::aios_on()['enable_salt_postfix'] ) );
+	same( 'keys: without a page cache nothing to say', false, isset( $ids()['security-aios-keys'] ) );
+	$GLOBALS['options']['active_plugins'][] = 'wp-rocket/wp-rocket.php';
+	$item                                   = array_column( $c::aios(), null, 'id' );
+	same( 'keys: with one it is a point', 'ask', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );
+	same( 'keys: with the reason and the click path', 1, preg_match( '~WP Rocket.*refresh the page.*WP Security > User Security > Salt~s', $item['security-aios-keys']['detail'] ) );
+	$GLOBALS['options']['aio_wp_security_configs'] = array( 'aiowps_enable_salt_postfix' => '' );
+	same( 'keys: off is right', false, isset( $ids()['security-aios-keys'] ) );
+} );
+
+group( 'site: new keys clear the page cache', static function () {
+	$S               = 'GuardNgin_Schedule';
+	$GLOBALS['wpdb'] = new Fake_Db();
+	$GLOBALS['cron'] = array();
+	$visit           = static function () {
+		request();
+		GuardNgin_Schedule::init();
+		do_action( 'init' );
+	};
+	$job = static function () use ( $S ) {
+		if ( ! isset( $GLOBALS['cron'][ $S::KEYS ] ) ) {
+			return 'not planned';
+		}
+		unset( $GLOBALS['cron'][ $S::KEYS ] );
+		$GLOBALS['steps'] = array();
+		do_action( $S::KEYS );
+		return implode( ' ', $GLOBALS['steps'] );
+	};
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ) );
+	$GLOBALS['steps']   = array();
+	$GLOBALS['salt']    = '';
+	$visit();
+	same( 'new keys: the first time they are only noted', 'not planned', $job() );
+	same( 'new keys: the keys themselves are not kept', false, strpos( (string) get_option( $S::KEYS ), 'wp_salt' ) );
+	$visit();
+	same( 'new keys: nothing changed', 'not planned', $job() );
+	$GLOBALS['salt'] = 'week 2';
+	$visit();
+	same( 'new keys: the visitor clears nothing', array(), $GLOBALS['steps'] );
+	$GLOBALS['cron'][ $S::KEYS ] = 7;
+	$visit();
+	same( 'new keys: planned once, not moved by every visitor', 7, $GLOBALS['cron'][ $S::KEYS ] );
+	same( 'new keys: the timer does, once', array( 'pages', 'not planned' ), array( $job(), ( $visit() ?: $job() ) ) );
+	$log = GuardNgin_Fixes::log();
+	same( 'new keys: in the log of fixes, by itself', array( 'cache-keys', 'automatic', true ), array( $log[0]['fix'], $log[0]['by'], $log[0]['ok'] ) );
+	same( 'new keys: in History, calm', array( 'fix', 'cache-keys', 'info' ), array( GuardNgin_Events::all()[0]['type'], GuardNgin_Events::all()[0]['id'], GuardNgin_Events::all()[0]['status'] ) );
+	same( 'new keys: no mark stays', array( false, null ), array( get_option( $S::CLEARING ), $GLOBALS['wpdb']->get_var( array( '', array( GuardNgin_Lock::NAME ) ) ) ) );
+
+	// Somebody is checking: later.
+	$GLOBALS['salt'] = 'week 3';
+	$visit();
+	$lock = GuardNgin_Lock::take();
+	same( 'new keys: waits for a running check', array( '', true ), array( $job(), isset( $GLOBALS['cron'][ $S::KEYS ] ) ) );
+	GuardNgin_Lock::give( $lock );
+	same( 'new keys: then it works', 'pages', $job() );
+
+	// A plugin that gives other keys every time must not keep the cache empty.
+	foreach ( array( 'a', 'b', 'c' ) as $n ) {
+		$GLOBALS['salt'] = $n;
+		$visit();
+		$last = $job();
+	}
+	same( 'new keys: three times a day at most, then later', array( '', true ), array( $last, isset( $GLOBALS['cron'][ $S::KEYS ] ) && $GLOBALS['cron'][ $S::KEYS ] > time() + 20 * HOUR_IN_SECONDS ) );
+
+	// PHP or WP Rocket stops: the mark stays, and finish_clearing() goes on.
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), $S::KEYS => 'old' );
+	$GLOBALS['cron']    = array();
+	$visit();
+	$GLOBALS['stop_at'] = 1;
+	$job();
+	$GLOBALS['stop_at'] = 0;
+	same( 'new keys: stopped half-way, the mark is there', true, is_string( get_option( $S::CLEARING ) ) );
+
+	// Without WP Rocket.
+	$GLOBALS['options'] = array( 'active_plugins' => array(), $S::KEYS => 'old' );
+	$GLOBALS['cron']    = array();
+	$visit();
+	same( 'new keys: no page cache, nothing to do and nothing to say', array( '', array() ), array( $job(), GuardNgin_Events::all() ) );
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'litespeed-cache/litespeed-cache.php' ), $S::KEYS => 'old' );
+	$visit();
+	same( 'new keys: another page cache, a person is told', array( '', 'todo' ), array( $job(), GuardNgin_Events::all() ? GuardNgin_Events::all()[0]['status'] : '' ) );
+	$visit();
+	same( 'new keys: told once', 'not planned', $job() );
+	$GLOBALS['salt'] = '';
+
+	// The database cannot be written: not again and again.
+	$GLOBALS['options']    = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), $S::KEYS => 'old' );
+	$GLOBALS['cron']       = array( $S::KEYS => 1 );
+	$GLOBALS['refuse']     = $S::KEYS;
+	same( 'new keys: when that cannot be noted, nothing is cleared', '', $job() );
+	unset( $GLOBALS['refuse'] );
+
+	$GLOBALS['cron'] = array( $S::KEYS => 1 );
+	GuardNgin_Schedule::deactivate();
+	same( 'new keys: switched off, no timer stays', false, isset( $GLOBALS['cron'][ $S::KEYS ] ) );
+	same( 'new keys: deleted with the plugin', 2, preg_match_all( "~'keys'|'guardngin_keys'~", file_get_contents( GUARDNGIN_DIR . 'uninstall.php' ) ) );
+} );
+
+group( 'site: old advice goes with the update', static function () {
+	$t = 'GuardNgin_Tools';
+	update_option( 'guardngin_results', array(
+		'security' => array( 'items' => array( $t::item( 'security-aios-on', 'ask', 'x' ), $t::item( 'security-odd-options', 'ask', 'x' ) ) ),
+		'content'  => array( 'items' => array( $t::item( 'content-pictures', 'ask', 'x' ), $t::item( 'content-media', 'ask', 'x' ) ) ),
+	) );
+	GuardNgin_Schedule::forget_leftovers();
+	$all = get_option( 'guardngin_results' );
+	same( 'old advice: only what was wrong goes, a sign of a hack stays', array( array( 'security-odd-options' ), array( 'content-media' ) ), array( array_column( $all['security']['items'], 'id' ), array_column( $all['content']['items'], 'id' ) ) );
+} );
