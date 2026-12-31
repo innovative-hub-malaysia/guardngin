@@ -52,6 +52,8 @@ class GuardNgin_Runner {
 		// mu-plugins and drop-ins.
 		'security.loaders'     => 'daily',
 		'security.aios'        => 'weekly',
+		'security.firewall'    => 'weekly',
+		'security.config_copy' => 'weekly',
 		'security.website'     => 'weekly',
 		'security.home_page'   => 'daily',
 		'security.hidden'      => 'weekly',

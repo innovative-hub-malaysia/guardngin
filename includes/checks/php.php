@@ -20,11 +20,40 @@ class GuardNgin_Check_Php {
 	 * @return array
 	 */
 	public static function run() {
-		$v = self::web_values();
+		$security = GuardNgin_Runner::load( 'security' );
+		$files    = self::judge_prepends( $security::prepends(), array( $security, 'there' ) );
+		$v        = self::web_values();
 		if ( ! $v ) {
-			return array( GuardNgin_Tools::item( 'php-values', 'info', 'PHP of the website could not be read', 'The command line can use another PHP version than the website. Open the GuardNgin dashboard and check there.' ) );
+			return array_merge( $files, array( GuardNgin_Tools::item( 'php-values', 'info', 'PHP of the website could not be read', 'The command line can use another PHP version than the website. Open the GuardNgin dashboard and check there.' ) ) );
 		}
-		return self::judge( $v );
+		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : '';
+		return array_merge( $files, self::judge( $v ) );
+	}
+
+	/**
+	 * A file that PHP must load before every page, but that is not there: PHP then stops every page. This happens after
+	 * a move to another server.
+	 *
+	 * @param array    $list  Path => settings file with the line.
+	 * @param callable $there Is the file there? Null = PHP may not look.
+	 * @return array
+	 */
+	public static function judge_prepends( $list, $there ) {
+		$t    = 'GuardNgin_Tools';
+		$gone = array();
+		$dark = array();
+		foreach ( $list as $path => $in ) {
+			$is = $there( $path );
+			if ( false === $is ) {
+				$gone[] = basename( $path ) . ' in ' . $in;
+			} elseif ( null === $is ) {
+				$dark[] = basename( $path ) . ' in ' . $in;
+			}
+		}
+		if ( ! $gone && ! $dark ) {
+			return array();
+		}
+		return array( $t::item( 'php-prepend-missing', 'ask', $gone ? 'PHP must load a file that does not exist' : 'PHP must load a file that GuardNgin may not look for', $t::join( array_merge( $gone, $dark ) ) . ' (auto_prepend_file). ' . ( $gone ? 'When the server follows this line, the whole website stops. ' : '' ) . 'Usually the old folder of a firewall, from before a move to another server. Ask the hosting company to check the path in this line, and to correct it or take the line out.' ) );
 	}
 
 	/**
@@ -72,7 +101,9 @@ class GuardNgin_Check_Php {
 		if ( in_array( 'xdebug', $v['modules'], true ) ) {
 			$out[] = $t::item( 'php-xdebug', 'ask', 'xdebug is on', 'This is a tool for developers. It makes a live website slow. Ask the hosting company to turn it off.' );
 		}
-		if ( $v['prepend'] ) {
+		if ( ! empty( $v['firewall'] ) ) {
+			$out[] = $t::item( 'php-prepend', 'ok', 'The firewall of ' . $v['firewall'] . ' is loaded before every page' );
+		} elseif ( $v['prepend'] && 'none' !== strtolower( $v['prepend'] ) ) {
 			$out[] = $t::item( 'php-prepend', 'ask', 'A file is loaded before every page', basename( $v['prepend'] ) . ' (auto_prepend_file). Usually a firewall, but a hacker can use this too. Ask the hosting company what is in this file, and who made it.' );
 		}
 		return $out;
