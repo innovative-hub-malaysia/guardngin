@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ Every point is OK, Info, Fix (by itself, or one click) or Look (a person decides
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself.
 * Forms are tested once a month, Contact Form 7 only. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
-* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Quiet while another picture plugin is active.
+* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
 * A check every night, everything once a week. No emails: the dashboard shows what is wrong, and History what happened.
 * It updates itself, only with the right signature.
@@ -62,6 +62,10 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * No false alarm any more for the update cache of paid plugins, and for missing pictures in posts of a plugin that is gone.
 * When the database cannot be written and errors are shown, GuardNgin prints nothing into the answer of a form any more. The error is in the log of the server.
 * The form of a visitor never starts the question to GitHub for a new version.
+
+= 1.2.1 =
+* Old pictures get a WebP copy too, a few at a time every night. The dashboard shows how far it is, and how much smaller the pictures are for visitors.
+* Before a night of copies it proves that at least 50 MB stay free for emails and orders. Not enough space, or a server that is too slow: no copies, and the dashboard says why.
 
 = 1.2.0 =
 * No Settings page any more. What should be on is on: automatic fixes, WebP copies, form tests, the update of GuardNgin.

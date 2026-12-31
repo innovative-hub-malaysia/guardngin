@@ -53,6 +53,7 @@ class GuardNgin_Tools {
 			'pictures-rule'          => 'hosting',
 			'pictures-cdn'           => 'hosting',
 			'pictures-late'          => 'hosting',
+			'pictures-space'         => 'hosting',
 			'house-leftovers'        => 'hosting',
 			'house-bk-pictures'      => 'hosting',
 			'house-visitor-files'    => 'hosting',

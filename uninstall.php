@@ -11,17 +11,17 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
  * One site.
  */
 function guardngin_uninstall_site() {
-	foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys' ) as $name ) {
+	foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures' ) as $name ) {
 		delete_option( 'guardngin_' . $name );
 	}
 	delete_option( 'external_updates-guardngin' );
 	delete_option( 'guardngin_watch' );
 	delete_option( 'guardngin_watch_notes' );
-	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies' ) as $key ) {
+	foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies', '_guardngin_old', '_guardngin_saved' ) as $key ) {
 		delete_post_meta_by_key( $key );
 	}
 	delete_transient( 'guardngin_php_token' );
-	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'guardngin_update_result', 'guardngin_keys', 'puc_cron_check_updates-guardngin' ) as $hook ) {
+	foreach ( array( 'guardngin_round', 'guardngin_round_part', 'guardngin_pictures', 'guardngin_old_pictures', 'guardngin_update_result', 'guardngin_keys', 'puc_cron_check_updates-guardngin' ) as $hook ) {
 		wp_clear_scheduled_hook( $hook );
 	}
 }

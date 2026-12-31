@@ -31,6 +31,7 @@ foreach ( array(
 	'refuses'        => array( 'RewriteCond %{HTTP_HOST} evil', 'RewriteRule .* - [F]' ),
 	'other question' => array( 'RewriteCond %{HTTPS} off', 'RewriteCond %{REMOTE_ADDR} ^1', 'RewriteRule .* https://www.example.com/ [R]' ),
 	'no question'    => array( 'RewriteRule ^wp-content/uploads/(.*)$ https://cdn.example.com/$1 [R=302,L]' ),
+	'names uploads'  => array( 'RewriteCond %{HTTP_HOST} ^www', 'RewriteRule ^wp-content/uploads/(.*)$ https://www.example.com/dl.php?f=$1 [R=302,L]' ),
 	'not a redirect' => array( 'RewriteCond %{HTTP_HOST} x', 'RewriteRule .* /login.php [L]' ),
 	'small letters'  => array( 'rewriterule .* - [F]' ),
 	'two lines'      => array( 'RewriteRule \\', '.* - [F]' ),
@@ -39,4 +40,13 @@ foreach ( array(
 }
 same( 'parents two lines are one rule', array( 'RewriteRule .* - [F]' ), parents( 'RewriteRule \\', '.* - [F]' ) );
 same( 'parents a rule that refuses, in the block of WP Rocket', array( 'block "WP Rocket"' ), parents( '# BEGIN WP Rocket', 'RewriteRule .* - [F,L]', '# END WP Rocket' ) );
+$private = array( 'RewriteCond %{HTTP_COOKIE} !wordpress_logged_in', 'RewriteRule ^wp-content/uploads/private/ /login [R,L]' );
+foreach ( array( 'WP Rocket v3', 'All In One WP Security', 'GuardNgin' ) as $name ) {
+	same( "parents $name without its end", implode( ' | ', $private ), array_slice( parents( "# BEGIN $name", 'RewriteRule .* x [L]', ...$private ), -1 )[0] );
+	same( "parents $name, twice, one end", 1, count( parents( "# BEGIN $name", 'RewriteRule .* x [L]', "# BEGIN $name", 'RewriteRule .* x [L]', "# END $name" ) ) );
+	same( "parents $name, and another block before its end", 2, count( parents( "# BEGIN $name", 'RewriteRule .* x [L]', '# BEGIN Private', ...array_merge( $private, array( '# END Private', "# END $name" ) ) ) ) );
+}
+foreach ( array( GuardNgin_Parents::CONFIRM, file_get_contents( GUARDNGIN_DIR . 'README.md' ) ) as $n => $text ) {
+	same( "parents 5G and 6G are named: $n", 1, preg_match( '~5G and 6G firewall rules of All-In-One Security~', $text ) );
+}
 same( 'parents no rewrite rules, or in a comment', array(), parents( 'Options -Indexes', '# RewriteRule .* - [F]', '<Files x.php>', 'Require all denied', '</Files>' ) );

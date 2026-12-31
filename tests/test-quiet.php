@@ -294,6 +294,7 @@ group( 'quiet: every hook', static function () {
 		'auto_update_plugin',
 		'automatic_updates_complete',
 		'guardngin_keys',
+		'guardngin_old_pictures',
 		'guardngin_pictures',
 		'guardngin_round',
 		'guardngin_round_part',

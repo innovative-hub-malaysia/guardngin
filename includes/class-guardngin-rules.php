@@ -270,6 +270,17 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * End of the name of the file beside it. Every process has its own. No function for it that a server can switch off.
+	 *
+	 * @return string
+	 */
+	public static function tail() {
+		static $tail = '';
+		$tail = $tail ? $tail : '.' . bin2hex( random_bytes( 6 ) ) . '.gn-tmp';
+		return $tail;
+	}
+
+	/**
 	 * Write the file, or delete it. The new content goes in a file beside it, is read again, and takes the place in one
 	 * step: on a full disk the file is never empty or cut off.
 	 *
@@ -278,8 +289,15 @@ class GuardNgin_Rules {
 	 */
 	private static function put( $text ) {
 		$file = self::file();
-		$tmp  = $file . '.gn-tmp';
+		$tmp  = $file . self::tail();
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
+		foreach ( (array) @scandir( dirname( $file ) ) as $name ) {
+			$left = dirname( $file ) . '/' . $name;
+			// Left by a process that was killed. A new one can belong to a process that works at this moment.
+			if ( preg_match( '~^\.htaccess(\.\w+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
+				@unlink( $left );
+			}
+		}
 		if ( null !== $text ) {
 			$n = @file_put_contents( $tmp, $text );
 			if ( strlen( $text ) === $n && file_get_contents( $tmp ) === $text ) {
@@ -643,10 +661,52 @@ class GuardNgin_Rules {
 	/**
 	 * Fix: no PHP file opens in uploads.
 	 *
+	 * @param bool $auto No person has clicked.
 	 * @return array
 	 */
-	public static function add_php() {
+	public static function add_php( $auto = false ) {
+		self::$auto = $auto;
 		return self::timed( 'try_php' );
+	}
+
+	/**
+	 * Look in so many folders of uploads at most.
+	 *
+	 * @var int
+	 */
+	public static $most = 5000;
+
+	/**
+	 * Folders in uploads that the rule for PHP files would close, with every picture in them: their name ends in .php.
+	 *
+	 * @return array|null Names in uploads. Null = more folders than $most, and none found until there.
+	 */
+	public static function folders() {
+		$most = self::$most;
+		$base = wp_normalize_path( wp_get_upload_dir()['basedir'] );
+		$out  = array();
+		$all  = array( '' );
+		while ( $all ) {
+			$next = array();
+			foreach ( $all as $dir ) {
+				if ( --$most < 0 ) {
+					return $out ? $out : null;
+				}
+				foreach ( (array) @scandir( $base . $dir ) as $name ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a folder can be closed for PHP.
+					// A name with another ending is a file: that saves a question to the disk for every picture.
+					if ( ! $name || '.' === $name[0] || ( preg_match( '~\.(jpe?g|png|gif|webp|avif|svg|pdf|mp4|zip)$~i', $name ) ) || is_link( "$base$dir/$name" ) || ! is_dir( "$base$dir/$name" ) ) {
+						continue;
+					}
+					if ( preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $name ) ) {
+						$out[] = ltrim( "$dir/$name", '/' );
+					} else {
+						$next[] = "$dir/$name";
+					}
+				}
+			}
+			$all = $next;
+		}
+		return $out;
 	}
 
 	/**
@@ -682,6 +742,10 @@ class GuardNgin_Rules {
 		}
 		if ( $works ) {
 			return array( 'ok' => true, 'message' => 'This website refuses PHP files in uploads already. Nothing was changed.' );
+		}
+		$dirs = self::$auto ? self::folders() : array();
+		if ( array() !== $dirs ) {
+			return array( 'ok' => false, 'message' => ( $dirs ? 'A folder in uploads has a name that ends in .php.' : 'Uploads has too many folders to look for one with a name that ends in .php.' ) . ' A person must decide. Nothing was changed.' );
 		}
 		$list = self::pictures();
 		$file = $list ? $list[0] : '';
@@ -739,8 +803,8 @@ class GuardNgin_Rules {
 
 	/** The work of add_webp(). @return array */
 	private static function try_webp() {
-		if ( ! GuardNgin_Settings::get( 'webp' ) || GuardNgin_Pictures::others() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: the setting is off, or another plugin works on the pictures.' );
+		if ( GuardNgin_Pictures::others() ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: another plugin works on the pictures.' );
 		}
 		list( $file, $copy ) = self::pair();
 		if ( ! $file ) {

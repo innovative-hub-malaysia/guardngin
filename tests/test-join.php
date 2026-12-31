@@ -28,7 +28,7 @@ function old_site( $people, $list ) {
 }
 
 /** What the nightly round says about administrators and changes, with its events: "id status" each. */
-function night() {
+function round_of_night() {
 	$r = night_keeps_events();
 	news();
 	return $r;
@@ -56,17 +56,17 @@ function night_keeps_events() {
 group( 'join: a website from an older version', static function () {
 	$F = 'GuardNgin_Fixes';
 	old_site( array( 1 => 'user1', 2 => 'Ben' ), array( 'user1', 'ben' ) );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'old: one thing to do, not urgent', array( 'ask', 'Confirm the administrators once more: 2', array( 'watch-confirm todo' ) ), array( $i['status'], $i['title'], $news ) );
 	same( 'old: the names wait', array( array( 'user1', 'Ben' ), array( 'user1', 'Ben' ) ), array( $F::waiting(), $F::strangers() ) );
-	same( 'old: the next night is quiet', array(), night()[1] );
+	same( 'old: the next night is quiet', array(), round_of_night()[1] );
 	$card = GuardNgin_Admin::card( 'security' );
 	same( 'old: one button for all, and one for each', array( 1, 2, 1 ), array( substr_count( $card, 'data-do="knowall"' ), substr_count( $card, 'data-do="know"' ), substr_count( $card, 'I know all of these: user1, Ben' ) ) );
 
 	// A new one meanwhile is urgent, and is not in the button.
 	make_admin( 8, 'evil' );
 	same( 'old: a new one by a hook', array( 'watch-admin-new urgent' ), news() );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'old: and in the night', array( 'Unknown administrators: 1', 1, array( 'security-admins urgent' ) ), array( $i['title'], preg_match( '~^evil \(account from 2026-12-30\)\. .* from before: user1, Ben\.$~', $i['detail'] ), $news ) );
 	same( 'old: not one of all', array( 'user1', 'Ben' ), $F::waiting() );
 	login_as( 1 );
@@ -77,9 +77,9 @@ group( 'join: a website from an older version', static function () {
 	news();
 	unset( $GLOBALS['people'][8] );
 	login_as( 0 );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'old: done', array( 'ok', array( 'security-admins info' ) ), array( $i['status'], $news ) );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'old: and it stays', array( 'ok', array() ), array( $i['status'], $news ) );
 	login_as( 1 );
 	$log = $F::log();
@@ -87,7 +87,7 @@ group( 'join: a website from an older version', static function () {
 
 	// One by one, for a name that is in the list already.
 	old_site( array( 1 => 'user1', 2 => 'ben', 3 => 'carl' ), array( 'user1', 'ben', 'carl' ) );
-	night();
+	round_of_night();
 	login_as( 1 );
 	same( 'old: "I know this person" for a name in the list', array( true, array( 'ben' ) ), array( $F::know( 'ben' )['ok'], GuardNgin_Watch::approved() ) );
 	same( 'old: by somebody who waits too is no alarm', array( true, 'info' ), array( $F::know( 'carl' )['ok'], GuardNgin_Events::all( 0, 1 )[0]['status'] ) );
@@ -103,22 +103,22 @@ group( 'join: a website from an older version', static function () {
 
 	// A picture that was deleted: then a name in the list proves nothing, and there is no button for all.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
-	night();
+	round_of_night();
 	person( 8, 'evil' );
 	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'evil';
 	unset( $GLOBALS['options'][ GuardNgin_Watch::OPTION ], $GLOBALS['options'][ GuardNgin_Watch::NOTES ], $GLOBALS['options'][ GuardNgin_Runner::RESULTS ] );
 	same( 'old: picture deleted, before the night', array(), $F::waiting() );
-	night();
+	round_of_night();
 	same( 'old: picture deleted, after it', array( array(), array( 'anna', 'ben', 'evil' ) ), array( $F::waiting(), $F::strangers() ) );
 	same( 'old: picture deleted, buttons', array( 0, 3 ), array( substr_count( GuardNgin_Admin::card( 'security' ), 'knowall' ), substr_count( GuardNgin_Admin::card( 'security' ), 'data-do="know"' ) ) );
 	// The same after a picture that somebody has changed.
 	old_site( array( 1 => 'anna' ), array( 'anna' ) );
-	night();
+	round_of_night();
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['sig'] = 'x';
-	same( 'old: picture changed', array( array(), array() ), array( $F::waiting(), night() ? $F::waiting() : 0 ) );
+	same( 'old: picture changed', array( array(), array() ), array( $F::waiting(), round_of_night() ? $F::waiting() : 0 ) );
 	// A new website: nobody was known before.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array() );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'new website', array( 'Administrators: 2, not confirmed yet', array( 'watch-confirm todo' ), 0, 2 ), array( $i['title'], $news, substr_count( GuardNgin_Admin::card( 'security' ), 'knowall' ), substr_count( GuardNgin_Admin::card( 'security' ), 'data-do="know"' ) ) );
 } );
 
@@ -129,12 +129,12 @@ group( 'join: "This is known"', static function () {
 	};
 	old_site( array( 1 => 'user1' ), array( 'user1' ) );
 	confirm( 'user1' );
-	night();
+	round_of_night();
 	put( WP_CONTENT_DIR . '/mu-plugins/new.php', '<?php echo 1;' );
 	person( 8, 'evil' );
 	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'evil';
 	$GLOBALS['options']['guardngin_settings']['approved_admins'][] = 'ghost';
-	$i = night()[2];
+	$i = round_of_night()[2];
 	same( 'known: what is found', array( 'Changes made outside WordPress: 4', 1, 1 ), array( $i['title'], preg_match( '~click "This is known"~', $i['detail'] ), preg_match( '~confirmed in the part Security~', $i['detail'] ) ) );
 	$card = GuardNgin_Admin::card( 'hacked' );
 	same( 'known: buttons', array( 1, 1 ), array( substr_count( $card, 'data-do="known"' ), substr_count( $card, '>Take out of the list: ghost<' ) ) );
@@ -147,13 +147,13 @@ group( 'join: "This is known"', static function () {
 	same( 'known: a name without an account goes out', array( true, array( 'user1', 'evil' ), array() ), array( $F::drop_names()['ok'], GuardNgin_Settings::get( 'approved_admins' ), $F::droppable() ) );
 	same( 'known: only once', false, $F::drop_names()['ok'] );
 	same( 'known: the person is confirmed in Security, and the point is closed at once', array( true, 'ok' ), array( $F::know( 'evil' )['ok'], GuardNgin_Runner::results()['hacked']['items'][0]['status'] ) );
-	same( 'known: also in the night', 'ok', night()[2]['status'] );
+	same( 'known: also in the night', 'ok', round_of_night()[2]['status'] );
 	$GLOBALS['stub_user'] = array( 'id' => 3, 'caps' => array() );
 	same( 'known: needs the right', array( false, false ), array( $F::accept_changes( $seen() )['ok'], $F::drop_names()['ok'] ) );
 	// By a person that nobody knows.
 	put( WP_CONTENT_DIR . '/mu-plugins/new.php', '<?php echo 2;' );
 	login_as( 0 );
-	night();
+	round_of_night();
 	login_as( 5 );
 	same( 'known: by a stranger', array( true, 'urgent' ), array( $F::accept_changes( $seen() )['ok'], GuardNgin_Events::all( 0, 1 )[0]['status'] ) );
 	login_as( 0 );
@@ -177,8 +177,8 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	};
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
 	confirm( 'anna', 'ben' );
-	night();
-	night();
+	round_of_night();
+	round_of_night();
 	// Four changes, and the picture so that nobody sees them.
 	in_database( $W::OPTION, static function ( &$all ) {
 		$all['parts']['settings']['home'] = 'evil.example.org';
@@ -187,7 +187,7 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	$GLOBALS['people'][1]->user_email        = 'evil@example.org';
 	$GLOBALS['options']['home']              = 'https://evil.example.org';
 	$GLOBALS['options']['active_plugins']    = array( 'one/one.php' );
-	list( $i, $news, $h ) = night();
+	list( $i, $news, $h ) = round_of_night();
 	same( 'alarm: urgent on both', array( 'hacked-changed urgent', 'security-admins urgent', 'watch-confirm todo', 'watch-picture urgent' ), $news );
 	same( 'alarm: security asks for everybody', array( 'ask', 'Confirm every administrator again: 2', false ), array( $i['status'], $i['title'], ! empty( $i['calm'] ) ) );
 	same( 'alarm: what to look at, in words', array( 1, 1, 1, 1, 0 ), array( substr_count( $h['detail'], 'site address' ), substr_count( $h['detail'], 'administration email' ), substr_count( $h['detail'], 'security plugin' ), substr_count( $h['detail'], 'new password' ), substr_count( $h['detail'], 'This is known' ) ) );
@@ -200,7 +200,7 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	put( WP_CONTENT_DIR . '/mu-plugins/new.php', '<?php echo 1;' );
 	login_as( 0 );
 	news();
-	$h = night()[2];
+	$h = round_of_night()[2];
 	same( 'alarm: with another change', array( 'Changes made outside WordPress: 2', 1, 1 ), array( $h['title'], substr_count( $h['detail'], 'Are the others all right?' ), buttons( 'hacked', 'known' ) ) );
 	login_as( 1 );
 	same( 'alarm: the click closes the other one only', array( true, true, 'Changes made outside WordPress: 1' ), array( $click(), $W::alarm(), GuardNgin_Runner::results()['hacked']['items'][0]['title'] ) );
@@ -210,7 +210,7 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	// One of two is not enough.
 	same( 'alarm: the first confirmation is urgent in History', array( true, 'urgent' ), array( $F::know( 'ben' )['ok'], GuardNgin_Events::all( 0, 1 )[0]['status'] ) );
 	login_as( 0 );
-	night();
+	round_of_night();
 	same( 'alarm: one of two', array( true, array( 'ben' ), array( 'anna' ) ), array( $W::alarm(), $W::approved(), $F::strangers() ) );
 	// The attacker writes his own picture now, with nothing open. The next click must not look at it.
 	in_database( $W::OPTION, static function ( &$all ) {
@@ -220,7 +220,7 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	$F::know( 'anna' );
 	same( 'alarm: a forged picture is not believed after a click', 'ask', GuardNgin_Runner::results()['hacked']['items'][0]['status'] );
 	login_as( 0 );
-	night();
+	round_of_night();
 	same( 'alarm: and the ones from before the new alarm do not count', array( true, array( 'anna' ) ), array( $W::alarm(), $W::approved() ) );
 	confirm( 'ben' );
 	news();
@@ -230,7 +230,7 @@ group( 'join: the picture was changed, and one click does not end that', static 
 	$e = array_values( wp_list_filter( GuardNgin_Events::all(), array( 'id' => 'watch-again' ) ) );
 	same( 'alarm: History keeps what nobody compared', array( 1, 'todo', 0, 'site address evil.example.org', 1, 1 ), array( count( $e ), $e[0]['status'], preg_match( '~evil|anna~', $e[0]['title'] ), $e[0]['data']['what'][0], substr_count( GuardNgin_Events::more( $e[0] ), 'security plugin off' ), substr_count( GuardNgin_Events::more( $e[0] ), 'passwords of anna, ben' ) ) );
 	news();
-	same( 'alarm: quiet after that', array( array(), 'ok' ), array( night()[1], $W::open() ? 'ask' : 'ok' ) );
+	same( 'alarm: quiet after that', array( array(), 'ok' ), array( round_of_night()[1], $W::open() ? 'ask' : 'ok' ) );
 } );
 
 group( 'join: only the notes were changed', static function () {
@@ -239,8 +239,8 @@ group( 'join: only the notes were changed', static function () {
 	foreach ( array( 'changed', 'deleted' ) as $how ) {
 		old_site( array( 1 => 'anna' ), array( 'anna' ) );
 		confirm( 'anna' );
-		night();
-		night();
+		round_of_night();
+		round_of_night();
 		if ( 'deleted' === $how ) {
 			unset( $GLOBALS['options'][ $W::NOTES ] );
 		} else {
@@ -248,7 +248,7 @@ group( 'join: only the notes were changed', static function () {
 		}
 		$GLOBALS['options']['home'] = 'https://evil.example.org';
 		same( "notes $how: nobody counts as known, before the night", array( true, array() ), array( $W::alarm(), $W::approved() ) );
-		list( $i, $news, $h ) = night();
+		list( $i, $news, $h ) = round_of_night();
 		same( "notes $how: urgent, and the picture is still good for the rest", array( array( 'hacked-changed urgent', 'security-admins urgent', 'watch-address urgent', 'watch-confirm todo', 'watch-picture urgent' ), 'Confirm every administrator again: 1' ), array( $news, $i['title'] ) );
 		same( "notes $how: nothing was lost, so nothing is claimed", 0, substr_count( $h['detail'], 'cannot say what else' ) );
 		same( "notes $how: there is a button", array( 1, 0 ), array( buttons( 'security', 'know' ), buttons( 'security', 'knowall' ) ) );
@@ -256,7 +256,7 @@ group( 'join: only the notes were changed', static function () {
 		same( "notes $how: the person can be confirmed", true, $F::know( 'anna' )['ok'] );
 		login_as( 0 );
 		news();
-		$h = night()[2];
+		$h = round_of_night()[2];
 		same( "notes $how: only the address is left", array( false, 'Changes made outside WordPress: 1', 1 ), array( $W::alarm(), $h['title'], substr_count( $h['detail'], 'site address (' ) ) );
 	}
 } );
@@ -270,41 +270,41 @@ group( 'join: a name of the old list and a new account', static function () {
 	// ben left long ago, his name is still in the list.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
 	same( 'name: before the first look, only the one with an account', array( 'anna' ), $F::waiting() );
-	night();
+	round_of_night();
 	same( 'name: after it', array( 'anna' ), $F::waiting() );
 	person( 7, 'ben' );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'name: urgent on both', array( $both, 'Unknown administrators: 1', false ), array( $found( $news ), $i['title'], ! empty( $i['calm'] ) ) );
 	same( 'name: not one of all', array( array( 'anna' ), array( 'anna', 'ben' ) ), array( $F::waiting(), $F::strangers() ) );
-	same( 'name: and it stays', 'Unknown administrators: 1', night()[0]['title'] );
+	same( 'name: and it stays', 'Unknown administrators: 1', round_of_night()[0]['title'] );
 	// The same when it came between two looks and the card is opened before the night.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
-	night();
+	round_of_night();
 	person( 7, 'ben' );
 	same( 'name: before the night', array( 'anna' ), $F::waiting() );
 	// ben had an account at the first look, and now another one has his name.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
-	night();
+	round_of_night();
 	unset( $GLOBALS['people'][2] );
 	person( 7, 'ben' );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'name: another account', array( $both, 'Unknown administrators: 1', array( 'anna' ) ), array( $found( $news ), $i['title'], $F::waiting() ) );
 	// A person has confirmed the name when it had an account, or none.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
 	confirm( 'anna', 'ben' );
-	night();
+	round_of_night();
 	person( 7, 'ben' );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'name: confirmed long ago, new account', array( $both, 'Unknown administrators: 1' ), array( $found( $news ), $i['title'] ) );
 	login_as( 1 );
 	same( 'name: a person says that it is all right', array( true, array(), 'ok' ), array( $F::know( 'ben' )['ok'], $F::strangers(), GuardNgin_Runner::results()['hacked']['items'][0]['status'] ) );
 	login_as( 0 );
-	same( 'name: also in the night', array( 'ok', 'ok' ), array( night()[0]['status'], GuardNgin_Runner::results()['hacked']['items'][0]['status'] ) );
+	same( 'name: also in the night', array( 'ok', 'ok' ), array( round_of_night()[0]['status'], GuardNgin_Runner::results()['hacked']['items'][0]['status'] ) );
 	// Before the first look an account came through WordPress: it is not from before.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
 	make_admin( 7, 'ben' );
 	same( 'name: new before the first look', array( array( 'watch-admin-new urgent' ), array( 'anna' ) ), array( news(), $F::waiting() ) );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'name: also after it', array( array( 'security-admins urgent' ), array( 'anna' ) ), array( $found( $news ), $F::waiting() ) );
 	// The answer "none" is no answer.
 	$i = GuardNgin_Check_Security::judge_admins( array(), array(), array() )[0];
@@ -317,7 +317,7 @@ group( 'join: the first step failed', static function () {
 	$job = new GuardNgin_Job();
 	GuardNgin_Check_Hacked::uploads( $job );
 	same( 'step: the names still wait', array( 'anna', 'ben' ), $F::waiting() );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'step: as on any other website', array( 'Confirm the administrators once more: 2', array( 'watch-confirm todo' ), array( 'anna', 'ben' ), 1 ), array( $i['title'], $news, $F::waiting(), buttons( 'security', 'knowall' ) ) );
 	// The step works, but the administrators could not be read.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
@@ -325,7 +325,7 @@ group( 'join: the first step failed', static function () {
 	$now['admins'] = null;
 	$r             = GuardNgin_Watch::compare( $now );
 	same( 'step: without the administrators the list says nothing yet', array( true, array( 'anna' ) ), array( in_array( 'approved', $r['unread'], true ), $F::waiting() ) );
-	night();
+	round_of_night();
 	same( 'step: the next one is the first look', array( 'anna' ), $F::waiting() );
 } );
 
@@ -335,12 +335,12 @@ group( 'join: other ways in the database', static function () {
 	// Our own old picture, put back.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
 	confirm( 'anna', 'ben' );
-	night();
+	round_of_night();
 	$old = $GLOBALS['options'];
 	login_as( 1 );
 	save_known( array( 'anna' ) );
 	login_as( 0 );
-	night();
+	round_of_night();
 	same( 'old copy: ben is out', array( 'ben' ), $F::strangers() );
 	$GLOBALS['options'][ $W::OPTION ] = $old[ $W::OPTION ];
 	$GLOBALS['options'][ $W::NOTES ]  = $old[ $W::NOTES ];
@@ -348,13 +348,13 @@ group( 'join: other ways in the database', static function () {
 		$all['approved_admins'][] = 'ben';
 	} );
 	same( 'old copy: nobody is known', array( true, array() ), array( $W::alarm(), $W::approved() ) );
-	list( , $news, $h ) = night();
+	list( , $news, $h ) = round_of_night();
 	same( 'old copy: an alarm', array( 1, 1 ), array( substr_count( implode( ' ', $news ), 'watch-picture urgent' ), substr_count( $h['detail'], 'an old picture of the website was put back' ) ) );
 
 	// Taken back today, and the name put into the list again before the night.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
 	confirm( 'anna', 'ben' );
-	night();
+	round_of_night();
 	login_as( 1 );
 	save_known( array( 'anna' ) );
 	login_as( 0 );
@@ -362,22 +362,22 @@ group( 'join: other ways in the database', static function () {
 		$all['approved_admins'][] = 'ben';
 	} );
 	same( 'taken back: stays so', array( 'ben' ), $F::strangers() );
-	night();
+	round_of_night();
 	same( 'taken back: also after the night', array( 'ben' ), $F::strangers() );
 
 	// The ignore list.
 	old_site( array( 1 => 'anna' ), array( 'anna' ) );
 	confirm( 'anna' );
-	night();
-	night();
+	round_of_night();
+	round_of_night();
 	login_as( 1 );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'updates-core' ) ) );
 	login_as( 0 );
-	same( 'ignored: by a person is no news', array(), night()[1] );
+	same( 'ignored: by a person is no news', array(), round_of_night()[1] );
 	in_database( 'guardngin_settings', static function ( &$all ) {
 		$all['ignored'][] = 'hacked-code';
 	} );
-	list( , $news, $h ) = night();
+	list( , $news, $h ) = round_of_night();
 	same( 'ignored: in the database', array( array( 'hacked-changed urgent', 'watch-ignored todo' ), 1, 1 ), array( $news, substr_count( $h['detail'], 'hacked-code' ), buttons( 'hacked', 'known' ) ) );
 
 	// An administrator of the network has a button too.
@@ -441,7 +441,7 @@ group( 'join: between the update and the first night', static function () {
 	login_as( 0 );
 	same( 'between: known ones wait, whatever they changed', array( 'anna', 'ben' ), $F::waiting() );
 	news();
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'between: not urgent', array( array( 'Confirm the administrators once more: 2', true ), array( 'watch-confirm todo' ) ), array( $calm( $i ), $news ) );
 
 	// One that became administrator meanwhile, and logs in after that.
@@ -449,32 +449,32 @@ group( 'join: between the update and the first night', static function () {
 	make_admin( 7, 'ben' );
 	$login( 7, 'hash newer' );
 	same( 'between: a new one waits for nobody', array( 'anna' ), $F::waiting() );
-	list( $i ) = night();
+	list( $i ) = round_of_night();
 	same( 'between: a new one is unknown', array( 'Unknown administrators: 1', false ), $calm( $i ) );
 	// The role was taken away, and comes back in the database.
 	old_site( array( 1 => 'anna', 7 => 'ben' ), array( 'anna', 'ben' ) );
 	do_action( 'deleted_user', 7 );
 	$login( 7, 'hash newer' );
-	list( $i ) = night();
+	list( $i ) = round_of_night();
 	same( 'between: the role comes back past WordPress', array( 'Unknown administrators: 1', false ), $calm( $i ) );
 	// The same between any two nights, with and without a login after it.
 	foreach ( array( 'login', 'no login' ) as $how ) {
 		old_site( array( 1 => 'anna', 7 => 'ben' ), array( 'anna', 'ben' ) );
 		confirm( 'anna', 'ben' );
-		night();
-		night();
+		round_of_night();
+		round_of_night();
 		do_action( 'deleted_user', 7 );
 		'login' === $how && $login( 7, 'hash newer' );
-		list( $i, $news ) = night();
+		list( $i, $news ) = round_of_night();
 		same( "between: also later, $how", array( array( 'Unknown administrators: 1', false ), $both ), array( $calm( $i ), $found( $news ) ) );
 	}
 	// A new account from the database with a confirmed name, and a login.
 	old_site( array( 1 => 'anna' ), array( 'anna', 'ben' ) );
 	confirm( 'anna', 'ben' );
-	night();
+	round_of_night();
 	person( 7, 'ben' );
 	$login( 7, 'hash newer' );
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'between: a login explains no new account', array( array( 'Unknown administrators: 1', false ), $both ), array( $calm( $i ), $found( $news ) ) );
 } );
 
@@ -504,7 +504,7 @@ group( 'join: the update itself takes the first look', static function () {
 	$GLOBALS['doing']                = 'authenticate';
 	do_action( 'wp_set_password', 'x', 9, $old );
 	$GLOBALS['doing'] = '';
-	list( $i, $news ) = night();
+	list( $i, $news ) = round_of_night();
 	same( 'update: a new account from the database is urgent on both', array( 'Unknown administrators: 1', array( 'security-admins urgent', 'watch-admin-new urgent' ), array( 'anna', 'ben' ) ), array( $i['title'], array_values( array_intersect( $news, array( 'security-admins urgent', 'watch-admin-new urgent' ) ) ), $F::waiting() ) );
 
 	// Somebody checks at this moment.
@@ -539,8 +539,8 @@ group( 'join: a login does not hide what was changed in the database', static fu
 	$night = static function ( $do, $old_wp = '' ) {
 		old_site( array( 1 => 'anna' ), array( 'anna' ) );
 		confirm( 'anna' );
-		night();
-		night();
+		round_of_night();
+		round_of_night();
 		$do();
 		$old                             = clone $GLOBALS['people'][1];
 		$GLOBALS['people'][1]->user_pass = 'hash newer';
@@ -548,7 +548,7 @@ group( 'join: a login does not hide what was changed in the database', static fu
 		$old_wp ? do_action( 'wp_set_password', 'x', 1 ) : do_action( 'wp_set_password', 'x', 1, $old );
 		$GLOBALS['doing'] = '';
 		news();
-		return night()[1];
+		return round_of_night()[1];
 	};
 	same( 'login: nothing was changed', array(), $night( static function () {} ) );
 	same( 'login: another password in the database', array( 'hacked-changed urgent', 'watch-admin-password todo' ), $night( static function () {
@@ -601,3 +601,50 @@ group( 'join: the new version is on the dashboard at once', static function () {
 	same( 'version: every start of a new version does it', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ), 'GuardNgin_Updates::upgraded();' ) );
 } );
 $GLOBALS['wpdb'] = $GLOBALS['old_db'];
+
+group( 'join: what GuardNgin keeps, and its timers', static function () {
+	$gone  = file_get_contents( GUARDNGIN_DIR . 'uninstall.php' );
+	$off   = strstr( strstr( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ), 'function deactivate(' ), 'private static function each_site', true );
+	$names = array();
+	$hooks = array();
+	foreach ( glob( GUARDNGIN_DIR . '{includes,includes/checks}/*.php', GLOB_BRACE ) as $file ) {
+		$text  = file_get_contents( $file );
+		$class = preg_match( '~^class (\w+)~m', $text, $m ) ? $m[1] : '';
+		preg_match_all( "~const (\w+)\s*= '(_?guardngin_\w+)';~", $text, $all, PREG_SET_ORDER );
+		foreach ( $all as $one ) {
+			$names[ $one[2] ] = true;
+			if ( strpos( $text, 'add_action( self::' . $one[1] . ',' ) ) {
+				$hooks[ $one[2] ] = 'GuardNgin_Schedule' === $class ? 'self::' . $one[1] : $class . '::' . $one[1];
+			}
+		}
+	}
+	unset( $names['guardngin_test'], $names['guardngin_word'] ); // Fields of a form.
+	same( 'kept: found', array( true, 6 ), array( count( $names ) > 25, count( $hooks ) ) );
+	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
+		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
+	} );
+	same( 'kept: all of it is deleted with the plugin', array(), array_values( $left ) );
+	foreach ( $hooks as $name => $const ) {
+		same( "timer $name: gone when GuardNgin is switched off, and when it is deleted", array( true, true ), array( false !== strpos( $off, "wp_clear_scheduled_hook( $const );" ), false !== strpos( strstr( $gone, 'puc_cron_check_updates', true ), "'$name'" ) ) );
+	}
+} );
+
+group( 'join: old pictures, new keys and the round share one lock', static function () {
+	$S                  = 'GuardNgin_Schedule';
+	$N                  = GuardNgin_Pictures::NIGHT;
+	$GLOBALS['wpdb']    = new Fake_Db();
+	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), $S::KEYS => 'old' );
+	$GLOBALS['cron']    = array();
+	$GLOBALS['steps']   = array();
+	$lock               = GuardNgin_Lock::take();
+	$S::new_keys();
+	same( 'lock: while old pictures work, the new keys wait', array( array(), true ), array( $GLOBALS['steps'], isset( $GLOBALS['cron'][ $S::KEYS ] ) ) );
+	same( 'lock: while the cache is cleared, old pictures come again later', true, GuardNgin_Pictures::old( time() + 45 ) );
+	GuardNgin_Lock::give( $lock );
+	$S::new_keys();
+	same( 'lock: then the keys, which start no pictures', array( array( 'pages' ), false ), array( $GLOBALS['steps'], isset( $GLOBALS['cron'][ $N ] ) ) );
+	// The round of the night has nothing left: the pictures are next.
+	$S::part();
+	same( 'lock: the round is over, the old pictures have the night', array( true, false ), array( isset( $GLOBALS['cron'][ $N ] ), isset( $GLOBALS['cron'][ $S::PART ] ) ) );
+	same( 'lock: and it is free', true, (bool) GuardNgin_Lock::take() );
+} );

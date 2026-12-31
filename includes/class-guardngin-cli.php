@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | formtest | formauto | log | set
+ * Command line: wp guardngin check | fix | undo | formtest | formauto | log | pictures | set
  *
  * @package GuardNgin
  */
@@ -219,6 +219,16 @@ class GuardNgin_CLI {
 			$rows[] = array( 'key' => $l['key'], 'time' => wp_date( 'Y-m-d H:i', $l['time'] ), 'fix' => $l['fix'], 'by' => $l['by'], 'ok' => $l['ok'] ? 'yes' : 'no', 'undone' => $l['undone'] ? 'yes' : '', 'message' => $l['message'] );
 		}
 		$rows ? WP_CLI\Utils\format_items( 'table', $rows, array( 'key', 'time', 'fix', 'by', 'ok', 'undone', 'message' ) ) : WP_CLI::line( 'No fixes yet.' );
+	}
+
+	/**
+	 * Show how many pictures have a WebP copy, and what the copies save for visitors, in bytes. As JSON.
+	 *
+	 * done, all, left: pictures with numbers, that can get a copy, and left out because nobody knows who sent them. null =
+	 * not known. before, after: what visitors get, all sizes. disk: extra space that the copies use.
+	 */
+	public function pictures() {
+		WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'time' => time() ) + GuardNgin_Pictures::saved(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**

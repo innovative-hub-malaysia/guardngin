@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Website care: checks backup, cache, PHP, forms, updates, security, speed, settings, clean-up, email records and content. Fixes the safe things by itself.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.2.0' );
+define( 'GUARDNGIN_VERSION', '1.2.1' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -60,6 +60,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-parents.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-old-pictures.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 
