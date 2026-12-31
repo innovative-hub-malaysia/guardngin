@@ -1,0 +1,348 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "name": "Contact Form 7",
+  "plugin": "contact-form-7",
+  "link": "https://wordpress.org/plugins/contact-form-7/",
+  "latest": "1798357140",
+  "active_installs": 10000000,
+  "tested": "7.2",
+  "closed": 0,
+  "closed_reason": null,
+  "closed_date": null,
+  "vulnerability": [
+   {
+    "uuid": "69f4e580612c835bfea455eb87c0aa010b02c26489b2edccc6a5d9b1154113dc",
+    "name": "Contact Form 7 [contact-form-7] < 5.3.2",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "5.3.2",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2020-35489",
+      "name": "CVE-2020-35489",
+      "link": "",
+      "description": "",
+      "date": "2020-12-17"
+     },
+     {
+      "id": "d6b8d2f948bb107e118f3cee56cc9df0dc13e184",
+      "name": "WordPress Contact Form 7 plugin <= 5.3.1 - Unrestricted File Upload vulnerability",
+      "link": "",
+      "description": "",
+      "date": "2020-12-17"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "bf43a61e8ad7b51c20303b493f392c94d4556dceedb663862e26bc996b3caaab",
+    "name": "Contact Form 7 [contact-form-7] < 5.0.4",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "5.0.4",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2018-20979",
+      "name": "CVE-2018-20979",
+      "link": "",
+      "description": "",
+      "date": "2019-08-22"
+     },
+     {
+      "id": "2838338b96418a4eda0472f209005117c380f4d5",
+      "name": "WordPress Contact Form 7 plugin <= 5.0.3 - Privilege Escalation vulnerability",
+      "link": "",
+      "description": "",
+      "date": "2018-09-13"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "3c4ccb483b1049f636129809d84406a1d850028713ec77b6ceebbce9780c558d",
+    "name": "Contact Form 7 [contact-form-7] < 3.7.2",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "3.7.2",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2014-2265",
+      "name": "CVE-2014-2265",
+      "link": "",
+      "description": "",
+      "date": "2014-03-14"
+     },
+     {
+      "id": "3020e3f1-162f-48f9-ace3-7ba1c7c6b164",
+      "name": "Contact Form 7 <= 3.7.1 - CAPTCHA Bypass",
+      "link": "",
+      "description": "",
+      "date": "2014-08-01"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "9d84ac5c78b3931440854e014d7f5444668ef9f58171f7cb7392833f78b96aaf",
+    "name": "Contact Form 7 [contact-form-7] < 3.5.3",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "3.5.3",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "743ac28510ea8493217c7c6532bcbf22d6b0fcd7",
+      "name": "WordPress Contact Form 7  Plugin <= 3.5.2 - Remote Code Execution",
+      "link": "",
+      "description": "",
+      "date": "2014-08-01"
+     },
+     {
+      "id": "f307ec17-da98-424f-b784-7cb63351aa8e",
+      "name": "Contact Form 7 <= 3.5.2 - File Upload Remote Code Execution",
+      "link": "",
+      "description": "",
+      "date": "2014-08-01"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "3f3e7cdb5d815edb66f209dbb269f42df26ad83d9d3a69c7c3c4da5fce561d6d",
+    "name": "Contact Form 7 [contact-form-7] < 5.8.4",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "5.8.4",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2023-6449",
+      "name": "CVE-2023-6449",
+      "link": "",
+      "description": "",
+      "date": "2023-12-01"
+     },
+     {
+      "id": "24f57396df52355e47d4e49ae3c67ee7c109d4ff",
+      "name": "Contact Form 7 <= 5.8.3 - Authenticated (Editor+) Arbitrary File Upload",
+      "link": "",
+      "description": "",
+      "date": "2023-11-30"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "f2293632631341a14596411858137750d6f77619f8f2bfdab04b9f95536a26e5",
+    "name": "Contact Form 7 [contact-form-7] < 5.9.2",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "5.9.2",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2024-2242",
+      "name": "CVE-2024-2242",
+      "link": "",
+      "description": "",
+      "date": "2024-03-13"
+     },
+     {
+      "id": "a4133485452498aa7c096da4d284b3d6869ebf4b",
+      "name": "Contact Form 7 <= 5.9 - Reflected Cross-Site Scripting",
+      "link": "",
+      "description": "",
+      "date": "2024-03-13"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "11deabaaffc704bdad7665508e0dd88de89a9b330115fdb1718a72104c302b1d",
+    "name": "Contact Form 7 [contact-form-7] < 5.9.5",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "5.9.5",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2024-4704",
+      "name": "CVE-2024-4704",
+      "link": "",
+      "description": "",
+      "date": "2024-06-27"
+     },
+     {
+      "id": "9d7789cdb626ed7fcc9916f072bc7538770c205c",
+      "name": "WordPress Contact Form 7 Plugin < 5.9.5 is vulnerable to Open Redirection",
+      "link": "",
+      "description": "",
+      "date": "2024-06-27"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "73774b9b6ea1f06523fcd9a5e4c8ca309bc1cc031a3e2862e0d3ad7986b1bd2c",
+    "name": "Contact Form 7 [contact-form-7] < 6.0.6",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "6.0.6",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2025-3247",
+      "name": "CVE-2025-3247",
+      "link": "",
+      "description": "",
+      "date": "2025-04-16"
+     },
+     {
+      "id": "305e714c351d88386903249fecb31b00c54299df",
+      "name": "WordPress Contact Form 7 Plugin <= 6.0.5 is vulnerable to Other Vulnerability Type",
+      "link": "",
+      "description": "",
+      "date": "2025-04-15"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "8d65e322ef4bc55b2e990fc65f7066dd94a433d3e0eeefb31dbbc4b09f34b342",
+    "name": "Contact Form 7 [contact-form-7] >= 6.2 - < 6.2.4",
+    "description": null,
+    "operator": {
+     "min_version": "6.2",
+     "min_operator": "ge",
+     "max_version": "6.2.4",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "a95e69080230a09ff061a3cf9f3ed7fb59be8fb1",
+      "name": "Contact Form 7 6.2 - 6.2.3 - Unauthenticated Arbitrary File Upload",
+      "link": "",
+      "description": "",
+      "date": "2026-10-31"
+     },
+     {
+      "id": "CVE-2026-114432",
+      "name": "CVE-2026-114432",
+      "link": "",
+      "description": "",
+      "date": "2026-11-08"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "85f4b5e6209f57f04ea6d9f192cc386177ef41f8fc5941e446d7ba3487d776d4",
+    "name": "Contact Form 7 [contact-form-7] < 6.2.5",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "6.2.5",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-120407",
+      "name": "CVE-2026-120407",
+      "link": "",
+      "description": "",
+      "date": "2026-11-13"
+     },
+     {
+      "id": "964bd77f0c154cfbc71f8dbdffdfb781049dccb9",
+      "name": "Contact Form 7 <= 6.2.4 - Authenticated (Editor+) Information Exposure",
+      "link": "",
+      "description": "",
+      "date": "2026-11-11"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "8f41bb36b924d554eddb0c8983cd829914aaa68f21bd29c43a663bf25793e95d",
+    "name": "Contact Form 7 [contact-form-7] < 6.2.5",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "6.2.5",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-120406",
+      "name": "CVE-2026-120406",
+      "link": "",
+      "description": "",
+      "date": "2026-11-18"
+     },
+     {
+      "id": "cd2cff49131109e6b2bd7c51e621dc0fa272c069",
+      "name": "Contact Form 7 <= 6.2.4 - Unauthenticated Insecure Direct Object Reference to Post Disclosure",
+      "link": "",
+      "description": "",
+      "date": "2026-11-16"
+     }
+    ],
+    "impact": []
+   }
+  ]
+ },
+ "updated": "1798476296"
+}

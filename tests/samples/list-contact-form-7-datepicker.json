@@ -1,0 +1,46 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "name": "Contact Form 7 Datepicker",
+  "plugin": "contact-form-7-datepicker",
+  "link": "https://wordpress.org/plugins/contact-form-7-datepicker/",
+  "latest": null,
+  "closed": null,
+  "closed_reason": null,
+  "closed_date": null,
+  "vulnerability": [
+   {
+    "uuid": "2feed193e7f0d8d1d1a8c8f8d4887de47770dfcc25acf2a731df910386031b81",
+    "name": "Contact Form 7 Datepicker [contact-form-7-datepicker] <= 2.6.0 (unfixed + closed)",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "2.6.0",
+     "max_operator": "le",
+     "unfixed": "1",
+     "closed": "1"
+    },
+    "source": [
+     {
+      "id": "CVE-2020-11516",
+      "name": "CVE-2020-11516",
+      "link": "",
+      "description": "",
+      "date": "2020-04-07"
+     },
+     {
+      "id": "1cbfdc6a-e308-4a9e-b995-413e7d19ea04",
+      "name": "Contact Form 7 Datepicker &lt;= 2.6.0 - Authenticated Stored Cross-Site Scripting (XSS)",
+      "link": "",
+      "description": "",
+      "date": "2020-04-02"
+     }
+    ],
+    "impact": []
+   }
+  ]
+ },
+ "updated": "1798453220"
+}

@@ -1,0 +1,56 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "core": "6.4.1",
+  "link": "https://wordpress.org/documentation/wordpress-version/version-6-4-1/",
+  "vulnerability": [
+   {
+    "uuid": "3658a0e6882a8aa93b026540363249cab570945a1ebcb44da030e7df31af979e",
+    "name": "6.4.1",
+    "description": null,
+    "source": [
+     {
+      "id": "CVE-2025-58674",
+      "name": "CVE-2025-58674",
+      "link": "",
+      "description": "",
+      "date": "2025-09-23"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "3658a0e6882a8aa93b026540363249cab570945a1ebcb44da030e7df31af979e",
+    "name": "6.4.1",
+    "description": null,
+    "source": [
+     {
+      "id": "EUVD-2025-30923",
+      "name": "EUVD-2025-30923",
+      "link": "",
+      "description": "",
+      "date": "2025-09-23"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "58b98df00a4aaf4a12105c829b3e420b90b640ccd0a4402eb010d70863018e9f",
+    "name": "6.4.1",
+    "description": null,
+    "source": [
+     {
+      "id": "CVE-2025-58246",
+      "name": "CVE-2025-58246",
+      "link": "",
+      "description": "",
+      "date": "2025-09-23"
+     }
+    ],
+    "impact": []
+   }
+  ]
+ },
+ "updated": "1798644816"
+}

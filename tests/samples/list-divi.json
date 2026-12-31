@@ -1,0 +1,286 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "name": "Divi",
+  "theme": "divi",
+  "link": "https://www.elegantthemes.com/gallery/divi/",
+  "latest": null,
+  "closed": null,
+  "closed_reason": null,
+  "closed_date": null,
+  "vulnerability": [
+   {
+    "uuid": "088c3a0fbd31cae7a8303f91ea5fd6cd4c3eaacb2e1889cdde04cb850f1fe697",
+    "name": "Divi [divi] >= 3.0 - < 4.5.3",
+    "description": null,
+    "operator": {
+     "min_version": "3.0",
+     "min_operator": "ge",
+     "max_version": "4.5.3",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2020-35945",
+      "name": "CVE-2020-35945",
+      "link": "",
+      "description": "",
+      "date": "2021-01-01"
+     },
+     {
+      "id": "3dc26e807d8c911f8600f038f8d308e06b9b6e37",
+      "name": "WordPress Divi premium theme <= 4.5.2 - Authenticated Arbitrary File Upload vulnerability",
+      "link": "",
+      "description": "",
+      "date": "2020-08-04"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "4ec7a4d6b42ee1c5bf3370a4fac212176ad1aa66aba0e88a42f56cf2dc25b455",
+    "name": "Divi [divi] >= 3.23 - < 4.0.10",
+    "description": null,
+    "operator": {
+     "min_version": "3.23",
+     "min_operator": "ge",
+     "max_version": "4.0.10",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "5184e5a8a3f35b89ce959a25e0065a9fbf68d7f7",
+      "name": "WordPress Divi premium theme <= 4.0.9 - Authenticated Code Injection",
+      "link": "",
+      "description": "",
+      "date": "2020-01-05"
+     },
+     {
+      "id": "a9a0356c37fc58c17c2529f1f0e2b6d2eb35635a",
+      "name": "Elegant Themes Divi 3.23 - 4.0.9, Divi Extra 2.23 - 4.0.9, Divi Builder 2.23 - 4.0.9 - PHP Code Injection",
+      "link": "",
+      "description": "",
+      "date": "2020-01-04"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "062df1fc4800fc2e8c1c0f9b0b02fb880220ddb23aa2852ba594c47e11f322fe",
+    "name": "Divi [divi] >= 5.0 - < 5.9.0",
+    "description": null,
+    "operator": {
+     "min_version": "5.0",
+     "min_operator": "ge",
+     "max_version": "5.9.0",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-13712",
+      "name": "CVE-2026-13712",
+      "link": "",
+      "description": "",
+      "date": "2026-08-16"
+     },
+     {
+      "id": "60ea3bb76d5c4cc112cf4eb2c052fb2741919387",
+      "name": "Divi 5.0 - 5.8.1 - Authenticated (Contributor+) Stored Cross-Site Scripting",
+      "link": "",
+      "description": "",
+      "date": "2026-08-14"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "4b34475030e5ca2f0657930fe1db20bdefe4522d6d6d0a8e56c5d6cc01d769e8",
+    "name": "Divi [divi] < 4.27.7",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "4.27.7",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-3851",
+      "name": "CVE-2026-3851",
+      "link": "",
+      "description": "",
+      "date": "2026-09-02"
+     },
+     {
+      "id": "f203f192f76f3351d94d9cfdae83b8f2399ef093",
+      "name": "WordPress Divi Theme <= 4.27.6 is vulnerable to Cross Site Scripting (XSS)",
+      "link": "",
+      "description": "",
+      "date": "2026-09-01"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "676399f8535092fb4807b4c928be41fa464acca709a2861fece5b2cf3eb6c696",
+    "name": "Divi [divi] < 4.27.7",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "4.27.7",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-3850",
+      "name": "CVE-2026-3850",
+      "link": "",
+      "description": "",
+      "date": "2026-09-02"
+     },
+     {
+      "id": "3a01f335067306ff5bf7eaa4b10a21762c59ff82",
+      "name": "Divi <= 4.27.6 - Authenticated (Contributor+) Stored Cross-Site Scripting via Contact Form 'redirect_url' Shortcode Parameter",
+      "link": "",
+      "description": "",
+      "date": "2026-09-01"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "0c0bb2529ab5bcb69dc69dcd4731733e59b9cc8ad99cf0f9193c15709972fa33",
+    "name": "Divi [divi] < 4.27.7",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "4.27.7",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-3852",
+      "name": "CVE-2026-3852",
+      "link": "",
+      "description": "",
+      "date": "2026-09-03"
+     },
+     {
+      "id": "5c9e77e1e21dbd0087745ef8b67deab492f3e28a",
+      "name": "Divi <= 4.27.6 - Authenticated (Contributor+) Stored Cross-Site Scripting via Social Media Follow 'skype_url' Shortcode Parameter",
+      "link": "",
+      "description": "",
+      "date": "2026-09-02"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "997ec88f54c92d50e634bc5bfc1d08939b52f6434490e58e3ef283fa9246dac4",
+    "name": "Divi [divi] < 4.27.7",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "4.27.7",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-4361",
+      "name": "CVE-2026-4361",
+      "link": "",
+      "description": "",
+      "date": "2026-09-05"
+     },
+     {
+      "id": "c1acb150aab6f61c9f83431c2f97572bcf8c89c0",
+      "name": "Divi <= 4.27.6 - Authenticated (Contributor+) Server-Side Request Forgery via 'image_src' Parameter",
+      "link": "",
+      "description": "",
+      "date": "2026-09-04"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "f97ed60354c1fed98bc99655d750692c28f83fd873d1d1a118c8a30cd91e21c1",
+    "name": "Divi [divi] < 4.27.7",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "4.27.7",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-3853",
+      "name": "CVE-2026-3853",
+      "link": "",
+      "description": "",
+      "date": "2026-09-05"
+     },
+     {
+      "id": "c795e5168d93ed6ea49d752af7b7f2ec35f27cd0",
+      "name": "Divi <= 4.27.6 - Authenticated (Contributor+) DOM-Based Stored Cross-Site Scripting via Video Slider 'image_src' Shortcode Parameter",
+      "link": "",
+      "description": "",
+      "date": "2026-09-04"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "b486dc8ef64fa56710f45a1a62437f58b16d33e526f2537523817ad4d585359c",
+    "name": "Divi [divi] >= 5.0 - < 5.12.0",
+    "description": null,
+    "operator": {
+     "min_version": "5.0",
+     "min_operator": "ge",
+     "max_version": "5.12.0",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-91707",
+      "name": "CVE-2026-91707",
+      "link": "",
+      "description": "",
+      "date": "2026-09-18"
+     },
+     {
+      "id": "21facee4f808a52028775d29f69c47657b906fdb",
+      "name": "Divi 5.0 - 5.11.1 - Missing Authorization to Unauthenticated Arbitrary Registered Shortcode Execution via 'content' Parameter via Shortcode Module REST Endpoint",
+      "link": "",
+      "description": "",
+      "date": "2026-09-17"
+     }
+    ],
+    "impact": []
+   }
+  ]
+ },
+ "updated": "1798524688"
+}

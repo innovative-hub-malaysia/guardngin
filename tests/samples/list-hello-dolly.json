@@ -1,0 +1,17 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "name": "Hello Dolly",
+  "plugin": "hello-dolly",
+  "link": "https://wordpress.org/plugins/hello-dolly/",
+  "latest": "1761279180",
+  "active_installs": 500000,
+  "tested": "6.9.12",
+  "closed": 0,
+  "closed_reason": null,
+  "closed_date": null,
+  "vulnerability": null
+ },
+ "updated": 1798705549
+}

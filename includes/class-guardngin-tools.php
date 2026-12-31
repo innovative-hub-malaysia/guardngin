@@ -28,6 +28,7 @@ class GuardNgin_Tools {
 			'php-xdebug'             => 'hosting',
 			'php-prepend'            => 'hosting',
 			'php-prepend-missing'    => 'hosting',
+			'updates-need-php'       => 'hosting',
 			'security-hidden-admin'  => 'hosting',
 			'security-file-mods'     => 'hosting',
 			'security-debug'         => 'hosting',

@@ -1,0 +1,371 @@
+{
+ "error": 0,
+ "message": null,
+ "data": {
+  "name": "UpdraftPlus: WP Backup & Migration Plugin",
+  "plugin": "updraftplus",
+  "link": "https://wordpress.org/plugins/updraftplus/",
+  "latest": "1796731560",
+  "active_installs": 4000000,
+  "tested": "7.2",
+  "closed": 0,
+  "closed_reason": null,
+  "closed_date": null,
+  "vulnerability": [
+   {
+    "uuid": "095beee3051762b42db623c24a4f8528eacdf8c1335d7154e63cc71634aafe29",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] <= 1.13.12",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.13.12",
+     "max_operator": "le",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2017-16871",
+      "name": "CVE-2017-16871",
+      "link": "",
+      "description": "",
+      "date": "2017-11-17"
+     },
+     {
+      "id": "EUVD-2017-8045",
+      "name": "EUVD-2017-8045",
+      "link": "",
+      "description": "",
+      "date": "2017-11-17"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "bfbf1cd1052c76613aa0d522ad0aec142b654ef4a956961862533b5f26205a0a",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] <= 1.13.12",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.13.12",
+     "max_operator": "le",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2017-16870",
+      "name": "CVE-2017-16870",
+      "link": "",
+      "description": "",
+      "date": "2017-11-17"
+     },
+     {
+      "id": "EUVD-2017-8044",
+      "name": "EUVD-2017-8044",
+      "link": "",
+      "description": "",
+      "date": "2017-11-17"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "e92602f78438ccd59ab3ba0320b24854fae302821e7ba0bc85054a2ac67ceb7f",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] >= 1.22.14 - < 1.23.3",
+    "description": null,
+    "operator": {
+     "min_version": "1.22.14",
+     "min_operator": "ge",
+     "max_version": "1.23.3",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "7cce6805df504a0c665f59d5e17dd9cfab268eda",
+      "name": "UpdraftPlus 1.22.14 to 1.23.2 and UpdraftPlus (Premium) 2.22.14 to 2.23.2 - Privilege Escalation via updraft_central_ajax_handler",
+      "link": "",
+      "description": "",
+      "date": "2023-03-16"
+     },
+     {
+      "id": "ea60cb24ec4a2ac47c31bb4da5e6cd1e152df830",
+      "name": "WordPress  UpdraftPlus Plugin  1.22.14-1.23.2 is vulnerable to Broken Access Control",
+      "link": "",
+      "description": "",
+      "date": "2023-03-16"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "555fd61b91e3a60fca1542a05232f4f87c31869f989ea66a27f947188dd5ebbc",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] >= 2.22.14 - < 2.23.3",
+    "description": null,
+    "operator": {
+     "min_version": "2.22.14",
+     "min_operator": "ge",
+     "max_version": "2.23.3",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "32c29b79fa151bdb524cda6ced77af3829913797",
+      "name": "WordPress  UpdraftPlus Plugin  2.22.14-2.23.2 is vulnerable to Broken Access Control",
+      "link": "",
+      "description": "",
+      "date": "2023-03-16"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "c1675feeab4670d219faa794edcd866d676eedba6ec63a86488c7514b099b164",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] >= 1.23.8 - < 1.26.8",
+    "description": null,
+    "operator": {
+     "min_version": "1.23.8",
+     "min_operator": "ge",
+     "max_version": "1.26.8",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-82841",
+      "name": "CVE-2026-82841",
+      "link": "",
+      "description": "",
+      "date": "2026-09-27"
+     },
+     {
+      "id": "00de91d2abc67240eeef778a2f4a8c5976239f50",
+      "name": "UpdraftPlus 1.23.8 - 1.26.7 - Authenticated (Subscriber+) Information Exposure",
+      "link": "",
+      "description": "",
+      "date": "2026-09-25"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "42b8b158ea04e1f89f9a3383852e0fe5b67201756fdba0c6b9ad2dffd533ed4d",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-108761",
+      "name": "CVE-2026-108761",
+      "link": "",
+      "description": "",
+      "date": "2026-11-18"
+     },
+     {
+      "id": "dd7d5e26bd859e73487ef868d68c163b5cba26e3",
+      "name": "UpdraftPlus: WP Backup & Migration Plugin <= 1.26.15 and UpdraftPlus Premium <= 2.26.15.0 - Authenticated (Subscriber+) Second-Order SQL Injection to Remote Code Execution via User Profile Description",
+      "link": "",
+      "description": "",
+      "date": "2026-11-18"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "2fec0c861fbad13a57f401e4c786d9fe7d146f2d2c7b15f6345f60bb1f654faa",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121154",
+      "name": "CVE-2026-121154",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "7785a88d3d3458c1007fbc26ba902f133fe7dcf4",
+      "name": "UpdraftPlus (Free & Pro) <= 2.26.15.0 - Authenticated (Subscriber+) PHP Object Injection",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "a03fb38d6c36d19c4a70675c742e1099b8a94cfcd1694d238f0ff7929b063146",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121153",
+      "name": "CVE-2026-121153",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "0ded45b4f4bbb9b1dee37a06a6a5f454374b9735",
+      "name": "UpdraftPlus (Free & Pro) <= 2.26.15.0 - Authenticated (Subscriber+) PHP Object Injection",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "a81fe13c761cd17b8b70cf64aa96a0add705993be7b661322e6047e6893b9225",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121152",
+      "name": "CVE-2026-121152",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "6735e0980ca3c3e5c3f137d029cd4554b4b97cd9",
+      "name": "UpdraftPlus (Free & Pro) <= 2.26.15.0 - Authenticated (Subscriber+) Privilege Escalation",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "31fa75e44ae57851c758a8aafc88ec1d7760b85fbbcb7b6f33ea9139361c19b1",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121151",
+      "name": "CVE-2026-121151",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "20232aac788c8e5d1eca923929d78282bbcb041e",
+      "name": "UpdraftPlus (Free & Pro) <= 2.26.15.0 - Authenticated (Subscriber+) PHP Object Injection",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "c02b51cfc77006775b31914bc43e5574317193674be46a602478436bfd4377a4",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121150",
+      "name": "CVE-2026-121150",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "8cbd59234198de0259d5dbaf1952551d86737d50",
+      "name": "UpdraftPlus (Free & Pro) < 2.26.16.0 - Authenticated (Subscriber+) SQL Injection to Privilege Escalation",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   },
+   {
+    "uuid": "fb11cd921029a69f5f4f6b35e05bb22b5f709db396806bdf40cb3916bf194af5",
+    "name": "UpdraftPlus: WP Backup & Migration Plugin [updraftplus] < 1.26.16",
+    "description": null,
+    "operator": {
+     "min_version": null,
+     "min_operator": null,
+     "max_version": "1.26.16",
+     "max_operator": "lt",
+     "unfixed": "0",
+     "closed": "0"
+    },
+    "source": [
+     {
+      "id": "CVE-2026-121155",
+      "name": "CVE-2026-121155",
+      "link": "",
+      "description": "",
+      "date": "2026-11-21"
+     },
+     {
+      "id": "6d89875876b668f0c98526e9099f75294efe912a",
+      "name": "UpdraftPlus (Free & Pro) <= 2.26.15.0 - Unauthenticated Stored Cross-Site Scripting",
+      "link": "",
+      "description": "",
+      "date": "2026-11-19"
+     }
+    ],
+    "impact": []
+   }
+  ]
+ },
+ "updated": "1798483254"
+}
