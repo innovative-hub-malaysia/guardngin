@@ -89,10 +89,11 @@ class GuardNgin_Htaccess {
 	/**
 	 * Do a change with a limit for all its questions together. PHP goes on when the browser does not wait any more.
 	 *
-	 * @param callable $do Work.
+	 * @param callable $do    Work.
+	 * @param float    $limit Seconds.
 	 * @return mixed What it gives back.
 	 */
-	public static function timed( $do ) {
+	public static function timed( $do, $limit = self::LIMIT ) {
 		if ( self::$until ) {
 			return $do(); // A part of a work that has its limit already.
 		}
@@ -104,7 +105,7 @@ class GuardNgin_Htaccess {
 			register_shutdown_function( array( 'GuardNgin_Https', 'end' ) );
 		}
 		$ignore      = ignore_user_abort( true );
-		self::$until = self::now() + self::LIMIT;
+		self::$until = self::now() + $limit;
 		try {
 			return $do();
 		} finally {
@@ -144,8 +145,19 @@ class GuardNgin_Htaccess {
 		return self::timed(
 			static function () use ( $fix, $do ) {
 				return GuardNgin_Steps::run( $fix, $do );
-			}
+			},
+			self::share()
 		);
+	}
+
+	/**
+	 * Seconds for one request of a work. On a slow website WordPress needs some of them before it starts.
+	 *
+	 * @return float Enough for the longest step at least.
+	 */
+	private static function share() {
+		$from = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
+		return $from ? max( self::ASK + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
 	}
 
 	/**

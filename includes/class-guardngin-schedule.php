@@ -586,7 +586,7 @@ class GuardNgin_Schedule {
 	 * Start the timer of WordPress for the next step, at the end of the request of this one: only then it is free again.
 	 */
 	public static function call() {
-		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 3, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 2, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
 	}
 
 	/**

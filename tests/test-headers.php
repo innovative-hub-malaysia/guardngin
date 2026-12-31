@@ -1270,6 +1270,20 @@ site( 'the rules of the steps', static function () {
 		GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
 		same( 'steps: the trial, ' . ( $first ? 'first time' : 'known' ), $first, array() !== preg_grep( '~guardngin-try~', $GLOBALS['W']['asked'] ) );
 	}
+	// WordPress itself needed 6 seconds before the work began: that comes from the time of the request.
+	foreach ( array( 3, 5, 8, array( 4.9, 11.9 ) ) as $each ) {
+		again();
+		each_takes( $each );
+		$time = array();
+		do {
+			$at                             = $GLOBALS['slept'];
+			$_SERVER['REQUEST_TIME_FLOAT'] = GuardNgin_Htaccess::now() - 6;
+			$r                              = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+			$time[]                         = $GLOBALS['slept'] - $at;
+		} while ( ! empty( $r['half'] ) && count( $time ) < 40 );
+		same( 'steps: a slow start, ' . json_encode( $each ), array( ! is_array( $each ), true ), array( $r['ok'], max( $time ) <= 15.51 ) );
+	}
+	unset( $_SERVER['REQUEST_TIME_FLOAT'] );
 	// What HSTS will be is decided before the file changes.
 	again();
 	each_takes( 8 );

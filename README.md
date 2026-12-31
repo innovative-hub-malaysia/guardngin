@@ -265,6 +265,7 @@ A file there that the server does not accept answers 500 for everything, and the
 
 - The work is written as if it had all the time. Every question and every change is a step (`step()`, or `part()` for several with one result), and its result is kept in the option `guardngin_steps`. When less than 13 seconds of a request are left, the work stops before the next question. The next request does the work from the start: known steps give their result at once.
 - So nothing outside a step may change what comes next: no time, no random word, no content of a file. That is the one rule for new code there.
+- The 18 seconds count from the start of the request, because a slow website needs some of them for WordPress itself, but at least 15.5 are left for the longest step.
 - The change needs 15 seconds in its request, so the first question about the home page comes right after it. A website that is broken then gets the old content back in the same request.
 - Who starts the next request: the timer, which calls `wp-cron.php` itself at the end of each one, or the open page of a person who clicked. When that page is closed, the timer goes on after half a minute. A round does nothing else until the change is ready.
 - The way back: a change in place waits 5 minutes for its next step (`GAP`). Then the first visitor brings the old content back. When PHP was killed inside a request it is 60 seconds. The next try is after 6 days.
