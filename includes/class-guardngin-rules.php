@@ -151,16 +151,15 @@ class GuardNgin_Rules {
 	 * The rule lines between our markers.
 	 *
 	 * @param string|null $text Content.
-	 * @param bool        $all  Comments too.
-	 * @return array
+	 * @return array Without comments.
 	 */
-	private static function ours( $text, $all = false ) {
+	private static function ours( $text ) {
 		$part = preg_match( '~^[ \t]*# BEGIN ' . self::MARK . '\b[^\n]*\n(.*?)^[ \t]*# END ' . self::MARK . '\b~ms', (string) $text, $m ) ? $m[1] : '';
 		return array_values(
 			array_filter(
 				array_map( 'trim', explode( "\n", $part ) ),
-				static function ( $line ) use ( $all ) {
-					return '' !== $line && ( $all || '#' !== $line[0] );
+				static function ( $line ) {
+					return '' !== $line && '#' !== $line[0];
 				}
 			)
 		);
@@ -254,7 +253,7 @@ class GuardNgin_Rules {
 		if ( preg_match_all( '~# (BEGIN|END) ' . self::MARK . '\b~', $text, $m ) && array( 'BEGIN', 'END' ) !== $m[1] ) {
 			return 'The markers "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess are not one pair. GuardNgin leaves the file alone.';
 		}
-		if ( array_diff( self::ours( $text, true ), self::lines( array( 'php', 'webp' ) ), array_keys( self::OLDER ) ) ) {
+		if ( array_diff( self::ours( $text ), self::lines( array( 'php', 'webp' ) ), array_keys( self::OLDER ) ) ) {
 			return 'The part between "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess has lines of somebody else. GuardNgin leaves them alone.';
 		}
 		return is_writable( dirname( self::file() ) ) && ( ! is_file( self::file() ) || is_writable( self::file() ) ) ? '' : 'PHP may not write uploads/.htaccess.'; // phpcs:ignore WordPress.WP.AlternativeFunctions

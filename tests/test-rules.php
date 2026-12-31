@@ -756,3 +756,11 @@ webp_rules( 'small things', static function () {
 		array_map( 'unlink', array_filter( array( $near, $far ), 'is_file' ) );
 	}
 } );
+
+webp_rules( 'a block with other comments', static function () {
+	$file = GuardNgin_Rules::file();
+	GuardNgin_Fixes::apply( 'webp-rule', 'x' );
+	htaccess( str_replace( "# BEGIN GuardNgin\n", "# BEGIN GuardNgin\n# Any changes to the directives between these markers will be overwritten.\n", htaccess() ) );
+	server( 'ignore' );
+	same( 'comments: it is still ours, and goes out', array( false, null ), array( GuardNgin_Fixes::apply( 'webp-rule', 'automatic' )['ok'], htaccess() ) );
+} );
