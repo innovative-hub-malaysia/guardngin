@@ -26,7 +26,7 @@ class GuardNgin_Update_Night {
 		GuardNgin_Update_Holes::waits(); // lane 157: for at_work(), here and in the pages of wp-admin.
 		if ( self::on() && GuardNgin_Schedule::is_quiet() && ! wp_next_scheduled( self::HOOK ) ) {
 			// The checks come first, and the backup of the night has a chance to end.
-			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+			self::again( 5 * MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -57,7 +57,7 @@ class GuardNgin_Update_Night {
 		$more = GuardNgin_Events::own( array( __CLASS__, 'work' ), 'updates of the night' );
 		GuardNgin_Job::clock( null );
 		GuardNgin_Lock::give( $lock );
-		$more ? self::again( $more ) : wp_clear_scheduled_hook( self::HOOK );
+		$more ? self::again( $more ) : GuardNgin_Schedule::at( self::HOOK, 0 );
 		$more || GuardNgin_Again::plan(); // join holes: the page still says what was open before the updates.
 	}
 
@@ -81,7 +81,8 @@ class GuardNgin_Update_Night {
 		$x    = $job ? null : GuardNgin_Update_Plan::next();
 		$step = $job || $x ? '' : GuardNgin_Update_Steps::next();
 		if ( ! $job && ! $x && '' === $step ) {
-			return 0;
+			// 1.5.16.2: while a round is at work, what it finds can change in a minute, so that is not the end of the night.
+			return GuardNgin_Schedule::is_at_work() ? GuardNgin_Update_Calm::AGAIN : 0;
 		}
 		if ( $x && in_array( $x['name'], GuardNgin_Update_Holes::ALONE, true ) && GuardNgin_Clean::ended() > time() - HOUR_IN_SECONDS ) {
 			return GuardNgin_Update_Calm::AGAIN; // join holes: nothing is deleted in the hour of these, also not before them.
@@ -109,7 +110,7 @@ class GuardNgin_Update_Night {
 	 * The night is over.
 	 */
 	private static function stop() {
-		wp_clear_scheduled_hook( self::HOOK );
+		GuardNgin_Schedule::at( self::HOOK, 0 );
 		$job = GuardNgin_Update::job();
 		if ( $job && 'night' === $job['by'] ) {
 			GuardNgin_Update::forget();
@@ -117,12 +118,11 @@ class GuardNgin_Update_Night {
 	}
 
 	/**
-	 * Plan the next piece.
+	 * Plan the next piece. 1.5.16.2: the list of timers is read again first, because a round or a deletion may have written it meanwhile.
 	 *
 	 * @param int $seconds From now.
 	 */
 	private static function again( $seconds ) {
-		wp_clear_scheduled_hook( self::HOOK );
-		wp_schedule_single_event( time() + $seconds, self::HOOK );
+		GuardNgin_Schedule::at( self::HOOK, time() + $seconds );
 	}
 }

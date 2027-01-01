@@ -37,6 +37,15 @@ class GuardNgin_Window {
 	const LOG  = 'guardngin_update_log';
 	const LINES = 60;
 
+	/**
+	 * 1.5.16.2: seconds for the first page after the files have changed, at least. The server has just unpacked a plugin, and PHP reads all
+	 * files of it anew.
+	 */
+	const FIRST = 30;
+
+	/** 1.5.16.2: so often a page is asked that gives no answer at all, with more seconds between two questions each time. */
+	const ASKS = 5;
+
 	/** Bytes that are kept free for the way back. */
 	const ROOM = 2 * MB_IN_BYTES;
 
@@ -312,7 +321,7 @@ class GuardNgin_Window {
 	 * @return string Reason why not.
 	 */
 	private static function prove( $state ) {
-		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', wp_rand( 1000000, 9999999 ), home_url( '/' ) ), array( 'headers' => self::heads( 'prove' ), 'timeout' => 15, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, home_url( '/' ) ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
+		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', wp_rand( 1000000, 9999999 ), home_url( '/' ) ), array( 'own_time' => true, 'headers' => self::heads( 'prove' ), 'timeout' => 15, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, home_url( '/' ) ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 		$x = json_decode( $r['body'], true );
 		return isset( $x['guardngin'] ) && $state['id'] === $x['guardngin'] ? '' : ( $r['code'] ? 'the way back does not answer on this website' : 'the server cannot open its own website' );
 	}
@@ -415,7 +424,7 @@ class GuardNgin_Window {
 		self::$asked = true;
 		$url         = GuardNgin_Update_Rocket::is( $open ) ? admin_url( 'admin-ajax.php?action=guardngin_none' ) : home_url( '/' ); // lane 157: WP Rocket does its work only in wp-admin.
 		$url         = add_query_arg( 'guardngin_step', $seconds, add_query_arg( 'guardngin_no', wp_rand( 1000000, 9999999 ), $url ) );
-		$r           = GuardNgin_Tools::get( $url, array( 'headers' => self::heads( 'fresh' ) + array( 'Cache-Control' => 'no-cache' ), 'timeout' => $seconds + 10, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, home_url( '/' ) ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
+		$r           = GuardNgin_Tools::get( $url, array( 'own_time' => true, 'headers' => self::heads( 'fresh' ) + array( 'Cache-Control' => 'no-cache' ), 'timeout' => $seconds + 10, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, home_url( '/' ) ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 		self::step( 'worked' );
 		if ( ! self::alone( self::STOPS ) ) {
 			return array( 'how' => 'error', 'why' => 'it did not stop after a minute' );
@@ -488,16 +497,18 @@ class GuardNgin_Window {
 			$before['home']['own'] = 0; // The page that needs the styles decides. Many plugins stop loading them where nobody needs them.
 		}
 		foreach ( $before as $name => $was ) {
-			$bad = '';
-			for ( $n = 0; $n < 2; $n++ ) {
+			$bad    = '';
+			$silent = false;
+			for ( $n = 0; $n < ( $silent ? self::ASKS : 2 ); $n++ ) {
 				$left = $open['until'] - self::REST - time();
 				if ( $left < 3 ) {
 					return 'the tests needed too long';
 				}
-				$n && sleep( 1 );
-				$now  = GuardNgin_Update_Pages::look( $name, $urls[ $name ], self::heads( $step ), min( $left, self::wait( $was ) ), $was );
-				$step = '';
-				$bad  = GuardNgin_Update_Pages::worse( $was, $now, empty( $open['undo'] ) );
+				$n && GuardNgin_Rules::pause( $n );
+				$now    = GuardNgin_Update_Pages::look( $name, $urls[ $name ], self::heads( $step ), min( $left, self::wait( $was, $step ) ), $was );
+				$step   = '';
+				$bad    = GuardNgin_Update_Pages::worse( $was, $now, empty( $open['undo'] ) );
+				$silent = 'gives no answer' === $bad && '' === self::error(); // 1.5.16.2: with a PHP error it is the new version.
 				if ( '' === $bad && 'home' === $name && $open['active'] && 'no' === $now['loaded'] ) {
 					$bad = 'does not load it any more';
 				}
@@ -508,7 +519,7 @@ class GuardNgin_Window {
 			self::step( 'tested-' . $name );
 			if ( '' !== $bad ) {
 				$why = trim( GuardNgin_Update_Pages::say( $name ) . ' ' . $bad . self::error() );
-				return 'needs too long' === $bad ? self::compare( $open, $name, $urls[ $name ], $was, $why ) : $why; // join 1.7.0.
+				return $silent || 'needs too long' === $bad ? self::compare( $open, $name, $urls[ $name ], $was, $why, $silent ) : $why; // join 1.7.0.
 			}
 		}
 		return $open['active'] && 'plugin' === $open['kind'] && ! self::is_on( $open['name'] ) ? 'the new version switched itself off' : '';
@@ -517,27 +528,31 @@ class GuardNgin_Window {
 	/**
 	 * Seconds that a page may need after the update.
 	 *
-	 * @param array $was The page before it.
+	 * @param array  $was  The page before it.
+	 * @param string $step fresh = the first page after the files have changed.
 	 * @return int
 	 */
-	private static function wait( $was ) {
-		return (int) max( 10, 5 + 3 * $was['time'] );
+	private static function wait( $was, $step = '' ) {
+		return (int) max( 'fresh' === $step ? self::FIRST : 10, 5 + 3 * $was['time'] );
 	}
 
 	/**
 	 * join 1.7.0: a page needs too long with the new version. Is it the new version, or is the website slow at this moment? The version
 	 * before gets the same test now, while the website is still closed for everybody else. After this only back() can follow.
 	 *
-	 * @param array  $open Update.
-	 * @param string $name Page.
-	 * @param string $url  Address.
-	 * @param array  $was  The page before the update.
-	 * @param string $why  What is wrong with the new version.
+	 * 1.5.16.2: the same when it gives no answer at all. That never counts as the fault of the new version, whatever the version before does.
+	 *
+	 * @param array  $open   Update.
+	 * @param string $name   Page.
+	 * @param string $url    Address.
+	 * @param array  $was    The page before the update.
+	 * @param string $why    What is wrong with the new version.
+	 * @param bool   $silent It gave no answer.
 	 * @return string Reason for the way back. self::$slow says whether the new version may be tried again.
 	 */
-	private static function compare( $open, $name, $url, $was, $why ) {
+	private static function compare( $open, $name, $url, $was, $why, $silent = false ) {
 		self::$slow = 'unknown';
-		$need       = self::wait( $was );
+		$need       = self::wait( $was, 'fresh' );
 		$late       = $why . ', and there was no time to try the version before';
 		if ( $open['until'] - self::REST - time() < $need + ( $open['data'] ? 3 * self::$copied + 5 : 0 ) ) {
 			return $late;
@@ -552,10 +567,13 @@ class GuardNgin_Window {
 			if ( $open['until'] - self::REST - time() < $need ) {
 				return $late;
 			}
-			$n && sleep( 1 );
+			$n && GuardNgin_Rules::pause( 1 );
 			$now = GuardNgin_Update_Pages::look( $name, $url, self::heads( $n ? '' : 'fresh' ), $need, $was );
 			self::step( 'compared-' . $name );
 			if ( '' === GuardNgin_Update_Pages::worse( $was, $now, false ) ) {
+				if ( $silent ) {
+					return $why;
+				}
 				if ( class_exists( 'GuardNgin_Own_Address', false ) && GuardNgin_Own_Address::slows( false ) ) {
 					return $why . ', and All-In-One Security makes every own request of this server slower';
 				}

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.16.1
+Stable tag: 1.5.16.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,13 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.16.2 =
+
+* An update that took longer than about 15 seconds was taken back, with the reason "gives no answer", although the website was fine: GuardNgin had no time left to open the pages, and counted that against the new version. The test after an update has its own time now.
+* The first page after an update may need 30 seconds. A page that gives no answer is asked up to 5 times, and then the version before gets the same test. No answer never keeps a new version away for good any more: it is tried again after a week.
+* What an older version of GuardNgin took back with this reason is tried once more by itself.
+* The updates of a night go on when a check or a deletion is at work at the same time.
 
 = 1.5.16.1 =
 

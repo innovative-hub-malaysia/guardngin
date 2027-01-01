@@ -114,7 +114,7 @@ class GuardNgin_Update_Pages {
 	public static function look( $name, $url, $heads = array(), $wait = self::WAIT, $was = null ) {
 		$start  = microtime( true );
 		$heads += method_exists( 'GuardNgin_Maintenance', 'heads' ) ? GuardNgin_Maintenance::heads() : array(); // join 1.7.0: somebody can switch the page on while this request runs. Also for the files below. join holes: the class of 1.5.12 has the same name, and only the page for updates.
-		$args   = array( 'timeout' => $wait, 'headers' => $heads + array( 'Cache-Control' => 'no-cache', 'X-GuardNgin-Look' => '1' ), 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
+		$args   = array( 'own_time' => true, 'timeout' => $wait, 'headers' => $heads + array( 'Cache-Control' => 'no-cache', 'X-GuardNgin-Look' => '1' ), 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 		if ( in_array( $name, array( 'admin', 'posts', 'start' ), true ) ) {
 			$args['cookies'] = self::cookies();
 		}

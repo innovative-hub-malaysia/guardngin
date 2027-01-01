@@ -726,8 +726,8 @@ class GuardNgin_Clean {
 	 * @param int $seconds From now.
 	 */
 	private static function plan( $seconds = 120 ) {
-		wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK );
-		wp_schedule_single_event( time() + $seconds, GuardNgin_Clean_Timer::HOOK );
+		// 1.5.16.2: with the list of now. After some seconds of work the old one would throw away what others have planned, such as the updates.
+		GuardNgin_Schedule::at( GuardNgin_Clean_Timer::HOOK, time() + $seconds );
 	}
 
 	/** Go on, from the timer. */

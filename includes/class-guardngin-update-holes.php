@@ -321,7 +321,7 @@ class GuardNgin_Update_Holes {
 		$all  = 0;  // Everything that was updated in it.
 		$own  = ''; // Who has it alone?
 		foreach ( GuardNgin_Window::log() as $l ) {
-			if ( 'night' === $l['by'] && 'failed' !== $l['result'] && $l['start'] > time() - 12 * HOUR_IN_SECONDS ) {
+			if ( 'night' === $l['by'] && 'failed' !== $l['result'] && $l['start'] > time() - 12 * HOUR_IN_SECONDS && ! GuardNgin_Update::never_asked( $l ) ) {
 				++$all;
 				$made += empty( $l['hole'] ) ? 0 : 1;
 				$own   = ! empty( $l['hole'] ) && in_array( $l['name'], self::ALONE, true ) ? $l['title'] : $own;

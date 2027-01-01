@@ -251,18 +251,21 @@ class GuardNgin_Tools {
 	 * otherwise a page could send the server to an address inside the network of the hosting.
 	 *
 	 * @param string $url  Address on this site.
-	 * @param array  $args Extra request settings. redirection = how many redirects may be followed.
+	 * @param array  $args Extra request settings. redirection = how many redirects may be followed. own_time = the clock of this request does not
+	 *                     count: a test after an update has to ask, see GuardNgin_Window.
 	 * @return array code, body, headers (lower case), error, slow (seconds that it waited, 0 = it did not wait in vain).
 	 */
 	public static function get( $url, $args = array() ) {
 		$hops = isset( $args['redirection'] ) ? (int) $args['redirection'] : 3;
+		$own  = ! empty( $args['own_time'] );
+		unset( $args['own_time'] );
 		// lane slow: how long does a page take here? And visitors get a place between two of them.
 		$page = GuardNgin_Pace::is_page( $url );
-		if ( $page && GuardNgin_Pace::is_late( isset( $args['timeout'] ) ? $args['timeout'] : 12 ) ) {
+		if ( $page && ! $own && GuardNgin_Pace::is_late( isset( $args['timeout'] ) ? $args['timeout'] : 12 ) ) {
 			GuardNgin_Pace::$silent = true;
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
-		$page && GuardNgin_Pace::rest();
+		$page && ! $own && GuardNgin_Pace::rest();
 		$from = GuardNgin_Htaccess::now();
 		$seen = static function ( $r ) use ( $page, $from ) {
 			$page && GuardNgin_Pace::saw( GuardNgin_Htaccess::now() - $from, $r );

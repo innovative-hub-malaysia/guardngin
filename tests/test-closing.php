@@ -924,6 +924,141 @@ group( 'closing: WP Rocket was not ready in time', static function () {
 	GuardNgin_Pack::clear( WP_PLUGIN_DIR . '/wp-rocket' );
 } );
 
+// 1.5.16.2: two real updates were taken back, and nobody had asked the page.
+group( 'closing: the test after an update has its own time', static function () {
+	closing_site();
+	$slow  = new ReflectionProperty( 'GuardNgin_Window', 'slow' );
+	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
+	PHP_VERSION_ID < 80100 && $slow->setAccessible( true );
+	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
+	$keep = array( isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null, $clock->getValue() );
+	$page = '<html><body>' . str_repeat( 'word ', 100 ) . '</body></html>';
+	$good = array( 'code' => 200, 'headers' => array( 'x-guardngin-loaded' => 'yes' ), 'body' => $page );
+	$at   = WP_PLUGIN_DIR . '/up-test/x.php';
+	$GLOBALS['options']['active_plugins'][] = 'up-test/x.php';
+	$judge = static function ( $server, $until = 200 ) use ( $slow, $clock, $good ) {
+		$urls   = array( 'home' => home_url( '/' ), 'phone' => home_url( '/' ) );
+		$before = array();
+		$GLOBALS['server'] = static function () use ( $good ) {
+			return $good;
+		};
+		GuardNgin_Job::clock( null );
+		foreach ( $urls as $name => $url ) {
+			$before[ $name ] = GuardNgin_Update_Pages::look( $name, $url );
+		}
+		update_open( array( 'until' => time() + $until, 'kind' => 'plugin', 'name' => 'up-test/x.php', 'title' => 'Up', 'active' => true, 'network' => false ) );
+		$GLOBALS['tried']  = array();
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $server ) {
+			$GLOBALS['tried'][] = (int) $args['timeout'];
+			return $server( count( $GLOBALS['tried'] ), $args );
+		};
+		$clock->setValue( null, array( microtime( true ) - 25, GuardNgin_Job::SOFT ) ); // Unpacking has used all the time of this request.
+		$why = GuardNgin_Window::judge( $before, $urls );
+		GuardNgin_Job::clock( null );
+		return array( $why, $slow->getValue() );
+	};
+	$dead = new WP_Error( 'x', 'cURL error 7: Connection refused' );
+	$late = new WP_Error( 'x', 'cURL error 28: Operation timed out' );
+
+	try {
+		same( 'own time: every page is asked, and the update stays', array( array( '', '' ), array( 30, 10 ) ), array( $judge( static function () use ( $good ) {
+			return $good;
+		} ), $GLOBALS['tried'] ) );
+		same( 'own time: no answer, and then one', array( array( '', '' ), 5 ), array( $judge( static function ( $n ) use ( $good, $dead ) {
+			return $n < 4 ? $dead : $good;
+		} ), count( $GLOBALS['tried'] ) ) );
+		same( 'own time: the second page too', array( '', '' ), $judge( static function ( $n ) use ( $good, $dead ) {
+			return 2 === $n ? $dead : $good;
+		} ) );
+		// Which version answers? The folder says it.
+		$new = static function () use ( $at ) {
+			return 'new' === @file_get_contents( $at );
+		};
+		same( 'no answer: only with the new version: it goes back, and is not away for good', array( array( 'the home page gives no answer', 'unknown' ), 6 ), array( $judge( static function () use ( $good, $dead, $new ) {
+			return $new() ? $dead : $good;
+		} ), count( $GLOBALS['tried'] ) ) );
+		same( 'no answer: the version before neither', array( 'the home page gives no answer, and the version before did not work at this moment either', 'unknown' ), $judge( static function () use ( $dead ) {
+			return $dead;
+		} ) );
+		same( 'too long: the version before too', array( 'the website was slow, not the new version', 'website' ), $judge( static function () use ( $late ) {
+			return $late;
+		} ) );
+		same( 'too long: only the new version, so it is its fault, as before', array( 'the home page needs too long', '' ), $judge( static function () use ( $good, $late, $new ) {
+			return $new() ? $late : $good;
+		} ) );
+		same( 'a PHP error is no silence', array( array( 'the home page ends with a PHP error', '' ), 2 ), array( $judge( static function () use ( $new, $good ) {
+			return $new() ? array( 'code' => 500, 'headers' => array(), 'body' => '' ) : $good;
+		} ), count( $GLOBALS['tried'] ) ) );
+		// The database step, with the answer of a new version that is ready.
+		update_open( array( 'until' => time() + 200, 'kind' => 'plugin', 'name' => 'up-test/x.php', 'title' => 'Up', 'active' => true ) );
+		$GLOBALS['server'] = static function ( $url ) {
+			return array( 'code' => 200, 'headers' => array(), 'body' => strpos( $url, 'guardngin_step=' ) ? '{"guardngin":"abcdefghijkl","how":"none","why":""}' : '' );
+		};
+		$clock->setValue( null, array( microtime( true ) - 25, GuardNgin_Job::SOFT ) );
+		same( 'own time: the database step is asked too', 'none', GuardNgin_Window::work( 1 )['how'] );
+	} finally {
+		GuardNgin_Pack::clear( WP_CONTENT_DIR . '/guardngin' );
+		GuardNgin_Pack::clear( WP_PLUGIN_DIR . '/up-test' );
+		$GLOBALS['server'] = $keep[0];
+		$clock->setValue( null, $keep[1] );
+	}
+
+	// What an older version has noted.
+	closing_site();
+	closing_again();
+	$x   = array_column( GuardNgin_Update_Plan::all(), null, 'name' )[ CLOSING_CF7 ];
+	$old = static function ( $why, $slow = false ) use ( $x ) {
+		unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
+		closing_done( $x, array( 'result' => 'back', 'why' => $why, 'slow' => $slow ) );
+		$log = GuardNgin_Window::log();
+		GuardNgin_Update::ended( 'cccccccccccc', end( $log ) );
+		closing_again();
+		return closing_row()[0];
+	};
+	same( 'old note: nobody had asked the page, so it is tried again in the same night', array( 'auto', 'auto' ), array( $old( 'the home page on a phone gives no answer' ), $old( 'the home page gives no answer' ) ) );
+	$log = GuardNgin_Window::log();
+	$GLOBALS['options'][ GuardNgin_Window::LOG ] = array( 'aaaaaaaaaaab' => end( $log ), 'aaaaaaaaaaac' => end( $log ) );
+	closing_again();
+	same( 'old note: two of them do not end the night', array( false, 'auto' ), array( GuardNgin_Update_Plan::site()['stop'], closing_row()[0] ) );
+	same( 'old note: a real reason stays', array( 99, 'the home page is white' ), ( static function () use ( $old, $x ) {
+		$old( 'the home page is white' );
+		$bad = GuardNgin_Update::bads()[ 'plugin:' . $x['name'] ];
+		return array( $bad['tries'], $bad['why'] );
+	} )() );
+	$old( 'the home page gives no answer', 'unknown' );
+	$bad = GuardNgin_Update::is_bad( 'plugin', $x['name'], $x['to'] );
+	same( 'new note: it waits, and not for good', array( 1, true, 'wait' ), array( $bad['tries'], $bad['slow'], closing_row()[0] ) );
+	$GLOBALS['options'][ GuardNgin_Update::BAD ][ 'plugin:' . $x['name'] ]['time'] -= 8 * DAY_IN_SECONDS;
+	$GLOBALS['options'][ GuardNgin_Window::LOG ] = array();
+	closing_again();
+	same( 'new note: after a week it is tried again', 'auto', closing_row()[0] );
+	unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
+} );
+
+group( 'closing: the night goes on beside other work', static function () {
+	closing_site();
+	update_night();
+	$GLOBALS['cron'] = array();
+	closing_again();
+	GuardNgin_Update_Night::plan();
+	same( 'beside: planned', true, GuardNgin_Update_Holes::at_work() );
+	// WordPress has no list for a moment, and a round is at work.
+	$GLOBALS['site_options']['_site_transient_update_plugins']->response = array();
+	$keep = isset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] ) ? $GLOBALS['options'][ GuardNgin_Runner::ROUND ] : null;
+	$run  = static function () {
+		GuardNgin_Update_Holes::forget();
+		GuardNgin_Update_Night::run();
+		return (bool) wp_next_scheduled( GuardNgin_Update_Night::HOOK );
+	};
+	$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'kind' => 'daily', 'started' => time() - 60, 'stage' => 'run', 'todo' => array( 'updates' ) );
+	wp_schedule_single_event( time() + 5, GuardNgin_Schedule::PART );
+	same( 'beside: an empty plan while a round is at work is not the end of the night', true, $run() );
+	unset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] );
+	wp_clear_scheduled_hook( GuardNgin_Schedule::PART );
+	same( 'beside: without a round it is', false, $run() );
+	null === $keep || $GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $keep;
+} );
+
 group( 'closing: what WordPress does not offer, themes, and the updates of WordPress itself', static function () {
 	closing_site( array( '6.2.4', '6.2.5' ), array(), array( 'up-paid' => array( 'Paid', '1.0', '2.0', '' ) ) );
 	closing_rocket( '' );

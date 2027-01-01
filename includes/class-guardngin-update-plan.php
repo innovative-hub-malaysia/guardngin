@@ -457,7 +457,7 @@ class GuardNgin_Update_Plan {
 		foreach ( GuardNgin_Window::log() as $l ) {
 			if ( 'night' === $l['by'] && $l['start'] > time() - 12 * HOUR_IN_SECONDS ) {
 				$made += empty( $l['hole'] ) && 'step' !== $l['kind'] ? 1 : 0;
-				$back += 'back' === $l['result'] ? 1 : 0;
+				$back += 'back' === $l['result'] && ! GuardNgin_Update::never_asked( $l ) ? 1 : 0;
 				$slow  = $slow || ! empty( $l['slow'] );
 			}
 		}

@@ -434,7 +434,23 @@ class GuardNgin_Update {
 	 */
 	public static function bads() {
 		$all = GuardNgin_Lock::fresh( self::BAD, array() );
-		return is_array( $all ) ? $all : array();
+		return array_filter(
+			is_array( $all ) ? $all : array(),
+			static function ( $x ) {
+				return ! self::never_asked( $x );
+			}
+		);
+	}
+
+	/**
+	 * 1.5.16.2: an older GuardNgin noted "gives no answer" as the fault of the new version, also when it had no time left to ask the page. Such
+	 * a note does not count. There are no new ones: now it always says "slow" too, see GuardNgin_Window::compare().
+	 *
+	 * @param array $x Row of bads(), or a line of the log.
+	 * @return bool
+	 */
+	public static function never_asked( $x ) {
+		return empty( $x['slow'] ) && empty( $x['person'] ) && isset( $x['why'] ) && 1 === preg_match( '~ gives no answer$~D', $x['why'] );
 	}
 
 	/**
