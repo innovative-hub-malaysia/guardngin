@@ -28,6 +28,9 @@ class GuardNgin_Board {
 	/** Details of more lines than this, or of more points, are behind "Details". */
 	const SHORT = 12;
 
+	/** Points whose first sentence is a list of pages that a person has to open: links in place of the title of the check. */
+	const OPEN = array( 'speed-phones' );
+
 	/** The places of the dashboard, in the menu at its side, and their drawings. What is urgent or to do is always in the first one. */
 	const PLACES   = array( 'overview' => 'Overview', 'recommendations' => 'Recommendations', 'pictures' => 'Images' );
 	const TITLES   = array( 'overview' => 'Overview', 'recommendations' => 'Recommendations', 'pictures' => 'Image Optimization' );
@@ -918,7 +921,9 @@ class GuardNgin_Board {
 		$say   = GuardNgin_Facts::split( $title, GuardNgin_Words::plain( $i['detail'] ) );
 		$why   = (array) GuardNgin_Settings::get( 'reasons' );
 		$needs = array( 'hosting' => 'Access to the hosting', 'dns' => 'Access to the domain' );
-		if ( '' !== $plain && $plain !== $title && ! GuardNgin_Goes::is_list( $i['id'] ) ) {
+		if ( in_array( $i['id'], self::OPEN, true ) && $say['facts'] ) {
+			$say['facts'][0] = array( 'Found', $say['facts'][0][1], true, true );
+		} elseif ( '' !== $plain && $plain !== $title && ! GuardNgin_Goes::is_list( $i['id'] ) ) {
 			array_unshift( $say['facts'], array( 'Found', array( $title ), false ) );
 		}
 		if ( ! $quiet && isset( $i['where'], $needs[ $i['where'] ] ) ) {

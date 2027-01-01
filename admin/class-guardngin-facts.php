@@ -162,7 +162,7 @@ class GuardNgin_Facts {
 	/**
 	 * The facts as a list with their names, and under it the sentences.
 	 *
-	 * @param array $facts Lists of label, lines, code.
+	 * @param array $facts Lists of label, lines, code, and perhaps true = a person opens these pages, so they are links.
 	 * @param array $more  Sentences.
 	 * @return string HTML, escaped.
 	 */
@@ -173,6 +173,10 @@ class GuardNgin_Facts {
 			foreach ( $fact[1] as $line ) {
 				// A file in a single text has a line of its own. No line begins with the full stop behind it.
 				$text  = 1 === count( $fact[1] ) ? preg_replace( '~</code>[.,;] ~', '</code> ', self::text( $line ) ) : self::text( $line );
+				if ( ! empty( $fact[3] ) && preg_match( '~^https?://\S+$~D', $line ) ) {
+					$html .= '<span><a href="' . esc_url( $line ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $line ) . '</a></span>';
+					continue;
+				}
 				$html .= $fact[2] && ! preg_match( '~^and \d+ more$~D', $line ) ? self::code( $line ) : '<span>' . $text . '</span>';
 			}
 			$html .= '</dd></div>';

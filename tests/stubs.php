@@ -210,14 +210,17 @@ function has_action( $h ) {
 	return ! empty( $GLOBALS['hooks'][ $h ] );
 }
 function remove_filter( $h, $f, $p = 10 ) {
+	$was = false; // lane rocket-own: as the real one, it says if there was one.
 	foreach ( isset( $GLOBALS['hooks'][ $h ][ $p ] ) ? $GLOBALS['hooks'][ $h ][ $p ] : array() as $k => $one ) {
 		if ( $one[0] === $f ) {
 			unset( $GLOBALS['hooks'][ $h ][ $p ][ $k ] );
+			$was = true;
 		}
 	}
+	return $was;
 }
 function remove_action( $h, $f, $p = 10 ) {
-	remove_filter( $h, $f, $p );
+	return remove_filter( $h, $f, $p );
 }
 function apply_filters( $h, $v, ...$more ) {
 	$all = isset( $GLOBALS['hooks'][ $h ] ) ? $GLOBALS['hooks'][ $h ] : array();

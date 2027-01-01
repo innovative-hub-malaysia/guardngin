@@ -1013,6 +1013,13 @@ class GuardNgin_Pictures {
 	}
 
 	/**
+	 * Only for tests: WebP that was made already, by the sum of its picture. They need the same large picture a hundred times. Null = not kept.
+	 *
+	 * @var array|null
+	 */
+	public static $made = null;
+
+	/**
 	 * Read a picture completely and make WebP of it.
 	 *
 	 * @param string $file Path.
@@ -1024,6 +1031,10 @@ class GuardNgin_Pictures {
 		$source = (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( ! self::complete( $source ) ) {
 			throw new RuntimeException( 'the end is missing' );
+		}
+		$made = null === self::$made ? array() : array_intersect_key( self::$made, array( md5( $source ) => 1 ) );
+		if ( $made ) {
+			return reset( $made );
 		}
 		if ( 'imagick' === $engine ) {
 			$i = new Imagick();

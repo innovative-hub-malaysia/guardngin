@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.12
+Stable tag: 1.5.14
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -50,6 +50,14 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.14 =
+
+* PHP files that Autoptimize and WP Super Cache write into the cache by themselves are no sign of a break-in any more. GuardNgin knows them by their whole content, not by their name, and only while that plugin is there. One other letter in the file, and it is an unknown file again. Lists of Hummingbird and W3 Total Cache without any PHP in them count as harmless too.
+* The administrators who were there from the start are confirmed one after the other. Until the last one GuardNgin says calmly "not confirmed yet", with the names that are left. "Unknown administrators" is only for somebody who came later.
+* WP Rocket: GuardNgin switches off "Combine CSS" by itself where no other CSS can change its place by that. On all other websites there is a button. It looks at the pages before and after, and Undo is in History.
+* WP Rocket: GuardNgin switches on "Add missing image dimensions" by itself when no image can change its shape by that. Pages do not jump any more while they load.
+* WP Rocket: when the short design for the first look makes a part of a page too narrow on a phone, GuardNgin names the pages and has a button for it.
 
 = 1.5.12 =
 

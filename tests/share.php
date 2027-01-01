@@ -16,24 +16,27 @@
 class GN_Share {
 	/** Parts that are cut into their groups. What they do outside of a group is a piece too: the name of the part. */
 	private static $cut = array( 'look', 'oldpics' );
-	/** Piece => seconds (PHP 8.3, 2027-01-01), the longest first. Only for even shares: a wrong number or an old name makes nothing wrong. */
+	/** Piece => seconds (PHP 8.4, 2027-01-01, 22:45, on a busy Mac), the longest first. Only for even shares: a wrong number or an old name makes nothing wrong. */
 	private static $heavy = array(
-		'oldpics: pictures old again in the same night' => 11,
-		'oldpics: pictures old large proofs of a night' => 9,
-		'oldpics: pictures old free 105' => 6.5,
-		'sight' => 6.4,
-		'oldpics: pictures old free 80' => 6,
-		'vault' => 5.6,
-		'oldpics: pictures old free 200' => 5.5,
-		'oldpics: pictures old large copy' => 5,
-		'chain' => 4.4,
-		'fresh' => 4,
-		'small' => 3.7,
-		'signs' => 3.3,
-		'headers' => 2.9,
-		'https' => 2.2,
+		'sight' => 9,
+		'vault' => 8.4,
+		'fresh' => 7.5,
+		'small' => 6,
+		'oldpics: pictures old large proofs of a night' => 5.7,
+		'goes' => 5.6,
+		'chain' => 4.7,
+		'headers' => 4.5,
+		'signs' => 4.2,
+		'oldpics: pictures old again in the same night' => 3.9,
+		'https' => 3.7,
+		'ini-rule' => 3.4,
+		'oldpics: pictures old large copy' => 3.1,
+		'oldpics: pictures old copies are there already' => 3,
+		'cacherule' => 2.8,
+		'oldpics: pictures old free 105' => 2.7,
+		'oldpics: pictures old by hand' => 2.5,
 		'leftovers' => 2,
-		'cacherule' => 1.9,
+		'values' => 1.8,
 		'pictures' => 1.8,
 		'rules' => 1.4,
 		'auto' => 1.2,
@@ -108,6 +111,9 @@ class GN_Share {
 			}
 			if ( function_exists( 'vault_state' ) ) {
 				$GLOBALS['fv'] = vault_state(); // Its functions stay, and some parts take away what they answer with.
+			}
+			if ( class_exists( 'GuardNgin_Job', false ) ) {
+				GuardNgin_Job::clock( null ); // A part can leave its ten seconds running. On a busy computer they are over in the middle of the next one.
 			}
 		}
 		self::$part = $part;

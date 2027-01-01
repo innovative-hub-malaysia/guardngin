@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-rocket-own.php'; // lane rocket-own. In the request of an update the older list of files is loaded.
+
 /**
  * Class GuardNgin_Check_Speed
  */
@@ -71,8 +73,10 @@ class GuardNgin_Check_Speed {
 			return array( $t::item( 'speed-rocket', 'info', 'Speed settings not checked', 'GuardNgin knows the settings of WP Rocket only.' ) + array( 'unknown' => 'never' ) );
 		}
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
-		$wrong = self::rocket_wrong( $c );
+		$own   = GuardNgin_Rocket_Own::points(); // lane rocket-own: it has its own points for these.
+		$wrong = self::rocket_wrong( array_diff_key( $c, $own ) );
 		$out   = array( $t::item( 'speed-rocket', $wrong ? 'ask' : 'ok', $wrong ? 'WP Rocket settings to change: ' . count( $wrong ) : 'WP Rocket settings', $wrong ? implode( ', ', $wrong ) . '. One group at a time, and look at the site after each one.' : '' ) );
+		$out   = array_merge( $out, array_values( array_filter( $own ) ) );
 		$unit  = isset( $c['purge_cron_unit'] ) && defined( (string) $c['purge_cron_unit'] ) ? (int) constant( $c['purge_cron_unit'] ) : HOUR_IN_SECONDS;
 		$life  = isset( $c['purge_cron_interval'] ) ? (int) $c['purge_cron_interval'] * $unit : 0;
 		$long  = ! $life || $life > 12 * HOUR_IN_SECONDS;

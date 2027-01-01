@@ -76,6 +76,8 @@
 - [ ] Every page answers after 14 seconds: no request takes 25 seconds, the round still ends
 - [ ] Round by the timer with a new problem: one event, no email. The next round without news: no event
 - [ ] "I know this person": asks first, is in History with who clicked, Undo there takes it back
+- [ ] New website with three administrators, "I know this person" for one: the point says "Administrators: 2, not confirmed yet" and is not urgent. Make a fourth one: "Unknown administrators: 1", urgent, and the other two are named apart
+- [ ] Autoptimize with "Save aggregated script/css as static files" off, open some pages: no point "PHP files in the cache folders that nobody knows". Put a file x.php beside them: the point names only that one
 - [ ] Update from 1.2 with two confirmed administrators, by a click and by the timer: on the next page of wp-admin one point asks to confirm them once more, it is not urgent, one button takes both. The next night says nothing new
 - [ ] The same, and one of the two changes the password before the first night: still calm
 - [ ] Update from 1.2 where "Unknown administrators" was ignored: the card says why it is back
@@ -340,3 +342,9 @@
 - [ ] Change a word in the page of WP Toolkit: a notice with a button, and nothing by itself
 - [ ] Update a plugin under Dashboard > Updates: it comes to its end as before
 - [ ] Undo in History, and delete GuardNgin: each time the page from before is there
+
+## Settings of WP Rocket
+
+- [ ] "Combine CSS" is on: after one night it is off, or there is a button that says why. Look at the home page and at one page of each kind, on a desktop and on a phone. Undo in History, and it is on again
+- [ ] "Add missing image dimensions" is off: after one night it is on, and no logo and no image has another shape
+- [ ] "Load CSS asynchronously" is on: open a product on a phone. Too narrow? The button switches it off, and the page is right

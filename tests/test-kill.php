@@ -218,7 +218,7 @@ group( 'kill: what a person says counts at once, without a check', static functi
 
 	list( $ok, $r ) = page_asks( 'know', array( 'item' => 'anna', 'place' => 'overview' ) );
 	same( 'people: one is confirmed, and the answer has the new page', array( true, true, 0, 1 ), array( $ok, ! empty( $r['now'] ), strpos( $r['message'], 'Saved. ' ), (int) ! empty( $r['html'] ) ) );
-	same( 'people: only the other name is left', array( 'ask', 'Unknown administrators: 1', array( 'ben' ), array( 'ben' ) ), kill_people() );
+	same( 'people: only the other name is left', array( 'ask', 'Administrators: 1, not confirmed yet', array( 'ben' ), array( 'ben' ) ), kill_people() );
 	// The check that has begun before the click comes to its end after it.
 	kill_late( 'security', $old['security']['items'], 60 );
 	same( 'people: a check from before the click does not bring the old point back', array( 'ben' ), kill_people()[3] );
@@ -235,7 +235,7 @@ group( 'kill: what a person says counts at once, without a check', static functi
 	$good           = GuardNgin_Runner::results();
 	list( $ok, $r ) = page_asks( 'undo', array( 'key' => end( $line )['key'], 'place' => 'overview' ) );
 	same( 'people: Undo, and the answer has the new page', array( true, true, 1 ), array( $ok, ! empty( $r['now'] ), (int) ! empty( $r['html'] ) ) );
-	same( 'people: the name is open again', array( 'ask', 'Unknown administrators: 1', array( 'ben' ), array( 'ben' ) ), kill_people() );
+	same( 'people: the name is open again', array( 'ask', 'Administrators: 1, not confirmed yet', array( 'ben' ), array( 'ben' ) ), kill_people() );
 	kill_late( 'security', $good['security']['items'], 60 );
 	same( 'people: a check from before Undo does not close it', 'ask', kill_people()[0] );
 	// A check that looks after the click is newer, and counts.

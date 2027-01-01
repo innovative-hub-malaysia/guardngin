@@ -121,31 +121,64 @@ class GuardNgin_Words {
 	}
 
 	/**
+	 * The rows by id, made once from the table. It is as big as the table and never bigger, however many points there are.
+	 *
+	 * @var array of = the table it was made from, exact = id => rows, star = pattern => rows, the longest id first.
+	 */
+	private static $index = array( 'of' => null );
+
+	/**
+	 * Make the index, when the table is another one than before.
+	 *
+	 * @return array See $index.
+	 */
+	private static function index() {
+		$all = self::table( 'rows' );
+		if ( self::$index['of'] !== $all ) {
+			$exact = array();
+			$star  = array();
+			foreach ( $all as $row ) {
+				foreach ( $row['ids'] as $name ) {
+					$base             = explode( ' (', $name )[0];
+					$exact[ $base ][] = $row + array( 'special' => $base !== $name );
+				}
+			}
+			foreach ( $exact as $base => $rows ) {
+				if ( false !== strpos( $base, '*' ) ) {
+					$star[ $base ] = $rows;
+				}
+			}
+			uksort(
+				$star,
+				static function ( $a, $b ) {
+					return strlen( $b ) - strlen( $a );
+				}
+			);
+			self::$index = array( 'of' => $all, 'exact' => $exact, 'star' => array() );
+			foreach ( $star as $base => $rows ) {
+				self::$index['star'][ '~^' . str_replace( '\*', '.+', preg_quote( $base, '~' ) ) . '$~D' ] = $rows;
+			}
+		}
+		return self::$index;
+	}
+
+	/**
 	 * The rows for an id: the exact ones, or else the longest one with a star. "x (a)" is a row for a special case of x.
 	 *
 	 * @param string $id Id.
 	 * @return array Rows, each with "special".
 	 */
 	private static function rows( $id ) {
-		$found = array();
-		foreach ( self::table( 'rows' ) as $row ) {
-			foreach ( $row['ids'] as $name ) {
-				$base = explode( ' (', $name )[0];
-				if ( $base === $id || ( false !== strpos( $base, '*' ) && preg_match( '~^' . str_replace( '\*', '.+', preg_quote( $base, '~' ) ) . '$~D', $id ) ) ) {
-					$found[ $base ][] = $row + array( 'special' => $base !== $name );
-				}
+		$index = self::index();
+		if ( isset( $index['exact'][ $id ] ) ) {
+			return $index['exact'][ $id ];
+		}
+		foreach ( $index['star'] as $pattern => $rows ) {
+			if ( preg_match( $pattern, $id ) ) {
+				return $rows;
 			}
 		}
-		if ( isset( $found[ $id ] ) ) {
-			return $found[ $id ];
-		}
-		uksort(
-			$found,
-			static function ( $a, $b ) {
-				return strlen( $b ) - strlen( $a );
-			}
-		);
-		return $found ? reset( $found ) : array();
+		return array();
 	}
 
 	/**

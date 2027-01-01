@@ -264,6 +264,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'values',
 	// lane kill: needs rules, join and house before it.
 	'kill',
+	// lane cache-php: needs cacherule, watch and join before it.
+	'own',
 	// lane maintenance
 	'maintenance',
 	// lane slow
@@ -281,6 +283,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'lost',
 	// lane sender
 	'sender',
+	// lane rocket-own
+	'rocket-own',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {

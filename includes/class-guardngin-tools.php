@@ -128,6 +128,7 @@ class GuardNgin_Tools {
 			'updates-goes-*', // lane 156
 			'security-php-look', // lane 155
 			'email-sender', // lane sender
+			'speed-rocket-combine', 'speed-rocket-sizes', // lane rocket-own
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);

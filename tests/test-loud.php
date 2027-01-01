@@ -67,6 +67,8 @@ const GN_LOUD = array(
 	'speed-autoload'           => 'pages without an answer',
 	'speed-rocket'             => 'pages without an answer',
 	'speed-divi'               => 'pages without an answer',
+	'speed-rocket-combine'     => 'the space is used up', // lane rocket-own
+	'speed-rocket-sizes'       => 'none: the page only jumps a little while it loads', // lane rocket-own
 	'speed-used-css'           => 'pages without an answer',
 	'speed-answer'             => 'pages without an answer',
 	// A stranger comes in: the signs of it need somebody now, everywhere.

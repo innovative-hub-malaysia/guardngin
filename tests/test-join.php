@@ -40,7 +40,7 @@ function round_of_night() {
 function night_keeps_events() {
 	$logins = array_column( $GLOBALS['people'], 'user_login' );
 	$all    = array(
-		'security' => array( GuardNgin_Check_Security::judge_admins( $logins, $logins, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), array( 'evil' => '2026-12-30 10:00:00' ), GuardNgin_Watch::alarm() )[0] ),
+		'security' => array( GuardNgin_Check_Security::judge_admins( $logins, $logins, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), array( 'evil' => '2026-12-30 10:00:00' ), GuardNgin_Watch::alarm(), array(), GuardNgin_Watch::beginners() )[0] ),
 		'hacked'   => array( daily() ),
 	);
 	foreach ( $all as $id => $items ) {

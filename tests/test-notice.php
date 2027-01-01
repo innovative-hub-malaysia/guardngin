@@ -60,7 +60,7 @@ group( 'who: every point is decided', static function () {
 		'updates-plugins', 'updates-hole-*',
 		'security-admins', 'security-display-name', 'security-registration', 'security-home-page', 'security-old-logins', 'security-copies', 'security-plugin',
 		'hacked-not-compared*', 'hacked-database',
-		'speed-cache-life', 'cache-rocket-cdn', 'cache-gallery',
+		'speed-cache-life', 'cache-rocket-cdn', 'cache-gallery', /* lane rocket-own */ 'speed-phones',
 		'pictures-webp',
 		'settings-comments', 'settings-home', 'settings-privacy', 'settings-search', 'house-files', 'settings-timezone',
 		'house-myisam', 'house-empty-files', 'house-downloads', 'house-transients',

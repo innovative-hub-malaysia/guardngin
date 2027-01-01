@@ -461,6 +461,44 @@ function gn_samples() {
 	return $all;
 }
 
+// The rows are found in a list that is made once from the table. Another table in the same request has other words.
+group( 'words: another table', static function () {
+	$W   = 'GuardNgin_Words';
+	$say = static function ( ...$ids ) use ( $W ) {
+		return array_map( static function ( $id ) use ( $W ) {
+			$w = $W::look( $id, 'A title' );
+			return $w['known'] ? $w['text'] : null;
+		}, $ids );
+	};
+	$get = static function ( $name ) use ( $W ) {
+		$p = new ReflectionProperty( $W, $name );
+		PHP_VERSION_ID < 80100 && $p->setAccessible( true );
+		return $p;
+	};
+	$row = static function ( $text, ...$ids ) {
+		return array( 'ids' => $ids, 'titles' => array(), 'text' => $text, 'means' => '' );
+	};
+	$old = $W::look( 'updates-hole-x', 'A title' ); // The list of the real table is there now.
+	$was = $get( 'table' )->getValue();
+	try {
+		$get( 'table' )->setValue( null, array( 'rows' => array( $row( 'Short', 'a-*' ), $row( 'Long', 'a-b-*' ), $row( 'Exact', 'a-b-c', 'z' ), $row( 'Special', 'a-b-* (gone)', 'y (gone)' ) ) ) );
+		same( 'another table: the exact row, then the longest star, a special case is not guessed', array( 'Exact', 'Long', 'Short', 'Exact', null, null, null ), $say( 'a-b-c', 'a-b-d', 'a-x', 'z', 'y', 'updates-hole-x', 'a-' ) );
+		$get( 'table' )->setValue( null, array( 'rows' => array( $row( 'New', 'a-b-c', 'y' ) ) ) );
+		same( 'another table: and a third one', array( 'New', 'New', null, null ), $say( 'a-b-c', 'y', 'z', 'a-x' ) );
+		$get( 'table' )->setValue( null, array() );
+		same( 'another table: none, in the middle of an update', array( null, null ), $say( 'a-b-c', 'updates-hole-x' ) );
+	} finally {
+		$get( 'table' )->setValue( null, $was );
+	}
+	same( 'another table: the real one again', array( true, $old ), array( $old['known'], $W::look( 'updates-hole-x', 'A title' ) ) );
+	$big = serialize( $get( 'index' )->getValue() );
+	for ( $n = 0; $n < 500; $n++ ) {
+		$W::look( "updates-hole-$n", 'A title' );
+		$W::look( "nothing-$n", 'A title' );
+	}
+	same( 'another table: the list does not grow with the points', true, serialize( $get( 'index' )->getValue() ) === $big );
+} );
+
 // A check that was cut off, an old version or a tool can leave a result without a field that this version always writes.
 /** Everything that reads these results. @return string The page. */
 function gn_read( $all ) {

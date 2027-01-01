@@ -85,6 +85,7 @@ group( 'breaks: which fixes wait', static function () {
 		'editor-off', 'public-name', // lane names
 		'raise-values', // lane values
 		'backup-new', // lane 156: what needs it waits too, and then it would be too old.
+		'rocket-combine', 'rocket-sizes', // lane rocket-own
 	);
 	$auto = array();
 	foreach ( GuardNgin_Fixes::all() as $id => $f ) {

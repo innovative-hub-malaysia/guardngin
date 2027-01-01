@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.12
+ * Version:           1.5.14
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.12' );
+define( 'GUARDNGIN_VERSION', '1.5.14' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -161,6 +161,9 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-comments.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-aios-copies.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-rocket-look.php';
+	// lane rocket-own
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-page-css.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-rocket-own.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-idle.php';
 	// lane quiet
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-over.php';

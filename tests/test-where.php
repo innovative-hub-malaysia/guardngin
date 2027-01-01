@@ -14,7 +14,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php' /* lane names */, GUARDNGIN_DIR . 'includes/class-guardngin-names.php', GUARDNGIN_DIR . 'includes/class-guardngin-values.php' /* lane values */, GUARDNGIN_DIR . 'includes/class-guardngin-mail-why.php' /* lane 155 */, GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php' /* lane sender */, GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy,goes-backup}.php', GLOB_BRACE ) ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-rocket-own.php' /* lane rocket-own */, GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php' /* lane names */, GUARDNGIN_DIR . 'includes/class-guardngin-names.php', GUARDNGIN_DIR . 'includes/class-guardngin-values.php' /* lane values */, GUARDNGIN_DIR . 'includes/class-guardngin-mail-why.php' /* lane 155 */, GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php' /* lane sender */, GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy,goes-backup}.php', GLOB_BRACE ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
@@ -103,6 +103,7 @@ group( 'where: every point is decided', static function () {
 		'security-php-look', // lane 155
 		'vault-mailbox', 'vault-limit', // lane 155
 		'email-sender', // lane sender
+		'speed-rocket-combine', 'speed-rocket-sizes', 'speed-phones', // lane rocket-own
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );

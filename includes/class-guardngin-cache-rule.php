@@ -76,6 +76,38 @@ class GuardNgin_Cache_Rule {
 	const LOG  = 2 * MB_IN_BYTES;
 	const LOGS = 6;
 
+	/**
+	 * lane cache-php. PHP files that a cache plugin from wordpress.org writes into its cache, and that do something: sha256 of the
+	 * whole file with "%" in the few places that differ from website to website, see PLACES. One other byte = a file that nobody knows.
+	 */
+	const OWN = array(
+		// Autoptimize with "Save aggregated script/css as static files?" off: the file that packs the CSS or JavaScript beside it.
+		'6b53b2cbc94d9e67d9e925eea34401026dd40abb01c42e78cbe71b71a0e9ed08' => 'Autoptimize', // 2.4.0 and later.
+		'e8b9e431d8cdaacf2e1c28bf5a35eb448d2ebcfd9153bb4b7dc0f61306213d44' => 'Autoptimize', // 2.3.
+		'8ddfe5da26eff41c1068f759c1b9038082d2a5f8d5aa2a86050726671a5059b9' => 'Autoptimize', // 2.3, delayed.
+		'e03eb19340811a990a009b485583c31f5ccdef724f07d049ad37511ac4c22d1e' => 'Autoptimize', // 2.2.
+		'f20a7c1b92eb0b3e96da71dbbfe32131db45bbf64b49d635d586789e391d2d52' => 'Autoptimize', // 2.2, delayed.
+		'198f19728ae1245d192f6daac3c39d709b8df8ba4abc935511164912409fbcde' => 'Autoptimize', // 1.6.2 to 2.1.2.
+		'd189635ebf97531f820f4ac80e062fdad0f93578a0d663dd9eff100f73525ffa' => 'Autoptimize', // 1.6.2 to 2.1.2, delayed.
+		// WP Super Cache with its debug log on: the page that shows the log, view_<32 letters>.php.
+		'de7c33ec4cd940add7bd4a1ef384c5308edfea421bfe5505af3db85dbce701b3' => 'WP Super Cache', // 2.0.1 and later.
+		'f4e1691dceb349f1dc25ecd50fde8b573ebaaef755d913b247c7d4eebb9512bf' => 'WP Super Cache', // 1.12 to 2.0.0.
+		'05523e4a43d7e388b39c2e5ddbf6f928676e913204be9e5d6633e87f3ae54c7c' => 'WP Super Cache', // 1.6.9 to 1.11.
+		'6e352f99914ce7f8c2236e570ca0c83d0cb876bffbc1268a61095c5496690f91' => 'WP Super Cache', // 1.5.9 to 1.6.8.
+	);
+
+	/** The folder of such a plugin. Without it nobody needs the file, and somebody else can have left it there. */
+	const OWN_HOME = array( 'Autoptimize' => 'autoptimize', 'WP Super Cache' => 'wp-super-cache' );
+
+	/** What may differ in such a file. Only letters that cannot end a text or begin code. */
+	const PLACES = array(
+		'~(?<=header\(\'Content-type: )(?:text/css|text/javascript|text/plain)(?=; charset=utf-8\'\);)~',
+		'~(?<=" \] != ")[0-9a-f]{32}(?=")~',
+		'~(?<=\$debug_log = file\( "\./)[0-9a-f]{32}(?=\.php" \);)~',
+		'~(?<=remove any directories such as )[\w./ -]+(?=\.</p>\n)~',
+		'~(?<=\$path_to_site = ")[\w./ -]+(?=";\n)~',
+	);
+
 	/** After so many seconds no other folder is started. Only the tests change it. @var float */
 	public static $start = 8.0;
 
@@ -964,7 +996,7 @@ class GuardNgin_Cache_Rule {
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'code' => null );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array(), 'code' => null );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
 				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) || self::is_past( $s ) ) {
@@ -974,7 +1006,7 @@ class GuardNgin_Cache_Rule {
 				}
 			}
 		}
-		$job->data += array( 'rest' => array() ); // A job of the version before.
+		$job->data += array( 'rest' => array(), 'made' => array() ); // A job of the version before.
 		// Which plugins and themes work here? Their code is read again when one is new or has another version.
 		if ( $job->data['todo'] && ! self::read_code( $job ) ) {
 			return false;
@@ -986,10 +1018,10 @@ class GuardNgin_Cache_Rule {
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			$new               = array( 'runs' => self::runs( $name ), 'doubt' => self::opened( $name ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'rest' => $job->data['rest'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
+			$new               = array( 'runs' => self::runs( $name ), 'doubt' => array_merge( self::opened( $name ), self::made( $job->data['made'] ) ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'rest' => $job->data['rest'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
 			// A look that missed something does not count for the next days.
 			self::note( $name, array( 'time' => GuardNgin_Sight::has( 'files' ) ? 0 : time() ) + $new );
-			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array() ) );
+			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array() ) );
 			array_shift( $job->data['todo'] );
 		}
 		while ( $job->data['gone'] ) {
@@ -1011,6 +1043,13 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	private static function is_past( $s ) {
+		// lane cache-php: this version can know a file that the one before did not.
+		foreach ( isset( $s['php'] ) ? $s['php'] : array() as $path ) {
+			$file = WP_CONTENT_DIR . substr( $path, 10 );
+			if ( self::is_own( $file ) || self::is_data( $file ) ) {
+				return true;
+			}
+		}
 		$all = array_merge( isset( $s['php'] ) ? $s['php'] : array(), isset( $s['tpl'] ) ? array_column( $s['tpl'], 0 ) : array() );
 		foreach ( isset( $s['but'] ) ? $s['but'] : array() as $dir ) {
 			$all[] = $dir . '/.htaccess';
@@ -1048,6 +1087,12 @@ class GuardNgin_Cache_Rule {
 						$job->data['but'][] = 'wp-content/' . $name . substr( dirname( $path ), strlen( wp_normalize_path( self::path( $name ) ) ) );
 					}
 				} elseif ( ! self::harmless( $path ) ) {
+					// lane cache-php
+					$own = self::is_own( $path );
+					if ( $own ) {
+						$job->data['made'][ $own ] = 1;
+						return;
+					}
 					$in = 'wp-content/' . $name . substr( $path, strlen( wp_normalize_path( self::path( $name ) ) ) );
 					if ( ! self::is_template( $path ) ) {
 						if ( count( $job->data['php'] ) < 50 ) {
@@ -1103,12 +1148,68 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	public static function harmless( $path ) {
-		if ( ! GuardNgin_Sight::readable( $path ) || 0 === GuardNgin_Sight::ask( 'filesize', $path ) || GuardNgin_Check_Files::silent( $path ) || preg_match( '~^wphb-cache(\.backup)?\.php$~', basename( $path ) ) ) {
+		if ( ! GuardNgin_Sight::readable( $path ) || 0 === GuardNgin_Sight::ask( 'filesize', $path ) || GuardNgin_Check_Files::silent( $path ) || self::is_data( $path ) ) {
 			return true;
 		}
 		$code = GuardNgin_Sight::text( $path, 2000 );
 		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
 		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
+	}
+
+	/**
+	 * lane cache-php. Is this, byte for byte, a file that a cache plugin from wordpress.org writes? Its name and its folder say nothing,
+	 * and the plugin has to be on this website: else everybody could leave a page for the log with a password of their own.
+	 *
+	 * Such a file is known, but visitors can need it: so it is not harmless(), and the rule is a question then.
+	 *
+	 * @param string $path File.
+	 * @return string Name of the plugin, empty = no.
+	 */
+	private static function is_own( $path ) {
+		if ( ! GuardNgin_Sight::readable( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 10 * KB_IN_BYTES ) {
+			return '';
+		}
+		$sum = hash( 'sha256', (string) preg_replace( self::PLACES, '%', GuardNgin_Sight::text( $path ) ) );
+		$who = isset( self::OWN[ $sum ] ) ? self::OWN[ $sum ] : '';
+		return $who && GuardNgin_Sight::is_dir( WP_PLUGIN_DIR . '/' . self::OWN_HOME[ $who ] ) ? $who : '';
+	}
+
+	/**
+	 * lane cache-php. A list that a cache plugin keeps in a file with the ending .php, without any PHP in it: the settings of
+	 * Hummingbird, and which address belongs to which website of a network in W3 Total Cache. The whole file has to be that list.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	private static function is_data( $path ) {
+		$name = basename( $path );
+		if ( ! preg_match( '~^(?:wphb-cache(?:\.backup)?|blogs)\.php$~', $name ) || ! GuardNgin_Sight::readable( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > MB_IN_BYTES ) {
+			return false;
+		}
+		$text = GuardNgin_Sight::text( $path );
+		$all  = false === strpos( $text, '<?' ) ? json_decode( $text, true ) : null;
+		if ( ! $all || ! is_array( $all ) ) {
+			return false;
+		}
+		if ( 'blogs.php' !== $name ) {
+			return isset( $all['page_types'], $all['settings'] ) && is_array( $all['page_types'] ) && is_array( $all['settings'] );
+		}
+		foreach ( $all as $address => $site ) {
+			if ( ! is_string( $site ) || ! preg_match( '~^[mc]\d+\z~', $site ) || ! preg_match( '~^[a-zA-Z0-9+.%\~!:()/_-]+\z~', $address ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * lane cache-php. Why a person decides about the rule when a cache plugin has made PHP files there.
+	 *
+	 * @param array $who Name of the plugin => 1.
+	 * @return array Reasons for a question.
+	 */
+	private static function made( $who ) {
+		return $who ? array( 'There are PHP files that ' . implode( ' and ', array_keys( $who ) ) . ( 1 === count( $who ) ? ' has' : ' have' ) . ' made. Saved pages can need them.' ) : array();
 	}
 
 	/**

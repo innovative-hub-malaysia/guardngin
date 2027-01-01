@@ -38,7 +38,7 @@ class GuardNgin_Once {
 	const ROOM = 10;
 
 	/** These empty the page cache themselves, and cannot wait with it. At the end of the round they do it for all others too. */
-	const LAST = array( 'rocket-cdn-off', 'rocket-lists', 'rocket-bloat' );
+	const LAST = array( 'rocket-cdn-off', /* lane rocket-own */ 'rocket-combine', 'rocket-sizes', 'rocket-lists', 'rocket-bloat' );
 
 	/**
 	 * Can the saved pages wait for the end of the round? Then they are marked now.

@@ -171,18 +171,21 @@ function oldpics( $name, $run ) {
 				$GLOBALS['server'] = null;
 				unset( $GLOBALS['zone'], $GLOBALS['stub_timer'] );
 				GuardNgin_Old_Pictures::$disk = null;
+				GuardNgin_Pictures::$made     = null;
 			}
 		}
 	);
 }
 
-/** A picture with a large copy. */
+/** A picture with a large copy. The plugin makes its WebP once, for real, and then always gets this one: it is the same picture each time, and half a second of work. */
 function noise( $name ) {
 	$w = 2400;
 	$h = 1800;
 	static $made = '';
+	static $webp = array();
 	$file = $GLOBALS['uploads'] . '/' . $name;
 	if ( $made ) {
+		GuardNgin_Pictures::$made = $webp;
 		file_put_contents( $file, $made );
 		return $file;
 	}
@@ -200,7 +203,11 @@ function noise( $name ) {
 		$i->setImageCompressionQuality( 100 );
 		$i->writeImage( $file );
 	}
-	$made = file_get_contents( $file );
+	$made   = file_get_contents( $file );
+	$encode = new ReflectionMethod( 'GuardNgin_Pictures', 'encode' );
+	PHP_VERSION_ID < 80100 && $encode->setAccessible( true );
+	$webp                     = array( md5( $made ) => $encode->invoke( null, $file ) );
+	GuardNgin_Pictures::$made = $webp;
 	return $file;
 }
 

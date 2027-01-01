@@ -75,6 +75,10 @@ class GuardNgin_Fixes {
 		'raise-values'   => array( 'GuardNgin_Values', 'finish' ), // lane values
 		'weekly-backup'  => array( 'GuardNgin_Goes_Backup', 'finish' ), // lane 156
 		'update-page'    => array( 'GuardNgin_Maintenance', 'finish' ), // lane maintenance
+		// lane rocket-own
+		'rocket-combine' => array( 'GuardNgin_Rocket_Own', 'finish' ),
+		'rocket-sizes'   => array( 'GuardNgin_Rocket_Own', 'finish' ),
+		'rocket-phones'  => array( 'GuardNgin_Rocket_Own', 'finish' ),
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -109,6 +113,10 @@ class GuardNgin_Fixes {
 		'raise-values'   => 'the lines of GuardNgin in the file .user.ini', // lane values
 		'weekly-backup'  => 'the schedule in UpdraftPlus > Settings', // lane 156
 		'update-page'    => 'the file maintenance.php in wp-content', // lane maintenance
+		// lane rocket-own
+		'rocket-combine' => 'Settings > WP Rocket > File Optimization > Combine CSS files',
+		'rocket-sizes'   => 'Settings > WP Rocket > Media > Add missing image dimensions',
+		'rocket-phones'  => 'Settings > WP Rocket > File Optimization > Optimize CSS delivery',
 	);
 
 	/** lane 156: so long a plugin that GuardNgin switched off stays for Undo, see kept(). The same name and days as in 1.6.0. */
@@ -151,6 +159,9 @@ class GuardNgin_Fixes {
 		'GuardNgin raises it by itself and tests the website.' => 'Ask the hosting company to raise memory_limit to 256M, for the PHP version the website uses. Many hosting panels have a page for this.',
 		// lane values
 		'GuardNgin raises them by itself and tests the website.' => 'The button raises them and tests the website.',
+		// lane rocket-own
+		'GuardNgin switches it off, and looks at the pages before and after.' => 'The button switches it off, and looks at the pages before and after.',
+		'GuardNgin switches it on when no image can change its shape by that, and looks at the pages before and after.' => 'The button switches it on when no image can change its shape by that, and looks at the pages before and after.',
 	);
 
 	/** lane 155: a line says this from its start, until the fix is at its end. */
@@ -256,6 +267,10 @@ class GuardNgin_Fixes {
 			'weekly-backup'      => array( 'title' => 'UpdraftPlus makes a backup every week', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane maintenance
 			'update-page'        => array( 'title' => 'Put your own page there for the minutes of an update', 'auto' => true, 'undo' => true, 'retry' => true ),
+			// lane rocket-own
+			'rocket-combine'     => array( 'title' => 'Stop WP Rocket from putting all CSS files into one', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'rocket-sizes'       => array( 'title' => 'Let WP Rocket add the missing sizes of images', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'rocket-phones'      => array( 'title' => 'Load the design of a page at once, not after it', 'auto' => false, 'undo' => true ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP. lane 156: and what goes by itself.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -429,7 +444,8 @@ class GuardNgin_Fixes {
 			// goes: next() still needs the name, but there is no button for it now.
 			return array_merge( $i, array( 'status' => 'info', 'goes' => $i['fix'], 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
 		}
-		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
+		$auto = 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ); // Asked once: the list looks for the folder of each plugin.
+		if ( $auto && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
 		}
 		$soon = 'fix' === $i['status'] && empty( $i['now'] ) ? self::soon( $i['fix'] ) : null; // lane memory: what cannot wait is not quiet for a week.
@@ -439,13 +455,13 @@ class GuardNgin_Fixes {
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
 		// lane 155: the website breaks off by itself, so nobody can say now if this works. Or it waits for the night after the update.
-		if ( 'fix' === $i['status'] && ! $off && ! empty( self::all()[ $i['fix'] ]['auto'] ) ) {
+		if ( 'fix' === $i['status'] && ! $off && $auto ) {
 			$night = GuardNgin_Breaks::is_for_night( $i['fix'] );
 			if ( $night || GuardNgin_Breaks::waits( $i['fix'] ) ) {
 				return array_merge( $i, array( 'held' => true, 'at_night' => $night, 'detail' => trim( GuardNgin_Breaks::say( $i['fix'] ) . ' ' . $i['detail'] ) ) );
 			}
 		}
-		if ( 'fix' === $i['status'] && ( ! $off || self::comes_back( $off ) ) && ! empty( self::all()[ $i['fix'] ]['auto'] ) && self::rounds( $i['id'] ) >= self::PATIENCE ) {
+		if ( 'fix' === $i['status'] && ( ! $off || self::comes_back( $off ) ) && $auto && self::rounds( $i['id'] ) >= self::PATIENCE ) {
 			$i['late'] = true;
 			if ( ! in_array( $i['fix'], self::DOORS, true ) ) {
 				$i['who'] = 'team';
@@ -1777,6 +1793,11 @@ class GuardNgin_Fixes {
 				$r = 'copies-close' === $line['fix'] ? GuardNgin_Aios_Copies::open( $line['new']['folders'] ) : ( 'gallery-defer' === $line['fix'] ? GuardNgin_Rocket_Look::gallery_on( $line['old'] ) : GuardNgin_Rocket_Look::cdn_on( $line['old'] ) );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane rocket-own
+			if ( isset( GuardNgin_Rocket_Own::SETS[ $line['fix'] ] ) ) {
+				$r = GuardNgin_Rocket_Own::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			// lane lost
 			if ( GuardNgin_Found_Image::FIX === $line['fix'] ) {
 				$r = GuardNgin_Found_Image::undo( $line );
@@ -2139,6 +2160,31 @@ class GuardNgin_Fixes {
 	/** RocketCDN. @return array */
 	private static function do_rocket_cdn_off() {
 		return GuardNgin_Rocket_Look::cdn_off();
+	}
+
+	/**
+	 * lane rocket-own.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_rocket_combine( $auto ) {
+		return GuardNgin_Rocket_Own::set( 'rocket-combine', $auto );
+	}
+
+	/**
+	 * lane rocket-own.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_rocket_sizes( $auto ) {
+		return GuardNgin_Rocket_Own::set( 'rocket-sizes', $auto );
+	}
+
+	/** lane rocket-own. @return array */
+	private static function do_rocket_phones() {
+		return GuardNgin_Rocket_Own::set( 'rocket-phones' );
 	}
 
 	/** Divi galleries. @return array */

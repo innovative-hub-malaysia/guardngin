@@ -894,6 +894,15 @@ group( 'small things of the page', static function () {
 	$t    = 'GuardNgin_Tools';
 	$html = gn_board( $t::item( 'security-registration', 'fix', 'Anyone can register', 'Detail.', 'registration-off' ) );
 	same( 'row: the arrow is the last thing in the line, as everywhere', array( 1, 0 ), array( preg_match( '~<summary class="gn-who"><b>.*?</b> <span>[^<]*</span><svg class="gn-arrow[^>]*>.*?</svg></summary>~s', $html ), preg_match( '~gn-arrow.*?</b>~s', explode( '</summary>', explode( '<summary class="gn-who">', $html )[1] )[0] ) ) );
+	$list = array();
+	foreach ( range( 1, 8 ) as $n ) {
+		$list[] = "https://example.com/p$n/?a=1&b=2";
+	}
+	$html = gn_board( $t::item( 'speed-phones', 'ask', 'Pages that can be too narrow on a phone: 8', $t::join( $list, 5 ) . '. WP Rocket shows a page first with a short list of design rules, and this list does not fit a phone. After the fix, pages can take a moment longer to appear.', 'rocket-phones' ) + array( 'who' => 'you', 'parts' => array( 'https://example.com/: 48% (.x)' ) ) );
+	$html = explode( '</p>', strstr( $html, '<dl class="gn-facts">' ) )[0]; // The point stands in the list and in its area.
+	same( 'facts: pages to open are links under Found, 5 and the rest', array( 1, 5, 1, 0 ), array( preg_match( '~<dt>Found</dt><dd><span><a href="https://example\.com/p1/\?a=1&(?:amp|#0?38);b=2" target="_blank" rel="noopener noreferrer">~', $html ), preg_match_all( '~<a href="https://example\.com/p\d~', $html ), substr_count( $html, 'and 3 more' ), preg_match( '~Address|<dd><span>Pages that can|\.x\)|javascript~', $html ) ) );
+	same( 'facts: what stands above is not said twice', array( 0, 1 ), array( substr_count( $html, 'this list does not fit a phone' ), substr_count( $html, 'a moment longer to appear' ) ) );
+	same( 'facts: something else is no link', 0, substr_count( GuardNgin_Facts::html( array( array( 'Found', array( 'javascript:alert(1)', 'https://a.b/ "x' ), true, true ) ), array() ), '<a ' ) );
 	same( 'facts: no line begins with the full stop behind a file', array( 1, 0 ), array( substr_count( GuardNgin_Facts::html( array( array( 'Error', array( 'Broken in wp-content/plugins/a/b.php:214. 2 times.' ), false ) ), array() ), 'b.php:214</code> 2 times.' ), substr_count( GuardNgin_Facts::html( array( array( 'Found', array( 'In wp-content/a/b.php. One.', 'Two.' ), false ) ), array() ), '</code> One.' ) ) );
 	// A person, a file, an address, a plugin: the plug is only for the last one.
 	foreach ( array( 'person' => array( 'user', 'watch-password' ), 'files' => array( 'file', 'watch-file-odd' ), 'content' => array( 'guard', 'watch-address:home' ), 'changes' => array( 'plugin', 'watch-plugin-on' ), 'updates' => array( 'core', 'watch-core' ) ) as $want => $is ) {

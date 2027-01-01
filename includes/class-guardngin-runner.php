@@ -124,6 +124,8 @@ class GuardNgin_Runner {
 		'speed.divi'           => 'weekly',
 		'speed.animation'      => 'weekly',
 		'speed.home'           => 'weekly',
+		'speed.combine'        => 'weekly', // lane rocket-own
+		'speed.phones'         => 'weekly', // lane rocket-own
 		'speed.autoload'       => 'weekly',
 		'pictures.plugins'     => 'weekly',
 		'pictures.uploads'     => 'weekly',
@@ -166,6 +168,7 @@ class GuardNgin_Runner {
 		'errors'   => array( 'sent_forms' => 'GuardNgin_Sent_Form' ), // lane lost
 		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
 		'updates'  => array( 'update_page' => 'GuardNgin_Maintenance' ), // lane maintenance
+		'speed'    => array( 'combine' => 'GuardNgin_Rocket_Own', 'phones' => 'GuardNgin_Rocket_Own' ), // lane rocket-own
 	);
 
 	/**

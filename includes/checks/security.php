@@ -117,7 +117,7 @@ class GuardNgin_Check_Security {
 		}
 		$real = array_unique( array_merge( wp_list_pluck( $rows, 'user_login' ), GuardNgin_Watch::logins() ) );
 		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array(), $ids ? wp_list_pluck( get_users( array( 'include' => $ids ) ), 'user_login' ) : array() );
-		return self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm(), $more );
+		return self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm(), $more, GuardNgin_Watch::beginners() );
 	}
 
 	/**
@@ -151,15 +151,18 @@ class GuardNgin_Check_Security {
 	 * @param array $made Login => when the account was made.
 	 * @param bool  $loud What GuardNgin compares with was changed or deleted.
 	 * @param array $more Login => why somebody who is no administrator by name can do the same.
+	 * @param array $new  Logins from the first look, when nobody was known yet: GuardNgin asks for each of them once.
 	 * @return array
 	 */
-	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array(), $loud = false, $more = array() ) {
+	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array(), $loud = false, $more = array(), $new = array() ) {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
 		$bad  = array_udiff( $real, $ok, 'strcasecmp' );
 		$old  = array_uintersect( $bad, $wait, 'strcasecmp' );
-		$odd  = array_udiff( $bad, $wait, 'strcasecmp' );
+		// lane cache-php: a person says it one name at a time. Who was there from the start is no stranger between two clicks.
+		$left = array_uintersect( array_udiff( $bad, $wait, 'strcasecmp' ), $new, 'strcasecmp' );
+		$odd  = array_udiff( $bad, $wait, $new, 'strcasecmp' );
 		$name = static function ( $list ) use ( $t, $made, $more ) {
 			// An account that was made last week between others that are years old: a person sees that at once.
 			$all = array();
@@ -182,12 +185,14 @@ class GuardNgin_Check_Security {
 			$out[] = $t::item( 'security-admins', 'ok', 'All administrators are known: ' . count( $real ) );
 		} elseif ( $loud ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Confirm every administrator again: ' . count( $bad ), $name( $bad ) . '. Somebody changed or deleted what GuardNgin compares with, see "Signs of a hack". So nobody counts as known until a person says so. Look at each name and at the date of the account. Click "I know this person" only when you are certain. If nobody knows it, take its administrator role away first.' );
-		} elseif ( ! $ok && ! $old ) {
-			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $real ) . ', not confirmed yet', $name( $real ) . '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.' ) + array( 'calm' => true );
+		} elseif ( ( ! $ok && ! $old ) || ( ! $odd && $left ) ) {
+			$then  = $ok ? '. The others are confirmed. Click "I know this person" for the ones that belong here. If you do not know one, first take the administrator role from that account, under Users.' : '. Click "I know this person" for the ones that belong here. From then on a new one is reported at once.';
+			$then .= $old && $left ? ' An older version of GuardNgin knows ' . $name( $old ) . ' already. The new one also protects this list from hackers, so it asks one more time.' : '';
+			$out[] = $t::item( 'security-admins', 'ask', 'Administrators: ' . count( $bad ) . ', not confirmed yet', $name( $bad ) . $then ) + array( 'calm' => true );
 		} elseif ( ! $odd ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Confirm the administrators once more: ' . count( $old ), $name( $old ) . '. An older version of GuardNgin knows them already. The new one also protects this list from hackers, so it asks one more time. Do all of them still belong here? Then one click is enough. If not, first take the administrator role from that account, under Users.' ) + array( 'calm' => true );
 		} else {
-			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. Nobody has confirmed them. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( array_intersect_key( $more, array_fill_keys( $odd, 1 ) ) ? ' For one that is no administrator by name: give it the role Subscriber under Users. GuardNgin then also takes away the rights that are written to the account itself.' : '' ) . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
+			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. Nobody has confirmed them. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( array_intersect_key( $more, array_fill_keys( $odd, 1 ) ) ? ' For one that is no administrator by name: give it the role Subscriber under Users. GuardNgin then also takes away the rights that are written to the account itself.' : '' ) . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) . ( $left ? ' Not confirmed yet, but here from the start: ' . $name( $left ) . '.' : '' ) );
 		}
 		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
 			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator has the login name that robots try first', 'The name is "admin". Make a new account, move the content to it, then delete this one.' );

@@ -201,6 +201,10 @@ const GN_BUTTONS = array(
 	'more-memory'        => 'Fix',
 	'raise-values'       => 'Fix', // lane values
 	'update-page'        => 'Use the GuardNgin page', // lane maintenance
+	// lane rocket-own
+	'rocket-combine'     => 'Fix',
+	'rocket-sizes'       => 'Fix',
+	'rocket-phones'      => 'Fix',
 	// lane 155
 	'mailbox-space'      => 'There is space again',
 	'redirect-okay'      => 'They are right',
@@ -299,6 +303,10 @@ const GN_ASKS = array(
 	// lane values
 	'raise-values'       => array( 'ask' => 'Raise the PHP values of this website?', 'text' => 'Larger uploads and backups come to their end then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Raise them', 'back' => 'The website has the PHP values of the hosting company again. A large upload may stop half-way.' ),
 	'update-page'        => array( 'ask' => 'Use the GuardNgin page for updates?', 'text' => 'Visitors see a calm page with your logo for the minutes of an update. The page that is there now is kept.', 'yes' => 'Use it', 'back' => 'Visitors see the page from before again during an update.' ), // lane maintenance
+	// lane rocket-own
+	'rocket-combine'     => array( 'ask' => 'Load the design in small files?', 'text' => 'A page loads only what it needs then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Load small files', 'back' => 'WP Rocket puts all design files into one big file again.' ),
+	'rocket-sizes'       => array( 'ask' => 'Add the missing sizes of images?', 'text' => 'Pages do not jump any more while they load. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Add them', 'back' => 'Pages can jump again while they load.' ),
+	'rocket-phones'      => array( 'ask' => 'Load the whole design at once?', 'text' => 'Pages have their right width on a phone from the start. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Load it at once', 'back' => 'WP Rocket shows a page first with its short list of design rules again.' ),
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */

@@ -487,6 +487,66 @@ class GuardNgin_Watch {
 	}
 
 	/**
+	 * lane cache-php. Administrators that were there at the first look, when nobody was known yet: a person confirms them one
+	 * after the other. Somebody who came later, or lost the role in between, is not one of them, and nobody is after an alarm.
+	 *
+	 * @return array Logins.
+	 */
+	public static function beginners() {
+		$there = self::present();
+		$all   = self::kept( self::OPTION )[0];
+		$from  = self::alarm() ? array() : (array) self::from_start( $there, (array) GuardNgin_Settings::get( 'approved_admins' ), $all, self::notes()[0] );
+		$out   = array();
+		foreach ( self::accounts( $there ) as $ids ) {
+			// A second account with the same name came later.
+			if ( ! array_diff( $ids, array_keys( $from ) ) ) {
+				$out[] = $there[ $ids[0] ]['login'];
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * lane cache-php. See beginners(). The picture keeps them under "first", so nobody can write a name there.
+	 *
+	 * @param array|null $there Administrators now.
+	 * @param array      $list  Names in the list of known administrators.
+	 * @param array      $all   Picture of ours.
+	 * @param array      $notes Notes.
+	 * @return array|null User number => login. Null when it cannot be said now.
+	 */
+	private static function from_start( $there, $list, $all, $notes ) {
+		if ( ! $there ) {
+			return isset( $all['first'] ) ? $all['first'] : null;
+		}
+		$ok    = array_map( 'strtolower', self::approved() );
+		$first = isset( $all['first'] ) ? $all['first'] : null;
+		if ( null === $first && ( array_diff( array_map( 'strtolower', $list ), $ok ) || ( $ok && ! self::never_seen( $all ) ) ) ) {
+			// There was a list before. Who is not in it came after somebody had looked.
+			return array();
+		}
+		if ( null === $first && isset( $all['parts']['admins'] ) ) {
+			// A picture of a version that did not keep this. After the second look it does not say any more who was in the first one,
+			// and somebody who came past WordPress long ago is in it like all others.
+			$first = isset( $all['looks']['admins'] ) && 1 === $all['looks']['admins'] ? array_map( static function ( $one ) {
+				return $one['login'];
+			}, $all['parts']['admins'] ) : array();
+		}
+		$late = self::newcomers( $all, $notes );
+		$out  = array();
+		foreach ( $there as $id => $one ) {
+			$key = strtolower( $one['login'] );
+			if ( ( null === $first || ( isset( $first[ $id ] ) && $first[ $id ] === $one['login'] ) )
+				&& ! ( isset( $late[ $key ] ) && in_array( $id, $late[ $key ], true ) )
+				&& ! ( isset( $all['open'][ 'admins:' . $id ] ) && 'watch-admin-new' === $all['open'][ 'admins:' . $id ]['id'] )
+				&& self::older_accounts( array( $key => array( $id ) ), $notes ) ) {
+				$out[ $id ] = $one['login'];
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Administrators by name.
 	 *
 	 * @param array|null $admins User number => login and sums.
@@ -1590,6 +1650,8 @@ class GuardNgin_Watch {
 		// For the first look at the list: who was administrator before GuardNgin watched. An open one came later.
 		$before = $never && isset( $now['admins'] ) ? self::older_accounts( self::accounts( $now['admins'] ), $notes ) : array();
 		$open   = isset( $all['open'] ) && is_array( $all['open'] ) ? $all['open'] : array();
+		// lane cache-php: who was there from the start. Somebody who is not any more never comes back into it.
+		$first = $why || self::alarm() ? array() : ( isset( $now['admins'], $now['approved'] ) ? self::from_start( $now['admins'], array_map( 'strval', array_keys( $now['approved'] ) ), $all, $notes ) : ( isset( $all['first'] ) ? $all['first'] : null ) );
 		$parts  = isset( $all['parts'] ) && is_array( $all['parts'] ) ? $all['parts'] : array();
 		$looks  = isset( $all['looks'] ) && is_array( $all['looks'] ) ? $all['looks'] : array();
 		$seen   = isset( $all['seen'] ) && is_array( $all['seen'] ) ? $all['seen'] : array();
@@ -1721,7 +1783,7 @@ class GuardNgin_Watch {
 			return $out;
 		}
 		$save = array(
-			self::OPTION => array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ),
+			self::OPTION => array( 'time' => time(), 'parts' => $parts, 'looks' => $looks, 'seen' => $seen, 'open' => $open ) + ( null === $first ? array() : array( 'first' => $first ) ),
 			self::NOTES  => array( 'list' => $notes, 'broken' => false ),
 		);
 		// The first time the notes come first: a picture without notes is an alarm, also for a request in between.

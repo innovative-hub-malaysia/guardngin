@@ -77,6 +77,8 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-old-ini.php` | An old `wp-content/php.ini` that opens closed functions goes by itself. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
+| `includes/class-guardngin-rocket-own.php` | Settings of WP Rocket that GuardNgin changes: combined CSS, missing sizes of images, critical CSS. See "Settings of WP Rocket". |
+| `includes/class-guardngin-page-css.php` | Reads the CSS of a page without a browser: the order of its files, and the widths on a phone. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
 | `includes/class-guardngin-login-keys.php` | Stops All-In-One Security from changing the login keys, and starts it again with Undo. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
@@ -366,6 +368,16 @@ Read in WP Rocket 3.24. A row `in-progress` is only taken further by one job in 
 - It calls `add_url_to_the_queue()` of WP Rocket for one page. Where that does not exist, it makes the same change with one UPDATE for this id and status.
 - 10 pages per run, 3 tries per page, one day apart. The next 10 only come after one of the first got through.
 - When a page is ready, its saved copy is cleared, and with `rocket_clean_files()` those of the pages below its address, as when a post is saved. One event says how many pages got their CSS. Rows are never deleted.
+
+## Settings of WP Rocket
+
+Read in WP Rocket 3.24. `GuardNgin_Rocket_Own` changes five settings. None of them stands in `.htaccess` or in WP Rocket's config file, so WP Rocket does not write these files then.
+
+- "Combine CSS" goes off by itself only where no other CSS stands between the files of any page that was looked at. WordPress puts inline CSS in front of the files of a theme on almost every website, so there it is mostly a button. The order without the one file is read at `?nowprocket=1`.
+- When no page opens, nobody knows if WP Rocket really combines CSS (a new version keeps the setting and does nothing). Then the setting stays in the list of `speed-rocket`, and the next night looks again.
+- "Add missing image dimensions" goes on by itself, unless an image would change its shape on a page that was looked at.
+- "Load CSS asynchronously" is never changed without a person. `speed-phones` is there when the critical CSS makes a part narrower on a phone than the design does, for the same selector. Else it is only an idea.
+- Before and after: the home page as a computer, and up to three pages as a phone. Not the same any more: the old value is back.
 
 ## No settings, no emails
 
@@ -791,6 +803,8 @@ The check looks at up to 5 folders with rules of their own: their rules are copi
 - "Clear cache" can delete the rule together with the files. The next daily round writes it again. While the first line in History still has its Undo there is no second one: the log has it, marked with `quiet` and `again`, so that the same round does not try it once more.
 - After Undo it stays out. When GuardNgin is switched off or deleted a proven rule stays, and there is no Undo any more: take the part between the two markers out by hand. A rule that is not proven goes.
 - PHP files in these folders that nobody knows are a point, `files-cache-php`: nothing is deleted. Known are files that stop at once or need WordPress, and compiled templates of Twig, Smarty (4 and 5) and Blade (Sage). For Smarty and Blade the name of the file must fit, the source of a Blade file must exist, and nothing in it may run commands, open files or read a request.
+- Known too are the PHP files that cache plugins write there by themselves: the ones of Autoptimize without static files (1.6.2 and later), and the page with the log of WP Super Cache (1.5.9 and later). `GuardNgin_Cache_Rule::OWN` has a sum of each whole file, with "%" in the few places that differ from website to website (`PLACES`), and only plain letters count there. One other byte, and it is a file that nobody knows. The name and the folder say nothing. The folder of the plugin has to be there too: without it the same file is one that nobody knows, because somebody could have left it, with a password of their own. A new version of such a plugin with another file needs a new sum. Visitors can need these files, so the rule is a question then.
+- Two lists without any PHP in them count as harmless when the whole file is that list: the settings of Hummingbird (`wphb-cache.php`) and the websites of a network in W3 Total Cache (`blogs.php`).
 
 ## Rights of files
 
@@ -954,6 +968,7 @@ Old logins: `session_tokens` of everybody with `manage_options`. The update has 
 ## Limits of "Break-in check"
 
 - **Known administrators** count only when a person confirmed them (dashboard or command line). After the installation, and when the record for the comparison is lost, everybody has to be confirmed once. A confirmation is for the account that has the name then: an account with the same name that comes later past WordPress is unknown. That it logs in, or gets a new password, explains nothing.
+- Who was administrator at the first look, when nobody was known yet, is in the signed record under `first`. A person confirms them one after the other, and until the last one the point stays calm: "not confirmed yet", with the names that are left. "Unknown administrators" is for everybody else: who came later, was away in between, or has the name on another account. After an alarm about the record nobody counts as there from the start, and neither when the record is from a version that did not keep this and was compared already: it does not say who was in the first one.
 - GuardNgin keeps `wp-content/guardngin/proof-<number>.php`, a file that says "this website was looked at before". It is outside the database and empty for visitors, and uninstall deletes it. It has the number of the last record, so an old one that is put back is seen. When `wp-content` cannot be written there is none. Then an old record is not seen, and a record that was deleted in the database together with the results looks like a first check: the administrators have to be confirmed again, but nothing says why.
 - The signatures use the security keys of `wp-config.php`. Without them, the login keys that WordPress made itself, and never what a security plugin adds to them. New keys, or a database that was put back, give an urgent alarm. From then on nobody counts as known. It ends only when all administrators are confirmed again, one by one, and the check runs once more. What was changed before the alarm cannot be compared any more, so the point says what to look at (site address, administration email, security plugin, passwords of the administrators), and History keeps the values with which the comparison starts again.
 - Somebody who can log in as an administrator can also confirm administrators. By a person who is not known that is urgent in History.

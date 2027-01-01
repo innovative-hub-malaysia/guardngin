@@ -528,6 +528,10 @@ group( 'goes: each of these alone stops it', static function () {
 	goes_ready();
 	same( 'stops: nothing does, so it goes', '', GuardNgin_Goes::stops( GOES_OFF, true ) );
 	GuardNgin_Goes::$older = 0;
+	// The clock can go on between the files and the backup. So the backup gets the second of the files here.
+	clearstatcache();
+	$same = max( array_map( 'filectime', array_merge( array( WP_PLUGIN_DIR . '/old-slider' ), glob( WP_PLUGIN_DIR . '/old-slider/*.php' ) ) ) );
+	$GLOBALS['options']['updraft_backup_history'] = array( $same => end( $GLOBALS['options']['updraft_backup_history'] ) );
 	same( 'stops: the files are of the same second as the backup, so nobody knows if they are in it', true, false !== strpos( GuardNgin_Goes::stops( GOES_OFF, true ), 'older than the last change' ) );
 	goes_backup( true );
 	same( 'stops: a backup of one second later has them', '', GuardNgin_Goes::stops( GOES_OFF, true ) );
