@@ -304,6 +304,7 @@ group( 'quiet: every hook', static function () {
 		'automatic_updates_complete',
 		'guardngin_fix_open',
 		'guardngin_keys',
+		'guardngin_memory', // lane memory
 		'guardngin_old_pictures',
 		'guardngin_pictures',
 		'guardngin_round',

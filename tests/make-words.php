@@ -18,7 +18,7 @@
 const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
-const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files) \(|rights-open$|left$|left-includes$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
+const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|more-memory) \(|rights-open$|left$|left-includes$|left-memory$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
@@ -103,6 +103,8 @@ const GN_LINE = array(
 	'security-php-version'  => 'The button tests the website and goes back when something does not work.',
 	'security-hsts'         => 'The button tests the website and goes back when something does not work.',
 	'security-includes'     => 'The button tests the website and goes back when something does not work.',
+	'php-memory'            => 'The button tests the website and goes back when something does not work.', // lane memory
+	'php-memory (full)'     => 'The button tests the website and goes back when something does not work.',
 	'security-https-address' => 'The button tests the website and goes back when something does not work.',
 	'security-https-redirect (rule)' => 'The button tests the website and goes back when something does not work.',
 	'security-https-redirect (home)' => 'The button tests the website and goes back when something does not work.',
@@ -158,6 +160,8 @@ const GN_BUTTONS = array(
 	// lane zoom.
 	'access-help'        => 'Fix',
 	'robot-off'          => 'Turn off',
+	// lane memory
+	'more-memory'        => 'Fix',
 );
 
 /**
@@ -223,11 +227,13 @@ const GN_ASKS = array(
 	'redirect-tidy'      => array( 'ask' => 'Put the list of redirects in order?', 'text' => 'Old addresses lead straight to the last page then, and none goes in a circle.', 'yes' => 'Put it in order', 'back' => 'The list of redirects is as it was before.' ),
 	'redirect-move'      => array( 'ask' => 'Take over the redirects of the plugin Redirection?', 'text' => 'GuardNgin does them then, and Redirection goes off. Nothing is deleted.', 'yes' => 'Take them over', 'back' => 'The plugin Redirection is turned on again. The redirects that came from it go out of GuardNgin.' ),
 	// lane clean.
-	'clean-*'            => array( 'ask' => 'Delete what {name} left behind?', 'text' => 'No plugin and no design here uses it. A copy stays for 30 days.', 'yes' => 'Delete it', 'all' => 1, 'back' => 'GuardNgin puts everything back from its copy.' ),
+	'clean-*'            => array( 'ask' => 'Delete what {name} left behind?', 'text' => 'No plugin and no design here uses it. A copy stays for 30 days.', 'yes' => 'Delete it', 'back' => 'GuardNgin puts everything back from its copy.' ),
 	'clean-managewp'     => array( 'ask' => 'Remove ManageWP from this website?', 'text' => 'A copy stays for 30 days. But its keys are deleted for ever: after Undo somebody has to connect the website there again.', 'yes' => 'Remove it', 'all' => 1, 'back' => 'ManageWP is installed again. Somebody has to connect the website there once more.' ),
 	'managewp-keep'      => array( 'ask' => 'Keep ManageWP?', 'text' => 'Say yes only when somebody still needs it. GuardNgin does not ask about it any more.', 'yes' => 'Keep it', 'back' => 'GuardNgin asks about ManageWP again.' ),
 	'clean-* (moved)'    => array( 'ask' => 'Delete the old enquiries of {name}?', 'text' => 'They stay in Form Vault. A copy stays for 30 days.', 'yes' => 'Delete them', 'back' => 'GuardNgin puts the old enquiries back from its copy.' ),
 	'moved-meant'        => array( 'ask' => 'Why are these enquiries not needed?', 'text' => 'The next person sees your reason.', 'yes' => 'Save', 'back' => 'GuardNgin asks about these enquiries again. What was deleted already has its own line in History.' ),
+	// lane memory
+	'more-memory'        => array( 'ask' => 'Give pages for visitors more memory?', 'text' => 'They get 256 MB, so they do not stop half-way. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Give it', 'back' => 'Pages for visitors have as much memory as before again. Some may stop half-way.' ),
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */

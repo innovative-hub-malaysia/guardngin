@@ -39,8 +39,8 @@ class GuardNgin_Admin {
 		add_action( 'wp_ajax_guardngin_php', array( __CLASS__, 'php_values' ) );
 	}
 
-	/** The checks and the dashboard, only when somebody looks at them. */
-	private static function load() {
+	/** The checks and the dashboard, only when somebody looks at them. The page Redirects has the menu of the dashboard. */
+	public static function load() {
 		guardngin_load_checks();
 		require_once GUARDNGIN_DIR . 'includes/class-guardngin-words.php';
 		require_once __DIR__ . '/class-guardngin-board.php';
@@ -241,7 +241,7 @@ class GuardNgin_Admin {
 			// With the line of History, so that the page can offer "Undo" at once. Not while a test in several requests goes on.
 			$log  = GuardNgin_Fixes::log();
 			$last = $log ? end( $log ) : array();
-			$key  = $r['ok'] && $last && $fix === $last['fix'] && ! empty( GuardNgin_Fixes::all()[ $fix ]['undo'] ) ? $last['key'] : '';
+			$key  = $r['ok'] && $last && ! isset( $last['open'] ) /* lane memory: not tested yet */ && $fix === $last['fix'] && ! empty( GuardNgin_Fixes::all()[ $fix ]['undo'] ) ? $last['key'] : '';
 			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => ! empty( $r['half'] ) || $fresh, 'fresh' => $fresh ) );
 		}
 		GuardNgin_Lock::give( $lock );

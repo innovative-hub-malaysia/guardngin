@@ -65,7 +65,11 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_post_meta_by_key( $key );
 		}
 		delete_transient( 'guardngin_php_token' );
-		delete_transient( 'guardngin_php_memory' ); // lane memory
+		// lane memory
+		delete_transient( 'guardngin_php_memory' );
+		delete_transient( 'guardngin_memory_tries' );
+		delete_option( 'guardngin_memory_copy' );
+		wp_clear_scheduled_hook( 'guardngin_memory' );
 		// lane clean: the copies of what removed plugins left behind, and the list of them.
 		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
@@ -97,6 +101,11 @@ if ( class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Incl
 	class_exists( 'GuardNgin_Https', false ) && GuardNgin_Https::leave();
 	GuardNgin_Headers::leave();
 	GuardNgin_Includes::is_ours() && GuardNgin_Includes::open();
+}
+// lane memory: its file in mu-plugins, and its lines in .user.ini. One for a whole network, and the main website knows the copy.
+if ( is_file( __DIR__ . '/includes/class-guardngin-memory.php' ) ) {
+	require_once __DIR__ . '/includes/class-guardngin-memory.php';
+	GuardNgin_Memory::out();
 }
 
 if ( is_multisite() ) {

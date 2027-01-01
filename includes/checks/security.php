@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // GuardNgin_Watch loads this file by itself. And in the request that updates GuardNgin, guardngin_load_checks() is still the one of
 // the version before.
-foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights' ) as $guardngin_file ) {
+foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -486,6 +486,9 @@ class GuardNgin_Check_Security {
 		$t = 'GuardNgin_Tools';
 		if ( ! GuardNgin_Sight::is_file( $file ) || ! GuardNgin_Sight::readable( $file ) ) {
 			return GuardNgin_Sight::can( 'file_get_contents' ) ? '' : null;
+		}
+		if ( GuardNgin_Memory::is_ours( $file ) ) {
+			return 'GuardNgin'; // lane memory: word for word. With one letter more it is a file like every other.
 		}
 		if ( ! GuardNgin_Sight::can( 'filesize', 'realpath' ) ) {
 			return null;

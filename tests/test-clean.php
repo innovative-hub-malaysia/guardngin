@@ -528,6 +528,1426 @@ group( 'clean: what a person took back stays so', static function () {
 	GuardNgin_Fixes::apply( 'clean-yarpp', 'tester' );
 	same( 'undone: after a refused click the point still says it', array( 'undone', 'failed' ), array( $why(), empty( array_slice( GuardNgin_Fixes::log(), -1 )[0]['ok'] ) ? 'failed' : 'ok' ) );
 } );
+
+// ---------------------------------------------------------------- 1.5.4: the clean-up never loses a copy.
+
+if ( ! function_exists( 'wp_clean_plugins_cache' ) ) {
+	function wp_clean_plugins_cache() {}
+}
+if ( ! function_exists( 'wp_login_url' ) ) {
+	function wp_login_url() {
+		return 'https://www.example.com/wp-login.php';
+	}
+}
+
+if ( ! function_exists( '_set_cron_array' ) ) {
+	/** What is there only as name => time stays so, see gn_cron_list(). */
+	function _set_cron_array( $all ) {
+		$own = array_filter( $GLOBALS['cron'], 'is_numeric' );
+		foreach ( $all as $time => $hooks ) {
+			if ( array_filter( $hooks ) ) {
+				$own[ $time ] = array_filter( $hooks );
+			}
+		}
+		$GLOBALS['cron'] = $own;
+		return true;
+	}
+}
+if ( ! function_exists( 'wp_unschedule_event' ) ) {
+	function wp_unschedule_event( $time, $hook, $args = array() ) {
+		unset( $GLOBALS['cron'][ $time ][ $hook ][ md5( serialize( $args ) ) ] );
+		if ( isset( $GLOBALS['cron'][ $time ] ) && ! array_filter( $GLOBALS['cron'][ $time ] ) ) {
+			unset( $GLOBALS['cron'][ $time ] );
+		}
+		return true;
+	}
+}
+
+/** A database in which a whole clean-up can run: tables with rows, the copies, and the settings of $GLOBALS['options']. */
+class Clean_Jobs extends Clean_Db {
+	/** Table => rows of id and text. */
+	public $rows = array();
+	/** Table => time of the last write, as the database tells it. */
+	public $written = array();
+	/** "job|thing|part" => n, sum, data. */
+	public $copies = array();
+	/** Questions with this in them get no answer. */
+	public $mute = '';
+	/** Somebody deleted the whole table with the copies. */
+	public $no_table = false;
+	/** Every change. */
+	public $did = array();
+	public function prepare( $sql, ...$args ) {
+		if ( preg_match( '~^SHOW TABLES|LIKE~', $sql ) ) {
+			return parent::prepare( $sql, ...$args );
+		}
+		$args = isset( $args[0] ) && is_array( $args[0] ) ? $args[0] : $args;
+		return preg_replace_callback( '~%[sd]~', static function ( $m ) use ( &$args ) {
+			$v = array_shift( $args );
+			return '%d' === $m[0] ? (string) (int) $v : "'" . addslashes( $v ) . "'";
+		}, $sql );
+	}
+	public function get_col_charset() {
+		return 'utf8mb4';
+	}
+	/** Rows of the copy that a question is about, in the order of its key. */
+	private function copies( $sql ) {
+		$out = array();
+		foreach ( $this->copies as $key => $row ) {
+			list( $job, $thing, $part ) = explode( '|', $key );
+			foreach ( array( 'job' => "'$job'", 'thing' => $thing, 'part' => $part ) as $name => $v ) {
+				if ( preg_match( "~\b$name = ('\w+'|\d+)~", preg_replace( '~IF\(.*?\)~', '', $sql ), $m ) && $m[1] !== $v ) {
+					continue 2;
+				}
+			}
+			$out[ $key ] = array( 'job' => $job, 'thing' => (int) $thing ) + $row;
+		}
+		uksort( $out, 'strnatcmp' );
+		return $out;
+	}
+	/** All answers, as rows with names. Null = this is a question for the parent. */
+	private function ask( $sql ) {
+		$this->last_error = '';
+		if ( $this->mute && false !== strpos( $sql, $this->mute ) ) {
+			$this->last_error = 'gone away';
+			return array();
+		}
+		if ( $this->no_table && false !== strpos( $sql, 'ab_guardngin_copy' ) ) {
+			$this->last_error = false === strpos( $sql, 'information_schema' ) ? 'no such table' : '';
+			return $this->last_error ? array() : array( array( 'c' => '0' ) );
+		}
+		if ( false !== strpos( $sql, 'information_schema_stats_expiry' ) ) {
+			return array( array( 'Variable_name' => 'information_schema_stats_expiry', 'Value' => '86400' ) );
+		}
+		if ( preg_match( "~^SELECT 1 AS here, .*option_name = '(\w+)'~", $sql, $m ) ) {
+			return array( array( 'here' => '1', 'v' => isset( $GLOBALS['options'][ $m[1] ] ) ? serialize( $GLOBALS['options'][ $m[1] ] ) : null ) );
+		}
+		if ( 0 === strpos( $sql, 'SELECT @@SESSION' ) ) {
+			return array( array( 'm' => '', 'z' => 'SYSTEM', 'f' => '1' ) );
+		}
+		if ( 0 === strpos( $sql, 'SHOW VARIABLES' ) || 0 === strpos( $sql, 'SELECT @@max' ) ) {
+			return array();
+		}
+		if ( preg_match( '~^SHOW CREATE TABLE `(\w+)`~', $sql, $m ) ) {
+			return isset( $this->tables[ $m[1] ] ) ? array( array( 't' => $m[1], 'c' => "CREATE TABLE `$m[1]` (`id` int, `t` text, PRIMARY KEY (`id`))" ) ) : array();
+		}
+		if ( 0 === strpos( $sql, 'SHOW INDEX' ) ) {
+			return array( array( 'Key_name' => 'PRIMARY', 'Column_name' => 'id', 'Non_unique' => 0, 'Sub_part' => null, 'Null' => '' ) );
+		}
+		if ( preg_match( "~information_schema\.TABLES .*TABLE_NAME = '(\w+)'~", $sql, $m ) ) {
+			$is = isset( $this->tables[ $m[1] ] ) || ( 'ab_guardngin_copy' === $m[1] && $this->copies );
+			if ( false !== strpos( $sql, 'COUNT(*)' ) ) {
+				return array( array( 'c' => $is ? '1' : '0' ) );
+			}
+			return $is ? array( array( 'kind' => 'BASE TABLE', 'engine' => 'InnoDB', 'n' => 1, 'size' => 100, 't' => isset( $this->written[ $m[1] ] ) ? (string) $this->written[ $m[1] ] : null ) ) : array();
+		}
+		if ( preg_match( '~information_schema\.TABLES .*TABLE_NAME IN \((.*)\)~', $sql, $m ) ) {
+			$out = array();
+			foreach ( array_intersect( array_keys( $this->tables ), explode( "', '", trim( $m[1], " '" ) ) ) as $name ) {
+				$out[] = array( 'name' => $name, 't' => isset( $this->written[ $name ] ) ? (string) $this->written[ $name ] : null );
+			}
+			return $out;
+		}
+		if ( false !== strpos( $sql, 'information_schema.COLUMNS' ) ) {
+			return array( array( 'name' => 'id', 'type' => 'int', 'charset' => null, 'extra' => '' ), array( 'name' => 't', 'type' => 'text', 'charset' => 'utf8mb4', 'extra' => '' ) );
+		}
+		if ( false !== strpos( $sql, 'information_schema' ) ) {
+			return array( array( 'c' => '0' ) );
+		}
+		if ( false !== strpos( $sql, 'FROM `ab_guardngin_copy`' ) ) {
+			$all = $this->copies( $sql );
+			if ( false !== strpos( $sql, 'GROUP BY job' ) || false !== strpos( $sql, 'DISTINCT job' ) ) {
+				$out = array();
+				foreach ( $all as $r ) {
+					$out[ $r['job'] ] = array( 'job' => $r['job'], 't' => (string) ( 1000000 === $r['thing'] ? $r['n'] : ( isset( $out[ $r['job'] ] ) ? $out[ $r['job'] ]['t'] : 0 ) ) );
+				}
+				return array_values( $out );
+			}
+			if ( false !== strpos( $sql, 'COUNT(*)' ) ) {
+				return array( array( 'c' => (string) count( $all ) ) );
+			}
+			return 0 === strpos( $sql, 'SELECT SUM' ) ? array( array( 'c' => '0' ) ) : array_map( static function ( $r ) {
+				return array_intersect_key( $r, array( 'n' => 1, 'sum' => 1, 'data' => 1 ) );
+			}, array_values( $all ) );
+		}
+		if ( preg_match( '~option_name IN \(([^)]*)\)~', $sql, $m ) ) {
+			$out = array();
+			foreach ( array_intersect_key( $GLOBALS['options'], array_flip( explode( "', '", trim( $m[1], " '" ) ) ) ) as $name => $v ) {
+				$out[] = array( 'option_name' => $name, 'v' => is_scalar( $v ) ? (string) $v : serialize( $v ), 'autoload' => 'on' );
+			}
+			return $out;
+		}
+		if ( preg_match( '~FROM `(ab_\w+)`~', $sql, $m ) && isset( $this->rows[ $m[1] ] ) ) {
+			$rows = $this->rows[ $m[1] ];
+			if ( preg_match( '~`id` > (\d+)~', $sql, $w ) ) {
+				$rows = array_values( array_filter( $rows, static function ( $r ) use ( $w ) {
+					return (int) $r[0] > (int) $w[1];
+				} ) );
+			}
+			if ( false !== strpos( $sql, 'COUNT(*)' ) ) {
+				return array( array( 'c' => (string) ( strpos( $sql, 'LIMIT 1 )' ) ? min( 1, count( $rows ) ) : count( $rows ) ) ) );
+			}
+			return array_map( static function ( $r ) use ( $sql ) {
+				return false !== strpos( $sql, 'OCTET_LENGTH' ) ? array( 's' => (string) strlen( $r[1] ) ) : array( 'id' => (string) $r[0], 't' => $r[1] );
+			}, preg_match( '~LIMIT (\d+)$~', $sql, $l ) ? array_slice( $rows, 0, (int) $l[1] ) : $rows );
+		}
+		return null;
+	}
+	public function get_row( $q = null, $how = '' ) {
+		$all = is_string( $q ) ? $this->ask( $q ) : null;
+		return $all ? ( ARRAY_N === $how ? array_values( $all[0] ) : $all[0] ) : null;
+	}
+	public function get_var( $q ) {
+		$all = is_string( $q ) ? $this->ask( $q ) : null;
+		if ( is_array( $q ) && preg_match( '~^SHOW TABLES~', $q[0] ) && false !== strpos( $q[1][0], 'guardngin' ) ) {
+			return $this->no_table ? null : 'ab_guardngin_copy';
+		}
+		if ( is_array( $q ) && false !== strpos( $q[0], 'information_schema' ) ) {
+			return '0';
+		}
+		return null === $all ? parent::get_var( $q ) : ( $all ? array_values( $all[0] )[0] : null );
+	}
+	public function get_col( $q ) {
+		$all = is_string( $q ) ? $this->ask( $q ) : null;
+		return null === $all ? parent::get_col( $q ) : array_map( static function ( $r ) {
+			return array_values( $r )[0];
+		}, $all );
+	}
+	public function get_results( $q = null, $how = '' ) {
+		$all = is_string( $q ) ? $this->ask( $q ) : null;
+		return null === $all ? parent::get_results( $q ) : ( ARRAY_N === $how ? array_map( 'array_values', $all ) : $all );
+	}
+	public function query( $q ) {
+		$this->last_error = '';
+		if ( ! is_string( $q ) || 0 === strpos( $q, 'SET ' ) ) {
+			return 0;
+		}
+		$this->did[] = substr( $q, 0, 60 );
+		if ( $this->mute && false !== strpos( $q, $this->mute ) ) {
+			$this->last_error = 'gone away';
+			return false;
+		}
+		if ( $this->no_table && false !== strpos( $q, 'ab_guardngin_copy' ) ) {
+			$this->no_table   = 0 !== strpos( $q, 'CREATE TABLE' );
+			$this->last_error = $this->no_table ? 'no such table' : '';
+			return $this->no_table ? false : 0;
+		}
+		if ( preg_match( "~^REPLACE INTO `ab_guardngin_copy` .* VALUES \( '(\w+)', (\d+), (\d+), (\d+), '(\w+)', x'(\w+)' \)$~", $q, $m ) ) {
+			$this->copies[ "$m[1]|$m[2]|$m[3]" ] = array( 'n' => $m[4], 'sum' => $m[5], 'data' => hex2bin( $m[6] ) );
+			return 1;
+		}
+		if ( 0 === strpos( $q, 'DELETE FROM `ab_guardngin_copy`' ) ) {
+			$go           = $this->copies( $q );
+			$go           = array_slice( strpos( $q, 'ORDER BY thing, part' ) ? $go : array_reverse( $go, true ), 0, 50, true );
+			$this->copies = array_diff_key( $this->copies, $go );
+			return count( $go );
+		}
+		if ( 0 === strpos( $q, 'RENAME TABLE' ) ) {
+			preg_match_all( '~`(\w+)` TO `(\w+)`~', $q, $m, PREG_SET_ORDER );
+			foreach ( $m as $x ) {
+				if ( ! isset( $this->tables[ $x[1] ] ) || isset( $this->tables[ $x[2] ] ) ) {
+					return false;
+				}
+			}
+			foreach ( $m as $x ) {
+				foreach ( array( 'tables', 'rows', 'written' ) as $what ) {
+					if ( isset( $this->{$what}[ $x[1] ] ) ) {
+						$this->{$what}[ $x[2] ] = $this->{$what}[ $x[1] ];
+						unset( $this->{$what}[ $x[1] ] );
+					}
+				}
+			}
+			return 0;
+		}
+		if ( preg_match( '~^DROP TABLE IF EXISTS `(\w+)`~', $q, $m ) ) {
+			unset( $this->tables[ $m[1] ], $this->rows[ $m[1] ], $this->written[ $m[1] ] );
+			return 0;
+		}
+		if ( preg_match( '~^CREATE TABLE `(\w+)`~', $q, $m ) ) {
+			$this->tables[ $m[1] ] = 1;
+			$this->rows[ $m[1] ]   = array();
+			return 0;
+		}
+		if ( preg_match( '~^REPLACE INTO `(\w+)`~', $q, $m ) ) {
+			preg_match_all( "~\((\d+),(?:_utf8mb4 x'(\w*)'|'')\)~", $q, $rows, PREG_SET_ORDER );
+			foreach ( $rows as $r ) {
+				$this->rows[ $m[1] ][] = array( $r[1], isset( $r[2] ) ? hex2bin( $r[2] ) : '' );
+			}
+			$this->written[ $m[1] ] = time();
+			return count( $rows );
+		}
+		if ( preg_match( "~^DELETE FROM ab_options WHERE option_name = '(\w+)'~", $q, $m ) ) {
+			unset( $GLOBALS['options'][ $m[1] ] );
+			return 1;
+		}
+		if ( preg_match( "~^INSERT IGNORE INTO ab_options .* SELECT '(\w+)', .*x'(\w+)'~", $q, $m ) ) {
+			$GLOBALS['options'] += array( $m[1] => hex2bin( $m[2] ) );
+			return 1;
+		}
+		return 0;
+	}
+}
+
+/**
+ * A website on which Wordfence is gone since 40 days: two tables, a folder and a setting.
+ *
+ * @param array $options More settings.
+ * @return Clean_Jobs
+ */
+function clean_wordfence( $options = array() ) {
+	clean_site( array( 'wflogs/rules.php' => 'rules', 'wflogs/ips.php' => 'ips' ), array(), $options + array( 'wordfence_version' => '7.11', GuardNgin_Clean::SEEN => array( 'wordfence' => time() - 40 * DAY_IN_SECONDS ) ) );
+	foreach ( array( 'rules', 'ips' ) as $file ) {
+		touch( WP_CONTENT_DIR . "/wflogs/$file.php", time() - 50 * DAY_IN_SECONDS );
+	}
+	$db = new Clean_Jobs();
+	foreach ( array( 'options', 'posts', 'wfhits', 'wfconfig' ) as $t ) {
+		$db->tables[ "ab_$t" ] = 1;
+	}
+	$db->rows        = array( 'ab_wfhits' => array( array( 1, 'one' ), array( 2, 'two' ) ), 'ab_wfconfig' => array( array( 5, 'five' ) ) );
+	$GLOBALS['wpdb'] = $db;
+	$GLOBALS['types']  = array();
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 200, 'headers' => array(), 'body' => '<html>Hello</html>' );
+	};
+	GuardNgin_Clean::$pause = null;
+	return $db;
+}
+
+/** At a place of the clean-up, something happens once. */
+function clean_at( $place, $do ) {
+	$n                      = 0;
+	GuardNgin_Clean::$pause = static function ( $name ) use ( $place, $do, &$n ) {
+		if ( $name === $place && ! $n++ ) {
+			$do();
+		}
+	};
+}
+
+/** What is there of Wordfence. */
+function clean_left() {
+	$db  = $GLOBALS['wpdb'];
+	$old = array_filter( array_keys( $db->tables ), static function ( $t ) {
+		return false !== strpos( $t, 'guardngin_old' );
+	} );
+	$dir = WP_CONTENT_DIR . '/wflogs';
+	return array(
+		'tables'  => array_values( array_intersect( array( 'ab_wfhits', 'ab_wfconfig' ), array_keys( $db->tables ) ) ),
+		'folder'  => is_dir( $dir ) ? dir_names( $dir ) : array(),
+		'setting' => isset( $GLOBALS['options']['wordfence_version'] ) ? $GLOBALS['options']['wordfence_version'] : '',
+		'aside'   => count( $old ),
+	);
+}
+const CLEAN_ALL  = array( 'tables' => array( 'ab_wfhits', 'ab_wfconfig' ), 'folder' => array( 'ips.php', 'rules.php' ), 'setting' => '7.11', 'aside' => 0 );
+const CLEAN_NONE = array( 'tables' => array(), 'folder' => array(), 'setting' => '', 'aside' => 0 );
+
+/** Two looks, the second one a day later: only then a copy goes. */
+function clean_over( $time = 0 ) {
+	$time = $time ? $time : time();
+	GuardNgin_Clean::expire( $time );
+	GuardNgin_Clean::expire( $time + DAY_IN_SECONDS );
+}
+
+/** PHP is killed at this place. */
+function clean_kill( $place ) {
+	clean_at( $place, static function () {
+		throw new RuntimeException( 'PHP was killed here.' );
+	} );
+}
+
+/** Undo of the line that a job has. */
+function clean_undo( $key ) {
+	return GuardNgin_Clean::undo( array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => array( 'job' => $key ) ) );
+}
+
+/** From now on no page of the website opens. */
+function clean_broken() {
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+	};
+}
+
+/** End what a test of a clean-up changed. */
+function clean_end() {
+	GuardNgin_Clean::$pause = null;
+	unset( $GLOBALS['server'], $GLOBALS['types'] );
+	clean_site();
+}
+
+group( 'clean: a whole clean-up, and Undo', static function () {
+	$db = clean_wordfence();
+	$r  = GuardNgin_Clean::start( 'wordfence', false );
+	same( 'whole: all of it went, and it says so', array( true, CLEAN_NONE, true ), array( $r['ok'], clean_left(), 0 === strpos( $r['message'], 'Deleted what Wordfence left behind: 2 tables, 1 folder and 1 setting. The website was tested. A copy stays until ' ) ) );
+	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => $r['new'] ) );
+	same( 'whole: Undo brings all of it back', array( true, CLEAN_ALL, array( array( '1', 'one' ), array( '2', 'two' ) ) ), array( $r['ok'], clean_left(), $db->rows['ab_wfhits'] ) );
+	same( 'whole: and its copy is not needed any more', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+	clean_end();
+} );
+
+group( 'clean: a copy never goes because the list of jobs is not there', static function () {
+	$made = static function ( $days ) {
+		$db = clean_wordfence();
+		$r  = GuardNgin_Clean::start( 'wordfence', false );
+		// The days go by: for the job, and for the note beside its copy.
+		$key = $r['new']['job'];
+		$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['done'] -= $days * DAY_IN_SECONDS;
+		$job = $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ];
+		isset( $db->copies[ "$key|1000000|0" ] ) && GuardNgin_Clean_Copy::note( $key, $job, $job['done'] );
+		return array( $db, $key, array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => $r['new'] ) );
+	};
+	list( $db, $key ) = $made( 5 );
+	$all  = $db->copies;
+	$jobs = $GLOBALS['options'][ GuardNgin_Clean::JOBS ];
+	// WordPress gives "not there" for an option that the database did not give.
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	$db->mute = 'ab_options';
+	GuardNgin_Clean::expire();
+	same( 'copy: the list cannot be read, so nothing is deleted', array( array_keys( $all ), false ), array( array_keys( $db->copies ), isset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] ) ) );
+	$db->mute = '';
+	GuardNgin_Clean::expire();
+	same( 'copy: the list is gone, and the copy brings its job back', array( array_keys( $all ), array( $key ) ), array( array_keys( $db->copies ), array_keys( GuardNgin_Clean::jobs() ) ) );
+	$i = GuardNgin_Clean_Look::gone( (object) array( 'data' => array() ) );
+	same( 'copy: a person sees it, with its last day', array( array( 'house-copies-kept', 'info', 'team' ), true ), array( array( $i[0]['id'], $i[0]['status'], $i[0]['who'] ), false !== strpos( $i[0]['detail'], 'A copy of what Wordfence left: it stays until ' . wp_date( 'Y-m-d', $jobs[ $key ]['done'] + 30 * DAY_IN_SECONDS ) . '.' ) ) );
+	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => array( 'job' => $key ) ) );
+	same( 'copy: and Undo works', array( true, CLEAN_ALL ), array( $r['ok'], clean_left() ) );
+
+	list( $db, $key, $line ) = $made( 5 );
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	$r = GuardNgin_Clean::undo( $line );
+	same( 'copy: Undo finds it also before the next look', array( true, CLEAN_ALL ), array( $r['ok'], clean_left() ) );
+
+	list( $db, $key, $line ) = $made( 5 );
+	$jobs                    = $GLOBALS['options'][ GuardNgin_Clean::JOBS ];
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	$db->mute = 'ab_options';
+	$r        = GuardNgin_Clean::undo( $line );
+	same( 'copy: Undo without an answer does not say that there is none', array( false, false ), array( $r['ok'], strpos( $r['message'], 'no copy any more' ) ) );
+	$db->mute = '';
+
+	// One copy is lost from the list, another one is in it.
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ] = array( 'cother' => array( 'slug' => 'yarpp', 'state' => 'done', 'done' => time(), 'things' => array() ) );
+	GuardNgin_Clean::expire();
+	same( 'copy: an old list came back, without this one', array( array( 'cother', $key ), true ), array( array_keys( GuardNgin_Clean::jobs() ), count( $db->copies ) > 4 ) );
+
+	list( $db, $key ) = $made( 31 );
+	$all = count( $db->copies );
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	GuardNgin_Clean::expire();
+	same( 'copy: never in the request that finds no list, also when its days are over', $all, count( $db->copies ) );
+	// It was looked at before, so only the missing answer, or the copy without a job, keeps it here.
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['seen'] = time() - 2 * DAY_IN_SECONDS;
+	foreach ( array( 'GROUP BY job', GuardNgin_Clean_Timer::AT ) as $mute ) {
+		$db->mute = $mute;
+		GuardNgin_Clean::expire();
+		same( "copy: no answer to one question, so nothing is deleted: $mute", $all, count( $db->copies ) );
+	}
+	$db->mute               = '';
+	$db->copies['cx|0|0'] = array( 'n' => '1', 'sum' => '', 'data' => '' );
+	GuardNgin_Clean::expire();
+	same( 'copy: not in a request that finds another one without a job', $all + 2, count( $db->copies ) );
+	unset( $db->copies['cx|0|0'], $db->copies['cx|1000000|0'], $GLOBALS['options'][ GuardNgin_Clean::JOBS ]['cx'] );
+	clean_over();
+	same( 'copy: after its 30 days it goes', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+
+	// Undo on the last day, and PHP was killed in the middle of it.
+	list( $db, $key, $line ) = $made( 31 );
+	clean_kill( 'built' );
+	GuardNgin_Clean::undo( $line );
+	GuardNgin_Clean::$pause = null;
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['seen'] = time() - 2 * DAY_IN_SECONDS;
+	$all = count( $db->copies );
+	GuardNgin_Clean::expire();
+	same( 'copy: its days are over while Undo works with it, so it stays', $all, count( $db->copies ) );
+	GuardNgin_Clean::go();
+	same( 'copy: and Undo comes to its end', array( CLEAN_ALL, array() ), array( clean_left(), $db->copies ) );
+
+	// A large copy goes in portions, and the note is the last one.
+	for ( $n = 0; $n < 60; $n++ ) {
+		$db->copies[ "cy|0|$n" ] = array( 'n' => '1', 'sum' => '', 'data' => '' );
+	}
+	GuardNgin_Clean_Copy::note( 'cy', array( 'slug' => 'wordfence', 'state' => 'done', 'done' => 1, 'things' => array() ), 1 );
+	GuardNgin_Job::clock( 0 );
+	$r = GuardNgin_Clean_Copy::forget( 'cy' );
+	GuardNgin_Job::clock( null );
+	same( 'copy: a part of it is deleted, and what is left still knows its age', array( false, 11, array( 'cy' => 1 ) ), array( $r, count( $db->copies ), GuardNgin_Clean_Copy::there() ) );
+	$db->copies = array();
+
+	list( $db, $key ) = $made( 31 );
+	$db->copies[ "$key|1000000|0" ]['n'] = (string) time();
+	clean_over();
+	same( 'copy: the job says that its days are over, the note beside it does not', true, count( $db->copies ) > 4 );
+
+	// Made by 1.5.3, without a note.
+	list( $db, $key ) = $made( 5 );
+	unset( $db->copies[ "$key|1000000|0" ] );
+	GuardNgin_Clean::expire();
+	same( 'copy: one of an older version gets its note, with its own age', (string) $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['done'], $db->copies[ "$key|1000000|0" ]['n'] );
+	unset( $db->copies[ "$key|1000000|0" ], $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	$all = count( $db->copies );
+	GuardNgin_Clean::expire();
+	$job = current( GuardNgin_Clean::jobs() );
+	same( 'copy: nobody knows what is in it. It stays 30 days from now, and a person sees it', array( $all + 1, true, true ), array( count( $db->copies ), $job['done'] > time() - 5, false !== strpos( GuardNgin_Clean::open_copies()[0], 'nobody knows any more what is in it' ) ) );
+	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => array( 'job' => $key ) ) );
+	same( 'copy: and Undo says that', array( false, true ), array( $r['ok'], false !== strpos( $r['message'], 'does not know any more what is in this copy' ) ) );
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'copy: after these days it goes too', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+
+	// A job whose list cannot be read keeps its place, and nothing is written over the list.
+	$db = clean_wordfence();
+	clean_at( 'tables away', static function () {
+		throw new RuntimeException( 'PHP was killed here.' );
+	} );
+	GuardNgin_Clean::start( 'wordfence', false );
+	$at       = $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ];
+	$jobs     = $GLOBALS['options'][ GuardNgin_Clean::JOBS ];
+	$db->mute = 'AS here';
+	GuardNgin_Clean::go();
+	same( 'job: it waits for an answer, with its place', array( $at['step'], 1, 2 ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], count( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] ), clean_left()['aside'] ) );
+	$db->mute = '';
+	unset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] );
+	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => array( 'job' => $at['key'] ) ) );
+	same( 'job: without its place it comes to its end first, and Undo waits', array( false, true, 2 ), array( $r['ok'], false !== strpos( $r['message'], 'brings it to its end first' ), clean_left()['aside'] ) );
+	$GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] = $at;
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	GuardNgin_Clean::go();
+	same( 'job: its list is gone while two tables are aside, and it still comes to its end', array( CLEAN_NONE, 'done' ), array( clean_left(), current( GuardNgin_Clean::jobs() )['state'] ) );
+
+	// The database stops to answer in the middle of a job.
+	$other = array( 'cother' => array( 'slug' => 'yarpp', 'state' => 'done', 'done' => time(), 'things' => array() ) );
+	$db    = clean_wordfence( array( GuardNgin_Clean::JOBS => $other ) );
+	clean_at( 'copy', static function () {
+		$GLOBALS['wpdb']->mute = 'AS here';
+	} );
+	GuardNgin_Clean::start( 'wordfence', false );
+	same( 'job: a list that cannot be read is not written again without the others', $other['cother'], GuardNgin_Clean::jobs()['cother'] );
+
+	// Everything is back, but the database does not delete the copy now.
+	$db       = clean_wordfence();
+	$r        = GuardNgin_Clean::start( 'wordfence', false );
+	$line     = array( 'fix' => 'clean-wordfence', 'key' => 'k', 'new' => $r['new'] );
+	$db->mute = 'DELETE FROM `ab_guardngin_copy`';
+	$r        = GuardNgin_Clean::undo( $line );
+	$db->mute = '';
+	same( 'over: Undo worked, and the rest of the copy is nothing for a person', array( true, CLEAN_ALL, true, array(), false ), array( $r['ok'], clean_left(), count( $db->copies ) > 4, GuardNgin_Clean::open_copies(), GuardNgin_Clean::undo( $line )['ok'] ) );
+	GuardNgin_Clean::expire();
+	same( 'over: it goes with the next look', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+	clean_end();
+} );
+
+group( 'clean: something disappears during the clean-up', static function () {
+	$run = static function ( $place, $do ) {
+		$db = clean_wordfence();
+		clean_at( $place, $do );
+		$r = GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		return array( $db, $r );
+	};
+	$no_dir = static function () {
+		wipe( WP_CONTENT_DIR . '/wflogs' );
+	};
+	foreach ( array( 'away', 'tables away' ) as $place ) {
+		list( $db, $r ) = $run( $place, $no_dir );
+		same( "gone: a folder, at '$place': it goes back, with all the rest at its place", array( false, array( 'folder' => array() ) + CLEAN_ALL ), array( $r['ok'], array( 'folder' => clean_left()['folder'] ) + clean_left() ) );
+		same( "gone: it claims nothing, at '$place'", array( false, false, true ), array( strpos( $r['message'], 'Deleted what' ), strpos( $r['message'], 'was tested' ), false !== strpos( $r['message'], 'somebody deleted it meanwhile, and its copy stays until ' ) ) );
+		GuardNgin_Clean::expire();
+		$has = count( $db->copies );
+		clean_over( time() + 31 * DAY_IN_SECONDS );
+		same( "gone: its copy stays its 30 days, at '$place'", array( true, 0 ), array( $has > 4, count( $db->copies ) ) );
+	}
+	list( $db, $r ) = $run( 'away', static function () {
+		unset( $GLOBALS['wpdb']->tables['ab_wfhits'], $GLOBALS['wpdb']->rows['ab_wfhits'] );
+	} );
+	same( 'gone: a table. The others are at their place', array( false, array( 'ab_wfconfig' ), array( 'ips.php', 'rules.php' ), '7.11', 0 ), array_merge( array( $r['ok'] ), array_values( clean_left() ) ) );
+	same( 'gone: a person sees that copy', true, false !== strpos( implode( GuardNgin_Clean::open_copies() ), 'the table ab_wfhits: somebody deleted it meanwhile' ) );
+
+	// A page did not open after that, and a table that is moved aside disappeared.
+	$db = clean_wordfence();
+	clean_at( 'test', static function () {
+		foreach ( array_keys( $GLOBALS['wpdb']->tables ) as $t ) {
+			if ( preg_match( '~guardngin_old_\w+_0$~', $t ) ) {
+				unset( $GLOBALS['wpdb']->tables[ $t ], $GLOBALS['wpdb']->rows[ $t ] );
+			}
+		}
+		$GLOBALS['server'] = static function () {
+			return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+		};
+	} );
+	$r = GuardNgin_Clean::start( 'wordfence', false );
+	same( 'gone: and a page did not open: back, not forward', array( false, array( 'ab_wfconfig' ), array( 'ips.php', 'rules.php' ), '7.11', 0 ), array_merge( array( $r['ok'] ), array_values( clean_left() ) ) );
+	same( 'gone: with both reasons', array( 0, true ), array( strpos( $r['message'], 'After the clean-up a page of the website did not open as before' ), false !== strpos( $r['message'], 'somebody deleted it meanwhile' ) ) );
+
+	// The database does not say if the copy of that one is there.
+	$db = clean_wordfence();
+	clean_at( 'light back', static function () {
+		$GLOBALS['wpdb']->mute = 'COUNT(*) FROM `ab_guardngin_copy`';
+	} );
+	$pause = GuardNgin_Clean::$pause;
+	GuardNgin_Clean::$pause = static function ( $name ) use ( $pause, $no_dir ) {
+		'tables away' === $name && $no_dir();
+		$pause( $name );
+	};
+	GuardNgin_Clean::start( 'wordfence', false );
+	same( 'gone: without an answer the copy stays, and it is asked again', array( 'back', true ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], count( $db->copies ) > 4 ) );
+
+	// Somebody made a table again while the old one is aside.
+	list( $db, $r ) = $run( 'test', static function () {
+		$GLOBALS['wpdb']->tables['ab_wfhits'] = 1;
+		$GLOBALS['wpdb']->rows['ab_wfhits']   = array( array( 9, 'new' ) );
+		$GLOBALS['server']                    = static function () {
+			return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+		};
+	} );
+	same( 'again: nothing is written over, the rest is back, and it has an end', array( false, array( array( 9, 'new' ) ), 1, '7.11', array( 'ips.php', 'rules.php' ), false ), array( $r['ok'], $db->rows['ab_wfhits'], clean_left()['aside'], clean_left()['setting'], clean_left()['folder'], isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+	same( 'again: it says where the one from before is', 1, preg_match( '~the table ab_wfhits: somebody made it again meanwhile, and the one from before stays as ab_guardngin_old_\w+_0 until ~', $r['message'] ) );
+	clean_over( time() + 28 * DAY_IN_SECONDS );
+	$has = clean_left()['aside'];
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'again: it stays 30 days, and only that one goes then', array( 1, 0, array( array( 9, 'new' ) ), array() ), array( $has, clean_left()['aside'], $db->rows['ab_wfhits'], $db->copies ) );
+
+	// Everything ran, but one thing was gone before the last step: only what really went is counted.
+	list( $db, $r ) = $run( 'drop', static function () {} );
+	same( 'claim: all of it', true, false !== strpos( $r['message'], ': 2 tables, 1 folder and 1 setting. The website was tested.' ) );
+	$db = clean_wordfence();
+	$n  = 0;
+	GuardNgin_Clean::$pause = static function ( $name ) use ( &$n ) {
+		if ( 'test' === $name && ! $n++ ) {
+			foreach ( glob( WP_CONTENT_DIR . '/guardngin/clean/old-*' ) as $dir ) {
+				wipe( $dir );
+			}
+		}
+	};
+	$r = GuardNgin_Clean::start( 'wordfence', false );
+	same( 'claim: the folder was not deleted by GuardNgin', array( true, true ), array( $r['ok'], false !== strpos( $r['message'], ': 2 tables and 1 setting. The website was tested.' ) ) );
+	clean_wordfence();
+	clean_at( 'drop', static function () {
+		throw new RuntimeException( 'PHP was killed here.' );
+	} );
+	GuardNgin_Clean::start( 'wordfence', false );
+	$key = key( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	foreach ( $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['pages'] as $n => $page ) {
+		unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['pages'][ $n ]['again'] );
+	}
+	GuardNgin_Clean::go();
+	$say = json_encode( $GLOBALS['options'] );
+	same( 'claim: no page was opened, so nobody says that it was tested', array( true, false ), array( false !== strpos( $say, 'Deleted what Wordfence left behind: 2 tables, 1 folder and 1 setting. A copy stays until' ), strpos( $say, 'The website was tested' ) ) );
+	clean_end();
+} );
+
+group( 'clean: the plugin comes back during the clean-up', static function () {
+	$back = static function () {
+		mkdir( WP_PLUGIN_DIR . '/wordfence', 0755, true );
+		file_put_contents( WP_PLUGIN_DIR . '/wordfence/wordfence.php', '<?php // Wordfence.' );
+	};
+	foreach ( array( 'folder away' => 'before the settings', 'compared' => 'before the settings', 'test' => 'before the last step' ) as $place => $when ) {
+		$db = clean_wordfence();
+		clean_at( $place, $back );
+		$r = GuardNgin_Clean::start( 'wordfence', false );
+		same( "back: $when, so they were " . ( 'test' === $place ? 'deleted and came back' : 'never deleted' ), 'test' === $place ? 1 : 0, count( preg_grep( '~^DELETE FROM ab_options~', $db->did ) ) );
+		same( "back: $when, at '$place'", array( false, CLEAN_ALL, true ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], 'Wordfence was installed again meanwhile. So everything is as before.' ) ) );
+	}
+	clean_wordfence();
+	clean_at( 'compared', static function () {
+		chmod( WP_PLUGIN_DIR, 0 );
+	} );
+	$r = GuardNgin_Clean::start( 'wordfence', false );
+	chmod( WP_PLUGIN_DIR, 0755 );
+	same( 'back: nobody can look, so it goes back and says that', array( false, CLEAN_ALL, true ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], 'GuardNgin could not look if Wordfence is still gone.' ) ) );
+	clean_end();
+} );
+
+group( 'clean: somebody else may use it, and a person decides', static function () {
+	$look = static function () {
+		return GuardNgin_Clean_Look::gone( (object) array( 'data' => array() ) )[0];
+	};
+	$since = time() - 40 * DAY_IN_SECONDS;
+	$day   = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
+	$ask   = 'Is Wordfence still installed somewhere that uses this database or this folder? Then do not delete it.';
+	$old   = array( 'ab_wfhits' => $since + DAY_IN_SECONDS - 60, 'ab_wfconfig' => $since );
+	$no_time = ' For some or all of it, the time of the last change is not known.';
+
+	$db          = clean_wordfence();
+	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
+	$i           = $look();
+	same( 'else: a table with new rows is a question with a button, and the day is in it', array( 'ask', 'clean-wordfence', true ), array( $i['status'], $i['fix'], false !== strpos( $i['detail'], "After Wordfence went: table ab_wfhits (written or moved on $day)." ) ) );
+	same( 'else: it says what to look for, once, and the question on the button does too', array( 1, 1 ), array( substr_count( $i['detail'], $ask ), substr_count( $i['confirm'], $ask ) ) );
+	$pop = GuardNgin_Words::ask( 'clean-wordfence', $i['confirm'], $i['title'] );
+	same( 'else: in the pop-up too', array( 'Delete what Wordfence left behind?', "No plugin and no design here uses it. $ask A copy stays for 30 days." ), array( $pop['ask'], preg_replace( '~ Undo is in History\.$~', '', $pop['text'] ) ) );
+	$r = GuardNgin_Clean::start( 'wordfence', false );
+	same( 'else: a person decided, so all of it goes', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
+
+	// The website was moved to another server, so every time is new.
+	$db          = clean_wordfence();
+	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS, 'ab_wfconfig' => time() - DAY_IN_SECONDS );
+	touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - DAY_IN_SECONDS );
+	$i = $look();
+	same( 'else: after a move nothing stays for ever', array( 'ask', 'clean-wordfence', false, true ), array( $i['status'], $i['fix'], strpos( $i['detail'], 'GuardNgin does not touch' ), false !== strpos( $i['detail'], "folder wp-content/wflogs (written or moved on $day)" ) ) );
+	$r = GuardNgin_Clean::start( 'wordfence', false );
+	same( 'else: and a click takes it away', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
+
+	// A file that the plugin does not write is a reason to stay, with its name.
+	clean_wordfence();
+	file_put_contents( WP_CONTENT_DIR . '/wflogs/my-photo.jpg', 'x' );
+	same( 'else: a folder with the file of somebody else is never touched', true, false !== strpos( $look()['detail'], 'GuardNgin does not touch: folder wp-content/wflogs (there is a file in it that this plugin does not write).' ) );
+
+	// At night: the settings beside such a table stay too.
+	$zone = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
+	$db   = clean_wordfence();
+	for ( $h = -11; $h <= 12 && ! GuardNgin_Schedule::is_night(); $h++ ) {
+		$GLOBALS['zone'] = sprintf( '%s%02d:00', $h < 0 ? '-' : '+', abs( $h ) );
+	}
+	GuardNgin_Runner::$timed = true;
+	$db->written             = $old;
+	same( 'night: nobody wrote, so the settings go by themselves', array( true, 'fix' ), array( GuardNgin_Schedule::is_night(), $look()['status'] ) );
+	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
+	same( 'night: somebody wrote into a table, so a person is asked', 'ask', $look()['status'] );
+	$r = GuardNgin_Clean::start( 'wordfence', true );
+	same( 'night: and nothing goes by itself', array( false, CLEAN_ALL, true, array(), array() ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], 'A person decides.' ), $db->copies, GuardNgin_Clean::jobs() ) );
+	$db->written = $old;
+	touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - DAY_IN_SECONDS );
+	same( 'night: the same for a folder', array( 'ask', false, CLEAN_ALL ), array( $look()['status'], GuardNgin_Clean::start( 'wordfence', true )['ok'], clean_left() ) );
+	// The table itself cannot be copied. Its settings still wait for a person.
+	$has = array( 'tables' => array(), 'folders' => array(), 'options' => array( 'wordfence_version' => 4 ), 'jobs' => array(), 'stay' => array( 'table ab_wfhits' => 'x' ), 'dark' => false, 'where' => 'this database' );
+	same( 'night: also when only the settings can go', array( array( 'ask', 'clean-wordfence' ), array( 'fix', 'clean-wordfence' ) ), array_map( static function ( $late ) use ( $has ) {
+		$i = GuardNgin_Clean_Look::item( 'wordfence', $has + array( 'late' => $late ) );
+		return array( $i['status'], $i['fix'] );
+	}, array( array( 'table ab_wfhits (written or moved on 2026-12-30)' ), array() ) ) );
+	// The database does not say when somebody wrote.
+	$db          = clean_wordfence();
+	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
+	$db->mute    = 'UPDATE_TIME';
+	same( 'night: no answer is not the same as no time', array( null, null, true ), array( GuardNgin_Clean_Copy::written( array( 'ab_wfhits' ) ), GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array() ) )['late'], GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array() ) )['dark'] ) );
+	$i = $look();
+	same( 'night: no answer, so a person is asked', array( 'ask', 1, 1 ), array( $i['status'], substr_count( $i['detail'], $ask ), substr_count( $i['detail'], $no_time ) ) );
+	$r = GuardNgin_Clean::start( 'wordfence', true );
+	same( 'night: and the settings wait for an answer', array( CLEAN_ALL, 'prove', array() ), array( clean_left(), $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], $db->copies ) );
+	$db->mute = '';
+	GuardNgin_Clean::go();
+	same( 'night: the answer is that somebody wrote, so nothing goes', array( CLEAN_ALL, array() ), array( clean_left(), GuardNgin_Clean::jobs() ) );
+	$i = GuardNgin_Clean_Look::item( 'wordfence', $has + array( 'late' => null ) );
+	same( 'night: no answer, and only settings can go', array( 'info', false ), array( $i['status'], isset( $i['fix'] ) && $i['fix'] ) );
+	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'dark' => true ) + $has + array( 'late' => array() ) );
+	same( 'night: the times are not known, and the point says it', array( 'fix', 1 ), array( $i['status'], substr_count( $i['detail'], $no_time ) ) );
+
+	$db          = clean_wordfence();
+	$db->written = $old;
+	$r           = GuardNgin_Clean::start( 'wordfence', true );
+	same( 'night: without that only the setting goes', array( true, array( 'setting' => '' ) + CLEAN_ALL ), array( $r['ok'], array( 'setting' => clean_left()['setting'] ) + clean_left() ) );
+	GuardNgin_Runner::$timed = false;
+	$GLOBALS['zone']         = $zone;
+
+	// InnoDB forgets the times at each start of the database.
+	$db = clean_wordfence();
+	$i  = $look();
+	same( 'dark: no time of any table is known, and it is asked once for all of it', array( 'ask', 1, false, 1 ), array( $i['status'], substr_count( $i['detail'], $ask ), strpos( $i['detail'], 'written or moved' ), substr_count( $i['detail'], $no_time ) ) );
+	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'dark' => true ) + $has + array( 'late' => array() ) );
+	same( 'dark: by day, and only settings can go: the point says it too', array( 'info', 1 ), array( $i['status'], substr_count( $i['detail'], $no_time ) ) );
+	$db->written = $old;
+	$i           = $look();
+	same( 'dark: all times are known and old, so nothing is asked', array( 'ask', false, false, 0 ), array( $i['status'], strpos( $i['detail'], 'still installed' ), strpos( $i['confirm'], 'still installed' ), substr_count( $i['detail'], $no_time ) ) );
+	$db = clean_wordfence();
+	unset( $db->tables['ab_wfhits'], $db->tables['ab_wfconfig'] );
+	wipe( WP_CONTENT_DIR . '/wflogs' );
+	mkdir( WP_CONTENT_DIR . '/wflogs' );
+	same( 'dark: a folder without a file has no time either', array( 1, 1 ), array_map( static function ( $text ) {
+		return substr_count( $text, 'Is Wordfence still installed somewhere that uses this folder?' );
+	}, array( $look()['detail'], $look()['confirm'] ) ) );
+
+	// Undo writes into the tables itself. That is nobody else.
+	$db          = clean_wordfence();
+	$db->written = $old;
+	$r           = GuardNgin_Clean::start( 'wordfence', false );
+	clean_undo( $r['new']['job'] );
+	same( 'else: after Undo nobody else wrote', array(), GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits', 'ab_wfconfig' ), 'folders' => array( 'wflogs' ) ) )['late'] );
+	clean_end();
+} );
+
+group( 'clean: an old list of the clean-ups comes back', static function () {
+	// The settings are kept at one place. After the clean-up, or after it was killed, they come back, and no other table does.
+	$run = static function ( $place, $kill = '', $undo = false ) {
+		$db                     = clean_wordfence();
+		$keep                   = null;
+		$n                      = 0;
+		GuardNgin_Clean::$pause = static function ( $name ) use ( $place, $kill, &$keep, &$n ) {
+			$keep = $name === $place && null === $keep ? $GLOBALS['options'] : $keep;
+			if ( $name === $kill && ( 'drop' !== $kill || 2 === ++$n ) ) {
+				throw new RuntimeException( 'PHP was killed here.' );
+			}
+		};
+		GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		$key                    = key( $keep[ GuardNgin_Clean::JOBS ] );
+		$undo && clean_undo( $key );
+		$GLOBALS['options'] = $keep;
+		return array( $db, $key );
+	};
+	$is = static function ( $key ) {
+		$jobs = GuardNgin_Clean::jobs();
+		return array( isset( $jobs[ $key ] ) ? $jobs[ $key ]['state'] : '', isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ), clean_left()['tables'], clean_left()['aside'] );
+	};
+	foreach ( array( 'proved', 'copy', 'copied', 'tables away', 'compared', 'light', 'test', 'drop' ) as $place ) {
+		list( $db, $key ) = $run( $place );
+		$was              = $db->copies;
+		GuardNgin_Clean::go();
+		same( "older: of '$place', and the tables are gone: the copy is not touched, and the job is at its end", array( true, array( 'done', false, array(), 0 ) ), array( $was === $db->copies, $is( $key ) ) );
+		same( "older: of '$place': and Undo brings all of it back", array( true, CLEAN_ALL, array( array( '1', 'one' ), array( '2', 'two' ) ) ), array( clean_undo( $key )['ok'], clean_left(), isset( $db->rows['ab_wfhits'] ) ? $db->rows['ab_wfhits'] : '' ) );
+	}
+	list( $db, $key ) = $run( 'copy' );
+	same( 'older: Undo is pressed before the timer looks', array( true, CLEAN_ALL, array() ), array( clean_undo( $key )['ok'], clean_left(), $db->copies ) );
+
+	// Of the moment before it began.
+	list( $db, $key ) = $run( 'proved' );
+	$was              = $db->copies;
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['state'] = 'wait';
+	unset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] );
+	$next = new ReflectionMethod( 'GuardNgin_Clean', 'next' );
+	PHP_VERSION_ID < 80100 && $next->setAccessible( true );
+	$next->invoke( null );
+	GuardNgin_Clean::go();
+	same( 'older: it waits for its turn there', array( true, array( 'done', false, array(), 0 ) ), array( $was === $db->copies, $is( $key ) ) );
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ] = array( 'state' => 'wait', 'things' => array() ) + $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ];
+	$r = clean_undo( $key );
+	same( 'older: and Undo does not say that it had not begun', array( true, CLEAN_ALL, false ), array( $r['ok'], clean_left(), strpos( $r['message'], 'had not begun' ) ) );
+
+	// PHP was killed, and the list is of an earlier moment.
+	foreach ( array( 'proved', 'copy', 'tables away', 'compared', 'light', 'test' ) as $place ) {
+		list( $db, $key ) = $run( $place, 'drop' );
+		$aside            = clean_left()['aside'];
+		GuardNgin_Clean::go();
+		same( "older: of '$place', and one table was deleted already, so it goes forward", array( 1, array( 'done', false, array(), 0 ) ), array( $aside, $is( $key ) ) );
+		same( "older: of '$place': and Undo brings all of it back, also that table", array( true, CLEAN_ALL ), array( clean_undo( $key )['ok'], clean_left() ) );
+	}
+	foreach ( array( 'proved', 'copy' ) as $place ) {
+		foreach ( array( 'tables away', 'compared', 'test' ) as $kill ) {
+			list( $db, $key ) = $run( $place, $kill );
+			GuardNgin_Clean::go();
+			same( "older: of '$place', killed at '$kill': everything goes back", array( CLEAN_ALL, array(), array(), false ), array( clean_left(), $db->copies, GuardNgin_Clean::jobs(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+		}
+	}
+	// The settings were deleted before, and the list that comes back does not know that.
+	list( $db, $key ) = $run( 'copy', 'test' );
+	unset( $GLOBALS['options']['wordfence_version'] );
+	GuardNgin_Clean::go();
+	same( 'older: the settings come back too', CLEAN_ALL, clean_left() );
+
+	// Undo is done, and its copy is gone.
+	list( $db, $key ) = $run( 'drop', '', true );
+	GuardNgin_Clean::go();
+	// The setting is not in that list of settings any more, and its copy is gone: nobody can bring it back.
+	same( 'older: Undo was done before, so there is nothing more to delete', array( array_merge( CLEAN_ALL, array( 'setting' => '' ) ), array(), false ), array( clean_left(), GuardNgin_Clean::jobs(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+	same( 'older: and nobody says that something was deleted', false, strpos( json_encode( $GLOBALS['options'] ), 'Deleted what Wordfence left behind' ) );
+	clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	$all = $GLOBALS['options'];
+	clean_undo( $key );
+	$GLOBALS['options'] = $all + array( 'wordfence_version' => '7.11' );
+	$r                  = clean_undo( $key );
+	same( 'older: a second Undo says what is true', array( false, true, CLEAN_ALL ), array( $r['ok'], false !== strpos( $r['message'], 'There is no copy any more' ), clean_left() ) );
+
+	// GuardNgin is switched off, and the list says that the clean-up waits.
+	list( $db, $key ) = $run( 'proved' );
+	$was              = $db->copies;
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['state'] = 'wait';
+	unset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] );
+	$off = new ReflectionMethod( 'GuardNgin_Clean', 'stop_all' );
+	PHP_VERSION_ID < 80100 && $off->setAccessible( true );
+	$off->invoke( null );
+	same( 'older: switched off, and it does not say that nothing was deleted', array( true, array( 'done', false, array(), 0 ), false ), array( $was === $db->copies, $is( $key ), strpos( json_encode( $GLOBALS['options'] ), 'before it began' ) ) );
+
+	// Two days nobody visits the website: the search for somebody who uses it begins again, and the first copy with its note goes.
+	$db = clean_wordfence();
+	clean_kill( 'away' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	$GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['time'] -= 2 * DAY_IN_SECONDS;
+	$db->mute = 'DELETE FROM `ab_guardngin_copy`';
+	GuardNgin_Clean::go();
+	same( 'older: the first copy cannot be deleted, so nothing begins again', array( 'away', CLEAN_ALL ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left() ) );
+	$db->mute = '';
+	GuardNgin_Clean::go();
+	same( 'older: then it does, and comes to its end', CLEAN_NONE, clean_left() );
+
+	// Somebody deleted the whole copy in the middle.
+	$db = clean_wordfence();
+	clean_kill( 'test' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	$db->copies             = array();
+	GuardNgin_Clean::go();
+	same( 'no copy: what is aside goes back, and it has an end', array( array_merge( CLEAN_ALL, array( 'setting' => '' ) ), array(), false ), array( clean_left(), GuardNgin_Clean::jobs(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+	same( 'no copy: and it says what is missing', true, false !== strpos( json_encode( $GLOBALS['options'] ), 'The copy of it is gone, so GuardNgin stopped, and everything is as before. Except 1 setting: somebody deleted the copy meanwhile.' ) );
+
+	// The database does not say what stands in the note.
+	list( $db, $key ) = $run( 'copy' );
+	$was              = $db->copies;
+	$at               = $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ];
+	$db->mute         = 'thing = 1000000';
+	GuardNgin_Clean::go();
+	same( 'older: no answer, so it waits at its place', array( true, $at['step'], array() ), array( $was === $db->copies, $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['tables'] ) );
+	$db->mute = '';
+	// Nobody can read the note.
+	$db->copies[ "$key|1000000|0" ]['sum'] = 'x';
+	GuardNgin_Clean::go();
+	same( 'older: a note that nobody can read: the copy stays, and a person sees it', array( count( $was ), 1, 1 ), array( count( $db->copies ), count( GuardNgin_Clean::open_copies() ), preg_match( '~nobody knows any more what is in it.*Press "Need help\?"~', implode( GuardNgin_Clean::open_copies() ) ) ) );
+	clean_end();
+} );
+
+group( 'clean: somebody deletes the copy before the end', static function () {
+	$say = static function () {
+		return $GLOBALS['options'][ GuardNgin_Fixes::LOG ][0]['message'];
+	};
+	// PHP is killed in the last step, when the thing with this number would be the next one.
+	$stop = static function ( $next ) {
+		$db = clean_wordfence();
+		$n  = 0;
+		GuardNgin_Clean::$pause = static function ( $name ) use ( $next, &$n ) {
+			if ( ( 'drop' === $name && $next === $n++ ) || $name === $next ) {
+				throw new RuntimeException( 'PHP was killed here.' );
+			}
+		};
+		GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		// The line in History that the click made.
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'fix' => 'clean-wordfence', 'time' => time(), 'by' => '', 'ok' => true, 'message' => '', 'old' => array(), 'new' => array(), 'undone' => 0 ) );
+		return array( $db, key( GuardNgin_Clean::jobs() ) );
+	};
+	$why  = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there. Except 1 setting: somebody deleted the copy meanwhile. GuardNgin had deleted already: ';
+	$one  = array_merge( CLEAN_ALL, array( 'tables' => array( 'ab_wfconfig' ), 'setting' => '' ) );
+	$ways = array(
+		'its rows'                     => static function ( $db ) {
+			$db->copies = array();
+		},
+		'its whole table'              => static function ( $db ) {
+			$db->copies   = array();
+			$db->no_table = true;
+		},
+		'and the place was lost too'   => static function ( $db ) {
+			$db->copies = array();
+			$GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'] = 'back';
+		},
+		'and PHP was killed once more' => static function ( $db ) {
+			$db->copies = array();
+			clean_kill( 'back' );
+			GuardNgin_Clean::go();
+			GuardNgin_Clean::$pause = null;
+		},
+	);
+	foreach ( $ways as $what => $do ) {
+		list( $db ) = $stop( 1 );
+		$do( $db );
+		GuardNgin_Clean::go();
+		same( "last step: $what: what was still aside is back, and it has an end", array( $one, array(), false ), array( clean_left(), GuardNgin_Clean::jobs(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+		same( "last step: $what: History names what went", $why . 'the table ab_wfhits.', $say() );
+		GuardNgin_Clean::expire();
+		clean_over( time() + 31 * DAY_IN_SECONDS );
+		same( "last step: $what: after 30 days it is still there", $one, clean_left() );
+	}
+	list( $db ) = $stop( 'dropped' );
+	$db->copies = array();
+	GuardNgin_Clean::go();
+	same( 'last step: everything was deleted already, and all of it has its name', array( CLEAN_NONE, $why . 'the table ab_wfhits, the table ab_wfconfig, the folder wp-content/wflogs.' ), array( clean_left(), $say() ) );
+
+	// The copy is there: it goes forward, as before.
+	list( $db, $key ) = $stop( 1 );
+	GuardNgin_Clean::go();
+	same( 'last step: with its copy it goes forward, and Undo brings all of it back', array( CLEAN_NONE, true, CLEAN_ALL ), array( clean_left(), clean_undo( $key )['ok'], clean_left() ) );
+	// Nobody knows if the copy is there.
+	list( $db ) = $stop( 1 );
+	$db->copies = array( 'cother|1000000|0' => array( 'n' => (string) time(), 'sum' => '', 'data' => '' ) );
+	$db->mute   = 'GROUP BY job';
+	GuardNgin_Clean::go();
+	same( 'last step: no answer, so it waits, and nothing more is deleted', array( 'drop', 1, 1 ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['aside'], count( GuardNgin_Clean::jobs() ) ) );
+	$db->mute = '';
+	GuardNgin_Clean::go();
+	same( 'last step: then it goes back', $one, clean_left() );
+
+	// Only one part of the copy is gone, after the first table was deleted. Every other one is the only one that is left of its thing.
+	$day  = wp_date( 'Y-m-d', time() + 30 * DAY_IN_SECONDS );
+	$help = ' Is something missing? Press "Need help?" and tell us.';
+	$less = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there.';
+	$kept = static function ( $what ) use ( $day ) {
+		return " Except $what: GuardNgin had deleted it already, and its copy stays until $day.";
+	};
+	$rest = " A part of the copy is missing, and the rest of it stays until $day.";
+	$back = array_merge( CLEAN_ALL, array( 'tables' => array( 'ab_wfconfig' ) ) );
+	$none = array_merge( CLEAN_NONE, array( 'setting' => '7.11' ) );
+	$hits = $kept( 'the table ab_wfhits' );
+	$conf = $kept( 'the table ab_wfconfig' );
+	$logs = $kept( 'the folder wp-content/wflogs' );
+	$all  = array(
+		'of a table that is still aside'          => array( 1, 1, $back, $less . $hits . $help ),
+		'of the folder that is still aside'       => array( 2, 2, array_merge( $back, array( 'tables' => array() ) ), $less . $hits . $conf . $help ),
+		'of a table that is deleted already'      => array( 1, 0, $back, $less . ' GuardNgin had deleted already: the table ab_wfhits.' . $rest . $help ),
+		'the same, and it is known at the end'    => array( 'live', 0, $none, $less . $conf . $logs . ' GuardNgin had deleted already: the table ab_wfhits.' . $rest . $help ),
+		'of the settings'                         => array( 1, 3, CLEAN_NONE, $less . $hits . $conf . $logs . ' Except 1 setting: somebody deleted the copy meanwhile.' . $help ),
+	);
+	foreach ( $all as $what => $x ) {
+		if ( 'live' === $x[0] ) {
+			$db = clean_wordfence();
+			$n  = 0;
+			GuardNgin_Clean::$pause = static function ( $name ) use ( $db, &$n ) {
+				if ( 'drop' === $name && 2 === ++$n ) {
+					unset( $db->copies[ key( GuardNgin_Clean::jobs() ) . '|0|0' ] );
+				}
+			};
+			$is                     = GuardNgin_Clean::start( 'wordfence', false )['message'];
+			GuardNgin_Clean::$pause = null;
+			$key                    = key( GuardNgin_Clean::jobs() );
+		} else {
+			list( $db, $key ) = $stop( $x[0] );
+			unset( $db->copies[ "$key|$x[1]|0" ] );
+			GuardNgin_Clean::go();
+			$is = $say();
+		}
+		same( "one part: $what: the rest is back, and History is right", array( $x[2], $x[3], false ), array( clean_left(), $is, isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+		same( "one part: $what: what is left of the copy stays, and a person sees it", array( 4, array( 'Wordfence: ' . $x[3] ) ), array( count( $db->copies ), GuardNgin_Clean::open_copies() ) );
+		clean_over( time() + 28 * DAY_IN_SECONDS );
+		$has = count( $db->copies );
+		clean_over( time() + 31 * DAY_IN_SECONDS );
+		same( "one part: $what: it goes after 30 days, and only the copy does", array( 4, 0, $x[2], array() ), array( $has, count( $db->copies ), clean_left(), GuardNgin_Clean::jobs() ) );
+	}
+	// Only the note is gone: everything else is there, so it goes forward.
+	list( $db, $key ) = $stop( 1 );
+	unset( $db->copies[ "$key|1000000|0" ] );
+	GuardNgin_Clean::go();
+	same( 'one part: only the note, so it comes to its end, and Undo works', array( CLEAN_NONE, true, CLEAN_ALL ), array( clean_left(), clean_undo( $key )['ok'], clean_left() ) );
+	// Nobody knows if the part is there.
+	list( $db, $key ) = $stop( 1 );
+	$db->mute = 'COUNT(*) FROM `ab_guardngin_copy` WHERE job';
+	GuardNgin_Clean::go();
+	same( 'one part: no answer, so it waits, and nothing more is deleted', array( 'drop', 1, true ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['aside'], GuardNgin_Clean::jobs()[ $key ]['gone'] ) );
+	$db->mute = '';
+	// The note cannot be written: it would win over the list, so it waits too.
+	unset( $db->copies[ "$key|1|0" ] );
+	$db->mute = 'REPLACE INTO `ab_guardngin_copy`';
+	GuardNgin_Clean::go();
+	same( 'one part: no note, so it waits at its place', array( 'drop', 1 ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['aside'] ) );
+	$db->mute = '';
+	GuardNgin_Clean::go();
+	same( 'one part: and then it goes back', array( $back, $less . $hits . $help ), array( clean_left(), $say() ) );
+
+	// Keys of ManageWP and old enquiries are deleted in the last step too. And somebody else took the folder away before it.
+	foreach ( array( 'some went' => 1, 'none went' => 0 ) as $what => $went ) {
+		list( $db, $key ) = $stop( 1 );
+		$job              = GuardNgin_Clean::jobs()[ $key ];
+		$shape            = $job['things'][1]['shape'];
+		$job['things'][2]['went'] = 0;
+		$job['things'][]          = array( 'kind' => 'secrets', 'name' => array( 'worker_a', 'worker_b' ), 'parts' => 0, 'rows' => 2, 'went' => 2 );
+		$job['things'][]          = array( 'kind' => 'rows', 'name' => 'ab_old', 'shape' => $shape, 'parts' => 1, 'rows' => 3, 'went' => 1 );
+		$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ] = $job;
+		$GLOBALS['options'] += array( 'worker_a' => 'x' ) + ( $went ? array() : array( 'worker_b' => 'x' ) );
+		$db->rows['ab_old']  = array_slice( array( array( 1, 'a' ), array( 2, 'b' ), array( 3, 'c' ) ), $went );
+		$db->copies          = array();
+		foreach ( glob( WP_CONTENT_DIR . '/guardngin/clean/old-*' ) as $dir ) {
+			wipe( $dir );
+		}
+		if ( $went ) {
+			foreach ( array( 'worker_a', 'FROM `ab_old`' ) as $mute ) {
+				$db->mute = $mute;
+				GuardNgin_Clean::go();
+				same( "last step: no answer about $mute, so it waits", 'back', $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'] );
+			}
+			$db->mute = '';
+		}
+		GuardNgin_Clean::go();
+		same( "last step: $what of the keys and the old enquiries", true, false !== strpos( $say(), 'Except the folder wp-content/wflogs: somebody deleted it meanwhile. Except 1 setting: somebody deleted the copy meanwhile. GuardNgin had deleted already: the table ab_wfhits' . ( $went ? ', the keys and addresses of ManageWP, the old enquiries in the table ab_old (1 of 3 rows, and each enquiry is in Form Vault).' : '.' ) ) );
+	}
+
+	// One part of the copy is gone, before anything is deleted.
+	$much = array();
+	for ( $n = 100; $n < 220; $n++ ) {
+		$much[ "wfls_$n" ] = "v$n";
+	}
+	$time  = time() + HOUR_IN_SECONDS;
+	$parts = array( 'of a table' => array( '0|0', 0 ), 'of the folder' => array( '2|0', 0 ), 'of the settings' => array( '3|0', 100 ), 'the other one of the settings' => array( '3|1', 21 ), 'the timed job' => array( '4|0', 0 ) );
+	foreach ( $parts as $what => $x ) {
+		$db              = clean_wordfence( $much );
+		$GLOBALS['cron'] = array( $time => array( 'wordfence_daily_cron' => array( md5( serialize( array() ) ) => array( 'schedule' => 'daily', 'args' => array(), 'interval' => DAY_IN_SECONDS ) ) ) );
+		$all             = null;
+		clean_at( 'test', static function () use ( $db, $x, &$all ) {
+			$key = key( GuardNgin_Clean::jobs() );
+			$all = count( $db->copies );
+			unset( $db->copies[ "$key|$x[0]" ] );
+		} );
+		$r    = GuardNgin_Clean::start( 'wordfence', false );
+		$job  = '4|0' === $x[0];
+		$less = $x[1] ? " Except $x[1] settings: somebody deleted the copy meanwhile." : ( $job ? ' Except 1 timed job: somebody deleted the copy meanwhile.' : '' );
+		same( "part: $what: nothing is deleted, and the rest is back", array( 7, false, 'A part of the copy is gone, so GuardNgin stopped, and everything is as before.' . $less, 121 - $x[1], ! $job, array(), array() ), array( $all, $r['ok'], $r['message'], count( preg_grep( '~^(wfls_|wordfence_version)~', array_keys( $GLOBALS['options'] ) ) ), isset( gn_cron_list()[ $time ]['wordfence_daily_cron'] ), $db->copies, GuardNgin_Clean::jobs() ) );
+		same( "part: $what: tables and folder", array( CLEAN_ALL['tables'], CLEAN_ALL['folder'], 0 ), array( clean_left()['tables'], clean_left()['folder'], clean_left()['aside'] ) );
+	}
+	$GLOBALS['cron'] = array();
+	$db              = clean_wordfence();
+	clean_kill( 'test' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	$db->mute               = 'COUNT(*) FROM `ab_guardngin_copy` WHERE job';
+	GuardNgin_Clean::go();
+	same( 'part: no answer, so nothing is deleted yet', array( 'drop', 2, true ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['aside'], empty( current( GuardNgin_Clean::jobs() )['gone'] ) ) );
+	$db->mute = '';
+	// Keys of ManageWP are never in the copy. That is no reason to stop.
+	$key = key( GuardNgin_Clean::jobs() );
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['things'][] = array( 'kind' => 'secrets', 'name' => array( 'worker_a' ), 'parts' => 0, 'rows' => 1 );
+	$GLOBALS['options']['worker_a'] = 'x';
+	GuardNgin_Clean_Copy::note( $key, $GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ], time() );
+	GuardNgin_Clean::go();
+	same( 'part: and then it comes to its end, with the keys that have no copy', array( CLEAN_NONE, false, 'done' ), array( clean_left(), isset( $GLOBALS['options']['worker_a'] ), current( GuardNgin_Clean::jobs() )['state'] ) );
+
+	// The settings are in the copy, but nobody can read them now, for example without zlib. They are not gone.
+	$db = clean_wordfence();
+	clean_at( 'test', static function () use ( $db ) {
+		$db->copies[ key( GuardNgin_Clean::jobs() ) . '|3|0' ]['sum'] = 'x';
+		clean_broken();
+	} );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	same( 'part: it cannot be read, so it waits, and the copy stays', array( 'back', '', true ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['setting'], count( $db->copies ) > 4 ) );
+
+	// On the way back the database does not say if the settings are in the copy.
+	$db = clean_wordfence();
+	clean_at( 'test', 'clean_broken' );
+	$pause                  = GuardNgin_Clean::$pause;
+	GuardNgin_Clean::$pause = static function ( $name ) use ( $pause, $db ) {
+		$pause( $name );
+		$db->mute = 'tables back' === $name ? 'thing = 3 AND part = 0' : $db->mute;
+	};
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	same( 'part: no answer on the way back, so it waits, and the copy stays', array( 'back', '', true ), array( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], clean_left()['setting'], count( $db->copies ) > 4 ) );
+	$db->mute = '';
+	GuardNgin_Clean::go();
+	same( 'part: and then all of it is back', array( CLEAN_ALL, array() ), array( clean_left(), $db->copies ) );
+	clean_end();
+} );
+
+group( 'clean: a network has one folder for all its websites', static function () {
+	$of_other = static function () {
+		GuardNgin_Clean_Files::place();
+		$dir = WP_CONTENT_DIR . '/guardngin/clean/old-cabc1234-2';
+		is_dir( $dir ) || mkdir( $dir );
+		file_put_contents( $dir . '/a.txt', 'of website 1' );
+		return $dir;
+	};
+	$GLOBALS['stub_multisite'] = array( 1, 2 );
+	$db                        = clean_wordfence();
+	$dir                       = $of_other();
+	GuardNgin_Clean::expire();
+	same( 'network: what another website moved aside is not ours', array( array(), array() ), array( GuardNgin_Clean::jobs(), GuardNgin_Clean::open_copies() ) );
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'network: and it stays', array( 'a.txt' ), dir_names( $dir ) );
+
+	// What is ours: it is known from a table that is aside, from the copy, or from the list.
+	foreach ( array( 'table', 'copy', 'list' ) as $from ) {
+		$db = clean_wordfence();
+		clean_kill( 'compared' );
+		GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		$dir                    = $of_other();
+		$key                    = key( GuardNgin_Clean::jobs() );
+		unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ], $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] );
+		$old = "ab_guardngin_old_{$key}_";
+		if ( 'table' !== $from ) {
+			unset( $db->tables[ $old . 0 ], $db->tables[ $old . 1 ] );
+		}
+		if ( 'copy' === $from ) {
+			$db->copies[ "$key|1000000|0" ]['sum'] = 'x';
+		} else {
+			$db->copies = array();
+		}
+		if ( 'list' === $from ) {
+			$GLOBALS['options'][ GuardNgin_Clean::JOBS ] = array( $key => array( 'slug' => '', 'state' => 'done', 'done' => time(), 'found' => time(), 'things' => array() ) );
+		}
+		GuardNgin_Clean::expire();
+		same( "network: ours, known from the $from", array( 1, true ), array( count( GuardNgin_Clean::open_copies() ), false !== strpos( GuardNgin_Clean::open_copies()[0], "clean/old-$key-2" ) ) );
+		clean_over( time() + 31 * DAY_IN_SECONDS );
+		same( "network: after 30 days ours goes, and only ours, known from the $from", array( false, true, array() ), array( is_dir( WP_CONTENT_DIR . "/guardngin/clean/old-$key-2" ), is_dir( $dir ), GuardNgin_Clean::jobs() ) );
+	}
+	// No answer: nobody knows whose it is.
+	$db = clean_wordfence();
+	$of_other();
+	foreach ( array( 'AS here', 'GROUP BY job' ) as $mute ) {
+		$db->copies = array( 'cx|1000000|0' => array( 'n' => '1', 'sum' => '', 'data' => '' ) );
+		$db->mute   = $mute;
+		GuardNgin_Clean::expire();
+		$db->mute = '';
+		same( "network: no answer to $mute, so nothing is written down", array(), GuardNgin_Clean::jobs() );
+	}
+	// One website alone: everything in the folder is its own.
+	$GLOBALS['stub_multisite'] = false;
+	$db                        = clean_wordfence();
+	$dir                       = $of_other();
+	GuardNgin_Clean::expire();
+	$say = implode( GuardNgin_Clean::open_copies() );
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'network: without one it has its 30 days', array( true, false ), array( false !== strpos( $say, 'clean/old-cabc1234-2' ), is_dir( $dir ) ) );
+	clean_end();
+} );
+
+group( 'clean: a setting or a timed job that somebody made again', static function () {
+	$run = static function ( $place, $do ) {
+		clean_at( $place, $do );
+		$r = GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		return $r;
+	};
+	$say = ' Except the setting wordfence_version: somebody made it again meanwhile, and the one from before stays in the copy until ' . wp_date( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) . '. Is something missing? Press "Need help?" and tell us.';
+	$db  = clean_wordfence();
+	$r   = $run( 'test', static function () {
+		$GLOBALS['options']['wordfence_version'] = '8.0';
+		clean_broken();
+	} );
+	same( 'setting: the new one stays, and the rest is back', array( false, array_merge( CLEAN_ALL, array( 'setting' => '8.0' ) ) ), array( $r['ok'], clean_left() ) );
+	same( 'setting: it does not say that all is as before', array( true, false, false ), array( false !== strpos( $r['message'], $say ), strpos( $r['message'], '7.11' ), strpos( $r['message'], '8.0' ) ) );
+	$key = key( GuardNgin_Clean::jobs() );
+	$old = GuardNgin_Clean_Copy::get( $key, 3, 0 );
+	same( 'setting: the one from before is in the copy, and a person sees it', array( true, true ), array( false !== strpos( (string) $old['raw'], '7.11' ), false !== strpos( implode( GuardNgin_Clean::open_copies() ), $say ) ) );
+	clean_over( time() + 28 * DAY_IN_SECONDS );
+	$has = count( $db->copies );
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'setting: the copy stays 30 days', array( true, 0 ), array( $has > 4, count( $db->copies ) ) );
+
+	$db = clean_wordfence();
+	$r  = $run( 'compared', static function () {
+		$GLOBALS['options']['wordfence_version'] = '8.0';
+	} );
+	same( 'setting: changed before the first one was deleted. GuardNgin took nothing away, so nothing is missing', array( false, array_merge( CLEAN_ALL, array( 'setting' => '8.0' ) ), 0, false, array() ), array( $r['ok'], clean_left(), strpos( $r['message'], 'A setting changed during the clean-up, so everything is as before.' ), strpos( $r['message'], 'Except' ), $db->copies ) );
+
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	clean_at( 'swap', static function () {
+		$GLOBALS['options']['wordfence_version'] = '8.0';
+	} );
+	$r                      = clean_undo( $key );
+	GuardNgin_Clean::$pause = null;
+	same( 'setting: the same during Undo', array( true, array_merge( CLEAN_ALL, array( 'setting' => '8.0' ) ), true, true, 1, false ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], $say ), count( $db->copies ) > 4, count( GuardNgin_Clean::open_copies() ), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+
+	// Timed jobs: time => how often.
+	$time = time() + HOUR_IN_SECONDS;
+	$set  = static function ( $all ) {
+		$GLOBALS['cron'] = array_filter( $GLOBALS['cron'], 'is_numeric' );
+		foreach ( $all as $when => $how ) {
+			$GLOBALS['cron'][ $when ]['wordfence_daily_cron'][ md5( serialize( array() ) ) ] = array( 'schedule' => $how, 'args' => array(), 'interval' => 'daily' === $how ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+		}
+	};
+	$there = static function () {
+		$out = array();
+		foreach ( gn_cron_list() as $when => $hooks ) {
+			foreach ( isset( $hooks['wordfence_daily_cron'] ) ? $hooks['wordfence_daily_cron'] : array() as $one ) {
+				$out[ $when ] = $one['schedule'];
+			}
+		}
+		return $out;
+	};
+	$tries = array(
+		'nobody touched it'                      => array( 'test', null, array( $time => 'daily' ), false ),
+		'made again at the same time'            => array( 'test', array( $time => 'hourly' ), array( $time => 'hourly' ), true ),
+		'made again at another time'             => array( 'test', array( $time + 60 => 'hourly' ), array( $time + 60 => 'hourly' ), true ),
+		'the same one again, at another time'    => array( 'test', array( $time + 60 => 'daily' ), array( $time + 60 => 'daily' ), false ),
+		'WordPress ran it, and it has a new time' => array( 'compared', array( $time + DAY_IN_SECONDS => 'daily' ), array( $time + DAY_IN_SECONDS => 'daily' ), false ),
+	);
+	foreach ( $tries as $what => $x ) {
+		$db = clean_wordfence();
+		$set( array( $time => 'daily' ) );
+		clean_broken();
+		$open              = $GLOBALS['server'];
+		$GLOBALS['server'] = static function () {
+			return array( 'code' => 200, 'headers' => array(), 'body' => '<html>Hello</html>' );
+		};
+		$n                      = 0;
+		GuardNgin_Clean::$pause = static function ( $name ) use ( $x, $set, $open, &$n ) {
+			if ( $name === $x[0] && ! $n++ ) {
+				null === $x[1] || $set( $x[1] );
+			}
+			$GLOBALS['server'] = 'test' === $name ? $open : $GLOBALS['server'];
+		};
+		$r                      = GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		same( "timer: $what: it is there once, and it has an end", array( false, $x[2], CLEAN_ALL, false ), array( $r['ok'], $there(), clean_left(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+		same( "timer: $what: " . ( $x[3] ? 'it is named, and the copy stays' : 'all is as before, and no copy is needed' ), array( $x[3], $x[3] ), array( false !== strpos( $r['message'], ' Except the timed job wordfence_daily_cron: somebody made it again' ), (bool) $db->copies ) );
+	}
+	$db = clean_wordfence();
+	$r  = $run( 'test', static function () {
+		$GLOBALS['options']['wordfence_version'] = '8.0';
+	} );
+	same( 'setting: made again, and the clean-up worked: History does not count it', array( true, '8.0', true ), array( $r['ok'], clean_left()['setting'], 0 === strpos( $r['message'], 'Deleted what Wordfence left behind: 2 tables and 1 folder.' ) ) );
+	clean_end();
+} );
+
+group( 'clean: a clean-up that 1.5.3 or older began', static function () {
+	// Killed in the last step: one table was deleted already, and that version writes down nothing of it.
+	$db = clean_wordfence();
+	clean_kill( 'drop' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	$key                    = key( GuardNgin_Clean::jobs() );
+	$job                    = GuardNgin_Clean::jobs()[ $key ];
+	foreach ( $job['things'] as $n => $t ) {
+		unset( $job['things'][ $n ]['went'] );
+	}
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ] = array_diff_key( $job, array( 'lit' => 1, 'prefix' => 1, 'net' => 1, 'gone' => 1 ) );
+	unset( $db->copies[ "$key|1000000|0" ], $db->tables[ "ab_guardngin_old_{$key}_0" ], $db->rows[ "ab_guardngin_old_{$key}_0" ] );
+	GuardNgin_Clean::go();
+	same( 'begun before: History says all that went', array( true, CLEAN_NONE ), array( false !== strpos( json_encode( $GLOBALS['options'] ), 'Deleted what Wordfence left behind: 2 tables, 1 folder and 1 setting.' ), clean_left() ) );
+	same( 'begun before: and Undo brings it back', array( true, CLEAN_ALL ), array( clean_undo( $key )['ok'], clean_left() ) );
+	clean_end();
+} );
+
+group( 'clean: nothing stays in silence', static function () {
+	// Two tables and a folder are aside, and nobody can read of what.
+	foreach ( array( 'its note is broken', 'the whole copy is gone' ) as $what ) {
+		$db = clean_wordfence();
+		clean_kill( 'compared' );
+		GuardNgin_Clean::start( 'wordfence', false );
+		GuardNgin_Clean::$pause = null;
+		$key                    = key( GuardNgin_Clean::jobs() );
+		unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ], $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] );
+		if ( 'the whole copy is gone' === $what ) {
+			$db->copies = array();
+		} else {
+			$db->copies[ "$key|1000000|0" ]['sum'] = 'x';
+		}
+		GuardNgin_Clean::expire();
+		$say = implode( GuardNgin_Clean::open_copies() );
+		same( "silent: $what: a person sees what is aside, and has a button", array( true, true, true, true ), array( false !== strpos( $say, "the table ab_guardngin_old_{$key}_0, the table ab_guardngin_old_{$key}_1" ), false !== strpos( $say, "clean/old-$key-2" ), false !== strpos( $say, 'Press "Need help?" and tell us.' ), false !== strpos( $say, 'it stays until ' . wp_date( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) ) ) );
+		clean_over( time() + 28 * DAY_IN_SECONDS );
+		$has = array( clean_left()['aside'], is_dir( WP_CONTENT_DIR . "/guardngin/clean/old-$key-2" ) );
+		clean_over( time() + 31 * DAY_IN_SECONDS );
+		same( "silent: $what: it has its 30 days like every copy", array( array( 2, true ), 0, false, array() ), array( $has, clean_left()['aside'], is_dir( WP_CONTENT_DIR . "/guardngin/clean/old-$key-2" ), $db->copies ) );
+	}
+
+	// One copy cannot be brought back into the list, and another one is over.
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	$db->copies['cx|0|0'] = array( 'n' => '1', 'sum' => '', 'data' => '' );
+	$db->mute             = 'REPLACE INTO `ab_guardngin_copy`';
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'silent: it does not stop the others, it stays itself, and a person sees it', array( array( 'cx|0|0' ), array( 'A copy that GuardNgin cannot read, and so it stays. Press "Need help?" and tell us.' ) ), array( array_keys( $db->copies ), GuardNgin_Clean::open_copies() ) );
+	$db->mute = '';
+
+	// Its days are over, and the database does not delete it.
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	foreach ( array( 2 => 0, 8 => 1 ) as $days => $want ) {
+		$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['done'] = time() - 40 * DAY_IN_SECONDS;
+		$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['seen'] = time() - $days * DAY_IN_SECONDS;
+		same( "silent: it should be gone for $days days", $want, substr_count( implode( GuardNgin_Clean::open_copies() ), 'A copy of what Wordfence left: it should be gone since ' ) );
+	}
+
+	// The job is at its end, and one of its tables is still aside.
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	$db->tables[ "ab_guardngin_old_{$key}_0" ] = 1;
+	GuardNgin_Clean::expire();
+	same( 'silent: a table that nobody knew of', true, false !== strpos( implode( GuardNgin_Clean::open_copies() ), "A copy of what Wordfence left, with the table ab_guardngin_old_{$key}_0: it stays until " ) );
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'silent: and it goes with its copy', array( 0, array() ), array( clean_left()['aside'], $db->copies ) );
+
+	// A line with Undo is in History, or it is not.
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+	GuardNgin_Clean::expire();
+	$say = array( implode( GuardNgin_Clean::open_copies() ) );
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'fix' => 'clean-wordfence', 'time' => time(), 'by' => '', 'ok' => true, 'message' => '', 'old' => array(), 'new' => array( 'job' => $key ), 'undone' => 0 ) );
+	$say[] = implode( GuardNgin_Clean::open_copies() );
+	same( 'silent: it speaks of Undo only when there is a line for it', array( false, true, true, false ), array( strpos( $say[0], 'Undo is in History' ), false !== strpos( $say[0], 'Need help?' ), false !== strpos( $say[1], 'Undo is in History' ), strpos( $say[1], 'Need help?' ) ) );
+	clean_end();
+} );
+
+group( 'clean: a clock that jumps', static function () {
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	$all = $db->copies;
+	$far = time() + 400 * DAY_IN_SECONDS;
+	GuardNgin_Clean::expire( $far );
+	GuardNgin_Clean::expire( $far + DAY_IN_SECONDS - 60 );
+	same( 'clock: one wrong day deletes nothing', array_keys( $all ), array_keys( $db->copies ) );
+	GuardNgin_Clean::expire();
+	same( 'clock: it is right again, so that look is forgotten', false, isset( GuardNgin_Clean::jobs()[ $key ]['seen'] ) );
+	GuardNgin_Clean::expire( $far + 2 * DAY_IN_SECONDS );
+	same( 'clock: wrong once more, and it begins again', array_keys( $all ), array_keys( $db->copies ) );
+	GuardNgin_Clean::expire();
+	$far = time() + 31 * DAY_IN_SECONDS;
+	GuardNgin_Clean::expire( $far + 300 * DAY_IN_SECONDS );
+	clean_over( $far );
+	same( 'clock: after 30 days and two looks it goes, also after one more wrong day', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+	clean_end();
+} );
+
+group( 'clean: the website was moved', static function () {
+	// Another website on the same server, with the same folder: the old path of this one.
+	$other = dirname( WP_CONTENT_DIR ) . '/other/wp-content';
+	$move  = static function ( $key, $change ) use ( $other ) {
+		$jobs = GuardNgin_Clean::jobs();
+		$jobs[ $key ] = $change( $jobs[ $key ] );
+		$GLOBALS['options'][ GuardNgin_Clean::JOBS ] = $jobs;
+		GuardNgin_Clean_Copy::note( $key, $jobs[ $key ], time() );
+	};
+	$path = static function ( $job ) use ( $other ) {
+		$job['things'][2]['name'] = $other . '/wflogs';
+		return $job;
+	};
+	mkdir( $other, 0755, true );
+	$db  = clean_wordfence();
+	$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+	$move( $key, $path );
+	$r = clean_undo( $key );
+	same( 'moved: Undo writes into this website, and not into the other one', array( true, CLEAN_ALL, array() ), array( $r['ok'], clean_left(), dir_names( $other ) ) );
+
+	$db = clean_wordfence();
+	clean_kill( 'away' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	mkdir( $other . '/wflogs', 0755 );
+	foreach ( dir_names( WP_CONTENT_DIR . '/wflogs' ) as $file ) {
+		copy( WP_CONTENT_DIR . "/wflogs/$file", "$other/wflogs/$file" );
+		touch( "$other/wflogs/$file", filemtime( WP_CONTENT_DIR . "/wflogs/$file" ) );
+	}
+	$move( key( GuardNgin_Clean::jobs() ), $path );
+	GuardNgin_Clean::go();
+	same( 'moved: in the middle: the folder of this website goes, the other one stays', array( CLEAN_NONE, array( 'ips.php', 'rules.php' ) ), array( clean_left(), dir_names( $other . '/wflogs' ) ) );
+	wipe( dirname( $other ) );
+
+	// The tables have another start now: a second website in the same database.
+	$names = array(
+		'written down'     => static function ( $job ) {
+			$job['prefix'] = 'xy_';
+			return $job;
+		},
+		'begun by 1.5.3' => static function ( $job ) {
+			unset( $job['prefix'] );
+			$job['things'][0]['name'] = 'xy_wfhits';
+			return $job;
+		},
+	);
+	foreach ( $names as $what => $change ) {
+		$db  = clean_wordfence();
+		$key = GuardNgin_Clean::start( 'wordfence', false )['new']['job'];
+		$move( $key, $change );
+		$r = clean_undo( $key );
+		same( "moved: other names of tables, $what: Undo touches nothing and says it", array( false, true, CLEAN_NONE, false, true ), array( $r['ok'], false !== strpos( $r['message'], 'its tables have other names now' ), clean_left(), isset( $db->tables['xy_wfhits'] ), count( $db->copies ) > 4 ) );
+	}
+	$db = clean_wordfence();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( 'wordfence', false );
+	GuardNgin_Clean::$pause = null;
+	$key                    = key( GuardNgin_Clean::jobs() );
+	$move( $key, $names['written down'] );
+	GuardNgin_Clean::go();
+	same( 'moved: other names in the middle: it stops, everything stays, and a person sees it', array( 2, true, 1, false ), array( clean_left()['aside'], count( $db->copies ) > 4, count( GuardNgin_Clean::open_copies() ), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+	GuardNgin_Clean::expire();
+	clean_over( time() + 31 * DAY_IN_SECONDS );
+	same( 'moved: what is aside has its 30 days too', array( 0, array() ), array( clean_left()['aside'], $db->copies ) );
+
+	$twice = array();
+	foreach ( GuardNgin_Clean_List::all() as $slug => $p ) {
+		foreach ( array_keys( isset( $p['folders'] ) ? $p['folders'] : array() ) as $a ) {
+			foreach ( array_keys( $p['folders'] ) as $b ) {
+				$a !== $b && substr( $a, - strlen( "/$b" ) ) === "/$b" && $twice[] = "$slug $a";
+			}
+		}
+	}
+	same( 'moved: the end of a path says which folder of the list it is', array(), $twice );
+	clean_end();
+} );
+
 clean_empty();
 unset( $GLOBALS['main_site'] );
 GuardNgin_Clean_List::$points = false;

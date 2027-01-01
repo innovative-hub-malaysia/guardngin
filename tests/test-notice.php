@@ -183,7 +183,7 @@ group( 'who: the group of the recommendations', static function () {
 	};
 	// The number in the menu, on every place.
 	$label = static function ( $html ) {
-		return preg_match( '~<span>Recommendations</span>(?:<em class="gn-new">(\d+)</em>)?</a>~', $html, $m ) ? ( isset( $m[1] ) ? $m[1] : '' ) : 'no entry';
+		return preg_match( '~<span class="gn-long">Recommendations</span><span class="gn-short">Ideas</span>(?:<em class="gn-new">(\d+)</em>)?</a>~', $html, $m ) ? ( isset( $m[1] ) ? $m[1] : '' ) : 'no entry';
 	};
 	$ask_first = 'Ask the client first: this changes how the website looks or what it says.';
 	same( 'idea: none, one calm line and no number', array( 1, 0, '', '' ), array( substr_count( $part(), '>Nothing to recommend at the moment.</p>' ), substr_count( $part(), $ask_first ), $label( gn_place( 'recommendations' ) ), $label( gn_board() ) ) );

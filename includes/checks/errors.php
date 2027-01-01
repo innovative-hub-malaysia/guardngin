@@ -93,16 +93,17 @@ class GuardNgin_Check_Errors {
 	 * down: that is what this request really had, whoever has set it. For GuardNgin_Check_Php::room(). A log that cannot be read is no
 	 * good news: the runner says that this step could not look.
 	 *
-	 * @param int $need Bytes.
+	 * @param int  $need Bytes.
+	 * @param bool $over Only those that had so much, or more, and stopped all the same.
 	 * @return array n = how many, last = time of the last one, size = what that one had, in bytes.
 	 */
-	public static function full( $need ) {
+	public static function full( $need, $over = false ) {
 		$out   = array( 'n' => 0, 'last' => 0, 'size' => 0 );
 		$files = GuardNgin_Sight::aside( array( __CLASS__, 'files' ) )[0]; // logs() says when nobody can ask PHP for the place.
 		foreach ( $files as $f ) {
 			$list = GuardNgin_Sight::is_file( $f ) && GuardNgin_Sight::readable( $f ) ? self::read( GuardNgin_Tools::tail( $f, 3 * MB_IN_BYTES ), time() )['list'] : array();
 			foreach ( $list as $e ) {
-				if ( $e['time'] > time() - WEEK_IN_SECONDS && preg_match( '~^Allowed memory size of (\d+) bytes exhausted~', $e['text'], $m ) && (int) $m[1] < $need ) {
+				if ( $e['time'] > time() - WEEK_IN_SECONDS && preg_match( '~^Allowed memory size of (\d+) bytes exhausted~', $e['text'], $m ) && ( (int) $m[1] >= $need ) === $over ) {
 					$out = array( 'n' => $out['n'] + 1 ) + ( $e['time'] >= $out['last'] ? array( 'last' => $e['time'], 'size' => (int) $m[1] ) : $out );
 				}
 			}

@@ -155,7 +155,7 @@ group( 'memory: what the log says', static function () {
 group( 'memory: the whole check', static function () {
 	$was  = isset( $GLOBALS['ajax'] ) ? $GLOBALS['ajax'] : null;
 	$has  = '128M';
-	$good = array( 'version' => '8.3.1', 'post_max_size' => '128M', 'upload_max_filesize' => '128M', 'max_execution_time' => '300', 'max_input_time' => '300', 'max_input_vars' => '5000', 'display_errors' => '0', 'log_errors' => '1', 'zlib.output_compression' => '', 'modules' => array( 'imagick', 'opcache', 'igbinary', 'sodium' ), 'opcache' => '1', 'prepend' => '', 'off' => array() );
+	$good = array( 'version' => '8.3.1', 'post_max_size' => '128M', 'upload_max_filesize' => '128M', 'max_execution_time' => '300', 'max_input_time' => '300', 'max_input_vars' => '5000', 'display_errors' => '0', 'log_errors' => '1', 'zlib.output_compression' => '', 'modules' => array( 'imagick', 'opcache', 'igbinary', 'sodium' ), 'opcache' => '1', 'prepend' => '', 'off' => array(), 'memory' => array( 'locked' => true ) ); // GuardNgin cannot raise it here. Where it can: test-raise.php.
 	$asked = 0;
 	$down  = false;
 	$GLOBALS['ajax'] = static function () use ( &$has, $good, &$asked, &$down ) {
@@ -191,20 +191,27 @@ group( 'memory: the whole check', static function () {
 	$past();
 	same( 'check: a day later some had less again, and that stays at the next looks', array( $todo, $todo ), array( $look( memory_line( 900 ) ), $look( memory_line( 900 ) ) ) );
 
-	// Every night, without the rest of this part and without a question to the website.
+	// Every night, without the rest of this part. The website is asked only when it was too low at the last look.
 	$R   = 'GuardNgin_Runner';
 	$has = '128M';
 	$look( '' );
-	$has   = '512M';
 	$asked = 0;
 	$rest  = array_diff( array_column( $R::results()['php']['items'], 'id' ), array( 'php-memory' ) );
 	$night = array_values( preg_grep( '~^php:~', $R::parts( 'daily' ) ) );
 	same( 'night: only this step', array( array( 'php:memory' ), 'weekly' ), array( $night, $R::rhythm( 'php', 'run' ) ) );
-	same( 'night: an error of the day is seen, with the value of the last look', $red, $look( memory_line( 900 ), $night[0] ) );
-	same( 'night: no question, and the other points stay', array( 0, $rest ), array( $asked, array_values( array_diff( array_column( $R::results()['php']['items'], 'id' ), array( 'php-memory' ) ) ) ) );
+	same( 'night: an error of the day is seen', $red, $look( memory_line( 900 ), $night[0] ) );
+	same( 'night: it was too low: one question, and the other points stay', array( 1, $rest ), array( $asked, array_values( array_diff( array_column( $R::results()['php']['items'], 'id' ), array( 'php-memory' ) ) ) ) );
 	same( 'night: the hourly look does it too', true, in_array( 'memory', GuardNgin_Again::STEPS['php'], true ) );
+	$has = '512M';
+	same( 'night: somebody has raised it since, and nobody waits a week for that', array( 'info', false, '', '' ), $look( memory_line( 900 ), 'php:memory' ) );
+	$asked = 0;
+	$look( '', 'php:memory' );
+	same( 'night: it was enough: no question', 0, $asked );
+	$has = '128M';
 	$look( '', 'php:run' );
-	same( 'night: a newer answer of the website counts, also of a look without this step', array( 'info', false, '', '' ), $look( memory_line( 900 ), 'php:memory' ) );
+	same( 'night: a newer answer of the website counts, also of a look without this step, and it is not asked twice', array( $red, 1 ), array( $look( memory_line( 900 ), 'php:memory' ), $asked ) );
+	$has = '512M';
+	$look( '' );
 	$down = true;
 	$has  = '128M';
 	$look( '' );
@@ -223,7 +230,7 @@ group( 'memory: the value in a request of the timer, and a half update', static 
 	if ( ! function_exists( 'shell_exec' ) ) {
 		return;
 	}
-	$has = '$f = new ReflectionMethod( "GuardNgin_Check_Php", "has" ); PHP_VERSION_ID < 80100 && $f->setAccessible( true ); $is = $f->invoke( null, array( "has" => "64M" ), %s );';
+	$has = '$f = new ReflectionMethod( "GuardNgin_Check_Php", "has" ); PHP_VERSION_ID < 80100 && $f->setAccessible( true ); $is = $f->invoke( null, array( "has" => "64M" ), %s )[0];';
 	$see = 'guardngin_load_checks(); GuardNgin_Runner::load( "php" ); ' . $has;
 	$up  = 'ini_set( "memory_limit", "256M" );';
 	same( 'value: in the timer the one that visitors have, on the command line what the website said', array( '128M', '64M' ), array( memory_seen( array( 'memory_limit=128M' ), '', $up, '', sprintf( $see, 'false' ) ), memory_seen( array( 'memory_limit=128M' ), '', $up, '', sprintf( $see, 'true' ) ) ) );

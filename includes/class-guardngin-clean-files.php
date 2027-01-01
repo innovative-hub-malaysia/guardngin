@@ -98,6 +98,21 @@ class GuardNgin_Clean_Files {
 	}
 
 	/**
+	 * When was a file in it written the last time? Not the time of a folder: that one is new after Undo.
+	 *
+	 * @param string $dir Folder, or one file.
+	 * @param array  $all See paths().
+	 * @return int 0 = nobody knows.
+	 */
+	public static function written( $dir, $all ) {
+		$last = 0;
+		foreach ( $all as $path => $is_dir ) {
+			$last = $is_dir ? $last : max( $last, (int) filemtime( '' === $path ? $dir : $dir . '/' . $path ) );
+		}
+		return $last;
+	}
+
+	/**
 	 * Read one part of a folder.
 	 *
 	 * @param string   $dir   Folder, or one file.

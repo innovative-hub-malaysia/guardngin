@@ -10,6 +10,7 @@ defined( 'ABSPATH' ) || exit;
 // In the request that updates GuardNgin the list of classes is still the one of the version before.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-sight.php';
+require_once dirname( __DIR__ ) . '/class-guardngin-memory.php'; // lane memory
 
 /**
  * Class GuardNgin_Check_Php
@@ -18,8 +19,11 @@ class GuardNgin_Check_Php {
 
 	const TOKEN = 'guardngin_php_token';
 
-	/** Transient, only on the command line: memory_limit that the website gave run(), for memory(). That one can be in the next request. */
+	/** Transient, only on the command line: what the website gave run(), for memory(). That one can be in the next request. See has(). */
 	const TOLD = 'guardngin_php_memory';
+
+	/** What a page for visitors has since GuardNgin_Memory has changed something. This request itself has what it got at its start. @var string|null */
+	public static $told = null;
 
 	/** So much memory a website needs. */
 	const MEMORY = '256M';
@@ -55,13 +59,15 @@ class GuardNgin_Check_Php {
 			GuardNgin_Sight::miss( 'files', $name . '()' ); // Switched off in the PHP of the website. This one can have it.
 		}
 		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
-		'cli' === PHP_SAPI && set_transient( self::TOLD, array( isset( $v['memory_limit'] ) ? (string) $v['memory_limit'] : null ), HOUR_IN_SECONDS ); // lane memory
+		'cli' === PHP_SAPI && set_transient( self::TOLD, self::said( $v ), HOUR_IN_SECONDS ); // lane memory
 		return array_merge( $files, self::judge( $v ) );
 	}
 
 	/**
 	 * The memory of PHP, a point of its own: when it is full, a page stops half-way. Every night, and only from the log and from a value that
-	 * is there already, so the website gets no request for it.
+	 * is there already. The website gets a request for it only on the command line, see has().
+	 *
+	 * Too low: GuardNgin_Memory raises it, at once and in a request of its own.
 	 *
 	 * @return array One item, or none.
 	 */
@@ -73,31 +79,56 @@ class GuardNgin_Check_Php {
 		if ( ! method_exists( $errors, 'full' ) ) {
 			return array_filter( array( $was ) ); // In the request of an update this class can still be the one of the version before.
 		}
-		$has = self::has( $was );
+		list( $has, $locked ) = self::has( $was );
 		if ( null === $has ) {
 			GuardNgin_Sight::miss( 'files', 'ini_get' . '()' ); // Only its name. The test for calls of PHP would take it for one.
 		}
-		return self::room( false === $has ? null : $has, $errors::full( GuardNgin_Tools::bytes( self::MEMORY ) ), isset( $was['fine'] ) ? (int) $was['fine'] : 0 );
+		$need = GuardNgin_Tools::bytes( self::MEMORY );
+		// In the request of an update the timer for it is not there yet.
+		$help = defined( 'GuardNgin_Schedule::MEMORY' ) ? GuardNgin_Memory::help( $locked ) : '';
+		$out  = self::room( false === $has ? null : $has, $errors::full( $need ) + ( 'in' === $help ? array( 'over' => $errors::full( $need, true ) ) : array() ), isset( $was['fine'] ) ? (int) $was['fine'] : 0, $help );
+		if ( 'fix' === $help && $out && 'fix' === $out[0]['status'] ) {
+			GuardNgin_Memory::plan();
+		}
+		return $out;
 	}
 
 	/**
-	 * How much memory does a page for visitors have? The command line has settings of its own, so there it is what the website said: now, in
-	 * the step before this one, or at the last look.
+	 * What the website said about its memory.
+	 *
+	 * @param array $v Answer, see ask().
+	 * @return array Value, null = the hosting company has switched off the function that says it. And has that company locked it?
+	 */
+	private static function said( $v ) {
+		return array( isset( $v['memory_limit'] ) ? (string) $v['memory_limit'] : null, ! empty( $v['memory']['locked'] ) );
+	}
+
+	/**
+	 * How much memory does a page for visitors have? The command line has settings of its own, so there it is what the website said: in the
+	 * step before this one, or at the last look. Was that too low, the website is asked again: somebody can have raised it since, and the step
+	 * before this one comes only once a week. The same when GuardNgin had raised it, and its change is gone.
 	 *
 	 * @param array $was  The point as it was at the last look.
 	 * @param bool  $line Is this the command line?
-	 * @return string|null|false Null = the hosting company has switched off the function that says it. False = nobody has asked yet.
+	 * @return array Value, null = the hosting company has switched off the function that says it, false = nobody has asked yet. And has that
+	 *               company locked it?
 	 */
 	private static function has( $was, $line = 'cli' === PHP_SAPI ) {
+		if ( null !== self::$told ) {
+			return array( self::$told, ! empty( $was['locked'] ) );
+		}
 		if ( ! $line ) {
-			return defined( 'GUARDNGIN_MEMORY' ) ? GUARDNGIN_MEMORY : false;
+			return array( defined( 'GUARDNGIN_MEMORY' ) ? GUARDNGIN_MEMORY : false, GuardNgin_Memory::is_locked() );
 		}
 		$told = get_transient( self::TOLD );
-		if ( is_array( $told ) && $told ) {
+		if ( is_array( $told ) && isset( $told[1] ) ) {
 			delete_transient( self::TOLD );
-			return $told[0];
+			return $told;
 		}
-		return isset( $was['has'] ) ? (string) $was['has'] : false;
+		$last = array( isset( $was['has'] ) ? (string) $was['has'] : false, ! empty( $was['locked'] ) );
+		$gone = ! empty( $was['own'] ) && ! GuardNgin_Memory::is_in();
+		$v    = $last[0] && ( $gone || GuardNgin_Tools::bytes( $last[0] ) < GuardNgin_Tools::bytes( self::MEMORY ) ) ? self::web_values() : array();
+		return $v ? self::said( $v ) : $last;
 	}
 
 	/**
@@ -113,12 +144,16 @@ class GuardNgin_Check_Php {
 	 * When nobody can ask for the value, only the line itself is known. It counts for a day: nobody would see that the memory is higher now. So
 	 * it is something to do, and no emergency.
 	 *
+	 * As long as GuardNgin is about to raise it, nobody has to do anything. When that did not work, it is as if GuardNgin could not do it. In a
+	 * network the main website says when it is urgent.
+	 *
 	 * @param string|null $has  Value, null = not known. So are an empty one and 0.
-	 * @param array       $full See GuardNgin_Check_Errors::full().
+	 * @param array       $full See GuardNgin_Check_Errors::full(). over = the same for requests that had enough, and it was full all the same.
 	 * @param int         $fine Since when the value is high enough, 0 = it was not at the last look.
-	 * @return array One item, or none. For the next look: has, and fine = since when.
+	 * @param string      $help What GuardNgin can do, see GuardNgin_Memory::help(). Empty = nothing.
+	 * @return array One item, or none. For the next look: has, locked, own = GuardNgin has raised it, and fine = since when.
 	 */
-	public static function room( $has, $full, $fine = 0 ) {
+	public static function room( $has, $full, $fine = 0, $help = '' ) {
 		$t    = 'GuardNgin_Tools';
 		$need = $t::bytes( self::MEMORY );
 		$is   = null === $has ? 0 : $t::bytes( $has );
@@ -132,19 +167,31 @@ class GuardNgin_Check_Php {
 		if ( $is <= 0 ) {
 			return $full['n'] && $full['last'] > time() - DAY_IN_SECONDS ? array( $t::item( 'php-memory', 'ask', 'PHP stopped because its memory was full at ' . $mb( $full['size'] ), 'In the last 7 days that happened ' . $often . ' GuardNgin cannot see how much memory a page has now. When it does not happen again, this point goes away after a day. ' . $ask . $where ) + GuardNgin_Ignored::exact( array( $mb( $full['size'] ) ) ) ) : array();
 		}
-		$keep = array( 'has' => (string) $has );
+		$keep = array( 'has' => (string) $has ) + ( 'locked' === $help ? array( 'locked' => true ) : array() ) + ( 'in' === $help ? array( 'own' => true ) : array() );
 		if ( $is < $need ) {
-			$page  = 'A page for visitors has ' . $mb( $is ) . ', and the website needs ' . $mb( $need ) . '. ';
-			$keep += GuardNgin_Ignored::exact( array( $mb( $is ) ) );
-			return array( $full['n'] ? $t::item( 'php-memory', 'ask', 'PHP memory was full, and it is too low: ' . $mb( $is ), $page . 'In the last 7 days the memory was full ' . $often . ' A page or a job stops half-way then, and a visitor gets an error page. ' . $ask . $where ) + array( 'now' => true ) + $keep : $t::item( 'php-memory', 'ask', 'PHP memory is too low: ' . $mb( $is ), $page . 'A page that needs more stops half-way, and a visitor gets an error page. ' . $ask . $where ) + $keep );
+			$page  = 'A page for visitors has ' . $mb( $is ) . ', and the website needs ' . $mb( $need ) . '. ' . ( $full['n'] ? 'In the last 7 days the memory was full ' . $often . ' A page or a job stops half-way then' : 'A page that needs more stops half-way' ) . ', and a visitor gets an error page. ';
+			$own   = in_array( $help, array( 'fix', 'off' ), true );
+			$why   = array(
+				'locked' => 'The hosting company has locked this value, so GuardNgin cannot raise it. ',
+				'in'     => 'GuardNgin has raised it, and the server does not give a page more. ',
+				'main'   => 'GuardNgin raises it from the main website of this network, for all websites in it. Did that not help? ',
+			);
+			$keep += ( $full['n'] && ! in_array( $help, array( 'fix', 'main' ), true ) ? array( 'now' => true ) : array() ) + GuardNgin_Ignored::exact( array( $mb( $is ) ) );
+			// GuardNgin_Fixes::PROMISES knows the sentence of GuardNgin.
+			return array( $t::item( 'php-memory', $own ? 'fix' : 'ask', ( $full['n'] ? 'PHP memory was full, and it is too low: ' : 'PHP memory is too low: ' ) . $mb( $is ), $page . ( $own ? 'GuardNgin raises it by itself and tests the website.' : ( isset( $why[ $help ] ) ? $why[ $help ] : '' ) . $ask . $where ), $own ? GuardNgin_Memory::FIX : '' ) + $keep );
 		}
 		$keep += array( 'fine' => $fine ? $fine : time() );
 		$now   = PHP_INT_MAX === $is ? 'There is no limit now.' : 'Now it has ' . $mb( $is ) . '.';
+		// PHP reads a changed .user.ini again after 5 minutes.
+		$after = $fine ? $fine + 10 * MINUTE_IN_SECONDS : PHP_INT_MAX;
+		if ( ! empty( $full['over']['n'] ) && $full['over']['last'] > $after && $full['last'] <= $after ) {
+			$n = $full['over']['n'];
+			return array( $t::item( 'php-memory', 'ask', 'Some requests need more than ' . $mb( $full['over']['size'] ) . ' of PHP memory', 'GuardNgin has raised the memory, and some requests stopped all the same because it was full. In the last 7 days that happened ' . $n . ( 1 === $n ? ' time' : ' times' ) . ', last on ' . wp_date( 'Y-m-d H:i', $full['over']['last'] ) . '. GuardNgin does not go higher by itself: a page that needs so much has a fault most of the time. The error log names the file where it stopped. Ask a developer to look at it. This point goes away 7 days after the last time.' ) + $keep + GuardNgin_Ignored::exact( array( $mb( $full['over']['size'] ) ) ) );
+		}
 		if ( ! $full['n'] ) {
 			return array( $t::item( 'php-memory', 'ok', 'PHP memory', $now ) + $keep );
 		}
-		// PHP reads a changed .user.ini again after 5 minutes.
-		if ( $fine && $full['last'] > $fine + 10 * MINUTE_IN_SECONDS ) {
+		if ( $full['last'] > $after ) {
 			return array( $t::item( 'php-memory', 'ask', 'Some requests had too little PHP memory: ' . $mb( $full['size'] ), 'They stopped because their memory was full. In the last 7 days that happened ' . $often . ' GuardNgin itself ' . ( PHP_INT_MAX === $is ? 'has no limit' : 'has ' . $mb( $is ) ) . ', and it cannot see which requests have less: it can be a page, or a command on the server with settings of its own. ' . $ask . ' for both. This point goes away 7 days after the last time.' ) + $keep + GuardNgin_Ignored::exact( array( $mb( $full['size'] ) ) ) );
 		}
 		return array( $t::item( 'php-memory', 'info', 'PHP memory was full at ' . $mb( $full['size'] ) . ', and there is more now', 'That was last on ' . $last . '. ' . $now . ' GuardNgin looks again, and this line goes away 7 days after the last time.' ) + $keep );
@@ -303,8 +350,8 @@ class GuardNgin_Check_Php {
 	 * Ask the website in a new request.
 	 *
 	 * @param int $seconds Wait so long.
-	 * @return array Values, login_keys = does All-In-One Security add something to the login keys?, and rights = as which user
-	 *               does PHP run, see GuardNgin_Rights::me(). Empty = no answer.
+	 * @return array Values, login_keys = does All-In-One Security add something to the login keys?, rights = as which user
+	 *               does PHP run, see GuardNgin_Rights::me(), and memory, see GuardNgin_Memory::here(). Empty = no answer.
 	 */
 	public static function ask( $seconds = 15 ) {
 		$key = wp_generate_password( 40, false );
@@ -326,6 +373,6 @@ class GuardNgin_Check_Php {
 			wp_die( '', '', array( 'response' => 403 ) );
 		}
 		// ask() deletes the key when it has the answer. Deleted here, it would not notice that, and could not ask again.
-		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me() ) );
+		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), 'memory' => GuardNgin_Memory::here() /* lane memory */ ) );
 	}
 }

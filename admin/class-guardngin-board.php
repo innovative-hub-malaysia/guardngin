@@ -33,6 +33,12 @@ class GuardNgin_Board {
 	const TITLES   = array( 'overview' => 'Overview', 'recommendations' => 'Recommendations', 'pictures' => 'Image Optimization' );
 	const DRAWINGS = array( 'overview' => 'overview', 'recommendations' => 'idea', 'pictures' => 'pictures' );
 
+	/** On a phone the menu is one line, and the whole name would push the last one out of it. */
+	const SHORTER = array( 'recommendations' => 'Ideas' );
+
+	/** A page of its own that stands in the same menu, after the places. */
+	const PAGE = 'redirects';
+
 	/** Where the page says how far a check is. */
 	const PROGRESS = '<p id="gn-progress" role="status" aria-live="polite"></p>';
 
@@ -495,6 +501,34 @@ class GuardNgin_Board {
 	}
 
 	/**
+	 * The menu at the side of the dashboard, and of the page Redirects. A number there is a label for something that waits: ideas for the
+	 * client, and things to do about redirects.
+	 *
+	 * @param string     $at     One of PLACES, or PAGE.
+	 * @param array|null $things From things(). Null = not known yet.
+	 * @return string HTML, escaped.
+	 */
+	public static function side( $at, $things = null ) {
+		$things = null === $things ? self::things( self::results() ) : $things;
+		$pages  = GuardNgin_UI::pages();
+		$side   = array();
+		$n      = array( 'recommendations' => count( $things['idea'] ), self::PAGE => 0 );
+		foreach ( array_merge( $things['now'], $things['wait'] ) as $thing ) {
+			$n[ self::PAGE ] += preg_grep( '~^(?:redirect-|content-404$)~', array_column( $thing['parts'], 'id' ) ) ? 1 : 0;
+		}
+		foreach ( self::PLACES as $place => $name ) {
+			$side[ $place ] = array( 'url' => self::url( $place ), 'icon' => GuardNgin_UI::ic( self::DRAWINGS[ $place ] ), 'name' => $name, 'short' => isset( self::SHORTER[ $place ] ) ? self::SHORTER[ $place ] : '' );
+		}
+		if ( isset( $pages[ self::PAGE ] ) ) {
+			$side[ self::PAGE ] = array( 'url' => GuardNgin_UI::url( self::PAGE ), 'icon' => GuardNgin_UI::ic( self::PAGE ), 'name' => $pages[ self::PAGE ]['title'] );
+		}
+		foreach ( $side as $place => $entry ) {
+			$side[ $place ] += array( 'on' => $place === $at, 'count' => empty( $n[ $place ] ) ? '' : $n[ $place ], 'new' => true );
+		}
+		return GuardNgin_UI::side( 'Dashboard', $side );
+	}
+
+	/**
 	 * One place of the dashboard, with the menu at its side. After every click the page gets it anew.
 	 *
 	 * @param string $at One of PLACES. Everything else is the first one.
@@ -506,10 +540,6 @@ class GuardNgin_Board {
 		$things = self::things( $all );
 		$rounds = GuardNgin_Runner::history();
 		$ideas  = count( $things['idea'] );
-		$side   = array();
-		foreach ( self::PLACES as $place => $name ) {
-			$side[] = array( 'url' => self::url( $place ), 'icon' => GuardNgin_UI::ic( self::DRAWINGS[ $place ] ), 'name' => $name, 'on' => $place === $at, 'count' => $ideas && 'recommendations' === $place ? $ideas : '', 'new' => true );
-		}
 		if ( 'overview' === $at ) {
 			$html = self::overview( $all, $things );
 		} else {
@@ -520,7 +550,7 @@ class GuardNgin_Board {
 				$html .= self::nothing( 'Not checked yet. Press "Check now" in the overview.' );
 			}
 		}
-		return '<div class="gn-places" data-place="' . $at . '" data-round="' . (int) ( $rounds ? end( $rounds )['time'] : 0 ) . '">' . GuardNgin_UI::side( 'Dashboard', $side ) . '<div class="gn-parts">' . $html . '</div></div>';
+		return '<div class="gn-places" data-place="' . $at . '" data-round="' . (int) ( $rounds ? end( $rounds )['time'] : 0 ) . '">' . self::side( $at, $things ) . '<div class="gn-parts">' . $html . '</div></div>';
 	}
 
 	/**

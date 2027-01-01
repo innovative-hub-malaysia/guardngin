@@ -55,6 +55,8 @@ class GuardNgin_Fixes {
 		'redirect-found' => array( 'GuardNgin_Redirect_Care', 'finish_found' ),
 		'redirect-tidy'  => array( 'GuardNgin_Redirect_Care', 'finish_tidy' ),
 		'redirect-move'  => array( 'GuardNgin_Redirect_Move', 'finish' ),
+		// lane memory
+		'more-memory'    => array( 'GuardNgin_Memory', 'finish' ),
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -79,6 +81,8 @@ class GuardNgin_Fixes {
 		'redirect-found' => 'the list in GuardNgin > Redirects',
 		'redirect-tidy'  => 'the list in GuardNgin > Redirects',
 		'redirect-move'  => 'the plugin Redirection: it has to be on, or the redirects have to be in GuardNgin > Redirects',
+		// lane memory
+		'more-memory'    => 'the file guardngin-memory.php in wp-content/mu-plugins, and the lines of GuardNgin in the file .user.ini',
 	);
 
 	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
@@ -102,6 +106,9 @@ class GuardNgin_Fixes {
 	 */
 	const TRIES = 3;
 
+	/** lane memory: so the messages begin or end when the website broke off in the test, or GuardNgin itself. See more_room(). */
+	const BROKE = '~answers 5\d\d|with an error|did not open|not as good as before|no (?:clear )?answer|could not be tested|^PHP stopped|stopped every time|broke off|was interrupted~';
+
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
 
@@ -110,6 +117,8 @@ class GuardNgin_Fixes {
 		' It does this by itself in the next night.' => ' It does not do this by itself now, a click does it.',
 		'GuardNgin changes this tonight'             => 'The button changes this',
 		'GuardNgin adds a rule in the file .htaccess at night' => 'The button adds a rule in the file .htaccess',
+		// lane memory
+		'GuardNgin raises it by itself and tests the website.' => 'Ask the hosting company to raise memory_limit to 256M, for the PHP version the website uses. Many hosting panels have a page for this.',
 	);
 
 	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
@@ -193,6 +202,8 @@ class GuardNgin_Fixes {
 			'redirect-found'     => array( 'title' => 'Old addresses lead to the page with the same name', 'auto' => false, 'undo' => true ),
 			'redirect-tidy'      => array( 'title' => 'Put the list of redirects in order', 'auto' => false, 'undo' => true ),
 			'redirect-move'      => array( 'title' => 'Take the redirects over from the plugin Redirection', 'auto' => false, 'undo' => true, 'careful' => 'Redirection is switched on again, and the redirects that came from it go out of GuardNgin. Go on?' ),
+			// lane memory
+			'more-memory'        => array( 'title' => 'Give pages for visitors 256 MB of memory', 'auto' => true, 'undo' => true, 'night' => true ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -223,7 +234,7 @@ class GuardNgin_Fixes {
 	public static function next( $card = '' ) {
 		self::$fresh = false;
 		$all   = self::all();
-		$tried = array_column( $card ? array() : self::since(), 'fix' );
+		$tried = array_column( $card ? array() : wp_list_filter( self::since(), array( 'room' => true ), 'NOT' ), 'fix' ); // lane memory: see more_room().
 		$going = GuardNgin_Steps::going();
 		if ( $going && ! self::is_mine( $going ) ) {
 			return null; // The timer goes on with it.
@@ -344,7 +355,7 @@ class GuardNgin_Fixes {
 		if ( 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ) && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
 			$i['status'] = 'ask';
 		}
-		$soon = 'fix' === $i['status'] ? self::soon( $i['fix'] ) : null;
+		$soon = 'fix' === $i['status'] && empty( $i['now'] ) ? self::soon( $i['fix'] ) : null; // lane memory: what cannot wait is not quiet for a week.
 		if ( $soon ) {
 			$i['detail'] = 'GuardNgin tried this on ' . wp_date( 'Y-m-d', $soon['time'] ) . ', and it did not work: ' . $soon['message'] . ' It tries again every night. ' . $i['detail'];
 			return $i;
@@ -527,6 +538,41 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * lane memory: a page had too little memory, and now it has more. What did not work because the website broke off in its test is tried again
+	 * in this round. Not what a person took back, and not what failed for another reason.
+	 */
+	public static function more_room() {
+		$broke = static function ( $id, $message ) {
+			return GuardNgin_Memory::FIX !== $id && preg_match( self::BROKE, $message );
+		};
+		$again = false;
+		$off   = get_option( self::OFF, array() );
+		foreach ( is_array( $off ) ? $off : array() as $id => $o ) {
+			if ( 'failed' === $o['why'] && $broke( $id, $o['message'] ) ) {
+				self::stop( $id, '' );
+				$again = true;
+			}
+		}
+		// The line of its try stays, and does not count for this round. The rules in uploads/.htaccess have only such a line.
+		$log  = self::log();
+		$last = array();
+		foreach ( $log as $n => $l ) {
+			$last[ $l['fix'] ] = $n;
+		}
+		foreach ( $last as $id => $n ) {
+			$l = $log[ $n ];
+			if ( 'automatic' === $l['by'] && ! $l['ok'] && ! isset( $l['open'] ) && empty( $l['half'] ) && empty( $l['room'] ) && $l['time'] > time() - WEEK_IN_SECONDS && $broke( $id, $l['message'] ) ) {
+				$log[ $n ]['room'] = true;
+				$again             = true;
+			}
+		}
+		if ( $again ) {
+			update_option( self::LOG, $log, false );
+			GuardNgin_Schedule::round_soon();
+		}
+	}
+
+	/**
 	 * Remember that an automatic fix does not run here any more, or that it does again.
 	 *
 	 * @param string $id      Fix.
@@ -649,6 +695,10 @@ class GuardNgin_Fixes {
 			update_option( self::LOG, array_values( wp_list_filter( self::log(), array( 'key' => $line['key'] ), 'NOT' ) ), false );
 			return $r;
 		}
+		// lane memory
+		if ( ! empty( $r['waits'] ) ) {
+			return self::wait( $line, $r );
+		}
 		if ( ! empty( $r['half'] ) ) {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
@@ -698,6 +748,7 @@ class GuardNgin_Fixes {
 		self::write( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night );
 		self::settled();
+		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
 	}
@@ -758,7 +809,7 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 * @return bool
 	 */
-	private static function is_open( $id ) {
+	public static function is_open( $id ) {
 		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
 			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
 				return true;
@@ -805,9 +856,31 @@ class GuardNgin_Fixes {
 		} catch ( Throwable $e ) {
 			return array( 'ok' => false, 'message' => self::stopped( $e ) . ' GuardNgin tests it again in some minutes.' );
 		}
-		unset( $line['open'] );
+		// lane memory
+		if ( ! empty( $r['waits'] ) ) {
+			return self::wait( $line, $r );
+		}
+		$say = ! $tries && ! empty( $line['waits'] ) ? '' : $say; // Nobody has stopped it.
+		unset( $line['open'], $line['waits'] );
 		$r['message'] = $say . $r['message'];
 		return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), $r );
+	}
+
+	/**
+	 * lane memory: the change is made, and it can be tested only later: the server follows after some minutes, or the test needs a request of its
+	 * own. The line stays open, and the timer goes on with it as if PHP had been killed.
+	 *
+	 * @param array $line Its line.
+	 * @param array $r    Answer of the fix: waits = so many seconds, message, and new when the next request needs something else.
+	 * @return array ok, message.
+	 */
+	private static function wait( $line, $r ) {
+		$open = self::open_lines();
+		$line = isset( $open[ $line['fix'] ] ) ? $open[ $line['fix'] ] : $line;
+		self::write( array_merge( $line, array( 'open' => 0, 'waits' => true, 'message' => $r['message'] ), isset( $r['new'] ) ? array( 'new' => $r['new'] ) : array() ) );
+		update_option( GuardNgin_Schedule::FIX_OPEN, time() + $r['waits'] - GuardNgin_Schedule::FIX_TIME, true );
+		GuardNgin_Schedule::at( GuardNgin_Schedule::FIX_OPEN, time() + $r['waits'] );
+		return array( 'ok' => true, 'message' => $r['message'] );
 	}
 
 	/** No line is open any more: the mark for it goes. */
@@ -1296,6 +1369,14 @@ class GuardNgin_Fixes {
 				GuardNgin_Events::add( 'fix', $line['fix'], 'info', 'Taken back, but not for all files: ' . $all[ $line['fix'] ]['title'], array( 'by' => self::who() ) );
 				return array( 'ok' => true, 'message' => $r['message'] );
 			}
+			// lane memory
+			if ( GuardNgin_Memory::FIX === $line['fix'] ) {
+				$r = GuardNgin_Memory::undo();
+				$r = $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+				GuardNgin_Memory::tell( $line['new']['was'] );
+				GuardNgin_Memory::look();
+				return $r;
+			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
 				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -1758,6 +1839,11 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_aios_keys( $auto ) {
 		return GuardNgin_Login_Keys::off( $auto );
+	}
+
+	/** lane memory: pages for visitors have too little. @return array */
+	private static function do_more_memory() {
+		return GuardNgin_Memory::raise();
 	}
 
 	/** Files that PHP and OpenSSL left in the folders of WordPress. @return array */

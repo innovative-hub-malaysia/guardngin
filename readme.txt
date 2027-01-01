@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.3
+Stable tag: 1.5.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,23 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.4 =
+
+**For the owner of the website**
+
+* When the server gives your pages too little memory, GuardNgin gives them more by itself. Too little memory is a common reason why a page stops half-way and shows an error. GuardNgin tests the website after that, and takes it back when a page does not open as before.
+* After that GuardNgin does at once what it could not finish before, because pages had stopped.
+* "Redirects" stands in the menu at the side of the dashboard, below "Images". On a phone all four stand in one line.
+* Cleaning up after a removed plugin is more careful. GuardNgin looks again before every step, deletes nothing without a complete copy, and asks you first when another website may still use what the plugin left.
+
+**For the team**
+
+* Memory: 256 MB, by a small file in `mu-plugins`, or by three lines in `.user.ini` when PHP does not let a file change the value. No SSH is needed. When the hosting company has locked the value, GuardNgin changes nothing, and the point says what to ask for. Undo is in History. When GuardNgin is switched off or deleted, the file and the lines go too.
+* It comes before every part of a round, so a website whose pages stop does not hold up the checks any more. Repairs that had failed only because a page stopped are tried again in the same round.
+* More than 256 MB is never set. When pages need more than that, the point says so.
+* The page "Redirects" has its old address, and its line in the menu of WordPress. Its number says how many things are to do there.
+* Clean-up: a new point "GuardNgin keeps copies for 30 days" says what was kept and until when. Something that was written after the plugin went is a question for a person and never goes by itself.
 
 = 1.5.3 =
 

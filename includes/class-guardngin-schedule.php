@@ -85,6 +85,9 @@ class GuardNgin_Schedule {
 	/** Option and timer of GuardNgin_Used_Css. */
 	const CSS = 'guardngin_used_css';
 
+	/** Timer: pages for visitors can have too little memory, see GuardNgin_Memory. lane memory */
+	const MEMORY = 'guardngin_memory';
+
 	/** Seconds: the next check comes "in some minutes". */
 	const SOON = 20 * MINUTE_IN_SECONDS;
 
@@ -106,6 +109,7 @@ class GuardNgin_Schedule {
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
 		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
+		add_action( self::MEMORY, array( __CLASS__, 'more_memory' ) ); // lane memory
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
 	}
@@ -129,6 +133,7 @@ class GuardNgin_Schedule {
 		}
 		GuardNgin_Bar::plan(); // lane 153: what was saved before it was switched off can be old.
 		self::set();
+		self::look_at_memory(); // lane memory: switched off, GuardNgin had taken its change away.
 	}
 
 	/**
@@ -146,6 +151,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( self::KEYS );
 					wp_clear_scheduled_hook( self::FIX_OPEN );
 					wp_clear_scheduled_hook( self::CSS );
+					wp_clear_scheduled_hook( self::MEMORY ); // lane memory
 					wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
 					wp_clear_scheduled_hook( GuardNgin_Pictures::NIGHT );
 					wp_clear_scheduled_hook( GuardNgin_Updates::RESULT );
@@ -243,6 +249,11 @@ class GuardNgin_Schedule {
 		}
 		if ( ! ( is_multisite() && ! is_main_site() ) && GuardNgin_Includes::is_ours() && ! GuardNgin_Includes::open()['ok'] ) {
 			GuardNgin_Events::add( 'guard', 'left-includes', 'todo', 'A file of GuardNgin is still there', array( 'what' => 'WordPress could not delete the file ' . GuardNgin_Includes::file() . '. It only closes PHP files that nobody needs to open. Ask the hosting company to delete it.' ) );
+		}
+		// lane memory
+		$left = is_multisite() && ! is_main_site() ? array() : GuardNgin_Memory::out();
+		if ( $left ) {
+			GuardNgin_Events::add( 'guard', 'left-memory', 'todo', 'GuardNgin still gives pages more memory', array( 'what' => 'WordPress could not change this: ' . implode( ', ', $left ) . '. Ask the hosting company to delete the file ' . GuardNgin_Memory::NAME . ', and to take out the lines from "; BEGIN GuardNgin memory" to "; END GuardNgin memory" in the other one. No page breaks because of it.' ) );
 		}
 	}
 
@@ -458,6 +469,29 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * lane memory: give pages for visitors more.
+	 */
+	public static function more_memory() {
+		guardngin_load_checks();
+		// A test of a change does not wait for other websites, see may(). When none of them is at work, a round goes on at once after it.
+		GuardNgin_Lock::pool();
+		self::follow();
+		GuardNgin_Memory::timer();
+	}
+
+	/**
+	 * lane memory: when this request began with too little, so does every page. That is repaired before anything else: a website with too little
+	 * can stop in any request. In a request of the timer it runs in the same one, and before the other work that is waiting, because WordPress
+	 * goes by the time. The command line has settings of its own, so there the timer finds it out.
+	 */
+	private static function look_at_memory() {
+		$is = defined( 'GUARDNGIN_MEMORY' ) ? (int) wp_convert_hr_to_bytes( (string) GUARDNGIN_MEMORY ) : 0;
+		if ( ( 'cli' === PHP_SAPI || ( $is > 0 && $is < 256 * MB_IN_BYTES ) ) && ( ! is_multisite() || is_main_site() ) ) {
+			self::at( self::MEMORY, time() - 10 * MINUTE_IN_SECONDS );
+		}
+	}
+
+	/**
 	 * After an update, and when the timer is gone for another reason. Never in the request of a visitor.
 	 */
 	public static function upgrade() {
@@ -466,6 +500,7 @@ class GuardNgin_Schedule {
 		}
 		$all = wp_load_alloptions();
 		if ( ! isset( $all[ self::VERSION ] ) || GUARDNGIN_VERSION !== $all[ self::VERSION ] ) {
+			self::look_at_memory(); // lane memory: first, because PHP can stop in what follows.
 			// A round that is half done counts steps of the old version. A complete one follows.
 			foreach ( array( 'guardngin_round', 'guardngin_jobs', 'guardngin_alerted' ) as $name ) {
 				delete_option( $name );
@@ -750,6 +785,37 @@ class GuardNgin_Schedule {
 	private static function mark( $what, $is = 1 ) {
 		$all = get_option( self::LAST, array() );
 		update_option( self::LAST, array_filter( array( $what => $is ) + ( is_array( $all ) ? $all : array() ) ), false );
+	}
+
+	/**
+	 * lane memory: the website broke off, so a round rests. Now it has more memory: the rest is over, and nobody speaks about the error of before.
+	 */
+	public static function rested() {
+		self::keep( array( 'bad' => 0, 'code' => 0 ) );
+		self::read_timers();
+		// In a request of the round itself this timer is only for the case that PHP stops.
+		if ( ! GuardNgin_Runner::$timed && wp_next_scheduled( self::PART ) > time() ) {
+			self::at( self::PART, time() );
+		}
+	}
+
+	/**
+	 * lane memory: the automatic repairs come now, not in the next night. A round that goes on does them, also when its repairs were over
+	 * already, and after every rest. Otherwise a round comes in a minute, when none is planned for the next minutes. A round that a person
+	 * started, or one without a timer, does not get to them by itself.
+	 */
+	public static function round_soon() {
+		GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		self::read_timers();
+		$round = self::round();
+		if ( $round && 'check' !== $round['stage'] ) {
+			update_option( GuardNgin_Runner::ROUND, array( 'stage' => 'check' ) + $round, false );
+		}
+		$next = wp_next_scheduled( self::HOOK );
+		if ( ! ( $round && wp_next_scheduled( self::PART ) ) && ( ! $next || $next > time() + self::SOON ) ) {
+			self::mark( 'again' );
+			self::at( self::HOOK, time() + MINUTE_IN_SECONDS );
+		}
 	}
 
 	/**
@@ -1184,7 +1250,8 @@ class GuardNgin_Schedule {
 		GuardNgin_Job::clock();
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
 		self::at( self::PART, time() + 2 * MINUTE_IN_SECONDS );
-		$done = GuardNgin_Runner::work();
+		// lane memory: with too little of it the round breaks off again and again, so that comes before every check.
+		$done = GuardNgin_Memory::before_round() ? false : GuardNgin_Runner::work();
 		self::at( self::PART, 0 );
 		if ( ! $done && GuardNgin_Steps::going() ) {
 			// A change waits for its test.

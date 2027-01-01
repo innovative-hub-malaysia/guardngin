@@ -27,6 +27,12 @@ class GuardNgin_Clean_Copy {
 	const PIECE = 512 * KB_IN_BYTES;
 	const ROWS  = 5000;
 
+	/**
+	 * Number of the note beside a copy: the job, and since when its days count. So a copy knows its own age, also when the list of
+	 * jobs is lost. No job has so many things.
+	 */
+	const NOTE = 1000000;
+
 	/** One row or one file larger than this is not copied. */
 	const ROW = 4 * MB_IN_BYTES;
 
@@ -106,6 +112,52 @@ class GuardNgin_Clean_Copy {
 	}
 
 	/**
+	 * Ask for sizes and times of tables. MySQL 8 and newer keep them for a day, also when another table has this name now. MariaDB does
+	 * not know that setting.
+	 *
+	 * @param callable $ask Question.
+	 * @return mixed Its answer.
+	 */
+	private static function of_now( $ask ) {
+		global $wpdb;
+		$old = $wpdb->get_row( "SHOW VARIABLES LIKE 'information_schema_stats_expiry'", ARRAY_N );
+		$old && $wpdb->query( 'SET SESSION information_schema_stats_expiry = 0' );
+		$is = $ask();
+		$old && $wpdb->query( 'SET SESSION information_schema_stats_expiry = ' . (int) $old[1] );
+		return $is;
+	}
+
+	/**
+	 * When did somebody write into tables the last time?
+	 *
+	 * @param string[] $tables Full names.
+	 * @return array|null Name => time. 0 = the database does not say it: InnoDB forgets it when the database starts again. Null = it did
+	 *                    not answer.
+	 */
+	public static function written( $tables ) {
+		global $wpdb;
+		$rows = $tables ? self::of_now(
+			static function () use ( $wpdb, $tables ) {
+				$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT TABLE_NAME AS name, UNIX_TIMESTAMP( UPDATE_TIME ) AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ( ' . implode( ', ', array_fill( 0, count( $tables ), '%s' ) ) . ' )', array_values( $tables ) ), ARRAY_A ); // phpcs:ignore WordPress.DB
+				return $wpdb->last_error ? null : $rows; // The next question forgets the error.
+			}
+		) : array();
+		return is_array( $rows ) ? array_map( 'intval', array_column( $rows, 't', 'name' ) ) + array_fill_keys( $tables, 0 ) : null;
+	}
+
+	/**
+	 * How many rows of a table does a copy speak of?
+	 *
+	 * @param string $table Full name.
+	 * @param array  $shape See shape().
+	 * @return int|null Null = the database did not answer.
+	 */
+	public static function count( $table, $shape ) {
+		$n = $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM `$table`" . self::where( $shape, array() ) ); // phpcs:ignore WordPress.DB
+		return null === $n ? null : (int) $n;
+	}
+
+	/**
 	 * How a table is made, or why it cannot be copied so that every byte comes back.
 	 *
 	 * @param string $table Full name.
@@ -117,11 +169,11 @@ class GuardNgin_Clean_Copy {
 		if ( ! preg_match( '~^[A-Za-z0-9_$-]{1,64}$~', $table ) ) {
 			return 'its name has unusual letters';
 		}
-		// MySQL 8 and newer keep the size of a table for a day, also when another table has this name now. MariaDB does not know it.
-		$old = $wpdb->get_row( "SHOW VARIABLES LIKE 'information_schema_stats_expiry'", ARRAY_N );
-		$old && $wpdb->query( 'SET SESSION information_schema_stats_expiry = 0' );
-		$is = $wpdb->get_row( $wpdb->prepare( 'SELECT TABLE_TYPE AS kind, ENGINE AS engine, TABLE_ROWS AS n, DATA_LENGTH AS size FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ), ARRAY_A );
-		$old && $wpdb->query( 'SET SESSION information_schema_stats_expiry = ' . (int) $old[1] );
+		$is = self::of_now(
+			static function () use ( $wpdb, $table ) {
+				return $wpdb->get_row( $wpdb->prepare( 'SELECT TABLE_TYPE AS kind, ENGINE AS engine, TABLE_ROWS AS n, DATA_LENGTH AS size FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ), ARRAY_A );
+			}
+		);
 		if ( ! $is || 'BASE TABLE' !== $is['kind'] || ! in_array( strtolower( (string) $is['engine'] ), array( 'innodb', 'myisam', 'aria', 'memory' ), true ) ) {
 			return $is ? 'it is no normal table' : 'the database does not show it';
 		}
@@ -478,7 +530,49 @@ class GuardNgin_Clean_Copy {
 	}
 
 	/**
-	 * Delete the copy of a job. In portions, because it can be large.
+	 * Write the note beside a copy.
+	 *
+	 * @param string $job  Key of the job.
+	 * @param array  $what The job.
+	 * @param int    $time Its days count from here.
+	 * @return bool Is it there, and proven?
+	 */
+	public static function note( $job, $what, $time ) {
+		return (bool) self::put( $job, self::NOTE, 0, $time, serialize( $what ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+	}
+
+	/**
+	 * Which copies are there, and how old are they?
+	 *
+	 * @return array|null Key of the job => time of its note, 0 = it has none. Null = the database did not answer.
+	 */
+	public static function there() {
+		global $wpdb;
+		$is = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', self::table() ) );
+		if ( ! $is ) {
+			return null === $is ? null : array();
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT job, MAX( IF( thing = %d, n, 0 ) ) AS t FROM `' . self::table() . '` GROUP BY job', self::NOTE ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		return $wpdb->last_error || ! is_array( $rows ) ? null : array_map( 'intval', array_column( $rows, 't', 'job' ) );
+	}
+
+	/**
+	 * Are all parts of a thing in the copy?
+	 *
+	 * @param string   $job   Key of the job.
+	 * @param int      $thing Number of the thing.
+	 * @param int      $parts So many parts it has.
+	 * @param int|null $part  Only the one with this number.
+	 * @return bool|null Null = the database did not answer.
+	 */
+	public static function has( $job, $thing, $parts, $part = null ) {
+		global $wpdb;
+		$n = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . self::table() . '` WHERE job = %s AND thing = %d', $job, $thing ) . ( null === $part ? '' : ' AND part = ' . (int) $part ) ); // phpcs:ignore WordPress.DB
+		return null === $n ? null : $parts && (int) $n === (int) $parts;
+	}
+
+	/**
+	 * Delete the copy of a job. In portions, because it can be large. The note is the last one that goes.
 	 *
 	 * @param string $job Key of the job.
 	 * @return bool Is it gone?
@@ -489,21 +583,9 @@ class GuardNgin_Clean_Copy {
 			return true;
 		}
 		do {
-			$n = $wpdb->query( $wpdb->prepare( 'DELETE FROM `' . self::table() . '` WHERE job = %s LIMIT 50', $job ) ); // phpcs:ignore WordPress.DB
+			$n = $wpdb->query( $wpdb->prepare( 'DELETE FROM `' . self::table() . '` WHERE job = %s ORDER BY thing, part LIMIT 50', $job ) ); // phpcs:ignore WordPress.DB
 		} while ( $n && GuardNgin_Job::more() );
 		return '0' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . self::table() . '` WHERE job = %s', $job ) ); // phpcs:ignore WordPress.DB
-	}
-
-	/**
-	 * Delete copies that belong to no job any more.
-	 *
-	 * @param array $jobs Keys of the jobs that there are.
-	 */
-	public static function only( $jobs ) {
-		global $wpdb;
-		foreach ( self::ready( false ) ? (array) $wpdb->get_col( 'SELECT DISTINCT job FROM `' . self::table() . '`' ) : array() as $job ) { // phpcs:ignore WordPress.DB
-			in_array( $job, $jobs, true ) || self::forget( $job );
-		}
 	}
 
 	/**

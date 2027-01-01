@@ -64,6 +64,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-headers.php` | PHP version and HSTS, in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-https.php` | https for the whole website: both addresses, and the rule in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
+| `includes/class-guardngin-memory.php` | Gives pages for visitors 256 MB of memory: a small file in mu-plugins, or lines in `.user.ini`. See "Memory". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
@@ -158,11 +159,12 @@ Before GuardNgin warns, it looks whether it still happens.
 
 ## The dashboard
 
-It has three places, in a menu at the side with the code of the one in History (`GuardNgin_UI::side()`). On a phone they are one line on top.
+It has three places and the page Redirects, in a menu at the side (`GuardNgin_Board::side()`) with the code of the one in History (`GuardNgin_UI::side()`). On a phone they are one line on top, and "Recommendations" is "Ideas" there, so that all four fit.
 
 - **Overview**: one title with the number of things to do, never a score, with the last and the next check under it. Then "Needs you now", "To do", "Notice" and "All areas". A group without anything in it is not there.
 - **Recommendations**: every idea for the client in its own row (status `tip`, or a point with `who` = client). The menu has their number. They are no work that is open: "All caught up!" can stand, and they are never counted.
 - **Images**, with the title "Image Optimization": what the small copies save, how far the work is, and the button to do the rest at once. An image point that somebody has to solve stands in the overview too.
+- **Redirects** is a page of its own, with its own address and its line in the menu of WordPress. It shows the same menu, and has no tab at the top. Its number says how many things are to do there. They stand in the overview too.
 
 The place is in the address (`&place=recommendations`), so reload, the back button and a link work. `#idea-<id>` behind it opens that row. Points with the same words are one thing. What GuardNgin does by itself is no thing to do: it says "GuardNgin is on it", under "Notice".
 
@@ -229,6 +231,7 @@ add_action( 'init', function () {
 			'slug'  => 'my-letters',         // Without it: a tab of the GuardNgin page.
 			'count' => 'my_open_letters',    // A number for the badge, or leave it out.
 			'show'  => 'my_letters_page',    // Prints what is inside the frame.
+			'in'    => 'dashboard',          // Only for a page that stands in the menu at the side of this one and prints that menu itself: no tab at the top.
 		) );
 	}
 } );
@@ -242,14 +245,24 @@ It gets the header with the mark, the tabs, the width of the page and "Need help
 
 1. **Proof**: no folder of the plugin or its family is there, no plugin (also none that is switched off), theme, loader or saved snippet names what is left in its code (a file with another ending, such as `.module` or `.class`, counts when there is PHP in it), no page, widget or page builder has one of its short codes or blocks (`shows` in the list, unless another plugin answers it now), the option `guardngin_cache_old` does not name the plugin (then Undo of the change to WP Rocket still needs its rests), every file of code could be read (`GuardNgin_Clean_List::MENTIONS` has the plugins that only name it, for example UpdraftPlus in its list of tables to skip), and there is no open sign of a break-in.
 2. **Copy** in the table `<prefix>guardngin_copy`: packed, read back, compared with SHA-256 of every packet, and again with the original before the end. Limits: 200 MB of rows and 50 MB packed for one plugin, 150 MB for all. What is larger stays, and the point tells it to the team: GuardNgin deletes only what it has copied itself and can bring back.
-3. **Aside**: tables and folders get another name, settings go. GuardNgin compares again and tests the website. When something is not as before, or somebody wrote into a table meanwhile, everything goes back.
-4. **Delete**, and one line in History. The copy goes after 30 days.
+3. **Aside**: tables and folders get another name, settings go. GuardNgin compares again and tests the website. When something is not as before, or somebody wrote into a table meanwhile, everything goes back. Right before the settings go, and once more before the last step, GuardNgin asks again if the plugin is still gone. It is back, or nobody can look: everything goes back. Right before the last step every part must still be in the copy. Is one missing, everything goes back too.
+4. **Delete**, and one line in History. It counts only what really went, and says "tested" only when a page was opened after it. The copy goes after 30 days.
+
+**The copy knows its own age.** Beside it, in the same table, is a note (`thing` = 1000000): the whole job, and in `n` the time from which its 30 days count. It is written and read back before anything is moved, before the first table is deleted, and at the end. A copy goes only when the note and the list `guardngin_clean_jobs` both say that its days are over, in two looks at least a day apart (`seen` in the job): the clock of a server can be wrong for a moment. An option that the database did not give looks like an empty list, so GuardNgin asks for the list in a way that always has an answer. No answer: nothing is deleted. The list is gone: the job comes back out of the note, Undo works, and nothing is deleted in that request. The list is an old one, because somebody brought back only the table of settings: before every step `settle()` reads the note, and the note wins. Says it `gone` or `done`, no step before the last one runs any more, so nothing is written over the only copy. One limit: when the old table of settings comes back during the last step, the clean-up comes to its end, but a setting of the plugin that came back with that table stays. A copy without a note (made by 1.5.3 or older, and its list is gone too), or with one that nobody can read, stays 30 days from the day when GuardNgin finds it, and so does what is still moved aside for it. The point `house-copies-kept` shows such copies to the team, with their last day, and also one that should be gone and is not.
+
+**Something disappears, or is made again, during the clean-up.** What GuardNgin has moved aside goes back to its place, with settings and timed jobs. What somebody else deleted stays in the copy for 30 days. Did somebody delete the copy or a part of it, what is aside goes back, and History says how many settings and timed jobs are missing. What somebody made again is never written over: the one from before stays aside (`<prefix>guardngin_old_...` or `wp-content/guardngin/clean/old-...`) for 30 days, and a setting or a timed job from before stays in the copy. History and `house-copies-kept` name them. A timed job that WordPress only ran meanwhile is the same one, and is not put back a second time. From the first deleted table on (`gone` in the job) it only goes forward, and Undo brings everything back. One exception: the copy or a part of it disappears while it deletes. Right before each thing goes, and once more at the end, every part of it must be in the copy. Is one missing, what is still aside goes back (`gone` is false from then on, in the note too), and what is left of the copy stays for 30 days: for the things that are deleted already it is the only one. History names them, and those that have no complete copy any more.
+
+**Somebody else may use it**: another website with the same database, or a shared folder. Something that was written later than one day after the plugin went can be that, or the website was moved to another server and all times are new. Nobody can tell these two apart. So the point names it with its day and asks "Is it still installed somewhere that uses this database? Then do not delete it.", with a button: a person decides. Until then nothing of this plugin goes by itself, its settings and timed jobs neither. For a table the time is `UPDATE_TIME` of the database, for a folder the newest file in it. InnoDB forgets that time when the database starts again. Then the same question is asked, once for the whole plugin, and the point says that the time is not known. The database does not answer at all: nothing goes by itself until it does.
+
+**The website was moved**: a job has whole paths of folders in it. Before every step `at_home()` puts the folders of this website in their place, so GuardNgin never writes into the old path, which can belong to another website now. Do the tables have another prefix than the job, GuardNgin stops, touches nothing, and keeps what it has for 30 days.
+
+**Network**: a plugin that was on for the whole network comes back for the whole network. Old enquiries are not offered in a network, and an old form plugin is never switched off for other websites. All websites have the folder `wp-content/guardngin/clean` together, so each one counts only what it knows from its own list, its own copies or its own tables that are aside.
 
 Every step can be killed. The lock of the dead request ends after 90 seconds at most (`GuardNgin_Lock`), and the first run of the timer `guardngin_clean_work` after that goes on.
 
 After Undo everything stays, also at night. Only a clean-up that worked ends that, not a click that was refused. When GuardNgin is switched off in the middle, everything goes back first.
 
-By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone. Tables and folders wait for a click.
+By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone, and only when nobody wrote into its tables and folders since. Tables and folders wait for a click.
 
 ManageWP: the plugin, its loader, timed jobs and settings go with one click, or stay with "Keep ManageWP". On an old website of ours it goes by itself with `define( 'GUARDNGIN_OLD_MANAGEWP', true );` or the option `guardngin_old_managewp`. Its keys are deleted and are in no copy, so after Undo the website must be connected again.
 
@@ -488,15 +501,32 @@ wp guardngin set --approved_admins=anna,bob
 
 The website can use another PHP than the command line. Then the PHP values come from the website, through a key that works once.
 
-**Memory (`php-memory`)** is a step of its own, and the timer looks at it every night. That reads only the error log, and a value that is there already: the website gets no request for it. WordPress raises the memory to 256M for the timer and for wp-admin, so `guardngin.php` keeps the value from the moment when it is loaded (`GUARDNGIN_MEMORY`): that is what the server, `wp-config.php` and the plugins before GuardNgin give a visitor. The command line uses what the website said at the last look.
+**Memory (`php-memory`)** is a step of its own, and the timer looks at it every night. That reads the error log, and a value that is there already. Only on the command line, and only while the last value was too low, the website is asked again, so a raise is seen in the same night. WordPress raises the memory to 256M for the timer and for wp-admin, so `guardngin.php` keeps the value from the moment when it is loaded (`GUARDNGIN_MEMORY`): that is what the server, `wp-config.php` and the plugins before GuardNgin give a visitor. The command line uses what the website said.
 
 | What is known | The point |
 |---|---|
-| Less than 256M | "To do" |
-| Less than 256M, and a line "Allowed memory size of ... exhausted" in the last 7 days | "Needs you now" |
+| Less than 256M, and GuardNgin can raise it | Nothing to do: it is raised at once, see below |
+| Less than 256M, and that did not work, or the hosting company has locked the value | "To do" |
+| The same, and a line "Allowed memory size of ... exhausted" in the last 7 days | "Needs you now" |
 | Enough, and a newer line shows less | "To do": some requests had less. It can be a command on the server with settings of its own, so nobody says that a page has less |
 | Enough, and the line is from before that | A notice, until the line is 7 days old |
+| Raised by GuardNgin, and a newer line has 256M or more | "To do" for a developer. GuardNgin does not go higher by itself |
 | The value is not known (`ini_get` is switched off, empty or 0) | Only what the line says, "To do", and only for a day after the last one |
+
+GuardNgin raises it (`more-memory`, `GuardNgin_Memory`), by a timer of its own (`guardngin_memory`):
+
+- It is the first thing after an update, and in a request of the timer it runs in the same one: a website with too little can stop in any request. After that whenever the point is there. Every part of a round looks first, too (`before_round()`): with too little memory the round breaks off again and again, and rests 10 minutes each time. So that part only raises it, and the next one comes at once.
+- First way: the file `mu-plugins/guardngin-memory.php`. WordPress loads it before all normal plugins. It raises the limit only when it is lower than 256M, needs nothing else, and does no harm when GuardNgin is gone. So it can be tested in the same minute.
+- Second way, only when PHP does not let a file of WordPress change the value, or the folder is closed: three lines at the end of `.user.ini` in the public folder (or the name that the server uses). PHP stops at a mistake in that file, and after `[PATH=...]` the lines count only for that folder: then nothing is written. The option `guardngin_memory_copy` has the old file. PHP reads it again after `user_ini.cache_ttl` seconds, so the test comes later and the line in History stays open until then (`waits`).
+- The test: the website says in a new request what a page has now (`admin-ajax.php`, which no cache keeps), and the home page, one more page and the login answer as before, up to `</html>`. They are asked with `?guardngin=` and a number, so a saved copy proves nothing. Not more memory, or a page is worse: everything goes back. On a slow website the test needs several requests (`ROUNDS`).
+- A website with too little memory breaks off in some requests and not in others, and GuardNgin with it. So every question is asked up to `ASKS` times, before the change and after it. A page that never gives a good answer before does not count. When any page broke off before, or the log says so, an error after the change proves nothing: it goes back as "no clear answer" and is tried again (10 minutes later, three times, then at night). The next try is planned before the work begins.
+- After that (`GuardNgin_Schedule::rested()`): the round does not rest any more, and the error of before is forgotten. And (`GuardNgin_Fixes::more_room()`): every automatic fix that did not work because the website broke off in its test (`BROKE`, by its message) is tried again in the same round, or a round comes in a minute. Not what a person took back, and not what failed for another reason.
+- Locked with `php_admin_value`: nothing is written, and the point asks the hosting company. Never `wp-config.php`.
+- The limit of the hosting account for all processes together is in no number that PHP can read. So the error log is read on: lines with 256M after the raise are a point of their own.
+- Undo takes it away, and GuardNgin does not do it again by itself. Switched off or deleted: it goes too. Deleted by FTP: GuardNgin makes it again.
+- The checks for `mu-plugins` know the file word for word (`is_ours()`). With one letter more it is a file like every other. When its text changes in a new version, `is_ours()` must know the old one too.
+- A network: one for all websites, and only the main one does it.
+- Back to 1.5.3 or older: deactivate GuardNgin first. An older version reports the file as one of somebody else, and leaves it there.
 
 ## Check a site without installing
 
@@ -523,7 +553,7 @@ Not possible this way: PHP values of the website, form test, email log.
 - WP Rocket clears its pages only once in a request, a second `rocket_clean_domain()` does nothing, and it remembers the folders of the first time. `GuardNgin_Fixes::rocket_pages()` clears them every time: use only this.
 - `careful` in `GuardNgin_Fixes::all()`: a fix that people notice, here because everybody has to log in again. By itself it runs only in the round of the timer, between 1 and 6 o'clock at the website, not for an ignored point, and once: when somebody changes it back by hand, the point has a button and says why. The button and Undo ask first.
 - What is night: `GuardNgin_Schedule::is_quiet()`, only for careful fixes. The time zone of WordPress when somebody has set it, as a city or as hours. Else the one of the server when it is not UTC: PHP says it, or the database. Else nobody knows it, and there is only the button. Since 1.3.6 the rounds and the old images go by the same time zone (`is_night()`). Only when nobody knows it they run from 1 to 6 o'clock UTC, and that can be the middle of the day there.
-- A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, or stopped by an error, three times: the old value comes back without a test. When that stops three times as well, the line is closed and a person reads it. Until then the point says that GuardNgin is still testing. Nobody ends an open line without the lock, also not `deactivate()`: when another request has it, the note stays. `aios-keys`, `visitor-files`, `innodb`, `config-rights` and `file-rights` do this. The rules in uploads (`guardngin_rules_open`), the rule in the cache folders (`guardngin_cache_open`), and the lines in .htaccess of the public folder and of wp-includes (`guardngin_htaccess_open`, `GuardNgin_Fixes::FILES`), have their own way back, and a fix never has both, and `cache-keys` is simply done again.
+- A fix that changes something and then tests it calls `GuardNgin_Fixes::note()` before the change: the old and the new value are in its line in History then, and the line is open. When PHP is killed after that, the first request after 90 seconds plans the timed job `guardngin_fix_open`, and this one tests it: the line is closed as done, with Undo, or the old value comes back and the line says so. Killed there too, or stopped by an error, three times: the old value comes back without a test. When that stops three times as well, the line is closed and a person reads it. Until then the point says that GuardNgin is still testing. Nobody ends an open line without the lock, also not `deactivate()`: when another request has it, the note stays. `aios-keys`, `visitor-files`, `innodb`, `config-rights`, `file-rights` and `more-memory` do this. A change that can be tested only later answers with `waits` (seconds): its line stays open, the same timer goes on with it, and nobody reads that PHP was stopped. The rules in uploads (`guardngin_rules_open`), the rule in the cache folders (`guardngin_cache_open`), and the lines in .htaccess of the public folder and of wp-includes (`guardngin_htaccess_open`, `GuardNgin_Fixes::FILES`), have their own way back, and a fix never has both, and `cache-keys` is simply done again.
 - Well-known plugins that are not on wordpress.org are in `GuardNgin_Tools::KNOWN`, with their exact main file. They have no official file list and no public update information, so the points about that only count them. A plugin in another folder is not one of them, whatever its name is.
 - Every fix writes the old value down, and undo refuses when somebody changed the value since.
 - A fix says "already in order" only when it has looked in the same call. The list of the last check can be empty because nobody has looked yet, and it can be old. So `cache-no-php` and `file-rights` look themselves when they have nothing (more) to do, and `visitor-files` asks the website again about folders that it remembers as closed. Not enough time for that, or no answer = "not done", never "already". A fix can answer `fresh`: nothing was changed, and the same fix runs once more in a request of its own. So `cache-no-php` does its look and its rule in two or more requests on a slow website, by the timer and by the open page. `tests/test-fresh.php` runs every fix on a website where nothing was checked, and a new fix needs a line there.
@@ -734,7 +764,7 @@ A sign of a break-in that somebody had closed as all right with "Ignore" is show
 
 ### Back to 1.4.0 or older
 
-Let a clean-up or its Undo come to its end first (`guardngin_clean_jobs` has it until then). The copies in the table `<prefix>guardngin_copy` stay, but only 1.4.1 or newer can use them, so use Undo before when you want something back. Ignored points stay ignored. The older versions do not look whether they have changed. A connection to GuardNgin Portal stops: use "Disconnect" before.
+Let a clean-up or its Undo come to its end first (`guardngin_clean_jobs` has it until then). The copies in the table `<prefix>guardngin_copy` stay, but only 1.4.1 or newer can use them, so use Undo before when you want something back. 1.4.1 to 1.5.3 delete every copy when they cannot read the list of jobs once. Ignored points stay ignored. The older versions do not look whether they have changed. A connection to GuardNgin Portal stops: use "Disconnect" before.
 
 ### Back to 1.3.9 or older
 

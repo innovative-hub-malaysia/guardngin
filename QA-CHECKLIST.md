@@ -22,7 +22,9 @@
 - [ ] "the client" stands nowhere on the page, only in the place Recommendations
 - [ ] Start a check and cut the connection: "Please check again" with the button in dark blue, every good area says "Was good". After the next check all is as before
 - [ ] History: each place, each filter and each time, also with the back button, with a copied address and without JavaScript. Under "Website changes" a person, a file, an address and a plugin have their own drawing
-- [ ] The menu of WordPress has Dashboard, Redirects and History under GuardNgin, in this order as the tabs, and marks the one that is open
+- [ ] The menu of WordPress has Dashboard, Redirects and History under GuardNgin, and marks the one that is open. At the top are only Dashboard and History
+- [ ] The dashboard and the page Redirects have the same menu at the side: Overview, Recommendations, Images, Redirects. On Redirects that one is marked there, and Dashboard at the top. Redirects has a number only while something is to do about them
+- [ ] On a phone (390 and 360 wide) these four stand in one line, no word is cut, and nothing of the page is wider than the screen
 - [ ] Another colour scheme in the profile of the user: only the menu of WordPress changes
 - [ ] The words of the points are those of the word list: `php tests/make-words.php <words.md>` changes nothing
 - [ ] The tests with the word list and with the list of private words, `GUARDNGIN_WORDS=<file> GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`: 0 failed and no line with SKIPPED. Neither list is in this repository
@@ -118,7 +120,12 @@
 - [ ] The morning after a night with old images: the dashboard has the number of that night, and "About N more nights" when some wait
 - [ ] More than 25 MB of copies in one night: 2 to 4 large proofs, about 100 MB of copies at most, never less than 50 MB free. `wp guardngin pictures` says what was written
 - [ ] Page cache on, nobody visits the website, one uncached request at night: the round ends within minutes and the old images work until they are done or the night is over. `wp guardngin log` has no "did not finish"
-- [ ] PHP with `memory_limit = 128M`: after a round by the timer the point says 128 MB, not 256. Fill the memory on one page (500): the point is under "Needs you now" after the next round. With `php_admin_value` it is the same
+- [ ] PHP with `memory_limit = 128M`: after a round by the timer the point says 128 MB, not 256. Locked with `php_admin_value`: nothing is written, the point asks the hosting company. Fill the memory on one page (500): it is under "Needs you now" after the next round
+- [ ] PHP with `memory_limit = 128M` that is not locked, and a page that needs 200 MB (500): a minute after an update of GuardNgin `mu-plugins/guardngin-memory.php` is there, the page opens, and History says "Pages for visitors have 256 MB of memory now. Before it was 128 MB."
+- [ ] The same with a plugin that needs 200 MB only in every third request, by chance, and with `hide-php`, `uploads-no-php` and `privacy-page` that failed with 500 before: it is raised with the first or second request of the timer, and the round after it does these three
+- [ ] The same while a round rests (every page without a cache gives 500, `guardngin_round_part` is planned 10 minutes later): after the next request of the timer it is raised, and the round goes on in the same minute, not after the rest
+- [ ] The same with `wp-content/mu-plugins` closed for WordPress (555), under PHP-FPM: the lines are at the end of `.user.ini`, those of All-In-One Security stay, and History says it some minutes later. Stop PHP between two steps: the next request ends it
+- [ ] Undo in History: the file goes and does not come back at night. Deactivate and delete GuardNgin: nothing stays in `mu-plugins` and `.user.ini`
 - [ ] Raise it to 256M, then let a PHP with 128M stop on the same log a day later: "Some requests had too little memory" under "To do", never under "Needs you now"
 - [ ] Let the website answer 500 in the middle of a round: 20 minutes later the dashboard and `wp guardngin log` say since when the check stands still, and "(500)"
 - [ ] An update of GuardNgin in the middle of a round at night: the round comes again with the first visitor after 1 to 3 minutes

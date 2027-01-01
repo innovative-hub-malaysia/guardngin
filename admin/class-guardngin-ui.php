@@ -50,6 +50,7 @@ class GuardNgin_UI {
 		'errors'       => 'M4 5h16v14H4V5zM7.500 9l3 3-3 3M12.500 15h4',
 		'maillog'      => 'M3 6h18v12H3V6zM3 7l9 7 9-7',
 		'vault'        => 'M4 4h16v5H4V4zM5.500 9v11h13V9M10 13h4',
+		'redirects'    => 'M4.500 19v-4.500a5 5 0 0 1 5-5H20M15.500 5l4.500 4.500-4.500 4.500',
 		'overview'     => 'M4 4h6.500v6.500H4V4zM13.500 4H20v6.500h-6.500V4zM4 13.500h6.500V20H4v-6.500zM13.500 13.500H20V20h-6.500v-6.500z',
 		'all'          => 'M4 6h16M4 12h16M4 18h16',
 		'fixes'        => 'M5 12.500l4.500 4.500L19 7.500',
@@ -69,7 +70,7 @@ class GuardNgin_UI {
 	const NAME = array( 'M30.8 1.4Q23.6 1.4 17.8 -1.9Q11.9 -5.1 8.4 -11.4Q5 -17.6 5 -26.6V-43.4Q5 -56.9 12.6 -64.2Q20.2 -71.4 33.2 -71.4Q46.1 -71.4 53.2 -64.6Q60.2 -57.7 60.2 -46V-45.6H47.2V-46.4Q47.2 -52 43.8 -55.8Q40.3 -59.6 33.2 -59.6Q26.2 -59.6 22.2 -55.3Q18.2 -51 18.2 -43.6V-26.4Q18.2 -19.1 22.2 -14.7Q26.2 -10.2 33.4 -10.2Q40.6 -10.2 43.9 -14Q47.2 -17.8 47.2 -23.6V-24.6H30.6V-35.8H60.2V0H48V-6.7H46.2Q45.5 -5 44 -3.1Q42.4 -1.2 39.3 0.1Q36.2 1.4 30.8 1.4ZM90.1 0.8Q84.3 0.8 80 -1.9Q75.6 -4.5 73.2 -9.2Q70.8 -13.9 70.8 -20V-49.6H83.4V-21Q83.4 -15.4 86.2 -12.6Q88.9 -9.8 94 -9.8Q99.8 -9.8 103 -13.7Q106.2 -17.5 106.2 -24.4V-49.6H118.8V0H106.4V-6.5H104.6Q103.4 -4 100.1 -1.6Q96.8 0.8 90.1 0.8ZM146.2 1.4Q140.9 1.4 136.7 -0.5Q132.5 -2.3 130.1 -5.9Q127.6 -9.4 127.6 -14.5Q127.6 -22.2 133 -26.1Q138.4 -30 146.8 -30H160.4V-32.8Q160.4 -36.3 158.2 -38.6Q156 -40.8 151.2 -40.8Q146.5 -40.8 144.2 -38.7Q141.9 -36.5 141.2 -33.1L129.6 -37Q130.8 -40.8 133.5 -44Q136.1 -47.1 140.6 -49Q145 -51 151.4 -51Q161.2 -51 166.9 -46.1Q172.6 -41.2 172.6 -31.9V-13.4Q172.6 -10.4 175.4 -10.4H179.4V0H171Q167.3 0 164.9 -1.8Q162.5 -3.6 162.5 -6.6V-6.7H160.6Q160.2 -5.5 158.8 -3.5Q157.4 -1.6 154.4 -0.1Q151.4 1.4 146.2 1.4ZM148.4 -8.8Q153.7 -8.8 157.1 -11.8Q160.4 -14.7 160.4 -19.6V-20.6H147.7Q144.2 -20.6 142.2 -19.1Q140.2 -17.6 140.2 -14.9Q140.2 -12.2 142.3 -10.5Q144.4 -8.8 148.4 -8.8ZM186.6 0V-49.6H199V-44H200.8Q201.9 -47 204.5 -48.4Q207 -49.8 210.4 -49.8H216.4V-38.6H210.2Q205.4 -38.6 202.3 -36Q199.2 -33.5 199.2 -28.2V0ZM244.2 1.4Q238.3 1.4 233.2 -1.5Q228 -4.5 224.9 -10.2Q221.8 -15.9 221.8 -24V-25.6Q221.8 -33.7 224.9 -39.4Q228 -45.1 233.1 -48Q238.2 -51 244.2 -51Q251 -51 254.5 -48.8Q258 -46.5 259.6 -43.9H261.4V-70H274V0H261.6V-6H259.8Q258.1 -3.2 254.6 -0.9Q251 1.4 244.2 1.4ZM248 -9.6Q253.8 -9.6 257.7 -13.4Q261.6 -17.1 261.6 -24.3V-25.3Q261.6 -32.5 257.8 -36.2Q253.9 -40 248 -40Q242.2 -40 238.3 -36.2Q234.4 -32.5 234.4 -25.3V-24.3Q234.4 -17.1 238.3 -13.4Q242.2 -9.6 248 -9.6Z', 'M288.1 0V-70H313.9L322.1 -6.6H323.9V-70H337.1V0H311.3L303.1 -63.4H301.3V0ZM352.9 20V8H378.7Q381.4 8 381.4 5V-7.2H379.6Q378.1 -3.9 374.6 -1.2Q371.2 1.4 364.1 1.4Q358 1.4 353.1 -1.5Q348.2 -4.5 345.3 -10.2Q342.4 -15.8 342.4 -23.9V-25.7Q342.4 -33.7 345.4 -39.4Q348.5 -45 353.5 -48Q358.6 -51 364.6 -51Q370.6 -51 374.1 -48.8Q377.7 -46.5 379.6 -42.4H381.4V-49.6H394V12.2Q394 15.6 391.9 17.8Q389.7 20 386.3 20ZM368.2 -10.6Q374.1 -10.6 377.8 -14.4Q381.4 -18.1 381.4 -24.2V-25.4Q381.4 -31.5 377.8 -35.2Q374.1 -39 368.2 -39Q362.4 -39 358.7 -35.3Q355 -31.6 355 -25.4V-24.2Q355 -18 358.7 -14.3Q362.4 -10.6 368.2 -10.6ZM426.1 -54.8Q422.2 -54.8 419.4 -57.6Q416.6 -60.3 416.6 -64.3Q416.6 -68.3 419.4 -71Q422.2 -73.8 426.1 -73.8Q430 -73.8 432.8 -71Q435.6 -68.3 435.6 -64.3Q435.6 -60.3 432.8 -57.6Q430 -54.8 426.1 -54.8ZM403.1 0V-12H419.9V-37.6H404.3V-49.6H432.5V-12H446.9V0ZM458.4 0V-49.6H471V-42.2H472.8Q474.5 -46.4 478.3 -48.7Q482.1 -51 487.2 -51Q492 -51 495.9 -49Q499.9 -46.9 502.2 -42.6Q504.6 -38.2 504.6 -31.4V0H492V-28.2Q492 -33.5 489.4 -36.5Q486.9 -39.6 482.1 -39.6Q476.6 -39.6 473.8 -35.9Q471 -32.1 471 -25.8V0Z' );
 
 	/**
-	 * Pages: id => title, cap, show, count, slug, hook.
+	 * Pages: id => title, cap, show, count, slug, hook, wide, after, in.
 	 *
 	 * @var array
 	 */
@@ -82,10 +83,11 @@ class GuardNgin_UI {
 	 * @param array  $page title: name in the menu and in the tab. cap: who may see it. show: function that writes the page.
 	 *                     count: function that gives a number for the badge, may be left out. slug: a screen of its own in the
 	 *                     menu; without it, it is a tab of the first screen. wide: it needs more room than a text. after: the
-	 *                     page that it comes after; without it, it is the last one.
+	 *                     page that it comes after; without it, it is the last one. in: the page that has it in the menu at its side.
+	 *                     Then it is no tab, and the tab of that page is marked. It writes the same menu itself.
 	 */
 	public static function add( $id, $page ) {
-		self::$pages[ $id ] = $page + array( 'count' => null, 'slug' => '', 'hook' => '', 'wide' => false, 'after' => '' );
+		self::$pages[ $id ] = $page + array( 'count' => null, 'slug' => '', 'hook' => '', 'wide' => false, 'after' => '', 'in' => '' );
 		$at                 = array_search( self::$pages[ $id ]['after'], array_keys( self::$pages ), true );
 		if ( false !== $at ) {
 			self::$pages = array_slice( self::$pages, 0, $at + 1, true ) + array( $id => self::$pages[ $id ] ) + self::$pages;
@@ -199,8 +201,12 @@ class GuardNgin_UI {
 	 */
 	public static function open( $id ) {
 		echo '<div class="wrap"><hr class="wp-header-end"><div class="gn' . ( empty( self::$pages[ $id ]['wide'] ) ? '' : ' gn-wide' ) . '"><header class="gn-frame"><span class="gn-logo">' . GuardNgin_Badge::mark( 34 ) . self::name() . '</span><nav class="gn-tabs" aria-label="GuardNgin">'; // phpcs:ignore WordPress.Security.EscapeOutput -- fixed drawings.
+		$tab = empty( self::$pages[ $id ]['in'] ) ? $id : self::$pages[ $id ]['in'];
 		foreach ( self::pages() as $one => $page ) {
-			echo '<a class="gn-tab" href="' . esc_url( self::url( $one ) ) . '"' . ( $one === $id ? ' aria-current="page"' : '' ) . '>' . esc_html( $page['title'] ) . self::badge( $page, 'gn-new' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in badge().
+			if ( $page['in'] ) {
+				continue;
+			}
+			echo '<a class="gn-tab" href="' . esc_url( self::url( $one ) ) . '"' . ( $one === $tab ? ' aria-current="page"' : '' ) . '>' . esc_html( $page['title'] ) . self::badge( $page, 'gn-new' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in badge().
 		}
 		echo '</nav></header><div id="gn-message" class="gn-toast" role="status" aria-live="polite"></div>';
 	}

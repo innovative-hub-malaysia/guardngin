@@ -202,5 +202,14 @@
 		corner();
 	}
 
-	window.guardnginPop = { ask: ask, of: of, sheet: sheet };
+	// On a phone the place where you are can be seen in the menu of the places, also when the letters are large.
+	function here() {
+		var at = document.querySelector( '.gn-side [aria-current]' );
+		if ( at ) {
+			at.parentNode.scrollLeft = at.offsetLeft - 60;
+		}
+	}
+	here();
+
+	window.guardnginPop = { ask: ask, of: of, sheet: sheet, here: here };
 }() );

@@ -11,7 +11,7 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
 		require_once __DIR__ . "/test-$fresh_file.php"; // lane zoom: once, also when run.php asks for it after this.
 	}
@@ -620,6 +620,25 @@ group( 'fresh: the privacy page', static function () {
 		} );
 	}
 	$GLOBALS['wpdb'] = new Fake_Db();
+} );
+
+// lane memory.
+group( 'fresh: memory', static function () {
+	$is = static function () {
+		return '256M' === raise_has();
+	};
+	foreach ( array( 'the website follows' => array(), 'it does not' => array( 'deaf' => true ), 'it is locked' => array( 'locked' => true, 'can' => false ) ) as $name => $set ) {
+		raise_site( $set );
+		$GLOBALS['options'] = array();
+		fresh_try( 'more-memory', "$name, never checked", $is );
+		raise_site( array( 'has' => '256M' ) + $set );
+		$GLOBALS['raise']['has'] = '128M';
+		raise_request();
+		fresh_try( 'more-memory', "$name, remembered as enough", $is );
+	}
+	wipe( WPMU_PLUGIN_DIR );
+	$GLOBALS['main_site'] = null;
+	unset( $GLOBALS['ajax'], $GLOBALS['raise'] );
 } );
 $GLOBALS['server'] = null;
 $GLOBALS['cron']   = array();

@@ -53,8 +53,15 @@ class GuardNgin_Clean {
 	/** How it begins in every version. Messages that are saved are known by this. */
 	const SIZE = 'too large for an own copy';
 
+	/** When nobody but our team can do something with a copy. */
+	const ASK  = ' Press "Need help?" and tell us.';
+	const HELP = ' Is something missing?' . self::ASK;
+
 	/** So often PHP may be killed at the same place. */
 	const TRIES = 5;
+
+	/** Why the last step goes back after it began. */
+	const LESS = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there.';
 
 	/** For the tests: is called with the name of each place where PHP could be killed. @var callable|null */
 	public static $pause = null;
@@ -76,6 +83,292 @@ class GuardNgin_Clean {
 	}
 
 	/**
+	 * All jobs, or the place, for everything that writes or deletes. For WordPress a question without an answer is an option that
+	 * is not there, and that looks like "no jobs".
+	 *
+	 * @param string $name Option.
+	 * @return array|null Empty = it is not there. Null = the database did not answer.
+	 */
+	private static function sure( $name = self::JOBS ) {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT 1 AS here, ( SELECT option_value FROM $wpdb->options WHERE option_name = %s ) AS v", $name ), ARRAY_A );
+		if ( empty( $row['here'] ) ) {
+			return null;
+		}
+		// Broken is the same as lost: found() brings the jobs back.
+		$all = @unserialize( (string) $row['v'], array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP
+		return is_array( $all ) ? $all : array();
+	}
+
+	/**
+	 * A copy whose job is not in the list: somebody deleted the list, or brought an older one back. The note beside the copy has the
+	 * job, so Undo works again, and the copy goes when its own days are over.
+	 *
+	 * @param string $key Key.
+	 * @return array|null|false Job. Null = there is no such copy. False = the database did not answer, so nobody knows.
+	 */
+	private static function found( $key ) {
+		$copies = GuardNgin_Clean_Copy::there();
+		$aside  = self::asides();
+		$note   = null === $copies || null === $aside ? false : self::noted( $key );
+		if ( false === $note || ( ! isset( $copies[ $key ] ) && ! isset( $aside[ $key ] ) ) ) {
+			return $note;
+		}
+		$job = isset( $note['done'] ) || ! empty( $note['slug'] ) ? array( 'lit' => 2 ) + $note : self::unknown( $key );
+		if ( ! $job ) {
+			return false;
+		}
+		$job['found'] = time();
+		return self::keep( $key, $job ) ? $job : false;
+	}
+
+	/**
+	 * Read the note beside a copy.
+	 *
+	 * @param string $key Key.
+	 * @return array|null|false Job. Null = there is no note. False = the database did not answer. Without "done" and with an empty
+	 *                          slug: there is one, and nobody can read it.
+	 */
+	private static function noted( $key ) {
+		$note = GuardNgin_Clean_Copy::get( $key, GuardNgin_Clean_Copy::NOTE, 0 );
+		if ( ! $note && $GLOBALS['wpdb']->last_error ) {
+			return array() === GuardNgin_Clean_Copy::there() ? null : false; // The table for copies is made when it is needed.
+		}
+		$is = $note ? true : GuardNgin_Clean_Copy::has( $key, GuardNgin_Clean_Copy::NOTE, 1 );
+		if ( ! $is ) {
+			return null === $is ? false : null;
+		}
+		$job = $note ? unserialize( $note['raw'], array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		return isset( $job['slug'], $job['state'], $job['things'] ) && ( isset( $job['done'] ) || '' !== $job['slug'] ) && ( '' === $job['slug'] || GuardNgin_Clean_List::one( $job['slug'] ) ) ? $job : array( 'slug' => '', 'state' => 'done', 'things' => array() );
+	}
+
+	/**
+	 * A copy, or something that is moved aside, and nobody knows what it is of or since when it is there. Its days begin now.
+	 *
+	 * @param string $key Key.
+	 * @return array|false Job. False = the database did not answer.
+	 */
+	private static function unknown( $key ) {
+		$aside = self::asides();
+		if ( null === $aside || ! GuardNgin_Clean_Copy::ready() ) {
+			return false;
+		}
+		$aside = isset( $aside[ $key ] ) ? $aside[ $key ] : array();
+		$job   = array( 'slug' => '', 'state' => 'done', 'done' => time(), 'found' => time(), 'things' => array(), 'aside' => array_keys( $aside ), 'names' => array_merge( array(), ...array_values( $aside ) ) );
+		return GuardNgin_Clean_Copy::note( $key, $job, $job['done'] ) ? $job : false;
+	}
+
+	/**
+	 * Everything that is moved aside now.
+	 *
+	 * @return array|null Key of the job => number of the thing => names. Null = the database did not answer.
+	 */
+	private static function asides() {
+		global $wpdb;
+		$start = self::table( 'old', '', '' );
+		$start = substr( $start, 0, -1 );
+		$names = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $start ) . '%' ) );
+		if ( $wpdb->last_error ) {
+			return null;
+		}
+		$out = array();
+		foreach ( (array) $names as $name ) {
+			if ( 0 === stripos( (string) $name, $start ) && preg_match( '~^(\w+)_(\d+)$~D', substr( $name, strlen( $start ) ), $m ) ) {
+				$out[ $m[1] ][ (int) $m[2] ][] = 'the table ' . $name;
+			}
+		}
+		$dir  = dirname( self::folder( 'old', '', '' ) );
+		$dirs = is_dir( $dir ) ? (array) scandir( $dir ) : array();
+		$ours = null;
+		if ( is_multisite() && $dirs ) {
+			// All websites of a network have this folder together, and what another one put there can be the only copy.
+			$jobs   = self::sure();
+			$copies = GuardNgin_Clean_Copy::there();
+			if ( null === $jobs || null === $copies ) {
+				return null;
+			}
+			$ours = $out + $jobs + $copies;
+		}
+		foreach ( $dirs as $name ) {
+			if ( preg_match( '~^old-(\w+)-(\d+)$~D', (string) $name, $m ) && ( null === $ours || isset( $ours[ $m[1] ] ) ) ) {
+				$out[ $m[1] ][ (int) $m[2] ][] = 'the folder ' . GuardNgin_Tools::short( $dir . '/' . $name );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Which parts of a copy does a job know?
+	 *
+	 * @param array $job Job.
+	 * @return string[]
+	 */
+	private static function parts( $job ) {
+		return array_map(
+			static function ( $t ) {
+				return $t['kind'] . ' ' . $t['parts'];
+			},
+			$job['things']
+		);
+	}
+
+	/**
+	 * The list of jobs can be older than the website: somebody brought back the table of settings of an hour ago, and no other one.
+	 * Then the job seems to be before its copy, and the tables are gone. The note beside the copy is written right before something is
+	 * moved or deleted, so it wins. Asked before every step: no step may write over a copy that is the only one.
+	 *
+	 * @param string $key Key.
+	 * @param array  $job Job in the list.
+	 * @return array|null|false The job as it really is, and the list and the place say the same. Null = there is nothing of it any more.
+	 *                          False = the database did not answer.
+	 */
+	private static function settle( $key, $job ) {
+		$at   = self::at();
+		$at   = $at && $at['key'] === $key ? $at : null;
+		$step = $at ? $at['step'] : '';
+		$note = self::noted( $key );
+		if ( false === $note ) {
+			return false;
+		}
+		$over = 'done' === $job['state'];
+		$sure = $over || ! empty( $job['gone'] );
+		if ( $note && '' === $note['slug'] && ( $sure || in_array( $step, array( 'off', 'away', 'compare', 'light', 'test', 'sure', 'drop' ), true ) ) ) {
+			$note = null; // Nobody can read it, and the list knows enough.
+		}
+		$older = $note && ! $over && ( 'done' === $note['state'] || ( ! $sure && ( ! empty( $note['gone'] ) || self::parts( $note ) !== self::parts( $job ) ) ) );
+		if ( $older ) {
+			// What the note does not say: have the settings been deleted since?
+			$job = '' === $note['slug'] && ! isset( $note['done'] ) ? self::unknown( $key ) : array( 'lit' => 2 ) + $note;
+			if ( ! $job || ! self::keep( $key, $job ) ) {
+				return false;
+			}
+		}
+		$to  = $step;
+		$why = 'An older list of the clean-ups came back, so GuardNgin stopped, and everything is as before.';
+		if ( 'done' === $job['state'] ) {
+			$over = true;
+			$to   = ! $older && in_array( $step, array( 'look', 'build', 'verify', 'swap', 'drop', 'back' ), true ) ? $step : '';
+		} elseif ( ! empty( $job['gone'] ) ) {
+			$to = 'drop';
+		} elseif ( $older || ( $note && ( in_array( $step, array( 'moved', 'prove', 'pages' ), true ) || ( 'copy' === $step && isset( $job['things'][ $at['n'] ] ) ) ) ) ) {
+			$to = 'back';
+		}
+		if ( ! $note && ( $sure || in_array( $step, array( 'light', 'test', 'sure', 'drop' ), true ) ) ) {
+			$copies = GuardNgin_Clean_Copy::there();
+			if ( null === $copies ) {
+				return false;
+			}
+			if ( ! isset( $copies[ $key ] ) && $over ) {
+				// Undo has brought everything back already, or somebody deleted the copy.
+				if ( ! self::keep( $key, null ) ) {
+					return false;
+				}
+				if ( $at ) {
+					self::place( null );
+					self::tell( $key, $job['slug'], false, 'There is no copy of it any more, so GuardNgin stopped.' );
+				}
+				return null;
+			}
+			if ( ! isset( $copies[ $key ] ) ) {
+				$to  = 'back';
+				$why = 'The copy of it is gone, so GuardNgin stopped, and everything is as before.';
+				if ( ! empty( $job['gone'] ) ) {
+					// What is still aside is the only one now. So it does not go forward any more, see step_back().
+					$job['gone'] = false;
+					self::keep( $key, $job );
+					$step = 'drop';
+				}
+				if ( isset( $job['gone'] ) ) {
+					$why = self::LESS;
+				}
+			}
+		}
+		if ( $at && $to !== $step ) {
+			$to ? self::go_to( $at, $to, 0, 0, 'back' === $to ? array( 'why' => $why ) : array() ) : self::place( null );
+		}
+		return $job;
+	}
+
+	/**
+	 * The same job with the folders of this website. After a move they are at another path, and the old path can be the one of another
+	 * website on the same server: GuardNgin never touches that one.
+	 *
+	 * @param array $job Job.
+	 * @return array|null Null = its tables have names that do not belong to this website, or nobody knows where a folder belongs.
+	 */
+	private static function at_home( $job ) {
+		$prefix = $GLOBALS['wpdb']->prefix;
+		$dirs   = array();
+		foreach ( array_keys( GuardNgin_Clean_List::one( $job['slug'] )['folders'] ) as $path ) {
+			$dirs[ $path ] = WP_CONTENT_DIR . '/' . $path;
+		}
+		foreach ( $job['plugins'] as $file ) {
+			$dirs[ dirname( $file ) ] = WP_PLUGIN_DIR . '/' . dirname( $file );
+		}
+		if ( $job['worker'] ) {
+			$dirs[ GuardNgin_Clean_Proof::LOADER ] = WPMU_PLUGIN_DIR . '/' . GuardNgin_Clean_Proof::LOADER;
+		}
+		foreach ( $job['things'] as $n => $t ) {
+			$is = '';
+			foreach ( 'folder' === $t['kind'] ? $dirs : array() as $end => $dir ) {
+				$is = substr( $t['name'], - strlen( '/' . $end ) ) === '/' . $end ? $dir : $is;
+			}
+			if ( 'folder' === $t['kind'] ) {
+				$job['things'][ $n ]['name'] = $is;
+			}
+			$table = in_array( $t['kind'], array( 'table', 'rows' ), true );
+			if ( ( 'folder' === $t['kind'] && '' === $is ) || ( $table && ( 0 !== strpos( $t['name'], $prefix ) || ( isset( $job['prefix'] ) && $job['prefix'] !== $prefix ) ) ) ) {
+				return null;
+			}
+		}
+		return $job;
+	}
+
+	/**
+	 * A job that is not for this website as it is now, see at_home(). Nothing is touched, and a person hears of it.
+	 *
+	 * @param array $at  Place.
+	 * @param array $job Job.
+	 */
+	private static function elsewhere( $at, $job ) {
+		$why = 'This website was moved, and its tables have other names now. GuardNgin touches only its own, so it stopped.';
+		if ( in_array( $at['step'], array( 'look', 'build', 'verify', 'swap' ), true ) ) {
+			self::undo_stops( $at, $job, 'Nothing was put back. ' . $why . ' The copy stays until ' . self::until( $job ) . '.' . self::ASK );
+			return;
+		}
+		$job['done'] = time(); // What is aside has its days too, see expire().
+		self::ends( $at, $job, false, self::keeps( $job, $why . ' What it has stays until ' . self::until( $job ) . '.' ), true );
+	}
+
+	/**
+	 * Not finished with it: something is not at its place, or not as it was. The copy has its days like every one, and a person sees it.
+	 *
+	 * @param array  $job Job, with "done".
+	 * @param string $say What is not as before.
+	 * @return string The same for a person.
+	 */
+	private static function keeps( $job, $say ) {
+		$job['state'] = 'done';
+		$job['left']  = $say . self::HELP;
+		self::save( $job );
+		self::note( $job, $job['done'] );
+		return $job['left'];
+	}
+
+	/**
+	 * Write the job beside its copy.
+	 *
+	 * @param array $job  Job.
+	 * @param int   $time The days of the copy count from here.
+	 * @return bool
+	 */
+	private static function note( $job, $time ) {
+		$key = $job['key'];
+		unset( $job['key'] );
+		return GuardNgin_Clean_Copy::note( $key, $job, $time );
+	}
+
+	/**
 	 * Save one job, or take it out.
 	 *
 	 * @param string     $key Key.
@@ -83,15 +376,29 @@ class GuardNgin_Clean {
 	 * @return bool Is it saved?
 	 */
 	private static function keep( $key, $job ) {
-		$all = self::jobs();
+		$all = self::sure();
+		if ( null === $all ) {
+			return false; // A new list would be without the others.
+		}
+		GuardNgin_Lock::fresh( self::JOBS ); // WordPress writes nothing when its memory says that it is there already.
 		if ( $job ) {
 			$all[ $key ] = $job;
 		} else {
 			unset( $all[ $key ] );
 		}
 		$all ? update_option( self::JOBS, $all, false ) : delete_option( self::JOBS );
-		$now = self::jobs();
-		return $job ? isset( $now[ $key ] ) && $now[ $key ] === $job : ! isset( $now[ $key ] );
+		$now = self::sure();
+		return null !== $now && ( $job ? isset( $now[ $key ] ) && $now[ $key ] === $job : ! isset( $now[ $key ] ) );
+	}
+
+	/**
+	 * Nobody needs this copy any more: everything is as before, or back. What cannot be deleted in this request goes with expire().
+	 *
+	 * @param string $key Key.
+	 * @param array  $job Job.
+	 */
+	private static function no_copy( $key, $job ) {
+		self::keep( $key, array( 'slug' => $job['slug'], 'state' => 'done', 'done' => 1, 'over' => true, 'things' => array() ) ) && GuardNgin_Clean_Copy::forget( $key ) && self::keep( $key, null );
 	}
 
 	/**
@@ -297,7 +604,7 @@ class GuardNgin_Clean {
 		}
 		// A letter first: PHP makes a number of a key that has only digits.
 		$key = 'c' . substr( hash( 'sha256', $slug . wp_rand() . microtime() ), 0, 7 );
-		$job = array( 'slug' => $slug, 'light' => $auto && ! $worker, 'worker' => $worker, 'moved' => $moved, 'plugins' => $worker ? array( GuardNgin_Clean_Proof::WORKER ) : ( $moved ? GuardNgin_Clean_Moved::plugins( $slug ) : array() ), 'on' => array(), 'state' => 'wait', 'made' => time(), 'things' => array(), 'stay' => array(), 'packed' => 0 );
+		$job = array( 'slug' => $slug, 'light' => $auto && ! $worker, 'worker' => $worker, 'moved' => $moved, 'plugins' => $worker ? array( GuardNgin_Clean_Proof::WORKER ) : ( $moved ? GuardNgin_Clean_Moved::plugins( $slug ) : array() ), 'on' => array(), 'state' => 'wait', 'made' => time(), 'things' => array(), 'stay' => array(), 'packed' => 0, 'lit' => 0, 'prefix' => $GLOBALS['wpdb']->prefix );
 		// Before the job is written down: when PHP is killed in between, the timer finds it.
 		self::plan();
 		if ( ! GuardNgin_Clean_Copy::ready() || ! self::keep( $key, $job ) ) {
@@ -329,7 +636,8 @@ class GuardNgin_Clean {
 			if ( 'done' === $job['state'] ) {
 				continue;
 			}
-			// One that ran and has no place: PHP was killed right here, or somebody deleted the option. Then it goes back.
+			// One that ran and has no place: PHP was killed right here, or somebody deleted the option. Then it goes back. Is the list
+			// older than the website? go() asks that before the first step, see settle().
 			$step         = 'run' === $job['state'] ? 'back' : 'prove';
 			$job['state'] = 'run';
 			self::keep( $key, $job );
@@ -360,6 +668,9 @@ class GuardNgin_Clean {
 			return;
 		}
 		try {
+			if ( null === self::sure( GuardNgin_Clean_Timer::AT ) ) {
+				return; // Without an answer it would look as if nothing runs.
+			}
 			if ( ! self::at() ) {
 				self::next();
 			}
@@ -370,14 +681,22 @@ class GuardNgin_Clean {
 			GuardNgin_Job::clock( null );
 			GuardNgin_Lock::give( $lock );
 		}
-		$open = self::at() || array_diff( array_column( self::jobs(), 'state' ), array( 'done' ) );
-		$ends = min( array_merge( array( PHP_INT_MAX ), array_filter( array_column( self::jobs(), 'done' ) ) ) );
+		$jobs = self::sure();
+		if ( null === $jobs ) {
+			self::plan( HOUR_IN_SECONDS );
+			return;
+		}
+		$open = self::at() || array_diff( array_column( $jobs, 'state' ), array( 'done' ) );
+		$ends = PHP_INT_MAX;
+		foreach ( $jobs as $job ) {
+			$ends = isset( $job['done'] ) ? min( $ends, isset( $job['seen'] ) ? $job['seen'] + DAY_IN_SECONDS : $job['done'] + self::DAYS * DAY_IN_SECONDS ) : $ends;
+		}
 		if ( $open ) {
 			// Without progress less and less often, but never not at all: something can be moved aside.
 			$tries = self::at() ? (int) self::at()['tries'] : 0;
 			self::plan( $tries < 2 ? 20 : (int) min( 6 * HOUR_IN_SECONDS, 60 * pow( 2, min( 12, $tries ) ) ) );
 		} elseif ( PHP_INT_MAX !== $ends ) {
-			self::plan( max( HOUR_IN_SECONDS, $ends + self::DAYS * DAY_IN_SECONDS + 60 - time() ) );
+			self::plan( max( HOUR_IN_SECONDS, $ends + 60 - time() ) );
 		} else {
 			wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK );
 		}
@@ -387,13 +706,43 @@ class GuardNgin_Clean {
 	public static function go() {
 		$first = true;
 		do {
-			$at  = self::at();
-			$job = $at && isset( self::jobs()[ $at['key'] ] ) ? self::jobs()[ $at['key'] ] : null;
-			if ( ! $job ) {
+			$at   = self::at();
+			$jobs = $at ? self::sure() : null;
+			if ( null === $jobs ) {
+				return; // Nothing runs, or the database did not answer. Then again from the same place.
+			}
+			$job = isset( $jobs[ $at['key'] ] ) ? $jobs[ $at['key'] ] : self::found( $at['key'] );
+			if ( false === $job ) {
+				return;
+			}
+			if ( ! $job || ! empty( $job['over'] ) || '' === $job['slug'] ) {
 				self::place( null );
 				return;
 			}
-			$job['key'] = $at['key'];
+			$key = $at['key'];
+			$job = self::settle( $key, $job );
+			$at  = self::at();
+			if ( ! $job ) {
+				return;
+			}
+			if ( ! $at || '' === $job['slug'] ) {
+				if ( 'done' !== $job['state'] || array() !== self::sure( GuardNgin_Clean_Timer::AT ) ) {
+					return; // It has a place, and the database did not give it.
+				}
+				// It was at its end before, and the list did not know that. Perhaps History does not know it either.
+				GuardNgin_Clean_Files::leave();
+				if ( '' !== $job['slug'] ) {
+					self::tell( $key, $job['slug'], empty( $job['left'] ), empty( $job['left'] ) ? self::deleted( $job ) : $job['left'] );
+					GuardNgin_Clean_Look::refresh( $job['slug'] );
+				}
+				return;
+			}
+			$home = self::at_home( $job );
+			if ( ! $home ) {
+				self::elsewhere( $at, array( 'key' => $key ) + $job );
+				return;
+			}
+			$job = array( 'key' => $key ) + $home;
 			if ( $first ) {
 				$first = false;
 				if ( $at['tries'] >= self::TRIES && self::give_up( $at, $job ) ) {
@@ -450,12 +799,12 @@ class GuardNgin_Clean {
 	 * @param array  $job     Job.
 	 * @param bool   $ok      Did it work?
 	 * @param string $message For a person.
+	 * @param bool   $stays   Its copy stays, see keeps().
 	 * @return bool False: nothing more to do.
 	 */
-	private static function ends( $at, $job, $ok, $message ) {
-		if ( ! $ok ) {
-			GuardNgin_Clean_Copy::forget( $at['key'] );
-			self::keep( $at['key'], null );
+	private static function ends( $at, $job, $ok, $message, $stays = false ) {
+		if ( ! $ok && ! $stays ) {
+			self::no_copy( $at['key'], $job );
 		}
 		self::place( null );
 		GuardNgin_Clean_Files::leave();
@@ -512,6 +861,13 @@ class GuardNgin_Clean {
 			return false;
 		}
 		if ( $job['light'] ) {
+			$late = self::late( $slug, $has )['late'];
+			if ( null === $late ) {
+				return false;
+			}
+			if ( $late ) {
+				return self::ends( $at, $job, false, 'Nothing was deleted: this does not go by itself. After ' . $p['name'] . ' went, somebody wrote into what it left, or the website was moved: ' . GuardNgin_Tools::join( $late, 4 ) . '. A person decides.' );
+			}
 			$has['tables']  = array();
 			$has['folders'] = array();
 		}
@@ -539,8 +895,8 @@ class GuardNgin_Clean {
 			}
 		}
 		foreach ( $has['folders'] as $path ) {
-			$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path, $p['folders'][ $path ] );
-			if ( is_string( $all ) ) {
+			$all = self::folder_stays( $slug, $path );
+			if ( '' !== $all ) {
 				$job['stay'][] = 'folder wp-content/' . $path . ' (' . $all . ')';
 			} else {
 				$job['things'][] = array( 'kind' => 'folder', 'name' => WP_CONTENT_DIR . '/' . $path, 'parts' => 0, 'rows' => 0 );
@@ -556,6 +912,8 @@ class GuardNgin_Clean {
 			}
 		}
 		$job['on'] = array_values( array_filter( $job['plugins'], array( 'GuardNgin_Tools', 'active' ) ) );
+		// Those that are on for a whole network come back for the whole network.
+		$job['net'] = is_multisite() ? array_values( array_intersect( $job['on'], array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) ) ) : array();
 		foreach ( $job['moved'] ? GuardNgin_Clean_Moved::rows( $slug ) : array() as $table => $only ) {
 			$shape = GuardNgin_Clean_Copy::shape( $table );
 			if ( is_string( $shape ) || ! $shape['key'] ) {
@@ -713,6 +1071,73 @@ class GuardNgin_Clean {
 	}
 
 	/**
+	 * When did somebody write into the tables and folders of a plugin that is gone? After it went, this can be another website with the
+	 * same database or the same folder that still has the plugin. Or the website was moved to another server: then all times are new.
+	 * Nobody can tell these two apart, so a person decides. One day of room, because GuardNgin sees only once a day that a plugin is gone.
+	 *
+	 * @param string $slug Name in the list.
+	 * @param array  $has  See GuardNgin_Clean_Proof::found(), with everything that is there.
+	 * @return array late: what was written later, with its day, or null: the database did not answer, so nothing goes by itself. dark:
+	 *               nobody knows the time of one of them. where: what another website would use together with this one.
+	 */
+	public static function late( $slug, $has ) {
+		$since = self::since( $slug );
+		$times = array();
+		$told  = GuardNgin_Clean_Copy::written( $has['tables'] );
+		foreach ( (array) $told as $table => $time ) {
+			$times[ 'table ' . $table ] = $time;
+		}
+		foreach ( $has['folders'] as $path ) {
+			$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path );
+			$times[ 'folder wp-content/' . $path ] = is_array( $all ) ? GuardNgin_Clean_Files::written( WP_CONTENT_DIR . '/' . $path, $all ) : 0;
+		}
+		$late = array();
+		foreach ( $since ? $times : array() as $what => $time ) {
+			if ( $time > $since + DAY_IN_SECONDS ) {
+				$late[] = $what . ' (written or moved on ' . wp_date( 'Y-m-d', $time ) . ')';
+			}
+		}
+		return array( 'late' => null === $told ? null : $late, 'dark' => null === $told || in_array( 0, $times, true ), 'where' => implode( ' or ', array_keys( array_filter( array( 'this database' => $has['tables'], 'this folder' => $has['folders'] ) ) ) ) );
+	}
+
+	/**
+	 * Why does a folder of a plugin that is gone stay?
+	 *
+	 * @param string $slug Name in the list.
+	 * @param string $path In wp-content.
+	 * @return string Empty = it can go.
+	 */
+	public static function folder_stays( $slug, $path ) {
+		$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path, GuardNgin_Clean_List::one( $slug )['folders'][ $path ] );
+		return is_string( $all ) ? $all : '';
+	}
+
+	/**
+	 * Is the plugin here again? Asked right before something is deleted: a clean-up can last for hours, and a person or the hosting
+	 * company can install the plugin meanwhile.
+	 *
+	 * @param array $job Job. When its own plugin goes too, that one is moved aside already.
+	 * @return string Empty = it is still gone.
+	 */
+	private static function is_back( $job ) {
+		clearstatcache();
+		$name = GuardNgin_Clean_List::one( $job['slug'] )['name'];
+		if ( ! $job['moved'] && ! GuardNgin_Clean_List::ready( $job['slug'] ) ) {
+			return 'GuardNgin itself needs what ' . $name . ' left again.';
+		}
+		if ( $job['worker'] ) {
+			$gone = ! self::has_worker();
+		} elseif ( $job['moved'] ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			wp_clean_plugins_cache( false );
+			$gone = ! GuardNgin_Clean_Moved::plugins( $job['slug'] );
+		} else {
+			$gone = GuardNgin_Clean_Proof::gone( $job['slug'] );
+		}
+		return $gone ? '' : ( null === $gone ? 'GuardNgin could not look if ' . $name . ' is still gone.' : $name . ' was installed again meanwhile.' );
+	}
+
+	/**
 	 * Copy one part.
 	 *
 	 * @param array $at  Place.
@@ -722,6 +1147,10 @@ class GuardNgin_Clean {
 	private static function step_copy( $at, $job ) {
 		$n = $at['n'];
 		if ( ! isset( $job['things'][ $n ] ) ) {
+			// The copy is complete. Nothing is moved before the note is beside it.
+			if ( ! self::note( $job, time() ) ) {
+				throw new RuntimeException( 'GuardNgin could not write the note beside the copy.' );
+			}
 			self::go_to( $at, $job['plugins'] ? 'off' : 'away' );
 			return true;
 		}
@@ -812,8 +1241,8 @@ class GuardNgin_Clean {
 		$on = array_filter( $job['plugins'], array( 'GuardNgin_Tools', 'active' ) );
 		if ( $on ) {
 			// The plugin does not hear of it. ManageWP would delete keys that the way back needs, and a plugin with enquiries could
-			// delete them.
-			deactivate_plugins( $on, true );
+			// delete them. That one goes off only on this website, never in a whole network: another one can still need it.
+			deactivate_plugins( $on, true, $job['moved'] ? false : null );
 		}
 		if ( array_filter( $job['plugins'], array( 'GuardNgin_Tools', 'active' ) ) ) {
 			self::go_to( $at, 'back', 0, 0, array( 'why' => 'WordPress could not switch the plugin off, so nothing was changed.' ) );
@@ -875,7 +1304,9 @@ class GuardNgin_Clean {
 		if ( ! $moved ) {
 			// The search is some minutes old, or longer when nobody visits the website.
 			if ( $at['time'] < time() - DAY_IN_SECONDS ) {
-				GuardNgin_Clean_Copy::forget( $at['key'] );
+				if ( ! GuardNgin_Clean_Copy::forget( $at['key'] ) ) {
+					return false; // The note beside it would speak of a job that begins again.
+				}
 				$job['packed'] = 0;
 				$job['sum']    = '';
 				self::save( $job );
@@ -886,8 +1317,8 @@ class GuardNgin_Clean {
 			if ( ! $why && $job['moved'] && 'go' !== GuardNgin_Clean_Moved::ready( $job['slug'] ) ) {
 				$why = 'Form Vault cannot say any more that it has all old enquiries.';
 			}
-			if ( ! $why && ! $job['worker'] && ! $job['moved'] && true !== GuardNgin_Clean_Proof::gone( $job['slug'] ) ) {
-				$why = 'The plugin was installed again meanwhile.';
+			if ( ! $why && ! $job['worker'] && ! $job['moved'] ) {
+				$why = self::is_back( $job );
 			}
 			if ( $why ) {
 				self::go_to( $at, 'back', 0, 0, array( 'why' => $why . ' Nothing was deleted.' ) );
@@ -912,7 +1343,9 @@ class GuardNgin_Clean {
 				self::here( 'folder away' );
 			}
 			if ( $bad ) {
-				self::go_to( $at, 'back', 0, 0, array( 'why' => 'WordPress may not change ' . self::what( $t ) . ', so everything is as before.' ) );
+				clearstatcache();
+				$lost = 'table' === $t['kind'] ? ! self::is_table( $t['name'] ) : ! file_exists( $t['name'] ) && ! file_exists( self::folder( 'old', $at['key'], $n ) );
+				self::go_to( $at, 'back', 0, 0, array( 'why' => $lost ? 'Somebody deleted a part of it during the clean-up, so GuardNgin stopped, and everything is as before.' : 'WordPress may not change ' . self::what( $t ) . ', so everything is as before.' ) );
 				return true;
 			}
 		}
@@ -982,13 +1415,31 @@ class GuardNgin_Clean {
 	 * @return bool
 	 */
 	private static function step_light( $at, $job ) {
+		$why = self::is_back( $job );
+		if ( $why ) {
+			self::go_to( $at, 'back', 0, 0, array( 'why' => $why . ' So everything is as before.' ) );
+			return true;
+		}
+		if ( isset( $job['lit'] ) && ! $job['lit'] ) {
+			// Before the first one goes: did somebody change one since the copy? Then all of them are still at their place, and none has
+			// to come back. What is different after this was made again, see others().
+			$other = self::others( $at['key'], $job );
+			if ( null === $other ) {
+				return false;
+			}
+			if ( $other ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => 'A setting changed during the clean-up, so everything is as before.' ) );
+				return true;
+			}
+			$job['lit'] = 1;
+			self::save( $job );
+		}
 		foreach ( $job['things'] as $n => $t ) {
 			if ( ! in_array( $t['kind'], array( 'options', 'jobs' ), true ) ) {
 				continue;
 			}
 			for ( $part = 0; $part < $t['parts']; ++$part ) {
-				$copy = GuardNgin_Clean_Copy::get( $at['key'], $n, $part );
-				$rows = $copy ? unserialize( $copy['raw'], array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+				$rows = self::saved( $at['key'], $n, $part );
 				$ok   = is_array( $rows ) && ( 'options' === $t['kind'] ? self::options_out( $rows ) : self::timers_out( $rows ) );
 				if ( ! $ok ) {
 					self::go_to( $at, 'back', 0, 0, array( 'why' => 'A setting changed during the clean-up, so everything is as before.' ) );
@@ -1017,9 +1468,13 @@ class GuardNgin_Clean {
 		self::here( 'test' );
 		$url = $job['pages'][ $n ]['url'];
 		// Twice: a page can be slow or busy for a moment.
-		if ( $job['pages'][ $n ]['ok'] && ! self::opens( $url ) && ! self::opens( $url ) ) {
-			self::go_to( $at, 'back', 0, 0, array( 'why' => 'After the clean-up a page of the website did not open as before, so everything was put back.' ) );
-			return true;
+		if ( $job['pages'][ $n ]['ok'] ) {
+			if ( ! self::opens( $url ) && ! self::opens( $url ) ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => 'After the clean-up a page of the website did not open as before, so everything was put back.' ) );
+				return true;
+			}
+			$job['pages'][ $n ]['again'] = true;
+			self::save( $job );
 		}
 		self::go_to( $at, 'test', $n + 1 );
 		return true;
@@ -1034,13 +1489,36 @@ class GuardNgin_Clean {
 	 */
 	private static function step_drop( $at, $job ) {
 		global $wpdb;
-		if ( $job['moved'] && empty( $job['gone'] ) ) {
-			// Rows cannot be moved aside. From here on it only goes forward, and Undo brings them back.
+		if ( empty( $job['gone'] ) ) {
+			$why = self::is_back( $job );
+			if ( $why ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => $why . ' So everything is as before.' ) );
+				return true;
+			}
+			$stop = self::stops( $at, $job, $job['things'] );
+			if ( null !== $stop ) {
+				return $stop;
+			}
+			foreach ( $job['things'] as $n => $t ) {
+				$went = self::went( $at['key'], $n, $t, ! isset( $job['lit'] ) );
+				if ( null === $went ) {
+					return false;
+				}
+				$job['things'][ $n ]['went'] = $went;
+			}
+			// From here on it only goes forward, and Undo brings everything back. The copy must know by itself what is in it.
 			$job['gone'] = true;
+			if ( ! self::note( $job, time() ) ) {
+				throw new RuntimeException( 'GuardNgin could not write the note beside the copy.' );
+			}
 			self::save( $job );
 		}
 		foreach ( $job['things'] as $n => $t ) {
 			self::here( 'drop' );
+			$stop = self::stops( $at, $job, array( $n => $t ) );
+			if ( null !== $stop ) {
+				return $stop;
+			}
 			for ( $part = $n === $at['n'] ? $at['part'] : 0; 'rows' === $t['kind'] && $n >= $at['n'] && $part < $t['parts']; ++$part ) {
 				$copy = GuardNgin_Clean_Copy::get( $at['key'], $n, $part );
 				if ( ! $copy || ! GuardNgin_Clean_Moved::rows_out( $t, $copy['raw'] ) ) {
@@ -1071,6 +1549,11 @@ class GuardNgin_Clean {
 				self::flush( $t['name'] );
 			}
 		}
+		// Once more for all of it: History says now that Undo puts everything back.
+		$stop = self::stops( $at, $job, $job['things'] );
+		if ( null !== $stop ) {
+			return $stop;
+		}
 		self::here( 'dropped' );
 		foreach ( $job['plugins'] as $file ) {
 			GuardNgin_Watch::plugin_deleted( $file );
@@ -1079,9 +1562,85 @@ class GuardNgin_Clean {
 		$job['state'] = 'done';
 		$job['done']  = time();
 		self::save( $job );
-		$say = ( $job['worker'] ? 'ManageWP is gone. With the plugin went: ' : 'Deleted what ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' left behind: ' ) . self::say( $job ) . '. The website was tested. A copy stays until ' . wp_date( 'Y-m-d', $job['done'] + self::DAYS * DAY_IN_SECONDS ) . ', and Undo puts everything back.';
+		self::note( $job, $job['done'] );
+		return self::ends( $at, $job, true, self::deleted( $job ) );
+	}
+
+	/**
+	 * In the last step: is a part of the copy gone? Then nothing more is deleted, and what is still aside goes back.
+	 *
+	 * @param array $at     Place.
+	 * @param array $job    Job.
+	 * @param array $things Number => those that must be in the copy.
+	 * @return bool|null Null = all of it is there. Else what the step gives back.
+	 */
+	private static function stops( $at, $job, $things ) {
+		foreach ( $things as $n => $t ) {
+			$has = 'secrets' === $t['kind'] ? true : GuardNgin_Clean_Copy::has( $at['key'], $n, $t['parts'] );
+			if ( null === $has ) {
+				return false;
+			}
+			if ( $has ) {
+				continue;
+			}
+			$why = 'A part of the copy is gone, so GuardNgin stopped, and everything is as before.';
+			if ( ! empty( $job['gone'] ) ) {
+				// In the note first: it wins over the list, see settle().
+				$job['gone'] = false;
+				if ( ! self::note( $job, time() ) ) {
+					return false;
+				}
+				self::save( $job );
+				$why = self::LESS;
+			}
+			self::go_to( $at, 'back', 0, 0, array( 'why' => $why ) );
+			return true;
+		}
+		return null;
+	}
+
+	/**
+	 * How much of a thing did GuardNgin take away? Asked right before the last step, when it is moved aside.
+	 *
+	 * @param string $key Key of the job.
+	 * @param int    $n   Number of the thing.
+	 * @param array  $t   Thing.
+	 * @param bool   $old Begun by 1.5.3 or older. That one can have been in the middle of the last step.
+	 * @return int|null Null = the database did not answer.
+	 */
+	private static function went( $key, $n, $t, $old ) {
+		if ( 'options' === $t['kind'] ) {
+			$now = self::options( $t['name'] );
+			return null === $now ? null : count( $t['name'] ) - count( $now );
+		}
+		if ( 'jobs' === $t['kind'] ) {
+			return count( array_diff( $t['name'], array_column( self::timers( $t['name'] ), 1 ) ) );
+		}
+		if ( 'secrets' === $t['kind'] || 'rows' === $t['kind'] ) {
+			return count( (array) $t['name'] );
+		}
+		$table = 'table' === $t['kind'];
+		if ( $table ? self::is_table( self::table( 'old', $key, $n ) ) : file_exists( self::folder( 'old', $key, $n ) ) ) {
+			return 1;
+		}
+		if ( ! $old || ( $table ? self::is_table( $t['name'] ) : file_exists( $t['name'] ) ) ) {
+			return 0; // Somebody else took it away, or it is at its place.
+		}
+		$has = GuardNgin_Clean_Copy::has( $key, $n, $t['parts'] );
+		return null === $has ? null : (int) $has;
+	}
+
+	/**
+	 * What a clean-up did, for History.
+	 *
+	 * @param array $job Job at its end.
+	 * @return string
+	 */
+	private static function deleted( $job ) {
+		$end = ( array_filter( array_column( $job['pages'], 'again' ) ) ? ' The website was tested.' : '' ) . ' A copy stays until ' . self::until( $job ) . ', and Undo puts everything back.';
+		$say = ( $job['worker'] ? 'ManageWP is gone. With the plugin went: ' : 'Deleted what ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' left behind: ' ) . self::say( $job ) . '.' . $end;
 		if ( $job['moved'] ) {
-			$say = 'Deleted ' . self::say( $job ) . '. Each one was compared with Form Vault first' . ( empty( $job['sure'] ) ? ', and all of them are there.' : '. ' . GuardNgin_Clean_Moved::sure( $job['sure'] ) . ' All others are there.' ) . ( $job['files'] ? ' The files of visitors stay in uploads/' . GuardNgin_Clean_Moved::FOLDER . ': Form Vault shows them from there.' : '' ) . ' The website was tested. A copy stays until ' . wp_date( 'Y-m-d', $job['done'] + self::DAYS * DAY_IN_SECONDS ) . ', and Undo puts everything back.';
+			$say = 'Deleted ' . self::say( $job ) . '. Each one was compared with Form Vault first' . ( empty( $job['sure'] ) ? ', and all of them are there.' : '. ' . GuardNgin_Clean_Moved::sure( $job['sure'] ) . ' All others are there.' ) . ( $job['files'] ? ' The files of visitors stay in uploads/' . GuardNgin_Clean_Moved::FOLDER . ': Form Vault shows them from there.' : '' ) . $end;
 		}
 		if ( self::has( $job, 'secrets' ) ) {
 			$say .= ' The keys and addresses of ManageWP are not in the copy: they were deleted and never kept.';
@@ -1089,7 +1648,7 @@ class GuardNgin_Clean {
 		if ( $job['stay'] ) {
 			$say .= ' Not touched: ' . implode( ', ', $job['stay'] ) . '.';
 		}
-		return self::ends( $at, $job, true, $say );
+		return $say;
 	}
 
 	/**
@@ -1104,25 +1663,36 @@ class GuardNgin_Clean {
 	}
 
 	/**
-	 * What a job deletes, in words.
+	 * The last day of a copy.
 	 *
 	 * @param array $job Job.
 	 * @return string
 	 */
-	private static function say( $job ) {
+	public static function until( $job ) {
+		return wp_date( 'Y-m-d', $job['done'] + self::DAYS * DAY_IN_SECONDS );
+	}
+
+	/**
+	 * What a job deleted, in words.
+	 *
+	 * @param array $job Job.
+	 * @param bool  $all Everything that is in the copy, for Undo. Else only what really went.
+	 * @return string
+	 */
+	private static function say( $job, $all = false ) {
 		if ( $job['moved'] ) {
 			return $job['n'] . ' old ' . ( 1 === $job['n'] ? 'enquiry' : 'enquiries' ) . ( $job['plugins'] ? ' and the plugin ' : ' of the plugin ' ) . GuardNgin_Clean_List::one( $job['slug'] )['name'];
 		}
 		$n = array( 'tables' => 0, 'folders' => 0, 'options' => 0, 'jobs' => 0 );
+		// Ended by 1.5.3 or older: that one did not write down how much went.
+		$all = $all || ! array_column( $job['things'], 'went' );
 		foreach ( $job['things'] as $t ) {
-			if ( 'table' === $t['kind'] || 'folder' === $t['kind'] ) {
-				$n[ $t['kind'] . 's' ] += $job['worker'] ? 0 : 1;
-			} else {
-				$n[ 'jobs' === $t['kind'] ? 'jobs' : 'options' ] += count( $t['name'] );
-			}
+			$is   = 'table' === $t['kind'] || 'folder' === $t['kind'];
+			$went = $all ? ( $is ? 1 : count( (array) $t['name'] ) ) : ( isset( $t['went'] ) ? (int) $t['went'] : 0 );
+			$n[ $is ? $t['kind'] . 's' : ( 'jobs' === $t['kind'] ? 'jobs' : 'options' ) ] += $is && $job['worker'] ? 0 : $went;
 		}
 		$say = GuardNgin_Clean_Look::count( $n );
-		return $say ? $say : 'its files';
+		return $say ? $say : ( $job['worker'] ? 'its files' : 'nothing was left of it' );
 	}
 
 	// ---------------------------------------------------------------- Back, and Undo.
@@ -1138,44 +1708,167 @@ class GuardNgin_Clean {
 		global $wpdb;
 		self::here( 'back' );
 		if ( ! empty( $job['gone'] ) ) {
-			// Some rows are deleted already. The copy is complete, so it goes forward, and Undo brings them back.
+			// GuardNgin is deleting already. The copy is complete, so it goes forward, and Undo brings everything back.
 			self::go_to( $at, 'drop' );
 			return true;
 		}
+		clearstatcache();
 		$names = array();
+		$taken = array(); // Somebody made it again meanwhile. Nothing is overwritten: the one from before stays aside.
+		$lost  = array(); // Somebody deleted it. It is only in the copy.
 		foreach ( $job['things'] as $n => $t ) {
-			$old = 'table' === $t['kind'] ? self::table( 'old', $at['key'], $n ) : '';
-			$dir = 'folder' === $t['kind'] && empty( $t['off'] ) ? self::folder( 'old', $at['key'], $n ) : '';
-			if ( ( $old && ! self::is_table( $old ) && ! self::is_table( $t['name'] ) ) || ( $dir && ! file_exists( $dir ) && ! file_exists( $t['name'] ) ) ) {
-				// Deleted already. So it goes forward: the copy is complete, and Undo brings it back.
-				self::go_to( $at, 'drop' );
-				return true;
+			$wpdb->query( 'DROP TABLE IF EXISTS `' . self::table( 'new', $at['key'], $n ) . '`' ); // phpcs:ignore WordPress.DB
+			$table = 'table' === $t['kind'];
+			if ( ! $table && ( 'folder' !== $t['kind'] || ! empty( $t['off'] ) ) ) {
+				continue;
 			}
-			if ( $old && self::is_table( $old ) ) {
-				if ( self::is_table( $t['name'] ) ) {
-					// Made again meanwhile. Nothing is overwritten: the old one stays aside, and a person hears of it.
-					return false;
-				}
+			$old   = $table ? self::table( 'old', $at['key'], $n ) : self::folder( 'old', $at['key'], $n );
+			$aside = $table ? self::is_table( $old ) : file_exists( $old );
+			$there = $table ? self::is_table( $t['name'] ) : file_exists( $t['name'] );
+			if ( $aside && $there ) {
+				$taken[ $n ] = $table ? $old : GuardNgin_Tools::short( $old );
+			} elseif ( ! $aside && ! $there ) {
+				$lost[ $n ] = $n;
+			} elseif ( $aside && $table ) {
 				$names[] = "`$old` TO `{$t['name']}`";
 			}
-			$wpdb->query( 'DROP TABLE IF EXISTS `' . self::table( 'new', $at['key'], $n ) . '`' ); // phpcs:ignore WordPress.DB
 		}
 		if ( $names && false === $wpdb->query( 'RENAME TABLE ' . implode( ', ', $names ) ) ) { // phpcs:ignore WordPress.DB
 			return false;
 		}
 		self::here( 'tables back' );
 		foreach ( $job['things'] as $n => $t ) {
-			$old = 'folder' === $t['kind'] ? self::folder( 'old', $at['key'], $n ) : '';
+			$old = 'folder' === $t['kind'] && ! isset( $taken[ $n ] ) ? self::folder( 'old', $at['key'], $n ) : '';
 			if ( $old && file_exists( $old ) && ! GuardNgin_Clean_Files::move( $old, $t['name'] ) ) {
 				return false;
 			}
 		}
-		if ( ! self::light_in( $at['key'], $job ) ) {
+		if ( ! GuardNgin_Clean_Copy::ready() ) {
+			return false; // Somebody deleted the whole table with the copies, and nobody could ask it.
+		}
+		$other = array();
+		$no    = array();
+		if ( ! isset( $job['lit'] ) || $job['lit'] ) {
+			$no    = self::no_more( $at['key'], $job );
+			$skip  = $no ? $no['options'] + $no['jobs'] : array();
+			$other = $no && self::light_in( $at['key'], $job, $skip ) ? self::others( $at['key'], $job, $skip ) : null;
+			$no    = array_map( 'array_sum', (array) $no );
+		}
+		$did    = self::did( $at['key'], $job, $lost );
+		$copies = GuardNgin_Clean_Copy::there();
+		if ( null === $other || null === $did || null === $copies ) {
 			return false;
 		}
+		$rest = $did && isset( $copies[ $at['key'] ] );
+		$lost = array_diff_key( $lost, $did );
 		self::here( 'light back' );
-		$on = self::plugins_on( $job, true );
-		return self::ends( $at, $job, false, ( isset( $at['why'] ) ? $at['why'] : 'Everything is as before.' ) . $on );
+		$copy = array();
+		foreach ( $lost as $n ) {
+			$has = GuardNgin_Clean_Copy::has( $at['key'], $n, $job['things'][ $n ]['parts'] );
+			if ( null === $has ) {
+				return false; // Nobody knows if it is the only one that is left of it.
+			}
+			$copy[ $n ] = $has;
+		}
+		$say         = ( isset( $at['why'] ) ? $at['why'] : 'Everything is as before.' ) . self::plugins_on( $job, true );
+		$job['done'] = time();
+		foreach ( $taken as $n => $old ) {
+			$say .= ' Except ' . self::what( $job['things'][ $n ] ) . ': somebody made it again meanwhile, and the one from before stays as ' . $old . ' until ' . self::until( $job ) . '.';
+		}
+		foreach ( $lost as $n ) {
+			$say .= ' Except ' . self::what( $job['things'][ $n ] ) . ( self::was_us( $job, $n ) ? ': GuardNgin had deleted it already' : ': somebody deleted it meanwhile' ) . ( $copy[ $n ] ? ', and its copy stays until ' . self::until( $job ) : '' ) . '.';
+		}
+		$say .= self::but( $job, $other ) . ( array_filter( $no ) ? ' Except ' . GuardNgin_Clean_Look::count( $no ) . ': somebody deleted the copy meanwhile.' : '' );
+		$say .= $did ? ' GuardNgin had deleted already: ' . implode( ', ', $did ) . '.' : '';
+		$say .= $rest ? ' A part of the copy is missing, and the rest of it stays until ' . self::until( $job ) . '.' : '';
+		if ( ! $taken && ! $other && ! $rest && ! array_filter( $copy ) ) {
+			return self::ends( $at, $job, false, $say );
+		}
+		$job['aside'] = array_keys( $taken );
+		return self::ends( $at, $job, false, self::keeps( $job, $say ), true );
+	}
+
+	/**
+	 * Settings and timed jobs that are not here, and their part of the copy is gone too. They cannot come back, so nobody waits for them.
+	 *
+	 * @param string $key Key of the job.
+	 * @param array  $job Job.
+	 * @return array|null options, jobs: each part that is gone, "thing part" => how many are missing. Null = the database did not answer.
+	 */
+	private static function no_more( $key, $job ) {
+		$no = array( 'options' => array(), 'jobs' => array() );
+		foreach ( $job['things'] as $n => $t ) {
+			for ( $part = 0; isset( $no[ $t['kind'] ] ) && $part < $t['parts']; ++$part ) {
+				// Is it there, and nobody can read it? Then it is not gone: PHP can be without zlib for some time.
+				$has = GuardNgin_Clean_Copy::has( $key, $n, 1, $part );
+				if ( $has ) {
+					continue;
+				}
+				$went = null === $has ? null : self::went( $key, $n, array( 'name' => 'options' === $t['kind'] ? array_slice( $t['name'], $part * 100, 100 ) : $t['name'] ) + $t, false );
+				if ( null === $went ) {
+					return null;
+				}
+				$no[ $t['kind'] ][ "$n $part" ] = $went;
+			}
+		}
+		return $no;
+	}
+
+	/**
+	 * Did GuardNgin itself delete a thing that is nowhere, in the last step?
+	 *
+	 * @param array $job Job.
+	 * @param int   $n   Number of the thing.
+	 * @return bool
+	 */
+	private static function was_us( $job, $n ) {
+		return isset( $job['gone'] ) && ( ! isset( $job['things'][ $n ]['went'] ) || $job['things'][ $n ]['went'] );
+	}
+
+	/**
+	 * What GuardNgin deleted in the last step, and there is no complete copy of it any more, in words.
+	 *
+	 * @param string $key  Key of the job.
+	 * @param array  $job  Job.
+	 * @param array  $lost Number of each table and folder that is nowhere.
+	 * @return string[]|null Number of the thing => what it is. Null = the database did not answer.
+	 */
+	private static function did( $key, $job, $lost ) {
+		$did = array();
+		foreach ( isset( $job['gone'] ) ? $job['things'] : array() as $n => $t ) {
+			if ( isset( $lost[ $n ] ) && self::was_us( $job, $n ) ) {
+				$has = GuardNgin_Clean_Copy::has( $key, $n, $t['parts'] );
+				if ( null === $has ) {
+					return null;
+				}
+				$did += $has ? array() : array( $n => self::what( $t ) );
+			} elseif ( 'secrets' === $t['kind'] ) {
+				$now = self::options( $t['name'] );
+				if ( null === $now ) {
+					return null;
+				}
+				$did += count( $now ) < count( $t['name'] ) ? array( $n => 'the keys and addresses of ManageWP' ) : array();
+			} elseif ( 'rows' === $t['kind'] ) {
+				$now = GuardNgin_Clean_Copy::count( $t['name'], $t['shape'] );
+				if ( null === $now ) {
+					return null;
+				}
+				$did += $now < $t['rows'] ? array( $n => self::what( $t ) . ' (' . ( $t['rows'] - $now ) . ' of ' . $t['rows'] . ' rows, and each enquiry is in Form Vault)' ) : array();
+			}
+		}
+		return $did;
+	}
+
+	/**
+	 * Settings and timed jobs that are not as in the copy, in words.
+	 *
+	 * @param array    $job   Job, with "done".
+	 * @param string[] $other See others().
+	 * @return string Empty, or a sentence.
+	 */
+	private static function but( $job, $other ) {
+		$one = 1 === count( $other );
+		return $other ? ' Except ' . GuardNgin_Tools::join( $other, 4 ) . ': somebody made ' . ( $one ? 'it' : 'them' ) . ' again meanwhile, and the ' . ( $one ? 'one from before stays' : 'ones from before stay' ) . ' in the copy until ' . self::until( $job ) . '.' : '';
 	}
 
 	/**
@@ -1191,7 +1884,7 @@ class GuardNgin_Clean {
 		$bad = false;
 		foreach ( $job['on'] as $file ) {
 			if ( GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . $file ) && ! GuardNgin_Tools::active( $file ) ) {
-				$bad = is_wp_error( activate_plugin( $file, '', false, $quiet ) ) || $bad;
+				$bad = is_wp_error( activate_plugin( $file, '', isset( $job['net'] ) && in_array( $file, $job['net'], true ), $quiet ) ) || $bad;
 			}
 		}
 		return $bad ? ' The plugin could not be switched on again: do it under Plugins.' : '';
@@ -1200,24 +1893,74 @@ class GuardNgin_Clean {
 	/**
 	 * Put the settings and the timed jobs of the copy back. What is there already stays.
 	 *
-	 * @param string $key Key of the job.
-	 * @param array  $job Job.
+	 * @param string $key  Key of the job.
+	 * @param array  $job  Job.
+	 * @param array  $skip Parts that are gone, see no_more().
 	 * @return bool
 	 */
-	private static function light_in( $key, $job ) {
+	private static function light_in( $key, $job, $skip = array() ) {
 		foreach ( $job['things'] as $n => $t ) {
 			if ( ! in_array( $t['kind'], array( 'options', 'jobs' ), true ) ) {
 				continue;
 			}
 			for ( $part = 0; $part < $t['parts']; ++$part ) {
-				$copy = GuardNgin_Clean_Copy::get( $key, $n, $part );
-				$rows = $copy ? unserialize( $copy['raw'], array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+				if ( isset( $skip[ "$n $part" ] ) ) {
+					continue;
+				}
+				$rows = self::saved( $key, $n, $part );
 				if ( ! is_array( $rows ) || ! ( 'options' === $t['kind'] ? self::options_in( $rows ) : self::timers_in( $rows ) ) ) {
 					return false;
 				}
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * One part of the settings or timed jobs in the copy.
+	 *
+	 * @param string $key  Key of the job.
+	 * @param int    $n    Number of the thing.
+	 * @param int    $part Number of the part.
+	 * @return array|null See options() and timers(). Null = it cannot be read.
+	 */
+	private static function saved( $key, $n, $part ) {
+		$copy = GuardNgin_Clean_Copy::get( $key, $n, $part );
+		$rows = $copy ? unserialize( $copy['raw'], array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		return is_array( $rows ) ? $rows : null;
+	}
+
+	/**
+	 * Settings and timed jobs that are here, but not as in the copy: somebody made them again. Only their names, a value can be a secret.
+	 *
+	 * @param string $key  Key of the job.
+	 * @param array  $job  Job.
+	 * @param array  $skip Parts that are gone, see no_more().
+	 * @return string[]|null Such as "the setting x". Null = it could not be compared.
+	 */
+	private static function others( $key, $job, $skip = array() ) {
+		$out = array();
+		foreach ( $job['things'] as $n => $t ) {
+			for ( $part = 0; in_array( $t['kind'], array( 'options', 'jobs' ), true ) && $part < $t['parts']; ++$part ) {
+				if ( isset( $skip[ "$n $part" ] ) ) {
+					continue;
+				}
+				$rows = self::saved( $key, $n, $part );
+				$now  = null === $rows ? null : ( 'options' === $t['kind'] ? self::options( array_column( $rows, 0 ) ) : self::timers( array_column( $rows, 1 ) ) );
+				if ( null === $now ) {
+					return null;
+				}
+				$there = 'options' === $t['kind'] ? array_column( $now, 1, 0 ) : array();
+				foreach ( $rows as $row ) {
+					if ( 'jobs' === $t['kind'] && 'other' === self::timer_is( $row, $rows, $now ) ) {
+						$out[] = 'the timed job ' . $row[1];
+					} elseif ( isset( $there[ $row[0] ] ) && $there[ $row[0] ] !== $row[1] ) {
+						$out[] = 'the setting ' . $row[0];
+					}
+				}
+			}
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	/**
@@ -1233,11 +1976,22 @@ class GuardNgin_Clean {
 			return array( 'ok' => true, 'message' => 'The point asks again.' );
 		}
 		$key  = isset( $line['new']['job'] ) ? (string) $line['new']['job'] : '';
-		$job  = isset( self::jobs()[ $key ] ) ? self::jobs()[ $key ] : null;
+		$jobs = self::sure();
+		if ( null === $jobs ) {
+			return array( 'ok' => false, 'message' => 'The database did not answer. Try it again in some minutes.' );
+		}
+		$job = isset( $jobs[ $key ] ) ? $jobs[ $key ] : self::found( $key );
+		$job = $job && empty( $job['over'] ) ? self::settle( $key, $job ) : $job;
+		if ( false === $job ) {
+			return array( 'ok' => false, 'message' => 'The database did not answer. Try it again in some minutes.' );
+		}
 		$at   = self::at();
 		$wait = array( 'ok' => true, 'runs' => true, 'message' => 'GuardNgin is putting it back. It goes on by itself in a few minutes, and the end is in History. You can close this page.' );
-		if ( ! $job ) {
-			return array( 'ok' => false, 'message' => 'There is no copy any more: it was kept for ' . self::DAYS . ' days.' );
+		if ( ! $job || ! empty( $job['over'] ) ) {
+			return array( 'ok' => false, 'message' => 'There is no copy any more: it was kept for ' . self::DAYS . ' days, or Undo was done before.' );
+		}
+		if ( '' === $job['slug'] ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin does not know any more what is in this copy, so Undo does not work. The copy is there until ' . self::until( $job ) . ': press "Need help?" and tell us.' );
 		}
 		if ( $at && $at['key'] !== $key ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin is busy with another clean-up. Try it again in some minutes.' );
@@ -1249,6 +2003,11 @@ class GuardNgin_Clean {
 		}
 		if ( $at && in_array( $at['step'], array( 'look', 'build', 'verify', 'swap', 'back' ), true ) ) {
 			return $wait;
+		}
+		if ( ! $at && 'run' === $job['state'] ) {
+			// It lost its place, see next().
+			self::plan();
+			return array( 'ok' => false, 'message' => 'The clean-up stopped in the middle, and GuardNgin brings it to its end first. Press Undo again in some minutes.' );
 		}
 		$job['line'] = $line['key'];
 		self::keep( $key, $job );
@@ -1314,7 +2073,10 @@ class GuardNgin_Clean {
 			} elseif ( 'rows' === $t['kind'] ) {
 				for ( $part = 0; $part < $t['parts'] && '' === $is; ++$part ) {
 					$copy = GuardNgin_Clean_Copy::get( $at['key'], $n, $part );
-					$is   = ! $copy || GuardNgin_Clean_Moved::rows_there( $t, $copy['raw'] ) ? 'something with the number of an old enquiry in the table ' . $t['name'] : '';
+					if ( ! $copy ) {
+						return self::not_as_it_was( $at, $job, $n );
+					}
+					$is = GuardNgin_Clean_Moved::rows_there( $t, $copy['raw'] ) ? 'something with the number of an old enquiry in the table ' . $t['name'] : '';
 				}
 			} elseif ( 'folder' === $t['kind'] && file_exists( $t['name'] ) ) {
 				$is = GuardNgin_Tools::short( $t['name'] );
@@ -1331,7 +2093,7 @@ class GuardNgin_Clean {
 				}
 			}
 			if ( $is ) {
-				return self::undo_stops( $at, $job, 'Nothing was put back: ' . $is . ' is there again, so somebody uses it. The copy stays until ' . wp_date( 'Y-m-d', $job['done'] + self::DAYS * DAY_IN_SECONDS ) . '.' );
+				return self::undo_stops( $at, $job, 'Nothing was put back: ' . $is . ' is there again, so somebody uses it. The copy stays until ' . self::until( $job ) . '.' );
 			}
 		}
 		self::go_to( $at, 'build' );
@@ -1376,7 +2138,7 @@ class GuardNgin_Clean {
 			$ok = $p && ( ! $last || 'rows' === $t['kind'] || GuardNgin_Clean_Copy::same( $t['name'], $new, $t['shape'], true ) );
 		}
 		if ( ! $ok ) {
-			return self::not_as_it_was( $at, $job, $t );
+			return self::not_as_it_was( $at, $job, $n );
 		}
 		self::here( 'built' );
 		if ( $last && ! $table ) {
@@ -1402,7 +2164,7 @@ class GuardNgin_Clean {
 		$last = $part + 1 >= $t['parts'];
 		$p    = self::again( $t, self::folder( 'new', $at['key'], $n ), self::after( $at ), $at['key'], $n, $part );
 		if ( ! $p || ( $last && $p['more'] ) ) {
-			return self::not_as_it_was( $at, $job, $t );
+			return self::not_as_it_was( $at, $job, $n );
 		}
 		$last ? self::go_to( $at, 'build', $n + 1 ) : self::go_to( $at, 'verify', $n, $part + 1, array( 'after' => $p['last'] ) );
 		return true;
@@ -1413,11 +2175,13 @@ class GuardNgin_Clean {
 	 *
 	 * @param array $at  Place.
 	 * @param array $job Job.
-	 * @param array $t   Thing.
+	 * @param int   $n   Number of the thing.
 	 * @return bool
 	 */
-	private static function not_as_it_was( $at, $job, $t ) {
-		return self::undo_stops( $at, $job, 'Nothing was put back: ' . self::what( $t ) . ' did not come out of the copy as it was. The copy stays. Press "Need help?" and tell us.' );
+	private static function not_as_it_was( $at, $job, $n ) {
+		$t = $job['things'][ $n ];
+		$has = GuardNgin_Clean_Copy::has( $at['key'], $n, $t['parts'] );
+		return self::undo_stops( $at, $job, 'Nothing was put back: ' . ( false === $has ? 'a part of the copy of ' . self::what( $t ) . ' is missing.' : self::what( $t ) . ' did not come out of the copy as it was.' . ( $has ? ' The copy stays until ' . self::until( $job ) . '.' : '' ) ) . self::ASK );
 	}
 
 	/**
@@ -1462,21 +2226,35 @@ class GuardNgin_Clean {
 			return false;
 		}
 		self::here( 'light swapped' );
-		$say = 'Everything is back that ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' had here: ' . self::say( $job ) . '.';
+		$other = self::others( $at['key'], $job );
+		if ( null === $other ) {
+			return false;
+		}
+		$job['done'] = time();
+		$say         = 'Everything is back that ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' had here: ' . self::say( $job, true ) . '.';
 		if ( $job['worker'] ) {
 			$say = 'The plugin ManageWP Worker is back.' . self::plugins_on( $job, $job['moved'] );
 		} elseif ( $job['moved'] ) {
-			$say = 'Back: ' . self::say( $job ) . '.' . self::plugins_on( $job, $job['moved'] );
+			$say = 'Back: ' . self::say( $job, true ) . '.' . self::plugins_on( $job, $job['moved'] );
 		}
 		if ( self::has( $job, 'secrets' ) ) {
 			$say .= ' Its keys were not kept, so connect this website in ManageWP again.';
 		}
+		$say .= self::but( $job, $other );
 		if ( $job['worker'] ) {
 			// It would be asked again at once, or go again by itself.
 			delete_option( self::OURS );
 		}
-		GuardNgin_Clean_Copy::forget( $at['key'] );
-		self::keep( $at['key'], null );
+		// GuardNgin itself wrote into the tables now. So the time since the plugin is gone begins again, see late().
+		$seen = get_option( self::SEEN );
+		if ( isset( $seen[ $job['slug'] ] ) ) {
+			update_option( self::SEEN, array( $job['slug'] => time() ) + $seen, false );
+		}
+		if ( $other ) {
+			$say = self::keeps( $job, $say );
+		} else {
+			self::no_copy( $at['key'], $job );
+		}
 		self::place( null );
 		GuardNgin_Clean_Files::leave();
 		if ( self::$waits ) {
@@ -1603,15 +2381,47 @@ class GuardNgin_Clean {
 	private static function timers_in( $rows ) {
 		wp_cache_delete( 'alloptions', 'options' );
 		$all = (array) _get_cron_array();
+		$now = self::timers( array_column( $rows, 1 ) );
+		$add = array();
 		foreach ( $rows as $row ) {
-			$all += array( $row[0] => array() );
-			if ( ! isset( $all[ $row[0] ][ $row[1] ][ $row[2] ] ) ) {
+			if ( '' === self::timer_is( $row, $rows, $now ) ) {
+				$all += array( $row[0] => array() );
 				$all[ $row[0] ][ $row[1] ][ $row[2] ] = $row[3];
+				$add[] = serialize( $row ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 			}
+		}
+		if ( ! $add ) {
+			return true;
 		}
 		uksort( $all, 'strnatcasecmp' );
 		_set_cron_array( $all );
-		return ! array_diff( array_map( 'serialize', $rows ), array_map( 'serialize', self::timers( array_unique( array_column( $rows, 1 ) ) ) ) );
+		return ! array_diff( $add, array_map( 'serialize', self::timers( array_column( $rows, 1 ) ) ) );
+	}
+
+	/**
+	 * Is a timed job of the copy here now? Put back beside another one of its kind it would run twice.
+	 *
+	 * @param array $row  One of timers().
+	 * @param array $rows All of this copy.
+	 * @param array $now  Those that are here now.
+	 * @return string here (also when WordPress ran it meanwhile and wrote down its next time), other (somebody made it again in another
+	 *                way), or empty (it is gone).
+	 */
+	private static function timer_is( $row, $rows, $now ) {
+		$is   = '';
+		$text = static function ( $x ) {
+			return serialize( $x ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- an object in it is compared as its text.
+		};
+		$mine = array_map( $text, $rows );
+		foreach ( $now as $x ) {
+			if ( $text( $x ) === $text( $row ) ) {
+				return 'here';
+			}
+			if ( $x[1] === $row[1] && $x[2] === $row[2] && ! in_array( $text( $x ), $mine, true ) ) {
+				$is = $text( $x[3] ) === $text( $row[3] ) ? 'here' : ( $is ? $is : 'other' );
+			}
+		}
+		return $is;
 	}
 
 	// ---------------------------------------------------------------- The website, and the end.
@@ -1628,23 +2438,133 @@ class GuardNgin_Clean {
 	}
 
 	/**
-	 * Copies whose time is over.
+	 * Copies whose time is over. What was deleted is only there, so a copy goes only when the note beside it and the list of jobs
+	 * both say so, in two looks at least a day apart: the clock of a server can be wrong for a moment. A request that cannot read one
+	 * of them, or that brings a job back into the list, deletes nothing.
 	 *
 	 * @param int|null $now Time.
 	 */
 	public static function expire( $now = null ) {
 		$now = null === $now ? time() : $now;
-		$at  = self::at();
-		// Parts of a job that ended before its clean-up, and that could not be deleted in that request.
-		GuardNgin_Clean_Copy::only( array_map( 'strval', array_keys( self::jobs() ) ) );
-		foreach ( self::jobs() as $key => $job ) {
-			if ( 'done' !== $job['state'] || $job['done'] > $now - self::DAYS * DAY_IN_SECONDS || ( $at && $at['key'] === $key ) || ! GuardNgin_Clean_Copy::forget( $key ) ) {
+		// In this order: a job is in the list before it has a copy.
+		$copies = GuardNgin_Clean_Copy::there();
+		$aside  = self::asides();
+		$jobs   = self::sure();
+		$at     = self::sure( GuardNgin_Clean_Timer::AT );
+		if ( null === $copies || null === $aside || null === $jobs || null === $at ) {
+			return;
+		}
+		$lost = array_keys( array_diff_key( $copies + $aside, $jobs ) );
+		if ( $lost && ( array_filter( array_map( array( __CLASS__, 'found' ), $lost ) ) || ! $jobs ) ) {
+			self::plan();
+			return;
+		}
+		// One that cannot be brought back does not stop the others. A person sees it, see open_copies().
+		foreach ( $jobs as $key => $job ) {
+			if ( 'done' !== $job['state'] || ( isset( $at['key'] ) && $at['key'] === $key ) ) {
+				continue;
+			}
+			if ( ! empty( $job['over'] ) ) {
+				self::no_copy( $key, $job );
+				continue;
+			}
+			$there = isset( $copies[ $key ] );
+			if ( $there && ! $copies[ $key ] ) {
+				// Made by 1.5.3 or older. It gets its note now, and is looked at with it the next time.
+				GuardNgin_Clean_Copy::note( $key, $job, min( $now, $job['done'] ) );
+				continue;
+			}
+			$more = array_diff_key( isset( $aside[ $key ] ) ? $aside[ $key ] : array(), array_flip( isset( $job['aside'] ) ? $job['aside'] : array() ) );
+			if ( $more ) {
+				// Nobody knew that this is still there.
+				$job['aside'] = array_merge( isset( $job['aside'] ) ? $job['aside'] : array(), array_keys( $more ) );
+				$job['names'] = array_merge( isset( $job['names'] ) ? $job['names'] : array(), ...array_values( $more ) );
+				$job['found'] = $now;
+				self::keep( $key, $job );
+				continue;
+			}
+			if ( max( $job['done'], $there ? $copies[ $key ] : 0 ) > $now - self::DAYS * DAY_IN_SECONDS ) {
+				if ( isset( $job['seen'] ) ) {
+					unset( $job['seen'] );
+					self::keep( $key, $job );
+				}
+				continue;
+			}
+			if ( ! isset( $job['seen'] ) || $job['seen'] > $now ) {
+				$job['seen'] = $now;
+				self::keep( $key, $job );
+				continue;
+			}
+			if ( $job['seen'] > $now - DAY_IN_SECONDS || ! self::aside_out( $key, $job ) || ! GuardNgin_Clean_Copy::forget( $key ) ) {
 				continue;
 			}
 			self::keep( $key, null );
 			GuardNgin_Clean_Moved::is( $job['slug'] ) && GuardNgin_Clean_Moved::mean( $job['slug'] );
-			GuardNgin_Events::add( 'fix', GuardNgin_Clean_List::FIX . $job['slug'], 'info', 'A copy was deleted after ' . self::DAYS . ' days: what ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' had left', array( 'ok' => true, 'by' => 'automatic', 'message' => 'Undo is not possible any more.' ) );
+			$there && GuardNgin_Events::add( 'fix', GuardNgin_Clean_List::FIX . ( '' === $job['slug'] ? 'copy' : $job['slug'] ), 'info', 'A copy was deleted after ' . self::DAYS . ' days: ' . ( '' === $job['slug'] ? 'nobody knew any more what was in it' : 'what ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' had left' ), array( 'ok' => true, 'by' => 'automatic', 'message' => 'Undo is not possible any more.' ) );
 		}
+	}
+
+	/**
+	 * Copies that a person should know of: GuardNgin found them without their job, something could not go back to its place, or they
+	 * should be gone and are not.
+	 *
+	 * @return array One sentence for each.
+	 */
+	public static function open_copies() {
+		$copies = GuardNgin_Clean_Copy::there();
+		$aside  = self::asides();
+		$jobs   = self::jobs();
+		$out    = array();
+		foreach ( $jobs as $key => $job ) {
+			if ( 'done' !== $job['state'] || ! empty( $job['over'] ) || ( null !== $copies && ! isset( $copies[ $key ] ) && empty( $job['aside'] ) ) ) {
+				continue;
+			}
+			$name = '' === $job['slug'] ? '' : GuardNgin_Clean_List::one( $job['slug'] )['name'];
+			$what = ( '' === $name ? 'A copy, and nobody knows any more what is in it' : 'A copy of what ' . $name . ' left' ) . ( empty( $job['names'] ) ? '' : ', with ' . GuardNgin_Tools::join( $job['names'], 4 ) );
+			// Since when should it be gone? One without a note cannot get one.
+			$late = isset( $job['seen'] ) ? $job['seen'] : ( isset( $copies[ $key ] ) && ! $copies[ $key ] ? $job['done'] + self::DAYS * DAY_IN_SECONDS : time() );
+			if ( $late < time() - 7 * DAY_IN_SECONDS ) {
+				$out[] = $what . ': it should be gone since ' . self::until( $job ) . ', but GuardNgin cannot delete it.' . self::ASK;
+			} elseif ( ! empty( $job['left'] ) ) {
+				$out[] = $name . ': ' . $job['left'];
+			} elseif ( ! empty( $job['found'] ) ) {
+				$out[] = $what . ': it stays until ' . self::until( $job ) . '.' . ( self::in_history( $key ) ? ' Undo is in History.' : self::HELP );
+			}
+		}
+		$lost = count( array_diff_key( (array) $copies + (array) $aside, $jobs ) );
+		return array_merge( $out, array_fill( 0, $lost, 'A copy that GuardNgin cannot read, and so it stays.' . self::ASK ) );
+	}
+
+	/**
+	 * Is there a line with Undo for this job?
+	 *
+	 * @param string $key Key.
+	 * @return bool
+	 */
+	private static function in_history( $key ) {
+		foreach ( GuardNgin_Fixes::log() as $line ) {
+			if ( isset( $line['new']['job'] ) && $line['new']['job'] === $key && ! empty( $line['ok'] ) && empty( $line['undone'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Delete what could not go back to its place, because somebody had made it again. Its days are over too.
+	 *
+	 * @param string $key Key.
+	 * @param array  $job Job.
+	 * @return bool
+	 */
+	private static function aside_out( $key, $job ) {
+		foreach ( isset( $job['aside'] ) ? $job['aside'] : array() as $n ) {
+			if ( false === $GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS `' . self::table( 'old', $key, $n ) . '`' ) || ! GuardNgin_Clean_Files::delete( self::folder( 'old', $key, $n ) ) ) { // phpcs:ignore WordPress.DB
+				return false;
+			}
+		}
+		GuardNgin_Clean_Files::leave();
+		return true;
 	}
 
 	/**
@@ -1698,7 +2618,8 @@ class GuardNgin_Clean {
 	/** The work of leave(). */
 	private static function stop_all() {
 		foreach ( self::jobs() as $key => $job ) {
-			if ( 'wait' === $job['state'] ) {
+			$job = 'wait' === $job['state'] ? self::settle( $key, $job ) : null;
+			if ( $job && 'wait' === $job['state'] ) {
 				self::keep( $key, null );
 				self::tell( $key, $job['slug'], false, 'GuardNgin was switched off before it began. Nothing was deleted.' );
 			}

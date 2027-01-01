@@ -392,6 +392,8 @@ group( 'keys: PHP is killed after the change', static function () {
 		// lane zoom.
 		'access-help'   => array( array( 'guardngin_out_access' => false ), array( 'guardngin_out_access' => '1' ), 'the home page on a phone' ),
 		'robot-off'     => array( array( 'guardngin_out_robot' => false ), array( 'guardngin_out_robot' => '1' ), 'a page with a form' ),
+		// lane memory
+		'more-memory'   => array( array(), array( 'way' => 'file', 'was' => '128M' ), 'the file guardngin-memory.php in wp-content/mu-plugins, and the lines of GuardNgin in the file .user.ini' ),
 	) as $id => list( $old, $new, $say ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time(), 'fix' => $id, 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'old' => $old, 'new' => $new, 'undone' => 0, 'open' => 2 * GuardNgin_Fixes::TRIES ) );
 		GuardNgin_Fixes::finish_open();

@@ -280,20 +280,38 @@ group( 'places: the menu at the side', static function () {
 	$t    = 'GuardNgin_Tools';
 	$tip  = $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' );
 	$menu = static function ( $html ) {
-		preg_match_all( '~<a href="([^"]*)"( aria-current="(?:page|true)")?>(?:(?!</a>).)*?<span>(.*?)</span>(?:<em class="gn-new">(.*?)</em>)?</a>~s', explode( '<div class="gn-parts">', $html )[0], $m, PREG_SET_ORDER );
+		preg_match_all( '~<a href="([^"]*)"( aria-current="(?:page|true)")?>(?:(?!</a>).)*?<span(?: class="gn-long")?>(.*?)</span>(?:<span class="gn-short">[^<]*</span>)?(?:<em class="gn-new">(.*?)</em>)?</a>~s', explode( '<div class="gn-parts">', $html )[0], $m, PREG_SET_ORDER );
 		return array_map( static function ( $x ) {
 			return array( $x[3], preg_replace( '~^.*admin\.php~', '', html_entity_decode( $x[1] ) ), '' !== $x[2], isset( $x[4] ) ? $x[4] : '' );
 		}, $m );
 	};
-	$want = static function ( $on, $n = '' ) {
-		return array( array( 'Overview', '?page=guardngin', 'overview' === $on, '' ), array( 'Recommendations', '?page=guardngin&place=recommendations', 'recommendations' === $on, $n ), array( 'Images', '?page=guardngin&place=pictures', 'pictures' === $on, '' ) );
+	$want = static function ( $on, $n = '', $r = '' ) {
+		return array( array( 'Overview', '?page=guardngin', 'overview' === $on, '' ), array( 'Recommendations', '?page=guardngin&place=recommendations', 'recommendations' === $on, $n ), array( 'Images', '?page=guardngin&place=pictures', 'pictures' === $on, '' ), array( 'Redirects', '?page=guardngin-redirects', 'redirects' === $on, $r ) );
 	};
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
+	$pages = new ReflectionProperty( 'GuardNgin_UI', 'pages' );
+	PHP_VERSION_ID < 80100 && $pages->setAccessible( true );
+	$keep = array( $pages->getValue(), $GLOBALS['stub_user'] );
+	GuardNgin_Redirect_Page::init();
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( GuardNgin_Settings::cap() ) );
 	foreach ( array( 'overview', 'recommendations', 'pictures' ) as $place ) {
 		same( "places: $place", $want( $place ), $menu( gn_place( $place ) ) );
 		same( "places: $place has one title, and a line for the progress", array( 1, 1, 1 ), array( substr_count( gn_place( $place ), '<h1' ), substr_count( gn_place( $place ), 'id="gn-progress"' ), substr_count( gn_place( $place ), 'data-place="' . $place . '"' ) ) );
 	}
 	same( 'places: the number of the recommendations', $want( 'pictures', '1' ), $menu( gn_place( 'pictures', $tip ) ) );
 	same( 'places: an address that nobody knows is the overview', array( $want( 'overview' ), 0 ), array( $menu( gn_place( '"><script>' ) ), substr_count( gn_place( '"><script>' ), '<script' ) ) );
+	// Redirects: a page of its own in the same menu. Its number is for something to do there, and for nothing else.
+	$dead   = $t::item( 'redirect-dead', 'ask', 'Redirects whose new address does not open: 1', '/a/ > /b/.' );
+	$circle = $t::item( 'redirect-circle', 'ask', 'Redirects that go in a circle: 1', '/c/ > /d/.' );
+	same( 'redirects: two things to do there', $want( 'overview', '', '2' ), $menu( gn_place( 'overview', $dead, $circle ) ) );
+	same( 'redirects: an urgent one counts too', $want( 'overview', '', '1' ), $menu( gn_place( 'overview', $t::item( 'redirect-other', 'ask', 'Redirects to another website that nobody confirmed: 1', '/a/ > https://x.example/.' ) ) ) );
+	same( 'redirects: a notice and a good one do not, and other things to do neither', $want( 'overview' ), $menu( gn_place( 'overview', $t::item( 'redirect-page', 'info', 'Pages that exist, but visitors are sent on: 1', 'x' ), $t::item( 'redirect-list', 'ok', 'Redirects: 4', 'x' ), $t::item( 'content-404', 'ask', 'Addresses that visitors do not find: 2', 'x' ), $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: 2', 'x' ), $t::item( 'forms-sender', 'ask', 'x', 'y' ) ) ) );
+	same( 'redirects: the page has the same menu', $want( 'redirects', '', '1' ), $menu( gn_place( 'overview', $dead ) ? GuardNgin_Board::side( 'redirects' ) : '' ) );
+	$GLOBALS['stub_user']['caps'] = array( 'read' );
+	same( 'redirects: who may not see the page has no way to it', array_slice( $want( 'overview' ), 0, 3 ), $menu( gn_place( 'overview' ) ) );
+	$GLOBALS['stub_user']['caps'] = array( GuardNgin_Settings::cap() );
+	same( 'redirects: a drawing of its own', true, GuardNgin_UI::ic( 'redirects' ) !== GuardNgin_UI::ic( 'all' ) );
+	same( 'redirects: on a phone only the longest name is a short one', array( 1, 1, 1 ), array( substr_count( gn_place( 'overview' ), 'class="gn-short"' ), substr_count( gn_place( 'overview' ), '<span class="gn-long">Recommendations</span><span class="gn-short">Ideas</span>' ), substr_count( gn_place( 'overview' ), 'class="gn-long"' ) ) );
 	// What is urgent or to do about pictures is never only in their place.
 	$full = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait' );
 	same( 'places: a point about pictures stays in the overview', array( 1, 0 ), array( count( gn_titles( gn_board( $full ), 'To do' ) ) + count( gn_titles( gn_board( $full ), 'note' ) ) + count( gn_titles( gn_board( $full ), 'Needs you now' ) ), substr_count( gn_board( $full ), 'gn-pics' ) ) );
@@ -307,6 +325,8 @@ group( 'places: the menu at the side', static function () {
 		return ob_get_clean();
 	};
 	same( 'places: the address keeps the place', array( $want( 'pictures' ), $want( 'overview' ) ), array( $menu( $tab( 'pictures' ) ), $menu( $tab( array( 'pictures' ) ) ) ) );
+	$pages->setValue( null, $keep[0] );
+	$GLOBALS['stub_user'] = $keep[1];
 	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
 	same( 'places: an answer is for the place where somebody is', array( 1, 1 ), array( substr_count( $js, "body.append( 'place', board.querySelector( '[data-place]' ).getAttribute( 'data-place' ) )" ), substr_count( file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ), "GuardNgin_Board::board( sanitize_key( self::post( 'place' ) ) )" ) ) );
 	// Lines that said nothing new.
@@ -471,7 +491,7 @@ group( 'History: places, filters and time are in the address', static function (
 	$html = look2_page();
 	same( 'places: all five, with their number', array( 'Everything' => '0', 'Fixes' => '0', 'Website changes' => '0', 'Checks' => '0', 'Emails' => '0' ), preg_match_all( '~<a href="[^"]*"[^>]*><svg.*?</svg><span(?: class="gn-long")?>(.*?)</span>(?:<span class="gn-short">[^<]*</span>)?<em>(\d+)</em></a>~s', $html, $m ) ? array_combine( $m[1], $m[2] ) : 0 );
 	same( 'places: on a phone only the long name is a short one', array( 1, 1, 1 ), array( substr_count( $html, 'class="gn-short"' ), substr_count( $html, 'class="gn-long"' ), preg_match( '~<a href="[^"]*place=changes[^"]*"[^>]*><svg.*?</svg><span class="gn-long">Website changes</span><span class="gn-short">Changes</span>~s', $html ) ) );
-	$css = file_get_contents( GUARDNGIN_DIR . 'assets/admin.css' );
+	$css = file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ); // The page Redirects has the menu too, and not the other file.
 	same( 'places: one of the two names is never there, also not for a screen reader', array( 1, 1, 1 ), array( substr_count( $css, '.gn-side .gn-short { display: none; }' ), substr_count( $css, '.gn-side .gn-long { display: none; }' ), substr_count( $css, '.gn-side .gn-short { display: inline; }' ) ) );
 	same( 'places: plain links, so the back button works and no script is needed', array( $url, "$url&place=fixes", "$url&place=changes", "$url&place=checks", "$url&place=emails" ), preg_match_all( '~<a href="([^"]*)"[^>]*><svg~', $html, $m ) ? $m[1] : 0 );
 	same( 'places: one of them is where we are', array( 1, 1 ), array( substr_count( $html, ' aria-current="page"' ), substr_count( $html, $url . '" aria-current="page"' ) ) );

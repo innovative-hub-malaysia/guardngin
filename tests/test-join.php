@@ -624,7 +624,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
 	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
-	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -711,6 +711,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
+		// lane memory
+		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.rested: Runner|schedule.round_soon: Lock|schedule.round_soon: Runner',
 		// lane redirect
 		'GuardNgin_Redirects::load() comes right before it'                    => 'redirects.seen: Redirect_Care',
 		'Only a fix comes here'                                                => 'rules.try_https: Https|rules.where: Tools',

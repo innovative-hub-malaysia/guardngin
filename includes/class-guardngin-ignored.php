@@ -153,6 +153,7 @@ class GuardNgin_Ignored {
 	 * @return string|null Sum. Null = there is more to read.
 	 */
 	private static function read( $files, $job ) {
+		require_once __DIR__ . '/class-guardngin-memory.php'; // lane memory: the request of an update has the list of files of the version before.
 		$files = array_values( array_unique( array_map( 'wp_normalize_path', $files ) ) );
 		sort( $files, SORT_STRING );
 		$key = md5( implode( "\n", $files ) );
@@ -163,6 +164,9 @@ class GuardNgin_Ignored {
 				static function () use ( $files, &$at ) {
 					$path = $files[ $at[0] ];
 					$add  = static function ( $name, $path ) use ( &$at ) {
+						if ( GuardNgin_Memory::is_ours( $path ) ) {
+							return; // lane memory: no news for somebody who has looked at the other files in mu-plugins.
+						}
 						$at[2] = md5( "$at[2]\n$name\n" . self::content( $path, ++$at[3] <= self::FILES ) );
 					};
 					if ( '' === $at[1] ) {

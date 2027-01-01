@@ -47,13 +47,13 @@ class GuardNgin_Clean_Look {
 		}
 		$d = $job->data['clean'];
 		if ( ! $d['there'] ) {
-			return array();
+			return self::copies();
 		}
 		if ( ! GuardNgin_Clean_Proof::search( $job->data['clean']['s'] ) ) {
 			return null;
 		}
 		$s   = $job->data['clean']['s'];
-		$out = array();
+		$out = self::copies();
 		foreach ( $d['there'] as $slug => $has ) {
 			$out[] = self::item( $slug, $has, isset( $s['used'][ $slug ] ) ? array_keys( $s['used'][ $slug ] ) : array(), $s['unread'] );
 		}
@@ -61,14 +61,25 @@ class GuardNgin_Clean_Look {
 	}
 
 	/**
+	 * Copies that somebody should know of.
+	 *
+	 * @return array No item, or one.
+	 */
+	private static function copies() {
+		$all = GuardNgin_Clean::open_copies();
+		return $all ? array( GuardNgin_Tools::item( 'house-copies-kept', 'info', 'Copies that GuardNgin keeps for 30 days: ' . count( $all ), implode( ' ', $all ) ) + array( 'who' => 'team' ) ) : array();
+	}
+
+	/**
 	 * Take out what GuardNgin cannot copy or give back, with the reason.
 	 *
 	 * @param string $slug Name in the list.
 	 * @param array  $has  See GuardNgin_Clean_Proof::found().
-	 * @return array The same, and stay: what it is => why it stays.
+	 * @return array The same, and stay: what it is => why it stays, and late, dark and where, see GuardNgin_Clean::late().
 	 */
 	private static function able( $slug, $has ) {
 		$has['stay'] = array();
+		$has        += GuardNgin_Clean::late( $slug, $has );
 		foreach ( GuardNgin_Clean::shapes( $slug, $has['tables'] ) as $table => $shape ) {
 			if ( is_string( $shape ) ) {
 				$has['stay'][ 'table ' . $table ] = $shape;
@@ -76,8 +87,8 @@ class GuardNgin_Clean_Look {
 			}
 		}
 		foreach ( $has['folders'] as $n => $path ) {
-			$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path, GuardNgin_Clean_List::one( $slug )['folders'][ $path ] );
-			if ( is_string( $all ) ) {
+			$all = GuardNgin_Clean::folder_stays( $slug, $path );
+			if ( '' !== $all ) {
 				$has['stay'][ 'folder wp-content/' . $path ] = $all;
 				unset( $has['folders'][ $n ] );
 			}
@@ -191,17 +202,24 @@ class GuardNgin_Clean_Look {
 		$from  = ( $since ? $since : time() ) + GuardNgin_Clean::WAIT * DAY_IN_SECONDS;
 		$light = $has['options'] || $has['jobs'];
 		$heavy = ( $has['tables'] && ! GuardNgin_Clean_Proof::kept( $slug, 'tables' ) ) || ( $has['folders'] && ! GuardNgin_Clean_Proof::kept( $slug, 'folders' ) );
-		if ( $light && $from <= time() && self::is_night() && ! $off ) {
-			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes the settings and timed jobs now, with a copy for 30 days.' . $list, $fix );
+		$blind = array_key_exists( 'late', $has ) && null === $has['late'];
+		$late  = empty( $has['late'] ) ? array() : $has['late'];
+		$dark  = empty( $has['dark'] ) ? '' : ' For some or all of it, the time of the last change is not known.';
+		// Somebody else may use the tables. Then the settings beside them do not go by themselves either.
+		if ( $light && ! $late && ! $blind && $from <= time() && self::is_night() && ! $off ) {
+			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes the settings and timed jobs now, with a copy for 30 days.' . $dark . $list, $fix );
 		}
-		if ( $heavy ) {
+		if ( $heavy || ( $light && $late ) ) {
+			// Asked once for all of it. InnoDB forgets the times at each start, so for many websites nobody knows them.
+			$ask  = $late || $dark ? ' Is ' . $p['name'] . ' still installed somewhere that uses ' . $has['where'] . '? Then do not delete it.' : '';
 			$copy = 'GuardNgin makes a copy first, compares it, tests the website, and keeps the copy for 30 days, so Undo puts everything back.';
-			return $t::item( $id, 'ask', $title, 'No plugin, theme or loader file names it. ' . $copy . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? A copy stays for 30 days.' );
+			$late = $late ? ' After ' . $p['name'] . ' went: ' . $t::join( $late, 6 ) . '.' : '';
+			return $t::item( $id, 'ask', $title, 'No plugin, theme or loader file names it.' . $late . $dark . $ask . ' ' . $copy . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? No plugin and no design here uses it.' . $ask . ' A copy stays for 30 days.' );
 		}
 		if ( ! $light ) {
 			return $t::item( $id, 'info', $title, 'Somebody ignores the point about tables or folders of removed plugins, so they stay.' . $list );
 		}
-		return $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $list );
+		return $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $dark . $list );
 	}
 
 	/**

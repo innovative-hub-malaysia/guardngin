@@ -180,10 +180,33 @@
 .gn .gn-undo { flex: none; min-height: 44px; margin: -12px -10px; padding: 0 12px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .gn .gn-toast :focus-visible { outline-color: #fff; }
 
+/* The dashboard, Redirects and History: their places at the left */
+.gn-wide { --gn-page: 1040px; }
+.gn-places { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 28px; align-items: start; }
+.gn-places > div { min-width: 0; }
+.gn-side { position: sticky; top: 44px; display: flex; flex-direction: column; gap: 4px; }
+.gn .gn-side a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--gn-text-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.gn .gn-side a:hover { background: var(--gn-soft); }
+.gn .gn-side a[aria-current] { background: var(--gn-soft); color: var(--gn-text); }
+.gn-side span { flex: 1; }
+.gn-side .gn-short { display: none; }
+.gn-side em { font-size: 14px; font-style: normal; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gn-side .gn-new { margin: 0; background: var(--gn-accent); color: var(--gn-on-accent); font-weight: 600; }
+
 @media (max-width: 782px) {
 	/* wp-admin leaves less room on the right there. */
 	.wrap:has(> .gn) { margin-right: 10px; }
 	.gn { padding-left: 6px; padding-right: 6px; }
+	.gn-places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+	/* All places in one line, so that nobody has to look for the last one: no drawings, and little room in the buttons. */
+	.gn-side { position: relative; top: 0; flex-direction: row; gap: 2px; margin: 0 -6px; padding: 0 0 4px; overflow-x: auto; }
+	.gn .gn-side a { flex: none; gap: 5px; padding: 0 8px; font-size: 15px; letter-spacing: -.01em; }
+	.gn-side .gn-ic, .gn-side em:not(.gn-new), .gn-side .gn-long { display: none; }
+	.gn-side .gn-short { display: inline; }
+	.gn-side .gn-new { padding: 1px 6px; font-size: 13px; }
+}
+@media (max-width: 400px) {
+	.gn .gn-side a { padding: 0 6px; }
 }
 @media (max-width: 640px) {
 	.gn { padding-top: 12px; }

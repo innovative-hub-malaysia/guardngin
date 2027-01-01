@@ -443,5 +443,43 @@ group( 'moved: deleted in Form Vault on purpose', static function () {
 	same( 'meant: Form Vault does not say what it had', array( 28, 0, 0 ), $say() );
 	unset( $GLOBALS['posts'][7] );
 } );
+// lane clean-safe.
+if ( ! function_exists( 'wp_clean_plugins_cache' ) ) {
+	function wp_clean_plugins_cache() {}
+}
+group( 'moved: a network', static function () {
+	$call = static function ( $name, ...$args ) {
+		$m = new ReflectionMethod( 'GuardNgin_Clean', $name );
+		PHP_VERSION_ID < 80100 && $m->setAccessible( true );
+		return $m->invoke( null, ...$args );
+	};
+	$file                      = 'worker/init.php';
+	$was                       = array_intersect_key( $GLOBALS, array_flip( array( 'options', 'on_activate', 'wide' ) ) );
+	$wide                      = null;
+	$GLOBALS['stub_multisite'] = array( 1, 2 );
+	$GLOBALS['on_activate']    = static function () use ( &$wide ) {
+		$wide = array_slice( debug_backtrace()[1]['args'], 2, 1 ); // What activate_plugin() was told about the network.
+	};
+	is_dir( WP_PLUGIN_DIR . '/worker' ) || mkdir( WP_PLUGIN_DIR . '/worker', 0755, true );
+	file_put_contents( WP_PLUGIN_DIR . '/' . $file, '<?php // Worker.' );
+	foreach ( array( 'the whole network' => array( array( $file ), array( true ) ), 'one website' => array( array(), array( false ) ) ) as $what => $x ) {
+		$GLOBALS['options']['active_plugins'] = array();
+		$call( 'plugins_on', array( 'on' => array( $file ), 'net' => $x[0] ), true );
+		same( "network: a plugin comes back as it was on: $what", $x[1], $wide );
+	}
+	$at = array( 'key' => 'c1', 'step' => 'off', 'n' => 0, 'part' => 0, 'tries' => 0, 'time' => time() );
+	foreach ( array( 'ManageWP goes for all' => false, 'an old form plugin only here' => true ) as $what => $moved ) {
+		$GLOBALS['options']['active_plugins'] = array( $file );
+		$GLOBALS['wide']                      = 'not asked';
+		$call( 'step_off', $at, array( 'key' => 'c1', 'plugins' => array( $file ), 'worker' => ! $moved, 'moved' => $moved ) );
+		same( "network: $what", $moved ? false : null, $GLOBALS['wide'] );
+	}
+	same( 'network: old enquiries are not offered', 'no', GuardNgin_Clean_Moved::ready( 'old-cf7' ) );
+	wipe( WP_PLUGIN_DIR . '/worker' );
+	$GLOBALS['stub_multisite'] = false;
+	foreach ( array( 'options', 'on_activate', 'wide' ) as $name ) {
+		$GLOBALS[ $name ] = isset( $was[ $name ] ) ? $was[ $name ] : null;
+	}
+} );
 $GLOBALS['zone'] = $moved_zone;
 $GLOBALS['wpdb'] = $moved_keep;

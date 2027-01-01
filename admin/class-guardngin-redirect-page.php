@@ -40,7 +40,7 @@ class GuardNgin_Redirect_Page {
 	 * Hooks.
 	 */
 	public static function init() {
-		GuardNgin_UI::add( 'redirects', array( 'title' => 'Redirects', 'after' => 'dashboard', 'cap' => GuardNgin_Settings::cap(), 'slug' => self::SLUG, 'show' => array( __CLASS__, 'page' ) ) );
+		GuardNgin_UI::add( 'redirects', array( 'title' => 'Redirects', 'after' => 'dashboard', 'in' => 'dashboard', 'wide' => true, 'cap' => GuardNgin_Settings::cap(), 'slug' => self::SLUG, 'show' => array( __CLASS__, 'page' ) ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ), 11 );
 		add_action( 'wp_ajax_guardngin_redirect', array( __CLASS__, 'ajax' ) );
 	}
@@ -167,13 +167,26 @@ class GuardNgin_Redirect_Page {
 
 	// ---------------------------------------------------------------- The page.
 
-	/** Write the page. */
+	/** The page, with the menu of the dashboard at its side. */
 	public static function page() {
 		if ( ! GuardNgin_Settings::may_change() ) {
 			return;
 		}
+		$is = self::load();
+		GuardNgin_Admin::load();
+		echo '<div class="gn-places">' . GuardNgin_Board::side( GuardNgin_Board::PAGE ) . '<div class="gn-parts">'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped there.
+		self::write( $is );
+		echo '</div></div>';
+	}
+
+	/**
+	 * What is beside the menu.
+	 *
+	 * @param bool $is Is the table there?
+	 */
+	private static function write( $is ) {
 		echo '<noscript><div class="gn-card gn-empty"><p>The buttons on this page need JavaScript. Please switch it on in your browser.</p></div></noscript>';
-		if ( ! self::load() ) {
+		if ( ! $is ) {
 			echo '<div class="gn-card gn-empty"><h1>Redirects</h1><p>The database did not take the table for the redirects. Ask the hosting company if this database can make new tables.</p></div>';
 			return;
 		}

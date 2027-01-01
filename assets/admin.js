@@ -20,14 +20,6 @@
 			when.submit();
 		} );
 	}
-	// On a phone the place where you are can be seen in the menu of the places.
-	function here() {
-		var side = root.querySelector( '.gn-side' );
-		if ( side ) {
-			side.scrollLeft = side.querySelector( '[aria-current]' ).offsetLeft - 60;
-		}
-	}
-	here();
 
 	// A short message at the bottom. It goes away by itself, but not while somebody is on it. What it says is in History too.
 	function message( text, error, key, module ) {
@@ -152,7 +144,7 @@
 		}
 		renew( board, function () {
 			board.innerHTML = data.html;
-			here();
+			window.guardnginPop.here();
 			recall();
 		} );
 		live();
