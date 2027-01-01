@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.8
+Stable tag: 1.5.9
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,12 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.9 =
+
+* The website sends its emails as its own domain. Every email also has a sender that nobody sees, and until now the server put its own name there. Other mail servers can see now that your domain allows this. That helps, but nobody can promise that an email never lands in Spam.
+* GuardNgin sends one test email to its own test address before. What people read in an email stays the same. When the server does not take it, everything stays as it was, and Undo is in History.
+* When an email cannot be delivered, the message about it comes to a mailbox of your domain: one that gets the emails of a form, or the administration email. Without such a mailbox nothing changes.
 
 = 1.5.8 =
 

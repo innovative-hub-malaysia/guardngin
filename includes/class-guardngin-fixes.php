@@ -239,6 +239,7 @@ class GuardNgin_Fixes {
 			'image-use'          => array( 'title' => 'Use an image that fits for one that is missing', 'auto' => false, 'undo' => true ),
 			// lane values
 			'raise-values'       => array( 'title' => 'Raise PHP values that are too low', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'sender-own'         => array( 'title' => 'Send the emails as the own domain of the website', 'auto' => true, 'undo' => true ), // lane sender
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -1570,6 +1571,9 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Mail_Why::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			if ( GuardNgin_Sender_Look::FIX === $line['fix'] ) { // lane sender
+				return self::undone( $n, GuardNgin_Sender_Look::undo()['message'] );
+			}
 			if ( preg_match( '~^(?:vault|email)-~', $line['fix'] ) ) {
 				$r = 'v' === $line['fix'][0] ? GuardNgin_Vault_Work::undo( $line ) : GuardNgin_Way::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -2236,6 +2240,11 @@ class GuardNgin_Fixes {
 	/** lane redirect: from the plugin Redirection. @return array */
 	private static function do_redirect_move() {
 		return GuardNgin_Redirect_Move::go();
+	}
+
+	/** lane sender: the envelope sender. @return array */
+	private static function do_sender_own() {
+		return GuardNgin_Sender_Look::go();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

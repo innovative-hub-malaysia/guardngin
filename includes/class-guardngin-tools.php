@@ -126,6 +126,7 @@ class GuardNgin_Tools {
 			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
 			'pictures-timer', // lane pictures-late
 			'security-php-look', // lane 155
+			'email-sender', // lane sender
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);

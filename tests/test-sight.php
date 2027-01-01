@@ -486,6 +486,8 @@ function sight_direct() {
 		'Only when it is there. Otherwise the names decide'                         => 'vault-link.inside:realpath',
 		'A list or an error in the memory of this request'                          => 'vault-past.zone:new DateTime|vault-past.texts:new RecursiveIteratorIterator|vault-past.texts:new RecursiveArrayIterator|vault-past.answered:new RuntimeException|vault-link.counts:new RuntimeException|formtest.only_us:new RuntimeException|schedule.is_night:new DateTimeImmutable|schedule.next:new DateTimeImmutable|schedule.kind:new DateTimeImmutable|schedule.zone:new DateTimeZone',
 		'It writes. Without it there is no proof, as in a folder that is closed'    => 'watch.write_proof:file_put_contents',
+		// lane sender
+		'The same function asks for it with function_exists() before'               => 'sender.host:gethostname sender.hindered:ini_get',
 		// lane connect
 		'A key cannot be made without them. connect() catches that, and does not come to save() then' => 'portal.connect:sodium_crypto_sign_keypair portal.connect:sodium_crypto_sign_secretkey portal.connect:sodium_crypto_sign_publickey portal.connect:base64_encode portal.save:base64_encode',
 		'WordPress does not start without it, and whoever wants a report catches an error' => 'portal.save:json_encode portal.json:json_encode|portal.json:new RuntimeException',
@@ -690,7 +692,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		);
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
-	$quiet = 'php.run php.memory cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way';
+	$quiet = 'php.run php.memory cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way vault.sender'; // lane sender: the last one.
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );

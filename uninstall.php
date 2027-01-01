@@ -33,6 +33,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		// lane log
 		delete_option( 'guardngin_old_ini' );
 		delete_option( 'guardngin_logs_none' );
+		delete_option( 'guardngin_sender' ); // lane sender
 		wp_clear_scheduled_hook( 'guardngin_bar' ); // lane 153
 		// lane quiet
 		delete_option( 'guardngin_again' );

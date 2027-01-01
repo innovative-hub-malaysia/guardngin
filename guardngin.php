@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.8
+ * Version:           1.5.9
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.8' );
+define( 'GUARDNGIN_VERSION', '1.5.9' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -99,6 +99,10 @@ add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
 	}
 } ) );
 
+// lane sender.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-sender.php';
+GuardNgin_Sender::init();
+
 // lane calm.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-calm.php';
 GuardNgin_Calm::init();
@@ -151,6 +155,7 @@ function guardngin_load_checks() {
 	// lane names
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-names.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php'; // lane sender
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 

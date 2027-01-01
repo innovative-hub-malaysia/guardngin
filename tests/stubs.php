@@ -57,6 +57,10 @@ function wp_parse_url( $u, $p = -1 ) {
 function site_url( $p = '' ) {
 	return home_url( '/' . ltrim( $p, '/' ) );
 }
+/** lane sender. One website, so the same. */
+function network_home_url( $p = '' ) {
+	return home_url( $p );
+}
 function home_url( $p = '' ) {
 	return ( isset( $GLOBALS['home'] ) ? $GLOBALS['home'] : 'https://www.example.com' ) . $p;
 }

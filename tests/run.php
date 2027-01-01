@@ -70,7 +70,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -261,6 +261,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'safe',
 	// lane lost
 	'lost',
+	// lane sender
+	'sender',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {

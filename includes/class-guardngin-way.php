@@ -246,11 +246,16 @@ class GuardNgin_Way {
 	 * @param int      $deep   Records inside records.
 	 * @return bool|null Null = something in it could not be read.
 	 */
-	private static function allows( $ask, $domain, $spf, $ip, $deep = 0 ) {
+	public static function allows( $ask, $domain, $spf, $ip, $deep = 0 ) {
 		$sure = true;
+		$six  = false !== strpos( $ip, ':' ); // lane sender.
 		foreach ( preg_split( '~\s+~', strtolower( trim( $spf ) ) ) as $part ) {
 			$part = ltrim( $part, '+' );
-			if ( preg_match( '~^ip4:([\d.]+)(?:/(\d+))?$~', $part, $m ) ) {
+			if ( $six && 0 === strpos( $part, 'ip' ) ) { // lane sender.
+				if ( GuardNgin_Sender_Look::in_six( $ip, $part ) ) {
+					return true;
+				}
+			} elseif ( preg_match( '~^ip4:([\d.]+)(?:/(\d+))?$~', $part, $m ) ) {
 				$bits = isset( $m[2] ) ? min( 32, (int) $m[2] ) : 32;
 				if ( 0 === $bits || ( ip2long( $ip ) >> ( 32 - $bits ) ) === ( ip2long( $m[1] ) >> ( 32 - $bits ) ) ) {
 					return true;
@@ -258,7 +263,7 @@ class GuardNgin_Way {
 			} elseif ( preg_match( '~^(a|mx)(?::([a-z0-9._-]+))?$~', $part, $m ) ) {
 				$name = isset( $m[2] ) ? $m[2] : $domain;
 				foreach ( 'a' === $m[1] ? array( $name ) : array_slice( $ask( $name, 'MX' ), 0, 5 ) as $one ) {
-					if ( in_array( $ip, $ask( $one, 'A' ), true ) ) {
+					if ( $six ? GuardNgin_Sender_Look::same_six( $ip, $ask( $one, 'AAAA' ) ) : in_array( $ip, $ask( $one, 'A' ), true ) ) {
 						return true;
 					}
 				}

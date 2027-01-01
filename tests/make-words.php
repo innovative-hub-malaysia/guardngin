@@ -208,6 +208,7 @@ const GN_BUTTONS = array(
 	'editor-off'         => 'Turn off',
 	'public-name'        => 'Fix',
 	'image-use'          => 'Use this image', // lane lost
+	'sender-own'         => 'Fix', // lane sender
 );
 
 /**
@@ -276,6 +277,7 @@ const GN_ASKS = array(
 	'redirect-found'     => array( 'ask' => 'Lead the old addresses to the right page?', 'text' => 'Visitors of an old address come to the page with the same name.', 'yes' => 'Lead them', 'back' => 'Visitors of these old addresses see "not found" again. GuardNgin does not lead them by itself any more.' ),
 	'redirect-okay'      => array( 'ask' => 'Do you know all of these addresses?', 'text' => 'Say yes only when you have read the list. GuardNgin sends visitors to these websites again then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'GuardNgin sends nobody to these websites any more, until somebody says yes again.' ), // lane 155
 	'image-use'          => array( 'ask' => 'Use this image?', 'text' => 'Visitors see it on the page then. The page itself is not changed: the image gets a copy under the missing name.', 'yes' => 'Use it', 'back' => 'The copy is deleted, and the image is missing on the page again.' ), // lane lost
+	'sender-own'         => array( 'ask' => 'Send the emails as your own domain?', 'text' => 'GuardNgin sends one test email to its own address first. What people read in an email stays the same.', 'yes' => 'Use my domain', 'back' => 'The server puts its own name into the emails again, where nobody sees it.' ), // lane sender
 	'redirect-tidy'      => array( 'ask' => 'Put the list of redirects in order?', 'text' => 'Old addresses lead straight to the last page then, and none goes in a circle.', 'yes' => 'Put it in order', 'back' => 'The list of redirects is as it was before.' ),
 	'redirect-move'      => array( 'ask' => 'Take over the redirects of the plugin Redirection?', 'text' => 'GuardNgin does them then, and Redirection goes off. Nothing is deleted.', 'yes' => 'Take them over', 'back' => 'The plugin Redirection is turned on again. The redirects that came from it go out of GuardNgin.' ),
 	// lane clean.

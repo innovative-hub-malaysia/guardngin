@@ -618,7 +618,7 @@ group( 'vault: no folder of the server in a message', static function () {
 		}
 	}
 	sort( $raw );
-	same( 'only the email log, which keeps a word of its own, and a text of GuardNgin', array( "class-guardngin-maillog.php: self::add( 'failed', \$error->get_error_data(), \$error->get_error_message() );", 'class-guardngin-vault-install.php: return $zip->get_error_message();' ), $raw );
+	same( 'only the email log, which keeps a word of its own, and a text of GuardNgin', array( "class-guardngin-maillog.php: self::add( 'failed', \$error->get_error_data(), \$error->get_error_message() );", /* lane sender: only compared */ "class-guardngin-sender.php: if ( '' === \$mine || ! is_wp_error( \$error ) || ! self::handed( \$error->get_error_message() ) ) {", 'class-guardngin-vault-install.php: return $zip->get_error_message();' ), $raw );
 } );
 
 group( 'vault: PHP was killed while Form Vault moved old enquiries', static function () {

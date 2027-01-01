@@ -18,7 +18,17 @@ class GuardNgin_Check_Vault {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'here', 'past', 'unsent', /* lane 155 */ 'mailbox', 'old', 'way' );
+		return array( 'here', 'past', 'unsent', /* lane 155 */ 'mailbox', 'old', 'way', /* lane sender */ 'sender' );
+	}
+
+	/**
+	 * lane sender. Do the emails leave as the own domain of the website?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function sender( $job ) {
+		return GuardNgin_Sender_Look::step( $job );
 	}
 
 	/**

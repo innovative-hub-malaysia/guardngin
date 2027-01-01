@@ -521,12 +521,27 @@ The click deletes the tables, posts, settings and the old plugin as in "Clean-up
 
 ## How the website sends its email
 
-The point `email-way`, so that nobody adds an SMTP plugin for nothing. "Accepted by the server" is not "arrived": only a person can say that, with one of the three buttons. A test is a form test, or the password email to oneself. GuardNgin has no test email of its own.
+The point `email-way`, so that nobody adds an SMTP plugin for nothing. "Accepted by the server" is not "arrived": only a person can say that, with one of the three buttons. A test is a form test, or the password email to oneself. GuardNgin sends one of its own only before it changes the hidden sender, see below.
 
 - "No SMTP plugin is needed" comes only after somebody found the test in the Inbox. A plugin that is added after that is a "Look".
 - Another way of sending starts without a test. A refused test takes the old answer away.
 - The mailboxes are at Google or Microsoft and SPF does not name this server: "Look". What DNS does not say for sure is no alarm.
 - The item has the field `email`, the same as `GuardNgin_Way::report()`: `id`, `way` (`website` or the name of the plugin), `needed` (`yes`, `no`, `unknown`), `tested_at` (seconds or null), `result` (`ok` = it arrived, `failed`, `unknown`).
+
+### The hidden sender (envelope sender, Return-Path)
+
+WordPress sets none, so the server writes its own: user@name-of-the-server. SPF looks only at this one, and then it says nothing about the domain of the website. `GuardNgin_Sender` sets it to an address of the same domain, right before the email goes out. The point is `email-sender`, the fix `sender-own` runs by itself, with Undo.
+
+- Only for an email that PHP sends itself (`Mailer` is `mail`), that has no sender yet, and whose "From" has the domain of the website or one above it. For exactly this domain, SPF must allow every address of the server that is known. The check looks at that, not every email. Without an answer of DNS the old one counts for 30 days.
+- It is an address that takes emails: a receiver of a form (Contact Form 7, Divi), else the administration email of WordPress. Not the one in "From" only because somebody typed it in: without a mailbox some mail servers refuse the email, PHP says yes, and the message about it gets lost. A mailbox that is full or was refused is left out. None left: it stays off, with a calm "Look".
+- The option keeps only where the address stands and its sum (`box`), not the address. Somebody changes it in the form: nothing is set until the next check.
+- A message about an email that cannot be delivered comes to this mailbox.
+- Never where the host sets it itself (`-f` in `sendmail_path`, `mail.force_extra_parameters`, `sendmail_from`), or where a function of PHP is switched off that PHPMailer needs for it.
+- "From", "Reply-To" and the receivers are never changed.
+- WordPress 6.9 did this for every website, and 6.9.1 took it back, because some servers refused every email then. So GuardNgin first sends one test email to its own test address. Without such an address it stays off.
+- An email that the server does not take switches it off at once. It is not sent a second time: PHP does not say whether the server took it, so it could arrive twice.
+- PHPMailer is the same object for all emails of a request, and nobody empties its sender. So GuardNgin takes its own away after each email.
+- Nobody can promise that an email does not land in Spam.
 
 ## Connection to GuardNgin Portal
 

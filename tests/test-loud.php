@@ -94,6 +94,7 @@ const GN_LOUD = array(
 	'security-aios-firewall'   => 'a sign of a break-in',
 	'security-odd-content'     => 'itself',
 	'security-php-look'        => 'none: one file with an empty line, and nothing else that is odd. With more it is a sign', // lane 155
+	'email-sender'             => 'none: the emails go out as before. Without it they only show less well that they come from the own domain', // lane sender
 	'hacked-no-keys'           => 'a sign of a break-in',
 	'hacked-changed'           => 'itself',
 	'hacked-spam'              => 'itself',
