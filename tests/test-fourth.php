@@ -98,6 +98,28 @@ group( '7 a refused update of its own', static function () {
 	same( '7 the others are still offered', 'Plugin updates: 1', $offer( GUARDNGIN_BASENAME, 'other/other.php' )['updates-plugins']['title'] );
 } );
 
+// lane missing.
+group( '7 Redirection, after GuardNgin took its redirects over', static function () {
+	$look = static function ( $state, $files ) {
+		$GLOBALS['options'] = array( 'guardngin_redirect_move' => $state );
+		$GLOBALS['plugins'] = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0' ) );
+		foreach ( $files as $name ) {
+			$GLOBALS['plugins'][ strtolower( "$name/$name.php" ) ] = array( 'Name' => $name, 'Version' => '1' );
+		}
+		$is = array_column( GuardNgin_Check_Updates::compare(), null, 'id' )['updates-inactive'];
+		return array( $is['status'], $is['title'], preg_replace( '~\d+ \w+ \d{4}~', 'DAY', $is['detail'] ) );
+	};
+	$was  = array( $GLOBALS['options'], $GLOBALS['plugins'] );
+	$stay = 'Redirection is switched off and stays until DAY: Undo needs its list. GuardNgin has its redirects since DAY.';
+	$rule = 'Free plugin: delete. Paid plugin: save a zip first, then delete.';
+	$done = array( 'phase' => 'done', 'time' => time() - DAY_IN_SECONDS );
+	same( '7 Redirection: alone, no point', array( 'ok', 'No other plugins that are switched off', $stay ), $look( $done, array( 'Redirection' ) ) );
+	same( '7 Redirection: only the other ones count', array( 'ask', 'Plugins that are switched off: 2', "Alpha, Zeta. $rule $stay" ), $look( $done, array( 'Alpha', 'Redirection', 'Zeta' ) ) );
+	same( '7 Redirection: never taken over', array( 'ask', 'Plugins that are switched off: 1', "Redirection. $rule" ), $look( array(), array( 'Redirection' ) ) );
+	same( '7 Redirection: nothing is off', array( 'ok', 'No plugins that are switched off', '' ), $look( $done, array() ) );
+	list( $GLOBALS['options'], $GLOBALS['plugins'] ) = $was;
+} );
+
 group( '7 no update information, and it is no riddle', static function () {
 	$look = static function ( ...$files ) {
 		$GLOBALS['plugins'] = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0' ) );
@@ -154,7 +176,7 @@ group( '10 a card with an ignored problem', static function () {
 	$note = static function ( ...$ignored ) {
 		GuardNgin_Settings::save( array( 'ignored' => $ignored ) );
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'content-links', 'ask', 'old' ), GuardNgin_Tools::item( 'php-modules', 'ok', 'fine' ) ) ) );
-		return preg_match( '~<span class="gn-note">(.*?)</span>~', GuardNgin_Admin::card( 'php' ), $m ) ? $m[1] : '';
+		return preg_match( '~<p class="gn-about-area">(.*?)\. Checked today ~', GuardNgin_Admin::card( 'php' ), $m ) ? $m[1] : '';
 	};
 	same( '10 one ignored', '1 ignored', $note( 'content-links' ) );
 	same( '10 nothing ignored', '1 thing to do', $note() );

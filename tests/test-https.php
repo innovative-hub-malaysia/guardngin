@@ -708,8 +708,14 @@ web( 'the sitemap of an SEO plugin', static function () {
 	same( 'sitemap: kept with http', 'http', $loc() );
 	$r = run_https( 'https-address' );
 	same( 'sitemap: made new', array( true, 'https', 0 ), array( $r[0], $loc(), preg_match( '~old page~', $r[1] ) ) );
+	$note = static function () {
+		return array_values( array_intersect_key( get_option( 'guardngin_new_address' ), array_flip( array( 'home', 'old', 'own', 'done' ) ) ) );
+	};
+	same( 'https, last step: WP Rocket will hear of it', array( array( 'https://www.example.com/', 'http://www.example.com/', true, '' ), true ), array( $note(), (bool) wp_next_scheduled( 'guardngin_new_address' ) ) );
+	update_option( 'guardngin_new_address', array( 'done' => 'yes', 'tries' => 1 ) + get_option( 'guardngin_new_address' ) );
 	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
 	same( 'sitemap: and on the way back', 'http', $loc() );
+	same( 'https, last step of Undo: and of this too', array( 'http://www.example.com/', 'https://www.example.com/', true, '' ), $note() );
 	plain_site( array( 'map' => 'http', 'map_stays' => true ) );
 	$r = run_https( 'https-address' );
 	same( 'sitemap: a cache still has the old one', array( true, 1 ), array( $r[0], preg_match( '~still holds an old page \(sitemap http://www\.example\.com/page-sitemap\.xml\)~', $r[1] ) ) );

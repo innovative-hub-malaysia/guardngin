@@ -72,6 +72,13 @@ class GuardNgin_Watch {
 	private static $done = array();
 
 	/**
+	 * Names of plugins that are about to be deleted.
+	 *
+	 * @var array
+	 */
+	private static $going = array();
+
+	/**
 	 * Users that were administrator before their rights are saved.
 	 *
 	 * @var array
@@ -99,6 +106,7 @@ class GuardNgin_Watch {
 		add_action( 'wp_set_password', GuardNgin_Quiet::hook( array( __CLASS__, 'password' ) ), 10, 3 );
 		add_action( 'activated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_on' ) ) );
 		add_action( 'deactivated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_off' ) ) );
+		add_action( 'delete_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_goes' ) ) );
 		add_action( 'deleted_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_deleted' ) ), 10, 2 );
 		add_action( 'upgrader_process_complete', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_installed' ) ), 10, 2 );
 		add_action( 'update_option_users_can_register', GuardNgin_Quiet::hook( array( __CLASS__, 'registration' ) ), 10, 2 );
@@ -923,6 +931,15 @@ class GuardNgin_Watch {
 	}
 
 	/**
+	 * A plugin is about to be deleted. After that nobody can read its name any more.
+	 *
+	 * @param string $file Plugin.
+	 */
+	public static function plugin_goes( $file ) {
+		self::$going[ $file ] = self::plugin( $file )['name'];
+	}
+
+	/**
 	 * A plugin was deleted.
 	 *
 	 * @param string $file Plugin.
@@ -936,7 +953,7 @@ class GuardNgin_Watch {
 		if ( $gone ) {
 			self::note( 'plugins', self::folder( $file ), null );
 			self::note( 'active', $file, null );
-			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => '' ), $file );
+			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => isset( self::$going[ $file ] ) ? self::$going[ $file ] : '' ), $file );
 		}
 	}
 

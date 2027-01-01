@@ -18,7 +18,7 @@ class GuardNgin_Check_Content {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'pictures', 'no_pictures', 'in_pages', 'links', 'not_found', 'redirects', 'robots', 'sitemap', 'tests', 'videos' );
+		return array( 'pictures', 'no_pictures', 'in_pages', 'links', 'not_found', 'redirects', 'robots', 'sitemap', 'tests', 'videos', 'in_parts' );
 	}
 
 	/**
@@ -116,7 +116,7 @@ class GuardNgin_Check_Content {
 
 	/**
 	 * Pictures that a published page asks for, but that are not on the disk. Only what a visitor can open: the products
-	 * of a shop plugin that is gone are still in the database.
+	 * of a shop plugin that is gone are still in the database. Headers, footers and saved parts come in in_parts().
 	 *
 	 * @param GuardNgin_Job $job Place.
 	 * @return array|null
@@ -132,16 +132,7 @@ class GuardNgin_Check_Content {
 			foreach ( $rows as $p ) {
 				$job->data['last'] = (int) $p->ID;
 				$title = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
-				$gone  = array_filter(
-					self::files_in( $p->post_content, $path ),
-					static function ( $f ) use ( $up ) {
-						return GuardNgin_Sight::gone( $up['basedir'] . '/' . $f );
-					}
-				);
-				if ( $gone && 'et_pb_layout' === $p->post_type ) {
-					$title = self::page_with( (int) $p->ID, $title );
-				}
-				foreach ( '' === $title ? array() : $gone as $f ) {
+				foreach ( self::gone_in( $p->post_content, $path, $up['basedir'] ) as $f ) {
 					$job->data['gone'][ $f ] = $title;
 					$job->data['posts'][]    = (int) $p->ID;
 				}
@@ -159,21 +150,104 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * A layout in the library of Divi is no page. Which page shows it?
+	 * Missing pictures in headers, footers, templates and saved parts. This is a step of its own and the last one: to find the page can
+	 * take long, and what the other steps found stays, whatever happens here.
 	 *
-	 * @param int    $id    Layout.
-	 * @param string $title Its title, for a page without one.
-	 * @return string Title of the page, empty = no page uses it.
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
 	 */
-	private static function page_with( $id, $title ) {
+	public static function in_parts( $job ) {
 		global $wpdb;
-		$texts = array();
-		// As a part that many pages share, in Divi 4 and 5, and by its number in a shortcode.
-		foreach ( array( 'global_module="%d"', '"globalModule":"%d"', '"globalModule":%d,', '"globalModule":%d}', ' id="%d"', " id='%d'", ' id=%d]', ' id=%d ', ' id=%d/' ) as $text ) {
-			$texts[] = '%' . $wpdb->esc_like( sprintf( $text, $id ) ) . '%';
+		$t          = 'GuardNgin_Tools';
+		$up         = wp_get_upload_dir();
+		$path       = wp_parse_url( $up['baseurl'], PHP_URL_PATH );
+		$job->data += array( 'last' => 0, 'read' => false, 'parts' => array(), 'look' => array() );
+		$tired      = $job->tries > 1;
+		$types      = array_intersect( $t::seen_types( false, true ), $t::LIBRARY );
+		while ( $types && ! $job->data['read'] && ! $tired ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "') AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- names of post types, escaped.
+			foreach ( $rows as $p ) {
+				$job->data['last'] = (int) $p->ID;
+				$gone              = $t::is_ours( $p ) ? self::gone_in( $p->post_content, $path, $up['basedir'] ) : array();
+				if ( $gone ) {
+					$job->data['parts'][ (int) $p->ID ] = array( $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID, array_values( $gone ), in_array( $p->post_type, $t::NAMED, true ) );
+				}
+			}
+			$job->data['read'] = count( $rows ) < 50;
+			// The list is kept before the long work begins: only the end of a request saves it.
+			if ( $job->data['read'] ? $job->data['parts'] : ! GuardNgin_Job::more() ) {
+				return null;
+			}
 		}
-		$page = $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_status = 'publish' AND post_type <> 'et_pb_layout' AND ( post_content LIKE %s" . str_repeat( ' OR post_content LIKE %s', count( $texts ) - 1 ) . ' ) LIMIT 1', ...$texts ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- only more of the same.
-		return null === $page ? '' : ( $page ? $page : $title );
+		if ( ! $job->data['parts'] ) {
+			return $tired && ! $job->data['read'] ? array( $t::item( 'content-parts', 'info', 'Headers, footers and saved parts: not checked for missing files', 'The server stopped this check. GuardNgin does it again in the next round.' ) + array( 'unknown' => 'try' ) ) : array();
+		}
+		if ( ! GuardNgin_Places::ready( $job ) ) {
+			return null;
+		}
+		if ( ! isset( $job->data['sure'] ) ) {
+			// Which of them stand in a page for sure, and which ones have to be found? What is only saved in the library is shown to nobody.
+			$job->data += array( 'sure' => array(), 'open' => 0 );
+			foreach ( $job->data['parts'] as $id => $part ) {
+				$page = $part[2] ? GuardNgin_Places::used( $id ) : 0;
+				if ( $page ) {
+					$job->data['sure'][ $id ] = $page;
+				} elseif ( 0 !== $page ) {
+					$job->data['open'] += false === $page ? 1 : 0;
+					unset( $job->data['parts'][ $id ] );
+				}
+			}
+		}
+		$things = array();
+		foreach ( array_diff_key( $job->data['parts'], $job->data['sure'] ) as $id => $part ) {
+			$things[ 'part-' . $id ] = array(
+				static function ( $html ) use ( $part ) {
+					foreach ( $part[1] as $f ) {
+						if ( false !== strpos( $html, basename( $f ) ) || false !== strpos( $html, rawurlencode( basename( $f ) ) ) ) {
+							return true;
+						}
+					}
+					return false;
+				},
+				GuardNgin_Places::first( $id ),
+			);
+		}
+		if ( $things && ! GuardNgin_Places::search( $things, $job->data['look'], $tired ) ) {
+			return null;
+		}
+		$gone = array();
+		foreach ( $job->data['parts'] as $id => $part ) {
+			$key   = 'part-' . $id;
+			$title = isset( $job->data['sure'][ $id ] ) ? get_the_title( $job->data['sure'][ $id ] ) : GuardNgin_Places::words( $part[0], isset( $job->data['look']['seen'][ $key ] ) ? $job->data['look']['seen'][ $key ] : null );
+			$gone += array_fill_keys( $part[1], '' === (string) $title ? $part[0] : $title );
+		}
+		$gone = array_diff_key( $gone, array_flip( self::only_copy( array_keys( $gone ) ) ) );
+		$list = array();
+		foreach ( $gone as $f => $title ) {
+			$list[] = basename( $f ) . ' (' . $title . ')';
+		}
+		$more = $job->data['open'] || ! empty( $job->data['look']['limit'] ) ? 'GuardNgin did not open all pages in this round. It goes on in the next round.' : '';
+		if ( ! $list ) {
+			return $job->data['open'] ? array( $t::item( 'content-parts', 'info', 'Headers, footers and saved parts: not checked for missing files', $more ) + array( 'unknown' => 'try' ) ) : array();
+		}
+		return array( $t::item( 'content-parts', 'ask', 'Missing files in headers, footers and other parts: ' . count( $list ), rtrim( $t::join( $list, 8 ), '.' ) . '.' . ( $more ? ' ' . $more : '' ) ) + array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $gone ) ) ), array_keys( $job->data['parts'] ) ) ) );
+	}
+
+	/**
+	 * Files of the uploads folder that a text names, but that are not on the disk.
+	 *
+	 * @param string $text Content.
+	 * @param string $path Path of the uploads folder in an address.
+	 * @param string $dir  The folder.
+	 * @return array
+	 */
+	private static function gone_in( $text, $path, $dir ) {
+		return array_filter(
+			self::files_in( $text, $path ),
+			static function ( $f ) use ( $dir ) {
+				return GuardNgin_Sight::gone( $dir . '/' . $f );
+			}
+		);
 	}
 
 	/**
@@ -402,8 +476,7 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * The 404 list of the Redirection plugin, without the robots that look for holes, and without those that guess names, and
-	 * without the visits of GuardNgin itself.
+	 * Addresses that enough visitors asked for and did not find: GuardNgin_Missing decides which ones are worth a look.
 	 *
 	 * @param GuardNgin_Job|null $job Place.
 	 * @return array|null
@@ -416,22 +489,24 @@ class GuardNgin_Check_Content {
 			return GuardNgin_Redirect_Care::not_found( $job );
 		}
 		$t     = 'GuardNgin_Tools';
-		$table = $wpdb->prefix . 'redirection_404';
-		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+		$table = GuardNgin_Missing::table();
+		if ( ! $table ) {
 			return array();
+		}
+		$rows = GuardNgin_Missing::redirection( true );
+		if ( null === $rows ) {
+			return array( $t::item( 'content-404', 'info', GuardNgin_Missing::BLIND[0], GuardNgin_Missing::BLIND[1] ) + array( 'unknown' => 'try' ) );
 		}
 		$list = array();
 		$all  = array();
-		foreach ( $wpdb->get_results( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, COUNT(*) n FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND ( agent IS NULL OR agent NOT LIKE '%GuardNgin/%' ) GROUP BY u HAVING n >= 3 ORDER BY n DESC LIMIT 200" ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
-			if ( ! self::is_scan( $r->u ) ) {
-				$all[ $r->u ] = (int) $r->n;
-			}
+		foreach ( $rows as $row ) {
+			$all[ $row->old ] = $row->n;
 		}
 		$from = array();
 		if ( $all ) {
 			// Where they came from, and when that was the last time.
 			$urls = array_map( 'strval', array_keys( $all ) );
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, SUBSTRING_INDEX(referrer, '?', 1) r, COUNT(*) n, MAX(created) last FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND ( agent IS NULL OR agent NOT LIKE '%%GuardNgin/%%' ) AND LEFT(SUBSTRING_INDEX(url, '?', 1), 200) IN (" . implode( ',', array_fill( 0, count( $urls ), '%s' ) ) . ') GROUP BY u, r ORDER BY n DESC LIMIT 5000', ...$urls ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT LEFT(SUBSTRING_INDEX(url, '?', 1), 200) u, SUBSTRING_INDEX(referrer, '?', 1) r, COUNT(*) n, MAX(created) last FROM `$table` WHERE created > NOW() - INTERVAL 30 DAY AND " . GuardNgin_Own_Visit::none_in( $table ) . ' AND ' . GuardNgin_Missing::browser() . " AND LEFT(SUBSTRING_INDEX(url, '?', 1), 200) IN (" . implode( ',', array_fill( 0, count( $urls ), '%s' ) ) . ') GROUP BY u, r ORDER BY n DESC LIMIT 5000', ...$urls ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- own prefix.
 			foreach ( (array) $rows as $r ) {
 				// The database does not look at large and small letters.
 				$from[ strtolower( $r->u ) ][ (string) $r->r ] = array( (int) $r->n, (string) $r->last );
@@ -447,7 +522,7 @@ class GuardNgin_Check_Content {
 				continue; // It is there again.
 			}
 			$is = self::real_visits( $url, $n, isset( $from[ strtolower( $url ) ] ) ? $from[ strtolower( $url ) ] : array() );
-			if ( $is['n'] < 3 ) {
+			if ( $is['n'] < GuardNgin_Missing::VISITS ) {
 				continue;
 			}
 			if ( '' === $is['page'] ) {
@@ -536,8 +611,8 @@ class GuardNgin_Check_Content {
 
 	/**
 	 * How many of the visits to an address that does not exist can be people? A link on this website, or a visit from a
-	 * search engine, is a broken link: then all of them count. Robots call an address that names itself as the page before,
-	 * and they guess names of sitemaps, and addresses made of a phone link. Work in the dashboard is no visit.
+	 * search engine, is a broken link: then all of them count. Robots call an address that names itself as the page before.
+	 * Work in the dashboard is no visit.
 	 *
 	 * When most of them, or at least three, came from a page of this website, something is broken on that page.
 	 *
@@ -551,7 +626,6 @@ class GuardNgin_Check_Content {
 			return strtolower( trim( rawurldecode( $path ), '/' ) );
 		};
 		$self   = 0;
-		$other  = 0;
 		$search = 0;
 		$own    = array();
 		$last   = '';
@@ -570,17 +644,12 @@ class GuardNgin_Check_Content {
 				}
 			} elseif ( preg_match( '~(^|\.)(google|bing|yahoo|duckduckgo|ecosia|baidu|yandex|qwant|brave|startpage|naver)\.[a-z.]+$~i', (string) wp_parse_url( $page, PHP_URL_HOST ) ) ) {
 				$search += $visits;
-			} elseif ( '' !== $page ) {
-				$other += $visits;
 			}
 		}
 		if ( $own || $search ) {
 			arsort( $own );
 			$here = array_sum( $own );
 			return array( 'n' => $n, 'page' => $own && ( $here >= 3 || 2 * $here >= $n - $self ) ? (string) key( $own ) : '', 'last' => $last, 'pages' => array_map( 'strval', array_keys( $own ) ) );
-		}
-		if ( preg_match( '~/(tel|mailto|sms|callto|javascript)(:|%3a)~i', $url ) || ( ! $other && preg_match( '~/[^/]*site[-_]?map[^/]*\.(xml|txt|html?)$~i', $url ) ) ) {
-			$n = 0;
 		}
 		return array( 'n' => $n - $self, 'page' => '', 'last' => '', 'pages' => array() );
 	}
@@ -602,10 +671,7 @@ class GuardNgin_Check_Content {
 	 * @return bool
 	 */
 	public static function is_scan( $url ) {
-		if ( strlen( $url ) > 1 && ! preg_match( '~[a-z0-9\x80-\xff]~i', rawurldecode( $url ) ) ) {
-			return true; // Only signs, such as /-/-/-/.
-		}
-		return 1 === preg_match( '~\.(php\d?|env|sql|zip|gz|tar|rar|bak|old|git|ya?ml|json|aspx?|jsp|cgi|ini|log|sh|swp|shtml|js|map|action|do)\b|/\.|/(wp-admin|wp-includes|wp-json|wp-login|wp-content/plugins|wp-content/themes|xmlrpc|cgi-bin|vendor|phpmyadmin|administrator|admin|backup|wordpress|wp|old|new|blog/wp|\w*wlwmanifest\.xml)(/|$)|wlwmanifest|apple-touch-icon|browserconfig|(ads|app-ads|llms|security)\.txt|author=|<|%3C|%00~i', $url );
+		return GuardNgin_Redirects::is_scan( $url ) || GuardNgin_Redirects::is_guess( $url );
 	}
 
 	/**

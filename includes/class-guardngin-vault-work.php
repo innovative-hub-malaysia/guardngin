@@ -27,16 +27,22 @@ class GuardNgin_Vault_Work {
 	public static function forms() {
 		global $wpdb;
 		$cf7   = class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) );
-		$first = static function ( $codes ) use ( $wpdb ) {
+		$first = static function ( $codes, $library = false ) use ( $wpdb ) {
 			$like = array();
 			foreach ( $codes as $code ) {
 				$like[] = '%' . $wpdb->esc_like( $code ) . '%';
 			}
-			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . GuardNgin_Tools::sql_types() . ") AND ( post_content LIKE %s OR post_content LIKE %s ) ORDER BY post_type = 'page' DESC LIMIT 1", $like ) ); // phpcs:ignore WordPress.DB
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . GuardNgin_Tools::sql_types( false, $library ) . ") AND ( post_content LIKE %s OR post_content LIKE %s ) ORDER BY post_type = 'page' DESC LIMIT 1", $like ) ); // phpcs:ignore WordPress.DB
 		};
-		$divi  = GuardNgin_Tools::divi() || GuardNgin_Tools::active( 'divi-builder/divi-builder.php' ) ? $first( array( '[et_pb_contact_form ', 'wp:divi/contact-form ' ) ) : 0;
-		$other = $cf7 ? $first( array( '[contact-form-7 ', 'wp:contact-form-7/' ) ) : 0;
-		return array( 'cf7' => (bool) $cf7, 'divi' => (bool) $divi, 'pages' => array_values( array_unique( array_filter( array( $divi, $other ) ) ) ) );
+		// lane pictures-late: a form in the library of a page builder counts, but nobody can open it there. The page that shows it can be opened.
+		$find  = static function ( $codes ) use ( $first ) {
+			$page = $first( $codes );
+			$part = $page ? 0 : $first( $codes, true );
+			return array( $page || $part, $part ? (int) GuardNgin_Places::used( $part ) : $page );
+		};
+		list( $is, $divi ) = GuardNgin_Tools::divi() || GuardNgin_Tools::active( 'divi-builder/divi-builder.php' ) ? $find( array( '[et_pb_contact_form ', 'wp:divi/contact-form ' ) ) : array( false, 0 );
+		$other             = $cf7 ? $find( array( '[contact-form-7 ', 'wp:contact-form-7/' ) )[1] : 0;
+		return array( 'cf7' => (bool) $cf7, 'divi' => $is, 'pages' => array_values( array_unique( array_filter( array( $divi, $other ) ) ) ) );
 	}
 
 	/**

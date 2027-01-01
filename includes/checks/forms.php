@@ -75,8 +75,11 @@ class GuardNgin_Check_Forms {
 		}
 		$t = 'GuardNgin_Tools';
 		if ( ! isset( $job->data['todo'] ) ) {
+			if ( ! GuardNgin_Places::ready( $job ) ) {
+				return null;
+			}
 			$pages     = self::cf7_pages();
-			$job->data = array( 'todo' => array(), 'out' => array(), 'free' => array(), 'page' => false );
+			$job->data = array( 'todo' => array(), 'out' => array(), 'free' => array(), 'page' => false, 'look' => array() );
 			foreach ( WPCF7_ContactForm::find( array( 'posts_per_page' => 50 ) ) as $form ) {
 				if ( isset( $pages[ $form->id() ] ) ) {
 					$job->data['todo'][] = array( $form->id(), $pages[ $form->id() ] );
@@ -84,10 +87,40 @@ class GuardNgin_Check_Forms {
 					$job->data['free'][] = $form->title();
 				}
 			}
+			// Those with a known page first: nothing that happens in the search for the others takes their result away.
+			$known             = array_filter(
+				$job->data['todo'],
+				static function ( $one ) {
+					return $one[1] > 0;
+				}
+			);
+			$job->data['todo'] = array_merge( $known, array_diff_key( $job->data['todo'], $known ) );
 		}
 		while ( $job->data['todo'] ) {
 			list( $id, $page ) = $job->data['todo'][0];
 			$form              = wpcf7_contact_form( $id );
+			if ( $form && $page < 0 ) {
+				// It is in a part that is shown by conditions, and so are all behind it.
+				$things = array();
+				foreach ( $job->data['todo'] as $one ) {
+					$things[ 'cf7-' . $one[0] ] = array(
+						static function ( $html ) use ( $one ) {
+							return false !== strpos( $html, 'wpcf7-f' . $one[0] . '-' );
+						},
+						GuardNgin_Places::first( -$one[1] ),
+					);
+				}
+				if ( ! GuardNgin_Places::search( $things, $job->data['look'], $job->tries > 1 ) ) {
+					return null;
+				}
+				foreach ( $job->data['todo'] as $n => $one ) {
+					$job->data['todo'][ $n ][1] = isset( $job->data['look']['seen'][ 'cf7-' . $one[0] ] ) ? $job->data['look']['seen'][ 'cf7-' . $one[0] ] : null;
+				}
+				$page = $job->data['todo'][0][1];
+				if ( ! GuardNgin_Job::more() ) {
+					return null;
+				}
+			}
 			if ( $form && ! $job->data['page'] ) {
 				$job->data['out']  = array_merge( $job->data['out'], self::on_page( $form, $page ) );
 				$job->data['page'] = true;
@@ -119,12 +152,39 @@ class GuardNgin_Check_Forms {
 	public static function divi( $job ) {
 		$t = 'GuardNgin_Tools';
 		if ( ! isset( $job->data['todo'] ) ) {
-			$job->data = array( 'todo' => array_keys( GuardNgin_Divitest::all( true ) ), 'out' => array(), 'robots' => 0 );
+			if ( ! GuardNgin_Places::ready( $job ) ) {
+				return null;
+			}
+			$all       = GuardNgin_Divitest::all( true );
+			$parts     = array_filter(
+				$all,
+				static function ( $form ) {
+					return $form->thing();
+				}
+			);
+			$job->data = array( 'todo' => array_keys( array_diff_key( $all, $parts ) + $parts ), 'out' => array(), 'robots' => 0, 'look' => array(), 'over' => false );
 		}
 		while ( $job->data['todo'] ) {
 			$form = GuardNgin_Divitest::all();
 			$form = isset( $form[ $job->data['todo'][0] ] ) ? $form[ $job->data['todo'][0] ] : null;
-			$why  = $form ? self::refuse( $form ) : null;
+			if ( $form && $form->thing() ) {
+				if ( ! $job->data['over'] ) {
+					$things = array();
+					foreach ( array_intersect_key( GuardNgin_Divitest::all(), array_flip( $job->data['todo'] ) ) as $one ) {
+						$things += array( $one->thing()[0] => array_slice( $one->thing(), 1 ) );
+					}
+					if ( ! GuardNgin_Places::search( $things, $job->data['look'], $job->tries > 1 ) ) {
+						return null;
+					}
+					$job->data['over'] = true;
+					if ( ! GuardNgin_Job::more( 8 ) ) {
+						return null;
+					}
+				}
+				$key = $form->thing()[0];
+				$form->at( isset( $job->data['look']['seen'][ $key ] ) ? $job->data['look']['seen'][ $key ] : null );
+			}
+			$why = $form ? self::refuse( $form ) : null;
 			if ( $why && 'robots' === $why[3] ) {
 				$job->data['robots'] += $form->pages();
 			} elseif ( $form ) {
@@ -155,14 +215,14 @@ class GuardNgin_Check_Forms {
 		}
 		$pages = class_exists( 'WPCF7_ContactForm' ) ? self::cf7_pages() : array();
 		$form  = isset( $pages[ $id ] ) ? wpcf7_contact_form( $id ) : null;
-		return $form ? array( $form, $pages[ $id ] ) : array( null, null );
+		return $form ? array( $form, $pages[ $id ] < 0 ? GuardNgin_Places::known( 'cf7-' . $id ) : $pages[ $id ] ) : array( null, null );
 	}
 
 	/**
 	 * Settings of the form, and the form on its page.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
-	 * @param int               $page Page with the form.
+	 * @param int|null          $page Page with the form, 0 = the home page, null = not known.
 	 * @return array
 	 */
 	private static function on_page( $form, $page ) {
@@ -187,8 +247,12 @@ class GuardNgin_Check_Forms {
 			$lost  = is_callable( array( $v, 'has_error' ) ) && $v->has_error( 'mail.recipient', 'unsafe_email_without_protection' ) ? array_diff( $lost, array( 'mail.recipient' ) ) : $lost;
 			$out[] = $t::item( 'forms-config-' . $id, $say ? 'ask' : 'ok', $name . ( $lost ? ': the receiver or the sender is wrong' : ( $say ? ': settings with a mistake' : ': settings' ) ), $t::join( $say, 5 ) ) + ( $lost ? array( 'now' => true ) + GuardNgin_Ignored::exact( array_merge( $say, array_intersect_key( (array) $form->prop( 'mail' ), array( 'recipient' => 1, 'sender' => 1 ) ) ) ) : array() );
 		}
-		$url   = get_permalink( $page );
-		$r     = $t::get( $url );
+		if ( null === $page ) {
+			$out[] = $t::item( 'forms-where-' . $id, 'info', $name . ': GuardNgin does not know its page', 'It is in a part that a page builder shows by conditions, for example a footer. GuardNgin did not see it on the pages that it opened, such as the home page. So nobody has checked whether the form is on its page.' ) + array( 'unknown' => 'never' );
+			return $out;
+		}
+		$url = GuardNgin_Places::url( $page );
+		$r   = $t::get( $url );
 		if ( ! $r['code'] ) {
 			$out[] = $t::item( 'forms-page-' . $id, 'info', $name . ': its page could not be read', $url . ' ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' );
 			return $out;
@@ -201,18 +265,28 @@ class GuardNgin_Check_Forms {
 	/**
 	 * Which published page shows which form?
 	 *
-	 * @return array Form id => page id.
+	 * @return array Form id => page id. Below zero = the number of a part that is shown by conditions, and no text says on which page.
+	 *               -1 = a widget.
 	 */
 	private static function cf7_pages() {
 		global $wpdb;
-		$out = array();
-		foreach ( $wpdb->get_results( "SELECT ID, post_type, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . GuardNgin_Tools::sql_types() . ") AND ( post_content LIKE '%[contact-form-7 %' OR post_content LIKE '%wp:contact-form-7/%' ) ORDER BY post_type = 'page' DESC LIMIT 200" ) as $p ) {
+		$out  = array();
+		$rows = (array) $wpdb->get_results( "SELECT ID, post_type, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . GuardNgin_Tools::sql_types( false, true ) . ") AND ( post_content LIKE '%[contact-form-7 %' OR post_content LIKE '%wp:contact-form-7/%' ) ORDER BY post_type = 'page' DESC LIMIT 200" );
+		foreach ( GuardNgin_Places::widgets() as $text ) {
+			$rows[] = (object) array( 'ID' => 1, 'post_type' => '', 'post_content' => $text );
+		}
+		foreach ( array_filter( $rows, array( 'GuardNgin_Tools', 'is_ours' ) ) as $p ) {
 			preg_match_all( '~\[contact-form-7[^\]]*?\bid=["\']?([0-9a-f]+)|wp:contact-form-7/[^{]*\{[^}]*"(?:id|hash)":"?([0-9a-f]+)~i', $p->post_content, $m );
 			foreach ( array_filter( array_merge( $m[1], $m[2] ) ) as $id ) {
 				$form = function_exists( 'wpcf7_get_contact_form_by_hash' ) ? wpcf7_get_contact_form_by_hash( $id ) : null;
 				$form = $form ? $form : ( ctype_digit( $id ) ? wpcf7_contact_form( (int) $id ) : null );
-				if ( $form && ! isset( $out[ $form->id() ] ) ) {
-					$out[ $form->id() ] = (int) $p->ID;
+				if ( $form && ( ! isset( $out[ $form->id() ] ) || $out[ $form->id() ] < 0 ) ) {
+					// lane pictures-late: nobody can open the library of a page builder. Only what is saved there and named nowhere is on no
+					// page. The other parts are shown by conditions, and in doubt the page is looked for.
+					$page = in_array( $p->post_type, GuardNgin_Tools::NAMED, true ) ? GuardNgin_Places::used( (int) $p->ID ) : ( $p->post_type && GuardNgin_Tools::is_seen( $p->post_type ) ? (int) $p->ID : 0 );
+					if ( $page || ( null !== $page && ! isset( $out[ $form->id() ] ) ) ) {
+						$out[ $form->id() ] = $page ? $page : -1 * (int) $p->ID;
+					}
 				}
 			}
 		}
@@ -690,7 +764,7 @@ class GuardNgin_Check_Forms {
 	 * Send the test through a form of Contact Form 7.
 	 *
 	 * @param WPCF7_ContactForm $form Form.
-	 * @param int               $page Page with the form.
+	 * @param int|null          $page Page with the form, 0 = the home page, null = not known.
 	 * @return array state, code, more (fields that refused it).
 	 */
 	private static function send_cf7( $form, $page ) {
@@ -698,13 +772,13 @@ class GuardNgin_Check_Forms {
 			'_wpcf7'                => $form->id(),
 			'_wpcf7_version'        => defined( 'WPCF7_VERSION' ) ? WPCF7_VERSION : '',
 			'_wpcf7_locale'         => $form->locale(),
-			'_wpcf7_unit_tag'       => 'wpcf7-f' . $form->id() . '-p' . $page . '-o1',
-			'_wpcf7_container_post' => $page,
+			'_wpcf7_unit_tag'       => 'wpcf7-f' . $form->id() . ( $page ? '-p' . $page : '' ) . '-o1',
+			'_wpcf7_container_post' => (int) $page,
 			// The form may have no text field. When the secret cannot be read, the word still marks the test.
 			GuardNgin_Formtest::SPARE => GuardNgin_Formtest::WORD,
 			GuardNgin_Formtest::FIELD => GuardNgin_Formtest::open(),
 		);
-		$r = self::post( rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' ), $fields, get_permalink( $page ) );
+		$r = self::post( rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' ), $fields, GuardNgin_Places::url( $page ) );
 		if ( ! is_wp_error( $r ) ) {
 			GuardNgin_Formtest::close();
 		}
@@ -1138,7 +1212,7 @@ class GuardNgin_Check_Forms {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
 		foreach ( array( 'Divi 5 contact form' => '<!-- wp:divi/contact-form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
-			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
+			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types( false, true ) . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
 			if ( $n ) {
 				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 and for forms of Divi 4. A person must test this one. The email of the test goes to the client.' ) + array( 'unknown' => 'never' );
 			}

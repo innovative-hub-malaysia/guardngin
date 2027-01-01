@@ -59,7 +59,7 @@ class GuardNgin_Clean_Copy {
 		if ( $there() || ! $make ) {
 			return $there();
 		}
-		$wpdb->query( 'CREATE TABLE IF NOT EXISTS `' . self::table() . '` ( job varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, thing int unsigned NOT NULL, part int unsigned NOT NULL, n int unsigned NOT NULL, sum char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, data longblob NOT NULL, PRIMARY KEY (job, thing, part) )' ); // phpcs:ignore WordPress.DB
+		GuardNgin_Tools::make_table( 'CREATE TABLE IF NOT EXISTS `' . self::table() . '` ( job varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, thing int unsigned NOT NULL, part int unsigned NOT NULL, n int unsigned NOT NULL, sum char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, data longblob NOT NULL, PRIMARY KEY (job, thing, part) )' ); // lane missing
 		return $there();
 	}
 

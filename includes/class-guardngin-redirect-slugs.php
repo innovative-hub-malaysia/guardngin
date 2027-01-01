@@ -90,7 +90,7 @@ class GuardNgin_Redirect_Slugs {
 	 * @return bool
 	 */
 	private static function is_public( $post ) {
-		return $post && 'publish' === $post->post_status && '' === (string) $post->post_password && is_post_type_viewable( $post->post_type ) && get_option( 'permalink_structure' );
+		return $post && 'publish' === $post->post_status && '' === (string) $post->post_password && GuardNgin_Tools::is_seen( $post->post_type ) && get_option( 'permalink_structure' );
 	}
 
 	/**

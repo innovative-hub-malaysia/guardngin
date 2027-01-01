@@ -287,6 +287,28 @@ used_css( 'through WP Rocket', static function () {
 	ini_set( 'log_errors', $log );
 } );
 
+used_css( 'after a new address of the website', static function () {
+	// One page was given up, one is in its second try. Then WP Rocket empties its table, and the numbers begin again.
+	$old = static function ( $n ) {
+		return array( 'url' => "http://www.example.com/was-$n", 'mobile' => 0, 'n' => 3, 'time' => time() - 2 * DAY_IN_SECONDS );
+	};
+	$all = array( 'pages' => array( 1 => $old( 1 ), 2 => $old( 2 ), 3 => array( 'n' => 2 ) + $old( 3 ) ), 'good' => 0, 'since' => 0, 'last' => 0 );
+	update_option( GuardNgin_Used_Css::STATE, $all );
+	same( 'css address: the empty table is no fault', 'ok', css_point()[0] );
+	css_row( 1, 'failed', 0 );
+	css_row( 2, 'completed', 0 );
+	css_row( 3, 'in-progress', 0 );
+	same( 'css address: new pages do not have the tries of old ones', 'ok', css_point()[0] );
+	same( 'css address: nothing is started in the first hour', array(), css_run() );
+	same( 'css address: no line that says GuardNgin did it, and nothing is kept', array( array(), false ), array( GuardNgin_Events::all(), get_option( GuardNgin_Used_Css::STATE ) ) );
+	css_later( 30 );
+	same( 'css address: later each page has its three tries', array( array( 1, 3 ), 1 ), array( css_run(), get_option( GuardNgin_Used_Css::STATE )['pages'][1]['n'] ) );
+	css_later( 30 );
+	update_option( GuardNgin_Used_Css::STATE, $all );
+	css_run();
+	same( 'css address: also when the old ones are still in the list', 1, get_option( GuardNgin_Used_Css::STATE )['pages'][1]['n'] );
+} );
+
 used_css( 'quiet', static function () {
 	$db   = $GLOBALS['wpdb'];
 	$none = static function ( $name ) use ( $db ) {

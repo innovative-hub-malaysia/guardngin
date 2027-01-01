@@ -44,7 +44,7 @@ class GuardNgin_Redirect_List {
 			$list = GuardNgin_Redirects::table();
 			$miss = GuardNgin_Redirects::table( 'missed' );
 			$end  = $wpdb->get_charset_collate();
-			$wpdb->query( // phpcs:ignore WordPress.DB
+			GuardNgin_Tools::make_table(
 				"CREATE TABLE IF NOT EXISTS `$list` (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				k char(20) NOT NULL DEFAULT '',
@@ -75,7 +75,7 @@ class GuardNgin_Redirect_List {
 				KEY tested (tested)
 				) $end"
 			);
-			$wpdb->query( // phpcs:ignore WordPress.DB
+			GuardNgin_Tools::make_table(
 				"CREATE TABLE IF NOT EXISTS `$miss` (
 				k char(20) NOT NULL,
 				day date NOT NULL,
@@ -447,16 +447,18 @@ class GuardNgin_Redirect_List {
 	/**
 	 * Change a redirect. It was tested before.
 	 *
-	 * @param int    $id  Id.
-	 * @param object $row Redirect.
+	 * @param int    $id   Id.
+	 * @param object $row  Redirect.
+	 * @param bool   $more Also those that lead to it, see shorten(). Never for a change by itself at night, and not for its Undo: each of them
+	 *                     is tested there, and is in History.
 	 * @return bool
 	 */
-	public static function update( $id, $row ) {
+	public static function update( $id, $row, $more = true ) {
 		return (bool) self::change(
-			static function () use ( $id, $row ) {
+			static function () use ( $id, $row, $more ) {
 				global $wpdb;
 				$ok = false !== $wpdb->update( GuardNgin_Redirects::table(), self::columns( $row ), array( 'id' => $id ) );
-				$ok && $row->active && self::shorten( $row );
+				$ok && $more && $row->active && self::shorten( $row );
 				return $ok;
 			}
 		);
@@ -517,7 +519,8 @@ class GuardNgin_Redirect_List {
 
 	/**
 	 * Redirects that led to the old address of this one lead to its new address now. Two steps would be slower, and search engines do not
-	 * like them.
+	 * like them. Only when a visitor really goes this way, for good, and to another page: the key does not know the slash at the end and capital
+	 * letters, but the redirect can be exact about them, and WordPress can have a page there.
 	 *
 	 * @param object $row Redirect.
 	 * @return int How many were changed.
@@ -525,7 +528,7 @@ class GuardNgin_Redirect_List {
 	public static function shorten( $row ) {
 		global $wpdb;
 		$g = 'GuardNgin_Redirects';
-		if ( ! $row->active || 'one' !== $row->kind || $row->code < 300 || $row->code > 399 ) {
+		if ( ! $row->active || 'one' !== $row->kind || ! in_array( (int) $row->code, array( 301, 308 ), true ) || ( ! $row->early && GuardNgin_Redirect_Slugs::is_page( $row->old ) ) ) {
 			return 0;
 		}
 		$table = $g::table();
@@ -533,6 +536,9 @@ class GuardNgin_Redirect_List {
 		list( $path, $query ) = $g::parts( $row->old );
 		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE t = %s AND active < 2 AND kind <> 'rest' LIMIT 500", $g::key( $path, $g::query( $query ) ) ) ) as $one ) { // phpcs:ignore WordPress.DB
 			$to = $row->new;
+			if ( strpos( $one->new, '#' ) || ! $g::fits( $row, ...$g::parts( $one->new ) ) || GuardNgin_Redirect_Test::page( $one->new ) === GuardNgin_Redirect_Test::page( $to ) ) {
+				continue;
+			}
 			if ( $g::fits( $one, ...$g::parts( $to ) ) && $g::is_own( $g::absolute( $to ) ) ) {
 				continue; // It would go to itself.
 			}

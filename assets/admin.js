@@ -13,6 +13,15 @@
 		return;
 	}
 
+	// History: another time needs no button, and on a phone the place where you are can be seen.
+	var when = root.querySelector( '.gn-when' );
+	if ( when ) {
+		when.addEventListener( 'change', function () {
+			when.submit();
+		} );
+		root.querySelector( '.gn-side' ).scrollLeft = root.querySelector( '.gn-side [aria-current]' ).offsetLeft - 60;
+	}
+
 	// A short message at the bottom. It goes away by itself, but not while somebody is on it. What it says is in History too.
 	function message( text, error, key, module ) {
 		var box = document.getElementById( 'gn-message' );
@@ -103,34 +112,66 @@
 		} ).join( '|' );
 	}
 
-	// The new dashboard in place of the old one. What was open stays open, and the keyboard stays where it was.
-	function put( data ) {
+	// News for a part of the page. What was open stays open, and the keyboard stays where it was.
+	function renew( place, change ) {
 		var open = {};
 		var at = document.activeElement;
-		var was = '';
-		if ( ! board || ! data.html ) {
-			return;
-		}
-		board.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
+		var was = place.contains( at ) ? name( at ) : '';
+		place.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
 			open[ row.getAttribute( 'data-key' ) ] = row.open;
 		} );
-		if ( board.contains( at ) ) {
-			was = name( at );
-		}
-		board.innerHTML = data.html;
-		board.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
+		change();
+		place.querySelectorAll( 'details[data-key]' ).forEach( function ( row ) {
 			var key = row.getAttribute( 'data-key' );
 			if ( undefined !== open[ key ] ) {
 				row.open = open[ key ];
 			}
 		} );
-		recall();
-		if ( was ) {
-			at = Array.prototype.filter.call( board.querySelectorAll( 'summary, button, input' ), function ( el ) {
+		if ( was && ! place.contains( document.activeElement ) ) {
+			at = Array.prototype.filter.call( place.querySelectorAll( 'summary, button, input' ), function ( el ) {
 				return name( el ) === was && ! el.closest( 'details:not([open]) > :not(summary)' );
-			} )[ 0 ] || board.querySelector( 'h1' );
+			} )[ 0 ] || place.querySelector( 'h1, h2' );
 			at.focus( { preventScroll: true } );
 		}
+	}
+
+	// The new dashboard in place of the old one, and the same for the area that is open on top of it.
+	function put( data ) {
+		if ( ! board || ! data.html ) {
+			return;
+		}
+		renew( board, function () {
+			board.innerHTML = data.html;
+			recall();
+		} );
+		if ( panel ) {
+			renew( panel.place, function () {
+				var now = area( panel.key );
+				if ( now ) {
+					panel.place.replaceChild( inside( now ), panel.place.lastChild );
+				}
+			} );
+		}
+	}
+
+	// An area opens on top of the page. The page keeps its own copy: that is what stands there without JavaScript.
+	var panel = null;
+	function area( key ) {
+		return board.querySelector( '.gn-area[data-key="' + key + '"]' );
+	}
+	function inside( row ) {
+		return row.querySelector( '.gn-in' ).cloneNode( true );
+	}
+	function show( row ) {
+		var key = row.getAttribute( 'data-key' );
+		panel = { key: key, place: null };
+		panel.place = window.guardnginPop.sheet( row.querySelector( 'summary > b' ).textContent, inside( row ), function () {
+			panel = null;
+			// After news the row is a new one.
+			if ( area( key ) ) {
+				area( key ).querySelector( 'summary' ).focus( { preventScroll: true } );
+			}
+		} );
 	}
 
 	// A module can need several requests. When one of them dies, the next one goes on after it. In a round of all modules the
@@ -227,19 +268,24 @@
 	function round() {
 		return board ? board.querySelector( '[data-round]' ).getAttribute( 'data-round' ) : '';
 	}
-	// A check that did not come to its end is no good news: nothing on the page is called fine. When there is nothing else to do, this
-	// is the one thing.
+	// A check that did not come to its end is no good news: nothing on the page is called fine, and an area was good. When there is
+	// nothing else to do, the title asks for a new check.
 	function doubt( is ) {
 		var ring = board.querySelector( '.gn-ring > span' );
 		board.classList.toggle( 'gn-doubt', is );
 		if ( ! is ) {
 			return;
 		}
-		// "Working well" is hidden now. Without a point in the other two groups nothing from the check before is on the page.
-		say( 'The last check stopped early. ' + ( board.querySelector( '.gn-part:not(.gn-well)' ) ? 'What you see is from the check before.' : 'Press Check now to do it again.' ) );
-		if ( ring && ( ring.querySelector( 'svg' ) || '0' === ring.textContent ) ) {
-			ring.textContent = '1';
-			board.querySelector( 'h1' ).textContent = '1 thing to do';
+		say( 'The last check stopped early. What you see is from the check before.' );
+		board.querySelectorAll( '.gn-area > summary .gn-is-good' ).forEach( function ( state ) {
+			if ( /^Good/.test( state.textContent ) ) {
+				state.outerHTML = gn.was;
+			}
+		} );
+		if ( ring && ! /\d/.test( ring.textContent ) ) {
+			ring.innerHTML = gn.clock;
+			board.querySelector( 'h1' ).textContent = 'Please check again';
+			board.querySelector( '[data-do="all"]' ).classList.add( 'gn-main' );
 		}
 	}
 	function remember( is ) {
@@ -316,23 +362,26 @@
 		} );
 	}
 
-	// The question before a button does something. For a form test the server says it now: add-ons can have changed
-	// since the last check. Gives true or false.
+	// The question before a button does something, see pop.js. For a form test the server says it now: add-ons can have changed
+	// since the last check. Gives true or false. why = what a person wrote.
 	var why = '';
 	function sure( what, button ) {
-		// Lane clean: here a person writes a reason.
-		if ( 'meant' === what ) {
-			why = window.prompt( button.getAttribute( 'data-confirm' ), '' );
-			return Promise.resolve( null !== why );
+		var q = window.guardnginPop.of( button );
+		function pop( q ) {
+			return window.guardnginPop.ask( q ).then( function ( answer ) {
+				why = answer ? answer.why : '';
+				return !! answer;
+			} );
 		}
 		if ( 'formtest' !== what ) {
-			return Promise.resolve( ( ! button.getAttribute( 'data-confirm' ) && 'fix' !== what ) || window.confirm( button.getAttribute( 'data-confirm' ) || button.getAttribute( 'data-title' ) + '?' ) );
+			return q ? pop( q ) : Promise.resolve( true );
 		}
 		return send( 'formask', { form: button.getAttribute( 'data-form' ), every: button.getAttribute( 'data-every' ) || '' } ).then( function ( r ) {
 			if ( ! r.success ) {
 				message( r.data, true );
+				return false;
 			}
-			return r.success && window.confirm( r.data.message );
+			return pop( { title: button.getAttribute( 'data-every' ) ? 'Test this form now, and every month?' : 'Test this form now?', text: r.data.message, yes: 'Send test' } );
 		} );
 	}
 
@@ -363,7 +412,13 @@
 	}
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '[data-do]' );
+		var row = e.target.closest( '.gn-area > summary' );
 		var card, module, what, key;
+		if ( row ) {
+			e.preventDefault();
+			show( row.parentNode );
+			return;
+		}
 		if ( ! button ) {
 			return;
 		}
@@ -381,11 +436,12 @@
 			return;
 		}
 		busy = true;
-		root.setAttribute( 'aria-busy', 'true' );
+		why = '';
 		sure( what, button ).then( function ( yes ) {
 			if ( ! yes ) {
 				return;
 			}
+			root.setAttribute( 'aria-busy', 'true' );
 			button.setAttribute( 'aria-disabled', 'true' );
 			if ( 'all' === what ) {
 				return all();
@@ -395,7 +451,7 @@
 				return alone( module );
 			}
 			message( slow );
-			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', every: button.getAttribute( 'data-every' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '', why: 'meant' === what ? why : '' } ).then( function ( r ) {
+			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', every: button.getAttribute( 'data-every' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '', why: why } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
 					button.checked = ! button.checked;
@@ -404,7 +460,7 @@
 					put( r.data );
 					key = r.data.key;
 					if ( 'undo' === what && ! board ) {
-						button.replaceWith( 'Undone' );
+						button.replaceWith( 'Taken back' );
 					}
 				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.

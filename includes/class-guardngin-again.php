@@ -183,6 +183,8 @@ class GuardNgin_Again {
 		if ( ! $lock ) {
 			return; // Somebody is checking by hand.
 		}
+		GuardNgin_Pictures::mend(); // lane pictures-late
+		GuardNgin_New_Address::look(); // lane missing
 		$more = false;
 		if ( ! is_array( GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND ) ) ) {
 			GuardNgin_Job::clock();
@@ -190,6 +192,7 @@ class GuardNgin_Again {
 			GuardNgin_Job::clock( null );
 		}
 		GuardNgin_Lock::give( $lock );
+		GuardNgin_Schedule::read_timers(); // lane pictures-late: others have planned something meanwhile.
 		self::plan( $more );
 	}
 

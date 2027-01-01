@@ -1,49 +1,142 @@
 /* Only for the dashboard and the history of GuardNgin. Colours and parts are in ui.css. */
 .gn-strong { font-weight: 600; font-size: 16px; }
+/* What the check says, under the plain words of the same point. */
+.gn-strong + .gn-item > p:first-child b { font-weight: 500; }
 .gn .gn-ask { color: var(--gn-text-2); }
 .gn[aria-busy="true"] .gn-btn:not(:disabled) { cursor: progress; }
 
-/* A row with its button. The text opens the details. */
+/* A row with its button. The text opens the details, and then the button goes below them, with "Ignore" beside it. */
+.gn-act { flex-wrap: wrap; }
 .gn-act > .gn-btn { flex: none; max-width: 40%; }
 .gn-about { flex: 1; min-width: 0; }
-.gn-about .gn-arrow { display: inline-block; margin-left: 6px; vertical-align: -1px; }
-.gn-about .gn-item { padding: 14px 0 6px; border: 0; }
-.gn-act:has(> [open]) { align-items: flex-start; padding-top: 16px; }
+/* The arrow belongs to the text that opens, and stands behind the button, at the end of the row as everywhere. */
+.gn .gn-act { position: relative; padding-inline-end: 54px; }
+.gn-about .gn-arrow { position: absolute; top: calc(50% - 22px); inset-inline-end: 7px; box-sizing: content-box; padding: 13px; }
+.gn-about[open] .gn-arrow { top: 5px; }
+.gn-about[open] { flex-basis: calc(100% - 40px); }
+.gn .gn-act > .gn-later { display: none; }
+.gn .gn-act > [open] ~ .gn-later { display: inline-flex; }
+.gn .gn-act > [open] + .gn-btn { margin-inline-start: 40px; background: var(--gn-accent); color: var(--gn-on-accent); }
+.gn .gn-act > [open] + .gn-btn:hover { background: var(--gn-accent-hover); }
+.gn-act:has(> [open]) { align-items: flex-start; padding-top: 16px; padding-bottom: 22px; }
+
+/* What a check has found: the name of a fact, and the fact. A file has a line of its own. */
+.gn-facts { margin: 0; }
+.gn-strong + .gn-item > .gn-facts { margin-top: 8px; }
+.gn-facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 2px 16px; padding: 10px 0; border-top: 1px solid var(--gn-line); }
+.gn-facts dt { color: var(--gn-text-2); }
+.gn-facts dd { display: flex; flex-direction: column; gap: 4px; margin: 0; overflow-wrap: anywhere; }
+.gn-facts code { display: block; margin: 0; line-height: inherit; }
+.gn-facts span:not(:only-child) > code { display: inline; }
+.gn-facts + p { padding-top: 10px; border-top: 1px solid var(--gn-line); }
+@media (min-width: 641px) {
+	/* A row with one line has air enough above its text. */
+	.gn-notice .gn-fold > .gn-in { margin-top: -8px; }
+}
+@media (max-width: 640px) {
+	/* A long name of a file needs the whole width. */
+	.gn-facts > div { grid-template-columns: minmax(0, 1fr); }
+	/* The text has the whole width too, and the button stands below it. The arrow stays beside the text. */
+	.gn-about { position: relative; flex-basis: calc(100% - 37px); }
+	.gn-about .gn-arrow { inset-inline-end: -51px; }
+	.gn-about[open] .gn-arrow { top: -11px; }
+	.gn .gn-act > .gn-about + .gn-btn { margin-inline-start: 37px; }
+}
 
 /* What a check says itself */
 .gn-item { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 14px 0; border-top: 1px solid var(--gn-line); overflow-wrap: anywhere; }
-.gn-more > div > .gn-item:first-child, .gn-lines .gn-item { border-top: 0; padding-top: 0; }
+.gn-more > div > .gn-item:first-child, .gn-lines .gn-item, .gn-in > .gn-item, .gn-about > .gn-item { border-top: 0; padding: 0; }
+.gn-about > .gn-item { margin-top: 14px; }
+.gn-item + .gn-item { margin-top: 2px; padding-top: 14px; border-top: 1px solid var(--gn-line); }
 .gn-item > p { color: var(--gn-text-2); white-space: pre-line; }
-.gn-item .gn-plain { margin-left: -10px; }
 .gn-item > p b { color: var(--gn-text); font-weight: 600; }
 .gn-item .gn-btns { margin-top: 6px; }
-.gn-where { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 10px; border-radius: 10px; background: var(--gn-soft); color: var(--gn-text); font-size: 14px; font-weight: 600; }
 .gn .gn-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .gn .gn-switch input { appearance: auto; width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--gn-accent); }
 .gn .gn-switch input::before { content: none; }
 
-/* The parts of the website */
-.gn-areas { border-top: 1px solid var(--gn-line); background: #FAFBFC; }
-.gn-areas > .gn-fold > .gn-row { min-height: 56px; padding: 8px 20px; }
-/* On a phone the note gives way first, then the name, and neither of them falls into single letters. */
-.gn-areas > .gn-fold > .gn-row > .gn-who { flex: 1 1 122px; min-width: 80px; }
-.gn-areas > .gn-fold > .gn-row > .gn-note { flex: 0 20 auto; min-width: 70px; text-align: right; }
-.gn-areas > .gn-fold:first-child > .gn-row { border-top: 0; }
-.gn-areas > .gn-fold .gn-in { font-size: 14px; }
+/* All areas: a table with two columns. Without JavaScript an open one takes the whole width. */
+.gn-table { display: grid; grid-template-columns: 1fr 1fr; }
+.gn-area { min-width: 0; }
+.gn-area[open] { grid-column: 1 / -1; }
+.gn-area > summary { display: flex; align-items: center; gap: 12px; min-height: 55px; margin-top: -1px; padding: 8px 20px; border-top: 1px solid var(--gn-line); }
+.gn-area:not([open]) > summary:hover { background: #F6F7FA; }
+.gn .gn-area > summary:focus-visible { outline-offset: -3px; }
+.gn-area > summary > b { flex: 1; min-width: 0; font-size: var(--gn-size-row); font-weight: 500; }
+.gn-area > summary > .gn-is { text-align: right; }
+.gn-area > .gn-in { padding: 6px 20px 22px; }
+.gn .gn-about-area { color: var(--gn-text-2); text-wrap: pretty; }
+.gn-end { justify-content: flex-end; }
+
+/* The pictures: what they save, and how far the work is */
+.gn-pics { display: flex; flex-direction: column; gap: 20px; padding: 26px 30px; }
+.gn-pics > div { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 36px; }
+.gn-big { flex: 1 1 180px; }
+.gn-big strong { display: block; font-size: 48px; line-height: 1; font-weight: 600; letter-spacing: -.04em; }
+.gn-big span { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; }
+.gn-much { flex: 2 1 260px; }
+.gn .gn-much p { display: flex; justify-content: space-between; margin-top: 8px; color: var(--gn-text-2); font-size: 14px; }
+.gn .gn-pics > p { color: var(--gn-text-2); font-size: 14px; }
+.gn .gn-pics > div + p { padding-top: 14px; border-top: 1px solid var(--gn-line); }
+.gn-pics p b { color: var(--gn-text); font-weight: 600; }
+
 .gn-lines { gap: 0; }
 .gn-lines > li { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--gn-line); }
 .gn-lines > li:first-child { border-top: 0; }
 .gn-lines .gn-item { padding: 0; }
 /* Every line says in a word what it is. */
-.gn-in[data-module] > .gn-lines > li { flex-direction: row; gap: 4px 16px; }
-.gn-tag { flex: 0 0 124px; color: var(--gn-text-2); font-weight: 600; }
-.gn-is-ok .gn-item > p b { font-weight: 400; }
+.gn-in[data-module] > .gn-lines > li { gap: 4px; }
+/* What is good needs only its sign before the text, and a fact not even that. A screen reader says the word. */
+.gn-in[data-module] > .gn-lines > .gn-line-ok { flex-direction: row; gap: 10px; }
+.gn-in[data-module] > .gn-lines > .gn-line-ok > .gn-is { align-items: flex-start; padding-top: 2px; }
+.gn-line-ok > .gn-is > span, .gn-line-info > .gn-is:not([class*="gn-is-"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gn-line-ok .gn-item > p b { font-weight: 400; }
+
+/* History: places at the left, filters on top, lines under days */
+.gn-wide { --gn-page: 1040px; }
+.gn-hist { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 28px; align-items: start; }
+.gn-hist > div { min-width: 0; }
+.gn-side { position: sticky; top: 44px; display: flex; flex-direction: column; gap: 4px; }
+.gn .gn-side a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--gn-text-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.gn .gn-side a:hover { background: var(--gn-soft); }
+.gn .gn-side a[aria-current] { background: var(--gn-soft); color: var(--gn-text); }
+.gn-side span { flex: 1; }
+.gn-side em { font-size: 14px; font-style: normal; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gn-top-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 38px; margin-bottom: 20px; }
+.gn .gn-chip { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: 19px; box-shadow: inset 0 0 0 1px var(--gn-line); color: var(--gn-text-2); font-size: 14px; font-weight: 600; text-decoration: none; }
+.gn .gn-chip:hover { color: var(--gn-text); background: var(--gn-surface); }
+.gn .gn-chip[aria-current] { background: var(--gn-accent); color: var(--gn-on-accent); box-shadow: none; }
+.gn-when { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.gn .gn-when select { min-height: 38px; margin: 0; padding: 0 30px 0 14px; border: 0; border-radius: 19px; background-color: var(--gn-soft); color: var(--gn-text); font-size: 14px; font-weight: 600; box-shadow: none; }
+.gn-day { display: flex; flex-direction: column; gap: 10px; margin-bottom: 26px; }
+.gn .gn-day h3 { color: var(--gn-text-2); font-size: 15px; font-weight: 600; }
+.gn-hist .gn-row { min-height: 60px; padding: 10px 20px; gap: 14px; }
+.gn-hist time { flex: 0 0 48px; color: var(--gn-text-2); font-size: 14px; font-variant-numeric: tabular-nums; scroll-margin-top: 120px; }
+.gn-hist .gn-ic { flex: none; }
+.gn-hist .gn-lines { padding: 0 20px 16px 116px; color: var(--gn-text-2); }
+.gn-hist .gn-lines > li { flex-direction: row; align-items: baseline; padding: 4px 0; border: 0; }
+.gn .gn-btn.gn-small { min-height: 36px; padding: 0 16px; font-size: 14px; }
+.gn-hist .gn-empty + .gn-older, .gn-hist .gn-empty + .gn-note, .gn-hist .gn-day + .gn-note { margin-top: 20px; }
+.gn-older { display: flex; justify-content: center; }
+.gn-older + .gn-note { margin-top: 20px; }
+.gn-hist .gn-new { margin-left: 0; white-space: nowrap; }
+.gn .gn-new-now { color: var(--gn-urgent); }
 
 /* A live region has to be there before it says something. Without a text it takes no place. */
 #gn-progress:empty { margin-top: -8px; }
 
+@media (max-width: 782px) {
+	.gn-hist { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+	.gn-side { position: relative; top: 0; flex-direction: row; margin: 0 -6px; padding: 0 6px 4px; overflow-x: auto; }
+	.gn .gn-side a { flex: none; gap: 8px; }
+	.gn-side em { display: none; }
+	.gn .gn-chip, .gn .gn-when select, .gn .gn-btn.gn-small { min-height: 44px; border-radius: 22px; }
+}
 @media (max-width: 640px) {
-	.gn-in[data-module] > .gn-lines > li { flex-direction: column; }
-	.gn-tag { flex: none; }
-	.gn-areas > .gn-fold > .gn-row { padding: 8px 16px; }
+	.gn-when { margin-left: 0; }
+	.gn-hist .gn-row { padding: 10px 16px; gap: 12px; }
+	.gn-hist .gn-lines { padding: 0 16px 14px; }
+	.gn-table { grid-template-columns: 1fr; }
+	.gn-area > summary { padding: 8px 16px; }
+	.gn-pics { padding: 22px 20px; }
 }

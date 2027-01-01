@@ -487,7 +487,8 @@ oldpics( 'numbers', static function () use ( $P ) {
 	update_post_meta( 11, $P::OLD, array( 'n' => 1, 'tries' => 0 ) );
 	$s = $P::saved();
 	same( 'numbers: a deleted picture is out', array( 2, 2, $all['before'] - $one[0], $all['after'] - $one[1] ), array( $s['done'], $s['all'], $s['before'], $s['after'] ) );
-	// Sizes made again: out until its copies are checked.
+	// Sizes made again, and one of them had no copy any more: out until its copies are checked.
+	unlink( $P::files( 11 )[0] . '.webp' );
 	$P::uploaded( get_post_meta( 11, '_wp_attachment_metadata' ), 11 );
 	same( 'numbers: made again, from the start', array( 1, 2, '' ), array( $P::saved()['done'], $P::saved()['all'], get_post_meta( 11, $P::OLD ) ) );
 	night();

@@ -47,6 +47,20 @@ class GuardNgin_Redirects {
 	/** Parts of a query that only say where the visitor came from. */
 	const TRACK = '~^(utm_\w+|gclid|gbraid|wbraid|gad_\w+|gclsrc|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_[ce]id|_ga|_gl|srsltid|li_fat_id|epik|hsa_\w+|_hs\w+|vero_id|mkt_tok)$~i';
 
+	/**
+	 * Who asks, by what the program says about itself. Also for the database, which has no "not followed by": so "bot" has its end with it, and
+	 * the phones of CUBOT are taken out before. Small letters, and no quotes.
+	 */
+	const BROWSER = '^(Mozilla|Opera)/.{12}';
+	const ROBOT   = 'bot([^a-z]|$)|crawl|spider|slurp|scan|monitor|preview|externalhit|lighthouse|compatible; [a-ln-z]|https?://';
+	const PROGRAM = 'headless|phantomjs|puppeteer|playwright|python|curl/|wget/|okhttp|go-http';
+
+	/** What nobody types and no page links: programs, parts of WordPress, sitemaps under any name, phone links. /index.php/about/ is a real one. */
+	const SCAN = '~\.(php\d?|env|sql|zip|gz|tar|rar|bak|old|git|ya?ml|json|aspx?|jsp|cgi|ini|log|sh|swp|shtml|js|map|action|do)$|(?<!/index)\.php\d?/|/\.|^(/[^/]+)?/(wp-admin|wp-includes|wp-json|wp-login|wp-content/(plugins|themes)|xmlrpc|cgi-bin|vendor|phpmyadmin|administrator|admin|owa|ecp)(/|$)|/[^/]*site[-_]?map[^/]*\.(xml|txt|html?)$|wlwmanifest|apple-touch-icon|browserconfig|(ads|app-ads|llms|security|humans)\.txt$|author=|<|%3C|%00|/(tel|mailto|sms|callto|javascript)(:|%3a)~i';
+
+	/** Names of folders that robots try alone. A page can have such a name, so they are in the list on the page of the redirects. */
+	const GUESS = '~^/(blog/)?(wp|wordpress|new|old|bk|bc|backup)/?$~i';
+
 	/** Longest address that is looked at. */
 	const LONG = 2000;
 
@@ -106,7 +120,7 @@ class GuardNgin_Redirects {
 	 * @return bool Are the files there? In the middle of an update one can be missing, and PHP would stop at it.
 	 */
 	public static function load() {
-		foreach ( array( 'lock', 'redirect-list', 'redirect-test', 'redirect-slugs', 'redirect-move', 'redirect-out', 'redirect-care', 'redirect-rest' ) as $guardngin_name ) {
+		foreach ( array( 'tools', 'lock', /* lane missing */ 'own-visit', 'missing', 'redirect-list', 'redirect-test', 'redirect-slugs', 'redirect-move', 'redirect-out', 'redirect-care', 'redirect-rest' ) as $guardngin_name ) {
 			if ( ! class_exists( 'GuardNgin_' . ucwords( str_replace( '-', '_', $guardngin_name ), '_' ), false ) ) {
 				$file = __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
 				if ( ! is_file( $file ) ) {
@@ -644,12 +658,16 @@ class GuardNgin_Redirects {
 	}
 
 	/**
-	 * Is this a request of GuardNgin itself?
+	 * Is this a request of our own? It is no visit, neither here nor at a redirect.
 	 *
-	 * @return bool
+	 * @return bool Also when the file for this is missing: in the middle of an update nothing is counted.
 	 */
 	private static function is_guard() {
-		return self::$look || ( isset( $_SERVER['HTTP_USER_AGENT'] ) && false !== strpos( (string) $_SERVER['HTTP_USER_AGENT'], 'GuardNgin/' ) ); // phpcs:ignore WordPress.Security
+		if ( self::$look || ( ! class_exists( 'GuardNgin_Own_Visit', false ) && ! is_file( __DIR__ . '/class-guardngin-own-visit.php' ) ) ) {
+			return true;
+		}
+		require_once __DIR__ . '/class-guardngin-own-visit.php';
+		return GuardNgin_Own_Visit::is();
 	}
 
 	// ---------------------------------------------------------------- GuardNgin looks at its own website.
@@ -708,10 +726,7 @@ class GuardNgin_Redirects {
 	 */
 	public static function missed() {
 		$is = self::state();
-		if ( ! $is['v'] || ! is_404() || self::other() || self::is_guard() || 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) || ! self::counts( self::$asked ) || self::is_robot( isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '' ) ) { // phpcs:ignore WordPress.Security -- only compared, never kept.
-			return;
-		}
-		if ( is_user_logged_in() && current_user_can( 'edit_posts' ) ) {
+		if ( ! $is['v'] || ! is_404() || self::other() || 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) || ! self::counts( self::$asked ) || self::is_guard() ) {
 			return;
 		}
 		self::load() && self::seen( self::$asked );
@@ -719,23 +734,54 @@ class GuardNgin_Redirects {
 
 	/**
 	 * Count this address. Of the page where the visitor came from only one thing is kept: was it another website? Then the address stands
-	 * there in a link, or in a search.
+	 * there in a link, or in a search. Of a robot or a program only that it was one.
 	 *
 	 * @param string $url Address.
 	 */
 	public static function seen( $url ) {
 		$from = isset( $_SERVER['HTTP_REFERER'] ) ? $_SERVER['HTTP_REFERER'] : ''; // phpcs:ignore WordPress.Security -- only compared, never kept.
-		GuardNgin_Redirect_Care::count( self::parts( $url )[0], is_string( $from ) && preg_match( '~^https?://[^/?#\s]+\.~i', $from ) && ! self::is_own( $from ) );
+		$from = is_string( $from ) && preg_match( '~^https?://[^/?#\s]+\.~i', $from ) ? $from : '';
+		$who  = self::who( isset( $_SERVER['HTTP_USER_AGENT'] ) ? $_SERVER['HTTP_USER_AGENT'] : '' ); // phpcs:ignore WordPress.Security -- only compared, never kept.
+		$own  = '' !== $from && self::is_own( $from );
+		$path = self::parts( $url )[0];
+		if ( ! $who && $own && self::key( self::parts( $from )[0] ) === self::key( $path ) ) {
+			$who = 'robot'; // It names the address itself as the page before. Robots do that, a browser does not.
+		}
+		GuardNgin_Redirect_Care::count( $path, ! $who && '' !== $from && ! $own, $who );
 	}
 
 	/**
-	 * Does this program say itself that it is a robot, or a tool? Asked at this moment only, and kept nowhere.
+	 * What does this program say about itself? Asked at this moment only, and kept nowhere.
 	 *
-	 * @param mixed $agent What the program says about itself.
+	 * @param mixed $agent User agent.
+	 * @return string robot, program, or empty = a browser.
+	 */
+	public static function who( $agent ) {
+		if ( is_string( $agent ) && preg_match( '~' . self::ROBOT . '~', str_replace( 'cubot', '', strtolower( $agent ) ) ) ) {
+			return 'robot';
+		}
+		return is_string( $agent ) && preg_match( '~' . self::BROWSER . '~i', $agent ) && ! preg_match( '~' . self::PROGRAM . '~i', $agent ) ? '' : 'program';
+	}
+
+	/**
+	 * Did a program ask for this that looks for holes, or for files that any website may have?
+	 *
+	 * @param string $path Path, without its query.
 	 * @return bool
 	 */
-	public static function is_robot( $agent ) {
-		return ! is_string( $agent ) || strlen( $agent ) < 20 || preg_match( '~(?<!cu)bot(?![a-z])|crawl|spider|slurp|scan|monitor|preview|externalhit|headless|https?://|^(curl|wget|python|go-http|java|okhttp|libwww|perl|ruby|php|node|axios|guzzle|wordpress|apache-http)~i', $agent );
+	public static function is_scan( $path ) {
+		// Only signs, such as /-/-/-/.
+		return ( strlen( $path ) > 1 && ! preg_match( '~[a-z0-9\x80-\xff]~i', rawurldecode( $path ) ) ) || 1 === preg_match( self::SCAN, $path );
+	}
+
+	/**
+	 * Is this only the name of a folder that robots try?
+	 *
+	 * @param string $path Path, without its query.
+	 * @return bool
+	 */
+	public static function is_guess( $path ) {
+		return 1 === preg_match( self::GUESS, $path );
 	}
 
 	/**
@@ -770,16 +816,16 @@ class GuardNgin_Redirects {
 	}
 
 	/**
-	 * Is this an address that a visitor may have looked for? Not a guess of a robot, not one with an email address in it.
+	 * Is this an address that a visitor may have looked for, and that may be kept? Not a scan, not one with an email address in it.
 	 *
 	 * @param string $url Address.
 	 * @return bool
 	 */
 	public static function counts( $url ) {
 		$path = self::parts( $url )[0];
-		if ( strlen( $path ) > 300 || preg_match( '~@|%[0-9A-F]{2}|[\x00-\x1F]|^/$~', $path ) || self::is_secret( $path ) ) {
+		if ( strlen( $path ) > 300 || preg_match( '~@|%[0-9A-F]{2}|[\x00-\x1F]|^/$~', $path ) || self::is_scan( $path ) || self::is_secret( $path ) ) {
 			return false;
 		}
-		return ! preg_match( '~\.(php\d?|env|sql|zip|gz|tar|rar|bak|old|git|ya?ml|json|aspx?|jsp|cgi|ini|log|sh|swp|shtml|js|css|map|action|do|txt|xml|woff2?|ttf|ico|webmanifest)$|/\.|^(/[^/]+)?/(wp-admin|wp-includes|wp-json|wp-login|wp-content/(?!uploads/)|xmlrpc|cgi-bin|vendor|phpmyadmin|administrator|admin|backup|wordpress|wp|old|new|blog/wp)(/|$)|wlwmanifest|apple-touch-icon|browserconfig|/(feed|embed|trackback|amp)/?$|author=|[<>"{}|\\\\^`]|/(tel|mailto|sms|callto|javascript):|(/-){2,}/?$~i', $path );
+		return ! preg_match( '~\.(css|txt|xml|woff2?|ttf|ico|webmanifest)$|^(/[^/]+)?/wp-content/(?!uploads/)|/(feed|embed|trackback|amp)/?$|[<>"{}|\\\\^`]~i', $path );
 	}
 }

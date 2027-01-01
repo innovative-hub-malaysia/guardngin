@@ -58,6 +58,9 @@ class GuardNgin_Tidy {
 	/** So many seconds for the tables of one night. */
 	const NIGHT = 10;
 
+	/** lane missing: the tables of GuardNgin itself. There is never a point about them. */
+	const OWN = array( 'guardngin_redirects', 'guardngin_missed', 'guardngin_copy' );
+
 	/** Files of a test that is running. They go when PHP stops. @var array */
 	private static $open = array();
 
@@ -551,7 +554,35 @@ class GuardNgin_Tidy {
 	// ---------------------------------------------------------------- Tables.
 
 	/**
-	 * Tables of the old type MyISAM, and which of them GuardNgin changes.
+	 * lane missing: the tables of GuardNgin itself that an earlier version made with the old type get the new one, without a word. In a
+	 * network also those of the other websites.
+	 *
+	 * @param array $status Rows of SHOW TABLE STATUS.
+	 */
+	public static function own( $status ) {
+		$old = array();
+		foreach ( $status as $r ) {
+			if ( 'MyISAM' === $r->Engine && self::is_own( $r->Name ) && (int) $r->Data_length + (int) $r->Index_length <= self::LARGE ) {
+				$old[] = $r->Name;
+			}
+		}
+		if ( $old && GuardNgin_Tools::has_innodb() ) {
+			self::turn( $old, 'InnoDB', self::NIGHT, false );
+		}
+	}
+
+	/**
+	 * Is this a table of GuardNgin?
+	 *
+	 * @param string $table Full name.
+	 * @return bool
+	 */
+	private static function is_own( $table ) {
+		return 1 === preg_match( '~^' . preg_quote( $GLOBALS['wpdb']->base_prefix, '~' ) . '(\d+_)?(' . implode( '|', self::OWN ) . ')$~iD', $table );
+	}
+
+	/**
+	 * Tables of the old type MyISAM, and which of them GuardNgin changes. Not its own ones, see own().
 	 *
 	 * @param array|null $status Rows of SHOW TABLE STATUS, when they are known already.
 	 * @return array change = names, smallest first. stay = name => why.
@@ -563,7 +594,7 @@ class GuardNgin_Tidy {
 		$all    = array();
 		foreach ( $status as $r ) {
 			$all[] = $r->Name;
-			if ( 'MyISAM' === $r->Engine ) {
+			if ( 'MyISAM' === $r->Engine && ! self::is_own( $r->Name ) ) {
 				$old[ $r->Name ] = (int) $r->Data_length + (int) $r->Index_length;
 			}
 		}
@@ -571,7 +602,7 @@ class GuardNgin_Tidy {
 			return array( 'change' => array(), 'stay' => array() );
 		}
 		asort( $old );
-		$can   = in_array( strtoupper( (string) $wpdb->get_var( "SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE = 'InnoDB'" ) ), array( 'YES', 'DEFAULT' ), true );
+		$can   = GuardNgin_Tools::has_innodb();
 		$text  = (array) $wpdb->get_col( "SELECT DISTINCT TABLE_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND INDEX_TYPE = 'FULLTEXT'" );
 		$ask   = (bool) $wpdb->last_error;
 		$known = get_option( self::STAYS );
@@ -708,9 +739,10 @@ class GuardNgin_Tidy {
 	 * @param array  $names   Tables, from the database itself.
 	 * @param string $type    InnoDB or MyISAM.
 	 * @param int    $seconds Start no table after so many seconds.
+	 * @param bool   $note    Write each one into the line of History before.
 	 * @return array done = names, failed = name => what the database said. A table that was busy is in neither.
 	 */
-	private static function turn( $names, $type, $seconds ) {
+	private static function turn( $names, $type, $seconds, $note = true ) {
 		global $wpdb;
 		$out  = array( 'done' => array(), 'failed' => array() );
 		$end  = GuardNgin_Rules::now() + $seconds;
@@ -722,7 +754,7 @@ class GuardNgin_Tidy {
 				if ( GuardNgin_Rules::now() >= $end ) {
 					break;
 				}
-				if ( ! GuardNgin_Fixes::note( array(), array( 'tables' => array_merge( $out['done'], array( $name ) ) ) ) ) {
+				if ( $note && ! GuardNgin_Fixes::note( array(), array( 'tables' => array_merge( $out['done'], array( $name ) ) ) ) ) {
 					break;
 				}
 				$table = '`' . str_replace( '`', '``', $name ) . '`';

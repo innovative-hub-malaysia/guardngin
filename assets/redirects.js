@@ -122,15 +122,28 @@
 		} );
 	}
 
+	// What the tests ask a person.
+	function sure( is ) {
+		var other = 'other' === is.ask;
+		message( '' );
+		return window.guardnginPop.ask( {
+			title: other ? 'Lead visitors to another website?' : 'Save it without a test?',
+			text: other ? is.message.replace( /\s*Is this right\?$/, '' ) : is.message,
+			yes: other ? 'Yes, lead them there' : 'Yes, save it'
+		} );
+	}
+
 	// Add one. A question of the tests is asked once, and the answer goes with the next try.
 	function one( row, yes ) {
 		return send( 'add', { list: JSON.stringify( [ row ] ), yes: yes.join( ',' ) } ).then( function ( r ) {
 			var is = r.success ? r.data.done[ 0 ] : { ok: false, message: r.data };
-			if ( ! is.ok && is.ask && yes.indexOf( is.ask ) < 0 && window.confirm( is.message ) ) {
-				return one( row, yes.concat( is.ask ) );
+			function end() {
+				message( is.message, ! is.ok || 'hidden' === is.code );
+				return is.ok;
 			}
-			message( is.message, ! is.ok || 'hidden' === is.code );
-			return is.ok;
+			return ! is.ok && is.ask && yes.indexOf( is.ask ) < 0 ? sure( is ).then( function ( answer ) {
+				return answer ? one( row, yes.concat( is.ask ) ) : end();
+			} ) : end();
 		} );
 	}
 
@@ -150,11 +163,13 @@
 	function change( id, row, yes ) {
 		return send( 'change', { id: id, list: JSON.stringify( row ), yes: yes.join( ',' ) } ).then( function ( r ) {
 			if ( ! r.success && r.data && r.data.ask ) {
-				if ( yes.indexOf( r.data.ask ) < 0 && window.confirm( r.data.message ) ) {
-					return change( id, row, yes.concat( r.data.ask ) );
-				}
-				message( r.data.message, true );
-				return false;
+				return ( yes.indexOf( r.data.ask ) < 0 ? sure( r.data ) : Promise.resolve( null ) ).then( function ( answer ) {
+					if ( answer ) {
+						return change( id, row, yes.concat( r.data.ask ) );
+					}
+					message( r.data.message, true );
+					return false;
+				} );
 			}
 			message( r.success ? r.data.message : r.data, ! r.success || 'hidden' === r.data.code );
 			return r.success;
@@ -344,13 +359,12 @@
 				return change( form.getAttribute( 'data-id' ), { active: 'on' === what }, [] ).then( list );
 			} );
 		} else if ( 'remove' === what || 'refuse' === what ) {
-			if ( 'remove' === what && ! window.confirm( 'Delete this redirect? Visitors of the old address see "not found" then.' ) ) {
-				return;
-			}
-			work( button, function () {
-				return send( what, { id: form.getAttribute( 'data-id' ) || 0, key: form.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
-					message( r.success ? r.data.message : r.data, ! r.success );
-					return 'remove' === what ? list() : missed();
+			( 'refuse' === what ? Promise.resolve( true ) : window.guardnginPop.ask( { title: 'Delete this redirect?', text: 'Visitors of the old address see "not found" then. This cannot be undone.', yes: 'Delete it', red: 1 } ) ).then( function ( yes ) {
+				return yes && work( button, function () {
+					return send( what, { id: form.getAttribute( 'data-id' ) || 0, key: form.getAttribute( 'data-key' ) || '' } ).then( function ( r ) {
+						message( r.success ? r.data.message : r.data, ! r.success );
+						return 'remove' === what ? list() : missed();
+					} );
 				} );
 			} );
 		} else if ( 'take' === what ) {

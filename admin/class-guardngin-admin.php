@@ -22,7 +22,7 @@ class GuardNgin_Admin {
 	 */
 	public static function init() {
 		foreach ( array( 'dashboard' => 'Dashboard', 'history' => 'History' ) as $tab => $title ) {
-			GuardNgin_UI::add( $tab, array( 'title' => $title, 'cap' => GuardNgin_Settings::cap(), 'show' => static function () use ( $tab ) {
+			GuardNgin_UI::add( $tab, array( 'title' => $title, 'wide' => 'history' === $tab, 'cap' => GuardNgin_Settings::cap(), 'show' => static function () use ( $tab ) {
 				require GUARDNGIN_DIR . 'admin/tab-' . $tab . '.php';
 			} ) );
 		}
@@ -89,17 +89,18 @@ class GuardNgin_Admin {
 			return;
 		}
 		wp_enqueue_style( 'guardngin-ui', GUARDNGIN_URL . 'assets/ui.css', array(), GUARDNGIN_VERSION );
+		wp_enqueue_script( 'guardngin-pop', GUARDNGIN_URL . 'assets/pop.js', array(), GUARDNGIN_VERSION, true ); // The scripts of all pages ask with it.
 		if ( 'toplevel_page_' . self::PAGE !== $hook ) {
 			return;
 		}
 		self::load();
 		wp_enqueue_style( 'guardngin', GUARDNGIN_URL . 'assets/admin.css', array( 'guardngin-ui' ), GUARDNGIN_VERSION );
-		wp_enqueue_script( 'guardngin', GUARDNGIN_URL . 'assets/admin.js', array(), GUARDNGIN_VERSION, true );
+		wp_enqueue_script( 'guardngin', GUARDNGIN_URL . 'assets/admin.js', array( 'guardngin-pop' ), GUARDNGIN_VERSION, true );
 		$names = array();
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
 			$names[ $id ] = GuardNgin_Words::area( $id );
 		}
-		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
+		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
 	}
 
 	/** Stop when this is not an administrator who clicked on this page. */
@@ -144,6 +145,9 @@ class GuardNgin_Admin {
 	 */
 	private static function done( $lock, $data ) {
 		GuardNgin_Lock::give( $lock );
+		if ( isset( $data['message'] ) ) {
+			$data['message'] = GuardNgin_Words::plain( $data['message'] );
+		}
 		wp_send_json_success( $data + array( 'html' => GuardNgin_Board::board() ) );
 	}
 

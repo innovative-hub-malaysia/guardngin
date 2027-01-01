@@ -26,6 +26,9 @@ class Redirect_Db {
 	public $dead = false;
 	/** The options at that moment. */
 	public $left = null;
+	/** lane missing: what the server says about InnoDB (DEFAULT, YES, NO, null = nothing), and the type of each table that was made. */
+	public $inno  = 'DEFAULT';
+	public $types = array();
 	private $db;
 
 	public function __construct() {
@@ -40,6 +43,30 @@ class Redirect_Db {
 				return 1;
 			},
 			'CRC32'        => 'crc32',
+			// lane missing: for the table of the plugin Redirection.
+			'REGEXP'          => static function ( $want, $text ) {
+				return null === $text ? null : (int) preg_match( '~' . $want . '~iu', $text );
+			},
+			'LEFT_'           => static function ( $text, $n ) {
+				return mb_substr( (string) $text, 0, $n );
+			},
+			'NO_SLASH'        => static function ( $text ) {
+				return rtrim( (string) $text, '/' );
+			},
+			'SUBSTRING'       => static function ( $text, $from ) {
+				return $from > 0 ? (string) mb_substr( (string) $text, $from - 1 ) : '';
+			},
+			'LOCATE'          => static function ( $what, $text, $from = 1 ) {
+				$at = $from > mb_strlen( (string) $text ) ? false : mb_stripos( (string) $text, $what, $from - 1 );
+				return false === $at ? 0 : $at + 1;
+			},
+			'CONCAT'          => static function ( ...$all ) {
+				return implode( '', $all );
+			},
+			'SUBSTRING_INDEX' => static function ( $text, $by, $n ) {
+				$all = explode( $by, (string) $text );
+				return implode( $by, $n > 0 ? array_slice( $all, 0, $n ) : array_slice( $all, $n ) );
+			},
 			'CONCAT_WS'    => static function ( $by, ...$all ) {
 				return implode( $by, array_filter( $all, static function ( $v ) {
 					return null !== $v;
@@ -79,7 +106,8 @@ class Redirect_Db {
 	}
 
 	private function run( $sql ) {
-		$this->asked[] = $sql;
+		$this->asked[]    = $sql;
+		$this->last_error = '';
 		if ( null !== $this->left ) {
 			throw new Exception( 'dead' );
 		}
@@ -89,7 +117,19 @@ class Redirect_Db {
 			throw new Exception( 'killed' );
 		}
 		if ( '' !== $this->refuse && false !== strpos( $sql, $this->refuse ) ) {
+			$this->last_error = 'refused';
 			return null;
+		}
+		// lane missing.
+		if ( strpos( $sql, 'information_schema.ENGINES' ) ) {
+			return $this->db->query( 'SELECT ' . ( null === $this->inno ? 'NULL' : $this->db->quote( $this->inno ) ) );
+		}
+		if ( preg_match( '~^CREATE TABLE IF NOT EXISTS `(\w+)`.*?( ENGINE=InnoDB)?$~s', $sql, $m ) ) {
+			if ( isset( $m[2] ) && ! in_array( $this->inno, array( 'DEFAULT', 'YES' ), true ) ) {
+				$this->last_error = "Unknown storage engine 'InnoDB'";
+				return null;
+			}
+			$this->types += array( $m[1] => isset( $m[2] ) ? 'InnoDB' : 'the usual one' );
 		}
 		if ( 0 === strpos( $sql, 'CREATE TABLE' ) ) {
 			$sql = preg_replace( array( '~\) DEFAULT CHARSET.*$~s', '~\bid bigint\(20\) unsigned NOT NULL AUTO_INCREMENT~', '~PRIMARY KEY  \(id\),~', '~,\s*KEY \w+ \([\w,]+\)~', '~ unsigned~', '~,\s*,~' ), array( ')', 'id INTEGER PRIMARY KEY AUTOINCREMENT', '', '', '', ',' ), $sql );
@@ -100,6 +140,9 @@ class Redirect_Db {
 			$sql = 'SELECT name FROM sqlite_master WHERE name = ' . $this->db->quote( stripslashes( $m[1] ) );
 		}
 		$sql = preg_replace( '~\bIF\(~', 'iif(', $sql );
+		// lane missing.
+		$sql = str_replace( array( ' LEFT(', "TRIM(TRAILING '/' FROM " ), array( ' LEFT_(', 'NO_SLASH(' ), $sql );
+		$sql = preg_replace( '~NOW\(\) - INTERVAL (\d+) DAY~', "datetime('" . gmdate( 'Y-m-d H:i:s' ) . "', '-$1 days')", $sql );
 		$sql = str_replace( 'INSERT IGNORE', 'INSERT OR IGNORE', $sql );
 		$sql = str_replace( 'ON DUPLICATE KEY UPDATE', 'ON CONFLICT(k, day) DO UPDATE SET', $sql );
 		$sql = preg_replace( "~LIKE '((?:[^']|'')*)'~", "LIKE '$1' ESCAPE '\\'", $sql );
@@ -136,7 +179,7 @@ class Redirect_Db {
 				);
 			},
 			$r->fetchAll( PDO::FETCH_ASSOC )
-		) : null;
+		) : array(); // As the real one: only last_error says that it was an error.
 	}
 
 	public function get_row( $sql ) {
@@ -175,5 +218,34 @@ class Redirect_Db {
 			return $out;
 		};
 		return $this->query( "UPDATE `$table` SET " . implode( ', ', $set( $new, $this ) ) . ' WHERE ' . implode( ' AND ', $set( $where, $this ) ) );
+	}
+}
+
+/** lane missing: the table of the plugin Redirection, empty. */
+function missing_table( $db ) {
+	$db->query( 'DROP TABLE IF EXISTS wp_redirection_404' );
+	$db->query( 'CREATE TABLE wp_redirection_404 (url TEXT, agent TEXT, referrer TEXT, ip TEXT, created TEXT)' );
+	$db->query( "CREATE TABLE IF NOT EXISTS wp_redirection_items (id INTEGER PRIMARY KEY, url TEXT, match_data TEXT, regex INTEGER DEFAULT 0, last_count INTEGER DEFAULT 0, last_access TEXT, status TEXT DEFAULT 'enabled', action_type TEXT DEFAULT 'url', action_code INTEGER DEFAULT 301, action_data TEXT DEFAULT '/n1/', match_type TEXT DEFAULT 'url', title TEXT)" );
+}
+
+/**
+ * Visits to an address that is not there.
+ *
+ * @param Redirect_Db $db  Database.
+ * @param string      $url Address.
+ * @param int         $n   How many.
+ * @param array       $is  who = different visitors, days = different days, agent, referrer, ip = one for all, last = time of the last one.
+ */
+function missing_add( $db, $url, $n, $is = array() ) {
+	$is  += array( 'who' => 5, 'days' => 3, 'agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0', 'referrer' => '', 'last' => gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) );
+	$rows = array();
+	for ( $i = 0; $i < $n; $i++ ) {
+		$ip     = array_key_exists( 'ip', $is ) ? $is['ip'] : '192.0.2.' . ( $i % $is['who'] + 10 );
+		$rows[] = '(' . implode( ', ', array_map( static function ( $v ) {
+			return null === $v ? 'NULL' : "'" . str_replace( "'", "''", $v ) . "'";
+		}, array( $url, $is['agent'], $is['referrer'], $ip, gmdate( 'Y-m-d H:i:s', strtotime( $is['last'] . ' UTC' ) - ( $i % $is['days'] ) * DAY_IN_SECONDS ) ) ) ) . ')';
+	}
+	foreach ( array_chunk( $rows, 200 ) as $part ) {
+		$db->query( 'INSERT INTO wp_redirection_404 (url, agent, referrer, ip, created) VALUES ' . implode( ', ', $part ) );
 	}
 }

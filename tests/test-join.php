@@ -587,7 +587,8 @@ group( 'join: History says what and who', static function () {
 	GuardNgin_Events::add( 'user', 'watch-admin-new', 'urgent', 'New administrator', array( 'login' => '<b>evil', 'user_id' => 8 ) );
 	ob_start();
 	require GUARDNGIN_DIR . 'admin/tab-history.php';
-	same( 'history: on the page, escaped', 1, substr_count( ob_get_clean(), 'New administrator: &lt;b&gt;evil' ) );
+	$html = ob_get_clean();
+	same( 'history: on the page, escaped', array( 1, 0 ), array( substr_count( $html, '<span>&lt;b&gt;evil</span>' ), substr_count( $html, '<b>evil' ) ) );
 } );
 
 group( 'join: the new version is on the dashboard at once', static function () {
@@ -704,10 +705,10 @@ group( 'join: a plain request has every class that it uses', static function () 
 		$is = array_merge( $is, late_classes( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", $loaded ) );
 	}
 	$may = array(
-		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
+		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.mend: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
 		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
-		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.due: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
+		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane redirect
 		'GuardNgin_Redirects::load() comes right before it'                    => 'redirects.seen: Redirect_Care',
 		'Only a fix comes here'                                                => 'rules.try_https: Https|rules.where: Tools',

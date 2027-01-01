@@ -82,13 +82,18 @@ function redirect_site( $url, $args ) {
 	}
 	list( $path, $query ) = $g::parts( $url );
 	$pages                = $GLOBALS['site']['pages'];
+	$other                = $path;
+	foreach ( array( $path . '?' . $query, $path ) as $try ) {
+		// "/a/?x=1" and "/a/?" = Redirection answers only to exactly this, "/a/" = whatever the query is.
+		$other = isset( $GLOBALS['site']['other'][ $try ] ) ? $try : $other;
+	}
 	$page                 = isset( $pages[ rtrim( $path, '/' ) . '/' ] ) ? $pages[ rtrim( $path, '/' ) . '/' ] : 0;
 	$vars                 = array_intersect( array( 's', 'p' ), array_map( static function ( $q ) {
 		return strtok( $q, '=' );
 	}, $g::query( $query ) ) );
 	$h                    = array();
-	if ( 'only' !== $look && 'none' !== $look && in_array( 'redirection/redirection.php', (array) get_option( 'active_plugins', array() ), true ) && isset( $GLOBALS['site']['other'][ $path ] ) ) {
-		return $say( $GLOBALS['site']['other'][ $path ][0], array( 'Location' => $GLOBALS['site']['other'][ $path ][1], 'X-Redirect-By' => 'redirection' ) );
+	if ( 'only' !== $look && 'none' !== $look && in_array( 'redirection/redirection.php', (array) get_option( 'active_plugins', array() ), true ) && isset( $GLOBALS['site']['other'][ $other ] ) ) {
+		return $say( $GLOBALS['site']['other'][ $other ][0], array( 'Location' => $GLOBALS['site']['other'][ $other ][1], 'X-Redirect-By' => 'redirection' ) );
 	}
 	$row = null;
 	if ( 'none' !== $look && empty( $GLOBALS['site']['cached'][ $path ] ) ) {
@@ -106,11 +111,14 @@ function redirect_site( $url, $args ) {
 	if ( $look ) {
 		$h[ $g::ANSWER ] = ( ! $page ? 'no' : ( '' !== $query && ! $vars ? 'same' : 'yes' ) ) . ( $row ? ' ' . $row->id : '' );
 	}
-	if ( $row && $row->code >= 300 && $row->code < 400 && ( $g::is_own( $g::target( $row, $path, $query ) ) || $g::seal( $row ) === $row->okay ) ) {
+	if ( $row && $row->code >= 300 && $row->code < 400 && $g::parts( $g::target( $row, $path, $query ) ) !== array( $path, $query ) && ( $g::is_own( $g::target( $row, $path, $query ) ) || $g::seal( $row ) === $row->okay ) ) {
 		return $say( (int) $row->code, $h + array( 'Location' => $g::target( $row, $path, $query ), 'X-Redirect-By' => 'GuardNgin' ) );
 	}
 	if ( is_string( $page ) ) {
 		return $say( 301, array( 'Location' => $page ) );
+	}
+	if ( 200 === $page && ! empty( $GLOBALS['site']['slash'] ) && '/' !== substr( $path, -1 ) ) {
+		return $say( 301, $h + array( 'Location' => $g::absolute( $path . '/' . ( '' === $query ? '' : '?' . $query ) ) ) );
 	}
 	return $say( $page ? $page : ( $row && $row->code >= 400 ? (int) $row->code : 404 ), $h );
 }
@@ -464,7 +472,7 @@ group( 'redirect: addresses that are not found', static function () {
 	foreach ( array(
 		'/project_category/leather-sofa/' => true, '/über-uns' => true, '/shop/new-sofa/' => true, '/wp-content/uploads/2024/a.jpg' => true,
 		'/' => false, '/wp-login.php' => false, '/.env' => false, '/x/.git/config' => false, '/wp-content/plugins/x/readme.txt' => false, '/a.php' => false, '/me@example.com/' => false,
-		'/reset/0123456789abcdef0123456789abcdef/' => false, '/feed/' => false, '/a<script>' => false, '/backup/' => false, '/tel:123' => false, '/caf%E9' => false, '/apple-touch-icon.png' => false,
+		'/reset/0123456789abcdef0123456789abcdef/' => false, '/feed/' => false, '/a<script>' => false, '/backup/' => true, '/tel:123' => false, '/caf%E9' => false, '/apple-touch-icon.png' => false,
 	) as $url => $want ) {
 		same( "counts $url", $want, $g::counts( $url ) );
 	}
@@ -586,9 +594,9 @@ group( 'redirect: somebody invents addresses', static function () {
 			$GLOBALS['links'][ $i + 1 ] = "https://www.example.com/$name/";
 		}
 	};
-	$ask   = static function ( $url, $outside, $days = array( 0, 1 ) ) use ( $g ) {
+	$ask   = static function ( $url, $outside, $days = array( 0, 1 ), $n = 2 ) use ( $g ) {
 		foreach ( $days as $day ) {
-			$GLOBALS['wpdb']->insert( 'wp_guardngin_missed', array( 'k' => $g::key( rtrim( $url, '/' ) ), 'day' => gmdate( 'Y-m-d', time() - $day * 86400 ), 'old' => $url, 'visits' => 2, 'outside' => (int) $outside ) );
+			$GLOBALS['wpdb']->insert( 'wp_guardngin_missed', array( 'k' => $g::key( rtrim( $url, '/' ) ), 'day' => gmdate( 'Y-m-d', time() - $day * 86400 ), 'old' => $url, 'visits' => $n, 'outside' => (int) $outside ) );
 		}
 	};
 	$made  = static function () {
@@ -603,12 +611,18 @@ group( 'redirect: somebody invents addresses', static function () {
 		$ask( '/' . ( 1990 + intdiv( $i, 12 ) ) . sprintf( '/%02d/', $i % 12 + 1 ) . ( $i % 2 ? 'page-no-1/' : 'page-no-2/' ), false );
 	}
 	$r = $night();
-	same( 'invented: no redirect, and nothing to do', array( 0, array( 'ok', 'info' ) ), array( $made(), array_column( $r, 'status' ) ) );
-	same( 'the notice names the pages with the same name', true, false !== strpos( $r['redirect-asked']['detail'], 'the same name' ) );
+	same( 'invented: no redirect, and nothing to do', array( 0, array( 'ok' ) ), array( $made(), array_column( $r, 'status' ) ) );
 	// The same, and every request names another website as the one before. Anybody can write that.
 	$GLOBALS['wpdb']->query( 'UPDATE wp_guardngin_missed SET outside = 1' );
 	$r = $night();
-	same( 'from another website: still nothing', array( 0, array( 'ok', 'info' ) ), array( $made(), array_column( $r, 'status' ) ) );
+	same( 'from another website: still nothing', array( 0, array( 'ok' ) ), array( $made(), array_column( $r, 'status' ) ) );
+	// Asked for often, and on many days: a person in our team looks. GuardNgin makes nothing.
+	$GLOBALS['wpdb']->query( 'DELETE FROM wp_guardngin_missed' );
+	for ( $i = 0; $i < 12; $i++ ) {
+		$ask( sprintf( '/1991/%02d/page-no-1/', $i + 1 ), true, array( 0, 1, 2 ), 4 );
+	}
+	$r = $night();
+	same( 'the same, and often', array( 0, array( 'redirect-suggest' ), 'Addresses for which GuardNgin has a suggestion: 12', 'team' ), array( $made(), array_keys( $r ), $r['redirect-suggest']['title'], GuardNgin_Tools::who( $r['redirect-suggest'] ) ) );
 	$begin();
 	foreach ( $names as $i => $name ) {
 		$ask( "/some-folder/$name/", true );
@@ -627,9 +641,8 @@ group( 'redirect: somebody invents addresses', static function () {
 	}
 	$r = $night();
 	same( 'never here, and everybody came from another website: no redirect', 0, $made() );
-	same( 'nobody is asked to do something', array( 0, array( 'ok', 'info' ) ), array( count( GuardNgin_Fixes::log() ), array_column( $r, 'status' ) ) );
+	same( 'nobody is asked to do something', array( 0, array( 'ok' ) ), array( count( GuardNgin_Fixes::log() ), array_column( $r, 'status' ) ) );
 	same( 'a person can take the page with the same name', array( array( '/contact/' ), true ), array( $c::match( '/qd/contact/' )['list'], in_array( '/qd/contact/', array_column( $c::missed(), 'old' ), true ) ) );
-	same( 'the notice says so', true, false !== strpos( $r['redirect-asked']['detail'], 'For 5 of them a page with the same name is here' ) );
 	// What the database knows is no invention, and it may look alike.
 	$begin();
 	foreach ( array_slice( $names, 0, 30 ) as $i => $name ) {
@@ -646,6 +659,8 @@ group( 'redirect: somebody invents addresses', static function () {
 	for ( $i = 0; $i < $c::MOST - 12; $i++ ) {
 		$GLOBALS['wpdb']->query( "INSERT INTO wp_guardngin_redirects (k, t, old, new, made, created) VALUES ('x$i', '', '/x$i/', '/page-no-1/', 'found', '2026-01-01 00:00:00')" );
 	}
+	$GLOBALS['wpdb']->query( 'UPDATE wp_guardngin_missed SET visits = 5' );
+	$GLOBALS['wpdb']->query( "INSERT INTO wp_guardngin_missed SELECT k, '" . gmdate( 'Y-m-d', time() - 5 * 86400 ) . "', old, 5, outside FROM wp_guardngin_missed WHERE day = '" . gmdate( 'Y-m-d' ) . "'" );
 	$night();
 	same( 'never more than this in total', $c::MOST, $made() );
 	$r = $night();
@@ -677,6 +692,12 @@ group( 'redirect: where a visitor came from', static function () {
 	same( 'another website, a search', array( '1', '1' ), array( $see( 'https://blog.other.test/list?user=jane' ), $see( 'https://www.google.com/' ) ) );
 	same( 'nothing of it is kept', false, strpos( json_encode( $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_guardngin_missed' ) ), 'google' ) );
 	same( 'nobody, an own page, no address', array( '0', '0', '0', '0', '0' ), array( $see( null ), $see( 'https://www.example.com/x/' ), $see( 'http://example.com/' ), $see( 'x' ), $see( array( 'https://a.test/' ) ) ) );
+	$see( 'https://www.example.com/Old/thing?x=1' );
+	same( 'the address itself as the page before: a robot', 'r', $GLOBALS['wpdb']->get_row( 'SELECT * FROM wp_guardngin_missed' )->k[0] );
+	$see( 'https://www.other.test/old/thing/' );
+	same( 'the same path on another website: a visitor', array( '1', false ), ( static function ( $row ) {
+		return array( $row->outside, 'r' === $row->k[0] );
+	} )( $GLOBALS['wpdb']->get_row( 'SELECT * FROM wp_guardngin_missed' ) ) );
 	$see( 'https://blog.other.test/' );
 	$_SERVER['HTTP_REFERER'] = '';
 	$g::seen( '/old/thing/' );
@@ -687,7 +708,7 @@ group( 'redirect: where a visitor came from', static function () {
 
 group( 'redirect: who counts as a visitor', static function () {
 	$is = static function ( $agent ) {
-		return (int) GuardNgin_Redirects::is_robot( $agent );
+		return GuardNgin_Redirects::who( $agent );
 	};
 	$people = array(
 		'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
@@ -695,7 +716,7 @@ group( 'redirect: who counts as a visitor', static function () {
 		'Mozilla/5.0 (Linux; Android 15; CUBOT X90) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
 		'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0',
 	);
-	same( 'people', array( 0, 0, 0, 0 ), array_map( $is, $people ) );
+	same( 'people', array( '', '', '', '' ), array_map( $is, $people ) );
 	$robots = array(
 		'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
 		'Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)',
@@ -706,7 +727,7 @@ group( 'redirect: who counts as a visitor', static function () {
 		'',
 		array( 'x' ),
 	);
-	same( 'robots', array( 1, 1, 1, 1, 1, 1, 1, 1 ), array_map( $is, $robots ) );
+	same( 'robots and programs', array( 'robot', 'robot', 'robot', 'program', 'program', 'robot', 'program', 'program' ), array_map( $is, $robots ) );
 } );
 
 /** Does the clean-up see Redirection as gone, with its folder or after somebody deleted it? */
@@ -743,8 +764,11 @@ group( 'redirect: the points about addresses that are not found', static functio
 	redirect_new( array( '/' => 200, '/company/about/' => 200 ) );
 	$c   = 'GuardNgin_Redirect_Care';
 	$db  = $GLOBALS['wpdb'];
+	// lane missing: so many visits in all, on three days, the last one so many days ago. With less than 10 on one day only.
 	$day = static function ( $url, $days, $n ) use ( $db ) {
-		$db->insert( 'wp_guardngin_missed', array( 'k' => GuardNgin_Redirects::key( rtrim( $url, '/' ) ), 'day' => gmdate( 'Y-m-d', time() - $days * 86400 ), 'old' => $url, 'visits' => $n ) );
+		foreach ( $n < 10 ? array( $n ) : array( $n - 8, 4, 4 ) as $i => $part ) {
+			$db->insert( 'wp_guardngin_missed', array( 'k' => GuardNgin_Redirects::key( rtrim( $url, '/' ) ), 'day' => gmdate( 'Y-m-d', time() - ( $days + $i ) * 86400 ), 'old' => $url, 'visits' => $part ) );
+		}
 	};
 	$is  = static function () use ( $c ) {
 		GuardNgin_Redirect_Test::fresh();
@@ -761,43 +785,32 @@ group( 'redirect: the points about addresses that are not found', static functio
 	same( 'nothing', array( 'content-404' ), array_keys( $is() ) );
 	$db->query( "INSERT INTO wp_posts (ID, post_name, post_title, post_content, post_status, post_type) VALUES (1, 'about', 'About us', 'x', 'publish', 'page'), (2, 'x', 'Prices', '<a href=\"/old-price/\">b</a>', 'publish', 'page')" );
 	$GLOBALS['links'] = array( 1 => 'https://www.example.com/company/about/', 2 => 'https://www.example.com/x/' );
-	$day( '/old-price/', 20, 5 );
-	$day( '/about.html', 1, 4 );
-	$day( '/nobody-knows/', 2, 6 );
-	$day( '/over/', 12, 9 );
+	$day( '/old-price/', 20, 15 );
+	$day( '/about.html', 1, 14 );
+	$day( '/nobody-knows/', 2, 16 );
+	$day( '/over/', 12, 19 );
 	$day( '/twice/', 1, 2 );
+	$day( '/nine/', 1, 9 );
 	$r = $is();
-	same( 'the ids: nobody knows whether /about.html was ever here', array( 'content-404-page', 'redirect-asked' ), array_keys( $r ) );
-	$db->query( "UPDATE wp_guardngin_missed SET outside = 1 WHERE old = '/about.html'" );
-	same( 'a visitor from another website proves nothing', array( 'content-404-page', 'redirect-asked' ), array_keys( $is() ) );
-	$db->query( "INSERT INTO wp_posts (ID, post_name, post_title, post_content, post_status, post_type) VALUES (7, 'z', 'Team', '<a href=\"/about.html\">b</a>', 'publish', 'page')" );
-	$r = $is();
-	same( 'a page here has the link', array( 'content-404-page', 'redirect-suggest', 'redirect-asked' ), array_keys( $r ) );
+	same( 'the ids', array( 'content-404-page', 'content-404', 'redirect-suggest' ), array_keys( $r ) );
 	$last = gmdate( 'Y-m-d', time() - 20 * DAY_IN_SECONDS );
-	$want = "ask Missing on pages of this website: 1 | Nothing is at /old-price/, and the page \"Prices\" names it (5 times, last on $last). Open the page, and put the right picture or link there.";
+	$want = "ask Missing on pages of this website: 1 | Nothing is at /old-price/, and the page \"Prices\" names it (15 times, last on $last). Open the page, and put the right picture or link there.";
 	same( 'a link on an own page: the same point as with the plugin Redirection', $want, $say( $r['content-404-page'], $want ) );
-	same( 'a suggestion', 'ask Addresses for which GuardNgin has a suggestion: 1 | /about.html (4).', $r['redirect-suggest'] );
-	same( 'only a notice, and what is over is not in it', 'info Addresses that visitors asked for and that do not exist: 1 | /nobody-knows/ (6).', $say( $r['redirect-asked'], 'info Addresses that visitors asked for and that do not exist: 1 | /nobody-knows/ (6).' ) );
+	same( 'a suggestion', 'ask Addresses for which GuardNgin has a suggestion: 1 | /about.html (14).', $r['redirect-suggest'] );
+	same( 'what is over is not in it, and what was asked for only some times', 'ask Addresses that visitors do not find: 1 | /nobody-knows/ (16).', $say( $r['content-404'], 'ask Addresses that visitors do not find: 1 | /nobody-knows/ (16).' ) );
 	// WordPress says "not found" for an address with words of its own behind it, although the page is there.
-	$day( '/clamshell/', 1, 6 );
+	$day( '/clamshell/', 1, 16 );
 	$GLOBALS['site']['pages']['/clamshell/'] = 200;
 	$r                                       = $is();
-	same( 'a page that opens is not in the list', array( false, '0' ), array( strpos( $r['redirect-asked'], 'clamshell' ), $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE old = '/clamshell/'" ) ) );
+	same( 'a page that opens is not in the list', array( false, '0' ), array( strpos( $r['content-404'], 'clamshell' ), $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE old = '/clamshell/'" ) ) );
 	GuardNgin_Redirect_List::refuse( array( GuardNgin_Redirects::key( '/about.html' ) ) );
-	same( 'somebody has said no', array( 'content-404-page', 'redirect-asked' ), array_keys( $is() ) );
+	same( 'somebody has said no', array( 'content-404-page', 'content-404' ), array_keys( $is() ) );
+	GuardNgin_Redirect_List::refuse( array( GuardNgin_Redirects::key( '/nobody-knows' ) ) );
 	// Somebody made the page.
 	$GLOBALS['site']['pages']['/old-price/'] = 200;
 	$r                                       = $is();
 	same( 'it is there now', 0, strpos( $r['content-404'], 'ok ' ) );
 	same( 'and out of the list', '0', $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE old = '/old-price/'" ) );
-	// A link on an own page, and it was asked for on one day only: the redirect comes by itself after another day. Until then nothing is said that is not so.
-	$db->query( "INSERT INTO wp_posts (ID, post_name, post_title, post_content, post_status, post_type) VALUES (8, 'y', 'Jobs', '<a href=\"/jobs/about/\">b</a>', 'publish', 'page')" );
-	$day( '/jobs/about/', 1, 4 );
-	$r = $is();
-	same( 'waits for the second day', array( false, true, false ), array( isset( $r['redirect-suggest'] ), false !== strpos( $r['redirect-asked'], '/jobs/about/ (4)' ), strpos( $r['redirect-asked'], 'No page of this website' ) ) );
-	$db->query( "DELETE FROM wp_guardngin_missed WHERE old = '/jobs/about/'" );
-	$r = $is();
-	same( 'no link: it is said', true, false !== strpos( $r['redirect-asked'], 'No page of this website has a link to them.' ) );
 	// By itself, with a line in History.
 	$day( '/old/about/', 1, 1 );
 	$day( '/old/about/', 3, 1 );
@@ -1261,6 +1274,475 @@ group( 'redirect: what Redirection has', static function () {
 	) );
 } );
 
+// lane missing.
+group( 'redirect: after the move', static function () {
+	$m    = 'GuardNgin_Redirect_Move';
+	$page = static function () {
+		require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
+		if ( ! function_exists( 'number_format_i18n' ) ) {
+			function number_format_i18n( $n ) {
+				return number_format( $n );
+			}
+		}
+		$f = new ReflectionMethod( 'GuardNgin_Redirect_Page', 'other' );
+		PHP_VERSION_ID < 80100 && $f->setAccessible( true );
+		return wp_strip_all_tags( str_replace( '</p>', ' ', $f->invoke( null ) ) );
+	};
+	$has  = static function ( $text, $part ) {
+		return false !== strpos( $text, $part ) ? $part : $text;
+	};
+	$run  = static function ( $items ) use ( $m ) {
+		redirect_new( array( '/' => 200, '/n1/' => 200 ) );
+		redirect_other( $items );
+		$GLOBALS['site']['other'] = array( '/a/' => array( 301, 'https://www.example.com/n1/' ), '/b/' => array( 301, 'https://www.example.com/n1/' ) );
+		return $m::read();
+	};
+	$go   = static function () use ( $m ) {
+		$m::start( array() );
+		do {
+			$r = $m::part();
+		} while ( 'test' === $m::state()['phase'] );
+		return $r;
+	};
+	// Two in the list, and the second one never had any work.
+	$list = $run( array( array(), array( 'action_data' => '/n2/' ) ) );
+	same( 'one of two: counted', array( 2, 1, 0 ), array( count( $list['rows'] ), $list['never'], $list['off'] ) );
+	$want = 'Redirection has 2 redirects. GuardNgin can take all of them over.';
+	$text = $page();
+	same( 'one of two: before', $want, $has( $text, $want ) );
+	$want = '1 of them does nothing, because another one takes its address first. It comes along, but switched off.';
+	same( 'one of two: before, and why', $want, $has( $text, $want ) );
+	$r    = $go();
+	$want = 'GuardNgin has 1 redirect of Redirection now. 1 more is in the list but switched off, because it did nothing in Redirection either. Every address answers as before';
+	same( 'one of two: after', array( true, $want ), array( $r['ok'], $has( $r['message'], $want ) ) );
+	// Only one.
+	$run( array( array() ) );
+	$want = 'Redirection has 1 redirect. GuardNgin can take it over.';
+	same( 'one: before', $want, $has( $page(), $want ) );
+	$want = 'GuardNgin has 1 redirect of Redirection now. Every address';
+	same( 'one: after', $want, $has( $go()['message'], $want ) );
+	$run( array( array(), array( 'url' => '/b/' ), array( 'url' => '/c/', 'status' => 'disabled' ), array( 'url' => '/d/', 'status' => 'disabled' ) ) );
+	$want = 'Redirection has 4 redirects, 2 of them are off. GuardNgin can take all of them over.';
+	same( 'two are off: before', $want, $has( $page(), $want ) );
+	$want = 'GuardNgin has 2 redirects of Redirection now. 2 more are in the list but switched off, because they did nothing in Redirection either. Every';
+	same( 'two are off: after', $want, $has( $go()['message'], $want ) );
+
+	// The point about plugins that are switched off.
+	$day = static function ( $time ) {
+		return wp_date( 'j F Y', $time );
+	};
+	$age = static function ( $days ) use ( $m ) {
+		return $GLOBALS['options'][ $m::STATE ]['time'] = time() - $days * DAY_IN_SECONDS;
+	};
+	$at  = $m::since();
+	same( 'off: the time is the one of the change', true, $at > time() - 60 );
+	same( 'off: not in the list on the first day', array( '', 'Redirection is switched off and stays until ' . $day( $at + 14 * DAY_IN_SECONDS ) . ': Undo needs its list. GuardNgin has its redirects since ' . $day( $at ) . '.' ), $m::off( 'Redirection' ) );
+	$age( 13 );
+	same( 'off: also not after 13 days', '', $m::off( 'Redirection' )[0] );
+	$at = $age( 15 );
+	same( 'off: after two weeks, and where its redirects are', array( 'Redirection (its redirects are in GuardNgin since ' . $day( $at ) . ')', '' ), $m::off( 'Redirection' ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/later/' WHERE id = 1" );
+	same( 'off: its list is another one now', array( 'Redirection (somebody changed its list after GuardNgin took it over on ' . $day( $at ) . ', so look at it first)', '' ), $m::off( 'Redirection' ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/a/' WHERE id = 1" );
+	$age( 1 );
+	$log = GuardNgin_Fixes::log();
+	GuardNgin_Fixes::undo( end( $log )['key'] );
+	update_option( 'active_plugins', array() );
+	same( 'off: after Undo the normal rule counts', array( array( 'Redirection', '' ), false ), array( $m::off( 'Redirection' ), $m::waits() ) );
+} );
+
+// lane missing.
+group( 'redirect: the type of the tables', static function () {
+	foreach ( array( 'DEFAULT' => 'InnoDB', 'YES' => 'InnoDB', 'NO' => 'the usual one', '' => 'the usual one' ) as $inno => $want ) {
+		redirect_new();
+		$db                 = new Redirect_Db();
+		$db->inno           = '' === $inno ? null : $inno;
+		$GLOBALS['wpdb']    = $db;
+		$GLOBALS['options'] = array( 'home' => 'https://www.example.com' );
+		same( "tables: InnoDB is \"$inno\"", array( true, array( 'wp_guardngin_redirects' => $want, 'wp_guardngin_missed' => $want ) ), array( GuardNgin_Redirect_List::ready(), $db->types ) );
+	}
+	// It says that it has InnoDB, and then it does not take it.
+	$db                 = new Redirect_Db();
+	$db->refuse         = 'ENGINE=InnoDB';
+	$GLOBALS['wpdb']    = $db;
+	$GLOBALS['options'] = array( 'home' => 'https://www.example.com' );
+	same( 'tables: refused, so they are made as before', array( true, array( 'the usual one' ) ), array( GuardNgin_Redirect_List::ready(), array_values( array_unique( $db->types ) ) ) );
+	// The table with the copies of the clean-up.
+	$GLOBALS['wpdb'] = new class() {
+		public $prefix = 'wp_';
+		public $asked  = array();
+		public function prepare( $sql ) {
+			return $sql;
+		}
+		public function esc_like( $text ) {
+			return $text;
+		}
+		public function get_var( $sql ) {
+			return strpos( $sql, 'ENGINES' ) ? 'YES' : ( $this->asked ? 'wp_guardngin_copy' : null );
+		}
+		public function query( $sql ) {
+			$this->asked[] = $sql;
+			return true;
+		}
+	};
+	same( 'tables: the copies', array( true, 1, true ), array( GuardNgin_Clean_Copy::ready(), count( $GLOBALS['wpdb']->asked ), ' ENGINE=InnoDB' === substr( $GLOBALS['wpdb']->asked[0], -14 ) ) );
+} );
+
+// lane missing.
+group( 'redirect: one that is too exact', static function () {
+	$c     = 'GuardNgin_Redirect_Care';
+	$l     = 'GuardNgin_Redirect_List';
+	$start = static function ( ...$rows ) {
+		redirect_new( array( '/' => 200, '/n1/' => 200, '/n2/' => 200 ) );
+		foreach ( $rows as $n => $row ) {
+			$row += array( 'old' => '/contact-us/', 'new' => '/n1/', 'kind' => 'one', 'code' => 301, 'query' => 'any', 'strict' => 3, 'early' => 0, 'place' => $n + 1, 'active' => 1, 'made' => 'move', 'ref' => $n + 1, 'okay' => '' );
+			GuardNgin_Redirect_List::change(
+				static function () use ( $row ) {
+					$GLOBALS['wpdb']->insert( 'wp_guardngin_redirects', array( 'k' => GuardNgin_Redirects::row_key( (object) $row ), 'created' => gmdate( 'Y-m-d H:i:s' ) ) + $row );
+				}
+			);
+		}
+	};
+	$ask   = static function ( $url, $days = 2 ) {
+		$GLOBALS['wpdb']->query( 'DELETE FROM wp_guardngin_missed' );
+		for ( $i = 0; $i < $days; $i++ ) {
+			$GLOBALS['wpdb']->insert( 'wp_guardngin_missed', array( 'k' => GuardNgin_Redirects::key( rtrim( $url, '/' ) ), 'day' => gmdate( 'Y-m-d', time() - $i * DAY_IN_SECONDS ), 'old' => $url, 'visits' => 5 ) );
+		}
+		GuardNgin_Redirect_Test::fresh();
+	};
+	$n1    = '301 https://www.example.com/n1/';
+	$start( array() );
+	same( 'exact: as in Redirection', array( $n1, '404', '404' ), array_map( 'redirect_to', array( '/contact-us/', '/contact-us', '/Contact-Us/' ) ) );
+	$ask( '/contact-us', 1 );
+	redirect_missed();
+	same( 'exact: one day is not enough', '404', redirect_to( '/contact-us' ) );
+	$ask( '/contact-us', 3 );
+	$r = array_column( redirect_missed(), 'status', 'id' );
+	same( 'exact: after that it is not so exact any more, and there is no point', array( array( 'content-404' => 'ok' ), $n1, $n1, $n1, '1' ), array( $r, redirect_to( '/contact-us/' ), redirect_to( '/contact-us' ), redirect_to( '/Contact-Us' ), $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ) ) );
+	$log  = GuardNgin_Fixes::log();
+	$line = end( $log );
+	same( 'exact: History', array( 'redirect-tidy', true, 'automatic', 'In the list of redirects: 1 redirect works without the slash at the end and with capital letters too now, because visitors asked like that.' ), array( $line['fix'], $line['ok'], $line['by'], $line['message'] ) );
+	same( 'exact: what comes from there stays marked', array( 'move', '301', '1' ), array( $l::get( 1 )->made, $l::get( 1 )->code, $l::get( 1 )->ref ) );
+	$r = GuardNgin_Fixes::undo( $line['key'] );
+	redirect_missed();
+	same( 'exact: Undo, and GuardNgin does not do it again', array( true, '3', '404', GuardNgin_Missing::REFUSED ), array( $r['ok'], $l::get( 1 )->strict, redirect_to( '/contact-us' ), array_column( GuardNgin_Missing::all(), 'say', 'old' )['/contact-us'] ) );
+	$start( array( 'strict' => 1 ) );
+	$ask( '/Contact-Us' );
+	redirect_missed();
+	same( 'exact: capital letters', $n1, redirect_to( '/Contact-Us' ) );
+	// Where it stays as it is.
+	foreach ( array(
+		'two with the same address'  => array( array(), array( 'old' => '/Contact-Us/', 'new' => '/n2/' ) ),
+		'one for a query'            => array( array(), array( 'old' => '/contact-us/?a=1', 'query' => 'exact', 'new' => '/n2/' ) ),
+		'one that is off'            => array( array( 'active' => 0 ) ),
+		'one with a problem'         => array( array( 'fault' => 'dead' ) ),
+		'one that leaves it alone'   => array( array( 'code' => 0, 'new' => '' ) ),
+		'a folder'                   => array( array( 'kind' => 'rest' ) ),
+		'another address'            => array( array( 'old' => '/contact/' ) ),
+	) as $what => $rows ) {
+		$start( ...$rows );
+		$ask( '/contact-us' );
+		redirect_missed();
+		same( "exact: not for $what", array( '3', '404' ), array( $l::get( 1 )->strict, redirect_to( '/contact-us' ) ) );
+	}
+	// Every hour, and while the plugin Redirection is at work, nothing is changed.
+	$start( array() );
+	$ask( '/contact-us' );
+	GuardNgin_Again::$now = true;
+	redirect_missed();
+	GuardNgin_Again::$now = false;
+	same( 'exact: not every hour', '3', $l::get( 1 )->strict );
+	// PHP is killed right after the change: History knows it, and Undo too.
+	$db       = $GLOBALS['wpdb'];
+	$db->kill = "strict = '0'";
+	try {
+		redirect_missed();
+	} catch ( Exception $e ) {
+		$db->kill = '';
+	}
+	same( 'exact: killed before it, so it is as before', '3', $l::get( 1 )->strict );
+	$was = array( 1 => array( 'new' => '/n1/', 'code' => 301, 'active' => 1, 'okay' => '', 'note' => '', 'strict' => 3 ) );
+	same( 'exact: and History does not say that something was done', false, $c::finish_tidy( $was, array(), false )['ok'] );
+	$l::set( array( 1 ), array( 'strict' => 0 ) );
+	$r = $c::finish_tidy( $was, array(), false );
+	same( 'exact: killed after it, and Undo knows how it was', array( true, $was ), array( $r['ok'], $r['old'] ) );
+
+	// Nobody changes by itself what is exact about the query: that is decided only when the list is taken over.
+	$start( array( 'query' => 'exact' ) );
+	redirect_missed();
+	redirect_look();
+	same( 'exact: the query stays as it is', array( 'exact', '404' ), array( $l::get( 1 )->query, redirect_to( '/contact-us/?gclid=x' ) ) );
+	// It differs from its new address only by the slash: with both it would go in a circle with the page.
+	$start( array( 'new' => '/contact-us' ) );
+	$ask( '/Contact-us/' );
+	redirect_missed();
+	same( 'exact: not when it leads to the same page', '3', $l::get( 1 )->strict );
+	// Not more than a few in one night.
+	$start( ...array_map( static function ( $n ) {
+		return array( 'old' => "/old-page-$n/" );
+	}, range( 1, 5 ) ) );
+	for ( $i = 1; $i < 6; $i++ ) {
+		foreach ( array( 0, 1 ) as $day ) {
+			$GLOBALS['wpdb']->insert( 'wp_guardngin_missed', array( 'k' => GuardNgin_Redirects::key( "/old-page-$i" ), 'day' => gmdate( 'Y-m-d', time() - $day * DAY_IN_SECONDS ), 'old' => "/old-page-$i", 'visits' => 5 ) );
+		}
+	}
+	$exact = static function () {
+		GuardNgin_Redirect_Test::fresh();
+		redirect_missed();
+		return (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects WHERE strict = 3' );
+	};
+	same( 'exact: three in the first night, the others in the next one', array( 2, 0 ), array( $exact(), $exact() ) );
+} );
+
+/**
+ * Rows for the table, as they come out of a takeover.
+ *
+ * @param array $rows  Columns.
+ * @param array $pages Pages of the website.
+ */
+function redirect_rows( $rows, $pages ) {
+	redirect_new( $pages );
+	$GLOBALS['site']['slash'] = true;
+	GuardNgin_Redirect_List::change(
+		static function () use ( $rows ) {
+			foreach ( $rows as $n => $row ) {
+				$row += array( 'new' => '/end/', 'kind' => 'one', 'code' => 301, 'query' => 'exact', 'strict' => 0, 'early' => 0, 'place' => $n + 1, 'active' => 1, 'made' => 'move', 'ref' => $n + 1, 'okay' => '' );
+				$to   = GuardNgin_Redirects::parts( $row['new'] );
+				$GLOBALS['wpdb']->insert( 'wp_guardngin_redirects', array( 'k' => GuardNgin_Redirects::row_key( (object) $row ), 't' => GuardNgin_Redirects::key( $to[0], GuardNgin_Redirects::query( $to[1] ) ), 'created' => gmdate( 'Y-m-d H:i:s' ) ) + $row );
+			}
+		}
+	);
+}
+
+/**
+ * Where does a browser end?
+ *
+ * @param string $url Path.
+ * @return string Code and address, or "circle".
+ */
+function redirect_end( $url ) {
+	$url = GuardNgin_Redirects::absolute( $url );
+	for ( $i = 0; $i < 12; $i++ ) {
+		$r = redirect_site( $url, array() );
+		if ( ! isset( $r['headers']['Location'] ) ) {
+			return $r['code'] . ' ' . str_replace( 'https://www.example.com', '', $url );
+		}
+		$url = strtok( $r['headers']['Location'], '#' );
+	}
+	return 'circle';
+}
+
+/** One more night: everything is tested again. */
+function redirect_night() {
+	$GLOBALS['wpdb']->query( 'UPDATE wp_guardngin_redirects SET tested = NULL' );
+	return redirect_look();
+}
+
+group( 'redirect: one wrong redirect does not change the others', static function () {
+	$l    = 'GuardNgin_Redirect_List';
+	$all  = static function ( $what = 'new' ) {
+		return $GLOBALS['wpdb']->get_col( "SELECT $what FROM wp_guardngin_redirects ORDER BY id" );
+	};
+	$last = static function () {
+		$log = GuardNgin_Fixes::log();
+		return end( $log );
+	};
+	$say  = static function ( $items ) {
+		return array_column( $items, 'title', 'id' );
+	};
+	$some = array( '/' => 200, '/pricing/' => 200, '/services/' => 200, '/about-us/' => 200, '/end/' => 200 );
+	// The list of the review: /pricing goes in a circle with the slash of WordPress, and it stands behind the good ones.
+	$list = array(
+		array( 'old' => '/temp', 'new' => '/pricing/', 'code' => 307 ),
+		array( 'old' => '/noslash', 'new' => '/pricing' ),
+		array( 'old' => '/slash/', 'new' => '/pricing/' ),
+		array( 'old' => '/Case-Page', 'new' => '/services/' ),
+		array( 'old' => '/a/b/c/', 'new' => '/services/#top' ),
+		array( 'old' => '/promo', 'new' => '/about-us/' ),
+		array( 'old' => '/promo?utm_source=fb', 'new' => '/services/' ),
+		array( 'old' => '/services', 'new' => '/services?utm_campaign=x', 'strict' => 3, 'early' => 1 ),
+		array( 'old' => '/About-Us', 'new' => '/about-us', 'strict' => 3, 'early' => 1 ),
+		array( 'old' => '/pricing', 'new' => '/pricing?utm_source=old', 'query' => 'track', 'early' => 1 ),
+	);
+	redirect_rows( $list, $some );
+	same( 'spread: this one goes in a circle', array( 'circle', 'circle', 'circle' ), array_map( 'redirect_end', array( '/pricing/', '/temp', '/slash/' ) ) );
+	$was = $all();
+	$say( redirect_night() );
+	same( 'spread: only this one is switched off, and no new address is another one', array( $was, array( '1', '1', '1', '1', '1', '1', '1', '1', '1', '0' ) ), array( $all(), $all( 'active' ) ) );
+	same( 'spread: one line for one redirect', array( 'In the list of redirects: 1 redirect went in a circle and is off now.', array( 10 ) ), array( $last()['message'], $last()['new']['ids'] ) );
+	same( 'spread: the others have no problem any more', array_fill( 0, 10, '' ), $all( 'fault' ) );
+	same( 'spread: every address opens', array( '200 /pricing/', '200 /pricing/', '200 /services/', '200 /services/', '200 /services/?utm_campaign=x' ), array_map( 'redirect_end', array( '/temp', '/noslash', '/a/b/c/', '/promo?utm_source=fb', '/services' ) ) );
+	$was = $last()['key'];
+	redirect_night();
+	same( 'spread: and the next night has nothing to do', $was, $last()['key'] );
+	// As 1.5.0 has it: nothing is "track".
+	$list[9]['query'] = 'exact';
+	redirect_rows( $list, $some );
+	$was = array( $all(), $all( 'active' ) );
+	redirect_night();
+	same( 'spread: with exact ones nothing is changed at all', array( $was, false ), array( array( $all(), $all( 'active' ) ), $last() ) );
+
+	// A page that goes in a circle by itself, as with a wrong setting for https: no redirect has a part in it.
+	$here = static function ( $n ) {
+		return array_map( static function ( $i ) {
+			return array( 'old' => "/x$i/", 'new' => "/m$i/" );
+		}, range( 1, $n ) );
+	};
+	redirect_rows( $here( 8 ), $some );
+	for ( $i = 1; $i < 9; $i++ ) {
+		$GLOBALS['site']['pages'][ "/m$i/" ] = "https://www.example.com/m$i/";
+	}
+	$r = $say( redirect_night() );
+	same( 'many: a website that goes in a circle switches nothing off', array( array_fill( 0, 8, '1' ), false, array( 'redirect-many' ), 1 ), array( $all( 'active' ), $last(), array_keys( $r ), preg_match( '~: 8$~', $r['redirect-many'] ) ) );
+
+	redirect_rows( $here( 2 ), $some );
+	$GLOBALS['site']['pages']['/m1/'] = 'https://www.example.com/m1/';
+	same( 'many: one page that goes in a circle is the point of before', array( 'redirect-circle' => 'Redirects that go in a circle: 1' ), $say( redirect_night() ) );
+
+	// The website sends everybody to one page for a night.
+	foreach ( array( array( 5, 0 ), array( 4, 0 ), array( 3, 3 ) ) as $case ) {
+		redirect_rows( $here( $case[0] ), $some );
+		for ( $i = 1; $i < 9; $i++ ) {
+			$GLOBALS['site']['pages'][ "/m$i/" ] = 'https://www.example.com/end/';
+		}
+		$r = redirect_night();
+		same( "many: {$case[0]} at once, so {$case[1]} are changed", $case[1], count( array_keys( $all(), '/end/', true ) ) );
+	}
+	redirect_rows( array_merge( $here( 5 ), array( array( 'old' => '/fine/' ) ) ), $some );
+	for ( $i = 1; $i < 6; $i++ ) {
+		$GLOBALS['site']['pages'][ "/m$i/" ] = 'https://www.example.com/end/';
+	}
+	$r = redirect_night();
+	$r = array_column( $r, null, 'id' );
+	same( 'many: one point for the team, and no line in History', array( array( 'redirect-many' ), 'ask', 'team', 'Redirects that GuardNgin did not change, because they were too many at once: 5', false ), array( array_keys( $r ), $r['redirect-many']['status'], $r['redirect-many']['who'], $r['redirect-many']['title'], $last() ) );
+	GuardNgin_Again::$now = true;
+	$r                    = $say( redirect_look() );
+	GuardNgin_Again::$now = false;
+	same( 'many: it stays in the look of every hour', true, isset( $r['redirect-many'] ) );
+	$r = $say( redirect_look() );
+	same( 'many: and in the next night', array( true, '/m1/' ), array( isset( $r['redirect-many'] ), $all()[0] ) );
+	for ( $i = 1; $i < 6; $i++ ) {
+		$GLOBALS['site']['pages'][ "/m$i/" ] = 200;
+	}
+	same( 'many: the website is well again, and the point is gone', array( 'redirect-list' ), array_keys( $say( redirect_look() ) ) );
+	// A long list: a tenth of it, and never more than twenty.
+	$few = new ReflectionMethod( 'GuardNgin_Redirect_Care', 'few' );
+	PHP_VERSION_ID < 80100 && $few->setAccessible( true );
+	same( 'many: how many are a few', array( 3, 3, 3, 4, 20, 20 ), array_map( static function ( $n ) use ( $few ) {
+		return $few->invoke( null, $n );
+	}, array( 1, 30, 39, 40, 200, 5000 ) ) );
+
+	// A new address is taken only when it is another page, and when nothing is lost.
+	foreach ( array(
+		'only a query'        => array( '/m1/', 'https://www.example.com/m1/?utm_source=old', '/m1/' ),
+		'only the slash'      => array( '/about-us', 'https://www.example.com/about-us/', '/about-us' ),
+		'it has a # part'     => array( '/m1/#top', 'https://www.example.com/end/', '/m1/#top' ),
+		'the next one has it' => array( '/m1/', 'https://www.example.com/end/#top', '/m1/' ),
+		'another page'        => array( '/m1/', 'https://www.example.com/end/?a=1', '/end/?a=1' ),
+	) as $what => $case ) {
+		redirect_rows( array( array( 'old' => '/x/', 'new' => $case[0] ) ), array_diff_key( $some, array( '/about-us/' => 1 ) ) );
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $case ) {
+			$at = strtok( $case[0], '#' );
+			return 'https://www.example.com' . $at === $url ? array( 'code' => 301, 'headers' => array( 'Location' => $case[1] ), 'body' => '' ) : array( 'code' => 200, 'headers' => array(), 'body' => '' );
+		};
+		redirect_night();
+		same( "new address: $what", array( $case[2] ), $all() );
+	}
+
+	// A person adds one: those that lead to it go on, but not when it does not answer there.
+	$add = static function ( $one, $row ) use ( $some, $l, $all ) {
+		redirect_rows( array( $one ), $some );
+		$l::insert( (object) ( $row + array( 'kind' => 'one', 'code' => 301, 'query' => 'any', 'strict' => 0, 'early' => 0, 'place' => 0, 'active' => 1, 'okay' => '', 'made' => 'hand', 'note' => '' ) ) );
+		return $all()[0];
+	};
+	same( 'along: as before', '/end/', $add( array( 'old' => '/x/', 'new' => '/old/' ), array( 'old' => '/old', 'new' => '/end/' ) ) );
+	same( 'along: not without its # part', '/old/#top', $add( array( 'old' => '/x/', 'new' => '/old/#top' ), array( 'old' => '/old/', 'new' => '/end/' ) ) );
+	same( 'along: not for a new query', '/old/', $add( array( 'old' => '/x/', 'new' => '/old/' ), array( 'old' => '/old/', 'new' => '/old/?a=1' ) ) );
+	same( 'along: not when the slash counts there', '/old/', $add( array( 'old' => '/x/', 'new' => '/old/' ), array( 'old' => '/old', 'new' => '/end/', 'strict' => 2 ) ) );
+	same( 'along: not for a while only', '/old/', $add( array( 'old' => '/x/', 'new' => '/old/' ), array( 'old' => '/old/', 'new' => '/end/', 'code' => 302 ) ) );
+
+	// Undo gives back only what GuardNgin left, and it changes no other one.
+	redirect_rows( array( array( 'old' => '/x1/', 'new' => '/m1/' ), array( 'old' => '/x2/', 'new' => '/m2/' ), array( 'old' => '/x3/', 'new' => '/x1/' ) ), $some );
+	$GLOBALS['site']['pages'] += array( '/m1/' => 'https://www.example.com/end/', '/m2/' => 'https://www.example.com/end/' );
+	redirect_night();
+	same( 'undo: all three, and History has all three', array( array( '/end/', '/end/', '/end/' ), array( 1, 2, 3 ) ), array( $all(), $last()['new']['ids'] ) );
+	$GLOBALS['site']['pages']['/m1/'] = 200;
+	same( 'undo: a person changes one', 'saved', GuardNgin_Redirect_Test::change( 2, array( 'new' => '/about-us/' ) )['code'] );
+	$r = GuardNgin_Fixes::undo( $last()['key'] );
+	same( 'undo: that one stays, and the sentence says so', array( array( '/m1/', '/about-us/', '/x1/' ), '2 redirects are as before. 1 was changed since then, so it stays as it is.' ), array( $all(), $r['message'] ) );
+} );
+
+group( 'redirect: visitors from advertisements', static function () {
+	$m     = 'GuardNgin_Redirect_Move';
+	$u     = 'https://www.example.com';
+	$exact = array( 'match_data' => '{"source":{"flag_query":"exact"}}' );
+	$is    = static function () {
+		return $GLOBALS['wpdb']->get_col( 'SELECT query FROM wp_guardngin_redirects ORDER BY id' );
+	};
+	// Takes a list over. Redirection answers only without a query, or with the one that it asks for.
+	$take  = static function ( $items, $pages = array(), $more = array() ) use ( $m, $u ) {
+		redirect_new( $pages + array( '/' => 200, '/n1/' => 200, '/pricing/' => 200 ) );
+		redirect_other( $items );
+		$GLOBALS['site']['slash'] = true;
+		$GLOBALS['site']['other'] = $more;
+		foreach ( $items as $item ) {
+			$item += array( 'url' => '/a/', 'action_data' => '/n1/', 'regex' => 0, 'status' => 'enabled' );
+			if ( ! $item['regex'] && 'enabled' === $item['status'] ) {
+				$old  = explode( '?', $item['url'] . '?' );
+				$to   = array( 301, $u . $item['action_data'] );
+				$also = isset( $item['match_data'] ) && strpos( $item['match_data'], 'trailing' ) ? $old[0] : rtrim( $old[0], '/' );
+				$GLOBALS['site']['other'] += array( $old[0] . '?' . $old[1] => $to, $also . '?' . $old[1] => $to, $also . '/?' . $old[1] => $to );
+			}
+		}
+		$r = $m::start( array() );
+		while ( 'test' === $m::state()['phase'] ) {
+			$r = $m::part();
+		}
+		return $r + array( 'ok' => false, 'message' => '' );
+	};
+	$r     = $take( array( $exact, array( 'url' => '/c/' ) ) );
+	same( 'tags: only now, and only what was exact', array( true, array( 'track', 'any' ) ), array( $r['ok'], $is() ) );
+	same( 'tags: the message says how many', 1, preg_match( '~Redirection is off\. 1 redirect works for visitors from advertisements too now \(gclid, utm_source and other such tags\)\. They found nothing there before\. It is still~', $r['message'] ) );
+	same( 'tags: the new address gets them, and another query still does not count', array( "301 $u/n1/?gclid=x", "301 $u/n1/?gclid=a%2Fb&utm_source=x", '404', '404' ), array_map( 'redirect_to', array( '/a/?gclid=x', '/a/?gclid=a%2Fb&utm_source=x', '/a/?y=1', '/a/?y=1&gclid=x' ) ) );
+	$log = GuardNgin_Fixes::log();
+	same( 'tags: Undo of the move', array( true, 'one', array() ), array( GuardNgin_Fixes::undo( end( $log )['key'] )['ok'], $m::here(), $is() ) );
+
+	// The two of the review.
+	$r = $take( array( array( 'url' => '/pricing', 'action_data' => '/pricing?utm_source=old' ) + $exact, array( 'url' => '/x/', 'action_data' => '/pricing/' ) ) );
+	$w = array_map( 'redirect_end', array( '/pricing/', '/pricing', '/pricing/?gclid=9', '/x/' ) );
+	redirect_night();
+	same( 'tags: a page with a query as its new address', array( true, array( 'exact', 'any' ), array( '200 /pricing/?utm_source=old', '200 /pricing/?utm_source=old', '200 /pricing/?gclid=9', '200 /pricing/?utm_source=old' ), $w ), array( $r['ok'], $is(), $w, array_map( 'redirect_end', array( '/pricing/', '/pricing', '/pricing/?gclid=9', '/x/' ) ) ) );
+	$r = $take( array( array( 'url' => '/promo' ) + $exact, array( 'url' => '/promo?utm_source=fb', 'action_data' => '/pricing/' ) + $exact ) );
+	same( 'tags: two for one address', array( 'exact', 'exact', "301 $u/pricing/", '404' ), array_merge( $is(), array_map( 'redirect_to', array( '/promo?utm_source=fb', '/promo?gclid=1' ) ) ) );
+
+	// Where it stays as it is in Redirection.
+	$regex = array( 'regex' => 1, 'action_data' => '/n1/' );
+	foreach ( array(
+		'a query of its own'                  => array( array( array( 'url' => '/a/?b=1' ) + $exact ) ),
+		'a new address with a query'          => array( array( array( 'action_data' => '/n1/?b=1' ) + $exact ) ),
+		'the same page'                       => array( array( array( 'url' => '/N1', 'action_data' => '/n1/', 'match_data' => '{"source":{"flag_query":"exact","flag_case":false,"flag_trailing":false}}' ) ) ),
+		'another one that is off'             => array( array( $exact, array( 'url' => '/A?x=1', 'status' => 'disabled' ) ) ),
+		'a pattern for this address'          => array( array( $exact, array( 'url' => '^/a/\\?utm_source=fb$' ) + $regex ), array(), array( '/a/?utm_source=fb' => array( 301, "$u/n1/" ) ) ),
+		'a pattern that is off'               => array( array( $exact, array( 'url' => '^/a/.*fb$', 'status' => 'disabled' ) + $regex ) ),
+		'a page that these visitors see'      => array( array( $exact ), array( '/a/' => 200 ) ),
+		'a new address that sends them back'  => array( array( array( 'action_data' => '/hop/' ) + $exact ), array( '/hop/' => "$u/a/?gclid=1" ) ),
+		'a new address that does not open'    => array( array( array( 'action_data' => '/none/' ) + $exact ) ),
+	) as $what => $case ) {
+		$r = $take( ...$case );
+		same( "tags: not for $what", array( 'exact', true ), array( $is()[0], $r['ok'] ) );
+	}
+	$take( array( $exact, array( 'url' => '^/(news|blog)/(\\d+)' ) + $regex ) );
+	same( 'tags: a pattern for other addresses does no harm', 'track', $is()[0] );
+	// PHP was killed between the change and the test of it.
+	redirect_new( array( '/' => 200, '/n1/' => 200 ) );
+	redirect_other( array( array( 'action_data' => '/none/' ) + $exact ) );
+	$GLOBALS['site']['other'] = array( '/a/?' => array( 301, "$u/none/" ) );
+	$m::start( array() );
+	$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET query = 'track'" );
+	$m::part();
+	same( 'tags: killed in the middle, and tested again', 'exact', $is()[0] );
+} );
+
 group( 'redirect: the move', static function () {
 	$m    = 'GuardNgin_Redirect_Move';
 	$here = static function () {
@@ -1341,6 +1823,14 @@ group( 'redirect: the move', static function () {
 	GuardNgin_Clean_List::$points = true;
 	same( 'tables: before the end the clean-up does not know them', array( array( false, false, false ), false ), array( $ready(), redirect_gone( true ) ) );
 	$run();
+	// lane missing: Undo needs its list, so for two weeks nobody offers to delete it, also not when the plugin is deleted already.
+	$age = static function ( $days ) use ( $m ) {
+		$GLOBALS['options'][ $m::STATE ]['time'] = time() - $days * DAY_IN_SECONDS;
+	};
+	same( 'tables: not on the first day', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
+	$age( 13 );
+	same( 'tables: not after 13 days', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
+	$age( 14 );
 	same( 'tables: after it, and the plugin is deleted, it does', array( true, true, true ), $ready() );
 	same( 'tables: with the plugin itself nothing is offered', array( false, true ), array( redirect_gone( false ), redirect_gone( true ) ) );
 	same( 'tables: the other ones were always ready', true, GuardNgin_Clean_List::ready( 'yarpp' ) );
@@ -1360,6 +1850,7 @@ group( 'redirect: the move', static function () {
 	$r = GuardNgin_Fixes::undo( $key );
 	same( 'undo: its list is another one now', array( false, '', '301 https://www.example.com/n1/' ), array( $r['ok'], $m::here(), redirect_to( '/a/' ) ) );
 	$GLOBALS['wpdb']->query( 'DROP TABLE wp_redirection_items' );
+	$age( 14 );
 	$r = GuardNgin_Fixes::undo( $key );
 	same( 'tables: without its list there is nothing to lose', true, GuardNgin_Clean_List::ready( 'redirection' ) );
 	same( 'undo: its list is gone', array( false, '', '301 https://www.example.com/n1/', 'The list of Redirection is not there any more' ), array( $r['ok'], $m::here(), redirect_to( '/a/' ), strtok( $r['message'], ',' ) ) );
@@ -1370,7 +1861,7 @@ group( 'redirect: the move', static function () {
 	$GLOBALS['wpdb']->query( "DELETE FROM wp_redirection_items WHERE url = '/a/'" );
 	$r = GuardNgin_Fixes::undo( end( $log )['key'] );
 	same( 'tables: after Undo the clean-up does not know them', false, GuardNgin_Redirect_Move::over() );
-	same( 'undo: one that Redirection does not have any more stays here', array( true, 'one', '1', true ), array( $r['ok'], $m::here(), $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ), false !== strpos( $r['message'], '1 that Redirection does not have any more stay here.' ) ) );
+	same( 'undo: one that Redirection does not have any more stays here', array( true, 'one', '1', true ), array( $r['ok'], $m::here(), $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ), false !== strpos( $r['message'], ' redirects that came from it are gone here. 1 that Redirection does not have any more stays here.' ) ) );
 
 	// Its folder is deleted by FTP while it is on: WordPress still has it in the list, but it is not at work.
 	$here();

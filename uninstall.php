@@ -53,6 +53,10 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_watch' );
 		delete_option( 'guardngin_watch_notes' );
 		delete_option( 'guardngin_rocket_lists' ); // lane small141
+		delete_post_meta_by_key( '_guardngin_remade' ); // lane pictures-late
+		// lane missing
+		delete_option( 'guardngin_new_address' );
+		wp_clear_scheduled_hook( 'guardngin_new_address' );
 		foreach ( array( '_guardngin_queue', '_guardngin_left', '_guardngin_failed', '_guardngin_copies', '_guardngin_old', '_guardngin_saved' ) as $key ) {
 			delete_post_meta_by_key( $key );
 		}
@@ -62,6 +66,9 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_clean_work' );
+		delete_option( 'guardngin_fix_rounds' ); // lane pictures-late
+		delete_option( 'guardngin_places' ); // lane pictures-late
+		delete_option( 'guardngin_parts' ); // lane pictures-late
 		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'DROP TABLE IF EXISTS %i', $GLOBALS['wpdb']->prefix . 'guardngin_copy' ) );
 		// lane pictures: the file that proves free space. PHP can be killed while it is there.
 		$file = wp_get_upload_dir()['basedir'] . '/guardngin-space.tmp';

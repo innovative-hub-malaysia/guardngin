@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests of what GuardNgin says when it does not know something: a check that could not look is never "All fine".
+ * Tests of what GuardNgin says when it does not know something: a check that could not look is never "All caught up!".
  * Alone: php tests/run.php holes house look truth
  *
  * @package GuardNgin
@@ -722,26 +722,28 @@ group( 'truth: the next night tries again', static function () {
 } );
 
 /**
- * Title and line at the top, the number in the ring, the words in the row of the areas.
+ * Title and line at the top, the number in the ring, how many areas are good, and what stands beside "All areas".
  *
  * @param string $html Dashboard.
  * @return array
  */
 function gn_top( $html ) {
 	preg_match( '~</svg><span>(.*?)</span></div>.*?<h1[^>]*>(.*?)</h1><p>(.*?)</p>~s', $html, $m );
-	preg_match( '~<b>(?:<span class="screen-reader-text">Working well: </span>)?([^<]*areas? (?:is|are|was|were) fine[^<]*)</b> <span>(.*?)</span>~', $html, $a );
-	return array( 'title' => html_entity_decode( $m[2] ), 'line' => html_entity_decode( preg_replace( '~ at \d\d:\d\d~', '', $m[3] ) ), 'ring' => false !== strpos( $m[1], '<svg' ) ? 'check' : $m[1], 'areas' => $a[1], 'note' => html_entity_decode( $a[2] ) );
+	$good = preg_match_all( '~<span>Good</span></span></summary>~', $html );
+	$was  = preg_match_all( '~<span>Was good</span></span></summary>~', $html );
+	$note = preg_match( '~<h2>All areas</h2><p class="gn-note">(.*?)</p>~', $html, $a ) ? $a[1] : '';
+	return array( 'title' => html_entity_decode( $m[2] ), 'line' => html_entity_decode( preg_replace( '~ at \d\d:\d\d~', '', $m[3] ) ), 'ring' => preg_match( '~<svg class="gn-(\w+)"~', $m[1], $is ) ? $is[1] : $m[1], 'areas' => $good . ' of ' . substr_count( $html, 'class="gn-area"' ) . ( $was ? ', ' . $was . ' before' : '' ), 'note' => $note );
 }
 
 /**
- * Colour and words of a part of the website.
+ * Kind and word of an area in the table.
  *
  * @param string $html   Dashboard.
  * @param string $module Module.
  * @return array
  */
 function gn_area( $html, $module ) {
-	return preg_match( '~data-key="area-' . $module . '".*?var\(--gn-(\w+)\).*?<span class="gn-note">(.*?)</span>~s', $html, $m ) ? array( $m[1], $m[2] ) : array();
+	return preg_match( '~data-key="area-' . $module . '".*?<span class="gn-is gn-is-(\w+)"><svg.*?</svg><span>(.*?)</span>~s', $html, $m ) ? array( $m[1], $m[2] ) : array();
 }
 
 /**
@@ -763,21 +765,21 @@ group( 'truth: a part could not be checked', static function () {
 	unset( $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] );
 	$core = gn_gap( 'files-core', 'WordPress files could not be compared' );
 	$html = gn_board( $core );
-	same( 'gap: nothing to do is not "All fine"', array( 'title' => 'Nothing to do', 'line' => '1 part could not be checked. GuardNgin tries again with the next check. Last check today.', 'ring' => '0', 'areas' => '16 of 17 areas are fine' ), array_diff_key( gn_top( $html ), array( 'note' => 1 ) ) );
-	same( 'gap: the part says why', array( array( 'todo', '1 not checked' ), 1, 0 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span class="gn-tag">Not checked</span>' ), substr_count( $html, 'All fine' ) ) );
+	same( 'gap: nothing to do is not "All caught up!"', array( 'title' => 'Nothing to do', 'line' => '1 part could not be checked. GuardNgin tries again with the next check. Last check today.', 'ring' => 'ic', 'areas' => '16 of 17' ), array_diff_key( gn_top( $html ), array( 'note' => 1 ) ) );
+	same( 'gap: the part says why', array( array( 'open', 'Partly checked' ), 1, 0 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span>Not checked</span>' ), substr_count( $html, 'All caught up!' ) ) );
 	$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = strtotime( gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS ) . ' 04:00 UTC' );
 	same( 'gap: when it tries again', '1 part could not be checked. GuardNgin tries again on ' . gmdate( 'l', $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] ) . '. Last check today.', gn_top( gn_board( $core ) )['line'] );
 	unset( $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] );
 	same( 'gap: two points in one part are one part', 0, strpos( gn_top( gn_board( gn_gap( 'email-spf', 'SPF could not be read' ), gn_gap( 'email-dkim', 'DKIM could not be read' ) ) )['line'], '1 part could not' ) );
 	same( 'gap: two parts', 0, strpos( gn_top( gn_board( $core, gn_gap( 'email-dkim', 'DKIM could not be read' ) ) )['line'], '2 parts could not be checked.' ) );
 	$who = gn_gap( 'security-admins', 'Administrators could not be read', 0, 'ask' ) + array( 'calm' => true );
-	same( 'gap: no work for a person at first, whatever the check calls it', array( 'Nothing to do', array( 'todo', '1 not checked' ) ), array( gn_top( gn_board( $who ) )['title'], gn_area( gn_board( $who ), 'security' ) ) );
-	same( 'gap: no sign of a break-in', array( 'good', 'Fine' ), gn_area( gn_board( gn_gap( 'hacked-timers', 'x' ), $who ), 'files' ) );
+	same( 'gap: no work for a person at first, whatever the check calls it', array( 'Nothing to do', array( 'open', 'Partly checked' ) ), array( gn_top( gn_board( $who ) )['title'], gn_area( gn_board( $who ), 'security' ) ) );
+	same( 'gap: no sign of a break-in', array( 'good', 'Good' ), gn_area( gn_board( gn_gap( 'hacked-timers', 'x' ), $who ), 'files' ) );
 
 	// Too long: now it is for a person.
 	$html = gn_board( gn_gap( 'files-core', 'WordPress files could not be compared', 9 ) );
-	same( 'stuck: work for somebody else, and never "All fine"', array( 'Nothing to do', array( 'This could not be checked for 9 days' ), array(), array() ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), gn_titles( $html, 'To do' ), gn_titles( $html, 'Needs you now' ) ) );
-	same( 'stuck: it says what, and for whom it is', array( 1, 1, 1 ), array( substr_count( $html, 'WordPress files could not be compared. GuardNgin tried it again' ), substr_count( gn_top( $html )['line'], '1 point is for Innovative Hub, not for you.' ), substr_count( $html, 'data-item="files-core"' ) ) );
+	same( 'stuck: work for somebody else, and never "All caught up!"', array( 'Nothing to do', array( 'This could not be checked for 9 days' ), array(), array() ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), gn_titles( $html, 'To do' ), gn_titles( $html, 'Needs you now' ) ) );
+	same( 'stuck: it says what, and for whom it is', array( 1, 1, 1 ), array( substr_count( $html, 'WordPress files could not be compared. GuardNgin tried it again' ), substr_count( gn_top( $html )['line'], '1 part could not be checked.' ), substr_count( gn_above( $html ), 'data-item="files-core"' ) ) );
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ), gn_gap( 'security-ssl', 'y', 20 ), gn_gap( 'php-values', 'z', 1 ) );
 	same( 'stuck: several are one line', array( 'Nothing to do', array( '2 points could not be checked for more than a week' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), substr_count( $html, '<p>Security and Files. ' ) ) );
 	// The break-in check is never a quiet line, and the other points stay one.
@@ -785,7 +787,7 @@ group( 'truth: a part could not be checked', static function () {
 	same( 'stuck: a break-in check that cannot look is a thing to do', array( '1 thing to do', array( 'This could not be checked for 3 days' ), array( 'This could not be checked for 9 days' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ), substr_count( $html, 'Ask Innovative Hub and write' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'files-core' ) ) );
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ) );
-	same( 'stuck: ignored is said', array( 'Nothing to do', 1, array( 'todo', '1 ignored' ), 1 ), array( gn_top( $html )['title'], substr_count( gn_top( $html )['line'], '1 point in Files was ignored.' ), gn_area( $html, 'files' ), substr_count( $html, 'Look at this again' ) ) );
+	same( 'stuck: ignored is said', array( 'Nothing to do', 1, array( 'open', '1 ignored' ), 1 ), array( gn_top( $html )['title'], substr_count( gn_top( $html )['line'], '1 point in Files is ignored.' ), gn_area( $html, 'files' ), substr_count( $html, 'Look at this again' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 
 	// Nobody can check it here.
@@ -793,10 +795,10 @@ group( 'truth: a part could not be checked', static function () {
 		return gn_gap( $x[0], $x[1], 0, 'info', 'never' );
 	};
 	$html = gn_board( $n( 'files-plugins-unknown', 'Plugins that cannot be compared: 4' ) );
-	same( 'never: all fine, and it is said openly', array( 'title' => 'All fine', 'line' => 'Last check today.', 'ring' => 'check', 'areas' => 'All 17 areas are fine', 'note' => 'Backup, PHP, Cache, Updates and 13 more. 4 plugins cannot be compared with the original.' ), gn_top( $html ) );
-	same( 'never: also in its part', array( array( 'good', 'Fine. 4 plugins cannot be compared with the original.' ), 1 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span class="gn-tag">Not checked</span>' ) ) );
-	$html = gn_board( $n( 'files-plugins-unknown', 'Plugins that cannot be compared: 1' ), $n( 'updates-unknown', 'No update information: 2' ), $n( 'speed-rocket', 'Speed settings not checked' ), $n( 'errors-php', 'No PHP error log found' ) );
-	same( 'never: not a long list', 1, preg_match( '~more\. 2 plugins do not say if there is a new version\. 1 plugin cannot be compared with the original\. 2 more points cannot be checked here\.$~', gn_top( $html )['note'] ) );
+	same( 'never: all fine, and it is said openly', array( 'title' => 'All caught up!', 'line' => 'Last check today.', 'ring' => 'face', 'areas' => '16 of 17', 'note' => '' ), gn_top( $html ) );
+	same( 'never: also in its part', array( array( 'good', 'Good, 1 not checked' ), 1, 1 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span>Not checked</span>' ), preg_match( '~<p class="gn-about-area">Checked [^<]* 4 plugins cannot be compared with the original\.</p>~', $html ) ) );
+	$html = gn_board( $n( 'files-plugins-unknown', 'Plugins that cannot be compared: 1' ), $n( 'files-a', 'A is not known' ), $n( 'files-b', 'B is not known' ), $n( 'files-c', 'C is not known' ), $n( 'updates-unknown', 'No update information: 2' ) );
+	same( 'never: not a long list', array( array( 'good', 'Good, 4 not checked' ), array( 'good', 'Good, 1 not checked' ), 1 ), array( gn_area( $html, 'files' ), gn_area( $html, 'updates' ), preg_match( '~ 1 plugin cannot be compared with the original\. A is not known\. 2 more points cannot be checked here\.</p>~', $html ) ) );
 	$html = gn_board( gn_gap( 'hacked-google', 'It could not be checked whether Google gets the same page', 0, 'ask', 'never' ) );
 	same( 'never: a question stays a question', array( '1 thing to do', array( 'GuardNgin cannot see what Google sees' ) ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ) ) );
 	$GLOBALS['cron'] = $keep;
@@ -813,12 +815,12 @@ group( 'truth: an old sign in its row', static function () {
 	same( 'old sign: a fresh one says nothing of that', false, strpos( $row( $sign ), 'Seen on' ) );
 	same( 'old sign: since when', 0, strpos( $row( $sign + array( 'unseen' => $time + 9 ) ), $old . ' ' ) );
 	$html = gn_board( $sign + array( 'unseen' => $time + 9 ) );
-	same( 'old sign: said once, still urgent, and it has "Ignore" as before', array( 1, '1 thing to do', substr_count( gn_board( $sign ), 'data-do="ignore"' ) ), array( substr_count( $html, 'could not look again since' ), gn_top( $html )['title'], substr_count( $html, 'data-do="ignore"' ) ) );
+	same( 'old sign: said once, still urgent, and it has "Ignore" as before', array( 1, '1 thing to do', substr_count( gn_board( $sign ), 'data-do="ignore"' ) ), array( substr_count( gn_above( $html ), 'could not look again since' ), gn_top( $html )['title'], substr_count( $html, 'data-do="ignore"' ) ) );
 	same( 'old sign: a day of another year has its year', 0, strpos( $row( array( 'time' => $time - 400 * DAY_IN_SECONDS ) + $sign + array( 'unseen' => $time ) ), 'Seen on ' . wp_date( 'j F Y', $time - 400 * DAY_IN_SECONDS ) . '. ' ) );
 	same( 'old sign: something else has its name now', 0, strpos( $row( $sign + array( 'other' => 'Look at the files once' ) ), 'Seen on ' . wp_date( 'j F', $time ) . '. The last check found something else here: Look at the files once. ' ) );
 	// Two of them under one title: each one for itself.
 	$two = array( array( 'time' => $time, 'unseen' => $time ) + $t::item( 'security-admins', 'ask', 'Unknown administrators: 1' ), $t::item( 'watch-admin-new', 'ask', 'New administrator: x' ) );
-	same( 'old sign: only for the one that is old', array( 1, 1, false ), array( substr_count( gn_board( ...$two ), '<p>' . $old . '</p>' ), count( gn_titles( gn_board( ...$two ), 'Needs you now' ) ), strpos( $row( ...$two ), 'Seen on' ) ) );
+	same( 'old sign: only for the one that is old', array( 1, 1, false ), array( substr_count( gn_above( gn_board( ...$two ) ), '<p>' . $old . '</p>' ), count( gn_titles( gn_board( ...$two ), 'Needs you now' ) ), strpos( $row( ...$two ), 'Seen on' ) ) );
 	// An ignored sign stays ignored, and is never forgotten.
 	GuardNgin_Settings::save( array( 'ignored' => array( 'files-core-changed' ) ) );
 	same( 'old sign: ignored', '1 sign of a break-in was ignored', gn_top( gn_board( $sign + array( 'unseen' => $time ) ) )['title'] );
@@ -838,16 +840,16 @@ group( 'truth: the button "It is repaired"', static function () {
 	$time = time() - 20 * DAY_IN_SECONDS;
 	$sign = array( 'time' => $time ) + $t::item( 'hacked-google', 'ask', 'Google sees another page than you' );
 	$old  = $sign + array( 'unseen' => $time );
-	$say  = 'data-do="repaired" data-item="' . $F::mark( $sign ) . '" data-key="hacked-google" data-module="hacked" data-confirm="Did Innovative Hub look at this?"';
+	$say  = 'data-do="repaired" data-item="' . $F::mark( $sign ) . '" data-key="hacked-google" data-module="hacked" data-ask="Did Innovative Hub look at this?"';
 	$n    = static function ( $html ) use ( $say ) {
 		return array( substr_count( $html, 'data-do="repaired"' ), substr_count( $html, $say ), substr_count( $html, 'It is repaired' ) );
 	};
 	same( 'button: not for a sign that is there now', array( 0, 0, 0 ), $n( gn_board( $sign ) ) );
-	same( 'button: for one that nobody could look at again', array( 1, 1, 1 ), $n( gn_board( $old ) ) );
-	same( 'button: also when something else has its name', array( 1, 1, 1 ), $n( gn_board( $sign + array( 'other' => 'x' ) ) ) );
-	same( 'button: it is open to see, not under Details', true, strpos( gn_board( $old ), 'It is repaired' ) < strpos( gn_board( $old ), '<details class="gn-more" data-key="hacked-google' ) );
+	same( 'button: for one that nobody could look at again', array( 1, 1, 1 ), $n( gn_above( gn_board( $old ) ) ) );
+	same( 'button: also when something else has its name', array( 1, 1, 1 ), $n( gn_above( gn_board( $sign + array( 'other' => 'x' ) ) ) ) );
+	same( 'button: it is open to see, not under Details', 0, preg_match( '~<details class="gn-more".*It is repaired~s', gn_above( gn_board( $old ) ) ) );
 	$two = gn_board( $old, array( 'time' => $time, 'unseen' => $time ) + $t::item( 'security-admins', 'ask', 'Unknown administrators: 1' ), array( 'time' => $time, 'unseen' => $time ) + $t::item( 'watch-admin-new', 'ask', 'New administrator: x' ) );
-	same( 'button: one for each sign', array( 3, 1, 3 ), $n( $two ) );
+	same( 'button: one for each sign', array( 3, 1, 3 ), $n( gn_above( $two ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'hacked-google' ) ) );
 	same( 'button: an ignored sign can be closed too', array( 1, 1, 1 ), $n( gn_board( $old ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
@@ -877,8 +879,8 @@ group( 'truth: after an update of GuardNgin', static function () {
 	update_option( $S::LAST, array( 'weekly' => 5, 'again' => 1 ) );
 	gn_board();
 	$html = $was();
-	same( 'update: not "All fine"', array( 'Nothing to do', $say . 'Last check today.', '0', 0 ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'], substr_count( $html, 'All fine' ) + substr_count( $html, 'areas are fine' ) ) );
-	same( 'update: the row of the areas says it too', '17 of 17 areas were fine before the update', gn_top( $html )['areas'] );
+	same( 'update: not "All caught up!"', array( 'Nothing to do', $say . 'Last check today.', 'ic', 0 ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'], substr_count( $html, 'All caught up!' ) + substr_count( $html, '<span>Good</span></span></summary>' ) ) );
+	same( 'update: the table says it too', array( '0 of 17, 17 before', 'From before the update of GuardNgin.' ), array( gn_top( $html )['areas'], gn_top( $html )['note'] ) );
 	same( 'update: one part is new already, the others not', 'Nothing to do', gn_top( $was( GUARDNGIN_VERSION ) )['title'] );
 	same( 'update: another version', 'Nothing to do', gn_top( $was( ...array_fill( 0, 17, '1.0.0' ) ) )['title'] );
 	$less = static function ( $version ) use ( $R ) {
@@ -891,11 +893,11 @@ group( 'truth: after an update of GuardNgin', static function () {
 		$html = GuardNgin_Board::board();
 		return array( gn_top( $html )['title'], gn_top( $html )['areas'], gn_titles( $html, 'To do' ) );
 	};
-	same( 'update: a new part has no result yet, and that is no thing to do', array( 'Nothing to do', '16 of 17 areas were fine before the update', array() ), $less( '1.0.0' ) );
-	same( 'update: the others are new, this one is still to come', array( 'Nothing to do', '16 of 17 areas are fine', array() ), $less( GUARDNGIN_VERSION ) );
+	same( 'update: a new part has no result yet, and that is no thing to do', array( 'Nothing to do', '0 of 17, 16 before', array() ), $less( '1.0.0' ) );
+	same( 'update: the others are new, this one is still to come', array( 'Nothing to do', '16 of 17', array() ), $less( GUARDNGIN_VERSION ) );
 	same( 'update: and that is said', $say . 'Last check today.', gn_top( GuardNgin_Board::board() )['line'] );
 	gn_board();
-	same( 'update: all are new', array( 'All fine', 'Last check today.' ), array_values( array_intersect_key( gn_top( $was( ...array_fill( 0, 17, GUARDNGIN_VERSION ) ) ), array( 'title' => 1, 'line' => 1 ) ) ) );
+	same( 'update: all are new', array( 'All caught up!', 'Last check today.' ), array_values( array_intersect_key( gn_top( $was( ...array_fill( 0, 17, GUARDNGIN_VERSION ) ) ), array( 'title' => 1, 'line' => 1 ) ) ) );
 	gn_board( $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: 2' ) );
 	same( 'update: urgent is said first', 'It is urgent. ' . $say . 'Last check today.', gn_top( $was() )['line'] );
 	gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) );
@@ -912,13 +914,13 @@ group( 'truth: after an update of GuardNgin', static function () {
 	// The complete round is over. A part that it did not do is not hidden behind the update.
 	$S::ended( 'weekly' );
 	gn_board();
-	same( 'update: over, and one part was not done', array( '1 thing to do', '17 of 17 areas were fine before the update', array( '1 check did not run' ) ), array( gn_top( $was( ...array_fill( 0, 16, GUARDNGIN_VERSION ) ) )['title'], gn_top( GuardNgin_Board::board() )['areas'], gn_titles( GuardNgin_Board::board(), 'To do' ) ) );
+	same( 'update: over, and one part was not done', array( '1 thing to do', '16 of 17, 1 before', array( '1 check did not run' ) ), array( gn_top( $was( ...array_fill( 0, 16, GUARDNGIN_VERSION ) ) )['title'], gn_top( GuardNgin_Board::board() )['areas'], gn_titles( GuardNgin_Board::board(), 'To do' ) ) );
 	same( 'update: over, and no word of a check that is to come', 0, substr_count( GuardNgin_Board::board(), 'is updated. The complete check' ) + substr_count( GuardNgin_Board::board(), 'was updated. The complete check' ) );
 	gn_board();
-	same( 'update: without an update it did not run', array( '1 thing to do', '16 of 17 areas are fine', array( '1 check did not run' ) ), $less( GUARDNGIN_VERSION ) );
+	same( 'update: without an update it did not run', array( '1 thing to do', '16 of 17', array( '1 check did not run' ) ), $less( GUARDNGIN_VERSION ) );
 	// The first complete round of a new website: no word of an update.
 	$R::begin( 'weekly' );
-	same( 'first round: the rest is still to come', array( 'Nothing to do', '16 of 17 areas are fine', array() ), $less( GUARDNGIN_VERSION ) );
+	same( 'first round: the rest is still to come', array( 'Nothing to do', '16 of 17', array() ), $less( GUARDNGIN_VERSION ) );
 	same( 'first round: and that is said', 'The complete check is still going on. Last check today.', gn_top( GuardNgin_Board::board() )['line'] );
 	update_option( $R::ROUND, array( 'started' => time() - 2 * DAY_IN_SECONDS ) + get_option( $R::ROUND ) );
 	same( 'first round: one that stands still for a day hides nothing', array( '1 check did not run' ), gn_titles( GuardNgin_Board::board(), 'To do' ) );
@@ -957,7 +959,7 @@ group( 'truth: an ignored urgent point', static function () {
 	same( 'ignored: several', '4 urgent points were ignored', gn_top( gn_board( ...$urgent ) )['title'] );
 	$top = gn_top( gn_board( $urgent[0], $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) );
 	same( 'ignored: a sign first, and the other one is said', array( '1 sign of a break-in was ignored', '1 more urgent point was ignored. Last check today.', '2' ), array( $top['title'], $top['line'], $top['ring'] ) );
-	same( 'ignored: a calm one is said without alarm', array( 'Nothing to do', '1 point in Content was ignored. Last check today.', '0' ), array_values( array_intersect_key( gn_top( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ) ), array( 'title' => 1, 'line' => 1, 'ring' => 1 ) ) ) );
+	same( 'ignored: a calm one is said without alarm', array( 'All caught up!', 'Last check today. 1 point in Content is ignored.', 'face' ), array_values( array_intersect_key( gn_top( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ) ), array( 'title' => 1, 'line' => 1, 'ring' => 1 ) ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 } );
 
@@ -977,13 +979,13 @@ group( 'truth: old results', static function () {
 		return GuardNgin_Board::board();
 	};
 	$html = $old( 90 );
-	same( 'old: one thing to do', array( '1 thing to do', array( 'GuardNgin has not checked this website for 90 days' ), '0 of 17 areas are fine' ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_top( $html )['areas'] ) );
-	same( 'old: no check mark beside 0 areas', array( 1, 0 ), array( preg_match( '~<span class="gn-nosign"></span><span class="gn-who"><b>0 of 17 areas are fine~', $html ), preg_match( '~Working well: </span>0 of 17~', $html ) ) );
+	same( 'old: one thing to do', array( '1 thing to do', array( 'GuardNgin has not checked this website for 90 days' ), '0 of 17' ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_top( $html )['areas'] ) );
+	same( 'old: no check mark in the table', array( 17, 0 ), array( substr_count( $html, 'class="gn-is gn-is-open"' ), preg_match( '~<summary>(?:(?!</summary>).)*gn-is-good~s', $html ) ) );
 	same( 'old: "Last check" once', 1, substr_count( $html, 'Last check' ) );
-	same( 'old: each part says it', array( 'todo', 'Not checked for 90 days' ), gn_area( $html, 'php' ) );
-	same( 'old: a week is normal', 'All fine', gn_top( $old( 7 ) )['title'] );
+	same( 'old: each part says it', array( 'open', 'Not checked for 90 days' ), gn_area( $html, 'php' ) );
+	same( 'old: a week is normal', 'All caught up!', gn_top( $old( 7 ) )['title'] );
 	$html = $old( 12, array( 'content', 'speed' ) );
-	same( 'old: only some parts', array( array( '2 parts were not checked for more than a week' ), '15 of 17 areas are fine', 1 ), array( gn_titles( $html, 'To do' ), gn_top( $html )['areas'], substr_count( $html, 'Last check' ) ) );
+	same( 'old: only some parts', array( array( '2 parts were not checked for more than a week' ), '15 of 17', 1 ), array( gn_titles( $html, 'To do' ), gn_top( $html )['areas'], substr_count( $html, 'Last check' ) ) );
 	same( 'old: only the important points every night', array( 'All 17 parts' => false, 'titles' => array( '17 parts were not checked for more than a week' ) ), array( 'All 17 parts' => strpos( $old( 12, null, 1 ), 'has not checked this website' ), 'titles' => gn_titles( $old( 12, null, 1 ), 'To do' ) ) );
 } );
 
@@ -996,7 +998,7 @@ group( 'truth: a round that did not finish', static function () {
 	update_option( $R::RESULTS, $all );
 	$R::finish( '', array( 'email', 'forms' ) );
 	$html = GuardNgin_Board::board();
-	same( 'stopped: it stays, with the names', array( array( '2 checks did not finish' ), 1, '15 of 17 areas are fine', array( 'todo', 'The last check did not finish' ) ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>Email records and Forms. ' ), gn_top( $html )['areas'], gn_area( $html, 'forms' ) ) );
+	same( 'stopped: it stays, with the names', array( array( '2 checks did not finish' ), 1, '15 of 17', array( 'open', 'Not finished' ) ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>Email records and Forms. ' ), gn_top( $html )['areas'], gn_area( $html, 'forms' ) ) );
 	same( 'stopped: the page knows which round it is', 1, substr_count( $html, 'data-round="' . $R::history()[0]['time'] . '"' ) );
 	$R::finish( 'daily' );
 	same( 'stopped: the short round of the night does not end it', array( '2 checks did not finish' ), gn_titles( GuardNgin_Board::board(), 'To do' ) );
@@ -1004,7 +1006,7 @@ group( 'truth: a round that did not finish', static function () {
 	update_option( $R::RESULTS, $all );
 	same( 'stopped: a check of its own does', array( '1 check did not finish' ), gn_titles( GuardNgin_Board::board(), 'To do' ) );
 	$R::finish( '' );
-	same( 'stopped: the next round ends it', 'All fine', gn_top( GuardNgin_Board::board() )['title'] );
+	same( 'stopped: the next round ends it', 'All caught up!', gn_top( GuardNgin_Board::board() )['title'] );
 	unset( $all['forms'] );
 	update_option( $R::RESULTS, $all );
 	$R::finish( '', array( 'forms' ) );
@@ -1012,7 +1014,7 @@ group( 'truth: a round that did not finish', static function () {
 	same( 'stopped: never checked is said once, with its name', array( array( '1 check did not run' ), 1 ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>Forms. ' ) ) );
 	ob_start();
 	include GUARDNGIN_DIR . 'admin/tab-history.php';
-	same( 'stopped: History says it too', 1, substr_count( ob_get_clean(), 'Nothing found, 1 check did not finish' ) );
+	same( 'stopped: History says it too', 1, substr_count( ob_get_clean(), '<b><span class="screen-reader-text">Checks: </span>Check: nothing found</b> <span>Did not finish: Forms.</span>' ) );
 	update_option( $R::HISTORY, array() );
 	delete_option( $R::RESULTS );
 } );
@@ -1029,25 +1031,29 @@ group( 'truth: words on every line, names on every button', static function () {
 		$t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' ),
 		gn_gap( 'files-core', 'WordPress files could not be compared' )
 	);
-	$areas = explode( 'class="gn-areas"', $html )[1];
-	preg_match_all( '~<li class="gn-is-\w+"><span class="gn-tag">(.*?)</span>~', $areas, $m );
+	$areas = explode( '<h2>All areas</h2>', $html )[1];
+	preg_match_all( '~<li class="gn-line-\w+"><span class="gn-is[^>]*>(?:<svg.*?</svg>)?<span>(.*?)</span>~', $areas, $m );
 	$tags = $m[1];
 	sort( $tags );
-	same( 'words: every line has one', array( array( 'GuardNgin is on it', 'Ignored', 'Info', 'Needs you now', 'Not checked', 'OK', 'To do' ), substr_count( $areas, '<li class="gn-is-' ) ), array( $tags, count( $tags ) ) );
+	same( 'words: every line has one', array( array( 'Good', 'GuardNgin is on it', 'Ignored', 'Info', 'Needs you now', 'Not checked', 'To do' ), substr_count( $areas, '<li class="gn-line-' ) ), array( $tags, count( $tags ) ) );
 	// What a screen reader says for each button of the page.
-	preg_match_all( '~<button[^>]*>(.*?)</button>~s', gn_board(
+	$page = gn_board(
 		$t::item( 'content-links', 'ask', 'Broken pages or links: 11' ),
 		$t::item( 'content-shown', 'ask', 'Visitors see a missing file: 3' ),
 		$t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test' ),
 		$t::item( 'files-owner', 'ask', 'Files with another owner: 3' ),
 		$t::item( 'forms-test-9', 'ask', 'Form "Contact": the test failed (mail_failed)' ) + array( 'form' => 9 ),
 		$t::item( 'forms-test-8', 'ask', 'Form "Order": the test failed (mail_failed)' ) + array( 'form' => 8 )
-	), $m );
-	$names = array_map( 'strip_tags', $m[1] );
-	same( 'words: no two buttons with the same name', array(), array_keys( array_filter( array_count_values( $names ), static function ( $n ) {
-		return $n > 1;
-	} ) ) );
-	same( 'words: the name of the part behind it', array( 1, 1 ), array( count( array_keys( $names, 'Check again: PHP', true ) ), count( preg_grep( '~^Send test: Form (&quot;|")Order~', $names ) ) ) );
+	);
+	// A point has its buttons above and in the panel of its area. A closed row is for nobody, so in each of the two they are once.
+	foreach ( array( gn_above( $page ), substr( $page, strlen( gn_above( $page ) ) ) ) as $where => $part ) {
+		preg_match_all( '~<button[^>]*>(.*?)</button>~s', $part, $m );
+		$names = array_map( 'strip_tags', $m[1] );
+		same( "words: no two buttons with the same name, $where", array(), array_keys( array_filter( array_count_values( $names ), static function ( $n ) {
+			return $n > 1;
+		} ) ) );
+		same( "words: the name of the part behind it, $where", array( $where, 1 ), array( count( array_keys( $names, 'Check this area: PHP', true ) ), count( preg_grep( '~^Send test: Form (&quot;|")Order~', $names ) ) ) );
+	}
 	same( 'words: the progress is a live region', 1, substr_count( $html, '<p id="gn-progress" role="status" aria-live="polite"></p>' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 } );
@@ -1055,9 +1061,9 @@ group( 'truth: words on every line, names on every button', static function () {
 group( 'truth: administrators', static function () {
 	$t = 'GuardNgin_Tools';
 	$html = gn_board( $t::item( 'security-admins', 'ask', 'Administrators: 2, not confirmed yet', 'ada, bob.' ) + array( 'calm' => true ) );
-	$step = explode( '<details class="gn-more"', explode( '<ol class="gn-steps">', $html )[1] )[0];
+	$step = explode( '</ol>', explode( '<ol class="gn-steps">', $html )[1] )[0];
 	same( 'admins: the steps say what to do', array( 1, 1, 1 ), array( substr_count( $step, 'Look at each name below.' ), substr_count( $step, '<b>I know this person</b>' ), substr_count( $step, 'Do not press that name. Ask Innovative Hub.' ) ) );
-	same( 'admins: the buttons are there at once, and only once', array( count( GuardNgin_Fixes::strangers() ), count( GuardNgin_Fixes::strangers() ), 0 ), array( substr_count( $step, 'data-do="know"' ), substr_count( explode( 'class="gn-areas"', $html )[0], 'data-do="know"' ), substr_count( $html, 'data-do="ignore"' ) ) );
+	same( 'admins: the buttons are there at once, and only once', array( count( GuardNgin_Fixes::strangers() ), count( GuardNgin_Fixes::strangers() ), 0 ), array( substr_count( $step, 'data-do="know"' ), substr_count( gn_above( $html ), 'data-do="know"' ), substr_count( $html, 'data-do="ignore"' ) ) );
 	$html = gn_board( $t::item( 'security-admins', 'ask', 'Confirm every administrator again: 2', 'ada, bob.' ) );
 	same( 'admins: again', array( array( 'Say again who may manage this website' ), 1 ), array( gn_titles( $html, 'Needs you now' ), substr_count( $html, 'Change nothing and delete nothing.' ) ) );
 } );
@@ -1094,9 +1100,9 @@ group( 'truth: words that say no more than the check', static function () {
 	}
 	// Something with which nobody can do anything is no thing to do.
 	$html = gn_board( $t::item( 'settings-permalinks', 'info', 'Permalinks: /%year%/%postname%/' ), $t::item( 'php-version', 'info', 'PHP 8.6.1 is newer than the recommended version' ) );
-	same( 'exact: information is no work', array( 'All fine', 1, 1 ), array( gn_top( $html )['title'], substr_count( $html, 'Permalinks: /%year%/%postname%/' ), substr_count( $html, 'PHP 8.6.1 is newer than the recommended version' ) ) );
+	same( 'exact: information is no work', array( 'All caught up!', 1, 1 ), array( gn_top( $html )['title'], substr_count( $html, 'Permalinks: /%year%/%postname%/' ), substr_count( $html, 'PHP 8.6.1 is newer than the recommended version' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'settings-permalinks', 'php-version' ) ) );
-	same( 'exact: information that was ignored before is not said', array( 'All fine', 'Last check today.' ), array_slice( array_values( gn_top( gn_board( $t::item( 'settings-permalinks', 'info', 'Permalinks: plain' ), $t::item( 'php-version', 'info', 'x' ) ) ) ), 0, 2 ) );
+	same( 'exact: information that was ignored before is not said', array( 'All caught up!', 'Last check today.' ), array_slice( array_values( gn_top( gn_board( $t::item( 'settings-permalinks', 'info', 'Permalinks: plain' ), $t::item( 'php-version', 'info', 'x' ) ) ) ), 0, 2 ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 	foreach ( array( array( '/%postname%/', 'ok' ), array( '/%year%/%postname%/', 'info' ), array( '', 'info' ) ) as list( $form, $status ) ) {
 		same( "exact: page addresses $form", $status, GuardNgin_Check_Settings::judge_form( $form )['status'] );
@@ -1121,7 +1127,7 @@ group( 'truth: odd things in the results', static function () {
 	restore_error_handler();
 	same( 'odd: no PHP warning', array(), $seen );
 	same( 'odd: a fix that nobody knows has no button', array( 0, 1 ), array( preg_match( '~fix-of-tomorrow|other-fix~', $html ), count( array_keys( gn_titles( $html, 'To do' ), '11 links lead nowhere', true ) ) ) );
-	same( 'odd: a status that nobody knows is not fine', array( array( 'todo', '1 not checked' ), array( 'todo', '1 not checked' ) ), array( gn_area( $html, 'php' ), gn_area( $html, 'files' ) ) );
+	same( 'odd: a status that nobody knows is not fine', array( array( 'open', 'Partly checked' ), array( 'open', 'Partly checked' ) ), array( gn_area( $html, 'php' ), gn_area( $html, 'files' ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 
@@ -1145,14 +1151,14 @@ group( 'truth: the page tells what did not finish, and only a click counts', sta
 	ob_start();
 	GuardNgin_Admin::page();
 	same( 'page: a sentence without JavaScript', 1, preg_match( '~<noscript><div class="gn-card gn-empty"><p>The buttons on this page need JavaScript\.~', ob_get_clean() ) );
-	// The server could not write the end down: the browser says it, and the title is no "All fine".
+	// The server could not write the end down: the browser says it, and the title is no "All caught up!".
 	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
-	same( 'page: a lost end is no good news', array( 1, 1, 1 ), array( preg_match( '~remember\( true \);\s+recall\(\);~', $js ), preg_match( "~classList\.toggle\( 'gn-doubt', is \)~", $js ), preg_match( "~querySelector\( 'h1' \)\.textContent = '1 thing to do'~", $js ) ) );
-	same( 'page: in short words, without the answer of the server', array( 1, 0 ), array( substr_count( $js, "'The last check stopped early. '" ), preg_match( '~remember\( text|did not come to its end\. ~', $js ) ) );
-	same( 'page: "from the check before" only when something from it is on the page', 1, substr_count( $js, "board.querySelector( '.gn-part:not(.gn-well)' ) ? 'What you see is from the check before.' : 'Press Check now to do it again.'" ) );
-	same( 'page: nothing to do: only the part that is hidden then', array( 1, 1 ), array( substr_count( gn_board(), '<section class="gn-part' ), substr_count( gn_board(), '<section class="gn-part gn-well"' ) ) );
+	same( 'page: a lost end is no good news', array( 1, 1, 1 ), array( preg_match( '~remember\( true \);\s+recall\(\);~', $js ), preg_match( "~classList\.toggle\( 'gn-doubt', is \)~", $js ), preg_match( "~ring\.innerHTML = gn\.clock;\s+board\.querySelector\( 'h1' \)\.textContent = 'Please check again'~", $js ) ) );
+	same( 'page: in short words, without the answer of the server', array( 1, 0 ), array( substr_count( $js, "say( 'The last check stopped early. What you see is from the check before.' )" ), preg_match( '~remember\( text|did not come to its end\. ~', $js ) ) );
+	same( 'page: nothing to do: the areas are still there, as they were', array( 1, 0, 1 ), array( substr_count( gn_board(), '<section class="gn-part' ), substr_count( gn_board(), '<section class="gn-part gn-well"' ), preg_match( "~/\^Good/\.test\( state\.textContent \) \) \{\s+state\.outerHTML = gn\.was;~", $js ) ) );
 	same( 'page: something to do: this part stays', 2, substr_count( gn_board( GuardNgin_Tools::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), '<section class="gn-part' ) );
-	same( 'page: and nothing is called working well', array( 1, 1 ), array( substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ), '.gn-doubt > .gn-well { display: none; }' ), substr_count( gn_board(), 'gn-part gn-well"' ) ) );
+	$saved = GuardNgin_Tools::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' );
+	same( 'page: and no good news stands beside it', array( 1, 1 ), array( substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ), '.gn-doubt .gn-well { display: none; }' ), preg_match( '~<section class="gn-part[^"]* gn-well"><h2>Pictures</h2>~', gn_board( $saved ) ) ) );
 	update_option( $R::HISTORY, array() );
 	delete_option( $R::RESULTS );
 } );

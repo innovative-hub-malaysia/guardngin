@@ -9,15 +9,23 @@
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
 - [ ] Dashboard at 1200, 390 and 320 pixels, with a break-in, with a few points, and with nothing to do: nothing is cut off, no line falls into single letters, and it is short when all is fine
 - [ ] A sign of a break-in is the first point. Nothing says "Can wait" or "Not urgent"
-- [ ] Ignore a sign of a break-in and solve the rest: the top does not say "All fine", and "Break-in check" is not fine. The same with a known hole: "1 urgent point was ignored". Ignore a point that can wait: "Nothing to do" with 0, and why
+- [ ] Ignore a sign of a break-in and solve the rest: the top does not say "All caught up!", and "Break-in check" is not good. The same with a known hole: "1 urgent point was ignored". Ignore a point that can wait: the line under the title says where, and its area says "Good, 1 ignored"
 - [ ] With the keyboard only: every row opens, the focus can be seen, and after a click it does not jump to the top
 - [ ] "Copy message" on a website with https, and on one without: the text is in the clipboard, or it is marked
+- [ ] Every button that does something asks in our own pop-up, never in a window of the browser. Escape closes it and nothing happens. The keyboard is at the button for "Turn off" and "Ignore", and at "Cancel" for everything that deletes or has no Undo. On a phone both buttons can be reached
+- [ ] "All areas": one row for each of the 17 areas with its drawing and its word. A row opens a panel, Escape and the cross close it, and the keyboard is back at the row. Without JavaScript the row opens in its place
+- [ ] Only notices: the face and "All caught up!", and nothing under "Notice" asks the reader to do something: open each row, and its area too. `wp guardngin check` still has "Ask the hosting company"
+- [ ] Write a point `files-not-finished-1` with status `ask` into the results: "Nothing to do" with the clock, "Not everything is checked in Files.", the area says "Not finished". Ignore it: still no face
+- [ ] "the client" stands nowhere on the page, only in the row with the ideas
+- [ ] Start a check and cut the connection: "Please check again" with the button in dark blue, every good area says "Was good". After the next check all is as before
+- [ ] History: each place, each filter and each time, also with the back button, with a copied address and without JavaScript. Under "Website changes" a person, a file, an address and a plugin have their own drawing
+- [ ] The menu of WordPress has Dashboard, History and Redirects under GuardNgin, and marks the one that is open
 - [ ] Another colour scheme in the profile of the user: only the menu of WordPress changes
 - [ ] The words of the points are those of the word list: `php tests/make-words.php <words.md>` changes nothing
 - [ ] The tests with the word list and with the list of private words, `GUARDNGIN_WORDS=<file> GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`: 0 failed and no line with SKIPPED. Neither list is in this repository
-- [ ] Block wordpress.org for the server and check again: the top says "Nothing to do" and what could not be checked, not "All fine". With an older day in the results (`since`): a point under "To do"
+- [ ] Block wordpress.org for the server and check again: the top says "Nothing to do" and what could not be checked, not "All caught up!". With an older day in the results (`since`): a notice, and a point under "To do" when it is in "Break-in check"
 - [ ] A sign of a break-in in the files of WordPress, then block wordpress.org for the server and check again: the sign is still the first point, and says "Seen on ... GuardNgin could not look again since." With wordpress.org open and the file corrected it is gone
-- [ ] Update from an older version: a complete round starts 1 to 3 minutes later, when somebody opens the website. Until then the top says "GuardNgin was updated. The complete check comes in some minutes.", with and without things to do, never "All fine"
+- [ ] Update from an older version: a complete round starts 1 to 3 minutes later, when somebody opens the website. Until then the top says "GuardNgin was updated. The complete check comes in some minutes.", with and without things to do, never "All caught up!"
 - [ ] Stop the server in the middle of a round, also at its last step: the page says what did not finish, also after it is loaded again, until the next round
 - [ ] Switch JavaScript off: the page says that the buttons need it
 - [ ] Login page: the badge is under the form, also with a login address changed by All-In-One Security, on a dark page, on a phone and for "Lost your password?". No version, no link, no request to another server
@@ -202,7 +210,7 @@
 - [ ] Uploads on a disk with less than 100 MB: "The space of this website is almost used up" under "Needs you now", gone when there is space again
 - [ ] The home page itself answers 500: "Needs you now". Repaired: gone within the hour, also with nobody on the dashboard
 - [ ] Redirection, a page with a picture that is not there, three visits: `content-404-page`. Take the picture out and clear the page cache: `content-404-over` with the next look
-- [ ] An open point for our team: not under "To do" and not counted, but in the block "For Innovative Hub", in `wp guardngin check` with its status and in the data for reports with `who`. With a connection: one folded line under "Working well"
+- [ ] An open point for our team: not under "To do" and not counted, but under "Notice" without a name of a company, in `wp guardngin check` with its status and its whole text, and in the data for reports with `who`. The same with and without a connection
 - [ ] Website on https with WP Rocket, a logo with `http://` in the settings of Divi: after the night no `http://` in `src` of the saved page, the text of the page is as before. Undo: as before, also the saved page
 - [ ] `still-start` and `videos-later`: only the first section, only videos without autoplay. Undo of both
 - [ ] A Divi form with text, email, phone, choice, box to tick, small captcha: nothing is sent at night, one point for our team. "Test this form now, and every month by itself": one email to the test address that names the address of the client, none to the client
@@ -252,3 +260,14 @@
 - [ ] After the change delete Redirection by FTP: the point "Redirection is gone, but it left something behind" with one button. Without the change its tables have no button, and the point says how to keep the redirects
 - [ ] After the change delete Redirection in WordPress, install it again, and press Undo: refused, and every redirect works
 - [ ] Delete GuardNgin and install it again: the redirects are there. The same with the box ticked: they are not
+
+## New pictures and promises (1.5.1)
+
+- [ ] A plugin that calls `wp_generate_attachment_metadata()` in every page: open 20 pages, 5 at a time, no copy is away or made again, and after some days a notice names the plugin
+- [ ] Replace a picture under the same name: after the next run of the timer browsers get the new one
+- [ ] A contact form and a missing picture in a footer of Elementor or Divi that only one kind of page shows: both points name such a page
+- [ ] Delete the timer `guardngin_pictures` while pictures wait: it is there again after the next hour, and the pictures get their copies
+- [ ] A form in a layout of Divi that a page shows with a shortcode, and one in a synced pattern: both are tested, none is "on no page"
+- [ ] A website with 30,000 products, and one that needs 6 seconds for a page, with 15 footers: the check of the content comes to its end, and no point says "It takes too long"
+- [ ] A gallery in the library of Divi that no page shows: no point. The same gallery in a page: a point
+- [ ] A point with an automatic fix that cannot work, two nights: another sentence, a button, and it is a notice

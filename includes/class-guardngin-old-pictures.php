@@ -811,8 +811,12 @@ class GuardNgin_Old_Pictures {
 				$gone = 'attachment' !== get_post_type( $id );
 				if ( ! $gone && self::is_other( $id ) ) {
 					// Copies that show the picture from before.
-					GuardNgin_Pictures::drop_old_copies( $id );
-					$gone = true;
+					GuardNgin_Pictures::drop_old_copies( $id, null, $is, true );
+					if ( $is['wait'] ) {
+						$s['place'] = $id;
+						continue; // Somebody is writing it at this moment.
+					}
+					$gone = ! $is['all'];
 				}
 				if ( GuardNgin_Pictures::again( $id ) || $gone || self::lacks( $id ) ) {
 					delete_post_meta( $id, GuardNgin_Pictures::SAVED );
@@ -847,7 +851,8 @@ class GuardNgin_Old_Pictures {
 	private static function lacks( $id ) {
 		$made = (array) get_post_meta( $id, GuardNgin_Pictures::COPIES, true );
 		foreach ( GuardNgin_Pictures::files( $id ) as $file ) {
-			if ( isset( $made[ wp_basename( $file ) ] ) && ! file_exists( $file . '.webp' ) ) {
+			$note = wp_basename( $file );
+			if ( isset( $made[ $note ] ) && ! isset( $made[ $note ][3] ) && ! file_exists( $file . '.webp' ) ) {
 				return true;
 			}
 		}

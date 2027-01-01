@@ -75,6 +75,15 @@ class GuardNgin_Fixes {
 		'redirect-move'  => 'the plugin Redirection: it has to be on, or the redirects have to be in GuardNgin > Redirects',
 	);
 
+	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
+	const ROUNDS = 'guardngin_fix_rounds'; // lane pictures-late
+
+	/** After so many of them nobody reads "in the next round" any more: our team looks at it. GuardNgin still tries it. */
+	const PATIENCE = 2;
+
+	/** When one of these does not work, a stranger can read or change something, or an enquiry gets lost. So its point stays a thing to do. */
+	const DOORS = array( 'vault-install', 'visitor-files', 'copies-close', 'config-rights', 'file-rights', 'default-role', 'uploads-no-php', 'https-address', 'end-old-logins' );
+
 	/** End of the message when a test in several requests did not come to its end, and the server is not to blame for that. */
 	const AGAIN = 'Everything is as before, and GuardNgin tries it again by itself in some days.';
 
@@ -332,6 +341,16 @@ class GuardNgin_Fixes {
 			return $i;
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
+		if ( 'fix' === $i['status'] && ( ! $off || self::comes_back( $off ) ) && ! empty( self::all()[ $i['fix'] ]['auto'] ) && self::rounds( $i['id'] ) >= self::PATIENCE ) {
+			$i['late'] = true;
+			if ( ! in_array( $i['fix'], self::DOORS, true ) ) {
+				$i['who'] = 'team';
+			}
+			if ( ! $off ) {
+				$last        = self::failed( $i['fix'] );
+				$i['detail'] = trim( 'GuardNgin wanted to do this by itself, but after ' . self::rounds( $i['id'] ) . ' rounds it is still not done. ' . ( $last ? 'The last try was on ' . wp_date( 'Y-m-d', $last['time'] ) . ': ' . rtrim( $last['message'], '. ' ) . '. ' : '' ) . strtr( $i['detail'], self::PROMISES ) );
+			}
+		}
 		if ( $off ) {
 			$day = wp_date( 'Y-m-d', $off['time'] );
 			if ( 'done' === $off['why'] && $time && $time <= $off['time'] ) {
@@ -348,6 +367,55 @@ class GuardNgin_Fixes {
 			$i['detail'] = trim( $say[ $off['why'] ] . ' ' . strtr( $i['detail'], self::PROMISES ) );
 		}
 		return $i;
+	}
+
+	/**
+	 * Did this fix fail, and is it tried again in some days? Not one that a person took back, or that only a person starts now.
+	 *
+	 * @param array $off See off().
+	 * @return bool
+	 */
+	private static function comes_back( $off ) {
+		return 'failed' === $off['why'] && $off['until'];
+	}
+
+	/**
+	 * How many rounds ended with this point, although GuardNgin does it by itself?
+	 *
+	 * @param string $id Point.
+	 * @return int
+	 */
+	private static function rounds( $id ) {
+		$all = get_option( self::ROUNDS, array() );
+		return is_array( $all ) && isset( $all[ $id ] ) ? (int) $all[ $id ] : 0;
+	}
+
+	/**
+	 * A round of the timer is at its end: which points are still there that GuardNgin does by itself? A point that is gone
+	 * begins at 0 again. One that is tried every night for a week says so itself, and that has an end.
+	 */
+	public static function count_round() {
+		// Right after an update a round comes at any time. What people notice waits for the night, so this round says nothing about it.
+		$day     = GuardNgin_Schedule::last( 'again' ) && ! GuardNgin_Schedule::is_night();
+		$ignored = GuardNgin_Runner::ignored();
+		$was     = get_option( self::ROUNDS, array() );
+		$was     = is_array( $was ) ? $was : array();
+		$now     = array();
+		foreach ( GuardNgin_Runner::results() as $r ) {
+			foreach ( $r['items'] as $i ) {
+				if ( ! $i['fix'] || empty( self::all()[ $i['fix'] ]['auto'] ) || in_array( $i['id'], $ignored, true ) || self::soon( $i['fix'] ) ) {
+					continue;
+				}
+				$off = self::off( $i['fix'] );
+				if ( 'fix' !== $i['status'] && ! ( 'ask' === $i['status'] && $off && self::comes_back( $off ) ) ) {
+					continue;
+				}
+				$n = isset( $was[ $i['id'] ] ) ? (int) $was[ $i['id'] ] : 0;
+				$n = $day && ( self::question( $i['fix'] ) || in_array( $i['fix'], self::HTTPS, true ) ) ? $n : $n + 1;
+				$n && $now[ $i['id'] ] = $n;
+			}
+		}
+		$now !== $was && update_option( self::ROUNDS, $now, false );
 	}
 
 	/**
@@ -1376,8 +1444,14 @@ class GuardNgin_Fixes {
 		return array( 'ok' => true, 'message' => 'Deleted ' . max( 0, $before - GuardNgin_Tools::expired_transients() ) . ' expired entries.' );
 	}
 
-	/** Page cache, minified files and Divi CSS belong together: clearing only one breaks the look. @return array */
-	public static function do_rocket_bloat() {
+	/**
+	 * Page cache, minified files and Divi CSS belong together: clearing only one breaks the look.
+	 *
+	 * @param bool $auto Nobody pressed a button.
+	 * @param bool $look Open the home page afterwards? Not in the middle of another change: its own test must come first, in the same request.
+	 * @return array
+	 */
+	public static function do_rocket_bloat( $auto = false, $look = true ) {
 		if ( ! function_exists( 'rocket_clean_domain' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
@@ -1392,8 +1466,33 @@ class GuardNgin_Fixes {
 		}
 		// Again: a visitor can have opened a page in between.
 		self::rocket_pages();
+		$lost = $look && GuardNgin_Job::left() > 12 && self::lost_file();
+		// Seen on a real website: saved pages named files that were gone. Without them a page has no look, and each one costs seconds.
+		$lost && self::rocket_pages();
 		delete_option( GuardNgin_Schedule::CLEARING );
-		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' );
+		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' . ( $lost ? ' The new home page named a file that was not there, so the saved pages were cleared once more.' : '' ) );
+	}
+
+	/**
+	 * Does the home page name a file of WP Rocket that is not there? One look, as a visitor.
+	 *
+	 * @return bool False also when the home page gives no answer.
+	 */
+	private static function lost_file() {
+		$r = GuardNgin_Tools::get( home_url( '/' ), array( 'timeout' => 10 ) );
+		if ( 200 !== $r['code'] || ! preg_match_all( '~["\']([^"\'\s]+/cache/min/[^"\'\s]+\.(?:css|js)(?:\?[^"\'\s]*)?)["\']~', $r['body'], $m ) ) {
+			return false;
+		}
+		foreach ( array_slice( array_unique( $m[1] ), 0, 6 ) as $file ) {
+			$file = WP_Http::make_absolute_url( html_entity_decode( $file, ENT_QUOTES, 'UTF-8' ), home_url( '/' ) );
+			if ( GuardNgin_Job::left() < 6 ) {
+				break;
+			}
+			if ( GuardNgin_Tools::same_site( $file ) && 200 !== GuardNgin_Tools::get( $file, array( 'timeout' => 5, 'limit_response_size' => 1024 ) )['code'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

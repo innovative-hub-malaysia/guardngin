@@ -32,8 +32,15 @@ class GuardNgin_Pictures {
 	/** Until 1.2.0 a full disk was noted like this too, as if the picture was bad. These get another chance. */
 	const BEFORE = ': PHP stopped, or the file could not be written';
 
-	/** Post meta: size and time of each picture when its copy was made. */
+	/**
+	 * Post meta: size, time and sum of each picture when its copy was made, until 1.4.1 without the sum. A fourth value: no copy,
+	 * because it would save too little.
+	 */
 	const COPIES = '_guardngin_copies';
+
+	/** Post meta: a plugin makes the sizes again and again. See remade(). And so many times prove it. */
+	const REMADE = '_guardngin_remade';
+	const PROVEN = 3;
 
 	/** Post meta: place in an old picture that is being worked on, and the bytes before and after of a finished one. */
 	const OLD   = '_guardngin_old';
@@ -49,6 +56,9 @@ class GuardNgin_Pictures {
 
 	const SECONDS = 15;
 	const TRIES   = 3;
+
+	/** A file that is younger than so many seconds can still be in the hands of another request. */
+	const SETTLE = 30;
 	const WEBP    = 80;
 	const GAIN    = 0.9;
 
@@ -73,6 +83,13 @@ class GuardNgin_Pictures {
 	 * @var array
 	 */
 	private static $gone = array();
+
+	/**
+	 * Milliseconds between two looks at a file that somebody may be writing. The tests make it short.
+	 *
+	 * @var int
+	 */
+	public static $wait = 250;
 
 	/**
 	 * Hooks.
@@ -105,8 +122,8 @@ class GuardNgin_Pictures {
 	 * the pause is five minutes, and it works only when nobody opens the website at night.
 	 */
 	public static function night() {
-		wp_clear_scheduled_hook( self::NIGHT );
 		guardngin_load_checks();
+		GuardNgin_Schedule::at( self::NIGHT, 0 );
 		$day = ! GuardNgin_Schedule::is_night();
 		if ( $day && ! GuardNgin_Old_Pictures::by_day() ) {
 			// PHP can be killed while the file is there. With the lock: nobody else is testing the disk now.
@@ -127,6 +144,7 @@ class GuardNgin_Pictures {
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
 		$more = self::old( time() + 45 );
+		GuardNgin_Schedule::read_timers();
 		if ( ! $more && ! self::look_again() ) {
 			// Somebody is checking. The next call is planned already.
 			return;
@@ -138,8 +156,7 @@ class GuardNgin_Pictures {
 		} elseif ( ! $day && GuardNgin_Old_Pictures::state()['wait'] < time() && self::queue( 1 ) ) {
 			// New uploads of the evening: perhaps nobody comes before the morning. Their own timer can also be lost, for example
 			// in a copy of the website.
-			wp_clear_scheduled_hook( self::HOOK );
-			self::plan( GuardNgin_Schedule::BREATH );
+			GuardNgin_Schedule::at( self::HOOK, time() + GuardNgin_Schedule::BREATH );
 		}
 	}
 
@@ -241,26 +258,90 @@ class GuardNgin_Pictures {
 
 	/**
 	 * After an upload, when WordPress has made its sizes: put the picture in the queue. It also runs when a picture was
-	 * replaced under the same name: its old copies go at once, because they show the old picture.
+	 * replaced under the same name. Its old copies show the old picture, but a file that looks different can also be half-written
+	 * by another visitor at this moment. So the timer compares them a minute later.
 	 *
 	 * @param array $meta Data of the picture. Not changed.
 	 * @param int   $id   Attachment.
 	 * @return array
 	 */
 	public static function uploaded( $meta, $id ) {
+		$ours = in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) && self::from_staff( $id ) && ! self::others();
+		$is   = array( 'all' => false, 'time' => 0, 'wait' => 0 );
+		$old  = $ours ? self::drop_old_copies( $id, $meta, $is ) : 0;
+		if ( $is['time'] && ! $old ) {
+			self::remade( $id, $is['time'] );
+		}
+		$row = get_post_meta( $id, self::QUEUE, true );
+		$row = is_array( $row ) ? $row : array();
+		if ( $is['wait'] && ! $old ) {
+			// Nothing is deleted and no number goes away because of one look.
+			empty( $row['look'] ) && update_post_meta( $id, self::QUEUE, array( 'look' => 1 ) + $row + array( 'n' => 0, 'tries' => 0, 'time' => time() ) );
+			self::plan( MINUTE_IN_SECONDS );
+			return $meta;
+		}
+		if ( $is['all'] ) {
+			// Every file has its copy and is still the same. Nothing to do.
+			return $meta;
+		}
 		// Its sizes are new, so its numbers are not right any more. They come again with the next work on it.
 		delete_post_meta( $id, self::SAVED );
 		delete_post_meta( $id, self::OLD );
-		if ( ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png' ), true ) || ! self::from_staff( $id ) || self::others() ) {
-			return $meta;
-		}
-		$new = self::is_new( $id ) && current_user_can( 'upload_files' );
-		$old = self::drop_old_copies( $id, $meta );
-		if ( self::engine() && 'no' !== GuardNgin_Rules::sending() && ( $new || $old ) ) {
-			update_post_meta( $id, self::QUEUE, array( 'n' => 0, 'tries' => 0 ) );
+		if ( $ours && self::engine() && 'no' !== GuardNgin_Rules::sending() && ( $old || ( self::is_new( $id ) && current_user_can( 'upload_files' ) ) ) ) {
+			update_post_meta( $id, self::QUEUE, array( 'n' => 0, 'tries' => 0, 'time' => empty( $row['time'] ) ? time() : $row['time'] ) + $row );
 			self::plan( MINUTE_IN_SECONDS );
 		}
 		return $meta;
+	}
+
+	/**
+	 * The sizes of a picture were made again, with the same bytes as before. Some plugins do that in every page that is not
+	 * saved in a cache. Counted only in such a page: somebody can also do it on purpose.
+	 *
+	 * @param int $id   Attachment.
+	 * @param int $time Time of the newest of these files.
+	 */
+	private static function remade( $id, $time ) {
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) ) {
+			return;
+		}
+		$row = get_post_meta( $id, self::REMADE, true );
+		$row = is_array( $row ) && $row['last'] > time() - WEEK_IN_SECONDS ? $row : array( 'n' => 0, 'seen' => 0, 'last' => 0, 'by' => '' );
+		// Not made again since the last time, or it is proven. Then this is not written in every page, only to know that it goes on.
+		if ( $time <= $row['seen'] || ( $row['n'] >= self::PROVEN && $row['last'] > time() - 12 * HOUR_IN_SECONDS ) ) {
+			return;
+		}
+		update_post_meta( $id, self::REMADE, array( 'n' => min( self::PROVEN, $row['n'] + 1 ), 'seen' => $time, 'last' => time(), 'by' => $row['by'] ? $row['by'] : self::caller() ) );
+	}
+
+	/**
+	 * Which plugin lets WordPress make the sizes?
+	 *
+	 * @return string Its folder. Empty = a theme, or nobody knows.
+	 */
+	private static function caller() {
+		$files = array();
+		foreach ( (array) GuardNgin_Sight::ask( 'debug_backtrace', DEBUG_BACKTRACE_IGNORE_ARGS ) as $call ) {
+			if ( isset( $call['function'] ) && 'wp_generate_attachment_metadata' === $call['function'] && ! isset( $call['class'] ) ) {
+				$files = array(); // The files before this one only listen.
+			}
+			$files[] = isset( $call['file'] ) ? wp_normalize_path( $call['file'] ) : '';
+		}
+		$themes = wp_normalize_path( WP_CONTENT_DIR ) . '/themes/';
+		$roots  = array_filter( array( WP_PLUGIN_DIR, GuardNgin_Sight::ask( 'realpath', WP_PLUGIN_DIR ) ) );
+		foreach ( $files as $file ) {
+			if ( 0 === strpos( $file, $themes ) ) {
+				return '';
+			}
+			foreach ( $roots as $root ) {
+				$root = wp_normalize_path( $root ) . '/';
+				$name = 0 === strpos( $file, $root ) ? explode( '/', substr( $file, strlen( $root ) ) )[0] : '';
+				if ( '' !== $name && wp_basename( dirname( __DIR__ ) ) !== $name ) {
+					return $name;
+				}
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -280,25 +361,119 @@ class GuardNgin_Pictures {
 	 *
 	 * @param int        $id   Attachment.
 	 * @param array|null $meta New data of the picture, not saved yet.
+	 * @param array      $is   Gets: all = every file is the same as then, with its copy or without need for one; time = of the newest file that was
+	 *                         written again with the same bytes, 0 = none; wait = files that look different, but were written only now.
+	 * @param bool       $look Take the time to look at a new file more than once, so that it can be judged. Never in a page of a visitor.
 	 * @return int How many.
 	 */
-	public static function drop_old_copies( $id, $meta = null ) {
-		$made = (array) get_post_meta( $id, self::COPIES, true );
-		$n    = 0;
-		foreach ( self::files( $id, $meta ) as $file ) {
+	public static function drop_old_copies( $id, $meta = null, &$is = array(), $look = false ) {
+		$made  = (array) get_post_meta( $id, self::COPIES, true );
+		$files = self::files( $id, $meta );
+		$same  = 0;
+		$n     = 0;
+		$is    = array( 'all' => false, 'time' => 0, 'wait' => 0 );
+		foreach ( $files as $file ) {
 			$copy = $file . '.webp';
 			$name = wp_basename( $file );
+			$note = isset( $made[ $name ] ) ? $made[ $name ] : null;
 			clearstatcache();
-			if ( ! is_file( $file ) || ! is_file( $copy ) || is_link( $copy ) || self::is_protected( $copy ) || self::is_upload( $copy ) ) {
+			$none = isset( $note[3] ) && ! file_exists( $copy ); // It has no copy, and needed none.
+			if ( ! is_file( $file ) || ( ! $none && ( ! is_file( $copy ) || is_link( $copy ) || self::is_protected( $copy ) || self::is_upload( $copy ) ) ) ) {
 				continue;
 			}
 			// No note: the copy was made by something else. Then only a picture that is newer than its copy counts.
-			if ( isset( $made[ $name ] ) ? self::stamp( $file ) !== $made[ $name ] : filemtime( $file ) > filemtime( $copy ) ) {
-				unlink( $copy ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$now = $note ? self::compare( $file, $note, $look ) : ( filemtime( $file ) <= filemtime( $copy ) ? 'same' : ( $look || ! self::is_fresh( $file ) ? 'other' : 'wait' ) );
+			if ( 'same' === $now ) {
+				++$same;
+				$is['time'] = $note ? self::newer( $file, $note, $is['time'] ) : $is['time'];
+			} elseif ( 'wait' === $now ) {
+				++$is['wait'];
+			} elseif ( ! $none ) {
+				@unlink( $copy ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- another request can be faster.
 				++$n;
 			}
 		}
+		$is['all'] = $files && count( $files ) === $same;
 		return $n;
+	}
+
+	/**
+	 * The time of a file that was written again since its note.
+	 *
+	 * @param string $file Path.
+	 * @param array  $was  Its note.
+	 * @param int    $time Newest time until now.
+	 * @return int
+	 */
+	private static function newer( $file, $was, $time ) {
+		$now = self::stamp( $file )[1];
+		return $now === $was[1] ? $time : max( $time, $now );
+	}
+
+	/**
+	 * Is this file still the same as when its copy was made? A plugin can write the same bytes again, and then only the time
+	 * is new.
+	 *
+	 * @param string $file Path.
+	 * @param array  $was  Size, time and sum. Without a sum another time counts as another picture.
+	 * @return bool
+	 */
+	private static function is_same( $file, $was ) {
+		$now = self::stamp( $file );
+		if ( array_slice( $was, 0, 2 ) === $now ) {
+			return true;
+		}
+		return isset( $was[2] ) && '' !== $was[2] && $now[0] === $was[0] && self::sum( $file ) === $was[2];
+	}
+
+	/**
+	 * Was it written only now? Then another request can still be writing it. A time in the future counts too.
+	 *
+	 * @param string $file Path.
+	 * @return bool
+	 */
+	private static function is_fresh( $file ) {
+		return self::stamp( $file )[1] > time() - self::SETTLE;
+	}
+
+	/**
+	 * Is it still the picture of its note?
+	 *
+	 * @param string $file Path.
+	 * @param array  $was  Its note.
+	 * @param bool   $look Look again some times when it was written only now.
+	 * @return string same, other, or wait = it cannot be said now.
+	 */
+	private static function compare( $file, $was, $look ) {
+		if ( self::is_same( $file, $was ) ) {
+			return 'same';
+		}
+		if ( ! self::is_fresh( $file ) ) {
+			return 'other';
+		}
+		$sum = $look ? self::sum( $file ) : '';
+		for ( $n = 0; $look && $n < 4; $n++ ) {
+			usleep( 1000 * self::$wait );
+			if ( self::is_same( $file, $was ) ) {
+				return 'same';
+			}
+			$old = $sum;
+			$sum = self::sum( $file );
+			if ( $n && '' !== $sum && $sum === $old && self::complete( (string) @file_get_contents( $file ) ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- it can go at this moment.
+				return 'other'; // Nobody is writing it, and it has an end.
+			}
+		}
+		return 'wait';
+	}
+
+	/**
+	 * Sum of the bytes of a file.
+	 *
+	 * @param string $file Path.
+	 * @return string Empty when PHP cannot tell.
+	 */
+	private static function sum( $file ) {
+		return function_exists( 'md5_file' ) ? (string) @md5_file( $file ) : ''; // phpcs:ignore WordPress.PHP.NoSilencedErrors -- the file can go at this moment.
 	}
 
 	/**
@@ -313,17 +488,20 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Note how the picture looks now, when it has a copy.
+	 * Note how the picture looks now, with its copy or without one.
 	 *
 	 * @param int    $id   Attachment.
 	 * @param string $file Path.
+	 * @param bool   $copy Was a copy made now?
 	 */
-	private static function remember( $id, $file ) {
-		if ( is_file( $file . '.webp' ) ) {
-			$made                      = array_filter( (array) get_post_meta( $id, self::COPIES, true ) );
-			$made[ wp_basename( $file ) ] = self::stamp( $file );
-			update_post_meta( $id, self::COPIES, $made );
+	private static function remember( $id, $file, $copy ) {
+		clearstatcache( true, $file . '.webp' );
+		if ( $copy !== file_exists( $file . '.webp' ) ) {
+			return; // Something else made one at this moment, or took it away.
 		}
+		$made                         = array_filter( (array) get_post_meta( $id, self::COPIES, true ) );
+		$made[ wp_basename( $file ) ] = array_merge( self::stamp( $file ), array( self::sum( $file ) ), $copy ? array() : array( 'none' ) );
+		update_post_meta( $id, self::COPIES, $made );
 	}
 
 	/**
@@ -354,9 +532,31 @@ class GuardNgin_Pictures {
 	 * @param int $seconds From now.
 	 */
 	public static function plan( $seconds ) {
+		GuardNgin_Schedule::read_timers();
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time() + $seconds, self::HOOK );
 		}
+	}
+
+	/**
+	 * Pictures wait, and there is no timer for them: plan it again. WordPress keeps all timers in one option, and two requests
+	 * at the same moment can lose one of them.
+	 *
+	 * @return bool False = pictures wait, and WordPress does not take a timer for them.
+	 */
+	public static function mend() {
+		if ( GuardNgin_Runner::readonly() ) {
+			return true;
+		}
+		$wait = self::rows( self::QUEUE, 20 );
+		foreach ( $wait as $id => $row ) {
+			if ( empty( $row['time'] ) ) {
+				// From 1.4.1: nobody knows since when it waits.
+				update_post_meta( $id, self::QUEUE, array( 'time' => time() ) + $row + array( 'n' => 0, 'tries' => 0 ) );
+			}
+		}
+		$wait && self::plan( MINUTE_IN_SECONDS );
+		return ! $wait || false !== wp_next_scheduled( self::HOOK );
 	}
 
 	/**
@@ -366,8 +566,35 @@ class GuardNgin_Pictures {
 	 * @return array Ids.
 	 */
 	public static function queue( $max ) {
+		return self::ids( self::QUEUE, $max );
+	}
+
+	/**
+	 * Attachments with this note, the oldest note first.
+	 *
+	 * @param string $key Post meta.
+	 * @param int    $max How many.
+	 * @return array Ids.
+	 */
+	private static function ids( $key, $max ) {
 		global $wpdb;
-		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id LIMIT %d", self::QUEUE, $max ) ) );
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id LIMIT %d", $key, $max ) ) );
+	}
+
+	/**
+	 * These notes.
+	 *
+	 * @param string $key Post meta.
+	 * @param int    $max How many.
+	 * @return array Attachment => note.
+	 */
+	public static function rows( $key, $max ) {
+		$out = array();
+		foreach ( self::ids( $key, $max ) as $id ) {
+			$row        = get_post_meta( $id, $key, true );
+			$out[ $id ] = is_array( $row ) ? $row : array();
+		}
+		return $out;
 	}
 
 	/**
@@ -393,6 +620,8 @@ class GuardNgin_Pictures {
 			self::plan( 2 * MINUTE_IN_SECONDS );
 			return;
 		}
+		// Planned before the work: when PHP is stopped half-way, the pictures still get their turn.
+		GuardNgin_Schedule::at( self::HOOK, time() + 3 * MINUTE_IN_SECONDS );
 		$start             = microtime( true );
 		self::$did['full'] = false;
 		wp_raise_memory_limit( 'image' );
@@ -404,7 +633,7 @@ class GuardNgin_Pictures {
 				GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
 				if ( 'yes' === GuardNgin_Rules::sending() ) {
 					// The test took its time. The pictures come in the next run.
-					self::plan( $pause );
+					GuardNgin_Schedule::at( self::HOOK, time() + $pause );
 					return;
 				}
 			}
@@ -419,6 +648,8 @@ class GuardNgin_Pictures {
 		} finally {
 			GuardNgin_Lock::give( $lock );
 		}
+		// First away, then the question: an upload between the two plans it itself.
+		GuardNgin_Schedule::at( self::HOOK, 0 );
 		if ( self::queue( 1 ) ) {
 			self::plan( self::$did['full'] ? HOUR_IN_SECONDS : $pause );
 		}
@@ -436,6 +667,21 @@ class GuardNgin_Pictures {
 		$place = get_post_meta( $id, $row, true );
 		$files = 'yes' === GuardNgin_Rules::sending() ? self::files( $id ) : array(); // Copies that nobody gets only fill the disk.
 		$place = is_array( $place ) ? $place : array( 'n' => 0, 'tries' => 0 );
+		if ( ! empty( $place['look'] ) ) {
+			// A file looked different in the page of a visitor, when it was written only now.
+			// First the number: a request that is stopped behind it leaves no picture without its copy. Copies that are there stay.
+			if ( $place['n'] ) {
+				$place['n'] = 0;
+				update_post_meta( $id, $row, $place );
+			}
+			self::drop_old_copies( $id, null, $is, true );
+			if ( $is['wait'] ) {
+				return true; // It stays in the queue, and the others get their turn.
+			}
+			unset( $place['look'] );
+			update_post_meta( $id, $row, $place );
+			$files = self::engine() ? $files : array();
+		}
 		while ( isset( $files[ $place['n'] ] ) ) {
 			$file = $files[ $place['n'] ];
 			if ( is_file( $file . '.webp' ) ) {
@@ -470,10 +716,9 @@ class GuardNgin_Pictures {
 				++$place['tries'];
 				update_post_meta( $id, $row, $place );
 				$time = microtime( true );
+				$sum  = self::sum( $file );
 				try {
-					if ( self::webp( $file ) ) {
-						self::remember( $id, $file );
-					}
+					self::remember( $id, $file, self::webp( $file ) );
 					self::note( $id, self::FAILED, $name );
 				} catch ( GuardNgin_Write_Error $e ) {
 					// Later again. A full disk is not the fault of the picture, so it costs no try.
@@ -497,6 +742,12 @@ class GuardNgin_Pictures {
 					// Somebody replaced or deleted it at this moment: later again.
 					return false;
 				} catch ( Throwable $e ) {
+					if ( self::is_fresh( $file ) ) {
+						usleep( 1000 * self::$wait );
+						if ( self::sum( $file ) !== $sum ) {
+							return false; // Somebody is writing it at this moment: later again.
+						}
+					}
 					$why = 'cannot be read';
 					$key = self::FAILED;
 				} finally {
@@ -507,6 +758,8 @@ class GuardNgin_Pictures {
 			}
 			if ( $why && is_file( $file ) ) {
 				self::note( $id, $key, $name, $why );
+				// Left out is finished too, as long as it is the same file.
+				self::LEFT === $key && self::remember( $id, $file, false );
 			}
 			++$place['n'];
 			$place['tries'] = 0;
@@ -648,10 +901,10 @@ class GuardNgin_Pictures {
 		if ( file_exists( $to ) || is_link( $to ) ) {
 			return false;
 		}
-		$was  = self::stamp( $file );
+		$was  = array_merge( self::stamp( $file ), array( self::sum( $file ) ) );
 		$made = self::save( $file, $to, self::encode( $file ) );
 		clearstatcache( true, $file );
-		if ( ! is_file( $file ) || self::stamp( $file ) !== $was ) {
+		if ( ! is_file( $file ) || 'same' !== self::compare( $file, $was, true ) ) {
 			if ( $made ) {
 				unlink( $to ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- it shows the picture from before.
 			}

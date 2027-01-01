@@ -46,17 +46,6 @@ class Site_Db extends Fake_Db {
 		if ( is_array( $q ) && preg_match( '~SELECT option_value FROM \S+ WHERE option_id~', $q[0] ) ) {
 			return $this->table[ $q[1][0] ][1];
 		}
-		if ( is_array( $q ) && preg_match( '~^SELECT post_title FROM wp_posts .*post_type <> \'(\w+)\'~', $q[0], $m ) ) {
-			// Which page has one of these texts in it?
-			foreach ( $this->all as $p ) {
-				foreach ( $q[1] as $text ) {
-					if ( $m[1] !== $p[0] && false !== strpos( $p[2], stripslashes( trim( $text, '%' ) ) ) ) {
-						return $p[1];
-					}
-				}
-			}
-			return null;
-		}
 		if ( is_array( $q ) && false !== strpos( $q[0], 'SELECT COUNT(*) FROM wp_posts' ) ) {
 			$n = 0;
 			foreach ( $this->get_results( $q[0] ) as $p ) {
@@ -67,7 +56,10 @@ class Site_Db extends Fake_Db {
 		return parent::get_var( $q );
 	}
 	public function get_col( $q ) {
-		return array();
+		// The numbers of all saved parts.
+		return is_string( $q ) && preg_match( '~^SELECT ID FROM \S+ WHERE post_status = .publish. AND post_type IN \(([^)]*)\)$~', $q, $m ) ? array_keys( array_filter( $this->all, static function ( $p ) use ( $m ) {
+			return false !== strpos( $m[1], "'$p[0]'" );
+		} ) ) : array();
 	}
 }
 
@@ -130,7 +122,14 @@ function finds_site( $r ) {
 	return implode( ' ', array_keys( array_filter( array( 'code' => $r['code'], 'odd' => $r['odd'], 'spam' => $r['spam'], 'script' => $r['script'] ) ) ) );
 }
 
+if ( ! function_exists( 'get_the_title' ) ) {
+	function get_the_title( $id = 0 ) {
+		return isset( $GLOBALS['titles'][ $id ] ) ? $GLOBALS['titles'][ $id ] : "Page $id";
+	}
+}
+
 group( 'site: posts of a plugin that is gone', static function () {
+	$GLOBALS['titles']  = array( 91 => 'Prices' );
 	$db                 = new Site_Db();
 	$GLOBALS['wpdb']    = $db;
 	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
@@ -157,13 +156,72 @@ group( 'site: posts of a plugin that is gone', static function () {
 	unset( $db->all[90] );
 	$db->all[85] = array( 'et_pb_layout', 'Header of 2019', $img( 'h1' ) . $img( 'h2' ) );
 	$db->all[86] = array( 'et_pb_layout', 'Another layout', '[et_pb_section global_module="85"]' );
-	same( 'layout: nobody uses it', array( 'ok', '' ), array( $in()['status'], $in()['detail'] ) );
+	$was               = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
+	$GLOBALS['server'] = static function ( $url ) use ( $img ) {
+		return array( 'code' => 200, 'headers' => array(), 'body' => get_permalink( 91 ) === $url ? $img( 'h1' ) : '' );
+	};
+	$parts             = static function ( $tries = 1 ) {
+		delete_option( GuardNgin_Places::PARTS );
+		delete_option( GuardNgin_Places::OPTION );
+		GuardNgin_Places::$html = array();
+		$job        = new GuardNgin_Job();
+		$job->tries = $tries;
+		$n          = 0;
+		do {
+			$out = GuardNgin_Check_Content::in_parts( $job );
+		} while ( null === $out && ++$n < 9 );
+		return $out ? array( $out[0]['status'], $out[0]['title'], $out[0]['detail'] ) : $out;
+	};
+	same( 'layout: nobody uses it', array( 'ok', '', array() ), array( $in()['status'], $in()['detail'], $parts() ) );
 	foreach ( array( 'Divi 4' => '[et_pb_section global_module="85" saved_tabs="all"][/et_pb_section]', 'Divi 5' => '<!-- wp:divi/global-layout {"globalModule":"85"} /-->', 'by its number' => '[showmodule id="85"]', 'single quotes' => "[showmodule id='85']", 'no quotes' => '[showmodule id=85]', 'no quotes, more behind it' => '[showmodule id=85 a=1]', 'no quotes, closed' => '[showmodule id=85/]' ) as $what => $text ) {
 		$db->all[91] = array( 'page', 'Prices', $text );
-		same( "layout, $what: a page uses it, and is named", array( 'Pages that show a missing file: 2', 'h1.jpg (Prices), h2.jpg (Prices)' ), array( $in()['title'], $in()['detail'] ) );
+		$sure = 0 === strpos( $what, 'Divi' );
+		same( "layout, $what: a page uses it, and is named", array( 'ask', 'Missing files in headers, footers and other parts: 2', $sure ? 'h1.jpg (Prices), h2.jpg (Prices).' : 'h1.jpg (Header of 2019, seen on "Prices"), h2.jpg (Header of 2019, seen on "Prices").' ), $parts() );
 	}
 	$db->all[91] = array( 'page', 'Prices', '[et_pb_section global_module="850"] id="185" [x id=185] [x id=850] [x id=\'850\']' );
-	same( 'layout: another number is another layout', 'ok', $in()['status'] );
+	same( 'layout: another number is another layout', array(), $parts() );
+	$db->all[91] = array( 'page', 'Prices', '[et_pb_section global_module="86"]' );
+	same( 'layout: one in another one, and that one stands in a page', 'h1.jpg (Prices), h2.jpg (Prices).', $parts()[2] );
+	// A synced pattern of WordPress.
+	$db->all[87] = array( 'wp_block', 'Offer', $img( 'w1' ) );
+	$db->all[91] = array( 'page', 'Prices', '<!-- wp:block {"ref":870} /-->' );
+	$GLOBALS['types']['wp_block'] = false;
+	same( 'pattern: nobody uses it', array(), $parts() );
+	$db->all[91] = array( 'page', 'Prices', '<!-- wp:block {"ref":87} /-->' );
+	same( 'pattern: a page uses it', 'w1.jpg (Prices).', $parts()[2] );
+	unset( $db->all[87] );
+	// A footer is shown by conditions, and no page names it. One is on the home page, one on no page that is opened, and a part of the
+	// library of Divi stands in a footer of Divi.
+	$html = '<footer><img src="/wp-content/uploads/f1.jpg"></footer>';
+	$GLOBALS['server'] = static function ( $url ) use ( &$html ) {
+		return array( 'code' => 200, 'headers' => array(), 'body' => home_url( '/' ) === $url ? $html : '' );
+	};
+	$GLOBALS['types'] += array( 'elementor-hf' => true, 'et_footer_layout' => false );
+	$db->all[93]       = array( 'elementor-hf', 'Footer', $img( 'f1' ) );
+	$db->all[94]       = array( 'elementor-hf', 'Footer of the shop', $img( 'f2' ) );
+	$db->all[95]       = array( 'et_footer_layout', 'Theme footer', '[et_pb_section global_module="85"]' . $img( 'f3' ) );
+	$db->all[91]       = array( 'page', 'Prices', $img( 'f2' ) );
+	$detail            = $parts()[2];
+	same( 'layout: the page keeps its own', 'f2.jpg (Prices)', $in()['detail'] );
+	same( 'layout: a footer that is shown by conditions is not dropped', array( 1, 1, 1, 1, 1 ), array( substr_count( $detail, 'f1.jpg (Footer, seen on the home page)' ), substr_count( $detail, 'f2.jpg (Footer of the shop, its page is not known)' ), substr_count( $detail, 'f3.jpg (Theme footer, its page is not known)' ), substr_count( $detail, 'h1.jpg (Header of 2019, its page is not known)' ), substr_count( $detail, 'f2.jpg' ) ) );
+	// The server stopped the request here: what is known is said, and no page is opened any more.
+	$GLOBALS['server'] = static function () {
+		throw new Exception( 'a page was opened' );
+	};
+	$tired = new GuardNgin_Job();
+	$tired->tries = 2;
+	$tired->data  = array( 'last' => 95, 'read' => true, 'parts' => array( 93 => array( 'Footer', array( 'f1.jpg' ), false ) ) );
+	delete_option( GuardNgin_Places::OPTION );
+	same( 'layout: stopped in the search', array( 'content-parts', 'ask', 'f1.jpg (Footer, its page is not known). GuardNgin did not open all pages in this round. It goes on in the next round.' ), array_values( array_intersect_key( GuardNgin_Check_Content::in_parts( $tired )[0], array( 'id' => 1, 'status' => 1, 'detail' => 1 ) ) ) );
+	// The list is saved before the database and the pages are asked.
+	delete_option( GuardNgin_Places::PARTS );
+	$first = new GuardNgin_Job();
+	same( 'layout: the list of files is kept first', array( null, 'f1.jpg', false ), array( GuardNgin_Check_Content::in_parts( $first ), basename( $first->data['parts'][93][1][0] ), get_option( GuardNgin_Places::PARTS ) ) );
+	same( 'layout: stopped before it', array( 'info', 'Headers, footers and saved parts: not checked for missing files' ), array_slice( $parts( 2 ), 0, 2 ) );
+	$GLOBALS['server'] = $was;
+	delete_option( GuardNgin_Places::PARTS );
+	delete_option( GuardNgin_Places::OPTION );
+	GuardNgin_Places::$html = array();
 	$GLOBALS['types'] = array_diff_key( $GLOBALS['types'], array( 'et_pb_layout' => 1 ) );
 	unset( $db->all[85], $db->all[86], $db->all[91] );
 	$db->all[90] = array( 'page', 'Our work', $img( 'x' ) );

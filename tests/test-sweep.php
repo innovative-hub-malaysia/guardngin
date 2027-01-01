@@ -346,6 +346,7 @@ function sweep_site() {
 			return (object) $one;
 		}, $all );
 	};
+	$GLOBALS['types']      = array( 'post' => true, 'page' => true, 'attachment' => true, 'wp_block' => false );
 	$GLOBALS['wpdb']       = new Sweep_Db();
 	$GLOBALS['wpdb']->says = array(
 		'^SELECT 1 FROM wp_posts /\*'          => '1',

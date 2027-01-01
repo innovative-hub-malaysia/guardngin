@@ -68,7 +68,7 @@
 .gn .gn-note { color: var(--gn-text-2); font-size: var(--gn-size-small); }
 .gn-part { display: flex; flex-direction: column; gap: 12px; }
 /* The last check stopped early: nothing is called fine until the next one. */
-.gn-doubt > .gn-well { display: none; }
+.gn-doubt .gn-well { display: none; }
 .gn-part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .gn .gn-part-head .gn-note { font-size: var(--gn-size-body); }
 .gn-card { background: var(--gn-surface); border-radius: var(--gn-radius-card); box-shadow: var(--gn-edge); overflow: hidden; }
@@ -86,10 +86,11 @@
 .gn .gn-btn[aria-disabled="true"], .gn .gn-btn:disabled { cursor: default; opacity: .6; }
 .gn-btns { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
-/* The card at the top: a number in a ring, one sentence */
+/* The card at the top: a number in a ring, a face when nothing is to do, one sentence */
 .gn-top { border-radius: var(--gn-radius-panel); padding: 30px 36px; display: flex; flex-wrap: wrap; align-items: center; gap: 32px; }
 .gn-ring { position: relative; width: 124px; height: 124px; flex: none; display: grid; place-items: center; color: var(--gn-accent); font-size: 52px; line-height: 1; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .gn-ring > svg { position: absolute; inset: 0; }
+.gn-ring span > svg { display: block; color: inherit; }
 .gn-top-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gn-top h1 { font-size: 32px; }
 .gn-top p { font-size: 17px; color: var(--gn-text-2); text-wrap: pretty; }
@@ -97,13 +98,22 @@
 
 /* List */
 .gn-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 76px; padding: 12px 20px; border-top: 1px solid var(--gn-line); }
-.gn-list > :first-child, .gn-list > :first-child > .gn-row:first-child { border-top: 0; }
+.gn-list > :first-child, .gn-list > :first-child > .gn-row:first-child, .gn-list > .gn-well:first-child > :first-child > .gn-row:first-child { border-top: 0; }
 .gn summary { list-style: none; cursor: pointer; }
 .gn summary::-webkit-details-marker { display: none; }
 .gn summary:focus-visible { border-radius: 8px; }
-.gn summary.gn-row:hover { background: #F6F7FA; }
+/* An open row and what is under it are one surface. */
+.gn details:not([open]) > summary.gn-row:hover { background: #F6F7FA; }
 .gn summary.gn-row:focus-visible { outline-offset: -3px; border-radius: var(--gn-radius-card); }
-.gn-nosign { width: 24px; flex: none; }
+.gn-nosign, .gn-pic { width: 24px; flex: none; }
+.gn-pic { display: grid; place-items: center; }
+.gn-ic { color: var(--gn-text-2); }
+/* A state: its sign and its word */
+.gn-is { display: inline-flex; align-items: center; gap: 6px; color: var(--gn-text-2); font-size: 14px; font-weight: 600; }
+.gn-is-good { color: var(--gn-good); }
+.gn-is-todo { color: var(--gn-todo); }
+.gn-is-now { color: var(--gn-urgent); }
+.gn-is-note, .gn-is-note .gn-ic { color: var(--gn-data); }
 .gn-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .gn-who b { font-size: var(--gn-size-row); line-height: 1.4; font-weight: 600; }
 .gn-who > span { color: var(--gn-text-2); text-wrap: pretty; }
@@ -112,7 +122,7 @@
 .gn-state { flex: none; font-size: 14px; color: var(--gn-text-2); }
 .gn-arrow { color: var(--gn-text-2); transition: transform var(--gn-base); }
 .gn details[open] > summary .gn-arrow { transform: rotate(90deg); }
-.gn-in { padding: 0 20px 22px 60px; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; }
+.gn-in { padding: 4px 20px 22px 60px; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; }
 
 /* A line with its time */
 .gn-line > time { flex: 0 0 148px; color: var(--gn-text-2); font-variant-numeric: tabular-nums; }
@@ -137,9 +147,35 @@
 .gn-bar { display: block; height: 8px; margin-top: 8px; border-radius: 4px; background: var(--gn-track); overflow: hidden; }
 .gn-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gn-data); }
 
+/* The pop-up, see pop.js: a question before a button does something. wp-admin has own styles for h2, p, label and textarea. */
+.gn .gn-pop { width: calc(100% - 48px); max-width: 460px; max-height: calc(100% - 48px); margin: auto; padding: 0; border: 0; border-radius: var(--gn-radius-panel); background: var(--gn-surface); color: var(--gn-text); overflow: auto; overscroll-behavior: contain; }
+.gn-pop::backdrop { background: rgba(22, 27, 38, .45); }
+.gn-pop-in { display: flex; flex-direction: column; gap: 12px; padding: 28px; overflow-wrap: anywhere; }
+.gn .gn-pop h2 { font-size: 22px; }
+.gn .gn-pop-in > p { color: var(--gn-text-2); font-size: 16px; text-wrap: pretty; }
+.gn-pop-in > .gn-btns { justify-content: flex-end; margin-top: 12px; }
+.gn .gn-pop label { display: flex; flex-direction: column; gap: 8px; color: var(--gn-text-2); }
+.gn .gn-pop textarea { width: 100%; min-height: 84px; margin: 0; padding: 12px 14px; border: 1px solid var(--gn-good); border-radius: var(--gn-radius-small); background: var(--gn-surface); color: var(--gn-text); font-size: 16px; line-height: 1.45; }
+/* A panel: as wide as a page of text. Its head stays when it is long. */
+.gn .gn-sheet { max-width: 600px; }
+.gn-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; margin: -28px -28px 0; padding: 22px 28px 8px; background: var(--gn-surface); }
+.gn-sheet-head h2 { flex: 1; }
+.gn .gn-x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--gn-soft); color: var(--gn-text); cursor: pointer; }
+.gn .gn-x:hover { background: var(--gn-soft-hover); }
+.gn-sheet .gn-in { padding: 0; }
+.gn .gn-pop .gn-wrong { color: var(--gn-urgent); font-weight: 600; }
+.gn-wrong:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+	.gn-pop[open] { animation: gn-up 260ms cubic-bezier(.2, .8, .2, 1); }
+	.gn-pop::backdrop { animation: gn-veil 200ms ease-out; }
+}
+@keyframes gn-up { from { opacity: 0; transform: translateY(18px); } }
+@keyframes gn-veil { from { opacity: 0; } }
+
 /* Short message after a click */
 .gn-toast { position: fixed; z-index: 100000; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(640px, calc(100% - 32px)); padding: 15px 24px; border-radius: 27px; background: var(--gn-accent); color: var(--gn-on-accent); font-weight: 500; overflow-wrap: anywhere; }
 .gn-toast:empty { display: none; }
+.gn-sheet .gn-toast { max-width: min(544px, calc(100% - 32px)); }
 .gn .gn-toast.gn-bad { background: var(--gn-urgent); }
 .gn .gn-undo { flex: none; min-height: 44px; margin: -12px -10px; padding: 0 12px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .gn .gn-toast :focus-visible { outline-color: #fff; }
@@ -156,7 +192,7 @@
 	.gn-top-text { flex-basis: auto; align-items: center; }
 	.gn-top h1 { font-size: 28px; }
 	.gn-row { padding: 12px 16px; gap: 13px; }
-	.gn-in { padding: 0 16px 20px; }
+	.gn-in { padding: 4px 16px 20px; }
 	.gn-line { flex-wrap: wrap; gap: 4px 13px; }
 	.gn-line > time { flex-basis: 100%; font-size: 14px; }
 	.gn-line > .gn-who { flex-basis: 60%; }
@@ -165,4 +201,10 @@
 	.gn-n { width: 30px; height: 30px; }
 	.gn-steps > li > div { padding-top: 2px; }
 	.gn-steps .gn-btns, .gn-steps .gn-btn { width: 100%; }
+	/* It comes from below, where the thumb is. */
+	.gn .gn-pop { width: 100%; max-width: none; max-height: calc(100% - 40px); margin: auto 0 0; border-radius: 24px 24px 0 0; }
+	.gn-pop-in { padding: 24px 20px 28px; }
+	.gn-pop-in > .gn-btns { flex-direction: column-reverse; align-items: stretch; }
+	.gn-sheet-head { margin: -24px -20px 0; padding: 18px 20px 8px; }
+	.gn-sheet .gn-end .gn-btn { width: 100%; }
 }

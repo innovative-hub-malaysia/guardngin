@@ -119,6 +119,8 @@ class GuardNgin_Tools {
 			'house-rows', 'house-db-size', 'house-files-log', 'house-files-backup',
 			'maillog-login', 'maillog-nobody', 'vault-old',
 			'redirect-two', // lane redirect.
+			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
+			'pictures-timer', // lane pictures-late
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);
@@ -430,25 +432,71 @@ class GuardNgin_Tools {
 		return '-1' === trim( (string) $value ) ? PHP_INT_MAX : (int) wp_convert_hr_to_bytes( $value );
 	}
 
+	// lane pictures-late
+	/**
+	 * Saved parts and templates of page builders. Some of these kinds say that visitors can open them, for the preview in the
+	 * editor. A visitor gets "not found" or the home page at their address.
+	 */
+	const LIBRARY = array(
+		'et_pb_layout', 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_template', 'et_theme_builder', // Divi.
+		'elementor_library', 'elementor_snippet', 'elementor-hf',
+		'fl-builder-template', 'fl-theme-layout', 'bricks_template', 'ct_template', 'vc_grid_item', 'vc4_templates', 'templatera',
+		'fusion_template', 'fusion_element', 'fusion_tb_section', 'fusion_tb_layout', 'tbuilder_layout', 'tbuilder_layout_part',
+		'kadence_element', 'gp_elements', 'astra-advanced-hook', 'oceanwp_library',
+		'wp_block', 'wp_template', 'wp_template_part', // WordPress: synced patterns, and what somebody changed in a block theme.
+	);
+
+	/** Headers, pages and footers of Divi. It does not say that visitors see them, but they do, by conditions. */
+	const THEME = array( 'et_header_layout', 'et_body_layout', 'et_footer_layout' );
+
+	/** Saved parts that nobody sees until something names them. */
+	const NAMED = array( 'et_pb_layout', 'wp_block' );
+
+	/**
+	 * Can a visitor open posts of this kind?
+	 *
+	 * @param string $type Kind.
+	 * @return bool
+	 */
+	public static function is_seen( $type ) {
+		return ! in_array( $type, self::LIBRARY, true ) && is_post_type_viewable( $type );
+	}
+
+	/**
+	 * Is this no template of another theme? WordPress keeps the changed ones of a theme that is not on any more.
+	 *
+	 * @param object $post ID, post_type.
+	 * @return bool
+	 */
+	public static function is_ours( $post ) {
+		return ! in_array( $post->post_type, array( 'wp_template', 'wp_template_part' ), true ) || true === has_term( get_stylesheet(), 'wp_theme', (int) $post->ID );
+	}
+
 	/**
 	 * Kinds of posts that a visitor can open. Posts of a plugin that is gone stay in the database, but their kind is not
 	 * registered any more, and their address answers 404.
 	 *
-	 * @param bool $public Only those that are meant to be found.
+	 * @param bool $public  Only those that are meant to be found.
+	 * @param bool $library Also the library of a page builder: only to read its texts, never to open it. A part of it can be on many pages.
 	 * @return array Names, without attachments.
 	 */
-	public static function seen_types( $public = false ) {
-		return array_values( array_filter( array_diff( get_post_types( $public ? array( 'public' => true ) : array() ), array( 'attachment' ) ), 'is_post_type_viewable' ) );
+	public static function seen_types( $public = false, $library = false ) {
+		$all = array_diff( get_post_types( $public ? array( 'public' => true ) : array() ), array( 'attachment' ) );
+		$is  = static function ( $type ) {
+			return in_array( $type, self::THEME, true ) || in_array( $type, self::NAMED, true ) || ( in_array( $type, array( 'wp_template', 'wp_template_part' ), true ) ? wp_is_block_theme() : is_post_type_viewable( $type ) );
+		};
+		return array_values( array_filter( $all, $library ? $is : array( __CLASS__, 'is_seen' ) ) );
 	}
 
 	/**
 	 * The same, for a question to the database.
 	 *
-	 * @param bool $public See seen_types().
+	 * @param bool $public  See seen_types().
+	 * @param bool $library See seen_types().
 	 * @return string Such as 'page','post'. Escaped.
 	 */
-	public static function sql_types( $public = false ) {
-		return "'" . implode( "','", array_map( 'esc_sql', self::seen_types( $public ) ) ) . "'";
+	public static function sql_types( $public = false, $library = false ) {
+		return "'" . implode( "','", array_map( 'esc_sql', self::seen_types( $public, $library ) ) ) . "'";
 	}
 
 	/**
@@ -562,6 +610,30 @@ class GuardNgin_Tools {
 			}
 		}
 		return $found;
+	}
+
+	// lane missing: the tables of GuardNgin.
+
+	/**
+	 * Does this server have InnoDB?
+	 *
+	 * @return bool
+	 */
+	public static function has_innodb() {
+		global $wpdb;
+		return in_array( strtoupper( (string) $wpdb->get_var( "SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE = 'InnoDB'" ) ), array( 'YES', 'DEFAULT' ), true );
+	}
+
+	/**
+	 * Make a table of GuardNgin. With InnoDB when the server has it, because at some hosting companies the usual type is still MyISAM.
+	 *
+	 * @param string $sql CREATE TABLE IF NOT EXISTS, without a type.
+	 */
+	public static function make_table( $sql ) {
+		global $wpdb;
+		if ( ! self::has_innodb() || false === $wpdb->query( $sql . ' ENGINE=InnoDB' ) ) { // phpcs:ignore WordPress.DB -- own words.
+			$wpdb->query( $sql ); // phpcs:ignore WordPress.DB
+		}
 	}
 
 	/**

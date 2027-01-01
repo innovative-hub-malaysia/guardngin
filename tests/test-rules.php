@@ -1280,6 +1280,11 @@ rules( 'the server reads the new file in the middle of the test', static functio
 
 webp_rules( 'it could not be tested, again and again', static function () {
 	server( 'silent' );
+	if ( ! function_exists( 'esc_url' ) ) {
+		function esc_url( $u ) {
+			return esc_html( $u );
+		}
+	}
 	$see = static function () {
 		$GLOBALS['stub_admin'] = true;
 		ob_start();

@@ -32,6 +32,7 @@ class GuardNgin_Redirect_Page {
 		'unsure'  => 'It could not be tested',
 		'other'   => 'It leads to another website, and nobody confirmed that',
 		'differs' => 'It answers in another way than before',
+		'many'    => 'Its new address goes on or in a circle, as with many others at once. So GuardNgin did not change it',
 	);
 
 	/**
@@ -303,30 +304,90 @@ class GuardNgin_Redirect_Page {
 	}
 
 	/**
-	 * Addresses that are not found, each with its suggestion.
+	 * Addresses that visitors do not find, and what GuardNgin thinks of each. Also when the plugin Redirection counts them.
 	 *
 	 * @return string HTML.
 	 */
 	private static function missed() {
-		if ( GuardNgin_Redirects::other() ) {
-			return '<div class="gn-card gn-empty"><p>The plugin Redirection answers first here, so GuardNgin does not count.</p></div>';
+		$all   = GuardNgin_Missing::all();
+		$other = '' !== GuardNgin_Redirect_Move::here();
+		$since = $other ? 0 : (int) GuardNgin_Redirects::state()['since'];
+		$empty = static function ( $text ) {
+			return '<div class="gn-card gn-empty"><p>' . esc_html( $text ) . '</p></div>';
+		};
+		if ( null === $all ) {
+			return $empty( 'The database gave no answer, so nobody can say now which addresses were not found. Load this page again.' );
 		}
-		$rows = array();
-		foreach ( GuardNgin_Redirect_Care::missed( self::MISSED ) as $n => $one ) {
-			$old    = GuardNgin_Redirects::plain( $one->old );
-			$to     = GuardNgin_Redirect_Care::match( $one->old )['list'];
-			$note   = $one->n . ( 1 === $one->n ? ' visit' : ' visits' ) . ' on ' . $one->days . ( 1 === $one->days ? ' day' : ' days' ) . ', the last on ' . wp_date( 'j M Y', strtotime( $one->last . ' 12:00 UTC' ) );
-			$button = '';
-			foreach ( array_slice( $to, 0, 3 ) as $new ) {
-				$button .= '<button type="button" class="gn-btn' . ( 1 === count( $to ) ? ' gn-main' : '' ) . '" data-gr="take" data-new="' . esc_attr( $new ) . '">Redirect to ' . esc_html( GuardNgin_Redirect_Test::read( $new ) ) . '</button>';
+		if ( ! $all ) {
+			return $empty( $other && ! GuardNgin_Missing::table() ? 'The plugin Redirection is on, and it does not write down which addresses are not found.' : 'No visitor asked for an address that does not exist, since ' . wp_date( 'j M Y', max( $since, time() - 30 * DAY_IN_SECONDS ) ) . '.' );
+		}
+		$flag = array_filter(
+			$all,
+			static function ( $one ) {
+				return GuardNgin_Missing::OURS === $one->say;
 			}
-			$body   = '<form class="gn-in gr-take" data-key="' . esc_attr( $one->k ) . '" data-old="' . esc_attr( $one->old ) . '">' . ( $button ? '<p class="gn-btns">' . $button . '</p>' : '' ) . '<label><span>' . ( $button ? 'Or to another address' : 'New address' ) . '</span><input type="text" name="new" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="/new-page/"></label><p class="gn-btns"><button type="submit" class="gn-btn">Test and save</button><button type="button" class="gn-btn gn-plain" data-gr="refuse">Nobody needs this address</button></p></form>';
-			$rows[] = GuardNgin_UI::fold( 'm' . $one->k, GuardNgin_UI::who( null, $old, $note . ( $one->outside ? '. Some came from another website' : '' ) . ( $to ? '. GuardNgin has a suggestion' : '' ) ), $body );
+		);
+		// Without a choice: what is worth a look, when there is something. Else the list is folded.
+		$show = self::show();
+		$only = 'flagged' === $show || ( '' === $show && $flag );
+		$rows = array();
+		$n    = 0;
+		foreach ( $only ? $flag : $all as $one ) {
+			// A redirect helps where a visitor was. The own list only: as long as Redirection is on, it answers first.
+			$to     = $one->n && GuardNgin_Missing::DONE !== $one->say && $n < self::MISSED ? GuardNgin_Redirect_Care::match( $one->old )['list'] : array();
+			$rows[] = self::missed_row( $one, $to, ! $other && $one->n && GuardNgin_Missing::DONE !== $one->say );
+			$n     += $one->n ? 1 : 0;
 		}
-		if ( ! $rows ) {
-			return '<div class="gn-card gn-empty"><p>No visitor asked for an address that does not exist, since ' . esc_html( wp_date( 'j M Y', max( (int) GuardNgin_Redirects::state()['since'], time() - 30 * DAY_IN_SECONDS ) ) ) . '.</p></div>';
+		$link = static function ( $key, $title, $on ) {
+			return $on ? '<b>' . esc_html( $title ) . '</b>' : '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::SLUG . '&show=' . $key . '#gr-missed' ) ) . '">' . esc_html( $title ) . '</a>';
+		};
+		$head = count( $all ) >= GuardNgin_Missing::ROWS ? 'The newest ' . count( $all ) . ' addresses' : ( 1 === count( $all ) ? '1 address' : count( $all ) . ' addresses' );
+		$text = 'The last 30 days. GuardNgin looks at an address only when at least ' . GuardNgin_Missing::VISITS . ' visits by real browsers came, on at least ' . GuardNgin_Missing::DAYS . ' days' . ( $other ? ', by at least ' . GuardNgin_Missing::VISITORS . ' visitors' : '. Of one day at most ' . GuardNgin_Missing::A_DAY . ' visits count, so one browser that asks again and again is not enough' ) . '. It ignores everything else, and says why. Tests by GuardNgin and by ' . GuardNgin_Words::WHO . ' are not in the list. '
+			. ( $other ? 'The plugin Redirection counts them. It is on and answers first, so a redirect has to be made there.' : 'GuardNgin keeps the address, the day, and whether somebody came from another website. Nothing about the visitor. It makes a redirect by itself at night when the address was here once, or a page or a menu of this website still has a link to it, exactly one page has the same name, and visitors asked on two days. It also corrects a redirect that misses visitors only because of the slash at the end or capital letters. For the others it can only suggest a page.' );
+		return '<p class="gn-note">' . esc_html( $text ) . '</p><details class="gn-more" data-key="missed-all"' . ( $only || 'all' === $show ? ' open' : '' ) . '><summary>' . esc_html( $head . ', ' . ( $flag ? count( $flag ) : 'none' ) . ' for ' . GuardNgin_Words::WHO ) . GuardNgin_UI::arrow() . '</summary><p class="gn-note">Show: ' . $link( 'all', 'All', ! $only ) . ' | ' . $link( 'flagged', 'Only those for ' . GuardNgin_Words::WHO, $only ) . '</p>'
+			. ( $rows ? '<div class="gn-card gn-list">' . GuardNgin_UI::rows( $rows, 'missed', 20 ) . '</div>' : $empty( 'None. GuardNgin ignores all of them.' ) ) . '</details>';
+	}
+
+	/**
+	 * One address of that list.
+	 *
+	 * @param object $one  See GuardNgin_Missing::all().
+	 * @param array  $to   Pages that it could lead to.
+	 * @param bool   $form Can a person make the redirect here?
+	 * @return string HTML.
+	 */
+	private static function missed_row( $one, $to, $form ) {
+		$n    = $one->n ? $one->n : $one->robots + $one->programs;
+		$read = array( 'GuardNgin_Redirect_Test', 'read' );
+		$note = array( number_format_i18n( $n ) . ( $one->n ? ( 1 === $n ? ' visit' : ' visits' ) : ( 1 === $n ? ' request' : ' requests' ) ) . ( $one->n ? ' on ' . $one->days . ( 1 === $one->days ? ' day' : ' days' ) : '' ) . ', the last on ' . wp_date( 'j M Y', strtotime( $one->last . ' 12:00 UTC' ) ) );
+		if ( ! empty( $one->outside ) ) {
+			$note[] = 'Some came from another website';
 		}
-		return '<p class="gn-note">Of the last 30 days, without robots as far as GuardNgin can tell. It keeps the address, the day, and whether somebody came from another website. Nothing about the visitor. GuardNgin makes a redirect by itself at night when the address was here once, or a page or a menu of this website still has a link to it, exactly one page has the same name, and visitors asked on two days. For the others it can only suggest a page.</p><div class="gn-card gn-list">' . GuardNgin_UI::rows( $rows, 'missed' ) . '</div>';
+		if ( $to ) {
+			$note[] = $form ? 'GuardNgin has a suggestion' : 'It could lead to ' . $read( $to[0] );
+		}
+		$note[] = ucfirst( $one->say );
+		$head   = GuardNgin_UI::who( null, GuardNgin_Redirects::plain( $one->old ), implode( '. ', $note ) );
+		if ( ! $form ) {
+			return '<div class="gn-row">' . $head . '</div>';
+		}
+		$button = '';
+		foreach ( array_slice( $to, 0, 3 ) as $new ) {
+			$button .= '<button type="button" class="gn-btn' . ( 1 === count( $to ) ? ' gn-main' : '' ) . '" data-gr="take" data-new="' . esc_attr( $new ) . '">Redirect to ' . esc_html( $read( $new ) ) . '</button>';
+		}
+		return GuardNgin_UI::fold( 'm' . $one->k, $head, '<form class="gn-in gr-take" data-key="' . esc_attr( $one->k ) . '" data-old="' . esc_attr( $one->old ) . '">' . ( $button ? '<p class="gn-btns">' . $button . '</p>' : '' ) . '<label><span>' . ( $button ? 'Or to another address' : 'New address' ) . '</span><input type="text" name="new" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="/new-page/"></label><p class="gn-btns"><button type="submit" class="gn-btn">Test and save</button><button type="button" class="gn-btn gn-plain" data-gr="refuse">Nobody needs this address</button></p></form>' );
+	}
+
+	/**
+	 * Which addresses does the person want to see? It stands in the address of the page, also when the script asks for the list again.
+	 *
+	 * @return string flagged, all, or empty = no choice.
+	 */
+	private static function show() {
+		$from = wp_doing_ajax() ? (string) wp_parse_url( (string) wp_get_raw_referer(), PHP_URL_QUERY ) : '';
+		wp_parse_str( $from, $is );
+		$is = wp_doing_ajax() ? $is : $_GET; // phpcs:ignore WordPress.Security.NonceVerification -- only what is shown.
+		return isset( $is['show'] ) && in_array( $is['show'], array( 'flagged', 'all' ), true ) ? $is['show'] : '';
 	}
 
 	/**
@@ -359,7 +420,10 @@ class GuardNgin_Redirect_Page {
 			}
 			$out .= $rows ? $lines( $rows, 'bad' ) . '<p>Delete or change these in Redirection, and start again.</p>' : '';
 		}
-		$n = count( $list['rows'] );
+		$n    = count( $list['rows'] );
+		$many = static function ( $n ) {
+			return esc_html( 'Redirection has ' . number_format_i18n( $n ) . ( 1 === $n ? ' redirect' : ' redirects' ) );
+		};
 		if ( 0 === $list['all'] ) {
 			// Nothing to take over. With a setting for the whole website it has other work, so nothing is said then.
 			return $list['stop'] ? '' : self::part( 'The plugin Redirection', '<div class="gn-card gn-box"><p>Redirection is on, but it has no redirects, so there is nothing to take over. As long as it is on, GuardNgin makes no redirects by itself. Switch it off under Plugins.</p></div>' );
@@ -372,11 +436,15 @@ class GuardNgin_Redirect_Page {
 			foreach ( $list['no'] as $no ) {
 				$rows[] = '<div class="gn-row">' . GuardNgin_UI::who( null, $no[0], $no[1] ) . '</div>';
 			}
-			return self::part( 'The plugin Redirection', '<div class="gn-card gn-box">' . $out . '<p>Redirection has ' . esc_html( number_format_i18n( $n + count( $list['no'] ) + $list['gone'] ) ) . ' redirects. GuardNgin cannot take over everything, so Redirection stays and works as before:</p>' . $lines( $rows, 'no' ) . '</div>' );
+			return self::part( 'The plugin Redirection', '<div class="gn-card gn-box">' . $out . '<p>' . $many( $n + count( $list['no'] ) + $list['gone'] ) . '. GuardNgin cannot take over everything, so Redirection stays and works as before:</p>' . $lines( $rows, 'no' ) . '</div>' );
 		}
-		$out .= '<p>Redirection has ' . esc_html( number_format_i18n( $n + $list['gone'] ) ) . ' redirects' . ( $list['off'] + $list['gone'] ? ', ' . (int) ( $list['off'] + $list['gone'] ) . ' of them are off' : '' ) . '. GuardNgin can take ' . ( $list['gone'] ? 'all that are on' : 'all of them' ) . ' over. It tests every address before and after, and only when all answers are the same it switches Redirection off. Undo is in History.</p>';
+		$off  = $list['off'] + $list['gone'];
+		$out .= '<p>' . $many( $n + $list['gone'] ) . ( $off ? ', ' . $off . ' of them ' . ( 1 === $off ? 'is' : 'are' ) . ' off' : '' ) . '. GuardNgin can take ' . ( $list['gone'] ? 'all that are on' : ( 1 === $n ? 'it' : 'all of them' ) ) . ' over. It tests every address before and after, and only when all answers are the same it switches Redirection off. Undo is in History.</p>';
 		if ( $list['gone'] ) {
-			$out .= '<p>' . (int) $list['gone'] . ' that are off cannot be taken over. They stay in the list of Redirection.</p>';
+			$out .= '<p>' . (int) $list['gone'] . ( 1 === $list['gone'] ? ' that is off cannot be taken over. It stays' : ' that are off cannot be taken over. They stay' ) . ' in the list of Redirection.</p>';
+		}
+		if ( $list['never'] ) {
+			$out .= '<p>' . (int) $list['never'] . ( 1 === $list['never'] ? ' of them does nothing, because another one takes its address first. It comes along, but switched off.' : ' of them do nothing, because others take their addresses first. They come along, but switched off.' ) . '</p>';
 		}
 		$out .= '<p class="gn-note">The log of Redirection has IP addresses of visitors in it. GuardNgin does not take it over.</p>';
 		if ( $list['hosts'] ) {

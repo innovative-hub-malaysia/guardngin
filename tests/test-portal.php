@@ -592,11 +592,11 @@ group( 'portal: names and versions of plugins', static function () {
 group( 'portal: no title with text of the website', static function () {
 	// Looked at by a person: the pieces in these titles are numbers, dates, versions, names of plugins and words of ours.
 	$fine = array(
-		'backup-complete', "backup-schedule-' . \$what", 'cache-works', 'content-media', 'content-pictures', 'content-links', 'content-404', 'content-robots',
+		'backup-complete', "backup-schedule-' . \$what", 'cache-works', 'content-media', 'content-pictures', 'content-parts', 'content-links', 'content-404', 'content-robots',
 		'email-spf', 'email-dkim', 'email-dmarc', 'errors-php', 'errors-timer', 'files-plugins', 'files-uploads-php', 'files-uploads-rule', 'files-open-copies', 'files-owner',
 		"forms-other-' . sanitize_key( \$name )", 'forms-whatsapp', 'house-leftovers', 'house-bk-pictures', 'house-temp-backup', 'house-home', 'house-transients', 'house-rows', 'maillog',
 		'php-prepend-missing', 'php-version', 'php-values', 'php-display-errors', 'php-log-errors', 'php-modules', 'php-prepend',
-		'pictures-new', 'pictures-plugin', 'pictures-webp', 'pictures-resmushit', 'pictures-cdn', 'pictures-rule', 'pictures-late', 'pictures-saved', '$say[0]',
+		'pictures-new', 'pictures-plugin', 'pictures-webp', 'pictures-resmushit', 'pictures-cdn', 'pictures-rule', 'pictures-late', 'pictures-timer', 'pictures-remade', 'pictures-saved', '$say[0]',
 		'security-subscribers', 'security-admins', 'security-registration', 'security-file-edit', 'security-mu-plugins', 'security-aios-on', 'security-config-copy', 'security-ssl', 'security-https-redirect',
 		'security-home-page', 'security-headers', 'security-odd-options', 'settings-identity', 'settings-timezone', 'settings-home', 'settings-search', 'settings-comments', 'settings-open-comments',
 		'settings-waiting-comments', 'speed-rocket', 'speed-cache-life', 'speed-divi', 'speed-used-css', 'speed-compressed', 'speed-answer',
@@ -618,7 +618,7 @@ group( 'portal: no title with text of the website', static function () {
 	$titles = portal_titles( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'includes/*.php' ) ) );
 	$new    = array();
 	foreach ( $titles as $one ) {
-		$ok = in_array( $one[0], $fine, true ) || preg_match( "~^forms-(config|page|test)-' \\. \\$~", $one[0] );
+		$ok = in_array( $one[0], $fine, true ) || preg_match( "~^forms-(config|page|test|where)-' \\. \\$~", $one[0] );
 		foreach ( $parts as $p ) {
 			$ok = $ok || 0 === strpos( $one[0], $p );
 		}
@@ -638,6 +638,7 @@ group( 'portal: no title with text of the website', static function () {
 		array( 'forms-test-3', $forms . ': the test failed (spam)', 'Contact form 3: the test failed (spam)' ),
 		array( 'forms-test-3', $forms . ': says "sent", but WordPress sent no email', 'Contact form 3: says "sent", but WordPress sent no email' ),
 		array( 'forms-page-3', $forms . ': its script is combined with others and may not start. Turn off "combine JavaScript"', 'Contact form 3: its script is combined with others and may not start. Turn off "combine JavaScript"' ),
+		array( 'forms-where-3', $forms . ': GuardNgin does not know its page', 'Contact form 3: GuardNgin does not know its page' ), // lane pictures-late
 		array( 'forms-page-3', $forms . ': the page answers 404', 'Contact form 3: the page answers 404' ),
 		array( 'forms-page-3', $forms . ' is on the page, with its script', 'Contact form 3: look at it in wp-admin' ),
 		array( 'forms-page-3', 'Form "x": Anna T...', 'Contact form 3: look at it in wp-admin' ),
@@ -1072,7 +1073,7 @@ group( 'portal: the buttons', static function () {
 		} catch ( Exception $e ) {
 			$_POST = array();
 			// Another test has this stub too, with its own word.
-			return str_replace( 'answered', 'die', preg_replace( '~^.*gn_portal=~', '', $e->getMessage() ) );
+			return preg_replace( array( '~^.*gn_portal=~', '~^died 403 .*$~' ), array( '', 'die' ), $e->getMessage() );
 		}
 	};
 	portal_site();

@@ -296,26 +296,29 @@ class GuardNgin_Redirect_Test {
 	 *
 	 * @param object $row  Redirect.
 	 * @param bool   $free For the look at a redirect that is there: any way is good, and another website is never asked.
-	 * @return array is = open, gone, circle, unsure, other. url = the end, code, slow, short = the end is another address, for good.
+	 * @return array is = open, gone, circle, unsure, other. url = the end, code, slow, short = the end is another page, for good. self = the
+	 *               circle comes back to this redirect. Else it is one behind it, and this redirect has no part in it.
 	 */
 	public static function follow( $row, $free = false ) {
 		$g     = 'GuardNgin_Redirects';
 		$url   = $g::absolute( strtok( $row->new, '#' ) );
-		$end   = array( 'url' => $url, 'short' => false );
+		$end   = array( 'url' => $url, 'short' => false, 'self' => false );
 		$first = $g::is_own( $url );
-		$short = true;
+		$page  = self::page( $url );
+		// The part after # is known only to the browser, which takes it along. So an address with one is never replaced.
+		$short = ! strpos( $row->new, '#' );
 		for ( $i = 0; $i <= self::HOPS; $i++ ) {
 			$is  = self::ask( array( array( $url, '' ) ) )[0];
-			$end = array( 'url' => $url, 'code' => $is['code'], 'slow' => $is['slow'], 'short' => $i > 0 && $short );
+			$end = array( 'url' => $url, 'code' => $is['code'], 'slow' => $is['slow'], 'short' => $i > 0 && $short && self::page( $url ) !== $page, 'self' => false );
 			if ( $is['code'] >= 200 && $is['code'] < 300 ) {
 				return array( 'is' => 'open' ) + $end;
 			}
 			if ( $is['code'] >= 300 && $is['code'] < 400 && '' !== $is['to'] ) {
 				$url   = strtok( $is['to'], '#' );
 				// Only a step for good is taken over: a page can send visitors to their language, or to the login.
-				$short = $short && in_array( $is['code'], array( 301, 308 ), true );
+				$short = $short && in_array( $is['code'], array( 301, 308 ), true ) && ! strpos( $is['to'], '#' );
 				if ( $g::is_own( $url ) && 'regex' !== $row->kind && 'one' === $row->kind && $g::fits( $row, ...$g::parts( $url ) ) ) {
-					return array( 'is' => 'circle' ) + $end;
+					return array( 'is' => 'circle', 'self' => true ) + $end;
 				}
 				if ( $free ? ! $g::is_own( $url ) : $first && ! $g::is_own( $url ) && $g::seal( $row ) !== $row->okay ) {
 					return array( 'is' => 'other', 'url' => $url ) + $end;
@@ -325,6 +328,19 @@ class GuardNgin_Redirect_Test {
 			return array( 'is' => in_array( $is['code'], array( 404, 410, 500 ), true ) ? 'gone' : 'unsure' ) + $end;
 		}
 		return array( 'is' => 'circle' ) + $end;
+	}
+
+	/**
+	 * Which page is this? Without its query, the slash at the end and capital letters. An address that differs only by these is no better one:
+	 * the query can be from another redirect, or from an advertisement.
+	 *
+	 * @param string $url Address or path.
+	 * @return string
+	 */
+	public static function page( $url ) {
+		$g   = 'GuardNgin_Redirects';
+		$url = $g::absolute( (string) strtok( $url, '?#' ) );
+		return $g::is_own( $url ) ? $g::key( $g::parts( $url )[0] ) : strtolower( rtrim( $url, '/' ) );
 	}
 
 	/**

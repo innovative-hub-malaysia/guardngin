@@ -208,13 +208,15 @@ class GuardNgin_Check_Updates {
 		$out[] = ! isset( $offer->response ) ? $t::item( 'updates-themes', 'info', 'It could not be checked whether themes have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
 		$out   = array_merge( $out, self::too_new( $wait ) );
 
-		$off = array();
+		$off  = array();
+		$more = ''; // lane missing: Redirection stays for some time after GuardNgin took its redirects over.
 		foreach ( $all as $file => $p ) {
 			if ( ! is_plugin_active( $file ) && ! is_plugin_active_for_network( $file ) && GUARDNGIN_BASENAME !== $file ) {
-				$off[] = $p['Name'];
+				list( $off[], $more ) = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::off( $p['Name'] ) : array( $p['Name'], $more );
 			}
 		}
-		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : 'No plugins that are switched off', $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' );
+		$off = array_values( array_filter( $off ) );
+		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : ( $more ? 'No other plugins that are switched off' : 'No plugins that are switched off' ), ltrim( ( $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' ) . ( $more ? ' ' . $more : '' ) ) );
 
 		$go = array();
 		foreach ( self::not_needed() as $folder => $why ) {

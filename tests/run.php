@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 address]
  *
  * A few need another one before them: watch ignored signs.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -11,6 +11,34 @@
 
 error_reporting( E_ALL );
 ini_set( 'log_errors', '0' ); // What GuardNgin_Quiet logs. Its own tests switch it on.
+// Every run has a folder of its own for all its files, also for those of the PHPs that it starts. The number of a process comes again.
+$own = rtrim( getenv( 'TMPDIR' ) ? getenv( 'TMPDIR' ) : '/tmp', '/' ) . '/guardngin-run-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
+mkdir( $own );
+putenv( "TMPDIR=$own" ); // Before the first sys_get_temp_dir().
+/** Take a folder of a run away. A link goes, and what it leads to stays. */
+function gn_sweep_run( $dir ) {
+	@chmod( $dir, 0700 );
+	foreach ( array_diff( (array) @scandir( $dir ), array( '.', '..', '' ) ) as $f ) {
+		is_dir( "$dir/$f" ) && ! is_link( "$dir/$f" ) ? gn_sweep_run( "$dir/$f" ) : @unlink( "$dir/$f" );
+	}
+	@rmdir( $dir );
+}
+// A run that another one started leaves this to that one: its PHP may have no functions for files.
+$first = ! getenv( 'GN_RUN' );
+putenv( 'GN_RUN=1' );
+foreach ( $first && function_exists( 'posix_kill' ) ? glob( dirname( $own ) . '/guardngin-run-*', GLOB_ONLYDIR ) : array() as $dir ) {
+	// Of a run that somebody stopped hard.
+	if ( preg_match( '~-run-(\d+)-[0-9a-f]{8}$~', $dir, $m ) && ! posix_kill( (int) $m[1], 0 ) ) {
+		gn_sweep_run( $dir );
+	}
+}
+$from = getmypid();
+$first && register_shutdown_function( static function () use ( $own, $from ) {
+	// As the very last one: others still use their files.
+	register_shutdown_function( static function () use ( $own, $from ) {
+		getmypid() === $from && gn_sweep_run( $own );
+	} );
+} );
 define( 'ABSPATH', str_replace( '\\', '/', realpath( sys_get_temp_dir() ) ) . '/guardngin-tests-' . getmypid() . '/' );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
 define( 'WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins' );
@@ -42,7 +70,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -50,6 +78,8 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
 }
+// lane missing.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
 // lane redirect.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
 in_array( 'vault-light', $argv, true ) || GuardNgin_Redirects::load(); // Not in a request of a visitor.
@@ -187,6 +217,14 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'notice', 'over', 'again', 'named', 'divi', 'loud',
 	// lane redirect.
 	'redirect',
+	// lane missing.
+	'missing',
+	// lane pictures-late
+	'late', 'stays',
+	// lane look2
+	'look2',
+	// lane missing: the last one, because WP Rocket is there from then on.
+	'address',
 ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }

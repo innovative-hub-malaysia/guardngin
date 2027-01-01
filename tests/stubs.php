@@ -304,6 +304,13 @@ function get_permalink( $id ) {
 	}
 	return 'https://www.example.com/?p=' . $id;
 }
+/** $GLOBALS['terms_of'] = post => its terms. */
+function has_term( $term, $tax, $id ) {
+	return isset( $GLOBALS['terms_of'][ $id ] ) && in_array( $term, $GLOBALS['terms_of'][ $id ], true );
+}
+function wp_is_block_theme() {
+	return ! empty( $GLOBALS['block_theme'] );
+}
 function is_post_type_viewable( $type ) {
 	return ! isset( $GLOBALS['types'] ) || ! empty( $GLOBALS['types'][ $type ] );
 }
@@ -523,10 +530,15 @@ function wp_schedule_event( $t, $name, $h ) {
 	$GLOBALS['cron_names'][ $h ] = $name;
 }
 function wp_schedule_single_event( $t, $h ) {
-	if ( db_fails( "UPDATE wp_options cron $h" ) ) {
+	if ( db_fails( "UPDATE wp_options cron $h" ) || ( isset( $GLOBALS['stub_refuse'] ) && $GLOBALS['stub_refuse'] === $h ) ) {
 		return false;
 	}
+	// WordPress writes the whole list as this request knows it. What another request has put in it meanwhile is gone.
+	$GLOBALS['cron']       = isset( $GLOBALS['cron_seen']['cron'] ) ? $GLOBALS['cron_seen']['cron'] : $GLOBALS['cron'];
 	$GLOBALS['cron'][ $h ] = $t;
+	if ( isset( $GLOBALS['cron_seen']['cron'] ) ) {
+		$GLOBALS['cron_seen']['cron'] = $GLOBALS['cron'];
+	}
 	unset( $GLOBALS['cron_names'][ $h ] );
 }
 function wp_timezone() {
@@ -564,6 +576,9 @@ function gn_cron_list() {
 	return $out;
 }
 function wp_next_scheduled( $h ) {
+	if ( isset( $GLOBALS['cron_seen']['cron'] ) ) {
+		return isset( $GLOBALS['cron_seen']['cron'][ $h ] ) ? $GLOBALS['cron_seen']['cron'][ $h ] : false;
+	}
 	return isset( $GLOBALS['cron'][ $h ] ) ? $GLOBALS['cron'][ $h ] : false;
 }
 function is_multisite() {
@@ -979,4 +994,14 @@ function redirection_is_on() {
 	is_dir( dirname( $file ) ) || mkdir( dirname( $file ), 0777, true );
 	is_file( $file ) || file_put_contents( $file, '<?php' );
 	$GLOBALS['options']['active_plugins'] = array( 'redirection/redirection.php' );
+}
+
+/**
+ * The dashboard without the table of all areas. Every point stands in that table once more, with its buttons.
+ *
+ * @param string $html Dashboard.
+ * @return string
+ */
+function gn_above( $html ) {
+	return explode( '<h2>All areas</h2>', $html )[0];
 }

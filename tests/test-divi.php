@@ -34,14 +34,24 @@ if ( ! function_exists( 'form_vault_has_test' ) ) {
 class Divi_Db extends Fake_Db {
 	public $divi = array();
 	public $used = array();
-	public function get_results( $q = null ) {
-		return is_string( $q ) && false !== strpos( $q, '[et_pb_contact_form ' ) ? $this->divi : array();
-	}
-	public function get_var( $q ) {
-		if ( is_array( $q ) && preg_match( '~global\\\\?_module="(\d+)"~', stripslashes( $q[1][0] ), $m ) ) {
-			return isset( $this->used[ $m[1] ] ) ? $this->used[ $m[1] ] : null;
+	public $newest = array(); // Kind => pages to open.
+	public function get_col( $q ) {
+		if ( is_string( $q ) && 0 === strpos( $q, 'SELECT ID FROM wp_posts' ) ) {
+			return array_column( array_filter( $this->divi, static function ( $p ) {
+				return 'page' !== $p->post_type;
+			} ), 'ID' );
 		}
-		return parent::get_var( $q );
+		return is_array( $q ) && false !== strpos( $q[0], 'post_type = %s AND' ) ? ( isset( $this->newest[ $q[1][0] ] ) ? $this->newest[ $q[1][0] ] : array() ) : parent::get_col( $q );
+	}
+	public function get_results( $q = null ) {
+		if ( is_array( $q ) && strpos( $q[0], 'ID <= %d' ) ) {
+			$out = array();
+			foreach ( $this->used as $part => $page ) {
+				$out[] = (object) array( 'ID' => $page, 'post_type' => 'page', 'post_content' => '[et_pb_row global_module="' . $part . '"]' );
+			}
+			return $out;
+		}
+		return is_string( $q ) && false !== strpos( $q, '[et_pb_contact_form ' ) ? $this->divi : array();
 	}
 }
 
@@ -257,16 +267,69 @@ group( 'divi: forms are found', static function () {
 		array( 20 => 'et_footer_layout', 21 => 'et_pb_layout', 22 => 'et_pb_layout' )
 	);
 	$GLOBALS['wpdb']->used = array( 22 => 12 );
+	$GLOBALS['types']      = array( 'page' => true, 'et_pb_layout' => false, 'et_footer_layout' => false );
+	delete_option( GuardNgin_Places::PARTS );
 	$all                   = GuardNgin_Divitest::all( true );
 	same( 'the same form counts once, a switched off one and one that is only in the library do not count', array( array( 'Page 11', 11, 2 ), array( 'Page 13', 13, 1 ), array( 'Page 13 (2)', 13, 1 ), array( 'Page 20', 0, 1 ), array( 'Page 22', 12, 1 ) ), array_map( static function ( $f ) {
 		return array( $f->title(), $f->page(), $f->pages() );
 	}, array_values( $all ) ) );
+	unset( $GLOBALS['types'] );
 	same( 'numbers for the buttons', true, min( array_keys( $all ) ) >= GuardNgin_Divitest::FIRST && max( array_keys( $all ) ) < 2147483647 );
 	$old = array_key_first( $all );
 	divi_site( array( 11 => str_replace( '#fff', '#000', divi_text() ) ) );
 	same( 'a new color is the same form', $old, array_key_first( GuardNgin_Divitest::all( true ) ) );
 	divi_site( array( 11 => str_replace( 'client@', 'other@', divi_text() ) ) );
 	same( 'a new address is a new form', true, array_key_first( GuardNgin_Divitest::all( true ) ) !== $old );
+} );
+
+group( 'divi: a footer that only some pages show', static function () {
+	$reset = static function () {
+		delete_option( GuardNgin_Places::OPTION );
+		delete_option( GuardNgin_Places::PARTS );
+		GuardNgin_Places::$html = array();
+	};
+	$was  = isset( $GLOBALS['types'] ) ? $GLOBALS['types'] : null;
+	$home = home_url( '/' );
+	$GLOBALS['types'] = array( 'page' => true, 'project' => true );
+	$only = static function ( $id ) use ( $reset, $home ) {
+		$reset();
+		divi_site( array( 20 => divi_text() ), array( 20 => 'et_footer_layout' ) );
+		$GLOBALS['wpdb']->newest = array( 'page' => array( '31' ), 'project' => array( '41' ) );
+		$text = Divi_Site::$pages[ $home ];
+		Divi_Site::$pages = array( $home => '', get_permalink( 31 ) => '' ) + array( get_permalink( $id ) => $text );
+	};
+	$only( 41 );
+	$one = divi_points()[0];
+	same( 'footer: its form is found on a project', array( 'Form "Page 20": not tested yet', 41 ), array( $one['title'], array_values( GuardNgin_Divitest::all() )[0]->page() ) );
+	GuardNgin_Places::$html = array();
+	same( 'footer: and a test goes through there', 'ok', GuardNgin_Check_Forms::send( array_key_first( GuardNgin_Divitest::all( true ) ) )['status'] );
+	$only( 99 );
+	$one = divi_points()[0];
+	same( 'footer: on none of the pages that were opened', array( 'info', 1 ), array( $one['status'], substr_count( $one['detail'], 'so its page is not known' ) ) );
+	// 12 footers with a form each, and a page with a form of its own. The search opens every page once for all of them.
+	$reset();
+	$texts = array( 11 => divi_text( divi_field( 'Own' ), '', 'own' ) );
+	$types = array();
+	for ( $i = 20; $i < 32; $i++ ) {
+		$texts[ $i ] = divi_text( divi_field( "F$i" ), '', "foot-$i" );
+		$types[ $i ] = 'et_footer_layout';
+	}
+	divi_site( $texts, $types );
+	$GLOBALS['wpdb']->newest = array( 'page' => array( '41', '42', '43' ), 'project' => array( '51' ) );
+	Divi_Site::$pages[ $home ] = $texts[20] . $texts[21];
+	$n                         = 0;
+	$web                       = $GLOBALS['server'];
+	$GLOBALS['server']         = static function ( $url ) use ( &$n, $web ) {
+		$n += strpos( $url, 'guardngin_form' ) ? 0 : 1;
+		return $web( $url );
+	};
+	$all = divi_points();
+	same( 'footer: 12 of them, and 5 pages opened', array( 13, 5, 'Form "Page 11": not tested yet', 10 ), array( count( $all ), $n, $all[0]['title'], count( preg_grep( '~so its page is not known~', array_column( $all, 'detail' ) ) ) ) );
+	$reset();
+	$GLOBALS['types'] = $was;
+	if ( null === $was ) {
+		unset( $GLOBALS['types'] );
+	}
 } );
 
 group( 'divi: a test', static function () {

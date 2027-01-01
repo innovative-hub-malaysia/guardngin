@@ -1,18 +1,20 @@
 <?php
 /**
- * What the dashboard shows: how many things to do, "Needs you now", "To do", "Working well".
+ * What the dashboard shows: how many things to do, "Needs you now", "To do", "Notice", the pictures, and all areas with their state.
  *
  * A point is one item of a check. A thing is what a person sees: points with the same words are one thing. What GuardNgin does by
  * itself is no thing to do. What a check could not look at (GuardNgin_Runner::is_gap) is none for a week, but it is not fine either.
  *
- * What a person in wp-admin cannot solve ("who" is team or client, see GuardNgin_Tools::who) is no thing to do here: it is a notice in
- * one calm row, and never "All fine". Only what is urgent keeps its group, whoever solves it: a sign of a break-in, enquiries that get
- * lost, a website that visitors cannot open. The command line knows nothing of this, it says everything.
+ * What a person in wp-admin cannot solve ("who" is team or client, see GuardNgin_Tools::who) is no thing to do here: it is a notice. The
+ * page never says whose work it is: the command line and the report do. Only what is urgent keeps its group, whoever solves it: a sign
+ * of a break-in, enquiries that get lost, a website that visitors cannot open.
  *
  * @package GuardNgin
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/class-guardngin-facts.php';
 
 /**
  * Class GuardNgin_Board
@@ -22,12 +24,8 @@ class GuardNgin_Board {
 	/** Everything is checked once a week. A result that is older than this many days says nothing about today. */
 	const OLD = 8;
 
-	/**
-	 * Does our team get the points of this website by itself? Null = ask, see is_connected(). Only a test sets it.
-	 *
-	 * @var bool|null
-	 */
-	public static $connected = null;
+	/** Details of more lines than this, or of more points, are behind "Details". */
+	const SHORT = 12;
 
 	/**
 	 * The results as this page needs them. A status or a fix that this version does not know (a check from another version) gives
@@ -69,6 +67,39 @@ class GuardNgin_Board {
 		foreach ( $results as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				if ( GuardNgin_Runner::is_gap( $i ) && GuardNgin_Runner::is_stuck( $i ) === $long && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+					$out[] = array( 'module' => $module ) + $i;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Does nobody know if this is fine? GuardNgin could not look, did not come to the end, or nobody has looked yet. This is the one rule
+	 * for it: such a point is often a notice, because nobody here can change it, and still the page never says "All caught up!" then.
+	 * What nobody can ever check on this website is not meant: its area says that.
+	 *
+	 * @param array $i Item.
+	 * @return bool
+	 */
+	private static function is_dark( $i ) {
+		if ( 'ok' === $i['status'] || ( isset( $i['unknown'] ) && 'never' === $i['unknown'] ) ) {
+			return false;
+		}
+		return GuardNgin_Runner::blind( array( $i ) ) || GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['dark'];
+	}
+
+	/**
+	 * These points, without the ignored ones and without the gaps, which have words of their own.
+	 *
+	 * @param array $results Results.
+	 * @return array Items with their module.
+	 */
+	private static function dark( $results ) {
+		$out = array();
+		foreach ( $results as $module => $r ) {
+			foreach ( $r['items'] as $i ) {
+				if ( self::is_dark( $i ) && ! GuardNgin_Runner::is_gap( $i ) && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
 					$out[] = array( 'module' => $module ) + $i;
 				}
 			}
@@ -185,13 +216,13 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * Does the fix of this point run without a person?
+	 * Does the fix of this point run without a person? Not when it stays round after round: then somebody has to look.
 	 *
 	 * @param array $i Item.
 	 * @return bool
 	 */
 	private static function by_itself( $i ) {
-		return 'fix' === $i['status'] && ! empty( GuardNgin_Fixes::all()[ $i['fix'] ]['auto'] );
+		return 'fix' === $i['status'] && empty( $i['late'] ) && ! empty( GuardNgin_Fixes::all()[ $i['fix'] ]['auto'] );
 	}
 
 	/**
@@ -213,6 +244,10 @@ class GuardNgin_Board {
 				continue;
 			}
 			$say = GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] );
+			if ( ! empty( $i['late'] ) ) {
+				// lane pictures-late: the words of this point promise it, and that is over.
+				$say['means'] = trim( preg_replace( '~(?:^|\s)GuardNgin [^.]*by itself[^.]*\.~', '', $say['means'] ) . ' GuardNgin wanted to do this by itself, and it is still not done.' );
+			}
 			$key = $say['text'];
 			if ( ! isset( $found[ $key ] ) ) {
 				$found[ $key ] = array( 'key' => $i['id'], 'words' => $say, 'parts' => array(), 'now' => false, 'rank' => 9, 'who' => 'client' );
@@ -236,7 +271,7 @@ class GuardNgin_Board {
 				$found[ $key ]['words']['means'] = $seen . ' ' . $thing['words']['means'];
 			}
 		}
-		// Nobody knows if these are fine. That is a thing to do, never "All fine".
+		// Nobody knows if these are fine. That is a thing to do, never "All caught up!".
 		$found = array_merge( array_values( $found ), $whole && $results ? self::unsure( $results ) : array() );
 		$out   = array( 'now' => array(), 'wait' => array(), 'note' => array(), 'own' => $own );
 		foreach ( $found as $thing ) {
@@ -321,19 +356,7 @@ class GuardNgin_Board {
 	 * @return string
 	 */
 	public static function count( $n ) {
-		return $n ? $n . ( 1 === $n ? ' thing to do' : ' things to do' ) : 'All fine';
-	}
-
-	/**
-	 * How many notices there are, and for whom. True also when nobody has started with them.
-	 *
-	 * @param array $notes Things of the group "note".
-	 * @return string Without a full stop. Empty when there are none.
-	 */
-	private static function for_others( $notes ) {
-		$who    = array_count_values( array_column( $notes, 'who' ) ) + array( 'team' => 0, 'client' => 0 );
-		$client = $who['client'] ? self::n( $who['client'], 'question is', 'questions are' ) . ' for the owner of the website' : '';
-		return ( $who['team'] ? self::n( $who['team'], 'point is', 'points are' ) . ' for ' . GuardNgin_Words::WHO . ( $client ? ', ' : '' ) : '' ) . $client;
+		return $n ? $n . ( 1 === $n ? ' thing to do' : ' things to do' ) : 'All caught up!';
 	}
 
 	/**
@@ -373,18 +396,19 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * Title, line and ring at the top. "All fine" stands there only when every part is fine, every check could look and nobody ignored
-	 * anything. Without that and with nothing to do it is "Nothing to do", and the line says why.
+	 * Title, line and ring at the top. "All caught up!" stands there only when nothing is to do and every check could look. When one could
+	 * not, or when the check after an update is still to come, it is "Nothing to do", and the line says why. Notices stand below: they are
+	 * nothing to do, and this line does not speak about them.
 	 *
 	 * @param array $all    Results.
 	 * @param array $things Things.
-	 * @return array title, line, ring (what is in it, empty = the check mark).
+	 * @return array title, line, ring (see GuardNgin_UI::ring()).
 	 */
 	private static function top( $all, $things ) {
 		$why  = GuardNgin_Schedule::to_come( $all );
 		$why .= $why ? ' ' : '';
-		$last = self::last( $all );
-		$last = $last ? 'Last check ' . self::when( $last ) . '.' : 'Nobody knows when the last check was.';
+		$time = self::last( $all );
+		$last = $time ? 'Last check ' . self::when( $time ) . '.' : 'Nobody knows when the last check was.';
 		$now  = count( $things['now'] );
 		$n    = $now + count( $things['wait'] );
 		if ( $n ) {
@@ -396,29 +420,30 @@ class GuardNgin_Board {
 		foreach ( $skip as $i ) {
 			$urgent += ! GuardNgin_Runner::is_sign( $i ) && ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) ? 1 : 0;
 		}
-		$gaps  = count( array_unique( array_column( self::gaps( $all, false ), 'module' ) ) );
-		$notes = self::for_others( $things['note'] );
-		$why .= $gaps ? self::n( $gaps, 'part', 'parts' ) . ' could not be checked. GuardNgin tries again ' . GuardNgin_Schedule::day() . '. ' : '';
-		$why .= $notes ? $notes . ', not for you. ' : '';
-		$why .= $signs || $urgent ? '' : self::left_out( $skip );
-		$last = $why . $last;
+		// Also those that wait for more than a week: they are a notice, and nobody has looked at them all the same.
+		$gaps  = array_unique( array_column( array_merge( self::gaps( $all, false ), self::gaps( $all, true ) ), 'module' ) );
+		$why  .= $gaps ? self::n( count( $gaps ), 'part', 'parts' ) . ' could not be checked. GuardNgin tries again ' . GuardNgin_Schedule::day() . '. ' : '';
+		$dark  = array_unique( array_diff( array_column( self::dark( $all ), 'module' ), $gaps ) );
+		$why  .= $dark ? 'Not everything is checked in ' . self::names( $dark ) . '. ' : '';
+		$last  = $why . $last;
 		if ( $signs ) {
 			return array( self::n( $signs, 'sign of a break-in was ignored', 'signs of a break-in were ignored' ), ( $urgent ? self::n( $urgent, 'more urgent point was ignored. ', 'more urgent points were ignored. ' ) : '' ) . $last, $signs + $urgent );
 		}
 		if ( $urgent ) {
 			return array( self::n( $urgent, 'urgent point was ignored', 'urgent points were ignored' ), $last, $urgent );
 		}
-		return $why ? array( 'Nothing to do', $last, '0' ) : array( self::count( 0 ), $last, '' );
+		$last .= self::left_out( $skip );
+		return $why || ! $time || array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'Nothing to do', $last, '0' ) : array( self::count( 0 ), $last, '' );
 	}
 
 	/**
 	 * How many points are ignored, and where.
 	 *
 	 * @param array $skip From skipped().
-	 * @return string A sentence and a space, or empty.
+	 * @return string A space and a sentence, or empty.
 	 */
 	private static function left_out( $skip ) {
-		return $skip ? self::n( count( $skip ), 'point', 'points' ) . ' in ' . self::names( array_column( $skip, 'module' ) ) . ( 1 === count( $skip ) ? ' was' : ' were' ) . ' ignored. ' : '';
+		return $skip ? ' ' . self::n( count( $skip ), 'point', 'points' ) . ' in ' . self::names( array_column( $skip, 'module' ) ) . ( 1 === count( $skip ) ? ' is' : ' are' ) . ' ignored.' : '';
 	}
 
 	/**
@@ -465,10 +490,8 @@ class GuardNgin_Board {
 		if ( ! $all ) {
 			return $html;
 		}
-		$team = self::is_connected() ? array() : array_filter( $things['note'], static function ( $thing ) {
-			return 'team' === $thing['who'];
-		} );
-		return $html . self::for_team( $team ) . '<section class="gn-part gn-well"><h2>' . esc_html( GuardNgin_UI::GROUPS['fine'] ) . '</h2><div class="gn-card gn-list">' . self::own( $things['own'] ) . self::notes( array_diff_key( $things['note'], $team ) ) . self::areas( $all, $things, $top[1] ) . self::pictures( $all ) . self::tips() . '</div></section>';
+		$html .= self::notices( $things['note'], $things['own'] );
+		return $html . self::pictures( $all ) . self::areas( $all, $things );
 	}
 
 	/**
@@ -492,11 +515,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function button( $do, $text, $data = array(), $class = '', $about = '' ) {
-		$html = '<button type="button" class="gn-btn' . ( $class ? ' ' . esc_attr( $class ) : '' ) . '" data-do="' . esc_attr( $do ) . '"';
-		foreach ( $data as $name => $value ) {
-			$html .= ' data-' . $name . '="' . esc_attr( $value ) . '"';
-		}
-		return $html . '>' . esc_html( $text ) . self::about( $about ) . '</button>';
+		return '<button type="button" class="gn-btn' . ( $class ? ' ' . esc_attr( $class ) : '' ) . '"' . GuardNgin_UI::data( array( 'do' => $do ) + $data ) . '>' . esc_html( $text ) . self::about( $about ) . '</button>';
 	}
 
 	/**
@@ -510,8 +529,8 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * Button of a fix. The page asks before it: with the question of the point, with the one of a careful fix, or with the title of
-	 * the fix. The question of a point is about its first button: "Remove" and "Keep" are not the same.
+	 * Button of a fix. A pop-up asks before it, in the words of GuardNgin_Words::ask(). What a point asks itself is about its first
+	 * button: "Remove" and "Keep" are not the same.
 	 *
 	 * @param string $fix   Fix.
 	 * @param array  $i     Item.
@@ -521,9 +540,9 @@ class GuardNgin_Board {
 	private static function fix_button( $fix, $i, $class = '' ) {
 		$title = GuardNgin_Fixes::all()[ $fix ]['title'];
 		$word  = GuardNgin_Words::button( $fix );
-		$ask   = isset( $i['confirm'] ) && $fix === $i['fix'] ? $i['confirm'] : GuardNgin_Fixes::question( $fix );
+		$ask   = GuardNgin_Words::ask( $fix, isset( $i['confirm'] ) && $fix === $i['fix'] ? $i['confirm'] : '', $i['title'] );
 		// "Fix" and "Turn off" are on more than one button. A title of a fix is there only once.
-		return self::button( 'fix', $word, array( 'fix' => $fix, 'confirm' => $ask, 'title' => $title, 'module' => $i['module'] ), $class, $title === $word ? '' : GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] );
+		return self::button( 'fix', $word, array( 'fix' => $fix, 'module' => $i['module'] ) + $ask, $class, $title === $word ? '' : GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] );
 	}
 
 	/**
@@ -537,29 +556,25 @@ class GuardNgin_Board {
 	private static function thing( $thing, $group, $open ) {
 		$say   = $thing['words'];
 		$fixes = self::fixes( $thing['parts'] );
+		$used  = array();
 		if ( self::one_click( $thing ) ) {
-			$i    = reset( $fixes );
-			$note = $say['means'] . ( $say['line'] ? ' ' . $say['line'] : '' );
-			return '<div class="gn-row gn-act">' . GuardNgin_UI::sign( $group ) . '<details class="gn-about" data-key="' . esc_attr( $thing['key'] ) . '"><summary class="gn-who"><b><span class="screen-reader-text">' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . ': </span>' . esc_html( $say['text'] ) . GuardNgin_UI::arrow( 14 ) . '</b> <span>' . esc_html( $note ) . '</span></summary>' . self::parts( $thing, array() ) . '</details>' . self::fix_button( key( $fixes ), $i ) . '</div>';
+			$i      = reset( $fixes );
+			$note   = $say['means'] . ( $say['line'] ? ' ' . $say['line'] : '' );
+			$ignore = self::skip( $thing, $used, 'gn-later' );
+			return '<div class="gn-row gn-act">' . GuardNgin_UI::sign( $group ) . '<details class="gn-about" data-key="' . esc_attr( $thing['key'] ) . '"><summary class="gn-who"><b><span class="screen-reader-text">' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . ': </span>' . esc_html( $say['text'] ) . '</b> <span>' . esc_html( $note ) . '</span>' . GuardNgin_UI::arrow() . '</summary>' . self::parts( $thing, $used ) . '</details>' . self::fix_button( key( $fixes ), $i ) . $ignore . '</div>';
 		}
-		$used = array();
-		$body = '<div class="gn-in">';
 		$list = self::steps( $thing );
-		$last = '';
-		if ( $list ) {
-			$body .= '<ol class="gn-steps">';
-			foreach ( $list as $n => $step ) {
-				$body .= '<li><span class="gn-n">' . ( $n + 1 ) . '</span><div><p>' . self::rich( $step['text'] ) . '</p>' . self::under( $step, $thing, $fixes, $used ) . '</div></li>';
-				$last  = $step['text'];
-			}
-			$body .= '</ol>';
-		} else {
-			$last  = 'Ask ' . GuardNgin_Words::WHO;
-			$body .= '<p class="gn-strong">' . esc_html( 'now' === $group ? 'Ask ' . GuardNgin_Words::WHO . ' now.' : 'This one is for ' . GuardNgin_Words::WHO . '.' ) . '</p>';
+		$list = $list ? $list : array( array( 'text' => 'Ask ' . GuardNgin_Words::WHO . ( 'now' === $group ? ' now.' : '.' ) ) );
+		$body = '';
+		foreach ( $list as $n => $step ) {
+			$under = self::under( $step, $thing, $fixes, $used );
+			// One step needs no number.
+			$body .= 1 === count( $list ) ? '<p class="gn-strong">' . self::rich( $step['text'] ) . '</p>' . $under : '<li><span class="gn-n">' . ( $n + 1 ) . '</span><div><p>' . self::rich( $step['text'] ) . '</p>' . $under . '</div></li>';
 		}
+		$body = 1 === count( $list ) ? $body : '<ol class="gn-steps">' . $body . '</ol>';
 		$more = '';
 		foreach ( isset( $used['fix'] ) ? array() : $fixes as $fix => $i ) {
-			$more .= self::fix_button( $fix, $i );
+			$more .= self::fix_button( $fix, $i, 1 === count( $fixes ) ? 'gn-main' : '' );
 		}
 		// Lane clean.
 		$meant = implode( '', array_map( array( __CLASS__, 'meant' ), $thing['parts'] ) );
@@ -570,16 +585,16 @@ class GuardNgin_Board {
 		$kept = array_filter( $thing['parts'], array( 'GuardNgin_Runner', 'is_kept' ) );
 		if ( 1 === count( $kept ) ) {
 			$more            .= self::repaired( reset( $kept ) );
-			$used['repaired'] = true; // Two of them stand each at its own sign, under "Details".
+			$used['repaired'] = true; // Two of them stand each at its own sign, with the details.
 		}
-		$body .= $more ? '<div class="gn-btns">' . $more . '</div>' : '';
-		$body .= self::details( $thing, $used );
-		$body .= 0 === strpos( $last, 'Ask ' . GuardNgin_Words::WHO ) ? '' : '<p class="gn-ask">' . esc_html( 'Not sure? Ask ' . GuardNgin_Words::WHO . '.' ) . '</p>';
-		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'] ), $body . '</div>', $open );
+		$more .= self::skip( $thing, $used );
+		$body .= self::details( $thing, $used ) . ( $more ? '<div class="gn-btns">' . $more . '</div>' : '' );
+		$body .= false === stripos( end( $list )['text'], 'ask ' . GuardNgin_Words::WHO ) ? '<p class="gn-ask">' . esc_html( 'Not sure? Ask ' . GuardNgin_Words::WHO . '.' ) . '</p>' : '';
+		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'] ), '<div class="gn-in">' . $body . '</div>', $open );
 	}
 
 	/**
-	 * What is under a step: the message, or a button.
+	 * What is under a step: its button.
 	 *
 	 * @param array $step  Step.
 	 * @param array $thing Thing.
@@ -590,9 +605,6 @@ class GuardNgin_Board {
 	private static function under( $step, $thing, $fixes, &$used ) {
 		$do   = isset( $step['do'] ) ? $step['do'] : '';
 		$html = '';
-		if ( 'letter' === $do ) {
-			return '<div class="gn-letter">' . esc_html( $thing['words']['letter'] ) . '</div><div class="gn-btns">' . self::button( 'copy', 'Copy message', array(), 'gn-main', $thing['words']['text'] ) . '</div>';
-		}
 		if ( 'all' === $do ) {
 			$html = self::button( 'all', 'Check now', array(), 'gn-main', $thing['words']['text'] );
 		} elseif ( 'check' === $do ) {
@@ -617,47 +629,109 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * The details of a thing: what the checks say themselves.
+	 * The details of a thing: what the checks say themselves. They are open to see when they are short.
 	 *
 	 * @param array $thing Thing.
-	 * @param array $used  Kinds of buttons that are above.
+	 * @param array $used  Kinds of buttons that are somewhere else.
 	 * @return string HTML, escaped.
 	 */
 	private static function details( $thing, $used ) {
 		$html = self::parts( $thing, $used );
-		return $html ? '<details class="gn-more" data-key="' . esc_attr( $thing['key'] ) . '-more"><summary>Details' . self::about( $thing['words']['text'] ) . GuardNgin_UI::arrow() . '</summary><div>' . $html . '</div></details>' : '';
+		$size = 0;
+		foreach ( $thing['parts'] as $i ) {
+			$size += empty( $i['rule'] ) ? GuardNgin_Facts::size( ...self::facts( $i, '', $thing['words']['means'], self::is_notice( $thing ) ) ) : self::SHORT + 1;
+		}
+		if ( '' === $html || ( $size <= self::SHORT && count( $thing['parts'] ) < 4 ) ) {
+			return $html;
+		}
+		return '<details class="gn-more" data-key="' . esc_attr( $thing['key'] ) . '-more"><summary>Details' . self::about( $thing['words']['text'] ) . GuardNgin_UI::arrow() . '</summary><div>' . $html . '</div></details>';
 	}
 
 	/**
-	 * What the checks say themselves about a thing. Its fixes are buttons above.
+	 * What the checks say themselves about a thing. Its fixes are buttons somewhere else.
 	 *
 	 * @param array $thing Thing.
-	 * @param array $used  Kinds of buttons that are above.
+	 * @param array $used  Kinds of buttons that are somewhere else.
 	 * @return string HTML, escaped.
 	 */
 	private static function parts( $thing, $used ) {
 		$html = '';
-		$used = array( 'fix' => true ) + ( 1 === count( $thing['parts'] ) ? array( 'seen' => true ) : array() ) + $used; // In its row already.
+		$one  = 1 === count( $thing['parts'] );
+		$used = array( 'fix' => true ) + ( $one ? array( 'seen' => true ) : array() ) + $used; // In its row already.
 		foreach ( $thing['parts'] as $i ) {
-			$html .= self::part( $i, $used );
+			$html .= self::part( $i, $used, $one ? $thing['words']['text'] : '', $thing['words']['means'], self::is_notice( $thing ) );
 		}
 		return $html;
 	}
 
 	/**
+	 * Is this thing in the group "Notice", where nobody has to do anything?
+	 *
+	 * @param array $thing Thing.
+	 * @return bool
+	 */
+	private static function is_notice( $thing ) {
+		return ! $thing['now'] && 'you' !== $thing['who'];
+	}
+
+	/**
+	 * The same for one point in the panel of its area. Also for one that says only how something is and that our team looks after.
+	 *
+	 * @param array $i Item, with its module.
+	 * @return bool
+	 */
+	private static function is_quiet( $i ) {
+		if ( 'tip' === $i['status'] || self::is_urgent( $i ) ) {
+			return false;
+		}
+		return GuardNgin_Runner::is_gap( $i ) ? 'hacked' !== $i['module'] : in_array( GuardNgin_Tools::who( $i ), array( 'team', 'client' ), true );
+	}
+
+	/**
+	 * What a check has found, as facts with their names and as sentences.
+	 *
+	 * @param array  $i     Item.
+	 * @param string $plain The plain words of the same point, when they stand above. Empty = the title of the check stands there.
+	 * @param string $means What it means, when that stands above: nothing is said twice.
+	 * @param bool   $quiet The reader has nothing to do about it: then nothing here says what somebody has to do.
+	 * @return array Lists for GuardNgin_Facts::html().
+	 */
+	private static function facts( $i, $plain, $means, $quiet = false ) {
+		$title = GuardNgin_Words::plain( $i['title'] );
+		$say   = GuardNgin_Facts::split( $title, GuardNgin_Words::plain( $i['detail'] ) );
+		$why   = (array) GuardNgin_Settings::get( 'reasons' );
+		$needs = array( 'hosting' => 'Access to the hosting', 'dns' => 'Access to the domain' );
+		if ( '' !== $plain && $plain !== $title ) {
+			array_unshift( $say['facts'], array( 'Found', array( $title ), false ) );
+		}
+		if ( ! $quiet && isset( $i['where'], $needs[ $i['where'] ] ) ) {
+			$say['facts'][] = array( 'Needs', array( $needs[ $i['where'] ] ), false );
+		}
+		if ( isset( $why[ $i['id'] ] ) && in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+			$say['facts'][] = array( 'Why ignored', array( $why[ $i['id'] ] ), false );
+		}
+		return array(
+			$say['facts'],
+			array_filter( $quiet ? GuardNgin_Facts::calm( $say['more'] ) : $say['more'], static function ( $text ) use ( $means ) {
+				return '' === $means || false === strpos( $means, $text );
+			} ),
+		);
+	}
+
+	/**
 	 * One point as its check says it, with its buttons.
 	 *
-	 * @param array $i    Item, with its module.
-	 * @param array $used Kinds of buttons that are somewhere else already.
+	 * @param array  $i     Item, with its module.
+	 * @param array  $used  Kinds of buttons that are somewhere else already.
+	 * @param string $plain The plain words of this point, when they stand above it.
+	 * @param string $means What it means, when that stands above it.
+	 * @param bool   $quiet See facts().
 	 * @return string HTML, escaped.
 	 */
-	private static function part( $i, $used = array() ) {
+	private static function part( $i, $used = array(), $plain = '', $means = '', $quiet = false ) {
 		$skip  = in_array( $i['id'], GuardNgin_Runner::ignored(), true );
-		$where = array( 'hosting' => 'Needs hosting access', 'dns' => 'Needs domain access' );
-		$html  = '<p><b>' . esc_html( GuardNgin_Words::plain( $i['title'] ) ) . '</b>' . ( isset( $i['where'], $where[ $i['where'] ] ) ? ' <span class="gn-where">' . $where[ $i['where'] ] . '</span>' : '' ) . '</p>';
-		$html .= $i['detail'] ? '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p>' : '';
-		$why   = (array) GuardNgin_Settings::get( 'reasons' );
-		$html .= $skip && isset( $why[ $i['id'] ] ) ? '<p>' . esc_html( 'Why it is ignored: ' . $why[ $i['id'] ] ) . '</p>' : '';
+		$html  = '' === $plain ? '<p><b>' . esc_html( GuardNgin_Words::plain( $i['title'] ) ) . '</b></p>' : '';
+		$html .= GuardNgin_Facts::html( ...self::facts( $i, $plain, $means, $quiet ) );
 		$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 		$back  = 'ok' !== $i['status'] && ! $skip ? GuardNgin_Ignored::why( $i['id'] ) : ''; // lane connect
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';
@@ -671,7 +745,7 @@ class GuardNgin_Board {
 		} elseif ( $auto && GuardNgin_Fixes::question( $i['fix'] ) ) {
 			$html .= '<p>GuardNgin does this by itself in the next night. To have it now, press the button.</p>';
 		} elseif ( $auto ) {
-			$html .= '<p>GuardNgin does this by itself in the next round. To have it now, press "Check again".</p>';
+			$html .= '<p>GuardNgin does this by itself in the next round. To have it now, press "Check this area".</p>';
 		}
 		$buttons = $skip || isset( $used['formtest'] ) ? '' : self::test( $i );
 		if ( ! $skip && ! empty( $i['every'] ) && ! empty( $i['form'] ) ) {
@@ -694,7 +768,8 @@ class GuardNgin_Board {
 		$buttons .= $skip || isset( $used['meant'] ) ? '' : self::meant( $i ); // Lane clean.
 		$buttons .= isset( $used['repaired'] ) ? '' : self::repaired( $i );
 		$buttons .= isset( $used['ignore'] ) ? '' : self::ignore( $i, $skip );
-		return '<div class="gn-item" data-module="' . esc_attr( $i['module'] ) . '">' . $html . ( $buttons ? '<div class="gn-btns">' . $buttons . '</div>' : '' ) . '</div>';
+		$html    .= $buttons ? '<div class="gn-btns">' . $buttons . '</div>' : '';
+		return $html ? '<div class="gn-item" data-module="' . esc_attr( $i['module'] ) . '">' . $html . '</div>' : '';
 	}
 
 	/**
@@ -714,7 +789,19 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function meant( $i ) {
-		return empty( $i['meant'] ) || 'ask' !== $i['status'] ? '' : self::button( 'meant', $i['meant']['label'], array( 'key' => $i['meant']['slug'], 'item' => $i['meant']['mark'], 'module' => $i['module'], 'confirm' => $i['meant']['ask'] ), 'gn-main', $i['title'] );
+		return empty( $i['meant'] ) || 'ask' !== $i['status'] ? '' : self::button( 'meant', $i['meant']['label'], array( 'key' => $i['meant']['slug'], 'item' => $i['meant']['mark'], 'module' => $i['module'] ) + self::reason( $i['meant']['ask'] ), 'gn-main', $i['title'] );
+	}
+
+	/**
+	 * A question with a place to write why: first the question itself, then what it is about, and behind an empty line what to write.
+	 *
+	 * @param string $text Text.
+	 * @return array See GuardNgin_Words::ask().
+	 */
+	private static function reason( $text ) {
+		$part = explode( "\n\n", $text, 2 );
+		$cut  = (int) strpos( $part[0], '?' ) + 1;
+		return array( 'ask' => 1 < $cut ? substr( $part[0], 0, $cut ) : 'Why is this all right?', 'text' => trim( substr( $part[0], 1 < $cut ? $cut : 0 ) ), 'why' => isset( $part[1] ) ? $part[1] : 'The next person sees your reason.', 'yes' => 'Save' );
 	}
 
 	/**
@@ -724,19 +811,40 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function repaired( $i ) {
-		return GuardNgin_Runner::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'confirm' => 'Did ' . GuardNgin_Words::WHO . ' look at this?' ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
+		return GuardNgin_Runner::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'ask' => 'Did ' . GuardNgin_Words::WHO . ' look at this?', 'text' => 'Say yes only when it is really repaired.', 'yes' => 'Yes, it is repaired', 'care' => 1 ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
 	}
 
 	/**
 	 * Button "Ignore". Not for an administrator that nobody knows and for changes from outside WordPress: these have a button of
 	 * their own.
 	 *
-	 * @param array $i    Item.
-	 * @param bool  $skip Is it ignored now?
+	 * @param array  $i     Item.
+	 * @param bool   $skip  Is it ignored now?
+	 * @param string $class Class.
 	 * @return string HTML, escaped.
 	 */
-	private static function ignore( $i, $skip = false ) {
-		return ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || GuardNgin_Runner::is_stuck( $i ) ) && ! in_array( $i['id'], GuardNgin_Settings::FIRM, true ) ? self::button( 'ignore', $skip ? 'Look at this again' : 'Ignore', array( 'item' => $i['id'], 'module' => $i['module'], 'key' => GuardNgin_Ignored::shown( $i ), 'to' => $skip ? 'look' : 'ignore' ), 'gn-plain', GuardNgin_Words::plain( $i['title'] ) ) : '';
+	private static function ignore( $i, $skip = false, $class = '' ) {
+		if ( ( ! in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) && ! GuardNgin_Runner::is_stuck( $i ) ) || in_array( $i['id'], GuardNgin_Settings::FIRM, true ) ) {
+			return '';
+		}
+		$ask = $skip ? array() : array( 'ask' => 'Ignore this?', 'text' => 'It goes out of your list. When something about it changes, GuardNgin shows it again.', 'yes' => 'Ignore' );
+		return self::button( 'ignore', $skip ? 'Look at this again' : 'Ignore', array( 'item' => $i['id'], 'module' => $i['module'], 'key' => GuardNgin_Ignored::shown( $i ), 'to' => $skip ? 'look' : 'ignore' ) + $ask, $class, GuardNgin_Words::plain( $i['title'] ) );
+	}
+
+	/**
+	 * The same for a thing that is one point: then it stands beside the button that matters. More points have it each at its own.
+	 *
+	 * @param array  $thing Thing.
+	 * @param array  $used  Kinds of buttons that are on the page already.
+	 * @param string $class Class.
+	 * @return string HTML, escaped.
+	 */
+	private static function skip( $thing, &$used, $class = '' ) {
+		if ( 1 !== count( $thing['parts'] ) || isset( $used['ignore'] ) ) {
+			return '';
+		}
+		$used['ignore'] = true;
+		return self::ignore( reset( $thing['parts'] ), false, $class );
 	}
 
 	/**
@@ -748,14 +856,14 @@ class GuardNgin_Board {
 		$old  = GuardNgin_Fixes::waiting();
 		$html = '';
 		$one  = static function ( $login ) {
-			return self::button( 'know', 'I know this person: ' . $login, array( 'item' => $login, 'confirm' => 'Do you know who uses the account ' . $login . ', and must it be an administrator?' ) );
+			return self::button( 'know', 'I know this person: ' . $login, array( 'item' => $login, 'ask' => 'Do you know who uses the account ' . $login . '?', 'text' => 'Say yes only when this person must be an administrator.', 'yes' => 'Yes, I do' ) );
 		};
 		foreach ( array_diff( GuardNgin_Fixes::strangers(), 1 < count( $old ) ? $old : array() ) as $login ) {
 			$html .= $one( $login );
 		}
 		if ( 1 < count( $old ) ) {
 			$names = implode( ', ', $old );
-			$html .= self::button( 'knowall', 'I know all of these: ' . $names, array( 'item' => wp_json_encode( $old ), 'confirm' => 'Do you know who uses each of these accounts, and must all of them be administrators? ' . $names ) );
+			$html .= self::button( 'knowall', 'I know all of these: ' . $names, array( 'item' => wp_json_encode( $old ), 'ask' => 'Do you know who uses each of these accounts?', 'text' => $names . '. Say yes only when all of them must be administrators.', 'yes' => 'Yes, I do' ) );
 			$html .= '<details class="gn-more" data-key="people"><summary>Or one at a time' . GuardNgin_UI::arrow() . '</summary><div class="gn-btns">' . implode( '', array_map( $one, $old ) ) . '</div></details>';
 		}
 		return $html;
@@ -770,11 +878,11 @@ class GuardNgin_Board {
 	private static function changed( $i ) {
 		$html = '';
 		if ( GuardNgin_Watch::closable() ) {
-			$html .= self::button( 'known', 'It is all right', array( 'item' => GuardNgin_Fixes::seen( $i ), 'confirm' => 'Do you know who made each of these changes, and are they all right? This does not confirm administrators.' ) );
+			$html .= self::button( 'known', 'It is all right', array( 'item' => GuardNgin_Fixes::seen( $i ), 'ask' => 'Do you know who made each of these changes?', 'text' => 'Say yes only when all of them are right. This does not confirm administrators.', 'yes' => 'Yes, all are right', 'care' => 1 ) );
 		}
 		$names = implode( ', ', GuardNgin_Fixes::droppable() );
 		if ( '' !== $names ) {
-			$html .= self::button( 'dropnames', 'Take out of the list: ' . $names, array( 'confirm' => 'These names have no administrator account. Take them out of the list of known administrators? ' . $names ) );
+			$html .= self::button( 'dropnames', 'Take out of the list: ' . $names, array( 'ask' => 'Take these names out of the list?', 'text' => $names . '. They have no administrator account any more.', 'yes' => 'Take them out', 'care' => 1 ) );
 		}
 		return $html;
 	}
@@ -790,13 +898,13 @@ class GuardNgin_Board {
 		$html  = '';
 		foreach ( $items as $i ) {
 			$texts[] = GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'];
-			$html   .= '<li><p class="gn-strong">' . esc_html( end( $texts ) ) . '</p>' . self::part( $i ) . '</li>';
+			$html   .= '<li><p class="gn-strong">' . esc_html( end( $texts ) ) . '</p>' . str_replace( 'press "Check this area"', 'press "Check now"', self::part( $i, array(), end( $texts ) ) ) . '</li>';
 		}
 		return $items ? GuardNgin_UI::fold( 'own', GuardNgin_UI::who( 'fine', 'GuardNgin is on it', implode( '. ', array_unique( $texts ) ) . '. Nothing for you to do.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
 	}
 
 	/**
-	 * Is this one of the points that our team should read first?
+	 * Is this a notice that cannot wait for long?
 	 *
 	 * @param array $thing Thing.
 	 * @return bool
@@ -806,58 +914,36 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * Does our team get the points of this website by itself? Only then may they be folded away here.
+	 * The drawing for a row that is about one area. For more of them it is a list.
 	 *
-	 * @return bool
+	 * @param array $things Things.
+	 * @return string Name for GuardNgin_UI::ic().
 	 */
-	private static function is_connected() {
-		if ( null !== self::$connected ) {
-			return self::$connected;
-		}
-		$is = is_callable( array( 'GuardNgin_Portal', 'status' ) ) ? GuardNgin_Portal::status() : null; // From lane connect.
-		return ! empty( $is['ok'] );
+	private static function drawing( $things ) {
+		$areas = array_unique( array_column( array_merge( array(), ...array_column( $things, 'parts' ) ), 'module' ) );
+		return 1 === count( $areas ) ? reset( $areas ) : 'all';
 	}
 
 	/**
-	 * The message for the hosting company, ready to copy.
-	 *
-	 * @param array $thing Thing.
-	 * @return string HTML, escaped. Empty when there is none.
-	 */
-	private static function letter( $thing ) {
-		$say = $thing['words'];
-		return $say['letter'] ? '<details class="gn-more" data-key="' . esc_attr( $thing['key'] ) . '-letter"><summary>Message for the hosting company' . self::about( $say['text'] ) . GuardNgin_UI::arrow() . '</summary><div><div class="gn-letter">' . esc_html( $say['letter'] ) . '</div><div class="gn-btns">' . self::button( 'copy', 'Copy message', array(), '', $say['text'] ) . '</div></div></details>' : '';
-	}
-
-	/**
-	 * What our team solves, when nobody tells them: a block of its own below "To do". Calm, and not one of the things to do, but
-	 * the titles are there for everybody who opens this page.
-	 *
-	 * @param array $notes Things of the group "note" for the team.
-	 * @return string HTML, escaped.
-	 */
-	private static function for_team( $notes ) {
-		$rows = array();
-		foreach ( $notes as $thing ) {
-			$rows[] = GuardNgin_UI::fold( 'team-' . $thing['key'], GuardNgin_UI::who( '', $thing['words']['text'] ), '<div class="gn-in"><p>' . esc_html( $thing['words']['means'] ) . '</p>' . self::letter( $thing ) . self::details( $thing, array() ) . '</div>' );
-		}
-		return $rows ? '<section class="gn-part gn-team"><div class="gn-part-head"><h2>' . esc_html( 'For ' . GuardNgin_Words::WHO . ': ' . count( $rows ) ) . '</h2><p class="gn-note">You do not have to do anything.</p></div><div class="gn-card gn-list">' . GuardNgin_UI::rows( $rows, 'team-more', 6 ) . '</div></section>' : '';
-	}
-
-	/**
-	 * What a person here cannot solve, in one calm row: no red, no number of things to do. Under it everything that is known.
+	 * What is good to know and nothing to do here: the points that a person in wp-admin cannot solve, what GuardNgin does by itself, and
+	 * the ideas. Calm, and not counted. Whose work a point is, and what has to be done, stands nowhere: our team reads that in the report.
 	 *
 	 * @param array $notes Things of the group "note".
+	 * @param array $own   Points that GuardNgin does by itself.
 	 * @return string HTML, escaped.
 	 */
-	private static function notes( $notes ) {
-		$html = '';
+	private static function notices( $notes, $own ) {
+		$rows = array();
 		foreach ( $notes as $thing ) {
-			$say   = $thing['words'];
-			$html .= '<li><p class="gn-strong">' . esc_html( $say['text'] ) . '</p><p>' . esc_html( $say['means'] . ( 'client' === $thing['who'] ? ' Only the owner of the website can say what is right here.' : '' ) ) . '</p>' . self::letter( $thing );
-			$html .= self::details( $thing, array() ) . '</li>';
+			$used   = array();
+			$skip   = self::skip( $thing, $used );
+			$say    = implode( ' ', GuardNgin_Facts::calm( GuardNgin_Facts::sentences( $thing['words']['means'] ) ) ) . ( 'client' === $thing['who'] ? ' Only the owner of the website can say what is right here.' : '' );
+			$rows[] = GuardNgin_UI::fold( 'note-' . $thing['key'], GuardNgin_UI::who( self::drawing( array( $thing ) ), $thing['words']['text'] ), '<div class="gn-in">' . ( '' === trim( $say ) ? '' : '<p>' . esc_html( trim( $say ) ) . '</p>' ) . self::details( $thing, $used ) . ( $skip ? '<div class="gn-btns">' . $skip . '</div>' : '' ) . '</div>' );
 		}
-		return $notes ? GuardNgin_UI::fold( 'notes', GuardNgin_UI::who( '', self::for_others( $notes ), 'Nothing for you to do. Open this to read what it is about.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
+		// What is good news goes away after a check that stopped early: the class "gn-well", see doubt() in admin.js.
+		$good = self::own( $own ) . self::tips();
+		$html = GuardNgin_UI::rows( $rows, 'notes-more', 6 ) . ( $good ? '<div class="gn-well">' . $good . '</div>' : '' );
+		return $html ? '<section class="gn-part gn-notice' . ( $rows ? '' : ' gn-well' ) . '"><div class="gn-part-head"><h2>Notice</h2><p class="gn-note">Good to know. You do not have to do anything.</p></div><div class="gn-card gn-list">' . $html . '</div></section>' : '';
 	}
 
 	/**
@@ -916,19 +1002,27 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * What nobody can check on this website, as sentences. That is no work and no danger, but nobody may think that it was checked.
+	 * Points that nobody can check on this website.
+	 *
+	 * @param array $results Results.
+	 * @return array Items.
+	 */
+	private static function never( $results ) {
+		return array_filter( array_merge( array(), ...array_values( array_column( $results, 'items' ) ) ), static function ( $i ) {
+			return isset( $i['unknown'] ) && 'never' === $i['unknown'] && 'info' === $i['status'] && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true );
+		} );
+	}
+
+	/**
+	 * The same as sentences. That is no work and no danger, but nobody may think that it was checked.
 	 *
 	 * @param array $results Results.
 	 * @return string
 	 */
 	private static function blind( $results ) {
 		$say = array();
-		foreach ( $results as $r ) {
-			foreach ( $r['items'] as $i ) {
-				if ( isset( $i['unknown'] ) && 'never' === $i['unknown'] && 'info' === $i['status'] && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
-					$say[] = rtrim( GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'], '. ' ) . '.';
-				}
-			}
+		foreach ( self::never( $results ) as $i ) {
+			$say[] = rtrim( GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'], '. ' ) . '.';
 		}
 		$say  = array_values( array_unique( $say ) );
 		$more = count( $say ) > 3 ? count( $say ) - 2 : 0;
@@ -936,64 +1030,172 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * The parts of the website, in one row. Under it one row for each of them.
+	 * What an area is, in one word with its sign. "Good" stands alone only when every point of it was looked at and is fine.
 	 *
+	 * @param string $id      Module.
 	 * @param array  $results Results.
-	 * @param array  $things  Things.
-	 * @param string $top     The line at the top of the page.
+	 * @param array  $things  Its things, from things().
+	 * @return array Kind for GuardNgin_UI::state(), and the word.
+	 */
+	private static function state( $id, $results, $things ) {
+		$why = self::against( $id, $results );
+		if ( isset( $why['none'] ) ) {
+			return array( 'open', 'Not checked yet' );
+		}
+		$mine = array( $id => $results[ $id ] );
+		$skip = self::skipped( $mine );
+		$left = count( $skip ) . ' ignored';
+		$loud = array_filter( $skip, static function ( $i ) {
+			return GuardNgin_Runner::is_sign( $i ) || ( ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) );
+		} );
+		if ( $things['now'] || $loud || isset( $why['signs'] ) ) {
+			return array( 'now', GuardNgin_UI::STATES['now'] . ( $things['now'] || ! $loud ? '' : ', ' . $left ) );
+		}
+		if ( $things['wait'] ) {
+			return array( 'todo', GuardNgin_UI::STATES['wait'] );
+		}
+		if ( isset( $why['old'] ) ) {
+			return array( 'open', $why['old'] < 0 ? 'Not checked' : 'Not checked for ' . $why['old'] . ' days' );
+		}
+		if ( isset( $why['stopped'] ) ) {
+			return array( 'open', 'Not finished' );
+		}
+		$dark = self::dark( $mine );
+		if ( $dark || isset( $why['gaps'] ) ) {
+			return array( 'open', GuardNgin_Runner::blind( $dark ) ? 'Not finished' : 'Partly checked' );
+		}
+		if ( $things['note'] ) {
+			return array( 'note', 'Notice' );
+		}
+		if ( in_array( $id, GuardNgin_Runner::missing( $results ), true ) ) {
+			return array( 'open', 'Was good' ); // By the version before the update.
+		}
+		if ( $skip ) {
+			return array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'open', ucfirst( $left ) ) : array( 'good', 'Good, ' . $left );
+		}
+		if ( $things['own'] ) {
+			return array( 'good', 'GuardNgin is on it' );
+		}
+		// What nobody can check on this website is no work, but it is said.
+		$never = count( self::never( $mine ) );
+		return array( 'good', 'Good' . ( $never ? ', ' . $never . ' not checked' : '' ) );
+	}
+
+	/**
+	 * All areas of the website: a table, one row for each of them. A row opens the area, see card().
+	 *
+	 * @param array $results Results.
+	 * @param array $things  Things.
 	 * @return string HTML, escaped.
 	 */
-	private static function areas( $results, $things, $top ) {
+	private static function areas( $results, $things ) {
 		$above = array();
 		foreach ( array_merge( $things['now'], $things['wait'], $things['note'] ) as $thing ) {
 			foreach ( $thing['parts'] as $i ) {
 				$above[] = $i['id'];
 			}
 		}
-		$fine = array();
-		$html = array( '', '' );
+		$html = '';
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
-			$is_fine = ! self::against( $id, $results );
-			if ( $is_fine ) {
-				$fine[] = GuardNgin_Words::area( $id );
-			}
-			$html[ $is_fine ? 0 : 1 ] .= self::card( $id, $above );
+			$html .= self::card( $id, $above );
 		}
-		$n    = count( $fine );
-		$more = $n > 5 ? $n - 4 : 0;
-		$note = $n ? implode( ', ', $more ? array_slice( $fine, 0, 4 ) : $fine ) . ( $more ? ' and ' . $more . ' more' : '' ) . '.' : 'Open this to see each one.';
-		// An ignored point must not be forgotten, and not be hidden from the next person. Without anything to do the top says it.
-		$skip  = self::left_out( self::skipped( $results ) );
-		$note .= $skip && false === strpos( $top, $skip ) ? ' ' . $skip : '';
-		$note  = rtrim( preg_replace( '~ +~', ' ', $note . ' ' . self::blind( $results ) ) );
-		$all   = count( GuardNgin_Runner::modules() );
-		$say   = $n === $all ? 'All ' . $all . ' areas are fine' : $n . ' of ' . $all . ( 1 === $n ? ' areas is fine' : ' areas are fine' );
-		if ( array_intersect( GuardNgin_Runner::missing( $results ), array_keys( $results ) ) ) {
-			$say = $n . ' of ' . $all . ( 1 === $n ? ' areas was' : ' areas were' ) . ' fine before the update';
-		}
-		return GuardNgin_UI::fold( 'areas', GuardNgin_UI::who( $n ? 'fine' : '', $say, $note ), '<div class="gn-areas">' . $html[0] . $html[1] . '</div>' );
+		$old = array_intersect( GuardNgin_Runner::missing( $results ), array_keys( $results ) );
+		return '<section class="gn-part"><div class="gn-part-head"><h2>All areas</h2>' . ( $old ? '<p class="gn-note">From before the update of GuardNgin.</p>' : '' ) . '</div><div class="gn-card gn-table">' . $html . '</div></section>';
 	}
 
 	/**
-	 * What the smaller pictures save for visitors.
+	 * What the smaller pictures save for visitors, and how far the work is. Only what the last check says: nothing is counted here.
 	 *
 	 * @param array $results Results.
-	 * @return string HTML, escaped.
+	 * @return string HTML, escaped. Empty when the check says nothing about it.
 	 */
 	private static function pictures( $results ) {
-		$items = isset( $results['pictures'] ) ? $results['pictures']['items'] : array();
-		$wait  = '';
-		foreach ( $items as $i ) {
-			if ( 'pictures-webp' === $i['id'] && preg_match( '~^\d+ of \d+ pictures waits?\.(?: About \d+ more (?:night|day)s?\.)?~', $i['detail'], $m ) ) {
-				$wait = '. ' . $m[0];
+		$all  = isset( $results['pictures'] ) ? array_column( $results['pictures']['items'], null, 'id' ) : array();
+		$webp = isset( $all['pictures-webp'] ) ? $all['pictures-webp'] : array( 'title' => '', 'detail' => '' );
+		$n    = preg_match( '~^(\d+) of (\d+) pictures ~', $webp['title'], $m ) ? array( (int) $m[1], (int) $m[2] ) : array();
+		// Why it does not go on, or why nobody sees it: a point for a person, which stands above.
+		$stop = '';
+		$why  = '';
+		foreach ( array( 'pictures-space', 'pictures-new', 'pictures-late', 'pictures-timer', 'pictures-rule', 'pictures-cdn' ) as $id ) {
+			if ( '' === $stop && isset( $all[ $id ] ) && in_array( $all[ $id ]['status'], array( 'ask', 'fix' ), true ) && ! self::by_itself( $all[ $id ] ) ) {
+				$stop = rtrim( GuardNgin_Words::look( $id, $all[ $id ]['title'], $all[ $id ]['detail'] )['text'], '. ' ) . '.';
+				$why  = $id;
 			}
 		}
-		foreach ( $items as $i ) {
-			if ( 'pictures-saved' === $i['id'] && preg_match( '~(\d+)%~', $i['title'], $less ) && preg_match( '~([\d.]+ [KMG]B) before, ([\d.]+ [KMG]B) now~', $i['detail'], $size ) ) {
-				return '<div class="gn-row">' . GuardNgin_UI::who( '', $i['title'], $size[2] . ' now, ' . $size[1] . ' before' . $wait, '<span class="gn-bar"><i style="width:' . max( 1, 100 - (int) $less[1] ) . '%"></i></span>' ) . '</div>';
+		$less = isset( $all['pictures-saved'] );
+		if ( ! $n && ! $less ) {
+			$say = self::no_pictures( $all, $stop );
+			return $say ? self::pictures_card( '', $say ) : '';
+		}
+		if ( $n && ! $n[1] ) {
+			return self::pictures_card( '', array( 'No pictures yet.', $stop ? $stop : 'GuardNgin looks at them when there are some.' ) );
+		}
+		$big  = $n ? array( $n[0] . ' of ' . $n[1], 'pictures have a small copy' ) : array();
+		$bar  = $n ? 100 * $n[0] / $n[1] : 0;
+		if ( $less && preg_match( '~(\d+)%~', $all['pictures-saved']['title'], $part ) && preg_match( '~([\d.]+ [KMG]B) before, ([\d.]+ [KMG]B) now~', $all['pictures-saved']['detail'], $size ) ) {
+			// Do browsers get them? When the last test does not say yes, this line does not either.
+			$sent = ! isset( $all['pictures-rule'] ) ? ! isset( $all['pictures-cdn'] ) && ! isset( $all['pictures-not-sent'] ) : 'ok' === $all['pictures-rule']['status'];
+			$big  = array( $part[1] . '%', 'smaller pictures' . ( $sent ? ' for visitors' : '' ) );
+			$bar  = 100 - (int) $part[1];
+			$less = '<p><span><b>' . esc_html( $size[2] ) . '</b> now</span><span>' . esc_html( $size[1] ) . ' before</span></p>';
+		} else {
+			$less = '';
+		}
+		if ( ! $big ) {
+			return '';
+		}
+		$top  = '<div><div class="gn-big"><strong>' . esc_html( $big[0] ) . '</strong><span>' . esc_html( $big[1] ) . '</span></div><div class="gn-much"><span class="gn-bar"><i style="width:' . ( $bar ? max( 1, (int) round( $bar ) ) : 0 ) . '%"></i></span>' . $less . '</div></div>';
+		if ( ! $n ) {
+			return self::pictures_card( $top, array( '', $stop ) );
+		}
+		$wait = preg_match( '~(?:^|\. )\d+ of \d+ pictures waits?\.~', $webp['detail'] );
+		if ( ! $wait ) {
+			return self::pictures_card( $top, array( 1 === $n[1] ? 'The picture is done.' : 'All ' . $n[1] . ' pictures are done.', ( $n[0] === $n[1] ? '' : ( $less ? $n[0] . ' have a small copy, the' : 'The' ) . ' others stay as they are. ' ) . $stop ) );
+		}
+		$say = $less ? array( $n[0] . ' of ' . $n[1] . ' pictures', 'have a small copy.' ) : array( '', '' );
+		if ( $stop ) {
+			// Without a rule the copies are there, but the server does not send them.
+			$say[1] .= in_array( $why, array( 'pictures-rule', 'pictures-cdn' ), true ) ? ' ' . $stop : ' Stopped: ' . $stop;
+		} elseif ( preg_match( '~did not run since (\d{4}-\d\d-\d\d)~', $webp['detail'], $m ) ) {
+			$say[1] .= ' Stopped: the job did not run since ' . wp_date( 'j M Y', strtotime( $m[1] . ' 12:00 UTC' ) ) . '.';
+		} else {
+			$say[1] .= ( $n[0] ? ' Goes on' : ' Starts' ) . ' by itself' . ( false === strpos( $webp['detail'], 'works by day' ) ? ( $n[0] ? ' every night.' : ' at night.' ) : ', a few at a time.' );
+		}
+		return self::pictures_card( $top, $say );
+	}
+
+	/**
+	 * The words when this website has no numbers about its pictures.
+	 *
+	 * @param array  $all  Points of the part, under their id.
+	 * @param string $stop Why it does not go on.
+	 * @return array What is strong, and the rest. Empty when nobody knows anything.
+	 */
+	private static function no_pictures( $all, $stop ) {
+		if ( isset( $all['pictures-webp']['unknown'] ) ) {
+			return array( 'The pictures could not be counted.', 'GuardNgin tries again.' );
+		}
+		if ( $stop ) {
+			return array( 'No small copies are made here now.', $stop );
+		}
+		foreach ( array( 'pictures-new', 'pictures-not-sent', 'pictures-rule' ) as $id ) {
+			if ( isset( $all[ $id ] ) && 'info' === $all[ $id ]['status'] ) {
+				return array( 'GuardNgin makes no small copies here.', rtrim( GuardNgin_Words::plain( $all[ $id ]['title'] ), '. ' ) . '.' );
 			}
 		}
-		return '';
+		return array();
+	}
+
+	/**
+	 * The card of the pictures.
+	 *
+	 * @param string $top Numbers. HTML, escaped.
+	 * @param array  $say What is strong in the last line, and the rest of it.
+	 * @return string HTML, escaped.
+	 */
+	private static function pictures_card( $top, $say ) {
+		$line = ( '' === $say[0] ? '' : '<b>' . esc_html( $say[0] ) . '</b> ' ) . esc_html( trim( $say[1] ) );
+		return '<section class="gn-part gn-well"><h2>Pictures</h2><div class="gn-card gn-pics">' . $top . ( '' === $line ? '' : '<p>' . $line . '</p>' ) . '</div></section>';
 	}
 
 	/**
@@ -1009,41 +1211,41 @@ class GuardNgin_Board {
 			$html .= '<li><p class="gn-strong">' . esc_html( GuardNgin_Words::plain( $i['title'] ) ) . '</p>' . $say[0] . '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p><div class="gn-btns">' . $say[1] . ( $i['fix'] ? self::fix_button( $i['fix'], $i ) : '' ) . self::ignore( $i ) . '</div></li>';
 		}
 		$n = count( $tips );
-		return $n ? GuardNgin_UI::fold( 'tips', GuardNgin_UI::who( '', $n . ( 1 === $n ? ' idea' : ' ideas' ) . ' for the client', 'Ask the client first: this changes how the website looks or what it says.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
+		return $n ? GuardNgin_UI::fold( 'tips', GuardNgin_UI::who( self::drawing( array( array( 'parts' => $tips ) ) ), $n . ( 1 === $n ? ' idea' : ' ideas' ) . ' for the client', 'Ask the client first: this changes how the website looks or what it says.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
 	}
 
 	/**
-	 * What a line in an area is, in a word. The colour or the weight of the letters alone says nothing to many people.
+	 * What a line in an area is: its sign and its word. The colour or the weight of the letters alone says nothing to many people.
 	 *
 	 * @param array $i Item.
-	 * @return string
+	 * @return array As state().
 	 */
 	private static function tag( $i ) {
 		if ( in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
-			return 'Ignored';
+			return array( '', 'Ignored' );
 		}
 		if ( isset( $i['unknown'] ) && ( 'info' === $i['status'] || GuardNgin_Runner::is_gap( $i ) ) ) {
-			return 'Not checked';
+			return array( 'open', 'Not checked' );
 		}
 		if ( self::by_itself( $i ) && ! GuardNgin_Fixes::failed( $i['fix'] ) ) {
-			return 'GuardNgin is on it';
+			return array( 'good', 'GuardNgin is on it' );
 		}
 		if ( in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
-			$who = GuardNgin_Tools::who( $i );
-			if ( 'you' !== $who && ! self::is_urgent( $i ) ) {
-				return 'client' === $who ? 'For the owner' : 'For ' . GuardNgin_Words::WHO;
+			if ( self::is_urgent( $i ) ) {
+				return array( 'now', GuardNgin_UI::GROUPS['now'] );
 			}
-			return GuardNgin_UI::GROUPS[ self::is_urgent( $i ) ? 'now' : 'wait' ];
+			return 'you' === GuardNgin_Tools::who( $i ) ? array( 'todo', GuardNgin_UI::GROUPS['wait'] ) : ( self::is_dark( $i ) ? array( 'open', GuardNgin_Runner::blind( array( $i ) ) ? 'Not finished' : 'Not checked' ) : array( 'note', 'Notice' ) );
 		}
-		return 'ok' === $i['status'] ? 'OK' : 'Info';
+		return 'ok' === $i['status'] ? array( 'good', GuardNgin_UI::STATES['fine'] ) : array( '', 'Info' );
 	}
 
 	/**
-	 * One part of the website: when it was checked, and every line of its check.
+	 * One area: a row with its state, and under it everything that its check says. admin.js shows that in a panel on top of the page.
+	 * Without JavaScript the row opens where it is.
 	 *
 	 * @param string $id    Module.
-	 * @param array  $above Points that stand above on the same page already: here they are only named. Without it, the part
-	 *                      is alone, and is open when there is something to do.
+	 * @param array  $above Points that stand above on the same page already. Without it, the part is alone, and is open when there
+	 *                      is something to do.
 	 * @return string HTML, escaped.
 	 */
 	public static function card( $id, $above = null ) {
@@ -1059,28 +1261,27 @@ class GuardNgin_Board {
 			if ( ( 'tip' === $i['status'] && ! $skip ) || ( 'ok' === $i['status'] && '' === $i['title'] ) ) {
 				continue; // An idea has its own row.
 			}
-			$say                    = in_array( $i['id'], (array) $above, true ) ? '<p>' . esc_html( GuardNgin_Runner::is_gap( $i ) ? GuardNgin_Words::plain( $i['title'] ) : GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] ) . '. <span class="gn-note">See above.</span></p>' : self::part( $i );
-			$lines[ $i['status'] ] .= '<li class="gn-is-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '"><span class="gn-tag">' . esc_html( self::tag( $i ) ) . '</span>' . $say . '</li>';
+			// What stands above on the page too has the same words here, and then what the check says itself. Its buttons are here too.
+			$text                   = in_array( $i['id'], (array) $above, true ) && ! GuardNgin_Runner::is_gap( $i ) ? GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] : '';
+			$text                   = GuardNgin_Words::plain( $i['title'] ) === $text ? '' : $text;
+			$say                    = ( '' === $text ? '' : '<p class="gn-strong">' . esc_html( $text ) . '</p>' ) . self::part( $i, array(), $text, '', self::is_quiet( $i ) );
+			$tag                    = self::tag( $i );
+			$lines[ $i['status'] ] .= '<li class="gn-line-' . esc_attr( $skip ? 'skip' : $i['status'] ) . '">' . GuardNgin_UI::state( $tag[0], $tag[1] ) . $say . '</li>';
 		}
 		$fixed = $r ? GuardNgin_Fixes::done_for( $id, $r['time'] ) : array();
-		// Why it is not fine, or that a part of it was not looked at.
+		// Why it is not good, or that a part of it was not looked at.
 		$why   = self::against( $id, $results );
 		$skip  = $r ? count( self::skipped( array( $id => $r ) ) ) : 0;
-		$gaps  = isset( $why['gaps'] ) ? count( $why['gaps'] ) : 0;
-		$old   = isset( $why['old'] ) ? ( $why['old'] < 0 ? 'nobody knows when it was checked' : 'not checked for ' . $why['old'] . ' days' ) : ( isset( $why['stopped'] ) ? 'the last check did not finish' : '' );
-		$note  = array_filter( array( $n ? self::count( $n ) : '', self::for_others( $things['note'] ), $things['own'] ? 'GuardNgin is on it' : '', $skip ? $skip . ' ignored' : '', isset( $why['signs'] ) ? 'signs in ' . self::names( $why['signs'] ) : '', $old, ! $why && ! $things['own'] ? 'fine' : '', $gaps ? $gaps . ' not checked' : '' ) );
-		$note  = $r ? ucfirst( implode( ', ', $note ) ) : 'Not checked yet';
-		// What nobody can check here is said, and is no gap.
-		$never = $r && ! $why ? self::blind( array( $id => $r ) ) : '';
-		$note .= $never ? '. ' . $never : '';
-		$body  = '<div class="gn-in" data-module="' . esc_attr( $id ) . '"><div class="gn-btns">' . self::button( 'check', 'Check again', array(), '', GuardNgin_Words::area( $id ) );
-		$body .= $r ? '<span class="gn-note gn-time">' . esc_html( ( $r['time'] ? 'Checked ' . self::when( $r['time'] ) . ( isset( $r['seconds'] ) ? ', ' . $r['seconds'] . ' s' : '' ) : 'Nobody knows when this was checked' ) . '.' . ( isset( $r['part'] ) ? ' Important points: ' . self::when( $r['part'] ) . '.' : '' ) ) . '</span>' : '';
-		$body .= '</div>' . ( $fixed ? '<p class="gn-fixed"><b>Fixed by itself:</b> ' . esc_html( implode( ' ', $fixed ) ) . '</p>' : '' );
-		$body .= '<ul class="gn-lines">' . implode( '', $lines ) . '</ul></div>';
-		// Only a notice: no sign for something to do, and none for fine.
-		$calm  = $things['note'] && ! $n && ! $skip && ! $gaps && ! $old;
-		$sign  = isset( $why['signs'] ) || $things['now'] ? 'now' : ( $why ? 'wait' : 'fine' );
-		$head  = ( $calm && 'wait' === $sign ? '<span class="gn-nosign"></span>' : GuardNgin_UI::sign( $sign ) ) . '<span class="gn-who"><b>' . esc_html( GuardNgin_Words::area( $id ) ) . '</b></span> <span class="gn-note">' . esc_html( $note ) . '</span>';
-		return GuardNgin_UI::fold( 'area-' . $id, $head, $body, null === $above && ( $n || $fixed ) );
+		$old   = isset( $why['old'] ) ? ( $why['old'] < 0 ? '' : 'not checked for ' . $why['old'] . ' days' ) : ( isset( $why['stopped'] ) ? 'the last check did not finish' : '' );
+		$note  = implode( ', ', array_filter( array( $n ? self::count( $n ) : '', $things['note'] ? self::n( count( $things['note'] ), 'notice', 'notices' ) : '', $things['own'] ? 'GuardNgin is on it' : '', $skip ? $skip . ' ignored' : '', isset( $why['signs'] ) ? 'signs in ' . self::names( $why['signs'] ) : '', $old, isset( $why['gaps'] ) ? count( $why['gaps'] ) . ' not checked' : '' ) ) );
+		$note .= $note ? '. ' : '';
+		$note .= $r ? ( $r['time'] ? 'Checked ' . self::when( $r['time'] ) . ( isset( $r['seconds'] ) ? ', ' . $r['seconds'] . ' s' : '' ) : 'Nobody knows when this was checked' ) . '.' . ( isset( $r['part'] ) ? ' Important points: ' . self::when( $r['part'] ) . '.' : '' ) : 'Not checked yet.';
+		$never = $r ? self::blind( array( $id => $r ) ) : '';
+		$body  = '<div class="gn-in" data-module="' . esc_attr( $id ) . '"><p class="gn-about-area">' . esc_html( ucfirst( $note ) . ( $never ? ' ' . $never : '' ) ) . '</p>';
+		$body .= $fixed ? '<p class="gn-fixed"><b>Fixed by itself:</b> ' . esc_html( implode( ' ', $fixed ) ) . '</p>' : '';
+		$body .= '<ul class="gn-lines">' . implode( '', $lines ) . '</ul><div class="gn-btns gn-end">' . self::button( 'check', 'Check this area', array(), '', GuardNgin_Words::area( $id ) ) . '</div></div>';
+		$is    = self::state( $id, $results, $things );
+		// In the texts of the checks the button has the name that it has beside a step.
+		return '<details class="gn-area" data-key="' . esc_attr( 'area-' . $id ) . '"' . ( null === $above && ( $n || $fixed ) ? ' open' : '' ) . '><summary>' . GuardNgin_UI::ic( $id ) . '<b>' . esc_html( GuardNgin_Words::area( $id ) ) . '</b>' . GuardNgin_UI::state( $is[0], $is[1] ) . '</summary>' . str_replace( '&quot;Check again&quot;', '&quot;Check this area&quot;', $body ) . '</details>';
 	}
 }

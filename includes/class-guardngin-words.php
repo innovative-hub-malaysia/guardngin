@@ -24,6 +24,15 @@ class GuardNgin_Words {
 		'"This is known"'         => '"It is all right"',
 		'"Email log"'             => '"Sent emails"',
 		'"Signs of a hack"'       => '"Break-in check"',
+		// The reader may be the client. The data and the report keep their words.
+		'the client'                          => 'this company',
+		'The client'                          => 'This company',
+		'after the client was told'           => 'and whoever reads its email must know about it',
+		'the list to the client'              => 'the list to the person who answers enquiries',
+		'ask the client if'                   => 'ask the person who answers enquiries if',
+		'the client uses ManageWP on their own' => 'somebody of this company uses ManageWP',
+		'give them to the client'             => 'give them to the person who answers enquiries',
+		'of a test never goes to the client'  => 'of a test never goes to the mailbox for real questions',
 	);
 
 	/**
@@ -36,7 +45,7 @@ class GuardNgin_Words {
 	/**
 	 * The table.
 	 *
-	 * @param string $part rows, buttons or areas.
+	 * @param string $part rows, buttons, areas or asks.
 	 * @return array
 	 */
 	private static function table( $part ) {
@@ -112,7 +121,7 @@ class GuardNgin_Words {
 	 * @param string $id     Id.
 	 * @param string $title  Title of the check.
 	 * @param string $detail Detail of the check.
-	 * @return array known, text, means, steps (text, do, free), sign, now, letter, line.
+	 * @return array known, text, means, steps (text, do, free), sign, now, dark = nobody knows if it is fine, line.
 	 */
 	public static function look( $id, $title, $detail = '' ) {
 		$rows = self::rows( $id );
@@ -133,7 +142,7 @@ class GuardNgin_Words {
 			$row = current( wp_list_filter( $rows, array( 'special' => false ) ) );
 		}
 		if ( ! $row ) {
-			return array( 'known' => false, 'text' => self::plain( $title ), 'means' => self::first( $detail ), 'steps' => array( array( 'text' => 'Ask ' . self::WHO . '.' ) ), 'sign' => false, 'now' => false, 'letter' => '', 'line' => '' );
+			return array( 'known' => false, 'text' => self::plain( $title ), 'means' => self::first( $detail ), 'steps' => array( array( 'text' => 'Ask ' . self::WHO . '.' ) ), 'sign' => false, 'now' => false, 'dark' => false, 'line' => '' );
 		}
 		$text = isset( $has['n'], $row['one'] ) && '1' === $has['n'] ? $row['one'] : $row['text'];
 		foreach ( $has as $name => $value ) {
@@ -144,15 +153,15 @@ class GuardNgin_Words {
 			$steps[ $n ]['text'] = str_replace( '{who}', self::WHO, $step['text'] );
 		}
 		return array(
-			'known'  => true,
+			'known' => true,
 			// The number is not in the title: the title says it better than a sentence with a hole.
-			'text'   => preg_match( '~\{\w+\}~', $text ) ? self::plain( $title ) : ucfirst( $text ),
-			'means'  => $row['means'],
-			'steps'  => $steps,
-			'sign'   => ! empty( $row['sign'] ),
-			'now'    => ! empty( $row['now'] ),
-			'letter' => isset( $row['letter'] ) ? "Hello,\n\n" . str_replace( '{website}', home_url(), $row['letter'] ) . "\n\nThank you." : '',
-			'line'   => isset( $row['line'] ) ? $row['line'] : '',
+			'text'  => preg_match( '~\{\w+\}~', $text ) ? self::plain( $title ) : ucfirst( $text ),
+			'means' => $row['means'],
+			'steps' => $steps,
+			'sign'  => ! empty( $row['sign'] ),
+			'now'   => ! empty( $row['now'] ),
+			'dark'  => ! empty( $row['dark'] ),
+			'line'  => isset( $row['line'] ) ? $row['line'] : '',
 		);
 	}
 
@@ -192,7 +201,66 @@ class GuardNgin_Words {
 		if ( ! isset( $say[ $fix ] ) && '' !== $slug && GuardNgin_Clean_List::WORKER !== $slug && ! GuardNgin_Clean_Moved::is( $slug ) ) {
 			return 'Clean up';
 		}
-		return isset( $say[ $fix ] ) ? $say[ $fix ] : ( isset( $all[ $fix ] ) ? $all[ $fix ]['title'] : 'Fix' );
+		return isset( $say[ $fix ] ) ? $say[ $fix ] : ( isset( $all[ $fix ] ) ? self::plain( $all[ $fix ]['title'] ) : 'Fix' );
+	}
+
+	/**
+	 * The question in the pop-up before a fix. It says what happens, in one or two short sentences.
+	 *
+	 * @param string $fix   Name of a fix.
+	 * @param string $own   Question that the point brings itself, in one line: it says something about this website.
+	 * @param string $title Title of the point, for its number.
+	 * @return array Names and values for the button: ask = title, text, yes = word on the button, red = it cannot be undone, care = the
+	 *               keyboard begins at Cancel.
+	 */
+	public static function ask( $fix, $own = '', $title = '' ) {
+		$all  = GuardNgin_Fixes::all();
+		$row  = self::question( $fix );
+		$n    = isset( $row['some'] ) && preg_match( '~(\d+)\D*$~', $title, $m ) ? (int) $m[1] : 0;
+		$ask  = 1 === $n ? $row['one'] : ( $n ? str_replace( '{n}', $n, $row['some'] ) : $row['ask'] );
+		$text = 1 < $n ? $row['texts'] : $row['text'];
+		if ( empty( $row['all'] ) && empty( $row['red'] ) ) {
+			// The title asks it already, at the start and at the end.
+			$own  = self::plain( $own );
+			$own  = trim( 0 === strpos( $own, $ask ) ? substr( $own, strlen( $ask ) ) : $own );
+			$own  = trim( preg_replace( '~(?:^|(?<=[.!?]) )[^.!?]+\?$~', '', $own ) );
+			$text = '' === $own ? $text : $own;
+		}
+		if ( ! empty( $all[ $fix ]['undo'] ) && false === strpos( $text, 'Undo' ) ) {
+			$text .= ' Undo is in History.';
+		}
+		// What deletes something, or has no way back, is never the answer of somebody who only presses Enter.
+		$care = ! empty( $row['red'] ) || empty( $all[ $fix ]['undo'] ) || preg_match( '~^(?:Delete|Remove)\b~', $ask );
+		return array( 'ask' => $ask, 'text' => $text, 'yes' => $row['yes'] ) + ( empty( $row['red'] ) ? array() : array( 'red' => 1 ) ) + ( $care ? array( 'care' => 1 ) : array() );
+	}
+
+	/**
+	 * The question in the pop-up before Undo.
+	 *
+	 * @param string $fix Name of a fix.
+	 * @return array See ask().
+	 */
+	public static function back( $fix ) {
+		$all = GuardNgin_Fixes::all();
+		$row = self::question( $fix );
+		return array( 'ask' => 'Undo this?', 'text' => isset( $row['back'] ) ? $row['back'] : ( isset( $all[ $fix ] ) ? '"' . $all[ $fix ]['title'] . '" is taken back.' : 'It is as before then.' ), 'yes' => 'Undo it' );
+	}
+
+	/**
+	 * The words of a fix for its pop-up. One that the table does not know has its title.
+	 *
+	 * @param string $fix Name of a fix.
+	 * @return array ask, text, yes, and what else the table has.
+	 */
+	private static function question( $fix ) {
+		$all  = GuardNgin_Fixes::all();
+		$say  = self::table( 'asks' );
+		$slug = GuardNgin_Clean_List::slug( $fix );
+		$key  = isset( $say[ $fix ] ) || '' === $slug ? $fix : ( GuardNgin_Clean_Moved::is( $slug ) ? 'clean-* (moved)' : 'clean-*' );
+		if ( ! isset( $say[ $key ] ) ) {
+			return array( 'ask' => isset( $all[ $fix ] ) ? $all[ $fix ]['title'] . '?' : 'Do this now?', 'text' => '', 'yes' => 'Yes' );
+		}
+		return array( 'ask' => '' === $slug ? $say[ $key ]['ask'] : str_replace( '{name}', GuardNgin_Clean_List::one( $slug )['name'], $say[ $key ]['ask'] ) ) + $say[ $key ];
 	}
 
 	/**

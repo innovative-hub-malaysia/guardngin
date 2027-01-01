@@ -37,6 +37,12 @@ class GuardNgin_Redirect_Move {
 	/** So many addresses are asked once more after the change. */
 	const LAST = 25;
 
+	/** So long Redirection stays after the change, with its list: Undo needs both. */
+	const STAYS = 14 * DAY_IN_SECONDS;
+
+	/** What an advertisement adds to an address, for the test. */
+	const TAG = 'gclid=guardngin&utm_source=guardngin';
+
 	// ---------------------------------------------------------------- Read.
 
 	/**
@@ -84,11 +90,12 @@ class GuardNgin_Redirect_Move {
 	 * Read its list and say what can be taken over.
 	 *
 	 * @return array rows = redirects for the own table, no = what cannot be taken over (old, why), stop = reasons that are not about one redirect,
-	 *               hosts = other websites, off = how many are off, gone = off and not possible, all = how many it has, null = it cannot be read.
+	 *               hosts = other websites, off = how many are off, never = how many do nothing because another one comes first, gone = off and
+	 *               not possible, all = how many it has, null = it cannot be read.
 	 */
 	public static function read() {
 		global $wpdb;
-		$out   = array( 'rows' => array(), 'no' => array(), 'stop' => array(), 'hosts' => array(), 'off' => 0, 'gone' => 0, 'all' => null );
+		$out   = array( 'rows' => array(), 'no' => array(), 'stop' => array(), 'hosts' => array(), 'off' => 0, 'never' => 0, 'gone' => 0, 'all' => null );
 		$items = $wpdb->get_results( 'SELECT * FROM `' . self::table( 'items' ) . '`' ); // phpcs:ignore WordPress.DB
 		$items = $wpdb->last_error ? null : $items; // An error looks like an empty list.
 		$group = array();
@@ -133,7 +140,7 @@ class GuardNgin_Redirect_Move {
 				$out['hosts'][ $host ] = ( isset( $out['hosts'][ $host ] ) ? $out['hosts'][ $host ] : 0 ) + 1;
 			}
 		}
-		self::never( $out['rows'] );
+		$out['never'] = self::never( $out['rows'] );
 		return $out;
 	}
 
@@ -350,8 +357,10 @@ class GuardNgin_Redirect_Move {
 	 * than Redirection, the exact address first, and there it would begin to work.
 	 *
 	 * @param array $rows Redirects in the order of Redirection.
+	 * @return int How many.
 	 */
 	private static function never( $rows ) {
+		$n    = 0;
 		$wide = array();
 		$seen = array();
 		foreach ( $rows as $row ) {
@@ -362,6 +371,7 @@ class GuardNgin_Redirect_Move {
 			$key                  = GuardNgin_Redirects::key( $path );
 			foreach ( 'regex' === $row->kind ? array() : array_merge( $wide, isset( $seen[ $key ] ) ? $seen[ $key ] : array() ) as $first ) {
 				if ( self::covers( $first, $path, $query, $row ) ) {
+					++$n;
 					$row->active = 3;
 					$row->note   = GuardNgin_Redirect_List::words( 'Never used: another redirect takes this address first. ' . $row->note, 190 );
 					break;
@@ -371,6 +381,7 @@ class GuardNgin_Redirect_Move {
 				'one' === $row->kind ? $seen[ $key ][] = $row : $wide[] = $row;
 			}
 		}
+		return $n;
 	}
 
 	/**
@@ -523,12 +534,51 @@ class GuardNgin_Redirect_Move {
 	}
 
 	/**
-	 * Does somebody need the tables of Redirection now: the plugin itself, or the move?
+	 * Does somebody need the tables of Redirection now: the plugin itself, the move, or Undo?
 	 *
 	 * @return bool
 	 */
 	public static function busy() {
-		return '' !== self::here() || in_array( self::state()['phase'], array( 'copy', 'test', 'ready' ), true );
+		return '' !== self::here() || self::waits() || in_array( self::state()['phase'], array( 'copy', 'test', 'ready' ), true );
+	}
+
+	/**
+	 * Since when does GuardNgin have the redirects of Redirection?
+	 *
+	 * @return int Time. 0 = it has not taken them over, or somebody took that back.
+	 */
+	public static function since() {
+		$is = self::state();
+		return 'done' === $is['phase'] ? (int) $is['time'] : 0;
+	}
+
+	/**
+	 * Was that only some days ago? Then nobody deletes Redirection or its tables yet.
+	 *
+	 * @return bool
+	 */
+	public static function waits() {
+		return self::since() > time() - self::STAYS;
+	}
+
+	/**
+	 * Redirection is switched off: what does the point about such plugins say?
+	 *
+	 * @param string $name Its name.
+	 * @return array Line for the list of what can be deleted, empty = not yet. Then a sentence about it.
+	 */
+	public static function off( $name ) {
+		$since = self::since();
+		$day   = static function ( $time ) {
+			return wp_date( 'j F Y', $time );
+		};
+		if ( ! $since ) {
+			return array( $name, '' );
+		}
+		if ( self::waits() ) {
+			return array( '', $name . ' is switched off and stays until ' . $day( $since + self::STAYS ) . ': Undo needs its list. GuardNgin has its redirects since ' . $day( $since ) . '.' );
+		}
+		return array( $name . ( self::over() ? ' (its redirects are in GuardNgin since ' . $day( $since ) . ')' : ' (somebody changed its list after GuardNgin took it over on ' . $day( $since ) . ', so look at it first)' ), '' );
 	}
 
 	/**
@@ -597,7 +647,7 @@ class GuardNgin_Redirect_Move {
 		}
 		self::keep( array( 'phase' => 'test', 'all' => (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . GuardNgin_Redirects::table() . '` WHERE active = 2' ) ) ); // phpcs:ignore WordPress.DB
 		self::plan();
-		return array( 'ok' => true, 'message' => $n . ' redirects are copied. Now every address is tested.' );
+		return array( 'ok' => true, 'message' => ( 1 === $n ? '1 redirect is' : $n . ' redirects are' ) . ' copied. Now every address is tested.' );
 	}
 
 	/**
@@ -702,7 +752,16 @@ class GuardNgin_Redirect_Move {
 				$is['why']   = $is['nbad'] ? 'Not every address answers the same with GuardNgin. Redirection stays on, and nothing was changed for visitors.' : '';
 				break;
 			}
-			foreach ( self::compare( $rows ) as $id => $r ) {
+			$all = self::compare( $rows );
+			self::let_in(
+				array_filter(
+					$rows,
+					static function ( $row ) use ( $all ) {
+						return ! $all[ $row->id ]['bad'];
+					}
+				)
+			);
+			foreach ( $all as $id => $r ) {
 				++$is['done'];
 				if ( $r['bad'] ) {
 					++$is['nbad'];
@@ -772,6 +831,121 @@ class GuardNgin_Redirect_Move {
 	}
 
 	/**
+	 * Visitors who come from an advertisement: gclid and utm_source are a query, and a redirect that allows none does not answer them. Copies
+	 * of such redirects let them in ("track": these tags do not count, and the new address gets them), but only when nothing else can be meant
+	 * and the test of the address with a tag is good. Else they stay as they are in Redirection.
+	 *
+	 * @param array $rows Redirects that were compared.
+	 */
+	private static function let_in( $rows ) {
+		global $wpdb;
+		$g    = 'GuardNgin_Redirects';
+		$t    = 'GuardNgin_Redirect_Test';
+		$set  = static function ( $row, $query ) use ( $wpdb, $g ) {
+			$wpdb->update( $g::table(), array( 'query' => $query ), array( 'id' => $row->id ) );
+		};
+		$rows = array_filter(
+			$rows,
+			static function ( $row ) use ( $g, $t ) {
+				// "track" without a query is from a test that broke off.
+				return 'one' === $row->kind && in_array( $row->query, array( 'exact', 'order', 'track' ), true ) && $row->code >= 300 && $row->code < 400
+					&& ! strpos( $row->old . $row->new, '?' ) && $g::is_own( $g::absolute( $row->new ) ) && $t::page( $row->old ) !== $t::page( $row->new );
+			}
+		);
+		// Any other one for this address: a person wanted a difference.
+		$others = $rows ? (array) $wpdb->get_results( 'SELECT id, old, kind FROM `' . $g::table() . '`' ) : array(); // phpcs:ignore WordPress.DB
+		foreach ( $rows as $n => $row ) {
+			foreach ( $others as $other ) {
+				if ( (int) $other->id !== (int) $row->id && self::touches( $other, $g::parts( $row->old )[0] ) ) {
+					unset( $rows[ $n ] );
+					break;
+				}
+			}
+		}
+		$ask = array();
+		foreach ( $rows as $row ) {
+			$set( $row, 'track' );
+			$ask[ $row->id ] = array( $g::absolute( $row->old . '?' . self::TAG ), '', true );
+		}
+		// Only when nobody answers them now. A page that they see stays.
+		$now  = $t::ask( $ask );
+		$ways = $rows ? self::ways( $rows ) : array();
+		foreach ( $rows as $row ) {
+			$a = $ways[ $row->id . ' ' ];
+			$b = $ways[ $row->id . ' ' . self::TAG ];
+			if ( 404 !== $now[ $row->id ]['code'] || ! $a || ! $b || $a[0] !== $b[0] || array_values( array_diff( $b[1], $g::query( self::TAG ) ) ) !== $a[1] ) {
+				$set( $row, 'track' === $row->query ? 'exact' : $row->query );
+			}
+		}
+	}
+
+	/**
+	 * Can this redirect have something to do with an address, whatever its query is?
+	 *
+	 * @param object $row  Redirect or pattern.
+	 * @param string $path Path, from parts().
+	 * @return bool
+	 */
+	private static function touches( $row, $path ) {
+		$g = 'GuardNgin_Redirects';
+		if ( 'regex' !== $row->kind ) {
+			return $g::fits( (object) array( 'old' => strtok( $row->old, '?' ), 'kind' => $row->kind, 'query' => 'any', 'strict' => 0 ), $path, '' );
+		}
+		// Without what it says about the query. A pattern that is none after the cut counts too.
+		foreach ( array( $row->old, preg_split( '~\\\\\\?|\\[\\?|%3F~i', $row->old )[0] ) as $text ) {
+			$text = $g::pattern( (object) array( 'old' => $text, 'strict' => 0 ) );
+			if ( 0 !== @preg_match( $text, $path ) || 0 !== @preg_match( $text, $path . '?' . self::TAG ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+				return true;
+			}
+		}
+		$name = $g::small( trim( $path, '/' ) );
+		return '' === $name || false !== strpos( $g::small( str_replace( '\\', '', rawurldecode( $row->old ) ) ), $name );
+	}
+
+	/**
+	 * Where does a visitor of these redirects end, without a tag and with one?
+	 *
+	 * @param array $rows Redirects.
+	 * @return array "id query" => page and query at the end. False = it does not open, leaves this website, or comes back to the old address.
+	 */
+	private static function ways( $rows ) {
+		$g   = 'GuardNgin_Redirects';
+		$t   = 'GuardNgin_Redirect_Test';
+		$out = array();
+		$at  = array();
+		$own = array();
+		foreach ( $rows as $row ) {
+			foreach ( array( '', self::TAG ) as $query ) {
+				$at[ $row->id . ' ' . $query ]  = $g::absolute( $row->old . ( '' === $query ? '' : '?' . $query ) );
+				$own[ $row->id . ' ' . $query ] = $t::page( $row->old );
+			}
+		}
+		for ( $i = 0; $at && $i <= $t::HOPS; $i++ ) {
+			$is = $t::ask(
+				array_map(
+					static function ( $url ) {
+						return array( $url, 'only', true );
+					},
+					$at
+				)
+			);
+			foreach ( $is as $key => $one ) {
+				$to = (string) strtok( $one['to'], '#' );
+				if ( $i && $one['code'] >= 200 && $one['code'] < 300 ) {
+					$out[ $key ] = array( $t::page( $at[ $key ] ), $g::query( $g::parts( $at[ $key ] )[1] ) );
+				} elseif ( '' !== $to && $g::is_own( $to ) && $t::page( $to ) !== $own[ $key ] ) {
+					$at[ $key ] = $to;
+					continue;
+				} else {
+					$out[ $key ] = false;
+				}
+				unset( $at[ $key ] );
+			}
+		}
+		return $out + array_fill_keys( array_keys( $own ), false );
+	}
+
+	/**
 	 * Is this the same answer?
 	 *
 	 * @param array $a With Redirection.
@@ -817,11 +991,33 @@ class GuardNgin_Redirect_Move {
 			return array( 'ok' => false, 'message' => 'The test is not finished, or Redirection was changed since. Nothing was switched.' );
 		}
 		$old = array( 'plugin' => self::PLUGIN );
-		$new = array( 'redirects' => $is['all'] );
+		$new = array( 'redirects' => $is['all'], 'off' => self::off_here() );
 		if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
 			return array( 'ok' => false, 'message' => 'The database did not take the note for the way back, so nothing was switched.' );
 		}
 		return self::finish( $old, $new, false );
+	}
+
+	/**
+	 * How many copies stay off?
+	 *
+	 * @return int
+	 */
+	private static function off_here() {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . GuardNgin_Redirects::table() . '` WHERE active = 3' ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * What GuardNgin has now, for a person. So nobody looks for one that is missing.
+	 *
+	 * @param int $on  Redirects at work.
+	 * @param int $off Those that were taken over and are off.
+	 * @return string
+	 */
+	public static function has( $on, $off ) {
+		$text = 'GuardNgin has ' . $on . ( 1 === $on ? ' redirect' : ' redirects' ) . ' of Redirection now.';
+		return $off ? $text . ' ' . $off . ( $on ? ' more' : '' ) . ( 1 === $off ? ' is' : ' are' ) . ' in the list but switched off, because ' . ( 1 === $off ? 'it' : 'they' ) . ' did nothing in Redirection either.' : $text;
 	}
 
 	/**
@@ -850,11 +1046,13 @@ class GuardNgin_Redirect_Move {
 			return self::back( 'After the change ' . $bad[0] . ' answered ' . $bad[2] . ' and not ' . $bad[1] . '.' );
 		}
 		wp_clear_scheduled_hook( self::TIMER );
+		$table = GuardNgin_Redirects::table();
+		$tags  = (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND made = 'move' AND query = 'track'" ); // phpcs:ignore WordPress.DB
 		// See over(). Without this line in the database nothing is lost: the tables of Redirection only stay.
 		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '' ) );
 		return array(
 			'ok'      => true,
-			'message' => 'GuardNgin has the ' . $new['redirects'] . ' redirects of Redirection now. Every address answers as before, and Redirection is off. It is still installed, with its list. When everything is well for some weeks, it can be deleted.',
+			'message' => self::has( (int) $new['redirects'], isset( $new['off'] ) ? (int) $new['off'] : 0 ) . ' Every address answers as before, and Redirection is off.' . ( $tags ? ' ' . $tags . ( 1 === $tags ? ' redirect works' : ' redirects work' ) . ' for visitors from advertisements too now (gclid, utm_source and other such tags). They found nothing there before.' : '' ) . ' It is still installed, with its list. When everything is well for some weeks, it can be deleted.',
 			'old'     => array( 'plugin' => self::PLUGIN ),
 			'new'     => $new,
 		);
@@ -1015,6 +1213,6 @@ class GuardNgin_Redirect_Move {
 		);
 		$more = $is['all'] - count( $is['both'] );
 		delete_option( self::STATE );
-		return array( 'ok' => true, 'message' => 'Redirection is on again and has its list as before. ' . $n . ' redirects that came from it are gone here. ' . ( $more ? $more . ' that Redirection does not have any more stay here. ' : '' ) . 'What was added or changed in GuardNgin since then stays, but Redirection answers first.' );
+		return array( 'ok' => true, 'message' => 'Redirection is on again and has its list as before. ' . $n . ( 1 === $n ? ' redirect that came from it is' : ' redirects that came from it are' ) . ' gone here. ' . ( $more ? $more . ' that Redirection does not have any more ' . ( 1 === $more ? 'stays' : 'stay' ) . ' here. ' : '' ) . 'What was added or changed in GuardNgin since then stays, but Redirection answers first.' );
 	}
 }

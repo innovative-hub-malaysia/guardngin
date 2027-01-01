@@ -1064,6 +1064,7 @@ class GuardNgin_Runner {
 				// First forget the round, so that it can never end twice.
 				delete_option( self::ROUND );
 				self::$timed = false;
+				self::of( $round ) && GuardNgin_Fixes::count_round(); // lane pictures-late
 				self::finish( self::of( $round ), $round['left'] );
 				return true;
 			}

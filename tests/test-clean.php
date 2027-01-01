@@ -376,7 +376,7 @@ group( 'clean: words on the buttons', static function () {
 	$ask = new ReflectionMethod( 'GuardNgin_Board', 'fix_button' );
 	PHP_VERSION_ID < 80100 && $ask->setAccessible( true );
 	$html = $ask->invoke( null, 'clean-wordfence', GuardNgin_Clean_Look::item( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array(), 'options' => array(), 'jobs' => array() ) ) + array( 'module' => 'housekeeping' ) );
-	same( 'button: a screen reader hears which plugin, and the page asks with its name', array( 1, 1 ), array( preg_match( '~>Clean up<span class="screen-reader-text">: [^<]*Wordfence~', $html ), preg_match( '~data-confirm="Delete what Wordfence left behind\?~', $html ) ) );
+	same( 'button: a screen reader hears which plugin, and the page asks with its name', array( 1, 1 ), array( preg_match( '~>Clean up<span class="screen-reader-text">: [^<]*Wordfence~', $html ), preg_match( '~data-ask="Delete what Wordfence left behind\?"~', $html ) ) );
 } );
 
 group( 'clean: ManageWP', static function () {
@@ -388,9 +388,9 @@ group( 'clean: ManageWP', static function () {
 	$ask = new ReflectionMethod( 'GuardNgin_Board', 'fix_button' );
 	PHP_VERSION_ID < 80100 && $ask->setAccessible( true );
 	$ask = static function ( $fix ) use ( $ask, $i ) {
-		return preg_match( '~data-confirm="([^"]*)"~', $ask->invoke( null, $fix, $i + array( 'module' => 'housekeeping' ) ), $m ) ? html_entity_decode( $m[1] ) : null;
+		return preg_match( '~data-ask="([^"]*)"~', $ask->invoke( null, $fix, $i + array( 'module' => 'housekeeping' ) ), $m ) ? html_entity_decode( $m[1] ) : null;
 	};
-	same( 'ManageWP: "Keep" does not ask the question of "Remove"', array( $i['confirm'], '' ), array( $ask( 'clean-managewp' ), $ask( 'managewp-keep' ) ) );
+	same( 'ManageWP: "Keep" does not ask the question of "Remove"', array( 'Remove ManageWP from this website?', 'Keep ManageWP?' ), array( $ask( 'clean-managewp' ), $ask( 'managewp-keep' ) ) );
 	GuardNgin_Clean::keep_worker();
 	same( 'ManageWP: somebody keeps it', array( 'info', '' ), array( GuardNgin_Clean_Look::managewp()[0]['status'], GuardNgin_Clean_Look::managewp()[0]['fix'] ) );
 	$GLOBALS['options']['guardngin_results']['housekeeping'] = array( 'time' => time(), 'items' => GuardNgin_Clean_Look::managewp() );

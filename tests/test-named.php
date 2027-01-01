@@ -41,12 +41,12 @@ function named_time( $ago ) {
 group( 'named: the page is right again', static function () {
 	$h                  = home_url();
 	$GLOBALS['options'] = array();
-	$row                = array( '/files/team photo.jpg', "$h/our-team/", 12 );
+	$row                = array( '/files/team photo.jpg', "$h/our-team/", 22 );
 	named_site( array( '/our-team/' => array( 200, '<img src="/files/new.jpg">' ) ) );
 	$is = named_points( $row );
 	same( 'named: over at once, and only the wrong address stays', array( 'content-404-over' ), array_keys( $is ) );
 	$i = $is['content-404-over'];
-	same( 'named: in words', array( 'info', 'Not missing any more on pages of this website: 1', 'A picture on the page /our-team/ is missing: team photo.jpg (12 times, last on ' . substr( named_time( DAY_IN_SECONDS ), 0, 10 ) . '). No page names it any more. GuardNgin has opened the pages and looked. There is nothing to do.' ), array( $i['status'], $i['title'], $i['detail'] ) );
+	same( 'named: in words', array( 'info', 'Not missing any more on pages of this website: 1', 'A picture on the page /our-team/ is missing: team photo.jpg (22 times, last on ' . substr( named_time( DAY_IN_SECONDS ), 0, 10 ) . '). No page names it any more. GuardNgin has opened the pages and looked. There is nothing to do.' ), array( $i['status'], $i['title'], $i['detail'] ) );
 	same( 'named: it knows since when', 1, preg_match( '~^\d{10}$~', (string) $i['over']['/files/team photo.jpg'] ) );
 	same( 'named: a week later nobody speaks about it', array( 'content-404' ), array_keys( named_points( $row + array( 3 => named_time( 8 * DAY_IN_SECONDS ) ) ) ) );
 	// Still there, in every way a page can write it.
@@ -72,7 +72,7 @@ group( 'named: the page is right again', static function () {
 group( 'named: links', static function () {
 	$h                  = home_url();
 	$GLOBALS['options'] = array();
-	$row                = array( '/shop/about/', "$h/blog/", 5 );
+	$row                = array( '/shop/about/', "$h/blog/", 15 );
 	foreach ( array(
 		'a link'             => array( '<a href="/shop/about/">x</a>', false ),
 		'without a slash'    => array( '<a href="/shop/about">x</a>', false ),
@@ -90,15 +90,15 @@ group( 'named: links', static function () {
 	same( 'named: the address works now', array( array( 'content-404-over' ), 1 ), array( array_keys( $is ), preg_match( '~The address works now\.~', $is['content-404-over']['detail'] ) ) );
 	// A plugin leads every missing address to the home page. A picture is not there because of that.
 	named_site( array( '/blog/' => array( 200, '<img src="/a.jpg">' ), '/a.jpg' => array( 200, '<html>Home</html>' ) ) );
-	same( 'named: a page is no picture', array( 'content-404-page' ), array_keys( named_points( array( '/a.jpg', "$h/blog/", 5 ) ) ) );
+	same( 'named: a page is no picture', array( 'content-404-page' ), array_keys( named_points( array( '/a.jpg', "$h/blog/", 15 ) ) ) );
 	named_site( array( '/blog/' => array( 200, '<img src="/a.jpg">' ), '/a.jpg' => array( 200, 'x', 'image/jpeg' ) ) );
-	same( 'named: a picture is one', array( 'content-404-over' ), array_keys( named_points( array( '/a.jpg', "$h/blog/", 5 ) ) ) );
+	same( 'named: a picture is one', array( 'content-404-over' ), array_keys( named_points( array( '/a.jpg', "$h/blog/", 15 ) ) ) );
 } );
 
 group( 'named: not seen is not over', static function () {
 	$h                  = home_url();
 	$GLOBALS['options'] = array();
-	$row                = array( '/a.jpg', "$h/team/", 5 );
+	$row                = array( '/a.jpg', "$h/team/", 15 );
 	foreach ( array( 'no answer' => array( 0, '' ), 'an error' => array( 500, 'Error' ), 'closed' => array( 403, 'No' ), 'empty' => array( 200, " \n" ) ) as $what => $page ) {
 		named_site( array( '/team/' => $page ) );
 		$is = named_points( $row );
@@ -112,14 +112,14 @@ group( 'named: not seen is not over', static function () {
 	named_site( array( '/team/' => array( 200, 'x' ), '/home/' => array( 200, '<img src="/a.jpg">' ) ) );
 	same( 'named: one of two pages', array( 'content-404-page' ), array_keys( named_points( $row, array( '/a.jpg', "$h/home/", 1 ) ) ) );
 	// Styles that a cache made are gone with every new cache.
-	$css = array( '/a.jpg', "$h/wp-content/cache/min/1/x.css", 5 );
+	$css = array( '/a.jpg', "$h/wp-content/cache/min/1/x.css", 15 );
 	named_site( array() );
 	same( 'named: old styles of a cache', array( 'content-404-page' ), array_keys( named_points( $css ) ) );
 	// More pages than GuardNgin opens.
 	$many = array();
 	$site = array();
 	for ( $n = 0; $n < 6; $n++ ) {
-		$many[]        = array( '/a.jpg', "$h/p$n/", 3 );
+		$many[]        = array( '/a.jpg', "$h/p$n/", 13 );
 		$site["/p$n/"] = array( 200, 'x' );
 	}
 	named_site( $site );
@@ -127,7 +127,7 @@ group( 'named: not seen is not over', static function () {
 	same( 'named: and they are not opened', array( '/a.jpg' ), $GLOBALS['named_asked'] );
 	$many = array();
 	for ( $n = 0; $n < 25; $n++ ) {
-		$many[] = array( "/b$n.jpg", "$h/p0/", 3 );
+		$many[] = array( "/b$n.jpg", "$h/p0/", 13 );
 	}
 	$is = named_points( ...$many );
 	same( 'named: twenty at a time, the rest stays', array( 'Not missing any more on pages of this website: 20', 'Missing on pages of this website: 5' ), array( $is['content-404-over']['title'], $is['content-404-page']['title'] ) );
@@ -137,7 +137,7 @@ group( 'named: it comes back', static function () {
 	$h                  = home_url();
 	$GLOBALS['options'] = array();
 	named_site( array( '/team/' => array( 200, '<script>show("a")</script>' ) ) );
-	$row = array( '/a.jpg', "$h/team/", 5 );
+	$row = array( '/a.jpg', "$h/team/", 15 );
 	$i   = named_points( $row )['content-404-over'];
 	$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'content' => array( 'time' => time(), 'items' => array( array( 'over' => array( '/a.jpg' => time() - 5 * HOUR_IN_SECONDS ) ) + $i ) ) );
 	same( 'named: no new visit', array( 'content-404-over' ), array_keys( named_points( $row ) ) );
@@ -153,7 +153,7 @@ group( 'named: in pieces, and without counting itself', static function () {
 	$rows = array();
 	$site = array();
 	for ( $n = 0; $n < 6; $n++ ) {
-		$rows[]        = array( "/b$n.jpg", "$h/p$n/", 3, named_time( DAY_IN_SECONDS ) );
+		$rows[]        = array( "/b$n.jpg", "$h/p$n/", 13, named_time( DAY_IN_SECONDS ) );
 		$site["/p$n/"] = array( 200, $n % 2 ? 'x' : "<img src=\"/b$n.jpg\">" );
 	}
 	named_site( $site );
@@ -164,7 +164,7 @@ group( 'named: in pieces, and without counting itself', static function () {
 	$is = in_pieces( array( 'GuardNgin_Check_Content', 'not_found' ), 10 );
 	same( 'named: three and three', array( 1, 1 ), array( preg_match( '~: 3 ~', $is['content-404-over'] ), preg_match( '~: 3 ~', $is['content-404-page'] ) ) );
 	foreach ( $GLOBALS['wpdb']->asked as $q ) {
-		same( 'named: visits of GuardNgin are no visits', 1, preg_match( '~agent IS NULL OR agent NOT LIKE \'%+GuardNgin/%+\'~', is_array( $q ) ? $q[0] : $q ) );
+		strpos( $q, 'GROUP BY u' ) && same( 'named: visits of GuardNgin are no visits', 1, preg_match( '~agent IS NULL OR LOCATE\( \'guardngin\', LOWER\(agent\) \) = 0~', $q ) );
 	}
 	same( 'named: it is looked at every hour', true, in_array( 'not_found', GuardNgin_Again::STEPS['content'], true ) );
 } );
@@ -176,30 +176,30 @@ group( 'named: an address without a link here that opens', static function () {
 		return $is['content-404']['status'] . ' ' . $is['content-404']['title'] . ' | ' . $is['content-404']['detail'];
 	};
 	// "w" is a word of WordPress: with ?w=123 it looks for a week, and says "not found" for a page that is there.
-	$clam = array( '/clamshell/?w=123', '', 6 );
-	$old  = array( '/old-shop/', '', 9 );
+	$clam = array( '/clamshell/?w=123', '', 16 );
+	$old  = array( '/old-shop/', '', 19 );
 	$fine = 'ok No address is asked for often and not found | Last 30 days, without robots.';
 	named_site( array( '/clamshell/' => array( 200, 'Clamshell' ) ) );
 	same( 'opens: a page that is there', $fine, $say( $clam ) );
 	same( 'opens: asked once, without the question', array( '/clamshell/' ), $GLOBALS['named_asked'] );
-	same( 'opens: the other one stays', 'ask Addresses that visitors do not find: 1 | /old-shop/ (9). Add a redirect only for a real old page.', $say( $clam, $old ) );
+	same( 'opens: the other one stays', 'ask Addresses that visitors do not find: 1 | /old-shop/ (19). Add a redirect only for a real old page.', $say( $clam, $old ) );
 	named_site( array( '/clamshell/' => array( 500, 'x' ) ) );
-	same( 'opens: an error is no page', 1, preg_match( '~^ask .*: 1 \| /clamshell/ \(6\)\.~', $say( $clam ) ) );
+	same( 'opens: an error is no page', 1, preg_match( '~^ask .*: 1 \| /clamshell/ \(16\)\.~', $say( $clam ) ) );
 	named_site( array( '/clamshell/' => array( 0, '' ) ) );
-	same( 'opens: no answer, so it stays', 1, preg_match( '~^ask .*: 1 \| /clamshell/ \(6\)\.~', $say( $clam ) ) );
+	same( 'opens: no answer, so it stays', 1, preg_match( '~^ask .*: 1 \| /clamshell/ \(16\)\.~', $say( $clam ) ) );
 	named_site( array( '/x/a.webp' => array( 200, 'Home' ) ) );
-	same( 'opens: a picture that leads to a page is no picture', 1, preg_match( '~^ask .*: 1 \| /x/a\.webp \(6\)\.~', $say( array( '/x/a.webp', '', 6 ) ) ) );
+	same( 'opens: a picture that leads to a page is no picture', 1, preg_match( '~^ask .*: 1 \| /x/a\.webp \(16\)\.~', $say( array( '/x/a.webp', '', 16 ) ) ) );
 	$GLOBALS['server'] = static function ( $url ) {
 		$to = array( '/clamshell/' => '/new-clamshell/', '/old-shop/' => '/gone/' );
 		$p  = wp_parse_url( $url, PHP_URL_PATH );
 		return isset( $to[ $p ] ) ? array( 'code' => 301, 'headers' => array( 'location' => home_url( $to[ $p ] ) ), 'body' => '' ) : array( 'code' => '/new-clamshell/' === $p ? 200 : 404, 'headers' => array( 'content-type' => 'text/html' ), 'body' => 'x' );
 	};
-	same( 'opens: a redirect counts when it leads to a page', 1, preg_match( '~^ask .*: 1 \| /old-shop/ \(9\)\.~', $say( $clam, $old ) ) );
+	same( 'opens: a redirect counts when it leads to a page', 1, preg_match( '~^ask .*: 1 \| /old-shop/ \(19\)\.~', $say( $clam, $old ) ) );
 	// Many of them: the first ones are looked at, in small steps.
 	$many = array();
 	$site = array();
 	for ( $n = 0; $n < 25; $n++ ) {
-		$many[]        = array( "/m$n/", '', 90 - $n );
+		$many[]        = array( "/m$n/", '', 100 - $n );
 		$site["/m$n/"] = array( 200, 'x' );
 	}
 	named_site( $site );

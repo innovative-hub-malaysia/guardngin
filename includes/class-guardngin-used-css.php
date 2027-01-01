@@ -160,6 +160,18 @@ class GuardNgin_Used_Css {
 	}
 
 	/**
+	 * Is this row still the one of that page? WP Rocket can empty its table, such as after a new address of the website. Then the numbers
+	 * begin again, and a page that was never tried would have the tries of another one.
+	 *
+	 * @param array  $page Page in state().
+	 * @param object $row  Row with the same number.
+	 * @return bool
+	 */
+	private static function same( $page, $row ) {
+		return $page['url'] === $row->url && (int) $page['mobile'] === (int) $row->is_mobile;
+	}
+
+	/**
 	 * Did all tries end without the CSS?
 	 *
 	 * @param array       $page Page in state().
@@ -182,7 +194,7 @@ class GuardNgin_Used_Css {
 		// So many pages are started and none got through yet: more of them would only load the server of WP Rocket.
 		$stop = count( $s['pages'] ) >= self::RUN && $s['last'] < time() - self::TRIES * DAY_IN_SECONDS;
 		foreach ( $rows as $id => $row ) {
-			$p = isset( $s['pages'][ $id ] ) ? $s['pages'][ $id ] : null;
+			$p = isset( $s['pages'][ $id ] ) && self::same( $s['pages'][ $id ], $row ) ? $s['pages'][ $id ] : null;
 			if ( $p && self::gave_up( $p, $row ) ) {
 				$out['lost'][ $id ] = $row;
 			} elseif ( $p || self::waits( $row ) ) {
@@ -299,10 +311,11 @@ class GuardNgin_Used_Css {
 			return; // Not known is not "gone".
 		}
 		foreach ( $s['pages'] as $id => $p ) {
-			if ( isset( $rows[ $id ] ) && 'completed' !== $rows[ $id ]->status ) {
+			$is = isset( $rows[ $id ] ) && self::same( $p, $rows[ $id ] );
+			if ( $is && 'completed' !== $rows[ $id ]->status ) {
 				continue;
 			}
-			if ( isset( $rows[ $id ] ) ) {
+			if ( $is ) {
 				// Its saved copy still has all CSS.
 				self::clean( $p['url'] );
 				++$s['good'];
@@ -320,7 +333,7 @@ class GuardNgin_Used_Css {
 			if ( ++$n > self::RUN || microtime( true ) - $start > GuardNgin_Job::SOFT ) {
 				break;
 			}
-			$s['pages'][ $id ] = array( 'url' => $row->url, 'mobile' => (int) $row->is_mobile, 'n' => isset( $s['pages'][ $id ] ) ? $s['pages'][ $id ]['n'] + 1 : 1, 'time' => time() );
+			$s['pages'][ $id ] = array( 'url' => $row->url, 'mobile' => (int) $row->is_mobile, 'n' => isset( $s['pages'][ $id ] ) && self::same( $s['pages'][ $id ], $row ) ? $s['pages'][ $id ]['n'] + 1 : 1, 'time' => time() );
 			// Counted before it is done: else a page that stops PHP would be tried for ever.
 			if ( ! update_option( self::STATE, $s, false ) ) {
 				return;

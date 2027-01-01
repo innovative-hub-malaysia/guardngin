@@ -42,16 +42,16 @@ class Aios {
 /** The end of a request, with its answer. */
 class Answered extends Exception {
 	public $data;
-	public function __construct( $data ) {
+	public function __construct( $data, $say = 'answered' ) {
 		$this->data = $data;
-		parent::__construct( 'answered' );
+		parent::__construct( $say );
 	}
 }
 function wp_send_json( $data ) {
 	throw new Answered( $data );
 }
-function wp_die() {
-	throw new Answered( null );
+function wp_die( $text = '', $title = '', $args = array() ) {
+	throw new Answered( null, isset( $args['response'] ) ? 'died ' . $args['response'] . ' ' . $text : 'answered' );
 }
 
 const KEYS_CONFIG = 'aio_wp_security_configs';
@@ -397,13 +397,14 @@ group( 'keys: PHP is killed after the change', static function () {
 	}
 	same( 'six stops: every fix that can stay open has its sentence', array_keys( GuardNgin_Fixes::FINISH ), array_keys( GuardNgin_Fixes::LOOK ) );
 	// The page History: a line that is still open is no failure.
+	$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array();
 	require_once GUARDNGIN_DIR . 'admin/class-guardngin-ui.php';
 	foreach ( array( 'open' => array( array( 'open' => 1 ), 0 ), 'closed' => array( array(), 1 ), 'done' => array( array( 'ok' => true ), 0 ) ) as $what => list( $more, $want ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( $more + array( 'key' => 'k', 'time' => time(), 'fix' => 'innodb', 'by' => 'automatic', 'ok' => false, 'message' => 'The message of it.', 'old' => null, 'new' => null, 'undone' => 0 ) );
 		ob_start();
 		require GUARDNGIN_DIR . 'admin/tab-history.php';
 		$html = ob_get_clean();
-		same( "History, a line that is $what", array( 1, $want ), array( substr_count( $html, 'The message of it.' ), preg_match( '~>Failed</span>~', $html ) ) );
+		same( "History, a line that is $what", array( 1, $want ), array( substr_count( $html, 'The message of it' ), substr_count( $html, 'gn-new">Did not work<' ) ) );
 	}
 	// Before the change nothing is open.
 	keys_site();

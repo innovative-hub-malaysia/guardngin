@@ -10,10 +10,11 @@
 class Calm_Db extends Fake_Db {
 	public $comments = 'wp_comments';
 	public $term_taxonomy = 'wp_term_taxonomy';
+	public $terms    = 'wp_terms';
 	public $says     = array();
 	public $asked    = array();
 	private function say( $q, $none ) {
-		$sql              = is_array( $q ) ? $q[0] . ' /*' . implode( '|', $q[1] ) . '*/' : (string) $q;
+		$sql              = is_array( $q ) ? $q[0] . ' /*' . implode( '|', isset( $q[1][0] ) && is_array( $q[1][0] ) ? $q[1][0] : $q[1] ) . '*/' : (string) $q;
 		$this->asked[]    = $sql;
 		$this->last_error = '';
 		foreach ( $this->says as $part => $answer ) {

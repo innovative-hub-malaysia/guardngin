@@ -335,13 +335,13 @@ class GuardNgin_Clean_List {
 	}
 
 	/**
-	 * Has nobody any need for what this plugin left? With Redirection that is so when GuardNgin has its redirects.
+	 * Has nobody any need for what this plugin left? With Redirection that is so when GuardNgin has its redirects for some time.
 	 *
 	 * @param string $slug Name in the list.
 	 * @return bool
 	 */
 	public static function ready( $slug ) {
-		return 'redirection' !== $slug || GuardNgin_Redirect_Move::over(); // lane redirect
+		return 'redirection' !== $slug || ( GuardNgin_Redirect_Move::over() && ! GuardNgin_Redirect_Move::waits() ); // lane redirect, lane missing
 	}
 
 	/**

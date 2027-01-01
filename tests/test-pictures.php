@@ -35,6 +35,7 @@ pictures( 'upload', static function () use ( $P ) {
 	same( 'pictures an existing copy stays', 'mine', file_get_contents( "$file.webp" ) );
 	same( 'pictures no leftovers', array(), glob( $GLOBALS['uploads'] . '/2026/12/*.gn-tmp' ) );
 	update_option( GuardNgin_Settings::OPTION, array( 'webp' => 0, 'shrink' => 1, 'auto_fix' => array( 'webp-rule' => 0 ) ) );
+	unlink( "$file.webp" );
 	$P::uploaded( array(), 5 );
 	same( 'pictures a switch of an older version does not count', true, is_array( get_post_meta( 5, $P::QUEUE ) ) );
 } );

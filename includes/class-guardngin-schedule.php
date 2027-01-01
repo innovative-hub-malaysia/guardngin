@@ -145,6 +145,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Again::HOOK );
 					// lane redirect.
 					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
+					wp_clear_scheduled_hook( GuardNgin_New_Address::HOOK ); // lane missing
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -475,8 +476,7 @@ class GuardNgin_Schedule {
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
-				wp_clear_scheduled_hook( self::HOOK );
-				wp_schedule_single_event( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ), self::HOOK );
+				self::at( self::HOOK, time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ) );
 			}
 		}
 		self::set();
@@ -489,7 +489,7 @@ class GuardNgin_Schedule {
 	 */
 	public static function forget_leftovers() {
 		$all = get_option( 'guardngin_results' );
-		foreach ( array( 'housekeeping' => array( 'house-old-tables', 'house-client-tables', 'house-leftovers' ), 'content' => array( 'content-pictures' ), 'security' => array( 'security-aios-on' ) ) as $module => $ids ) {
+		foreach ( array( 'housekeeping' => array( 'house-old-tables', 'house-client-tables', 'house-leftovers' ), 'content' => array( 'content-pictures', 'content-parts' ), 'security' => array( 'security-aios-on' ) ) as $module => $ids ) {
 			if ( empty( $all[ $module ]['items'] ) ) {
 				continue;
 			}
@@ -757,6 +757,8 @@ class GuardNgin_Schedule {
 		self::set();
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
+			GuardNgin_Pictures::mend();
+			GuardNgin_New_Address::look(); // lane missing
 			if ( self::last( 'look' ) && ! self::looked() ) {
 				GuardNgin_Lock::give( $lock );
 				return;
@@ -882,7 +884,7 @@ class GuardNgin_Schedule {
 	 * @return array Timers.
 	 */
 	private static function due() {
-		GuardNgin_Lock::fresh( 'cron' );
+		self::read_timers();
 		$out = array();
 		foreach ( array( self::HOOK, self::PART, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
 			$next = wp_next_scheduled( $hook );
@@ -940,11 +942,21 @@ class GuardNgin_Schedule {
 	 * Plan a timer for another time.
 	 *
 	 * @param string $hook Timer.
-	 * @param int    $time Unix time.
+	 * @param int    $time Unix time, 0 = take it away.
 	 */
-	private static function at( $hook, $time ) {
+	public static function at( $hook, $time ) {
+		self::read_timers();
 		wp_clear_scheduled_hook( $hook );
-		wp_schedule_single_event( $time, $hook );
+		$time && wp_schedule_single_event( $time, $hook );
+	}
+
+	/**
+	 * Read the list of timers again. WordPress keeps all of them in one option, and writes the whole list as this request
+	 * knows it. After some seconds of work that would throw away what others have planned meanwhile.
+	 */
+	public static function read_timers() {
+		class_exists( 'GuardNgin_Lock', false ) || require_once __DIR__ . '/class-guardngin-lock.php';
+		GuardNgin_Lock::fresh( 'cron' );
 	}
 
 	/**
@@ -1077,10 +1089,9 @@ class GuardNgin_Schedule {
 	private static function go( $lock ) {
 		GuardNgin_Job::clock();
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
-		wp_clear_scheduled_hook( self::PART );
-		wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::PART );
+		self::at( self::PART, time() + 2 * MINUTE_IN_SECONDS );
 		$done = GuardNgin_Runner::work();
-		wp_clear_scheduled_hook( self::PART );
+		self::at( self::PART, 0 );
 		if ( ! $done && GuardNgin_Steps::going() ) {
 			// A change waits for its test.
 			wp_schedule_single_event( time(), self::PART );

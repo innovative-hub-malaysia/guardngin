@@ -18,7 +18,7 @@
 const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
-const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files) \(|rights-open$|left$|left-includes$|left-https$|https$|point-kept$|others$|maillog-login \(over\)$)~';
+const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files) \(|rights-open$|left$|left-includes$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
@@ -29,13 +29,48 @@ const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-cop
 /** "Senior, at once", and still no sign of a break-in. Every other one is a sign. */
 const GN_NO_SIGN = array( 'watch-security-off', 'files-open-copies' );
 
+/** Nobody knows if it is fine: GuardNgin could not look, or nobody has looked yet. Then the page never says "All caught up!". */
+const GN_DARK = array( 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)' );
+
+/**
+ * What the list says to our team, and the plugin in another way: its reader may be the client. And where nobody has to do anything, no
+ * sentence asks for it. Each of them has to be in the list.
+ */
+const GN_HERE = array(
+	'a colleague of the client'                            => 'a colleague',
+	'lock out the client'                                  => 'lock people out',
+	'the city of the client'                               => 'the city of this company',
+	'The client may be losing questions from new clients.' => 'Questions from new clients may be getting lost.',
+	'The client may be losing questions or orders.'        => 'Questions or orders may be getting lost.',
+	'The client can miss enquiries.'                       => 'Enquiries can get lost there.',
+	'never goes to the client'                             => 'never goes to the mailbox for real questions',
+	'The automatic test would reach the client.'           => 'The email of an automatic test would look like a real question.',
+	'write to the client'                                  => 'write on WhatsApp',
+	'did not reach the client'                             => 'reached nobody',
+	'The client must hear about the old ones once.'        => 'Somebody has to read the old ones once.',
+	'The client does not know about it.'                   => 'Perhaps nobody knows about it.',
+	'The client may never have seen them.'                 => 'Perhaps nobody has ever seen them.',
+	'The client misses an enquiry of that time?'           => 'An enquiry of that time is missing?',
+	'The emails of the client'                             => 'The emails of this company',
+	'When the client changed the'                          => 'When this company changed its',
+	'Perhaps the client, perhaps us'                       => 'Perhaps a colleague, perhaps us',
+	'It belongs to the client.'                            => 'It belongs to the owner of the website.',
+	'until the client decides'                             => 'until the owner of the website decides',
+	'The client uses it on their own'                      => 'Somebody of this company uses it',
+	'Does the client talk'                                 => 'Does somebody here talk',
+	'Only the client decides'                              => 'Only the owner of the website decides',
+	'Somebody must press the link in the email. Until then the old address stays.' => 'The old address stays until somebody presses the link in the email.',
+	' Another point says what to do.'                      => '',
+);
+
 /** "The same as above" says nothing where nothing is above. */
 const GN_MEANS = array(
-	'watch-admin-new'    => 'This account was made just now. An administrator can change and delete everything. It may be a colleague of the client, or a stranger who broke in.',
-	'watch-confirm'      => 'GuardNgin asks once. After that it warns only about new people.',
-	'watch-file-uploads' => 'It was found just now. This folder is for pictures. A file like this can run a program, and that is how many break-ins work.',
-	'updates-themes'     => 'Old designs are a way in for strangers. A new version can change how the website looks.',
-	'backup-complete'    => 'If something breaks, everything since then is lost.',
+	'watch-admin-new'     => 'This account was made just now. An administrator can change and delete everything. It may be a colleague, or a stranger who broke in.',
+	'watch-confirm'       => 'GuardNgin asks once. After that it warns only about new people.',
+	'watch-file-uploads'  => 'It was found just now. This folder is for pictures. A file like this can run a program, and that is how many break-ins work.',
+	'updates-themes'      => 'Old designs are a way in for strangers. A new version can change how the website looks.',
+	'backup-complete'     => 'If something breaks, everything since then is lost.',
+	'house-old-enquiries' => 'Nothing is lost. They stay here until they are in Form Vault.',
 );
 
 /** Titles that the plugin really writes, where the number of the list is in another place. Id in the list => title | detail. */
@@ -120,6 +155,73 @@ const GN_BUTTONS = array(
 	'videos-later'       => 'Load videos later',
 );
 
+/**
+ * The questions in the pop-up before a fix, and before its Undo: lanes/151-look-words.md of the brand has the same list.
+ *
+ * ask = the title, a question that says what happens. {name} = the plugin. some = the title when the number is known, {n}, with its text texts, and one = for 1.
+ * text = what people notice, yes = the word on the button. red = it deletes something for good. all = this text says everything that the
+ * question of the point says. back = the text before Undo, without it: "...is taken back". GuardNgin_Words adds where Undo is.
+ */
+const GN_ASKS = array(
+	'expired-transients' => array( 'ask' => 'Delete the old temporary data?', 'text' => 'WordPress does not need it any more. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete it', 'red' => 1 ),
+	'rocket-bloat'       => array( 'ask' => 'Clear the saved pages?', 'text' => 'Pages are slower for some minutes, then normal. The website makes them again by itself.', 'yes' => 'Clear them' ),
+	'cache-keys'         => array( 'ask' => 'Clear the saved pages?', 'text' => 'The login keys changed, so forms on saved pages do not work. The website makes the pages again by itself.', 'yes' => 'Clear them' ),
+	'default-role'       => array( 'ask' => 'Give new accounts the lowest role?', 'text' => 'New accounts cannot change anything on the website then. Accounts that are here already stay as they are.', 'yes' => 'Fix it', 'back' => 'New accounts get the role from before again.' ),
+	'empty-temp-files'   => array( 'ask' => 'Delete the empty files?', 'text' => 'A backup or a test left them behind, and nothing is in them. This cannot be undone.', 'yes' => 'Delete them', 'red' => 1 ),
+	'known-files'        => array( 'ask' => 'Delete the leftover files?', 'text' => 'The server left them behind, and nothing needs them. GuardNgin keeps a copy for 30 days.', 'yes' => 'Delete them', 'back' => 'GuardNgin puts the files back from its copy.' ),
+	'visitor-files'      => array( 'ask' => 'Close the folder with files from visitors?', 'text' => 'Strangers cannot open these files any more. No file is deleted.', 'yes' => 'Close it', 'back' => 'The folder is open again. Anybody who knows an address in it can perhaps open the file.' ),
+	'old-downloads'      => array( 'ask' => 'Delete the old downloads?', 'text' => 'They are copies of plugins and WordPress from maintenance work. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete them', 'red' => 1 ),
+	'innodb'             => array( 'ask' => 'Change the old part of the database?', 'text' => 'It gets the newer kind, which does not break so easily. The website works as before.', 'yes' => 'Change it', 'back' => 'These tables get their old kind again. Nothing in them is lost.' ),
+	'https-address'      => array( 'ask' => 'Use the safe address of the website?', 'text' => 'The website starts with https then. Everybody has to log in again, you too.', 'yes' => 'Use it', 'back' => 'The website uses the address without the lock again. Everybody has to log in again, you too.' ),
+	'rocket-lists'       => array( 'ask' => 'Make the lists of WP Rocket new?', 'text' => 'They still have addresses without the lock. Pages can be slower for some minutes, then normal.', 'yes' => 'Make them new' ),
+	'force-https'        => array( 'ask' => 'Send every visit to the safe address?', 'text' => 'Who comes with http gets the same page with https. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'The website uses the address without the lock again. Everybody has to log in again, you too.' ),
+	'hide-php'           => array( 'ask' => 'Hide the PHP version?', 'text' => 'Strangers do not see any more which version the server uses. Visitors notice nothing.', 'yes' => 'Hide it', 'back' => 'The website shows its PHP version again.' ),
+	'hsts'               => array( 'ask' => 'Tell browsers to use only the safe address?', 'text' => 'Browsers remember it for some time. So the website needs a good certificate all the time.', 'yes' => 'Tell them', 'back' => 'The website does not tell browsers any more to use only the safe address. Some remember it for a while.' ),
+	'hsts-end'           => array( 'ask' => 'Take out the old line about the safe address?', 'text' => 'It is not needed any more. Visitors notice nothing.', 'yes' => 'Take it out' ),
+	'close-includes'     => array( 'ask' => 'Close the inner files of WordPress?', 'text' => 'Strangers cannot open them directly any more. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Close them', 'back' => 'Strangers can open the inner files of WordPress again.' ),
+	'end-old-logins'     => array( 'ask' => 'End the old logins of administrators?', 'text' => 'These people have to log in again. Nothing else changes.', 'yes' => 'End them' ),
+	'webp-rule'          => array( 'ask' => 'Send the small pictures to visitors?', 'text' => 'The pictures themselves stay as they are. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'Visitors get the big pictures again. All small copies stay on the server.' ),
+	'webp-out'           => array( 'ask' => 'Stop sending the small pictures?', 'text' => 'Visitors get the big pictures again. All small copies stay on the server.', 'yes' => 'Stop it' ),
+	'comments-off'       => array( 'ask' => 'Turn off comments for new posts?', 'text' => 'Posts that are here already stay as they are, with their comments.', 'yes' => 'Turn them off', 'back' => 'The setting for new posts is as it was before.' ),
+	'resmushit-off'      => array( 'ask' => 'Turn off the plugin reSmush.it?', 'text' => 'It is not deleted, and no picture changes. You can turn it on again under Plugins.', 'yes' => 'Turn it off' ),
+	'registration-off'   => array( 'ask' => 'Turn off new accounts?', 'text' => 'Strangers cannot make an account here any more. Accounts that are here already stay.', 'yes' => 'Turn them off', 'back' => 'Everybody can make an account on this website again.' ),
+	'uploads-no-php'     => array( 'ask' => 'Stop programs in the picture folder?', 'text' => 'Pictures and other files open as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'A program in the picture folder can run again.' ),
+	'uploads-https'      => array( 'ask' => 'Use the safe address for pictures too?', 'text' => 'Who comes with http gets the same picture with https. Visitors notice nothing.', 'yes' => 'Use it', 'back' => 'Pictures open without the lock again too.' ),
+	'cache-no-php'       => array( 'ask' => 'Stop programs in the folder for saved pages?', 'text' => 'Saved pages and all other files open as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'A program in the folder for saved pages can run again.' ),
+	'aios-keys'          => array( 'ask' => 'Stop the change of the login keys?', 'text' => 'The forms go on working then. Everybody has to log in again, you too.', 'yes' => 'Stop it', 'back' => 'All-In-One Security changes the login keys again. Everybody has to log in again, you too.' ),
+	'config-rights'      => array( 'ask' => 'Protect the file with the password?', 'text' => 'Others on the server cannot read it any more. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Protect it', 'back' => 'The file with the password gets its old rights again.' ),
+	'file-rights'        => array( 'ask' => 'Stop others on the server from changing files?', 'text' => 'The website works as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'The files get their old rights again.' ),
+	'vault-install'      => array( 'ask' => 'Install Form Vault?', 'text' => 'It keeps a copy of every enquiry, so that none gets lost. The forms stay as they are.', 'yes' => 'Install it', 'back' => 'Form Vault goes off. The enquiries that it saved stay in the database.' ),
+	'vault-import'       => array( 'ask' => 'Move the old enquiries into Form Vault?', 'text' => 'GuardNgin copies them and deletes nothing. It goes on by itself when there are many.', 'yes' => 'Move them', 'back' => 'Moving stops, and the old plugin goes on again. The enquiries that were copied stay in Form Vault.' ),
+	'vault-told'         => array( 'ask' => 'Does the person who answers enquiries have all of these now?', 'text' => 'Say yes only when they got the complete list. This point goes away then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
+	'vault-partly-told'  => array( 'ask' => 'Did somebody look at these enquiries?', 'text' => 'Say yes only when the person who answers enquiries has all of them. This point goes away then.', 'yes' => 'Yes', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
+	'vault-past-told'    => array( 'ask' => 'Does the person who answers enquiries have all of these now?', 'text' => 'Say yes only when they got the complete list. This point goes away then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
+	'email-inbox'        => array( 'ask' => 'Did the test email arrive in the Inbox?', 'text' => 'GuardNgin writes down your answer.', 'yes' => 'Yes, in the Inbox', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
+	'email-spam'         => array( 'ask' => 'Did the test email land in Spam?', 'text' => 'GuardNgin writes down your answer.', 'yes' => 'Yes, in Spam', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
+	'email-nothing'      => array( 'ask' => 'Did you look in Spam too?', 'text' => 'Only when the test email is not there either, nothing arrived. GuardNgin writes that down.', 'yes' => 'Yes, nothing arrived', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
+	// lane calm.
+	'copies-close'       => array( 'ask' => 'Close the folder with the security copies?', 'text' => 'Strangers cannot open these files any more. No file is deleted.', 'yes' => 'Close it', 'back' => 'The folder is open again. Anybody who knows an address in it can perhaps open the file.' ),
+	'rocket-cdn-off'     => array( 'ask' => 'Turn off the service that nobody ordered?', 'text' => 'WP Rocket turned it on by itself, and it does nothing for this website. Visitors notice nothing.', 'yes' => 'Turn it off', 'back' => 'The CDN of WP Rocket is on again.' ),
+	'gallery-defer'      => array( 'ask' => 'Fix the gallery?', 'one' => 'Fix the gallery on 1 page?', 'some' => 'Fix the gallery on {n} pages?', 'text' => 'The page loads its gallery at once, so that it always moves. Nothing else changes.', 'texts' => 'The pages load their gallery at once, so that it always moves. Nothing else changes.', 'yes' => 'Fix it', 'back' => 'The gallery loads later again, and it can stand still.' ),
+	// lane quiet
+	'https-files'        => array( 'ask' => 'Load pictures and files with the safe address?', 'text' => 'Browsers do not block them any more. The pages themselves are not changed.', 'yes' => 'Load them', 'back' => 'These pictures and files come over the old address again. Browsers may block some.' ),
+	'still-start'        => array( 'ask' => 'Turn off the animation at the start of the home page?', 'text' => 'Did the client say yes? The first part appears at once then, without fading or sliding in. The page itself is not changed.', 'yes' => 'Turn it off', 'back' => 'The animation at the start of the home page is back.' ),
+	'videos-later'       => array( 'ask' => 'Load videos only when somebody plays them?', 'text' => 'Did the client say yes? A video without a picture of its own shows an empty box until then. The pages themselves are not changed.', 'yes' => 'Load them later', 'back' => 'Videos load together with the page again.' ),
+	'search-on'          => array( 'ask' => 'Let Google show this website?', 'text' => 'Is the website ready for visitors? Google can need days to forget a page again.', 'yes' => 'Let Google show it', 'back' => 'Google may not show this website any more. It can need days to forget a page.' ),
+	'privacy-page'       => array( 'ask' => 'Choose the privacy policy page?', 'text' => 'WordPress and the forms can link to it then. The page itself is not changed.', 'yes' => 'Choose it', 'back' => 'The setting is as it was before. The page itself stays.' ),
+	'known-admin'        => array( 'ask' => 'Do you know this person?', 'text' => 'Say yes only when you know who uses the account, and when it must be an administrator.', 'yes' => 'Yes, I do', 'back' => 'GuardNgin asks about this person again.' ),
+	// lane redirect.
+	'redirect-found'     => array( 'ask' => 'Lead the old addresses to the right page?', 'text' => 'Visitors of an old address come to the page with the same name.', 'yes' => 'Lead them', 'back' => 'Visitors of these old addresses see "not found" again. GuardNgin does not lead them by itself any more.' ),
+	'redirect-tidy'      => array( 'ask' => 'Put the list of redirects in order?', 'text' => 'Old addresses lead straight to the last page then, and none goes in a circle.', 'yes' => 'Put it in order', 'back' => 'The list of redirects is as it was before.' ),
+	'redirect-move'      => array( 'ask' => 'Take over the redirects of the plugin Redirection?', 'text' => 'GuardNgin does them then, and Redirection goes off. Nothing is deleted.', 'yes' => 'Take them over', 'back' => 'The plugin Redirection is turned on again. The redirects that came from it go out of GuardNgin.' ),
+	// lane clean.
+	'clean-*'            => array( 'ask' => 'Delete what {name} left behind?', 'text' => 'No plugin and no design here uses it. A copy stays for 30 days.', 'yes' => 'Delete it', 'all' => 1, 'back' => 'GuardNgin puts everything back from its copy.' ),
+	'clean-managewp'     => array( 'ask' => 'Remove ManageWP from this website?', 'text' => 'A copy stays for 30 days. But its keys are deleted for ever: after Undo somebody has to connect the website there again.', 'yes' => 'Remove it', 'all' => 1, 'back' => 'ManageWP is installed again. Somebody has to connect the website there once more.' ),
+	'managewp-keep'      => array( 'ask' => 'Keep ManageWP?', 'text' => 'Say yes only when somebody still needs it. GuardNgin does not ask about it any more.', 'yes' => 'Keep it', 'back' => 'GuardNgin asks about ManageWP again.' ),
+	'clean-* (moved)'    => array( 'ask' => 'Delete the old enquiries of {name}?', 'text' => 'They stay in Form Vault. A copy stays for 30 days.', 'yes' => 'Delete them', 'back' => 'GuardNgin puts the old enquiries back from its copy.' ),
+	'moved-meant'        => array( 'ask' => 'Why are these enquiries not needed?', 'text' => 'The next person sees your reason.', 'yes' => 'Save', 'back' => 'GuardNgin asks about these enquiries again. What was deleted already has its own line in History.' ),
+);
+
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */
 const GN_AREAS = array(
 	'backup'       => 'Backup',
@@ -141,65 +243,21 @@ const GN_AREAS = array(
 	'vault'        => 'Enquiries',
 );
 
-/** The ready message to the hosting company, by the first id of a row. {website} is its address. */
-const GN_LETTERS = array(
-	'files-uploads-rule' => 'Please make sure that no PHP file can run in the folder wp-content/uploads of {website}, also not with an address such as file.php/a. Please test it with a real PHP file and remove that file afterwards.',
-	'files-cache-rule'   => 'Please make sure that no PHP file can run in the folders for saved pages in wp-content of {website}, such as wp-content/cache, also not with an address such as file.php/a. All other files in them must open as before. Please test it with a real PHP file and remove that file afterwards.',
-	'files-rights'       => 'Other accounts on the server can change files of {website}. Please let PHP run as the owner of the files, and then take this right away: folders at most 755, files at most 644. What is stricter already must stay as it is. Please open the website after that.',
-	'files-htaccess'     => 'WordPress cannot write the file wp-content/uploads/.htaccess of {website} any more. Please check two things: is the disk full, and may PHP write in this folder?',
-	'files-owner'        => 'Some files of {website} belong to another user than the hosting account. Please correct the owner of all files of this website.',
-	'security-ssl (ended)' => 'The SSL certificate of {website} has ended, and every visitor gets a warning. Please renew it today, and check that it renews by itself the next time.',
-	'security-ssl (today)' => 'The SSL certificate of {website} ends today, and it did not renew by itself. Please renew it today, and check that it renews by itself the next time.',
-	'security-ssl'       => 'The SSL certificate of {website} ends soon, and it did not renew by itself. Please renew it, and check that it renews by itself the next time.',
-	'security-ssl (missing)' => 'The website {website} has no SSL certificate, so https does not open. Please install one for the name with and without www, and check that it renews by itself.',
-	'security-ssl (bad and not used)' => 'Browsers refuse the SSL certificate of {website}. Please install one for the name with and without www, with its complete chain, and check that it renews by itself.',
-	'security-ssl (bad)' => 'Browsers refuse the SSL certificate of {website}, and every visitor gets a warning. Please install one today for the name with and without www, with its complete chain, and check that it renews by itself.',
-	'security-https-redirect (rule)' => 'Please lead every visit to {website} with http to the same page with https (301), but not the folder .well-known: the certificate needs it to renew.',
-	'security-https-redirect (home)' => 'Please lead every visit to {website} with http to the same page with https (301), but not the folder .well-known: the certificate needs it to renew.',
-	'security-https-redirect (some)' => 'Please lead every visit to {website} with http to the same page with https (301), but not the folder .well-known: the certificate needs it to renew.',
-	'house-files-open'   => 'Everybody can read the log of PHP errors of {website}. Please refuse every address that ends with error_log.',
-	'security-headers'   => "Please send these headers with every page of {website}, where they are missing:\n\nX-Frame-Options: SAMEORIGIN\nX-Content-Type-Options: nosniff\nReferrer-Policy: strict-origin-when-cross-origin",
-	'security-php-version' => 'The server of {website} tells its PHP version to everybody. Please turn off expose_php in the PHP of this website.',
-	'security-hsts (lost)' => 'The pages of {website} come without the header Strict-Transport-Security, although a line for it is in the file .htaccess in the public folder. Please check that the server still follows this file, and that the header arrives.',
-	'security-hsts'      => "Please send this header with every page of {website}:\n\nStrict-Transport-Security: max-age=86400\n\nWhen there was no problem for some weeks, please change the number to 31536000.",
-	'security-includes'  => 'Please refuse direct visits to the PHP files in the folder wp-includes of {website}, but not to wp-includes/js/tinymce/wp-tinymce.php. The editor of WordPress needs that one.',
-	'security-htaccess'  => 'Please open the file .htaccess in the public folder of {website}. Everything from a line that begins with "# BEGIN GuardNgin" to the next line that begins with "# END GuardNgin" can go, with these two lines. There can be two such pairs. Please change nothing else: text directly behind an END line belongs to somebody else and needs a line of its own. Is one line of a pair missing? Then please change nothing and tell us.',
-	'security-config-mode' => 'Please set the rights of the file wp-config.php of {website} to 640 or stricter, with the group that PHP runs in. The password of the database is in this file. Please open the website after that.',
-	'security-debug'     => 'Please set WP_DEBUG to false in wp-config.php of {website}.',
-	'security-file-mods' => 'Please remove the line with DISALLOW_FILE_MODS from wp-config.php of {website}. It stops all updates.',
-	'security-home-page' => 'The website {website} cannot open its own home page. When the server asks for this address itself, it does not get the page. Please check that the server may open its own domain, and that no firewall stops it.',
-	'content-slow'       => 'Some pages of {website} open very slowly, or give no answer within 12 seconds. Please look at the load of the server and at the slow requests in its log, and tell us what you find.',
-	'speed-compressed'   => 'Please turn on compression (gzip or Brotli) for {website}. The pages arrive without it.',
-	'speed-answer'       => 'The home page of {website} needs more than 2 seconds before it begins to answer. Please look at the load of the server and at the slow requests in its log, and tell us what you find.',
-	'pictures-new'       => 'The PHP of {website} cannot make WebP pictures. Please turn on the PHP module imagick, or gd with WebP.',
-	'pictures-space (folder)' => 'PHP may not write in the folder wp-content/uploads of {website}. Please correct the rights of this folder and of all folders in it.',
-	'pictures-space (used up)' => 'The space of the hosting account of {website} is almost used up. Please give it more space today, and tell us what fills it.',
-	'pictures-space'     => 'The space of the hosting account of {website} is nearly full. Please tell us what fills it, and what we can do to have more.',
-	'vault (closed)'     => 'PHP cannot read the folder wp-content/plugins of {website}, or a file in it. Please correct the owner and the rights there, so that PHP can read every folder and every file. Please also check that the function file_get_contents is not switched off.',
-	'email-way (refused)' => 'The server refuses the emails that WordPress sends from {website}. Please look in the mail log for the reason, and allow them.',
-	'pictures-rule'      => 'The server of {website} should send WebP copies of the pictures to browsers that can show them. Please tell us: do you follow rules in wp-content/uploads/.htaccess, and does a cache or CDN in front keep two versions of one address (Vary: Accept)?',
-	'pictures-late'      => 'The timer of WordPress does not run on {website}. Please make a cron job that opens wp-cron.php of this website every 15 minutes, and check that WordPress may delete files in wp-content/upgrade-temp-backup.',
-	'php-values'         => "Please raise these PHP values for {website}, where they are lower. They must count for the PHP version that the website uses:\n\nmemory_limit = 256M\npost_max_size = 128M\nupload_max_filesize = 128M\nmax_execution_time = 300\nmax_input_time = 300\nmax_input_vars = 5000",
-	'php-modules'        => 'Please turn on these PHP modules for {website}, where they are missing: imagick, opcache, igbinary, sodium.',
-	'php-display-errors' => 'Please set display_errors to Off in the PHP of {website}. Visitors can see error messages.',
-	'php-log-errors'     => 'Please set log_errors to On in the PHP of {website}, and tell us where we find the log.',
-	'php-xdebug'         => 'Please turn off the PHP module xdebug for {website}. It is a tool for developers and makes the website slow.',
-	'*-not-finished'     => 'PHP stopped during a check on {website}, probably because of the memory limit. Please raise memory_limit to 256M, and send us the last lines of the PHP error log.',
-);
-
 /** How a sentence of the list is said in the plugin, in this order. {who} is filled in by GuardNgin_Words. */
 const GN_SAY = array(
 	'~^Still here [^?]+\? Press ~'                            => 'Press ',
 	'~^Open GuardNgin(?: in WordPress)? and press ~'          => 'Press ',
-	'~^Open GuardNgin(?: in WordPress)? and look at the list~' => 'Open **Details** below and look at the list',
-	'~^Open GuardNgin in WordPress and read ~'                => 'Open **Details** below and read ',
+	'~^Open GuardNgin(?: in WordPress)? and look at the list~' => 'Look at the list below',
+	'~^Open GuardNgin in WordPress and read ~'                => 'Read below ',
 	'~^Open GuardNgin in WordPress and look at each name~'    => 'Look at each name below',
-	'~^Open the list in GuardNgin~'                           => 'Open **Details** below and look at the list',
-	'~from the list in GuardNgin~'                            => 'from the list under **Details**',
+	'~^Open the list in GuardNgin~'                           => 'Look at the list below',
+	'~from the list in GuardNgin~'                            => 'from the list below',
+	'~under (?:\*\*)?Details(?:\*\*)?\.$~'                       => 'below.',
 	'~\*\*Check now\*\*~'                                     => '**Check again**',
 	'~(\*\*Check again\*\*) in GuardNgin~'                    => '$1',
-	'~Press \*\*Copy message\*\* and send it to~'             => 'Send this message to',
-	'~press \*\*Copy message\*\* and send it to~'             => 'send this message to',
+	// The message to the hosting company is not in the plugin: our team sends it.
+	'~Press \*\*Copy message\*\* and send it to the hosting company~' => 'Ask {who}',
+	'~press \*\*Copy message\*\* and send it to the hosting company~' => 'ask {who}',
 	'~Press \*\*Hand it over\*\* and write how many ~'        => 'Tell {who} how many ',
 	'~Press \*\*Hand it over\*\*~'                            => 'Ask {who}',
 	'~press \*\*Hand it over\*\*~'                            => 'ask {who}',
@@ -261,9 +319,8 @@ function gn_ones( $text ) {
  * @param string $text Cell of the list.
  * @param string $id   First id of the row.
  * @param bool   $once The senior, at once: nobody else does anything here.
- * @return array text, and what is under it: letter (the message), check, all, formtest, ignore, know (the names, each with its
- *               button), or fix (the button of the point). free =
- *               only when the point has no button.
+ * @return array text, and what is under it: check, all, formtest, ignore, know (the names, each with its button), or fix (the
+ *               button of the point). free = only when the point has no button.
  */
 function gn_steps( $text, $id, $once ) {
 	$out = array();
@@ -283,8 +340,6 @@ function gn_steps( $text, $id, $once ) {
 			$one['do'] = 'fix';
 		} elseif ( $all ) {
 			$one['do'] = 'all';
-		} elseif ( false !== stripos( $step, 'send this message to' ) ) {
-			$one['do'] = 'letter';
 		} elseif ( false !== strpos( $step, '**Check again**' ) ) {
 			$one['do'] = 'check';
 		} elseif ( false !== strpos( $step, '**Send test**' ) && 0 === strpos( $id, 'forms-' ) ) {
@@ -300,6 +355,7 @@ function gn_steps( $text, $id, $once ) {
 		}
 		$out[] = $one;
 	}
+	$out = gn_ask_once( $out );
 	if ( $once ) {
 		$last = end( $out );
 		if ( 'Ask {who}.' !== $last['text'] ) {
@@ -311,14 +367,34 @@ function gn_steps( $text, $id, $once ) {
 }
 
 /**
+ * Our team is asked once, and with more than one way to it, it needs to know what the person saw.
+ *
+ * @param array $steps Steps.
+ * @return array
+ */
+function gn_ask_once( $steps ) {
+	$saw = 'Ask {who} and write what you saw.';
+	$ask = preg_grep( '~(?:^|[:?] )ask \{who\}(?: today| and write what you saw)?\.$~i', array_column( $steps, 'text' ) );
+	if ( count( $ask ) < 2 ) {
+		return $steps;
+	}
+	$n = key( $ask );
+	return array_merge( array_slice( $steps, 0, $n ), array( array( 'text' => 0 === strpos( $ask[ $n ], 'Ask' ) && ! in_array( $saw, $ask, true ) ? $ask[ $n ] : $saw ) ) );
+}
+
+/**
  * The table.
  *
  * @param string $text words.md.
- * @return array rows, buttons, areas.
+ * @return array rows, buttons, areas, asks.
  */
 function gn_make( $text ) {
 	$rows = array();
 	$seen = array();
+	$gone = array_filter( array_keys( GN_HERE ), static function ( $say ) use ( $text ) {
+		return false === strpos( $text, $say );
+	} );
+	$text = strtr( $text, GN_HERE );
 	$ones = gn_ones( $text );
 	$used = array();
 	foreach ( gn_rows( $text ) as list( $ids, $titles, $new, $means, $todo, $who ) ) {
@@ -350,10 +426,10 @@ function gn_make( $text ) {
 		}
 		$row += array_filter(
 			array(
-				'sign'   => $once && ! in_array( $ids[0], GN_NO_SIGN, true ),
-				'now'    => in_array( $ids[0], GN_NOW, true ),
-				'letter' => isset( GN_LETTERS[ $ids[0] ] ) ? GN_LETTERS[ $ids[0] ] : '',
-				'line'   => isset( GN_LINE[ $ids[0] ] ) ? GN_LINE[ $ids[0] ] : '',
+				'sign' => $once && ! in_array( $ids[0], GN_NO_SIGN, true ),
+				'now'  => in_array( $ids[0], GN_NOW, true ),
+				'dark' => in_array( $ids[0], GN_DARK, true ),
+				'line' => isset( GN_LINE[ $ids[0] ] ) ? GN_LINE[ $ids[0] ] : '',
 			)
 		);
 		foreach ( $ids as $id ) {
@@ -364,19 +440,15 @@ function gn_make( $text ) {
 		if ( preg_match( '~\bsame (?:as above|steps)|the point with the same name|Hand it over|Copy message|Open GuardNgin|\*\* in GuardNgin~i', $all ) ) {
 			throw new RuntimeException( $ids[0] . ' speaks about another row, or about a button that the plugin does not have: ' . $all );
 		}
-		$with = in_array( 'letter', array_column( $steps, 'do' ), true );
-		if ( $with && empty( $row['letter'] ) ) {
-			throw new RuntimeException( 'No message for ' . $ids[0] );
-		}
 		$seen   = array_merge( $seen, $ids );
 		$rows[] = $row;
 	}
-	$tables = array( GN_NOW, GN_NO_SIGN, array_keys( GN_MEANS ), array_keys( GN_TITLES ), array_keys( GN_IDS ), array_keys( GN_LINE ), array_keys( GN_LETTERS ) );
-	$gone   = array_merge( array_diff( array_unique( array_merge( ...$tables ) ), $seen ), array_diff( array_keys( $ones ), $used ) );
+	$tables = array( GN_NOW, GN_NO_SIGN, GN_DARK, array_keys( GN_MEANS ), array_keys( GN_TITLES ), array_keys( GN_IDS ), array_keys( GN_LINE ) );
+	$gone   = array_merge( $gone, array_diff( array_unique( array_merge( ...$tables ) ), $seen ), array_diff( array_keys( $ones ), $used ) );
 	if ( $gone || count( $seen ) !== count( array_unique( $seen ) ) ) {
 		throw new RuntimeException( 'Not in the list any more, or twice: ' . implode( ', ', $gone ) );
 	}
-	return array( 'rows' => $rows, 'buttons' => GN_BUTTONS, 'areas' => GN_AREAS );
+	return array( 'rows' => $rows, 'buttons' => GN_BUTTONS, 'areas' => GN_AREAS, 'asks' => GN_ASKS );
 }
 
 /**
@@ -399,7 +471,11 @@ function gn_json( $table ) {
 	$line = static function ( $x ) {
 		return json_encode( $x, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 	};
-	return "{\n\"made\": \"By tests/make-words.php from the word list of GuardNgin. Never change it by hand.\",\n\"rows\": [\n" . implode( ",\n", array_map( $line, $table['rows'] ) ) . "\n],\n\"buttons\": " . $line( $table['buttons'] ) . ",\n\"areas\": " . $line( $table['areas'] ) . "\n}\n";
+	$asks = array();
+	foreach ( $table['asks'] as $fix => $ask ) {
+		$asks[] = $line( $fix ) . ': ' . $line( $ask );
+	}
+	return "{\n\"made\": \"By tests/make-words.php from the word list of GuardNgin. Never change it by hand.\",\n\"rows\": [\n" . implode( ",\n", array_map( $line, $table['rows'] ) ) . "\n],\n\"buttons\": " . $line( $table['buttons'] ) . ",\n\"areas\": " . $line( $table['areas'] ) . ",\n\"asks\": {\n" . implode( ",\n", $asks ) . "\n}\n}\n";
 }
 
 if ( isset( $argv[0] ) && realpath( $argv[0] ) === __FILE__ ) {

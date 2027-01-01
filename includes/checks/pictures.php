@@ -143,7 +143,7 @@ class GuardNgin_Check_Pictures {
 		if ( ! GuardNgin_Old_Pictures::may() ) {
 			return $used ? array( self::used_up() ) : array(); // Emails and orders stop also on a website without copies.
 		}
-		return self::judge_progress( GuardNgin_Pictures::saved(), $s + array( 'used' => $used ) );
+		return self::judge_progress( GuardNgin_Pictures::saved(), $s + array( 'used' => $used, 'stuck' => ! GuardNgin_Pictures::mend() ) );
 	}
 
 	/**
@@ -203,7 +203,7 @@ class GuardNgin_Check_Pictures {
 	 * @return string
 	 */
 	private static function progress_words( $s, $again, $wait ) {
-		if ( $again || in_array( $s['stop'], array( 'space', 'folder' ), true ) ) {
+		if ( $again || ! empty( $s['stuck'] ) || in_array( $s['stop'], array( 'space', 'folder' ), true ) ) {
 			return 'GuardNgin cannot make their copies now, see below.';
 		}
 		if ( $s['last'] && $s['last'] < time() - GuardNgin_Old_Pictures::NIGHTS * DAY_IN_SECONDS ) {
@@ -369,11 +369,71 @@ class GuardNgin_Check_Pictures {
 				$out[] = $t::item( $say[0], $say[1], $say[2] . ': ' . count( $list ), $t::join( $list, 8 ) . '. ' . $say[3] );
 			}
 		}
-		$late = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key = %s AND p.post_date_gmt < %s", GuardNgin_Pictures::QUEUE, gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
+		$out = array_merge( $out, self::remade() );
+		// A timer that was lost is planned again here.
+		if ( ! GuardNgin_Pictures::mend() ) {
+			$out[] = $t::item( 'pictures-timer', 'ask', 'WordPress does not take the timer of GuardNgin for new pictures', 'New pictures get no WebP copy, and work all the same. Something on this website refuses this timer. Look for a plugin that changes the timers of WordPress.' );
+			return $out;
+		}
+		$next = wp_next_scheduled( GuardNgin_Pictures::HOOK );
+		$day  = time() - DAY_IN_SECONDS;
+		if ( wp_doing_cron() ) {
+			// The timer works now, but perhaps nobody opened the website for days, and the others come after this one. A timer that
+			// was due before the last round had its chance.
+			$day = min( $day, max( GuardNgin_Schedule::last( 'daily' ), GuardNgin_Schedule::last( 'weekly' ) ) - HOUR_IN_SECONDS );
+		}
 		// On a full disk they wait for space, and progress() says so.
-		if ( $late && GuardNgin_Old_Pictures::state()['wait'] < time() ) {
+		if ( ! $next || $next > $day || GuardNgin_Old_Pictures::state()['wait'] >= time() ) {
+			return $out;
+		}
+		$late = 0;
+		foreach ( GuardNgin_Pictures::rows( GuardNgin_Pictures::QUEUE, 200 ) as $row ) {
+			$late += ! empty( $row['time'] ) && $row['time'] < time() - DAY_IN_SECONDS ? 1 : 0;
+		}
+		if ( $late && self::others_late( $day ) ) {
 			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work. Ask the hosting company whether wp-cron.php of this website runs.' );
+		} elseif ( $late ) {
+			$out[] = $t::item( 'pictures-timer', 'ask', 'The timer of GuardNgin for new pictures did not run for a day', 'Pictures that wait: ' . $late . '. The other timers of WordPress run, so the hosting company has nothing to do here. Look for a plugin that stops this one.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Are timers of others late too?
+	 *
+	 * @param int $day They should have run before this time.
+	 * @return bool
+	 */
+	private static function others_late( $day ) {
+		foreach ( (array) _get_cron_array() as $time => $hooks ) {
+			if ( $time < $day && preg_grep( '~guardngin~', array_keys( (array) $hooks ), PREG_GREP_INVERT ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Pictures whose sizes a plugin makes again in every page, proven in the last week. See GuardNgin_Pictures::uploaded().
+	 *
+	 * @return array
+	 */
+	private static function remade() {
+		$files = array();
+		$by    = array();
+		foreach ( GuardNgin_Pictures::rows( GuardNgin_Pictures::REMADE, 200 ) as $id => $row ) {
+			if ( $row && $row['n'] >= GuardNgin_Pictures::PROVEN && $row['last'] > time() - WEEK_IN_SECONDS ) {
+				$files[] = wp_basename( (string) get_attached_file( $id ) );
+				$by[]    = $row['by'] ? GuardNgin_Over::plugin( $row['by'] ) : '';
+			}
+		}
+		if ( ! $files ) {
+			return array();
+		}
+		$t     = 'GuardNgin_Tools';
+		$what  = 1 === count( $files ) ? 'one picture' : count( $files ) . ' pictures';
+		$title = in_array( '', $by, true ) ? 'The sizes of ' . $what . ' are made again and again' : 'A plugin makes the sizes of ' . $what . ' again and again';
+		$by    = array_unique( array_filter( $by ) );
+		return array( $t::item( 'pictures-remade', 'info', $title, $t::join( $files, 5 ) . '. That makes uncached pages slower. The new files are always the same as the old ones.' . ( $by ? ' It comes from: ' . $t::join( $by, 5 ) . '.' : '' ) ) + array( 'who' => 'team' ) );
 	}
 }

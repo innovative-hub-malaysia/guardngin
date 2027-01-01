@@ -18,13 +18,13 @@ foreach ( array( 'look' => array( 'gn_board', 'gn_titles' ), 'truth' => array( '
 }
 
 /**
- * The block for our team.
+ * The group "Notice".
  *
  * @param string $html Dashboard.
  * @return string
  */
-function gn_team( $html ) {
-	return preg_match( '~<section class="gn-part gn-team">.*?</section>~s', $html, $m ) ? $m[0] : '';
+function gn_notice( $html ) {
+	return preg_match( '~<section class="gn-part gn-notice( gn-well)?">.*?</section>~s', $html, $m ) ? $m[0] : '';
 }
 
 group( 'who: the answer of one point', static function () {
@@ -62,14 +62,14 @@ group( 'who: every point is decided', static function () {
 		'hacked-not-compared*', 'hacked-database',
 		'speed-cache-life', 'cache-rocket-cdn', 'cache-gallery',
 		'pictures-webp',
-		'settings-comments', 'settings-home', 'settings-privacy', 'settings-search', 'content-404-page', 'house-files', 'settings-timezone',
+		'settings-comments', 'settings-home', 'settings-privacy', 'settings-search', 'house-files', 'settings-timezone',
 		'house-myisam', 'house-empty-files', 'house-downloads', 'house-transients',
 		'forms-page-*', 'forms-test-*', 'forms-whatsapp',
-		'content-links', 'content-no-picture', 'content-pictures', 'content-shown',
+		'content-links', 'content-no-picture', 'content-pictures', 'content-parts', 'content-shown',
 		'maillog', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past',
 		// lane redirect
-		'redirect-suggest', 'redirect-dead', 'redirect-circle', 'redirect-other',
+		'redirect-dead', 'redirect-circle', 'redirect-other',
 		// An enquiry, an order or the backup can get lost, see test-loud.php.
 		'backup-plugin', 'backup-schedule-*', 'content-slow', 'content-robots', 'forms-config-*', 'security-aios-off', 'security-aios-keys', 'settings-address', 'settings-admin-email', 'email-way',
 	);
@@ -97,25 +97,21 @@ group( 'who: the dashboard', static function () {
 	$t    = 'GuardNgin_Tools';
 	$html = gn_board( $t::item( 'php-version', 'ask', 'PHP 7.4 is too old', 'Ask the hosting company.' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ), $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) );
 	same( 'board: only what a person can do is counted', array( '1 thing to do', array( '11 links lead nowhere' ), array( 'The server version is too old', '3 plugins are very old' ) ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ) ) );
-	// Nobody tells our team: the titles are there, below the things to do, and not counted.
-	$team = strpos( $html, '<section class="gn-part gn-team">' );
-	same( 'board: a calm block of its own', array( 1, 1, 0, true ), array( substr_count( $html, '<h2>For Innovative Hub: 2</h2><p class="gn-note">You do not have to do anything.</p>' ), substr_count( $html, 'gn-part gn-team' ), substr_count( $html, 'data-key="notes"' ), strpos( $html, '>To do</h2>' ) < $team && $team < strpos( $html, 'gn-part gn-well' ) ) );
-	same( 'board: no sign, and nobody is told to ask', array( 0, 0, 0 ), array( preg_match( '~<svg[^>]*gn-sign~', gn_team( $html ) ), substr_count( gn_team( $html ), 'Ask Innovative Hub.' ), substr_count( gn_team( $html ), 'screen-reader-text">To do' ) ) );
-	// It gets them by itself: one row, folded.
-	GuardNgin_Board::$connected = true;
-	$html                       = gn_board( $t::item( 'php-version', 'ask', 'PHP 7.4 is too old', 'Ask the hosting company.' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ), $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) );
-	same( 'board: one calm row', array( 0, 1, 1 ), array( substr_count( $html, 'gn-team' ), substr_count( $html, '<b>2 points are for Innovative Hub</b> <span>Nothing for you to do. Open this to read what it is about.</span>' ), substr_count( $html, 'data-key="notes"' ) ) );
-	same( 'board: the same titles in it', array( 'The server version is too old', '3 plugins are very old' ), gn_titles( $html, 'note' ) );
-	same( 'board: not open, and nobody is told to ask', array( 0, 0 ), array( preg_match( '~data-key="notes"[^>]* open~', $html ), substr_count( explode( 'data-key="areas"', explode( 'data-key="notes"', $html )[1] )[0], 'Ask Innovative Hub.' ) ) );
-	GuardNgin_Board::$connected = null;
-	same( 'board: the part has no sign for something to do', array( 1, 'good' ), array( preg_match( '~data-key="area-php"[^>]*><summary class="gn-row"><span class="gn-nosign"></span>.*?<span class="gn-note">1 point is for Innovative Hub</span>~s', $html ), gn_area( $html, 'backup' )[0] ) );
-	same( 'board: a line in the part says it', 2, substr_count( $html, '<span class="gn-tag">For Innovative Hub</span>' ) );
+	$note = strpos( $html, '<section class="gn-part gn-notice">' );
+	same( 'board: one calm group below the things to do', array( 1, 1, true ), array( substr_count( $html, '<h2>Notice</h2><p class="gn-note">Good to know. You do not have to do anything.</p>' ), substr_count( $html, 'gn-part gn-notice' ), strpos( $html, '>To do</h2>' ) < $note && $note < strpos( $html, '<h2>All areas</h2>' ) ) );
+	same( 'board: no sign, and nobody is told to ask', array( 0, 0, 0 ), array( preg_match( '~<svg[^>]*gn-sign~', gn_notice( $html ) ), substr_count( gn_notice( $html ), 'Innovative Hub' ), substr_count( gn_notice( $html ), 'screen-reader-text">To do' ) ) );
+	same( 'board: closed', array( 2, 0 ), array( substr_count( gn_notice( $html ), '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', gn_notice( $html ) ) ) );
+	same( 'board: the part has no sign for something to do', array( array( 'note', 'Notice' ), 1, 'good' ), array( gn_area( $html, 'php' ), preg_match( '~data-key="area-php".*?<p class="gn-about-area">1 notice\. ~s', $html ), gn_area( $html, 'backup' )[0] ) );
+	// The screen does not say that something is open at our team. The data still know who can solve a point.
+	same( 'board: the screen does not say whose work it is', 0, preg_match( '~(for|at|with) Innovative Hub|Innovative Hub</span>~', $html ) );
+	same( 'board: the data do', array( 'team', 'team', 'you' ), array_map( static function ( $id ) use ( $t ) {
+		return placed( $t::item( $id, 'ask', 'x' ) )['who'];
+	}, array( 'php-version', 'updates-old', 'content-links' ) ) );
 	$html = gn_board( $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ) );
-	same( 'board: only the owner can say it', array( 'Nothing to do', '1 question is for the owner of the website, not for you. Last check today.', 1 ), array( gn_top( $html )['title'], gn_top( $html )['line'], substr_count( $html, 'Only the owner of the website can say what is right here.' ) ) );
+	same( 'board: only the owner can say it', array( 'All caught up!', 'Last check today.', 1 ), array( gn_top( $html )['title'], gn_top( $html )['line'], substr_count( $html, 'Only the owner of the website can say what is right here.' ) ) );
 	$html = gn_board( $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ) );
-	same( 'board: both', '1 point is for Innovative Hub, 1 question is for the owner of the website, not for you. Last check today.', gn_top( $html )['line'] );
-	same( 'board: the question to the owner stays in its row', array( array( 'php' => 0, 'row' => 1 ), 1 ), array( array( 'php' => substr_count( gn_team( $html ), 'Only the owner' ), 'row' => substr_count( $html, '<b>1 question is for the owner of the website</b>' ) ), substr_count( $html, '<h2>For Innovative Hub: 1</h2>' ) ) );
-	same( 'board: never all fine', array( 'Nothing to do', '0', 0 ), array( gn_top( $html )['title'], gn_top( $html )['ring'], substr_count( $html, 'All fine' ) ) );
+	same( 'board: both are in one group', array( 1, 2, 1 ), array( substr_count( $html, '<h2>Notice</h2>' ), count( gn_titles( $html, 'note' ) ), substr_count( gn_notice( $html ), 'Only the owner of the website' ) ) );
+	same( 'board: nothing for a person here, so it is a happy face and no number', array( 'All caught up!', 'Last check today.', 'face' ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'] ) );
 
 	// These keep their group, whoever solves them.
 	$rows = array(
@@ -139,7 +135,7 @@ group( 'who: the dashboard', static function () {
 		'vault-past'   => '160 enquiries since 20 March 2023 were saved but not sent by email. The email works again since 31 December 2026',
 	) as $id => $title ) {
 		$html = gn_board( array( 'calm' => true ) + $t::item( $id, 'ask', $title ) );
-		same( "board: old enquiries, $id", array( array(), array( '160 old enquiries did not reach the client. The email works again since 31 December 2026' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
+		same( "board: old enquiries, $id", array( array(), array( '160 old enquiries reached nobody. The email works again since 31 December 2026' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
 	}
 	$html = gn_board( $t::item( 'maillog-nobody', 'info', 'Emails without a receiver: 1', 'Last one 2027-01-01 03:42, from UpdraftPlus. ' ) );
 	same( 'board: an email without a receiver', array( array(), array(), 'team', 1 ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ), GuardNgin_Tools::who( $t::item( 'maillog-nobody', 'info', 'x' ) ), substr_count( $html, 'from UpdraftPlus' ) ) );
@@ -148,7 +144,7 @@ group( 'who: the dashboard', static function () {
 	same( 'board: one of them is for you', array( 1, 0 ), array( count( gn_titles( $html, 'To do' ) ), count( gn_titles( $html, 'note' ) ) ) );
 } );
 
-group( 'who: the block for our team', static function () {
+group( 'who: the group of the notices', static function () {
 	$t     = 'GuardNgin_Tools';
 	$first = array(
 		$t::item( 'updates-core', 'ask', 'WordPress 6.8: version 7.0 is ready' ),
@@ -166,18 +162,9 @@ group( 'who: the block for our team', static function () {
 	$html = gn_board( ...array_merge( $rest, $first ) );
 	$say  = gn_titles( $html, 'note' );
 	same( 'team: the ones that cannot wait for long are at the top', array( 9, array() ), array( count( $say ), array_diff( array( 'Some Gallery was closed on wordpress.org', '2 files of WordPress are missing', 'The lock in the browser ends in 9 days' ), array_slice( $say, 0, 5 ) ) ) );
-	same( 'team: six, and the others in a row that opens', array( 1, 1, 'Nothing to do' ), array( substr_count( gn_team( $html ), '<b>3 more</b>' ), substr_count( $html, '<h2>For Innovative Hub: 9</h2>' ), gn_top( $html )['title'] ) );
-	same( 'team: the message for the hosting company is there', true, substr_count( gn_team( $html ), 'Message for the hosting company' ) > 0 );
-	same( 'team: nothing for them, no block', 0, substr_count( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), 'gn-team' ) );
-	// The class of the connection comes with another part of this version.
-	if ( ! class_exists( 'GuardNgin_Portal', false ) ) {
-		eval( 'class GuardNgin_Portal { public static $is; public static function status() { return self::$is; } }' ); // phpcs:ignore Squiz.PHP.Eval -- a class for this test.
-		foreach ( array( 'no connection' => array( null, 1 ), 'connected, and nothing arrives' => array( array( 'ok' => false ), 1 ), 'connected' => array( array( 'ok' => true ), 0 ) ) as $name => $is ) {
-			GuardNgin_Portal::$is = $is[0];
-			same( "team: $name", $is[1], substr_count( gn_board( $rest[0] ), 'gn-part gn-team' ) );
-		}
-		GuardNgin_Portal::$is = null;
-	}
+	same( 'team: six, and the others in a row that opens', array( 1, 1, 'All caught up!' ), array( substr_count( gn_notice( $html ), '<b>3 more</b>' ), substr_count( $html, '<h2>Notice</h2>' ), gn_top( $html )['title'] ) );
+	same( 'team: no message for the hosting company', 0, preg_match( '~Message for the hosting|data-do="copy"~', $html ) );
+	same( 'team: nothing for them, no group', 0, substr_count( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), 'gn-notice' ) );
 } );
 
 group( 'who: the command line says everything', static function () {

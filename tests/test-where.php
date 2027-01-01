@@ -123,10 +123,12 @@ group( 'where: every point is decided', static function () {
 		'errors-php', 'errors-timer-lost',
 		// lane quiet
 		'errors-php-now', 'files-public-proof', 'content-http-other', 'content-videos', 'content-404-over', 'forms-other-robots', 'maillog-nobody',
+		'pictures-timer', 'pictures-remade', 'forms-where-', 'content-parts', // lane pictures-late
 		'maillog', 'maillog-login', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past', 'vault-maybe', 'vault-unknown', 'vault-uncovered', 'vault-old', 'email-way',
 		// lane redirect.
-		'redirect-list', 'redirect-other', 'redirect-dead', 'redirect-circle', 'redirect-page', 'redirect-dark', 'redirect-suggest', 'redirect-asked', 'redirect-two',
+		'redirect-list', 'redirect-other', 'redirect-dead', 'redirect-circle', 'redirect-page', 'redirect-dark', 'redirect-suggest', 'redirect-two',
+		'redirect-many', // lane missing
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );
@@ -214,30 +216,30 @@ group( 'where: a check that stopped', static function () {
 
 group( 'where: dashboard', static function () {
 	$t    = 'GuardNgin_Tools';
-	GuardNgin_Board::$connected = false; // The database of these tests has no key of a connection.
+	$host = '<dt>Needs</dt><dd><span>Access to the hosting</span></dd>';
+	$dns  = '<dt>Needs</dt><dd><span>Access to the domain</span></dd>';
 	$show = static function ( ...$items ) {
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items, 'version' => GUARDNGIN_VERSION ) ) + array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
 		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary(), GuardNgin_Board::board() );
 	};
 	list( $card, $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
-	same( 'label hosting', 1, preg_match( '~<b>old</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
-	same( 'label domain', 1, preg_match( '~<b>spf</b> <span class="gn-where">Needs domain access</span>~', $card ) );
-	same( 'label info', 1, preg_match( '~<b>isam</b> <span class="gn-where">Needs hosting access</span>~', $card ) );
-	same( 'label none', 3, substr_count( $card, 'gn-where' ) );
-	same( 'count', array( 1, 1, 1 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( $page, '<b>old</b> <span class="gn-where">Needs hosting access</span>' ), substr_count( $page, '<b>spf</b> <span class="gn-where">Needs domain access</span>' ) ) );
+	// Where nobody has to do anything, nothing says what somebody needs for it. The data know it.
+	same( 'label hosting', array( 0, 'hosting' ), array( substr_count( $card, $host ), $t::WHERE['ask']['php-version'] ) );
+	same( 'label domain', 1, preg_match( '~<b>spf</b>.{0,60}' . $dns . '~s', $card ) );
+	same( 'label none', 1, substr_count( $card, '<dt>Needs</dt>' ) );
+	same( 'count', array( 1, 0, 1 ), array( preg_match( '~>1 thing to do</h1>~', $top ), substr_count( gn_above( $page ), $host ), substr_count( gn_above( $page ), $dns ) ) );
 	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count one', array( 1, 1 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?2 points are for~', $top ), substr_count( $page, 'gn-where' ) ) );
+	same( 'count one', array( 1, 0 ), array( preg_match( '~>All caught up!</h1>~', $top ), substr_count( gn_above( $page ), '<dt>Needs</dt>' ) ) );
 	list( , $top, $page ) = $show( $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
-	same( 'count none', array( 1, 0 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?1 point is for~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
+	same( 'count none', array( 1, 0 ), array( preg_match( '~>All caught up!</h1>~', $top ), substr_count( gn_above( $page ), '<dt>Needs</dt>' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'php-version' ) ) );
 	list( , $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'updates-core', 'ask', 'core' ) );
-	same( 'count without ignored', array( 1, 0 ), array( preg_match( '~>Nothing to do</h1><p>(?:.*? )?1 point is for~', $top ), substr_count( explode( 'class="gn-areas"', $page )[0], 'gn-where' ) ) );
+	same( 'count without ignored', array( 1, 0 ), array( preg_match( '~>All caught up!</h1>~', $top ), substr_count( gn_above( $page ), '<dt>Needs</dt>' ) ) );
 	// Results of an older version: the place is looked up when they are shown, and is never saved.
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
-	list( $card, , $page ) = $show( array( 'id' => 'php-version', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
-	same( 'old results', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $page, 'Needs hosting access' ) ) );
+	list( $card, , $page ) = $show( array( 'id' => 'email-spf', 'status' => 'ask', 'title' => 'old', 'detail' => '', 'fix' => '' ) );
+	same( 'old results', array( 1, 1 ), array( substr_count( $card, $dns ), substr_count( gn_above( $page ), $dns ) ) );
 	same( 'not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'where' ) );
-	GuardNgin_Board::$connected = null;
 } );
 
 group( 'where: command line and page', static function () {

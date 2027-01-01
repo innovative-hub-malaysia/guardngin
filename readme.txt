@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -47,6 +47,37 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.1 =
+
+**For the owner of the website**
+
+* The dashboard is calmer. When everything was looked at and nothing is to do, it says "All caught up!". What nobody here has to solve is one group, "Notice". All areas are in one table, and the pictures have a card of their own.
+* A point that is opened says what was found, line by line. Ignore is a button, and it asks first.
+* A window of GuardNgin, not of the browser, asks before a button does something, and says what happens.
+* History is in four places now: fixes, changes, checks and emails, with filters and days.
+* Addresses that are not found: only what enough real visitors ask for is a point. Robots, programs and tests are ignored, and a list on GuardNgin > Redirects says why.
+* After a change of the website address GuardNgin makes the sitemap new and does what the button "Regenerate WP Rocket configuration files now" does, by itself and once.
+* New pictures get their small copies also when WordPress loses the timer for them.
+* A picture that is replaced under the same name can show its old copy for a minute or two.
+* When GuardNgin could not repair something in two rounds, it does not promise it any longer. The button is there, and the team is asked.
+
+**For the team**
+
+* After GuardNgin took over the redirects of the plugin Redirection, that plugin is kept for 14 days, so Undo works. A redirect that misses visitors only because of the slash at the end is corrected by itself. Visitors from advertisements arrive too, where they found nothing before.
+* Repaired: one wrong redirect, or a page that went in a circle for one night, could change or switch off other redirects. Now GuardNgin changes only a few at once. When more look wrong, it changes none and says so.
+* The tables of GuardNgin are InnoDB, also on a server that makes MyISAM tables when nobody says which.
+* The messages for the hosting company are not in the plugin any more.
+* A plugin that is deleted keeps its name in History.
+* Timers: WordPress keeps all of them in one list, and two requests at the same moment can lose one. GuardNgin reads the list again before it writes, and plans a lost timer for pictures again in the next hour. "Pictures wait" counts from the day when the first one began to wait.
+* A plugin that makes the sizes of a picture again in every page: the same bytes change nothing any more, no copy is made again, and a notice names the plugin.
+* Saved parts and templates of Divi, Elementor and other page builders are no pages: their address is "not found" for a visitor. GuardNgin does not open them, makes no redirects for them and counts no gallery in them. A form or a missing picture in such a part belongs to the page that shows it. For headers, footers and templates that are shown by conditions GuardNgin opens the home page and some others until it sees the part. When it does not, the point says that the page is not known.
+* That search is made once for all parts together, with 10 pages and one minute for each round. What the limit leaves open goes on in the next round, and no other result waits for it. Missing files in headers, footers and saved parts are a point of their own.
+* A form in a synced pattern or in a widget, or in a saved part that a page shows with a shortcode, counts as a form on a page.
+* Several visitors at once: a picture file that another visitor is writing at this moment looked like a new picture, and its copy was deleted and made again. Now the timer compares it a minute later.
+* WP Rocket: after GuardNgin empties the folder with the minified files it looks at the home page once. When that names a file that is not there, the saved pages are cleared once more.
+* The nightly check also says when the timer for new pictures does not run, or when WordPress does not take it.
+* `wp guardngin log --since=` takes a date, a date with a time, or seconds. Anything else is an error, before it showed everything.
 
 = 1.5.0 =
 

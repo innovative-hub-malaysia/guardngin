@@ -115,6 +115,8 @@ const GN_LOUD = array(
 	'pictures-rule'            => 'none: visitors get the normal pictures',
 	'pictures-cdn'             => 'none: visitors get the normal pictures',
 	'pictures-late'            => 'the timer is late',
+	'pictures-timer'           => 'none: visitors get the normal pictures',
+	'pictures-remade'          => 'none: visitors get the same pictures, only some pages are slower',
 	'house-leftovers'          => 'the space is used up',
 	'house-bk-pictures'        => 'the space is used up',
 	'house-temp-backup'        => 'the space is used up',
@@ -136,6 +138,10 @@ const GN_LOUD = array(
 	'content-media'            => 'visitors see a missing file',
 	'content-http'             => 'visitors see a missing file',
 	'content-404'              => 'a link that leads nowhere',
+	// lane missing
+	'content-404-page'         => 'none: a picture or a link is missing on a page that opens. Enquiries have points of their own',
+	'redirect-suggest'         => 'none: these addresses were not found before either, and a person can choose the page',
+	'redirect-many'            => 'none: GuardNgin changed none of them, so visitors go the same way as before',
 	'content-sitemap'          => 'hidden from Google',
 	// Only the owner can say it.
 	'settings-waiting-comments' => 'none: WordPress keeps them, and shows the number in its menu',

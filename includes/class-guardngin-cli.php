@@ -166,7 +166,7 @@ class GuardNgin_CLI {
 	 * ## OPTIONS
 	 *
 	 * <form>
-	 * : Number of the Contact Form 7 form.
+	 * : Number of the form. Contact Form 7: the number in its address in the editor. Divi: the long number behind forms-test- in `wp guardngin check --module=forms`.
 	 *
 	 * @param array $args Arguments.
 	 */
@@ -250,7 +250,7 @@ class GuardNgin_CLI {
 	 * : New problems, solved ones, fixes and updates, as JSON. unfinished: a sentence when the last check did not finish.
 	 *
 	 * [--since=<time>]
-	 * : Only what happened from this time on, in seconds since 1970.
+	 * : Only what happened from this time on. A date in the time of the website, such as 2027-01-31 or "2027-01-31 18:00", or seconds since 1970.
 	 *
 	 * [--limit=<number>]
 	 * : How many lines at most, the newest ones. Without this: all fixes, and 200 events, or all of them with --since.
@@ -259,6 +259,13 @@ class GuardNgin_CLI {
 	 * @param array $assoc Options.
 	 */
 	public function log( $args = array(), $assoc = array() ) {
+		if ( isset( $assoc['since'] ) ) {
+			$since = self::time( $assoc['since'] );
+			if ( null === $since ) {
+				WP_CLI::error( 'GuardNgin does not understand the time in --since. Write a date such as --since=2027-01-31, a date with a time such as --since="2027-01-31 18:00", or seconds since 1970.' );
+			}
+			$assoc['since'] = $since;
+		}
 		if ( ! empty( $assoc['events'] ) ) {
 			$all = GuardNgin_Events::all( isset( $assoc['since'] ) ? (int) $assoc['since'] : 0, isset( $assoc['limit'] ) ? (int) $assoc['limit'] : ( isset( $assoc['since'] ) ? 0 : 200 ) );
 			WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'version' => GUARDNGIN_VERSION, 'time' => time(), 'unfinished' => trim( GuardNgin_Schedule::halted() ), 'events' => $all ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
@@ -274,7 +281,25 @@ class GuardNgin_CLI {
 			$open   = GuardNgin_Fixes::unfinished( $l );
 			$rows[] = array( 'key' => $l['key'], 'time' => wp_date( 'Y-m-d H:i', $l['time'] ), 'fix' => $l['fix'], 'by' => $l['by'], 'ok' => $l['ok'] ? 'yes' : 'no', 'undone' => $l['undone'] ? 'yes' : '', 'message' => $open ? $open : $l['message'] );
 		}
-		$rows ? WP_CLI\Utils\format_items( 'table', $rows, array( 'key', 'time', 'fix', 'by', 'ok', 'undone', 'message' ) ) : WP_CLI::line( 'No fixes yet.' );
+		$rows ? WP_CLI\Utils\format_items( 'table', $rows, array( 'key', 'time', 'fix', 'by', 'ok', 'undone', 'message' ) ) : WP_CLI::line( isset( $assoc['since'] ) ? 'No fixes since ' . wp_date( 'Y-m-d H:i', $assoc['since'] ) . '.' : 'No fixes yet.' );
+	}
+
+	/**
+	 * A time that somebody wrote.
+	 *
+	 * @param mixed $text Date, date with time, or seconds since 1970.
+	 * @return int|null Null = this is no time.
+	 */
+	private static function time( $text ) {
+		$text = is_string( $text ) || is_int( $text ) ? trim( (string) $text ) : '';
+		if ( '0' === $text || preg_match( '~^\d{9,11}$~D', $text ) ) {
+			return (int) $text; // 20270131 is no time: it would be a day in 1970, and then everything is shown.
+		}
+		if ( ! preg_match( '~^(\d{4})-(\d\d)-(\d\d)(?:[T ]([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-]\d\d:?\d\d)?)?$~D', $text, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+			return null;
+		}
+		$time = date_create_immutable( $text, wp_timezone() );
+		return $time ? $time->getTimestamp() : null;
 	}
 
 	/**

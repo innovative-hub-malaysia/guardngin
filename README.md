@@ -70,8 +70,11 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-words.php` | The words of a point on the screen, from `includes/words.json`. |
 | `includes/class-guardngin-badge.php` | The Visor mark, and the badge under the login form. |
 | `admin/class-guardngin-ui.php` | Menu, frame and parts of every page under GuardNgin. |
-| `admin/class-guardngin-board.php` | What the dashboard shows: how many things to do, "Needs you now", "To do", "Working well". |
+| `admin/class-guardngin-board.php` | What the dashboard shows: the title with its ring, "Needs you now", "To do", "Notice", "Pictures", "All areas". |
+| `admin/class-guardngin-facts.php` | The long text of a check as facts with names, and without the tasks where the reader has none. |
+| `admin/class-guardngin-history.php` | History: its places, filters and lines. |
 | `admin/class-guardngin-admin.php`, `admin/tab-*.php` | The pages Dashboard and History, and what their buttons do. |
+| `assets/pop.js` | The pop-up that asks before a button does something, and the panel of an area. No page uses a window of the browser for that. |
 | `assets/ui.css` | Colours, sizes and parts for every page, all under the class `.gn`. `assets/admin.css` has only what the dashboard and History need. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). And the read-only run for a site without the plugin. |
@@ -81,7 +84,7 @@ Status: `ok`, `info`, `fix` (by itself, or one click when the fix is not automat
 The title goes in an event and later into a report, so it has no user names, paths or personal data. Those belong in the detail.
 
 `GuardNgin_Tools::tip( id, title, detail, say )` is a recommendation: it would change how a page looks or what it says.
-It has its own list on the dashboard with a sentence for the client. No fix button, not a problem, not an event.
+It stands in one row under "Notice", "1 idea for the client", with a sentence to send. No fix button, not a problem, not an event.
 A real bug (broken picture, link, form, an error) stays a normal problem.
 A tip can have a fix: then it has a button, and the sentence for the client stands beside it.
 
@@ -89,9 +92,13 @@ A tip can have a fix: then it has a button, and the sentence for the client stan
 
 `GuardNgin_Tools::WHO` has the answer for every point: "you" (a person in wp-admin), "team" (we, the hosting company, who manages the domain, a developer) or "client". An id that is not in the list is for "you", so a new point can never get quiet by mistake. A check can say it itself with `who` in its item.
 
-On the dashboard only "you" is a thing to do. The points of our team stand in a short block of their own below "To do", "For Innovative Hub: 4", with their titles and "You do not have to do anything". They do not count as things to do. A WordPress version that is too old, a plugin that was closed, missing files of WordPress, an open log and a certificate that ends soon come first in it. When the website is connected and our team gets its points by itself (`GuardNgin_Portal::status()['ok']`), the block is one folded line under "Working well". The command line and the data for reports keep everything: status and group as before, and `who`.
+On the dashboard only "you" is a thing to do. Every other point stands under "Notice. Good to know. You do not have to do anything." and is not counted. No name of a company stands there, and no message for the hosting company: the reader can do nothing with them. So that the words fit, `GuardNgin_Facts::calm()` leaves out every sentence that asks for work ("Ask the hosting company ...", "Update the plugin ..."), and the fact "Needs". What it is stays, and so does a warning such as "Never delete these copies.". This is the one place for it: the checks write their texts as before. A WordPress version that is too old, a plugin that was closed, missing files of WordPress, an open log and a certificate that ends soon come first in the group. The command line and the data for reports keep everything: status and group as before, and `who`.
 
 **The question before a point gets quiet: can an enquiry, an order, money or the backup be lost while nobody reads it?** Then it is not quiet, whoever solves it. Signs of a break-in, enquiries that get lost, open copies of a backup and a certificate with less than 7 days keep their group everywhere. `GuardNgin_Tools::LOUD` has the points of the hosting company that stay "To do". A check makes a point urgent with `now` in its item. `tests/test-loud.php` has one bad case for every quiet id that must still be loud, and a new quiet id without such a line fails by its name.
+
+### A promise has an end
+
+"GuardNgin does this by itself in the next round" is true for one round or two. At the end of each round of the timer `GuardNgin_Fixes::count_round()` counts the points that are still there although their fix is automatic (option `guardngin_fix_rounds`, id => rounds). After two, `judge()` adds `late` and `who` = team: another sentence, the reason of the last try, and a button. GuardNgin still tries it. The fixes in `GuardNgin_Fixes::DOORS` stay a thing to do, because something is open or an enquiry can get lost as long as they do not work. Gone once, a point begins at 0 again. Not counted: a round that a person started, a fix that a person took back, one that only a person starts now, one that is tried every night for a week, and a careful one in the round right after an update at daytime.
 
 ### What is over
 
@@ -121,12 +128,18 @@ Before GuardNgin warns, it looks whether it still happens.
 
 ## The dashboard
 
-One sentence with the number of things to do, never a score. Then "Needs you now", "To do" and "Working well". Points with the same words are one thing. What GuardNgin does by itself is no thing to do: it says "GuardNgin is on it".
+One title with the number of things to do, never a score. Then "Needs you now", "To do", "Notice", "Pictures" and "All areas", and a group without anything in it is not there. Points with the same words are one thing. What GuardNgin does by itself is no thing to do: it says "GuardNgin is on it", under "Notice".
+
+- A row has one sentence and one button or an arrow. Everything else is behind the arrow: facts with names, then sentences, then "Ignore".
+- "All areas" is a table with one row for each area: a drawing, the name, and one word with a sign ("Good", "To do", "Notice", "Partly checked", "Not finished"). A row opens the area in a panel.
+- The reader may be a person of the client. So no sentence speaks about "the client", only the row with the ideas does. The data and the command line keep their words, `GuardNgin_Words::PLAIN` changes them for the screen.
 
 - First comes a sign of a break-in, then a website that may be closed, then what is urgent for another reason: a form that does not send, a known security hole, an old backup that anybody can download.
-- "All fine" with the check mark stands there only when every area is fine, every check could look and nobody ignored anything. Otherwise, with nothing to do, it is "Nothing to do" with 0, and the line under it says why. An ignored sign of a break-in, or another ignored point that needs somebody now, is named in the title. An area is not fine when one of its points is ignored, and "Break-in check" not when any area has a sign of a break-in.
+- "All caught up!" with the face stands there only when nothing is to do and every check could look. Notices do not change that. When nobody knows about a part, it is "Nothing to do" with a clock, and the line under it names the part. The rule is `is_dark()` in one place: a check that got no answer, one that did not finish, and every row of the word list with that meaning (`dark` in `words.json`, from `GN_DARK` in `tests/make-words.php`). `tests/test-look2.php` goes through all rows and fails when one of them lets the face smile. An ignored sign of a break-in, or another ignored point that needs somebody now, is named in the title. An area is not fine when one of its points is ignored, and "Break-in check" not when any area has a sign of a break-in.
 - After an update of GuardNgin the kept results are from the version before (`version` in a result is missing or another one). A complete round starts 1 to 3 minutes after the update, in the usual pieces. As long as a module has no result of this version the first sentence says that the complete check is still to come, also with things to do, and without them it is "Nothing to do". A module that this round did not do is "1 check did not run" after it.
-- A check that a person started and that broke off, without the server knowing it: the browser remembers it until the next round. "Working well" is not shown then.
+- A check that a person started and that broke off, without the server knowing it: the browser remembers it until the next round. Nothing is called good then: an area says "Was good", the good news is hidden, and without a thing to do the title is "Please check again".
+- Every button that changes something asks in a pop-up of GuardNgin first, with one question, what happens, and whether there is Undo. The keyboard begins at the button that does it. Where something is deleted, or there is no Undo, it begins at "Cancel" (`care`). The questions are in `GN_ASKS`, and a fix without one fails in the tests.
+- **History** has places at the side (Everything, Fixes, Website changes, Checks, Emails), and above the lines the filters of that place and the time. All of them are in the address, so they work without JavaScript, and a link leads to the same view.
 - An administrator that nobody knows and changes from outside WordPress have no "Ignore". Their buttons are "I know this person" and "It is all right".
 
 ### What a check could not look at
@@ -137,8 +150,8 @@ A check that got no answer has found nothing, neither good nor bad. It says so i
 $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'Why.' ) + array( 'unknown' => 'try' );
 ```
 
-- `try`: it can work the next time. The runner keeps the first day in `since`, and the next nights try that step again. The days belong to the step: another id, or a check that stopped in between, does not start them again. The dashboard says "Nothing to do", not "All fine", and what could not be checked. After 7 days it is a point under "To do", in "Break-in check" after 2. A good answer has no such field, so it ends by itself.
-- `never`: nobody can look here, for example into the files of a paid plugin. "All fine" can stand, the area says "Fine." and the sentence, and so does the row of the areas.
+- `try`: it can work the next time. The runner keeps the first day in `since`, and the next nights try that step again. The days belong to the step: another id, or a check that stopped in between, does not start them again. The dashboard says "Nothing to do", not "All caught up!", and what could not be checked. After 7 days it is a notice too. In "Break-in check" it is a point under "To do" after 2. A good answer has no such field, so it ends by itself.
+- `never`: nobody can look here, for example into the files of a paid plugin. "All caught up!" can stand. The area says "Good, 1 not checked", and its panel has the sentence.
 - A check does not have to say it itself. It reads folders, files, tables and other servers with `GuardNgin_Sight` or `GuardNgin_Tools`. They remember what gave no answer, and `GuardNgin_Runner::step()` puts the field on the step. A step may also stop with a `RuntimeException` when it gets no answer: the page then says what could not be read. Every other error is "A part of this check did not finish".
 - A website has tens of thousands of files, and the disk of a busy server answers slowly. `GuardNgin_Tools::walk()` asks it once for each file and gives the answer to the check as the second argument. A check looks at the name first, and asks the disk only when the name matters. `tests/test-sight.php` counts these questions.
 - `tests/test-sight.php` runs every step of every module without an answer from outside, with every folder and file closed, and with every query failing. A step may say `ok` there only when it stands in the list of that test, with the reason. The same test fails when a check reads a file in another way. It also collects every function of PHP that the checks and the classes for Form Vault call directly: each one needs a reason in the list `sight_direct()`, all others are asked with `GuardNgin_Sight::ask()`.
@@ -150,7 +163,7 @@ $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'Why.' 
 
 ### Words
 
-The checks keep their technical titles: on the command line, in the events and in reports. The page shows them under "Details", and in front of them the words of `includes/words.json`: what is wrong for the visitor, what it means, at most 5 steps.
+The checks keep their technical titles: on the command line, in the events and in reports. The page shows them behind the arrow, and in front of them the words of `includes/words.json`: what is wrong for the visitor, what it means, at most 5 steps.
 
 - Nobody writes that file by hand. `php tests/make-words.php <words.md>` makes it from the word list of the brand, which is not in this repository. `GUARDNGIN_WORDS=<words.md> php tests/run.php` compares both. A text with a number needs its form for 1 in the last table of the list, otherwise nothing is made.
 - Private words must not be in this public repository, and the list of them neither: `GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`. Without these two files the tests say SKIPPED.
@@ -173,7 +186,7 @@ add_action( 'init', function () {
 } );
 ```
 
-It gets the header with the mark, the tabs and the width of the page. Rows, buttons, badges, folded areas and notices are the classes in `assets/ui.css`.
+It gets the header with the mark, the tabs and the width of the page. It stands in the menu of WordPress under GuardNgin too. So does a page without a `slug`, which is a tab. Rows, buttons, badges, folded areas and notices are the classes in `assets/ui.css`.
 
 ## Clean-up after removed plugins
 
@@ -241,6 +254,7 @@ Every night between 1 and 5 o'clock at the website there is a round (`GuardNgin_
 - The next night is planned anew each time, so summer time does not move it.
 - After an update of GuardNgin a complete round comes 1 to 3 minutes later, at any time of the day, when somebody opens the website or a real cron job calls it. Nothing waits for it. Careful fixes, and https for the addresses, still wait for the night.
 - "Check now" checks everything.
+- After work that takes seconds the list of timers is read again before something is planned (`GuardNgin_Schedule::read_timers()` and `at()`), because WordPress writes the whole list as the request knew it at its beginning.
 - With a page cache visitors get saved pages, WordPress does not run, and nobody would start the next part. So the request of one part calls `wp-cron.php` for the next one by itself (`GuardNgin_Schedule::follow()` and `call()`): at its very end, when the lock `doing_cron` of WordPress is free again.
 - It never waits for a part that comes later: only what is due now is called, after a breath. The look at the website and the breath take 2 seconds together (`BREATH`). A later part stands in the list of timers, and a visitor or a call of `wp-cron.php` starts it. Every request that waits takes a place from visitors.
 - One website at a time on a server (`GuardNgin_Lock::pool()`): a lock with `flock` on `guardngin-<user id>.lock` in the folder of PHP for temporary files, for all websites of the same user. Only this user can read it (600 from the first moment; one with wider rights is replaced), because whoever can read a file can also lock it. Between two parts it is kept for 20 seconds, with a hash and no name. By that hash a website knows its own requests: a visitor who comes while it breathes does not make it wait. The others plan their timer 2 to 5 minutes later and hold nothing. After an hour a round goes on without the lock and without calls, one part for each visitor. The old pictures do that after 24 hours, for that night, and write one line in History (`old-pictures`). The test of a change never waits. When the lock cannot be made (no such folder, `open_basedir`, no `flock`), there are no calls at all. When GuardNgin is deleted, the file goes too, unless another website has it at that moment.
@@ -416,6 +430,10 @@ wp guardngin pictures
 wp guardngin set --approved_admins=anna,bob
 ```
 
+`log --since=`: a date in the time of the website (`2027-01-31`), with a time (`"2027-01-31 18:00"`), or seconds since 1970. Everything else ends with an error.
+
+`formtest` and `formauto`: the number of a form of Contact Form 7, or the long number of a form of Divi behind `forms-test-`.
+
 `keep` puts a point on the list of the button "Ignore", with the same limits: only a point of the last check that asks for something, and never `security-admins` or `hacked-changed`. The reason is only possible here. The dashboard shows it with the point, History has it too, and "Look at this again" forgets it.
 
 The website can use another PHP than the command line. Then the PHP values come from the website, through a key that works once.
@@ -433,10 +451,13 @@ Not possible this way: PHP values of the website, form test, email log.
 - A table or folder is "of a plugin that is gone" only when none of its known plugins is installed and no PHP file of the plugins, must-use plugins and themes names it. Plugins share tables: `tm_tasks` is used by All-In-One Security, WP-Optimize and Easy Updates Manager. A file or folder that cannot be read = not known, one Info line. UpdraftPlus and others name tables and folders of other plugins, so these are never reported beside them: that is the safe side.
 - Tables for enquiries and orders without a single row in any table of that plugin are ordinary old tables: nobody has to be asked about them.
 - Only posts that a visitor can open count (`GuardNgin_Tools::seen_types()`): posts of a plugin that is gone stay in the database.
+- The library of a page builder (`GuardNgin_Tools::LIBRARY`) is never opened, also when its kind is "publicly queryable" for the preview in the editor. `sql_types( false, true )` has it all the same, for a look at the texts: a global part can be on many pages.
+- A header, a footer or a template is shown by conditions, and no text in the database says where. So nothing in it is dropped because no page names it. `GuardNgin_Places::search()` opens the home page, up to three pages and the newest one of every other kind, until the parts are seen: every page once for all parts together, at most 10 pages and 60 seconds of work in one round (`find()` does the same for one part, for a click). The answers stay in the option `guardngin_places`, and the next check begins with these pages. Seen nowhere = the point says "its page is not known". A search that came to its limit goes on in the next round.
+- Saved parts that nobody sees until something names them (`GuardNgin_Tools::NAMED`: the library of Divi, synced patterns) are dropped when nothing does. `GuardNgin_Places::pass()` reads all posts once for all parts, in blocks by ID, and keeps its place in the option `guardngin_parts`. `used()` gives the page, 0 (the page has to be found: a number in a shortcode can mean something else), null (nothing names it) or false (not known yet). In doubt a form is tested and never "on no page".
+- Missing files in parts are the step `in_parts`, the last one of its module, so that nothing that happens there takes the result of the pages away.
 - An address that is not found is one of two things. Most visitors, or at least three, came from a page of this website: something is broken there, `content-404-page` names the page and the date. Else it is an old address, `content-404`. A robot names itself as the page before, or asks for an address of signs only. Work in the dashboard is no visit, and a file in uploads that is there again is done.
 - The mail servers of the domain are in the option `guardngin_mail_servers`, and GuardNgin compares them itself. Another order, other letters or no answer is no change. A change is a question for 30 days, with both answers and their dates.
 - The size of the database is compared with an older one. When a table has changed from MyISAM to InnoDB since then, it needs more space for the same data, so the comparison starts again.
-- A layout in the library of Divi is a page only when a published post uses it, and then that post is named.
 - When the login keys change (wp-config.php, or All-In-One Security with "salt postfix"), saved pages hold old form keys. Every request compares a sum of the keys, and the timed job `guardngin_keys` clears the cache of WP Rocket once, at most three times a day. When PHP stops in the middle, the timed job does it again; the request of a visitor never clears anything. For another page cache there is a line in History.
 - `aios-keys` switches "Enable salt postfix" of All-In-One Security off when the only page cache is WP Rocket, and clears it in the same step. Two questions to the website in new requests, before and after: does All-In-One Security add something to the login keys, and does the home page answer 200? When they do not fit, the setting, its weekly timer and the page cache are put back. Not with the command of All-In-One Security, because that plans the weekly timer also when it switches off. The old values in `aiowps_salt_postfixes` stay for Undo. The next rounds take the weekly timer out once more, when a request of the same moment has planned it again. WP Rocket without a working cache (no `advanced-cache.php`, or `WP_CACHE` off) is no reason: there is no point then.
 - WP Rocket clears its pages only once in a request, a second `rocket_clean_domain()` does nothing, and it remembers the folders of the first time. `GuardNgin_Fixes::rocket_pages()` clears them every time: use only this.
@@ -454,9 +475,10 @@ Not possible this way: PHP values of the website, form test, email log.
 New uploads get their copy between two rounds, old pictures at night. See "Old pictures" below.
 
 - Only uploads of a logged-in user who may upload files, and only when that kind of user is also the author of the picture. Files that visitors send are never touched, also when they land in the media library. Pictures from an import without a user are left out too: the dashboard gives their number.
-- An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks.
+- An upload only goes into a queue (post meta `_guardngin_queue`). The timed job `guardngin_pictures` works on it, at most about 15 seconds per run, with the same lock as the checks. The row notes since when it waits. Is the timer lost (WordPress keeps all timers in one option, and two requests can overwrite each other), the round and the look every hour plan it again (`GuardNgin_Pictures::mend()`). A point comes only when the timer is there and did not run for a day: for the hosting company when timers of others are late too, otherwise for the team.
+- A plugin that makes the sizes of a picture again in every page: after three times with the same bytes, counted only in pages of visitors, there is an information for the team with the name of the plugin (`_guardngin_remade`). It ends a week after the last time.
 - `photo.jpg` gets `photo.jpg.webp`, quality 80, only when it saves 10% or more.
-- An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, the wrong copy goes at once and a new one is made. A file that is replaced by FTP keeps its old copy until the weekly count, which notices another size.
+- An existing copy stays, except when it shows an old picture. When a picture is replaced under the same name through WordPress, size and time of the picture are compared with the note in `_guardngin_copies`, and when only the time is new, its md5 sum. A picture that looks different but is younger than `SETTLE` seconds can be half-written by another visitor at this moment: nothing is deleted and no number goes away, the row in the queue gets `look`, and the timer looks up to four times before it decides. Otherwise the wrong copy goes at once and a new one is made. The same bytes again change nothing: the copy, the numbers and the queue stay. (A note of 1.4.1 has no sum, so each such picture is made new once.) A file that is replaced by FTP keeps its old copy until the weekly count, which notices another size.
 - The uploaded picture itself is never changed.
 - Written to a temporary file, opened again, compared in size, then moved in one step. A full disk or a broken picture leaves the original as it was.
 - Never touched: files of visitors, backup and cache folders, `-unsmushed` files, GIF, SVG, animated PNG, CMYK, pictures turned by EXIF, more pixels than one run can take (about 32 million).

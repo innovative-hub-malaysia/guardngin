@@ -422,6 +422,21 @@ group( 'B5', static function () {
 	same( 'B5 pages first and last', array( 'pages', 'pages' ), array( $GLOBALS['steps'][0], end( $GLOBALS['steps'] ) ) );
 	same( 'B5 a page that a visitor opened in between is gone too', array(), $GLOBALS['saved'] );
 	same( 'B5 no mark stays', false, get_option( 'guardngin_clearing' ) );
+	// The new home page names a file that is not there.
+	$was  = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
+	$code = 404;
+	$seen = array();
+	$GLOBALS['server'] = static function ( $url ) use ( &$code, &$seen ) {
+		$seen[] = $url;
+		$home   = '<link href="/wp-content/cache/min/1/a.css?ver=2&#038;x=1"><link href="https://cdn.example.net/wp-content/cache/min/1/b.css"><link href="/wp-content/themes/x/style.css">';
+		return false === strpos( $url, '/cache/min/' ) ? array( 'code' => 200, 'headers' => array(), 'body' => $home ) : array( 'code' => $code, 'headers' => array(), 'body' => '' );
+	};
+	$do( 0 );
+	same( 'B5 a file is lost: the pages are cleared once more', array( array( 'pages', 'css', 'minify', 'pages', 'pages' ), 2, home_url( '/wp-content/cache/min/1/a.css?ver=2&x=1' ) ), array( $GLOBALS['steps'], count( $seen ), $seen[1] ) );
+	$code = 200;
+	$do( 0 );
+	same( 'B5 all files are there', array( 'pages', 'css', 'minify', 'pages' ), $GLOBALS['steps'] );
+	$GLOBALS['server'] = $was;
 	foreach ( array( 1, 2, 3, 4 ) as $stop ) {
 		same( "B5 PHP stops at step $stop", false, $do( $stop ) );
 		$GLOBALS['stop_at'] = 0;

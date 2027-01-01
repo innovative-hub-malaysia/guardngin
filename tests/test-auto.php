@@ -794,9 +794,10 @@ group( 'the dashboard says all', static function () {
 	$card = $show( GuardNgin_Tools::item( 'forms-send', 'ask', 'Form without address', 'It goes to office@example.com, page https://www.example.com/contact/' ) );
 	same( 'all: address and page', array( 1, 1 ), array( substr_count( $card, 'office@example.com' ), substr_count( $card, 'https://www.example.com/contact/' ) ) );
 	$GLOBALS['no_file_mods'] = true;
-	$card                    = $show( Auto_Updates::point() );
+	$point                   = Auto_Updates::point();
+	$card                    = $show( $point );
 	unset( $GLOBALS['no_file_mods'] );
-	same( 'all: who can solve it, given by the point itself', array( 1, 1 ), array( substr_count( $card, 'Needs hosting access' ), substr_count( $card, 'Ask the hosting company to remove that line' ) ) );
+	same( 'all: who can solve it is in the data, and no task for a reader who has nothing to do', array( 'hosting', 1, 0, 0 ), array( $point['where'], substr_count( $point['detail'], 'Ask the hosting company to remove that line' ), substr_count( $card, '<dt>Needs</dt>' ), substr_count( $card, 'Ask the hosting' ) ) );
 } );
 
 group( 'header', static function () {

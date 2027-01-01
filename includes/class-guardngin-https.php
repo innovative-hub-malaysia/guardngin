@@ -918,6 +918,7 @@ class GuardNgin_Https {
 				self::$mine = '';
 				delete_option( self::OPEN );
 				self::remember( $old );
+				GuardNgin_New_Address::changed( $old['home'], true ); // lane missing: the last step, in a new request.
 				return array( 'ok' => true, 'message' => 'The addresses of the website start with https now. Tested on the website. Everybody who was logged in must log in once more.' . ( self::$old_page ? ' A cache before the website still holds an old page (' . self::$old_page . '). Clear the cache of the hosting company or of Cloudflare.' : '' ) . GuardNgin_Rocket_Lists::left( array( self::host(), self::other() ) ), 'old' => $old, 'new' => $new );
 			},
 			'https-address'
@@ -1026,8 +1027,12 @@ class GuardNgin_Https {
 		}
 	}
 
-	/** Saved pages, styles and sitemaps hold the old addresses. */
-	private static function clear() {
+	/**
+	 * Saved sitemaps hold the old addresses.
+	 *
+	 * @return bool Is there a plugin that saves them?
+	 */
+	public static function new_sitemaps() {
 		foreach ( self::sitemaps() as $class ) {
 			try {
 				call_user_func( array( $class, 'invalidate_storage' ) );
@@ -1035,9 +1040,15 @@ class GuardNgin_Https {
 				GuardNgin_Quiet::log( $e->getMessage(), $e->getFile(), $e->getLine() );
 			}
 		}
+		return (bool) self::sitemaps();
+	}
+
+	/** Saved pages, styles and sitemaps hold the old addresses. */
+	private static function clear() {
+		self::new_sitemaps();
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			GuardNgin_Rocket_Lists::clear( array( self::host(), self::other() ) ); // First: a page that is saved in between would get the old addresses again.
-			GuardNgin_Fixes::do_rocket_bloat(); // Divi's files too.
+			GuardNgin_Fixes::do_rocket_bloat( true, false ); // Divi's files too. This change opens the pages itself.
 			return;
 		}
 		if ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'do_remove_static_resources' ) ) {
@@ -1432,8 +1443,10 @@ class GuardNgin_Https {
 			return self::say( 'write' );
 		}
 		$more .= GuardNgin_Rules::leave_https() ? '' : ' Files in uploads still lead to https, because GuardNgin could not change uploads/.htaccess.';
-		$is = ! $old || self::restore( $old );
+		$now = (string) get_option( 'home' );
+		$is  = ! $old || self::restore( $old );
 		self::clear();
+		GuardNgin_New_Address::changed( $now, true ); // lane missing: the last step, in a new request.
 		delete_option( self::STATE );
 		return array(
 			'ok'      => true,

@@ -382,6 +382,6 @@ group( 'ignored: the page', static function () {
 	ignored_files( array( 'new.php' => IGNORED_EVIL ) );
 	ignored_night();
 	$html = GuardNgin_Board::board();
-	same( 'page: both are here again, and why', array( 2, 1 ), array( substr_count( $html, 'Somebody ignored this before. It has changed since then, so it is here again.' ), preg_match( '~<h2>Needs you now</h2>~', $html ) ) );
+	same( 'page: both are here again, and why', array( 2, 1 ), array( substr_count( gn_above( $html ), 'Somebody ignored this before. It has changed since then, so it is here again.' ), preg_match( '~<h2>Needs you now</h2>~', $html ) ) );
 	wipe( WP_CONTENT_DIR );
 } );

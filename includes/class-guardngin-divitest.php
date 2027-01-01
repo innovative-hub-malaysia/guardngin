@@ -46,7 +46,8 @@ class GuardNgin_Divitest {
 	/**
 	 * What is known about this form.
 	 *
-	 * @var array id, title, page (0 = the home page), pages (how many), set (settings), unique, fields (ids).
+	 * @var array id, title, page (0 = the home page), part (it is shown by conditions, so its page has to be found), first (page to begin with), pages (how many), set (settings),
+	 *            unique, fields (ids).
 	 */
 	private $is;
 
@@ -127,17 +128,18 @@ class GuardNgin_Divitest {
 		$parts     = "'" . implode( "','", self::PARTS ) . "'";
 		$rows      = $wpdb->get_results( "SELECT ID, post_type, post_title, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND ( post_type IN (" . GuardNgin_Tools::sql_types() . ") OR post_type IN ( $parts ) ) AND post_content LIKE '%[et_pb_contact_form %' ORDER BY post_type = 'page' DESC, ID LIMIT 200" );
 		foreach ( (array) $rows as $row ) {
-			$page = in_array( $row->post_type, self::PARTS, true ) ? ( 'et_pb_layout' === $row->post_type ? self::page_with( (int) $row->ID ) : 0 ) : (int) $row->ID;
+			$page = in_array( $row->post_type, self::PARTS, true ) ? ( 'et_pb_layout' === $row->post_type ? GuardNgin_Places::used( (int) $row->ID ) : 0 ) : (int) $row->ID; // 0 = shown by conditions.
 			if ( null === $page ) {
 				continue; // Only in the library of Divi.
 			}
+			$page = (int) $page; // In doubt its page has to be found.
 			foreach ( self::in_text( $row->post_content ) as $n => $form ) {
 				$id = self::FIRST + hexdec( substr( md5( (string) wp_json_encode( $form['set'] ) ), 0, 7 ) );
 				if ( isset( self::$all[ $id ] ) ) {
 					++self::$all[ $id ]->is['pages'];
 				} elseif ( count( self::$all ) < self::MAX ) {
 					$title            = trim( wp_strip_all_tags( (string) $row->post_title ) );
-					self::$all[ $id ] = new self( $form + array( 'id' => $id, 'title' => ( '' === $title ? 'Divi ' . (int) $row->ID : $title ) . ( $n ? ' (' . ( $n + 1 ) . ')' : '' ), 'page' => $page, 'pages' => 1 ) );
+					self::$all[ $id ] = new self( $form + array( 'id' => $id, 'title' => ( '' === $title ? 'Divi ' . (int) $row->ID : $title ) . ( $n ? ' (' . ( $n + 1 ) . ')' : '' ), 'page' => $page, 'part' => 0 === $page, 'first' => $page ? 0 : GuardNgin_Places::first( (int) $row->ID ), 'pages' => 1 ) );
 				}
 			}
 		}
@@ -145,15 +147,58 @@ class GuardNgin_Divitest {
 	}
 
 	/**
-	 * A published page that shows this part of the library.
+	 * Find the page of a form that is shown by conditions.
 	 *
-	 * @param int $id Part.
-	 * @return int|null
+	 * @return bool False = the time is up, ask again.
 	 */
-	private static function page_with( $id ) {
-		global $wpdb;
-		$page = $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_content LIKE %s AND post_status = 'publish' AND post_type IN (" . GuardNgin_Tools::sql_types() . ") ORDER BY post_type = 'page' DESC LIMIT 1", '%' . $wpdb->esc_like( 'global_module="' . $id . '"' ) . '%' ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- names of post types, escaped.
-		return $page ? (int) $page : null;
+	public function locate() {
+		if ( ! $this->is['part'] || isset( $this->is['found'] ) ) {
+			return true;
+		}
+		list( $key, $has, $first ) = $this->thing();
+		$page                      = GuardNgin_Places::find( $key, $has, $first );
+		if ( false === $page ) {
+			$this->is['page'] = GuardNgin_Places::known( $key );
+			return false;
+		}
+		$this->at( $page );
+		return true;
+	}
+
+	/**
+	 * What to look for, for a search for many things.
+	 *
+	 * @return array|null Name, function and first page, see GuardNgin_Places::find(). Null = its page is known.
+	 */
+	public function thing() {
+		return $this->is['part'] ? array(
+			'divi-' . $this->is['id'],
+			function ( $html ) {
+				return (bool) array_filter( self::parse( $html ), array( $this, 'is_it' ) );
+			},
+			$this->is['first'],
+		) : null;
+	}
+
+	/**
+	 * The answer of a search.
+	 *
+	 * @param int|null $page Page, 0 = the home page, null = not seen.
+	 */
+	public function at( $page ) {
+		$this->is['page']  = (int) $page;
+		$this->is['found'] = null !== $page;
+	}
+
+	/**
+	 * Is this form of a finished page the one of this object?
+	 *
+	 * @param array $form See parse().
+	 * @return bool
+	 */
+	private function is_it( $form ) {
+		// Pages that were saved long ago have no such id.
+		return '' !== $this->is['unique'] && '' !== $form['unique'] ? $form['unique'] === $this->is['unique'] : array_map( 'strtolower', array_column( $form['fields'], 'id' ) ) === $this->is['fields'];
 	}
 
 	/**
@@ -206,7 +251,7 @@ class GuardNgin_Divitest {
 	 * @return string
 	 */
 	public function url() {
-		return $this->is['page'] ? (string) get_permalink( $this->is['page'] ) : home_url( '/' );
+		return GuardNgin_Places::url( $this->is['page'] );
 	}
 
 	/**
@@ -219,6 +264,13 @@ class GuardNgin_Divitest {
 		if ( null !== $this->view && ! $again ) {
 			return $this->view;
 		}
+		if ( ! $this->locate() && ! $this->is['page'] ) {
+			return array( 'why' => 'GuardNgin still looks for its page. Send the test again.', 'try' => true );
+		}
+		if ( isset( $this->is['found'] ) && ! $this->is['found'] ) {
+			$this->view = array( 'why' => 'It is in a part that the theme shows by conditions. GuardNgin did not see it on the pages that it opened, such as the home page, so its page is not known.', 'try' => false );
+			return $this->view;
+		}
 		// No saved page has this address, so WordPress makes the page new.
 		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_form', wp_rand( 100000, 999999 ), $this->url() ), array( 'timeout' => GuardNgin_Job::cap( 20 ) ) );
 		if ( 200 !== $r['code'] ) {
@@ -227,8 +279,7 @@ class GuardNgin_Divitest {
 		}
 		$all = self::parse( $r['body'] );
 		foreach ( $all as $form ) {
-			// Pages that were saved long ago have no such id.
-			if ( '' !== $this->is['unique'] && '' !== $form['unique'] ? $form['unique'] === $this->is['unique'] : array_map( 'strtolower', array_column( $form['fields'], 'id' ) ) === $this->is['fields'] ) {
+			if ( $this->is_it( $form ) ) {
 				$this->view = $form + array( 'why' => $form['open'] ? '' : 'The page shows the form without its fields: ' . $this->url() . '.', 'try' => false );
 				return $this->view;
 			}

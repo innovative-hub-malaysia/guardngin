@@ -421,6 +421,22 @@ group( 'tables: the point', static function () {
 	same( 'point: they stay', array( 'info', 'Tables that stay MyISAM: 1' ), array( $point()['status'], $point()['title'] ) );
 	isam( array( 'ab_b' => 'InnoDB' ) );
 	same( 'point: none', null, $point() );
+	// lane missing: the tables of GuardNgin itself. It changes them without a word, or they stay without a word.
+	$own = array( 'ab_guardngin_redirects' => 'MyISAM', 'ab_guardngin_missed' => 'MyISAM', 'ab_guardngin_copy' => 'MyISAM', 'ab_2_guardngin_missed' => 'MyISAM' );
+	$db  = isam( $own );
+	same( 'point: not about the own tables', array( null, array_fill_keys( array_keys( $own ), 'InnoDB' ), null ), array( $point(), $db->type, $point() ) );
+	$db = isam( $own + array( 'ab_a' => 'MyISAM', 'ab_x_guardngin_missed' => 'MyISAM' ) );
+	same( 'point: only the others count', array( 'Tables of the old type MyISAM: 2', 'MyISAM', 'InnoDB' ), array( $point()['title'], $db->type['ab_a'], $db->type['ab_guardngin_missed'] ) );
+	$db       = isam( $own );
+	$db->inno = 'NO';
+	same( 'point: no InnoDB, and no warning about the own tables', array( null, $own ), array( $point(), $db->type ) );
+	$db = isam( $own, array( 'no' => array( 'ab_guardngin_missed' => 'x' ) ) );
+	same( 'point: the database said no to one', array( null, 'MyISAM', 'InnoDB' ), array( $point(), $db->type['ab_guardngin_missed'], $db->type['ab_guardngin_copy'] ) );
+	$db                   = isam( $own );
+	GuardNgin_Again::$now = true;
+	$point();
+	GuardNgin_Again::$now = false;
+	same( 'point: every hour nothing is changed', $own, $db->type );
 	// Enquiries of a plugin that is gone are nobody's work now.
 	house( array( 'plugins/hello/hello.php' => '<?php' ), array( 'ab_cf7_vdata' => 5, 'ab_cf7_vdata_entry' => 9, 'ab_gf_entry' => 2 ) );
 	$say = tables();
