@@ -674,7 +674,8 @@ class GuardNgin_Redirect_Move {
 		$own  = array_flip( array_map( 'intval', (array) $own ) );
 		$lost = array();
 		foreach ( $list['rows'] as $row ) {
-			if ( ! isset( $own[ (int) $row->ref ] ) ) {
+			// One that is off there, or that never works because another one takes its address first, does nothing. A person may have deleted it here.
+			if ( 2 === $row->active && ! isset( $own[ (int) $row->ref ] ) ) {
 				$lost[] = self::short( $row->old );
 			}
 		}

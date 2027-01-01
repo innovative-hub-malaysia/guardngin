@@ -2095,6 +2095,16 @@ group( 'redirect: the move', static function () {
 	$ref = (int) $GLOBALS['wpdb']->get_var( "SELECT ref FROM wp_guardngin_redirects WHERE made = 'move' LIMIT 1" );
 	$is  = $sql( "UPDATE wp_guardngin_redirects SET made = 'hand' WHERE ref = $ref AND made = 'move'", "UPDATE wp_guardngin_redirects SET made = 'move' WHERE ref = $ref AND made = 'hand'" );
 	same( 'goes: a redirect is not in GuardNgin any more', array( true, '' ), array( 0 === strpos( $is[0], 'GuardNgin does not have these of its redirects: /' ), $is[1] ) );
+	// One that does nothing there (off, or the second one for an address) is not missed here. One that works is.
+	$idle = $GLOBALS['wpdb']->get_col( "SELECT ref FROM wp_guardngin_redirects WHERE made = 'move' AND active <> 1" );
+	same( 'goes: there are some that do nothing', true, count( $idle ) > 0 );
+	foreach ( $idle as $ref ) {
+		same( "goes: somebody deleted $ref here, which did nothing", array( '', '' ), $sql( "UPDATE wp_guardngin_redirects SET made = 'hand' WHERE ref = $ref AND made = 'move'", "UPDATE wp_guardngin_redirects SET made = 'move' WHERE ref = $ref AND made = 'hand'" ) );
+	}
+	foreach ( $GLOBALS['wpdb']->get_col( "SELECT ref FROM wp_guardngin_redirects WHERE made = 'move' AND active = 1" ) as $ref ) {
+		$is = $sql( "UPDATE wp_guardngin_redirects SET made = 'hand' WHERE ref = $ref AND made = 'move'", "UPDATE wp_guardngin_redirects SET made = 'move' WHERE ref = $ref AND made = 'hand'" );
+		same( "goes: $ref works, so it keeps the plugin", array( true, '' ), array( 0 === strpos( $is[0], 'GuardNgin does not have these of its redirects: /' ), $is[1] ) );
+	}
 	$was    = $GLOBALS['wpdb'];
 	$broken = static function ( $part ) use ( $was, $m ) {
 		$GLOBALS['wpdb'] = new class( $was, $part ) {
