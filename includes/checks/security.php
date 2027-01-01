@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // GuardNgin_Watch loads this file by itself. And in the request that updates GuardNgin, guardngin_load_checks() is still the one of
 // the version before.
-foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory', /* lane 155 */ 'strong', /* lane names */ 'editor', 'editor-off', 'names' ) as $guardngin_file ) {
+foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory', /* lane log */ 'copies', 'leftovers', 'old-ini', /* lane 155 */ 'strong', /* lane names */ 'editor', 'editor-off', 'names' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -371,11 +371,18 @@ class GuardNgin_Check_Security {
 				$found[ $file ] = str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $file ) ) . ' (' . implode( ', ', $open ) . ')' . ( $time ? ', from ' . wp_date( 'Y-m-d', $time ) : '' ) . '. ' . ( null === $says ? 'It is not known if PHP reads it' : ( $says ? 'PHP reads it for the files in this folder' : 'PHP does not read it on this server' ) );
 			}
 		}
-		$exact = $found ? GuardNgin_Ignored::exact( array_values( $found ), array_keys( $found ) ) : array();
-		if ( $found && ! $sure && 1 === count( $found ) ) {
+		// lane log: one old file in wp-content goes by itself, and a notice stays.
+		if ( ! $found ) {
+			return GuardNgin_Old_Ini::notice();
+		}
+		if ( GuardNgin_Old_Ini::goes( array_keys( $found ) ) ) {
+			return array( GuardNgin_Old_Ini::item( current( $found ) ) );
+		}
+		$exact = GuardNgin_Ignored::exact( array_values( $found ), array_keys( $found ) );
+		if ( ! $sure && 1 === count( $found ) ) {
 			return array( $t::item( 'security-php-look', 'ask', 'A settings file of PHP with an empty line for closed functions', current( $found ) . '. Nothing stands behind this setting. Most times nobody meant anything by that, but an old break-in can leave such a file too. Who made it, and why? GuardNgin deletes nothing here.' ) + $exact );
 		}
-		return $found ? array( $t::item( 'security-php-opened', 'ask', 'Settings files of PHP that open closed functions: ' . count( $found ), $t::join( array_values( $found ), 4 ) . '. An old break-in often leaves such a file. Ask the hosting company for a copy, and for everything else that was written on that day. GuardNgin deletes nothing here.' ) + $exact ) : array();
+		return array( $t::item( 'security-php-opened', 'ask', 'Settings files of PHP that open closed functions: ' . count( $found ), $t::join( array_values( $found ), 4 ) . '. An old break-in often leaves such a file. Ask the hosting company for a copy, and for everything else that was written on that day. GuardNgin deletes nothing here.' ) + $exact );
 	}
 
 	/**
@@ -832,8 +839,10 @@ class GuardNgin_Check_Security {
 		$n   = $job && isset( $job->data['home'] ) ? $job->data['home'] : 0;
 		$did = false;
 		do {
-			if ( $did && $job && ! GuardNgin_Job::more( 6 ) ) {
+			// The first question waits for a new request too, but only once: that one can begin as late.
+			if ( $job && ! GuardNgin_Job::more( 6 ) && ( $did || empty( $job->data['late'] ) ) ) {
 				$job->data['home'] = $n;
+				$job->data['late'] = true;
 				return null;
 			}
 			$did = true;

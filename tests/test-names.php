@@ -178,7 +178,7 @@ group( 'names: who, and which name', static function () {
 	names_site(
 		array(
 			1  => array( 'kim88', 'kim88' ),
-			2  => array( 'lee', 'lee', 'editor' ),
+			2  => array( 'mia', 'mia', 'editor' ),
 			3  => array( 'ana', 'Ana', 'author' ),
 			4  => array( 'joe', 'Joe Tan', 'author' ),
 			5  => array( 'buyer', 'buyer', 'customer' ),
@@ -186,10 +186,10 @@ group( 'names: who, and which name', static function () {
 			7  => array( 'tom@shop.test', 'tom@shop.test', 'shop_manager' ),
 			8  => array( 'sam', 'sam', 'contributor' ),
 		),
-		array( 1 => array( 'first_name' => ' Kim ', 'last_name' => 'Tan' ), 2 => array( 'first_name' => 'Lee' ), 7 => array( 'first_name' => 'tom@shop.test' ), 8 => array( 'last_name' => "O'Neil" ) )
+		array( 1 => array( 'first_name' => ' Kim ', 'last_name' => 'Tan' ), 2 => array( 'first_name' => 'Mia' ), 7 => array( 'first_name' => 'tom@shop.test' ), 8 => array( 'last_name' => "O'Neil" ) )
 	);
 	$p = $N::people();
-	same( 'names: first and last name, or the name of the website', array( 1 => array( 'kim88', 'Kim Tan' ), 2 => array( 'lee', 'Blue & Green' ), 7 => array( 'tom@shop.test', 'Blue & Green' ), 8 => array( 'sam', "O'Neil" ) ), $p['todo'] );
+	same( 'names: first and last name, or the name of the website', array( 1 => array( 'kim88', 'Kim Tan' ), 2 => array( 'mia', 'Blue & Green' ), 7 => array( 'tom@shop.test', 'Blue & Green' ), 8 => array( 'sam', "O'Neil" ) ), $p['todo'] );
 	same( 'names: a name that somebody wrote is for a person, customers are left alone', array( array( 'ana' ), array() ), array( $p['ask'], $p['kept'] ) );
 	$i = $N::item();
 	same( 'names: the point', array( 'fix', 'public-name', 'The public name shows the login name: 4' ), array( $i['status'], $i['fix'], $i['title'] ) );
@@ -216,7 +216,7 @@ group( 'names: the fix, and Undo for each person', static function () {
 	$F    = 'GuardNgin_Fixes';
 	$N    = 'GuardNgin_Names';
 	$keep = $GLOBALS['wpdb'];
-	$all  = array( 1 => array( 'kim88', 'kim88', 'administrator', 70 ), 2 => array( 'lee', 'lee', 'editor' ), 3 => array( 'joe', 'joe', 'author' ) );
+	$all  = array( 1 => array( 'kim88', 'kim88', 'administrator', 70 ), 2 => array( 'mia', 'mia', 'editor' ), 3 => array( 'joe', 'joe', 'author' ) );
 	$meta = array( 1 => array( 'first_name' => 'Kim', 'last_name' => 'Tan' ) );
 	names_site( $all, $meta );
 	$GLOBALS['asked'] = array();
@@ -233,10 +233,10 @@ group( 'names: the fix, and Undo for each person', static function () {
 	same( 'names: one repair, not three', 1, $F::did() );
 	// Undo of one.
 	$r = $F::undo( $log[1]['key'] );
-	same( 'names: Undo of the second one only', array( true, array( 1 => 'Kim Tan', 2 => 'lee', 3 => 'Blue & Green' ) ), array( $r['ok'], $GLOBALS['wpdb']->names() ) );
-	same( 'names: that one stays so, and the fix goes on for others', array( array( 'lee' ), array(), null, 'info' ), array( $N::people()['kept'], $N::people()['todo'], $F::off( 'public-name' ), $N::item()['status'] ) );
+	same( 'names: Undo of the second one only', array( true, array( 1 => 'Kim Tan', 2 => 'mia', 3 => 'Blue & Green' ) ), array( $r['ok'], $GLOBALS['wpdb']->names() ) );
+	same( 'names: that one stays so, and the fix goes on for others', array( array( 'mia' ), array(), null, 'info' ), array( $N::people()['kept'], $N::people()['todo'], $F::off( 'public-name' ), $N::item()['status'] ) );
 	$GLOBALS['wpdb']->people[4] = (object) array( 'ID' => '4', 'user_login' => 'new', 'display_name' => 'new', 'role' => 'editor', 'post' => 0 );
-	same( 'names: a new person', array( true, 'lee', 'Blue & Green' ), array( $F::apply( 'public-name', 'automatic' )['ok'], $GLOBALS['wpdb']->people[2]->display_name, $GLOBALS['wpdb']->people[4]->display_name ) );
+	same( 'names: a new person', array( true, 'mia', 'Blue & Green' ), array( $F::apply( 'public-name', 'automatic' )['ok'], $GLOBALS['wpdb']->people[2]->display_name, $GLOBALS['wpdb']->people[4]->display_name ) );
 	// Somebody changed it since.
 	$GLOBALS['wpdb']->people[1]->display_name = 'Kim T.';
 	$r = $F::undo( $log[0]['key'] );
@@ -254,15 +254,15 @@ group( 'names: the fix, and Undo for each person', static function () {
 			return 'kim88' === $GLOBALS['wpdb']->people[1]->display_name ? $old( $url ) : array( 'code' => $code, 'headers' => array(), 'body' => $body );
 		};
 		$r = $F::apply( 'public-name', 'automatic' );
-		same( "names: $name after it, all old names are back", array( false, array( 1 => 'kim88', 2 => 'lee', 3 => 'joe' ), false, 1 ), array( $r['ok'], $GLOBALS['wpdb']->names(), get_option( $N::DONE ), count( $F::log() ) ) );
+		same( "names: $name after it, all old names are back", array( false, array( 1 => 'kim88', 2 => 'mia', 3 => 'joe' ), false, 1 ), array( $r['ok'], $GLOBALS['wpdb']->names(), get_option( $N::DONE ), count( $F::log() ) ) );
 	}
 	// Somebody saves the profile between reading and writing.
 	names_site( $all, $meta );
 	$GLOBALS['wpdb']->between = static function ( $id ) {
-		2 === (int) $id && $GLOBALS['wpdb']->people[2]->display_name = 'Lee Wong';
+		2 === (int) $id && $GLOBALS['wpdb']->people[2]->display_name = 'Mia Wong';
 	};
 	$F::apply( 'public-name', 'automatic' );
-	same( 'names: the name of a person wins', array( 1 => 'Kim Tan', 2 => 'Lee Wong', 3 => 'Blue & Green' ), $GLOBALS['wpdb']->names() );
+	same( 'names: the name of a person wins', array( 1 => 'Kim Tan', 2 => 'Mia Wong', 3 => 'Blue & Green' ), $GLOBALS['wpdb']->names() );
 	same( 'names: and has no line', array( 1, 3 ), get_option( $N::DONE ) );
 	$GLOBALS['wpdb'] = $keep;
 } );
@@ -275,16 +275,16 @@ group( 'names: stopped half-way, and many', static function () {
 		return substr( sha1( $name ), 0, 12 );
 	};
 	$open = static function ( $open ) use ( $F, $sum ) {
-		names_site( array( 1 => array( 'kim88', 'Blue & Green' ), 2 => array( 'lee', 'lee' ), 3 => array( 'joe', 'Blue & Green' ) ) );
+		names_site( array( 1 => array( 'kim88', 'Blue & Green' ), 2 => array( 'mia', 'mia' ), 3 => array( 'joe', 'Blue & Green' ) ) );
 		$GLOBALS['options'][ $F::LOG ] = array( array( 'key' => 'k', 'time' => time() - 200, 'fix' => 'public-name', 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'undone' => 0, 'old' => array(), 'new' => array( 'people' => array_fill_keys( array( 1, 2, 3 ), $sum( 'Blue & Green' ) ) ), 'open' => $open ) );
 		$F::finish_open();
 	};
 	$open( 0 );
 	same( 'stopped: who has the new name keeps it, each with a line', array( array( true, true ), array( 'k', 'k-1' ), array( 1, 3 ), false ), array( array_column( $F::log(), 'ok' ), array_column( $F::log(), 'key' ), get_option( $N::DONE ), $F::is_open( 'public-name' ) ) );
-	same( 'stopped: Undo of both', array( true, true, array( 1 => 'kim88', 2 => 'lee', 3 => 'joe' ) ), array( $F::undo( 'k' )['ok'], $F::undo( 'k-1' )['ok'], $GLOBALS['wpdb']->names() ) );
+	same( 'stopped: Undo of both', array( true, true, array( 1 => 'kim88', 2 => 'mia', 3 => 'joe' ) ), array( $F::undo( 'k' )['ok'], $F::undo( 'k-1' )['ok'], $GLOBALS['wpdb']->names() ) );
 	same( 'stopped: the third one has its turn in the next round', array( 2 ), array_keys( $N::people()['todo'] ) );
 	$open( $F::TRIES );
-	same( 'stopped every time: the old names are back', array( array( false ), array( 1 => 'kim88', 2 => 'lee', 3 => 'joe' ) ), array( array_column( $F::log(), 'ok' ), $GLOBALS['wpdb']->names() ) );
+	same( 'stopped every time: the old names are back', array( array( false ), array( 1 => 'kim88', 2 => 'mia', 3 => 'joe' ) ), array( array_column( $F::log(), 'ok' ), $GLOBALS['wpdb']->names() ) );
 
 	$many = array();
 	for ( $n = 1; $n <= 45; $n++ ) {

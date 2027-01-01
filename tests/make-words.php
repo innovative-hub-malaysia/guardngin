@@ -18,7 +18,7 @@
 const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
-const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|more-memory) \(|rights-open$|left$|left-includes$|left-logs$|left-memory$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
+const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
@@ -138,6 +138,8 @@ const GN_LINE = array(
 	'security-hsts'         => 'The button tests the website and goes back when something does not work.',
 	'security-includes'     => 'The button tests the website and goes back when something does not work.',
 	'php-memory'            => 'The button tests the website and goes back when something does not work.', // lane memory
+	'php-values'            => 'The button tests the website and goes back when something does not work.', // lane values
+	'house-files-open'      => 'The button tests the website and goes back when something does not work.',
 	'php-memory (full)'     => 'The button tests the website and goes back when something does not work.',
 	'security-https-address' => 'The button tests the website and goes back when something does not work.',
 	'security-https-redirect (rule)' => 'The button tests the website and goes back when something does not work.',
@@ -173,6 +175,7 @@ const GN_BUTTONS = array(
 	'hsts-end'           => 'Fix',
 	'close-includes'     => 'Fix',
 	'close-logs'         => 'Fix', // lane log
+	'old-php-ini'        => 'Delete it', // lane log
 	'https-address'      => 'Fix',
 	'rocket-lists'       => 'Fix',
 	'force-https'        => 'Fix',
@@ -197,6 +200,7 @@ const GN_BUTTONS = array(
 	'robot-off'          => 'Turn off',
 	// lane memory
 	'more-memory'        => 'Fix',
+	'raise-values'       => 'Fix', // lane values
 	// lane 155
 	'mailbox-space'      => 'There is space again',
 	'redirect-okay'      => 'They are right',
@@ -231,6 +235,7 @@ const GN_ASKS = array(
 	'hsts-end'           => array( 'ask' => 'Take out the old line about the safe address?', 'text' => 'It is not needed any more. Visitors notice nothing.', 'yes' => 'Take it out' ),
 	'close-includes'     => array( 'ask' => 'Close the inner files of WordPress?', 'text' => 'Strangers cannot open them directly any more. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Close them', 'back' => 'Strangers can open the inner files of WordPress again.' ),
 	'close-logs'         => array( 'ask' => 'Close the lists of errors for strangers?', 'text' => 'Strangers cannot open them any more, and the hosting company still can. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Close them', 'back' => 'Strangers can open the lists of errors again.' ), // lane log
+	'old-php-ini'        => array( 'ask' => 'Delete the old settings file?', 'text' => 'Nothing on the website needs it. GuardNgin keeps a copy for 30 days, and tests the website after that.', 'yes' => 'Delete it', 'back' => 'GuardNgin puts the file back from its copy. It is better without it.' ), // lane log
 	'end-old-logins'     => array( 'ask' => 'End the old logins of administrators?', 'text' => 'These people have to log in again. Nothing else changes.', 'yes' => 'End them' ),
 	'webp-rule'          => array( 'ask' => 'Send the small images to visitors?', 'text' => 'The images themselves stay as they are. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'Visitors get the big images again. All small copies stay on the server.' ),
 	'webp-out'           => array( 'ask' => 'Stop sending the small images?', 'text' => 'Visitors get the big images again. All small copies stay on the server.', 'yes' => 'Stop it' ),
@@ -284,6 +289,8 @@ const GN_ASKS = array(
 	// lane names
 	'editor-off'         => array( 'ask' => 'Turn off the editor for code?', 'text' => 'Nobody can change the files of plugins and designs inside WordPress then. Updates work as before.', 'yes' => 'Turn it off', 'back' => 'Administrators can change the code inside WordPress again.' ),
 	'public-name'        => array( 'ask' => 'Give these people another public name?', 'text' => 'Visitors see the first and last name, or the name of the website. The login stays the same.', 'yes' => 'Change the public names', 'back' => 'The public name of this person is the login name again. GuardNgin does not change it any more.' ),
+	// lane values
+	'raise-values'       => array( 'ask' => 'Raise the PHP values of this website?', 'text' => 'Larger uploads and backups come to their end then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Raise them', 'back' => 'The website has the PHP values of the hosting company again. A large upload may stop half-way.' ),
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */

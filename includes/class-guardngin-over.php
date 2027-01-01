@@ -275,6 +275,9 @@ class GuardNgin_Over {
 		$over  = array();
 		foreach ( isset( $sum['groups'] ) ? $sum['groups'] : self::recent( self::groups( $sum['list'] ) ) as $g ) {
 			$g += self::judge( $g, $now, $seen ? min( $seen, $now - HOUR_IN_SECONDS ) : $now - HOUR_IN_SECONDS, (bool) $blind );
+			if ( ! empty( $g['raised'] ) && ! $bad && ! $open && $pages ) {
+				continue; // lane slow: no page could be looked at. So nobody says "over", and it is no work for a person either.
+			}
 			// The second one: it was older than 7 days, and has got over since recent().
 			// lane slow: the raise of the memory was tested with pages already. So only a page with an error speaks against it.
 			if ( ( $g['over'] && ! $blind && ( count( $open ) === count( $pages ) || ( ! empty( $g['raised'] ) && ! $bad ) ) ) || ( ! $g['n'] && ! $g['goes'] ) ) {
@@ -327,6 +330,9 @@ class GuardNgin_Over {
 			sort( $bad );
 			sort( $what );
 			$red[0] += GuardNgin_Ignored::exact( array( 'pages' => $bad, 'code' => array_values( array_unique( $what ) ) ) );
+		}
+		if ( ! $still && ! $over ) {
+			return $red; // lane slow
 		}
 		if ( ! $still ) {
 			$last = max( array_column( $over, 'last' ) );

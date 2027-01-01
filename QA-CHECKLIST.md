@@ -135,6 +135,9 @@
 - [ ] The same while a round rests (every page without a cache gives 500, `guardngin_round_part` is planned 10 minutes later): after the next request of the timer it is raised, and the round goes on in the same minute, not after the rest
 - [ ] The same with `wp-content/mu-plugins` closed for WordPress (555), under PHP-FPM: the lines are at the end of `.user.ini`, those of All-In-One Security stay, and History says it some minutes later. Stop PHP between two steps: the next request ends it
 - [ ] Undo in History: the file goes and does not come back at night. Deactivate and delete GuardNgin: nothing stays in `mu-plugins` and `.user.ini`
+- [ ] PHP-FPM with `upload_max_filesize = 2M`, `post_max_size = 8M`, `max_input_vars = 1000` and a `.user.ini` of All-In-One Security: some minutes after the check a page has 128M and 5000, the lines of the firewall stay, and History has one line. Undo: the file is exactly as before
+- [ ] The same with `php_admin_value[upload_max_filesize]`: the others are raised, and one notice names this one. All five locked: one notice, no file
+- [ ] The same where the web server sends `.user.ini` to a visitor: 0600 closes it, or everything goes back. Stop PHP between two steps: the next request ends it
 - [ ] Raise it to 256M, then let a PHP with 128M stop on the same log a day later: "Some requests had too little memory" under "To do", never under "Needs you now"
 - [ ] Let the website answer 500 in the middle of a round: 20 minutes later the dashboard and `wp guardngin log` say since when the check stands still, and "(500)"
 - [ ] An update of GuardNgin in the middle of a round at night: the round comes again with the first visitor after 1 to 3 minutes
@@ -326,4 +329,5 @@
 - [ ] A website whose pages take 4 seconds, and 15 now and then: after one night no rule in uploads, no rights and no privacy page are left to do, and History has no line "could not be tested"
 - [ ] The same with a website that never answers itself: everything is as before, one line in History for each repair, and the next night tries it again
 - [ ] A website with 128 MB for a page that breaks off often: as soon as GuardNgin has raised the memory, "The website breaks off again and again" and "Serious PHP errors" are gone with the next check. An error with another reason stays
+- [ ] The same website, its theme keeps letters small on a phone and a page loads an image with http: after one night both are repaired. Stop the web server in the middle of the test (between "half" in the log and its end), and start it again after 6 minutes: the change is tested and stays, or the old value is back
 - [ ] A home page that answers with an error once: no point "The website cannot open its own home page". With an error every time: the point is there

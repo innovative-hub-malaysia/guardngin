@@ -48,6 +48,36 @@ class GuardNgin_Clean_List {
 		'managewp'     => array( 'google-site-kit', 'breeze' ),
 	);
 
+	/**
+	 * lane log. Folders of this list that go by themselves, 30 days after their plugin, and why that is safe. In wp-content. The other
+	 * folders of the list wait for a click: wflogs and uploads/sucuri can be a proof after a break-in, w3tc-config holds settings of a
+	 * person, and saved pages of another plugin can still use the files in cache/autoptimize.
+	 *
+	 * Not in the list at all: litespeed (the plugin takes it away itself, and older versions kept copies of settings in it) and
+	 * wphb-cache (it holds PHP files with settings). Folders with files of people never come here, see VISITORS.
+	 */
+	const SAFE = array(
+		'uploads/wpo'               => 'only logs of WP-Optimize are in it',
+		'cache/wpo-cache'           => 'only saved pages are in it, and WP-Optimize made them from the pages of this website',
+		'wphb-logs'                 => 'only logs of Hummingbird are in it',
+		'uploads/smush'             => 'only logs of Smush are in it',
+		'uploads/really-simple-ssl' => 'only a list of known security holes is in it, which the plugin had downloaded',
+	);
+
+	/**
+	 * lane log. Folders with files or enquiries of visitors, files of members and shops, and backups. This list always wins: what is in
+	 * it, what is below it and what it is in never goes, whatever a rule above says. Names below uploads or wp-content. Large and small
+	 * letters do not count, and * is the rest of a name.
+	 */
+	const VISITORS = array(
+		// Files that somebody sent with a form.
+		'advanced-cf7-upload', 'cfdb7_uploads', 'wpcf7*', 'wp_dndcf7_uploads', 'contact-form-7*', 'flamingo*', 'gravity_forms*', 'wpforms*', 'elementor/forms', 'formidable*', 'ninja-forms*', 'forminator*', 'fluentform*', 'fluent-forms*', 'everest_forms*', 'happyforms*', 'ws-form*', 'kaliforms*', 'formcraft*', 'metform*', 'jet-form*', 'super-forms*', 'quform*', 'arforms*', 'bitforms*', 'bit-form*', 'weforms*', 'caldera*', 'form-maker*', 'formvault*', 'form-vault*', 'dfv*', 'divi-form*',
+		// Shops, members, tickets, bookings and jobs.
+		'woocommerce*', 'wc-*', 'edd', 'product_addons_uploads', 'ultimatemember*', 'profile-builder*', 'buddypress', 'avatars', 'group-avatars', 'members', 'learndash*', 'wpsc*', 'awesome-support*', 'awpcp*', 'fluent-support*', 'amelia*', 'booknetic*', 'job-manager-uploads', 'job_applications', 'job-applications',
+		// Backups, and the copies of GuardNgin.
+		'ai1wm-backups', 'aiowps_backups', 'updraft*', 'backup*', 'backwpup*', 'wpvivid*', 'duplicator*', 'backups-dup*', 'ithemes-security', 'guardngin',
+	);
+
 	/** Do tables and folders of this list have a point of their own? The tests of the older points switch it off. @var bool */
 	public static $points = true;
 
@@ -136,7 +166,8 @@ class GuardNgin_Clean_List {
 				'tables'  => 'wpo_404_detector',
 				'options' => 'wp-optimize-.+|wpo_(?:cache_config|minify_config|update_version|version)',
 				'jobs'    => 'wpo_\w+',
-				'folders' => array( 'uploads/wpo' => $logs ),
+				// lane log: the second one was read in the code of the plugin (WP-Optimize 4), like uploads/smush and uploads/really-simple-ssl.
+				'folders' => array( 'uploads/wpo' => $logs, 'cache/wpo-cache' => '(?:.*/)?index\.php|\.htaccess|(?:.*/)?[^/]+\.(?:html|rss-xml)(?:\.gz)?' ),
 			),
 			'aios'          => array(
 				'name'    => 'All-In-One Security',
@@ -178,6 +209,7 @@ class GuardNgin_Clean_List {
 				'tables'  => 'smush_dir_images',
 				'options' => 'wp[_-]smush[_-].+',
 				'jobs'    => 'wp_smush_\w+',
+				'folders' => array( 'uploads/smush' => '(?:[\w-]+/)?(?:index\.php|[\w.-]+\.log)' ), // lane log
 			),
 			// lane redirect: see ready().
 			'redirection'   => array(
@@ -219,6 +251,7 @@ class GuardNgin_Clean_List {
 				'signs'   => array( 'rsssl' ),
 				'options' => 'rsssl_\w+|rlrsssl_options',
 				'jobs'    => 'rsssl_\w+',
+				'folders' => array( 'uploads/really-simple-ssl' => '[0-9a-f]{32}/(?:manifest|components|core)\.json|(?:[0-9a-f]{32}/)?index\.(?:php|html)' ), // lane log
 			),
 			'easy-updates'  => array(
 				'name'    => 'Easy Updates Manager',
@@ -342,6 +375,27 @@ class GuardNgin_Clean_List {
 	 */
 	public static function ready( $slug ) {
 		return 'redirection' !== $slug || ( GuardNgin_Redirect_Move::over() && ! GuardNgin_Redirect_Move::waits() ); // lane redirect, lane missing
+	}
+
+	/**
+	 * lane log. Can files of visitors or a backup be in this folder, below it or around it? See VISITORS.
+	 *
+	 * @param string $path In wp-content.
+	 * @return bool
+	 */
+	public static function is_visitors( $path ) {
+		$path = strtolower( trim( str_replace( '\\', '/', $path ), '/' ) );
+		if ( in_array( $path, array( '', '.', 'uploads' ), true ) || preg_match( '~(?:^|/)\.\.?(?:/|$)~', $path ) ) {
+			return true;
+		}
+		foreach ( self::VISITORS as $name ) {
+			$rule = str_replace( '\*', '[^/]*', preg_quote( $name, '~' ) );
+			$in   = preg_replace( '~^uploads/~', '', $path );
+			if ( preg_match( '~(?:^|/)' . $rule . '(?:/|$)~', $path ) || 0 === strpos( $name, $in . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

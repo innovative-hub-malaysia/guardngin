@@ -268,6 +268,10 @@ class GuardNgin_Runner {
 				}
 			}
 		}
+		// lane slow: these repairs have no point. The website gave no answer in their test, so their step looks again in the next night.
+		if ( array_filter( GuardNgin_Output_Look::FIXES, array( 'GuardNgin_Fixes', 'soon' ) ) ) {
+			$out['content:help'] = array_search( 'content', array_keys( self::modules() ), true );
+		}
 		asort( $out );
 		return array_keys( $out );
 	}
@@ -1201,6 +1205,7 @@ class GuardNgin_Runner {
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
 		self::tell( $before, $problems, $solved );
 		GuardNgin_Copies::expire();
+		GuardNgin_Logs::rest(); // lane log
 		if ( $kind ) {
 			GuardNgin_Schedule::ended( $kind );
 		}

@@ -201,14 +201,21 @@ class GuardNgin_Clean_Look {
 		}
 		$since = GuardNgin_Clean::since( $slug );
 		$from  = ( $since ? $since : time() ) + GuardNgin_Clean::WAIT * DAY_IN_SECONDS;
-		$light = $has['options'] || $has['jobs'];
-		$heavy = ( $has['tables'] && ! GuardNgin_Clean_Proof::kept( $slug, 'tables' ) ) || ( $has['folders'] && ! GuardNgin_Clean_Proof::kept( $slug, 'folders' ) );
+		// lane log: some folders go by themselves too.
+		$own   = GuardNgin_Clean_Proof::kept( $slug, 'folders' ) ? array() : array_values( array_intersect( $has['folders'], array_keys( GuardNgin_Clean_List::SAFE ) ) );
+		$small = $has['options'] || $has['jobs'];
+		$light = $small || $own;
+		$heavy = ( $has['tables'] && ! GuardNgin_Clean_Proof::kept( $slug, 'tables' ) ) || ( array_diff( $has['folders'], $own ) && ! GuardNgin_Clean_Proof::kept( $slug, 'folders' ) );
 		$blind = array_key_exists( 'late', $has ) && null === $has['late'];
 		$late  = empty( $has['late'] ) ? array() : $has['late'];
 		$dark  = empty( $has['dark'] ) ? '' : ' For some or all of it, the time of the last change is not known.';
+		$why   = '';
+		foreach ( $own as $path ) {
+			$why .= ' That is safe for wp-content/' . $path . ': ' . GuardNgin_Clean_List::SAFE[ $path ] . '.';
+		}
 		// Somebody else may use the tables. Then the settings beside them do not go by themselves either.
 		if ( $light && ! $late && ! $blind && $from <= time() && self::is_night() && ! $off ) {
-			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes the settings and timed jobs now, with a copy for 30 days.' . $dark . $list, $fix );
+			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes ' . implode( ' and ', array_filter( array( $small ? 'the settings and timed jobs' : '', $own ? ( 1 === count( $own ) ? 'the folder' : 'the folders' ) . ' wp-content/' . implode( ' and wp-content/', $own ) : '' ) ) ) . ' now, with a copy for 30 days.' . $why . $dark . $list, $fix );
 		}
 		if ( $heavy || ( $light && $late ) ) {
 			// Asked once for all of it. InnoDB forgets the times at each start, so for many websites nobody knows them.

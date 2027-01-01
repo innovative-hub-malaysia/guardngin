@@ -560,7 +560,7 @@ group( 'sight: the checks read files only with this class', static function () {
 	}
 	// The text of a .htaccess between two steps needs base64_decode(), and is_able() asks for that too. The leftover files and their copies
 	// stand behind can() at the start of their check.
-	same( 'the points that a class of its own makes', array( 'htaccess' => 4, 'headers' => 1, 'https' => 1, 'copies' => 3, 'leftovers' => 16 ), array_filter( $more ) );
+	same( 'the points that a class of its own makes', array( 'htaccess' => 4, 'headers' => 1, 'https' => 1, 'copies' => 3, 'leftovers' => 17 ), array_filter( $more ) );
 	same( 'the class itself asks PHP only at one place: these three are of WordPress', 3, count( $found( GUARDNGIN_DIR . 'includes/class-guardngin-sight.php', $never . '|is_readable|is_file|is_dir|file_exists|realpath' ) ) );
 } );
 

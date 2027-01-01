@@ -166,11 +166,14 @@ const GAPS_INI = "safe_mode = Off\ndisable_functions = NONE\nsafe_mode_gid = OFF
 /** The point about these files, or null. $files: path in the folder of WordPress => text. */
 function gaps_opened( $files ) {
 	clean_site();
+	$load = is_file( ABSPATH . 'wp-load.php' );
+	$load || put( ABSPATH . 'wp-load.php', '<?php' ); // Whose files are these?
 	foreach ( $files as $path => $text ) {
 		put( ABSPATH . $path, $text );
 	}
 	clearstatcache();
 	$i = GuardNgin_Check_Security::opened();
+	$load || unlink( ABSPATH . 'wp-load.php' );
 	foreach ( array_keys( $files ) as $path ) {
 		unlink( ABSPATH . $path );
 	}

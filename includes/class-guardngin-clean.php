@@ -872,7 +872,7 @@ class GuardNgin_Clean {
 				return self::ends( $at, $job, false, 'Nothing was deleted: this does not go by itself. After ' . $p['name'] . ' went, somebody wrote into what it left, or the website was moved: ' . GuardNgin_Tools::join( $late, 4 ) . '. A person decides.' );
 			}
 			$has['tables']  = array();
-			$has['folders'] = array();
+			$has['folders'] = array_values( array_intersect( $has['folders'], array_keys( GuardNgin_Clean_List::SAFE ) ) ); // lane log: the others wait for a click.
 		}
 		foreach ( array( 'tables', 'folders' ) as $what ) {
 			$has[ $what ] = ! $job['moved'] && GuardNgin_Clean_Proof::kept( $slug, $what ) ? array() : $has[ $what ];
@@ -1115,8 +1115,37 @@ class GuardNgin_Clean {
 	 * @return string Empty = it can go.
 	 */
 	public static function folder_stays( $slug, $path ) {
+		// lane log: this list always wins.
+		$people = 'files that visitors sent, or a backup, can be in it';
+		if ( GuardNgin_Clean_List::is_visitors( $path ) ) {
+			return $people;
+		}
 		$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path, GuardNgin_Clean_List::one( $slug )['folders'][ $path ] );
-		return is_string( $all ) ? $all : '';
+		if ( is_string( $all ) ) {
+			return $all;
+		}
+		// lane log
+		foreach ( $all as $in => $is_dir ) {
+			if ( $is_dir && '' !== $in && GuardNgin_Clean_List::is_visitors( $path . '/' . $in ) ) {
+				return $people;
+			}
+			if ( ! $is_dir && isset( GuardNgin_Clean_List::SAFE[ $path ] ) && preg_match( '~\.ph\w*$~i', $in ) && ! self::is_silent( WP_CONTENT_DIR . '/' . $path . '/' . $in ) ) {
+				return 'there is a PHP file in it that does something';
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * lane log. Does a PHP file do nothing? Plugins put such an index.php in a folder so that nobody sees the list of its files. Another
+	 * one can be a hack, and a hack is a proof.
+	 *
+	 * @param string $file Path.
+	 * @return bool
+	 */
+	private static function is_silent( $file ) {
+		$text = filesize( $file ) < 500 ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return is_string( $text ) && 1 === preg_match( '~^\s*(?:<\?php\s*(?:(?://|#)(?:(?!\?>)[^\r\n])*(?:\s+|$)|/\*(?:(?!\*/).)*+\*/\s*)*)?(?:\?>\s*)?$~sD', $text );
 	}
 
 	/**

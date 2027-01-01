@@ -69,8 +69,10 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-https.php` | https for the whole website: both addresses, and the rule in the `.htaccess` of the public folder. |
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-memory.php` | Gives pages for visitors 256 MB of memory: a small file in mu-plugins, or lines in `.user.ini`. See "Memory". |
+| `includes/class-guardngin-values.php` | Raises PHP values that are too low (uploads, time, fields of a form) with lines in `.user.ini`, and proves it later. See "PHP values". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logs.php` | Closes `error_log` and `debug.log` for visitors. |
+| `includes/class-guardngin-old-ini.php` | An old `wp-content/php.ini` that opens closed functions goes by itself. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
@@ -134,11 +136,22 @@ A website with too little memory answers some visits with an error and others no
 A page that no cache has saved can need 15 seconds on a real website, and a request of GuardNgin lives 26. `GuardNgin_Pace` remembers how long the last nine of these pages took (option `guardngin_pace`), measured in `GuardNgin_Tools::get()`.
 
 - `need()`: twice the usual time, at least 12 and at most 20 seconds. So much must be left before a question of a test begins. With less the repair gives back `fresh` (nothing was changed, the next request begins with it) or goes on in its next step. `patience()` is the limit of one question: more than `need()` when a page took long a short while ago. Use these in a new repair, never a number of seconds. A file that the server sends itself needs no more than 5. When only one page of a request can be slow, its question gets `MOST` at once: an answer of 20 seconds was seen on a real website.
+- With less than the usual time left no page is asked at all (`is_late()`): a question that is cut off says nothing, and the website works for nobody.
 - No answer in that time is "nobody knows", never "it does not work". The change goes back, and the same round tries the repair once more in a new request (`twice()`). After that the next night does, for a week, and then it is for a person. A repair says it with `unsure`. An error, half a page or another content is an answer: then the usual days count.
 - When a page usually needs more than 5 seconds, 3 seconds lie between two of them in one request, and between the requests of a repair that works in steps. They never come from the time of the question.
+- When the website answers slower than usual after a part of a round, the round rests for 1, 2, 5 and then 10 minutes (`GuardNgin_Schedule::RESTS`). A good answer begins again with 1.
+- "During class fetch: Uncaught  in" in the log of PHP is a request that something ended (`exit`) while a class was loaded, and no error of the code. Up to five in a day do not count, see `GuardNgin_Check_Errors::LEFT`.
 - What an older version stopped because of such a test is tried once more after the update that brings this, see `GuardNgin_Schedule::upgrade()`.
 - The same point twice without an answer is one line in History, as long as the words are the same. Other words are news.
 - One error of the home page is a moment, and no closed website: `security-home-page` comes only when it never opened, after three errors or two questions without an answer.
+
+A repair that opens pages before and after it changes a setting does it in steps (`GuardNgin_Steps`, as the `.htaccess` ones): `GuardNgin_Htaccess::work()` around it, `GuardNgin_Steps::ask()` for each page, and `GuardNgin_Steps::change()` for the change. Everything that the next request must not see in another way is a step too, such as the list of pages. Between two requests the change is there without a proof, and its old value stands in its line of the log (`open`):
+
+- The next request comes at once, because GuardNgin calls the timer itself. No visitor is needed.
+- When PHP is killed in the middle, the steps end. The next request that reaches WordPress after 90 seconds tests the change in one piece, three times at most, and then puts the old value back without a test (`GuardNgin_Fixes::finish_open()`).
+- When the next step does not come for 5 minutes, the same happens. "Reaches WordPress" is a visitor whose page is not saved, a form, a robot, or the timer of the hosting. When nobody at all comes, nothing of GuardNgin runs, and nobody sees the change either, apart from pages that were saved in between.
+- When GuardNgin is updated or switched off between two steps, the old value is back at once.
+- When the requests come more than 2 minutes apart, the change does not begin.
 
 ### The saved pages go once in a round
 
@@ -309,7 +322,7 @@ Every step can be killed. The lock of the dead request ends after 90 seconds at 
 
 After Undo everything stays, also at night. Only a clean-up that worked ends that, not a click that was refused. When GuardNgin is switched off in the middle, everything goes back first.
 
-By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone, and only when nobody wrote into its tables and folders since. Tables and folders wait for a click.
+By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone, and only when nobody wrote into its tables and folders since. Folders of `GuardNgin_Clean_List::SAFE` go by themselves in the same way, each with its reason there: only logs, saved pages or a downloaded list are in them. They stay when a PHP file in them does something. Tables and all other folders wait for a click. Names in `VISITORS` (uploads of form plugins, shops, members, backups) always win: no rule takes such a folder, what is below it or what it is in. Unknown folders are only named.
 
 ManageWP: the plugin, its loader, timed jobs and settings go with one click, or stay with "Keep ManageWP". On an old website of ours it goes by itself with `define( 'GUARDNGIN_OLD_MANAGEWP', true );` or the option `guardngin_old_managewp`. Its keys are deleted and are in no copy, so after Undo the website must be connected again.
 
@@ -579,6 +592,17 @@ GuardNgin raises it (`more-memory`, `GuardNgin_Memory`), by a timer of its own (
 - A network: one for all websites, and only the main one does it.
 - Back to 1.5.3 or older: deactivate GuardNgin first. An older version reports the file as one of somebody else, and leaves it there.
 
+**PHP values (`php-values`)**: `post_max_size` and `upload_max_filesize` 128M, `max_input_time` and `max_execution_time` 300, `max_input_vars` 5000. The point says what PHP really has (`ini_get`), not what `.user.ini` says: that text can be without effect. `max_execution_time` is the one from the moment when GuardNgin was loaded (`GUARDNGIN_TIME`), because code changes it later. `GuardNgin_Values` raises them (`raise-values`), as the second way of the memory:
+
+- Only values that are too low, that the server lets a folder change (`ini_get_all`, INI_PERDIR), and that stand nowhere higher in the same file. No limit is never touched: for PHP that is 0, and -1, in all of them but `max_input_vars`.
+- Never `max_execution_time` (`LEAVE`): a page that hangs would keep a small server busy ten times longer, for every visitor. It is only a notice.
+- The lines are the last ones in `.user.ini`, between `; BEGIN GuardNgin values` and `; END GuardNgin values`. Every line of somebody else stays. A link, a line that PHP cannot read, or `[PATH=...]`: nothing is written. The option `guardngin_values_copy` has the old text, its rights, and the values without effect (`kept`, tried again after 30 days).
+- At once after that it asks for the file as a visitor. Opens it: only the owner may read it from then on (0600), and it asks again. Still open: everything goes back.
+- PHP reads the file again after `user_ini.cache_ttl`, often 300 seconds. So the line in History stays open (`waits`), and `guardngin_fix_open` comes a minute after that time, in a request of its own. Killed in between, the next request goes on. A value is lower than before, or a page is worse: everything goes back. A value without effect: only its line goes.
+- The server itself gives enough later: the next check takes the line out (`trim()`), so it never holds a value down.
+- What stays too low is a notice for our team, never "To do": nobody in WordPress can change it, and the website works.
+- Undo, a network, switching off and deleting: as the memory. Both can have lines in the same file, and each takes only its own.
+
 ## Check a site without installing
 
 Copy the folder outside the public folder, then `wp eval-file ~/gn-try/tests/readonly-run.php > ~/gn-try/out.json`, and delete the folder.
@@ -750,6 +774,16 @@ A file there that the server does not accept answers 500 for everything, and the
 
 `wp-includes/.htaccess` is a file of its own. `wp-tinymce.php` stays open, in an old network `ms-files.php` too. It is written only when `version.php` or `version.php/x` opens, and tested with both, with `jquery.min.js` and with the editor. The website is asked again every 6 days, the file itself is looked at every night. The check for files that do not belong to WordPress knows it only with exactly our content.
 
+## An old settings file of PHP
+
+`GuardNgin_Old_Ini`, point `security-php-old`, fix `old-php-ini`. An old break-in often leaves a `wp-content/php.ini` that opens what the hosting company has closed. It goes by itself, all others are only reported (`security-php-opened`).
+
+- Only `wp-content/php.ini`, a real file with one name and the owner of WordPress, older than 90 days, and the only file of this kind on the website. A younger one can mean that somebody is here now, so it is only reported. Every line that is not empty and no remark must be a setting of `LINES` with a value that opens something, and `disable_functions = NONE` must be there. Small and large letters and spaces do not count.
+- Not with another open sign of a break-in, and not when nobody looked for signs in the last 9 days. The point about this file does not stop it.
+- Copy, comparison, the test of the pages, the way back and Undo are those of the leftover files below.
+- After it, the notice `security-php-gone` stays for 30 days, with both days. It says "no other sign" only when Security, Files and Signs of a hack saw everything in the last 2 days.
+- When the file comes back after that, it is a sign and stays: somebody writes it now. After Undo it stays too.
+
 ## Leftover files in the folders of WordPress
 
 `GuardNgin_Leftovers`, point `house-files` in "Housekeeping", fix `known-files`. A file with another name that does not belong there stays in `files-core-extra` for a person, because it can be a hack.
@@ -765,6 +799,8 @@ A file there that the server does not accept answers 500 for everything, and the
 - What only means that nobody can judge it (`DOUBTS` and the like) is the calm point `house-files-unsure`: XML, more than 500 letters and numbers in one piece or 8 lines of them, a piece of more than 2,000 characters without a space, or more than half of the lines without a date and not of a stack trace, larger than 64 MB, another first or last line, a `.rnd` of another size. Measured on 13 real logs: at most 81 and 167 characters, and 11% of the lines. No fix and no click deletes a file of these two points.
 - 30 days, because "Errors" counts the last 7 days with these logs, and somebody may want to read an older line. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first. When all these lines are from commands on the server, there is nothing to repair, as in "Errors": the log only waits its 30 days. The last error is always one of PHP, with its day.
 - Until it goes, no visitor can open it (`GuardNgin_Logs`, fix `close-logs`): a `<FilesMatch>` for exactly `error_log` and `debug.log`, between `# BEGIN GuardNgin logs` and `# END GuardNgin logs` in the public `.htaccess`. It is only written when a real log opens from outside, it is tried in a folder of its own first, and it stays only when that log is refused after it and the pages are as before. A kill, an update, switching off and Undo take out exactly these lines. Where the server does not follow it (Nginx), `house-files-open` asks the hosting company. That is something to do and not urgent.
+- No such log for 30 days (`guardngin_logs_none`): the rule goes at the end of a round, with a line in History. Not when PHP or WordPress is told to write one.
+- A log of the whole website that another user of the server owns stays closed, and `house-files-owner` says it. Nobody has to do anything.
 - Only "Housekeeping" speaks about a file called `error_log` in these folders, whatever is in it. "Files" leaves it out, so there are never two cards about one file.
 - `GuardNgin_Copies` makes the copy: gzip, name, rights, time and SHA-256, in one option for each file (`guardngin_copy_...`, not loaded at the start). It is read back, unpacked and compared before the file goes. Limits: 5 MB, 1 MB packed, 20 copies, and what `max_allowed_packet` allows. After 30 days the copy is deleted at the end of a round, with a line in History. Deleting GuardNgin deletes the copies too.
 - A file that cannot have a copy must be in the newest complete backup of UpdraftPlus on the server, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. `house-files-backup` says why not. The free UpdraftPlus has no files of WordPress in its backup.

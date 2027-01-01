@@ -26,33 +26,41 @@ class GuardNgin_Output_Fix {
 	 * @return array For GuardNgin_Fixes.
 	 */
 	public static function https() {
-		$t    = 'GuardNgin_Tools';
-		$item = array();
-		foreach ( GuardNgin_Runner::results() as $r ) {
-			foreach ( $r['items'] as $i ) {
-				$item = 'content-http' === $i['id'] ? $i : $item;
+		// lane slow: every question is a step, so that a slow website has all the time that it needs. See GuardNgin_Steps.
+		return GuardNgin_Htaccess::work(
+			'https-files',
+			static function () {
+				$item = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$item = self::item( 'content-http' );
+						return array( 'files' => array_slice( isset( $item['files'] ) ? (array) $item['files'] : array(), 0, 10 ), 'pages' => array_slice( isset( $item['pages'] ) ? (array) $item['pages'] : array(), 0, 3 ) );
+					}
+				);
+				if ( 0 !== strpos( home_url(), 'https://' ) ) {
+					return self::no( 'The address of the website is not https. Nothing was changed.' );
+				}
+				$r = GuardNgin_Steps::ask(
+					set_url_scheme( home_url( '/' ), 'http' ),
+					static function ( $r ) {
+						return $r['code'] >= 300 && $r['code'] < 400 && 0 === stripos( isset( $r['headers']['location'] ) ? (string) current( (array) $r['headers']['location'] ) : '', 'https://' );
+					},
+					array( 'redirection' => 0 )
+				);
+				if ( ! $r['say'] ) {
+					return self::no( 'The website does not send its visitors from http to https. Nothing was changed.', $r );
+				}
+				foreach ( $item['files'] as $file ) {
+					$small = array( 'timeout' => 6, 'limit_response_size' => 2048, 'redirection' => 0 );
+					$safe  = GuardNgin_Steps::ask( (string) preg_replace( '~^http://' . GuardNgin_Output::own() . '~i', 'https://' . GuardNgin_Output::host(), $file ), null, $small );
+					// Missing in both is another point.
+					if ( ! in_array( $safe['code'], array( 200, 206 ), true ) && ( ! $safe['code'] || in_array( GuardNgin_Steps::ask( $file, null, $small )['code'], array( 200, 206 ), true ) ) ) {
+						return self::no( 'This file does not open over https: ' . GuardNgin_Text::short( $file ) . '. Nothing was changed.', $safe );
+					}
+				}
+				return self::turn_on( 'https', '1', $item['pages'] );
 			}
-		}
-		$no = static function ( $message ) {
-			return array( 'ok' => false, 'message' => $message . ' Nothing was changed.', 'later' => true );
-		};
-		if ( 0 !== strpos( home_url(), 'https://' ) ) {
-			return $no( 'The address of the website is not https.' );
-		}
-		$r  = $t::get( set_url_scheme( home_url( '/' ), 'http' ), array( 'redirection' => 0 ) );
-		$to = isset( $r['headers']['location'] ) ? (string) current( (array) $r['headers']['location'] ) : '';
-		if ( $r['code'] < 300 || $r['code'] >= 400 || 0 !== stripos( $to, 'https://' ) ) {
-			return $no( 'The website does not send its visitors from http to https.' );
-		}
-		foreach ( array_slice( isset( $item['files'] ) ? (array) $item['files'] : array(), 0, 10 ) as $file ) {
-			$small = array( 'timeout' => 6, 'limit_response_size' => 2048, 'redirection' => 0 );
-			$safe  = $t::get( (string) preg_replace( '~^http://' . GuardNgin_Output::own() . '~i', 'https://' . GuardNgin_Output::host(), $file ), $small );
-			// Missing in both is another point.
-			if ( ! in_array( $safe['code'], array( 200, 206 ), true ) && ( ! $safe['code'] || in_array( $t::get( $file, $small )['code'], array( 200, 206 ), true ) ) ) {
-				return $no( 'This file does not open over https: ' . GuardNgin_Text::short( $file ) . '.' );
-			}
-		}
-		return self::turn_on( 'https', '1', isset( $item['pages'] ) ? (array) $item['pages'] : array() );
+		);
 	}
 
 	/**
@@ -61,8 +69,18 @@ class GuardNgin_Output_Fix {
 	 * @return array For GuardNgin_Fixes.
 	 */
 	public static function start_still() {
-		$page = 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
-		return $page ? self::turn_on( 'still', (string) $page ) : array( 'ok' => false, 'message' => 'The home page is not a page of its own. Nothing was changed.' );
+		return GuardNgin_Htaccess::work(
+			'still-start',
+			static function () {
+				$page = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						return 'page' === get_option( 'show_on_front' ) ? (int) get_option( 'page_on_front' ) : 0;
+					}
+				);
+				return $page ? self::turn_on( 'still', (string) $page ) : array( 'ok' => false, 'message' => 'The home page is not a page of its own. Nothing was changed.' );
+			}
+		);
 	}
 
 	/**
@@ -71,13 +89,19 @@ class GuardNgin_Output_Fix {
 	 * @return array For GuardNgin_Fixes.
 	 */
 	public static function later() {
-		$pages = array();
-		foreach ( GuardNgin_Runner::results() as $r ) {
-			foreach ( $r['items'] as $i ) {
-				$pages = 'content-videos' === $i['id'] && isset( $i['pages'] ) ? (array) $i['pages'] : $pages;
+		return GuardNgin_Htaccess::work(
+			'videos-later',
+			static function () {
+				$pages = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$item = self::item( 'content-videos' );
+						return array_slice( isset( $item['pages'] ) ? (array) $item['pages'] : array(), 0, 3 );
+					}
+				);
+				return self::turn_on( 'videos', '1', $pages );
 			}
-		}
-		return self::turn_on( 'videos', '1', $pages );
+		);
 	}
 
 	/**
@@ -86,10 +110,19 @@ class GuardNgin_Output_Fix {
 	 * @return array For GuardNgin_Fixes.
 	 */
 	public static function access() { // lane zoom.
-		$r     = current( self::open( array( home_url( '/' ) ) ) );
-		$rule  = isset( $r['headers']['content-security-policy'] ) ? implode( ',', (array) $r['headers']['content-security-policy'] ) : '';
-		$pages = GuardNgin_Output_Look::pages();
-		return self::turn_on( 'access', GuardNgin_Output_Access::may( $rule ) ? '1' : '2', $pages ? $pages : array_values( GuardNgin_Tools::sample_pages() ) );
+		return GuardNgin_Htaccess::work(
+			'access-help',
+			static function () {
+				$pages = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$pages = GuardNgin_Output_Look::pages();
+						return array_slice( $pages ? $pages : array_values( GuardNgin_Tools::sample_pages() ), 0, 3 );
+					}
+				);
+				return self::turn_on( 'access', '', $pages ); // The home page says which value, see turn_on().
+			}
+		);
 	}
 
 	/**
@@ -98,11 +131,51 @@ class GuardNgin_Output_Fix {
 	 * @return array For GuardNgin_Fixes.
 	 */
 	public static function robot() { // lane zoom.
-		$free = GuardNgin_Output_Robot::free();
-		if ( ! $free ) {
-			return array( 'ok' => false, 'message' => ( false === $free ? 'A form of this website uses the spam check of Google, or it is not clear if one does.' : 'GuardNgin could not look at all forms.' ) . ' Nothing was changed.', 'later' => true );
+		return GuardNgin_Htaccess::work(
+			'robot-off',
+			static function () {
+				$free = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$free = GuardNgin_Output_Robot::free();
+						return $free ? array_slice( array_merge( GuardNgin_Output_Look::pages(), $free['forms'] ), 0, 3 ) : $free;
+					}
+				);
+				if ( ! is_array( $free ) ) {
+					return array( 'ok' => false, 'message' => ( false === $free ? 'A form of this website uses the spam check of Google, or it is not clear if one does.' : 'GuardNgin could not look at all forms.' ) . ' Nothing was changed.', 'later' => true );
+				}
+				return self::turn_on( 'robot', '1', $free );
+			}
+		);
+	}
+
+	/**
+	 * A point of the last check.
+	 *
+	 * @param string $id Point.
+	 * @return array Empty when it is not there.
+	 */
+	private static function item( $id ) {
+		$item = array();
+		foreach ( GuardNgin_Runner::results() as $r ) {
+			foreach ( $r['items'] as $i ) {
+				$item = $id === $i['id'] ? $i : $item;
+			}
 		}
-		return self::turn_on( 'robot', '1', array_merge( GuardNgin_Output_Look::pages(), $free['forms'] ) );
+		return $item;
+	}
+
+	/**
+	 * It did not work. lane slow: when the reason is a question without an answer, that says nothing about the website, and the next night
+	 * tries it again: GuardNgin_Fixes::close().
+	 *
+	 * @param string $message What a person reads.
+	 * @param array  $r       The last answer, see GuardNgin_Steps::ask().
+	 * @return array For GuardNgin_Fixes.
+	 */
+	private static function no( $message, $r = array( 'code' => 200 ) ) {
+		GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || ( ! $r['code'] && $r['slow'] );
+		return array( 'ok' => false, 'message' => $message, 'later' => true ) + ( $r['code'] ? array() : array( 'unsure' => true ) );
 	}
 
 	/**
@@ -129,56 +202,93 @@ class GuardNgin_Output_Fix {
 	}
 
 	/**
-	 * Open pages as a visitor, never from a page cache.
+	 * Open a page as a visitor, never from a page cache, and keep only what is compared before and after.
 	 *
-	 * @param array $pages Addresses.
-	 * @return array Address => answer.
+	 * @param string $what Switch.
+	 * @param string $url  Address.
+	 * @return array See GuardNgin_Steps::ask(). say: left = value of the switch => see left(), long = bytes, end = is its end there,
+	 *               tags, fields, may = see GuardNgin_Output_Access::may().
 	 */
-	private static function open( $pages ) {
-		$out = array();
-		foreach ( $pages as $url ) {
-			$out[ $url ] = GuardNgin_Tools::get( add_query_arg( 'guardngin-look', wp_generate_password( 8, false ), $url ) );
-		}
-		return $out;
+	private static function open( $what, $url ) {
+		return GuardNgin_Steps::ask(
+			add_query_arg( 'guardngin-look', wp_generate_password( 8, false ), $url ),
+			static function ( $r ) use ( $what ) {
+				$rule = isset( $r['headers']['content-security-policy'] ) ? implode( ',', (array) $r['headers']['content-security-policy'] ) : '';
+				return array(
+					'left'   => array( '1' => self::left( $what, $r['body'] ) ) + ( 'access' === $what ? array( '2' => self::left( $what, $r['body'], '2' ) ) : array() ),
+					'long'   => strlen( $r['body'] ),
+					'end'    => false !== stripos( $r['body'], '</html>' ),
+					'tags'   => substr_count( $r['body'], '<' ),
+					'fields' => (int) preg_match_all( '~<(?:form|input|textarea|select)\b~i', $r['body'] ),
+					'may'    => 'access' !== $what || GuardNgin_Output_Access::may( $rule ),
+				);
+			}
+		);
 	}
 
 	/**
-	 * Turn it on, and look at the pages before and after.
+	 * Turn it on, and look at the pages before and after. In a work of GuardNgin_Steps: nothing outside a step may be different in the next
+	 * request.
 	 *
 	 * @param string $what  Switch.
-	 * @param string $value Its new value.
+	 * @param string $value Its new value. Empty = 1, or 2 when the website forbids small scripts in its pages.
 	 * @param array  $pages Pages on which it was seen, the first two are opened, and the home page.
 	 * @return array For GuardNgin_Fixes.
 	 */
 	private static function turn_on( $what, $value, $pages = array() ) {
 		$option = GuardNgin_Output::SWITCHES[ $what ];
 		// Another request can have done it a moment ago, and this one still remembers the time before.
-		$was    = GuardNgin_Lock::fresh( $option, '' );
-		$before = self::open( array_slice( array_unique( array_merge( array( home_url( '/' ) ), $pages ) ), 0, 3 ) );
-		$n      = 0;
-		foreach ( $before as $r ) {
-			if ( 200 !== $r['code'] ) {
-				return array( 'ok' => false, 'message' => 'The website ' . GuardNgin_Tools::answer( $r ) . ' before the change. Nothing was changed.', 'later' => true );
+		$was = GuardNgin_Steps::step(
+			'was',
+			static function () use ( $option ) {
+				return GuardNgin_Lock::fresh( $option, '' );
 			}
-			$n += self::left( $what, $r['body'], $value );
+		);
+		$before = array();
+		$n      = 0;
+		foreach ( array_slice( array_unique( array_merge( array( home_url( '/' ) ), $pages ) ), 0, 3 ) as $url ) {
+			$r = self::open( $what, $url );
+			if ( 200 !== $r['code'] ) {
+				return self::no( 'The website ' . $r['answer'] . ' before the change. Nothing was changed.', $r );
+			}
+			$value          = '' === $value ? ( $r['say']['may'] ? '1' : '2' ) : $value;
+			$before[ $url ] = $r['say'];
+			$n             += $r['say']['left'][ self::as_value( $what, $value ) ];
 		}
 		if ( ! $n ) {
 			if ( (string) $was === $value ) {
 				GuardNgin_Output::fresh();
 				return array( 'ok' => true, 'message' => 'This was done already. Only saved pages were still old, so they were deleted. They come back by themselves.', 'quiet' => true );
 			}
-			return array( 'ok' => false, 'message' => 'GuardNgin opened the pages, and there was nothing to repair any more. Nothing was changed.', 'later' => true );
+			return self::no( 'GuardNgin opened the pages, and there was nothing to repair any more. Nothing was changed.' );
 		}
 		if ( (string) $was === $value ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin does this since an earlier fix, but the page still shows it. So something else makes it.', 'later' => true );
+			return self::no( 'GuardNgin does this since an earlier fix, but the page still shows it. So something else makes it.' );
 		}
 		$old = array( $option => $was );
 		$new = array( $option => $value );
-		if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
-			return array( 'ok' => false, 'message' => 'The database did not keep the note for Undo. Nothing was changed.', 'later' => true );
+		$not = GuardNgin_Steps::change(
+			$old,
+			$new,
+			static function () use ( $option, $value ) {
+				update_option( $option, $value, true );
+			}
+		);
+		if ( $not ) {
+			return self::no( 'seldom' === $not ? GuardNgin_Htaccess::SELDOM : 'The database did not keep the note for Undo. Nothing was changed.' );
 		}
-		update_option( $option, $value, true );
 		return self::proven( $what, $old, $new, $before );
+	}
+
+	/**
+	 * The value for left(): only the one for screen readers has two.
+	 *
+	 * @param string $what  Switch.
+	 * @param string $value Value of the switch.
+	 * @return string
+	 */
+	private static function as_value( $what, $value ) {
+		return 'access' === $what && '2' === $value ? '2' : '1';
 	}
 
 	/**
@@ -187,21 +297,29 @@ class GuardNgin_Output_Fix {
 	 * @param string $what   Switch.
 	 * @param array  $old    Option => value before.
 	 * @param array  $new    Option => value now.
-	 * @param array  $before Address => answer from before the change.
+	 * @param array  $before Address => what open() kept of it before the change. Empty = nothing is known.
 	 * @return array For GuardNgin_Fixes.
 	 */
 	private static function proven( $what, $old, $new, $before ) {
-		$why = '';
-		$had = 0;
-		$has = 0;
-		foreach ( self::open( array_keys( $before ) ) as $url => $r ) {
-			$b    = $before[ $url ];
-			$why  = $why || 200 === $r['code'] ? $why : 'The website ' . GuardNgin_Tools::answer( $r ) . ' after the change.';
-			$same = ! $b || ( strlen( $r['body'] ) > 0.9 * strlen( $b['body'] ) && ( false === stripos( $b['body'], '</html>' ) || false !== stripos( $r['body'], '</html>' ) ) );
-			$why  = $why || $same ? $why : 'A page was not complete after the change.';
-			$had += $b ? self::left( $what, $b['body'] ) : 0;
-			$has += self::left( $what, $r['body'], (string) current( $new ) );
-			$why  = $why || ! $b || 'access' !== $what || self::same( $b['body'], $r['body'], $url ) ? $why : 'A form or the rest of a page was not the same after the change.'; // lane zoom
+		$why   = '';
+		$had   = 0;
+		$has   = 0;
+		$value = self::as_value( $what, (string) current( $new ) );
+		foreach ( $before as $url => $b ) {
+			$r = self::open( $what, $url );
+			$p = $r['say'];
+			if ( 200 !== $r['code'] ) {
+				$why = 'The website ' . $r['answer'] . ' after the change.';
+			} elseif ( $b && ( $p['long'] <= 0.9 * $b['long'] || ( $b['end'] && ! $p['end'] ) ) ) {
+				$why = 'A page was not complete after the change.';
+			} elseif ( $b && 'access' === $what && ! self::same( $b, $p ) && ! self::same( $b, self::open( $what, $url )['say'] ) ) { // A page that differs by itself gets a second chance.
+				$why = 'A form or the rest of a page was not the same after the change.'; // lane zoom
+			}
+			if ( $why ) {
+				break; // lane slow: the other pages say nothing new, and the old value comes back at once.
+			}
+			$had += $b ? $b['left']['1'] : 0;
+			$has += $p['left'][ $value ];
 		}
 		// The rest of the home page keeps its animations.
 		if ( ! $why && ( 'still' === $what ? $had && $has >= $had : $has ) ) {
@@ -209,7 +327,7 @@ class GuardNgin_Output_Fix {
 		}
 		if ( $why ) {
 			update_option( key( $old ), current( $old ) );
-			return array( 'ok' => false, 'message' => $why . ' The old value is back.', 'later' => true );
+			return self::no( $why . ' The old value is back.', $r );
 		}
 		$say = array(
 			'https'  => 'Images and files of this website that a page asked for without https are loaded with https now. GuardNgin changes only what visitors get. The pages and settings stay as they are.',
@@ -220,7 +338,8 @@ class GuardNgin_Output_Fix {
 			'robot'  => 'Pages with a form do not load the spam check of Google (reCAPTCHA) any more, because no form uses it. So they open faster. The key in Divi stays. When somebody turns the check on in a form, Divi loads it again at once.',
 		);
 		// lane 155: the page cache of this website is emptied at the end of the round, so there is nothing to say about it.
-		$r     = GuardNgin_Once::is_coming() ? array( 'code' => 0 ) : GuardNgin_Tools::get( home_url( '/' ) );
+		// lane slow: it is proven already, so this is asked only when there is time for it.
+		$r     = GuardNgin_Once::is_coming() || GuardNgin_Job::left() < GuardNgin_Pace::need() ? array( 'code' => 0 ) : GuardNgin_Tools::get( home_url( '/' ) );
 		$cache = 200 === $r['code'] && 'still' !== $what && self::left( $what, $r['body'], (string) current( $new ) ) ? ' Some saved pages are still old. They change when the page cache is cleared the next time.' : '';
 		return array( 'ok' => true, 'message' => $say[ $what ] . $cache, 'old' => $old, 'new' => $new );
 	}
@@ -228,19 +347,12 @@ class GuardNgin_Output_Fix {
 	/**
 	 * Is it the same page, apart from what GuardNgin writes into it? Words and pictures may differ: many pages show others every time.
 	 *
-	 * @param string $old Page before.
-	 * @param string $new Page now.
-	 * @param string $url Its address.
+	 * @param array      $old What open() kept of it before.
+	 * @param array|null $new The same now.
 	 * @return bool
 	 */
-	private static function same( $old, $new, $url ) { // lane zoom.
-		$same = static function ( $new ) use ( $old ) {
-			$fields = '~<(?:form|input|textarea|select)\b~i';
-			$tags   = substr_count( $old, '<' );
-			return preg_match_all( $fields, $old ) === preg_match_all( $fields, $new ) && abs( substr_count( $new, '<' ) - $tags ) <= 10 + $tags / 10;
-		};
-		// A page that differs by itself gets a second chance.
-		return $same( $new ) || $same( current( self::open( array( $url ) ) )['body'] );
+	private static function same( $old, $new ) { // lane zoom.
+		return $new && $old['fields'] === $new['fields'] && abs( $new['tags'] - $old['tags'] ) <= 10 + $old['tags'] / 10;
 	}
 
 	/**

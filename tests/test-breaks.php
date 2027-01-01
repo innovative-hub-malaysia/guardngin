@@ -80,9 +80,10 @@ function breaks_point() {
 
 group( 'breaks: which fixes wait', static function () {
 	$wait = array(
-		'rocket-bloat', 'known-files', 'visitor-files', 'https-address', 'rocket-lists', 'force-https', 'hide-php', 'hsts', 'close-includes', /* lane log */ 'close-logs', 'webp-rule', 'uploads-no-php',
+		'rocket-bloat', 'known-files', 'visitor-files', 'https-address', 'rocket-lists', 'force-https', 'hide-php', 'hsts', 'close-includes', /* lane log */ 'close-logs', 'old-php-ini', 'webp-rule', 'uploads-no-php',
 		'uploads-https', 'cache-no-php', 'aios-keys', 'vault-install', 'copies-close', 'rocket-cdn-off', 'gallery-defer', 'https-files', 'access-help', 'robot-off', 'privacy-page',
 		'editor-off', 'public-name', // lane names
+		'raise-values', // lane values
 	);
 	$auto = array();
 	foreach ( GuardNgin_Fixes::all() as $id => $f ) {

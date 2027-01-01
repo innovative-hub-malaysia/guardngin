@@ -379,12 +379,29 @@ chain( 'a slow website', 3, static function () {
 	$down = static function () {
 		return array( 'code' => 503, 'headers' => array(), 'body' => '' );
 	};
-	same( 'slow: three times slower than usual: it ends, and goes on after 10 minutes', array( 1, 0, $S::REST ), $one( 0.05, $slow ) );
+	same( 'slow: three times slower than usual: it ends, and goes on after a minute', array( 1, 0, 60 ), $one( 0.05, $slow ) ); // lane slow
 	same( 'slow: also for the other websites', false, GuardNgin_Lock::pooled() );
 	same( 'slow: what is usual moves slowly, and it is not a good answer', array( true, 0 ), array( $S::took() > 1 && get_option( $S::CHAIN )['usual'] > 0.2 && get_option( $S::CHAIN )['usual'] < 0.4, get_option( $S::CHAIN )['good'] ) );
 	same( 'slow: a website that always is', array( 1, 1 ), array_slice( $one( 1, $slow ), 0, 2 ) );
-	same( 'slow: no answer', array( 1, 0, $S::REST ), $one( 0.05, $down ) );
+	same( 'slow: no answer', array( 1, 0, 60 ), $one( 0.05, $down ) );
+	// lane slow: each rest is longer than the one before, and after a good answer it begins again.
+	$rests = array();
+	foreach ( array( $down, $down, $down, $down, $down, 'chain_answer', $down ) as $answer ) {
+		$GLOBALS['server'] = $answer;
+		chain_job( $S::PART, 3, 5, 2, $began );
+		'chain_answer' === $answer ? $S::feels( true ) : chain_request();
+		$rests[] = 'chain_answer' === $answer ? 0 : $GLOBALS['cron'][ $S::PART ] - time();
+	}
+	same( 'slow: the rests become longer', array( 120, 300, 600, 600, 600, 0, 60 ), $rests );
 	same( 'slow: it never answers itself, so the visitors go on', array( 1, 0, 2 ), $one( 0, $down ) );
+	// lane slow: an answer that needs 7 seconds is an answer, also the first time.
+	$wait = 0;
+	$late = static function ( $url, $args ) use ( &$wait ) {
+		$wait = $args['timeout'];
+		return 7 > $wait ? new WP_Error( 'x', 'cURL error 28: Operation timed out' ) : chain_answer( $url );
+	};
+	same( 'slow: the first answer may take as long as a page', array( array( 1, 1 ), true ), array( array_slice( $one( 0, $late ), 0, 2 ), $wait >= 12 ) );
+	same( 'slow: and not for ever', array( array( 1, 1 ), 15 ), array( array_slice( $one( 7, $late ), 0, 2 ), (int) $wait ) );
 	// A good answer counts for some seconds, but not before a call.
 	$GLOBALS['server']     = 'chain_answer';
 	$GLOBALS['options']    = array();

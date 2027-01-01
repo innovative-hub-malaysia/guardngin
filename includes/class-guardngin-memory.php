@@ -438,7 +438,7 @@ PHP;
 	 * @param callable $do Work.
 	 * @return array
 	 */
-	private static function timed( $do ) {
+	public static function timed( $do ) { // lane values: public
 		return GuardNgin_Htaccess::timed( $do, max( 1, min( self::LIMIT, GuardNgin_Job::left() - 1 ) ) );
 	}
 
@@ -511,7 +511,7 @@ PHP;
 	 *
 	 * @return array pages = address => code, and is the page complete? shaky = do pages of this website break off without the change too?
 	 */
-	private static function pages() {
+	public static function pages() { // lane values: public
 		$out   = array();
 		$shaky = 0 < call_user_func( array( GuardNgin_Runner::load( 'errors' ), 'full' ), GuardNgin_Tools::bytes( self::MUCH ) )['n'];
 		$first = true;
@@ -538,7 +538,7 @@ PHP;
 	 * @param string $url Address.
 	 * @return array Code, and is it complete? PHP can stop in the middle of a page that has begun with 200.
 	 */
-	private static function page( $url ) {
+	public static function page( $url ) { // lane values: public
 		$r = GuardNgin_Htaccess::page(
 			$url,
 			static function ( $r ) {

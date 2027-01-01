@@ -16,6 +16,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-old-ini.php'; // lane log
+
 /**
  * Class GuardNgin_Leftovers
  */
@@ -42,6 +44,9 @@ class GuardNgin_Leftovers {
 
 	/** So much of the end of a log is looked at for its last messages. */
 	const END = 64 * KB_IN_BYTES;
+
+	/** Why a file of another user of the server is not touched. */
+	const FOREIGN = 'has another owner than WordPress';
 
 	/** Exact size of the file of OpenSSL. */
 	const RANDOM = 1024;
@@ -93,11 +98,14 @@ class GuardNgin_Leftovers {
 	 * Which kind is it, by its name?
 	 *
 	 * @param string $name Path in the folder of WordPress.
-	 * @return string log, random, or empty: not known.
+	 * @return string log, random, ini, or empty: not known.
 	 */
 	public static function kind( $name ) {
 		if ( 'wp-admin/.rnd' === $name ) {
 			return 'random';
+		}
+		if ( GuardNgin_Old_Ini::NAME === $name ) {
+			return 'ini';
 		}
 		return in_array( $name, self::WHOLE, true ) || preg_match( '~^wp-(?:admin|includes)/(?:[^\0]+/)?error_log$~D', $name ) ? 'log' : '';
 	}
@@ -186,7 +194,7 @@ class GuardNgin_Leftovers {
 			return array( 'is' => 'none', 'why' => $kind ? 'not there any more' : 'not known' );
 		}
 		$whole = in_array( $name, self::WHOLE, true );
-		if ( $whole && ! self::is_in_place( $name ) ) {
+		if ( ! self::is_in_place( $name ) ) {
 			return array( 'is' => 'none', 'why' => 'not known' );
 		}
 		if ( is_link( $path ) || ! is_file( $path ) || realpath( $path ) !== realpath( ABSPATH ) . '/' . $name ) {
@@ -198,7 +206,7 @@ class GuardNgin_Leftovers {
 		}
 		if ( fileowner( ABSPATH . 'wp-load.php' ) !== $stat['uid'] ) {
 			// PHP or the hosting company can write a log of the whole website as another user.
-			return $whole ? $unsure( 'has another owner than WordPress' ) : $odd( 'has another owner than WordPress' );
+			return $whole ? $unsure( self::FOREIGN ) : $odd( self::FOREIGN );
 		}
 		if ( 'random' === $kind && self::RANDOM !== $stat['size'] ) {
 			return $unsure( 'has not the size of a file of OpenSSL' );
@@ -209,6 +217,10 @@ class GuardNgin_Leftovers {
 		$read = self::read( $path );
 		if ( ! $read || $read['size'] !== $stat['size'] ) {
 			return $unsure( 'cannot be read' );
+		}
+		if ( 'ini' === $kind ) {
+			$text = $stat['size'] > GuardNgin_Old_Ini::MAX ? '' : (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			return hash( 'sha256', $text ) === $read['sum'] && GuardNgin_Old_Ini::fits( $text ) ? array( 'is' => 'good', 'why' => '', 'size' => $stat['size'], 'time' => $stat['mtime'], 'sum' => $read['sum'] ) : $unsure( 'has a line that is not known' );
 		}
 		if ( 'random' === $kind && key( self::SIGNS ) === $read['sign'] ) {
 			// One of 64 real ones has these two characters by chance, but no words after them.
@@ -576,6 +588,8 @@ class GuardNgin_Leftovers {
 			}
 		}
 		$found = $job->data['found'];
+		// Is there any log? Without one the rule against visitors can go after some time.
+		GuardNgin_Logs::saw( (bool) array_filter( array_keys( array_merge( array(), ...array_values( array_diff_key( $found, array( 'none' => 1 ) ) ) ) ), array( __CLASS__, 'is_log' ) ) );
 		$go = isset( $found['go'] ) ? array_slice( $found['go'], 0, self::MOST, true ) : array();
 		if ( ! GuardNgin_Runner::readonly() ) {
 			$go ? update_option( self::OPTION, array( 'time' => time(), 'files' => $go ), false ) : delete_option( self::OPTION );
@@ -621,6 +635,15 @@ class GuardNgin_Leftovers {
 			$out[] = $t::item( 'house-files-false', 'ask', 'Files that are not what their name says: ' . count( $odd ), $t::join( $odd, 6 ) . '. It can be a hack. Do not delete it: it can show what happened. Ask the hosting company for a copy and look inside.' ) + GuardNgin_Ignored::exact( array( $list( 'odd' ), $in ) );
 		}
 		$unsure = $list( 'unsure' );
+		// A log of the whole website that WordPress may not delete: it stays closed, and the hosting company can take it away.
+		$other  = array_keys( array_intersect( array_intersect_key( $unsure, array_flip( self::WHOLE ) ), array( self::FOREIGN ) ) );
+		$unsure = array_diff_key( $unsure, array_flip( $other ) );
+		if ( $other ) {
+			$shut  = array_filter( $other, static function ( $name ) use ( $open ) {
+				return isset( $open[ $name ] ) && ! $open[ $name ];
+			} );
+			$out[] = $t::item( 'house-files-owner', 'info', 'Logs of PHP errors that GuardNgin may not delete: ' . count( $other ), $t::join( $other, 6 ) . '. Another user of this server owns ' . ( 1 === count( $other ) ? 'this file' : 'these files' ) . ', not WordPress.' . ( count( $shut ) === count( $other ) ? ' Visitors cannot open ' . ( 1 === count( $other ) ? 'it.' : 'them.' ) : '' ) . ' There is nothing to do. Only the hosting company can delete ' . ( 1 === count( $other ) ? 'it.' : 'them.' ) );
+		}
 		if ( $unsure ) {
 			$say = array();
 			foreach ( $unsure as $name => $why ) {
@@ -686,21 +709,26 @@ class GuardNgin_Leftovers {
 	/**
 	 * Delete the files that the check found, one by one, and test the website.
 	 *
+	 * @param string        $fix   Fix.
+	 * @param callable|null $files Gives name => sum of other files than those of the check.
 	 * @return array ok, message.
 	 */
-	public static function delete() {
+	public static function delete( $fix = self::FIX, $files = null ) {
 		return GuardNgin_Htaccess::work(
-			self::FIX,
-			static function () {
+			$fix,
+			static function () use ( $files ) {
 				$todo = GuardNgin_Steps::step(
 					'files',
-					static function () {
+					static function () use ( $files ) {
+						if ( $files ) {
+							return $files();
+						}
 						$kept = get_option( self::OPTION );
 						return is_array( $kept ) && isset( $kept['time'], $kept['files'] ) && $kept['time'] > time() - self::DAYS * DAY_IN_SECONDS ? (array) $kept['files'] : array();
 					}
 				);
 				if ( ! $todo ) {
-					return array( 'ok' => false, 'message' => 'The check of these files is too old. It runs again in the next round. Nothing was deleted.', 'later' => 1 );
+					return array( 'ok' => false, 'message' => $files ? 'The file is not as it was any more, or there is another sign of a break-in now. Nothing was deleted.' : 'The check of these files is too old. It runs again in the next round. Nothing was deleted.', 'later' => 1 );
 				}
 				$was  = GuardNgin_Htaccess::look();
 				$slow = GuardNgin_Steps::too_slow();
@@ -802,7 +830,7 @@ class GuardNgin_Leftovers {
 				return $no( 'not in the newest complete backup' );
 			}
 		}
-		$was['text'] = $name . ' (' . ( 'log' === self::kind( $name ) ? 'log of PHP errors' : 'random data of OpenSSL' ) . ', ' . number_format( $look['size'] ) . ' bytes, of ' . wp_date( 'Y-m-d', $look['time'] ) . ( $was['zip'] ? ', in the backup ' . $was['zip'] : ', copy in the database' ) . ')';
+		$was['text'] = $name . ' (' . array( 'log' => 'log of PHP errors', 'random' => 'random data of OpenSSL', 'ini' => 'settings file of PHP' )[ self::kind( $name ) ] . ', ' . number_format( $look['size'] ) . ' bytes, of ' . wp_date( 'Y-m-d', $look['time'] ) . ( $was['zip'] ? ', in the backup ' . $was['zip'] : ', copy in the database' ) . ')';
 		$was['say']  = 'log' === self::kind( $name ) ? self::tell( $name ) : '';
 		// Before it goes: when PHP is killed now, or the next steps never come, finish() puts it back.
 		GuardNgin_Steps::open( self::NOTE );
@@ -818,7 +846,12 @@ class GuardNgin_Leftovers {
 			$was['key'] && GuardNgin_Copies::forget( array( $was['key'] ) );
 			return $no( $still ? 'the server did not allow it' : 'it changes just now' );
 		}
-		GuardNgin_Events::add( 'fix', self::FIX, 'info', 'A leftover file was deleted', array( 'ok' => true, 'by' => GuardNgin_Fixes::by(), 'message' => rtrim( 'Deleted ' . $was['text'] . '. ' . $was['say'] ) ) );
+		$say = array( 'ok' => true, 'by' => GuardNgin_Fixes::by(), 'message' => rtrim( 'Deleted ' . $was['text'] . '. ' . $was['say'] ) );
+		if ( 'ini' === self::kind( $name ) ) {
+			GuardNgin_Events::add( 'fix', GuardNgin_Old_Ini::FIX, 'info', 'An old settings file of PHP was deleted', $say ); // lane log
+		} else {
+			GuardNgin_Events::add( 'fix', self::FIX, 'info', 'A leftover file was deleted', $say );
+		}
 		return array( 'ok' => true, 'why' => '' ) + $was;
 	}
 

@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -26,6 +26,7 @@ GuardNgin_Redirects::load();
 
 require_once __DIR__ . '/class-guardngin-found-image.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-sent-form.php'; // lane lost
+require_once __DIR__ . '/class-guardngin-values.php'; // lane values: it brings the memory along.
 
 /**
  * Class GuardNgin_Fixes
@@ -70,6 +71,7 @@ class GuardNgin_Fixes {
 		'public-name'    => array( 'GuardNgin_Names', 'finish' ),
 		// lane lost
 		'image-use'      => array( 'GuardNgin_Found_Image', 'finish' ),
+		'raise-values'   => array( 'GuardNgin_Values', 'finish' ), // lane values
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -101,6 +103,7 @@ class GuardNgin_Fixes {
 		'public-name'    => 'the names under Users',
 		// lane lost
 		'image-use'      => 'the image in the media library, and the page that shows it',
+		'raise-values'   => 'the lines of GuardNgin in the file .user.ini', // lane values
 	);
 
 	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
@@ -117,6 +120,7 @@ class GuardNgin_Fixes {
 
 	/** Start of the message then. */
 	const KILLED = 'PHP stopped during this fix, so GuardNgin tested it again later. ';
+	const LATE   = 'The test of this was interrupted, so GuardNgin tested it again later. '; // lane slow
 
 	/**
 	 * When the later test ends so many times with an error, or because PHP was killed, the old value comes back without one.
@@ -134,13 +138,15 @@ class GuardNgin_Fixes {
 		'GuardNgin adds a rule in the file .htaccess at night' => 'The button adds a rule in the file .htaccess',
 		// lane memory
 		'GuardNgin raises it by itself and tests the website.' => 'Ask the hosting company to raise memory_limit to 256M, for the PHP version the website uses. Many hosting panels have a page for this.',
+		// lane values
+		'GuardNgin raises them by itself and tests the website.' => 'The button raises them and tests the website.',
 	);
 
 	/** lane 155: a line says this from its start, until the fix is at its end. */
 	const DIED = 'PHP stopped during this fix.';
 
 	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
-	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files', /* lane log */ 'close-logs' );
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files', /* lane log */ 'close-logs', 'old-php-ini' );
 
 	/** Two steps of one thing, only by the timer: the first one ends every login, also the one of a person who checks now. */
 	const HTTPS = array( 'https-address', 'force-https' );
@@ -171,6 +177,7 @@ class GuardNgin_Fixes {
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
 			'known-files'        => array( 'title' => 'Delete files that PHP and OpenSSL left in the folders of WordPress', 'auto' => true, 'undo' => true ),
 			'close-logs'         => array( 'title' => 'Close the logs of PHP errors for visitors', 'auto' => true, 'undo' => true ), // lane log
+			'old-php-ini'        => array( 'title' => 'Delete an old settings file of PHP that opens closed functions', 'auto' => true, 'undo' => true ), // lane log
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
@@ -230,6 +237,8 @@ class GuardNgin_Fixes {
 			'public-name'        => array( 'title' => 'The public name does not show the login name', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane lost
 			'image-use'          => array( 'title' => 'Use an image that fits for one that is missing', 'auto' => false, 'undo' => true ),
+			// lane values
+			'raise-values'       => array( 'title' => 'Raise PHP values that are too low', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -541,7 +550,7 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 * @return array|null why, time, message, until, first = time of the first try that did not work.
 	 */
-	private static function soon( $id ) {
+	public static function soon( $id ) {
 		$off = self::waits( $id );
 		return $off && ! empty( $off['first'] ) && $off['until'] && $off['first'] > time() - WEEK_IN_SECONDS ? $off : null;
 	}
@@ -801,13 +810,14 @@ class GuardNgin_Fixes {
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
+		GuardNgin_Steps::let_go(); // lane slow
 		$going = GuardNgin_Steps::going();
 		if ( $going !== $id && self::busy() ) {
 			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
 			return array( 'ok' => false, 'message' => self::busy() );
 		}
 		$open = self::open_lines();
-		if ( isset( $open[ $id ] ) ) {
+		if ( isset( $open[ $id ] ) && $going !== $id ) { // lane slow: its test goes on in this request.
 			return self::end_line( $open[ $id ], self::KILLED );
 		}
 		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
@@ -816,9 +826,12 @@ class GuardNgin_Fixes {
 				// The next request of the same change. A person can have started it.
 				$line  = array_diff_key( $l, array( 'half' => 1 ) );
 				$twice = false; // Each of its questions was asked twice already.
-			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
+			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going && ! isset( $l['open'] ) /* lane slow */ ) {
 				self::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
+		}
+		if ( isset( $open[ $id ] ) ) {
+			$line = array_diff_key( $open[ $id ], array( 'half' => 1 ) ); // lane slow: with the old value.
 		}
 		$line['message'] = 'PHP stopped during this fix.';
 		$off             = get_option( self::OFF, array() );
@@ -871,13 +884,44 @@ class GuardNgin_Fixes {
 		if ( ! empty( $r['half'] ) ) {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
-			self::write( array_merge( $line, $r ) );
+			$open = self::open_lines(); // lane slow: with the old value, when the change was made in this request.
+			self::write( array_merge( isset( $open[ $id ] ) ? $open[ $id ] : $line, $r ) );
 			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS, $first );
 			GuardNgin_Breaks::after( $id, null ); // lane 155
 			GuardNgin_Schedule::go_on();
 			return $r;
 		}
+		if ( isset( $line['open'] ) ) { // lane slow: the test came to its end.
+			unset( $line['open'] );
+			$line = array_merge( $line, array( 'old' => null, 'new' => null ) );
+		}
 		return self::close( $line, $r );
+	}
+
+	/**
+	 * lane slow: the work of a fix was given up between two steps. Its old value comes back from the note in its line, without a test.
+	 *
+	 * @param string $id Fix.
+	 */
+	public static function take_back( $id ) {
+		$open = self::open_lines();
+		if ( ! isset( $open[ $id ] ) ) {
+			return;
+		}
+		$line = $open[ $id ];
+		try {
+			GuardNgin_Events::own(
+				static function () use ( $line ) {
+					call_user_func( self::FINISH[ $line['fix'] ], $line['old'], $line['new'], true );
+				},
+				'fix ' . $line['fix']
+			);
+		} catch ( Throwable $e ) {
+			return; // The line stays open, and the timer does it: GuardNgin_Schedule::finish_fix().
+		}
+		unset( $line['open'] );
+		self::write( array_merge( $line, array( 'old' => null, 'new' => null ) ) );
+		self::settled();
 	}
 
 	/**
@@ -928,6 +972,7 @@ class GuardNgin_Fixes {
 		self::settled();
 		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
 		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
+		GuardNgin_Values::FIX === $id && GuardNgin_Values::look(); // lane values
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		foreach ( $each as $n => $one ) { // lane names
 			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
@@ -1034,6 +1079,10 @@ class GuardNgin_Fixes {
 	private static function end_line( $line, $say ) {
 		$tries      = (int) $line['open'];
 		self::$line = null;
+		if ( ! empty( $line['half'] ) ) { // lane slow: the next step never came.
+			unset( $line['half'] );
+			$say = self::KILLED === $say ? self::LATE : $say;
+		}
 		GuardNgin_Tools::$broke = 0; // lane 155
 		if ( $tries >= 2 * self::TRIES ) {
 			unset( $line['open'] );
@@ -1566,6 +1615,11 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Login_Keys::on( (int) $line['old']['next'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane log
+			if ( GuardNgin_Old_Ini::FIX === $line['fix'] ) {
+				$r = GuardNgin_Old_Ini::undo( $line['old']['files'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( GuardNgin_Leftovers::FIX === $line['fix'] ) {
 				$r = GuardNgin_Leftovers::undo( $line['old']['files'] );
 				if ( ! $r['ok'] || ! $r['open'] ) {
@@ -1585,6 +1639,13 @@ class GuardNgin_Fixes {
 				$r = $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 				GuardNgin_Memory::tell( $line['new']['was'] );
 				GuardNgin_Memory::look();
+				return $r;
+			}
+			// lane values
+			if ( GuardNgin_Values::FIX === $line['fix'] ) {
+				$r = GuardNgin_Values::undo( $line['new'] );
+				$r = $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+				GuardNgin_Values::look();
 				return $r;
 			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
@@ -2087,9 +2148,19 @@ class GuardNgin_Fixes {
 		return GuardNgin_Names::change();
 	}
 
+	/** lane values: PHP values that are too low. @return array */
+	private static function do_raise_values() {
+		return GuardNgin_Values::raise();
+	}
+
 	/** Files that PHP and OpenSSL left in the folders of WordPress. @return array */
 	private static function do_known_files() {
 		return GuardNgin_Leftovers::delete();
+	}
+
+	/** lane log: see GuardNgin_Old_Ini. @return array */
+	private static function do_old_php_ini() {
+		return GuardNgin_Old_Ini::delete();
 	}
 
 	/** lane log: logs of PHP errors that visitors can open. @return array */

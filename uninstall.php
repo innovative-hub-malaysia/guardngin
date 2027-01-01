@@ -30,6 +30,9 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		wp_clear_scheduled_hook( 'guardngin_portal_report' );
 		delete_option( 'guardngin_bar' ); // lane 153
+		// lane log
+		delete_option( 'guardngin_old_ini' );
+		delete_option( 'guardngin_logs_none' );
 		wp_clear_scheduled_hook( 'guardngin_bar' ); // lane 153
 		// lane quiet
 		delete_option( 'guardngin_again' );
@@ -71,6 +74,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_transient( 'guardngin_php_memory' );
 		delete_transient( 'guardngin_memory_tries' );
 		delete_option( 'guardngin_memory_copy' );
+		delete_option( 'guardngin_values_copy' ); // lane values
 		wp_clear_scheduled_hook( 'guardngin_memory' );
 		delete_option( 'guardngin_pace' ); // lane slow
 		// lane slow
@@ -123,6 +127,11 @@ if ( class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Incl
 if ( is_file( __DIR__ . '/includes/class-guardngin-memory.php' ) ) {
 	require_once __DIR__ . '/includes/class-guardngin-memory.php';
 	GuardNgin_Memory::out();
+}
+// lane values: its lines in .user.ini.
+if ( is_file( __DIR__ . '/includes/class-guardngin-values.php' ) ) {
+	require_once __DIR__ . '/includes/class-guardngin-values.php';
+	GuardNgin_Values::out();
 }
 
 if ( is_multisite() ) {

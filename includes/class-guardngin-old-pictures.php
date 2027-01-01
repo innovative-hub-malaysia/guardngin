@@ -223,7 +223,7 @@ class GuardNgin_Old_Pictures {
 			$s['again'] = time() + MINUTE_IN_SECONDS;
 			return true;
 		}
-		$feels = GuardNgin_Schedule::feels();
+		$feels = GuardNgin_Schedule::feels( false, $until - time() );
 		if ( $feels ) {
 			return self::late( $s, $feels );
 		}
@@ -468,7 +468,7 @@ class GuardNgin_Old_Pictures {
 		}
 		if ( $s['proofs'] ) {
 			// One more only when the website is as fast as at the beginning of the night. Less than half a second says nothing.
-			$feels = GuardNgin_Schedule::feels( true );
+			$feels = GuardNgin_Schedule::feels( true, $until - self::now() );
 			$feels = $feels || GuardNgin_Schedule::took() <= $s['speed'] + max( 0.5, $s['speed'] / 2 ) ? $feels : 'site';
 			if ( $feels ) {
 				return self::late( $s, $feels );
@@ -488,8 +488,8 @@ class GuardNgin_Old_Pictures {
 			$most,
 			$time,
 			$time,
-			static function () use ( &$feels ) {
-				$feels = GuardNgin_Schedule::feels( true );
+			static function () use ( &$feels, $until ) {
+				$feels = GuardNgin_Schedule::feels( true, $until - self::now() );
 				return '' === $feels;
 			}
 		);

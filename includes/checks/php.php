@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-sight.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-memory.php'; // lane memory
+require_once dirname( __DIR__ ) . '/class-guardngin-values.php'; // lane values
 require_once dirname( __DIR__ ) . '/class-guardngin-phpwas.php'; // lane 155
 
 /**
@@ -62,6 +63,7 @@ class GuardNgin_Check_Php {
 		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
 		'cli' === PHP_SAPI && set_transient( self::TOLD, self::said( $v ), HOUR_IN_SECONDS ); // lane memory
 		$v['since'] = GuardNgin_Phpwas::look( $v ); // lane 155
+		GuardNgin_Values::trim( $v ); // lane values
 		return array_merge( $files, self::judge( $v ) );
 	}
 
@@ -242,23 +244,7 @@ class GuardNgin_Check_Php {
 		} else {
 			$out[] = $t::item( 'php-version', 'ok', 'PHP ' . $ver );
 		}
-		$low  = array();
-		$dark = false;
-		foreach ( array( 'post_max_size' => '128M', 'upload_max_filesize' => '128M' ) as $k => $min ) {
-			$dark = $dark || null === $v[ $k ];
-			if ( null !== $v[ $k ] && $t::bytes( $v[ $k ] ) < $t::bytes( $min ) && ! ( 'post_max_size' === $k && '0' === (string) $v[ $k ] ) ) {
-				$low[] = "$k {$v[$k]} (needs $min)";
-			}
-		}
-		foreach ( array( 'max_execution_time' => 300, 'max_input_time' => 300, 'max_input_vars' => 5000 ) as $k => $min ) {
-			$dark      = $dark || null === $v[ $k ];
-			$is        = (int) $v[ $k ];
-			$unlimited = ( 'max_execution_time' === $k && 0 === $is ) || ( 'max_input_time' === $k && $is < 0 );
-			if ( null !== $v[ $k ] && $is < $min && ! $unlimited ) {
-				$low[] = "$k $is (needs $min)";
-			}
-		}
-		$out[] = $dark && ! $low ? null : $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Upload ' . $v['upload_max_filesize'] . '.' );
+		$out[] = GuardNgin_Values::point( $v ); // lane values
 
 		$on = static function ( $x ) {
 			return in_array( strtolower( trim( (string) $x ) ), array( '1', 'on', 'yes', 'true', 'stdout' ), true );
@@ -279,7 +265,7 @@ class GuardNgin_Check_Php {
 		if ( ! empty( $v['since'] ) ) {
 			// lane 155: what a change of the version took away stands where a person looks for it.
 			$is = array_column( $out, 'status', 'id' );
-			$at = isset( $is['php-values'] ) && 'ask' === $is['php-values'] ? 'php-values' : ( isset( $is['php-modules'] ) && 'ask' === $is['php-modules'] ? 'php-modules' : 'php-version' );
+			$at = isset( $is['php-values'] ) && 'ok' !== $is['php-values'] ? 'php-values' : ( isset( $is['php-modules'] ) && 'ask' === $is['php-modules'] ? 'php-modules' : 'php-version' );
 			$n  = array_search( $at, array_column( $out, 'id' ), true );
 
 			$out[ $n ]['detail'] = trim( $out[ $n ]['detail'] . ' ' . $v['since'] );
@@ -321,6 +307,10 @@ class GuardNgin_Check_Php {
 		foreach ( array( 'memory_limit', 'post_max_size', 'upload_max_filesize', 'max_input_time', 'max_input_vars', 'max_execution_time', 'display_errors', 'log_errors', 'zlib.output_compression' ) as $k ) {
 			if ( 'memory_limit' === $k && defined( 'GUARDNGIN_MEMORY' ) && null !== GUARDNGIN_MEMORY ) {
 				$out[ $k ] = GUARDNGIN_MEMORY;
+			} elseif ( isset( GuardNgin_Values::NEED[ $k ] ) && 'max_execution_time' !== $k ) {
+				$out[ $k ] = $get( $k ); // lane values: no code can change these, so this is what a page really has. The text in .user.ini can be without effect.
+			} elseif ( 'max_execution_time' === $k && defined( 'GUARDNGIN_TIME' ) && null !== GUARDNGIN_TIME ) {
+				$out[ $k ] = GUARDNGIN_TIME; // lane values
 			} elseif ( isset( $own[ $k ] ) ) {
 				$out[ $k ] = $own[ $k ];
 			} elseif ( in_array( $k, array( 'max_execution_time', 'display_errors', 'log_errors' ), true ) && ( null === $ini || isset( $ini[ $k ] ) ) ) {
@@ -351,7 +341,7 @@ class GuardNgin_Check_Php {
 	 */
 	private static function web_values() {
 		if ( 'cli' !== PHP_SAPI ) {
-			return self::values();
+			return self::values() + array( 'values' => GuardNgin_Values::here() ); // lane values
 		}
 		return GuardNgin_Runner::readonly() ? array() : self::ask();
 	}
@@ -368,6 +358,10 @@ class GuardNgin_Check_Php {
 	 */
 	public static function ask( $seconds = GuardNgin_Pace::MOST ) {
 		self::$code = 0;
+		if ( GuardNgin_Pace::is_late( $seconds ) ) {
+			GuardNgin_Pace::$silent = true; // lane slow
+			return array();
+		}
 		$key = wp_generate_password( 40, false );
 		// Not wp_hash(): the login keys can be other ones in the new request.
 		set_transient( self::TOKEN, hash( 'sha256', $key ), MINUTE_IN_SECONDS );
@@ -390,6 +384,6 @@ class GuardNgin_Check_Php {
 		}
 		// The key works once (lane 155). ask() deletes it when it has the answer. Deleted here, it would not notice that, and could not ask again.
 		set_transient( self::TOKEN, 'used', MINUTE_IN_SECONDS );
-		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), 'memory' => GuardNgin_Memory::here() /* lane memory */ ) );
+		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), 'memory' => GuardNgin_Memory::here() /* lane memory */, 'values' => GuardNgin_Values::here() /* lane values */ ) );
 	}
 }

@@ -34,6 +34,12 @@ class GuardNgin_Rocket_Look {
 	/** With more pages than this the whole cache is cleared, not page by page. */
 	const SINGLE = 20;
 
+	/** lane slow: why there was no change, see GuardNgin_Steps::change(). */
+	const NOT = array(
+		'seldom' => GuardNgin_Htaccess::SELDOM,
+		'note'   => 'GuardNgin could not write down the old value, so nothing was changed.',
+	);
+
 	/**
 	 * Is WP Rocket active?
 	 *
@@ -56,10 +62,22 @@ class GuardNgin_Rocket_Look {
 	/**
 	 * Can this page of the website be opened? The number at the end: no cache may answer.
 	 *
-	 * @return int Code, 0 = no answer.
+	 * @return array See GuardNgin_Steps::ask().
 	 */
 	private static function home() {
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), array( 'timeout' => 10, 'redirection' => 1 ) )['code'];
+		return GuardNgin_Steps::ask( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), null, array( 'redirection' => 1 ) );
+	}
+
+	/**
+	 * It did not work. lane slow: without an answer of the website nobody knows, and the next night tries it again. See GuardNgin_Fixes::close().
+	 *
+	 * @param string     $message What a person reads.
+	 * @param array|null $r       The last answer, see GuardNgin_Steps::ask(). Null = it has nothing to do with one.
+	 * @return array For GuardNgin_Fixes.
+	 */
+	private static function no( $message, $r = null ) {
+		GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || ( $r && ! $r['code'] && $r['slow'] );
+		return array( 'ok' => false, 'message' => $message, 'later' => true ) + ( $r && ! $r['code'] ? array( 'unsure' => true ) : array() );
 	}
 
 	// ---------------------------------------------------------------- RocketCDN.
@@ -114,22 +132,38 @@ class GuardNgin_Rocket_Look {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function cdn_off() {
-		$s = self::settings();
-		if ( ! self::is_here() || ! function_exists( 'update_rocket_option' ) || 'alone' !== self::cdn( $s ) ) {
-			return array( 'ok' => false, 'message' => 'off' === self::cdn( $s ) ? 'RocketCDN is off.' : 'Somebody has an account for RocketCDN, or uses another CDN. Nothing was changed.' );
-		}
-		if ( 200 !== self::home() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin could not open the home page, so nothing was changed.', 'later' => true );
-		}
-		$old = array( 'cdn' => $s['cdn'] );
-		if ( ! GuardNgin_Fixes::note( $old, array( 'cdn' => 0 ) ) ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin could not write down the old value, so nothing was changed.', 'later' => true );
-		}
-		return self::cdn_finish( $old, array( 'cdn' => 0 ), false );
+		// lane slow: in as many requests as the website needs. So every look at the settings is a step, too.
+		return GuardNgin_Htaccess::work(
+			'rocket-cdn-off',
+			static function () {
+				$was = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$s = self::settings();
+						return ! self::is_here() || ! function_exists( 'update_rocket_option' ) || 'alone' !== self::cdn( $s ) ? self::cdn( $s ) : array( 'cdn' => $s['cdn'] );
+					}
+				);
+				if ( ! is_array( $was ) ) {
+					return array( 'ok' => false, 'message' => 'off' === $was ? 'RocketCDN is off.' : 'Somebody has an account for RocketCDN, or uses another CDN. Nothing was changed.' );
+				}
+				$r = self::home();
+				if ( 200 !== $r['code'] ) {
+					return self::no( 'GuardNgin could not open the home page, so nothing was changed.', $r );
+				}
+				$not = GuardNgin_Steps::change(
+					$was,
+					array( 'cdn' => 0 ),
+					static function () {
+						update_rocket_option( 'cdn', 0 );
+					}
+				);
+				return $not ? self::no( self::NOT[ $not ] ) : self::cdn_test( $was, array( 'cdn' => 0 ) );
+			}
+		);
 	}
 
 	/**
-	 * Set the new value and test the website. Also when PHP was killed in the middle of it.
+	 * PHP was killed in the middle of it: set the new value and test the website.
 	 *
 	 * @param array $old  Old value.
 	 * @param array $new  New value.
@@ -140,14 +174,39 @@ class GuardNgin_Rocket_Look {
 		if ( ! function_exists( 'update_rocket_option' ) ) {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active any more. Nothing was changed.' );
 		}
-		$back || update_rocket_option( 'cdn', 0 );
-		$code = $back ? 0 : self::home();
-		$code = $back || 200 === $code ? $code : self::home();
-		if ( ! $back && 200 === $code && 'off' === self::cdn( self::settings() ) ) {
+		if ( $back ) {
+			return self::cdn_back( $old );
+		}
+		update_rocket_option( 'cdn', 0 );
+		return self::cdn_test( $old, $new );
+	}
+
+	/**
+	 * The new value is there. Does the website go on with it?
+	 *
+	 * @param array $old Old value.
+	 * @param array $new New value.
+	 * @return array ok, message, old, new, later.
+	 */
+	private static function cdn_test( $old, $new ) {
+		$r = self::home();
+		$r = 200 === $r['code'] || ( ! $r['code'] && GuardNgin_Steps::is_on() ) ? $r : self::home(); // In a work a question without an answer was asked twice.
+		if ( 200 === $r['code'] && 'off' === self::cdn( self::settings() ) ) {
 			return array( 'ok' => true, 'message' => 'RocketCDN is off. WP Rocket had switched it on by itself, and nobody has an account for it here.', 'old' => $old, 'new' => $new );
 		}
+		return self::cdn_back( $old, $r );
+	}
+
+	/**
+	 * Put the old value back.
+	 *
+	 * @param array      $old Old value.
+	 * @param array|null $r   Last answer.
+	 * @return array ok, message, later.
+	 */
+	private static function cdn_back( $old, $r = null ) {
 		update_rocket_option( 'cdn', $old['cdn'] );
-		return array( 'ok' => false, 'message' => 'After the change the home page did not answer as before, or WP Rocket did not keep the new value. So the old value is back.', 'later' => true );
+		return self::no( 'After the change the home page did not answer as before, or WP Rocket did not keep the new value. So the old value is back.', $r );
 	}
 
 	/**
@@ -342,33 +401,55 @@ class GuardNgin_Rocket_Look {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function gallery_off() {
-		$ids = self::defers() && function_exists( 'rocket_clean_post' ) ? self::pages( self::PAGES ) : array();
-		if ( ! $ids ) {
-			return array( 'ok' => false, 'message' => 'There is no page with a gallery and deferred scripts any more. Nothing was changed.' );
-		}
-		$see  = self::see( $ids );
-		$old  = array();
-		foreach ( $ids as $id ) {
-			// "None" and "empty" are two things for Undo.
-			$old[ $id ] = metadata_exists( 'post', $id, self::META ) ? (string) get_post_meta( $id, self::META, true ) : null;
-		}
-		if ( ! $see || ! GuardNgin_Fixes::note( array( 'pages' => $old ), array( 'pages' => $ids, 'see' => $see ) ) ) {
-			return array( 'ok' => false, 'message' => $see ? 'GuardNgin could not write down the old values, so nothing was changed.' : 'GuardNgin could not open these pages, so nothing was changed.', 'later' => true );
-		}
-		return self::gallery_finish( array( 'pages' => $old ), array( 'pages' => $ids, 'see' => $see ), false );
+		return GuardNgin_Htaccess::work(
+			'gallery-defer',
+			static function () { // lane slow: see cdn_off().
+				$old = GuardNgin_Steps::step(
+					'where',
+					static function () {
+						$old = array();
+						foreach ( self::defers() && function_exists( 'rocket_clean_post' ) ? self::pages( self::PAGES ) : array() as $id ) {
+							// "None" and "empty" are two things for Undo.
+							$old[ $id ] = metadata_exists( 'post', $id, self::META ) ? (string) get_post_meta( $id, self::META, true ) : null;
+						}
+						return $old;
+					}
+				);
+				if ( ! $old ) {
+					return array( 'ok' => false, 'message' => 'There is no page with a gallery and deferred scripts any more. Nothing was changed.' );
+				}
+				$new = array( 'pages' => array_keys( $old ), 'see' => self::see( array_keys( $old ), $r ) );
+				if ( ! $new['see'] ) {
+					return self::no( 'GuardNgin could not open these pages, so nothing was changed.', $r );
+				}
+				$not = GuardNgin_Steps::change(
+					array( 'pages' => $old ),
+					$new,
+					static function () use ( $new ) {
+						self::gallery_set( $new );
+					}
+				);
+				if ( $not ) {
+					return self::no( 'note' === $not ? 'GuardNgin could not write down the old values, so nothing was changed.' : self::NOT[ $not ] );
+				}
+				return self::gallery_test( array( 'pages' => $old ), $new );
+			}
+		);
 	}
 
 	/**
 	 * Which of these pages open? They are looked at again after the change.
 	 *
-	 * @param array $ids Pages.
+	 * @param array      $ids Pages.
+	 * @param array|null $r   Set to the last answer.
 	 * @return array Some of them.
 	 */
-	private static function see( $ids ) {
+	private static function see( $ids, &$r = null ) {
 		$out = array();
 		foreach ( array_slice( $ids, 0, 2 * self::SAMPLE ) as $id ) {
-			if ( count( $out ) < self::SAMPLE && 200 === self::open( $id )['code'] ) {
-				$out[] = $id;
+			if ( count( $out ) < self::SAMPLE ) {
+				$r = self::open( $id );
+				200 === $r['code'] && $out[] = $id;
 			}
 		}
 		return $out;
@@ -378,14 +459,32 @@ class GuardNgin_Rocket_Look {
 	 * Open a page as a visitor does, at its real address: a page with something behind its address is not cached.
 	 *
 	 * @param int $id Page.
-	 * @return array See GuardNgin_Tools::get().
+	 * @return array See GuardNgin_Steps::ask(). say = does it have a script that is loaded later?
 	 */
 	private static function open( $id ) {
-		return GuardNgin_Tools::get( get_permalink( $id ), array( 'timeout' => 10, 'redirection' => 1 ) );
+		return GuardNgin_Steps::ask(
+			get_permalink( $id ),
+			static function ( $r ) {
+				return false !== strpos( $r['body'], self::MARK );
+			},
+			array( 'redirection' => 1 )
+		);
 	}
 
 	/**
-	 * Set the pages, clear them, and look at some. Also when PHP was killed in the middle of it.
+	 * Set the pages, and clear them.
+	 *
+	 * @param array $new See gallery_finish().
+	 */
+	private static function gallery_set( $new ) {
+		foreach ( $new['pages'] as $id ) {
+			update_post_meta( $id, self::META, '1' );
+		}
+		self::clear( $new['pages'], $new['see'] );
+	}
+
+	/**
+	 * PHP was killed in the middle of it: set the pages, clear them, and look at some.
 	 *
 	 * @param array $old  pages => old value, null = there was none.
 	 * @param array $new  pages, see = the ones to look at.
@@ -393,28 +492,29 @@ class GuardNgin_Rocket_Look {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function gallery_finish( $old, $new, $back ) {
-		$why = $back ? 'The test broke off every time.' : '';
-		if ( ! $back ) {
-			foreach ( $new['pages'] as $id ) {
-				update_post_meta( $id, self::META, '1' );
-			}
-			self::clear( $new['pages'], $new['see'] );
-			foreach ( $new['see'] as $id ) {
-				$r = self::open( $id );
-				$r = 200 === $r['code'] ? $r : self::open( $id );
-				if ( 200 !== $r['code'] ) {
-					$why = 'A page did not open after the change.';
-				} elseif ( ! self::defers() || false === strpos( $r['body'], self::MARK ) ) {
-					continue;
-				} else {
-					$why = 'WP Rocket still loads the scripts of a page later.';
-				}
-				break;
-			}
-		}
-		if ( $why ) {
+		if ( $back ) {
 			self::restore( $old['pages'] );
-			return array( 'ok' => false, 'message' => $why . ' So the old values are back.', 'later' => true );
+			return self::no( 'The test broke off every time. So the old values are back.' );
+		}
+		self::gallery_set( $new );
+		return self::gallery_test( $old, $new );
+	}
+
+	/**
+	 * The pages are set. Look at some of them.
+	 *
+	 * @param array $old See gallery_finish().
+	 * @param array $new See gallery_finish().
+	 * @return array ok, message, old, new, later.
+	 */
+	private static function gallery_test( $old, $new ) {
+		foreach ( $new['see'] as $id ) {
+			$r = self::open( $id );
+			$r = 200 === $r['code'] || ( ! $r['code'] && GuardNgin_Steps::is_on() ) ? $r : self::open( $id );
+			if ( 200 !== $r['code'] || ( self::defers() && $r['say'] ) ) {
+				self::restore( $old['pages'] );
+				return self::no( ( 200 !== $r['code'] ? 'A page did not open after the change.' : 'WP Rocket still loads the scripts of a page later.' ) . ' So the old values are back.', $r );
+			}
 		}
 		$n = count( $new['pages'] );
 		return array( 'ok' => true, 'message' => 'WP Rocket does not load the scripts later any more on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ' with a gallery of Divi. The cache of ' . ( 1 === $n ? 'this page' : 'these pages' ) . ' was cleared, and GuardNgin looked at ' . count( $new['see'] ) . '.', 'old' => $old, 'new' => $new );

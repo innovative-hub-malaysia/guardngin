@@ -199,6 +199,16 @@ site( 'fresh', static function () {
 	closed();
 	unlink( ABSPATH . 'wp-includes/.htaccess' );
 	fresh_try( 'close-includes', 'remembered', $in );
+	// lane log: a log in the public folder.
+	$bare();
+	lay( 'error_log', a_log( 2 ), 2 );
+	$shut = static function () {
+		return 403 === website( 'https://www.example.com/error_log', array() )['code'];
+	};
+	fresh_try( 'close-logs', 'never checked', $shut );
+	root( ROOT );
+	fresh_try( 'close-logs', 'remembered', $shut );
+	unlink( ABSPATH . 'error_log' );
 	// Logins.
 	$bare();
 	$GLOBALS['wpdb']             = new Login_Db();
@@ -422,6 +432,16 @@ leftover_group( 'fresh: files that PHP left', static function () {
 	fresh_try( 'known-files', 'checked', $gone );
 	lay( 'wp-admin/error_log', a_log() );
 	fresh_try( 'known-files', 'remembered', $gone );
+	// lane log
+	$file = ABSPATH . 'wp-content/php.ini';
+	$gone = static function () use ( $file ) {
+		clearstatcache();
+		return ! is_file( $file );
+	};
+	lay( 'wp-content/php.ini', "disable_functions = NONE\n", 100 );
+	fresh_try( 'old-php-ini', 'never checked', $gone );
+	lay( 'wp-content/php.ini', "disable_functions = NONE\n", 100 );
+	fresh_try( 'old-php-ini', 'remembered', $gone );
 } );
 
 group( 'fresh: copies of All-In-One Security', static function () {
@@ -661,4 +681,4 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane values: in its own test */ array( 'raise-values' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );

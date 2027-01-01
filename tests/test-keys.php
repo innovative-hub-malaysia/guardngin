@@ -296,7 +296,7 @@ group( 'keys: PHP is killed after the change', static function () {
 		keys_later();
 		$line = GuardNgin_Fixes::log()[0];
 		same( "killed, $what: put back, and it says so", array( false, 1, $was, false ), array( $line['ok'], preg_match( '~on again, as before~', $line['message'] ), array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), isset( $line['open'] ) ) );
-		same( "killed, $what: a person reads it", array( 'ask', 1 ), array( keys_point()['status'], preg_match( '~did not work: PHP stopped during~', keys_point()['detail'] ) ) );
+		same( "killed, $what: a person reads it, and without an answer the next night tries it first", array( $code ? 'ask' : 'fix', 1 ), array( keys_point()['status'], preg_match( '~did not work: PHP stopped during~', keys_point()['detail'] ) ) );
 	}
 	// Somebody switched it on again before the test came.
 	keys_site();
@@ -393,6 +393,8 @@ group( 'keys: PHP is killed after the change', static function () {
 		'access-help'   => array( array( 'guardngin_out_access' => false ), array( 'guardngin_out_access' => '1' ), 'the home page on a phone' ),
 		'robot-off'     => array( array( 'guardngin_out_robot' => false ), array( 'guardngin_out_robot' => '1' ), 'a page with a form' ),
 		// lane memory
+		// lane values
+		'raise-values'  => array( array(), array( 'was' => array( 'max_input_vars' => '1000' ), 'keys' => array( 'max_input_vars' ), 'here' => array( 'can' => array(), 'server' => array(), 'ini' => array( '.user.ini', 300 ) ), 'block' => '', 'time' => 1, 'pages' => array(), 'shaky' => false ), 'the lines of GuardNgin in the file .user.ini' ),
 		'more-memory'   => array( array(), array( 'way' => 'file', 'was' => '128M' ), 'the file guardngin-memory.php in wp-content/mu-plugins, and the lines of GuardNgin in the file .user.ini' ),
 		// lane names
 		'editor-off'    => array( array(), array( 'editor' => 1 ), 'Plugins > Plugin File Editor: is it there?' ),
@@ -763,14 +765,14 @@ group( 'keys: not by itself', static function () {
 } );
 
 group( 'keys: it did not work', static function () {
-	$try = static function ( $what, $want, $later ) {
+	$try = static function ( $what, $want, $later, $status = 'ask' ) {
 		$was  = array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] );
 		$key  = wp_hash( 'x' );
 		$r    = GuardNgin_Fixes::apply( 'aios-keys', 'automatic' );
 		$off  = GuardNgin_Fixes::off( 'aios-keys' );
 		same( "failed: $what", array( false, 1, $was, $key, $later ), array( $r['ok'], preg_match( $want, $r['message'] ), array( $GLOBALS['options'][ KEYS_CONFIG ], $GLOBALS['cron'][ KEYS_TIMER ] ), wp_hash( 'x' ), $off['until'] > 0 ) );
 		keys_request();
-		same( "failed: $what, a person reads it", 'ask', keys_point()['status'] );
+		same( "failed: $what, a person reads it", $status, keys_point()['status'] );
 	};
 	keys_site();
 	$GLOBALS['home_says'][1] = 503;
@@ -778,7 +780,7 @@ group( 'keys: it did not work', static function () {
 	same( 'failed: then nothing was cleared', array(), $GLOBALS['steps'] );
 	keys_site();
 	$GLOBALS['ajax_dead'] = true;
-	$try( 'the website does not answer itself', '~nothing was changed~', true );
+	$try( 'the website does not answer itself', '~nothing was changed~', true, 'fix' ); // lane slow: the next night tries it again.
 	keys_site();
 	$GLOBALS['home_says'][0] = 500;
 	$try( 'the home page is broken after it', '~home page answers 500.*on again~', false );
@@ -789,7 +791,7 @@ group( 'keys: it did not work', static function () {
 			return keys_on() ? $before( $url, $args ) : new WP_Error( 'x', 'timeout' );
 		};
 	} )( $GLOBALS['ajax'] );
-	$try( 'no answer after it', '~on again~', true );
+	$try( 'no answer after it', '~on again~', true, 'fix' );
 	keys_site();
 	$GLOBALS['refuse'] = KEYS_CONFIG;
 	$try( 'the setting cannot be saved', '~did not keep~', false );

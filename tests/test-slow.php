@@ -109,6 +109,55 @@ group( 'slow: what GuardNgin remembers of the pages', static function () {
 	unset( $GLOBALS['server'] );
 } );
 
+group( 'slow: no question with too little time', static function () {
+	$P    = 'GuardNgin_Pace';
+	$asks = static function ( $start, $usual, $want = 12 ) use ( $P ) {
+		$GLOBALS['options'] = $usual ? array( $P::OPTION => array( $usual, $usual, $usual ) ) : array();
+		$GLOBALS['waited']  = array();
+		$P::$silent         = false;
+		slow_web( 0.1 );
+		slow_request( $start );
+		$r = GuardNgin_Tools::get( home_url( '/?guardngin=1' ), array( 'timeout' => $want ) );
+		return array( count( $GLOBALS['waited'] ), $r['code'], (bool) $P::$silent );
+	};
+	$yes = array( 1, 200, false );
+	$no  = array( 0, 0, true );
+	same( 'nobody knows how long a page takes: 3 seconds are enough, 2 are not', array( $yes, $no ), array( $asks( 22.9, 0 ), $asks( 24, 0 ) ) );
+	same( 'a page needs 8 seconds: not with 7', array( $yes, $no ), array( $asks( 17, 8 ), $asks( 19, 8 ) ) );
+	same( 'also when the question itself may only wait for 7', $no, $asks( 1, 8, 7 ) );
+	same( 'a fast website: 2 seconds are enough, one is not', array( $yes, $no ), array( $asks( 23.9, 0.3 ), $asks( 25, 0.3 ) ) );
+	same( 'pages that never answer are still asked', $yes, $asks( 1, 20 ) );
+	slow_request( 25 );
+	$n               = 0;
+	$GLOBALS['ajax'] = static function () use ( &$n ) {
+		++$n;
+		return new WP_Error( 'x', 'no answer' );
+	};
+	same( 'as which user PHP runs: not asked either', array( array(), 0 ), array( GuardNgin_Check_Php::ask(), $n ) );
+	slow_request( null );
+	unset( $GLOBALS['server'], $GLOBALS['ajax'] );
+	$GLOBALS['options'] = array();
+} );
+
+group( 'slow: a request that ended while a class was loaded', static function () {
+	$line = static function ( $ago, $text ) {
+		return gmdate( '[d-M-Y H:i:s', time() - $ago ) . " UTC] $text\n";
+	};
+	$one  = static function ( $ago ) use ( $line ) {
+		return $line( $ago, 'PHP Warning:  Uncaught Error: Object of class UnwindExit could not be converted to string in ' . ABSPATH . "wp-content/plugins/shop/a.php:15\nStack trace:\n#0 {main}\n  thrown in " . ABSPATH . 'wp-content/plugins/shop/a.php on line 15' )
+			. $line( $ago, 'PHP Fatal error:  During class fetch: Uncaught  in ' . ABSPATH . 'wp-content/plugins/shop/a.php on line 15' );
+	};
+	$n    = static function ( $log ) {
+		$r = GuardNgin_Check_Errors::read( $log, time() );
+		return array( $r['day'], $r['week'], count( $r['list'] ), '' === $r['text'] );
+	};
+	same( 'no error', array( 0, 0, 0, true ), $n( $one( 60 ) ) );
+	same( 'five in a day, and older ones', array( 0, 0, 0, true ), $n( str_repeat( $one( 2 * DAY_IN_SECONDS ), 9 ) . str_repeat( $one( 60 ), 5 ) ) );
+	same( 'six in a day: a page that ends there every time', array( 6, 6, 6, false ), $n( str_repeat( $one( 60 ), 6 ) ) );
+	same( 'a class with an error that has a name', array( 1, 1, 1, false ), $n( $line( 60, 'PHP Fatal error:  During class fetch: Uncaught Exception: no in ' . ABSPATH . 'wp-content/plugins/shop/a.php on line 15' ) ) );
+	same( 'another error beside it counts', array( 1, 1, 1, false ), $n( $one( 60 ) . $line( 50, 'PHP Fatal error:  Uncaught Error: no in ' . ABSPATH . 'wp-content/plugins/shop/a.php:3' ) ) );
+} );
+
 group( 'slow: a rest between two pages', static function () {
 	$P    = 'GuardNgin_Pace';
 	$rest = static function () {
@@ -164,7 +213,7 @@ function slow_log() {
 /** In how many hours is this fix tried again? */
 function slow_hours( $id ) {
 	$off = GuardNgin_Fixes::off( $id );
-	return $off ? (int) round( ( $off['until'] - time() ) / HOUR_IN_SECONDS ) : 0;
+	return $off && 'failed' === $off['why'] ? (int) round( ( $off['until'] - time() ) / HOUR_IN_SECONDS ) : 0;
 }
 
 rules( 'slow: no PHP file in uploads', static function () {
@@ -247,7 +296,11 @@ group( 'slow: no answer is not "it does not work"', static function () {
 	};
 	$F::apply( 'privacy-page', 'automatic' );
 	$one = $n();
-	update_option( GuardNgin_Pace::OPTION, array( 9, 9, 9 ) ); // It waits longer now, so the sentence has another number.
+	// The clock of the sentence is the real one, so the other number is written here.
+	$log = $F::log();
+	$log[ count( $log ) - 1 ]['message'] = preg_replace( '~within \d+ seconds?~', 'within 17 seconds', $log[ count( $log ) - 1 ]['message'], -1, $seen );
+	update_option( $F::LOG, $log );
+	same( 'the sentence has a number', 1, $seen );
 	$F::apply( 'privacy-page', 'automatic' );
 	same( 'the same again, only with another number of seconds: one line in History', array( 1, 1 ), array( $one, $n() ) );
 	$log = $F::log();
@@ -302,7 +355,7 @@ group( 'slow: a clean-up', static function () {
 	same( 'pages of 9 seconds are no fault of it', CLEAN_NONE, $go( 9 )[0] );
 	same( 'the home page needs 40 seconds two times: it is asked once more, each time in a new request', CLEAN_NONE, $go( 40, 40, 2 )[0] );
 	same( 'never an answer: nothing is deleted', CLEAN_ALL, $go( 60 )[0] );
-	same( 'silent after the change: three requests, and everything is back', CLEAN_ALL, $go( 2, 60 )[0] );
+	same( 'silent after the change: one page before it and three pages in each of three requests, and everything is back', array( CLEAN_ALL, 10 ), $go( 2, 60 ) );
 	clean_end();
 } );
 
@@ -331,6 +384,8 @@ group( 'slow: what the full memory stopped before the raise is over', static fun
 	same( 'the sentence says why', true, false !== strpos( $GLOBALS['over_items'][0]['detail'], 'That was before GuardNgin gave PHP more memory.' ) );
 	same( 'nothing of it is remembered as an error that comes back', array(), get_option( GuardNgin_Over::OPTION, array() ) );
 	same( 'a page that the website does not answer now says nothing against it', $gone, $is( $old, array( '' => 'timed out' ) ) );
+	same( 'no page could be looked at: nothing is said', array(), $is( $old, array( 'example.com' => 'timed out' ) ) );
+	same( 'another error is told all the same', array( 'errors-php' ), array_keys( $is( $old . over_error( 8000 ), array( 'example.com' => 'timed out' ) ) ) );
 	same( 'a page with an error now does', 'ask', strtok( $is( $old, array( '' => 500 ) )['errors-php'], ' ' ) );
 	// The server follows after some minutes.
 	$set( 1000 );
@@ -459,6 +514,9 @@ group( 'slow: a website is not closed after one error', static function () {
 	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
 	$clock->setValue( null, array( microtime( true ) - 7, 10 ) );
 	$job = new GuardNgin_Job();
+	same( 'little time already before the first question: in the next request, and there in any case', array( array( null, '', 0 ), $opens( 1 ) ), array( $home( $job, 200 ), $home( $job, 200 ) ) );
+	$job = new GuardNgin_Job();
+	$home( $job, 200 );
 	same( 'each of the others in a request of its own', array( array( null, '', 1 ), 1 ), array( $home( $job, 500 ), $job->data['home'] ) );
 	same( 'the next one goes on, and does not begin again', array( array( null, '', 1 ), array( 'security-home-page', 'The home page answers 500', 1 ) ), array( $home( $job, 500 ), $home( $job, 500 ) ) );
 	GuardNgin_Job::clock( null );
@@ -606,3 +664,258 @@ site( 'slow: an answer of 20 seconds, the rules of the server', static function 
 	again();
 	unset( $GLOBALS['W']['during'] );
 } );
+
+// ---------------------------------------------------------------- Repairs that are a setting, in as many requests as they need.
+
+/** What a visitor gets of GuardNgin: on or off, for each setting of these repairs. */
+function slow_settings() {
+	return array_values( array_filter( GuardNgin_Output::SWITCHES, 'get_option' ) );
+}
+
+/** One more request of the timer for this fix. @return array ok, half, and the lines: open, half. */
+function slow_next( $id ) {
+	slow_request( 1 );
+	$r = GuardNgin_Fixes::apply( $id, 'automatic' );
+	$l = GuardNgin_Fixes::log()[0];
+	slow_request( null );
+	return array( $r['ok'], ! empty( $r['half'] ), isset( $l['open'] ), ! empty( $l['half'] ) );
+}
+
+/** So many seconds later, without a request in between. */
+function slow_sleep( $seconds ) {
+	$GLOBALS['slept'] += $seconds;
+	$at                = get_option( GuardNgin_Schedule::FIX_OPEN );
+	$at && update_option( GuardNgin_Schedule::FIX_OPEN, $at - $seconds );
+}
+
+/** A page with a line that keeps letters small, and with a form. */
+function slow_zoom( $broken = '' ) {
+	$GLOBALS['options'] = array();
+	$GLOBALS['memory']  = array();
+	$GLOBALS['hooks']   = array();
+	$GLOBALS['cron']    = array();
+	$page               = zoom_page( '<div id="main-content">' . str_repeat( '<p>text</p>', 50 ) . '<form><input name="a"></form></div>', '<meta name="viewport" content="width=device-width, maximum-scale=1.0, user-scalable=0">' );
+	zoom_site( array( '/' => $page, '/about/' => $page ), $broken );
+}
+
+group( 'slow: help for screen readers, step by step', static function () {
+	$db              = $GLOBALS['wpdb'];
+	$GLOBALS['wpdb'] = new Zoom_Db();
+	foreach ( array( 1 => 1, 4 => 2, 7 => 2, 9 => 3, 15 => 4 ) as $seconds => $requests ) {
+		slow_zoom();
+		slow_web( $seconds );
+		same( "pages of $seconds seconds", array( array( true, $requests ), array( 'guardngin_out_access' ), 1, false, false, false ), array( slow_all( 'access-help' ), slow_settings(), count( GuardNgin_Fixes::log() ), isset( GuardNgin_Fixes::log()[0]['open'] ), get_option( GuardNgin_Steps::OPTION ), get_option( GuardNgin_Schedule::FIX_OPEN ) ) );
+	}
+
+	// Between two requests: it is on, the old value is written down, and nothing else may begin.
+	$start = static function ( $seconds, $broken = '', $until = null ) {
+		slow_zoom( $broken );
+		slow_web( $seconds );
+		$n = 0;
+		do {
+			$is = slow_next( 'access-help' );
+		} while ( $is[1] && ++$n < 9 && ( null === $until || slow_settings() !== $until ) );
+		return $is;
+	};
+	$on    = array( 'guardngin_out_access' );
+	$half  = array( false, true, true, true );
+	same( 'the change is there, and its test waits for the next request', array( $half, $on, array( 'guardngin_out_access' => '' ), true ), array( $start( 9, '', $on ), slow_settings(), GuardNgin_Fixes::log()[0]['old'], (bool) get_option( GuardNgin_Schedule::FIX_OPEN ) ) );
+	$r = GuardNgin_Fixes::apply( 'privacy-page', 'automatic' );
+	same( 'another repair waits', array( false, 1, 1 ), array( $r['ok'], preg_match( '~still testing another change~', $r['message'] ), count( GuardNgin_Fixes::log() ) ) );
+	slow_sleep( 60 );
+	same( 'the next request goes on with it', array( array( true, false, false, false ), $on ), array( slow_next( 'access-help' ), slow_settings() ) );
+
+	// The pages are worse after it.
+	foreach ( array( 'code' => 144, 'half' => 144, 'form' => 144 ) as $broken => $hours ) {
+		same( "worse after it ($broken): back, and after some days again", array( array( false, false, false, false ), array(), $hours, false ), array( $start( 9, $broken ), slow_settings(), slow_hours( 'access-help' ), get_option( GuardNgin_Steps::OPTION ) ) );
+	}
+	slow_zoom();
+	slow_web( 9, 60 );
+	same( 'no answer after it: asked twice, back, and the next night', array( false, array(), 6, 1 ), array( slow_all( 'access-help' )[0], slow_settings(), slow_hours( 'access-help' ), preg_match( '~gives no answer .* after the change\. The old value is back\.$~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+	same( 'so the daily round looks at it again, although it has no point', true, in_array( 'content:help', GuardNgin_Runner::parts( 'daily' ), true ) );
+	$off                = get_option( GuardNgin_Fixes::OFF );
+	$off['access-help'] = array( 'first' => time() - 8 * DAY_IN_SECONDS ) + $off['access-help'];
+	update_option( GuardNgin_Fixes::OFF, $off );
+	same( 'after a week only the complete round does', false, in_array( 'content:help', GuardNgin_Runner::parts( 'daily' ), true ) );
+
+	// Nobody comes any more: no visitor, and the timer does not run.
+	$S = 'GuardNgin_Schedule';
+	foreach ( array( '' => array( true, $on ), 'code' => array( false, array() ) ) as $broken => $want ) {
+		$start( 9, $broken, $on );
+		slow_sleep( 200 );
+		unset( $GLOBALS['cron'][ $S::FIX_OPEN ] );
+		$S::finish_fix();
+		same( "after 200 seconds the next step can still come ($broken)", array( $on, true, true ), array( slow_settings(), isset( GuardNgin_Fixes::log()[0]['open'] ), isset( $GLOBALS['cron'][ $S::FIX_OPEN ] ) ) );
+		slow_sleep( 101 );
+		$S::finish_fix();
+		$l = GuardNgin_Fixes::log()[0];
+		same( "after 5 minutes the first request tests it: it stays or goes back ($broken)", array_merge( $want, array( false, false, 1, 1, false ) ), array( $l['ok'], slow_settings(), isset( $l['open'] ), isset( $l['half'] ), preg_match( '~^The test of this was interrupted~', $l['message'] ), count( GuardNgin_Fixes::log() ), get_option( $S::FIX_OPEN ) ) );
+	}
+	// PHP was killed in the middle of the second request.
+	$start( 9, '', $on );
+	update_option( GuardNgin_Steps::OPTION, array( 'busy' => true ) + get_option( GuardNgin_Steps::OPTION ) );
+	same( 'PHP was killed: no more steps, the change is tested at once', array( array( true, false, false, false ), 1, false, 1 ), array( slow_next( 'access-help' ), count( GuardNgin_Fixes::log() ), get_option( GuardNgin_Steps::OPTION ), preg_match( '~^The test of this was interrupted~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+	// The same, and GuardNgin is switched off before anybody comes.
+	$start( 9, 'code', $on );
+	update_option( GuardNgin_Steps::OPTION, array( 'busy' => true ) + get_option( GuardNgin_Steps::OPTION ) );
+	$S::deactivate();
+	same( 'killed, and then switched off: tested, and not left as it is', array( array(), false, false ), array( slow_settings(), isset( GuardNgin_Fixes::log()[0]['open'] ), get_option( GuardNgin_Steps::OPTION ) ) );
+	// A later request stops with an error. The old value is still in the line.
+	$start( 9, '', $on );
+	$real              = $GLOBALS['server'];
+	$old               = null;
+	$GLOBALS['server'] = static function () use ( $real, &$old ) {
+		$GLOBALS['server'] = $real;
+		$old               = GuardNgin_Fixes::log()[0]['old'];
+		throw new Error( 'Out of order' );
+	};
+	same( 'an error in a later request: the old value is written down, and it is tested', array( array( true, false, false, false ), array( 'guardngin_out_access' => '' ), 1 ), array( slow_next( 'access-help' ), $old, preg_match( '~Out of order~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+	// One busy moment after the change is asked again, and so is a page that is another one by itself. A page that is not complete is not.
+	slow_zoom();
+	slow_web( 9, 9, 60, 9 );
+	same( 'one question without an answer', array( true, $on ), array( slow_all( 'access-help' )[0], slow_settings() ) );
+	foreach ( array( 'short' => false, 'no end' => false, 'other, once' => true, 'other' => false ) as $bad => $ok ) {
+		slow_zoom();
+		$real              = $GLOBALS['server'];
+		$n                 = 0;
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $bad, &$n ) {
+			$r = $real( $url, $args );
+			if ( get_option( 'guardngin_out_access' ) && ( 'other, once' !== $bad || ! $n++ ) ) {
+				$to        = array( 'short' => array( str_repeat( '<p>text</p>', 50 ), '<p>text</p>' ), 'no end' => array( '</html>', '<html>' ) );
+				$to       += array( $bad => array( '<p>text</p>', '<p><b>t</b></p>' ) );
+				$r['body'] = str_replace( $to[ $bad ][0], $to[ $bad ][1], $r['body'] );
+			}
+			return $r;
+		};
+		same( "a page after it: $bad", array( $ok, $ok ? $on : array() ), array( slow_all( 'access-help' )[0], slow_settings() ) );
+	}
+	// GuardNgin is updated between two requests, and while another request is in the middle of it.
+	$start( 9, '', $on );
+	$S::new_version( '/tmp/' . dirname( GUARDNGIN_BASENAME ) );
+	$l = GuardNgin_Fixes::log()[0];
+	same( 'an update between two steps: the old value is back at once', array( array(), false, false, 1, false ), array( slow_settings(), isset( $l['open'] ), isset( $l['half'] ), preg_match( '~^GuardNgin was updated in the middle of the test\. Everything is as before~', $l['message'] ), get_option( GuardNgin_Steps::OPTION ) ) );
+	$start( 9, '', $on );
+	update_option( GuardNgin_Steps::OPTION, array( 'busy' => true ) + get_option( GuardNgin_Steps::OPTION ) );
+	$S::new_version( '/tmp/' . dirname( GUARDNGIN_BASENAME ) );
+	same( 'an update while another request tests it: nobody takes it away from there', array( $on, true ), array( slow_settings(), isset( GuardNgin_Fixes::log()[0]['open'] ) ) );
+	// The requests come too seldom for a change that waits for its proof.
+	slow_zoom();
+	slow_web( 9 );
+	slow_next( 'access-help' );
+	$first = slow_settings();
+	slow_sleep( 200 );
+	same( 'the timer comes too seldom: nothing is changed', array( array(), false, array(), 1 ), array( $first, slow_next( 'access-help' )[0], slow_settings(), preg_match( '~comes too seldom~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+
+	// As the round does it: the check finds it, and it goes on with the check in the next request.
+	slow_zoom();
+	slow_web( 9 );
+	same( 'from the check', array( array( 'access-help ok automatic' ), $on ), array( zoom_look(), slow_settings() ) );
+	slow_zoom();
+	update_option( GuardNgin_Pace::OPTION, array( 15, 15, 15 ) );
+	slow_web( 15 );
+	same( 'from the check, pages of 15 seconds', array( array( 'access-help ok automatic' ), $on ), array( zoom_look(), slow_settings() ) );
+	// Or the round has done the rest of it before the check goes on.
+	slow_zoom();
+	slow_web( 9 );
+	$job = new GuardNgin_Job();
+	$is  = array( GuardNgin_Output_Look::help( $job ), $job->data['goes'] );
+	$n   = slow_all( 'access-help' );
+	same( 'from the check, and the round did the rest', array( array( null, 'access' ), true, array(), 1 ), array( $is, $n[0], GuardNgin_Output_Look::help( $job ), count( GuardNgin_Fixes::log() ) ) );
+	$GLOBALS['wpdb'] = $db;
+	unset( $GLOBALS['server'] );
+} );
+
+group( 'slow: the other settings, step by step', static function () {
+	$results = $GLOBALS['options'];
+	$start   = static function () {
+		$GLOBALS['memory']  = array();
+		$GLOBALS['hooks']   = array();
+		$GLOBALS['cron']    = array();
+		$GLOBALS['options'] = array( 'show_on_front' => 'page', 'page_on_front' => '7' );
+		$about              = array( 'pages' => array( 'https://www.example.com/about/' ) );
+		update_option( GuardNgin_Runner::RESULTS, array( 'content' => array( 'time' => time(), 'items' => array(
+			GuardNgin_Tools::item( 'content-http', 'fix', 'x', '', 'https-files' ) + array( 'files' => array( 'http://www.example.com/a.jpg', 'http://example.com/b.jpg' ) ) + $about,
+			GuardNgin_Tools::tip( 'content-videos', 'x', '', 'x', 'videos-later' ) + $about,
+		) ) ) );
+		$fill = str_repeat( '<p>text</p>', 50 );
+		output_site( array(
+			'/'       => '<html><img src="http://www.example.com/a.jpg"><i class="x et_animated"></i><i class="y et_animated"></i>' . $fill . '</html>',
+			'/about/' => '<html><img src="http://example.com/b.jpg"><video src="/v.mp4"></video>' . $fill . '</html>',
+		) );
+	};
+	foreach ( array( 'https-files' => 'guardngin_out_https', 'still-start' => 'guardngin_out_still', 'videos-later' => 'guardngin_out_videos' ) as $fix => $option ) {
+		foreach ( array( 4, 9, 15 ) as $seconds ) {
+			$start();
+			update_option( GuardNgin_Pace::OPTION, array( $seconds, $seconds, $seconds ) ); // The checks before it have opened pages.
+			slow_web( $seconds );
+			$r = slow_all( $fix, 12 );
+			same( "$fix, pages of $seconds seconds", array( true, array( $option ), 1 ), array( $r[0], slow_settings(), count( GuardNgin_Fixes::log() ) ) );
+		}
+		$start();
+		slow_web( 60 );
+		same( "$fix, never an answer: nothing is changed, and the next night when it is one that runs by itself", array( false, array(), 'https-files' === $fix ? 6 : 0 ), array( slow_all( $fix )[0], slow_settings(), slow_hours( $fix ) ) );
+	}
+
+	// WP Rocket.
+	foreach ( array( array( array( 9 ), true, 0, 0 ), array( array( 9, 60 ), false, 1, 6 ), array( array( 60 ), false, 1, 6 ) ) as $n => list( $needs, $ok, $cdn, $hours ) ) {
+		calm_rocket( CALM_CDN );
+		slow_web( ...$needs );
+		same( "RocketCDN, $n", array( $ok, $cdn, $hours ), array( slow_all( 'rocket-cdn-off' )[0], get_option( 'wp_rocket_settings' )['cdn'], slow_hours( 'rocket-cdn-off' ) ) );
+	}
+	calm_rocket( CALM_CDN );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+	};
+	same( 'RocketCDN, an error before it: nothing is changed', array( false, 1, 1 ), array( slow_all( 'rocket-cdn-off' )[0], get_option( 'wp_rocket_settings' )['cdn'], preg_match( '~could not open the home page~', GuardNgin_Fixes::log()[0]['message'] ) ) );
+	unset( $GLOBALS['server'] );
+	$GLOBALS['template'] = 'Divi';
+	$meta                = static function () {
+		return array_map( static function ( $id ) {
+			return metadata_exists( 'post', $id, GuardNgin_Rocket_Look::META ) ? get_post_meta( $id, GuardNgin_Rocket_Look::META, true ) : null;
+		}, array( 4, 5, 6 ) );
+	};
+	foreach ( array( array( array( 9 ), true, array( '1', '1', '1' ), 0 ), array( array( 9, 9, 9, 60 ), false, array( null, '0', null ), 6 ), array( array( 60 ), false, array( null, '0', null ), 6 ), array( array( 1 ), false, array( null, '0', null ), 144 ) ) as $n => list( $needs, $ok, $want, $hours ) ) {
+		calm_rocket( array( 'defer_all_js' => 1 ) );
+		$GLOBALS['cleaned']  = array();
+		$GLOBALS['postmeta'] = array( 5 => array( GuardNgin_Rocket_Look::META => '0' ) );
+		$GLOBALS['server']   = static function ( $url ) use ( $n ) {
+			$id = (int) substr( $url, strrpos( $url, '=' ) + 1 );
+			// The last one: WP Rocket does not follow the setting.
+			return array( 'code' => 200, 'headers' => array(), 'body' => 3 !== $n && '1' === get_post_meta( $id, GuardNgin_Rocket_Look::META, true ) ? '<script src="a.js">' : '<script src="a.js" data-rocket-defer defer>' );
+		};
+		calm_db(
+			array(
+				"post_type = 'et_pb_layout'" => array(),
+				'SELECT DISTINCT p.ID'       => static function () {
+					return array_values( array_filter( array( '4', '5', '6' ), static function ( $id ) {
+						return '1' !== get_post_meta( (int) $id, GuardNgin_Rocket_Look::META, true );
+					} ) );
+				},
+				"'et_header_layout'"         => '0',
+			),
+			static function () use ( $needs, $ok, $want, $hours, $meta, $n ) {
+				slow_web( ...$needs );
+				same( "galleries, $n", array( $ok, $want, $hours ), array( slow_all( 'gallery-defer', 20 )[0], $meta(), slow_hours( 'gallery-defer' ) ) );
+			}
+		);
+	}
+	unset( $GLOBALS['template'] );
+
+	// The login keys. The first question is for the small file of WordPress behind forms.
+	foreach ( array( array( array( 9 ), true, false, 0 ), array( array( 9, 9, 60 ), false, true, 6 ), array( array( 60 ), false, true, 6 ), array( array( 9, 9, 60, 9 ), true, false, 0 ) ) as $n => list( $needs, $ok, $on, $hours ) ) {
+		keys_site();
+		slow_web( ...$needs );
+		$ajax            = $GLOBALS['ajax'];
+		$GLOBALS['ajax'] = static function ( $url, $args ) use ( $ajax ) {
+			$need              = count( $GLOBALS['needs'] ) > 1 ? array_shift( $GLOBALS['needs'] ) : $GLOBALS['needs'][0];
+			$GLOBALS['slept'] += min( $need, $args['timeout'] );
+			return $need > $args['timeout'] ? new WP_Error( 'x', 'cURL error 28: Operation timed out' ) : $ajax( $url, $args );
+		};
+		$timer = $GLOBALS['cron'][ KEYS_TIMER ];
+		same( "login keys, $n", array( $ok, $on, $on ? $timer : null, $hours ), array( slow_all( 'aios-keys', 20 )[0], keys_on(), isset( $GLOBALS['cron'][ KEYS_TIMER ] ) ? $GLOBALS['cron'][ KEYS_TIMER ] : null, slow_hours( 'aios-keys' ) ) );
+	}
+	unset( $GLOBALS['server'] );
+	$GLOBALS['options'] = $results;
+} );
+
+unset( $GLOBALS['wp_filter'] ); // keys_site() ties it to the list of hooks, and the parts after this one fill both.

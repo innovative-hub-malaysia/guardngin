@@ -142,6 +142,30 @@ class GuardNgin_Check_Errors {
 	}
 
 	/**
+	 * lane slow. PHP writes this when something ends the request ("exit") at the moment in which a class is loaded: an error without a
+	 * name. No code has failed. PHP 8.0 to 8.5.
+	 */
+	const LEFT = '~^During class fetch: Uncaught\s+in ~';
+
+	/** So many of them in a day are requests that ended early. More are a page that ends there every time, and its visitors see an error. */
+	const FEW = 5;
+
+	/**
+	 * Are there only so few of these entries that they do not count?
+	 *
+	 * @param array $m   Entries, see read().
+	 * @param int   $now Time.
+	 * @return bool
+	 */
+	private static function is_left( $m, $now ) {
+		$n = 0;
+		foreach ( $m as $l ) {
+			$n += preg_match( self::LEFT, $l[3][0] ) && strtotime( $l[1][0] . ' ' . ( $l[2][0] ? $l[2][0] : 'UTC' ) ) > $now - DAY_IN_SECONDS ? 1 : 0;
+		}
+		return $n <= self::FEW;
+	}
+
+	/**
 	 * Count the fatal errors in a log. Those that look like commands on the server, or like other programs, count apart.
 	 *
 	 * @param string $log Text.
@@ -153,11 +177,12 @@ class GuardNgin_Check_Errors {
 		$r     = array( 'day' => 0, 'week' => 0, 'memory' => 0, 'last' => 0, 'text' => '', 'other' => 0, 'times' => array(), 'list' => array() );
 		$roots = self::roots();
 		preg_match_all( '~^\[(\d{2}-\w{3}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] PHP (?:Fatal|Parse|Recoverable fatal) error:\s+(.*)$~m', $log, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+		$left = self::is_left( $m, $now ); // lane slow
 		foreach ( $m as $l ) {
 			$at   = $l[0][1];
 			$l    = array_column( $l, 0 );
 			$time = strtotime( $l[1] . ' ' . ( $l[2] ? $l[2] : 'UTC' ) );
-			if ( ! $time ) {
+			if ( ! $time || ( $left && preg_match( self::LEFT, $l[3] ) ) ) {
 				continue;
 			}
 			// The lines below belong to it, until the next one with a time.

@@ -35,6 +35,9 @@ class GuardNgin_Pace {
 	const LEAST = 12;
 	const MOST  = 20;
 
+	/** With less than the usual time no page is asked, see is_late(), and with less than this when that is not known. */
+	const FEW = 3;
+
 	/** From so many seconds on a website is slow, and then so many lie between two questions. */
 	const SLOW = 5;
 	const REST = 3;
@@ -119,6 +122,18 @@ class GuardNgin_Pace {
 	public static function patience() {
 		$all = self::all();
 		return min( self::MOST, max( self::need(), $all ? 1.5 * max( $all ) : 0 ) );
+	}
+
+	/**
+	 * Is there too little time for this question? One that is cut off after a second says nothing, and the website makes the whole page for
+	 * nobody.
+	 *
+	 * @param float $want Seconds that the question may wait. This request can have less.
+	 * @return bool Then it is not asked at all.
+	 */
+	public static function is_late( $want ) {
+		$has = min( GuardNgin_Job::cap( $want ), GuardNgin_Job::left() );
+		return $has < ( self::usual() ? min( self::LEAST, max( 2, self::usual() ) ) : self::FEW );
 	}
 
 	/**

@@ -19,6 +19,12 @@ class GuardNgin_Logs {
 
 	const MARK = 'GuardNgin logs';
 
+	/** Option: since when there is no log any more, while the rule is there. */
+	const NONE = 'guardngin_logs_none';
+
+	/** So many days without a log until the rule goes. */
+	const DAYS = 30;
+
 	/** So many logs are asked for. The rule is the same for all of them. */
 	const MOST = 3;
 
@@ -237,6 +243,48 @@ class GuardNgin_Logs {
 		$file = GuardNgin_Headers::file();
 		$text = GuardNgin_Htaccess::read( $file );
 		return ! self::has( $text ) || ( false === GuardNgin_Sight::ask( 'is_link', $file ) && GuardNgin_Htaccess::put( $file, self::with( $text, false ), $text ) );
+	}
+
+	/**
+	 * The check came to its end: is there a log on this website?
+	 *
+	 * @param bool $any Is there one?
+	 */
+	public static function saw( $any ) {
+		if ( GuardNgin_Runner::readonly() || ( is_multisite() && ! is_main_site() ) ) {
+			return;
+		}
+		$since = get_option( self::NONE );
+		if ( $any ) {
+			$since && delete_option( self::NONE );
+		} elseif ( ! $since && self::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) ) ) {
+			update_option( self::NONE, time(), false );
+		}
+	}
+
+	/**
+	 * Is PHP or WordPress told to write such a log? Then the next error makes it again, and without the rule it would be open until
+	 * the night.
+	 *
+	 * @return bool True also when PHP does not say it.
+	 */
+	private static function is_told() {
+		$ini = GuardNgin_Sight::ask( 'ini_get', 'error_log' );
+		return ! is_string( $ini ) || in_array( basename( $ini ), array( 'error_log', 'debug.log' ), true ) || ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG );
+	}
+
+	/** At the end of a round: no log for 30 days, and nobody is told to write one, so the rule goes too. */
+	public static function rest() {
+		$since = (int) get_option( self::NONE );
+		if ( ! $since || $since > time() - self::DAYS * DAY_IN_SECONDS || GuardNgin_Runner::readonly() || self::is_told() || false !== get_option( GuardNgin_Htaccess::OPEN ) || GuardNgin_Steps::going() ) {
+			return;
+		}
+		$had = self::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );
+		if ( $had && ! self::leave() ) {
+			return; // The next round tries it again.
+		}
+		delete_option( self::NONE );
+		$had && GuardNgin_Events::add( 'fix', 'left-logs-over', 'info', 'The rule that closes logs of PHP errors was taken out', array( 'ok' => true, 'by' => 'automatic', 'message' => 'There was no such log for ' . self::DAYS . ' days. When one comes back, GuardNgin closes it again.' ) );
 	}
 
 	/**

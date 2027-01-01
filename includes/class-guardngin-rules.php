@@ -784,6 +784,16 @@ class GuardNgin_Rules {
 	}
 
 	/**
+	 * lane slow: with less time no address is asked that can be a whole page. Not the usual time of a page: what the server refuses, and a
+	 * small file of PHP, come at once.
+	 *
+	 * @return float Seconds.
+	 */
+	private static function least() {
+		return min( 1, max( 0.5, GuardNgin_Pace::usual() ) );
+	}
+
+	/**
 	 * Ask the website for a file in uploads.
 	 *
 	 * @param string $path   Path in uploads.
@@ -796,7 +806,7 @@ class GuardNgin_Rules {
 		$url = wp_get_upload_dir()['baseurl'] . '/' . str_replace( '%2F', '/', rawurlencode( $path ) );
 		// Half of it, for one redirect. That one comes from the server, at once. lane slow: so a page gets the whole time.
 		$time = self::$until ? min( $most, ( self::$until - self::now() ) / ( $most > 5 ? 1 : 2 ) ) : $most;
-		if ( $time < 0.5 ) {
+		if ( $time < ( $most > 5 ? self::least() : 0.5 ) ) {
 			GuardNgin_Pace::$silent = true; // lane slow
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
@@ -1379,7 +1389,7 @@ class GuardNgin_Rules {
 	 */
 	private static function where( $url ) {
 		$time = min( GuardNgin_Pace::patience(), self::$until - self::now() ); // lane slow: there is no such file, so WordPress makes a whole page.
-		$r    = $time < 0.5 ? array( 'code' => 0 ) : GuardNgin_Tools::get( $url, array( 'timeout' => $time, 'redirection' => 0 ) );
+		$r    = $time < self::least() ? array( 'code' => 0 ) : GuardNgin_Tools::get( $url, array( 'timeout' => $time, 'redirection' => 0 ) );
 		if ( ! $r['code'] ) {
 			GuardNgin_Pace::$silent = true; // lane slow
 			return null;

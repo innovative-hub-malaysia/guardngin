@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.7
+Stable tag: 1.5.8
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,16 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.8 =
+
+* PHP values that are too low, for uploads and large forms, are raised by GuardNgin itself. It tests the website some minutes later, goes back when something does not work, and has Undo. Values that the hosting company keeps are a calm notice now.
+* Folders that a removed plugin left behind go by themselves after 30 days, when only logs, saved pages or a downloaded list are in them: for WP-Optimize, Hummingbird, Smush and Really Simple Security. GuardNgin keeps a copy, and Undo brings them back. Files and enquiries of visitors are never touched.
+* An old php.ini in wp-content that opens what the hosting company has closed is deleted, with a copy and Undo, and a notice says when.
+* The rule that closes logs of PHP errors goes when there was no log for 30 days. A log that belongs to another user of the server is a calm notice.
+* More repairs work on websites that answer slowly, in several short steps: the login keys of All-In-One Security, files that a page loads without https, help for people who need larger letters, and settings of WP Rocket. When one is interrupted, GuardNgin goes on later or puts the old value back.
+* A visit that ended early while PHP loaded a file does not count as an error of the website any more, as long as there are only a few in a day.
+* When visitors can read a log of PHP errors, the text names the button that closes it.
 
 = 1.5.7 =
 

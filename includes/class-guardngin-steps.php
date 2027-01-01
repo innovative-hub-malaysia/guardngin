@@ -9,7 +9,8 @@
  * So nothing outside a step may change what the work does next: no time, no random word, no file.
  *
  * A change that is in place already waits for its next step only some minutes. Then the old content comes back:
- * GuardNgin_Htaccess::finish(), GuardNgin_Https::finish() and GuardNgin_Leftovers::finish().
+ * GuardNgin_Htaccess::finish(), GuardNgin_Https::finish() and GuardNgin_Leftovers::finish(). A setting with its old value in the line of
+ * the log (change(), lane slow) is tested once more then, and goes back when that is not good: GuardNgin_Fixes::finish_open().
  *
  * @package GuardNgin
  */
@@ -43,6 +44,9 @@ class GuardNgin_Steps {
 
 	/** Seconds: a website is too slow when two answers need so many. One alone is a busy moment. The texts say 8. */
 	const SLOWEST = 9;
+
+	/** lane slow: the change is a setting, and its old value stands in its line of the log. See GuardNgin_Fixes::note(). */
+	const NOTE = 'log';
 
 	/** The work of this request. Empty = none. @var array */
 	private static $work = array();
@@ -179,6 +183,56 @@ class GuardNgin_Steps {
 	}
 
 	/**
+	 * lane slow: change a setting, as a step. Its old value is written down before it, and the first question of the test still fits in
+	 * this request: a website that is broken now is good again some seconds later.
+	 *
+	 * @param array    $old For Undo.
+	 * @param array    $new For Undo.
+	 * @param callable $do  The change. It can come twice, when PHP was killed in it.
+	 * @return string Empty = it is made. seldom = see is_seldom(), note = the old value could not be written down. Then nothing was changed.
+	 */
+	public static function change( $old, $new, $do ) {
+		return self::step(
+			'change',
+			static function () use ( $old, $new, $do ) {
+				if ( self::is_seldom() ) {
+					return 'seldom';
+				}
+				if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
+					return 'note';
+				}
+				self::open( self::NOTE );
+				$do();
+				return '';
+			},
+			GuardNgin_Pace::need() + 3
+		);
+	}
+
+	/**
+	 * lane slow: ask for a page as a step. A website can be slow for a moment, so a question without an answer is asked twice.
+	 *
+	 * @param string   $url  Address.
+	 * @param callable $say  Gets the answer, gives what is needed from it. The page itself is not kept.
+	 * @param array    $args Settings of the request. A timeout of its own is for a file that the server sends itself.
+	 * @return array code, slow, answer = the same in words, say.
+	 */
+	public static function ask( $url, $say = null, $args = array() ) {
+		$r = null;
+		for ( $n = 0; $n < ( self::is_on() ? 2 : 1 ) && ( ! $r || ( ! $r['code'] && $r['slow'] ) ); $n++ ) {
+			$r = self::step(
+				'ask',
+				static function () use ( $url, $say, $args ) {
+					$r = GuardNgin_Tools::get( $url, $args + array( 'timeout' => GuardNgin_Pace::patience() ) );
+					return array( 'code' => $r['code'], 'slow' => $r['slow'], 'answer' => GuardNgin_Tools::answer( $r ), 'say' => $say ? $say( $r ) : null );
+				},
+				isset( $args['timeout'] ) ? $args['timeout'] + 1 : GuardNgin_Pace::need() + 1 + GuardNgin_Pace::wait()
+			);
+		}
+		return $r;
+	}
+
+	/**
 	 * An answer of a page came, after so many seconds.
 	 *
 	 * @param float $seconds Seconds.
@@ -234,17 +288,35 @@ class GuardNgin_Steps {
 	}
 
 	/**
+	 * lane slow: PHP was killed in a request of a work that has changed a setting. Then it does not go on, because its next step can kill PHP
+	 * again, and the change would stay without a proof. It is an open line as any other now: GuardNgin_Fixes::finish_open() tests it and
+	 * puts it back after some tries.
+	 *
+	 * The caller has the lock of GuardNgin, so no request is at work in it. One that was not killed says so at its end.
+	 */
+	public static function let_go() {
+		$work = self::$work ? null : self::kept();
+		if ( $work && self::NOTE === $work['open'] && $work['busy'] ) {
+			delete_option( self::OPTION );
+		}
+	}
+
+	/**
 	 * End the work, and put its change back when there is one.
 	 *
 	 * @param string $why One sentence for History, when GuardNgin knows it.
 	 */
 	public static function cancel( $why = '' ) {
 		$work = self::kept();
+		if ( $work && $why && self::NOTE === $work['open'] && $work['busy'] && $work['last'] > GuardNgin_Htaccess::now() - GuardNgin_Htaccess::WAIT ) {
+			return; // lane slow: another request is in the middle of it. It comes to an end, or the line stays open for later.
+		}
 		delete_option( self::OPTION );
 		if ( $work && $work['open'] ) {
 			GuardNgin_Htaccess::drop( $work['open'] );
 			GuardNgin_Https::drop( $work['open'] );
 			class_exists( 'GuardNgin_Leftovers' ) && GuardNgin_Leftovers::NOTE === $work['open'] && GuardNgin_Leftovers::cancel();
+			self::NOTE === $work['open'] && GuardNgin_Fixes::take_back( $work['fix'] ); // lane slow
 		}
 		$work && $why && GuardNgin_Fixes::broke_off( $work['fix'], $why );
 	}

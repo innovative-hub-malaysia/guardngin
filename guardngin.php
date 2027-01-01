@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.7
+ * Version:           1.5.8
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,13 +22,15 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.7' );
+define( 'GUARDNGIN_VERSION', '1.5.8' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
 // lane memory: what a visitor has too. Later WordPress raises it to 256M, but only for the timer and for wp-admin, see GuardNgin_Check_Php::values().
 define( 'GUARDNGIN_MEMORY', function_exists( 'ini_get' ) ? (string) ini_get( 'memory_limit' ) : null );
+// lane values: how long a page may work. Later some code changes that while it runs.
+define( 'GUARDNGIN_TIME', function_exists( 'ini_get' ) ? (string) ini_get( 'max_execution_time' ) : null );
 
 // Loaded on every request, so kept small: no errors for visitors, texts, what could not be read, settings, events, self-update, form test,
 // email log, schedule, new pictures, the record of updates, the watch over important changes and the enquiries whose email failed.
@@ -144,6 +146,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-divitest.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-places.php'; // lane pictures-late
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-memory.php'; // lane memory
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-values.php'; // lane values
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-below.php'; // lane look156
 	// lane names
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';

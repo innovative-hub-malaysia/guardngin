@@ -65,12 +65,19 @@ class GuardNgin_Output_Look {
 			$d['seen'] = array();
 		}
 		foreach ( self::FIXES as $what => $fix ) {
+			// lane slow: the change of this one goes on in this request, unless the round has done that already.
+			if ( isset( $d['goes'] ) && $what === $d['goes'] ) {
+				if ( GuardNgin_Steps::going() === $fix && ! empty( GuardNgin_Fixes::apply( $fix, 'automatic' )['half'] ) ) {
+					return null;
+				}
+				unset( $d['goes'] );
+			}
 			while ( ! empty( $d['todo'][ $what ] ) ) {
 				if ( ! GuardNgin_Job::more() ) {
 					return null;
 				}
 				$url = array_shift( $d['todo'][ $what ] );
-				$r   = GuardNgin_Tools::get( add_query_arg( 'guardngin-look', wp_generate_password( 8, false ), $url ) );
+				$r   = GuardNgin_Tools::get( add_query_arg( 'guardngin-look', wp_generate_password( 8, false ), $url ), array( 'timeout' => GuardNgin_Job::cap( GuardNgin_Pace::patience() ) /* lane slow */ ) );
 				if ( 200 === $r['code'] && GuardNgin_Output_Fix::left( $what, $r['body'] ) ) {
 					$d['seen'][ $what ][] = $url;
 				}
@@ -81,8 +88,12 @@ class GuardNgin_Output_Look {
 				}
 				self::$pages = $d['seen'][ $what ];
 				unset( $d['seen'][ $what ] );
-				GuardNgin_Fixes::apply( $fix, 'automatic' );
+				$r           = GuardNgin_Fixes::apply( $fix, 'automatic' );
 				self::$pages = array();
+				if ( ! empty( $r['half'] ) ) {
+					$d['goes'] = $what; // lane slow
+					return null;
+				}
 			}
 		}
 		return array();

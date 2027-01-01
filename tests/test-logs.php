@@ -186,3 +186,59 @@ logs_site( 'killed during the change', static function () {
 		same( "the next request takes it back: $what", array( ROOT . $more, false ), array( root(), get_option( 'guardngin_htaccess_open' ) ) );
 	}
 }, 'Fake_Db' );
+
+logs_site( 'the rule goes when there is no log any more', static function () {
+	$name = 'wp-content/debug.log';
+	$old  = ini_get( 'error_log' );
+	ini_set( 'error_log', '/var/log/php.log' );
+	lay( $name, a_log( 2 ), 2 );
+	left_points();
+	whole( 'close-logs' );
+	left_points( true );
+	same( 'a log is there', array( false, LOGS . ROOT ), array( get_option( GuardNgin_Logs::NONE ), root() ) );
+	unlink( ABSPATH . $name );
+	left_points( true );
+	same( 'none any more: the days begin', true, abs( get_option( GuardNgin_Logs::NONE ) - time() ) < 5 );
+	GuardNgin_Logs::rest();
+	same( 'not before 30 days', LOGS . ROOT, root() );
+	update_option( GuardNgin_Logs::NONE, time() - 29 * DAY_IN_SECONDS );
+	GuardNgin_Logs::rest();
+	same( 'not after 29', LOGS . ROOT, root() );
+	$past = time() - 31 * DAY_IN_SECONDS;
+	update_option( GuardNgin_Logs::NONE, $past );
+	left_points( true );
+	same( 'the next look does not begin again', $past, (int) get_option( GuardNgin_Logs::NONE ) );
+	ini_set( 'error_log', 'error_log' );
+	GuardNgin_Logs::rest();
+	same( 'PHP is told to write one: the rule stays', LOGS . ROOT, root() );
+	ini_set( 'error_log', '/var/log/php.log' );
+	lay( $name, a_log( 2 ), 2 );
+	left_points( true );
+	GuardNgin_Logs::rest();
+	same( 'a log is there again: the days are over', array( false, LOGS . ROOT ), array( get_option( GuardNgin_Logs::NONE ), root() ) );
+	unlink( ABSPATH . $name );
+	update_option( GuardNgin_Logs::NONE, $past );
+	GuardNgin_Logs::rest();
+	same( 'after 30 days: every other byte stays', array( ROOT, false ), array( root(), get_option( GuardNgin_Logs::NONE ) ) );
+	left_points( true );
+	same( 'without the rule there is nothing to count', false, get_option( GuardNgin_Logs::NONE ) );
+	ini_set( 'error_log', (string) $old );
+} );
+
+logs_site( 'a log of another owner', static function () {
+	$name = 'wp-content/debug.log';
+	lay( $name, a_log( 31 ), 31 );
+	$load = file_get_contents( ABSPATH . 'wp-load.php' );
+	if ( function_exists( 'posix_geteuid' ) && ! posix_geteuid() ) {
+		chown( ABSPATH . $name, 1 );
+	} else {
+		unlink( ABSPATH . 'wp-load.php' );
+		symlink( '/etc/hosts', ABSPATH . 'wp-load.php' );
+	}
+	root( LOGS . ROOT );
+	$say = left_points();
+	unlink( ABSPATH . 'wp-load.php' );
+	file_put_contents( ABSPATH . 'wp-load.php', $load );
+	same( 'one calm notice, and it is closed', array( array( 'house-files-owner' ), 0, 1 ), array( array_keys( $say ), strpos( $say['house-files-owner'], 'info Logs of PHP errors that GuardNgin may not delete: 1' ), substr_count( $say['house-files-owner'], 'Visitors cannot open it. There is nothing to do.' ) ) );
+	same( 'control: of WordPress it goes', array( 'house-files' ), array_keys( left_points() ) );
+} );

@@ -37,6 +37,9 @@ class GuardNgin_Schedule {
 	/** The website is slower than usual: go on after this time. */
 	const REST = 10 * MINUTE_IN_SECONDS;
 
+	/** lane slow: but the first rests of a check are shorter. A repair keeps the server busy for some seconds, not for ten minutes. */
+	const RESTS = array( MINUTE_IN_SECONDS, 2 * MINUTE_IN_SECONDS, 5 * MINUTE_IN_SECONDS );
+
 	/** A round that began so long ago and is not over did not come to its end. */
 	const HALTED = 3 * HOUR_IN_SECONDS;
 
@@ -171,8 +174,9 @@ class GuardNgin_Schedule {
 				$timers();
 				// Nobody looks after these any more.
 				guardngin_load_checks();
-				GuardNgin_Steps::cancel( 'GuardNgin was switched off in the middle of the test.' );
 				$lock = GuardNgin_Lock::take();
+				$lock && GuardNgin_Steps::let_go(); // lane slow
+				GuardNgin_Steps::cancel( 'GuardNgin was switched off in the middle of the test.' );
 				if ( $lock ) {
 					GuardNgin_Fixes::finish_open();
 					GuardNgin_Lock::give( $lock );
@@ -260,6 +264,11 @@ class GuardNgin_Schedule {
 		$left = is_multisite() && ! is_main_site() ? array() : GuardNgin_Memory::out();
 		if ( $left ) {
 			GuardNgin_Events::add( 'guard', 'left-memory', 'todo', 'GuardNgin still gives pages more memory', array( 'what' => 'WordPress could not change this: ' . implode( ', ', $left ) . '. Ask the hosting company to delete the file ' . GuardNgin_Memory::NAME . ', and to take out the lines from "; BEGIN GuardNgin memory" to "; END GuardNgin memory" in the other one. No page breaks because of it.' ) );
+		}
+		// lane values
+		$left = is_multisite() && ! is_main_site() ? array() : GuardNgin_Values::out();
+		if ( $left ) {
+			GuardNgin_Events::add( 'guard', 'left-values', 'todo', 'Lines of GuardNgin with PHP values are still in a file', array( 'what' => 'WordPress could not change this: ' . implode( ', ', $left ) . '. Ask the hosting company to take out the lines from "; BEGIN GuardNgin values" to "; END GuardNgin values". No page breaks because of them.' ) );
 		}
 	}
 
@@ -453,8 +462,13 @@ class GuardNgin_Schedule {
 	 */
 	public static function finish_fix() {
 		guardngin_load_checks();
+		$lock = GuardNgin_Lock::take();
+		$lock && GuardNgin_Steps::let_go(); // lane slow
 		// Not in the middle of a change that needs several requests either: both test the website.
-		$lock = GuardNgin_Steps::going() ? '' : GuardNgin_Lock::take();
+		if ( $lock && GuardNgin_Steps::going() ) {
+			GuardNgin_Lock::give( $lock );
+			$lock = '';
+		}
 		if ( ! $lock ) {
 			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::FIX_OPEN );
 			return;
@@ -530,10 +544,10 @@ class GuardNgin_Schedule {
 				// It is read in every request. While it does not exist, that is a question to the database each time.
 				null === get_option( GuardNgin_Vault::OPTION, null ) && update_option( GuardNgin_Vault::OPTION, array(), true );
 			}
-			// lane slow: a repair that got no answer in its test waited for some days, as if it did not work. Once, and free() does it above too.
+			// lane slow: a repair that got no answer in its test waited for some days, as if it did not work. Once, and the lines above do it too.
 			if ( false === get_option( 'guardngin_pace' ) ) {
 				guardngin_load_checks();
-				GuardNgin_Breaks::upgrade();
+				version_compare( $was, '1.5.5', '<' ) || GuardNgin_Breaks::upgrade();
 				update_option( GuardNgin_Pace::OPTION, array(), false );
 			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
@@ -1033,9 +1047,12 @@ class GuardNgin_Schedule {
 		if ( ! $on ) {
 			$feels = self::feels( true );
 			if ( $feels ) {
+				$n    = self::chain()['rests']; // lane slow
+				$rest = isset( self::RESTS[ $n ] ) ? self::RESTS[ $n ] : self::REST;
+				self::keep( array( 'rests' => $n + 1 ) );
 				// When it never answered, it cannot call itself at all: the visitors start the parts, as always.
 				foreach ( 'site' === $feels || self::chain()['usual'] ? $due : array() as $hook ) {
-					self::at( $hook, time() + self::REST );
+					self::at( $hook, time() + ( in_array( $hook, array( self::HOOK, self::PART ), true ) ? $rest : self::REST ) );
 				}
 				GuardNgin_Lock::leave_pool();
 				return;
@@ -1082,10 +1099,11 @@ class GuardNgin_Schedule {
 	 * How does the website answer at this moment? Not the home page: a page cache can answer for that, whatever stands
 	 * behind the question mark. This address loads all of WordPress, does nothing, and no cache keeps it.
 	 *
-	 * @param bool $again Ask in any case. Otherwise a good answer counts for some seconds.
+	 * @param bool       $again Ask in any case. Otherwise a good answer counts for some seconds.
+	 * @param float|null $left  Seconds that the caller still has. The question and one redirect end in them.
 	 * @return string site = slower than usual, down = no good answer, or empty.
 	 */
-	public static function feels( $again = false ) {
+	public static function feels( $again = false, $left = null ) {
 		$chain = self::chain();
 		$usual = (float) $chain['usual'];
 		if ( ! $again && $chain['good'] > time() - 15 && $chain['good'] <= time() ) {
@@ -1093,7 +1111,11 @@ class GuardNgin_Schedule {
 		}
 		$start = microtime( true );
 		// With doing_wp_cron WordPress does not start the timed jobs in this request. Not long: this request takes a place too.
-		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $usual ? min( 10, max( self::BREATH, 3 * $usual ) ) : 5, 'redirection' => 1 ) );
+		// lane slow: but as long as a page needs here while nobody knows the usual time. With 5 seconds a website that needs 7 never had one,
+		// and a round went on only when somebody came.
+		$wait  = $usual ? min( 15, max( 5, 3 * $usual ) ) : GuardNgin_Pace::patience();
+		$wait  = null === $left ? $wait : min( $wait, max( 1, $left / 2 ) );
+		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $wait, 'redirection' => 1 ) );
 		$used  = microtime( true ) - $start;
 		if ( ! $r['code'] || $r['code'] >= 500 ) {
 			self::keep( array( 'bad' => time(), 'code' => $r['code'] ) );
@@ -1101,7 +1123,7 @@ class GuardNgin_Schedule {
 		}
 		$slow = $usual && $used > 1 && $used > 3 * $usual;
 		// A server that stays slower is the usual one after some time.
-		self::keep( array( 'usual' => max( 0.001, round( $usual ? 0.8 * $usual + 0.2 * $used : $used, 4 ) ), 'took' => round( $used, 4 ), 'good' => $slow ? 0 : time() ) + ( $slow ? array( 'bad' => time(), 'code' => $r['code'] ) : array() ) );
+		self::keep( array( 'usual' => max( 0.001, round( $usual ? 0.8 * $usual + 0.2 * $used : $used, 4 ) ), 'took' => round( $used, 4 ), 'good' => $slow ? 0 : time() ) + ( $slow ? array( 'bad' => time(), 'code' => $r['code'] ) : array( 'rests' => 0 ) ) );
 		return $slow ? 'site' : '';
 	}
 
@@ -1121,7 +1143,7 @@ class GuardNgin_Schedule {
 	 */
 	private static function chain() {
 		$chain = GuardNgin_Lock::fresh( self::CHAIN );
-		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0, 'bad' => 0, 'code' => 0, 'seen' => 0 );
+		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0, 'bad' => 0, 'code' => 0, 'seen' => 0, 'rests' => 0 );
 	}
 
 	/**

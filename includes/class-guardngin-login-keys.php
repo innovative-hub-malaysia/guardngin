@@ -108,25 +108,52 @@ class GuardNgin_Login_Keys {
 	 * @return array ok, message, old and new for Undo, later = try it again another day.
 	 */
 	public static function off( $auto = false ) {
-		if ( ! self::is_on() ) {
-			return array( 'ok' => true, 'message' => 'All-In-One Security does not add anything to the login keys any more. Nothing was changed.' );
-		}
-		if ( $auto && ! self::can_clear() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin cannot clear the page cache of this website, so nothing was changed.', 'later' => true );
-		}
-		// The same two questions as afterwards. Without an answer now, an answer then would say nothing.
-		if ( true !== self::seen() || 200 !== self::home() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin could not test this on the website, so nothing was changed.', 'later' => true );
-		}
-		GuardNgin_Watch::sign_again();
-		$next = (int) wp_next_scheduled( self::TIMER );
-		if ( ! GuardNgin_Fixes::note( array( 'next' => $next ), array( 'on' => false ) ) ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin could not write down the old value, so nothing was changed.', 'later' => true );
-		}
-		if ( ! self::set( false ) ) {
-			return array( 'ok' => false, 'message' => 'All-In-One Security did not keep the new value.' );
-		}
-		return self::test( $next );
+		// lane slow: in as many requests as the website needs, see GuardNgin_Steps. The timer goes on with it: a person is logged out by this.
+		return GuardNgin_Htaccess::work(
+			'aios-keys',
+			static function () use ( $auto ) {
+				$next = GuardNgin_Steps::step(
+					'where',
+					static function () use ( $auto ) {
+						return ! self::is_on() ? 'off' : ( $auto && ! self::can_clear() ? 'cache' : (int) wp_next_scheduled( self::TIMER ) );
+					}
+				);
+				if ( 'off' === $next ) {
+					return array( 'ok' => true, 'message' => 'All-In-One Security does not add anything to the login keys any more. Nothing was changed.' );
+				}
+				if ( 'cache' === $next ) {
+					return array( 'ok' => false, 'message' => 'GuardNgin cannot clear the page cache of this website, so nothing was changed.', 'later' => true );
+				}
+				// The same two questions as afterwards. Without an answer now, an answer then would say nothing.
+				$seen = self::seen();
+				$code = true === $seen ? self::home() : 200;
+				if ( true !== $seen || 200 !== $code ) {
+					return array( 'ok' => false, 'message' => 'GuardNgin could not test this on the website, so nothing was changed.', 'later' => true ) + ( null === $seen || ! $code ? array( 'unsure' => true ) : array() );
+				}
+				$not = GuardNgin_Steps::change(
+					array( 'next' => $next ),
+					array( 'on' => false ),
+					static function () {
+						GuardNgin_Watch::sign_again();
+						self::set( false ) && self::settle();
+					}
+				);
+				if ( $not ) {
+					return array( 'ok' => false, 'message' => 'seldom' === $not ? GuardNgin_Htaccess::SELDOM : 'GuardNgin could not write down the old value, so nothing was changed.', 'later' => true );
+				}
+				if ( self::value( self::read() ) ) {
+					return array( 'ok' => false, 'message' => 'All-In-One Security did not keep the new value.' );
+				}
+				return self::test( $next );
+			}
+		);
+	}
+
+	/** It is switched off: its timer goes, this request has the new keys, and no saved page has an old form key. */
+	private static function settle() {
+		wp_clear_scheduled_hook( self::TIMER );
+		self::follow( false );
+		self::clear();
 	}
 
 	/**
@@ -145,7 +172,11 @@ class GuardNgin_Login_Keys {
 		if ( self::is_on() ) {
 			return array( 'ok' => false, 'message' => 'The setting is on, as before.', 'later' => true );
 		}
-		return $back ? self::refuse( $next, 'The test broke off every time.' ) : self::test( $next );
+		if ( $back ) {
+			return self::refuse( $next, 'The test broke off every time.' );
+		}
+		self::settle();
+		return self::test( $next );
 	}
 
 	/**
@@ -155,13 +186,10 @@ class GuardNgin_Login_Keys {
 	 * @return array ok, message, old, new, later.
 	 */
 	private static function test( $next ) {
-		wp_clear_scheduled_hook( self::TIMER );
-		self::follow( false );
-		self::clear();
 		$bad = self::bad();
-		$bad = $bad ? self::bad() : $bad;
+		$bad = $bad && ! ( $bad['unsure'] && GuardNgin_Steps::is_on() ) ? self::bad() : $bad; // In a work a question without an answer was asked twice.
 		if ( $bad ) {
-			return self::refuse( $next, $bad['why'] ) + ( $bad['unsure'] ? array( 'later' => true ) : array() );
+			return self::refuse( $next, $bad['why'] ) + ( $bad['unsure'] ? array( 'later' => true, 'unsure' => true ) : array() );
 		}
 		return array( 'ok' => true, 'message' => 'All-In-One Security does not add anything to the login keys any more.' . self::cleared() . self::LOGIN, 'old' => array( 'next' => $next ), 'new' => array( 'on' => false ) );
 	}
@@ -339,8 +367,18 @@ class GuardNgin_Login_Keys {
 	 * @return bool|null Null = no answer.
 	 */
 	private static function seen() {
-		$is = call_user_func( array( GuardNgin_Runner::load( 'php' ), 'ask' ), 10 );
-		return isset( $is['login_keys'] ) ? (bool) $is['login_keys'] : null;
+		$r = null;
+		for ( $n = 0; $n < ( GuardNgin_Steps::is_on() ? 2 : 1 ) && ( ! $r || ! $r['code'] ); $n++ ) { // As in GuardNgin_Steps::ask().
+			$r = GuardNgin_Steps::step(
+				'keys',
+				static function () {
+					$is = call_user_func( array( GuardNgin_Runner::load( 'php' ), 'ask' ), GuardNgin_Pace::patience() );
+					return array( 'code' => GuardNgin_Check_Php::$code, 'is' => isset( $is['login_keys'] ) ? (bool) $is['login_keys'] : null );
+				},
+				GuardNgin_Pace::need() + 1
+			);
+		}
+		return $r['is'];
 	}
 
 	/**
@@ -349,6 +387,6 @@ class GuardNgin_Login_Keys {
 	 * @return int
 	 */
 	private static function home() {
-		return GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), array( 'timeout' => 10, 'redirection' => 1 ) )['code'];
+		return GuardNgin_Steps::ask( add_query_arg( 'guardngin', wp_rand(), home_url( '/' ) ), null, array( 'redirection' => 1 ) )['code'];
 	}
 }

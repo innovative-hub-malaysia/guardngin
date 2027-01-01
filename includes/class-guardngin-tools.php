@@ -255,6 +255,10 @@ class GuardNgin_Tools {
 		$hops = isset( $args['redirection'] ) ? (int) $args['redirection'] : 3;
 		// lane slow: how long does a page take here? And visitors get a place between two of them.
 		$page = GuardNgin_Pace::is_page( $url );
+		if ( $page && GuardNgin_Pace::is_late( isset( $args['timeout'] ) ? $args['timeout'] : 12 ) ) {
+			GuardNgin_Pace::$silent = true;
+			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
+		}
 		$page && GuardNgin_Pace::rest();
 		$from = GuardNgin_Htaccess::now();
 		$seen = static function ( $r ) use ( $page, $from ) {
