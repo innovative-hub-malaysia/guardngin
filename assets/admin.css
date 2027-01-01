@@ -3,6 +3,8 @@
 /* What the check says, under the plain words of the same point. */
 .gn-strong + .gn-item > p:first-child b { font-weight: 500; }
 .gn .gn-ask { color: var(--gn-text-2); }
+.gn .gn-ask a { display: inline-flex; align-items: center; min-height: 24px; text-underline-offset: 3px; }
+.gn .gn-ask a:hover { color: var(--gn-text); }
 .gn[aria-busy="true"] .gn-btn:not(:disabled) { cursor: progress; }
 
 /* A row with its button. The text opens the details, and then the button goes below them, with "Ignore" beside it. */

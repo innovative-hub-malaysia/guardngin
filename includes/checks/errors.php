@@ -31,20 +31,7 @@ class GuardNgin_Check_Errors {
 		$t     = 'GuardNgin_Tools';
 		$job   = $job ? $job : new GuardNgin_Job();
 		$out   = array();
-		$files = array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log' );
-		$main  = GuardNgin_Sight::ask( 'ini_get', 'error_log' );
-		$dark  = null === $main; // Nobody can ask PHP where its log is.
-		$main  = (string) $main;
-		$away  = false;
-		if ( path_is_absolute( $main ) && ! in_array( $main, $files, true ) ) {
-			// Often a folder of the hosting company, that no website may read. That does not change, so it is no reason to try again.
-			$away = 0 !== strpos( wp_normalize_path( $main ), wp_normalize_path( ABSPATH ) ) && GuardNgin_Sight::aside(
-				static function () use ( $main ) {
-					return GuardNgin_Sight::dark( $main );
-				}
-			);
-			$files = array_merge( $files, $away ? array() : array( $main ) );
-		}
+		list( $files, $dark, $away ) = self::files();
 		$sum   = self::all( $files );
 		$pages = array();
 		if ( $sum['groups'] ) {
@@ -74,6 +61,51 @@ class GuardNgin_Check_Errors {
 		}
 		if ( GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
 			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( GuardNgin_Sight::ask( 'filesize', WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
+		}
+		return $out;
+	}
+
+	/**
+	 * Where the logs are.
+	 *
+	 * @return array Paths, dark = nobody can ask PHP where its log is, away = it is where no website may read.
+	 */
+	public static function files() {
+		$files = array( ABSPATH . 'error_log', ABSPATH . 'wp-admin/error_log', WP_CONTENT_DIR . '/debug.log' );
+		$main  = GuardNgin_Sight::ask( 'ini_get', 'error_log' );
+		$dark  = null === $main;
+		$main  = (string) $main;
+		$away  = false;
+		if ( path_is_absolute( $main ) && ! in_array( $main, $files, true ) ) {
+			// Often a folder of the hosting company, that no website may read. That does not change, so it is no reason to try again.
+			$away = 0 !== strpos( wp_normalize_path( $main ), wp_normalize_path( ABSPATH ) ) && GuardNgin_Sight::aside(
+				static function () use ( $main ) {
+					return GuardNgin_Sight::dark( $main );
+				}
+			);
+			$files = array_merge( $files, $away ? array() : array( $main ) );
+		}
+		return array( $files, $dark, $away );
+	}
+
+	/**
+	 * Requests of the last 7 days that stopped because their memory was full, and that had less than a website needs. PHP writes the size
+	 * down: that is what this request really had, whoever has set it. For GuardNgin_Check_Php::room(). A log that cannot be read is no
+	 * good news: the runner says that this step could not look.
+	 *
+	 * @param int $need Bytes.
+	 * @return array n = how many, last = time of the last one, size = what that one had, in bytes.
+	 */
+	public static function full( $need ) {
+		$out   = array( 'n' => 0, 'last' => 0, 'size' => 0 );
+		$files = GuardNgin_Sight::aside( array( __CLASS__, 'files' ) )[0]; // logs() says when nobody can ask PHP for the place.
+		foreach ( $files as $f ) {
+			$list = GuardNgin_Sight::is_file( $f ) && GuardNgin_Sight::readable( $f ) ? self::read( GuardNgin_Tools::tail( $f, 3 * MB_IN_BYTES ), time() )['list'] : array();
+			foreach ( $list as $e ) {
+				if ( $e['time'] > time() - WEEK_IN_SECONDS && preg_match( '~^Allowed memory size of (\d+) bytes exhausted~', $e['text'], $m ) && (int) $m[1] < $need ) {
+					$out = array( 'n' => $out['n'] + 1 ) + ( $e['time'] >= $out['last'] ? array( 'last' => $e['time'], 'size' => (int) $m[1] ) : $out );
+				}
+			}
 		}
 		return $out;
 	}

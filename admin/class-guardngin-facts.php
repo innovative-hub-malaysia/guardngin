@@ -81,7 +81,7 @@ class GuardNgin_Facts {
 		$out  = array();
 		$gone = false;
 		foreach ( $sentences as $text ) {
-			$text = preg_replace( '~, ' . GuardNgin_Words::WHO . ' [^,.;()]+~', '', $text );
+			$text = preg_replace( '~, the team [^,.;()]+~', '', $text );
 			// "Nobody has the password: ask the hosting company." and "It can have another name, so look there first.": half of it is a fact.
 			$half = preg_match( '~^' . self::WHEN . '~i', $text ) ? $text : preg_replace( array( '~, (?!so |and |then )' . self::TASK . '[^:.]*(?=: )~i', '~(?:: |, (?:so |and )|; )' . self::TASK . '.*$~i' ), array( '', '.' ), $text );
 			$not  = preg_match( '~^(?:never|(?:please )?do not) ~i', $text );

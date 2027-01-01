@@ -79,6 +79,7 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 	}
 }
 // lane missing.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php'; // lane 153
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
 // lane redirect.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
@@ -151,6 +152,12 @@ if ( ! in_array( 'sweep', $argv, true ) ) {
 			return $GLOBALS['redirect_stub']['get_post']( $id );
 		}
 		return isset( $GLOBALS['stub_posts'][ $id ] ) ? (object) array( 'ID' => $id, 'post_status' => 'publish', 'post_modified_gmt' => $GLOBALS['stub_posts'][ $id ] ) : null;
+	}
+}
+// lane 153: every dashboard has a link to a person now. The sweep has its own.
+if ( ! in_array( 'sweep', $argv, true ) && ! function_exists( 'esc_url' ) ) {
+	function esc_url( $url ) {
+		return esc_html( $url );
 	}
 }
 $passed = 0;
@@ -230,6 +237,10 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	// lane look2
 	'look2',
 	'image',
+	// lane 153
+	'help', 'bar',
+	// lane memory
+	'memory',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {

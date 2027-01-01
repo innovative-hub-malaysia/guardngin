@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.2
+ * Version:           1.5.3
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,11 +22,13 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.2' );
+define( 'GUARDNGIN_VERSION', '1.5.3' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
+// lane memory: what a visitor has too. Later WordPress raises it to 256M, but only for the timer and for wp-admin, see GuardNgin_Check_Php::values().
+define( 'GUARDNGIN_MEMORY', function_exists( 'ini_get' ) ? (string) ini_get( 'memory_limit' ) : null );
 
 // Loaded on every request, so kept small: no errors for visitors, texts, what could not be read, settings, events, self-update, form test,
 // email log, schedule, new pictures, the record of updates, the watch over important changes and the enquiries whose email failed.
@@ -58,6 +60,8 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-output.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
+// lane 153: the speech bubble in the bar at the top, where nobody needs it.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -76,6 +80,8 @@ GuardNgin_Output::init();
 GuardNgin_Redirects::init();
 // lane missing.
 GuardNgin_New_Address::init();
+// lane 153
+GuardNgin_Bar::init();
 
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {

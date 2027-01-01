@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// lane 153. In the request that updates GuardNgin, guardngin.php is still the one of the version before.
+require_once dirname( __DIR__ ) . '/class-guardngin-bar.php';
+
 /**
  * Class GuardNgin_Check_Settings
  */
@@ -73,6 +76,7 @@ class GuardNgin_Check_Settings {
 			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it. Do you have a text for it?' ) );
 
 		$out[] = GuardNgin_Comments::point(); // lane calm: with comments of readers a person decides.
+		GuardNgin_Bar::save(); // lane 153
 		$open  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')" );
 		$wait  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0' AND comment_type IN ('','comment')" );
 		$out[] = $open

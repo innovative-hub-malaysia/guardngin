@@ -361,7 +361,7 @@ class GuardNgin_Board {
 				$out[] = $step;
 			}
 		}
-		return array( 'Ask ' . GuardNgin_Words::WHO . '.' ) === array_column( $out, 'text' ) ? array() : $out;
+		return array( GuardNgin_Words::US ) === array_column( $out, 'text' ) ? array() : $out;
 	}
 
 	/**
@@ -625,7 +625,7 @@ class GuardNgin_Board {
 			return '<div class="gn-row gn-act">' . GuardNgin_UI::sign( $group ) . '<details class="gn-about" data-key="' . esc_attr( $thing['key'] ) . '"><summary class="gn-who"><b><span class="screen-reader-text">' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . ': </span>' . esc_html( $say['text'] ) . '</b> <span>' . esc_html( $note ) . '</span>' . GuardNgin_UI::arrow() . '</summary>' . self::parts( $thing, $used ) . '</details>' . self::fix_button( key( $fixes ), $i ) . $ignore . '</div>';
 		}
 		$list = self::steps( $thing );
-		$list = $list ? $list : array( array( 'text' => 'Ask ' . GuardNgin_Words::WHO . ( 'now' === $group ? ' now.' : '.' ) ) );
+		$list = $list ? $list : array( array( 'text' => 'now' === $group ? GuardNgin_Words::US_NOW : GuardNgin_Words::US ) );
 		$body = '';
 		foreach ( $list as $n => $step ) {
 			$under = self::under( $step, $thing, $fixes, $used );
@@ -650,7 +650,7 @@ class GuardNgin_Board {
 		}
 		$more .= self::skip( $thing, $used );
 		$body .= self::details( $thing, $used ) . ( $more ? '<div class="gn-btns">' . $more . '</div>' : '' );
-		$body .= false === stripos( end( $list )['text'], 'ask ' . GuardNgin_Words::WHO ) ? '<p class="gn-ask">' . esc_html( 'Not sure? Ask ' . GuardNgin_Words::WHO . '.' ) . '</p>' : '';
+		$body .= GuardNgin_Help::ask( $say['text'] );
 		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'] ), '<div class="gn-in">' . $body . '</div>', $open );
 	}
 
@@ -872,7 +872,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function repaired( $i ) {
-		return GuardNgin_Runner::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'ask' => 'Did ' . GuardNgin_Words::WHO . ' look at this?', 'text' => 'Say yes only when it is really repaired.', 'yes' => 'Yes, it is repaired', 'care' => 1 ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
+		return GuardNgin_Runner::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'ask' => 'Did somebody look at this?', 'text' => 'Say yes only when it is really repaired.', 'yes' => 'Yes, it is repaired', 'care' => 1 ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
 	}
 
 	/**

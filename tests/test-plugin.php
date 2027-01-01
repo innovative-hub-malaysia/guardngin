@@ -43,14 +43,14 @@ same( 'settings ignored', array( 'x-y', 'script' ), $s['ignored'] );
 $GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'started' => time(), 'todo' => array( 'php' ), 'stage' => 'again', 'again' => array() );
 $GLOBALS['options'][ GuardNgin_Job::OPTION ]   = array( 'php' => array( 'step' => 0, 'tries' => 2, 'started' => time() ) );
 same( 'round goes on', true, GuardNgin_Runner::work() );
-same( 'round reports it', 'php-not-finished', GuardNgin_Runner::results()['php']['items'][0]['id'] );
+same( 'round reports it', 'php-not-finished-0', GuardNgin_Runner::results()['php']['items'][0]['id'] );
 
 // History.
 GuardNgin_Settings::save( array( 'ignored' => array() ) );
 $GLOBALS['options'][ GuardNgin_Runner::HISTORY ] = array( array( 'time' => 1, 'problems' => array( 'gone-1' => 'gone' ) ) );
 GuardNgin_Runner::finish();
 $h = GuardNgin_Runner::history();
-same( 'history', array( array( 'php-not-finished' ), array( 'gone' ) ), array( end( $h )['new'], end( $h )['solved'] ) );
+same( 'history', array( array( 'php-not-finished-0' ), array( 'gone' ) ), array( end( $h )['new'], end( $h )['solved'] ) );
 for ( $i = 0; $i < 35; $i++ ) {
 	GuardNgin_Runner::finish();
 }

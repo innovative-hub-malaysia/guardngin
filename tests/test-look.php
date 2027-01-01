@@ -128,7 +128,7 @@ group( 'words: title and number', static function () {
 		same( "words: $x[1]", $x[3], $say( $x[0], $x[1], $x[2] ) );
 	}
 	$new = GuardNgin_Words::look( 'house-tomorrow', 'New things: 4' );
-	same( 'words: unknown = the title and one step', array( false, 'Open it to read more.', 'Ask Innovative Hub.', false ), array( $new['known'], $new['means'], $new['steps'][0]['text'], $new['sign'] ) );
+	same( 'words: unknown = the title and one step', array( false, 'Open it to read more.', 'Press **Need help?** and tell us.', false ), array( $new['known'], $new['means'], $new['steps'][0]['text'], $new['sign'] ) );
 	foreach ( array(
 		'uploads/a.b (3), x. Personal data. Never.'     => 'uploads/a.b (3), x.',
 		'Version 7.2.1 is out, e.g. for you! 2 more.'   => 'Version 7.2.1 is out, e.g. for you!',
@@ -168,7 +168,7 @@ group( 'words: two meanings of one id', static function () {
 		'http does not lead to https everywhere'    => 'Not every address without the lock leads to the safe one',
 	) as $title => $text ) {
 		$say = GuardNgin_Words::look( 'security-https-redirect', $title, 'Visitors can still open the unsafe address of the rest.' );
-		same( "words: $title", array( $text, array( 'fix', '' ), 'Ask Innovative Hub.' ), array( $say['text'], array_map( static function ( $step ) {
+		same( "words: $title", array( $text, array( 'fix', '' ), 'Press **Need help?** and tell us.' ), array( $say['text'], array_map( static function ( $step ) {
 			return isset( $step['do'] ) ? $step['do'] : '';
 		}, $say['steps'] ), end( $say['steps'] )['text'] ) );
 	}
@@ -372,7 +372,7 @@ group( 'words: rules of the list', static function () {
 			$bad[] = $row['ids'][0];
 		}
 		// A sign of a break-in: change nothing, and ask. Nothing else.
-		if ( ! empty( $row['sign'] ) && $steps && array( 'Change nothing and delete nothing.', 'Ask {who} now.' ) !== array_column( $steps, 'text' ) ) {
+		if ( ! empty( $row['sign'] ) && $steps && array( 'Change nothing and delete nothing.', GuardNgin_Words::US_NOW ) !== array_column( $steps, 'text' ) ) {
 			$bad[] = $row['ids'][0];
 		}
 	}
@@ -611,9 +611,9 @@ group( 'look: steps and buttons', static function () {
 	$html = gn_board( $t::item( 'security-registration', 'fix', 'Anyone can register', 'Detail <b>.', 'registration-off' ) );
 	same( 'look: one click stands in the row', array( 1, 0, 1 ), array( preg_match( '~gn-act.*data-fix="registration-off"[^>]*>Turn off<span class="screen-reader-text">: Strangers can make an account here</span></button>~s', $html ), substr_count( $html, 'gn-steps' ), substr_count( gn_above( $html ), 'Detail &lt;b&gt;.' ) ) );
 	$html = gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11', 'https://example.com/old' ) );
-	same( 'look: steps, and whom to ask', array( 1, 1, 1 ), array( substr_count( $html, 'gn-steps' ), substr_count( gn_above( $html ), ' Ask Innovative Hub.' ), substr_count( gn_above( $html ), '<dt>Found</dt><dd><span>Broken pages or links: 11</span></dd>' ) ) );
+	same( 'look: steps, and whom to ask', array( 1, 1, 1 ), array( substr_count( $html, 'gn-steps' ), substr_count( gn_above( $html ), ' Press <b>Need help?</b> and tell us.' ), substr_count( gn_above( $html ), '<dt>Found</dt><dd><span>Broken pages or links: 11</span></dd>' ) ) );
 	$html = gn_board( $t::item( 'house-tomorrow', 'ask', 'New things: 4', 'In the root. Look there.' ) );
-	same( 'look: a check that has no words yet', array( array( 'New things: 4' ), 1, 1, 0 ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>In the root.</span>' ), substr_count( gn_above( $html ), 'Ask Innovative Hub.' ), substr_count( $html, 'Not sure?' ) ) );
+	same( 'look: a check that has no words yet', array( array( 'New things: 4' ), 1, 1, 1 ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>In the root.</span>' ), substr_count( gn_above( $html ), 'Press <b>Need help?</b> and tell us.' ), substr_count( $html, 'Not sure?' ) ) );
 	$html = gn_board( $t::item( 'house-x', 'ask', '<script>x</script>', '<img src=x onerror=1>', '' ) );
 	same( 'look: nothing from outside is HTML', 0, preg_match( '~<script|<img~', $html ) );
 	// Nobody can hide these two.
@@ -645,7 +645,7 @@ group( 'look: pages from other code', static function () {
 	ob_start();
 	call_user_func( $GLOBALS['subs'][2][5] );
 	$html = ob_get_clean();
-	same( 'look: the same frame', array( 1, 1, 1, 3 ), array( preg_match( '~^<div class="wrap"><hr class="wp-header-end"><div class="gn">~', $html ), substr_count( $html, 'INSIDE</div></div>' ), preg_match( '~page=gn-letters" aria-current="page">Letters &lt;1&gt; <span class="gn-new">3</span></a>~', $html ), substr_count( $html, 'class="gn-tab"' ) ) );
+	same( 'look: the same frame', array( 1, 1, 1, 3 ), array( preg_match( '~^<div class="wrap"><hr class="wp-header-end"><div class="gn">~', $html ), substr_count( $html, 'INSIDE' . GuardNgin_Help::button() . '</div></div>' ), preg_match( '~page=gn-letters" aria-current="page">Letters &lt;1&gt; <span class="gn-new">3</span></a>~', $html ), substr_count( $html, 'class="gn-tab"' ) ) );
 	same( 'look: gets the style', array( true, true, false ), array( GuardNgin_UI::is_ours( 'guardngin_page_gn-letters' ), GuardNgin_UI::is_ours( 'toplevel_page_guardngin' ), GuardNgin_UI::is_ours( 'plugins.php' ) ) );
 	$GLOBALS['stub_user'] = array( 'id' => 2, 'caps' => array( 'read_letters' ) );
 	same( 'look: only what this person may see', array( 'letters' ), array_keys( GuardNgin_UI::pages() ) );

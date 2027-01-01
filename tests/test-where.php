@@ -178,7 +178,7 @@ group( 'where: a check that stopped', static function () {
 		return GuardNgin_Runner::results()['php']['items'][0];
 	};
 	$i    = $stop( array( 'tries' => GuardNgin_Job::TRIES ) );
-	same( 'stopped by PHP', array( 'php-not-finished', 'hosting', 1 ), array( $i['id'], isset( $i['where'] ) ? $i['where'] : '', preg_match( '~Ask the hosting company~', $i['detail'] ) ) );
+	same( 'stopped by PHP', array( 'php-not-finished-0', 'hosting', 1 ), array( $i['id'], isset( $i['where'] ) ? $i['where'] : '', preg_match( '~Ask the hosting company~', $i['detail'] ) ) );
 	$i = $stop( array( 'tries' => 0, 'slices' => GuardNgin_Job::SLICES ) );
 	same( 'too long is not the hosting', array( 'It takes too long on this site.', false ), array( $i['detail'], isset( $i['where'] ) ) );
 } );

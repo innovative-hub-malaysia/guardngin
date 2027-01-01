@@ -66,12 +66,14 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
+| `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
 | `includes/class-guardngin-login-keys.php` | Stops All-In-One Security from changing the login keys, and starts it again with Undo. |
 | `includes/class-guardngin-parents.php` | Reads the `.htaccess` files above uploads: which rewrite rules would not work for uploads any more. |
 | `includes/class-guardngin-words.php` | The words of a point on the screen, from `includes/words.json`. |
 | `includes/class-guardngin-badge.php` | The Visor mark, and the badge under the login form. |
 | `admin/class-guardngin-ui.php` | Menu, frame and parts of every page under GuardNgin. |
+| `admin/class-guardngin-help.php` | The way to a person: "Need help?" on every page of GuardNgin, "Not sure? Ask us" in a point. The number for WhatsApp stands only here. |
 | `admin/class-guardngin-board.php` | What the dashboard shows: the title with its ring, its places Overview, Recommendations and Images, and their groups. |
 | `admin/class-guardngin-facts.php` | The long text of a check as facts with names, and without the tasks where the reader has none. |
 | `admin/class-guardngin-history.php` | History: its places, filters and lines. |
@@ -206,6 +208,16 @@ The checks keep their technical titles: on the command line, in the events and i
 - One id can have more rows, told apart by the title of the point: `house-visitor-files (open)`. A title that no row knows is never guessed when the row is only for a special case.
 - An id without words is shown with its own title and the first sentence of its detail. Now every id has words, and the test `words: without words` finds a new one without them.
 
+### The way to a person
+
+`admin/class-guardngin-help.php` makes two links to a chat on WhatsApp: the button "Need help?" in the corner of every page of GuardNgin, and "Not sure? Ask us" in a point.
+
+- No company has its name on the screen: the reader may be the client. Where a person is needed, the step is "Press **Need help?** and tell us.", and "now" stands in it for a sign of a break-in. `gn_us()` in `tests/make-words.php` makes these steps, and the word list of the brand stays as it is, because our team reads that one outside of WordPress. Sentences in the code say "our team" or "Need help?". What older versions have saved is shown in the new words, see `GuardNgin_Words::PLAIN`. The test part `help` goes through every text.
+- The message has the address of the website in it and, from a point, the title that the person sees. Never who is logged in, an email address or a version.
+- Nothing is loaded from WhatsApp. The drawing is an SVG in the plugin. Both links work without JavaScript.
+- `GuardNgin_Help::WHATSAPP` is the only place of the number. Empty: no button and no link, and then the steps need other words.
+- The button is never in the way: `assets/pop.js` hides it while a button, a link or a field of the page is under it. For somebody who comes to it with the keyboard it is there. It is away behind a pop-up, on a phone also during a short message. At the end of every page is room for it.
+
 ### A page from other code
 
 ```php
@@ -222,7 +234,7 @@ add_action( 'init', function () {
 } );
 ```
 
-It gets the header with the mark, the tabs and the width of the page. It stands in the menu of WordPress under GuardNgin too. So does a page without a `slug`, which is a tab. Rows, buttons, badges, folded areas and notices are the classes in `assets/ui.css`.
+It gets the header with the mark, the tabs, the width of the page and "Need help?" in the corner. It stands in the menu of WordPress under GuardNgin too. So does a page without a `slug`, which is a tab. Rows, buttons, badges, folded areas and notices are the classes in `assets/ui.css`.
 
 ## Clean-up after removed plugins
 
@@ -294,10 +306,11 @@ Every night between 1 and 5 o'clock at the website there is a round (`GuardNgin_
 - With a page cache visitors get saved pages, WordPress does not run, and nobody would start the next part. So the request of one part calls `wp-cron.php` for the next one by itself (`GuardNgin_Schedule::follow()` and `call()`): at its very end, when the lock `doing_cron` of WordPress is free again.
 - It never waits for a part that comes later: only what is due now is called, after a breath. The look at the website and the breath take 2 seconds together (`BREATH`). A later part stands in the list of timers, and a visitor or a call of `wp-cron.php` starts it. Every request that waits takes a place from visitors.
 - One website at a time on a server (`GuardNgin_Lock::pool()`): a lock with `flock` on `guardngin-<user id>.lock` in the folder of PHP for temporary files, for all websites of the same user. Only this user can read it (600 from the first moment; one with wider rights is replaced), because whoever can read a file can also lock it. Between two parts it is kept for 20 seconds, with a hash and no name. By that hash a website knows its own requests: a visitor who comes while it breathes does not make it wait. The others plan their timer 2 to 5 minutes later and hold nothing. After an hour a round goes on without the lock and without calls, one part for each visitor. The old images do that after 24 hours, for that night, and write one line in History (`old-pictures`). The test of a change never waits. When the lock cannot be made (no such folder, `open_basedir`, no `flock`), there are no calls at all. When GuardNgin is deleted, the file goes too, unless another website has it at that moment.
-- Before each call it looks how the website answers (`feels()`): `admin-ajax.php` without an action, because no cache keeps that. More than a second and three times slower than usual, or no good answer: the next part comes 10 minutes later.
+- Before each call it looks how the website answers (`feels()`): `admin-ajax.php` without an action, because no cache keeps that. More than a second and three times slower than usual, or no good answer: the next part comes 10 minutes later. The time and the code of an answer that was not good stay in the option (`bad`, `code`).
 - After 4,000 calls a day (`guardngin_chain`) it ends. No call from a request that a visitor waits for: not with `ALTERNATE_WP_CRON`, not from a page. When the website cannot call itself, the visitors start the parts as before. A real cron job with `DISABLE_WP_CRON` works beside it.
 - The first request of a night must still come from outside: a visitor whose page is not saved yet, a search engine, a cron job. On a website where nobody comes past the cache in a whole night there is no round.
 - A round that is older than 3 hours and not over: the text about the timer on the dashboard and `wp guardngin log` say "did not finish". The next night does what was left.
+- Every part of a round notes its end (`on`). A change over several requests does too, because the round waits for it. When nothing went on for 20 minutes, the same places say "The check has not gone on since ...", and why when GuardNgin knows it: an error with its code, no answer, slower than usual, or another website on the server. It asks nothing more for that. A request that died cannot call the next one, so the round waits for the next page that is not saved yet, or for a timer of the server. The hour in which it may wait for another website of the server (`WAIT`) does not count: the 20 minutes begin after it. For a round that an older version began they begin at the first look of this one (`seen`).
 
 ## Events
 
@@ -474,6 +487,16 @@ wp guardngin set --approved_admins=anna,bob
 `keep` puts a point on the list of the button "Ignore", with the same limits: only a point of the last check that asks for something, and never `security-admins` or `hacked-changed`. The reason is only possible here. The dashboard shows it with the point, History has it too, and "Look at this again" forgets it.
 
 The website can use another PHP than the command line. Then the PHP values come from the website, through a key that works once.
+
+**Memory (`php-memory`)** is a step of its own, and the timer looks at it every night. That reads only the error log, and a value that is there already: the website gets no request for it. WordPress raises the memory to 256M for the timer and for wp-admin, so `guardngin.php` keeps the value from the moment when it is loaded (`GUARDNGIN_MEMORY`): that is what the server, `wp-config.php` and the plugins before GuardNgin give a visitor. The command line uses what the website said at the last look.
+
+| What is known | The point |
+|---|---|
+| Less than 256M | "To do" |
+| Less than 256M, and a line "Allowed memory size of ... exhausted" in the last 7 days | "Needs you now" |
+| Enough, and a newer line shows less | "To do": some requests had less. It can be a command on the server with settings of its own, so nobody says that a page has less |
+| Enough, and the line is from before that | A notice, until the line is 7 days old |
+| The value is not known (`ini_get` is switched off, empty or 0) | Only what the line says, "To do", and only for a day after the last one |
 
 ## Check a site without installing
 

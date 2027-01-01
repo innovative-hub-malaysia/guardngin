@@ -467,6 +467,21 @@ function signs() {
 				},
 			),
 		),
+		// lane memory. Every day one more error is the same point.
+		'php-memory'             => array(
+			'look' => static function () {
+				return GuardNgin_Check_Php::room( $GLOBALS['signs_memory'], array( 'n' => ++$GLOBALS['signs_full'], 'last' => time() - 60, 'size' => 128 * MB_IN_BYTES ) );
+			},
+			'was'  => static function () {
+				$GLOBALS['signs_memory'] = '128M';
+				$GLOBALS['signs_full']   = 0;
+			},
+			'then' => array(
+				'even less memory' => static function () {
+					$GLOBALS['signs_memory'] = '64M';
+				},
+			),
+		),
 		'maillog-login'          => array(
 			'look' => signs_step( 'maillog', 'run' ),
 			'was'  => static function () use ( $no ) {

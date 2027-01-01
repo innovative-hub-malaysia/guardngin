@@ -1151,7 +1151,7 @@ class GuardNgin_Fixes {
 					update_option( self::LOG, $log, false );
 					// lane clean: an automatic one that did not work is tried again after some days, and one that worked is not off.
 					// What is too large for the copy is too large after some days too.
-					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::LARGE ) ? 0 : time() + 6 * DAY_IN_SECONDS );
+					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : time() + 6 * DAY_IN_SECONDS );
 				}
 				break;
 			}

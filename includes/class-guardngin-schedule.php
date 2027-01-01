@@ -19,7 +19,9 @@ class GuardNgin_Schedule {
 
 	/**
 	 * Option: day and calls = how often the website called itself on this day; usual = seconds of its usual answer, took =
-	 * of its last one, good = when that was as usual; since = another website of this server works since then, and a check waits for it.
+	 * of its last one, good = when that was as usual; since = another website of this server works since then, and a check waits for it;
+	 * bad = when its last answer was not good, code = that answer: 0 = none, 200 to 499 = it came, but slower than usual;
+	 * seen = when this version first saw a round that an older one began.
 	 */
 	const CHAIN = 'guardngin_chain';
 
@@ -37,6 +39,15 @@ class GuardNgin_Schedule {
 
 	/** A round that began so long ago and is not over did not come to its end. */
 	const HALTED = 3 * HOUR_IN_SECONDS;
+
+	/**
+	 * Nothing went on in a round for so long: it stands still. Two pauses of REST, so a slow website alone is no reason. The time in which
+	 * it waits for another website on purpose does not count, see WAIT.
+	 */
+	const STILL = 20 * MINUTE_IN_SECONDS;
+
+	/** So long a check waits for another website on the same server, see may(). */
+	const WAIT = HOUR_IN_SECONDS;
 
 	/**
 	 * Only for tests: takes the place of sleep().
@@ -116,6 +127,7 @@ class GuardNgin_Schedule {
 		if ( ! wp_next_scheduled( self::HOOK ) && ! get_option( 'guardngin_results' ) ) {
 			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
 		}
+		GuardNgin_Bar::plan(); // lane 153: what was saved before it was switched off can be old.
 		self::set();
 	}
 
@@ -147,6 +159,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
 					wp_clear_scheduled_hook( GuardNgin_New_Address::HOOK ); // lane missing
 					wp_clear_scheduled_hook( GuardNgin_Output::GONE ); // lane zoom
+					wp_clear_scheduled_hook( GuardNgin_Bar::COMMENTS ); // lane 153
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -475,6 +488,7 @@ class GuardNgin_Schedule {
 			( $again || get_option( 'guardngin_results' ) ) && self::mark( 'again' );
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
+			GuardNgin_Bar::plan(); // lane 153
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
@@ -702,7 +716,7 @@ class GuardNgin_Schedule {
 		if ( ( ! $again && ! $on ) || ! GuardNgin_Runner::missing( $results ) ) {
 			return '';
 		}
-		return ( $again ? 'GuardNgin was updated. ' : '' ) . 'The complete check ' . ( $on ? 'is still going on.' : 'comes ' . self::day() . '.' );
+		return ( $again ? 'GuardNgin was updated. ' : '' ) . 'The complete check ' . ( $on ? ( self::halted() ? 'is not finished yet.' : 'is still going on.' ) : 'comes ' . self::day() . '.' );
 	}
 
 	/**
@@ -839,7 +853,7 @@ class GuardNgin_Schedule {
 		}
 		if ( ! $chain['since'] ) {
 			self::keep( array( 'since' => time() ) );
-		} elseif ( $chain['since'] < time() - ( $old ? DAY_IN_SECONDS : HOUR_IN_SECONDS ) ) {
+		} elseif ( $chain['since'] < time() - ( $old ? DAY_IN_SECONDS : self::WAIT ) ) {
 			$old && self::alone( $chain['alone'] );
 			return true;
 		}
@@ -989,11 +1003,12 @@ class GuardNgin_Schedule {
 		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $usual ? min( 10, max( self::BREATH, 3 * $usual ) ) : 5, 'redirection' => 1 ) );
 		$used  = microtime( true ) - $start;
 		if ( ! $r['code'] || $r['code'] >= 500 ) {
+			self::keep( array( 'bad' => time(), 'code' => $r['code'] ) );
 			return 'down';
 		}
 		$slow = $usual && $used > 1 && $used > 3 * $usual;
 		// A server that stays slower is the usual one after some time.
-		self::keep( array( 'usual' => max( 0.001, round( $usual ? 0.8 * $usual + 0.2 * $used : $used, 4 ) ), 'took' => round( $used, 4 ), 'good' => $slow ? 0 : time() ) );
+		self::keep( array( 'usual' => max( 0.001, round( $usual ? 0.8 * $usual + 0.2 * $used : $used, 4 ) ), 'took' => round( $used, 4 ), 'good' => $slow ? 0 : time() ) + ( $slow ? array( 'bad' => time(), 'code' => $r['code'] ) : array() ) );
 		return $slow ? 'site' : '';
 	}
 
@@ -1013,7 +1028,7 @@ class GuardNgin_Schedule {
 	 */
 	private static function chain() {
 		$chain = GuardNgin_Lock::fresh( self::CHAIN );
-		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0 );
+		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0, 'bad' => 0, 'code' => 0, 'seen' => 0 );
 	}
 
 	/**
@@ -1084,13 +1099,52 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Did the last round stay half done?
+	 * Did the last round stay half done, or does this one stand still? Every part of a round notes its end. A request that died cannot call
+	 * the next one, and then the round waits for a visitor whose page is not saved yet.
 	 *
-	 * @return string A sentence, or empty.
+	 * @return string Sentences, or empty.
 	 */
 	public static function halted() {
 		$round = self::round();
-		return $round && $round['started'] < time() - self::HALTED ? 'The check of ' . wp_date( 'j M, H:i', $round['started'] ) . ' did not finish. The next one does what was left. ' : '';
+		if ( ! $round ) {
+			return '';
+		}
+		class_exists( 'GuardNgin_Lock', false ) || require_once __DIR__ . '/class-guardngin-lock.php'; // The command line asks without the checks.
+		$chain = self::chain();
+		$on    = max( isset( $round['on'] ) ? (int) $round['on'] : 0, $chain['seen'] );
+		if ( $on < $round['started'] ) {
+			// An older version began it, and that one did not note when a part ended. So the time begins now.
+			defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ? null : self::keep( array( 'seen' => time() ) );
+			return '';
+		}
+		// A wait that is allowed is no standing still. What comes after it is. In the middle of a wait a part for a change can have come, see may().
+		if ( max( $on, $chain['since'] + self::WAIT ) > time() - self::STILL ) {
+			return '';
+		}
+		if ( $round['started'] < time() - self::HALTED ) {
+			return 'The check of ' . wp_date( 'j M, H:i', $round['started'] ) . ' did not finish. ' . self::why( $on, $chain ) . 'The next one does what was left. ';
+		}
+		return 'The check has not gone on since ' . wp_date( 'j M, H:i', $on ) . '. ' . self::why( $on, $chain );
+	}
+
+	/**
+	 * Why does the round stand still?
+	 *
+	 * @param int   $on    When its last part ended. What was seen before that is not the reason.
+	 * @param array $chain See chain().
+	 * @return string A sentence, or empty: nobody knows it.
+	 */
+	private static function why( $on, $chain ) {
+		if ( $chain['since'] + self::WAIT > $on && $chain['since'] >= $chain['bad'] ) {
+			return 'Another website on the same server was at work then. ';
+		}
+		if ( $chain['bad'] < $on ) {
+			return '';
+		}
+		if ( ! $chain['code'] ) {
+			return 'The website gave GuardNgin no answer then. ';
+		}
+		return $chain['code'] < 500 ? 'The website was slower than usual then. ' : 'The website answered GuardNgin with an error then (' . (int) $chain['code'] . '). ';
 	}
 
 	/**

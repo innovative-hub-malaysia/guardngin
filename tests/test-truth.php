@@ -786,7 +786,7 @@ group( 'truth: a part could not be checked', static function () {
 	same( 'stuck: several are one line', array( 'Nothing to do', array( '2 points could not be checked for more than a week' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'note' ), substr_count( $html, '<p>Security and Files. ' ) ) );
 	// The break-in check is never a quiet line, and the other points stay one.
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ), gn_gap( 'hacked-timers', 'y', 3 ) );
-	same( 'stuck: a break-in check that cannot look is a thing to do', array( '1 thing to do', array( 'This could not be checked for 3 days' ), array( 'This could not be checked for 9 days' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ), substr_count( $html, 'Ask Innovative Hub and write' ) ) );
+	same( 'stuck: a break-in check that cannot look is a thing to do', array( '1 thing to do', array( 'This could not be checked for 3 days' ), array( 'This could not be checked for 9 days' ), 1 ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ), substr_count( $html, 'Press <b>Need help?</b> and write' ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'files-core' ) ) );
 	$html = gn_board( gn_gap( 'files-core', 'x', 9 ) );
 	same( 'stuck: ignored is said', array( 'Nothing to do', 1, array( 'open', '1 ignored' ), 1 ), array( gn_top( $html )['title'], substr_count( gn_top( $html )['line'], '1 point in Files is ignored.' ), gn_area( $html, 'files' ), substr_count( $html, 'Look at this again' ) ) );
@@ -842,7 +842,7 @@ group( 'truth: the button "It is repaired"', static function () {
 	$time = time() - 20 * DAY_IN_SECONDS;
 	$sign = array( 'time' => $time ) + $t::item( 'hacked-google', 'ask', 'Google sees another page than you' );
 	$old  = $sign + array( 'unseen' => $time );
-	$say  = 'data-do="repaired" data-item="' . $F::mark( $sign ) . '" data-key="hacked-google" data-module="hacked" data-ask="Did Innovative Hub look at this?"';
+	$say  = 'data-do="repaired" data-item="' . $F::mark( $sign ) . '" data-key="hacked-google" data-module="hacked" data-ask="Did somebody look at this?"';
 	$n    = static function ( $html ) use ( $say ) {
 		return array( substr_count( $html, 'data-do="repaired"' ), substr_count( $html, $say ), substr_count( $html, 'It is repaired' ) );
 	};
@@ -1064,7 +1064,7 @@ group( 'truth: administrators', static function () {
 	$t = 'GuardNgin_Tools';
 	$html = gn_board( $t::item( 'security-admins', 'ask', 'Administrators: 2, not confirmed yet', 'ada, bob.' ) + array( 'calm' => true ) );
 	$step = explode( '</ol>', explode( '<ol class="gn-steps">', $html )[1] )[0];
-	same( 'admins: the steps say what to do', array( 1, 1, 1 ), array( substr_count( $step, 'Look at each name below.' ), substr_count( $step, '<b>I know this person</b>' ), substr_count( $step, 'Do not press that name. Ask Innovative Hub.' ) ) );
+	same( 'admins: the steps say what to do', array( 1, 1, 1 ), array( substr_count( $step, 'Look at each name below.' ), substr_count( $step, '<b>I know this person</b>' ), substr_count( $step, 'Do not press that name. Press <b>Need help?</b> and tell us.' ) ) );
 	same( 'admins: the buttons are there at once, and only once', array( count( GuardNgin_Fixes::strangers() ), count( GuardNgin_Fixes::strangers() ), 0 ), array( substr_count( $step, 'data-do="know"' ), substr_count( gn_above( $html ), 'data-do="know"' ), substr_count( $html, 'data-do="ignore"' ) ) );
 	$html = gn_board( $t::item( 'security-admins', 'ask', 'Confirm every administrator again: 2', 'ada, bob.' ) );
 	same( 'admins: again', array( array( 'Say again who may manage this website' ), 1 ), array( gn_titles( $html, 'Needs you now' ), substr_count( $html, 'Change nothing and delete nothing.' ) ) );

@@ -208,7 +208,7 @@ class GuardNgin_Vault_Install {
 		if ( 'half' === $whose ) {
 			$r = self::record();
 			if ( $r['bad'] >= self::TRIES ) {
-				return array( GuardNgin_Tools::item( 'vault', 'ask', 'Form Vault could not be installed: ' . $r['bad'] . ' tries did not work', 'The website works as before, but nobody keeps a copy of the enquiries. GuardNgin does not try it again by itself. Tell the team of Innovative Hub. Often the disk is full, or the hosting company stops PHP too early.', 'vault-install' ) );
+				return array( GuardNgin_Tools::item( 'vault', 'ask', 'Form Vault could not be installed: ' . $r['bad'] . ' tries did not work', 'The website works as before, but nobody keeps a copy of the enquiries. GuardNgin does not try it again by itself. Press "Need help?" and tell us. Often the disk is full, or the hosting company stops PHP too early.', 'vault-install' ) );
 			}
 			if ( $r['time'] < time() - 20 * HOUR_IN_SECONDS && ! GuardNgin_Runner::readonly() ) {
 				GuardNgin_Fixes::try_again( 'vault-install' ); // Once a night.

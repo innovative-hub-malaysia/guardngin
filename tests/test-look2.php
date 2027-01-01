@@ -136,7 +136,7 @@ group( 'notice: no screen says that work is open at our team', static function (
 		$t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' ),
 	);
 	$html  = gn_board( ...$items );
-	$team  = GuardNgin_Words::WHO;
+	$team  = '<b>Need help?</b>'; // A step: the button in the corner has no <b>.
 	same( 'notice: the whole page', 0, substr_count( $html, $team ) );
 	same( 'notice: each panel', 0, array_sum( array_map( static function ( $id ) use ( $team ) {
 		return substr_count( GuardNgin_Admin::card( $id ), $team );
@@ -241,7 +241,7 @@ group( 'hosting: its message is not in the plugin', static function () {
 	same( 'hosting: no words of it', array(), $found );
 	same( 'hosting: nothing on the page', 0, preg_match( '~hosting company</b>|Message for the hosting~', file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-board.php' ) . file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) );
 	$say = GuardNgin_Words::look( 'php-version', 'PHP 7.4 is too old' );
-	same( 'hosting: whom to ask stays', array( false, 1 ), array( isset( $say['letter'] ), preg_match( '~Innovative Hub~', implode( ' ', array_column( $say['steps'], 'text' ) ) ) ) );
+	same( 'hosting: whom to ask stays', array( false, 1 ), array( isset( $say['letter'] ), preg_match( '~\*\*Need help\?\*\*~', implode( ' ', array_column( $say['steps'], 'text' ) ) ) ) );
 } );
 
 group( 'pictures: each state says what is true', static function () {
@@ -737,7 +737,7 @@ group( 'notice: nothing there asks the reader to do something', static function 
 		$t::item( 'php-version', 'ask', 'PHP 7.4 is too old', 'It gets no security updates. Ask the hosting company for PHP 8.3.' ),
 		$t::item( 'house-db-size', 'ask', 'Database: 900 MB', 'It was 200 MB on 2026-12-01. Find out what grows.' ),
 	);
-	$task  = '~\b(?:Update the plugin|Look for a plugin|Clear it in|Ask the hosting|Find out|then clear)\b|<dt>Needs</dt>|' . GuardNgin_Words::WHO . '~';
+	$task  = '~\b(?:Update the plugin|Look for a plugin|Clear it in|Ask the hosting|Find out|then clear)\b|<dt>Needs</dt>|<b>Need help\?</b>|\b(?:our|the) team\b~';
 	$html  = gn_board( ...$items );
 	same( 'calm: all of them are notices', array( 5, 0 ), array( count( gn_titles( $html, 'note' ) ), count( gn_titles( $html, 'To do' ) ) ) );
 	same( 'calm: no task on the page', 0, preg_match_all( $task, $html ) );

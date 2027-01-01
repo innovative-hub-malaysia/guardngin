@@ -624,7 +624,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
 	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
-	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -716,6 +716,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'Only a fix comes here'                                                => 'rules.try_https: Https|rules.where: Tools',
 		'Only the dashboard asks for it, and that has loaded the checks'       => 'schedule.to_come: Runner',
 		'Only while a step is running: without one there is nothing to tell'   => 'sight.answer: Tools|sight.closed: Tools|sight.item: Tools',
+		// lane 153
+		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Runner|bar.needed: Comments',
 		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
 	);
 	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );

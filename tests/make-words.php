@@ -24,6 +24,8 @@ const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
 	// lane quiet
 	'errors-php-now', 'errors-php-now (forms)', 'errors-php-now (saved)', 'errors-php-now (again and again)', 'forms-config-* (address)', 'pictures-space (used up)',
+	// lane memory
+	'php-memory (full)',
 );
 
 /** "Senior, at once", and still no sign of a break-in. Every other one is a sign. */
@@ -249,7 +251,7 @@ const GN_AREAS = array(
 	'vault'        => 'Enquiries',
 );
 
-/** How a sentence of the list is said in the plugin, in this order. {who} is filled in by GuardNgin_Words. */
+/** How a sentence of the list is said in the plugin, in this order. {who} is our team, see gn_us(). */
 const GN_SAY = array(
 	'~^Still here [^?]+\? Press ~'                            => 'Press ',
 	'~^Open GuardNgin(?: in WordPress)? and press ~'          => 'Press ',
@@ -389,6 +391,30 @@ function gn_ask_once( $steps ) {
 }
 
 /**
+ * Our team has no name in the plugin, because the reader may be the client. There is a button for it, see GuardNgin_Help.
+ *
+ * @param string $text Step.
+ * @return string
+ */
+function gn_us( $text ) {
+	$say = static function ( $m ) {
+		return ( ctype_upper( $m[1] ) ? 'Press' : 'press' ) . ' **Need help?**';
+	};
+	$text = preg_replace_callback( '~\b([Aa])sk \{who\}(?= and )~', $say, $text );
+	$text = preg_replace_callback( '~\b([Aa])sk \{who\}( now| today|)(?=[.,])~', static function ( $m ) use ( $say ) {
+		return $say( $m ) . $m[2] . ' and tell us';
+	}, $text );
+	$text = preg_replace_callback( '~\b([Tt])ell \{who\}(?= how many )~', static function ( $m ) use ( $say ) {
+		return $say( $m ) . ' and tell us';
+	}, $text );
+	$text = str_replace( ' and press **Need help?** and tell us', ', press **Need help?** and tell us', $text );
+	if ( false !== strpos( $text, '{who}' ) ) {
+		throw new RuntimeException( 'Nobody knows how to say this: ' . $text );
+	}
+	return $text;
+}
+
+/**
  * The plugin says "image". The list may still say "picture": only the titles of the checks must, see GuardNgin_Words::IMAGE. All of these
  * are our own sentences, so the word itself can be changed here.
  *
@@ -457,10 +483,10 @@ function gn_make( $text ) {
 			$row[ $cell ] = gn_image( $row[ $cell ] );
 		}
 		foreach ( $steps as $n => $step ) {
-			$row['steps'][ $n ]['text'] = gn_image( $step['text'] );
+			$row['steps'][ $n ]['text'] = gn_us( gn_image( $step['text'] ) );
 		}
 		$all = gn_text( $row );
-		if ( preg_match( '~\bsame (?:as above|steps)|the point with the same name|Hand it over|Copy message|Open GuardNgin|\*\* in GuardNgin~i', $all ) ) {
+		if ( preg_match( '~\bsame (?:as above|steps)|the point with the same name|Hand it over|Copy message|Open GuardNgin|Innovative Hub|\*\* in GuardNgin~i', $all ) ) {
 			throw new RuntimeException( $ids[0] . ' speaks about another row, or about a button that the plugin does not have: ' . $all );
 		}
 		$seen   = array_merge( $seen, $ids );

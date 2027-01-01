@@ -232,7 +232,7 @@ group( 'portal: shared rules and samples', static function () {
 	same( 'urgent ids: what the plugin sends as urgent is in the list', array(), $sorted( array_diff( $sent, $list ) ) );
 	same( 'urgent ids: and the page that visitors cannot open', true, in_array( 'errors-php-now', $sent, true ) && in_array( 'errors-php-now', $both['ids'], true ) );
 	// These are urgent only sometimes, and the report says when. By its name such a point is always urgent there, so it must not be in the list.
-	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'pictures-space', 'security-ssl' ), $sorted( array_unique( $now ) ) );
+	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'php-memory' /* lane memory */, 'pictures-space', 'security-ssl' ), $sorted( array_unique( $now ) ) );
 	same( 'urgent ids: none of them is in the list', array(), array_intersect( $now, $list ) );
 } );
 
@@ -604,6 +604,7 @@ group( 'portal: no title with text of the website', static function () {
 		'redirect-list', 'redirect-slug', "redirect-' . \$what",
 		// 1.5.0: three numbers added up.
 		'files-core-extra',
+		'php-memory', // lane memory: a number.
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.
 	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX' );

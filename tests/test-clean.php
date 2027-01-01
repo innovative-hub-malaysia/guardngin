@@ -493,11 +493,14 @@ group( 'clean: a table that is too large for the copy stays, also with a complet
 			return is_array( $shape ) ? 'goes' : $shape;
 		}, GuardNgin_Clean::shapes( 'wordfence', $tables ) );
 	};
-	$no  = 'too large for an own copy, Innovative Hub does it with a full copy of its own';
+	$no  = 'too large for an own copy, the team does it with a full copy of its own';
 	same( 'large: alone', array( 'ab_d' => $no ), $say( 'ab_d' ) );
 	same( 'large: together, and a small one still goes', array( 'ab_a' => 'goes', 'ab_b' => $no, 'ab_c' => 'goes' ), $say( 'ab_a', 'ab_b', 'ab_c' ) );
 	$GLOBALS['options'][ GuardNgin_Fixes::OFF ] = array( 'clean-wordfence' => array( 'why' => 'failed', 'time' => time(), 'message' => "Nothing was deleted: table ab_a ($no).", 'until' => 0 ) );
 	same( 'large: only its packed copy was, and that is known after a try', array( 'ab_a' => $no, 'ab_c' => 'goes' ), $say( 'ab_a', 'ab_c' ) );
+	// Saved by a version before 1.5.3.
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ]['clean-wordfence']['message'] = 'Nothing was deleted: table ab_a (too large for an own copy, Innovative Hub does it with a full copy of its own).';
+	same( 'large: and after a try of an older version', array( 'ab_a' => $no, 'ab_c' => 'goes' ), $say( 'ab_a', 'ab_c' ) );
 	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'tables' => array(), 'options' => array(), 'jobs' => array(), 'folders' => array(), 'stay' => array( 'table ab_d' => $no ) ) );
 	same( 'large: only told, and to our team', array( 'info', '', 'team', true ), array( $i['status'], $i['fix'], $i['who'], false !== strpos( $i['detail'], "table ab_d ($no)" ) ) );
 } );

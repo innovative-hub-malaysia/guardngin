@@ -29,6 +29,8 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_portal_report' );
+		delete_option( 'guardngin_bar' ); // lane 153
+		wp_clear_scheduled_hook( 'guardngin_bar' ); // lane 153
 		// lane quiet
 		delete_option( 'guardngin_again' );
 		delete_option( 'guardngin_stops' );
@@ -63,6 +65,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_post_meta_by_key( $key );
 		}
 		delete_transient( 'guardngin_php_token' );
+		delete_transient( 'guardngin_php_memory' ); // lane memory
 		// lane clean: the copies of what removed plugins left behind, and the list of them.
 		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
 			delete_option( 'guardngin_' . $name );

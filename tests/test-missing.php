@@ -358,7 +358,7 @@ group( 'missing: on the page', static function () {
 		$day( '/"><script>alert(2)</script>-since-1984/', 4, $ago );
 	}
 	same( 'on the page: one that is worth a look is text too, also in its button', array( 0, 1, 1, 1 ), array( substr_count( redirect_page( 'missed' ), '<script' ), substr_count( redirect_page( 'missed' ), '<b>/&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;-since-1984/</b>' ), substr_count( redirect_page( 'missed' ), 'data-old="/&quot;&gt;&lt;script' ), substr_count( redirect_page( 'missed' ), 'aria-label="Redirect /&quot;&gt;&lt;script' ) ) );
-	same( 'on the page: nobody who has to do it', 0, preg_match( '~Innovative Hub|our team~', $html ) );
+	same( 'on the page: nobody who has to do it', 0, preg_match( '~<b>Need help\?</b>|(?:our|the) team~', $html ) );
 	$GLOBALS['wpdb']->refuse = 'SUM(visits)';
 	same( 'on the page: no answer is not "nothing to do"', array( 0, 1 ), array( substr_count( $see(), 'Nothing to do' ), substr_count( $see(), 'The list could not be read' ) ) );
 	$GLOBALS['wpdb']->refuse = '';

@@ -164,5 +164,43 @@
 		return q;
 	}
 
+	// lane 153: "Need help?" in the corner goes away while a button, a link, a field or the arrow of a row is under it. The row itself
+	// is as wide as the page: there the corner takes nothing away, and without it nobody would see "Need help?" on a phone.
+	function corner() {
+		var help = document.querySelector( '.gn-help' );
+		var page = document.getElementById( 'wpbody-content' );
+		var soon = false;
+		if ( ! help || ! page ) {
+			return;
+		}
+		function look() {
+			var h = help.getBoundingClientRect();
+			var gap = 4;
+			soon = false;
+			help.classList.toggle( 'gn-off', h.width > 0 && Array.prototype.some.call( page.querySelectorAll( 'a, button, input, select, textarea, .gn-arrow' ), function ( el ) {
+				var r = el.getBoundingClientRect();
+				return el !== help && r.width > 0 && r.right > h.left - gap && r.left < h.right + gap && r.bottom > h.top - gap && r.top < h.bottom + gap &&
+					( ! el.checkVisibility || el.checkVisibility() );
+			} ) );
+		}
+		function later() {
+			if ( ! soon ) {
+				soon = true;
+				window.requestAnimationFrame( look );
+			}
+		}
+		window.addEventListener( 'scroll', later, { passive: true } );
+		window.addEventListener( 'resize', later );
+		window.addEventListener( 'load', later );
+		// The page changes without loading again: news after a click, a row that opens.
+		new MutationObserver( later ).observe( page, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'open', 'hidden' ] } );
+		look();
+	}
+	if ( 'loading' === document.readyState ) {
+		document.addEventListener( 'DOMContentLoaded', corner );
+	} else {
+		corner();
+	}
+
 	window.guardnginPop = { ask: ask, of: of, sheet: sheet };
 }() );

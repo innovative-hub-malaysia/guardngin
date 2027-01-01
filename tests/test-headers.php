@@ -1584,6 +1584,15 @@ site( 'the round goes on with a change before anything else', static function ()
 	$GLOBALS['options']['guardngin_steps']['last'] -= 2000;
 	same( 'the next step never came: History does not say that it goes on', array( 'The test was interrupted. ' . GuardNgin_Fixes::AGAIN, false ), array( GuardNgin_Fixes::unfinished( $line ), false !== strpos( GuardNgin_Runner::results()['security']['items'][0]['detail'], 'still testing' ) ) );
 	$GLOBALS['options']['guardngin_steps'] = $work;
+	// lane memory: a round waits for this change, and it goes on. Without one the change makes none before its end.
+	$round = array( 'started' => time() - 7200, 'on' => time() - 3600, 'kind' => 'daily', 'todo' => array(), 'stage' => 'again', 'again' => array() );
+	$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $round;
+	$GLOBALS['slept'] += 2;
+	$is = array( GuardNgin_Runner::work(), GuardNgin_Steps::going(), get_option( GuardNgin_Runner::ROUND ) );
+	same( 'closed page: a part of the change is a part of the round', array( false, 'hide-php', true, array_diff_key( $round, array( 'on' => 1 ) ) ), array( $is[0], $is[1], $is[2]['on'] >= time() - 5, array_diff_key( $is[2], array( 'on' => 1 ) ) ) );
+	unset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] );
+	$GLOBALS['slept'] += 2;
+	same( 'closed page: without a round it makes none', array( false, 'hide-php', false ), array( GuardNgin_Runner::work(), GuardNgin_Steps::going(), get_option( GuardNgin_Runner::ROUND ) ) );
 	for ( $n = 0; $n < 60 && ! GuardNgin_Runner::work(); $n++ ) {
 		$GLOBALS['slept'] += 2;
 	}

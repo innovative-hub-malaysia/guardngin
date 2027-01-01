@@ -15,8 +15,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Words {
 
-	/** Whom to ask. The plugin has no list of people. */
-	const WHO = 'Innovative Hub';
+	/** When a person is needed: the button of GuardNgin_Help, never the name of a company. tests/make-words.php says it in the same words. */
+	const US     = 'Press **Need help?** and tell us.';
+	const US_NOW = 'Press **Need help?** now and tell us.';
 
 	/** Older words inside the technical texts => the ones on this page. */
 	const PLAIN = array(
@@ -33,6 +34,13 @@ class GuardNgin_Words {
 		'the client uses ManageWP on their own' => 'somebody of this company uses ManageWP',
 		'give them to the client'             => 'give them to the person who answers enquiries',
 		'of a test never goes to the client'  => 'of a test never goes to the mailbox for real questions',
+		// Saved by versions before 1.5.3. Only whole parts of our own sentences: a page of the website can have this name in its title.
+		'Innovative Hub does not use ManageWP any more' => 'ManageWP is not in use any more',
+		'lost them: ask Innovative Hub first.' => 'lost them: press "Need help?" and ask us first.',
+		'own copy, Innovative Hub does it '   => 'own copy, the team does it ',
+		'The copy stays. Ask Innovative Hub.' => 'The copy stays. Press "Need help?" and tell us.',
+		'Tell the team of Innovative Hub.'    => 'Press "Need help?" and tell us.',
+		'until Innovative Hub has moved them' => 'until the team has moved them',
 	);
 
 	/**
@@ -189,22 +197,18 @@ class GuardNgin_Words {
 			} ) );
 		}
 		if ( ! $row ) {
-			return array( 'known' => false, 'text' => self::plain( $title ), 'means' => self::first( $detail ), 'steps' => array( array( 'text' => 'Ask ' . self::WHO . '.' ) ), 'sign' => false, 'now' => false, 'dark' => false, 'line' => '' );
+			return array( 'known' => false, 'text' => self::plain( $title ), 'means' => self::first( $detail ), 'steps' => array( array( 'text' => self::US ) ), 'sign' => false, 'now' => false, 'dark' => false, 'line' => '' );
 		}
 		$text = isset( $has['n'], $row['one'] ) && '1' === $has['n'] ? $row['one'] : $row['text'];
 		foreach ( $has as $name => $value ) {
 			$text = str_replace( '{' . $name . '}', $value, $text );
-		}
-		$steps = isset( $row['steps'] ) ? $row['steps'] : array();
-		foreach ( $steps as $n => $step ) {
-			$steps[ $n ]['text'] = str_replace( '{who}', self::WHO, $step['text'] );
 		}
 		return array(
 			'known' => true,
 			// The number is not in the title: the title says it better than a sentence with a hole.
 			'text'  => preg_match( '~\{\w+\}~', $text ) ? self::plain( $title ) : ucfirst( $text ),
 			'means' => $row['means'],
-			'steps' => $steps,
+			'steps' => isset( $row['steps'] ) ? $row['steps'] : array(),
 			'sign'  => ! empty( $row['sign'] ),
 			'now'   => ! empty( $row['now'] ),
 			'dark'  => ! empty( $row['dark'] ),

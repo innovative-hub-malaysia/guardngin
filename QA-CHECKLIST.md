@@ -11,6 +11,7 @@
 - [ ] A sign of a break-in is the first point. Nothing says "Can wait" or "Not urgent"
 - [ ] Ignore a sign of a break-in and solve the rest: the top does not say "All caught up!", and "Break-in check" is not good. The same with a known hole: "1 urgent point was ignored". Ignore a point that can wait: the line under the title says where, and its area says "Good, 1 ignored"
 - [ ] With the keyboard only: every row opens, the focus can be seen, and after a click it does not jump to the top
+- [ ] "Need help?" on every page of GuardNgin and on no other page of wp-admin, at 1280, 390 and 360 px: scroll slowly to the end, it never stands on a button, a link or the last line. Open a pop-up: it is away. Tab to it: the focus can be seen. A click opens WhatsApp in a new tab, and the message has only the address of the website, or the title of the point too
 - [ ] "Copy message" on a website with https, and on one without: the text is in the clipboard, or it is marked
 - [ ] Every button that does something asks in our own pop-up, never in a window of the browser. Escape closes it and nothing happens. The keyboard is at the button for "Turn off" and "Ignore", and at "Cancel" for everything that deletes or has no Undo. On a phone both buttons can be reached
 - [ ] Overview, Recommendations and Images: reload, the back button and a copied address stay at the place. The menu has the number of recommendations, and nothing when there are none. At 390 and 360 px all three are in one line without scrolling
@@ -117,6 +118,9 @@
 - [ ] The morning after a night with old images: the dashboard has the number of that night, and "About N more nights" when some wait
 - [ ] More than 25 MB of copies in one night: 2 to 4 large proofs, about 100 MB of copies at most, never less than 50 MB free. `wp guardngin pictures` says what was written
 - [ ] Page cache on, nobody visits the website, one uncached request at night: the round ends within minutes and the old images work until they are done or the night is over. `wp guardngin log` has no "did not finish"
+- [ ] PHP with `memory_limit = 128M`: after a round by the timer the point says 128 MB, not 256. Fill the memory on one page (500): the point is under "Needs you now" after the next round. With `php_admin_value` it is the same
+- [ ] Raise it to 256M, then let a PHP with 128M stop on the same log a day later: "Some requests had too little memory" under "To do", never under "Needs you now"
+- [ ] Let the website answer 500 in the middle of a round: 20 minutes later the dashboard and `wp guardngin log` say since when the check stands still, and "(500)"
 - [ ] An update of GuardNgin in the middle of a round at night: the round comes again with the first visitor after 1 to 3 minutes
 - [ ] Three websites of one hosting account, updated at the same time at night, old images wait on all: only one of them works at a time, and no page is more than a second slower than without GuardNgin
 - [ ] New login keys with WP Rocket: opening a page clears nothing, the timer does it once

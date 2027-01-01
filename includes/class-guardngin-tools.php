@@ -33,6 +33,7 @@ class GuardNgin_Tools {
 		'ask'  => array(
 			'php-version'            => 'hosting',
 			'php-values'             => 'hosting',
+			'php-memory'             => 'hosting', // lane memory
 			'php-display-errors'     => 'hosting',
 			'php-log-errors'         => 'hosting',
 			'php-modules'            => 'hosting',
@@ -129,7 +130,7 @@ class GuardNgin_Tools {
 	 * Points of WHERE that are "To do" all the same: an enquiry, an order, money or the backup can get lost while nobody reads
 	 * them. The hosting company or who manages the domain solves them, and somebody here must ask them.
 	 */
-	const LOUD = array( 'php-prepend-missing', 'security-htaccess', 'files-htaccess', 'pictures-space', 'errors-timer', 'email-mx-changed', 'email-spf' );
+	const LOUD = array( 'php-memory' /* lane memory */, 'php-prepend-missing', 'security-htaccess', 'files-htaccess', 'pictures-space', 'errors-timer', 'email-mx-changed', 'email-spf' );
 
 	/**
 	 * One line of a result.

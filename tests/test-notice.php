@@ -99,11 +99,11 @@ group( 'who: the dashboard', static function () {
 	same( 'board: only what a person can do is counted', array( '1 thing to do', array( '11 links lead nowhere' ), array( 'The server version is too old', '3 plugins are very old' ) ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ) ) );
 	$note = strpos( $html, '<section class="gn-part gn-notice">' );
 	same( 'board: one calm group below the things to do', array( 1, 1, true ), array( substr_count( $html, '<div class="gn-part-head"><h2>Notice</h2></div>' ), substr_count( $html, 'gn-part gn-notice' ), strpos( $html, '>To do</h2>' ) < $note && $note < strpos( $html, '<h2>All areas</h2>' ) ) );
-	same( 'board: no sign, and nobody is told to ask', array( 0, 0, 0 ), array( preg_match( '~<svg[^>]*gn-sign~', gn_notice( $html ) ), substr_count( gn_notice( $html ), 'Innovative Hub' ), substr_count( gn_notice( $html ), 'screen-reader-text">To do' ) ) );
+	same( 'board: no sign, and nobody is told to ask', array( 0, 0, 0 ), array( preg_match( '~<svg[^>]*gn-sign~', gn_notice( $html ) ), substr_count( gn_notice( $html ), 'Need help?' ), substr_count( gn_notice( $html ), 'screen-reader-text">To do' ) ) );
 	same( 'board: closed', array( 2, 0 ), array( substr_count( gn_notice( $html ), '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', gn_notice( $html ) ) ) );
 	same( 'board: the part has no sign for something to do', array( array( 'note', 'Notice' ), 1, 'good' ), array( gn_area( $html, 'php' ), preg_match( '~data-key="area-php".*?<p class="gn-about-area">1 notice\. ~s', $html ), gn_area( $html, 'backup' )[0] ) );
 	// The screen does not say that something is open at our team. The data still know who can solve a point.
-	same( 'board: the screen does not say whose work it is', 0, preg_match( '~(for|at|with) Innovative Hub|Innovative Hub</span>~', $html ) );
+	same( 'board: the screen does not say whose work it is', 0, preg_match( '~\b(?:our|the) team\b|Innovative Hub~', $html ) );
 	same( 'board: the data do', array( 'team', 'team', 'you' ), array_map( static function ( $id ) use ( $t ) {
 		return placed( $t::item( $id, 'ask', 'x' ) )['who'];
 	}, array( 'php-version', 'updates-old', 'content-links' ) ) );

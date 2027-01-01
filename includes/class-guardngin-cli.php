@@ -247,7 +247,7 @@ class GuardNgin_CLI {
 	 * ## OPTIONS
 	 *
 	 * [--events]
-	 * : New problems, solved ones, fixes and updates, as JSON. unfinished: a sentence when the last check did not finish.
+	 * : New problems, solved ones, fixes and updates, as JSON. unfinished: a sentence when the last check did not finish, or when it stands still.
 	 *
 	 * [--since=<time>]
 	 * : Only what happened from this time on. A date in the time of the website, such as 2027-01-31 or "2027-01-31 18:00", or seconds since 1970.

@@ -318,6 +318,10 @@ function is_post_type_viewable( $type ) {
 function esc_sql( $t ) {
 	return addslashes( $t );
 }
+/** Lane 153. */
+function get_post_types_by_support( $what ) {
+	return isset( $GLOBALS['comment_types'] ) ? $GLOBALS['comment_types'] : array( 'post', 'page', 'project' );
+}
 function get_post_types( $args = array() ) {
 	$all = array_keys( isset( $GLOBALS['types'] ) ? $GLOBALS['types'] : array( 'post' => 1, 'page' => 1, 'attachment' => 1 ) );
 	return array_combine( $all, $all );

@@ -2003,7 +2003,7 @@ group( 'redirect: the page', static function () {
 	same( 'page: the list comes before the missing pages', true, strpos( $html, 'id="gr-list"' ) < strpos( $html, 'Pages not found' ) );
 	$seen = explode( '<template', $html );
 	same( 'page: the form is not on it, only in the pop-up', array( 0, 1, 1 ), array( substr_count( $seen[0], 'name="old"' ), substr_count( $seen[1], 'name="old"' ), substr_count( $seen[1], '<textarea name="text"' ) ) );
-	same( 'page: what is not there any more', 0, preg_match( '~Innovative Hub|When GuardNgin goes|Delete the list|admin-post\.php~', $html ) );
+	same( 'page: what is not there any more', 0, preg_match( '~<b>Need help\?</b>|(?:our|the) team|When GuardNgin goes|Delete the list|admin-post\.php~', $html ) );
 	same( 'page: old and new address, the rest is folded', array( array( 'old', 'new' ), array( 'kind', 'code', 'note' ) ), array_map( static function ( $part ) {
 		preg_match_all( '~ name="(\w+)"~', $part, $m );
 		return $m[1];

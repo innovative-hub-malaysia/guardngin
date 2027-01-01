@@ -35,7 +35,7 @@ add_filter(
 add_filter( 'pre_wp_mail', '__return_false', PHP_INT_MAX );
 remove_action( 'shutdown', 'wp_ob_end_flush_all', 1 );
 
-foreach ( array( 'quiet', 'text', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'again', 'output', 'updates', 'sight', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', /* lane redirect: */ 'redirects', 'clean-timer', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'portal', /* lane calm: */ 'calm', 'comments', 'aios-copies', 'rocket-look', 'idle', 'runner' ) as $guardngin_file ) {
+foreach ( array( 'quiet', 'text', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'again', 'output', 'updates', 'bar', 'sight', 'tools', 'lock', 'job', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', /* lane redirect: */ 'redirects', 'clean-timer', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'portal', /* lane calm: */ 'calm', 'comments', 'aios-copies', 'rocket-look', 'idle', 'runner' ) as $guardngin_file ) {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-' . $guardngin_file . '.php';
 }
 

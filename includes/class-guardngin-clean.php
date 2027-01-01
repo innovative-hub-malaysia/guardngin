@@ -48,7 +48,10 @@ class GuardNgin_Clean {
 	const ALL    = 150 * MB_IN_BYTES;
 
 	/** Why something stays that is larger than this. */
-	const LARGE = 'too large for an own copy, Innovative Hub does it with a full copy of its own';
+	const LARGE = self::SIZE . ', the team does it with a full copy of its own';
+
+	/** How it begins in every version. Messages that are saved are known by this. */
+	const SIZE = 'too large for an own copy';
 
 	/** So often PHP may be killed at the same place. */
 	const TRIES = 5;
@@ -699,7 +702,7 @@ class GuardNgin_Clean {
 		foreach ( $tables as $table ) {
 			$shape = GuardNgin_Clean_Copy::shape( $table );
 			// Is only its packed copy too large? That is known after a try, and the answer of the try has it.
-			$tried = $off && false !== strpos( (string) $off['message'], 'table ' . $table . ' (' . self::LARGE );
+			$tried = $off && false !== strpos( (string) $off['message'], 'table ' . $table . ' (' . self::SIZE );
 			if ( is_array( $shape ) && ( $tried || $size + $shape['size'] > self::RAW ) ) {
 				$shape = self::LARGE;
 			}
@@ -1414,7 +1417,7 @@ class GuardNgin_Clean {
 	 * @return bool
 	 */
 	private static function not_as_it_was( $at, $job, $t ) {
-		return self::undo_stops( $at, $job, 'Nothing was put back: ' . self::what( $t ) . ' did not come out of the copy as it was. The copy stays. Ask Innovative Hub.' );
+		return self::undo_stops( $at, $job, 'Nothing was put back: ' . self::what( $t ) . ' did not come out of the copy as it was. The copy stays. Press "Need help?" and tell us.' );
 	}
 
 	/**

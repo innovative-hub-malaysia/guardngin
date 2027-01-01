@@ -311,6 +311,15 @@ chain( 'other websites', 3, static function () {
 	$GLOBALS['options'][ GuardNgin_Steps::OPTION ] = array( 'fix' => 'x', 'sum' => 'x', 'steps' => array(), 'open' => '', 'last' => GuardNgin_Htaccess::now() );
 	same( 'other: a change in the middle of its test does not wait', array( 'x', true, false ), array( GuardNgin_Steps::going(), $S::may( $S::PART ), $S::may( $S::PART ) && GuardNgin_Lock::pooled() ) );
 	unset( $GLOBALS['options'][ GuardNgin_Steps::OPTION ] );
+	// lane memory: the last part of this change ended 25 minutes ago, and since then the website waits on purpose.
+	$round = isset( $GLOBALS['options']['guardngin_round'] ) ? $GLOBALS['options']['guardngin_round'] : null;
+	$GLOBALS['options']['guardngin_round']    = array( 'started' => time() - 3600, 'on' => time() - 1500, 'kind' => 'daily', 'todo' => array( 'php' ) );
+	$GLOBALS['options'][ $S::CHAIN ]['since'] = time() - 3000;
+	same( 'other: it waits after a change, and nobody says that it stands still', array( false, '' ), array( $S::may( $S::PART ), $S::halted() ) );
+	$GLOBALS['options']['guardngin_round'] = $round;
+	if ( null === $round ) {
+		unset( $GLOBALS['options']['guardngin_round'] );
+	}
 	flock( $f, LOCK_UN );
 	fclose( $f );
 	same( 'other: ready, and the note is gone', array( true, 0 ), array( $S::may( $S::PART ), get_option( $S::CHAIN )['since'] ) );
@@ -505,8 +514,8 @@ chain( 'a round that did not finish', 3, static function () {
 		return array( $S::halted(), 1 === preg_match( '~did not finish~', $S::words() ) );
 	};
 	$old = time() - 4 * HOUR_IN_SECONDS;
-	same( 'halted: said', array( 'The check of ' . wp_date( 'j M, H:i', $old ) . ' did not finish. The next one does what was left. ', true ), $say( array( 'started' => $old, 'kind' => 'daily', 'todo' => array() ) ) );
-	same( 'halted: one that is still at work is not', array( '', false ), $say( array( 'started' => time() - HOUR_IN_SECONDS, 'kind' => 'daily', 'todo' => array() ) ) );
+	same( 'halted: said', array( 'The check of ' . wp_date( 'j M, H:i', $old ) . ' did not finish. The next one does what was left. ', true ), $say( array( 'started' => $old, 'on' => $old, 'kind' => 'daily', 'todo' => array() ) ) ); // lane memory: on
+	same( 'halted: one that is still at work is not', array( '', false ), $say( array( 'started' => time() - HOUR_IN_SECONDS, 'on' => time() - 60, 'kind' => 'daily', 'todo' => array() ) ) ); // lane memory: on
 	same( 'halted: one that a person started is not', array( '', false ), $say( array( 'started' => $old, 'kind' => '', 'todo' => array() ) ) );
 	same( 'halted: none', array( '', false ), $say( null ) );
 } );

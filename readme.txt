@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,6 +38,7 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 * wpvulnerability.net: known security holes. It gets the short names of the plugins and themes, and the version of WordPress, never the address of the website. Names that look made for this website are not sent.
 * github.com: new versions of GuardNgin, and Form Vault. Only a version with the right signature is installed.
 * The website itself: to look at the pages like a visitor, and like a visitor from Google.
+* wa.me (WhatsApp): only when somebody clicks "Need help?" or "Not sure? Ask us". The link has the address of the website and the title of the point in it. Nothing is loaded from there before.
 
 == Installation ==
 
@@ -48,6 +49,21 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.3 =
+
+**For the owner of the website**
+
+* "Need help?" on every page of GuardNgin opens a chat with us on WhatsApp. "Not sure? Ask us" in a point opens the same chat, and the message names the point already. You read the message first, and you send it yourself.
+* Takes the comments out of the bar at the top when comments are off.
+* GuardNgin says it when pages have too little memory, and at once when a page broke off because of that. Before, it could look only at the memory of its own check, and that one has more.
+* A check that stands still says so, since when, and why, when GuardNgin knows it.
+
+**For the team**
+
+* The number for WhatsApp stands in one place, `GuardNgin_Help::WHATSAPP`. Empty, there is no button and no link.
+* No company name on the screen any more. The steps say "Press Need help? and tell us.", also in lines of History that older versions have saved. The author of the plugin stands in the list of plugins as before.
+* The comments in the bar at the top, in wp-admin and on the website: they stay when new posts or a published post take comments, when one waits for approval, when readers have written some, in a shop with reviews, and when the database did not answer. A check decides it, at the latest after a week. The menu "Comments" stays.
 
 = 1.5.2 =
 

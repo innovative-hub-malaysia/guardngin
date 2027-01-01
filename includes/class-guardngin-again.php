@@ -39,7 +39,7 @@ class GuardNgin_Again {
 	/** The steps that are cheap enough. Module => steps, "run" = a module without steps. */
 	const STEPS = array(
 		'backup'       => array( 'run' ),
-		'php'          => array( 'run' ),
+		'php'          => array( 'run', /* lane memory */ 'memory' ),
 		'cache'        => array( 'plugin' ),
 		'updates'      => array( 'compare', 'holes' ),
 		'security'     => array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'response', 'includes', 'logins' ),

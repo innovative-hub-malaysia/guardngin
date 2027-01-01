@@ -63,6 +63,8 @@ class GuardNgin_Runner {
 	const RHYTHM = array(
 		'backup'               => 'daily',
 		'php'                  => 'weekly',
+		// lane memory: a page that stops half-way cannot wait for a week. Reads the log only.
+		'php.memory'           => 'daily',
 		'cache'                => 'weekly',
 		// WordPress itself asks twice a day what is new. The daily round only reads that.
 		'updates.ask_core'     => 'weekly',
@@ -968,6 +970,7 @@ class GuardNgin_Runner {
 			self::ROUND,
 			array(
 				'started' => time(),
+				'on'      => time(), // lane memory
 				'kind'    => $kind,
 				'used'    => 0,
 				'todo'    => self::parts( $kind ),
@@ -1013,6 +1016,9 @@ class GuardNgin_Runner {
 			// A change that needs several requests: it cannot wait for the checks. A person can have started it.
 			$parts = (array) GuardNgin_Fixes::next();
 			if ( GuardNgin_Steps::going() ) {
+				// lane memory: the round waits for this change, and it goes on. Read again, because the change can take long.
+				$round = GuardNgin_Lock::fresh( self::ROUND );
+				is_array( $round ) && self::save( $round );
 				return false;
 			}
 			if ( ! is_array( $round ) && ! $parts ) {
@@ -1021,7 +1027,7 @@ class GuardNgin_Runner {
 			$round           = is_array( $round ) ? $round : array( 'started' => time(), 'kind' => '', 'todo' => array(), 'stage' => 'again', 'again' => array() );
 			$list            = 'check' === $round['stage'] ? 'again' : 'todo';
 			$round[ $list ]  = array_values( array_unique( array_merge( $round[ $list ], $parts ) ) );
-			update_option( self::ROUND, $round, false );
+			self::save( $round );
 			return false;
 		}
 		if ( ! is_array( $round ) ) {
@@ -1041,7 +1047,7 @@ class GuardNgin_Runner {
 				$done           = self::slice( $round['todo'][0] );
 				$round['used'] += microtime( true ) - $start;
 				if ( ! $done ) {
-					update_option( self::ROUND, $round, false );
+					self::save( $round );
 					break;
 				}
 				array_shift( $round['todo'] );
@@ -1068,10 +1074,19 @@ class GuardNgin_Runner {
 				self::finish( self::of( $round ), $round['left'] );
 				return true;
 			}
-			update_option( self::ROUND, $round, false );
+			self::save( $round );
 		} while ( GuardNgin_Job::more() );
 		self::$timed = false;
 		return false;
+	}
+
+	/**
+	 * Save the place of the round. lane memory: with the time, so that the page can say since when nothing went on.
+	 *
+	 * @param array $round Round.
+	 */
+	private static function save( $round ) {
+		update_option( self::ROUND, array( 'on' => time() ) + $round, false );
 	}
 
 	/**

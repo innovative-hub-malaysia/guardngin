@@ -12,6 +12,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once dirname( __DIR__ ) . '/includes/class-guardngin-badge.php';
+require_once __DIR__ . '/class-guardngin-help.php'; // lane 153
 
 /**
  * Class GuardNgin_UI
@@ -221,9 +222,9 @@ class GuardNgin_UI {
 		return '<nav class="gn-side" aria-label="' . esc_attr( $label ) . '">' . $html . '</nav>';
 	}
 
-	/** End of a page. */
+	/** End of a page. Only who may see the page comes to this line, so the way to a person needs no right of its own. */
 	public static function close() {
-		echo '</div></div>';
+		echo GuardNgin_Help::button() . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in button().
 	}
 
 	/**

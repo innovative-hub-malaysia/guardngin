@@ -112,7 +112,7 @@ class GuardNgin_Clean_Look {
 			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody decided to keep it', $what . 'The decision is in History, with Undo.' ) );
 		}
 		if ( GuardNgin_Clean::was_ours() && ! GuardNgin_Clean_Proof::alarm() ) {
-			$say = $what . 'Innovative Hub does not use ManageWP any more. GuardNgin removes it by itself at night: the plugin, its loader file, its timed jobs and its settings. Undo brings the plugin back, but not its keys.';
+			$say = $what . 'ManageWP is not in use any more. GuardNgin removes it by itself at night: the plugin, its loader file, its timed jobs and its settings. Undo brings the plugin back, but not its keys.';
 			return array( self::is_night() ? $t::item( $id, 'fix', 'ManageWP can still manage this website', $say, $fix ) : $t::item( $id, 'info', 'ManageWP goes by itself in the next nights', $say ) );
 		}
 		return array( $t::item( $id, 'ask', 'ManageWP can still manage this website', $what . 'Who has the account there can log in here, update and delete. Remove it when nobody uses it: GuardNgin takes the plugin, its loader file, its timed jobs and its settings away and keeps a copy for 30 days. Its keys and addresses are deleted and never kept, so after Undo the website has to be connected there again. Keep it when the client uses ManageWP on their own.', $fix ) + array( 'fixes' => array( 'managewp-keep' ), 'confirm' => 'GuardNgin removes ManageWP from this website. Its keys are deleted for ever. Go on?' ) );

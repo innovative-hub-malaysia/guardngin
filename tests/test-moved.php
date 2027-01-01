@@ -438,7 +438,7 @@ group( 'moved: deleted in Form Vault on purpose', static function () {
 		moved_old( $n, array( 'your-name' => "Ben $n" ) );
 	}
 	$i = $look();
-	same( 'meant: many are counted for each form, and all of them is a question', array( 28, true, true ), array( $i['meant']['n'], false !== strpos( $i['detail'], 'the form "Contact" (28, 2026-11-01 to 2026-11-28)' ), false !== strpos( $i['detail'], 'ask Innovative Hub first' ) ) );
+	same( 'meant: many are counted for each form, and all of them is a question', array( 28, true, true ), array( $i['meant']['n'], false !== strpos( $i['detail'], 'the form "Contact" (28, 2026-11-01 to 2026-11-28)' ), false !== strpos( $i['detail'], 'press "Need help?" and ask us first' ) ) );
 	delete_option( 'dfv_import_copied' );
 	same( 'meant: Form Vault does not say what it had', array( 28, 0, 0 ), $say() );
 	unset( $GLOBALS['posts'][7] );

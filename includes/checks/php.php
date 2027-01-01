@@ -18,8 +18,23 @@ class GuardNgin_Check_Php {
 
 	const TOKEN = 'guardngin_php_token';
 
+	/** Transient, only on the command line: memory_limit that the website gave run(), for memory(). That one can be in the next request. */
+	const TOLD = 'guardngin_php_memory';
+
+	/** So much memory a website needs. */
+	const MEMORY = '256M';
+
 	/**
-	 * The check.
+	 * Steps in order. lane memory: the second one.
+	 *
+	 * @return array
+	 */
+	public static function steps() {
+		return array( 'run', 'memory' );
+	}
+
+	/**
+	 * Version, values and modules.
 	 *
 	 * @return array
 	 */
@@ -40,7 +55,99 @@ class GuardNgin_Check_Php {
 			GuardNgin_Sight::miss( 'files', $name . '()' ); // Switched off in the PHP of the website. This one can have it.
 		}
 		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
+		'cli' === PHP_SAPI && set_transient( self::TOLD, array( isset( $v['memory_limit'] ) ? (string) $v['memory_limit'] : null ), HOUR_IN_SECONDS ); // lane memory
 		return array_merge( $files, self::judge( $v ) );
+	}
+
+	/**
+	 * The memory of PHP, a point of its own: when it is full, a page stops half-way. Every night, and only from the log and from a value that
+	 * is there already, so the website gets no request for it.
+	 *
+	 * @return array One item, or none.
+	 */
+	public static function memory() {
+		$was    = GuardNgin_Runner::results();
+		$was    = array_column( isset( $was['php']['items'] ) ? $was['php']['items'] : array(), null, 'id' );
+		$was    = isset( $was['php-memory'] ) ? $was['php-memory'] : array();
+		$errors = GuardNgin_Runner::load( 'errors' );
+		if ( ! method_exists( $errors, 'full' ) ) {
+			return array_filter( array( $was ) ); // In the request of an update this class can still be the one of the version before.
+		}
+		$has = self::has( $was );
+		if ( null === $has ) {
+			GuardNgin_Sight::miss( 'files', 'ini_get' . '()' ); // Only its name. The test for calls of PHP would take it for one.
+		}
+		return self::room( false === $has ? null : $has, $errors::full( GuardNgin_Tools::bytes( self::MEMORY ) ), isset( $was['fine'] ) ? (int) $was['fine'] : 0 );
+	}
+
+	/**
+	 * How much memory does a page for visitors have? The command line has settings of its own, so there it is what the website said: now, in
+	 * the step before this one, or at the last look.
+	 *
+	 * @param array $was  The point as it was at the last look.
+	 * @param bool  $line Is this the command line?
+	 * @return string|null|false Null = the hosting company has switched off the function that says it. False = nobody has asked yet.
+	 */
+	private static function has( $was, $line = 'cli' === PHP_SAPI ) {
+		if ( ! $line ) {
+			return defined( 'GUARDNGIN_MEMORY' ) ? GUARDNGIN_MEMORY : false;
+		}
+		$told = get_transient( self::TOLD );
+		if ( is_array( $told ) && $told ) {
+			delete_transient( self::TOLD );
+			return $told[0];
+		}
+		return isset( $was['has'] ) ? (string) $was['has'] : false;
+	}
+
+	/**
+	 * What to say about the memory. Only what is known:
+	 *
+	 * The value is the one that a request has when GuardNgin is loaded. It comes from the server, from wp-config.php, and from the plugins
+	 * that are loaded before GuardNgin. Too low is too low for every page.
+	 *
+	 * The log says how much a request had that stopped, and not which request it was. When the value is high enough, and a newer line has
+	 * less, only some requests have less: a command on the server with settings of its own, or a page where something changes the memory.
+	 * Nobody can see here which one it is, so that is no emergency. A line from before the value was high enough is over.
+	 *
+	 * When nobody can ask for the value, only the line itself is known. It counts for a day: nobody would see that the memory is higher now. So
+	 * it is something to do, and no emergency.
+	 *
+	 * @param string|null $has  Value, null = not known. So are an empty one and 0.
+	 * @param array       $full See GuardNgin_Check_Errors::full().
+	 * @param int         $fine Since when the value is high enough, 0 = it was not at the last look.
+	 * @return array One item, or none. For the next look: has, and fine = since when.
+	 */
+	public static function room( $has, $full, $fine = 0 ) {
+		$t    = 'GuardNgin_Tools';
+		$need = $t::bytes( self::MEMORY );
+		$is   = null === $has ? 0 : $t::bytes( $has );
+		$mb   = static function ( $bytes ) {
+			return max( 1, (int) round( $bytes / MB_IN_BYTES ) ) . ' MB';
+		};
+		$last  = $full['n'] ? wp_date( 'Y-m-d H:i', $full['last'] ) : '';
+		$often = $full['n'] . ( 1 === $full['n'] ? ' time' : ' times' ) . ', last on ' . $last . '.';
+		$ask   = 'Ask the hosting company to raise memory_limit to ' . self::MEMORY;
+		$where = ', for the PHP version the website uses. Many hosting panels have a page for this.';
+		if ( $is <= 0 ) {
+			return $full['n'] && $full['last'] > time() - DAY_IN_SECONDS ? array( $t::item( 'php-memory', 'ask', 'PHP stopped because its memory was full at ' . $mb( $full['size'] ), 'In the last 7 days that happened ' . $often . ' GuardNgin cannot see how much memory a page has now. When it does not happen again, this point goes away after a day. ' . $ask . $where ) + GuardNgin_Ignored::exact( array( $mb( $full['size'] ) ) ) ) : array();
+		}
+		$keep = array( 'has' => (string) $has );
+		if ( $is < $need ) {
+			$page  = 'A page for visitors has ' . $mb( $is ) . ', and the website needs ' . $mb( $need ) . '. ';
+			$keep += GuardNgin_Ignored::exact( array( $mb( $is ) ) );
+			return array( $full['n'] ? $t::item( 'php-memory', 'ask', 'PHP memory was full, and it is too low: ' . $mb( $is ), $page . 'In the last 7 days the memory was full ' . $often . ' A page or a job stops half-way then, and a visitor gets an error page. ' . $ask . $where ) + array( 'now' => true ) + $keep : $t::item( 'php-memory', 'ask', 'PHP memory is too low: ' . $mb( $is ), $page . 'A page that needs more stops half-way, and a visitor gets an error page. ' . $ask . $where ) + $keep );
+		}
+		$keep += array( 'fine' => $fine ? $fine : time() );
+		$now   = PHP_INT_MAX === $is ? 'There is no limit now.' : 'Now it has ' . $mb( $is ) . '.';
+		if ( ! $full['n'] ) {
+			return array( $t::item( 'php-memory', 'ok', 'PHP memory', $now ) + $keep );
+		}
+		// PHP reads a changed .user.ini again after 5 minutes.
+		if ( $fine && $full['last'] > $fine + 10 * MINUTE_IN_SECONDS ) {
+			return array( $t::item( 'php-memory', 'ask', 'Some requests had too little PHP memory: ' . $mb( $full['size'] ), 'They stopped because their memory was full. In the last 7 days that happened ' . $often . ' GuardNgin itself ' . ( PHP_INT_MAX === $is ? 'has no limit' : 'has ' . $mb( $is ) ) . ', and it cannot see which requests have less: it can be a page, or a command on the server with settings of its own. ' . $ask . ' for both. This point goes away 7 days after the last time.' ) + $keep + GuardNgin_Ignored::exact( array( $mb( $full['size'] ) ) ) );
+		}
+		return array( $t::item( 'php-memory', 'info', 'PHP memory was full at ' . $mb( $full['size'] ) . ', and there is more now', 'That was last on ' . $last . '. ' . $now . ' GuardNgin looks again, and this line goes away 7 days after the last time.' ) + $keep );
 	}
 
 	/**
@@ -88,7 +195,7 @@ class GuardNgin_Check_Php {
 		}
 		$low  = array();
 		$dark = false;
-		foreach ( array( 'memory_limit' => '256M', 'post_max_size' => '128M', 'upload_max_filesize' => '128M' ) as $k => $min ) {
+		foreach ( array( 'post_max_size' => '128M', 'upload_max_filesize' => '128M' ) as $k => $min ) {
 			$dark = $dark || null === $v[ $k ];
 			if ( null !== $v[ $k ] && $t::bytes( $v[ $k ] ) < $t::bytes( $min ) && ! ( 'post_max_size' === $k && '0' === (string) $v[ $k ] ) ) {
 				$low[] = "$k {$v[$k]} (needs $min)";
@@ -102,7 +209,7 @@ class GuardNgin_Check_Php {
 				$low[] = "$k $is (needs $min)";
 			}
 		}
-		$out[] = $dark && ! $low ? null : $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Memory ' . $v['memory_limit'] . ', upload ' . $v['upload_max_filesize'] . '.' );
+		$out[] = $dark && ! $low ? null : $t::item( 'php-values', $low ? 'ask' : 'ok', $low ? 'PHP values are too low: ' . count( $low ) : 'PHP values', $low ? implode( ', ', $low ) . '. Ask the hosting company to raise them, for the PHP version the website uses. Many hosting panels have a page for this.' : 'Upload ' . $v['upload_max_filesize'] . '.' );
 
 		$on = static function ( $x ) {
 			return in_array( strtolower( trim( (string) $x ) ), array( '1', 'on', 'yes', 'true', 'stdout' ), true );
@@ -138,6 +245,10 @@ class GuardNgin_Check_Php {
 	 *
 	 * Some code changes a value while it runs, so the configured value is taken, not the running one.
 	 *
+	 * memory_limit is the one from the moment when GuardNgin was loaded. After that WordPress raises it to 256M, but only for the timer
+	 * (wp-cron.php) and for wp-admin, so these two would never see what visitors have. The text in .user.ini does not count for it: where
+	 * the hosting company does not let a website change the memory, 256M can stand there, and nobody has it.
+	 *
 	 * @return array Value => text. Null = nobody can ask for it, because the hosting company has switched off a function of PHP. Which
 	 *               ones: off.
 	 */
@@ -151,7 +262,9 @@ class GuardNgin_Check_Php {
 		$ini = GuardNgin_Sight::ask( 'ini_get_all' );
 		$out = array( 'version' => PHP_VERSION );
 		foreach ( array( 'memory_limit', 'post_max_size', 'upload_max_filesize', 'max_input_time', 'max_input_vars', 'max_execution_time', 'display_errors', 'log_errors', 'zlib.output_compression' ) as $k ) {
-			if ( isset( $own[ $k ] ) ) {
+			if ( 'memory_limit' === $k && defined( 'GUARDNGIN_MEMORY' ) && null !== GUARDNGIN_MEMORY ) {
+				$out[ $k ] = GUARDNGIN_MEMORY;
+			} elseif ( isset( $own[ $k ] ) ) {
 				$out[ $k ] = $own[ $k ];
 			} elseif ( in_array( $k, array( 'max_execution_time', 'display_errors', 'log_errors' ), true ) && ( null === $ini || isset( $ini[ $k ] ) ) ) {
 				$out[ $k ] = null === $ini ? null : (string) $ini[ $k ]['global_value'];
