@@ -46,6 +46,9 @@ class GuardNgin_Vault_Install {
 	/** Seconds until a trial counts as broken off. The look at the pages takes less. */
 	const TRIAL = 180;
 
+	/** lane slow: seconds for the files of Form Vault and for switching it on. */
+	const ROOM = 5;
+
 	/**
 	 * Version of the last download.
 	 *
@@ -220,6 +223,9 @@ class GuardNgin_Vault_Install {
 		return array( GuardNgin_Tools::item( 'vault', 'fix', 'Nobody keeps a copy of the enquiries', 'When an email gets lost, the enquiry is lost too. Form Vault keeps a copy on this website.', 'vault-install' ) );
 	}
 
+	/** lane slow: did the last look() end because a page gave no answer? @var bool */
+	private static $silent = false;
+
 	/**
 	 * Does every page answer, and to its end? A question at the end of the address goes past the page cache.
 	 *
@@ -227,14 +233,16 @@ class GuardNgin_Vault_Install {
 	 * @return string Empty = yes, otherwise what is wrong.
 	 */
 	private static function look( $pages ) {
+		self::$silent = false;
 		foreach ( $pages as $name => $url ) {
 			$r = array();
 			for ( $try = 1; $try <= 2; $try++ ) {
-				$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', (string) wp_rand( 100000, 999999 ), $url ), array( 'timeout' => 8 ) );
+				$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', (string) wp_rand( 100000, 999999 ), $url ), array( 'timeout' => GuardNgin_Pace::patience() /* lane slow */ ) );
 				if ( 200 === $r['code'] && false !== stripos( $r['body'], '</html>' ) ) {
 					continue 2;
 				}
 			}
+			self::$silent = ! $r['code'];
 			return $name . ' ' . ( 200 === $r['code'] ? 'stops in the middle' : GuardNgin_Tools::answer( $r ) );
 		}
 		return '';
@@ -273,9 +281,14 @@ class GuardNgin_Vault_Install {
 		foreach ( $forms['pages'] as $n => $page ) {
 			$pages[ $n ? 'The page with the other form' : 'The page with the form' ] = get_permalink( $page );
 		}
-		$bad   = self::look( $pages );
+		// lane slow: the look before it, and the work with the look after it, each have a request of their own when the pages are slow.
+		$known = GuardNgin_Pace::known( 'vault' );
+		$bad   = $known ? '' : self::look( $pages );
 		if ( $bad ) {
 			return $no( $bad . ' already now, without Form Vault. So GuardNgin could not see whether Form Vault does any harm. Correct that first.' );
+		}
+		if ( ! $known && GuardNgin_Job::left() < self::ROOM + count( $pages ) * max( 1, 1.5 * GuardNgin_Pace::usual() ) && GuardNgin_Pace::know( 'vault' ) ) {
+			return GuardNgin_Pace::once_more();
 		}
 		if ( ! $now['file'] || 'half' === $whose ) {
 			self::$person = false;
@@ -303,7 +316,8 @@ class GuardNgin_Vault_Install {
 		}
 		if ( '' !== $bad ) {
 			self::off( $now['file'] );
-			return array( 'ok' => false, 'message' => 'Form Vault was switched off again, and the website is as before. ' . rtrim( $bad, '.' ) . '.' );
+			$wait = self::$silent ? array( 'later' => 'night', 'unsure' => true ) : array(); // lane slow: no answer is not the fault of Form Vault.
+			return array( 'ok' => false, 'message' => 'Form Vault was switched off again, and the website is as before. ' . rtrim( $bad, '.' ) . '.' ) + $wait;
 		}
 		GuardNgin_Vault::keep( array( 'trial' => 0, 'seen' => 1 ) );
 		if ( self::record() && 'form-vault' === dirname( $now['file'] ) ) {

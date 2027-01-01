@@ -175,7 +175,7 @@ class GuardNgin_Check_Hacked {
 		if ( ! $n ) {
 			return array( GuardNgin_Tools::item( 'hacked-changed', 'ok', 'No changes made outside WordPress', 'Administrators, plugins, loader files, PHP files in uploads and the site address are compared with the last check.' ) );
 		}
-		$text = implode( '. ', $list ) . '. Somebody changed this directly in the files or the database, not in wp-admin: the hosting company, somebody of the team, or a hacker. Find out who.';
+		$text = implode( '. ', $list ) . '. Somebody changed this directly in the files or the database, not in wp-admin: the hosting company, a colleague, or a hacker. Find out who.';
 		if ( GuardNgin_Watch::alarm() ) {
 			$text .= ' ' . trim( GuardNgin_Watch::lost() . ' It is normal after a backup was put back, the website was moved, or wp-config.php got new keys. This point goes away when every administrator is confirmed again: click "I know this person" in the part Security, then "Check again" here.' );
 		} elseif ( GuardNgin_Watch::closable() < $n ) {

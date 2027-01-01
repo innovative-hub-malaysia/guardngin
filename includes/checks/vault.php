@@ -61,11 +61,11 @@ class GuardNgin_Check_Vault {
 		$names = array( 'divi' => 'Divi', 'cf7' => 'Contact Form 7' );
 		$saves = array_intersect_key( $names, array_flip( $s['sources'] ) );
 		if ( ! $s['healthy'] ) {
-			return array( $t::item( 'vault', 'ask', 'Form Vault does not work: it cannot save enquiries', 'Its table in the database is missing or cannot be read. Open Form Vault in the menu of WordPress: it says what is wrong. Then tell the team.' ) );
+			return array( $t::item( 'vault', 'ask', 'Form Vault does not work: it cannot save enquiries', 'Its table in the database is missing or cannot be read. Open Form Vault in the menu of WordPress: it says what is wrong. Then press "Need help?" and tell us.' ) );
 		}
 		$miss = array_diff_key( array_intersect_key( $names, array_filter( array( 'cf7' => $forms['cf7'], 'divi' => $forms['divi'] ) ) ), $saves );
 		if ( $miss ) {
-			return array( $t::item( 'vault', 'ask', 'Form Vault does not save the forms of ' . implode( ' and ', $miss ), 'Open Form Vault in the menu of WordPress: it says what is wrong. Then tell the team.' ) );
+			return array( $t::item( 'vault', 'ask', 'Form Vault does not save the forms of ' . implode( ' and ', $miss ), 'Open Form Vault in the menu of WordPress: it says what is wrong. Then press "Need help?" and tell us.' ) );
 		}
 		return array( $t::item( 'vault', 'ok', 'Form Vault keeps the enquiries. In 30 days: ' . $s['leads_30_days'], ( $s['last_lead'] ? 'Last one: ' . wp_date( 'j M Y, H:i', $s['last_lead'] ) . '. ' : 'None yet. ' ) . 'Forms: ' . ( $saves ? implode( ', ', $saves ) : 'none that it knows' ) . '.' ) );
 	}
@@ -93,13 +93,13 @@ class GuardNgin_Check_Vault {
 			$text = $u['maybe'] ? ( $u['n'] ? $text : 'The server stopped while it was sending. ' ) : '';
 			$new  = $u['n'] ? self::again( $u['last'] ) : '';
 			$name = $new ? 'Old enquiries that nobody got by email: ' . $u['n'] . '. ' . $new : 'Enquiries that were saved, but nobody got the email: ' . $u['n'];
-			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? $name : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . ( $new ? self::NEWER : self::refused( $u['first'], $u['last'] ) ) ) + GuardNgin_Ignored::exact( array( $u['n'], $u['maybe'], $u['first'], $u['last'] ) );
+			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? $name : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", answer the people on the list, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . ( $new ? self::NEWER : self::refused( $u['first'], $u['last'] ) ) ) + GuardNgin_Ignored::exact( array( $u['n'], $u['maybe'], $u['first'], $u['last'] ) );
 			$item = $u['n'] && ! $new ? $item : array( 'calm' => true ) + $item;
-			$out[] = $counts ? $item : array( 'fix' => 'vault-told', 'confirm' => 'Does the client have all of these enquiries now?' ) + $item;
+			$out[] = $counts ? $item : array( 'fix' => 'vault-told', 'confirm' => 'Do you have all of these enquiries now?' ) + $item;
 		}
 		$p = GuardNgin_Vault::partly();
 		if ( $p['n'] ) {
-			$out[] = $t::item( 'vault-partly', 'ask', 'An email of ' . $p['n'] . ( 1 === $p['n'] ? ' enquiry' : ' enquiries' ) . ' failed, another one went out', self::since( $p ) . 'One address did not get the email, and another one did. Look at the enquiries of this time in Form Vault, and ask the client if they have them.', 'vault-partly-told' ) + array( 'confirm' => 'Did somebody look at these enquiries?' );
+			$out[] = $t::item( 'vault-partly', 'ask', 'An email of ' . $p['n'] . ( 1 === $p['n'] ? ' enquiry' : ' enquiries' ) . ' failed, another one went out', self::since( $p ) . 'One address did not get the email, and another one did. Look at the enquiries of this time in Form Vault, and see if you got them.', 'vault-partly-told' ) + array( 'confirm' => 'Did somebody look at these enquiries?' );
 		}
 		return $out;
 	}
@@ -191,10 +191,10 @@ class GuardNgin_Check_Vault {
 		}
 		$title = $p['n'] . ( 1 === $p['n'] ? ' enquiry of ' : ' enquiries since ' ) . wp_date( 'j F Y', $p['first'] ) . ( 1 === $p['n'] ? ' was' : ' were' ) . ' saved but not sent by email';
 		if ( $p['told'] ) {
-			return $t::item( 'vault-past', 'info', $title, 'A person noted on ' . wp_date( 'j M Y', $p['told'] ) . ' that the client knows.' );
+			return $t::item( 'vault-past', 'info', $title, 'Somebody noted on ' . wp_date( 'j M Y', $p['told'] ) . ' that you have them.' );
 		}
 		$new  = self::again( $p['last'] );
-		$item = $t::item( 'vault-past', 'ask', $title . ( $new ? '. ' . $new : '' ), 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . ( $new ? self::NEWER : self::refused( $p['first'], $p['last'] ) ), 'vault-past-told' ) + GuardNgin_Ignored::exact( array( $p['n'], $p['first'], $p['last'] ) ) + array( 'confirm' => 'Does the client have all of these enquiries now?' );
+		$item = $t::item( 'vault-past', 'ask', $title . ( $new ? '. ' . $new : '' ), 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . ( $new ? self::NEWER : self::refused( $p['first'], $p['last'] ) ), 'vault-past-told' ) + GuardNgin_Ignored::exact( array( $p['n'], $p['first'], $p['last'] ) ) + array( 'confirm' => 'Do you have all of these enquiries now?' );
 		return $new ? array( 'calm' => true ) + $item : $item;
 	}
 
@@ -221,9 +221,9 @@ class GuardNgin_Check_Vault {
 	 */
 	private static function where( $since ) {
 		if ( GuardNgin_Vault_Link::marks_unsent() ) {
-			return 'Open Form Vault, choose the filter "Not sent by email", and give the list to the client.' . ( $since || ! self::waiting() ? '' : ' Move the old enquiries into Form Vault first, see below.' );
+			return 'Open Form Vault, choose the filter "Not sent by email", and answer the people on the list.' . ( $since || ! self::waiting() ? '' : ' Move the old enquiries into Form Vault first, see below.' );
 		}
-		return 'Look for them where the form keeps them, and give them to the client.';
+		return 'Look for them where the form keeps them, and answer these people.';
 	}
 
 	/**
@@ -232,7 +232,7 @@ class GuardNgin_Check_Vault {
 	 * @return string
 	 */
 	private static function outside() {
-		return self::waiting() ? 'They are not in Form Vault yet: move the old enquiries first, see below.' : 'They are not in Form Vault. Look for them where the form keeps them, and give them to the client.';
+		return self::waiting() ? 'They are not in Form Vault yet: move the old enquiries first, see below.' : 'They are not in Form Vault. Look for them where the form keeps them, and answer these people.';
 	}
 
 	/**
@@ -286,7 +286,7 @@ class GuardNgin_Check_Vault {
 			return array( $t::item( 'vault-old', 'info', 'The old enquiries are being moved into Form Vault: ' . GuardNgin_Vault_Link::moved( $s ) . ' of ' . $s['found'], GuardNgin_Vault_Link::goes_on() . ' Nothing is deleted.' ) );
 		}
 		if ( $s['found'] && $s['done'] && $s['left'] ) {
-			$where = $has ? 'These stay in the ' . $W::names( $s['plugins'], '. Tell the team, and do not delete that plugin.', '. Tell the team, and do not delete these plugins.' ) : 'These are only in what the ' . $W::names( $s['plugins'] ) . ' left in the database. Tell the team, and do not delete that.';
+			$where = $has ? 'These stay in the ' . $W::names( $s['plugins'], '. Press "Need help?" and tell us, and do not delete that plugin.', '. Press "Need help?" and tell us, and do not delete these plugins.' ) : 'These are only in what the ' . $W::names( $s['plugins'] ) . ' left in the database. Press "Need help?" and tell us, and do not delete that.';
 			return array( $t::item( 'vault-old', $has ? 'ask' : 'info', 'Old enquiries that could not be moved into Form Vault: ' . $s['left'], 'Moved: ' . $s['moved'] . '. ' . $where, $fix ) );
 		}
 		if ( $s['running'] && $s['found'] ) {
@@ -359,7 +359,7 @@ class GuardNgin_Check_Vault {
 		} elseif ( 'nothing' === $s['said'] ) {
 			$item = $t::item( 'email-way', 'ask', 'The test email of ' . $day . ' did not arrive', 'The server took it, but it got lost. Look at the points about SPF and DKIM under "Email records" first. All good there: ask the hosting company. Then test again.' . $how );
 		} elseif ( 'spam' === $s['said'] ) {
-			$item = $t::item( 'email-way', 'ask', 'The test email of ' . $day . ' landed in Spam', 'Emails of this website can land in Spam for the client too. Correct the points about SPF and DKIM under "Email records", then test again.' . $how );
+			$item = $t::item( 'email-way', 'ask', 'The test email of ' . $day . ' landed in Spam', 'Emails of this website can land in Spam for you too. Correct the points about SPF and DKIM under "Email records", then test again.' . $how );
 		} elseif ( 'inbox' === $s['said'] ) {
 			$item = $t::item( 'email-way', 'ok', 'The website sends its email itself. Tested on ' . $day . '. ' . GuardNgin_Way::FREE, 'A person saw on ' . wp_date( 'j M Y', $s['said_at'] ) . ' that the test email arrived in the Inbox.' );
 		} elseif ( false === $dns['may'] ) {

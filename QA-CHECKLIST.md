@@ -320,3 +320,10 @@
 - [ ] A form, and a mail server that says `552 5.2.2`: "New enquiries do not reach you, because your mailbox is full" after the next check. With `550 5.4.5 Daily user sending limit exceeded` it is the limit of the service, and nobody is asked to delete emails. After an email that goes out both are gone
 - [ ] "There is space again", then one more refused enquiry: the point is there again
 - [ ] A folder in uploads with an own `.htaccess`: a PHP file in it answers 403, an image opens. On Apache and on LiteSpeed
+
+## Slow pages
+
+- [ ] A website whose pages take 4 seconds, and 15 now and then: after one night no rule in uploads, no rights and no privacy page are left to do, and History has no line "could not be tested"
+- [ ] The same with a website that never answers itself: everything is as before, one line in History for each repair, and the next night tries it again
+- [ ] A website with 128 MB for a page that breaks off often: as soon as GuardNgin has raised the memory, "The website breaks off again and again" and "Serious PHP errors" are gone with the next check. An error with another reason stays
+- [ ] A home page that answers with an error once: no point "The website cannot open its own home page". With an error every time: the point is there

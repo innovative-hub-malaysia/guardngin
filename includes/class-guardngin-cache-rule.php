@@ -481,7 +481,9 @@ class GuardNgin_Cache_Rule {
 	 * @return array See GuardNgin_Tools::get().
 	 */
 	private static function ask( $url, $page = false ) {
-		return GuardNgin_Tools::get( $page ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => 5, 'redirection' => 1 ) );
+		// lane slow: the front page can need much longer than a file, also as visitors ask it: nobody knows if it is saved.
+		$time = home_url( '/' ) === $url ? GuardNgin_Pace::patience() : 5;
+		return GuardNgin_Tools::get( $page ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => 1 ) );
 	}
 
 	/**
@@ -749,6 +751,8 @@ class GuardNgin_Cache_Rule {
 				GuardNgin_Fixes::so_far( sprintf( $yes, self::names( $done ) ) . ' PHP stopped before the other folders.', array( 'folders' => $done ) );
 			} elseif ( null === $why ) {
 				$wait[] = $name;
+				// lane slow: with too little time for one more page this was no answer of the website.
+				GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || GuardNgin_Job::left() < GuardNgin_Pace::need();
 			} else {
 				$no[] = $why;
 				// The other folders need no test of up to WAIT seconds each: they get the same answer.
@@ -837,7 +841,7 @@ class GuardNgin_Cache_Rule {
 		if ( ++$work['runs'] <= self::RUNS ) {
 			self::note( self::WORK, $work );
 			if ( self::work()['runs'] === $work['runs'] ) {
-				return array( 'ok' => false, 'fresh' => true, 'message' => 'This website is slow, so GuardNgin does this in several steps. Keep this page open.' );
+				return GuardNgin_Pace::once_more();
 			}
 		}
 		self::note( self::WORK, null );

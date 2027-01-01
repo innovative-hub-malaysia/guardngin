@@ -577,7 +577,7 @@ group( 'History: what changed on the website', static function () {
 	look2_event( $noon, 'user', 'watch-admin-new', 'New administrator', array( 'login' => '<b>eve', 'user_id' => 9 ), '', 'urgent' );
 	look2_event( $noon - 60, 'problem', 'watch-address', 'The address of the website was changed', array( 'from' => 'http://a.example', 'to' => 'https://a.example' ), 'ada', 'urgent' );
 	look2_event( $noon - 120, 'file', 'watch-file-odd', 'A new file, not through WordPress', array( 'found' => 'check', 'count' => 1, 'what' => array( 'x.php' ) ) );
-	same( 'others: with the words of the dashboard', array( '12:00 Somebody we do not know can manage this website Urgent | <b>eve', '11:59 Somebody changed the address of the website Urgent | http://a.example to https://a.example, by ada', 3, 1, 1 ), array( $see()[0], $see()[1], count( $see() ), count( $see( 'people' ) ), count( $see( 'files' ) ) ) );
+	same( 'others: with the words of the dashboard', array( '12:00 Somebody who is not in your list can manage this website Urgent | <b>eve', '11:59 Somebody changed the address of the website Urgent | http://a.example to https://a.example, by ada', 3, 1, 1 ), array( $see()[0], $see()[1], count( $see() ), count( $see( 'people' ) ), count( $see( 'files' ) ) ) );
 	same( 'others: an address is no point of a check', array( 0, 3 ), array( count( look2_lines( look2_page( array( 'place' => 'checks' ) ) ) ), count( look2_lines( look2_page() ) ) ) );
 	same( 'others: escaped', 0, substr_count( look2_page(), '<b>eve' ) );
 } );
@@ -803,12 +803,11 @@ group( 'the reader may be the client', static function () {
 	$bad = array_filter( array_keys( GuardNgin_Fixes::all() ), static function ( $fix ) use ( $W ) {
 		return preg_match( '~\bthe client\b~i', implode( ' ', $W::ask( $fix ) + $W::back( $fix ) ) . $W::plain( GuardNgin_Fixes::all()[ $fix ]['title'] ) );
 	} );
-	// These two belong to an idea: there somebody asks the client.
-	same( 'reader: no question does', array( 'still-start', 'videos-later' ), array_values( $bad ) );
+	same( 'reader: no question does', array(), array_values( $bad ) );
 	$html = gn_board( $t::item( 'forms-test-1', 'ask', 'Contact: the test failed', 'The client is losing enquiries. Nobody got the email.' ) + array( 'who' => 'you' ) );
-	same( 'reader: also not in what a check says itself', array( 0, true ), array( preg_match_all( '~\bthe client\b~i', $html ), false !== strpos( $html, 'This company is losing enquiries.' ) ) );
+	same( 'reader: also not in what a check says itself', array( 0, true ), array( preg_match_all( '~\bthe client\b~i', $html ), false !== strpos( $html, 'You are losing enquiries.' ) ) );
 	same( 'reader: the data stay', 'The client is losing enquiries. Nobody got the email.', GuardNgin_Runner::results()['forms']['items'][0]['detail'] );
-	same( 'reader: only the line of the recommendations does', 1, preg_match_all( '~\bthe client\b~i', gn_place( 'recommendations', $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) ) ) );
+	same( 'reader: the recommendations do not either', 0, preg_match_all( '~\bthe client\b~i', gn_place( 'recommendations', $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 

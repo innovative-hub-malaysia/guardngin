@@ -895,7 +895,7 @@ class GuardNgin_Https {
 						self::clear();
 						return $old + array( 'key' => self::$mine );
 					},
-					GuardNgin_Htaccess::ASK + 3
+					GuardNgin_Pace::need() + 3 // lane slow
 				);
 				if ( ! is_array( $old ) ) {
 					return self::say( $old );
@@ -1267,10 +1267,10 @@ class GuardNgin_Https {
 				return GuardNgin_Steps::step(
 					'send',
 					static function () use ( $url ) {
-						$post = wp_remote_post( $url, array( 'timeout' => GuardNgin_Htaccess::cap( GuardNgin_Htaccess::ASK ), 'redirection' => 0, 'body' => array( 'a' => '1' ) ) );
+						$post = wp_remote_post( $url, array( 'timeout' => GuardNgin_Htaccess::cap( GuardNgin_Pace::patience() ), 'redirection' => 0, 'body' => array( 'a' => '1' ) ) );
 						return is_wp_error( $post ) ? null : ! in_array( (int) wp_remote_retrieve_response_code( $post ), array( 301, 302, 307, 308 ), true );
 					},
-					GuardNgin_Htaccess::ASK + 1
+					GuardNgin_Pace::need() + 1 // lane slow
 				);
 			}
 		);

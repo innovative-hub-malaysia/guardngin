@@ -90,7 +90,7 @@ group( 'words: title and number', static function () {
 		return GuardNgin_Words::look( $id, $title, $detail )['text'];
 	};
 	foreach ( array(
-		array( 'security-admins', 'Unknown administrators: 1', '', 'Somebody we do not know can manage this website' ),
+		array( 'security-admins', 'Unknown administrators: 1', '', 'Somebody who is not in your list can manage this website' ),
 		array( 'security-admins', 'Administrators: 2, not confirmed yet', '', 'Say which administrators you know' ),
 		array( 'security-admins', 'Confirm every administrator again: 2', '', 'Say again who may manage this website' ),
 		array( 'files-uploads-php', 'PHP files in uploads: 2', '', '2 files that do not belong in the image folder' ),
@@ -186,7 +186,7 @@ group( 'words: two meanings of one id', static function () {
 		array( 'security-dropins', 'Loader files to check: db.php (unknown)', 'Files that load by themselves need a look', 'Usually left by a plugin that is gone.' ),
 		array( 'security-dropins', 'Loader files to check: db.php (unknown), object-cache.php (Redis, but that plugin is gone)', 'Files that load by themselves need a look', '' ),
 		array( 'security-dropins', 'Loader files to check: advanced-cache.php (LiteSpeed, but that plugin is gone), db.php (unknown)', 'Files that load by themselves need a look', '' ),
-		array( 'settings-admin-email', 'The administration email has the same domain as the address for the form tests', 'The main email address belongs to us, not to the owner', '' ),
+		array( 'settings-admin-email', 'The administration email has the same domain as the address for the form tests', 'The main email address of the website is not yours', '' ),
 		array( 'settings-admin-email', 'The administration email has the domain of this website, and the address for the form tests too', 'Nobody has checked who gets the messages of WordPress', '' ),
 		array( 'watch-site-email', 'The administration email was changed', 'The messages of WordPress go to another address now', '' ),
 		array( 'settings-admin-email-waiting', 'A new administration email waits for confirmation', 'A new main email address waits for a click', 'The old address stays until somebody presses the link in the email.' ),
@@ -241,7 +241,7 @@ group( 'words: two meanings of one id', static function () {
 	PHP_VERSION_ID < 80100 && $mail->setAccessible( true );
 	$home = preg_replace( '~^www\.~', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 	foreach ( array(
-		array( 'admin@agency.test', 'forms@agency.test', 'ask', 'The main email address belongs to us, not to the owner' ),
+		array( 'admin@agency.test', 'forms@agency.test', 'ask', 'The main email address of the website is not yours' ),
 		array( "admin@$home", "forms@$home", 'ask', 'Nobody has checked who gets the messages of WordPress' ),
 		array( "admin@$home", 'forms@agency.test', 'ok', '' ),
 		array( 'owner@gmail.com', 'forms@gmail.com', 'info', '' ),
@@ -541,7 +541,7 @@ group( 'look: old and half results', static function () {
 	}
 	foreach ( array( null, false, '', 'text', 7 ) as $odd ) {
 		$was = $bad();
-		same( 'half: ' . wp_json_encode( $odd ) . ' in the place of everything', array( 1, 0 ), array( substr_count( $read( $odd ), '<h1 tabindex="-1">Not checked yet</h1><p>The first check takes some minutes. Keep the page open until it is finished.</p><button' ), $bad() - $was ) );
+		same( 'half: ' . wp_json_encode( $odd ) . ' in the place of everything', array( 1, 0 ), array( substr_count( $read( $odd ), '<h1 tabindex="-1">Not checked yet</h1><p>The first check takes some minutes. Keep the page open until it is finished.</p><div class="gn-btns"><button' ), $bad() - $was ) );
 	}
 
 	// What the page says then. Something that is missing is never good news.

@@ -200,7 +200,7 @@ class GuardNgin_UI {
 	 * @param string $id Page.
 	 */
 	public static function open( $id ) {
-		echo '<div class="wrap"><hr class="wp-header-end"><div class="gn' . ( empty( self::$pages[ $id ]['wide'] ) ? '' : ' gn-wide' ) . '"><header class="gn-frame"><span class="gn-logo">' . GuardNgin_Badge::mark( 34 ) . self::name() . '</span><nav class="gn-tabs" aria-label="GuardNgin">'; // phpcs:ignore WordPress.Security.EscapeOutput -- fixed drawings.
+		echo '<div class="wrap"><hr class="wp-header-end"><div class="gn' . ( empty( self::$pages[ $id ]['wide'] ) ? '' : ' gn-wide' ) . '"><header class="gn-frame"><span class="gn-logo">' . GuardNgin_Badge::mark( 34 ) . '<span class="gn-name">' . self::name() . self::version() . '</span></span><nav class="gn-tabs" aria-label="GuardNgin">'; // phpcs:ignore WordPress.Security.EscapeOutput -- fixed drawings.
 		$tab = empty( self::$pages[ $id ]['in'] ) ? $id : self::$pages[ $id ]['in'];
 		foreach ( self::pages() as $one => $page ) {
 			if ( $page['in'] ) {
@@ -249,6 +249,15 @@ class GuardNgin_UI {
 	 */
 	private static function name() {
 		return '<svg width="112" height="21" viewBox="5 -74 500 94" role="img" aria-label="GuardNgin"><path fill="currentColor" d="' . self::NAME[0] . '"/><path fill="#EA4335" d="' . self::NAME[1] . '"/></svg>';
+	}
+
+	/**
+	 * lane look156. The version beside the name, so that one look after an update is enough.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function version() {
+		return '<span class="gn-version"><span class="screen-reader-text">Version </span>' . esc_html( GUARDNGIN_VERSION ) . '</span>';
 	}
 
 	/**

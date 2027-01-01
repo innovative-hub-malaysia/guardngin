@@ -604,7 +604,7 @@ function sight_allowed() {
 		'files' => array(
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
 			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
-			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org',
+			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org',
 			'updates.compare and updates.holes say that the folders of the plugins could not be read' => 'updates.ask_plugins updates.ask_list',
 			'It reads only settings and tables. Of wp-config.php it needs only the rights, and everybody may see those' => 'security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record cache.rocket_cdn cache.gallery content.idle',
 			'The home folder of the account is not part of the website. Many servers close it' => 'housekeeping.home',

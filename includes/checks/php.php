@@ -356,19 +356,25 @@ class GuardNgin_Check_Php {
 		return GuardNgin_Runner::readonly() ? array() : self::ask();
 	}
 
+	/** lane slow: the code of the last answer to ask(). 0 = none in that time. @var int */
+	public static $code = 0;
+
 	/**
 	 * Ask the website in a new request.
 	 *
-	 * @param int $seconds Wait so long.
+	 * @param int $seconds Wait so long. lane slow: an answer of 20 seconds was seen.
 	 * @return array Values, login_keys = does All-In-One Security add something to the login keys?, rights = as which user
 	 *               does PHP run, see GuardNgin_Rights::me(), and memory, see GuardNgin_Memory::here(). Empty = no answer.
 	 */
-	public static function ask( $seconds = 15 ) {
+	public static function ask( $seconds = GuardNgin_Pace::MOST ) {
+		self::$code = 0;
 		$key = wp_generate_password( 40, false );
 		// Not wp_hash(): the login keys can be other ones in the new request.
 		set_transient( self::TOKEN, hash( 'sha256', $key ), MINUTE_IN_SECONDS );
 		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
 		delete_transient( self::TOKEN );
+		self::$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
+		GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || ! self::$code;
 		$v = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
 		return is_array( $v ) && isset( $v['version'] ) && array_key_exists( 'modules', $v ) ? $v : array();
 	}

@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.5
+ * Version:           1.5.6
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.5' );
+define( 'GUARDNGIN_VERSION', '1.5.6' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -109,6 +109,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tools.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-pace.php'; // lane slow
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tidy.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-keys.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
@@ -136,6 +137,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-divitest.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-places.php'; // lane pictures-late
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-memory.php'; // lane memory
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-below.php'; // lane look156
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 

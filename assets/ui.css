@@ -57,6 +57,9 @@
 /* Frame: mark, name and tabs */
 .gn-frame { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -8px; }
 .gn-logo { display: flex; align-items: center; gap: 10px; color: var(--gn-text); }
+/* lane look156: the version stands on the line of the letters. */
+.gn-name { display: inline-flex; align-items: flex-end; gap: 7px; }
+.gn-version { margin-bottom: 1px; color: var(--gn-text-2); font-size: 12.5px; line-height: 15px; font-variant-numeric: tabular-nums; }
 .gn-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .gn a.gn-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; color: var(--gn-text-2); font-weight: 600; text-decoration: none; transition: background var(--gn-fast); }
 .gn a.gn-tab:hover, .gn a.gn-tab[aria-current] { background: var(--gn-soft); color: var(--gn-text); }
@@ -96,6 +99,28 @@
 .gn-top p { font-size: 17px; color: var(--gn-text-2); text-wrap: pretty; }
 .gn-top p.gn-did { color: var(--gn-text); }
 .gn-top .gn-btn { margin-top: 6px; }
+/* lane look156: beside the button of the card, and quieter: only its edge. */
+.gn .gn-btn.gn-see { background: none; box-shadow: inset 0 0 0 1px var(--gn-track); }
+.gn .gn-btn.gn-see:hover { background: var(--gn-soft); }
+
+/* lane look156: a check runs. The dark part of the ring grows with what is done, and a short piece turns on it, so that a part that takes
+   minutes does not look dead. Only CSS, no script and no timer. */
+.gn-running { min-height: 214px; }
+.gn-ring .gn-track { stroke: var(--gn-track); }
+.gn-ring .gn-fill { stroke: var(--gn-accent); transform: rotate(-90deg); transform-origin: 62px 62px; }
+.gn-ring .gn-run { display: none; stroke: #8A9CC4; stroke-dasharray: 26 338.4; transform-origin: 62px 62px; }
+.gn-running .gn-ring { font-size: 44px; }
+.gn-top p.gn-now { color: var(--gn-text); }
+.gn-is-wait { font-weight: 400; }
+.gn-turn { width: 15px; height: 15px; flex: none; border: 2px solid var(--gn-track); border-top-color: var(--gn-data); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+	.gn-ring .gn-fill { transition: stroke-dashoffset 500ms ease-out; }
+	.gn-ring .gn-run { display: inline; animation: gn-turn 1.8s linear infinite; }
+	.gn-turn { animation: gn-turn .9s linear infinite; }
+	.gn-fresh > *, .gn-area.gn-fresh > summary > .gn-is { animation: gn-come 240ms ease-out; }
+}
+@keyframes gn-turn { to { transform: rotate(360deg); } }
+@keyframes gn-come { from { opacity: 0; transform: translateY(3px); } }
 
 /* List */
 .gn-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 76px; padding: 12px 20px; border-top: 1px solid var(--gn-line); }
@@ -137,7 +162,6 @@
 .gn-steps > li > div { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding-top: 4px; }
 .gn-steps > li > div > p { font-size: 18px; line-height: 1.4; font-weight: 600; text-wrap: pretty; }
 .gn-steps b { font-weight: 700; }
-.gn-letter { width: 100%; padding: 14px 16px; border-radius: var(--gn-radius-small); background: var(--gn-ground); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* More, for looking things up */
 .gn-more > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--gn-size-small); color: var(--gn-text-2); }

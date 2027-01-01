@@ -747,7 +747,7 @@ group( 'vault: Form Vault counts itself', static function () {
 	update_option( $V::UNSENT, '9|1700000000|1700000500' );
 	$p = vault_points( 'unsent', 'past' );
 	same( 'its number, not the one of GuardNgin', array( 'ask', 'Enquiries that were saved, but nobody got the email: 124' ), array( $p['vault-unsent']['status'], $p['vault-unsent']['title'] ) );
-	same( 'no button: it is done in Form Vault', array( '', false, 1 ), array( $p['vault-unsent']['fix'], isset( $p['vault-unsent']['confirm'] ), preg_match( '~Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there\.~', $p['vault-unsent']['detail'] ) ) );
+	same( 'no button: it is done in Form Vault', array( '', false, 1 ), array( $p['vault-unsent']['fix'], isset( $p['vault-unsent']['confirm'] ), preg_match( '~Open Form Vault, choose the filter "Not sent by email", answer the people on the list, and press "Done" there\.~', $p['vault-unsent']['detail'] ) ) );
 	same( 'the first and the last', 1, preg_match( '~^Since 4 Aug 2024, \d\d:\d\d, the last one \d+ \w+ 2026~', $p['vault-unsent']['detail'] ) );
 	$GLOBALS['fv']['status']['unsent']['open'] = 0;
 	same( 'done there: the point goes, the count of GuardNgin does not bring it back', array(), vault_points( 'unsent' ) );
@@ -2066,7 +2066,7 @@ group( 'vault: one enquiry, several emails', static function () {
 	$p = vault_points( 'unsent' )['vault-unsent'];
 	same( 'one failed, one maybe', array( 'Enquiries that were saved, but nobody got the email: 1', false, 1 ), array( $p['title'], ! empty( $p['calm'] ), preg_match( '~ For 1 more the server stopped while it was sending~', $p['detail'] ) ) );
 	$p = GuardNgin_Fixes::apply( 'vault-told' );
-	same( 'the client has both', array( array(), 'Noted: the client knows about 2. GuardNgin counts from 0 again.' ), array( vault_points( 'unsent' ), $p['message'] ) );
+	same( 'the client has both', array( array(), 'Noted: you know about 2. GuardNgin counts from 0 again.' ), array( vault_points( 'unsent' ), $p['message'] ) );
 	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
 	same( 'Undo: both are back', array( 1, 1 ), array( $V::unsent()['n'], $V::unsent()['maybe'] ) );
 	update_option( $V::UNSENT, '0|' . ( time() - 60 ) . '|' . time() . '|2' );
@@ -2556,7 +2556,7 @@ group( 'vault: two old plugins', static function () {
 	$site( array( $cf7, $divi ), array( 'found' => 30, 'will_fail' => 2, 'plugins' => array( $D, $A ) ) );
 	$r = $F::apply( 'vault-import' );
 	same( 'one of two is not complete: both stay on', array( 'Moved: 28. Not possible for 2, so the plugins "Advanced CF7 DB" and "Divi Contact Form DB" stay on.', array( $cf7, $divi ) ), array( $r['message'], $on() ) );
-	same( 'and the point', array( 'ask', 'Old enquiries that could not be moved into Form Vault: 2', 'Moved: 28. These stay in the plugins "Divi Contact Form DB" and "Advanced CF7 DB". Tell the team, and do not delete these plugins.', 'vault-import' ), $old() );
+	same( 'and the point', array( 'ask', 'Old enquiries that could not be moved into Form Vault: 2', 'Moved: 28. These stay in the plugins "Divi Contact Form DB" and "Advanced CF7 DB". Press "Need help?" and tell us, and do not delete these plugins.', 'vault-import' ), $old() );
 
 	// Both are on, but only one has enquiries: the other one stays as it is.
 	$site( array( $cf7, $divi ), array( 'found' => 5, 'plugins' => array( $A ) ) );
@@ -2584,7 +2584,7 @@ group( 'vault: two old plugins', static function () {
 	$site( array(), array( 'found' => 12, 'will_fail' => 1, 'plugins' => array( $D, $A ) ) );
 	$r = $F::apply( 'vault-import' );
 	same( 'gone, and one cannot be moved', 'Moved: 11. Not possible for 1. Nothing was deleted: what the plugins "Divi Contact Form DB" and "Advanced CF7 DB" left is still in the database.', $r['message'] );
-	same( 'gone, and the point', array( 'info', 'Moved: 11. These are only in what the plugins "Divi Contact Form DB" and "Advanced CF7 DB" left in the database. Tell the team, and do not delete that.' ), array( $old()[0], $old()[2] ) );
+	same( 'gone, and the point', array( 'info', 'Moved: 11. These are only in what the plugins "Divi Contact Form DB" and "Advanced CF7 DB" left in the database. Press "Need help?" and tell us, and do not delete that.' ), array( $old()[0], $old()[2] ) );
 
 	// Form Vault is off or old: both plugins are known all the same.
 	same( 'folders', array( $cf7 => $A, $divi => $D, 'contact-form-db-divi/x.php' => $D ), ( static function () use ( $W, $cf7, $divi ) {
@@ -2635,9 +2635,9 @@ group( 'vault: two old plugins', static function () {
 	$first = static function () {
 		return array( vault_call( 'GuardNgin_Check_Vault', 'where', 0 ), vault_call( 'GuardNgin_Check_Vault', 'outside' ) );
 	};
-	$open  = 'Open Form Vault, choose the filter "Not sent by email", and give the list to the client.';
+	$open  = 'Open Form Vault, choose the filter "Not sent by email", and answer the people on the list.';
 	$yes   = array( $open . ' Move the old enquiries into Form Vault first, see below.', 'They are not in Form Vault yet: move the old enquiries first, see below.' );
-	$no    = array( $open, 'They are not in Form Vault. Look for them where the form keeps them, and give them to the client.' );
+	$no    = array( $open, 'They are not in Form Vault. Look for them where the form keeps them, and answer these people.' );
 	$site( array(), array( 'found' => 4, 'plugins' => array( $A ) ) );
 	same( 'the plugin is gone, its enquiries wait', $yes, $first() );
 	$site( array( $divi ), array( 'found' => 4, 'moved' => 4, 'complete' => true, 'done' => true ) );

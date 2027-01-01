@@ -548,7 +548,7 @@ class GuardNgin_Tidy {
 				$size += $s;
 			}
 		}
-		return array( 'ok' => (bool) $n, 'message' => $n ? 'Deleted ' . $n . ' old downloads in the home folder, ' . GuardNgin_Tools::mb( $size ) . '. They were copies of plugins and WordPress from maintenance work.' : 'No file could be deleted. Another user of the server may own them.' );
+		return array( 'ok' => (bool) $n, 'message' => $n ? 'Deleted ' . $n . ' old downloads in the home folder, ' . GuardNgin_Tools::mb( $size ) . '. They were old copies of plugins and WordPress.' : 'No file could be deleted. Another user of the server may own them.' );
 	}
 
 	// ---------------------------------------------------------------- Tables.

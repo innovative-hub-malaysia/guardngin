@@ -39,7 +39,7 @@ class GuardNgin_Check_Pictures {
 				'pictures-plugin',
 				'GuardNgin can replace this: ' . implode( ', ', $list ),
 				'While it is active, GuardNgin leaves new images alone, so that no image is compressed twice. First make sure that the WebP copies and the rule for them are there. A plugin that also sends the images from its own servers does more than GuardNgin.',
-				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make images smaller. The maintenance of the website can do this now. May we switch that plugin off? The images stay as they are.'
+				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make images smaller. GuardNgin can do this now, so you can switch that plugin off. The images stay as they are.'
 			);
 		} elseif ( ! GuardNgin_Pictures::engine() ) {
 			// With an engine, the walk through uploads says it: there it is known whether browsers get the copies.

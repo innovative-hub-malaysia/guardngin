@@ -64,17 +64,31 @@ function server( $how ) {
 		if ( 'error' === $how && $text ) {
 			return $say( 500 );
 		}
-		// lane 155. $GLOBALS['no_auth']: "ignore" = such lines do nothing here, "error" = this server does not allow them in a .htaccess.
-		$auth = isset( $GLOBALS['no_auth'] ) ? $GLOBALS['no_auth'] : '';
-		if ( 'error' === $auth && strpos( $text, 'Require all denied' ) ) {
-			return $say( 500 );
+		// lane 155, lane look156. $GLOBALS['no_auth']: "ignore" = <FilesMatch> lines do nothing here, "error" = this server does not allow them in
+		// a .htaccess. "late" = they count only for a file that is there, as LiteSpeed does it. "older" = the same, and it knows only
+		// "Deny from all". "nothing" = no line in a folder below does anything.
+		$auth   = isset( $GLOBALS['no_auth'] ) ? $GLOBALS['no_auth'] : '';
+		$levels = array( $text );
+		$at     = $GLOBALS['uploads'];
+		foreach ( '.' === dirname( $name ) ? array() : explode( '/', dirname( $name ) ) as $part ) {
+			$at      .= '/' . $part;
+			$levels[] = is_file( "$at/.htaccess" ) ? file_get_contents( "$at/.htaccess" ) : '';
 		}
-		if ( 'follow' === $how && ! $auth && preg_match( '~^<FilesMatch "([^"]+)">\r?\n<IfModule mod_authz_core\.c>\r?\nRequire all denied~m', $text, $m ) && preg_match( '~' . $m[1] . '~', basename( $name ) ) ) {
-			return $say( 403 );
+		$close = '~^<FilesMatch "([^"]+)">\r?\n(?:' . ( 'older' === $auth ? '' : '<IfModule mod_authz_core\.c>\r?\nRequire all denied|' ) . 'Order allow,deny\r?\nDeny from all)~m';
+		foreach ( $levels as $one ) {
+			if ( 'error' === $auth && preg_match( $close, $one ) ) {
+				return $say( 500 );
+			}
+			if ( 'follow' === $how && ! in_array( $auth, array( 'ignore', 'nothing' ), true ) && ( ! in_array( $auth, array( 'late', 'older' ), true ) || is_file( $file ) ) && preg_match( $close, $one, $m ) && preg_match( '~' . $m[1] . '~', basename( $name ) ) ) {
+				return $say( 403 );
+			}
 		}
 		// A folder with rewrite rules of its own does not get the ones of the folder above.
-		$own = '.' !== dirname( $name ) && is_file( dirname( $file ) . '/.htaccess' ) ? file_get_contents( dirname( $file ) . '/.htaccess' ) : '';
-		if ( 'follow' === $how && ! preg_match( '~^RewriteEngine~m', $own ) && preg_match_all( '~^RewriteRule (\S+) - \[F,L,NC\]~m', $text, $m ) && preg_match( '~' . implode( '|', $m[1] ) . '~i', $name ) ) {
+		$rules = 0;
+		foreach ( $levels as $n => $one ) {
+			$rules = preg_match( '~^RewriteEngine~m', $one ) ? $n : $rules;
+		}
+		if ( 'follow' === $how && ! ( $rules && 'nothing' === $auth ) && preg_match_all( '~^RewriteRule (\S+) - \[F,L,NC\]~m', $levels[ $rules ], $m ) && preg_match( '~' . implode( '|', $m[1] ) . '~i', $name ) ) {
 			return $say( 403 );
 		}
 		if ( 'always' === $how && $text && is_file( "$file.webp" ) ) {
@@ -346,23 +360,145 @@ rules( 'folders below', static function () {
 	same( 'below: Undo takes the whole rule out', array( array( 'webp' ), false ), array( GuardNgin_Rules::here(), strpos( htaccess(), 'Require' ) ) );
 } );
 
-foreach ( array( 'ignore', 'error' ) as $auth ) {
-	rules( "folders below, a server that does not allow it: $auth", static function () use ( $auth ) {
-		$GLOBALS['no_auth'] = $auth;
-		same( "below $auth: a new rule comes without these lines", array( true, block_before() ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
-		same( "below $auth: and that is fine", array( 'ok', array( null, array( 'php' ), 0 ) ), array( uploads_point()[0], php_round() ) );
-		own_rules( 'own', "RewriteEngine On\n" );
-		$i = below_point();
-		same( "below $auth: a folder where it does not count is for the hosting company", array( 'ask', '', 'Uploads has a rule that stops PHP, but not in folders with rules of their own: 1', 1 ), array( $i['status'], $i['fix'], $i['title'], substr_count( $i['detail'], 'own. Each of them' ) ) );
+/** What a test has left in uploads. */
+function left_over() {
+	return count( glob( $GLOBALS['uploads'] . '/guardngin-test-*' ) ) + count( glob( $GLOBALS['uploads'] . '/*/.htaccess.*' ) );
+}
 
-		// A block that was there before this version.
-		delete_option( GuardNgin_Rules::STATE );
-		same( "below $auth: the lines of before come back, byte by byte", array( false, block_before() ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
-		same( "below $auth: not again and again", false, GuardNgin_Rules::is_open_below() );
-		GuardNgin_Rules::forget( 'php' );
-		same( "below $auth: again when the website itself was broken then", true, GuardNgin_Rules::is_open_below() );
+/** The whole block with the older words. */
+function block_deny( $rules = array( 'php' ) ) {
+	return str_replace( implode( "\n", GuardNgin_Rules::BELOW ), implode( "\n", GuardNgin_Rules::DENY ), "# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( $rules ) ) . "\n# END GuardNgin\n" );
+}
+
+// lane look156: the ways, one after the other. Each server here knows less than the one before.
+foreach ( array(
+	'late'  => array( 'require', "# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) . "\n# END GuardNgin\n" ),
+	'older' => array( 'deny', block_deny() ),
+) as $auth => $way ) {
+	rules( "the ways: $auth", static function () use ( $auth, $way ) {
+		$F                  = 'GuardNgin_Fixes';
+		$GLOBALS['no_auth'] = $auth;
+		own_rules( 'own', "RewriteEngine On\n" );
+		file_put_contents( $GLOBALS['uploads'] . '/own/x.php', 'a program' );
+		htaccess( block_before() );
+		// What 1.5.5 has written down on such a server, because it asked for a file that is not there.
+		update_option( GuardNgin_Rules::STATE, array( 'below' => time() ) );
+		$opens = static function () {
+			return GuardNgin_Tools::get( wp_get_upload_dir()['baseurl'] . '/own/x.php' )['code'];
+		};
+		same( "ways $auth: open, and the check says so", array( 200, 'fix', 1 ), array( $opens(), below_point()['status'], substr_count( below_point()['detail'], 'such as own.' ) ) );
+		same( "ways $auth: the round closes it", array( array( 'files' ), array( 'php' ), 1 ), php_round() );
+		same( "ways $auth: with this way", array( 403, $way[1] ), array( $opens(), htaccess() ) );
+		same( "ways $auth: History names it", 1, substr_count( $F::log()[0]['message'], GuardNgin_Below::SAYS[ $way[0] ] ) );
+		same( "ways $auth: the file of the folder is as before, and nothing of a test is left", array( "RewriteEngine On\n", 0 ), array( file_get_contents( $GLOBALS['uploads'] . '/own/.htaccess' ), left_over() ) );
+		same( "ways $auth: fine, and only one time", array( 'ok', array( null, array( 'php' ), 0 ) ), array( below_point()['status'], php_round() ) );
+		same( "ways $auth: Undo", array( true, null ), array( $F::undo( $F::log()[0]['key'] )['ok'], htaccess() ) );
 	} );
 }
+
+rules( 'the ways: the other rules keep them', static function () {
+	$GLOBALS['no_auth'] = 'older';
+	htaccess( block_before( array( 'php', 'webp' ) ) );
+	same( 'ways: together with the rule for images', array( true, block_deny( array( 'php', 'webp' ) ) ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+	same( 'ways: these lines are ours', array( 'php', 'webp' ), GuardNgin_Rules::here() );
+	GuardNgin_Rules::undo( 'webp' );
+	same( 'ways: they stay when the rule for images goes', block_deny(), htaccess() );
+} );
+
+foreach ( array( 'ignore', 'error' ) as $auth ) {
+	rules( "the ways: the folder itself, $auth", static function () use ( $auth ) {
+		$F                  = 'GuardNgin_Fixes';
+		$GLOBALS['no_auth'] = $auth;
+		$up                 = $GLOBALS['uploads'];
+		$own                = static function ( $dir = 'own' ) use ( $up ) {
+			return file_get_contents( "$up/$dir/.htaccess" );
+		};
+		$line               = implode( "\n", GuardNgin_Below::OWN ) . "\n";
+		same( "folder $auth: a new rule comes without the lines", array( true, block_before() ), array( $F::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+		same( "folder $auth: and that is fine", array( 'ok', array( null, array( 'php' ), 0 ) ), array( uploads_point()[0], php_round() ) );
+
+		own_rules( 'own', "# theirs\r\nRewriteEngine On\r\nRewriteRule ^old - [L]\r\n" );
+		own_rules( 'own/deep', "Options -Indexes\n" );
+		own_rules( 'off', "RewriteEngine Off\n" );
+		own_rules( 'runs', "RewriteEngine On\nAddHandler application/x-httpd-php .txt\n" );
+		$was = array( $own(), $own( 'off' ), $own( 'runs' ) );
+		same( "folder $auth: the round repairs it", array( array( 'files' ), 1 ), array_values( array_diff_key( php_round(), array( 1 => 0 ) ) ) );
+		same( "folder $auth: our line comes first, theirs is as before", array( $line . $was[0], $was[1], $was[2], block_before() ), array( $own(), $own( 'off' ), $own( 'runs' ), htaccess() ) );
+		same( "folder $auth: closed, and below it too", array( 403, 403 ), array( GuardNgin_Rules::file_answer( 'own/x.php' )['code'], GuardNgin_Rules::file_answer( 'own/deep/x.php' )['code'] ) );
+		$say = $F::log()[ count( $F::log() ) - 1 ]['message'];
+		same( "folder $auth: History names the way and the folder", array( 1, 1 ), array( substr_count( $say, GuardNgin_Below::SAYS['own'] ), substr_count( $say, 'too: own.' ) ) );
+		$i = below_point();
+		same( "folder $auth: the others are for the hosting company", array( 'ask', '', 'Uploads has a rule that stops PHP, but not in folders with rules of their own: 2', 0 ), array( $i['status'], $i['fix'], $i['title'], left_over() ) );
+		same( "folder $auth: not again and again", array( null, array( 'php' ), 0 ), php_round() );
+
+		// A plugin writes its file anew: three times it is repaired, then a person has to look.
+		$did = 0;
+		for ( $n = 0; $n < 4; $n++ ) {
+			own_rules( 'own', $was[0] );
+			GuardNgin_Runner::finish(); // Another night.
+			$did += php_round()[2];
+		}
+		same( "folder $auth: the same folder three times in all", array( 2, $was[0] ), array( $did, $own() ) );
+
+		GuardNgin_Rules::remember( 'own', null );
+		$F::apply( 'uploads-no-php', 'x' );
+		same( "folder $auth: a click does it too", $line . $was[0], $own() );
+		own_rules( 'own', $own() . "# new\n" );
+		GuardNgin_Rules::remember( 'own', null ); // The options of GuardNgin came from an older backup.
+		same( "folder $auth: Undo takes only our line", array( true, null, $was[0] . "# new\n" ), array( $F::undo( $F::log()[ count( $F::log() ) - 1 ]['key'] )['ok'], htaccess(), $own() ) );
+		GuardNgin_Runner::finish();
+		same( "folder $auth: and it does not come back by itself", array( array(), $was[0] . "# new\n" ), array( php_round()[1], $own() ) );
+	} );
+}
+
+rules( 'the ways: none works', static function () {
+	$GLOBALS['no_auth'] = 'nothing';
+	htaccess( block_before() );
+	own_rules( 'own', "RewriteEngine On\n" );
+	same( 'none: tried one time, everything is as before', array( array( 'files' ), array( 'php' ), 1, block_before(), "RewriteEngine On\n", 0 ), array_merge( php_round(), array( htaccess(), file_get_contents( $GLOBALS['uploads'] . '/own/.htaccess' ), left_over() ) ) );
+	same( 'none: it did not work, and it says so', array( false, 1 ), array( GuardNgin_Fixes::log()[0]['ok'], substr_count( GuardNgin_Fixes::log()[0]['message'], 'as before' ) ) );
+	GuardNgin_Runner::finish();
+	$i = below_point();
+	same( 'none: still open, so the folder itself was tried too, and then a person is asked', array( true, 'ask', '' ), array( php_round()[2] <= 1, below_point()['status'], below_point()['fix'] ) );
+	GuardNgin_Runner::finish();
+	same( 'none: not every night', 0, php_round()[2] );
+	same( 'none: our line is not in the folder', "RewriteEngine On\n", file_get_contents( $GLOBALS['uploads'] . '/own/.htaccess' ) );
+	GuardNgin_Rules::forget( 'php' );
+	same( 'none: again when the website itself was broken then', true, GuardNgin_Rules::is_open_below() );
+} );
+
+rules( 'the ways: PHP was killed', static function () {
+	$up = $GLOBALS['uploads'];
+	htaccess( block_before() );
+	$GLOBALS['no_auth'] = 'ignore';
+	own_rules( 'own', implode( "\n", GuardNgin_Below::OWN ) . "\nRewriteEngine On\n" );
+	mkdir( "$up/guardngin-test-abcdefghij12/o/in", 0777, true );
+	file_put_contents( "$up/guardngin-test-abcdefghij12/o/in/x.php", 'x' );
+	mkdir( "$up/guardngin-test-ABC" );
+	touch( "$up/guardngin-test-abcdefghij12", time() - 200 );
+	GuardNgin_Rules::remember( 'trying', array( time(), array( 'own' ) ) );
+	GuardNgin_Below::mend();
+	same( 'killed: a test that still runs is left alone', 1, substr_count( file_get_contents( "$up/own/.htaccess" ), 'BEGIN' ) );
+	GuardNgin_Rules::remember( 'trying', array( time() - 200, array( 'own' ) ) );
+	GuardNgin_Below::mend();
+	same( 'killed: the next check takes the line and the folder of the test away', array( "RewriteEngine On\n", false, true ), array( file_get_contents( "$up/own/.htaccess" ), is_dir( "$up/guardngin-test-abcdefghij12" ), is_dir( "$up/guardngin-test-ABC" ) ) );
+} );
+
+rules( 'the ways: no answer', static function () {
+	$up = $GLOBALS['uploads'];
+	htaccess( block_before() );
+	own_rules( 'own', "RewriteEngine On\n" );
+	$GLOBALS['no_auth'] = 'ignore';
+	$real               = $GLOBALS['server'];
+	$GLOBALS['server']  = static function ( $url, $args ) use ( $real, $up ) {
+		// Only while our line is in the folder.
+		return strpos( file_get_contents( "$up/own/.htaccess" ), 'GuardNgin' ) ? new WP_Error( 'x', 'cURL error 28: timed out' ) : $real( $url, $args );
+	};
+	$r = GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
+	same( 'no answer: not sure, and everything is as before', array( false, true, "RewriteEngine On\n", block_before(), 0 ), array( $r['ok'], ! empty( $r['unsure'] ), file_get_contents( "$up/own/.htaccess" ), htaccess(), left_over() ) );
+	$GLOBALS['server'] = $real;
+	same( 'no answer: the next one does it', array( true, 403 ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::file_answer( 'own/x.php' )['code'] ) );
+} );
 
 group( 'rules of a folder in uploads', static function () {
 	GuardNgin_Quiet::load( 'ownrules' );
@@ -745,7 +881,7 @@ rules( 'two at the same time', static function () {
 	$real              = $GLOBALS['server'];
 	$GLOBALS['server'] = static function ( $url, $args ) use ( $real, $was ) {
 		$r = $real( $url, $args );
-		if ( strpos( $url, '.txt' ) ) {
+		if ( ! strpos( $url, '.php' ) ) { // lane slow: an image that is there is the last question, and no .txt.
 			htaccess( $was );
 			delete_option( GuardNgin_Rules::OPEN );
 		}
@@ -776,7 +912,7 @@ rules( 'time', static function () {
 	};
 	$r = GuardNgin_Fixes::apply( 'uploads-no-php', 'x' );
 	same( 'time: three slow answers and the test is over', array( false, null, 3 ), array( $r['ok'], htaccess(), count( $seen ) ) );
-	same( 'time: a question gets half of what is left, for one redirect', array( 5, true ), array( $seen[0], $seen[2] < 3.6 && $seen[2] > 3 ) );
+	same( 'time: a page that is not there gets the time of a page, and then what is left', array( 20, true ), array( $seen[0], $seen[2] < 7.1 && $seen[2] > 3 ) ); // lane slow
 	same( 'time: no limit is left behind', 0, $until->getValue() );
 } );
 
@@ -936,7 +1072,9 @@ rules( 'a file that PHP may not read', static function () {
 webp_rules( 'the server stops following', static function () {
 	$out = 'The rule was taken out of uploads/.htaccess.';
 	$run = static function ( $id = 'webp-rule' ) {
-		$r = GuardNgin_Fixes::apply( $id, 'automatic' );
+		do { // As every caller does it: a test that needs more time goes on in a new request. lane look156
+			$r = GuardNgin_Fixes::apply( $id, 'automatic' );
+		} while ( ! empty( $r['fresh'] ) );
 		return array( $r['ok'], htaccess(), GuardNgin_Rules::here(), get_option( GuardNgin_Rules::OPEN ) );
 	};
 	$message = static function () {

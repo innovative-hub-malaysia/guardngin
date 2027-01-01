@@ -345,11 +345,10 @@ group( '15', static function () {
 require_once __DIR__ . '/private-words.php';
 
 group( '16', static function () {
-	// "May we" is allowed: the sentence of a recommendation is written for the client.
 	$bad = array();
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $f ) {
 		foreach ( token_get_all( file_get_contents( $f ) ) as $x ) {
-			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && ( preg_match( '~\b([Oo]ur|(?<!May )we|We|ours)\b~', $x[1] ) || gn_private( $x[1], true ) ) ) {
+			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && ( preg_match( '~\b([Oo]ur|we|We|ours)\b~', $x[1] ) || gn_private( $x[1], true ) ) ) {
 				$bad[] = basename( $f ) . ':' . $x[2];
 			}
 		}

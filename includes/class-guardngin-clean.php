@@ -48,7 +48,7 @@ class GuardNgin_Clean {
 	const ALL    = 150 * MB_IN_BYTES;
 
 	/** Why something stays that is larger than this. */
-	const LARGE = self::SIZE . ', the team does it with a full copy of its own';
+	const LARGE = self::SIZE;
 
 	/** How it begins in every version. Messages that are saved are known by this. */
 	const SIZE = 'too large for an own copy';
@@ -59,6 +59,9 @@ class GuardNgin_Clean {
 
 	/** So often PHP may be killed at the same place. */
 	const TRIES = 5;
+
+	/** lane slow: so many requests ask a page that gives no answer. */
+	const SILENT = 3;
 
 	/** Why the last step goes back after it began. */
 	const LESS = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there.';
@@ -1024,9 +1027,13 @@ class GuardNgin_Clean {
 			self::go_to( $at, 'copy' );
 			return true;
 		}
-		$job['pages'][ $n ]['ok'] = self::opens( $job['pages'][ $n ]['url'] );
-		if ( ! $n && ! $job['pages'][0]['ok'] ) {
-			return self::ends( $at, $job, false, 'Nothing was deleted: the website gives itself no good answer, so GuardNgin could not test it after the clean-up.' );
+		$is = self::opens( $job['pages'][ $n ]['url'] );
+		if ( null === $is && $at['tries'] < self::SILENT ) {
+			return false; // lane slow: once more in a request of its own.
+		}
+		$job['pages'][ $n ]['ok'] = (bool) $is;
+		if ( ! $n && ! $is ) {
+			return self::ends( $at, $job, false, null === $is ? 'Nothing was deleted: the website gave no answer, so GuardNgin could not test it after the clean-up.' : 'Nothing was deleted: the website gives itself no good answer, so GuardNgin could not test it after the clean-up.' );
 		}
 		self::save( $job );
 		self::go_to( $at, 'pages', $n + 1 );
@@ -1469,8 +1476,12 @@ class GuardNgin_Clean {
 		$url = $job['pages'][ $n ]['url'];
 		// Twice: a page can be slow or busy for a moment.
 		if ( $job['pages'][ $n ]['ok'] ) {
-			if ( ! self::opens( $url ) && ! self::opens( $url ) ) {
-				self::go_to( $at, 'back', 0, 0, array( 'why' => 'After the clean-up a page of the website did not open as before, so everything was put back.' ) );
+			$is = self::opens( $url );
+			if ( null === $is && $at['tries'] < self::SILENT ) {
+				return false; // lane slow: once more in a request of its own, with all its time.
+			}
+			if ( ! $is && ! self::opens( $url ) ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => null === $is ? 'After the clean-up a page of the website gave no answer, so everything was put back.' : 'After the clean-up a page of the website did not open as before, so everything was put back.' ) );
 				return true;
 			}
 			$job['pages'][ $n ]['again'] = true;
@@ -2430,11 +2441,11 @@ class GuardNgin_Clean {
 	 * Does a page open?
 	 *
 	 * @param string $url Address.
-	 * @return bool
+	 * @return bool|null Null = no answer in that time. lane slow
 	 */
 	private static function opens( $url ) {
-		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => GuardNgin_Job::cap( 8 ) ) );
-		return $r['code'] >= 200 && $r['code'] < 400 && false !== stripos( $r['body'], '</html>' ) && false === stripos( $r['body'], 'There has been a critical error' );
+		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => GuardNgin_Job::cap( GuardNgin_Pace::patience() ) ) );
+		return ! $r['code'] ? null : $r['code'] >= 200 && $r['code'] < 400 && false !== stripos( $r['body'], '</html>' ) && false === stripos( $r['body'], 'There has been a critical error' );
 	}
 
 	/**

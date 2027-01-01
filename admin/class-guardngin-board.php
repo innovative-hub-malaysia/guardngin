@@ -44,8 +44,10 @@ class GuardNgin_Board {
 	 * too, see GN_CHECK in tests/make-words.php. {n} = number of the part, {all} = how many there are, {done} = repairs so far.
 	 */
 	const CHECK  = 'Check and fix';
-	const GOING  = 'Checking and repairing, {n} of {all}. Keep this page open.';
-	const FIXING = 'Repairing what was found, {done} done. Keep this page open.';
+	const GOING  = 'Now: {name}, {n} of {all}.';
+	const FIXING = 'Last step: repairing what was found, {done} done.';
+	const ENDING = 'Last step: repairing what was found.'; // lane look156
+	const STAY   = 'Keep this page open.';
 
 	/** lane 155. A point that is solved outside of WordPress: where => words. All others say nothing, it would be the same line everywhere. */
 	const CAN = array( 'hosting' => 'For the hosting', 'dns' => 'For the domain' );
@@ -581,11 +583,10 @@ class GuardNgin_Board {
 		$all    = self::results();
 		$things = self::things( $all );
 		$rounds = GuardNgin_Runner::history();
-		$ideas  = count( $things['idea'] );
 		if ( 'overview' === $at ) {
 			$html = self::overview( $all, $things );
 		} else {
-			$html = '<div class="gn-part-head"><h1 tabindex="-1">' . esc_html( self::TITLES[ $at ] ) . '</h1>' . ( $ideas && 'recommendations' === $at ? '<p class="gn-note">Ask the client first: this changes how the website looks or what it says.</p>' : '' ) . self::PROGRESS . '</div>';
+			$html = '<div class="gn-part-head"><h1 tabindex="-1">' . esc_html( self::TITLES[ $at ] ) . '</h1>' . self::PROGRESS . '</div>';
 			if ( $all ) {
 				$html .= 'pictures' === $at ? self::pictures( $all ) : self::ideas( $things['idea'] );
 			} else {
@@ -614,7 +615,8 @@ class GuardNgin_Board {
 	 */
 	private static function overview( $all, $things ) {
 		$top    = $all ? self::top( $all, $things ) : array();
-		$html   = '<div class="gn-card gn-top">' . ( $all ? GuardNgin_UI::ring( $top[2] ) : '' ) . '<div class="gn-top-text">' . self::say( $all, $top ) . ( $all ? self::did( $things['own'] ) : '' ) . '<button type="button" class="gn-btn' . ( $all ? '' : ' gn-main' ) . '" data-do="all">' . self::CHECK . '</button>' . self::PROGRESS . '</div></div>';
+		$run    = self::run();
+		$html   = $run ? self::running( $run, true ) : '<div class="gn-card gn-top">' . ( $all ? GuardNgin_UI::ring( $top[2] ) : '' ) . '<div class="gn-top-text">' . self::say( $all, $top ) . ( $all ? self::did( $things['own'] ) : '' ) . '<div class="gn-btns"><button type="button" class="gn-btn' . ( $all ? '' : ' gn-main' ) . '" data-do="all">' . self::CHECK . '</button>' . self::see( $top, $things ) . '</div>' . self::PROGRESS . '</div></div>';
 		foreach ( array( 'now', 'wait' ) as $group ) {
 			if ( $things[ $group ] ) {
 				$html .= '<section class="gn-part"><div class="gn-part-head"><h2>' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . '</h2></div><div class="gn-card gn-list">';
@@ -624,7 +626,69 @@ class GuardNgin_Board {
 				$html .= '</div></section>';
 			}
 		}
-		return $all ? $html . self::notices( $things['note'], $things['own'] ) . self::areas( $all, $things ) : $html;
+		return $all ? $html . self::notices( $things['note'], $things['own'] ) . self::areas( $all, $things, $run ? $run['states'] : array() ) : $html;
+	}
+
+	/**
+	 * lane look156. Where a check is that runs by itself at this moment.
+	 *
+	 * @return array done, all, text, and states: area => its state as HTML. Empty = none runs.
+	 */
+	public static function run() {
+		$at = GuardNgin_Runner::place();
+		if ( ! $at ) {
+			return array();
+		}
+		$all     = count( $at['all'] );
+		$done    = $all - count( $at['todo'] );
+		$states  = array();
+		$results = self::results();
+		foreach ( $at['all'] as $id ) {
+			$r             = isset( $results[ $id ] ) ? array( $id => $results[ $id ] ) : array();
+			$n             = array_search( $id, $at['todo'], true );
+			$states[ $id ] = false === $n ? GuardNgin_UI::state( ...self::state( $id, $results, self::things( $r, false ) ) ) : self::turn( 0 === $n );
+		}
+		return array(
+			'done'   => $done,
+			'all'    => $all,
+			'text'   => $at['todo'] ? strtr( self::GOING, array( '{name}' => GuardNgin_Words::area( $at['todo'][0] ), '{n}' => $done + 1, '{all}' => $all ) ) : self::ENDING,
+			'states' => $states,
+		);
+	}
+
+	/**
+	 * lane look156. State of an area while a check runs: it is its turn, or it waits.
+	 *
+	 * @param bool $now Is it its turn?
+	 * @return string HTML.
+	 */
+	public static function turn( $now ) {
+		return $now ? '<span class="gn-is gn-is-run"><i class="gn-turn" aria-hidden="true"></i>Checking</span>' : '<span class="gn-is gn-is-wait">Waiting</span>';
+	}
+
+	/**
+	 * lane look156. The card at the top while a check runs. admin.js puts it there too, and changes only its numbers: what moves must not
+	 * start again. The button is not there: a second check would only wait for this one.
+	 *
+	 * @param array $run  See run().
+	 * @param bool  $self Does it run by itself? Then nobody has to wait for it.
+	 * @return string HTML, escaped.
+	 */
+	public static function running( $run = array( 'done' => 0, 'all' => 1, 'text' => '' ), $self = false ) {
+		$ring = '<svg width="124" height="124" viewBox="0 0 124 124" fill="none" stroke-width="5" stroke-linecap="round"><circle class="gn-track" cx="62" cy="62" r="58"/><circle class="gn-fill" cx="62" cy="62" r="58" pathLength="100" stroke-dasharray="100" stroke-dashoffset="' . ( 100 - (int) round( 100 * $run['done'] / $run['all'] ) ) . '"/><circle class="gn-run" cx="62" cy="62" r="58"/></svg>';
+		return '<div class="gn-card gn-top gn-running"' . ( $self ? ' data-self' : '' ) . '><div class="gn-ring" aria-hidden="true">' . $ring . '<span>' . (int) min( $run['done'] + 1, $run['all'] ) . '</span></div><div class="gn-top-text"><h1 tabindex="-1">Checking and repairing</h1><p class="gn-now">' . esc_html( $run['text'] ) . '</p><p>' . ( $self ? 'This check runs by itself. You can close this page.' : self::STAY ) . '</p>' . str_replace( '<p ', '<p class="screen-reader-text" ', self::PROGRESS ) . '</div></div>';
+	}
+
+	/**
+	 * lane look156. When nothing is to do, the card shows the way to what would be good to have. Not beside work, and not when a sign was
+	 * ignored: that comes first.
+	 *
+	 * @param array $top    From top(), empty = not checked yet.
+	 * @param array $things Things.
+	 * @return string HTML, escaped.
+	 */
+	private static function see( $top, $things ) {
+		return $top && ! $top[2] && $things['idea'] ? '<a class="gn-btn gn-see" href="' . esc_url( self::url( 'recommendations' ) ) . '">See recommendations</a>' : '';
 	}
 
 	/**
@@ -1107,15 +1171,14 @@ class GuardNgin_Board {
 	}
 
 	/**
-	 * What is under the title of an idea: the sentence to send, what to do after a yes, and the buttons. It would change how the website
-	 * looks or what it says, so there is a button only when Undo is one click.
+	 * What is under the title of an idea: why it is one, how to do it, and the buttons. It would change how the website looks or what it says,
+	 * so there is a button only when Undo is one click.
 	 *
 	 * @param array $i Item.
 	 * @return string HTML, escaped.
 	 */
 	private static function idea( $i ) {
-		$say = empty( $i['say'] ) ? array( '', '' ) : array( '<div class="gn-letter">' . esc_html( $i['say'] ) . '</div>', self::button( 'copy', 'Copy message', array(), '', GuardNgin_Words::plain( $i['title'] ) ) );
-		return $say[0] . '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p><div class="gn-btns">' . $say[1] . ( $i['fix'] ? self::fix_button( $i['fix'], $i ) : '' ) . self::ignore( $i ) . '</div>';
+		return ( empty( $i['say'] ) ? '' : '<p>' . esc_html( $i['say'] ) . '</p>' ) . '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p><div class="gn-btns">' . ( $i['fix'] ? self::fix_button( $i['fix'], $i ) : '' ) . self::ignore( $i ) . '</div>';
 	}
 
 	/**
@@ -1305,9 +1368,10 @@ class GuardNgin_Board {
 	 *
 	 * @param array $results Results.
 	 * @param array $things  Things.
+	 * @param array $states  lane look156: states of the areas while a check runs, see run().
 	 * @return string HTML, escaped.
 	 */
-	private static function areas( $results, $things ) {
+	private static function areas( $results, $things, $states = array() ) {
 		$above = array();
 		foreach ( array_merge( $things['now'], $things['wait'], $things['idea'], $things['note'] ) as $thing ) {
 			foreach ( $thing['parts'] as $i ) {
@@ -1316,7 +1380,7 @@ class GuardNgin_Board {
 		}
 		$html = '';
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
-			$html .= self::card( $id, $above );
+			$html .= self::card( $id, $above, isset( $states[ $id ] ) ? $states[ $id ] : '' );
 		}
 		$old = array_intersect( GuardNgin_Runner::missing( $results ), array_keys( $results ) );
 		return '<section class="gn-part"><div class="gn-part-head"><h2>All areas</h2>' . ( $old ? '<p class="gn-note">From before the update of GuardNgin.</p>' : '' ) . '</div><div class="gn-card gn-table">' . $html . '</div></section>';
@@ -1500,9 +1564,10 @@ class GuardNgin_Board {
 	 * @param string $id    Module.
 	 * @param array  $above Points that stand above on the same page already. Without it, the part is alone, and is open when there
 	 *                      is something to do.
+	 * @param string $state lane look156: its state while a check runs, as HTML.
 	 * @return string HTML, escaped.
 	 */
-	public static function card( $id, $above = null ) {
+	public static function card( $id, $above = null, $state = '' ) {
 		$results = self::results();
 		$r       = isset( $results[ $id ] ) ? $results[ $id ] : null;
 		$things  = self::things( $r ? array( $id => $r ) : array(), false );
@@ -1542,6 +1607,6 @@ class GuardNgin_Board {
 		$body .= '<ul class="gn-lines">' . implode( '', $lines ) . '</ul><div class="gn-btns gn-end">' . ( 'pictures' === $id ? '<a class="gn-btn" href="' . esc_url( self::url( 'pictures' ) ) . '">See all numbers</a>' : '' ) . self::button( 'check', 'Check this area', array(), '', GuardNgin_Words::area( $id ) ) . '</div></div>';
 		$is    = self::state( $id, $results, $things );
 		// In the texts of the checks the button has the name that it has beside a step.
-		return '<details class="gn-area" data-key="' . esc_attr( 'area-' . $id ) . '"' . ( null === $above && ( $n || $fixed ) ? ' open' : '' ) . '><summary>' . GuardNgin_UI::ic( $id ) . '<b>' . esc_html( GuardNgin_Words::area( $id ) ) . '</b>' . GuardNgin_UI::state( $is[0], $is[1] ) . '</summary>' . str_replace( '&quot;Check again&quot;', '&quot;Check this area&quot;', $body ) . '</details>';
+		return '<details class="gn-area" data-key="' . esc_attr( 'area-' . $id ) . '"' . ( null === $above && ( $n || $fixed ) ? ' open' : '' ) . '><summary>' . GuardNgin_UI::ic( $id ) . '<b>' . esc_html( GuardNgin_Words::area( $id ) ) . '</b>' . ( '' === $state ? GuardNgin_UI::state( $is[0], $is[1] ) : $state ) . '</summary>' . str_replace( '&quot;Check again&quot;', '&quot;Check this area&quot;', $body ) . '</details>';
 	}
 }

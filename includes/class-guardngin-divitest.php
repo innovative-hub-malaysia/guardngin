@@ -415,10 +415,10 @@ class GuardNgin_Divitest {
 			return array( 'info', $v['why'], $v['try'] ? 'try' : 'never', '' );
 		}
 		if ( $v['robots'] ) {
-			return array( 'info', 'The form asks a service such as reCAPTCHA whether the visitor is a person. GuardNgin is a program, so it cannot send this form. A person must test it, after the client was told.', 'never', 'robots' );
+			return array( 'info', 'The form asks a service such as reCAPTCHA whether the visitor is a person. GuardNgin is a program, so it cannot send this form. Please test it yourself: fill it in once, and look if the email arrives.', 'never', 'robots' );
 		}
 		if ( $v['file'] || $v['others'] ) {
-			return array( 'info', ( $v['file'] ? 'The form has a field for a file.' : 'The form has fields that are not from Divi: ' . GuardNgin_Tools::join( $v['others'] ) . '.' ) . ' A person must test it, after the client was told.', 'never', '' );
+			return array( 'info', ( $v['file'] ? 'The form has a field for a file.' : 'The form has fields that are not from Divi: ' . GuardNgin_Tools::join( $v['others'] ) . '.' ) . ' Please test it yourself: fill it in once, and look if the email arrives.', 'never', '' );
 		}
 		$fields = self::fill( $v, 'a@example.com' );
 		return is_string( $fields ) ? array( 'info', $fields . ' A person must test it.', 'never', '' ) : null;

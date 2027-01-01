@@ -50,7 +50,7 @@ group( 'no Form Vault', static function () {
 	same( 'installed', array( true, true, 'Form Vault is on' ), array( $r['ok'], GuardNgin_Vault_Link::there(), GuardNgin_Check_Vault::here()[0]['title'] ) );
 	$GLOBALS['fv']['import']['found'] = 3;
 	same( 'the old enquiries wait for the next check', array(), GuardNgin_Check_Vault::old() );
-	same( 'and nobody is sent to a point that is not there', 'They are not in Form Vault. Look for them where the form keeps them, and give them to the client.', vault_call( 'GuardNgin_Check_Vault', 'outside' ) );
+	same( 'and nobody is sent to a point that is not there', 'They are not in Form Vault. Look for them where the form keeps them, and answer these people.', vault_call( 'GuardNgin_Check_Vault', 'outside' ) );
 	$now = get_option( 'active_plugins' );
 	update_option( 'active_plugins', array_merge( $now, array( 'advanced-cf7-db/advanced-cf7-db.php' ) ) );
 	$p = GuardNgin_Check_Vault::old()[0];

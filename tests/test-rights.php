@@ -357,7 +357,7 @@ group( 'rights: as which user does PHP run', static function () {
 	} );
 	GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 	$off = get_option( GuardNgin_Fixes::OFF );
-	same( 'silent for one night: again after 6 days', true, abs( $off['file-rights']['until'] - time() - 6 * DAY_IN_SECONDS ) < 5 );
+	same( 'silent for one night: again in the next night', true, abs( $off['file-rights']['until'] - time() - 6 * HOUR_IN_SECONDS ) < 5 );
 	$n = count( get_option( GuardNgin_Events::OPTION ) );
 	GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
 	same( 'silent for one night: the second time without a line in History', $n, count( get_option( GuardNgin_Events::OPTION ) ) );
@@ -750,7 +750,7 @@ group( 'rights: the website does not go on', static function () {
 		$r   = GuardNgin_Fixes::apply( $id, 'automatic' );
 		same( "$id, dead after it: back", array( false, 'The website did not answer after the change. So the old rights are back.', $was, 3 ), array( $r['ok'], $r['message'], rights_all(), $GLOBALS['questions'] ) );
 		$off = get_option( GuardNgin_Fixes::OFF );
-		same( "$id, dead after it: again after 6 days", true, abs( $off[ $id ]['until'] - time() - 6 * DAY_IN_SECONDS ) < 5 );
+		same( "$id, dead after it: again in the next night", true, abs( $off[ $id ]['until'] - time() - 6 * HOUR_IN_SECONDS ) < 5 );
 		same( "$id, dead after it: nothing is open", false, get_option( GuardNgin_Schedule::FIX_OPEN ) );
 
 		// It answers, but cannot open wp-config.php any more.

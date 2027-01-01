@@ -402,10 +402,10 @@ class GuardNgin_Check_Housekeeping {
 		if ( $used ) {
 			return array( GuardNgin_Tools::item( 'house-visitor-files', 'ask', 'Files sent by visitors: ' . $n, $list . '. Personal data. The plugin that keeps them is still installed, and links in its emails may lead there, so GuardNgin does not close the folder by itself. Ask the hosting company to make sure that nobody can open these folders from outside.' ) );
 		}
-		$stay  = 'They stay until the owner of the website decides about them.';
+		$stay  = 'They stay until you decide about them.';
 		$vault = array_filter( array_keys( $found ), array( 'GuardNgin_Vault_Link', 'has_files_of' ) );
 		if ( $vault ) {
-			$stay = 'uploads/' . implode( ', uploads/', $vault ) . ': Form Vault shows a file on the page of its enquiry, and deletes it together with the enquiry. All other files stay until the owner of the website decides about them.';
+			$stay = 'uploads/' . implode( ', uploads/', $vault ) . ': Form Vault shows a file on the page of its enquiry, and deletes it together with the enquiry. All other files stay until you decide about them.';
 		}
 		return array( GuardNgin_Tools::item( 'house-visitor-files', 'info', 'Files sent by visitors: ' . $n . ', closed', $list . '. Nobody can open them from outside, tested on the website. ' . $stay ) );
 	}
@@ -500,7 +500,7 @@ class GuardNgin_Check_Housekeeping {
 			$list[] = $name . ' (' . $r['n'] . ' files, ' . $t::mb( $r['size'] ) . ')';
 		}
 		$old = GuardNgin_Tidy::downloads();
-		$out = $old ? array( $t::item( 'house-downloads', 'fix', 'Old downloads in the home folder: ' . count( $old ), '.wp-cli/cache, ' . $t::mb( array_sum( $old ) ) . '. Copies of plugins and WordPress from maintenance work. Nothing needs them.', 'old-downloads' ) ) : array();
+		$out = $old ? array( $t::item( 'house-downloads', 'fix', 'Old downloads in the home folder: ' . count( $old ), '.wp-cli/cache, ' . $t::mb( array_sum( $old ) ) . '. Old copies of plugins and WordPress. Nothing needs them.', 'old-downloads' ) ) : array();
 		return array_merge( $out, array( $t::item( 'house-home', $list ? 'ask' : 'ok', $list ? 'In the home folder of the account: ' . count( $list ) : 'The home folder of the account is clean', $list ? implode( ', ', $list ) . '. Old copies and downloads take space. Ask the hosting company for a copy of what is needed, and then to delete it.' : '' ) ) );
 	}
 
@@ -676,7 +676,7 @@ class GuardNgin_Check_Housekeeping {
 			$out[] = $t::item( 'house-old-enquiries', 'info', 'Old enquiries of a plugin that is gone', $t::join( $forms ) . '. The plugin was Advanced CF7 DB. Nothing is deleted. They can be moved into the list of another form plugin, such as Form Vault, and stay here until then.' );
 		}
 		if ( $data ) {
-			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
+			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Do not delete them without a copy. Ask the hosting company for an export of these tables first.' );
 		}
 		if ( $rest ) {
 			// lane redirect

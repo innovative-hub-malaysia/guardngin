@@ -135,7 +135,7 @@ group( 'who: the dashboard', static function () {
 		'vault-past'   => '160 enquiries since 20 March 2023 were saved but not sent by email. The email works again since 31 December 2026',
 	) as $id => $title ) {
 		$html = gn_board( array( 'calm' => true ) + $t::item( $id, 'ask', $title ) );
-		same( "board: old enquiries, $id", array( array(), array( '160 old enquiries reached nobody. The email works again since 31 December 2026' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
+		same( "board: old enquiries, $id", array( array(), array( '160 old enquiries did not reach you. The email works again since 31 December 2026' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
 	}
 	$html = gn_board( $t::item( 'maillog-nobody', 'info', 'Emails without a receiver: 1', 'Last one 2027-01-01 03:42, from UpdraftPlus. ' ) );
 	same( 'board: an email without a receiver', array( array(), array(), 'team', 1 ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ), GuardNgin_Tools::who( $t::item( 'maillog-nobody', 'info', 'x' ) ), substr_count( $html, 'from UpdraftPlus' ) ) );
@@ -185,18 +185,16 @@ group( 'who: the group of the recommendations', static function () {
 	$label = static function ( $html ) {
 		return preg_match( '~<span class="gn-long">Recommendations</span><span class="gn-short">Ideas</span>(?:<em class="gn-new">(\d+)</em>)?</a>~', $html, $m ) ? ( isset( $m[1] ) ? $m[1] : '' ) : 'no entry';
 	};
-	$ask_first = 'Ask the client first: this changes how the website looks or what it says.';
-	same( 'idea: none, one calm line and no number', array( 1, 0, '', '' ), array( substr_count( $part(), '>Nothing to recommend at the moment.</p>' ), substr_count( $part(), $ask_first ), $label( gn_place( 'recommendations' ) ), $label( gn_board() ) ) );
+	same( 'idea: none, one calm line and no number', array( 1, '', '' ), array( substr_count( $part(), '>Nothing to recommend at the moment.</p>' ), $label( gn_place( 'recommendations' ) ), $label( gn_board() ) ) );
 	$html = gn_board( $tip );
 	same( 'idea: one is not on the overview, only its number', array( array( 'All areas' ), array(), '1', '1' ), array( $heads( $html ), gn_titles( $html, 'idea' ), $label( $html ), $label( GuardNgin_Board::board( 'recommendations' ) ) ) );
 	same( 'idea: nothing is open, so it is a happy face', array( 'All caught up!', 'Last check today.', 'face' ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'] ) );
 	$html = $part( $tip );
-	same( 'idea: one, and what it means stands once', array( array( 'The top of the home page moves in' ), 1 ), array( gn_titles( $html, 'idea' ), substr_count( $html, $ask_first ) ) );
-	same( 'idea: closed, with its message, what comes after a yes, and three buttons', array( 1, 0, 1, 1, array( 'copy', 'fix', 'ignore' ) ), array( substr_count( $html, '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', $html ), substr_count( $html, '<div class="gn-letter">May we show it at once?</div>' ), substr_count( $html, '<p>After a yes: press the button.</p>' ), preg_match_all( '~data-do="(\w+)"~', $html, $m ) ? $m[1] : array() ) );
+	same( 'idea: one', array( 'The top of the home page moves in' ), gn_titles( $html, 'idea' ) );
+	same( 'idea: closed, why it is one, how to do it, and two buttons. Nothing to copy and send', array( 1, 0, 1, 1, array( 'fix', 'ignore' ) ), array( substr_count( $html, '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', $html ), substr_count( $html, '<p>May we show it at once?</p>' ), substr_count( $html, '<p>After a yes: press the button.</p>' ), preg_match_all( '~data-do="(\w+)"~', $html, $m ) ? $m[1] : array() ) );
 	// A message can have the name of a page or of a file in it.
 	$html = $part( $t::tip( 'content-videos', 'A video: <i>a</i>', 'After a yes: <i>b</i>', 'May we move "<img src=x onerror=alert(1)>"?' ) );
-	same( 'idea: the message, the title and the rest are text', array( 1, 0, 0 ), array( substr_count( $html, '<div class="gn-letter">May we move &quot;&lt;img src=x onerror=alert(1)&gt;&quot;?</div>' ), substr_count( $html, '<img' ), substr_count( $html, '<i>' ) ) );
-	same( 'idea: the button to copy finds its message, in the row and in the panel', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ), "button.closest( 'li, .gn-in' ).querySelector( '.gn-letter' )" ) );
+	same( 'idea: the message, the title and the rest are text', array( 1, 0, 0 ), array( substr_count( $html, '<p>May we move &quot;&lt;img src=x onerror=alert(1)&gt;&quot;?</p>' ), substr_count( $html, '<img' ), substr_count( $html, '<i>' ) ) );
 
 	$all  = array( $old, $ask, $tip, $video, $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ), $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) );
 	$html = gn_board( ...$all );
@@ -223,7 +221,7 @@ group( 'who: the group of the recommendations', static function () {
 	$now = array( 'who' => 'client', 'now' => true ) + $ask;
 	same( 'idea: not when it is urgent', array( 1, '', array() ), array( count( gn_titles( gn_board( $now ), 'Needs you now' ) ), $label( gn_board( $now ) ), gn_titles( $part( $now ), 'idea' ) ) );
 	$html = $part( $video, $t::tip( 'content-tests', 'A large video: 48 MB', 'x', 'Another question?' ) );
-	same( 'idea: never one cover for more of them', array( 2, 2 ), array( count( gn_titles( $html, 'idea' ) ), substr_count( $html, '<div class="gn-letter">' ) ) );
+	same( 'idea: never one cover for more of them', array( 2, 2 ), array( count( gn_titles( $html, 'idea' ) ), substr_count( $html, '<p>May we' ) + substr_count( $html, '<p>Another question?' ) ) );
 	// The data and the command line stay as they are.
 	same( 'idea: the data', array( 'tip', array( 'content-videos', 'content-tests' ), array() ), array( $video['status'], array_keys( GuardNgin_Runner::tips( GuardNgin_Runner::results() ) ), GuardNgin_Runner::problems( GuardNgin_Runner::results() ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );

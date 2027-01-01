@@ -178,7 +178,7 @@ class GuardNgin_Check_Updates {
 		$silent = array();
 		$known  = 0;
 		foreach ( array_diff_key( $all, $new, $same, array( GUARDNGIN_BASENAME => 1 ) ) as $file => $p ) {
-			if ( in_array( $file, $t::KNOWN, true ) ) {
+			if ( method_exists( $t, 'is_known' ) ? $t::is_known( $file, $p['Version'] ) : in_array( $file, $t::KNOWN, true ) ) {
 				++$known;
 			} else {
 				$silent[] = $p['Name'] . ' ' . $p['Version'];

@@ -100,7 +100,7 @@ class GuardNgin_Admin {
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
 			$names[ $id ] = GuardNgin_Words::area( $id );
 		}
-		wp_localize_script( 'guardngin', 'guardngin', array( 'going' => GuardNgin_Board::GOING, 'fixing' => GuardNgin_Board::FIXING, /* lane 155 */ 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
+		wp_localize_script( 'guardngin', 'guardngin', array( 'going' => GuardNgin_Board::GOING, 'fixing' => GuardNgin_Board::FIXING, /* lane 155 */ 'ending' => GuardNgin_Board::ENDING, 'run' => array( 'card' => GuardNgin_Board::running(), 'now' => GuardNgin_Board::turn( true ), 'wait' => GuardNgin_Board::turn( false ) ), /* lane look156 */ 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
 	}
 
 	/** Stop when this is not an administrator who clicked on this page. */
@@ -320,9 +320,14 @@ class GuardNgin_Admin {
 		self::done( '', array() );
 	}
 
-	/** How far the pictures are, while the page is open and the work goes on. It changes nothing. */
+	/** How far the pictures are, or a check that runs by itself, while the page is open and the work goes on. It changes nothing. */
 	public static function ajax_progress() {
 		self::allowed();
+		// lane look156
+		if ( 'overview' === self::post( 'place' ) ) {
+			$run = GuardNgin_Board::run();
+			wp_send_json_success( $run ? array( 'run' => $run ) : array( 'html' => GuardNgin_Board::board( 'overview' ) ) );
+		}
 		GuardNgin_Pictures_Now::is_on() && GuardNgin_Pictures_Now::push();
 		wp_send_json_success( array( 'card' => GuardNgin_Board::pictures() ) );
 	}

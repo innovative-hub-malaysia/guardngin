@@ -56,7 +56,7 @@ class GuardNgin_Breaks {
 	const TRIES = 3;
 
 	/** So the messages of a fix begin or end when the website broke off in its test, or GuardNgin itself. Also those of older versions. */
-	const SAID = '~answers 5\d\d|with an error|did not open|not as good as before|no (?:clear )?answer|could not be tested|^PHP stopped|stopped every time|broke off|was interrupted~';
+	const SAID = '~answers 5\d\d|with an error|did not open|not as good as before|no (?:clear )?answer|did not answer|could not be tested|^PHP stopped|stopped every time|broke off|was interrupted~';
 
 	// ---------------------------------------------------------------- Before a fix.
 

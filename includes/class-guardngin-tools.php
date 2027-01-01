@@ -10,6 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 // In the request that updates GuardNgin the main file of the version before is in memory, and that one does not know this class.
 require_once __DIR__ . '/class-guardngin-sight.php';
+require_once __DIR__ . '/class-guardngin-pace.php'; // lane slow: the same.
 
 /**
  * Class GuardNgin_Tools
@@ -252,6 +253,15 @@ class GuardNgin_Tools {
 	 */
 	public static function get( $url, $args = array() ) {
 		$hops = isset( $args['redirection'] ) ? (int) $args['redirection'] : 3;
+		// lane slow: how long does a page take here? And visitors get a place between two of them.
+		$page = GuardNgin_Pace::is_page( $url );
+		$page && GuardNgin_Pace::rest();
+		$from = GuardNgin_Htaccess::now();
+		$seen = static function ( $r ) use ( $page, $from ) {
+			$page && GuardNgin_Pace::saw( GuardNgin_Htaccess::now() - $from, $r );
+			GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || $r['slow'];
+			return $r;
+		};
 		do {
 			$start = microtime( true );
 			$r     = wp_remote_get(
@@ -267,7 +277,7 @@ class GuardNgin_Tools {
 			);
 			if ( is_wp_error( $r ) ) {
 				$text = GuardNgin_Text::short( $r->get_error_message() );
-				return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => preg_match( '~cURL error 28\b|timed? ?out~i', $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 );
+				return $seen( array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => preg_match( '~cURL error 28\b|timed? ?out~i', $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 ) );
 			}
 			$h    = wp_remote_retrieve_headers( $r );
 			$h    = array_change_key_case( is_object( $h ) ? $h->getAll() : (array) $h );
@@ -281,7 +291,7 @@ class GuardNgin_Tools {
 		if ( $code >= 500 && 503 !== $code ) {
 			self::$errors[ (string) wp_parse_url( $url, PHP_URL_PATH ) ] = true;
 		}
-		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 );
+		return $seen( array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 ) );
 	}
 
 	/**
@@ -519,6 +529,18 @@ class GuardNgin_Tools {
 	 * often no word about updates. No riddle, so nobody has to read their names. Folder and main file: a name alone can lie.
 	 */
 	const KNOWN = array( GUARDNGIN_BASENAME, 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php', 'wp-rocket/wp-rocket.php', 'wp-schema-pro/wp-schema-pro.php' );
+
+	/**
+	 * lane look156. Is it one of the known plugins? UpdraftPlus is on most websites too. Its free version is on wordpress.org and is
+	 * compared like all others. The paid one is in the same folder: its first number is higher by one, and it has a fourth number.
+	 *
+	 * @param string $file    Folder and main file.
+	 * @param string $version Version.
+	 * @return bool
+	 */
+	public static function is_known( $file, $version ) {
+		return in_array( $file, self::KNOWN, true ) || ( 'updraftplus/updraftplus.php' === $file && preg_match( '~^(?:[2-9]|\d\d)(?:\.\d+){3}~', (string) $version ) );
+	}
 
 	/**
 	 * How many of the known plugins, in words.

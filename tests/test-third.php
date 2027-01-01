@@ -92,7 +92,7 @@ group( 'third 2: the question', static function () {
 	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 	forms_site();
 	new WPCF7_ContactForm( 9, array( 'text* your-name' ) );
-	$start = 'This sends one test entry. The email comes to us, not to the client.';
+	$start = 'This sends one test entry. The email goes to the address for tests, not to your mailbox for real questions.';
 	same( '2 no add-on', $start, GuardNgin_Check_Forms::warning( 9 ) );
 	$GLOBALS['options']['active_plugins'][] = 'wpcf7-redirect/wpcf7-redirect.php';
 	redirect_add_on();

@@ -343,11 +343,20 @@ group( 'breaks: what failed before is free again', static function () {
 		$GLOBALS['options'] = array();
 		$set();
 		$GLOBALS['options'][ GuardNgin_Schedule::VERSION ] = $from;
+		$GLOBALS['options'][ GuardNgin_Pace::OPTION ]      = array(); // lane slow: see below.
 		$GLOBALS['stub_admin'] = true;
 		GuardNgin_Schedule::upgrade();
 		$GLOBALS['stub_admin'] = $admin;
 		same( "update from $from", $want, $is()[0] );
 	}
+	// lane slow: from a version that did not give a slow website enough time. Once, also without another number of the version.
+	$GLOBALS['options'] = array();
+	$set();
+	$GLOBALS['options'][ GuardNgin_Schedule::VERSION ] = '1.5.5';
+	$GLOBALS['stub_admin'] = true;
+	GuardNgin_Schedule::upgrade();
+	$GLOBALS['stub_admin'] = $admin;
+	same( 'update from a version without its pace', array( array( 'hsts', 'robot-off', 'https-files' ), array() ), array( $is()[0], get_option( GuardNgin_Pace::OPTION ) ) );
 } );
 
 site( 'breaks: after the update, what the server can have refused waits for the night', static function () {

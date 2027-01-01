@@ -279,7 +279,7 @@ class GuardNgin_Check_Files {
 			$file = $job->data['todo'][0];
 			$slug = dirname( $file );
 			$done = true;
-			if ( isset( $all[ $file ] ) && in_array( $file, $t::KNOWN, true ) ) {
+			if ( isset( $all[ $file ] ) && ( method_exists( $t, 'is_known' ) ? $t::is_known( $file, $all[ $file ]['Version'] ) : in_array( $file, $t::KNOWN, true ) ) ) {
 				++$job->data['known'];
 			} elseif ( isset( $all[ $file ] ) && '.' !== $slug ) {
 				$r    = wp_remote_get( 'https://downloads.wordpress.org/plugin-checksums/' . rawurlencode( $slug ) . '/' . rawurlencode( $all[ $file ]['Version'] ) . '.json', array( 'timeout' => 8 ) );
@@ -486,6 +486,7 @@ class GuardNgin_Check_Files {
 		if ( method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
 			return null;
 		}
+		class_exists( 'GuardNgin_Below', false ) && GuardNgin_Below::mend(); // lane look156
 		$out    = self::php_rule();
 		$missed = GuardNgin_Rules::missed();
 		if ( $missed ) {
@@ -546,7 +547,7 @@ class GuardNgin_Check_Files {
 			$auto = ! $ask && ! $out;
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, ( $below ? 'The server does not look at a rule above a folder that has a .htaccess of its own' . ( $open ? ', such as ' . $t::join( $open, 5 ) : '' ) . '. ' : '' ) . ( $below && ! $open ? 'GuardNgin found no open folder, but one that gets such a file later would be open. ' : 'A PHP file that somebody gets into uploads could run. ' ) . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the images in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, ( $below ? 'The server does not look at a rule above a folder that has a .htaccess of its own' . ( $open ? ', such as ' . $t::join( $open, 5 ) : '' ) . '. ' : '' ) . ( $below && ! $open ? 'GuardNgin found no open folder, but one that gets such a file later would be open. ' : 'A PHP file that somebody gets into uploads could run. ' ) . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess' . ( $below && $open ? ', or in the .htaccess of the folder itself' : '' ) . ', tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the images in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );

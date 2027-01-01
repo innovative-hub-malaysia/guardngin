@@ -43,7 +43,7 @@ class GuardNgin_Check_Settings {
 			$empty[] = 'site icon';
 		}
 		$out[] = $empty
-			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'After a yes: Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '. Can you send us what you want there?' )
+			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '.' )
 			: $t::item( 'settings-identity', 'ok', 'Site title, tagline and icon' );
 
 		$out[] = self::address();
@@ -73,17 +73,17 @@ class GuardNgin_Check_Settings {
 		$fine  = $pp && 'publish' === get_post_status( $pp );
 		$out[] = $fine
 			? $t::item( 'settings-privacy', 'ok', 'Privacy policy page is published' )
-			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it. Do you have a text for it?' ) );
+			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it.' ) );
 
 		$out[] = GuardNgin_Comments::point(); // lane calm: with comments of readers a person decides.
 		GuardNgin_Bar::save(); // lane 153
 		$open  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')" );
 		$wait  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0' AND comment_type IN ('','comment')" );
 		$out[] = $open
-			? $t::tip( 'settings-open-comments', 'Old posts, pages and files that still accept comments: ' . $open, 'The comment form is part of the page, so ask first. The setting for new posts does not change these.', 'Visitors can still write comments under ' . $open . ' older posts or pages, and this attracts spam. May we close the comments there?' )
+			? $t::tip( 'settings-open-comments', 'Old posts, pages and files that still accept comments: ' . $open, 'The comment form is part of the page, so look at these pages first. The setting for new posts does not change these.', 'Visitors can still write comments under ' . $open . ' older posts or pages, and this attracts spam. You can close the comments there.' )
 			: $t::item( 'settings-open-comments', 'ok', 'No old post accepts comments' );
 		if ( $wait ) {
-			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Let the owner look before you delete anything.' );
+			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Look at them before you delete anything.' );
 		}
 		return $out;
 	}
@@ -186,10 +186,10 @@ class GuardNgin_Check_Settings {
 		if ( $part && in_array( $part, array_diff( $ours, $public ), true ) ) {
 			// The test address belongs to who looks after the website. With the domain of the website itself, nobody knows whose it is.
 			if ( $own ) {
-				return $t::item( 'settings-admin-email', 'ask', 'The administration email has the domain of this website, and the address for the form tests too', 'Make sure that it is an address of the owner of the website, not of the maintenance company. Settings > General.' );
+				return $t::item( 'settings-admin-email', 'ask', 'The administration email has the domain of this website, and the address for the form tests too', 'Make sure that it is your address, not the one of the company that looks after your website. Settings > General.' );
 			}
-			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests', 'It should be an address of the owner of the website, not of the maintenance company. Settings > General.' );
+			return $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests', 'It should be your address, not the one of the company that looks after your website. Settings > General.' );
 		}
-		return $t::item( 'settings-admin-email', $own ? 'ok' : 'info', $own ? 'The administration email belongs to the domain' : 'The administration email uses another domain (' . $part . ')', $own ? '' : 'Make sure that it is an address of the owner of the website.' );
+		return $t::item( 'settings-admin-email', $own ? 'ok' : 'info', $own ? 'The administration email belongs to the domain' : 'The administration email uses another domain (' . $part . ')', $own ? '' : 'Make sure that it is your address.' );
 	}
 }

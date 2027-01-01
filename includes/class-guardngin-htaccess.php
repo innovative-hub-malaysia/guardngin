@@ -160,7 +160,7 @@ class GuardNgin_Htaccess {
 	 */
 	private static function share() {
 		$from = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
-		return $from ? max( self::ASK + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
+		return $from ? max( GuardNgin_Pace::patience() + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
 	}
 
 	/**
@@ -221,8 +221,9 @@ class GuardNgin_Htaccess {
 	 * @return array See GuardNgin_Tools::get().
 	 */
 	public static function ask( $url, $hops = 0, $as_is = false ) {
-		$time = self::$until ? min( self::ASK, self::left() / ( 1 + $hops ) ) : self::ASK;
+		$time = min( GuardNgin_Pace::patience(), self::$until ? self::left() / ( 1 + $hops ) : PHP_INT_MAX ); // lane slow
 		if ( $time < 0.5 ) {
+			GuardNgin_Pace::$silent = true; // lane slow
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
 		return GuardNgin_Tools::get( $as_is ? $url : add_query_arg( 'guardngin', wp_rand(), $url ), array( 'timeout' => $time, 'redirection' => $hops, 'sslverify' => true ) );
@@ -257,7 +258,7 @@ class GuardNgin_Htaccess {
 							'say'     => $say ? $say( $r ) : null,
 						);
 					},
-					self::ASK + 1
+					GuardNgin_Pace::need() + 1 + GuardNgin_Pace::wait() // lane slow
 				);
 			}
 			$to = $r['code'] >= 300 && $r['code'] < 400 ? self::header( $r, 'location' ) : array();
@@ -586,7 +587,7 @@ class GuardNgin_Htaccess {
 			static function () use ( $file, $was, $text, $new ) {
 				return self::begin( $file, $was, $text, $new );
 			},
-			self::ASK + 3
+			GuardNgin_Pace::need() + 3 // lane slow
 		);
 		if ( ! is_array( $done ) ) {
 			return $done;

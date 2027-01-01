@@ -214,14 +214,17 @@ class GuardNgin_Aios_Copies {
 	 */
 	public static function close() {
 		$todo = array();
+		$dark = false; // lane slow
 		foreach ( self::FOLDERS as $name ) {
 			$files = self::files( $name );
-			if ( $files && ! self::foreign( $name ) && ! is_file( self::path( $name ) . '/.htaccess' ) && self::opens( $name, $files ) ) {
+			$is    = $files && ! self::foreign( $name ) && ! is_file( self::path( $name ) . '/.htaccess' ) ? self::opens( $name, $files ) : false;
+			$dark  = $dark || null === $is;
+			if ( $is ) {
 				$todo[] = $name;
 			}
 		}
 		if ( ! $todo ) {
-			return array( 'ok' => false, 'message' => 'No folder with copies of All-In-One Security is open now, or the website gave no clear answer. Nothing was changed.', 'later' => true );
+			return array( 'ok' => false, 'message' => 'No folder with copies of All-In-One Security is open now, or the website gave no clear answer. Nothing was changed.', 'later' => true ) + ( $dark ? array( 'unsure' => true ) : array() );
 		}
 		if ( ! GuardNgin_Fixes::note( array(), array( 'folders' => $todo ) ) ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin could not write down what it does, so nothing was changed.', 'later' => true );
@@ -267,7 +270,7 @@ class GuardNgin_Aios_Copies {
 				GuardNgin_Runner::replace( 'security', $item );
 			}
 		}
-		return array( 'ok' => (bool) $in, 'message' => trim( $say ) ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $wait ? array( 'later' => true ) : array() );
+		return array( 'ok' => (bool) $in, 'message' => trim( $say ) ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $wait ? array( 'later' => true, 'unsure' => true /* lane slow */ ) : array() );
 	}
 
 	/**

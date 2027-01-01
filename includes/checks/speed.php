@@ -117,8 +117,8 @@ class GuardNgin_Check_Speed {
 			$t::tip(
 				'speed-animation',
 				'The first part of the home page appears with an animation',
-				'After a yes: press the button. The page itself stays as it is. By hand: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
-				'The first image on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.',
+				'The button changes nothing on the page itself. By hand: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
+				'The first image on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. GuardNgin can show it at once, without the animation. The rest of the page stays as it is.',
 				'still-start'
 			),
 		);

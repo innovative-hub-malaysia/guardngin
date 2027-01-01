@@ -111,9 +111,9 @@ class GuardNgin_Privacy {
 			return array( 'ok' => false, 'message' => 'GuardNgin found ' . count( $pages ) . ' pages that can be it, so it did not choose. Nothing was changed.', 'later' => true );
 		}
 		$id = key( $pages );
-		$r  = GuardNgin_Tools::get( get_permalink( $id ) );
+		$r  = GuardNgin_Tools::get( get_permalink( $id ), array( 'timeout' => GuardNgin_Pace::MOST /* lane slow: it is the only question */ ) );
 		if ( 200 !== $r['code'] ) {
-			return array( 'ok' => false, 'message' => 'The page did not open for a visitor: it ' . GuardNgin_Tools::answer( $r ) . '. Nothing was changed.', 'later' => true );
+			return array( 'ok' => false, 'message' => 'The page did not open for a visitor: it ' . GuardNgin_Tools::answer( $r ) . '. Nothing was changed.', 'later' => true ) + ( $r['code'] ? array() : array( 'unsure' => true ) ); // lane slow
 		}
 		return array( 'new' => array( self::OPTION => (string) $id ), 'message' => 'The page "' . mb_substr( $pages[ $id ], 0, 60 ) . '" is the privacy policy page of this website now. The page itself was not changed. A link to it can appear on the login page, and in the footer when the design has a place for it. WordPress lets only administrators change this page from now on.' );
 	}

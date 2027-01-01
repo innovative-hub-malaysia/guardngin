@@ -225,9 +225,11 @@ class GuardNgin_Rights {
 		if ( null === self::owner() ) {
 			return array( 'ok' => false, 'message' => self::no_owner() . ' Nothing was changed.' );
 		}
-		$by = self::by( self::who() );
+		// lane slow: when this answer took so long that none is left for the test, the next request begins with it.
+		$known = GuardNgin_Pace::known( 'rights' );
+		$by    = $known ? 'own' : self::by( self::who() );
 		if ( 'own' === $by ) {
-			return null;
+			return $known || GuardNgin_Job::left() >= GuardNgin_Pace::need() || ! GuardNgin_Pace::know( 'rights' ) ? null : GuardNgin_Pace::once_more();
 		}
 		return 'other' === $by
 			? array( 'ok' => false, 'message' => 'PHP runs here as another user than the owner of the files. Nothing was changed.' )
@@ -340,7 +342,8 @@ class GuardNgin_Rights {
 		}
 		// A second time: one answer can get lost.
 		if ( 'own' !== self::by( self::who() ) && 'own' !== self::by( self::who() ) ) {
-			return array( 'ok' => false, 'message' => 'The website did not answer after the change.' . self::say_back( self::back( $done ) ), 'later' => true );
+			// lane slow: an error is an answer, too. Without one nobody knows if it was the change.
+			return array( 'ok' => false, 'message' => 'The website did not answer after the change.' . self::say_back( self::back( $done ) ), 'later' => true ) + ( GuardNgin_Check_Php::$code ? array() : array( 'unsure' => true ) );
 		}
 		$say  = array();
 		$many = array();

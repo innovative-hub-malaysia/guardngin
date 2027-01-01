@@ -42,6 +42,7 @@ class GuardNgin_Watch {
 	const EVENTS = array(
 		'watch-admin-new'        => array( 'user', 'urgent', 'New administrator that is not in the list of known ones' ),
 		'watch-admin-known'      => array( 'user', 'info', 'A known person became administrator' ),
+		'watch-admin-gone'       => array( 'user', 'info', 'Somebody is no administrator any more' ), // lane look156
 		'watch-admin-email'      => array( 'user', 'todo', 'The email address of an administrator was changed' ),
 		'watch-admin-password'   => array( 'user', 'todo', 'The password of an administrator was changed' ),
 		'watch-admin-double'     => array( 'user', 'urgent', 'Two accounts have the login name of one administrator' ),
@@ -104,7 +105,8 @@ class GuardNgin_Watch {
 		add_action( 'update_option_' . $GLOBALS['wpdb']->get_blog_prefix() . 'user_roles', GuardNgin_Quiet::hook( array( __CLASS__, 'roles' ) ), 10, 2 ); // lane 155
 		add_action( 'granted_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin' ) ) );
 		add_action( 'revoked_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin_gone' ) ) );
-		add_action( 'deleted_user', GuardNgin_Quiet::hook( array( __CLASS__, 'user_gone' ) ) );
+		add_action( 'deleted_user', GuardNgin_Quiet::hook( array( __CLASS__, 'user_gone' ) ), 10, 3 );
+		add_action( 'remove_user_from_blog', GuardNgin_Quiet::hook( array( __CLASS__, 'user_leaves' ) ), 10, 2 ); // lane look156
 		add_action( 'profile_update', GuardNgin_Quiet::hook( array( __CLASS__, 'profile' ) ), 10, 2 );
 		add_action( 'wp_set_password', GuardNgin_Quiet::hook( array( __CLASS__, 'password' ) ), 10, 3 );
 		add_action( 'activated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'plugin_on' ) ) );
@@ -832,6 +834,8 @@ class GuardNgin_Watch {
 		}
 		if ( $is && ! $was ) {
 			self::new_admin( $user );
+		} elseif ( $was && ! $is ) {
+			self::admin_gone( get_userdata( $user ) ); // lane look156
 		}
 	}
 
@@ -875,10 +879,42 @@ class GuardNgin_Watch {
 	/**
 	 * A deleted user is no surprise for the next comparison.
 	 *
-	 * @param int $user User.
+	 * @param int           $user User.
+	 * @param int|null      $to   Who gets the posts.
+	 * @param WP_User|false $was  The user as it was.
 	 */
-	public static function user_gone( $user ) {
+	public static function user_gone( $user, $to = null, $was = false ) {
 		self::note( 'admins', $user, null );
+		if ( is_object( $was ) && self::is_administrator( $was ) ) {
+			self::admin_gone( $was );
+		}
+	}
+
+	/**
+	 * lane look156. Somebody takes a user out of one website of a network. The account itself stays.
+	 *
+	 * @param int $user User.
+	 * @param int $site Website.
+	 */
+	public static function user_leaves( $user, $site ) {
+		$u = get_userdata( $user );
+		// This comes before the rights go. WordPress is at that website already.
+		if ( (int) $site === get_current_blog_id() && $u && in_array( 'administrator', (array) $u->roles, true ) ) {
+			self::note_user( $user, is_super_admin( $user ), false );
+			self::admin_gone( $u );
+		}
+	}
+
+	/**
+	 * lane look156. One line in History: an administrator was deleted, or lost the role. Who did it stands in every event. Nothing to do, so
+	 * also when the administrators are not confirmed yet.
+	 *
+	 * @param WP_User|false $u User.
+	 */
+	private static function admin_gone( $u ) {
+		if ( $u ) {
+			self::event( 'watch-admin-gone', array( 'login' => (string) $u->user_login, 'user_id' => (int) $u->ID ), (int) $u->ID );
+		}
 	}
 
 	/**

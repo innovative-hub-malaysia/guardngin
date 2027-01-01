@@ -203,7 +203,7 @@ group( 'B2', static function () {
 	same( 'B2 other form plugins are listed', array( array( 'forms-other-wpforms', 'info', 'WPForms on 2 pages: not tested yet by GuardNgin' ) ), array_map( static function ( $x ) {
 		return array( $x['id'], $x['status'], $x['title'] );
 	}, $i ) );
-	same( 'B2 words for everybody', array( 0, 1 ), array( preg_match( '~IHTEST~', $i[0]['detail'] ), preg_match( '~A person must test this one\. The email of the test goes to the client\.~', $i[0]['detail'] ) ) );
+	same( 'B2 words for everybody', array( 0, 1 ), array( preg_match( '~IHTEST~', $i[0]['detail'] ), preg_match( '~Please test this one yourself: the email of the test comes to your mailbox~', $i[0]['detail'] ) ) );
 	same( 'B2 no problem, no alert', array(), GuardNgin_Runner::problems( array( 'forms' => array( 'items' => $i ) ) ) );
 	foreach ( array( 'README.md', 'readme.txt' ) as $f ) {
 		if ( is_file( GUARDNGIN_DIR . $f ) ) {

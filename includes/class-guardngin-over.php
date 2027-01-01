@@ -276,7 +276,8 @@ class GuardNgin_Over {
 		foreach ( isset( $sum['groups'] ) ? $sum['groups'] : self::recent( self::groups( $sum['list'] ) ) as $g ) {
 			$g += self::judge( $g, $now, $seen ? min( $seen, $now - HOUR_IN_SECONDS ) : $now - HOUR_IN_SECONDS, (bool) $blind );
 			// The second one: it was older than 7 days, and has got over since recent().
-			if ( ( $g['over'] && ! $blind && count( $open ) === count( $pages ) ) || ( ! $g['n'] && ! $g['goes'] ) ) {
+			// lane slow: the raise of the memory was tested with pages already. So only a page with an error speaks against it.
+			if ( ( $g['over'] && ! $blind && ( count( $open ) === count( $pages ) || ( ! empty( $g['raised'] ) && ! $bad ) ) ) || ( ! $g['n'] && ! $g['goes'] ) ) {
 				$over[] = $g;
 			} else {
 				$still[] = $g;
@@ -302,7 +303,7 @@ class GuardNgin_Over {
 		$doors   = array_intersect( array( 'REST API', 'admin-ajax' ), array_keys( $pages, 'error', true ) );
 		$hour    = 0;
 		foreach ( $still as $g ) {
-			$hour += $g['update'] || $g['change'] ? 0 : count( array_filter( $g['times'], static function ( $time ) use ( $now ) {
+			$hour += $g['update'] || $g['change'] || ! empty( $g['raised'] ) /* lane slow */ ? 0 : count( array_filter( $g['times'], static function ( $time ) use ( $now ) {
 				return $time > $now - HOUR_IN_SECONDS;
 			} ) );
 		}
@@ -378,22 +379,26 @@ class GuardNgin_Over {
 	 *
 	 * @param array $list Errors of the last 90 days.
 	 * @return array Sign => group, the newest first: what, file, way, sent (time of the last one that a visitor sent, 0 = none), times,
-	 *               n (in the last 7 days), first, last, memory.
+	 *               n (in the last 7 days), first, last, memory, raised (lane slow: see raised()).
 	 */
 	public static function groups( $list ) {
-		$now = time();
-		$out = array();
+		$now    = time();
+		$out    = array();
+		$raised = self::raised();
 		foreach ( $list as $e ) {
 			// Another number is the same error: how much memory was missing, or the line after a small change in the file.
 			$key  = substr( hash( 'sha256', $e['way'] . '|' . self::near( $e['file'] ) . '|' . preg_replace( '~\d+~', '#', $e['text'] ) ), 0, 16 );
-			$out += array( $key => array( 'what' => $e['text'], 'file' => $e['file'], 'way' => $e['way'], 'sent' => 0, 'times' => array(), 'memory' => 0 === strpos( $e['text'], 'Allowed memory size' ) ) );
+			$old  = $e['time'] <= $raised[0] && preg_match( '~^Allowed memory size of (\d+) bytes exhausted~', $e['text'], $m ) && (int) $m[1] < $raised[1];
+			$key .= $old ? '+' : ''; // The same error after the raise is another one, and not over.
+			$out += array( $key => array( 'what' => $e['text'], 'file' => $e['file'], 'way' => $e['way'], 'sent' => 0, 'times' => array(), 'memory' => 0 === strpos( $e['text'], 'Allowed memory size' ), 'raised' => $old ) );
 
 			$out[ $key ]['times'][] = $e['time'];
 			$out[ $key ]['sent']    = max( $out[ $key ]['sent'], empty( $e['sent'] ) ? 0 : $e['time'] );
 		}
 		foreach ( self::kept() as $key => $r ) {
-			$known = array_filter( $r['days'], static function ( $time ) use ( $now ) {
-				return $time > $now - self::KEEP && $time <= $now;
+			$from  = isset( $out[ $key . '+' ] ) ? $raised[0] : 0; // lane slow: those days are in the other group.
+			$known = array_filter( $r['days'], static function ( $time ) use ( $now, $from ) {
+				return $time > max( $from, $now - self::KEEP ) && $time <= $now;
 			} );
 			if ( ! $known ) {
 				continue;
@@ -418,6 +423,23 @@ class GuardNgin_Over {
 	}
 
 	/**
+	 * lane slow. GuardNgin has given PHP more memory and has tested it: what stopped before that because a smaller memory was full is over at
+	 * once. The point about the memory says the same.
+	 *
+	 * @return array Time until which an error is from before, 0 = nothing was raised, and bytes that a page has now.
+	 */
+	private static function raised() {
+		$all = GuardNgin_Runner::results();
+		$is  = array_column( isset( $all['php']['items'] ) ? $all['php']['items'] : array(), null, 'id' );
+		$is  = isset( $is['php-memory'] ) ? $is['php-memory'] : array();
+		if ( empty( $is['own'] ) || empty( $is['fine'] ) || empty( $is['has'] ) ) {
+			return array( 0, 0 );
+		}
+		// PHP reads a changed .user.ini again after 5 minutes. See GuardNgin_Check_Php::room().
+		return array( $is['fine'] + 10 * MINUTE_IN_SECONDS, GuardNgin_Tools::bytes( $is['has'] ) );
+	}
+
+	/**
 	 * Those that somebody must hear of: of the last 7 days, and older ones that come back after a longer pause than that.
 	 *
 	 * @param array $groups See groups().
@@ -437,7 +459,7 @@ class GuardNgin_Over {
 	 */
 	public static function remember( $groups ) {
 		$rows = array();
-		foreach ( $groups as $key => $g ) {
+		foreach ( wp_list_filter( $groups, array( 'raised' => true ), 'NOT' ) as $key => $g ) { // lane slow: what is over is not remembered.
 			$days = array();
 			foreach ( self::real( $g['times'] ) as $time ) {
 				$days[ gmdate( 'Ymd', $time ) ] = $time;
@@ -525,8 +547,11 @@ class GuardNgin_Over {
 		$wait = (int) ( 1.5 * $pause );
 		$need = max( self::LONG, $wait );
 		// One enquiry can be lost already, and the next one with it.
-		$lost = $g['sent'] > $now - WEEK_IN_SECONDS && ! $update && ! $change;
-		if ( $update ) {
+		$raised = ! empty( $g['raised'] ); // lane slow
+		$lost   = $g['sent'] > $now - WEEK_IN_SECONDS && ! $update && ! $change && ! $raised;
+		if ( $raised ) {
+			$need = 0;
+		} elseif ( $update ) {
 			$need = self::SHORT;
 		} elseif ( $change ) {
 			// A new file can have the same mistake: what came once a day is watched for more than a day all the same.
@@ -534,14 +559,16 @@ class GuardNgin_Over {
 		}
 		$quiet = $now - $g['last'];
 		$over  = $quiet >= $need && ! $lost && ( 'timer' !== $g['way'] || self::timer_ran( $g['last'], $now ) );
-		$goes  = ! $over && ! $update && ! $change && ( $lost || $g['last'] > $from || $pause > HOUR_IN_SECONDS || ( $blind && $quiet < DAY_IN_SECONDS ) );
+		$goes  = ! $over && ! $update && ! $change && ! $raised && ( $lost || $g['last'] > $from || $pause > HOUR_IN_SECONDS || ( $blind && $quiet < DAY_IN_SECONDS ) );
 		$all   = count( $g['times'] );
 		$days  = count( array_unique( array_map( static function ( $time ) {
 			return gmdate( 'Ymd', $time );
 		}, $g['times'] ) ) );
 		$say   = rtrim( $g['what'], '. ' ) . '. ' . ( 1 === $all ? 'Once, ' : ( $all > $g['n'] && $days > 1 ? 'On ' . $days . ' different days in the last 90 days, last ' : $all . ' times, last ' ) ) . wp_date( 'Y-m-d H:i', $g['last'] );
 		$say  .= $part ? ' (' . $part['name'] . ').' : '.';
-		if ( $over ) {
+		if ( $raised ) {
+			$say .= ' That was before GuardNgin gave PHP more memory.';
+		} elseif ( $over ) {
 			$say .= $update ? ' It came in the minutes of the update of ' . $update . ', and not after it.' : ( $change ? ' ' . $change['over'] : ' It has not come back since.' );
 		} else {
 			$last = $all > 1 ? ' It began ' . wp_date( 'Y-m-d H:i', $g['first'] ) . '.' : '';

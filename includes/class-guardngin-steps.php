@@ -123,7 +123,8 @@ class GuardNgin_Steps {
 		}
 		$key = self::$at[0] . ++self::$at[1] . ' ' . $name;
 		if ( ! isset( self::$work['steps'][ $key ] ) ) {
-			if ( $need && self::$did && GuardNgin_Htaccess::left() < $need ) {
+			// lane slow: PHP has used some of its time before this work, too.
+			if ( $need && self::$did && min( GuardNgin_Htaccess::left(), GuardNgin_Job::left() ) < $need ) {
 				throw new GuardNgin_Later();
 			}
 			self::$did                   = self::$did || $need > 0;
@@ -196,7 +197,9 @@ class GuardNgin_Steps {
 	 * @return string Reason, empty when it is not.
 	 */
 	public static function too_slow() {
-		return self::$work && self::$work['slow'][1] >= self::SLOWEST ? 'A page needs ' . (int) round( self::$work['slow'][1] ) . ' seconds or more without a cache. GuardNgin does this only up to 8 seconds, because the website is tested after the change. Look in "Speed" first.' : '';
+		// lane slow: when a page usually needs less here, two busy moments are not the website.
+		$usual = GuardNgin_Pace::usual();
+		return self::$work && self::$work['slow'][1] >= self::SLOWEST && ( ! $usual || $usual >= self::SLOWEST ) ? 'A page needs ' . (int) round( self::$work['slow'][1] ) . ' seconds or more without a cache. GuardNgin does this only up to 8 seconds, because the website is tested after the change. Look in "Speed" first.' : '';
 	}
 
 	/**

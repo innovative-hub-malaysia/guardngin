@@ -46,7 +46,7 @@ class GuardNgin_Check_Content {
 			}
 			if ( count( $rows ) < 500 ) {
 				$n = $job->data['gone_n'];
-				return array( $t::item( 'content-media', $n ? 'ask' : 'ok', $n ? 'In the media library, but the file is gone: ' . $n : 'All ' . $job->data['n'] . ' media files exist', $n ? $t::join( $job->data['gone'], 6 ) . '. Look in an older backup, or ask the owner.' : '' ) + ( $n ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $base, $job->data['gone'] ) ) ) ) : array() ) );
+				return array( $t::item( 'content-media', $n ? 'ask' : 'ok', $n ? 'In the media library, but the file is gone: ' . $n : 'All ' . $job->data['n'] . ' media files exist', $n ? $t::join( $job->data['gone'], 6 ) . '. Look in an older backup, or upload the file again.' : '' ) + ( $n ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $base, $job->data['gone'] ) ) ) ) : array() ) );
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
@@ -866,7 +866,7 @@ class GuardNgin_Check_Content {
 		}
 		return array(
 			$list
-				? $t::tip( 'content-tests', 'Test pages that visitors can see: ' . count( $list ), $t::join( $list ) . '. After a yes: set them to draft, do not delete.', 'Your website still has pages that look like a test: ' . $t::join( $list, 5 ) . '. Visitors and Google can see them. May we hide them?' )
+				? $t::tip( 'content-tests', 'Test pages that visitors can see: ' . count( $list ), $t::join( $list ) . '. Set them to draft, do not delete them.', 'Your website still has pages that look like a test: ' . $t::join( $list, 5 ) . '. Visitors and Google can see them.' )
 				: $t::item( 'content-tests', 'ok', 'No test pages in public' ),
 		);
 	}
@@ -921,11 +921,11 @@ class GuardNgin_Check_Content {
 			$wait       += 200 === $r['code'] ? GuardNgin_Output::waiting( $r['body'] ) : 0;
 		}
 		if ( $wait ) {
-			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. After a yes: press the button. The page itself stays as it is. Or upload it to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. May we load it only when somebody presses play? A video without a cover image shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) );
+			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. The button changes nothing on the page itself. Or upload the video to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. GuardNgin can load it only when somebody presses play. A video without a cover image shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) );
 		}
 		if ( $seen && GuardNgin_Output::on( 'videos' ) ) {
 			return array( $t::item( 'content-videos', 'info', $title, $t::join( $list ) . '. GuardNgin loads a video that waits for a click only when somebody plays it.' ) );
 		}
-		return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. After a yes: upload it to YouTube or Vimeo, and put that player on the page.', 'Your website plays a large video from its own server: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. May we play it from YouTube or Vimeo instead? The player looks a little different.' ) );
+		return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. Upload it to YouTube or Vimeo, and put that player on the page.', 'Your website plays a large video from its own server: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. It can play from YouTube or Vimeo instead. The player looks a little different.' ) );
 	}
 }

@@ -910,10 +910,16 @@ group( 'truth: after an update of GuardNgin', static function () {
 	same( 'update: something to do stays the first thing, and the page says that more can come', array( '1 thing to do', $say . 'Last check today.' ), array( gn_top( $was() )['title'], gn_top( $was() )['line'] ) );
 	$GLOBALS['cron'][ $S::HOOK ] = time() + 7 * MINUTE_IN_SECONDS;
 	same( 'update: soon', 'GuardNgin was updated. The complete check comes in some minutes. Last check today.', gn_top( $was() )['line'] );
+	// lane look156: while it works, the card says where it is, see test-card.php. These are about one that rests for some minutes.
+	$rest = static function () use ( $R ) {
+		update_option( $R::ROUND, array( 'on' => time() - $R::MOVES - 5 ) + get_option( $R::ROUND ) );
+	};
 	$R::begin( 'weekly' );
+	$rest();
 	same( 'update: while it runs', 'GuardNgin was updated. The complete check is still going on. Last check today.', gn_top( $was() )['line'] );
 	delete_option( $R::ROUND );
 	$R::begin( 'daily' );
+	$rest();
 	same( 'update: a short one is not the complete one', 'GuardNgin was updated. The complete check comes in some minutes. Last check today.', gn_top( $was() )['line'] );
 	delete_option( $R::ROUND );
 	unset( $GLOBALS['cron'][ $S::HOOK ] );
@@ -926,6 +932,7 @@ group( 'truth: after an update of GuardNgin', static function () {
 	same( 'update: without an update it did not run', array( '1 thing to do', '16 of 17', array( '1 check did not run' ) ), $less( GUARDNGIN_VERSION ) );
 	// The first complete round of a new website: no word of an update.
 	$R::begin( 'weekly' );
+	$rest();
 	same( 'first round: the rest is still to come', array( 'Nothing to do', '16 of 17', array() ), $less( GUARDNGIN_VERSION ) );
 	same( 'first round: and that is said', 'The complete check is still going on. Last check today.', gn_top( GuardNgin_Board::board() )['line'] );
 	update_option( $R::ROUND, array( 'started' => time() - 2 * DAY_IN_SECONDS ) + get_option( $R::ROUND ) );
@@ -1092,7 +1099,7 @@ group( 'truth: words that say no more than the check', static function () {
 		array( 'forms-page-9', 'Form "Contact": its script is missing on the page', '', 'A contact form may not work on its page', false, 'To do' ),
 		array( 'updates-itself', 'WordPress took the new version of GuardNgin back', '', 'GuardNgin is not the newest version', false ),
 		array( 'email-spf', 'SPF: no record', '', 'The domain does not say correctly who may send its emails', false, 'To do' ),
-		array( 'email-dkim', 'DKIM: no key found', '', 'GuardNgin does not see a signature for the emails of this company', false ),
+		array( 'email-dkim', 'DKIM: no key found', '', 'GuardNgin does not see a signature for your emails', false ),
 		array( 'email-dmarc', 'DMARC: no record', '', 'The domain does not say what to do with false emails', false ),
 		array( 'settings-admin-email', 'The administration email has the domain of this website, and the address for the form tests too', '', 'Nobody has checked who gets the messages of WordPress', false, 'To do' ),
 		array( 'pictures-cdn', 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', '', 'New images get no small copy', false ),

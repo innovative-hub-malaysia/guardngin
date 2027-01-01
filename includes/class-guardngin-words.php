@@ -25,22 +25,33 @@ class GuardNgin_Words {
 		'"This is known"'         => '"It is all right"',
 		'"Email log"'             => '"Sent emails"',
 		'"Signs of a hack"'       => '"Break-in check"',
-		// The reader may be the client. The data and the report keep their words.
+		// lane look156. Who reads this owns the website. Versions before 1.5.6 saved it in other words, in History and in the last results.
 		'the client'                          => 'this company',
 		'The client'                          => 'This company',
 		'after the client was told'           => 'and whoever reads its email must know about it',
 		'the list to the client'              => 'the list to the person who answers enquiries',
 		'ask the client if'                   => 'ask the person who answers enquiries if',
-		'the client uses ManageWP on their own' => 'somebody of this company uses ManageWP',
+		'the client uses ManageWP on their own' => 'you use ManageWP yourself',
 		'give them to the client'             => 'give them to the person who answers enquiries',
-		'of a test never goes to the client'  => 'of a test never goes to the mailbox for real questions',
+		'of a test never goes to the client'  => 'of a test never goes to your mailbox for real questions',
+		'The client has these enquiries now'  => 'You have these enquiries now',
+		'The client has the old enquiries now' => 'You have the old enquiries now',
+		'the client knows'                    => 'you know',
+		'The client is losing enquiries'      => 'You are losing enquiries',
+		'The client may be losing enquiries'  => 'You may be losing enquiries',
+		'The client gets no enquiries'        => 'You get no enquiries',
+		'somebody of the team, or a hacker'   => 'a colleague, or a hacker',
+		'Then tell the team.'                 => 'Then press "Need help?" and tell us.',
+		'Tell the team, and do not'           => 'Press "Need help?" and tell us, and do not',
+		', the team does it with a full copy of its own' => ', it can only go by hand, after a full copy',
+		'the owner of the website decides'    => 'you decide',
 		// Saved by versions before 1.5.3. Only whole parts of our own sentences: a page of the website can have this name in its title.
 		'Innovative Hub does not use ManageWP any more' => 'ManageWP is not in use any more',
 		'lost them: ask Innovative Hub first.' => 'lost them: press "Need help?" and ask us first.',
-		'own copy, Innovative Hub does it '   => 'own copy, the team does it ',
+		'own copy, Innovative Hub does it with a full copy of its own' => 'own copy, it can only go by hand, after a full copy',
 		'The copy stays. Ask Innovative Hub.' => 'The copy stays. Press "Need help?" and tell us.',
 		'Tell the team of Innovative Hub.'    => 'Press "Need help?" and tell us.',
-		'until Innovative Hub has moved them' => 'until the team has moved them',
+		'until Innovative Hub has moved them' => 'until they are moved',
 	);
 
 	/**

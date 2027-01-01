@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.5
+Stable tag: 1.5.6
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,7 @@ Your website, cared for every day. GuardNgin watches over security, backups, spe
 
 GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, images, settings, clean-up, email records, contact forms, content, errors, the email log, and enquiries with the website's email.
 
-The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, with a sentence to send to the owner. GuardNgin never does those.
+The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, and you decide. GuardNgin never does those by itself.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
@@ -49,6 +49,17 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.6 =
+
+* While a check runs, the card shows it: a ring that fills, which part is being looked at, and "Checking" or "Waiting" beside every area. It is there too when the check runs by itself, and after you open the page again.
+* "See recommendations" beside "Check and fix", when nothing is to do and there is something that you could improve.
+* The version stands beside the name at the top.
+* The page speaks to you, the owner of the website. Questions such as "Did the client say yes?" are gone, and a recommendation says what you can do and why.
+* Websites that answer slowly get their repairs too: GuardNgin waits longer for an answer, works in several steps, and tries once more when a repair got no answer. No answer is not taken as "it does not work" any more.
+* PHP files are refused also in folders of uploads that have rules of their own, now on LiteSpeed servers too. GuardNgin tries three ways, each tested on the website, and History says which one works here.
+* The paid version of UpdraftPlus is known, and does not stand under the plugins that cannot be compared any more.
+* History says when an administrator was deleted or lost the role, and who did it.
 
 = 1.5.5 =
 

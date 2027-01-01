@@ -176,7 +176,7 @@ group( 'tables: a shop that is gone', static function () {
 	$rest  = array( 'ab_posts' => 9, 'ab_wfconfig' => 200, 'ab_wfhits' => 50, 'ab_wfls_settings' => 9, 'ab_itsec_logs' => 7, 'ab_itsec_lockouts' => 0 );
 	house( $files, array( 'ab_wc_category_lookup' => 3, 'ab_wc_product_meta_lookup' => 4 ) + $shop + $rest );
 	$say = tables();
-	same( 'shop: the tables with rows first, the empty ones as a number', 'ask Tables with visitor data of a plugin that is gone: 2 | ab_wc_category_lookup, ab_wc_product_meta_lookup. Without rows, so not in this list: 10. No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.', $say['house-client-tables'] );
+	same( 'shop: the tables with rows first, the empty ones as a number', 'ask Tables with visitor data of a plugin that is gone: 2 | ab_wc_category_lookup, ab_wc_product_meta_lookup. Without rows, so not in this list: 10. No plugin or theme here names them. Enquiries or orders. Do not delete them without a copy. Ask the hosting company for an export of these tables first.', $say['house-client-tables'] );
 	same( 'shop: Solid Security is gone, Wordfence is not', array( 1, 0 ), array( preg_match( '~gone: 2 \| ab_itsec_logs, ab_itsec_lockouts \(no rows\)\. ~', $say['house-old-tables'] ), preg_match( '~ab_wf~', implode( $say ) ) ) );
 
 	house( $files, $shop + $rest );

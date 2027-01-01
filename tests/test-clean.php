@@ -493,7 +493,7 @@ group( 'clean: a table that is too large for the copy stays, also with a complet
 			return is_array( $shape ) ? 'goes' : $shape;
 		}, GuardNgin_Clean::shapes( 'wordfence', $tables ) );
 	};
-	$no  = 'too large for an own copy, the team does it with a full copy of its own';
+	$no  = 'too large for an own copy';
 	same( 'large: alone', array( 'ab_d' => $no ), $say( 'ab_d' ) );
 	same( 'large: together, and a small one still goes', array( 'ab_a' => 'goes', 'ab_b' => $no, 'ab_c' => 'goes' ), $say( 'ab_a', 'ab_b', 'ab_c' ) );
 	$GLOBALS['options'][ GuardNgin_Fixes::OFF ] = array( 'clean-wordfence' => array( 'why' => 'failed', 'time' => time(), 'message' => "Nothing was deleted: table ab_a ($no).", 'until' => 0 ) );

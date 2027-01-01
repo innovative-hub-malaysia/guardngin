@@ -20,6 +20,9 @@ class GuardNgin_Check_Security {
 
 	const AIOS = 'all-in-one-wp-security-and-firewall/wp-security.php';
 
+	/** lane slow: so often the home page answers with an error before GuardNgin says that it does not open. */
+	const HOME = 3;
+
 	/**
 	 * All-In-One Security settings that must be on: name => words for a person.
 	 *
@@ -237,7 +240,7 @@ class GuardNgin_Check_Security {
 		}
 		$role  = (string) get_option( 'default_role', 'subscriber' );
 		$state = GuardNgin_Fixes::judge_role( $role );
-		$out[] = 'tip' === $state ? $t::tip( 'security-default-role', 'New users can write on the website: they get the role ' . $role, 'Correct when new users are writers. The normal role is subscriber, in a shop customer.', 'New users of your website can write articles at once. Do you need that? If not, they should only be able to read. May we change that?' ) : $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'GuardNgin does not know this role. Look at what it may do. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
+		$out[] = 'tip' === $state ? $t::tip( 'security-default-role', 'New users can write on the website: they get the role ' . $role, 'Correct when new users are writers. The normal role is subscriber, in a shop customer.', 'New users of your website can write articles at once. When you do not need that, they should only be able to read.' ) : $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'GuardNgin does not know this role. Look at what it may do. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
 
 		$aios  = get_option( 'aio_wp_security_configs' );
 		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
@@ -834,16 +837,29 @@ class GuardNgin_Check_Security {
 	/**
 	 * Headers of the home page.
 	 *
-	 * @return array
+	 * lane slow: one error is a moment, and no closed website. So the page is asked again, and only when it never opens there is a point. When
+	 * it opens now and then, GuardNgin_Over says that.
+	 *
+	 * @param GuardNgin_Job|null $job Its job. The questions after the first one can need a request of their own.
+	 * @return array|null
 	 */
-	public static function home_page() {
+	public static function home_page( $job = null ) {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		$r   = GuardNgin_Sight::aside(
-			static function () {
-				return GuardNgin_Tools::get( home_url( '/' ) ); // No answer is the finding here.
+		$n   = $job && isset( $job->data['home'] ) ? $job->data['home'] : 0;
+		$did = false;
+		do {
+			if ( $did && $job && ! GuardNgin_Job::more( 6 ) ) {
+				$job->data['home'] = $n;
+				return null;
 			}
-		);
+			$did = true;
+			$r = GuardNgin_Sight::aside(
+				static function () {
+					return GuardNgin_Tools::get( home_url( '/' ) ); // No answer is the finding here.
+				}
+			);
+		} while ( 200 !== $r['code'] && ++$n < ( $r['code'] ? self::HOME : 2 ) ); // Without an answer each one takes long.
 		if ( 200 !== $r['code'] ) {
 			$out[] = $t::item( 'security-home-page', 'ask', 'The home page ' . $t::answer( $r ), ( $r['error'] ? $r['error'] . '. ' : '' ) . 'Asked by the server itself. Look with a browser too. When the page opens there, ask the hosting company whether the server may open its own website.' ) + GuardNgin_Ignored::exact( array( $r['code'] ) );
 			return $out;

@@ -72,6 +72,10 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_transient( 'guardngin_memory_tries' );
 		delete_option( 'guardngin_memory_copy' );
 		wp_clear_scheduled_hook( 'guardngin_memory' );
+		delete_option( 'guardngin_pace' ); // lane slow
+		// lane slow
+		delete_transient( 'guardngin_twice' );
+		delete_transient( 'guardngin_known' );
 		// lane clean: the copies of what removed plugins left behind, and the list of them.
 		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
 			delete_option( 'guardngin_' . $name );

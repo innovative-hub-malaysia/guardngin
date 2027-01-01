@@ -158,11 +158,92 @@
 		}
 	}
 
-	// The small copies of pictures are made now: how far they are, every few seconds, while somebody looks at the page.
+	// lane look156. A check runs: the card at the top says where it is, and so does every area. What was there before is kept, because a
+	// check can also end without news. What moves is CSS, and it must not start again: so only numbers and words change.
+	var before = null;
+	var shown = {};
+	function mark( id, html ) {
+		var is = area( 'area-' + id ) && area( 'area-' + id ).querySelector( 'summary > .gn-is' );
+		if ( is && shown[ id ] !== html ) {
+			shown[ id ] = html;
+			is.outerHTML = html;
+		}
+	}
+	function paint( run ) {
+		var top = board.querySelector( '.gn-top' );
+		var now, high;
+		if ( ! top ) {
+			return;
+		}
+		if ( ! top.matches( '.gn-running' ) ) {
+			high = top.offsetHeight;
+			now = document.createElement( 'div' );
+			now.innerHTML = gn.run.card;
+			now = now.firstChild;
+			now.style.minHeight = high + 'px';
+			before = { top: top, areas: {} };
+			Object.keys( gn.modules ).forEach( function ( id ) {
+				var is = area( 'area-' + id ) && area( 'area-' + id ).querySelector( 'summary > .gn-is' );
+				before.areas[ id ] = is ? is.outerHTML : '';
+			} );
+			shown = {};
+			board.classList.remove( 'gn-doubt' );
+			top.replaceWith( now );
+			top = now;
+			top.querySelector( 'h1' ).focus( { preventScroll: true } );
+		}
+		top.querySelector( '.gn-fill' ).setAttribute( 'stroke-dashoffset', 100 - Math.round( 100 * run.done / run.all ) );
+		top.querySelector( '.gn-ring > span' ).textContent = Math.min( run.done + 1, run.all );
+		top.querySelector( '.gn-now' ).textContent = run.text;
+		Object.keys( run.states ).forEach( function ( id ) {
+			mark( id, run.states[ id ] );
+		} );
+	}
+	// The check is over. With news the card changes to the result, in the same height. Without news everything is as before.
+	function over( data ) {
+		var top = board.querySelector( '.gn-running' );
+		var high = top ? top.offsetHeight : 0;
+		if ( data && data.html ) {
+			put( data );
+			top = board.querySelector( '.gn-top' );
+			if ( high && top && ! top.matches( '.gn-running' ) ) {
+				top.style.minHeight = high + 'px';
+				top.classList.add( 'gn-fresh' );
+			}
+		} else if ( top && before ) {
+			top.replaceWith( before.top );
+			Object.keys( before.areas ).forEach( function ( id ) {
+				if ( shown[ id ] && before.areas[ id ] ) {
+					mark( id, before.areas[ id ] );
+				}
+			} );
+		}
+		before = null;
+		shown = {};
+	}
+	// An area that is done: its new row, out of the page that the server sends with every answer.
+	function done( id, html ) {
+		var page = document.createElement( 'template' );
+		var row = area( 'area-' + id );
+		var at = !! row && row.contains( document.activeElement );
+		page.innerHTML = html || '';
+		page = page.content.querySelector( '.gn-area[data-key="area-' + id + '"]' );
+		if ( row && page ) {
+			page.classList.add( 'gn-fresh' );
+			row.replaceWith( page );
+			shown[ id ] = '';
+			if ( at ) {
+				page.querySelector( 'summary' ).focus( { preventScroll: true } );
+			}
+		}
+	}
+
+	// The small copies of pictures are made now, or a check runs by itself: how far they are, every few seconds, while somebody looks at
+	// the page.
 	var watch = 0;
 	function live( bad ) {
 		clearTimeout( watch );
-		if ( ! board || ! board.querySelector( '[data-live]' ) ) {
+		if ( ! board || ! board.querySelector( '[data-live], [data-self]' ) ) {
 			return;
 		}
 		watch = setTimeout( function () {
@@ -172,7 +253,18 @@
 			}
 			send( 'progress' ).then( function ( r ) {
 				var card = board.querySelector( '[data-live]' );
-				if ( ! card || busy ) {
+				if ( board.querySelector( '[data-self]' ) ) {
+					if ( busy ) {
+						live();
+					} else if ( r.success && r.data.run ) {
+						paint( r.data.run );
+						live();
+					} else if ( r.success && r.data.html ) {
+						over( r.data );
+					} else if ( ( bad || 0 ) < 5 ) {
+						live( ( bad || 0 ) + 1 );
+					}
+				} else if ( ! card || busy ) {
 					live();
 				} else if ( r.success && r.data.card ) {
 					renew( board, function () {
@@ -211,8 +303,8 @@
 		} );
 	}
 
-	// A module can need several requests. When one of them dies, the next one goes on after it. In a round of all modules the
-	// page changes only at the end: nothing moves away while somebody reads.
+	// A module can need several requests. When one of them dies, the next one goes on after it. In a round of all modules only the card
+	// at the top and the rows of the areas change, the rest at the end: nothing moves away while somebody reads.
 	function check( module, round, more, bad ) {
 		return ask( 'check', { module: module, start: more ? '' : 1 } ).then( function ( r ) {
 			if ( r.success && r.data.more ) {
@@ -221,6 +313,8 @@
 			if ( r.success ) {
 				if ( ! round ) {
 					put( r.data );
+				} else {
+					done( module, r.data.html );
 				}
 				return true;
 			}
@@ -237,8 +331,8 @@
 	}
 
 	// Modules one after the other. Gives the ones that did not finish.
-	function run( list, each, round ) {
-		var failed = [];
+	function run( list, each, round, failed ) {
+		failed = failed || [];
 		return list.reduce( function ( before, id, n ) {
 			return before.then( function () {
 				each( id, n );
@@ -265,7 +359,7 @@
 				// The server stopped during a fix: the point says it now.
 				again = again.concat( module );
 			} else if ( r.success && r.data.done ) {
-				say( gn.fixing.replace( '{done}', r.data.done ) );
+				paint( last( gn.fixing.replace( '{done}', r.data.done ) ) );
 			}
 			return r.success && r.data.more ? fixes( again.concat( r.data.again ), module ) : again.filter( function ( id, n ) {
 				return again.indexOf( id ) === n;
@@ -351,15 +445,51 @@
 		}
 	}
 
-	function all() {
+	// lane look156. This tab knows where its check is: after a reload it goes on there, and the page looks the same.
+	function place( data ) {
+		try {
+			if ( data ) {
+				window.sessionStorage.setItem( 'guardngin-running', JSON.stringify( [ gn.url, Date.now(), data.at, data.failed ] ) );
+			} else if ( null === data ) {
+				window.sessionStorage.removeItem( 'guardngin-running' );
+			} else {
+				data = JSON.parse( window.sessionStorage.getItem( 'guardngin-running' ) );
+				return data && data[ 0 ] === gn.url && Date.now() - data[ 1 ] < 600000 && data[ 2 ] in gn.modules ? { at: data[ 2 ], failed: data[ 3 ] } : null;
+			}
+		} catch ( e ) {
+			// No storage in this browser: then a reload ends the check.
+		}
+		return null;
+	}
+	// The last step: everything was looked at, and something can still be repaired.
+	function last( text ) {
+		var n = Object.keys( gn.modules ).length;
+		return { done: n, all: n, text: text, states: {} };
+	}
+
+	function all( from ) {
 		var list = Object.keys( gn.modules );
-		var failed = [];
+		var first = from ? list.indexOf( from.at ) : 0;
+		var failed = from ? from.failed : [];
+		var half = Math.floor( list.length / 2 );
 		function step( id, n ) {
-			say( gn.going.replace( '{n}', n + 1 ).replace( '{all}', list.length ) );
+			var run = { done: first + n, all: list.length, text: gn.going.replace( '{name}', gn.modules[ id ] ).replace( '{n}', first + n + 1 ).replace( '{all}', list.length ), states: {} };
+			list.slice( first + n ).forEach( function ( one ) {
+				run.states[ one ] = one === id ? gn.run.now : gn.run.wait;
+			} );
+			paint( run );
+			place( { at: id, failed: failed } );
+			// Who only hears the page hears three sentences, not one for every area.
+			if ( 0 === n ) {
+				say( 'Checking and repairing. Keep this page open.' );
+			} else if ( first + n === half ) {
+				say( 'Half of the check is done.' );
+			}
 		}
 		message( '' );
-		return run( list, step, true ).then( function ( bad ) {
+		return run( list.slice( first ), step, true, failed ).then( function ( bad ) {
 			failed = bad;
+			paint( last( gn.ending ) );
 			say( 'Last step. Keep this page open.' );
 			return fixes( [] );
 		} ).then( function ( again ) {
@@ -371,34 +501,19 @@
 			return finish( failed, 3 );
 		} ).then( function ( r ) {
 			var text = failed.length ? 'Not finished: ' + names( failed ) + '.' : '';
+			place( null );
 			if ( r.success ) {
 				remember( false );
-				put( r.data );
+				over( r.data );
 				say( '' );
 				// What was repaired stands in the card at the top, with a link to each of them.
 				message( text || 'All checks are done.', !! text );
 				return;
 			}
+			over();
 			remember( true );
 			recall();
 			message( '' );
-		} );
-	}
-
-	// Without https a browser gives no clipboard: then the old way.
-	function copy( button ) {
-		var letter = button.closest( 'li, .gn-in' ).querySelector( '.gn-letter' );
-		var range = document.createRange();
-		function old() {
-			range.selectNodeContents( letter );
-			window.getSelection().removeAllRanges();
-			window.getSelection().addRange( range );
-			return document.execCommand( 'copy' );
-		}
-		return ( navigator.clipboard ? navigator.clipboard.writeText( letter.textContent ).then( function () {
-			return true;
-		}, old ) : Promise.resolve( old() ) ).then( function ( ok ) {
-			message( ok ? 'Copied.' : 'The browser did not allow it. The message is marked: copy it with the keyboard.', ! ok );
 		} );
 	}
 
@@ -477,6 +592,15 @@
 	recall();
 	named();
 	live();
+	// lane look156: this tab was in the middle of a check when the page was loaded again.
+	if ( board && board.querySelector( '.gn-top:not(.gn-running)' ) && place() ) {
+		busy = true;
+		root.setAttribute( 'aria-busy', 'true' );
+		all( place() ).then( function () {
+			busy = false;
+			root.removeAttribute( 'aria-busy' );
+		} );
+	}
 	window.addEventListener( 'hashchange', named );
 	if ( board && gn.again ) {
 		again( 12 );
@@ -502,10 +626,6 @@
 		card = button.closest( '[data-module]' );
 		module = card ? card.getAttribute( 'data-module' ) : '';
 		what = button.getAttribute( 'data-do' );
-		if ( 'copy' === what ) {
-			copy( button );
-			return;
-		}
 		busy = true;
 		why = '';
 		sure( what, button ).then( function ( yes ) {

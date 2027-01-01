@@ -176,9 +176,9 @@ class GuardNgin_Fixes {
 			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'vault-install'      => array( 'title' => 'Install Form Vault, which keeps a copy of every enquiry', 'auto' => true, 'undo' => true, 'night' => true ),
 			'vault-import'       => array( 'title' => 'Move the old enquiries into Form Vault', 'auto' => false, 'undo' => true ),
-			'vault-told'         => array( 'title' => 'The client has these enquiries now', 'auto' => false, 'undo' => true ),
+			'vault-told'         => array( 'title' => 'You have these enquiries now', 'auto' => false, 'undo' => true ),
 			'vault-partly-told'  => array( 'title' => 'Somebody looked at the enquiries of which one email failed', 'auto' => false, 'undo' => true ),
-			'vault-past-told'    => array( 'title' => 'The client has the old enquiries now', 'auto' => false, 'undo' => true ),
+			'vault-past-told'    => array( 'title' => 'You have the old enquiries now', 'auto' => false, 'undo' => true ),
 			'mailbox-space'      => array( 'title' => 'There is space in the mailbox again', 'auto' => false, 'undo' => true ), // lane 155
 			'email-inbox'        => array( 'title' => 'It arrived in the Inbox', 'auto' => false, 'undo' => true ),
 			'email-spam'         => array( 'title' => 'It landed in Spam', 'auto' => false, 'undo' => true ),
@@ -189,8 +189,8 @@ class GuardNgin_Fixes {
 			'gallery-defer'      => array( 'title' => 'Pages with a gallery of Divi load their scripts at once', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane quiet
 			'https-files'        => array( 'title' => 'Load the files of this website over https', 'auto' => true, 'undo' => true, 'retry' => true ),
-			'still-start'        => array( 'title' => 'Show the first part of the home page at once, without its animation', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? The first part of the home page appears at once then, without fading or sliding in. The page itself is not changed, and you can take it back with Undo.' ),
-			'videos-later'       => array( 'title' => 'Load videos when somebody plays them', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? A video without a cover image shows an empty box until somebody plays it. The pages themselves are not changed, and you can take it back with Undo.' ),
+			'still-start'        => array( 'title' => 'Show the first part of the home page at once, without its animation', 'auto' => false, 'undo' => true, 'careful' => 'The first part of the home page appears at once then, without fading or sliding in. The page itself is not changed, and you can take it back with Undo.' ),
+			'videos-later'       => array( 'title' => 'Load videos when somebody plays them', 'auto' => false, 'undo' => true, 'careful' => 'A video without a cover image shows an empty box until somebody plays it. The pages themselves are not changed, and you can take it back with Undo.' ),
 			// lane zoom.
 			'access-help'        => array( 'title' => 'Help people who need larger letters or a screen reader', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'robot-off'          => array( 'title' => 'Stop the spam check of Google that no form uses', 'auto' => true, 'undo' => true, 'retry' => true ),
@@ -294,6 +294,9 @@ class GuardNgin_Fixes {
 			self::$fresh = true;
 			return array();
 		}
+		if ( isset( $todo[ $id ] ) && in_array( $id, GuardNgin_Breaks::FIRST, true ) ) {
+			$todo[ $id ][] = 'errors:logs'; // lane slow: what the full memory stopped before is over.
+		}
 		if ( 'webp-rule' === $id && ! in_array( 'pictures', $todo[ $id ], true ) ) {
 			// Only now it is known that browsers get the copies: then this step says how far the old pictures are.
 			$todo[ $id ][] = 'pictures:progress';
@@ -301,7 +304,7 @@ class GuardNgin_Fixes {
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
 		GuardNgin_Once::$round = true; // lane 155
 		try {
-			$r = self::apply( $id, 'automatic', $card );
+			$r = self::apply( $id, 'automatic', $card, true );
 		} finally {
 			GuardNgin_Once::$round = false;
 		}
@@ -712,7 +715,7 @@ class GuardNgin_Fixes {
 		if ( isset( $all[ $id ] ) && 'undone' === $all[ $id ]['why'] && ( 'failed' === $why || ( '' === $why && '' !== $slug && GuardNgin_Clean::runs( $slug ) ) ) ) {
 			return;
 		}
-		$off = array( 'why' => $why, 'time' => time(), 'message' => $message, 'until' => $until ) + ( empty( self::all()[ $id ]['night'] ) ? array() : array( 'first' => $night ? self::first( $id ) : 0 ) );
+		$off = array( 'why' => $why, 'time' => time(), 'message' => $message, 'until' => $until ) + ( ! $night && empty( self::all()[ $id ]['night'] ) ? array() : array( 'first' => $night ? self::first( $id ) : 0 ) );
 		unset( $all[ $id ] );
 		if ( $why ) {
 			$all[ $id ] = $off;
@@ -763,9 +766,10 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 * @param string $by Who started it.
 	 * @param string $card Module, when it runs by itself after the check of this one.
+	 * @param bool   $twice lane slow: without an answer of the website the caller does it once more, in another request.
 	 * @return array ok, message.
 	 */
-	public static function apply( $id, $by = '', $card = '' ) {
+	public static function apply( $id, $by = '', $card = '', $twice = false ) {
 		$all = self::all();
 		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
@@ -786,7 +790,8 @@ class GuardNgin_Fixes {
 		foreach ( self::log() as $l ) {
 			if ( ! empty( $l['half'] ) && $l['fix'] === $id && $going === $id ) {
 				// The next request of the same change. A person can have started it.
-				$line = array_diff_key( $l, array( 'half' => 1 ) );
+				$line  = array_diff_key( $l, array( 'half' => 1 ) );
+				$twice = false; // Each of its questions was asked twice already.
 			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going ) {
 				self::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
@@ -799,7 +804,9 @@ class GuardNgin_Fixes {
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		$night = ! empty( $all[ $id ]['night'] );
-		self::stop( $id, 'failed', $line['message'], self::until( $id, $night ? 'night' : ! empty( $all[ $id ]['retry'] ) ), $night );
+		$first = $night || ! empty( self::waits( $id )['first'] ); // lane slow: since when it gets no answer.
+		self::stop( $id, 'failed', $line['message'], self::until( $id, $night ? 'night' : ! empty( $all[ $id ]['retry'] ) ), $first );
+		GuardNgin_Pace::$silent = false; // lane slow
 		add_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		try {
 			$r = GuardNgin_Events::own(
@@ -822,6 +829,10 @@ class GuardNgin_Fixes {
 			remove_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		}
 		self::$line = null;
+		// lane slow: no answer is not "it does not work", and everything is as before. One busy moment is no reason to wait for a day.
+		if ( $twice && GuardNgin_Pace::$silent && ! $r['ok'] && ! empty( $r['unsure'] ) && ( isset( self::RULES[ $id ] ) || ! empty( $r['later'] ) ) && GuardNgin_Memory::FIX !== $id && GuardNgin_Pace::twice( $id ) ) {
+			$r['fresh'] = true;
+		}
 		if ( ! empty( $r['fresh'] ) ) {
 			// Nothing was changed, and nothing is said. The caller does it once more in another request.
 			self::$fresh = true;
@@ -837,7 +848,7 @@ class GuardNgin_Fixes {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
-			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS );
+			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS, $first );
 			GuardNgin_Breaks::after( $id, null ); // lane 155
 			GuardNgin_Schedule::go_on();
 			return $r;
@@ -866,12 +877,17 @@ class GuardNgin_Fixes {
 	private static function close( $line, $r ) {
 		$id    = $line['fix'];
 		$by    = $line['by'];
+		// lane slow: the website gave no answer in time. That says nothing about the change, so the next night tries it again, and not only the
+		// next week. An error is an answer.
+		if ( GuardNgin_Pace::$silent && ! $r['ok'] && ! empty( $r['unsure'] ) && ! empty( $r['later'] ) && empty( $r['seldom'] ) ) {
+			$r['later'] = 'night';
+		}
 		$night = isset( $r['later'] ) && 'night' === $r['later'];
 		$later = self::until( $id, isset( $r['later'] ) ? $r['later'] : 0 );
 		unset( $r['later'] );
-		// Tried again and again without an answer of the website: one line in History is enough.
+		// Tried again and again without an answer of the website: one line in History is enough, as long as it says the same. lane slow
 		// The same for something that is only put back, such as a rule that went with the cache.
-		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'] );
+		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'], $r['message'] );
 		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
 		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id, $line['key'] );
 		unset( $r['quiet'] );
@@ -1061,18 +1077,22 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Did the last try of this fix before this one end without an answer too?
+	 * Did the last try of this fix before this one end without an answer too, and with the same words?
 	 *
-	 * @param string $id  Fix.
-	 * @param string $key Line of now.
+	 * @param string $id      Fix.
+	 * @param string $key     Line of now.
+	 * @param string $message What it says now. Another number of seconds is no news.
 	 * @return bool
 	 */
-	private static function was_unsure( $id, $key ) {
+	private static function was_unsure( $id, $key, $message ) {
+		$same = static function ( $text ) {
+			return preg_replace( '~\d+ seconds?~', '', $text );
+		};
 		$last = array();
 		foreach ( self::log() as $l ) {
 			$last = $l['fix'] === $id && $l['key'] !== $key ? $l : $last;
 		}
-		return ! empty( $last['unsure'] );
+		return ! empty( $last['unsure'] ) && $same( $last['message'] ) === $same( $message );
 	}
 
 	/**
@@ -1361,7 +1381,12 @@ class GuardNgin_Fixes {
 					update_option( self::LOG, $log, false );
 					// lane clean: an automatic one that did not work is tried again after some days, and one that worked is not off.
 					// What is too large for the copy is too large after some days too.
-					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : time() + 6 * DAY_IN_SECONDS );
+					// lane slow: no answer of the website says nothing about the clean-up, so the next night tries it again, for a week.
+					$night = ! $ok && preg_match( '~gave no answer~', $message );
+					foreach ( $log as $l ) {
+						$night = $night && ! ( $l['fix'] === $id && ! $l['ok'] && $l['time'] < time() - WEEK_IN_SECONDS && $l['time'] > time() - 2 * WEEK_IN_SECONDS && preg_match( '~gave no answer~', $l['message'] ) );
+					}
+					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : self::until( $id, $night ? 'night' : true ), $night );
 				}
 				break;
 			}

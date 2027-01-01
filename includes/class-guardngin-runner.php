@@ -992,6 +992,30 @@ class GuardNgin_Runner {
 		return is_array( $round ) && 'weekly' === self::of( $round ) && $round['started'] > time() - DAY_IN_SECONDS;
 	}
 
+	/** lane look156. A round that saved nothing for so many seconds rests. One part, or one repair, takes less. */
+	const MOVES = 180;
+
+	/**
+	 * lane look156. Where is the round that works at this moment? Nothing while it rests or stands still.
+	 *
+	 * @return array all = its areas, todo = the ones that are not done, the first of them is checked now. Empty = no round works.
+	 */
+	public static function place() {
+		$round = GuardNgin_Lock::fresh( self::ROUND );
+		if ( ! is_array( $round ) || '' === self::of( $round ) || ! isset( $round['on'], $round['stage'], $round['todo'] ) || $round['on'] < time() - self::MOVES ) {
+			return array();
+		}
+		$areas = static function ( $parts ) {
+			$out = array();
+			foreach ( (array) $parts as $part ) {
+				$out[ self::split( $part )[0] ] = 1;
+			}
+			return array_keys( $out );
+		};
+		$todo = 'check' === $round['stage'] ? $areas( $round['todo'] ) : array();
+		return array( 'all' => array_values( array_unique( array_merge( $areas( self::parts( self::of( $round ) ) ), $todo ) ) ), 'todo' => $todo );
+	}
+
 	/**
 	 * Kind of a round.
 	 *

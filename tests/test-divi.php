@@ -352,7 +352,7 @@ group( 'divi: a test', static function () {
 	$GLOBALS['options'][ GuardNgin_Check_Forms::LAST ][ $id ]['time'] = time() - 26 * 86400;
 	divi_points( true );
 	same( 'and the next month again', 2, count( Divi_Site::$posts ) );
-	same( 'the button', array( 'ok', 1 ), array( GuardNgin_Check_Forms::send( $id )['status'], preg_match( '~^This sends one test entry\. The email comes to us~', GuardNgin_Check_Forms::warning( $id ) ) ) );
+	same( 'the button', array( 'ok', 1 ), array( GuardNgin_Check_Forms::send( $id )['status'], preg_match( '~^This sends one test entry\. The email goes to the address for tests~', GuardNgin_Check_Forms::warning( $id ) ) ) );
 	same( 'a form that is gone', array( null, '' ), array( GuardNgin_Check_Forms::send( $id + 1 ), GuardNgin_Check_Forms::warning( $id + 1 ) ) );
 } );
 
@@ -519,7 +519,7 @@ group( 'divi: the automatic test waits for one click on each website', static fu
 		return $i['status'] . ' ' . $i['title'] . ' ' . $i['who'];
 	}, $i ) );
 	same( 'first: the button, without a switch', array( $a, true, false ), array( $i[0]['form'], $i[0]['every'], isset( $i[0]['auto'] ) ) );
-	$start = 'This sends one test entry. The email comes to us, not to the client.';
+	$start = 'This sends one test entry. The email goes to the address for tests, not to your mailbox for real questions.';
 	same( 'first: the question says what the click means', array( $start, $start . ' From now on GuardNgin tests all forms of Divi on this website once a month by itself.' ), array( $F::warning( $a ), $F::warning( $a, true ) ) );
 	same( 'first: one test by hand is no yes for the others', array( 'ok', true ), array( $F::send( $a )['status'], divi_points( true )[0]['every'] ) );
 	$old( 40 );

@@ -908,6 +908,55 @@ group( 'watch: somebody who can write into the database', static function () {
 	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
 } );
 
+// lane look156
+group( 'watch: an administrator is gone', static function () {
+	watched_site();
+	login_as( 1 );
+	$rights = static function ( $id, $now ) {
+		do_action( 'update_user_meta', 9, $id, 'wp_capabilities', $now );
+		$GLOBALS['people'][ $id ]->roles = array_keys( $now );
+		do_action( 'updated_user_meta', 9, $id, 'wp_capabilities', $now );
+	};
+	make_admin( 21, 'evil' );
+	make_admin( 22, 'ben' );
+	person( 23, 'carl', array( 'editor' ) );
+	news();
+	$u = $GLOBALS['people'][21];
+	unset( $GLOBALS['people'][21] );
+	do_action( 'deleted_user', 21, null, $u );
+	$e = GuardNgin_Events::all()[0];
+	same( 'gone: deleted, with the login name and who did it', array( 'watch-admin-gone', 'info', 'evil', 21 ), array( $e['id'], $e['status'], $e['data']['login'], $e['data']['user_id'] ) );
+	empty( $GLOBALS['real_events'] ) || same( 'gone: who and when', array( 'user1', true ), array( $e['user'], abs( $e['time'] - time() ) < 5 ) );
+	same( 'gone: one line', array( 'watch-admin-gone info' ), news() );
+	$rights( 22, array( 'editor' => true ) );
+	same( 'gone: the role is another one', array( 'watch-admin-gone info' ), news() );
+	$rights( 22, array( 'subscriber' => true ) );
+	do_action( 'deleted_user', 23, null, $GLOBALS['people'][23] );
+	same( 'gone: an editor is no news', array(), news() );
+
+	// The administrators are not confirmed yet.
+	$old = get_option( GuardNgin_Settings::OPTION );
+	update_option( GuardNgin_Settings::OPTION, array( 'known_admins' => array() ) + (array) $old );
+	make_admin( 24, 'dora' );
+	news();
+	do_action( 'deleted_user', 24, null, $GLOBALS['people'][24] );
+	same( 'gone: also before anybody has confirmed the administrators', array( 'watch-admin-gone info' ), news() );
+	update_option( GuardNgin_Settings::OPTION, $old );
+
+	// Out of one website of a network. Then the account is deleted: still one line.
+	$GLOBALS['stub_multisite'] = array( 1, 2 );
+	make_admin( 25, 'emil' );
+	news();
+	do_action( 'remove_user_from_blog', 25, 2 );
+	same( 'gone: another website of the network', array(), news() );
+	do_action( 'remove_user_from_blog', 25, 1, 0 );
+	do_action( 'deleted_user', 25, null, $GLOBALS['people'][25] );
+	same( 'gone: this website of the network', array( 'watch-admin-gone info' ), news() );
+	$GLOBALS['stub_multisite'] = array();
+	login_as( 0 );
+	$GLOBALS['wpdb'] = $GLOBALS['old_db'];
+} );
+
 group( 'watch: administrators of a network', static function () {
 	watched_site();
 	$GLOBALS['stub_multisite'] = array( 1, 2 );

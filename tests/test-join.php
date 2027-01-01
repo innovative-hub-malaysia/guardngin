@@ -724,6 +724,10 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 155
 		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
 		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
+		// lane slow
+		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace',
+		// lane look156
+		'Only a check and a fix, or its Undo, look at the folders below uploads' => 'rules.wants_below: Below|rules.open_folders: Below|rules.file_answer: Pace|rules.timed: Below|rules.try_php: Pace|rules.try_php: Below|rules.find_way: Below|rules.close_own: Below|rules.close_own: Tools|rules.undo: Below|rules.undo: Tools',
 	);
 	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );
 	same( 'late: a class that a plain request does not have', array(), array_values( array_diff( $is, $may ) ) );

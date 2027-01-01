@@ -93,7 +93,7 @@ class GuardNgin_Vault_Work {
 	}
 
 	/**
-	 * A person says that the client knows about these enquiries, or that somebody looked at them.
+	 * A person says that these enquiries are known, or that somebody looked at them.
 	 *
 	 * @param string $which past = those of the look back, partly = those of which another email went out, empty = the others.
 	 * @return array ok, message, old, new.
@@ -101,7 +101,7 @@ class GuardNgin_Vault_Work {
 	public static function told( $which = '' ) {
 		if ( 'past' === $which ) {
 			update_option( self::PAST, array( 'told' => time() ) + (array) get_option( self::PAST, array() ), false );
-			return array( 'ok' => true, 'message' => 'Noted: the client knows about the old enquiries.', 'old' => array(), 'new' => array() );
+			return array( 'ok' => true, 'message' => 'Noted: you know about the old enquiries.', 'old' => array(), 'new' => array() );
 		}
 		if ( 'partly' === $which ) {
 			$old = GuardNgin_Vault::partly();
@@ -111,7 +111,7 @@ class GuardNgin_Vault_Work {
 		$old = (string) get_option( GuardNgin_Vault::UNSENT, '' );
 		$was = GuardNgin_Vault::unsent( $old );
 		update_option( GuardNgin_Vault::UNSENT, '0|0|0', false );
-		return array( 'ok' => true, 'message' => 'Noted: the client knows about ' . ( $was['n'] + $was['maybe'] ) . '. GuardNgin counts from 0 again.', 'old' => array( 'unsent' => $old ), 'new' => array() );
+		return array( 'ok' => true, 'message' => 'Noted: you know about ' . ( $was['n'] + $was['maybe'] ) . '. GuardNgin counts from 0 again.', 'old' => array( 'unsent' => $old ), 'new' => array() );
 	}
 
 	/**
@@ -271,7 +271,7 @@ class GuardNgin_Vault_Work {
 			$item['title'] .= ', but Form Vault did not save it';
 			$item['detail'] .= ' When an email gets lost, nobody has this enquiry. Look at Form Vault: is it on, and does its page say that something is wrong?';
 		} elseif ( 'mail_failed' === $state ) {
-			$item['detail'] = str_replace( 'The client is losing enquiries.', 'The client gets no enquiries by email. They are in Form Vault.', $item['detail'] );
+			$item['detail'] = str_replace( 'You are losing enquiries.', 'You get no enquiries by email. They are in Form Vault.', $item['detail'] );
 		}
 		return $item;
 	}

@@ -182,6 +182,7 @@ class GuardNgin_Schedule {
 				GuardNgin_Old_Pictures::release();
 				delete_option( GuardNgin_Pictures_Now::OPTION );
 				GuardNgin_Rules::back();
+				GuardNgin_Below::mend(); // lane look156
 				GuardNgin_Cache_Rule::finish( true );
 				self::leave();
 				// All this takes some seconds, and it asks the website. GuardNgin still worked in those requests, and in the ones
@@ -525,6 +526,12 @@ class GuardNgin_Schedule {
 				// It is read in every request. While it does not exist, that is a question to the database each time.
 				null === get_option( GuardNgin_Vault::OPTION, null ) && update_option( GuardNgin_Vault::OPTION, array(), true );
 			}
+			// lane slow: a repair that got no answer in its test waited for some days, as if it did not work. Once, and free() does it above too.
+			if ( false === get_option( 'guardngin_pace' ) ) {
+				guardngin_load_checks();
+				GuardNgin_Breaks::upgrade();
+				update_option( GuardNgin_Pace::OPTION, array(), false );
+			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
 			// The kept results are from the checks of the old version, and one of them can ask a person for something that this one does by
@@ -801,6 +808,11 @@ class GuardNgin_Schedule {
 	 */
 	public static function rested() {
 		self::keep( array( 'bad' => 0, 'code' => 0 ) );
+		// lane slow: what the full memory stopped before is over. A round that is busy looks at the errors once more.
+		$round = GuardNgin_Runner::$timed ? null : self::round();
+		if ( $round && ! in_array( 'errors', $round['again'], true ) ) {
+			update_option( GuardNgin_Runner::ROUND, array( 'again' => array_values( array_unique( array_merge( $round['again'], array( 'errors:logs' ) ) ) ) ) + $round, false );
+		}
 		self::read_timers();
 		// In a request of the round itself this timer is only for the case that PHP stops.
 		if ( ! GuardNgin_Runner::$timed && wp_next_scheduled( self::PART ) > time() ) {
@@ -1026,6 +1038,8 @@ class GuardNgin_Schedule {
 			}
 			self::nap( self::BREATH - ( microtime( true ) - $start ) );
 			$due = self::due();
+		} elseif ( GuardNgin_Pace::is_slow() ) {
+			self::nap( self::BREATH ); // lane slow: the questions of a test follow each other, and visitors need a place in between.
 		}
 		if ( ! $due || self::timer_is_busy() ) {
 			GuardNgin_Lock::leave_pool();

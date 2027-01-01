@@ -30,8 +30,8 @@ group( 'Form Vault 2.3 and the files of visitors', static function () {
 		$out = $out ? $out[0]['detail'] : '';
 		return $out ? substr( $out, strpos( $out, 'tested on the website. ' ) + 23 ) : '';
 	};
-	$stay = 'They stay until the owner of the website decides about them.';
-	$with = version_compare( DFV_VERSION, '2.3.0', '>=' ) ? 'uploads/advanced-cf7-upload: Form Vault shows a file on the page of its enquiry, and deletes it together with the enquiry. All other files stay until the owner of the website decides about them.' : $stay;
+	$stay = 'They stay until you decide about them.';
+	$with = version_compare( DFV_VERSION, '2.3.0', '>=' ) ? 'uploads/advanced-cf7-upload: Form Vault shows a file on the page of its enquiry, and deletes it together with the enquiry. All other files stay until you decide about them.' : $stay;
 	same( 'its files go with their enquiry', $with, $say( 'advanced-cf7-upload' ) );
 	same( 'two folders', $with, $say( 'advanced-cf7-upload', 'wpforms' ) );
 	same( 'the folder of another plugin', $stay, $say( 'wpforms' ) );
