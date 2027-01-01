@@ -201,6 +201,9 @@ class GuardNgin_Events {
 			return $get( 'message' );
 		}
 		$out = array( $get( 'login' ), '' !== $get( 'name' ) ? $get( 'name' ) : $get( 'plugin' ), '' !== $get( 'from' ) . $get( 'to' ) ? $get( 'from' ) . ' > ' . $get( 'to' ) : '' );
+		if ( isset( $event['id'] ) && 'ignored-gone' === $event['id'] && preg_match( '~^[a-z0-9-]+$~D', $get( 'what' ) ) ) {
+			return ''; // lane 156: until 1.5.10 the name of the point was here, and nobody outside knows it.
+		}
 		$out[] = isset( $d['what'] ) ? ( is_array( $d['what'] ) ? implode( ', ', array_filter( $d['what'], 'is_scalar' ) ) : $get( 'what' ) ) : '';
 		return implode( ', ', array_filter( $out, 'strlen' ) );
 	}
@@ -242,12 +245,12 @@ class GuardNgin_Events {
 	}
 
 	/**
-	 * Cut a long title, never in the middle of a letter. An email address or a whole path that is still in it goes out.
+	 * Cut a long title, never in the middle of a letter. History compares with it (lane 156). An email address or a whole path that is still in it goes out.
 	 *
 	 * @param string $text Text.
 	 * @return string
 	 */
-	private static function cut( $text ) {
+	public static function cut( $text ) {
 		$text = (string) preg_replace( array( '~[^\s<>"\'()]+@[a-z0-9.-]+\.[a-z]{2,}~i', '~(?<![\w.:/])(?:[a-z]:)?(?:[\\\\/][\w.-]+){2,}[\\\\/]?~i' ), array( '(email)', '(path)' ), $text );
 		return strlen( $text ) > self::TITLE ? (string) preg_replace( '~[\xC0-\xFF]?[\x80-\xBF]*$~', '', substr( $text, 0, self::TITLE ) ) . '...' : $text;
 	}

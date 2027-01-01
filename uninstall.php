@@ -76,6 +76,9 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_transient( 'guardngin_memory_tries' );
 		delete_option( 'guardngin_memory_copy' );
 		delete_option( 'guardngin_values_copy' ); // lane values
+		// lane maintenance
+		delete_option( 'guardngin_update_page' );
+		delete_option( 'guardngin_contact' );
 		wp_clear_scheduled_hook( 'guardngin_memory' );
 		delete_option( 'guardngin_pace' ); // lane slow
 		// lane slow
@@ -86,6 +89,10 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_clean_work' );
+		// lane 156
+		foreach ( array( 'goes', 'goes_keep', 'goes_set', 'standard', 'standard_open', 'backup_space', 'backup_new' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
 		delete_option( 'guardngin_fix_rounds' ); // lane pictures-late
 		// lane names
 		delete_option( 'guardngin_no_editor' );
@@ -134,6 +141,13 @@ if ( is_file( __DIR__ . '/includes/class-guardngin-values.php' ) ) {
 	require_once __DIR__ . '/includes/class-guardngin-values.php';
 	// While its lines are still in the file, the rule that closes the file stays.
 	! GuardNgin_Values::out() && class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Ini_Rule', false ) && GuardNgin_Ini_Rule::leave();
+}
+// lane maintenance: its page for the minutes of an update. The page from before comes back.
+if ( is_file( __DIR__ . '/includes/class-guardngin-maintenance.php' ) ) {
+	foreach ( array( 'sight', 'lock', 'htaccess', 'maintenance' ) as $guardngin_name ) {
+		class_exists( 'GuardNgin_' . ucfirst( $guardngin_name ), false ) || require_once __DIR__ . '/includes/class-guardngin-' . $guardngin_name . '.php';
+	}
+	GuardNgin_Maintenance::leave();
 }
 
 if ( is_multisite() ) {

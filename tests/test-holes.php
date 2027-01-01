@@ -56,6 +56,16 @@ class Fake_Theme {
 	public function exists() {
 		return $this->there;
 	}
+	// lane 156: the folder of a theme, as in $GLOBALS['themes'].
+	public function get_stylesheet() {
+		return (string) array_search( $this, $GLOBALS['themes'], true );
+	}
+	public function get_template() {
+		return $this->parent ? $this->parent->get_stylesheet() : $this->get_stylesheet();
+	}
+	public function get_theme_root() {
+		return WP_CONTENT_DIR . '/themes';
+	}
 }
 
 /**

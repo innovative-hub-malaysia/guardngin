@@ -606,9 +606,10 @@ group( 'portal: no title with text of the website', static function () {
 		'files-core-extra',
 		'php-memory', // lane memory: a number.
 		'content-images-many', 'errors-sent-forms', // lane lost: a number.
+		'backup-account', // lane 156, from lane backup: numbers.
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.
-	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX' );
+	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX', /* lane 156: names of plugins and themes, and days */ "self::ID . \$u['slug']", 'self::ID . self::GROUPS', "self::ID . 'redirection" );
 	$titles = portal_titles( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'includes/*.php' ) ) );
 	$new    = array();
 	foreach ( $titles as $one ) {
@@ -663,7 +664,7 @@ group( 'portal: no title with text of the website', static function () {
 	preg_match_all( "~(?:item|tip)\( '([a-z0-9-]+)'|Events::add\( '[a-z]+', '([a-z0-9-]+)'~", $code, $m );
 	$ids = array_filter( array_unique( array_merge( $m[1], $m[2] ) ) );
 	same( 'about: all ids of ours', array( array(), true ), array( array_values( array_filter( $ids, static function ( $id ) use ( $T ) {
-		return $id !== $T::about( 'problem', $id ) && ! in_array( $id, array( 'forms-other-', 'redirect-' ), true );
+		return $id !== $T::about( 'problem', $id ) && ! in_array( $id, array( 'forms-other-', 'redirect-', 'standard-updraft-changed' /* lane 156: nobody writes it before 1.6.0 */ ), true );
 	} ) ), count( $ids ) > 60 ) );
 	foreach ( array( array( 'login', 'security-anna', '' ), array( 'user', 'anna', '' ), array( 'user', 'known-admin', 'known-admin' ), array( 'guard', 'anna', '' ), array( 'update', 'core:', 'wordpress' ), array( 'update', 'theme:my-theme', 'my-theme' ), array( 'update', 'plugin:hello.php', 'hello' ), array( 'login', 'plugin:anna/x.php', '' ), array( 'solved', 'forms-other-anna', '' ), array( 'guard', 'ignored-back', 'ignored-back' ), array( 'guard', 'ignored-gone', 'ignored-gone' ), array( 'guard', 'others', 'others' ) ) as $x ) {
 		same( "about: $x[0] $x[1]", $x[2], $T::about( $x[0], $x[1] ) );

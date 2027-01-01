@@ -71,11 +71,13 @@ class GuardNgin_Runner {
 		'updates.ask_plugins'  => 'weekly',
 		'updates.ask_themes'   => 'weekly',
 		'updates.compare'      => 'daily',
+		'updates.goes'         => 'daily', // lane 156: it counts days, and the night after the last one it goes.
 		// Closed plugins, known holes, and updates outside WordPress: updates-closed-*, updates-hole-*, updates-holes*.
 		'updates.ask_org'      => 'daily',
 		'updates.ask_list'     => 'daily',
 		'updates.holes'        => 'daily',
 		'updates.record'       => 'daily',
+		'updates.update_page'  => 'daily', // lane maintenance: WP Toolkit writes its own page again.
 		// Administrators, also hidden ones.
 		'security.users'       => 'daily',
 		// Registration, role of new users, rights of wp-config.php.
@@ -136,6 +138,7 @@ class GuardNgin_Runner {
 		'pictures.problems'    => 'weekly',
 		'settings'             => 'weekly',
 		'housekeeping'         => 'weekly',
+		'housekeeping.managewp' => 'daily', // lane 156: it goes in the night after the backup that it waits for.
 		'email'                => 'weekly',
 		'forms'                => 'weekly',
 		'content'              => 'weekly',
@@ -162,6 +165,7 @@ class GuardNgin_Runner {
 		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look', /* lane lost: behind all others */ 'images' => 'GuardNgin_Found_Image' ),
 		'errors'   => array( 'sent_forms' => 'GuardNgin_Sent_Form' ), // lane lost
 		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
+		'updates'  => array( 'update_page' => 'GuardNgin_Maintenance' ), // lane maintenance
 	);
 
 	/**

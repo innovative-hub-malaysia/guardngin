@@ -31,6 +31,10 @@ class Redirect_Db {
 	public $types = array();
 	private $db;
 
+	/** lane 156. */
+	public function suppress_errors( $suppress = true ) {
+		return false;
+	}
 	public function __construct() {
 		$this->db = class_exists( 'Pdo\\Sqlite' ) ? new \Pdo\Sqlite( 'sqlite::memory:' ) : new PDO( 'sqlite::memory:' );
 		$this->db->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );

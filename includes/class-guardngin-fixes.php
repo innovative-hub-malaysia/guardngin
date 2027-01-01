@@ -27,6 +27,7 @@ GuardNgin_Redirects::load();
 require_once __DIR__ . '/class-guardngin-found-image.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-sent-form.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-values.php'; // lane values: it brings the memory along.
+require_once __DIR__ . '/class-guardngin-maintenance.php'; // lane maintenance
 
 /**
  * Class GuardNgin_Fixes
@@ -72,6 +73,8 @@ class GuardNgin_Fixes {
 		// lane lost
 		'image-use'      => array( 'GuardNgin_Found_Image', 'finish' ),
 		'raise-values'   => array( 'GuardNgin_Values', 'finish' ), // lane values
+		'weekly-backup'  => array( 'GuardNgin_Goes_Backup', 'finish' ), // lane 156
+		'update-page'    => array( 'GuardNgin_Maintenance', 'finish' ), // lane maintenance
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -104,7 +107,12 @@ class GuardNgin_Fixes {
 		// lane lost
 		'image-use'      => 'the image in the media library, and the page that shows it',
 		'raise-values'   => 'the lines of GuardNgin in the file .user.ini', // lane values
+		'weekly-backup'  => 'the schedule in UpdraftPlus > Settings', // lane 156
+		'update-page'    => 'the file maintenance.php in wp-content', // lane maintenance
 	);
+
+	/** lane 156: so long a plugin that GuardNgin switched off stays for Undo, see kept(). The same name and days as in 1.6.0. */
+	const KEPT = 30 * DAY_IN_SECONDS;
 
 	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
 	const ROUNDS = 'guardngin_fix_rounds'; // lane pictures-late
@@ -243,7 +251,12 @@ class GuardNgin_Fixes {
 			// lane values
 			'raise-values'       => array( 'title' => 'Raise PHP values that are too low', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'sender-own'         => array( 'title' => 'Send the emails as the own domain of the website', 'auto' => true, 'undo' => true ), // lane sender
-			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
+			// lane 156: what must be there before something goes by itself.
+			'backup-new'         => array( 'title' => 'Let UpdraftPlus make a new backup', 'auto' => true, 'undo' => false, 'retry' => true ),
+			'weekly-backup'      => array( 'title' => 'UpdraftPlus makes a backup every week', 'auto' => true, 'undo' => true, 'retry' => true ),
+			// lane maintenance
+			'update-page'        => array( 'title' => 'Put your own page there for the minutes of an update', 'auto' => true, 'undo' => true, 'retry' => true ),
+			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP. lane 156: and what goes by itself.
 		) + GuardNgin_Clean_List::fixes();
 	}
 
@@ -286,7 +299,7 @@ class GuardNgin_Fixes {
 		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
 		$ignored = GuardNgin_Runner::ignored();
 		// The round after an update of GuardNgin comes at any time.
-		$day = GuardNgin_Schedule::last( 'again' ) && ! GuardNgin_Schedule::is_night();
+		$day = GuardNgin_Schedule::is_extra(); // lane 156
 		foreach ( GuardNgin_Runner::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				// The point of the one that goes on has no button now, see judge().
@@ -487,7 +500,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function count_round() {
 		// Right after an update a round comes at any time. What people notice waits for the night, so this round says nothing about it.
-		$day     = GuardNgin_Schedule::last( 'again' ) && ! GuardNgin_Schedule::is_night();
+		$day     = GuardNgin_Schedule::is_extra(); // lane 156
 		$ignored = GuardNgin_Runner::ignored();
 		$was     = get_option( self::ROUNDS, array() );
 		$was     = is_array( $was ) ? $was : array();
@@ -857,6 +870,10 @@ class GuardNgin_Fixes {
 					// lane clean: one function for all of them.
 					if ( '' !== GuardNgin_Clean_List::slug( $id ) ) {
 						return GuardNgin_Clean::start( GuardNgin_Clean_List::slug( $id ), 'automatic' === $by );
+					}
+					// lane 156: the buttons "Keep", one function for all of them.
+					if ( 0 === strpos( $id, GuardNgin_Goes::FIX ) ) {
+						return GuardNgin_Goes::keep( $id );
 					}
 					return call_user_func( array( __CLASS__, 'do_' . str_replace( '-', '_', $id ) ), 'automatic' === $by );
 				},
@@ -1535,8 +1552,9 @@ class GuardNgin_Fixes {
 	 * @param bool   $ok      Did it work?
 	 * @param string $message Text for a person.
 	 * @param array  $new     For Undo. Null = what the line has already.
+	 * @param bool   $night   lane 156: when it did not work, the next night tries it again, for a week.
 	 */
-	public static function finish( $id, $ok, $message, $new = null ) {
+	public static function finish( $id, $ok, $message, $new = null, $night = false ) {
 		$log = self::log();
 		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
 			if ( $id === $log[ $n ]['fix'] ) {
@@ -1545,10 +1563,11 @@ class GuardNgin_Fixes {
 					// lane clean: an automatic one that did not work is tried again after some days, and one that worked is not off.
 					// What is too large for the copy is too large after some days too.
 					// lane slow: no answer of the website says nothing about the clean-up, so the next night tries it again, for a week.
-					$night = ! $ok && preg_match( '~gave no answer~', $message );
+					$quiet = ! $ok && preg_match( '~gave no answer~', $message );
 					foreach ( $log as $l ) {
-						$night = $night && ! ( $l['fix'] === $id && ! $l['ok'] && $l['time'] < time() - WEEK_IN_SECONDS && $l['time'] > time() - 2 * WEEK_IN_SECONDS && preg_match( '~gave no answer~', $l['message'] ) );
+						$quiet = $quiet && ! ( $l['fix'] === $id && ! $l['ok'] && $l['time'] < time() - WEEK_IN_SECONDS && $l['time'] > time() - 2 * WEEK_IN_SECONDS && preg_match( '~gave no answer~', $l['message'] ) );
 					}
+					$night = $quiet || ( $night && ! $ok ); // lane 156
 					self::end( $log[ $n ], array( $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : self::until( $id, $night ? 'night' : true ), $night ), array( array( $message, array( 'ok' => $ok ) ) ) ); // lane kill
 					self::tell( $log[ $n ]['key'] );
 					return;
@@ -1682,6 +1701,11 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Clean::undo( $line );
 				return $r['ok'] && empty( $r['runs'] ) ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane 156
+			if ( 'weekly-backup' === $line['fix'] || 0 === strpos( $line['fix'], GuardNgin_Goes::FIX ) ) {
+				$r = 'weekly-backup' === $line['fix'] ? GuardNgin_Goes_Backup::undo( $line ) : GuardNgin_Goes::unkeep( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( in_array( $line['fix'], array( 'visitor-files', 'innodb' ), true ) ) {
 				$r = 'innodb' === $line['fix'] ? GuardNgin_Tidy::to_myisam( $line['new']['tables'] ) : GuardNgin_Tidy::open( $line['new']['folders'] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -1756,6 +1780,11 @@ class GuardNgin_Fixes {
 			// lane lost
 			if ( GuardNgin_Found_Image::FIX === $line['fix'] ) {
 				$r = GuardNgin_Found_Image::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// lane maintenance
+			if ( GuardNgin_Maintenance::FIX === $line['fix'] ) {
+				$r = GuardNgin_Maintenance::undo();
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			// lane redirect.
@@ -1867,6 +1896,56 @@ class GuardNgin_Fixes {
 		$is = 'vault-import' === $line['fix'] && ! $line['ok'] && null === $line['new'] && GuardNgin_Vault::state( 'import' );
 		return $is ? 'Not finished yet. ' . GuardNgin_Vault_Link::goes_on() : '';
 	}
+
+	// lane 156.
+
+	/**
+	 * Plugins that GuardNgin itself switched off, and that Undo needs. Nobody is told to delete one before its time is over, and whoever
+	 * deletes plugins that are off has to leave these out.
+	 *
+	 * @return int[] Folder/file.php => until when. Only times in the future.
+	 */
+	public static function kept() {
+		$out = array();
+		$add = static function ( $list, $until ) use ( &$out ) {
+			foreach ( $list as $file ) {
+				if ( is_string( $file ) ) {
+					$out[ $file ] = max( isset( $out[ $file ] ) ? $out[ $file ] : 0, $until );
+				}
+			}
+		};
+		foreach ( self::log() as $line ) {
+			if ( ! $line['ok'] || $line['undone'] ) {
+				continue;
+			}
+			if ( 'vault-import' === $line['fix'] ) {
+				$add( array_filter( (array) GuardNgin_Vault::state( 'old' ) ), $line['time'] + self::KEPT );
+			} elseif ( 'redirect-move' === $line['fix'] ) {
+				$add( array( GuardNgin_Redirect_Move::PLUGIN ), $line['time'] + GuardNgin_Redirect_Move::STAYS );
+			}
+		}
+		$cache = get_option( GuardNgin_Clean_Proof::CACHE ); // Of the change to WP Rocket.
+		if ( is_array( $cache ) && ! empty( $cache['old'] ) && ! empty( $cache['time'] ) ) {
+			$add( (array) $cache['old'], (int) $cache['time'] + self::KEPT );
+		}
+		return array_filter(
+			$out,
+			static function ( $until ) {
+				return $until > time();
+			}
+		);
+	}
+
+	/** lane 156: a fresh backup before something goes. @return array */
+	private static function do_backup_new( $auto ) {
+		return GuardNgin_Backup_New::start( $auto );
+	}
+
+	/** lane 156: UpdraftPlus makes a backup every week. @return array */
+	private static function do_weekly_backup( $auto ) {
+		return GuardNgin_Goes_Backup::set( $auto );
+	}
+	// end of lane 156.
 
 	/**
 	 * Fixes done, oldest first.
@@ -2327,6 +2406,11 @@ class GuardNgin_Fixes {
 	/** lane 155: a person says yes again after new security keys. @return array */
 	private static function do_redirect_okay() {
 		return GuardNgin_Redirect_Care::okay();
+	}
+
+	/** lane maintenance: the page that visitors see during an update. @param bool $auto No click. @return array */
+	private static function do_update_page( $auto = false ) {
+		return GuardNgin_Maintenance::write( $auto );
 	}
 
 	/** lane lost. @return array */

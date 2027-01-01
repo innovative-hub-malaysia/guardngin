@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost address]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost goes address]
  *
  * A few need another one before them: watch ignored signs, headers house leftovers logs.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -54,10 +54,15 @@ define( 'GUARDNGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'GUARDNGIN_URL', 'http://www.example.com/wp-content/plugins/guardngin/' );
 define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
 define( 'GUARDNGIN_VERSION', '9.0.0' );
+require __DIR__ . '/share.php'; // The complete run in several PHPs at once.
+GN_Share::start( $first );
 set_error_handler(
 	static function ( $no, $text, $file, $line ) {
 		if ( ! ( error_reporting() & $no ) ) {
 			return true; // Silenced on purpose with @.
+		}
+		if ( GN_Share::skips() ) {
+			return true; // Another PHP runs this piece, and it says so.
 		}
 		echo "PHP: $text in " . basename( $file ) . ":$line\n";
 		$GLOBALS['failed']++;
@@ -70,7 +75,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -170,6 +175,9 @@ $failed = 0;
  * @param mixed  $is   Result.
  */
 function same( $name, $want, $is ) {
+	if ( GN_Share::skips() ) {
+		return;
+	}
 	if ( $want === $is ) {
 		$GLOBALS['passed']++;
 		return;
@@ -201,12 +209,14 @@ function group( $name, $run ) {
 	$GLOBALS['slept']          = 0;
 	WPCF7_Submission::$data    = null;
 	request();
-	try {
-		$run();
-	} catch ( Throwable $e ) {
-		$GLOBALS['failed']++;
-		echo "FAILED $name stopped: " . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ")\n";
-	}
+	GN_Share::group( $name, static function () use ( $name, $run ) {
+		try {
+			$run();
+		} catch ( Throwable $e ) {
+			$GLOBALS['failed']++;
+			echo "FAILED $name stopped: " . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ")\n";
+		}
+	} );
 }
 
 /**
@@ -244,6 +254,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'help', 'bar',
 	// lane memory
 	'memory', 'raise',
+	// lane 156
+	'goes',
 	// lane 155
 	'mailbox', 'breaks', 'once', 'did', 'gaps', 'strong',
 	// lane look156
@@ -252,6 +264,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'values',
 	// lane kill: needs rules, join and house before it.
 	'kill',
+	// lane maintenance
+	'maintenance',
 	// lane slow
 	'slow',
 	// lane names
@@ -270,7 +284,9 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {
+	GN_Share::part( $f );
 	require_once __DIR__ . "/test-$f.php"; // lane zoom: "fresh" has brought some of them along.
 }
+GN_Share::done();
 echo "$passed passed, $failed failed\n";
 exit( $failed ? 1 : 0 );

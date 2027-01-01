@@ -70,6 +70,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-memory.php` | Gives pages for visitors 256 MB of memory: a small file in mu-plugins, or lines in `.user.ini`. See "Memory". |
 | `includes/class-guardngin-values.php` | Raises PHP values that are too low (uploads, time, fields of a form) with lines in `.user.ini`, and proves it later. See "PHP values". |
+| `includes/class-guardngin-maintenance.php` | The page that visitors see while WordPress updates: `wp-content/maintenance.php`. See "The page during an update". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logs.php` | Closes `error_log` and `debug.log` for visitors. |
 | `includes/class-guardngin-ini-rule.php` | Closes `.user.ini` and `php.ini` for visitors before PHP values are raised. |
@@ -313,6 +314,8 @@ An open sign of a break-in stops all of it. The sentence names the sign, and the
 
 **Something disappears, or is made again, during the clean-up.** What GuardNgin has moved aside goes back to its place, with settings and timed jobs. What somebody else deleted stays in the copy for 30 days. Did somebody delete the copy or a part of it, what is aside goes back, and History says how many settings and timed jobs are missing. What somebody made again is never written over: the one from before stays aside (`<prefix>guardngin_old_...` or `wp-content/guardngin/clean/old-...`) for 30 days, and a setting or a timed job from before stays in the copy. History and `house-copies-kept` name them. A timed job that WordPress only ran meanwhile is the same one, and is not put back a second time. From the first deleted table on (`gone` in the job) it only goes forward, and Undo brings everything back. One exception: the copy or a part of it disappears while it deletes. Right before each thing goes, and once more at the end, every part of it must be in the copy. Is one missing, what is still aside goes back (`gone` is false from then on, in the note too), and what is left of the copy stays for 30 days: for the things that are deleted already it is the only one. History names them, and those that have no complete copy any more.
 
+**The watch hears of every move** (`GuardNgin_Watch::moves()` and `turns()`), right before it, also when something comes back: Undo, a page that does not open any more, a kill in the middle. WordPress has no hook for a folder that is moved, and switching on and off is silent here. Without this the next check says "Changes made outside WordPress" about our own work, and nothing is deleted until a person answers. Only this one name is explained. The loader of ManageWP in mu-plugins may come back only as the last look knew it (`sum` in the job). The list of jobs is in the database, so the watch hears only of what has a seal from the time when the job was made (`seal()`, with the keys of wp-config.php and the key of the job): a changed folder, sum, `on` or `plugins` is reported. A job from before 1.5.12 has no seals: of that one only the loader is known. When PHP is killed before the move, the next request takes the word back (`unsay()`). One more field: `$job['seals'][] = GuardNgin_Clean::seal( $key, '<field>', $value )` when it is written down, and `GuardNgin_Clean::fits( $job, '<field>', $value )` before it is used. Never for a field that changes with every step. The watch does not know themes and the files inside a plugin: the check of the files compares those.
+
 **Somebody else may use it**: another website with the same database, or a shared folder. Something that was written later than one day after the plugin went can be that, or the website was moved to another server and all times are new. Nobody can tell these two apart. So the point names it with its day and asks "Is it still installed somewhere that uses this database? Then do not delete it.", with a button: a person decides. Until then nothing of this plugin goes by itself, its settings and timed jobs neither. For a table the time is `UPDATE_TIME` of the database, for a folder the newest file in it. InnoDB forgets that time when the database starts again. Then the same question is asked, once for the whole plugin, and the point says that the time is not known. The database does not answer at all: nothing goes by itself until it does.
 
 **The website was moved**: a job has whole paths of folders in it. Before every step `at_home()` puts the folders of this website in their place, so GuardNgin never writes into the old path, which can belong to another website now. Do the tables have another prefix than the job, GuardNgin stops, touches nothing, and keeps what it has for 30 days.
@@ -325,9 +328,31 @@ After Undo everything stays, also at night. Only a clean-up that worked ends tha
 
 By itself, at night: only settings and timed jobs, 30 days after GuardNgin saw for the first time that the plugin is gone, and only when nobody wrote into its tables and folders since. Folders of `GuardNgin_Clean_List::SAFE` go by themselves in the same way, each with its reason there: only logs, saved pages or a downloaded list are in them. They stay when a PHP file in them does something. Tables and all other folders wait for a click. Names in `VISITORS` (uploads of form plugins, shops, members, backups) always win: no rule takes such a folder, what is below it or what it is in. Unknown folders are only named.
 
-ManageWP: the plugin, its loader, timed jobs and settings go with one click, or stay with "Keep ManageWP". On an old website of ours it goes by itself with `define( 'GUARDNGIN_OLD_MANAGEWP', true );` or the option `guardngin_old_managewp`. Its keys are deleted and are in no copy, so after Undo the website must be connected again.
+ManageWP: the plugin, its loader, timed jobs and settings go by themselves at night, on every website. `GuardNgin_Goes_Backup::worker_kept()` is the only place that says no. First UpdraftPlus has to make a backup every week (`GuardNgin_Goes_Backup` sets that, and only that), and there has to be a complete one that is younger than 8 days and newer than the plugin. A click obeys the same rule. "Keep ManageWP", Undo and "Ignore" end it for ever, and in a network it never goes by itself. Its keys are deleted and are in no copy, so after Undo the website must be connected again.
 
 `tests/clean-trial.php` runs every step on a trial website at 127.0.0.1 and kills PHP at a place with a name.
+
+## What goes by itself
+
+`GuardNgin_Goes*`. The same clean-up as above, with the same copy, test and Undo, and here the plugin or theme itself goes too. There is no second way of deleting. WordPress never runs the uninstall of the plugin, because then its settings would be gone before they are in a copy.
+
+| What | When |
+|---|---|
+| File managers in wp-admin, also one that is switched on | The next night. With their tables, settings, timed jobs and own folders in uploads |
+| A plugin that is switched off | After 14 days in a row. Only its folder |
+| A plugin that is switched on and that nobody needs (`UNNEEDED`) | After 14 days, when no page, widget, menu or other code uses it. Everything else on the list "better removed" only asks |
+| A theme that nobody uses | After 14 days. Never the active one, its parent, the newest default theme, or the parent of a theme that is still here |
+| The old plugin Redirection | 14 days after GuardNgin took its list over. Its lists of visits have data of visitors and are not in the copy |
+| ManageWP | See above |
+
+- **Never**: security plugins, by folder and by name (`SECURITY`, `SOUNDS`), plugins with enquiries, GuardNgin, UpdraftPlus, and a folder of which a part is in use.
+- **The days**: GuardNgin has to see it itself, once a day, in the option `guardngin_goes`. A look at which the plugin is on, a gap of 4 days, a clock that goes back, or a line of WordPress that somebody switched it off later: the days begin again. At the end there are two looks at least 20 hours apart, so a wrong clock deletes nothing.
+- **Right before**: night, at most 4 in one night (every job by itself of the last 12 hours counts, however often GuardNgin looks), no sign of a break-in, a complete backup that is younger than 8 days and newer than the last change of the folder, nobody uses it, no file in the folder that came later than the plugin, and two good answers of every page that is tested. One of these is missing: nothing is deleted, and the next night looks again. It is asked once more right before the first change.
+- **A person** is told two weeks before, with the day and the button "Keep". "Keep", Undo and "Ignore" end it. "Delete now" has the same conditions without the days. `wp guardngin fix clean-<name>` asks for `--yes` when somebody keeps it or its days are not over. In a network nothing goes by itself.
+- **The backup**: GuardNgin starts one with UpdraftPlus when it needs one. ManageWP never counts as a backup. `GuardNgin_Goes_Set` opens the files of plugins and themes and reads the database to its last line. What is only in another storage, locked with a password or too large to read counts when UpdraftPlus says that it came to its end without an error, and then History says that GuardNgin could not open it.
+- **Folders in uploads** (old backups of a file manager) go only when the uploads are in that backup, can be opened, and UpdraftPlus does not leave the folder out (`backup*`, `*backups` and the other rules in its settings). Else the folder stays, History names it, and the plugin goes without it.
+- **Moved aside**: a file that a server could run gets a name without a dot (`gn-off-index%2Ephp`), so nobody can call it on nginx either. Undo and every way back give the names back. A folder that stays aside because PHP was lost has these names.
+- `tests/test-goes.php` has a test for each of these conditions alone, and for PHP that is killed between every two steps.
 
 ## Login page
 
@@ -573,6 +598,7 @@ wp guardngin keep <id> "<reason>"
 wp guardngin pictures
 wp guardngin redirects --export=csv|htaccess|redirection
 wp guardngin set --approved_admins=anna,bob
+wp guardngin set --phone="012-345 6789" --whatsapp=none
 ```
 
 `log --since=`: a date in the time of the website (`2027-01-31`), with a time (`"2027-01-31 18:00"`), or seconds since 1970. Everything else ends with an error.
@@ -701,6 +727,20 @@ There is no button that deletes the copies. To go back completely, first use Und
 ```
 find wp-content/uploads \( -iname '*.jpg.webp' -o -iname '*.jpeg.webp' -o -iname '*.png.webp' \) -print
 ```
+
+## The page during an update
+
+While WordPress updates, the file `.maintenance` is there, and WordPress shows `wp-content/maintenance.php` to everybody, before the database and before any plugin. Without that file it is one line of text. WP Toolkit of a hosting panel writes one with links of its own.
+
+- GuardNgin writes the file (`update-page`), with the name, the logo and the numbers in it. All PHP in it is the block `GuardNgin_Maintenance::HEAD`: status 503, `Retry-After`, no caching. Nothing of a request goes into it. Before it is written, PHP reads it once (`token_get_all`), and it is renamed into its place as a whole.
+- The logo is the one of Divi or Extra, or else the one of WordPress, when it is a file in uploads that can be seen on white. Up to 100 KB it stands in the page, else its address. Without one: the name.
+- The numbers: what a person filled in (Updates > "Visitors see your own page while WordPress updates", or `wp guardngin set`), or else the `tel:` and WhatsApp links of the home page, read every 6 days, and only when there is one of each kind. With several the one in the header and the footer counts, when it is one there. Links in comments never count: WordPress lets visitors write `tel:` there. No number, no button.
+- The ring fills in 20 seconds, then the page asks for its own address, and opens it when the answer is not 503. A hidden tab waits. Without JavaScript the browser loads it again.
+- `whose()`: the page of WP Toolkit is replaced by itself only when it is word for word the usual one (`KNOWN`, without its folder, icon and address). With other words or links in it, a person decides. A file of somebody else stays. A page of GuardNgin that somebody changed is not repaired in silence: it can be a sign of a break-in, and "Break-in check" says it too.
+- It looks every day, because WP Toolkit writes its file again. The folder `wp-content/maintenance` belongs to WP Toolkit and is never touched.
+- The page from before is in the option `guardngin_update_page`. Undo puts it back, and so does `uninstall.php`. Switching GuardNgin off leaves the page: it needs no plugin.
+- When `HEAD` or the page changes in a new version, the next check writes the file again. It is known by its sum in the option, so also `HEAD` can change.
+- `text( $until )` can say when planned work is over. Nothing uses it yet.
 
 ## Rules in uploads/.htaccess
 

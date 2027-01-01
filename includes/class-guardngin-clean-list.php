@@ -7,7 +7,9 @@
  * counted. Not in the list on purpose, because a person wrote it, or it is a copy or a proof:
  * - redirects of Rank Math, titles and texts for Google (Yoast, Rank Math), numbers of visitors (WP Statistics)
  * - enquiries, orders, users and files of visitors of any plugin
- * - backups (ai1wm-backups, aiowps_backups, ithemes-security, wp-file-manager), files that Defender locked away
+ * - backups (ai1wm-backups, aiowps_backups, ithemes-security), files that Defender locked away
+ * - folders in which a file manager keeps files of people (uploads/file-manager, uploads/fileorganizer, afm-private). The backups that
+ *   WP File Manager makes are in the list: they are made by the plugin alone, and only what fits into a copy goes.
  * - lists of sent emails: GuardNgin looks back into them
  *
  * The redirects of the plugin Redirection were written by a person too. They are in the list only after GuardNgin took them over,
@@ -46,6 +48,8 @@ class GuardNgin_Clean_List {
 		'smush'        => array( 'wp-optimize' ),
 		'sucuri'       => array( 'google-site-kit' ),
 		'managewp'     => array( 'google-site-kit', 'breeze' ),
+		// lane 156: tables that a backup may leave out, two that read its list once when somebody asks for it, and a diary of changes.
+		'redirection'  => array( 'updraftplus', 'seo-by-rank-math', '404-to-301', 'simple-history' ),
 	);
 
 	/**
@@ -92,6 +96,11 @@ class GuardNgin_Clean_List {
 	 * - options, jobs = settings and timed jobs.
 	 * - shows   = short codes and blocks in a page or widget that this plugin fills with life. Only their beginning.
 	 * - folders = in wp-content => files that this plugin writes there. With another file in it the folder is only shown.
+	 * - dirs    = lane 156: folders of the plugin itself, free and paid. With these the plugin goes too while it is installed, see
+	 *             GuardNgin_Goes.
+	 * - bare    = lane 156: tables with visits of people. Only how they are made is in the copy, so Undo brings them back empty.
+	 * - private = lane 156: folders in wp-content with files of people. Never touched, only named.
+	 * - outside = lane 156: the same beside the folder of WordPress.
 	 *
 	 * @return array
 	 */
@@ -219,6 +228,58 @@ class GuardNgin_Clean_List {
 				'tables'  => 'redirection_(?:items|groups|logs|404|modules)',
 				'options' => 'redirection_(?:options|post|root|index|lookup)',
 				'jobs'    => 'redirection_log_delete',
+				'dirs'    => array( 'redirection' ), // lane 156
+				'bare'    => 'redirection_(?:logs|404)', // lane 156
+			),
+			// lane 156: file managers in wp-admin. Compared on 2027-01-01 with WP File Manager 8.0.7, Advanced File Manager, Bit File
+			// Manager 7.0.1, Filester 2.1.5 and FileOrganizer 1.2.2. WPIDE is not here: it can run pieces of code for the website.
+			'wp-file-manager' => array(
+				'name'    => 'WP File Manager',
+				'by'      => array( 'wp-file-manager' ),
+				'dirs'    => array( 'wp-file-manager', 'wp-file-manager-pro' ),
+				'signs'   => array( 'wp_file_manager', 'wp-file-manager', 'fm_key', 'mk_fm_', 'filemanager_', 'wp_fm_', 'wpfm_' ),
+				'tables'  => 'wpfm_backup',
+				'options' => 'wp_file_manager(?:_pro)?_settings|fm_key|mk_fm_close_fm_help_c_fm|filemanager_(?:email_verified|email_address|cancel_lk_popup)_\d+|verify_filemanager_[fl]name_\d+|wp_fm_(?:theme|lang)',
+				'shows'   => array( '[wp_file_manager' ),
+				'outside' => array( 'wpfm-private-backups' ),
+				'folders' => array( 'uploads/wp-file-manager-pro' => '(?:fm_backup/)?(?:index\.(?:php|html)|\.htaccess|web\.config)|fm_backup/[\w-]+-(?:db\.sql\.gz|(?:plugins|themes|uploads|others)\.zip)' ),
+			),
+			'file-manager-advanced' => array(
+				'name'    => 'Advanced File Manager',
+				'by'      => array( 'file-manager-advanced', 'advanced-file-manager' ),
+				'dirs'    => array( 'file-manager-advanced', 'file-manager-advanced-shortcode' ),
+				'signs'   => array( 'fm_filelogs', 'fmaoptions', 'fma_', 'afmp_', 'afm_public' ),
+				'tables'  => 'fm_filelogs',
+				'options' => 'fmaoptions|_?fma_\w+|afmp_\w+|afm_public_files_\w+',
+				'jobs'    => 'fma_\w+',
+				'shows'   => array( '[file_manager_advanced', '[fma_', 'wp:fma/', 'wp:file-manager-advanced/' ),
+				'private' => array( 'afm-private' ),
+			),
+			'bit-file-manager' => array(
+				'name'    => 'Bit File Manager',
+				'by'      => array( 'file-manager' ),
+				'dirs'    => array( 'file-manager' ),
+				'signs'   => array( 'bitapps_fm', 'bit_fm_' ),
+				'tables'  => '(?:bitapps_|bit_)fm_logs?',
+				'options' => 'bitapps_fm_\w+',
+				'jobs'    => 'bitapps_fm_\w+',
+				'shows'   => array( '[file-manager' ),
+				'private' => array( 'uploads/file-manager', 'uploads/.bitapps-fm-trash' ),
+			),
+			'filester'      => array(
+				'name'    => 'Filester',
+				'by'      => array( 'filester' ),
+				'dirs'    => array( 'filester' ),
+				'signs'   => array( 'njt_fs', 'njt-fs', 'filester' ),
+				'options' => 'njt_fs_\w+|filester\w*_license_\w+',
+			),
+			'fileorganizer' => array(
+				'name'    => 'FileOrganizer',
+				'by'      => array( 'fileorganizer' ),
+				'dirs'    => array( 'fileorganizer', 'fileorganizer-pro' ),
+				'signs'   => array( 'fileorganizer' ),
+				'options' => 'fileorganizer_\w+',
+				'private' => array( 'uploads/fileorganizer' ),
 			),
 			'yarpp'         => array(
 				'name'    => 'YARPP',
@@ -326,6 +387,10 @@ class GuardNgin_Clean_List {
 	 * @return array|null
 	 */
 	public static function one( $slug ) {
+		if ( GuardNgin_Goes::is( $slug ) ) {
+			// lane 156: a plugin or theme that is not in this list, and nothing but its folder goes.
+			return GuardNgin_Goes::one( $slug ) + array( 'tables' => '', 'options' => '', 'jobs' => '', 'folders' => array(), 'shows' => array() );
+		}
 		// Old enquiries that are in Form Vault too: only for their own button, never in the list of what may go.
 		$all = self::all() + GuardNgin_Clean_Moved::all();
 		return isset( $all[ $slug ] ) ? $all[ $slug ] + array( 'tables' => '', 'options' => '', 'jobs' => '', 'folders' => array(), 'shows' => array() ) : null;
@@ -352,7 +417,15 @@ class GuardNgin_Clean_List {
 		$out = array();
 		foreach ( self::all() as $slug => $p ) {
 			$out[ self::FIX . $slug ] = array( 'title' => self::WORKER === $slug ? 'Remove ManageWP' : 'Clean up after ' . $p['name'], 'auto' => true, 'undo' => true );
+			// lane 156: these can take the plugin itself away. When the website gives no clear answer, the next night tries it again.
+			if ( self::WORKER === $slug || ! empty( $p['dirs'] ) ) {
+				$out[ self::FIX . $slug ]['night'] = true;
+			}
+			if ( ! empty( $p['dirs'] ) && GuardNgin_Goes::whole( $slug ) ) {
+				$out[ self::FIX . $slug ]['title'] = GuardNgin_Goes::title( $slug );
+			}
 		}
+		$out += GuardNgin_Goes::fixes(); // lane 156
 		return $out + GuardNgin_Clean_Moved::fixes() + array( 'managewp-keep' => array( 'title' => 'Keep ManageWP', 'auto' => false, 'undo' => true ) );
 	}
 

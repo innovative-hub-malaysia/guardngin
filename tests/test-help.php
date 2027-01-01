@@ -70,7 +70,8 @@ group( 'help: in the files', static function () {
 	foreach ( array_merge( glob( GUARDNGIN_DIR . '*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ), glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'assets/*.js' ), glob( GUARDNGIN_DIR . 'assets/*.css' ) ) as $file ) {
 		$code .= file_get_contents( $file );
 	}
-	same( 'help: the number and the address stand in one place', array( 1, 1 ), array( substr_count( $code, GuardNgin_Help::WHATSAPP ), substr_count( $code, 'https://wa.me/' ) ) );
+	// lane maintenance: the page for updates has the same address, with the number of the website.
+	same( 'help: the number and the address stand in one place', array( 1, 1, 1 ), array( substr_count( $code, GuardNgin_Help::WHATSAPP ), substr_count( $code, 'https://wa.me/' ) - substr_count( $code, "'https://wa.me/' . substr( \$n, 1 )" ), substr_count( $code, "'https://wa.me/' . substr( \$n, 1 )" ) ) );
 	same( 'help: only the frame of our own pages shows the button', 1, substr_count( $code, 'GuardNgin_Help::button(' ) );
 	same( 'help: nobody is asked to write to a company', 0, preg_match( '~Not sure\? Ask (?!us)~', $code ) );
 	$css = file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' );
@@ -179,7 +180,7 @@ group( 'lists: nobody is asked', static function () {
 		}
 	}
 	same( 'lists: not in the code', array(), $left );
-	same( 'lists: a name that stands in the code is found', array( 'admin/class-guardngin-help.php' ), array_keys( array_filter( help_texts(), static function ( $texts ) {
+	same( 'lists: a name that stands in the code is found', array( 'admin/class-guardngin-help.php', 'includes/class-guardngin-maintenance.php' /* lane maintenance */ ), array_keys( array_filter( help_texts(), static function ( $texts ) {
 		return (bool) preg_grep( '~https://wa\.me/~', $texts );
 	} ) ) );
 	$left = array();

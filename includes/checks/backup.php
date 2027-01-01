@@ -83,7 +83,7 @@ class GuardNgin_Check_Backup {
 	/**
 	 * Every backup set in the list, compared with the files on the disk. The list alone proves nothing.
 	 *
-	 * @return array Time => complete, why, parts, size, dark (nobody can see its files).
+	 * @return array Time => complete, why, parts, size, dark (nobody can see its files), wrong (names of files with another size than noted).
 	 */
 	public static function sets() {
 		$need = array( 'db' );
@@ -115,6 +115,7 @@ class GuardNgin_Check_Backup {
 			return $s && 'none' !== $s && 'email' !== $s;
 		} );
 		$missing = array();
+		$wrong   = array(); // lane 156, as in lane backup: GuardNgin_Backup_Space counts them.
 		$size    = 0;
 		$dark    = false;
 		foreach ( $need as $part ) {
@@ -138,6 +139,7 @@ class GuardNgin_Check_Backup {
 					$missing[] = $part . ' file not on the server';
 				} elseif ( $is >= 0 && ( 0 === $is || ( $should && $is !== $should ) ) ) {
 					$missing[] = $part . ' file has the wrong size';
+					$wrong[]   = basename( (string) $name ); // lane 156
 				}
 			}
 		}
@@ -147,6 +149,7 @@ class GuardNgin_Check_Backup {
 			'parts'    => count( $need ),
 			'size'     => $size,
 			'dark'     => $dark,
+			'wrong'    => $wrong, // lane 156
 		);
 	}
 }

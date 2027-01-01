@@ -93,10 +93,19 @@ class GuardNgin_CLI {
 	 * <id>
 	 * : Name of the fix, as shown by the check.
 	 *
-	 * @param array $args Arguments.
+	 * [--yes]
+	 * : Also a plugin or theme that somebody keeps, or whose 14 days are not over.
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
 	 */
-	public function fix( $args ) {
+	public function fix( $args, $assoc = array() ) {
 		guardngin_load_checks();
+		// lane 156
+		$ask = empty( $assoc['yes'] ) ? GuardNgin_Goes::asks( GuardNgin_Clean_List::slug( $args[0] ) ) : '';
+		if ( '' !== $ask ) {
+			WP_CLI::error( $ask . ' Nothing was deleted. To delete it all the same, write --yes behind the command.' );
+		}
 		do {
 			$r = $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] );
 		} while ( ! empty( $r['half'] ) || ! empty( $r['fresh'] ) );
@@ -355,7 +364,8 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Read or change the two lists of this website. Without options: show them. There are no settings.
+	 * Read or change the two lists of this website, and the two numbers on its page for updates. Without options: show them. There are no
+	 * settings.
 	 *
 	 * ## OPTIONS
 	 *
@@ -365,6 +375,12 @@ class GuardNgin_CLI {
 	 *
 	 * [--ignored=<ids>]
 	 * : Points to ignore, with a comma. "none" = nothing.
+	 *
+	 * [--phone=<number>]
+	 * : Primary phone number, for the page that visitors see during an update. "none" = the one on the home page.
+	 *
+	 * [--whatsapp=<number>]
+	 * : WhatsApp number for the same page. "none" = the one on the home page.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
@@ -385,7 +401,13 @@ class GuardNgin_CLI {
 				GuardNgin_Events::add( 'user', 'known-admin', 'info', 'Known administrators were set on the command line: ' . count( $new['approved_admins'] ), array( 'login' => implode( ', ', $new['approved_admins'] ) ) );
 			}
 		}
-		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+		// lane maintenance
+		guardngin_load_checks();
+		$numbers = array_intersect_key( $assoc, array( 'phone' => 1, 'whatsapp' => 1 ) );
+		if ( $numbers ) {
+			$this->say( $this->locked( array( 'GuardNgin_Maintenance', 'fill' ), str_replace( 'none', '', array_map( 'strval', $numbers ) ) ) );
+		}
+		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ) + GuardNgin_Maintenance::filled(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**

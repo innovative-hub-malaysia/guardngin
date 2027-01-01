@@ -51,7 +51,7 @@ class GuardNgin_Check_Updates {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', 'ask_org', 'ask_list', 'holes', 'record' );
+		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', /* lane 156 */ 'goes', 'ask_org', 'ask_list', 'holes', 'record' );
 	}
 
 	/**
@@ -139,6 +139,16 @@ class GuardNgin_Check_Updates {
 	}
 
 	/**
+	 * lane 156: what goes by itself, and when? And the backup that it needs.
+	 *
+	 * @param GuardNgin_Job|null $job Place.
+	 * @return array
+	 */
+	public static function goes( $job = null ) {
+		return GuardNgin_Goes::items( $job );
+	}
+
+	/**
 	 * What is new, not used, or not needed?
 	 *
 	 * @return array
@@ -210,19 +220,29 @@ class GuardNgin_Check_Updates {
 
 		$off  = array();
 		$more = ''; // lane missing: Redirection stays for some time after GuardNgin took its redirects over.
+		// lane 156: what goes by itself, or stays because a person said so, is not asked here. goes() says when it goes.
+		$plan = GuardNgin_Goes::plan();
+		$own  = false;
 		foreach ( $all as $file => $p ) {
 			if ( ! is_plugin_active( $file ) && ! is_plugin_active_for_network( $file ) && GUARDNGIN_BASENAME !== $file ) {
-				list( $off[], $more ) = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::off( $p['Name'] ) : array( $p['Name'], $more );
+				$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] );
+				$own = $own || '' === $say;
+				if ( '' !== $say ) {
+					list( $off[], $more ) = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::off( $say ) : array( $say, $more );
+				}
 			}
 		}
 		$off = array_values( array_filter( $off ) );
-		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : ( $more ? 'No other plugins that are switched off' : 'No plugins that are switched off' ), ltrim( ( $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' ) . ( $more ? ' ' . $more : '' ) ) );
+		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : ( $more || $own ? 'No other plugins that are switched off' : 'No plugins that are switched off' ), ltrim( ( $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' ) . ( $more ? ' ' . $more : '' ) ) );
 
 		$go = array();
 		foreach ( self::not_needed() as $folder => $why ) {
 			foreach ( $all as $file => $p ) {
 				if ( 0 === strpos( $file, $folder . '/' ) ) {
-					$go[] = $p['Name'] . ': ' . $why;
+					$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] ); // lane 156
+					if ( '' !== $say ) {
+						$go[] = $say . ': ' . $why;
+					}
 				}
 			}
 		}
@@ -236,7 +256,7 @@ class GuardNgin_Check_Updates {
 		if ( $go ) {
 			$out[] = $t::item( 'updates-not-needed', 'ask', 'Plugins that are better removed: ' . count( $go ), implode( ' ', $go ) );
 		}
-		$out[] = self::themes();
+		$out[] = self::themes( $plan );
 		return $out;
 	}
 
@@ -446,9 +466,10 @@ class GuardNgin_Check_Updates {
 	/**
 	 * Keep the active theme, its parent, and one default theme.
 	 *
+	 * @param array|null $plan lane 156: see GuardNgin_Goes::plan().
 	 * @return array
 	 */
-	private static function themes() {
+	private static function themes( $plan ) {
 		$t       = 'GuardNgin_Tools';
 		$all     = GuardNgin_Sight::themes();
 		if ( ! $all ) {
@@ -458,13 +479,19 @@ class GuardNgin_Check_Updates {
 		$default = class_exists( 'WP_Theme' ) ? WP_Theme::get_core_default_theme() : false;
 		$fall    = $default ? $default->get_stylesheet() : '';
 		$extra   = array();
+		$own     = false; // lane 156
 		foreach ( $all as $slug => $theme ) {
 			if ( ! in_array( $slug, $keep, true ) && $slug !== $fall ) {
-				$extra[] = $theme->get( 'Name' );
+				$extra[] = GuardNgin_Goes::says( $plan, (string) $slug, $theme->get( 'Name' ) );
+				$own     = $own || '' === end( $extra );
 			}
 		}
+		$extra = array_values( array_filter( $extra ) );
 		if ( $extra ) {
 			return $t::item( 'updates-extra-themes', 'ask', 'Themes that are not used: ' . count( $extra ), $t::join( $extra ) . '. Keep the active theme and the newest default theme.' );
+		}
+		if ( $own && $fall ) {
+			return $t::item( 'updates-extra-themes', 'ok', 'No other themes that are not used' ); // lane 156: goes() names the ones that go.
 		}
 		return $t::item( 'updates-extra-themes', $fall ? 'ok' : 'info', $fall ? 'Themes: active, and one default (' . $default->get( 'Name' ) . ')' : 'No default theme as a fallback', $fall ? '' : 'When the active theme breaks, WordPress has nothing to fall back on.' );
 	}

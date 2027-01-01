@@ -859,7 +859,7 @@ class GuardNgin_Clean_Moved {
 		if ( GuardNgin_Clean::runs( $slug ) ) {
 			return $no( 'GuardNgin is working on this already. It goes on by itself.' );
 		}
-		$alarm = GuardNgin_Clean_Proof::alarm();
+		$alarm = GuardNgin_Clean_Proof::alarm( true );
 		if ( $alarm ) {
 			return $no( $alarm );
 		}

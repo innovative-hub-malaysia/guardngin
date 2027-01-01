@@ -60,7 +60,7 @@ class GuardNgin_Schedule {
 	public static $nap = null;
 
 	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one, "look" = first
-	 * test the older rule for WebP copies. */
+	 * test the older rule for WebP copies, "soon" = when a round by day was planned that did not begin yet. */
 	const LAST = 'guardngin_last';
 
 	/** Option: version that has put its timers and settings in order. */
@@ -113,6 +113,7 @@ class GuardNgin_Schedule {
 		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
 		add_action( self::MEMORY, array( __CLASS__, 'more_memory' ) ); // lane memory
+		add_action( 'updraftplus_prune_retained_backups_finished', GuardNgin_Quiet::hook( array( __CLASS__, 'backup_made' ) ) ); // lane 156
 		// After WordPress has made the tables of the new site.
 		add_action( 'wp_initialize_site', array( __CLASS__, 'new_site' ), 900 );
 	}
@@ -183,6 +184,7 @@ class GuardNgin_Schedule {
 				}
 				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
 				GuardNgin_Clean::leave(); // lane clean: it takes the lock itself.
+				GuardNgin_Backup_New::release(); // lane 156: the new backup does not start, and its marks on the older ones go.
 				GuardNgin_Old_Pictures::release();
 				delete_option( GuardNgin_Pictures_Now::OPTION );
 				GuardNgin_Rules::back();
@@ -575,7 +577,7 @@ class GuardNgin_Schedule {
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
-				self::at( self::HOOK, time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ) );
+				self::soon( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ) );
 			}
 		}
 		self::set();
@@ -615,6 +617,7 @@ class GuardNgin_Schedule {
 			// Not repeated by WordPress: "every 24 hours" leaves the night when the clocks change.
 			wp_schedule_single_event( self::next(), self::HOOK );
 		}
+		self::lost();
 	}
 
 	/**
@@ -749,6 +752,7 @@ class GuardNgin_Schedule {
 		$all          = get_option( self::LAST, array() );
 		$all          = is_array( $all ) ? $all : array();
 		$all[ $kind ] = time();
+		unset( $all['soon'] );
 		if ( 'weekly' === $kind ) {
 			unset( $all['again'] );
 		}
@@ -867,8 +871,64 @@ class GuardNgin_Schedule {
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! ( $round && wp_next_scheduled( self::PART ) ) && ( ! $next || $next > time() + self::SOON ) ) {
 			self::mark( 'again' );
-			self::at( self::HOOK, time() + MINUTE_IN_SECONDS );
+			self::soon( time() + MINUTE_IN_SECONDS );
 		}
+	}
+
+	/**
+	 * lane 156: UpdraftPlus is at the end of a backup. When a plugin or theme waits for it, the next check comes soon and not at night. Not at
+	 * once: UpdraftPlus still writes its last notes, and a round that works at this moment comes to its end first.
+	 */
+	public static function backup_made() {
+		$goes = get_option( 'guardngin_goes' );
+		if ( empty( $goes['wait'] ) ) {
+			return;
+		}
+		guardngin_load_checks();
+		if ( GuardNgin_Runner::readonly() ) {
+			return;
+		}
+		self::read_timers();
+		$at   = time() + ( wp_next_scheduled( self::PART ) ? 30 : 5 ) * MINUTE_IN_SECONDS;
+		$next = wp_next_scheduled( self::HOOK );
+		if ( ! $next || $next > $at ) {
+			self::mark( 'early', $at );
+			self::soon( $at );
+		}
+	}
+
+	/**
+	 * A round by day, in some minutes. With a note of its time: another plugin can write the whole list of timers as it was before this, such as
+	 * at the end of the request that updated GuardNgin. Then the round would be gone until the night, see lost().
+	 *
+	 * @param int $at Time.
+	 */
+	private static function soon( $at ) {
+		self::mark( 'soon', $at );
+		self::at( self::HOOK, $at );
+	}
+
+	/**
+	 * Was a round planned for these minutes, and its timer is gone? Then it comes again. Asked in the timed jobs only, not for a visitor.
+	 */
+	private static function lost() {
+		if ( ! wp_doing_cron() || wp_next_scheduled( self::HOOK ) <= time() + self::SOON ) {
+			return;
+		}
+		$soon = self::last( 'soon' );
+		if ( $soon && $soon <= time() + self::SOON ) {
+			self::at( self::HOOK, max( $soon, time() + MINUTE_IN_SECONDS ) );
+		}
+	}
+
+	/**
+	 * Did this round begin by day because of an update of GuardNgin or a new backup? What people notice waits for the night then. A round that
+	 * is by day because nobody opened the website at night does everything.
+	 *
+	 * @return bool
+	 */
+	public static function is_extra() {
+		return ( self::last( 'again' ) || self::last( 'early' ) > time() - 12 * HOUR_IN_SECONDS ) && ! self::is_night();
 	}
 
 	/**
@@ -898,6 +958,7 @@ class GuardNgin_Schedule {
 			return;
 		}
 		self::follow();
+		self::last( 'soon' ) && self::mark( 'soon', 0 );
 		// First the next night: whatever happens now, the timer goes on.
 		self::set();
 		$lock = GuardNgin_Lock::take();

@@ -312,13 +312,14 @@ class GuardNgin_Ignored {
 		if ( $ends ) {
 			GuardNgin_Settings::save( array( 'ignored' => array_values( array_diff( $list, array_map( 'strval', array_keys( $ends ) ) ) ) ) );
 		}
+		$was = array_column( isset( GuardNgin_Runner::results()[ $module ]['items'] ) ? GuardNgin_Runner::results()[ $module ]['items'] : array(), 'title', 'id' ); // lane 156
 		foreach ( $ends as $id => $why ) {
 			unset( $rows[ $id ] );
 			if ( 'gone' !== $why ) {
 				$rows[ $id ] = array( 'back' => time(), 'why' => $why );
 			}
 			$name = 'gone' === $why ? 'ignored-gone' : 'ignored-back';
-			GuardNgin_Events::add( 'guard', $name, 'info', self::NEWS[ $why ], array( 'what' => isset( $open[ $id ] ) ? $open[ $id ] : $id ) );
+			GuardNgin_Events::add( 'guard', $name, 'info', self::NEWS[ $why ], array( 'what' => isset( $open[ $id ] ) ? $open[ $id ] : ( isset( $was[ $id ] ) ? $was[ $id ] : '' ) ) );
 		}
 		if ( $rows !== $old ) {
 			self::save( $rows );

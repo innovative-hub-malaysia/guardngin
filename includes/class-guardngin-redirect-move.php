@@ -38,7 +38,7 @@ class GuardNgin_Redirect_Move {
 	const LAST = 25;
 
 	/** So long Redirection stays after the change, with its list: Undo needs both. */
-	const STAYS = 14 * DAY_IN_SECONDS;
+	const STAYS = DAY_IN_SECONDS;
 
 	/** What an advertisement adds to an address, for the test. */
 	const TAG = 'gclid=guardngin&utm_source=guardngin';
@@ -600,6 +600,91 @@ class GuardNgin_Redirect_Move {
 		return '' !== $is['sum'] && self::sum() === $is['sum'];
 	}
 
+	// lane 156: the old plugin goes by itself, see GuardNgin_Goes.
+
+	/**
+	 * Why does the old plugin stay? Looked at fresh each time, never from a check of an earlier day.
+	 *
+	 * @param bool $auto By itself. False = a person wants it now and does not wait for the next day.
+	 * @return string Empty = it can go. Else why not, so that it fits behind "because".
+	 */
+	public static function stays( $auto = true ) {
+		global $wpdb;
+		$since = self::since();
+		if ( ! $since ) {
+			return 'GuardNgin has not taken its redirects over';
+		}
+		if ( $auto && ( $since > time() || self::waits() ) ) {
+			return 'GuardNgin took its redirects over less than 24 hours ago';
+		}
+		if ( '' !== self::here() ) {
+			return 'somebody switched it on again';
+		}
+		if ( ! self::over() ) {
+			return 'its list is another one than on ' . wp_date( 'j F Y', $since ) . ', when GuardNgin took it over, or nobody can read it';
+		}
+		$there = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table( 'items' ) ) ) );
+		if ( ! $there ) {
+			return '' === $wpdb->last_error ? '' : 'the database did not answer'; // Somebody deleted the list before.
+		}
+		$list = self::read();
+		$own  = $wpdb->get_col( 'SELECT ref FROM `' . GuardNgin_Redirects::table() . "` WHERE made = 'move'" ); // phpcs:ignore WordPress.DB
+		if ( $wpdb->last_error || null === $list['all'] ) {
+			return 'the lists of redirects cannot be read';
+		}
+		$own  = array_flip( array_map( 'intval', (array) $own ) );
+		$lost = array();
+		foreach ( $list['rows'] as $row ) {
+			if ( ! isset( $own[ (int) $row->ref ] ) ) {
+				$lost[] = self::short( $row->old );
+			}
+		}
+		foreach ( $list['no'] as $no ) {
+			$lost[] = $no[0];
+		}
+		return $lost ? 'GuardNgin does not have these of its redirects: ' . GuardNgin_Tools::join( $lost, 3 ) : '';
+	}
+
+	/**
+	 * Does an address that came from Redirection answer as on the day of the change? All kinds first, then some from everywhere. One in
+	 * each call: on a slow website each of them takes some seconds, and no request may last longer than its lock.
+	 *
+	 * @param int $n Which one, from 0.
+	 * @return string|null Empty = it does. Null = that was the last one. Else the address and what it answered, to stand behind "because".
+	 */
+	public static function answers( $n = 0 ) {
+		global $wpdb;
+		if ( $n >= self::LAST ) {
+			return null;
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM `' . GuardNgin_Redirects::table() . "` WHERE active = 1 AND made = 'move' ORDER BY kind = 'one', CRC32(id) LIMIT %d, 1", $n ) ); // phpcs:ignore WordPress.DB
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return 'the list of redirects could not be read';
+		}
+		if ( ! $rows ) {
+			return null;
+		}
+		$row = $rows[0];
+		// After the clean-up the visits of Redirection are not there any more, and that is no error.
+		$loud = $wpdb->suppress_errors( true );
+		$urls = self::examples( $row );
+		$wpdb->suppress_errors( $loud );
+		if ( ! $urls ) {
+			return '';
+		}
+		$url                = GuardNgin_Redirects::absolute( reset( $urls ) );
+		$is                 = GuardNgin_Redirect_Test::ask( array( array( $url, 'only', true ), array( $url, '', true ) ) );
+		list( $want, $got ) = self::settle( $url, $is[0], $is[1] );
+		if ( ! self::equal( $want, $got ) ) {
+			$say = self::text( $want );
+		} elseif ( ! self::works( $row, $got ) ) {
+			$say = $row->code . ( 'one' === $row->kind && $row->code < 400 ? ' to ' . GuardNgin_Redirect_Test::read( $row->new ) : '' );
+		} else {
+			return '';
+		}
+		return GuardNgin_Redirect_Test::read( $url ) . ' answers ' . self::text( $got ) . ' and not ' . $say;
+	}
+
 	/**
 	 * Keep something about it.
 	 *
@@ -1052,7 +1137,7 @@ class GuardNgin_Redirect_Move {
 		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '' ) );
 		return array(
 			'ok'      => true,
-			'message' => self::has( (int) $new['redirects'], isset( $new['off'] ) ? (int) $new['off'] : 0 ) . ' Every address answers as before, and Redirection is off.' . ( $tags ? ' ' . $tags . ( 1 === $tags ? ' redirect works' : ' redirects work' ) . ' for visitors from advertisements too now (gclid, utm_source and other such tags). They found nothing there before.' : '' ) . ' It is still installed, with its list. When everything is well for some weeks, it can be deleted.',
+			'message' => self::has( (int) $new['redirects'], isset( $new['off'] ) ? (int) $new['off'] : 0 ) . ' Every address answers as before, and Redirection is off.' . ( $tags ? ' ' . $tags . ( 1 === $tags ? ' redirect works' : ' redirects work' ) . ' for visitors from advertisements too now (gclid, utm_source and other such tags). They found nothing there before.' : '' ) . ' It is still installed, with its list. After 24 hours it goes by itself, with a copy.',
 			'old'     => array( 'plugin' => self::PLUGIN ),
 			'new'     => $new,
 		);
@@ -1127,20 +1212,45 @@ class GuardNgin_Redirect_Move {
 			if ( $n % 2 ) {
 				continue;
 			}
-			$want = $is[ $n ];
-			$got  = $is[ $n + 1 ];
-			for ( $try = 0; $try < 3 && ! self::equal( $want, $got ); $try++ ) {
-				// A cache of PHP can have the old list of plugins for two seconds.
-				self::pause();
-				$again = GuardNgin_Redirect_Test::ask( array( array( $one[0], 'only', true ), array( $one[0], '', true ) ) );
-				$want  = $again[0];
-				$got   = $again[1];
-			}
+			list( $want, $got ) = self::settle( $one[0], $is[ $n ], $is[ $n + 1 ] );
 			if ( ! self::equal( $want, $got ) ) {
 				return array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $want ), self::text( $got ) );
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Two answers that are not the same: ask again. A cache of PHP can have the old list of plugins for two seconds.
+	 *
+	 * @param string $url  Address.
+	 * @param array  $want Answer of the copies.
+	 * @param array  $got  Answer for a visitor.
+	 * @return array Both of them.
+	 */
+	private static function settle( $url, $want, $got ) {
+		for ( $try = 0; $try < 3 && ! self::equal( $want, $got ); $try++ ) {
+			self::pause();
+			list( $want, $got ) = GuardNgin_Redirect_Test::ask( array( array( $url, 'only', true ), array( $url, '', true ) ) );
+		}
+		return array( $want, $got );
+	}
+
+	/**
+	 * Lane 156: is this the answer of a redirect of GuardNgin? WordPress sends people on too, when it guesses an address.
+	 *
+	 * @param object $row Redirect.
+	 * @param array  $got Answer.
+	 * @return bool
+	 */
+	private static function works( $row, $got ) {
+		$code = (int) $row->code;
+		if ( ! $code ) {
+			return true; // "Leave this address alone."
+		}
+		// Another redirect can come before a pattern.
+		$same = 'one' === $row->kind ? $code === $got['code'] : $got['code'] >= 300;
+		return $same && ( $got['code'] >= 400 || ( '' !== $got['to'] && in_array( strtolower( $got['by'] ), array( '', 'guardngin' ), true ) ) );
 	}
 
 	/**

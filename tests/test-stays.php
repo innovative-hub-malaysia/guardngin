@@ -386,6 +386,8 @@ group( 'stays: a promise has an end', static function () {
 } );
 
 group( 'command line: a time that somebody writes', static function () {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	function_exists( 'WP_CLI\\Utils\\format_items' ) || eval( 'namespace WP_CLI\\Utils; function format_items( $as, $rows, $names ) { $GLOBALS["rows"] = $rows; }' );
 	$F   = 'GuardNgin_Fixes';
 	$log = static function ( $since, $events = false ) {
 		$GLOBALS['rows'] = array();

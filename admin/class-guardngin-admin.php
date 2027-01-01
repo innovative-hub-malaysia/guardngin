@@ -34,6 +34,7 @@ class GuardNgin_Admin {
 		}
 		// lane quiet
 		add_action( 'wp_ajax_guardngin_again', array( __CLASS__, 'ajax_again' ) );
+		add_action( 'wp_ajax_guardngin_contact', array( __CLASS__, 'ajax_contact' ) ); // lane maintenance
 		// The website tells the command line which PHP it uses. Needs a key that works once.
 		add_action( 'wp_ajax_nopriv_guardngin_php', array( __CLASS__, 'php_values' ) );
 		add_action( 'wp_ajax_guardngin_php', array( __CLASS__, 'php_values' ) );
@@ -334,6 +335,19 @@ class GuardNgin_Admin {
 		}
 		GuardNgin_Pictures_Now::is_on() && GuardNgin_Pictures_Now::push();
 		wp_send_json_success( array( 'card' => GuardNgin_Board::pictures() ) );
+	}
+
+	/** lane maintenance: the numbers on the page for updates. */
+	public static function ajax_contact() {
+		self::allowed();
+		$lock = self::begin();
+		$r    = GuardNgin_Maintenance::fill( array( 'phone' => self::post( 'phone' ), 'whatsapp' => self::post( 'whatsapp' ) ) );
+		if ( $r['ok'] ) {
+			GuardNgin_Runner::slice( 'updates:update_page' );
+			self::done( $lock, array( 'message' => $r['message'] ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( $r['message'] );
 	}
 
 	/** Ignore a point, or look at it again. */

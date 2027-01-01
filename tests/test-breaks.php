@@ -84,6 +84,7 @@ group( 'breaks: which fixes wait', static function () {
 		'uploads-https', 'cache-no-php', 'aios-keys', 'vault-install', 'copies-close', 'rocket-cdn-off', 'gallery-defer', 'https-files', 'access-help', 'robot-off', 'privacy-page',
 		'editor-off', 'public-name', // lane names
 		'raise-values', // lane values
+		'backup-new', // lane 156: what needs it waits too, and then it would be too old.
 	);
 	$auto = array();
 	foreach ( GuardNgin_Fixes::all() as $id => $f ) {

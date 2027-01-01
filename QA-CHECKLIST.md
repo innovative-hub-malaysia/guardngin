@@ -331,3 +331,12 @@
 - [ ] A website with 128 MB for a page that breaks off often: as soon as GuardNgin has raised the memory, "The website breaks off again and again" and "Serious PHP errors" are gone with the next check. An error with another reason stays
 - [ ] The same website, its theme keeps letters small on a phone and a page loads an image with http: after one night both are repaired. Stop the web server in the middle of the test (between "half" in the log and its end), and start it again after 6 minutes: the change is tested and stays, or the old value is back
 - [ ] A home page that answers with an error once: no point "The website cannot open its own home page". With an error every time: the point is there
+
+## The page during an update
+
+- [ ] Press "Use the GuardNgin page", put a file `.maintenance` with `<?php $upgrading = time();` into the public folder, and open the website in a private window, on a desktop and on a phone: the page with the logo, both buttons open the right number. `curl -I`: 503, `Retry-After`, `no-store`
+- [ ] Leave the page open and delete `.maintenance`: the website opens by itself within 20 seconds, at the same address
+- [ ] A hosting with WP Toolkit: its page is replaced in the night. Put its file back by hand: the next check replaces it again, and "Break-in check" says nothing
+- [ ] Change a word in the page of WP Toolkit: a notice with a button, and nothing by itself
+- [ ] Update a plugin under Dashboard > Updates: it comes to its end as before
+- [ ] Undo in History, and delete GuardNgin: each time the page from before is there

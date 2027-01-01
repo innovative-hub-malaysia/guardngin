@@ -1034,8 +1034,9 @@ class GuardNgin_Watch {
 	 *
 	 * @param string $file Plugin.
 	 * @param bool   $gone It worked.
+	 * @param string $name Lane 156: its name, when its files are gone already.
 	 */
-	public static function plugin_deleted( $file, $gone = true ) {
+	public static function plugin_deleted( $file, $gone = true, $name = '' ) {
 		if ( $gone && GUARDNGIN_BASENAME === $file ) {
 			GuardNgin_Quiet::over( true );
 			return;
@@ -1043,9 +1044,72 @@ class GuardNgin_Watch {
 		if ( $gone ) {
 			self::note( 'plugins', self::folder( $file ), null );
 			self::note( 'active', $file, null );
-			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => isset( self::$going[ $file ] ) ? self::$going[ $file ] : '' ), $file );
+			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => isset( self::$going[ $file ] ) ? self::$going[ $file ] : $name ), $file );
 			GuardNgin_Output::gone( $file ); // lane zoom
 		}
+	}
+
+	/**
+	 * fix undo-watch: the clean-up of GuardNgin moves this folder or file away now, or puts it back. WordPress has no hook for that.
+	 * Call it right before the move, so that it also counts when PHP is killed after it. Nothing is written into History: the line of the
+	 * clean-up is there.
+	 *
+	 * @param string            $path  Folder or file.
+	 * @param bool              $there Will it be there?
+	 * @param string|false|null $sum   For a file in mu-plugins: see picture_of(). Null = a job of an older version, which does not know it.
+	 * @param string            $from  Where it is now. Without $sum this one counts, only for the loader of ManageWP: the clean-up has compared
+	 *                                 it with its copy.
+	 */
+	public static function moves( $path, $there, $sum = null, $from = '' ) {
+		$name = basename( $path );
+		if ( $there && null === $sum && dirname( $path ) === WPMU_PLUGIN_DIR ) {
+			$text = '' === $from || '0-worker.php' !== $name ? null : GuardNgin_Sight::ask( 'file_get_contents', $from );
+			$sum  = is_string( $text ) ? self::loader_sum( $name, $text ) : false; // Nobody can read it: then it is reported.
+		}
+		if ( dirname( $path ) === WP_PLUGIN_DIR ) {
+			self::note( 'plugins', $name, $there ? 1 : null );
+		} elseif ( dirname( $path ) === WPMU_PLUGIN_DIR && false !== $sum ) {
+			self::note( 'mu', $name, $there ? $sum : null );
+		}
+	}
+
+	/**
+	 * fix undo-watch: the clean-up switches a plugin on or off now, and no hook says it.
+	 *
+	 * @param string $file Plugin.
+	 * @param bool   $on   Will it be on?
+	 */
+	public static function turns( $file, $on ) {
+		self::note( 'active', $file, $on ? 1 : null );
+	}
+
+	/**
+	 * fix undo-watch: PHP was killed after moves() or turns() said that something comes, and it did not come. Else somebody else could put
+	 * something there until the next look, and nobody would hear of it.
+	 *
+	 * @param string $path Folder or file. Empty = $file is not on.
+	 * @param string $file Plugin.
+	 */
+	public static function did_not_come( $path, $file = '' ) {
+		$places = array( WP_PLUGIN_DIR => 'plugins', WPMU_PLUGIN_DIR => 'mu' );
+		$part   = '' === $path ? 'active' : ( isset( $places[ dirname( $path ) ] ) ? $places[ dirname( $path ) ] : '' );
+		$name   = '' === $path ? $file : basename( $path );
+		$notes  = self::notes()[0];
+		if ( isset( $notes[ "$part:$name" ]['value'] ) ) {
+			self::note( $part, $name, null );
+		}
+	}
+
+	/**
+	 * fix undo-watch: how the last picture has this file in mu-plugins. Only exactly this one may come back without a word.
+	 *
+	 * @param string $path File.
+	 * @return string|false False = the picture does not have it.
+	 */
+	public static function picture_of( $path ) {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$name               = basename( $path );
+		return dirname( $path ) === WPMU_PLUGIN_DIR && $ours && isset( $all['parts']['mu'][ $name ] ) ? $all['parts']['mu'][ $name ] : false;
 	}
 
 	/**
@@ -1383,7 +1447,7 @@ class GuardNgin_Watch {
 				if ( null === $whose || null === $text ) {
 					return null;
 				}
-				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? self::sum_of( $name, (string) $text ) : 'closed' );
+				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? self::loader_sum( $name, (string) $text ) : 'closed' );
 			} elseif ( is_dir( $file ) ) {
 				$out[ $name ] = 'folder';
 			} elseif ( ! GuardNgin_Sight::gone( $file ) ) {
@@ -1391,6 +1455,27 @@ class GuardNgin_Watch {
 			}
 		}
 		return null === $names ? null : $out;
+	}
+
+	/**
+	 * lane maintenance: the page of WP Toolkit, word for word as it comes, is no news: WP Toolkit writes it again by itself.
+	 *
+	 * @param string $name Name.
+	 * @param string $text Content.
+	 * @return string
+	 */
+	private static function loader_sum( $name, $text ) {
+		return 'maintenance.php' === $name && class_exists( 'GuardNgin_Maintenance', false ) && 'known' === GuardNgin_Maintenance::whose( $text ) ? 'known' : self::sum_of( $name, $text );
+	}
+
+	/**
+	 * lane maintenance: GuardNgin itself has written this file in wp-content, or has deleted it.
+	 *
+	 * @param string      $name Name.
+	 * @param string|null $text Content, null = it is gone.
+	 */
+	public static function loader_is( $name, $text ) {
+		self::note( 'loaders', $name, null === $text ? null : self::loader_sum( $name, $text ) );
 	}
 
 	/**

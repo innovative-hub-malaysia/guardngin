@@ -128,6 +128,13 @@ class Sweep_Theme {
 	public function get_stylesheet() {
 		return $this->slug;
 	}
+	// lane 156.
+	public function get_template() {
+		return $this->slug;
+	}
+	public function get_theme_root() {
+		return get_theme_root();
+	}
 }
 class WP_Theme {
 	public static function get_core_default_theme() {

@@ -145,7 +145,7 @@ group( 'clean: the list', static function () {
 		$p = $l::one( $slug );
 		foreach ( $never as $name ) {
 			// lane redirect: only after GuardNgin took the redirects over, see "redirect: the move".
-			$l::fits( $p['tables'], $name, true ) && 'redirection redirection_items' !== "$slug $name" && $hits[] = $slug . ' ' . $name;
+			$l::fits( $p['tables'], $name, true ) && 'redirection redirection_items' !== "$slug $name" && 'wp-file-manager wpfm_backup' !== "$slug $name" && $hits[] = $slug . ' ' . $name; // lane 156: that one goes with its plugin.
 		}
 		foreach ( $keep as $name ) {
 			$l::fits( $p['options'], $name ) && $hits[] = $slug . ' ' . $name;
@@ -379,7 +379,8 @@ group( 'clean: ManageWP', static function () {
 	same( 'ManageWP: not there', array(), GuardNgin_Clean_Look::managewp() );
 	clean_site( array( 'plugins/worker/init.php' => '<?php' ), array(), array( 'active_plugins' => array( 'worker/init.php' ) ) );
 	$i = GuardNgin_Clean_Look::managewp()[0];
-	same( 'ManageWP: asks, with two buttons', array( 'ask', 'clean-managewp', array( 'managewp-keep' ) ), array( $i['status'], $i['fix'], $i['fixes'] ) );
+	// lane 156: it goes by itself on every website, and a backup comes first, see test-goes.php.
+	same( 'ManageWP: waits for a backup, with the button to keep it', array( 'ManageWP goes by itself, but not yet', '', array( 'managewp-keep' ) ), array( $i['title'], $i['fix'], $i['fixes'] ) );
 	$ask = new ReflectionMethod( 'GuardNgin_Board', 'fix_button' );
 	PHP_VERSION_ID < 80100 && $ask->setAccessible( true );
 	$ask = static function ( $fix ) use ( $ask, $i ) {
@@ -390,9 +391,7 @@ group( 'clean: ManageWP', static function () {
 	same( 'ManageWP: somebody keeps it', array( 'info', '' ), array( GuardNgin_Clean_Look::managewp()[0]['status'], GuardNgin_Clean_Look::managewp()[0]['fix'] ) );
 	$GLOBALS['options']['guardngin_results']['housekeeping'] = array( 'time' => time(), 'items' => GuardNgin_Clean_Look::managewp() );
 	GuardNgin_Clean::undo( array( 'fix' => 'managewp-keep', 'new' => array() ) );
-	same( 'ManageWP: Undo of that asks again, and at once on the dashboard', array( 'ask', 'ask' ), array( GuardNgin_Clean_Look::managewp()[0]['status'], GuardNgin_Runner::results()['housekeeping']['items'][0]['status'] ) );
-	update_option( GuardNgin_Clean::OURS, 1 );
-	same( 'ManageWP: ours goes at night, so by day it is only said', 'info', GuardNgin_Clean_Look::managewp()[0]['status'] );
+	same( 'ManageWP: Undo of that, and at once on the dashboard', array( 'ask', 'ask' ), array( GuardNgin_Clean_Look::managewp()[0]['status'], GuardNgin_Runner::results()['housekeeping']['items'][0]['status'] ) );
 } );
 
 group( 'clean: folders', static function () {

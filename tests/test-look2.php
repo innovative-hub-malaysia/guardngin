@@ -21,11 +21,15 @@ group( 'pop-up: every fix says what happens', static function () {
 	same( 'asks: words.json has them as they are written', json_encode( GN_ASKS ), json_encode( $say ) );
 	// Every fix has words, and the table has no fix that is gone.
 	$key = static function ( $fix ) use ( $say ) {
+		if ( 0 === strpos( $fix, GuardNgin_Goes::FIX ) ) {
+			return 'goes-keep-*'; // lane 156
+		}
 		$slug = GuardNgin_Clean_List::slug( $fix );
 		return isset( $say[ $fix ] ) || '' === $slug ? $fix : ( GuardNgin_Clean_Moved::is( $slug ) ? 'clean-* (moved)' : 'clean-*' );
 	};
 	same( 'asks: every fix is in the table', array(), array_values( array_diff( array_map( $key, array_keys( $all ) ), array_keys( $say ) ) ) );
-	same( 'asks: nothing else is', array(), array_values( array_diff( array_keys( $say ), array_map( $key, array_keys( $all ) ) ) ) );
+	// lane 156: a fix that is called "whole" is there only while there is such a plugin or theme, see test-goes.php.
+	same( 'asks: nothing else is', array(), array_values( array_diff( array_keys( $say ), array_map( $key, array_keys( $all ) ), array( 'clean-* (whole)' ) ) ) );
 	$bad = array();
 	foreach ( $all as $fix => $f ) {
 		foreach ( array( $W::ask( $fix ), $W::ask( $fix, 'Something about this website. Go on?' ), $W::ask( $fix, '', 'Of these: 3' ), $W::back( $fix ) ) as $n => $a ) {
@@ -228,6 +232,50 @@ group( 'details: one surface, no second arrow for a few lines', static function 
 	same( 'ignore: back again without a question', array( 1, 0 ), array( substr_count( $html, 'data-to="look"' ), preg_match( '~data-to="look"[^>]*data-ask~', $html ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 	delete_option( GuardNgin_Runner::RESULTS );
+} );
+
+// lane 156.
+group( 'a list of things that go: "Keep" is the answer', static function () {
+	$t     = 'GuardNgin_Tools';
+	$title = 'Plugins that are switched off, and that GuardNgin deletes on 3 January 2027: 2';
+	$item  = static function ( $id, $title ) use ( $t ) {
+		return $t::item( $id, 'ask', $title, 'Autoptimize 3.1, Query Monitor 4.2.' ) + array( 'who' => 'team', 'fixes' => array( 'goes-keep-plugins' ) );
+	};
+	$see   = static function ( $id, $title ) use ( $item ) {
+		$html = gn_above( gn_board( $item( $id, $title ) ) );
+		return array( substr_count( $html, 'data-do="ignore"' ), substr_count( $html, '<dt>Found</dt>' ), substr_count( $html, 'data-fix="goes-keep-plugins"' ) );
+	};
+	foreach ( GuardNgin_Goes::GROUPS as $group ) {
+		same( "go: $group is such a list", true, GuardNgin_Goes::is_list( GuardNgin_Goes::ID . $group ) );
+	}
+	same( 'go: only Keep', array( 0, 0, 1 ), $see( 'updates-goes-plugins', $title ) );
+	same( 'go: every other point has both', array( 1, 1, 1 ), $see( 'updates-inactive', 'Plugins that are switched off: 2' ) );
+	same( 'go: one that only looks like it', array( false, false, false ), array( GuardNgin_Goes::is_list( 'updates-goes-plugin-plugins' ), GuardNgin_Goes::is_list( 'updates-goes-backup' ), GuardNgin_Goes::is_list( 'plugins' ) ) );
+	GuardNgin_Settings::save( array( 'ignored' => array( 'updates-goes-plugins' ) ) );
+	$html = gn_board( $item( 'updates-goes-plugins', $title ) );
+	same( 'go: one that was ignored can be looked at again', array( 1, 0 ), array( substr_count( $html, 'data-to="look"' ), substr_count( $html, 'data-to="ignore"' ) ) );
+	GuardNgin_Settings::save( array( 'ignored' => array() ) );
+	delete_option( GuardNgin_Runner::RESULTS );
+	$say = static function ( $n ) {
+		return GuardNgin_Words::look( 'updates-goes-unneeded', "Plugins that nobody needs here, and that GuardNgin deletes with the next check: $n" );
+	};
+	same( 'go: one plugin is "it"', array( '1 plugin is not needed here. GuardNgin deletes it with the next check', 0 ), array( $say( 1 )['text'], strpos( $say( 1 )['means'], 'The website works without it.' ) ) );
+	same( 'go: more are "them"', array( '11 plugins are not needed here. GuardNgin deletes them with the next check', 0 ), array( $say( 11 )['text'], strpos( $say( 11 )['means'], 'The website works without them.' ) ) );
+} );
+
+group( 'days: one way to write them', static function () {
+	foreach ( array(
+		'A copy stays until 2027-01-31, and Undo puts everything back.' => 'A copy stays until 31 January 2027, and Undo puts everything back.',
+		'There is a new complete backup, from 2027-01-01 14:40.'        => 'There is a new complete backup, from 1 January 2027, 14:40.',
+		'2026-12-09 to 2026-12-10 (2026-12-11)'                         => '9 December 2026 to 10 December 2026 (11 December 2026)',
+		'on 2027-02-30'                                                 => 'on 2027-02-30',
+		'logs/2027-01-31/a.log, error-2027-01-31.log, 2027-01-31.log'   => 'logs/2027-01-31/a.log, error-2027-01-31.log, 2027-01-31.log',
+		'backup_2026-12-31-0300_Site, /?day=2027-01-31'                 => 'backup_2026-12-31-0300_Site, /?day=2027-01-31',
+		'https://www.example.com/2027-01-31'                            => 'https://www.example.com/2027-01-31',
+	) as $was => $is ) {
+		same( "days: $was", $is, GuardNgin_Words::plain( $was ) );
+	}
+	same( 'days: also in the words of the list', 'The old plugin Redirection goes by itself on 31 January 2027', GuardNgin_Words::look( 'updates-goes-redirection', 'Redirection is switched off and goes by itself on 2027-01-31' )['text'] );
 } );
 
 group( 'hosting: its message is not in the plugin', static function () {
@@ -652,6 +700,22 @@ group( 'History: fixes, with Undo as before', static function () {
 	// Only an event: a copy that was deleted later.
 	look2_event( $noon + 700, 'fix', 'expired-transients', 'A copy was deleted after 30 days', array( 'message' => '3 files.' ) );
 	same( 'fixes: what only an event says is a line', '12:11 A copy was deleted after 30 days | 3 files.', $see()[0] );
+	// lane 156: the timer came to the end of a fix, and its message is longer than a title may be.
+	look2_empty();
+	$long = 'Old Slider 1.2 is deleted. ' . str_repeat( 'With it went a folder. ', 12 );
+	$line( $noon, 'expired-transients', true, $long );
+	GuardNgin_Events::add( 'fix', 'expired-transients', 'info', $long, array( 'ok' => true ) );
+	same( 'fixes: a long message is no second line', array( true, 1 ), array( strlen( GuardNgin_Events::all()[0]['title'] ) < strlen( $long ), count( $see() ) ) );
+	GuardNgin_Events::add( 'fix', 'expired-transients', 'info', 'Another ' . $long, array( 'ok' => true ) );
+	same( 'fixes: another long message is one', 2, count( $see() ) );
+	// lane 156: the name of a point that only GuardNgin knows.
+	$gone = static function ( $what ) use ( $noon ) {
+		look2_empty();
+		look2_event( $noon, 'guard', 'ignored-gone', 'A warning that was ignored is gone', array( 'what' => $what ) );
+		return look2_lines( look2_page() );
+	};
+	same( 'ignored and gone: no inner name of an older version', array( '12:00 A warning that was ignored is gone' ), $gone( 'security-mu-plugins' ) );
+	same( 'ignored and gone: the title of the point', array( '12:00 A warning that was ignored is gone | PHP files in uploads: 1' ), $gone( 'PHP files in uploads: 1' ) );
 	// An old fix, taken back now.
 	look2_empty();
 	$line( $noon - 20 * DAY_IN_SECONDS, 'registration-off', true, 'Registration is off.', array( 'undone' => $noon ) );
@@ -765,7 +829,7 @@ group( 'notice: nothing there asks the reader to do something', static function 
 	same( 'calm: no task on the page', 0, preg_match_all( $task, $html ) );
 	$panel = implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array( 'housekeeping', 'updates', 'cache', 'php' ) ) );
 	same( 'calm: and none in the areas', 0, preg_match_all( $task, $panel ) );
-	$has = array( 'Visitors cannot read the file.', 'GuardNgin deletes it by itself when it has no new line for 7 days.', 'Never delete the folder of a page that exists.', 'It gets no security updates.', '9 folders belong to pages that are gone.', 'It was 200 MB on 2026-12-01.' );
+	$has = array( 'Visitors cannot read the file.', 'GuardNgin deletes it by itself when it has no new line for 7 days.', 'Never delete the folder of a page that exists.', 'It gets no security updates.', '9 folders belong to pages that are gone.', 'It was 200 MB on 1 December 2026.' );
 	same( 'calm: what it is stays', array(), array_values( array_filter( $has, static function ( $text ) use ( $html, $panel ) {
 		return false === strpos( $html, $text ) || false === strpos( $panel, $text );
 	} ) ) );

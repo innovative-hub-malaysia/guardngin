@@ -122,6 +122,8 @@ group( 'ignored: a PHP file in uploads', static function () {
 	ignored_click();
 	ignored_files( array( 'new.php' => null ) );
 	same( 'php: all are gone', array( 'guard ignored-gone info', 'solved files-uploads-php info' ), ignored_night() );
+	$all = wp_list_filter( GuardNgin_Events::all(), array( 'id' => 'ignored-gone' ) );
+	same( 'php: History has the title of the point, and not its inner name', 1, preg_match( '~^PHP files in uploads: \d+$~D', end( $all )['data']['what'] ) );
 	same( 'php: nothing is ignored any more', array( array(), array() ), ignored_list() );
 	ignored_files( array( 'new.php' => IGNORED_EVIL ) );
 	same( 'php: exactly the same file comes back', true, in_array( 'problem files-uploads-php urgent', ignored_night(), true ) );

@@ -93,6 +93,11 @@ class GuardNgin_Clean_Look {
 				unset( $has['folders'][ $n ] );
 			}
 		}
+		// lane 156: folders in which a file manager can have files of people.
+		foreach ( GuardNgin_Goes_Use::people( GuardNgin_Clean_List::one( $slug ) ) as $one ) {
+			list( $what, $why )   = explode( ' (', rtrim( $one, ')' ), 2 );
+			$has['stay'][ $what ] = $why;
+		}
 		$has['tables']  = array_values( $has['tables'] );
 		$has['folders'] = array_values( $has['folders'] );
 		return $has;
@@ -122,15 +127,26 @@ class GuardNgin_Clean_Look {
 		if ( get_option( GuardNgin_Clean::KEEP ) ) {
 			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody decided to keep it', $what . 'The decision is in History, with Undo.' ) );
 		}
-		if ( GuardNgin_Clean::was_ours() && ! GuardNgin_Clean_Proof::alarm() ) {
-			$say = $what . 'ManageWP is not in use any more. GuardNgin removes it by itself at night: the plugin, its loader file, its timed jobs and its settings. Undo brings the plugin back, but not its keys.';
-			return array( self::is_night() ? $t::item( $id, 'fix', 'ManageWP can still manage this website', $say, $fix ) : $t::item( $id, 'info', 'ManageWP goes by itself in the next nights', $say ) );
+		// lane 156: it goes by itself, as soon as this website has a backup of its own every week, and one that is fresh.
+		if ( ! GuardNgin_Goes_Backup::worker_kept() ) {
+			$say   = $what . 'Who has the account there can log in here, update and delete. GuardNgin removes it by itself: the plugin, its loader file, its timed jobs and its settings. A copy stays for 30 days, but its keys are deleted and never kept.';
+			$keep  = array( 'who' => 'team', 'fixes' => array( 'managewp-keep' ) );
+			$alarm = GuardNgin_Clean_Proof::alarm();
+			$why   = '' === $alarm ? GuardNgin_Goes::bare( GuardNgin_Goes_Backup::worker() ) : '';
+			if ( '' !== $alarm . $why ) {
+				return array( $t::item( $id, 'ask', 'ManageWP goes by itself, but not yet', $say . ( '' === $alarm ? ' It waits, because ' . $why . '.' : ' It waits: ' . $alarm ) ) + $keep );
+			}
+			if ( GuardNgin_Runner::$timed ) {
+				return array( $t::item( $id, 'fix', 'ManageWP can still manage this website', $say, $fix ) + $keep );
+			}
+			return array( $t::item( $id, 'ask', 'ManageWP goes by itself with the next check', $say, $fix ) + $keep + array( 'confirm' => 'GuardNgin removes ManageWP from this website. Its keys are deleted for ever. Go on?' ) );
 		}
+		// In a network, or ignored: only a person does it.
 		return array( $t::item( $id, 'ask', 'ManageWP can still manage this website', $what . 'Who has the account there can log in here, update and delete. Remove it when nobody uses it: GuardNgin takes the plugin, its loader file, its timed jobs and its settings away and keeps a copy for 30 days. Its keys and addresses are deleted and never kept, so after Undo the website has to be connected there again. Keep it when you use ManageWP yourself.', $fix ) + array( 'fixes' => array( 'managewp-keep' ), 'confirm' => 'GuardNgin removes ManageWP from this website. Its keys are deleted for ever. Go on?' ) );
 	}
 
 	/**
-	 * Is it the round of the night? What goes by itself goes only then.
+	 * Is it the round of the night? What removed plugins left goes by itself only then.
 	 *
 	 * @return bool
 	 */
@@ -258,6 +274,13 @@ class GuardNgin_Clean_Look {
 			$item = GuardNgin_Clean_Moved::over( $slug );
 			$item && self::replace( $item['id'], $item );
 			return;
+		}
+		// lane 156: the points about plugins and themes.
+		if ( GuardNgin_Goes::is( $slug ) || GuardNgin_Goes::whole( $slug ) ) {
+			GuardNgin_Goes::refresh( $slug );
+			if ( GuardNgin_Goes::is( $slug ) ) {
+				return;
+			}
 		}
 		if ( GuardNgin_Clean_List::WORKER === $slug ) {
 			$items = self::managewp();

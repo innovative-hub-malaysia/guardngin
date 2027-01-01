@@ -135,5 +135,12 @@
 	.gn-pics { padding: 22px 20px; }
 }
 /* lane lost */
+/* lane maintenance: the two numbers on the page for updates. */
+.gn-contact { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0; }
+.gn-contact p { flex: 1 0 100%; margin: 0; }
+.gn-contact label { flex: 1 1 200px; max-width: 280px; }
+.gn-contact label span { display: block; margin-bottom: 4px; }
+.gn .gn-contact input { width: 100%; min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid var(--gn-good); border-radius: var(--gn-radius-small); background: var(--gn-surface); color: var(--gn-text); font-size: 16px; }
+.gn .gn-contact input:focus { outline: var(--gn-focus); outline-offset: var(--gn-focus-gap); box-shadow: none; }
 .gn-offer code { overflow-wrap: anywhere; }
 .gn-offer img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; }

@@ -59,6 +59,7 @@ const GN_FOUND = array(
 	'GuardNgin could not update itself',
 	'GuardNgin cannot update itself',
 	'GuardNgin cannot look for new versions',
+	'GuardNgin cannot write the page that visitors see during an update', // lane maintenance
 	'uploads/.htaccess could not be put back after a test',
 	'The file .htaccess could not be put back after a test',
 	'HSTS could not be switched on',
@@ -250,6 +251,7 @@ group( 'truth: no answer is not "nothing found"', static function () {
 	// WordPress writes these three lists only after an answer of wordpress.org.
 	file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 	$GLOBALS['plugins'] = array( 'other/other.php' => array( 'Name' => 'Other', 'Version' => '1' ) );
+	$GLOBALS['themes']  = array( 'look' => new Fake_Theme( 'My Look', '1.0' ) ); // As "holes" leaves it.
 	$new                = static function ( $core, $plugins, $themes ) {
 		$GLOBALS['site_options'] = array( '_site_transient_update_core' => $core, '_site_transient_update_plugins' => $plugins, '_site_transient_update_themes' => $themes );
 		$out                     = array();
@@ -1161,6 +1163,7 @@ group( 'truth: the page tells what did not finish, and only a click counts', sta
 	same( 'post: not without a method', false, page_asks( 'finish' )[0] );
 	$_SERVER['REQUEST_METHOD'] = $was;
 	same( 'post: works', array( true, 3 ), array( page_asks( 'finish' )[0], count( $R::history() ) ) );
+	isset( GuardNgin_UI::pages()['dashboard'] ) || GuardNgin_Admin::init(); // "look" has done it in the complete run.
 	ob_start();
 	GuardNgin_Admin::page();
 	same( 'page: a sentence without JavaScript', 1, preg_match( '~<noscript><div class="gn-card gn-empty"><p>The buttons on this page need JavaScript\.~', ob_get_clean() ) );

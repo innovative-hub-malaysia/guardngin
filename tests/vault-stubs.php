@@ -209,6 +209,23 @@ function vault_request() {
 	} );
 }
 
+/** What Form Vault says when nothing has happened. */
+function vault_state() {
+	return array(
+		'status' => array( 'version' => '2.0.1', 'sources' => array( 'divi' ), 'healthy' => true, 'saves_since' => 1, 'leads_30_days' => 12, 'last_lead' => 1798700000, 'oldest_lead' => 1 ),
+		'test'   => true,
+		'marked' => array(),
+		'sent'   => array(),
+		'checked' => array(),
+		'writes' => false, // Does the mark go into the table, too?
+		'slow'   => false,
+		'import' => array( 'found' => 0, 'will_fail' => 0, 'readable' => true, 'running' => false, 'done' => false, 'complete' => false, 'moved' => 0, 'left' => 0 ),
+	);
+}
+// Its functions ask these two. They are there from now on, also in a PHP that does not run the tests of Form Vault.
+$GLOBALS['fv']          = vault_state();
+$GLOBALS['on_activate'] = null;
+
 /** A website with a Divi form on page 7. Every page answers, unless $GLOBALS['broken_page'] says something else. */
 function vault_site( $forms = true ) {
 	$GLOBALS['options']     = array();
@@ -223,16 +240,7 @@ function vault_site( $forms = true ) {
 	$GLOBALS['unpack']      = '';
 	$GLOBALS['zone']        = 'UTC';
 	$GLOBALS['cron']        = array();
-	$GLOBALS['fv']          = array(
-		'status' => array( 'version' => '2.0.1', 'sources' => array( 'divi' ), 'healthy' => true, 'saves_since' => 1, 'leads_30_days' => 12, 'last_lead' => 1798700000, 'oldest_lead' => 1 ),
-		'test'   => true,
-		'marked' => array(),
-		'sent'   => array(),
-		'checked' => array(),
-		'writes' => false, // Does the mark go into the table, too?
-		'slow'   => false,
-		'import' => array( 'found' => 0, 'will_fail' => 0, 'readable' => true, 'running' => false, 'done' => false, 'complete' => false, 'moved' => 0, 'left' => 0 ),
-	);
+	$GLOBALS['fv']          = vault_state();
 	$GLOBALS['broken_page'] = array(); // Part of the address => always, code or half (these two: only with Form Vault).
 	$GLOBALS['server']      = static function ( $url ) {
 		foreach ( $GLOBALS['broken_page'] as $part => $how ) {

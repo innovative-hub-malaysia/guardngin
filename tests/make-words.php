@@ -34,7 +34,7 @@ const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-cop
 const GN_NO_SIGN = array( 'watch-security-off', 'files-open-copies' );
 
 /** Nobody knows if it is fine: GuardNgin could not look, or nobody has looked yet. Then the page never says "All caught up!". */
-const GN_DARK = array( 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)',
+const GN_DARK = array( 'backup-account', 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)',
 	// lane 155
 	'hacked-google (broke)',
 );
@@ -63,7 +63,6 @@ const GN_HERE = array(
 	'Perhaps the client, perhaps us'                       => 'Perhaps you, perhaps a colleague',
 	'It belongs to the client.'                            => 'It belongs to you.',
 	'until the client decides'                             => 'until you decide',
-	'The client uses it on their own'                      => 'You use it yourself',
 	'Does the client talk'                                 => 'Do you talk',
 	'Only the client decides about comments'               => 'We show you how to sort them',
 	'Somebody must press the link in the email. Until then the old address stays.' => 'The old address stays until somebody presses the link in the email.',
@@ -201,6 +200,7 @@ const GN_BUTTONS = array(
 	// lane memory
 	'more-memory'        => 'Fix',
 	'raise-values'       => 'Fix', // lane values
+	'update-page'        => 'Use the GuardNgin page', // lane maintenance
 	// lane 155
 	'mailbox-space'      => 'There is space again',
 	'redirect-okay'      => 'They are right',
@@ -283,7 +283,12 @@ const GN_ASKS = array(
 	// lane clean.
 	'clean-*'            => array( 'ask' => 'Delete what {name} left behind?', 'text' => 'No plugin and no design here uses it. A copy stays for 30 days.', 'yes' => 'Delete it', 'back' => 'GuardNgin puts everything back from its copy.' ),
 	'clean-managewp'     => array( 'ask' => 'Remove ManageWP from this website?', 'text' => 'A copy stays for 30 days. But its keys are deleted for ever: after Undo you have to connect the website there again.', 'yes' => 'Remove it', 'all' => 1, 'back' => 'ManageWP is installed again. You have to connect the website there once more.' ),
-	'managewp-keep'      => array( 'ask' => 'Keep ManageWP?', 'text' => 'Say yes only when somebody still needs it. GuardNgin does not ask about it any more.', 'yes' => 'Keep it', 'back' => 'GuardNgin asks about ManageWP again.' ),
+	'managewp-keep'      => array( 'ask' => 'Keep ManageWP?', 'text' => 'Say yes only when somebody still needs it. GuardNgin does not remove it then.', 'yes' => 'Keep it', 'back' => 'GuardNgin removes ManageWP by itself again, after a fresh backup.' ),
+	// lane 156
+	'clean-* (whole)' => array( 'ask' => 'Delete {name} now?', 'text' => 'GuardNgin makes a copy first and tests the website after it. Undo works for 30 days.', 'yes' => 'Delete it', 'back' => 'GuardNgin puts it back from its copy, with its settings.' ),
+	'goes-keep-*'     => array( 'ask' => 'Keep it?', 'text' => 'GuardNgin does not delete it by itself then.', 'yes' => 'Keep', 'back' => 'GuardNgin deletes it by itself again, after 24 hours at the earliest.' ),
+	'weekly-backup'   => array( 'ask' => 'Make a backup every week?', 'text' => 'UpdraftPlus saves the files and the database once a week then, at night.', 'yes' => 'Set it', 'back' => 'UpdraftPlus has its old schedule again.' ),
+	'backup-new'      => array( 'ask' => 'Make a new backup?', 'text' => 'UpdraftPlus makes it. That can take some minutes, and it goes on by itself.', 'yes' => 'Make a backup' ),
 	'clean-* (moved)'    => array( 'ask' => 'Delete the old enquiries of {name}?', 'text' => 'They stay in Form Vault. A copy stays for 30 days.', 'yes' => 'Delete them', 'back' => 'GuardNgin puts the old enquiries back from its copy.' ),
 	'moved-meant'        => array( 'ask' => 'Why are these enquiries not needed?', 'text' => 'The next person sees your reason.', 'yes' => 'Save', 'back' => 'GuardNgin asks about these enquiries again. What was deleted already has its own line in History.' ),
 	// lane memory
@@ -293,6 +298,7 @@ const GN_ASKS = array(
 	'public-name'        => array( 'ask' => 'Give these people another public name?', 'text' => 'Visitors see the first and last name, or the name of the website. The login stays the same.', 'yes' => 'Change the public names', 'back' => 'The public name of this person is the login name again. GuardNgin does not change it any more.' ),
 	// lane values
 	'raise-values'       => array( 'ask' => 'Raise the PHP values of this website?', 'text' => 'Larger uploads and backups come to their end then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Raise them', 'back' => 'The website has the PHP values of the hosting company again. A large upload may stop half-way.' ),
+	'update-page'        => array( 'ask' => 'Use the GuardNgin page for updates?', 'text' => 'Visitors see a calm page with your logo for the minutes of an update. The page that is there now is kept.', 'yes' => 'Use it', 'back' => 'Visitors see the page from before again during an update.' ), // lane maintenance
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */
@@ -408,7 +414,7 @@ function gn_steps( $text, $id, $once ) {
 		if ( 0 === strpos( $step, 'Senior: ' ) ) {
 			break;
 		}
-		$fix  = preg_match( '~^(?:Still here [^?]+\? )?Press \*\*(Fix|Turn off|Clear|Clean up)\*\* in GuardNgin~', $step ) || preg_match( '~Press \*\*Use this image\*\* in GuardNgin~', $step ) /* lane lost */ || preg_match( '~press \*\*Turn off\*\* in GuardNgin~', $step );
+		$fix  = preg_match( '~^(?:Still here [^?]+\? )?Press \*\*(Fix|Turn off|Clear|Clean up)\*\* in GuardNgin~', $step ) || preg_match( '~[Pp]ress \*\*Use (?:this image|the GuardNgin page)\*\* in GuardNgin~', $step ) /* lane lost, lane maintenance */ || preg_match( '~press \*\*Turn off\*\* in GuardNgin~', $step );
 		$all  = 0 === strpos( $id, 'not_' ) && false !== strpos( $step, '**' . GN_CHECK . '**' );
 		$step = $all ? 'Press **' . GN_CHECK . '**.' : str_replace( ' in GuardNgin.', '.', preg_replace( array_keys( GN_SAY ), array_values( GN_SAY ), $step ) );
 		$one  = array( 'text' => ucfirst( $step ) );

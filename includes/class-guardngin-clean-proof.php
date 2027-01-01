@@ -84,11 +84,12 @@ class GuardNgin_Clean_Proof {
 	/**
 	 * What is there of a plugin?
 	 *
-	 * @param string $slug Name in the list.
+	 * @param string $slug  Name in the list.
+	 * @param bool   $whole Lane 156: the plugin itself is still here and goes too, so its timed jobs can be at work.
 	 * @return array|null tables (names), options (name => bytes), jobs (names), folders (paths in wp-content). Null = the
 	 *                    database did not answer.
 	 */
-	public static function found( $slug ) {
+	public static function found( $slug, $whole = false ) {
 		global $wpdb;
 		$p   = GuardNgin_Clean_List::one( $slug );
 		$out = array( 'tables' => array(), 'options' => array(), 'jobs' => array(), 'folders' => array() );
@@ -116,7 +117,7 @@ class GuardNgin_Clean_Proof {
 		foreach ( (array) _get_cron_array() as $hooks ) {
 			foreach ( array_keys( (array) $hooks ) as $hook ) {
 				// A job with a function belongs to somebody who is here. Only ManageWP is asked about while it is here.
-				if ( GuardNgin_Clean_List::fits( $p['jobs'], (string) $hook ) && ( GuardNgin_Clean_List::WORKER === $slug || ! has_action( $hook ) ) ) {
+				if ( GuardNgin_Clean_List::fits( $p['jobs'], (string) $hook ) && ( $whole || GuardNgin_Clean_List::WORKER === $slug || ! has_action( $hook ) ) ) {
 					$out['jobs'][ $hook ] = $hook;
 				}
 			}
@@ -146,28 +147,42 @@ class GuardNgin_Clean_Proof {
 	/**
 	 * Is there an open sign of a break-in? Then nothing is cleaned, because it can be a proof.
 	 *
+	 * @param bool $all_of_them Lane 156: also one in BESIDE. For old enquiries.
 	 * @return string What stops it. Empty = nothing.
 	 */
-	public static function alarm() {
+	public static function alarm( $all_of_them = false ) {
 		$all = GuardNgin_Runner::results();
 		if ( empty( $all['hacked']['items'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
 			return 'GuardNgin has not looked for signs of a break-in yet, or not for days.';
 		}
-		$sign = self::sign();
+		$sign = self::sign( $all_of_them );
 		// lane 155: it says which one.
 		return $sign ? 'There is an open sign of a break-in: "' . rtrim( GuardNgin_Words::look( $sign['id'], $sign['title'], isset( $sign['detail'] ) ? $sign['detail'] : '' )['text'], '. ' ) . '". Until somebody has answered it, GuardNgin deletes nothing, because it can be a proof.' : '';
 	}
 
 	/**
+	 * Lane 156. Signs of a break-in that do not hold back plugins, themes and what they left. Every other sign does.
+	 *
+	 * security-php-opened: an old settings file of PHP, such as a php.ini in wp-content. It can stay open for months, because only the hosting
+	 * company can say who made it. Everything goes with a copy, so no proof gets lost. A plugin or a theme with such a file in its own folder
+	 * stays, see GuardNgin_Goes_Use::opened(). In the folders that a plugin left only files with known names go, and this is none of them.
+	 * Old enquiries still wait for this sign too. And it holds back everything when GuardNgin has deleted such a file before, see
+	 * GuardNgin_Old_Ini: then this one is new, and somebody can be here now.
+	 */
+	const BESIDE = array( 'security-php-opened' );
+
+	/**
 	 * lane 155. The open sign of a break-in that stops the cleaning.
 	 *
+	 * @param bool $all_of_them Also one in BESIDE.
 	 * @return array|null Item.
 	 */
-	public static function sign() {
+	public static function sign( $all_of_them = false ) {
+		$all_of_them = $all_of_them || get_option( GuardNgin_Old_Ini::OPTION );
 		$ignored = GuardNgin_Runner::ignored();
 		foreach ( GuardNgin_Runner::results() as $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
-				if ( GuardNgin_Runner::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) ) {
+				if ( GuardNgin_Runner::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) && ( $all_of_them || ! in_array( $i['id'], self::BESIDE, true ) ) ) {
 					return $i;
 				}
 			}
@@ -180,12 +195,14 @@ class GuardNgin_Clean_Proof {
 	/**
 	 * Start a search.
 	 *
-	 * @param array $slugs Name in the list => what found() gave.
+	 * @param array $slugs Name in the list => what found() gave. Lane 156: with "whole", when the plugin or theme itself goes, see
+	 *                     GuardNgin_Goes_Use::find().
 	 * @return array Its place, for search().
 	 */
 	public static function begin( $slugs ) {
-		$find = array();
-		$used = array();
+		$find   = array();
+		$used   = array();
+		$unread = '';
 		foreach ( $slugs as $slug => $has ) {
 			$p = GuardNgin_Clean_List::one( $slug );
 			if ( self::cache_undo( $p['by'] ) ) {
@@ -214,11 +231,22 @@ class GuardNgin_Clean_Proof {
 				// autoptimize/autoptimize.php is the plugin, not its folder.
 				$rules[] = '~(?:' . preg_quote( $path, '~' ) . '|/' . preg_quote( basename( $path ), '~' ) . ')(?![A-Za-z0-9_-]|\.php)~';
 			}
+			// lane 156
+			$whole = isset( $has['whole'] ) ? GuardNgin_Goes_Use::find( $has['whole'] ) : null;
+			if ( $whole ) {
+				$unread        = '' === $unread ? $whole['dark'] : $unread;
+				$used[ $slug ] = ( isset( $used[ $slug ] ) ? $used[ $slug ] : array() ) + array_fill_keys( $whole['used'], 1 );
+				$used          = array_filter( $used );
+			}
+			if ( ! $p['signs'] ) {
+				$find[ $slug ] = array( 'signs' => array(), 'rules' => array(), 'whole' => $whole );
+				continue;
+			}
 			// A name that is built from pieces: 'sign_' . $x, "sign_{$x}", LIKE 'sign_%'.
 			$rules[] = '~[\'"`][\w\s.{}$>\\\\-]{0,60}(?:' . $quote( $p['signs'] ) . ')[\w.\\\\-]*(?:[\'"]\s*\.\s*[$\w(\\\\]|\{?\$|\\\\?%)~';
-			$find[ $slug ] = array( 'signs' => $p['signs'], 'rules' => $rules );
+			$find[ $slug ] = array( 'signs' => $p['signs'], 'rules' => $rules ) + ( $whole ? array( 'whole' => $whole ) : array() );
 		}
-		return array( 'find' => $find, 'used' => $used, 'unread' => '', 'root' => -1, 'at' => '', 'ask' => array_keys( $find ) );
+		return array( 'find' => $find, 'used' => $used, 'unread' => $unread, 'root' => -1, 'at' => '', 'ask' => array_keys( $find ) );
 	}
 
 	/**
@@ -341,6 +369,9 @@ class GuardNgin_Clean_Proof {
 	 */
 	private static function text( &$s, $text, $who ) {
 		foreach ( $s['find'] as $slug => $f ) {
+			if ( isset( $f['whole'] ) && ! self::folder( $s, $text, $who, $slug ) ) {
+				return; // lane 156
+			}
 			$only = isset( GuardNgin_Clean_List::MENTIONS[ $slug ] ) ? GuardNgin_Clean_List::MENTIONS[ $slug ] : array();
 			if ( isset( $s['used'][ $slug ][ $who ] ) || ( 0 === strpos( $who, 'the plugin ' ) && in_array( substr( $who, 11 ), $only, true ) ) ) {
 				continue;
@@ -364,6 +395,36 @@ class GuardNgin_Clean_Proof {
 	}
 
 	/**
+	 * Lane 156: does a text need a file in the folder that goes? Who is asked decides how much counts, see GuardNgin_Goes_Use::find().
+	 *
+	 * @param array  $s    Place.
+	 * @param string $text Code.
+	 * @param string $who  Whose code.
+	 * @param string $slug Name.
+	 * @return bool False: nobody can say it, and the search is over.
+	 */
+	private static function folder( &$s, $text, $who, $slug ) {
+		$f   = $s['find'][ $slug ]['whole'];
+		$has = false;
+		foreach ( $f['signs'] as $sign ) {
+			$has = $has || false !== stripos( $text, $sign );
+		}
+		$part = 0 === strpos( $who, 'the plugin ' ) ? 'plugin' : ( 0 === strpos( $who, 'the theme ' ) ? 'theme' : 'any' );
+		foreach ( $has && ! isset( $s['used'][ $slug ][ $who ] ) ? $f[ $part ] : array() as $rule ) {
+			$is = preg_match( $rule, $text );
+			if ( false === $is ) {
+				$s['unread'] = $who;
+				return false;
+			}
+			if ( $is ) {
+				$s['used'][ $slug ][ $who ] = 1;
+				break;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Does a page, a widget or a module of a page builder still have a short code or a block of this plugin?
 	 *
 	 * @param array  $s    Place.
@@ -374,18 +435,46 @@ class GuardNgin_Clean_Proof {
 		$p     = GuardNgin_Clean_List::one( $slug );
 		$tags  = isset( $GLOBALS['shortcode_tags'] ) ? array_keys( (array) $GLOBALS['shortcode_tags'] ) : array();
 		$marks = array();
+		// lane 156: the plugin itself goes. When it is on, it is the one that answers its short codes. When it is off, nobody does, and a page
+		// loses nothing. And a page can show a file out of its folder.
+		$whole = isset( $s['find'][ $slug ]['whole'] ) ? $s['find'][ $slug ]['whole'] : null;
+		if ( $whole ) {
+			foreach ( array( '(its short code or block)' => $whole['marks'], '(a file of it)' => $whole['paths'] ) as $say => $list ) {
+				'' === $s['unread'] && self::pages_with( $s, $slug, $p, array_values( array_unique( $list ) ), $say );
+			}
+			'' === $s['unread'] && self::pages_with( $s, $slug, $p, $whole['names'], '(its name)', 2 );
+			return;
+		}
 		foreach ( $p['shows'] as $mark ) {
 			// Another plugin answers this short code now, such as Rank Math those of Yoast SEO.
 			$other = array_filter( $tags, static function ( $tag ) use ( $mark ) {
 				return 0 === strpos( '[' . $tag . ' ', $mark );
 			} );
 			if ( ! $other ) {
-				$marks[] = '%' . $wpdb->esc_like( $mark ) . '%';
+				$marks[] = $mark;
 			}
 		}
+		self::pages_with( $s, $slug, $p, $marks, '(its short code)' );
+	}
+
+	/**
+	 * Look for these pieces of text in the pages, beside them, and in the settings.
+	 *
+	 * @param array    $s     Place.
+	 * @param string   $slug  Name in the list.
+	 * @param array    $p     Its entry.
+	 * @param string[] $marks Pieces of text.
+	 * @param string   $say   What they are, for a person.
+	 * @param int      $from  2 = only in the settings.
+	 */
+	private static function pages_with( &$s, $slug, $p, $marks, $say, $from = 0 ) {
+		global $wpdb;
 		if ( ! $marks ) {
 			return;
 		}
+		$marks = array_map( static function ( $mark ) use ( $wpdb ) {
+			return '=' === $mark[0] ? $wpdb->esc_like( substr( $mark, 1 ) ) : '%' . $wpdb->esc_like( $mark ) . '%';
+		}, $marks );
 		$has = static function ( $field ) use ( $marks ) {
 			return '( ' . implode( ' OR ', array_fill( 0, count( $marks ), "$field LIKE %s" ) ) . ' )';
 		};
@@ -399,7 +488,7 @@ class GuardNgin_Clean_Proof {
 			$wpdb->prepare( "SELECT p.ID AS id, p.post_type AS type, p.post_title AS name FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE $live AND " . $has( 'm.meta_value' ) . str_repeat( ' AND m.meta_key NOT LIKE %s', count( $own ) ) . ' LIMIT 3', ...array_merge( $marks, $own ) ), // phpcs:ignore WordPress.DB
 			$wpdb->prepare( "SELECT 0 AS id, 'option' AS type, option_name AS name FROM $wpdb->options WHERE " . $has( 'option_value' ), ...$marks ), // phpcs:ignore WordPress.DB
 		);
-		foreach ( $ask as $sql ) {
+		foreach ( array_slice( $ask, $from ) as $sql ) {
 			$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB
 			if ( $wpdb->last_error || ! is_array( $rows ) ) {
 				$s['unread'] = 'the pages in the database';
@@ -407,14 +496,14 @@ class GuardNgin_Clean_Proof {
 			}
 			foreach ( $rows as $row ) {
 				if ( 'option' === $row['type'] ) {
-					if ( preg_match( '~^(?:_(?:site_)?transient_|guardngin)~', $row['name'] ) || GuardNgin_Clean_List::fits( $p['options'], $row['name'] ) ) {
+					if ( preg_match( '~^(?:_(?:site_)?transient_|guardngin)~', $row['name'] ) || GuardNgin_Clean_List::fits( $p['options'], $row['name'] ) || ( isset( $s['find'][ $slug ]['whole'] ) && preg_match( GuardNgin_Goes_Use::LISTS, $row['name'] ) ) ) { // lane 156: LISTS
 						continue;
 					}
-					$who = 0 === strpos( $row['name'], 'widget_' ) ? 'a widget (its short code)' : 'the setting ' . $row['name'] . ' (its short code)';
+					$who = ( 0 === strpos( $row['name'], 'widget_' ) ? 'a widget ' : 'the setting ' . $row['name'] . ' ' ) . $say;
 				} else {
 					// The title of another kind of entry can be the name of a person.
 					$who = in_array( $row['type'], array( 'page', 'post' ), true ) ? 'the ' . $row['type'] . ' "' . GuardNgin_Text::short( wp_strip_all_tags( $row['name'] ) ) . '"' : 'the entry number ' . (int) $row['id'] . ' (' . $row['type'] . ')';
-					$who .= ' (its short code)';
+					$who .= ' ' . $say;
 				}
 				$s['used'][ $slug ][ $who ] = 1;
 			}

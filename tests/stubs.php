@@ -13,6 +13,9 @@ function get_option( $k, $d = false ) {
 	if ( isset( $GLOBALS['cache'] ) ) {
 		return cached_option( $k, $d );
 	}
+	if ( isset( $GLOBALS['translated'][ $k ] ) ) {
+		return $GLOBALS['translated'][ $k ]; // lane maintenance: a filter of another plugin.
+	}
 	return array_key_exists( $k, $GLOBALS['options'] ) ? $GLOBALS['options'][ $k ] : $d;
 }
 function update_option( $k, $v, $a = null ) {
@@ -996,6 +999,19 @@ function esc_attr( $t ) {
 function wp_basename( $path, $suffix = '' ) {
 	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $path ) ), $suffix ) );
 }
+// lane maintenance: the logo and the name of the website.
+function get_theme_mod( $name, $else = false ) {
+	return isset( $GLOBALS['theme_mods'][ $name ] ) ? $GLOBALS['theme_mods'][ $name ] : $else;
+}
+function wp_get_attachment_url( $id ) {
+	return isset( $GLOBALS['attachments'][ $id ] ) ? $GLOBALS['attachments'][ $id ] : false;
+}
+function attachment_url_to_postid( $url ) {
+	return (int) array_search( $url, $GLOBALS['attachments'], true );
+}
+function wp_specialchars_decode( $text, $how = ENT_NOQUOTES ) {
+	return htmlspecialchars_decode( $text, $how );
+}
 function set_url_scheme( $url, $scheme = null ) {
 	return preg_replace( '~^\w+://~', ( $scheme ? $scheme : 'https' ) . '://', $url );
 }
@@ -1186,4 +1202,35 @@ function gn_titles( $html, $group ) {
  */
 function gn_above( $html ) {
 	return explode( '<h2>All areas</h2>', $html )[0];
+}
+
+// lane 156: what goes by itself asks these. Lane backup has the first one too.
+if ( ! function_exists( 'wp_get_schedules' ) ) {
+	function wp_get_schedules() {
+		return array( 'twicedaily' => array( 'interval' => DAY_IN_SECONDS / 2 ), 'daily' => array( 'interval' => DAY_IN_SECONDS ), 'every3days' => array( 'interval' => 3 * DAY_IN_SECONDS ), 'weekly' => array( 'interval' => WEEK_IN_SECONDS ), 'fortnightly' => array( 'interval' => 2 * WEEK_IN_SECONDS ), 'monthly' => array( 'interval' => 30 * DAY_IN_SECONDS ) );
+	}
+}
+if ( ! function_exists( 'wp_scripts' ) ) {
+	function wp_scripts() {
+		return (object) array( 'registered' => isset( $GLOBALS['stub_scripts'] ) ? $GLOBALS['stub_scripts'] : array() );
+	}
+	function wp_styles() {
+		return (object) array( 'registered' => array() );
+	}
+	/** $GLOBALS['stub_widgets'] = kinds of widgets that stand on a page. */
+	function is_active_widget( $call = false, $id = false, $base = false ) {
+		return isset( $GLOBALS['stub_widgets'] ) && in_array( $base, $GLOBALS['stub_widgets'], true );
+	}
+	function wp_clean_themes_cache( $updates = true ) {}
+}
+if ( ! class_exists( 'WP_Block_Type_Registry' ) ) {
+	/** $GLOBALS['stub_blocks'] = name => block. */
+	class WP_Block_Type_Registry {
+		public static function get_instance() {
+			return new self();
+		}
+		public function get_all_registered() {
+			return isset( $GLOBALS['stub_blocks'] ) ? $GLOBALS['stub_blocks'] : array();
+		}
+	}
 }

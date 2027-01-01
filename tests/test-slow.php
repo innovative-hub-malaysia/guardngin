@@ -901,7 +901,8 @@ group( 'slow: the other settings, step by step', static function () {
 	}
 	unset( $GLOBALS['template'] );
 
-	// The login keys. The first question is for the small file of WordPress behind forms.
+	// The login keys. The first question is for the small file of WordPress behind forms. WP Rocket saves pages only with this.
+	defined( 'WP_CACHE' ) || define( 'WP_CACHE', true );
 	foreach ( array( array( array( 9 ), true, false, 0 ), array( array( 9, 9, 60 ), false, true, 6 ), array( array( 60 ), false, true, 6 ), array( array( 9, 9, 60, 9 ), true, false, 0 ) ) as $n => list( $needs, $ok, $on, $hours ) ) {
 		keys_site();
 		slow_web( ...$needs );

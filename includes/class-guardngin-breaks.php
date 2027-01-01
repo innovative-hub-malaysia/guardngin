@@ -36,7 +36,7 @@ class GuardNgin_Breaks {
 	 * These do not test the website and leave the page cache alone. Every other automatic fix waits. A new one waits until somebody
 	 * writes it here.
 	 */
-	const FREE = array( 'expired-transients', 'default-role', 'empty-temp-files', 'old-downloads', 'innodb', 'end-old-logins', 'comments-off', 'config-rights', 'file-rights', 'cache-keys', 'hsts-end', /* lane sender */ 'sender-own' );
+	const FREE = array( 'expired-transients', 'default-role', 'empty-temp-files', 'old-downloads', 'innodb', 'end-old-logins', 'comments-off', 'config-rights', 'file-rights', 'cache-keys', 'hsts-end', /* lane sender */ 'sender-own', /* lane 156: two settings of UpdraftPlus */ 'weekly-backup', /* lane maintenance */ 'update-page' );
 
 	/** Ask the home page so often. An error in one of three visits is missed by two questions in 4 of 9 rounds, by four in 2 of 10. */
 	const ASKS = 2;

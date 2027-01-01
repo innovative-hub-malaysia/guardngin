@@ -100,24 +100,30 @@ group( '7 a refused update of its own', static function () {
 
 // lane missing.
 group( '7 Redirection, after GuardNgin took its redirects over', static function () {
-	$look = static function ( $state, $files ) {
+	$made = array();
+	$look = static function ( $state, $files ) use ( &$made ) {
 		$GLOBALS['options'] = array( 'guardngin_redirect_move' => $state );
 		$GLOBALS['plugins'] = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0' ) );
 		foreach ( $files as $name ) {
 			$GLOBALS['plugins'][ strtolower( "$name/$name.php" ) ] = array( 'Name' => $name, 'Version' => '1' );
+			$dir = WP_PLUGIN_DIR . '/' . strtolower( $name ); // lane 156: a plugin without its folder stays, and the point says why.
+			'Nofolder' === $name || is_dir( $dir ) || ( mkdir( $dir, 0777, true ) && $made[] = $dir );
 		}
 		$is = array_column( GuardNgin_Check_Updates::compare(), null, 'id' )['updates-inactive'];
 		return array( $is['status'], $is['title'], preg_replace( '~\d+ \w+ \d{4}~', 'DAY', $is['detail'] ) );
 	};
-	$was  = array( $GLOBALS['options'], $GLOBALS['plugins'] );
-	$stay = 'Redirection is switched off and stays until DAY: Undo needs its list. GuardNgin has its redirects since DAY.';
-	$rule = 'Free plugin: delete. Paid plugin: save a zip first, then delete.';
-	$done = array( 'phase' => 'done', 'time' => time() - DAY_IN_SECONDS );
-	same( '7 Redirection: alone, no point', array( 'ok', 'No other plugins that are switched off', $stay ), $look( $done, array( 'Redirection' ) ) );
-	same( '7 Redirection: only the other ones count', array( 'ask', 'Plugins that are switched off: 2', "Alpha, Zeta. $rule $stay" ), $look( $done, array( 'Alpha', 'Redirection', 'Zeta' ) ) );
-	same( '7 Redirection: never taken over', array( 'ask', 'Plugins that are switched off: 1', "Redirection. $rule" ), $look( array(), array( 'Redirection' ) ) );
+	$was  = array( $GLOBALS['options'], $GLOBALS['plugins'], isset( $GLOBALS['themes'] ) ? $GLOBALS['themes'] : array() );
+	$GLOBALS['themes'] = array( 'x' => new Fake_Theme( 'X', '1' ) ); // A website always has one. Without it GuardNgin could not look.
+	// lane 156: what goes by itself is no work for anybody, so it is not in this point. Another point says when it goes.
+	$none = array( 'ok', 'No other plugins that are switched off', '' );
+	$done = array( 'phase' => 'done', 'time' => time() - HOUR_IN_SECONDS );
+	same( '7 Redirection: alone, no point', $none, $look( $done, array( 'Redirection' ) ) );
+	same( '7 Redirection: the other ones go too', $none, $look( $done, array( 'Alpha', 'Redirection', 'Zeta' ) ) );
+	same( '7 Redirection: never taken over', $none, $look( array(), array( 'Redirection' ) ) );
+	same( '7 Redirection: one that cannot go is named, with the reason', array( 'ask', 'Plugins that are switched off: 1', 'Nofolder (stays: the server does not let GuardNgin move the folder wp-content/plugins/nofolder). Free plugin: delete. Paid plugin: save a zip first, then delete.' ), $look( $done, array( 'Nofolder', 'Redirection' ) ) );
 	same( '7 Redirection: nothing is off', array( 'ok', 'No plugins that are switched off', '' ), $look( $done, array() ) );
-	list( $GLOBALS['options'], $GLOBALS['plugins'] ) = $was;
+	array_map( 'rmdir', $made );
+	list( $GLOBALS['options'], $GLOBALS['plugins'], $GLOBALS['themes'] ) = $was;
 } );
 
 group( '7 no update information, and it is no riddle', static function () {

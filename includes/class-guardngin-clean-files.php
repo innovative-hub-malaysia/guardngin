@@ -19,6 +19,13 @@ class GuardNgin_Clean_Files {
 	const SIZE = 50 * MB_IN_BYTES;
 
 	/**
+	 * Lane 156: a file that a server could run has another name as long as it lies in place(). The .htaccess there is only for Apache and
+	 * LiteSpeed. The new name has no dot, because some servers run name.php.old too: index.php is gn-off-index%2Ephp.
+	 */
+	const SHUT = 'gn-off-';
+	const RUNS = '~\.(?:php|pht|phar|cgi|fcgi|pl|py|rb|sh|asp|jsp)\w*(?:\.|$)|^\.(?:htaccess|user\.ini)$~i';
+
+	/**
 	 * A folder for things on their way, beside GuardNgin's other data. Nobody can open what is in it.
 	 *
 	 * @return string Empty = it cannot be made.
@@ -37,6 +44,117 @@ class GuardNgin_Clean_Files {
 			@file_put_contents( $file, "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 		}
 		return $dir;
+	}
+
+	/**
+	 * Lane 156: is this path in place()? There the real names stand behind shut().
+	 *
+	 * @param string $dir Path.
+	 * @return bool
+	 */
+	private static function is_aside( $dir ) {
+		return 0 === strpos( $dir, WP_CONTENT_DIR . '/guardngin/clean/' );
+	}
+
+	/**
+	 * Lane 156: the other name of a file, and back.
+	 *
+	 * @param string $name Name.
+	 * @return string The same one when no server runs it.
+	 */
+	private static function closed( $name ) {
+		return preg_match( self::RUNS, $name ) ? self::SHUT . strtr( $name, array( '%' => '%25', '.' => '%2E' ) ) : $name;
+	}
+
+	/**
+	 * See closed().
+	 *
+	 * @param string $name Name on the disk.
+	 * @return string The real one.
+	 */
+	private static function opened( $name ) {
+		return 0 === strpos( $name, self::SHUT ) ? strtr( substr( $name, strlen( self::SHUT ) ), array( '%25' => '%', '%2E' => '.' ) ) : $name;
+	}
+
+	/**
+	 * Lane 156: where is a file of a folder now?
+	 *
+	 * @param string $dir  Folder, or one file.
+	 * @param string $path Path in it, with its real name.
+	 * @return string
+	 */
+	private static function at( $dir, $path ) {
+		$full = '' === $path ? $dir : $dir . '/' . rtrim( $path, '/' );
+		if ( '' === $path || ! self::is_aside( $dir ) || '/' === substr( $path, -1 ) ) {
+			return $full;
+		}
+		$shut = dirname( $full ) . '/' . self::closed( basename( $full ) );
+		return file_exists( $shut ) ? $shut : $full;
+	}
+
+	/**
+	 * Lane 156: give every file in a folder that is moved aside its other name, see SHUT. Can be stopped at any file and begins again.
+	 *
+	 * @param string $dir Folder in place(), or a file there.
+	 * @return bool|null True = all of them have it. False = the server does not let GuardNgin. Null = the time of this request is up.
+	 */
+	public static function shut( $dir ) {
+		return self::names( $dir, 'closed' );
+	}
+
+	/**
+	 * Lane 156: the real names again, right before the folder goes back.
+	 *
+	 * @param string $dir Folder in place(), or a file there.
+	 * @return bool|null See shut().
+	 */
+	public static function open( $dir ) {
+		return self::names( $dir, 'opened' );
+	}
+
+	/**
+	 * See shut() and open().
+	 *
+	 * @param string $dir Folder in place().
+	 * @param string $how closed or opened.
+	 * @return bool|null
+	 */
+	private static function names( $dir, $how ) {
+		if ( ! self::is_aside( $dir ) || is_link( $dir ) ) {
+			return false;
+		}
+		if ( ! is_dir( $dir ) ) {
+			return true; // One file: in place() it has no name that a server runs.
+		}
+		$names = is_readable( $dir ) ? scandir( $dir ) : false;
+		if ( ! is_array( $names ) ) {
+			return false;
+		}
+		foreach ( array_diff( $names, array( '.', '..' ) ) as $name ) {
+			$name = (string) $name;
+			$full = $dir . '/' . $name;
+			if ( is_link( $full ) ) {
+				return false;
+			}
+			if ( is_dir( $full ) ) {
+				$is = self::names( $full, $how );
+				if ( true !== $is ) {
+					return $is;
+				}
+				continue;
+			}
+			$new = 0 === strpos( $name, self::SHUT ) && 'closed' === $how ? $name : call_user_func( array( __CLASS__, $how ), $name );
+			if ( $new === $name ) {
+				continue;
+			}
+			if ( file_exists( $dir . '/' . $new ) || ! @rename( $full, $dir . '/' . $new ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+				return false;
+			}
+			if ( ! GuardNgin_Job::more() ) {
+				return null;
+			}
+		}
+		return true;
 	}
 
 	/** Take that folder away when nothing is in it any more. */
@@ -62,9 +180,10 @@ class GuardNgin_Clean_Files {
 		if ( is_file( $dir ) ) {
 			return is_readable( $dir ) ? array( '' => false ) : 'GuardNgin may not read it';
 		}
-		$out  = array( '' => true );
-		$todo = array( '' );
-		$size = 0;
+		$out   = array( '' => true );
+		$todo  = array( '' );
+		$size  = 0;
+		$aside = self::is_aside( $dir ); // lane 156
 		while ( $todo ) {
 			$in    = array_shift( $todo );
 			$names = is_readable( $dir . '/' . $in ) ? scandir( $dir . '/' . $in ) : false;
@@ -72,8 +191,12 @@ class GuardNgin_Clean_Files {
 				return 'GuardNgin may not read all of it';
 			}
 			foreach ( array_diff( $names, array( '.', '..' ) ) as $name ) {
-				$path = $in . $name;
-				$full = $dir . '/' . $path;
+				$name = (string) $name;
+				$full = $dir . '/' . $in . $name;
+				$path = $in . ( $aside && ! is_dir( $full ) ? self::opened( $name ) : $name ); // lane 156
+				if ( isset( $out[ $path ] ) || ( ! $aside && 0 === strpos( $name, self::SHUT ) ) ) {
+					return 'there is a file in it with a name that GuardNgin needs itself';
+				}
 				if ( is_link( $full ) ) {
 					return 'there is a link to another place in it';
 				}
@@ -107,7 +230,7 @@ class GuardNgin_Clean_Files {
 	public static function written( $dir, $all ) {
 		$last = 0;
 		foreach ( $all as $path => $is_dir ) {
-			$last = $is_dir ? $last : max( $last, (int) filemtime( '' === $path ? $dir : $dir . '/' . $path ) );
+			$last = $is_dir ? $last : max( $last, (int) filemtime( self::at( $dir, (string) $path ) ) );
 		}
 		return $last;
 	}
@@ -135,7 +258,7 @@ class GuardNgin_Clean_Files {
 				continue;
 			}
 			$at   = $after && $path === $after[0] ? $after[1] : 0;
-			$full = '' === $path ? $dir : $dir . '/' . rtrim( $path, '/' );
+			$full = self::at( $dir, $path ); // lane 156
 			clearstatcache( true, $full );
 			$mode = fileperms( $full ) & 0777;
 			do {
@@ -186,6 +309,9 @@ class GuardNgin_Clean_Files {
 				// Never less than what GuardNgin needs to go on writing in it. The right value comes at the end, see rights().
 				@chmod( $full, $one[1] | 0700 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 				continue;
+			}
+			if ( '' !== $path && self::is_aside( $dir ) ) {
+				$full = dirname( $full ) . '/' . self::closed( basename( $full ) ); // lane 156: also while it is built for Undo.
 			}
 			$h = @fopen( $full, 'c+b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 			if ( ! $h ) {

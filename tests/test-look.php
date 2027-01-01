@@ -194,7 +194,7 @@ group( 'words: two meanings of one id', static function () {
 		array( 'speed-used-css', '3 pages do not get their reduced CSS', 'Some pages could not be made lighter', 'Please look whether they show without an error.' ),
 		array( 'updates-closed-x-security', 'Closed for a security reason: Old Slider', 'Old Slider was closed for a security reason', 'It gets no updates. Replace it.' ),
 		array( 'updates-closed-x', 'Closed on wordpress.org: Old Slider', 'Old Slider was closed on wordpress.org', 'It gets no updates now.' ),
-		array( 'updates-inactive', 'Plugins that are switched off: 1', '1 plugin is switched off', 'Also a plugin that is off can have holes.' ),
+		array( 'updates-inactive', 'Plugins that are switched off: 1', '1 plugin is switched off and stays', 'GuardNgin deletes a plugin that is off as soon as there is a fresh backup. The details say why these stay.' ),
 		array( 'updates-not-needed', 'Plugins that are better removed: 2', '2 plugins can be removed', 'The website works without them.' ),
 		array( 'security-config-copy', 'Is the copy of wp-config.php protected? It could not be checked', 'GuardNgin does not know if a copy of the password file is safe', '' ),
 		array( 'security-config-copy', 'A copy of wp-config.php is not protected well enough', 'A copy of the password file is not safe', '' ),
@@ -462,35 +462,40 @@ function gn_samples() {
 }
 
 // A check that was cut off, an old version or a tool can leave a result without a field that this version always writes.
-group( 'look: old and half results', static function () {
-	$R    = 'GuardNgin_Runner';
-	$read = static function ( $all ) use ( $R ) {
-		update_option( $R::RESULTS, $all );
-		GuardNgin_Ignored::report(); // It reads the same option by itself.
-		GuardNgin_Again::open(); // And what the hourly look asks: `seen` of each open point.
-		return GuardNgin_Board::summary() . GuardNgin_Board::board() . implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array_keys( $R::modules() ) ) );
-	};
-	$fine = static function ( $html ) {
-		return preg_match( '~(\d+) of \d+ areas|All (\d+) areas~', $html, $m ) ? (int) end( $m ) : 0;
-	};
-	$bad  = static function () {
-		return $GLOBALS['failed'];
-	};
-	$seen = array();
-	foreach ( gn_samples() as $v => $all ) {
+/** Everything that reads these results. @return string The page. */
+function gn_read( $all ) {
+	update_option( GuardNgin_Runner::RESULTS, $all );
+	GuardNgin_Ignored::report(); // It reads the same option by itself.
+	GuardNgin_Again::open(); // And what the hourly look asks: `seen` of each open point.
+	return GuardNgin_Board::summary() . GuardNgin_Board::board() . implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array_keys( GuardNgin_Runner::modules() ) ) );
+}
+
+// Each version, and each kind of odd data, is a group of its own: half of the time of all tests is here, and several PHPs share it.
+foreach ( array_keys( gn_samples() ) as $guardngin_v ) {
+	group( "look: half results, $guardngin_v", static function () use ( $guardngin_v ) {
+		$v    = $guardngin_v;
+		$all  = gn_samples()[ $v ];
+		$R    = 'GuardNgin_Runner';
+		$fine = static function ( $html ) {
+			return preg_match( '~(\d+) of \d+ areas|All (\d+) areas~', $html, $m ) ? (int) end( $m ) : 0;
+		};
+		$bad  = static function () {
+			return $GLOBALS['failed'];
+		};
+		$seen  = array();
 		$was   = $bad();
-		$whole = $read( $all );
+		$whole = gn_read( $all );
 		$list  = $R::results();
 		foreach ( $all as $id => $r ) {
 			foreach ( $r['items'] as $n => $i ) {
-				$seen[ $v ][] = $i === array_intersect_key( $list[ $id ]['items'][ $n ], $i ) || 'fix' === $i['status'];
+				$seen[] = $i === array_intersect_key( $list[ $id ]['items'][ $n ], $i ) || 'fix' === $i['status'];
 			}
 		}
-		same( "half, $v: complete results stay as they are, and give no warning", array( true, 0 ), array( ! in_array( false, $seen[ $v ], true ), $bad() - $was ) );
+		same( "half, $v: complete results stay as they are, and give no warning", array( true, 0 ), array( ! in_array( false, $seen, true ), $bad() - $was ) );
 		// One field away, in all results and in all points.
 		foreach ( array( 'time', 'seconds', 'items', 'version', 'part' ) as $key ) {
 			$was  = $bad();
-			$html = $read(
+			$html = gn_read(
 				array_map(
 					static function ( $r ) use ( $key ) {
 						return array_diff_key( $r, array( $key => 1 ) );
@@ -508,17 +513,23 @@ group( 'look: old and half results', static function () {
 					unset( $half[ $id ]['items'][ $n ][ $key ] );
 				}
 			}
-			$html = $read( $half );
+			$html = gn_read( $half );
 			same( "half, $v: points without $key", array( 0, true ), array( $bad() - $was, 'unknown' === $key || $fine( $html ) <= $fine( $whole ) ) );
 		}
-		// Something else in its place.
-		foreach ( array( null, false, '', 'text', 7, array() ) as $odd ) {
-			$was = $bad();
-			$read( array_map( static function () use ( $odd ) {
+	} );
+	// Something else in its place.
+	foreach ( array( null, false, '', 'text', 7, array() ) as $guardngin_odd ) {
+		group( "look: half results, $guardngin_v, " . wp_json_encode( $guardngin_odd ), static function () use ( $guardngin_v, $guardngin_odd ) {
+			$v   = $guardngin_v;
+			$odd = $guardngin_odd;
+			$all = gn_samples()[ $v ];
+			gn_read( $all ); // What was noted about good results is there.
+			$was = $GLOBALS['failed'];
+			gn_read( array_map( static function () use ( $odd ) {
 				return $odd;
 			}, $all ) );
 			foreach ( array( 'time', 'seconds', 'part', 'items', 'lost', 'closed' ) as $key ) {
-				$read( array_map( static function ( $r ) use ( $odd, $key ) {
+				gn_read( array_map( static function ( $r ) use ( $odd, $key ) {
 					return array( $key => $odd ) + $r;
 				}, $all ) );
 			}
@@ -529,16 +540,24 @@ group( 'look: old and half results', static function () {
 						$half[ $id ]['items'][ $n ] = array( $key => $odd ) + $i;
 					}
 				}
-				$read( $half );
+				gn_read( $half );
 			}
 			$half = $all;
 			foreach ( $half as $id => $r ) {
 				$half[ $id ]['items'][] = $odd;
 			}
-			$read( $half );
-			same( "half, $v: " . wp_json_encode( $odd ) . ' in the place of anything', 0, $bad() - $was );
-		}
+			gn_read( $half );
+			same( "half, $v: " . wp_json_encode( $odd ) . ' in the place of anything', 0, $GLOBALS['failed'] - $was );
+		} );
 	}
+}
+
+group( 'look: old and half results', static function () {
+	$R    = 'GuardNgin_Runner';
+	$read = 'gn_read';
+	$bad  = static function () {
+		return $GLOBALS['failed'];
+	};
 	foreach ( array( null, false, '', 'text', 7 ) as $odd ) {
 		$was = $bad();
 		same( 'half: ' . wp_json_encode( $odd ) . ' in the place of everything', array( 1, 0 ), array( substr_count( $read( $odd ), '<h1 tabindex="-1">Not checked yet</h1><p>The first check takes some minutes. Keep the page open until it is finished.</p><div class="gn-btns"><button' ), $bad() - $was ) );

@@ -316,6 +316,8 @@ class GuardNgin_Check_Security {
 			}
 			$text  = GuardNgin_Sight::text( $f, 20000 );
 			$owner = 'maintenance.php' === $name && self::is_toolkit( $text ) ? 'WP Toolkit of the hosting panel' : '';
+			// lane maintenance: our own page, only as we wrote it.
+			$owner = 'maintenance.php' === $name && class_exists( 'GuardNgin_Maintenance', false ) && GuardNgin_Maintenance::is_written( GuardNgin_Sight::text( $f ) ) ? 'GuardNgin' : $owner;
 			foreach ( $owner ? array() : array( 'WP Rocket' => 'wp-rocket/', 'LiteSpeed' => 'litespeed-cache/', 'Redis' => 'redis-cache/', 'Memcache' => '', 'Query Monitor' => 'query-monitor/', 'SQLite' => 'sqlite-database-integration/' ) as $word => $folder ) {
 				if ( preg_match( '~' . str_replace( ' ', '[ _-]?', preg_quote( $word, '~' ) ) . '~i', $text ) ) {
 					$owner = $word . ( $folder && GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/' . $folder ) ? ', but that plugin is gone' : '' );

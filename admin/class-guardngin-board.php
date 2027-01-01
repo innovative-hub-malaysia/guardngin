@@ -347,8 +347,9 @@ class GuardNgin_Board {
 	private static function fixes( $parts ) {
 		$out = array();
 		foreach ( $parts as $i ) {
-			// A question to a person has a button for each answer.
-			foreach ( $i['fix'] && ( ! self::by_itself( $i ) || GuardNgin_Fixes::failed( $i['fix'] ) || GuardNgin_Fixes::question( $i['fix'] ) ) ? array_merge( array( $i['fix'] ), isset( $i['fixes'] ) ? $i['fixes'] : array() ) : array() as $fix ) {
+			// A question to a person has a button for each answer. lane 156: "Keep" is there too while GuardNgin does the rest by itself.
+			$list = $i['fix'] && ( ! self::by_itself( $i ) || GuardNgin_Fixes::failed( $i['fix'] ) || GuardNgin_Fixes::question( $i['fix'] ) ) ? array( $i['fix'] ) : array();
+			foreach ( array_merge( $list, isset( $i['fixes'] ) ? $i['fixes'] : array() ) as $fix ) {
 				$out += array( $fix => $i );
 			}
 		}
@@ -917,7 +918,7 @@ class GuardNgin_Board {
 		$say   = GuardNgin_Facts::split( $title, GuardNgin_Words::plain( $i['detail'] ) );
 		$why   = (array) GuardNgin_Settings::get( 'reasons' );
 		$needs = array( 'hosting' => 'Access to the hosting', 'dns' => 'Access to the domain' );
-		if ( '' !== $plain && $plain !== $title ) {
+		if ( '' !== $plain && $plain !== $title && ! GuardNgin_Goes::is_list( $i['id'] ) ) {
 			array_unshift( $say['facts'], array( 'Found', array( $title ), false ) );
 		}
 		if ( ! $quiet && isset( $i['where'], $needs[ $i['where'] ] ) ) {
@@ -953,13 +954,14 @@ class GuardNgin_Board {
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';
 		$html .= empty( $i['stop'] ) || $skip ? '' : '<p><a href="' . esc_url( self::url( 'overview', $i['stop'] ) ) . '">Open that sign</a></p>'; // lane 155
 		$html .= GuardNgin_Found_Image::show( $i ); // lane lost
+		$html .= empty( $i['contact'] ) ? '' : self::contact(); // lane maintenance
 		$html .= empty( $i['rule'] ) ? '' : '<p>The rule for .htaccess:</p><pre tabindex="0">' . esc_html( $i['rule'] ) . '</pre>';
 		$seen  = isset( $used['seen'] ) ? '' : self::seen( $i );
 		$html .= $seen ? '<p>' . esc_html( $seen ) . '</p>' : '';
 		$auto  = ! $skip && self::by_itself( $i );
 		$bad   = $auto ? GuardNgin_Fixes::failed( $i['fix'] ) : null;
 		if ( $bad ) {
-			$html .= '<p>' . esc_html( 'GuardNgin tried this by itself on ' . wp_date( 'Y-m-d', $bad['time'] ) . '. It did not work: ' . $bad['message'] . ' It tries again in the next round.' ) . '</p>';
+			$html .= '<p>' . esc_html( 'GuardNgin tried this by itself on ' . wp_date( 'j F Y', $bad['time'] ) . '. It did not work: ' . GuardNgin_Words::days( $bad['message'] ) . ' It tries again in the next round.' ) . '</p>';
 		} elseif ( $auto && ! empty( $i['held'] ) ) {
 			$html .= '<p>No button needed.</p>'; // lane 155: its details say already why it waits, and that it comes by itself.
 		} elseif ( $auto && GuardNgin_Fixes::question( $i['fix'] ) ) {
@@ -990,6 +992,22 @@ class GuardNgin_Board {
 		$buttons .= isset( $used['ignore'] ) ? '' : self::ignore( $i, $skip );
 		$html    .= $buttons ? '<div class="gn-btns">' . $buttons . '</div>' : '';
 		return $html ? '<div class="gn-item" data-module="' . esc_attr( $i['module'] ) . '">' . $html . '</div>' : '';
+	}
+
+	/**
+	 * lane maintenance: the two numbers on the page for updates. Grey in the field is what GuardNgin found on the home page.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	private static function contact() {
+		$of   = GuardNgin_Maintenance::filled();
+		$now  = GuardNgin_Maintenance::links();
+		$html = '';
+		foreach ( array( 'phone' => array( 'Primary phone number', 'Call' ), 'whatsapp' => array( 'WhatsApp number', 'WhatsApp' ) ) as $key => $x ) {
+			$found = ! $of[ $key ] && isset( $now[ $x[1] ] ) ? GuardNgin_Maintenance::shown( $now[ $x[1] ] ) : '';
+			$html .= '<label><span>' . esc_html( $x[0] ) . '</span><input type="tel" name="' . $key . '" autocomplete="off" value="' . esc_attr( $of[ $key ] ? GuardNgin_Maintenance::shown( $of[ $key ] ) : '' ) . '" placeholder="' . esc_attr( $found ) . '"></label>';
+		}
+		return '<div class="gn-contact"><p>Visitors can reach you with these numbers during an update. An empty field takes the number from your home page.</p>' . $html . self::button( 'contact', 'Save' ) . '</div>';
 	}
 
 	/**
@@ -1044,7 +1062,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function ignore( $i, $skip = false, $class = '' ) {
-		if ( ( ! in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) && ! GuardNgin_Runner::is_stuck( $i ) ) || in_array( $i['id'], GuardNgin_Settings::FIRM, true ) ) {
+		if ( ( ! in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) && ! GuardNgin_Runner::is_stuck( $i ) ) || in_array( $i['id'], GuardNgin_Settings::FIRM, true ) || ( ! $skip && 'ask' === $i['status'] && GuardNgin_Goes::is_list( $i['id'] ) ) ) { // lane 156: is_list
 			return '';
 		}
 		$ask = $skip ? array() : array( 'ask' => 'Ignore this?', 'text' => 'It goes out of your list. When something about it changes, GuardNgin shows it again.', 'yes' => 'Ignore' );
@@ -1204,7 +1222,14 @@ class GuardNgin_Board {
 		$used = array();
 		$skip = self::skip( $thing, $used );
 		$say  = implode( ' ', GuardNgin_Facts::calm( GuardNgin_Facts::sentences( $thing['words']['means'] ) ) );
-		return ( '' === $say ? '' : '<p>' . esc_html( $say ) . '</p>' ) . self::details( $thing, $used ) . ( $skip ? '<div class="gn-btns">' . $skip . '</div>' : '' );
+		// lane 156: nothing is to do, but what goes by itself can be kept.
+		$keep = '';
+		foreach ( $thing['parts'] as $i ) {
+			foreach ( isset( $i['fixes'] ) ? $i['fixes'] : array() as $fix ) {
+				$keep .= self::fix_button( $fix, $i );
+			}
+		}
+		return ( '' === $say ? '' : '<p>' . esc_html( $say ) . '</p>' ) . self::details( $thing, $used ) . ( $keep . $skip ? '<div class="gn-btns">' . $keep . $skip . '</div>' : '' );
 	}
 
 	/**

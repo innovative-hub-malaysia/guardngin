@@ -504,11 +504,22 @@ chain( 'who may call', 3, static function () {
 	$S::follow();
 	same( 'chain, a request of a visitor: never', false, has_action( 'shutdown' ) );
 	// With a constant, or without a function: in a PHP of its own. Calls, seconds, did it note a call?
-	if ( ! function_exists( 'shell_exec' ) ) {
+	if ( ! function_exists( 'popen' ) ) {
 		return;
 	}
-	$in = static function ( $names, $next, $off = '' ) {
-		$out = (string) shell_exec( 'GN_CHAIN=' . escapeshellarg( "$names," ) . ' GN_NEXT=' . (int) $next . ' ' . escapeshellarg( PHP_BINARY ) . ' -d disable_functions=' . escapeshellarg( $off ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' chain 2>/dev/null' );
+	// Each of them really waits for a breath, so they all start together, and then each one is read.
+	$start = static function ( $names, $next, $off = '' ) {
+		return popen( 'GN_CHAIN=' . escapeshellarg( "$names," ) . ' GN_NEXT=' . (int) $next . ' ' . escapeshellarg( PHP_BINARY ) . ' -d disable_functions=' . escapeshellarg( $off ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' chain 2>/dev/null', 'r' );
+	};
+	$was = umask( 0022 ); // For the one that may not change it.
+	$all = array();
+	foreach ( array( array( '', 2 ), array( 'ALTERNATE_WP_CRON', 0 ), array( 'GUARDNGIN_READONLY', 0 ), array( 'WP_CLI', 0 ), array( '', 0, 'usleep' ), array( '', 40, 'usleep' ), array( '', 0, 'flock' ), array( '', 0, 'umask' ), array( 'DISABLE_WP_CRON', 0 ) ) as $how ) {
+		$all[ implode( '|', $how ) ] = $start( ...$how );
+	}
+	umask( $was );
+	$in = static function ( ...$how ) use ( $all ) {
+		$out = (string) stream_get_contents( $all[ implode( '|', $how ) ] );
+		pclose( $all[ implode( '|', $how ) ] );
 		return json_decode( preg_match( '~CHAIN:(.*)~', $out, $m ) ? $m[1] : 'null', true );
 	};
 	$is = $in( '', 2 );
@@ -518,9 +529,7 @@ chain( 'who may call', 3, static function () {
 	same( 'chain, command line: the same', 1, $in( 'WP_CLI', 0 )[0] );
 	same( 'chain, without usleep(): only what is due, at once', array( array( 1, 0, 1 ), array( 0, 0, 0 ) ), array( $in( '', 0, 'usleep' ), $in( '', 40, 'usleep' ) ) );
 	same( 'chain, without a lock: never', array( 0, 0, 0 ), $in( '', 0, 'flock' ) );
-	$was = umask( 0022 );
 	same( 'chain, the lock cannot be kept from others: never', array( 0, 0, 0 ), $in( '', 0, 'umask' ) );
-	umask( $was );
 	same( 'chain, a real timer of the server beside it: the same', 1, $in( 'DISABLE_WP_CRON', 0 )[0] );
 } );
 

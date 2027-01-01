@@ -724,6 +724,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 155
 		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
 		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
+		// lane maintenance
+		'Only the comparison, and the page for updates itself, come here'      => 'watch.loader_sum: Maintenance',
 		// lane lost
 		'A step of the errors, and the checks are loaded before it'            => 'sent-form.sent_forms: Ignored',
 		// lane slow
@@ -736,7 +738,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php' ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	$never = array();

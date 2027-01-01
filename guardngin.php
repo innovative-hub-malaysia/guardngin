@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.10
+ * Version:           1.5.12
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.10' );
+define( 'GUARDNGIN_VERSION', '1.5.12' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -107,6 +107,26 @@ GuardNgin_Sender::init();
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-calm.php';
 GuardNgin_Calm::init();
 
+// lane 156: somebody switched a plugin on or off, or changed the theme: the 24 hours until one of them goes by itself begin again.
+foreach ( array( 'activated_plugin', 'deactivated_plugin', 'switch_theme' ) as $guardngin_name ) {
+	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function ( $file = '' ) use ( $guardngin_name ) {
+		if ( get_option( 'guardngin_goes' ) ) {
+			guardngin_load_checks();
+			GuardNgin_Goes::switched( 'switch_theme' === $guardngin_name ? '' : (string) $file );
+		}
+	} ) );
+}
+unset( $guardngin_name );
+// When PHP was killed while GuardNgin measured the space for a new backup, its large file can still be there. Every timer looks first.
+foreach ( array( GuardNgin_Schedule::HOOK, GuardNgin_Schedule::PART, GuardNgin_Schedule::FIX_OPEN ) as $guardngin_timer ) {
+	add_action( $guardngin_timer, GuardNgin_Quiet::hook( static function () {
+		guardngin_load_checks();
+		GuardNgin_Backup_New::sweep();
+	} ), 1 );
+}
+unset( $guardngin_timer );
+// end of lane 156.
+
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.
  */
@@ -151,6 +171,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-places.php'; // lane pictures-late
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-memory.php'; // lane memory
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-values.php'; // lane values
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-maintenance.php'; // lane maintenance
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-below.php'; // lane look156
 	// lane names
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';

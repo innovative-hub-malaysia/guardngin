@@ -279,7 +279,7 @@ class GuardNgin_History {
 			if ( $l['undone'] && 0 === strpos( $e['title'], 'Taken back: ' ) && abs( $l['undone'] - $e['time'] ) < 5 ) {
 				return $l['time'] >= $since; // An old fix that was taken back now: its own line is further back.
 			}
-			if ( ( 'known-admin' === $l['fix'] && abs( $l['time'] - $e['time'] ) < 5 ) || in_array( $e['title'], array( $title, $title . '. This did not work' ), true ) || ( '' !== $says && $says === $l['message'] ) ) {
+			if ( ( 'known-admin' === $l['fix'] && abs( $l['time'] - $e['time'] ) < 5 ) || in_array( $e['title'], array( $title, $title . '. This did not work' ), true ) || ( '' !== $says && ( $says === $l['message'] || /* lane 156: a long one is cut in the title */ GuardNgin_Events::cut( wp_strip_all_tags( $l['message'] ) ) === $e['title'] ) ) ) {
 				return true;
 			}
 		}

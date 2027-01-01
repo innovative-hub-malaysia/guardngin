@@ -1549,15 +1549,15 @@ group( 'redirect: after the move', static function () {
 		return wp_date( 'j F Y', $time );
 	};
 	$age = static function ( $days ) use ( $m ) {
-		return $GLOBALS['options'][ $m::STATE ]['time'] = time() - $days * DAY_IN_SECONDS;
+		return $GLOBALS['options'][ $m::STATE ]['time'] = time() - (int) ( $days * DAY_IN_SECONDS );
 	};
 	$at  = $m::since();
 	same( 'off: the time is the one of the change', true, $at > time() - 60 );
-	same( 'off: not in the list on the first day', array( '', 'Redirection is switched off and stays until ' . $day( $at + 14 * DAY_IN_SECONDS ) . ': Undo needs its list. GuardNgin has its redirects since ' . $day( $at ) . '.' ), $m::off( 'Redirection' ) );
-	$age( 13 );
-	same( 'off: also not after 13 days', '', $m::off( 'Redirection' )[0] );
+	same( 'off: not in the list on the first day', array( '', 'Redirection is switched off and stays until ' . $day( $at + DAY_IN_SECONDS ) . ': Undo needs its list. GuardNgin has its redirects since ' . $day( $at ) . '.' ), $m::off( 'Redirection' ) );
+	$age( 0.9 );
+	same( 'off: also not some hours later', '', $m::off( 'Redirection' )[0] );
 	$at = $age( 15 );
-	same( 'off: after two weeks, and where its redirects are', array( 'Redirection (its redirects are in GuardNgin since ' . $day( $at ) . ')', '' ), $m::off( 'Redirection' ) );
+	same( 'off: after that day, and where its redirects are', array( 'Redirection (its redirects are in GuardNgin since ' . $day( $at ) . ')', '' ), $m::off( 'Redirection' ) );
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/later/' WHERE id = 1" );
 	same( 'off: its list is another one now', array( 'Redirection (somebody changed its list after GuardNgin took it over on ' . $day( $at ) . ', so look at it first)', '' ), $m::off( 'Redirection' ) );
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/a/' WHERE id = 1" );
@@ -2040,14 +2040,14 @@ group( 'redirect: the move', static function () {
 	GuardNgin_Clean_List::$points = true;
 	same( 'tables: before the end the clean-up does not know them', array( array( false, false, false ), false ), array( $ready(), redirect_gone( true ) ) );
 	$run();
-	// lane missing: Undo needs its list, so for two weeks nobody offers to delete it, also not when the plugin is deleted already.
+	// lane missing: Undo needs its list, so for a day nobody offers to delete it, also not when the plugin is deleted already.
 	$age = static function ( $days ) use ( $m ) {
-		$GLOBALS['options'][ $m::STATE ]['time'] = time() - $days * DAY_IN_SECONDS;
+		$GLOBALS['options'][ $m::STATE ]['time'] = time() - (int) ( $days * DAY_IN_SECONDS );
 	};
 	same( 'tables: not on the first day', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
-	$age( 13 );
-	same( 'tables: not after 13 days', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
-	$age( 14 );
+	$age( 0.9 );
+	same( 'tables: not some hours later', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
+	$age( 1 );
 	same( 'tables: after it, and the plugin is deleted, it does', array( true, true, true ), $ready() );
 	same( 'tables: with the plugin itself nothing is offered', array( false, true ), array( redirect_gone( false ), redirect_gone( true ) ) );
 	same( 'tables: the other ones were always ready', true, GuardNgin_Clean_List::ready( 'yarpp' ) );
@@ -2058,6 +2058,96 @@ group( 'redirect: the move', static function () {
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/off/' WHERE id = 4" );
 	same( 'tables: and back', array( true, true, true ), $ready() );
 	GuardNgin_Clean_List::$points = false;
+
+	// lane 156: the old plugin goes by itself. Each of these alone stops it.
+	$age( 15 );
+	$every = static function () use ( $m ) {
+		for ( $n = 0; '' === ( $is = $m::answers( $n ) ); $n++ ); // phpcs:ignore
+		return array( $n, $is );
+	};
+	$moved = (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM wp_guardngin_redirects WHERE active = 1 AND made = 'move'" );
+	same( 'goes: everything is as on the day of the change', array( '', '', true, array( $moved, null ) ), array( $m::stays(), $m::stays( false ), $moved > 1, $every() ) );
+	same( 'goes: not more addresses than after the change', null, $m::answers( $m::LAST ) );
+	$sql = static function ( $change, $back ) use ( $m ) {
+		$GLOBALS['wpdb']->query( $change );
+		$why = array( $m::stays(), $m::stays( false ) );
+		$GLOBALS['wpdb']->query( $back );
+		return array( $why[0] === $why[1] ? $why[0] : $why, $m::stays() );
+	};
+	$age( 0.9 );
+	same( 'goes: not on the same day, but a person can do it', array( 'GuardNgin took its redirects over less than 24 hours ago', '' ), array( $m::stays(), $m::stays( false ) ) );
+	$age( -3 );
+	same( 'goes: the day of the change is in the future, so the clock is wrong', 'GuardNgin took its redirects over less than 24 hours ago', $m::stays() );
+	$age( 15 );
+	update_option( 'active_plugins', array( $m::PLUGIN ) );
+	same( 'goes: somebody switched it on again', array( 'somebody switched it on again', 'somebody switched it on again' ), array( $m::stays(), $m::stays( false ) ) );
+	update_option( 'active_plugins', array() );
+	$say_list = 'its list is another one than on ' . wp_date( 'j F Y', time() - 15 * DAY_IN_SECONDS ) . ', when GuardNgin took it over, or nobody can read it';
+	same( 'goes: somebody changed a redirect there', array( $say_list, '' ), $sql( "UPDATE wp_redirection_items SET action_data = '/page/' WHERE id = 1", "UPDATE wp_redirection_items SET action_data = '/n1/' WHERE id = 1" ) );
+	same( 'goes: one more redirect there', array( $say_list, '' ), $sql( "UPDATE wp_redirection_items SET url = '/later/' WHERE id = 4", "UPDATE wp_redirection_items SET url = '/off/' WHERE id = 4" ) );
+	$ref = (int) $GLOBALS['wpdb']->get_var( "SELECT ref FROM wp_guardngin_redirects WHERE made = 'move' LIMIT 1" );
+	$is  = $sql( "UPDATE wp_guardngin_redirects SET made = 'hand' WHERE ref = $ref AND made = 'move'", "UPDATE wp_guardngin_redirects SET made = 'move' WHERE ref = $ref AND made = 'hand'" );
+	same( 'goes: a redirect is not in GuardNgin any more', array( true, '' ), array( 0 === strpos( $is[0], 'GuardNgin does not have these of its redirects: /' ), $is[1] ) );
+	$was    = $GLOBALS['wpdb'];
+	$broken = static function ( $part ) use ( $was, $m ) {
+		$GLOBALS['wpdb'] = new class( $was, $part ) {
+			public $last_error = '';
+			private $db;
+			private $part;
+			public function __construct( $db, $part ) {
+				$this->db   = $db;
+				$this->part = $part;
+			}
+			public function __get( $name ) {
+				return $this->db->$name;
+			}
+			public function __call( $name, $args ) {
+				$bad              = in_array( $name, array( 'get_results', 'get_col', 'get_var' ), true ) && false !== strpos( $args[0], $this->part );
+				$this->last_error = $bad ? 'Lock wait timeout' : '';
+				return $bad ? ( 'get_var' === $name ? null : array() ) : $this->db->$name( ...$args );
+			}
+		};
+		$why             = $m::stays();
+		$GLOBALS['wpdb'] = $was;
+		return $why;
+	};
+	same( 'goes: nobody knows whether its table is there', $say_list, $broken( 'SHOW TABLES' ) );
+	same( 'goes: nobody can read its list', true, '' !== $broken( 'FROM `wp_redirection_items`' ) );
+	same( 'goes: nobody can read the list of GuardNgin', 'the lists of redirects cannot be read', $broken( 'SELECT ref FROM' ) );
+	$is = $m::state();
+	foreach ( array( 'one', 'test', 'stuck', 'undone', '' ) as $phase ) {
+		$GLOBALS['options'][ $m::STATE ]['phase'] = $phase;
+		same( "goes: not while the change is '$phase'", array( false, false ), array( '' === $m::stays(), '' === $m::stays( false ) ) );
+	}
+	$GLOBALS['options'][ $m::STATE ] = $is;
+	// A visitor does not get there any more.
+	$old               = $GLOBALS['server'];
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 404, 'headers' => array(), 'body' => '' );
+	};
+	same( 'goes: every address says "not found", with GuardNgin and without it', 1, preg_match( '~^/\S* answers 404 and not 301 to /n1/$|^/o/ answers 404 and not 301 to https://other\.test/$~D', $m::answers() ) );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 301, 'headers' => array( 'Location' => 'https://www.example.com/n1/', 'X-Redirect-By' => 'WordPress' ), 'body' => '' );
+	};
+	same( 'goes: WordPress guesses the address, and GuardNgin is not at work', true, '' !== $m::answers() );
+	$GLOBALS['server'] = $old;
+	same( 'goes: nobody can read the redirects', 'the list of redirects could not be read', ( static function () use ( $m, $was ) {
+		$GLOBALS['wpdb'] = new class() {
+			public $prefix     = 'wp_';
+			public $last_error = 'Lock wait timeout';
+			public function prepare( $q ) {
+				return $q;
+			}
+			public function get_results() {
+				return array();
+			}
+		};
+		$why             = $m::answers();
+		$GLOBALS['wpdb'] = $was;
+		return $why;
+	} )() );
+	same( 'goes: and now it can go', array( '', array( $moved, null ) ), array( $m::stays(), $every() ) );
+	$age( 14 );
 
 	// Somebody deleted Redirection, and its list with it. Undo must not take the only one that is left.
 	$log = GuardNgin_Fixes::log();

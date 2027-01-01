@@ -217,7 +217,7 @@ class GuardNgin_Words {
 		return array(
 			'known' => true,
 			// The number is not in the title: the title says it better than a sentence with a hole.
-			'text'  => preg_match( '~\{\w+\}~', $text ) ? self::plain( $title ) : ucfirst( $text ),
+			'text'  => preg_match( '~\{\w+\}~', $text ) ? self::plain( $title ) : self::days( ucfirst( $text ) ),
 			'means' => $row['means'],
 			'steps' => isset( $row['steps'] ) ? $row['steps'] : array(),
 			'sign'  => ! empty( $row['sign'] ),
@@ -246,7 +246,24 @@ class GuardNgin_Words {
 	 * @return string
 	 */
 	public static function plain( $text ) {
-		return self::image( strtr( $text, self::PLAIN ) );
+		return self::days( self::image( strtr( $text, self::PLAIN ) ) );
+	}
+
+	/**
+	 * lane 156: every day on the page is written in one way, "31 January 2027". The checks and the lines in History that are there already
+	 * have "2027-01-31". Not in the name of a file, a folder or an address.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function days( $text ) {
+		return (string) preg_replace_callback(
+			'~(?<![\w./\\\\=-])(20\d\d)-(\d\d)-(\d\d)(?: (\d\d:\d\d)(?![\w:-]))?(?![\w/\\\\=-]|\.\w)~',
+			static function ( $m ) {
+				return checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ? wp_date( 'j F Y', gmmktime( 12, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1] ), new DateTimeZone( 'UTC' ) ) . ( isset( $m[4] ) ? ', ' . $m[4] : '' ) : $m[0];
+			},
+			$text
+		);
 	}
 
 	/**
@@ -271,6 +288,9 @@ class GuardNgin_Words {
 		// One for each removed plugin, and its name stands beside the button already: with it there is no room left on a phone.
 		$slug = GuardNgin_Clean_List::slug( $fix );
 		if ( ! isset( $say[ $fix ] ) && '' !== $slug && GuardNgin_Clean_List::WORKER !== $slug && ! GuardNgin_Clean_Moved::is( $slug ) ) {
+			if ( GuardNgin_Goes::whole( $slug ) ) {
+				return 'redirection' === $slug ? 'Delete now' : self::plain( GuardNgin_Goes::title( $slug ) ); // lane 156
+			}
 			return 'Clean up';
 		}
 		return isset( $say[ $fix ] ) ? $say[ $fix ] : ( isset( $all[ $fix ] ) ? self::plain( $all[ $fix ]['title'] ) : 'Fix' );
@@ -326,9 +346,13 @@ class GuardNgin_Words {
 	 */
 	private static function question( $fix ) {
 		$all  = GuardNgin_Fixes::all();
-		$say  = self::table( 'asks' );
+		$say  = (array) self::table( 'asks' );
 		$slug = GuardNgin_Clean_List::slug( $fix );
-		$key  = isset( $say[ $fix ] ) || '' === $slug ? $fix : ( GuardNgin_Clean_Moved::is( $slug ) ? 'clean-* (moved)' : 'clean-*' );
+		$key  = isset( $say[ $fix ] ) || '' === $slug ? $fix : ( GuardNgin_Clean_Moved::is( $slug ) ? 'clean-* (moved)' : ( GuardNgin_Clean_List::WORKER !== $slug && GuardNgin_Goes::whole( $slug ) ? 'clean-* (whole)' : 'clean-*' ) );
+		$key  = 0 === strpos( $fix, GuardNgin_Goes::FIX ) ? 'goes-keep-*' : $key; // lane 156
+		if ( 'goes-keep-*' === $key ) {
+			return array( 'ask' => isset( $all[ $fix ] ) ? self::plain( $all[ $fix ]['title'] ) . '?' : 'Keep it?' ) + $say[ $key ];
+		}
 		if ( ! isset( $say[ $key ] ) ) {
 			return array( 'ask' => isset( $all[ $fix ] ) ? $all[ $fix ]['title'] . '?' : 'Do this now?', 'text' => '', 'yes' => 'Yes' );
 		}

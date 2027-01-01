@@ -346,9 +346,11 @@ require_once __DIR__ . '/private-words.php';
 
 group( '16', static function () {
 	$bad = array();
+	// lane maintenance: the page for visitors speaks for the website. These words were chosen for it.
+	$page = array( 'We’ll be right back', 'We’re working on our website', 'We’re updating our website.', 'We expect to be back ' );
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $f ) {
 		foreach ( token_get_all( file_get_contents( $f ) ) as $x ) {
-			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && ( preg_match( '~\b([Oo]ur|we|We|ours)\b~', $x[1] ) || gn_private( $x[1], true ) ) ) {
+			if ( is_array( $x ) && in_array( $x[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) && ( preg_match( '~\b([Oo]ur|we|We|ours)\b~', 'class-guardngin-maintenance.php' === basename( $f ) ? str_replace( $page, '', $x[1] ) : $x[1] ) || gn_private( $x[1], true ) ) ) {
 				$bad[] = basename( $f ) . ':' . $x[2];
 			}
 		}

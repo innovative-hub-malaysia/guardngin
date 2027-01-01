@@ -14,7 +14,7 @@ foreach ( array(
 	'get_bloginfo'       => 'return "7.0";',
 	'get_locale'         => 'return "en_US";',
 	'path_is_absolute'   => 'return "" !== (string) $a && "/" === $a[0];',
-	'get_core_checksums' => 'return array( "wp-admin/index.php" => md5( "<?php // Official." ) );',
+	'get_core_checksums' => 'return isset( $GLOBALS["sums"] ) ? $GLOBALS["sums"] : array( "wp-admin/index.php" => md5( "<?php // Official." ) );', // Other parts have a list of their own.
 ) as $name => $code ) {
 	if ( ! function_exists( $name ) ) {
 		eval( "function $name( \$a = null, \$b = null ) { $code }" );
@@ -995,7 +995,12 @@ leftover_group( 'leftovers: PHP is killed', static function () {
 } );
 
 group( 'copies: uninstall', static function () {
-	$had                = $GLOBALS['options'];
+	$had = $GLOBALS['options'];
+	if ( ! function_exists( 'guardngin_uninstall_site' ) ) { // This part alone: nobody has loaded it.
+		defined( 'WP_UNINSTALL_PLUGIN' ) || define( 'WP_UNINSTALL_PLUGIN', 'x' );
+		require GUARDNGIN_DIR . 'uninstall.php';
+		GuardNgin_Quiet::over( false );
+	}
 	$GLOBALS['options'] = array( 'guardngin_copies' => array( 'abc' => array(), 'def' => array() ), 'guardngin_copy_abc' => 'x', 'guardngin_copy_def' => 'x', 'blogname' => 'stays' );
 	guardngin_uninstall_site();
 	same( 'every copy goes', array( 'blogname' => 'stays' ), $GLOBALS['options'] );

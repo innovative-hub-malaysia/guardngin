@@ -396,6 +396,8 @@ group( 'keys: PHP is killed after the change', static function () {
 		// lane values
 		'raise-values'  => array( array(), array( 'was' => array( 'max_input_vars' => '1000' ), 'keys' => array( 'max_input_vars' ), 'here' => array( 'can' => array(), 'server' => array(), 'ini' => array( '.user.ini', 300 ) ), 'block' => '', 'time' => 1, 'pages' => array(), 'shaky' => false ), 'the lines of GuardNgin in the file .user.ini' ),
 		'more-memory'   => array( array(), array( 'way' => 'file', 'was' => '128M' ), 'the file guardngin-memory.php in wp-content/mu-plugins, and the lines of GuardNgin in the file .user.ini' ),
+		// lane maintenance
+		'update-page'   => array( array( 'page' => 'none' ), array( 'page' => 1 ), 'the file maintenance.php in wp-content' ),
 		// lane names
 		'editor-off'    => array( array(), array( 'editor' => 1 ), 'Plugins > Plugin File Editor: is it there?' ),
 		'public-name'   => array( array(), array( 'people' => array( 1 => 'x' ) ), 'the names under Users' ),

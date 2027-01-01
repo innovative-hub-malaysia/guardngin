@@ -81,7 +81,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: steps without a row', array(), array_values( array_diff( $want, array_keys( $R::RHYTHM ) ) ) );
 	$holes = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
 	// lane redirect: two steps of a weekly module are daily.
-	$want = array_merge( $want, array( 'content.not_found', 'content.redirects', 'php.memory' /* lane memory */, 'content.images' /* lane lost */ ) );
+	$want = array_merge( $want, array( 'content.not_found', 'content.redirects', 'php.memory' /* lane memory */, 'content.images' /* lane lost */, 'housekeeping.managewp' /* lane 156 */ ) );
 	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want ) ) );
 	same( 'table: the known holes are daily', array( 'daily' ), array_values( array_unique( array_map( static function ( $s ) use ( $R ) {
 		return $R::rhythm( 'updates', substr( $s, 8 ) );
@@ -89,7 +89,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', 'php:memory', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane redirect */ 'content:not_found,redirects,images', 'errors:logs,timer,sent_forms', 'maillog:run', 'vault:here,past,unsent,mailbox,old,way,sender' /* lane sender */, 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', 'php:memory', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane 156 */ 'housekeeping:managewp', /* lane redirect */ 'content:not_found,redirects,images', 'errors:logs,timer,sent_forms', 'maillog:run', 'vault:here,past,unsent,mailbox,old,way,sender' /* lane sender */, 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -152,6 +152,50 @@ group( 'schedule: which round', static function () {
 		$week = $S::next( $week );
 	}
 	same( 'which: missed, and two days late', array( 'weekly', 'weekly' ), array( $S::kind( $week + 8 * 3600 ), $S::kind( $S::next( $S::next( $week ) ) ) ) );
+} );
+
+group( 'schedule: another plugin writes the list of timers as it was before', static function () {
+	// Seen with Wordfence: it plans something at the end of the request that updated GuardNgin, with the list that this request read at its
+	// beginning. The round that the new version planned meanwhile was gone, and nothing happened until the night.
+	$S     = 'GuardNgin_Schedule';
+	$night = time() + 18 * HOUR_IN_SECONDS;
+	$in    = static function () use ( $S ) {
+		return wp_next_scheduled( $S::HOOK ) - time();
+	};
+	$GLOBALS['options'] = array( GuardNgin_Runner::RESULTS => array( 'php' => array( 'time' => 5, 'seconds' => 1, 'items' => array() ) ), GuardNgin_Watch::OPTION => array(), $S::VERSION => '1.5.10' );
+	$GLOBALS['cron']    = array( $S::HOOK => $night );
+	$GLOBALS['stub_timer'] = true;
+	$S::upgrade();
+	same( 'lost: after the update a round comes in some minutes', true, $in() <= 180 );
+	$GLOBALS['cron'] = array( $S::HOOK => $night );
+	$GLOBALS['stub_timer'] = false;
+	$GLOBALS['stub_admin'] = true;
+	$S::upgrade();
+	same( 'lost: a page in wp-admin does not ask for it', $night, wp_next_scheduled( $S::HOOK ) );
+	$GLOBALS['stub_timer'] = true;
+	$S::upgrade();
+	same( 'lost: the next timed job plans it again', true, $in() >= 59 && $in() <= 180 );
+	// It begins: the note is gone, and the night stays the night.
+	$lock = GuardNgin_Lock::take();
+	$S::start();
+	same( 'lost: the timer came, so the note is gone', 0, $S::last( 'soon' ) );
+	GuardNgin_Lock::give( $lock );
+	$GLOBALS['cron'] = array( $S::HOOK => $night );
+	$S::upgrade();
+	same( 'lost: and the night stays the night', $night, wp_next_scheduled( $S::HOOK ) );
+	// A check after a backup, later than some minutes: its timer is right as it is.
+	$GLOBALS['cron'] = array( $S::HOOK => $night, $S::PART => time() + 30 );
+	$GLOBALS['options']['guardngin_goes'] = array( 'wait' => true );
+	$S::backup_made();
+	$S::upgrade();
+	same( 'lost: a check in half an hour stays there', true, abs( $in() - 30 * MINUTE_IN_SECONDS ) < 5 );
+	$GLOBALS['cron'] = array( $S::HOOK => $night );
+	$GLOBALS['options'][ $S::LAST ] = array( 'soon' => time() - HOUR_IN_SECONDS );
+	$S::upgrade();
+	same( 'lost: it comes back also an hour later', true, abs( $in() - MINUTE_IN_SECONDS ) < 5 );
+	$GLOBALS['options'] = array();
+	$GLOBALS['cron']    = array();
+	unset( $GLOBALS['stub_timer'], $GLOBALS['stub_admin'] );
 } );
 
 group( 'schedule: timers', static function () {
@@ -273,7 +317,7 @@ group( 'schedule: rounds', static function () {
 		return array( $r['kind'], count( $r['todo'] ) );
 	};
 	$R::begin( 'daily' );
-	same( 'rounds: daily', array( 'daily', 12 + 1 /* lane redirect: content */ + 1 /* lane memory: php */ ), $todo() );
+	same( 'rounds: daily', array( 'daily', 12 + 1 /* lane redirect: content */ + 1 /* lane memory: php */ + 1 /* lane 156: housekeeping */ ), $todo() );
 	$R::begin( 'weekly' );
 	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 17 ), $todo() );
 	array_shift( $GLOBALS['options'][ $R::ROUND ]['todo'] );

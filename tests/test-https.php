@@ -482,6 +482,7 @@ web( 'the website that waits for it', static function () {
 	}
 	same( 'site: no word about a certificate', array( 'ssl' => 'ok', 'https-address' => 'fix https-address' ), look_https() );
 	same( 'site: the words', 1, preg_match( '~^The certificate is there, but the website still uses http \| .*GuardNgin changes this tonight~', look_https( 'security-https-address' ) ) );
+	GuardNgin_Runner::load( 'settings' );
 	$one = GuardNgin_Check_Settings::address();
 	same( 'site: one cause, one point, and nobody is sent to the hosting company', array( 'ok', 0 ), array( $one['status'], preg_match( '~hosting company~', look_https( 'security-https-address' ) . look_https( 'security-ssl' ) . $one['detail'] ) ) );
 	same( 'site: HSTS is seen and left alone', array( 'ok', 1, 1 ), array( GuardNgin_Headers::points()[1]['status'], preg_match( '~max-age=31536000; includeSubDomains; preload\.~', GuardNgin_Headers::points()[1]['detail'] ), preg_match( '~only with https already~', GuardNgin_Headers::points()[1]['detail'] ) ) );

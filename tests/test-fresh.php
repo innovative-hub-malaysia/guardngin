@@ -497,7 +497,7 @@ group( 'fresh: settings of WP Rocket', static function () {
 // lane clean. This database takes no copy, so nothing may go and the answer is no: tests/clean-trial.php does the whole way with a real one.
 group( 'fresh: what removed plugins left behind', static function () {
 	$GLOBALS['wpdb'] = new Fake_Db();
-	$names           = array( 'smush' => 'wp-smush-x', 'defender' => 'wp_defender_x', 'sucuri' => 'sucuriscan_x', 'yoast' => 'wpseo_tracking_only', 'task-manager' => 'updraft_task_manager_plugins', 'old-cf7' => 'vsz_cf7_x', 'old-divi' => 'lwp_cfdb_x', 'rank-math' => 'rank_math_version', 'yarpp' => 'yarpp', 'redirection' => 'redirection_options', 'super-cache' => 'supercache_x' );
+	$names           = array( 'smush' => 'wp-smush-x', 'defender' => 'wp_defender_x', 'sucuri' => 'sucuriscan_x', 'yoast' => 'wpseo_tracking_only', 'task-manager' => 'updraft_task_manager_plugins', 'old-cf7' => 'vsz_cf7_x', 'old-divi' => 'lwp_cfdb_x', 'rank-math' => 'rank_math_version', 'yarpp' => 'yarpp', 'redirection' => 'redirection_options', 'super-cache' => 'supercache_x', /* lane 156 */ 'wp-file-manager' => 'fm_key' );
 	foreach ( GuardNgin_Clean_List::all() + GuardNgin_Clean_Moved::all() as $slug => $p ) {
 		$name = isset( $names[ $slug ] ) ? $names[ $slug ] : '';
 		foreach ( $name ? array() : $p['signs'] as $sign ) {
@@ -658,6 +658,20 @@ group( 'fresh: the editor for files, and the public name', static function () {
 	$GLOBALS['server'] = null;
 } );
 
+// lane maintenance
+group( 'fresh: the page for updates', static function () {
+	$file                  = GuardNgin_Maintenance::file();
+	$GLOBALS['main_site']  = true;
+	$GLOBALS['uploads']    = WP_CONTENT_DIR . '/uploads';
+	is_file( $file ) && unlink( $file );
+	fresh_try( 'update-page', 'never checked', static function () use ( $file ) {
+		clearstatcache();
+		return is_file( $file );
+	} );
+	is_file( $file ) && unlink( $file );
+	$GLOBALS['main_site'] = null;
+} );
+
 // lane memory.
 group( 'fresh: memory', static function () {
 	$is = static function () {
@@ -681,4 +695,4 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane values: in its own test */ array( 'raise-values' => 1 ) + /* lane sender: in test-sender.php */ array( 'sender-own' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane values: in its own test */ array( 'raise-values' => 1 ) + /* lane sender: in test-sender.php */ array( 'sender-own' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) + /* lane 156: in test-goes.php */ array( 'weekly-backup' => 1, 'backup-new' => 1, 'goes-keep-plugins' => 1, 'goes-keep-managers' => 1, 'goes-keep-unneeded' => 1, 'goes-keep-themes' => 1 ) ) ) );

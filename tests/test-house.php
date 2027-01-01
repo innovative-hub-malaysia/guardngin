@@ -333,7 +333,7 @@ group( 'one card: no button for what happens by itself', static function () {
 	card_checked( 'pictures', array( $t::item( 'pictures-rule', 'fix', 'x', '', 'webp-rule' ) ) );
 	same( 'button: not tried yet', 0, $button( 'pictures' ) );
 	GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
-	same( 'button: tried, with the reason', array( 1, 1 ), array( $button( 'pictures' ), preg_match( '~GuardNgin tried this by itself on \d{4}-\d\d-\d\d\. It did not work: GuardNgin makes no WebP copies here.* It tries again in the next round\.~', GuardNgin_Admin::card( 'pictures' ) ) ) );
+	same( 'button: tried, with the reason', array( 1, 1 ), array( $button( 'pictures' ), preg_match( '~GuardNgin tried this by itself on \d+ \w+ 20\d\d\. It did not work: GuardNgin makes no WebP copies here.* It tries again in the next round\.~', GuardNgin_Admin::card( 'pictures' ) ) ) );
 } );
 
 group( 'one card: the fixes run at once', static function () {

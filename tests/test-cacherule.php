@@ -23,6 +23,8 @@ foreach ( array(
 	}
 }
 GuardNgin_Cache_Rule::$logs = array();
+// The checks load it. In the complete run an earlier part has made it.
+is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 
 const CACHE_FILES = array(
 	'cache/wp-rocket/www.example.com/index.html'                => '<html>Home</html>',

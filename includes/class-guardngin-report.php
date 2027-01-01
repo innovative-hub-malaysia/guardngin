@@ -507,7 +507,7 @@ class GuardNgin_Report {
 			}
 		}
 		$title = self::mask( $title );
-		if ( 'update' === $type || 0 === strpos( $id, 'updates-' ) ) {
+		if ( 'update' === $type || preg_match( '~^(?:updates|clean|goes-keep)-~', $id ) ) { // lane 156: clean- and goes-keep- too.
 			// Here stands the name of a plugin or theme, and a version that can look like an IP address.
 			$title = self::phones( $title );
 		} else {

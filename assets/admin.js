@@ -559,6 +559,12 @@
 		} );
 	}
 
+	// lane maintenance: what stands in a field beside this button.
+	function field( button, name ) {
+		var box = button.closest( '.gn-contact' );
+		return box ? box.querySelector( '[name="' + name + '"]' ).value : '';
+	}
+
 	// What was open when the page was made can be repaired by now. The server looks once more, in short pieces, and the page changes
 	// only when there is news and nobody has pressed a button.
 	function again( left ) {
@@ -661,7 +667,7 @@
 				return alone( module );
 			}
 			message( slow );
-			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', every: button.getAttribute( 'data-every' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '', why: why } ).then( function ( r ) {
+			return whole( what, { module: module, form: button.getAttribute( 'data-form' ) || '', every: button.getAttribute( 'data-every' ) || '', to: button.getAttribute( 'data-to' ) || '', fix: button.getAttribute( 'data-fix' ) || '', item: button.getAttribute( 'data-item' ) || '', key: button.getAttribute( 'data-key' ) || '', why: why, phone: field( button, 'phone' ), whatsapp: field( button, 'whatsapp' ) } ).then( function ( r ) {
 				message( r.success ? r.data.message || '' : r.data, ! r.success );
 				if ( ! r.success && 'checkbox' === button.type ) {
 					button.checked = ! button.checked;

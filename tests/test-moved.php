@@ -225,7 +225,7 @@ group( 'moved: only marked as a form test, so Form Vault deletes it by itself', 
 } );
 
 group( 'moved: not before its version', static function () {
-	foreach ( array( '1.4.1' => 'no', '1.5.9' => 'no', '1.5.10' => 'no', '1.6.0' => 'goes on', '1.10.0' => 'goes on' ) as $version => $want ) {
+	foreach ( array( '1.4.1' => 'no', '1.5.9' => 'no', '1.5.10' => 'no', '1.5.11' => 'no', '1.5.12' => 'no', '1.6.0' => 'goes on', '1.10.0' => 'goes on' ) as $version => $want ) {
 		$code = "error_reporting( -1 ); define( 'ABSPATH', '/' ); define( 'GUARDNGIN_VERSION', '$version' ); function is_multisite() { exit( 'goes on' ); } require " . var_export( GUARDNGIN_DIR . 'includes/class-guardngin-clean-moved.php', true ) . "; echo GuardNgin_Clean_Moved::ready( 'old-cf7' );";
 		same( "version $version: $want", $want, trim( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=1 -r ' . escapeshellarg( $code ) ) ) );
 	}
@@ -391,6 +391,11 @@ group( 'moved: deleted in Form Vault on purpose', static function () {
 	same( 'meant: while nobody has looked for signs of a break-in', false, $F::meant( 'old-cf7', $mark, 'It was spam' )['ok'] );
 	$all           = get_option( GuardNgin_Runner::RESULTS );
 	$all['hacked'] = array( 'time' => time(), 'items' => array( GuardNgin_Tools::item( 'hacked-uploads', 'ok', 'Fine' ) ) );
+	// lane 156: for plugins an old php.ini is no reason to wait, for enquiries it is.
+	$all['security'] = array( 'time' => time(), 'items' => array( GuardNgin_Tools::item( 'security-php-opened', 'ask', 'Settings files of PHP that open closed functions: 1' ) ) );
+	update_option( GuardNgin_Runner::RESULTS, $all, false );
+	same( 'meant: an old php.ini stops old enquiries', array( '', true, true ), array( GuardNgin_Clean_Proof::alarm(), false !== strpos( $F::meant( 'old-cf7', $mark, 'It was spam' )['message'], 'open sign of a break-in' ), false !== strpos( GuardNgin_Clean::start( 'old-cf7', false )['message'], 'open sign of a break-in' ) ) );
+	unset( $all['security'] );
 	update_option( GuardNgin_Runner::RESULTS, $all, false );
 	same( 'meant: nothing was saved', array( false, array( 2, 2, 0 ) ), array( get_option( $m::SURE ), $say() ) );
 	$r    = $F::meant( 'old-cf7', $mark, 'It was spam, 2 of them' );

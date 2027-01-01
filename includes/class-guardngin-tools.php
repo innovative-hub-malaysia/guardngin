@@ -125,6 +125,7 @@ class GuardNgin_Tools {
 			'redirect-two', // lane redirect.
 			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
 			'pictures-timer', // lane pictures-late
+			'updates-goes-*', // lane 156
 			'security-php-look', // lane 155
 			'email-sender', // lane sender
 		),

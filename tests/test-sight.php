@@ -608,6 +608,7 @@ function sight_allowed() {
 			'It asks the website who PHP is only when somebody may change a file'       => 'files.rights',
 			'It says what wordpress.org said last. The steps ask_core, ask_plugins and ask_themes say that there is no new answer' => 'updates.compare',
 			'updates.holes says for which plugins there is no answer'                   => 'updates.ask_org updates.ask_list',
+			'It reads only folders and settings. The website is asked when something is deleted' => 'updates.goes', // lane 156
 			'It says "The home page gives no answer", that is the finding'              => 'security.home_page',
 		),
 		'files' => array(
@@ -633,6 +634,7 @@ function sight_allowed() {
 			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record housekeeping.home cache.rocket_cdn cache.gallery content.idle',
 			'It needs only the names in folders that are open, and the size of files there' => 'housekeeping.managewp backup.run security.config_copy security.copies files.open_files housekeeping.leftovers_left housekeeping.visitor_files housekeeping.temp_files housekeeping.gone_tables vault.here',
 			'A loader file that PHP may not read any more is a change, and it says so'  => 'hacked.changed',
+			'It reads one file in wp-content, and that folder is open'                 => 'updates.update_page', // lane maintenance
 		),
 		'db'    => array(
 			// lane lost
@@ -646,6 +648,7 @@ function sight_allowed() {
 			'It asks the website or another server, as a visitor does'                  => 'security.home_page speed.home pictures.uploads email.run forms.whatsapp content.robots content.sitemap updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list',
 			$options                                                                    => 'backup.run updates.compare updates.holes updates.record security.settings security.aios security.hidden hacked.timers speed.rocket speed.unused_css speed.divi speed.animation pictures.plugins errors.timer maillog.run vault.way cache.rocket_cdn cache.rocket_real cache.gallery',
 			'Form Vault is not on this website, so nothing is asked'                    => 'vault.unsent vault.old',
+			'It reads one file, and options'                                            => 'updates.update_page', // lane maintenance
 		),
 	);
 }
@@ -696,7 +699,8 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		);
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
-	$quiet = 'php.run php.memory cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way vault.sender'; // lane sender: the last one.
+	// lane 156: updates.goes speaks only of plugins and themes that are not used, and here there are none.
+	$quiet = 'php.run php.memory cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.goes updates.ask_org updates.ask_list updates.record updates.update_page security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way vault.sender'; // lane sender: the last one.
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );
@@ -803,7 +807,7 @@ group( 'sight: a server without a function of PHP', static function () {
 	$none = array_keys( array_filter( $gaps, static function ( $n ) {
 		return ! $n;
 	} ) );
-	same( 'these are not used in a check, or it says so in its own words', array( 'fileperms', 'stat', 'readlink', 'hash_file', 'glob', 'dns_get_record', 'openssl_x509_parse' ), $none );
+	same( 'these are not used in a check, or it says so in its own words', array( 'readlink', 'hash_file', 'glob', 'dns_get_record', 'openssl_x509_parse' ), $none );
 	// Without errors in the other files it is not "no log" when PHP may not say where the log is.
 	same( 'without ini_get: the log could not be looked for', array( array( array( 'errors-php', 'info', 'The PHP error log could not be looked for', 'try' ) ), array( array( 'errors-php', 'ok', 'No serious PHP errors in 7 days', '' ) ) ), array( sight_sweep( 'light', 'ini_get' )['steps']['errors.logs'], sight_sweep( 'light', 'readlink' )['steps']['errors.logs'] ) );
 } );

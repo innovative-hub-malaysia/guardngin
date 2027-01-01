@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.10
+Stable tag: 1.5.12
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,8 @@ GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security,
 The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, and you decide. GuardNgin never does those by itself.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
-* Nothing of yours is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
+* Pages, images, enquiries and files of people are never deleted by GuardNgin itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
+* Plugins that are switched off, themes that nobody uses, and file managers go by themselves. Only after a complete backup, with a copy and a test of the website. "Keep" stops it, and Undo works for 30 days.
 * Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to your mailbox for real questions, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
 * A website with Contact Form 7 or Divi forms gets the plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
@@ -49,6 +50,29 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.12 =
+
+* While WordPress updates, visitors see a calm page of the website itself, with its logo or name and with buttons for a call and for WhatsApp. It opens the website again by itself when the update is over. Before, they saw one bare line of text, or the page of the hosting company.
+* The numbers come from the home page. Updates > "Visitors see your own page while WordPress updates" has two fields for other ones.
+* A page that somebody made for this website stays. The page of the hosting company is replaced only when it is word for word the usual one, and it is kept: Undo is in History, and it also comes back when GuardNgin is deleted.
+* Undo of a deleted plugin no longer gives the warning "Changes made outside WordPress".
+* The check after an update also comes when another plugin writes its old list of timers.
+
+= 1.5.11 =
+
+* Plugins that are switched off, and themes that nobody uses, go by themselves right after the backup, by day too. Nothing goes without a fresh complete backup. When there is none, GuardNgin lets UpdraftPlus make one at once. GuardNgin makes a copy, tests the website before and after it, and puts everything back when something is not as before. Undo works for 30 days.
+* File managers in wp-admin go with the next check, also when they are switched on, with everything that belongs to them. They are a way in for hackers. Folders with files of people stay, and History names them.
+* ManageWP goes by itself. Somebody still uses it? Press "Keep ManageWP". Before it goes, GuardNgin sets the backup of this website to every week and waits for a fresh one.
+* The old plugin Redirection goes one day after GuardNgin took its redirects over.
+* A plugin that is switched on goes only when GuardNgin finds no page, widget or other code that uses it, and only some small ones that nobody needs. About all others it asks.
+* Security plugins never go, also not when they are switched off. Nor do GuardNgin, UpdraftPlus, plugins with enquiries, and the newest default theme.
+* A plugin that somebody switched off, put here or updated less than 24 hours ago stays until they are over, also when that was before GuardNgin came. Themes stay for 24 hours after the first check, and after every change of the theme. The dashboard says the day, with the button "Keep". Keep and Undo end it for ever. In a network nothing goes by itself.
+* A paid plugin goes too. History has its name and version, for when it has to be installed again.
+* A backup that has to be made for this is started by GuardNgin with UpdraftPlus. It counts only when its files open. What lies only in another storage counts when UpdraftPlus says that it is complete, and History says that GuardNgin could not open it.
+* At most 4 go in 12 hours. Old backups of a file manager stay when UpdraftPlus leaves their folder out of the backup.
+* An old settings file of PHP, such as a php.ini in wp-content, holds back no plugin and no theme any more. Every other sign of a break-in still stops all deletions.
+* A day is written in the same way everywhere, such as 31 January 2027. When a warning that was ignored is gone, History says its title.
 
 = 1.5.10 =
 
