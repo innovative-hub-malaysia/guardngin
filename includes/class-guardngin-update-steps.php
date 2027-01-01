@@ -52,7 +52,7 @@ class GuardNgin_Update_Steps {
 			$to  = (string) constant( $x[1] );
 			$bad = GuardNgin_Update::is_bad( 'step', $file, $to );
 			// Since when is this version here? Its files say it, so nothing has to be written down for this.
-			$out[ $file ] = array( 'title' => $x[0], 'version' => $to, 'is' => $is, 'late' => (int) @filemtime( WP_PLUGIN_DIR . '/' . $file ) < time() - self::WAIT || ( self::WOO === $file && GuardNgin_Update_Holes::all()['woo'] === $to ), 'bad' => $bad ? $bad['why'] . ( empty( $bad['slow'] ) ? '' : ', again after 7 days' /* join 1.7.0 */ ) : '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$out[ $file ] = array( 'title' => $x[0], 'version' => $to, 'is' => $is, 'late' => (int) @filemtime( WP_PLUGIN_DIR . '/' . $file ) < time() - self::WAIT || ( self::WOO === $file && GuardNgin_Update_Holes::all()['woo'] === $to ), 'bad' => $bad ? $bad['why'] . ( empty( $bad['slow'] ) || $bad['tries'] >= 99 ? '' : ', again after 7 days' /* join 1.7.0 */ ) : '' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
 		return $out;
 	}

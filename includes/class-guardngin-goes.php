@@ -914,12 +914,69 @@ class GuardNgin_Goes {
 		clearstatcache();
 		foreach ( $paths as $path ) {
 			foreach ( array_merge( array( $path ), is_dir( $path ) ? GuardNgin_Sight::glob( $path . '/*.php' ) : array() ) as $one ) {
-				if ( file_exists( $one ) && max( (int) filemtime( $one ), (int) filectime( $one ) ) - self::$older >= $last ) {
+				if ( ! file_exists( $one ) ) {
+					continue;
+				}
+				$at = array( (int) filemtime( $one ), (int) filectime( $one ) );
+				if ( max( $at ) - self::$older >= $last && self::changed( $path, $at ) - self::$older >= $last ) {
 					return 'the newest complete backup is older than the last change of ' . GuardNgin_Tools::short( $path );
 				}
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * 1.5.18: when was something changed the last time, without what GuardNgin did itself when it took an update back? The folder was out of
+	 * the way for some minutes, and that gives it a new date that nobody can set back. It counts as no change only when names and content of
+	 * everything in the folder are what they were before the update.
+	 *
+	 * @param string $dir Folder.
+	 * @param int[]  $at  Dates of this folder, or of a file in it.
+	 * @return int The newest date that counts, 0 = none of them does.
+	 */
+	private static function changed( $dir, $at ) {
+		$own = self::put_back( $dir );
+		foreach ( $at as $n => $one ) {
+			foreach ( $own as $x ) {
+				if ( $one >= $x[0] && $one <= $x[1] ) {
+					$at[ $n ] = 0;
+				}
+			}
+		}
+		return max( $at );
+	}
+
+	/**
+	 * When were updates of this folder taken back, after which it is what it was before?
+	 *
+	 * @param string $dir Folder.
+	 * @return array[] From, until.
+	 */
+	private static function put_back( $dir ) {
+		if ( ! is_dir( $dir ) ) {
+			return array();
+		}
+		GuardNgin_Way_Home::load();
+		$kind = dirname( $dir ) === untrailingslashit( WP_PLUGIN_DIR ) ? 'plugin' : 'theme';
+		$all  = array();
+		foreach ( GuardNgin_Window::log() as $l ) {
+			if ( $kind === $l['kind'] && 'back' === $l['result'] && ! empty( $l['sum'] ) && basename( $dir ) === ( 'plugin' === $kind ? dirname( $l['name'] ) : $l['name'] ) ) {
+				$all[ $l['sum'] ][] = array( (int) $l['start'], (int) $l['end'] + MINUTE_IN_SECONDS ); // Its last seconds come after "end".
+			}
+		}
+		if ( ! $all ) {
+			return array();
+		}
+		// This is asked with every page of GuardNgin, and a big plugin has thousands of files. So the sum is kept for some minutes.
+		$key  = md5( $dir . '|' . filectime( $dir ) . '|' . filemtime( $dir ) );
+		$sums = get_transient( 'guardngin_same' );
+		$sums = is_array( $sums ) ? $sums : array();
+		if ( ! isset( $sums[ $key ] ) ) {
+			$sums[ $key ] = GuardNgin_Pack::sum( $dir ); // Empty = it cannot be read, and no line has that.
+			GuardNgin_Runner::readonly() || set_transient( 'guardngin_same', $sums, 10 * MINUTE_IN_SECONDS );
+		}
+		return isset( $all[ $sums[ $key ] ] ) ? $all[ $sums[ $key ] ] : array();
 	}
 
 	/**

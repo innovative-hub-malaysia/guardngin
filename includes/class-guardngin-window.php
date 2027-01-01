@@ -544,7 +544,8 @@ class GuardNgin_Window {
 	 * join 1.7.0: a page needs too long with the new version. Is it the new version, or is the website slow at this moment? The version
 	 * before gets the same test now, while the website is still closed for everybody else. After this only back() can follow.
 	 *
-	 * 1.5.16.2: the same when it gives no answer at all. That never counts as the fault of the new version, whatever the version before does.
+	 * 1.5.16.2: the same when it gives no answer at all. One time says little about the new version, also when the version before answers.
+	 * 1.5.18: the third time it is its fault, see GuardNgin_Update::bad(). Each try closes the website for some minutes.
 	 *
 	 * @param array  $open   Update.
 	 * @param string $name   Page.
@@ -576,6 +577,7 @@ class GuardNgin_Window {
 			self::step( 'compared-' . $name );
 			if ( '' === GuardNgin_Update_Pages::worse( $was, $now, false ) ) {
 				if ( $silent ) {
+					self::$slow = 'silent';
 					return $why;
 				}
 				if ( class_exists( 'GuardNgin_Own_Address', false ) && GuardNgin_Own_Address::slows( false ) ) {

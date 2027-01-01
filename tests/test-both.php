@@ -239,6 +239,31 @@ group( 'both: one backup', static function () {
 	$GLOBALS['hooks'] = array();
 } );
 
+group( 'both: the end of a deletion plans the updates again', static function () {
+	// 1.5.18: the night had ended while something was deleted. Its end plans the updates again, one time.
+	$timer = static function ( $ago, $hole = true ) {
+		closing_site( array( '6.2.4', '6.2.5' ) );
+		GuardNgin_Update_Holes::turn( $hole );
+		update_night();
+		$GLOBALS['cron'] = array();
+		closing_again();
+		$db              = $GLOBALS['wpdb'];
+		$GLOBALS['wpdb'] = new Goes_Db();
+		both_job( array( 'state' => 'done', 'made' => time() - $ago - 60, 'done' => time() - $ago ) );
+		GuardNgin_Clean::work();
+		$one = wp_next_scheduled( GuardNgin_Update_Night::HOOK );
+		$GLOBALS['slept'] = ( isset( $GLOBALS['slept'] ) ? $GLOBALS['slept'] : 0 ) + 20;
+		GuardNgin_Clean::work();
+		$GLOBALS['wpdb'] = $db;
+		GuardNgin_Update_Holes::turn( true );
+		unset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
+		return array( (bool) $one, wp_next_scheduled( GuardNgin_Update_Night::HOOK ) === $one );
+	};
+	same( 'after it: a deletion is over and a hole is open, so the night is planned, and not two times', array( true, true ), $timer( 30 ) );
+	same( 'after it: one of an hour ago plans nothing', array( false, true ), $timer( HOUR_IN_SECONDS ) );
+	same( 'after it: somebody has switched it off, so nothing is planned', array( false, true ), $timer( 30, false ) );
+} );
+
 group( 'both: a plugin that was changed after the backup', static function () {
 	$dir  = WP_PLUGIN_DIR . '/contact-form-7';
 	$main = WP_PLUGIN_DIR . '/' . CLOSING_CF7;
@@ -305,6 +330,72 @@ group( 'both: a plugin that was changed after the backup', static function () {
 	closing_row();
 	$kept( time() + WEEK_IN_SECONDS );
 	same( 'changed: a time in the future is now', array( 'wait', true ), array( closing_row()[0], abs( $kept() - time() ) < 5 ) );
+
+	// 1.5.18: an update was taken back. The folder was out of the way for a moment, and that is no change.
+	$site( 0 );
+	GuardNgin_Goes::$older = 0;
+	$date = static function () {
+		$now = time();
+		while ( time() === $now ) {
+			usleep( 50000 );
+		}
+	};
+	$date();
+	$at = time();
+	$GLOBALS['options']['updraft_backup_history'] = array( $at => reset( $GLOBALS['options']['updraft_backup_history'] ) );
+	$GLOBALS['options']['updraft_last_backup']    = array( 'success' => 1, 'backup_time' => $at );
+	$date();
+	$from = time();
+	rename( $dir, "$dir-old" );
+	rename( "$dir-old", $dir );
+	$line = array( 'kind' => 'plugin', 'name' => CLOSING_CF7, 'title' => 'Contact Form 7', 'from' => '6.2.4', 'to' => '6.2.5', 'start' => $from, 'end' => time(), 'by' => 'person', 'result' => 'back', 'why' => 'the home page is white', 'killed' => false, 'pack' => '', 'sum' => GuardNgin_Pack::sum( $dir ), 'copies' => false, 'slow' => '' );
+	$older = static function ( $line ) {
+		$GLOBALS['options'][ GuardNgin_Window::LOG ] = $line ? array( 'ffffffffffff' => $line ) : array();
+		delete_transient( 'guardngin_same' );
+		GuardNgin_Update_Holes::forget();
+		return GuardNgin_Update_Holes::older( CLOSING_CF7, '6.2.4' );
+	};
+	same( 'taken back: the control, without the line it looks like a change', $why, $older( null ) );
+	same( 'taken back: the same folder needs no new backup', '', $older( $line ) );
+	same( 'taken back: another folder does', array( $why, $why ), array( $older( array( 'sum' => str_repeat( 'a', 64 ) ) + $line ), $older( array( 'sum' => '' ) + $line ) ) );
+	same( 'taken back: somebody moved it at another time', $why, $older( array( 'start' => $from - 900, 'end' => $from - 600 ) + $line ) );
+	same( 'taken back: the update stayed', $why, $older( array( 'result' => 'updated' ) + $line ) );
+	same( 'taken back: an older line says it too, the last one only failed', '', $older( $line ) . ( static function () use ( $line ) {
+		$GLOBALS['options'][ GuardNgin_Window::LOG ]['eeeeeeeeeeee'] = array( 'result' => 'failed' ) + $line;
+		return GuardNgin_Update_Holes::older( CLOSING_CF7, '6.2.4' );
+	} )() );
+	same( 'taken back: a deletion asks the same', '', GuardNgin_Goes::backup( array( $dir ) ) );
+	// A file deep in it has another content now, and its folder has no new date.
+	mkdir( "$dir/deep" );
+	$deep = $older( $line );
+	rmdir( "$dir/deep" );
+	same( 'taken back: something more is in it', $why, $deep );
+	// The folder could not be moved, so the version before came back as a copy: all files are new, with their old dates.
+	$date();
+	$was  = time() - DAY_IN_SECONDS;
+	$from = time();
+	foreach ( array_merge( glob( "$dir/*.php" ), array( $dir ) ) as $one ) {
+		touch( $one, $was );
+	}
+	$line = array( 'start' => $from, 'end' => time() ) + $line;
+	same( 'taken back: as a copy', array( $why, '' ), array( $older( array( 'result' => 'failed' ) + $line ), $older( $line ) ) );
+	// Somebody had changed the plugin after the backup, and before the update: that is in no backup.
+	touch( $main, $from - 1 );
+	same( 'taken back: it was changed before the update', $why, $older( $line ) );
+	touch( $main, $was );
+	// A design.
+	$design = WP_CONTENT_DIR . '/themes/gn-taken-back';
+	mkdir( $design, 0777, true );
+	file_put_contents( "$design/functions.php", "<?php\n" );
+	touch( "$design/functions.php", $was );
+	touch( $design, $was );
+	$theme = array( 'kind' => 'theme', 'name' => 'gn-taken-back', 'sum' => GuardNgin_Pack::sum( $design ), 'end' => time() ) + $line;
+	same( 'taken back: a design too, and the line of a plugin says nothing about it', array( '', false ), array( $older( $theme ) === $why ? GuardNgin_Goes::backup( array( $design ) ) : 'x', '' === ( $older( array( 'kind' => 'plugin' ) + $theme ) . GuardNgin_Goes::backup( array( $design ) ) ) ) );
+	unlink( "$design/functions.php" );
+	rmdir( $design );
+	// 61 seconds after the end, with the same content.
+	same( 'taken back: a file was written after that, also with the same content', $why, $older( array( 'start' => $from - 900, 'end' => $from - 61 ) + $line ) );
+	delete_transient( 'guardngin_same' );
 
 	$site( HOUR_IN_SECONDS, false );
 	same( 'changed: nothing can make a new one, so it does not wait', array( 'auto', 0 ), array( closing_row()[0], $kept() ) );

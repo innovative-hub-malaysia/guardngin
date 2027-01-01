@@ -975,7 +975,7 @@ group( 'closing: the test after an update has its own time', static function () 
 		$new = static function () use ( $at ) {
 			return 'new' === @file_get_contents( $at );
 		};
-		same( 'no answer: only with the new version: it goes back, and is not away for good', array( array( 'the home page gives no answer', 'unknown' ), 6 ), array( $judge( static function () use ( $good, $dead, $new ) {
+		same( 'no answer: only with the new version: it goes back, and is not away for good', array( array( 'the home page gives no answer', 'silent' ), 6 ), array( $judge( static function () use ( $good, $dead, $new ) {
 			return $new() ? $dead : $good;
 		} ), count( $GLOBALS['tried'] ) ) );
 		same( 'no answer: the version before neither', array( 'the home page gives no answer, and the version before did not work at this moment either', 'unknown' ), $judge( static function () use ( $dead ) {
@@ -1033,6 +1033,19 @@ group( 'closing: the test after an update has its own time', static function () 
 	$GLOBALS['options'][ GuardNgin_Window::LOG ] = array();
 	closing_again();
 	same( 'new note: after a week it is tried again', 'auto', closing_row()[0] );
+	// 1.5.18: silent while the version before answers. Each try closes the website for some minutes.
+	unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
+	$got = array();
+	for ( $n = 0; $n < 3; $n++ ) {
+		$line = array( 'kind' => 'plugin', 'name' => $x['name'], 'title' => $x['title'], 'from' => $x['from'], 'to' => $x['to'], 'start' => time() - 60, 'end' => time() - 30, 'by' => 'night', 'hole' => true, 'result' => 'back', 'why' => 'the home page gives no answer', 'killed' => false, 'undo' => false, 'active' => true, 'data' => '', 'pack' => '', 'sum' => '', 'copies' => false, 'slow' => 'silent' );
+		GuardNgin_Update::ended( 'eeeeeeeeeeee', $line );
+		$got[] = array( GuardNgin_Update::bads()[ 'plugin:' . $x['name'] ]['tries'] >= 99, (bool) strpos( GuardNgin_Update::told( $line )['message'], 'again after 7 days' ) );
+		$GLOBALS['options'][ GuardNgin_Update::BAD ][ 'plugin:' . $x['name'] ]['time'] -= 8 * DAY_IN_SECONDS;
+	}
+	same( 'silent: tried again two times, the third time is the last', array( array( false, true ), array( false, true ), array( true, false ) ), $got );
+	same( 'silent: also not after a week', true, null !== GuardNgin_Update::is_bad( 'plugin', $x['name'], $x['to'] ) );
+	GuardNgin_Update::ended( 'eeeeeeeeeeee', array( 'to' => '9.9' ) + $line );
+	same( 'silent: another version begins new', array( 1, 1 ), array( GuardNgin_Update::bads()[ 'plugin:' . $x['name'] ]['tries'], GuardNgin_Update::bads()[ 'plugin:' . $x['name'] ]['silent'] ) );
 	unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
 } );
 
@@ -1043,6 +1056,7 @@ group( 'closing: the night goes on beside other work', static function () {
 	closing_again();
 	GuardNgin_Update_Night::plan();
 	same( 'beside: planned', true, GuardNgin_Update_Holes::at_work() );
+	$GLOBALS['site_options']['_site_transient_update_plugins']->last_checked = time();
 	// WordPress has no list for a moment, and a round is at work.
 	$GLOBALS['site_options']['_site_transient_update_plugins']->response = array();
 	$keep = isset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] ) ? $GLOBALS['options'][ GuardNgin_Runner::ROUND ] : null;
@@ -1057,6 +1071,13 @@ group( 'closing: the night goes on beside other work', static function () {
 	unset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] );
 	wp_clear_scheduled_hook( GuardNgin_Schedule::PART );
 	same( 'beside: without a round it is', false, $run() );
+	// 1.5.18: after an installation WordPress has no list at all.
+	unset( $GLOBALS['site_options']['_site_transient_update_plugins']->last_checked );
+	$list = $GLOBALS['site_options']['_site_transient_update_plugins'];
+	same( 'beside: without a list nobody knows, so the night goes on', true, $run() );
+	$GLOBALS['site_options']['_site_transient_update_plugins'] = $list;
+	$list->last_checked = time();
+	same( 'beside: with one that is empty it ends', false, $run() );
 	null === $keep || $GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $keep;
 } );
 

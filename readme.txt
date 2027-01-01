@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.17
+Stable tag: 1.5.18
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,12 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.18 =
+
+* After an update was taken back, GuardNgin does not wait for a new backup any more when the plugin is exactly what it was before. The same before it deletes a plugin.
+* A new version that gives no answer three times, while the version before works, is not tried again. Each try closes the website for some minutes.
+* Known security holes are closed in the same night also after a plugin was deleted, and when WordPress has no list of updates at that moment.
 
 = 1.5.17 =
 

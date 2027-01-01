@@ -31,6 +31,9 @@ class GuardNgin_Update {
 	/** An update is tried so many times when it was not the fault of the new version. */
 	const TRIES = 2;
 
+	/** 1.5.18: so often a new version gives no answer while the version before does. Then it is not tried any more. */
+	const SILENT = 3;
+
 	/** Days for which the version before is kept, and versions per plugin. */
 	const DAYS = 14;
 
@@ -410,7 +413,9 @@ class GuardNgin_Update {
 		$was         = isset( $all[ $key ] ) && $all[ $key ]['version'] === $x['to'] ? $all[ $key ] : array();
 		$old         = $was ? $was['tries'] : 0;
 		$late        = ( isset( $was['unready'] ) ? $was['unready'] : 0 ) + ( isset( $x['slow'] ) && 'unready' === $x['slow'] ? 1 : 0 ); // lane 157.
-		$all[ $key ] = array( 'unready' => $late, 'version' => $x['to'], 'time' => time(), 'why' => $why, 'tries' => $guilt ? 99 : $old + 1, 'killed' => ! empty( $x['killed'] ), 'slow' => ! empty( $x['slow'] ), 'person' => ! empty( $x['person'] ) ); // slow: join 1.7.0. person: taken back by one, lane 157.
+		$mute        = ( isset( $was['silent'] ) ? $was['silent'] : 0 ) + ( isset( $x['slow'] ) && 'silent' === $x['slow'] ? 1 : 0 ); // 1.5.18.
+		$guilt       = $guilt || $mute >= self::SILENT;
+		$all[ $key ] = array( 'silent' => $mute, 'unready' => $late, 'version' => $x['to'], 'time' => time(), 'why' => $why, 'tries' => $guilt ? 99 : $old + 1, 'killed' => ! empty( $x['killed'] ), 'slow' => ! empty( $x['slow'] ), 'person' => ! empty( $x['person'] ) ); // slow: join 1.7.0. person: taken back by one, lane 157.
 		update_option( self::BAD, $all, false );
 	}
 
@@ -969,7 +974,8 @@ class GuardNgin_Update {
 		if ( 'back' === $line['result'] && 'unready' === ( isset( $line['slow'] ) ? $line['slow'] : '' ) ) { // lane 157.
 			return array( 'ok' => false, 'message' => $title . ' has version ' . $line['from'] . ' again: ' . $line['why'] . '. The website is as before.' );
 		}
-		if ( 'back' === $line['result'] && ! empty( $line['slow'] ) ) { // join 1.7.0.
+		$bad = self::is_bad( $line['kind'], $line['name'], $line['to'] );
+		if ( 'back' === $line['result'] && ! empty( $line['slow'] ) && ! ( $bad && $bad['tries'] >= 99 ) ) { // join 1.7.0. 99: 1.5.18, see SILENT.
 			return array( 'ok' => false, 'message' => $title . ' has version ' . $line['from'] . ' again. Version ' . $line['to'] . ' could not be tested to the end: ' . $line['why'] . '. It can be tried again after 7 days.' );
 		}
 		if ( 'updated' !== $line['result'] ) {

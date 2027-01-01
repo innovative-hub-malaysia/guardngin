@@ -86,6 +86,12 @@ class GuardNgin_Update_Night {
 		$x    = $job ? null : GuardNgin_Update_Plan::next();
 		$step = $job || $x ? '' : GuardNgin_Update_Steps::next();
 		if ( ! $job && ! $x && '' === $step ) {
+			$list = get_site_transient( 'update_plugins' );
+			if ( empty( $list->last_checked ) ) {
+				// 1.5.18: WordPress forgets its list after every installation. Without it there is nothing to do, and that is not true.
+				function_exists( 'wp_update_plugins' ) && wp_update_plugins();
+				return GuardNgin_Update_Calm::AGAIN;
+			}
 			// 1.5.16.2: while a round is at work, what it finds can change in a minute, so that is not the end of the night.
 			return GuardNgin_Schedule::is_at_work() ? GuardNgin_Update_Calm::AGAIN : 0;
 		}

@@ -91,6 +91,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_rest' ); // lane gentle
 		// lane slow
 		delete_transient( 'guardngin_twice' );
+		delete_transient( 'guardngin_same' ); // 1.5.18
 		delete_transient( 'guardngin_known' );
 		// lane clean: the copies of what removed plugins left behind, and the list of them.
 		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {

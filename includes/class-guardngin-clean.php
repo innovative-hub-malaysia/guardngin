@@ -820,6 +820,11 @@ class GuardNgin_Clean {
 		} else {
 			wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK );
 		}
+		if ( ! $open && self::ended() > time() - 10 * MINUTE_IN_SECONDS && GuardNgin_Schedule::is_quiet() ) {
+			// 1.5.18: the updates of this night have waited for this deletion, or the last round has not planned them because of it.
+			GuardNgin_Way_Home::load();
+			GuardNgin_Update_Night::plan();
+		}
 	}
 
 	/** One step after the other, until the time of this request is up. The caller has the lock. */
