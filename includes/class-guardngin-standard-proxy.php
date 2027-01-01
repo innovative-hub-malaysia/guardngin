@@ -21,7 +21,7 @@ class GuardNgin_Standard_Proxy {
 	/**
 	 * Option. names = signs that were seen, see read(). time = when that was. clear = when a person who manages the website came without a
 	 * sign. wait = since when the lock waits for such a person. head, bare = when somebody who works on the website came with a header of
-	 * PASSED, and when such a person who manages it came without one.
+	 * PASSED, and when such a person who manages it came without one. v = the note is from 1.6.0.1 or later, see kept().
 	 */
 	const OPTION = 'guardngin_standard_proxy';
 
@@ -29,7 +29,7 @@ class GuardNgin_Standard_Proxy {
 	const DAYS = 7;
 
 	/** Nothing was seen. */
-	const NONE = array( 'names' => array(), 'time' => 0, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0 );
+	const NONE = array( 'names' => array(), 'time' => 0, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0, 'v' => 1 );
 
 	/** So many days "clear" counts. A website can move behind a proxy, and nobody opens wp-admin for months. */
 	const CLEAR = 30;
@@ -238,12 +238,14 @@ class GuardNgin_Standard_Proxy {
 		foreach ( $out as $key => $none ) {
 			$out[ $key ] = isset( $is[ $key ] ) && gettype( $is[ $key ] ) === gettype( $none ) ? $is[ $key ] : $none;
 		}
-		return $out;
+		// 1.6.0 took a login of a command on the server for one of a person. When there is a proxy, the next look sees it again.
+		return isset( $is['v'] ) || array( 'private' ) !== $out['names'] ? $out : array( 'names' => array(), 'time' => 0 ) + $out;
 	}
 
 	/**
 	 * Signs in the logins that WordPress remembers: the last one came from inside the server, or people who logged in lately all have one
-	 * and the same address.
+	 * and the same address. Not the logins that a program made, such as WP-CLI on the server itself: it always has the address 127.0.0.1, and
+	 * no person came with it.
 	 *
 	 * @return array Empty, or "private", or "same".
 	 */
@@ -253,6 +255,10 @@ class GuardNgin_Standard_Proxy {
 		foreach ( (array) $wpdb->get_results( "SELECT user_id, meta_value FROM $wpdb->usermeta WHERE meta_key = 'session_tokens' ORDER BY umeta_id DESC LIMIT 200" ) as $row ) {
 			$tokens = isset( $row->user_id ) ? maybe_unserialize( $row->meta_value ) : array();
 			foreach ( is_array( $tokens ) ? $tokens : array() as $one ) {
+				$who = isset( $one['ua'] ) && is_string( $one['ua'] ) ? trim( $one['ua'] ) : '';
+				if ( '' === $who || preg_match( '~^(?:WP[ -]CLI|WordPress/|PHP\b)~i', $who ) ) {
+					continue;
+				}
 				$ip = isset( $one['ip'], $one['login'] ) ? self::addresses( $one['ip'] ) : array();
 				$ip && ! self::is_here( $ip[0] ) && $all[] = array( (int) $one['login'], $ip[0], (int) $row->user_id );
 			}

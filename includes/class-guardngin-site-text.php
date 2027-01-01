@@ -355,7 +355,7 @@ class GuardNgin_Site_Text {
 	// ---------------------------------------------------------------- Are the pages as before?
 
 	/**
-	 * How is a page before a change? Asked twice: what is another one each time, such as a date or a random picture, says nothing.
+	 * How is a page before a change? Asked three times: what is another one each time, such as a date or a random picture, says nothing.
 	 *
 	 * @param string        $url     Address on this website.
 	 * @param callable|null $without Gets the page and gives it back without what will change.
@@ -364,7 +364,7 @@ class GuardNgin_Site_Text {
 	public static function before( $url, $without = null ) {
 		$has  = null;
 		$bad  = 0;
-		for ( $n = 0; $n < 2; ++$n ) {
+		for ( $n = 0; $n < 3; ++$n ) {
 			$html = self::page( $url );
 			if ( null === $html ) {
 				return null;
@@ -377,7 +377,8 @@ class GuardNgin_Site_Text {
 	}
 
 	/**
-	 * Is everything still on a page? Something new is no fault, only an error is.
+	 * Is everything still on a page? Something new is no fault, only an error is. What a change has taken away is missing each time. A product
+	 * that a shop picks at random, such as under "Related products", comes back in one of the answers.
 	 *
 	 * @param string        $url     Address.
 	 * @param string        $before  See before().
@@ -387,7 +388,8 @@ class GuardNgin_Site_Text {
 	public static function same( $url, $before, $without = null ) {
 		list( $bad, $has ) = explode( ' ', $before, 2 );
 		$say               = '';
-		for ( $n = 0; $n < 3; ++$n ) {
+		$lost              = '' === $has ? array() : str_split( $has, 8 );
+		for ( $n = 0; $n < 5; ++$n ) {
 			$html = self::page( $url );
 			if ( null === $html ) {
 				$say = 'gave no clear answer';
@@ -397,8 +399,8 @@ class GuardNgin_Site_Text {
 				$say = 'showed an error';
 				continue;
 			}
-			$now = array_map( 'strval', array_keys( self::marks( $without ? $without( $html ) : $html ) ) );
-			if ( ! array_diff( '' === $has ? array() : str_split( $has, 8 ), $now ) ) {
+			$lost = array_diff( $lost, array_map( 'strval', array_keys( self::marks( $without ? $without( $html ) : $html ) ) ) );
+			if ( ! $lost ) {
 				return '';
 			}
 			$say = 'had lost something else too';

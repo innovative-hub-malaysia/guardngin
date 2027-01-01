@@ -383,6 +383,27 @@ group( 'site text: pages before and after', static function () {
 		same( 'something new is no fault', '', $S::same( $url, $before, $without ) );
 		$more = '';
 		same( 'a text is lost', 'had lost something else too', $S::same( $url, $before, $without ) );
+		// 1.6.0.1: a shop shows three of four "Related products" at random. On a live shop that looked like a loss, and the old year came back.
+		$own   = $GLOBALS['server'];
+		$shelf = static function ( $year, $gone, $rest ) {
+			$GLOBALS['server'] = static function () use ( $year, &$gone, $rest ) {
+				$out = $rest . "<footer>Copyright $year</footer>";
+				$not = count( $gone ) > 1 ? array_shift( $gone ) : $gone[0];
+				foreach ( array_diff( array( 'S450', 'S510', 'S530', 'S630' ), array( $not ) ) as $one ) {
+					$out .= "<a href=\"/$one/\">$one</a>";
+				}
+				return array( 'code' => 200, 'headers' => array(), 'body' => "<html><body>$out</body></html>" );
+			};
+		};
+		$shelf( 2024, array( 'S510' ), '<p>Hello</p>' );
+		$old = $S::before( $url, $without );
+		$shelf( 2027, array( 'S450', 'S530', 'S630' ), '<p>Hello</p>' );
+		same( 'another product is missing each time: no loss', '', $S::same( $url, $old, $without ) );
+		$shelf( 2027, array( 'S450' ), '<p>Hello</p>' );
+		same( 'control: the same product is missing each time', 'had lost something else too', $S::same( $url, $old, $without ) );
+		$shelf( 2027, array( 'S450', 'S530', 'S630', 'S510' ), '' );
+		same( 'control: a text is missing each time', 'had lost something else too', $S::same( $url, $old, $without ) );
+		$GLOBALS['server'] = $own;
 		$more = '<p>Hello</p><b>Warning</b>: x in y';
 		same( 'an error of PHP', 'showed an error', $S::same( $url, $before, $without ) );
 		same( 'an error that was there before is none of ours', '', $S::same( $url, $S::before( $url, $without ), $without ) );

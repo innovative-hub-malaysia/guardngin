@@ -96,7 +96,7 @@ class Sai_Db extends Fake_Db {
 		}
 		$out = array();
 		foreach ( $GLOBALS['sai_logins'] as $n => $l ) {
-			$out[] = (object) array( 'user_id' => $l[0], 'meta_value' => array( 'x' . $n => array( 'login' => time() - 60 * $n, 'ip' => $l[1], 'ua' => 'x', 'expiration' => time() + 999 ) ) );
+			$out[] = (object) array( 'user_id' => $l[0], 'meta_value' => array( 'x' . $n => array( 'login' => time() - 60 * $n, 'ip' => $l[1], 'ua' => $l[2] ?? 'x', 'expiration' => time() + 999 ) ) );
 		}
 		return $out;
 	}
@@ -326,6 +326,30 @@ group( 'aios: behind a proxy', static function () {
 	sai_visit( array( 'REMOTE_ADDR' => '198.51.100.7' ) );
 	$GLOBALS['sai_logins'] = array( array( 1, '198.51.100.9' ), array( 1, '10.0.0.5' ) );
 	same( 'the one before that says nothing any more', false, isset( sai_points()['standard-aios-lock'] ) );
+
+	// 1.6.0.1: a login that a program made on the server is no person. On a live website it took the lock away.
+	foreach ( array( 'WP CLI 2.12.0', 'WP-CLI 3.0', 'WordPress/7.2; https://www.example.com', '' ) as $who ) {
+		$GLOBALS['sai_logins'] = array( array( 1, '127.0.0.1', $who ), array( 1, '127.0.0.1', $who ), array( 1, '198.51.100.9' ) );
+		same( "a login of \"$who\" is no sign of a proxy", false, isset( sai_points()['standard-aios-lock'] ) );
+		sai_site( array( 'enable_login_lockdown' => '1' ), true );
+		$GLOBALS['options']['guardngin_standard']['aios']['own']['enable_login_lockdown'] = '1';
+		$GLOBALS['sai_logins'] = array( array( 1, '127.0.0.1', $who ), array( 1, '198.51.100.9' ) );
+		GuardNgin_Standard_Aios::prepare();
+		same( "the lock of GuardNgin stays after a login of \"$who\"", array( false, '1', false ), array( isset( sai_points()['standard-aios-unlock'] ), sai_is( 'enable_login_lockdown' ), ! empty( $GLOBALS['options']['guardngin_standard_proxy']['names'] ) ) );
+		sai_site();
+		sai_visit( array( 'REMOTE_ADDR' => '198.51.100.7' ) );
+	}
+	$GLOBALS['sai_logins'] = array( array( 1, '127.0.0.1', 'Mozilla/5.0' ), array( 1, '127.0.0.1', 'WP CLI 2.12.0' ) );
+	same( 'a browser with the address of the server is one', true, isset( sai_points()['standard-aios-lock'] ) );
+	$GLOBALS['sai_logins'] = array();
+	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array( 'private' ), 'time' => time() - 60, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0 );
+	same( 'the wrong note of 1.6.0 counts no more', array(), GuardNgin_Standard_Proxy::signs( '' ) );
+	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array( 'HTTP_X_REAL_IP' ), 'time' => time() - 60, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0 );
+	same( 'a header that 1.6.0 saw counts', array( 'HTTP_X_REAL_IP' ), GuardNgin_Standard_Proxy::signs( '' ) );
+	GuardNgin_Standard_Proxy::keep( array( 'private' ) );
+	same( 'a new note with the same sign counts', array( 'private' ), GuardNgin_Standard_Proxy::signs( '' ) );
+	sai_site();
+	sai_visit( array( 'REMOTE_ADDR' => '198.51.100.7' ) );
 	$GLOBALS['sai_logins'] = array( array( 1, '198.51.100.9' ), array( 2, '198.51.100.9' ), array( 3, '198.51.100.9' ) );
 	same( 'three people with one address', 'ask', sai_point( 'standard-aios-lock' )['status'] );
 	sai_do();
