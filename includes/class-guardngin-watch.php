@@ -1093,6 +1093,15 @@ class GuardNgin_Watch {
 	}
 
 	/**
+	 * lane names: GuardNgin itself turned the file editor off, or on again with Undo.
+	 *
+	 * @param bool $closed Is it off now?
+	 */
+	public static function editor_is( $closed ) {
+		self::note( 'settings', 'editor', $closed ? 0 : 1 );
+	}
+
+	/**
 	 * The settings of All-In-One Security were saved: is the file editor open now?
 	 *
 	 * @param mixed $old Before.
@@ -1322,7 +1331,7 @@ class GuardNgin_Watch {
 		}
 		// The security plugin closes the editor itself, so its setting counts only while it is active.
 		$aios_on = isset( $active[ self::SECURITY ] ) || ( is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins', array() ) )[ self::SECURITY ] ) );
-		$closed  = $aios_on ? ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ! empty( $aios['aiowps_disable_file_editing'] ) : defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT;
+		$closed  = GuardNgin_Editor::is_closed() || ( $aios_on && ! empty( $aios['aiowps_disable_file_editing'] ) ); // lane names
 		return array(
 			'settings' => array(
 				'siteurl'     => self::bare( $row['siteurl'] ),

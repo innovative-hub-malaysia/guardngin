@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // GuardNgin_Watch loads this file by itself. And in the request that updates GuardNgin, guardngin_load_checks() is still the one of
 // the version before.
-foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory', /* lane 155 */ 'strong' ) as $guardngin_file ) {
+foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory', /* lane 155 */ 'strong', /* lane names */ 'editor', 'editor-off', 'names' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -129,14 +129,9 @@ class GuardNgin_Check_Security {
 		$t    = 'GuardNgin_Tools';
 		$rows = self::rows();
 		$out  = self::admins( $rows );
-		$same = array();
-		foreach ( $rows as $u ) {
-			if ( 0 === strcasecmp( $u->user_login, $u->display_name ) ) {
-				$same[] = $u->user_login;
-			}
-		}
-		if ( $same ) {
-			$out[] = $t::item( 'security-display-name', 'ask', 'The public name shows the login name: ' . count( $same ), $t::join( $same ) . '. Choose another "Display name publicly as" in the profile.' );
+		$name = GuardNgin_Names::item(); // lane names
+		if ( $name ) {
+			$out[] = $name;
 		}
 		$subs = count_users();
 		$subs = isset( $subs['avail_roles']['subscriber'] ) ? $subs['avail_roles']['subscriber'] : 0;
@@ -215,16 +210,6 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
-	 * What to do in All-In-One Security. Without that plugin the text starts with installing it.
-	 *
-	 * @param string $what What to do, with a small first letter.
-	 * @return string
-	 */
-	private static function with_aios( $what ) {
-		return GuardNgin_Tools::active( self::AIOS ) ? ucfirst( $what ) : 'First install the plugin All-In-One Security under Plugins > Add New. Then ' . $what;
-	}
-
-	/**
 	 * Registration, roles, wp-config.php.
 	 *
 	 * @return array
@@ -242,9 +227,7 @@ class GuardNgin_Check_Security {
 		$state = GuardNgin_Fixes::judge_role( $role );
 		$out[] = 'tip' === $state ? $t::tip( 'security-default-role', 'New users can write on the website: they get the role ' . $role, 'Correct when new users are writers. The normal role is subscriber, in a shop customer.', 'New users of your website can write articles at once. When you do not need that, they should only be able to read.' ) : $t::item( 'security-default-role', $state, 'Role of new users: ' . $role, 'ok' === $state ? '' : ( 'fix' === $state ? 'This role can change the site. The normal one is subscriber, in a shop customer.' : 'GuardNgin does not know this role. Look at what it may do. Correct when a plugin for members made it.' ), 'fix' === $state ? 'default-role' : '' );
 
-		$aios  = get_option( 'aio_wp_security_configs' );
-		$edit  = ( defined( 'DISALLOW_FILE_EDIT' ) && DISALLOW_FILE_EDIT ) || ( $t::active( self::AIOS ) && ! empty( $aios['aiowps_disable_file_editing'] ) );
-		$out[] = $t::item( 'security-file-edit', $edit ? 'ok' : 'ask', $edit ? 'File editing in wp-admin is off' : 'Files can be edited in wp-admin', $edit ? '' : self::with_aios( 'turn off PHP file editing in All-In-One Security > File security.' ) );
+		$out[] = GuardNgin_Editor_Off::item(); // lane names
 		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
 			$out[] = $t::item( 'security-file-mods', 'ask', 'Updates are blocked (DISALLOW_FILE_MODS)', 'This also stops new plugins and an UpdraftPlus restore. Ask the hosting company to remove this line from wp-config.php.' );
 		}

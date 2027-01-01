@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.6
+ * Version:           1.5.7
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.6' );
+define( 'GUARDNGIN_VERSION', '1.5.7' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -60,8 +60,13 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-output.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
+// lane lost: a form that a visitor sent, and that ended with an error.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-sent-form.php';
+GuardNgin_Sent_Form::init();
 // lane 153: the speech bubble in the bar at the top, where nobody needs it.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php';
+// lane names
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -82,6 +87,8 @@ GuardNgin_Redirects::init();
 GuardNgin_New_Address::init();
 // lane 153
 GuardNgin_Bar::init();
+// lane names
+GuardNgin_Editor::init();
 
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
@@ -138,6 +145,9 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-places.php'; // lane pictures-late
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-memory.php'; // lane memory
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-below.php'; // lane look156
+	// lane names
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-names.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 

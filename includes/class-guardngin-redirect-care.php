@@ -1299,6 +1299,7 @@ class GuardNgin_Redirect_Care {
 		$since = (int) $g::state()['since'];
 		$days  = max( 1, min( self::DAYS, (int) ceil( ( time() - $since ) / DAY_IN_SECONDS ) ) );
 		$link  = array();
+		$lost  = array(); // lane lost
 		$may   = array();
 		$rest  = array();
 		$full  = 0 === self::left();
@@ -1332,7 +1333,8 @@ class GuardNgin_Redirect_Care {
 				continue;
 			}
 			if ( ! $match['list'] && '' !== $page ) {
-				$link[] = 'Nothing is at ' . $g::plain( $row->old ) . ', and ' . $page . ' names it (' . $row->n . ' times, last on ' . $row->last . ')';
+				$lost[ $row->old ] = $page; // lane lost
+				$link[]            = 'Nothing is at ' . $g::plain( $row->old ) . ', and ' . $page . ' names it (' . $row->n . ' times, last on ' . $row->last . ')';
 			} elseif ( in_array( $row->k, $no, true ) ) {
 				// Somebody has said no, on the page of the redirects or with Undo, or the redirect did not pass the tests. It is still in the list there.
 				continue;
@@ -1350,7 +1352,7 @@ class GuardNgin_Redirect_Care {
 		if ( $link ) {
 			// The same point as with the plugin Redirection, see GuardNgin_Check_Content::not_found().
 			$n     = count( $link );
-			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $link, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
+			$out[] = GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $link, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' ), GuardNgin_Found_Image::files( $lost ), $n );
 		}
 		if ( $rest ) {
 			$out[] = $t::item( 'content-404', 'ask', 'Addresses that visitors do not find: ' . count( $rest ), $t::join( $rest, 8 ) . '. Add a redirect only for a real old page, in GuardNgin > Redirects. ' . $when . $d['made'] );

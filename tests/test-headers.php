@@ -90,7 +90,7 @@ function website( $url, $args ) {
 	$text = served( ABSPATH . '.htaccess' );
 	$near = null === $rel || 0 === strpos( $rel, 'wp-includes/' ) ? served( ( null === $rel ? dirname( $file ) : ABSPATH . 'wp-includes' ) . '/.htaccess' ) : '';
 	$all  = 'off' === $W['how'] ? '' : $text . "\n" . $near;
-	if ( ( 'refuse' === $W['how'] && preg_match( '~^(Header|Require) ~m', $all ) ) || ( 'broken' === $W['how'] && false !== strpos( $text, 'GuardNgin headers' ) ) || preg_match( '~^(<<<|broken)~m', $all ) ) {
+	if ( ( 'refuse' === $W['how'] && preg_match( '~^(Header|Require) ~m', $all ) ) || ( 'broken' === $W['how'] && preg_match( '~GuardNgin (headers|logs)~', $text ) ) || preg_match( '~^(<<<|broken)~m', $all ) ) {
 		return $say( 500, 'Internal Server Error' );
 	}
 	if ( preg_match( '~<FilesMatch "([^"]+)">\s*<IfModule mod_authz_core.c>\s*Require all denied~', $all, $m ) && preg_match( '~' . $m[1] . '~', basename( $file ) ) ) {

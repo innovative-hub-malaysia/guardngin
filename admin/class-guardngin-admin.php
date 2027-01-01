@@ -232,6 +232,7 @@ class GuardNgin_Admin {
 		self::allowed();
 		$lock = self::begin();
 		$fix  = self::post( 'fix' );
+		GuardNgin_Found_Image::$seen = self::post( 'item' ); // lane lost: the image that stands beside the button, and no other one.
 		$r    = GuardNgin_Fixes::apply( $fix );
 		if ( $r['ok'] && 'aios-keys' === $fix ) {
 			// The login of this page is over, and its next request would be refused. So its point is checked here.

@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php'; // lane log
+
 /**
  * Class GuardNgin_Check_Errors
  */
@@ -59,7 +61,8 @@ class GuardNgin_Check_Errors {
 		} else {
 			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', trim( ( $sum['last'] ? 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' ) . $other ) );
 		}
-		if ( GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/debug.log' ) ) {
+		// lane log: GuardNgin closes it for visitors and deletes it when it is quiet, see GuardNgin_Leftovers.
+		if ( GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/debug.log' ) && ! GuardNgin_Leftovers::has_debug_log() ) {
 			$out[] = $t::item( 'errors-debug-log', 'ask', 'wp-content/debug.log exists: ' . $t::mb( GuardNgin_Sight::ask( 'filesize', WP_CONTENT_DIR . '/debug.log' ) ), 'Visitors may be able to open it. Ask the hosting company for a copy, then to delete it, and to set WP_DEBUG_LOG to false in wp-config.php.' );
 		}
 		return $out;

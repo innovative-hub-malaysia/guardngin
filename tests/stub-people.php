@@ -26,7 +26,10 @@ if ( ! function_exists( 'get_users' ) ) {
 			)
 		);
 	}
-	function get_user_meta( $id ) {
+	function get_user_meta( $id, $name = '' ) {
+		if ( isset( $GLOBALS['names_meta'] ) && in_array( $name, array( 'first_name', 'last_name' ), true ) ) { // lane names
+			return isset( $GLOBALS['names_meta'][ $id ][ $name ] ) ? $GLOBALS['names_meta'][ $id ][ $name ] : '';
+		}
 		if ( isset( $GLOBALS['zoom_admins'] ) ) {
 			return isset( $GLOBALS['zoom_admins'][ $id ] ) ? $GLOBALS['zoom_admins'][ $id ] : '';
 		}

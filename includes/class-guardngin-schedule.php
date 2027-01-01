@@ -240,6 +240,10 @@ class GuardNgin_Schedule {
 				GuardNgin_Events::add( 'guard', 'left-https', 'todo', 'The rule of GuardNgin for https is still in a file', array( 'what' => 'WordPress could not take it out of the file ' . GuardNgin_Headers::file() . '. It leads http to https, and that is right as long as https works. When it must go, ask the hosting company to take out everything from "# BEGIN GuardNgin https" to "# END GuardNgin https".' ) );
 			}
 		}
+		// lane log
+		if ( ! GuardNgin_Logs::leave() ) {
+			GuardNgin_Events::add( 'guard', 'left-logs', 'todo', 'The rule of GuardNgin for logs is still in a file', array( 'what' => 'WordPress could not take it out of the file ' . GuardNgin_Headers::file() . '. It only stops visitors from opening a log of PHP errors, so it does no harm. When it must go, ask the hosting company to take out everything from "# BEGIN GuardNgin logs" to "# END GuardNgin logs".' ) );
+		}
 		$r = GuardNgin_Headers::leave();
 		if ( $r['left'] ) {
 			GuardNgin_Events::add( 'guard', 'left', 'todo', 'Lines of GuardNgin are still in a file', array( 'what' => 'WordPress could not change the file ' . $r['left'] . '. Ask the hosting company to take everything out from "# BEGIN GuardNgin headers" to "# END GuardNgin headers", but not what somebody else wrote in between. When one of these two lines is missing, take out only the other one and the lines with X-Powered-By and with max-age. No page breaks because of these lines.' . ( $r['age'] ? ' One of them is HSTS, so browsers go on to open this website only with https.' : '' ) ) );

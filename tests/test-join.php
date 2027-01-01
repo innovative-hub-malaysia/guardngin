@@ -709,7 +709,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.mend: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
 		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
-		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
+		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane memory
 		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.rested: Runner|schedule.round_soon: Lock|schedule.round_soon: Runner',
@@ -724,6 +724,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 155
 		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
 		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
+		// lane lost
+		'A step of the errors, and the checks are loaded before it'            => 'sent-form.sent_forms: Ignored',
 		// lane slow
 		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace',
 		// lane look156

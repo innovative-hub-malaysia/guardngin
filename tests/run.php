@@ -1,8 +1,8 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image address]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost address]
  *
- * A few need another one before them: watch ignored signs.
+ * A few need another one before them: watch ignored signs, headers house leftovers logs.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
  *
@@ -70,7 +70,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', 'watch', 'vault-link', 'vault', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -250,6 +250,12 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'card', 'owner',
 	// lane slow
 	'slow',
+	// lane names
+	'names',
+	// lane log: needs headers, house and leftovers before it.
+	'logs',
+	// lane lost
+	'lost',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {

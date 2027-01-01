@@ -11,7 +11,7 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise', /* lane names */ 'names_site' => 'names' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
 		require_once __DIR__ . "/test-$fresh_file.php"; // lane zoom: once, also when run.php asks for it after this.
 	}
@@ -622,6 +622,22 @@ group( 'fresh: the privacy page', static function () {
 	$GLOBALS['wpdb'] = new Fake_Db();
 } );
 
+// lane names
+group( 'fresh: the editor for files, and the public name', static function () {
+	$keep = $GLOBALS['wpdb'];
+	editor_site();
+	fresh_try( 'editor-off', 'never checked', static function () {
+		return 'guardngin' === GuardNgin_Editor::state();
+	} );
+	names_site( array( 1 => array( 'kim88', 'kim88' ) ) );
+	fresh_try( 'public-name', 'never checked', static function () {
+		return 'kim88' !== $GLOBALS['wpdb']->people[1]->display_name;
+	} );
+	$GLOBALS['wpdb'] = $keep;
+	unset( $GLOBALS['names_meta'] );
+	$GLOBALS['server'] = null;
+} );
+
 // lane memory.
 group( 'fresh: memory', static function () {
 	$is = static function () {
@@ -645,4 +661,4 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );

@@ -140,10 +140,12 @@ class GuardNgin_Check_Content {
 			if ( count( $rows ) < 50 ) {
 				$list = array();
 				$copy = self::only_copy( array_keys( $job->data['gone'] ) );
+				$lost = array();
 				foreach ( array_diff_key( $job->data['gone'], array_flip( $copy ) ) as $f => $title ) {
-					$list[] = basename( $f ) . ' (' . $title . ')';
+					$list[]     = basename( $f ) . ' (' . $title . ')';
+					$lost[ $f ] = 'the page "' . $title . '"';
 				}
-				return array( $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ) + ( $list ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $job->data['gone'] ) ) ), array_unique( $job->data['posts'] ) ) ) : array() ) );
+				return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ), $lost, count( $list ) ) + ( $list ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $job->data['gone'] ) ) ), array_unique( $job->data['posts'] ) ) ) : array() ) );
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
@@ -223,14 +225,16 @@ class GuardNgin_Check_Content {
 		}
 		$gone = array_diff_key( $gone, array_flip( self::only_copy( array_keys( $gone ) ) ) );
 		$list = array();
+		$lost = array();
 		foreach ( $gone as $f => $title ) {
-			$list[] = basename( $f ) . ' (' . $title . ')';
+			$list[]     = basename( $f ) . ' (' . $title . ')';
+			$lost[ $f ] = '"' . $title . '"';
 		}
 		$more = $job->data['open'] || ! empty( $job->data['look']['limit'] ) ? 'GuardNgin did not open all pages in this round. It goes on in the next round.' : '';
 		if ( ! $list ) {
 			return $job->data['open'] ? array( $t::item( 'content-parts', 'info', 'Headers, footers and saved parts: not checked for missing files', $more ) + array( 'unknown' => 'try' ) ) : array();
 		}
-		return array( $t::item( 'content-parts', 'ask', 'Missing files in headers, footers and other parts: ' . count( $list ), rtrim( $t::join( $list, 8 ), '.' ) . '.' . ( $more ? ' ' . $more : '' ) ) + array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $gone ) ) ), array_keys( $job->data['parts'] ) ) ) );
+		return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-parts', 'ask', 'Missing files in headers, footers and other parts: ' . count( $list ), rtrim( $t::join( $list, 8 ), '.' ) . '.' . ( $more ? ' ' . $more : '' ) ), $lost, count( $list ) ) + array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $gone ) ) ), array_keys( $job->data['parts'] ) ) ) );
 	}
 
 	/**
@@ -407,7 +411,8 @@ class GuardNgin_Check_Content {
 			$out[] = $t::item( 'content-slow', 'ask', 'Pages that give no answer within 12 seconds: ' . count( $d['slow'] ), $t::join( $d['slow'], 6 ) . '. These are slow, not broken. Look at the cache and at the newest plugins first, then ask the hosting company.' ) + array( 'look' => array_slice( array_merge( array_fill_keys( $d['slow'], '' ), isset( $d['from'] ) ? $d['from'] : array() ), 0, 21 ) );
 		}
 		if ( $list ) {
-			$out[] = $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) ) + $look( array_diff_key( $d['gone'], array_flip( $copy ) ) );
+			$lost  = array_diff_key( $d['gone'], array_flip( $copy ) );
+			$out[] = GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) ) + $look( $lost ), preg_filter( '~^~', 'the page ', $lost ), count( $list ) );
 		}
 		if ( $copy ) {
 			$out[] = $t::item( 'content-webp-only', 'info', 'Pictures of which only the WebP copy is left: ' . count( $copy ), $t::join( array_map( 'basename', $copy ), 6 ) . '. Visitors see them. Never delete these copies.' );
@@ -539,6 +544,7 @@ class GuardNgin_Check_Content {
 		$out   = array();
 		$over  = array();
 		$since = array();
+		$lost  = array(); // lane lost
 		foreach ( $broken ? GuardNgin_Runner::results() : array() as $id => $r ) {
 			foreach ( 'content' === $id && isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				$since += isset( $i['over'] ) ? $i['over'] : array();
@@ -553,6 +559,7 @@ class GuardNgin_Check_Content {
 			$say = self::broken( $url, $is['page'] ) . ' (' . $is['n'] . ' times, last on ' . substr( $is['last'], 0, 10 ) . ')';
 			$now = isset( $seen[ $url ] ) ? $seen[ $url ] : array( 'is' => 'unknown', 'why' => '' );
 			if ( 'over' !== $now['is'] ) {
+				$lost[ $url ]   = '' === trim( $is['page'], '/' ) ? 'the home page' : 'the page ' . self::clean_url( $is['page'] ); // lane lost
 				$broken[ $url ] = $say . ( $now['why'] ? '. ' . rtrim( $now['why'], '.' ) : '' ) . ( 'unknown' === $now['is'] ? '. GuardNgin could not look if it is still so' : '' );
 				continue;
 			}
@@ -571,7 +578,7 @@ class GuardNgin_Check_Content {
 		}
 		if ( $broken ) {
 			$n     = count( $broken );
-			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $broken, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. A redirect does not help a missing image. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
+			$out[] = GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $broken, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. A redirect does not help a missing image. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' ), GuardNgin_Found_Image::files( $lost ), $n );
 		}
 		return $out;
 	}

@@ -43,6 +43,9 @@ class Left_Cache extends ArrayObject {
 	}
 }
 
+/** A log that GuardNgin does not know, so it stays. */
+const DECOY = 'wp-content/plugins/hello/error_log';
+
 /** Lines of a log, the last one so many days old. The same text each time, also when a second has passed. */
 function a_log( $days = 30, $more = '' ) {
 	static $now = 0;
@@ -95,7 +98,7 @@ function backed_up( $core, $days = 3, $zips = 1 ) {
 
 /** Everything away that these tests made. */
 function sweep() {
-	foreach ( array( 'wp-admin/.rnd', 'wp-admin/error_log', 'wp-admin/includes/error_log', 'wp-includes/widgets/error_log', 'wp-admin/error_log.php', 'wp-admin/odd.php', 'elsewhere.log', 'error_log' ) as $name ) {
+	foreach ( array( 'wp-admin/.rnd', 'wp-admin/error_log', 'wp-admin/includes/error_log', 'wp-includes/widgets/error_log', 'wp-admin/error_log.php', 'wp-admin/odd.php', 'elsewhere.log', 'error_log', 'wp-content/debug.log', 'wp-content/error_log', DECOY ) as $name ) {
 		( is_file( ABSPATH . $name ) || is_link( ABSPATH . $name ) ) && unlink( ABSPATH . $name );
 	}
 	foreach ( (array) glob( WP_CONTENT_DIR . '/updraft/b*' ) as $f ) {
@@ -193,7 +196,7 @@ function leftover_group( $name, $run ) {
 
 leftover_group( 'leftovers: what a file is', static function () {
 	$log = 'wp-admin/error_log';
-	same( 'kind', array( 'log', 'log', 'log', 'random', '', '', '', '', '', '', '', '' ), array_map( array( 'GuardNgin_Leftovers', 'kind' ), array( $log, 'wp-includes/error_log', 'wp-includes/widgets/error_log', 'wp-admin/.rnd', 'error_log', 'wp-admin/error_log.php', 'wp-admin/my_error_log', 'wp-includes/.rnd', 'wp-content/error_log', "wp-admin/error_log\n", 'wp-admin/error_log/x', 'wp-admin/.rnd2' ) ) );
+	same( 'kind', array( 'log', 'log', 'log', 'random', 'log', '', '', '', 'log', '', '', '', 'log', '', '' ), array_map( array( 'GuardNgin_Leftovers', 'kind' ), array( $log, 'wp-includes/error_log', 'wp-includes/widgets/error_log', 'wp-admin/.rnd', 'error_log', 'wp-admin/error_log.php', 'wp-admin/my_error_log', 'wp-includes/.rnd', 'wp-content/error_log', "wp-admin/error_log\n", 'wp-admin/error_log/x', 'wp-admin/.rnd2', 'wp-content/debug.log', 'debug.log', 'wp-content/plugins/hello/error_log' ) ) );
 	lay( $log, a_log() );
 	$r = GuardNgin_Leftovers::look( $log );
 	same( 'good log', array( 'good', strlen( a_log() ), hash( 'sha256', file_get_contents( ABSPATH . $log ) ) ), array( $r['is'], $r['size'], $r['sum'] ) );
@@ -268,9 +271,11 @@ leftover_group( 'leftovers: what a file is', static function () {
 	same( 'written today, although its lines are old', 0, strpos( state( $log ), 'grows last line ' ) );
 	lay( $log, a_log( 3 ), 3 );
 	same( 'three days', 0, strpos( state( $log ), 'new last line ' ) );
-	lay( $log, a_log( 8 ), 8 );
-	same( 'eight days', 'good', state( $log ) );
-	lay( $log, str_replace( ' UTC]', ' Asia/Kuala_Lumpur]', a_log( 9 ) ), 9 );
+	lay( $log, a_log( 29 ), 29 );
+	same( '29 days', 0, strpos( state( $log ), 'new last line ' ) );
+	lay( $log, a_log( 31 ), 31 );
+	same( '31 days', 'good', state( $log ) );
+	lay( $log, str_replace( ' UTC]', ' Asia/Kuala_Lumpur]', a_log( 32 ) ), 32 );
 	same( 'another time zone', 'good', state( $log ) );
 
 	unlink( ABSPATH . $log );
@@ -302,8 +307,8 @@ leftover_group( 'leftovers: what a file is', static function () {
 	ini_set( 'error_log', (string) $ini );
 	$code = 'define( "ABSPATH", ' . var_export( ABSPATH, true ) . ' ); foreach ( array( "KB" => 1024, "MB" => 1048576, "DAY" => 86400 ) as $k => $v ) { define( $k . ( "DAY" === $k ? "_IN_SECONDS" : "_IN_BYTES" ), $v ); } require ' . var_export( GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', true ) . '; echo implode( " ", array_slice( GuardNgin_Leftovers::look( "wp-admin/error_log" ), 0, 2 ) );';
 	same( 'PHP does not say where its log is', 'used PHP of this server does not say where its log is', shell_exec( escapeshellarg( PHP_BINARY ) . ' -n -d disable_functions=ini_get -r ' . escapeshellarg( $code ) . ' 2>&1' ) );
-	same( 'the big log in the public folder is not one of them', array(), call_user_func( static function () {
-		lay( 'error_log', a_log() );
+	same( 'a log of a plugin in its own folder is not one of them', array(), call_user_func( static function () {
+		lay( DECOY, a_log() );
 		return array_values( array_diff( GuardNgin_Leftovers::find(), array( 'wp-admin/error_log', 'wp-admin/.rnd' ) ) );
 	} ) );
 } );
@@ -328,8 +333,8 @@ leftover_group( 'leftovers: the backup, for a file that cannot have a copy', sta
 	same( 'another size', 1, preg_match( '~^house-files-backup ask .*does not hold the same file~', $one() ) );
 	backed_up( array( $log => strrev( $text ) ) );
 	same( 'same size, other bytes', 1, preg_match( '~^house-files-backup ask .*does not hold the same file~', $one() ) );
-	lay( $log, $text, 10 );
-	backed_up( array( $log => strrev( $text ) ), 12 );
+	lay( $log, $text, 31 );
+	backed_up( array( $log => strrev( $text ) ), 33 );
 	unset( $GLOBALS['options']['updraft_backup_history'][ max( array_keys( $GLOBALS['options']['updraft_backup_history'] ) ) ] );
 	same( 'changed after the backup', 1, preg_match( '~^house-files-wait info .*error_log \(waits for the next complete backup\)~', $one() ) );
 	backed_up( array( 'a' => 'b', 'c' => 'd', $log => $text ), 3, 3 );
@@ -396,7 +401,7 @@ leftover_group( 'leftovers: a command on the server is no error of the website',
 	};
 	lay( $log, a_log() . $command( 60 ), 0 );
 	$say = left_points();
-	same( 'command: calm, and the log stays its 7 days', array( array( 'house-files-wait' ), 1 ), array( array_keys( $say ), preg_match( '~^info .*wp-admin/error_log \(younger than 7 days\)~', $say['house-files-wait'] ) ) );
+	same( 'command: calm, and the log stays its 30 days', array( array( 'house-files-wait' ), 1 ), array( array_keys( $say ), preg_match( '~^info .*wp-admin/error_log \(its last line is younger than 30 days\)~', $say['house-files-wait'] ) ) );
 	same( 'command: Errors says the same', 1, preg_match( '~^ok No serious PHP errors in 7 days \| .*not counted: 1\.~', left_errors()['errors-php'] ) );
 	// The website too, before it.
 	lay( $log, a_log( 0.1 ) . $command( 60 ), 0 );
@@ -413,7 +418,7 @@ leftover_group( 'leftovers: a command on the server is no error of the website',
 	same( 'command: too many to be sure', array( 'house-files-log' ), array_keys( left_points() ) );
 	// The day a log can go, Errors has nothing in it to count any more.
 	lay( $log, a_log( 7.01 ), 7.01 );
-	same( 'errors: 7 quiet days are the same for both', array( array( 'house-files' ), 1 ), array( array_keys( left_points() ), preg_match( '~^ok No serious PHP errors in 7 days~', left_errors()['errors-php'] ) ) );
+	same( 'errors: after 7 quiet days nothing is counted, and the log stays', array( array( 'house-files-wait' ), 1 ), array( array_keys( left_points() ), preg_match( '~^ok No serious PHP errors in 7 days~', left_errors()['errors-php'] ) ) );
 	lay( $log, a_log( 6.99 ), 6.99 );
 	same( 'errors: one more hour, and both still have it', array( array( 'house-files-wait' ), 1 ), array( array_keys( left_points() ), preg_match( '~^info The website stopped 1 time, last on .* and that is over~', left_errors()['errors-php'] ) ) );
 } );
@@ -430,8 +435,8 @@ leftover_group( 'leftovers: they go', static function () {
 		}
 		lay( 'wp-admin/includes/error_log', a_log( 30, '<?php' ) );
 		lay( 'wp-admin/error_log.php', '<?php' );
-		lay( 'error_log', a_log() );
-		backed_up( $all + array( 'wp-admin/includes/error_log' => a_log( 30, '<?php' ), 'wp-admin/error_log.php' => '<?php', 'error_log' => a_log() ) );
+		lay( DECOY, a_log() );
+		backed_up( $all + array( 'wp-admin/includes/error_log' => a_log( 30, '<?php' ), 'wp-admin/error_log.php' => '<?php', DECOY => a_log() ) );
 		left_points( true );
 	};
 	$there = static function () use ( $all ) {
@@ -443,7 +448,7 @@ leftover_group( 'leftovers: they go', static function () {
 	$make();
 	same( 'the round does it', array( 'housekeeping' ), GuardNgin_Fixes::next() );
 	$log_line = GuardNgin_Fixes::log()[0];
-	same( 'they are gone, the others stay', array( array(), true, true, true ), array( $there(), is_file( ABSPATH . 'wp-admin/includes/error_log' ), is_file( ABSPATH . 'wp-admin/error_log.php' ), is_file( ABSPATH . 'error_log' ) ) );
+	same( 'they are gone, the others stay', array( array(), true, true, true ), array( $there(), is_file( ABSPATH . 'wp-admin/includes/error_log' ), is_file( ABSPATH . 'wp-admin/error_log.php' ), is_file( ABSPATH . DECOY ) ) );
 	same( 'History', array( true, 1, 1 ), array( $log_line['ok'], preg_match( '~^Deleted 3: .*wp-admin/error_log \(log of PHP errors, [\d,]+ bytes, of \d{4}-\d\d-\d\d, copy in the database\)~', $log_line['message'] ), preg_match( '~\.rnd \(random data of OpenSSL, 1,024 bytes, .* The website answers as before\.$~', $log_line['message'] ) ) );
 	$events = array_filter( get_option( 'guardngin_events' ), static function ( $e ) {
 		return 'A leftover file was deleted' === $e['title'];
@@ -501,9 +506,9 @@ leftover_group( 'leftovers: they go', static function () {
 	$r = sweep_up();
 	same( 'an old check', array( false, 3 ), array( $r['ok'], count( $there() ) ) );
 	$make();
-	$GLOBALS['options']['guardngin_leftovers']['files'] = array( 'wp-admin/error_log.php' => hash( 'sha256', '<?php' ), 'error_log' => hash( 'sha256', a_log() ), '../x' => 'x' );
+	$GLOBALS['options']['guardngin_leftovers']['files'] = array( 'wp-admin/error_log.php' => hash( 'sha256', '<?php' ), DECOY => hash( 'sha256', a_log() ), '../x' => 'x' );
 	$r = sweep_up();
-	same( 'other names are never deleted', array( false, true, true ), array( $r['ok'], is_file( ABSPATH . 'wp-admin/error_log.php' ), is_file( ABSPATH . 'error_log' ) ) );
+	same( 'other names are never deleted', array( false, true, true ), array( $r['ok'], is_file( ABSPATH . 'wp-admin/error_log.php' ), is_file( ABSPATH . DECOY ) ) );
 	if ( function_exists( 'posix_geteuid' ) && posix_geteuid() ) {
 		$make();
 		chmod( ABSPATH . 'wp-admin', 0555 );

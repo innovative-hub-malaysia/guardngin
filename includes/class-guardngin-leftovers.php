@@ -1,7 +1,8 @@
 <?php
 /**
  * Files that PHP and OpenSSL leave in the folders of WordPress. Two kinds are known: a log of PHP errors in the folder of the
- * file that failed, and wp-admin/.rnd, some random bytes. Everything else there can be a hack: GuardNgin_Check_Files shows it.
+ * file that failed, in the public folder or as wp-content/debug.log, and wp-admin/.rnd, some random bytes. Everything else there can be
+ * a hack: GuardNgin_Check_Files shows it.
  *
  * A file goes only when all is sure: it is what its name says, nothing writes to it or names it, and a copy in the database
  * is proven, see GuardNgin_Copies. For a larger file the newest complete backup on the server must hold the same bytes. One
@@ -46,9 +47,16 @@ class GuardNgin_Leftovers {
 	const RANDOM = 1024;
 
 	/**
-	 * A log says what goes wrong, and "Errors" counts the last 7 days with it. So it stays that long after its last line.
+	 * A log says what goes wrong, and "Errors" counts the last 7 days with it. It stays 30 days after its last line, and until then
+	 * visitors cannot open it, see GuardNgin_Logs.
 	 */
-	const QUIET = 7 * DAY_IN_SECONDS;
+	const QUIET = 30 * DAY_IN_SECONDS;
+
+	/**
+	 * Logs of the whole website. WordPress and PHP write there on purpose, and make the file again when they need it. "Errors" reads them
+	 * and says what goes wrong, so here they never ask for anything.
+	 */
+	const WHOLE = array( 'error_log', 'wp-content/debug.log', 'wp-content/error_log' );
 
 	/** Start of a line in a log of PHP. */
 	const LINE = '~^\[(\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2})(?: ([\w/+:-]+))?\] ~m';
@@ -91,7 +99,40 @@ class GuardNgin_Leftovers {
 		if ( 'wp-admin/.rnd' === $name ) {
 			return 'random';
 		}
-		return preg_match( '~^wp-(?:admin|includes)/(?:[^\0]+/)?error_log$~D', $name ) ? 'log' : '';
+		return in_array( $name, self::WHOLE, true ) || preg_match( '~^wp-(?:admin|includes)/(?:[^\0]+/)?error_log$~D', $name ) ? 'log' : '';
+	}
+
+	/**
+	 * Is it a log?
+	 *
+	 * @param string $name Path in the folder of WordPress.
+	 * @return bool
+	 */
+	public static function is_log( $name ) {
+		return 'log' === self::kind( $name );
+	}
+
+	/**
+	 * Is wp-content where it usually is? In another place a name of this list would mean another file.
+	 *
+	 * @param string $name Path in the folder of WordPress.
+	 * @return bool True also for a file that is not in wp-content.
+	 */
+	private static function is_in_place( $name ) {
+		return 0 !== strpos( $name, 'wp-content/' ) || ( false !== realpath( ABSPATH ) && realpath( WP_CONTENT_DIR ) === realpath( ABSPATH ) . '/wp-content' );
+	}
+
+	/** PHP functions that look() and the copies need. */
+	const NEED_PHP = array( 'is_link', 'lstat', 'fileowner', 'filesize', 'fopen', 'fread', 'fclose', 'file_get_contents', 'base64_decode' );
+
+	/**
+	 * Does this class take care of wp-content/debug.log here? Then "Errors" has no point of its own about the file. When PHP cannot look
+	 * at it, the check of this class says that.
+	 *
+	 * @return bool
+	 */
+	public static function has_debug_log() {
+		return self::is_in_place( 'wp-content/debug.log' ) && GuardNgin_Sight::there( ABSPATH . 'wp-content/debug.log' );
 	}
 
 	/**
@@ -100,7 +141,12 @@ class GuardNgin_Leftovers {
 	 * @return array Names.
 	 */
 	public static function find() {
-		$out  = GuardNgin_Sight::there( ABSPATH . 'wp-admin/.rnd' ) ? array( 'wp-admin/.rnd' ) : array();
+		$out = array();
+		foreach ( array_merge( self::WHOLE, array( 'wp-admin/.rnd' ) ) as $name ) {
+			if ( GuardNgin_Sight::there( ABSPATH . $name ) && self::is_in_place( $name ) && ! ( self::is_log( $name ) && GuardNgin_Sight::is_dir( ABSPATH . $name ) ) ) {
+				$out[] = $name;
+			}
+		}
 		$todo = array( 'wp-admin', 'wp-includes' );
 		while ( $todo ) {
 			$dir   = array_shift( $todo );
@@ -139,6 +185,10 @@ class GuardNgin_Leftovers {
 		if ( ! $kind || ( ! is_link( $path ) && ! file_exists( $path ) ) ) {
 			return array( 'is' => 'none', 'why' => $kind ? 'not there any more' : 'not known' );
 		}
+		$whole = in_array( $name, self::WHOLE, true );
+		if ( $whole && ! self::is_in_place( $name ) ) {
+			return array( 'is' => 'none', 'why' => 'not known' );
+		}
 		if ( is_link( $path ) || ! is_file( $path ) || realpath( $path ) !== realpath( ABSPATH ) . '/' . $name ) {
 			return $odd( 'is a link, or not a file' );
 		}
@@ -147,7 +197,8 @@ class GuardNgin_Leftovers {
 			return $odd( 'has a second name' );
 		}
 		if ( fileowner( ABSPATH . 'wp-load.php' ) !== $stat['uid'] ) {
-			return $odd( 'has another owner than WordPress' );
+			// PHP or the hosting company can write a log of the whole website as another user.
+			return $whole ? $unsure( 'has another owner than WordPress' ) : $odd( 'has another owner than WordPress' );
 		}
 		if ( 'random' === $kind && self::RANDOM !== $stat['size'] ) {
 			return $unsure( 'has not the size of a file of OpenSSL' );
@@ -183,7 +234,7 @@ class GuardNgin_Leftovers {
 		if ( null === $ini ) {
 			return array( 'is' => 'used', 'why' => 'PHP of this server does not say where its log is' );
 		}
-		if ( path_is_absolute( $ini ) && realpath( $ini ) === realpath( $path ) ) {
+		if ( ! $whole && path_is_absolute( $ini ) && realpath( $ini ) === realpath( $path ) ) {
 			return array( 'is' => 'used', 'why' => 'PHP of this server writes its log there' );
 		}
 		$last = self::last_line( $read['end'] );
@@ -192,7 +243,7 @@ class GuardNgin_Leftovers {
 		}
 		$last = max( $last, $stat['mtime'] );
 		if ( $last > $now - self::QUIET ) {
-			return array( 'is' => $last > $now - DAY_IN_SECONDS && ! self::is_command( $read['end'], $now - DAY_IN_SECONDS ) ? 'grows' : 'new', 'why' => 'last line ' . wp_date( 'Y-m-d H:i', $last ) );
+			return array( 'is' => ! $whole && $last > $now - DAY_IN_SECONDS && ! self::is_command( $read['end'], $now - DAY_IN_SECONDS ) ? 'grows' : 'new', 'why' => 'last line ' . wp_date( 'Y-m-d H:i', $last ) );
 		}
 		return $good;
 	}
@@ -436,11 +487,15 @@ class GuardNgin_Leftovers {
 	 * @param array    $look   See look().
 	 * @param array    $backup See backup().
 	 * @param callable $place  Is there a place for one copy more?
-	 * @return string go, full, or why not: a state of points().
+	 * @return string go, full, large, or why not: a state of points().
 	 */
 	private static function way( $name, $look, $backup, $place ) {
 		if ( ! GuardNgin_Copies::why_not( ABSPATH . $name, $look['size'] ) ) {
 			return $place() ? 'go' : 'full';
+		}
+		if ( in_array( $name, self::WHOLE, true ) ) {
+			// The backup of WordPress itself has no files of wp-content, so nobody is asked for one. It is closed, and it stays.
+			return ! $backup['why'] && self::held( $name, $look, $backup['zips'] ) ? 'go' : 'large';
 		}
 		if ( $backup['why'] ) {
 			return $backup['why'];
@@ -472,7 +527,7 @@ class GuardNgin_Leftovers {
 	 */
 	public static function check( $job, $unnamed ) {
 		// look(), GuardNgin_Copies and the comparison with a backup need all of these. Without one of them the step says so.
-		if ( ! GuardNgin_Sight::can( 'is_link', 'lstat', 'fileowner', 'filesize', 'fopen', 'fread', 'fclose', 'file_get_contents', 'base64_decode' ) ) {
+		if ( ! GuardNgin_Sight::can( ...self::NEED_PHP ) ) {
 			return array();
 		}
 		if ( ! isset( $job->data['todo'] ) ) {
@@ -577,11 +632,15 @@ class GuardNgin_Leftovers {
 		}
 		$read = array_keys( array_filter( $open ) );
 		if ( $read ) {
-			$out[] = $t::item( 'house-files-open', 'ask', 'Visitors can read a log of PHP errors: ' . count( $read ), $t::join( $read, 6 ) . '. It says a lot about the website and the server. Ask the hosting company to refuse every address that ends with error_log.' );
+			$say = $t::join( $read, 6 ) . '. It says a lot about the website and the server. ';
+			$why = GuardNgin_Logs::why_not();
+			$out[] = $why
+				? $t::item( 'house-files-open', 'ask', 'Visitors can read a log of PHP errors: ' . count( $read ), $say . $why . ' Ask the hosting company to refuse every address that ends with error_log or debug.log.' )
+				: $t::item( 'house-files-open', 'fix', 'Visitors can read a log of PHP errors: ' . count( $read ), $say . 'GuardNgin closes it with a rule in the file .htaccess, and tests the website after that.', GuardNgin_Logs::FIX );
 		}
 		if ( $list( 'grows' ) ) {
 			$name  = key( $list( 'grows' ) );
-			$out[] = $t::item( 'house-files-log', 'ask', 'PHP writes errors into the folders of WordPress: ' . count( $list( 'grows' ) ), $t::join( array_keys( $list( 'grows' ) ), 6 ) . '. The last one: ' . self::last_error( $name ) . ' Update the plugin or theme that is named there, or ask who made it. ' . ( isset( $open[ $name ] ) && ! $open[ $name ] ? 'Visitors cannot read the file. ' : '' ) . 'GuardNgin deletes it by itself when it has no new line for 7 days.' );
+			$out[] = $t::item( 'house-files-log', 'ask', 'PHP writes errors into the folders of WordPress: ' . count( $list( 'grows' ) ), $t::join( array_keys( $list( 'grows' ) ), 6 ) . '. The last one: ' . self::last_error( $name ) . ' Update the plugin or theme that is named there, or ask who made it. ' . ( isset( $open[ $name ] ) && ! $open[ $name ] ? 'Visitors cannot read the file. ' : '' ) . 'GuardNgin deletes it by itself when it has no new line for 30 days.' );
 		}
 		$large = 'GuardNgin cannot keep a copy of them in the database: they are larger than 5 MB, or the server does not take it. So they must be in a complete backup. ';
 		$texts = array(
@@ -597,7 +656,7 @@ class GuardNgin_Leftovers {
 			}
 		}
 		$wait = array();
-		foreach ( array( 'new' => 'younger than 7 days', 'later' => 'waits for the next complete backup', 'full' => 'waits until older copies are deleted', 'used' => '', 'named' => 'a PHP file here names it', 'unread' => 'not all PHP files could be read, so it is not known whether something uses it' ) as $is => $why ) {
+		foreach ( array( 'new' => 'its last line is younger than 30 days', 'large' => 'larger than GuardNgin can copy', 'later' => 'waits for the next complete backup', 'full' => 'waits until older copies are deleted', 'used' => '', 'named' => 'a PHP file here names it', 'unread' => 'not all PHP files could be read, so it is not known whether something uses it' ) as $is => $why ) {
 			foreach ( $list( $is ) as $name => $say ) {
 				$wait[] = $name . ' (' . ( $why ? $why : $say ) . ')';
 			}
@@ -854,7 +913,7 @@ class GuardNgin_Leftovers {
 	private static function back( $name, $was ) {
 		$path = ABSPATH . $name;
 		clearstatcache( true, $path );
-		if ( ! self::kind( $name ) || realpath( dirname( $path ) ) !== realpath( ABSPATH ) . '/' . dirname( $name ) ) {
+		if ( ! self::kind( $name ) || ! self::is_in_place( $name ) || realpath( dirname( $path ) ) !== realpath( ABSPATH ) . ( '.' === dirname( $name ) ? '' : '/' . dirname( $name ) ) ) {
 			return false;
 		}
 		if ( file_exists( $path ) || is_link( $path ) ) {

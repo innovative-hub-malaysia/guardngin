@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.6
+Stable tag: 1.5.7
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,9 +17,9 @@ GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security,
 The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, and you decide. GuardNgin never does those by itself.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
-* Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
-* Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
-* A website with Contact Form 7 or Divi forms gets our plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
+* Nothing of yours is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
+* Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to your mailbox for real questions, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
+* A website with Contact Form 7 or Divi forms gets the plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded image itself is never changed. Old images get their copies slowly, at night, or at once with a button, and the dashboard shows how much smaller the images are for visitors. Quiet while another image plugin is active.
 * Redirects from old addresses to new ones, in an own list. When the address of a page changes, the redirect is made by itself. Every one is tested before it is saved. The plugin Redirection is not needed any more: GuardNgin can take its list over. When GuardNgin is deleted, the redirects end, so save the list first: `wp guardngin redirects --export=csv`, `htaccess` or `redirection`.
@@ -50,20 +50,27 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
+= 1.5.7 =
+
+* The editor for plugin and design files inside WordPress is turned off by itself, when nobody has decided about it. Who steals a login cannot put bad code in there any more. Updates work as before, no file is changed, and Undo is in History.
+* When the public name of somebody who works on the website is the login name, GuardNgin writes the first and last name there, or the name of the website. The login stays the same. Each person has an own Undo.
+* Logs of PHP errors in the public folder: visitors cannot open them any more, and a log without a new line for 30 days is deleted, after a copy.
+* An image is missing on a page, and the same image is here under almost the same name: GuardNgin shows it to you, and one click puts it back. With Undo.
+* When somebody sends a form and the website answers with an error, GuardNgin says so, and whether the enquiry was saved. It keeps only the time, nothing of what was written.
+* While a check runs, parts that wait for their turn do not stand under "To do" any more.
+
 = 1.5.6 =
 
 * While a check runs, the card shows it: a ring that fills, which part is being looked at, and "Checking" or "Waiting" beside every area. It is there too when the check runs by itself, and after you open the page again.
 * "See recommendations" beside "Check and fix", when nothing is to do and there is something that you could improve.
 * The version stands beside the name at the top.
-* The page speaks to you, the owner of the website. Questions such as "Did the client say yes?" are gone, and a recommendation says what you can do and why.
+* The page speaks to you now. A recommendation says what you can do and why.
 * Websites that answer slowly get their repairs too: GuardNgin waits longer for an answer, works in several steps, and tries once more when a repair got no answer. No answer is not taken as "it does not work" any more.
 * PHP files are refused also in folders of uploads that have rules of their own, now on LiteSpeed servers too. GuardNgin tries three ways, each tested on the website, and History says which one works here.
 * The paid version of UpdraftPlus is known, and does not stand under the plugins that cannot be compared any more.
 * History says when an administrator was deleted or lost the role, and who did it.
 
 = 1.5.5 =
-
-**For the owner of the website**
 
 * The button is "Check and fix" now. At the top stands what GuardNgin repaired, what waits and why, and what comes in the next night.
 * When your mailbox is full and new enquiries do not reach you, GuardNgin says so as urgent. Before, it only said that an email could not be sent.
@@ -74,53 +81,21 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * A form that could not be tested because its page broke off is tested again in the next nights.
 * The saved pages are emptied once for all repairs of a round, not once for each.
 
-**For the team**
-
-* Everybody who can do what an administrator can counts as one, also with another role or with rights of their own. When a role gets such rights, that is an event.
-* PHP files are refused in every folder of uploads, also in one with rewrite rules of its own. A server that does not allow these lines keeps the rule as it was. Look at pages, images and both forms on LiteSpeed right after the update.
-* New signs of a break-in: a settings file of PHP that opens what the hosting company has closed, and rules in uploads that let other files run as programs.
-* The loader file of ManageWP is no sign of a break-in, as long as its code is exactly the known one.
-* A check that gets an error 500 says that the website broke off, and not that a firewall stood in the way.
-* A signed release that is older than one the website has seen is refused, also for Form Vault. So a release is never taken back: a bad one needs a higher version.
-* "Pages not found": at most ten new addresses in a minute, so one scanner cannot fill the list.
-* The yes for a redirect to another website is made with the security keys of the website. After new keys it has to be given once more: GuardNgin says so at once, with one button for all of them.
-* Memory: a website that never answers its own requests is tried once a week after the second night, not three times every night.
-
 = 1.5.4 =
-
-**For the owner of the website**
 
 * When the server gives your pages too little memory, GuardNgin gives them more by itself. Too little memory is a common reason why a page stops half-way and shows an error. GuardNgin tests the website after that, and takes it back when a page does not open as before.
 * After that GuardNgin does at once what it could not finish before, because pages had stopped.
 * "Redirects" stands in the menu at the side of the dashboard, below "Images". On a phone all four stand in one line.
 * Cleaning up after a removed plugin is more careful. GuardNgin looks again before every step, deletes nothing without a complete copy, and asks you first when another website may still use what the plugin left.
 
-**For the team**
-
-* Memory: 256 MB, by a small file in `mu-plugins`, or by three lines in `.user.ini` when PHP does not let a file change the value. No SSH is needed. When the hosting company has locked the value, GuardNgin changes nothing, and the point says what to ask for. Undo is in History. When GuardNgin is switched off or deleted, the file and the lines go too.
-* It comes before every part of a round, so a website whose pages stop does not hold up the checks any more. Repairs that had failed only because a page stopped are tried again in the same round.
-* More than 256 MB is never set. When pages need more than that, the point says so.
-* The page "Redirects" has its old address, and its line in the menu of WordPress. Its number says how many things are to do there.
-* Clean-up: a new point "GuardNgin keeps copies for 30 days" says what was kept and until when. Something that was written after the plugin went is a question for a person and never goes by itself.
-
 = 1.5.3 =
-
-**For the owner of the website**
 
 * "Need help?" on every page of GuardNgin opens a chat with us on WhatsApp. "Not sure? Ask us" in a point opens the same chat, and the message names the point already. You read the message first, and you send it yourself.
 * Takes the comments out of the bar at the top when comments are off.
 * GuardNgin says it when pages have too little memory, and at once when a page broke off because of that. Before, it could look only at the memory of its own check, and that one has more.
 * A check that stands still says so, since when, and why, when GuardNgin knows it.
 
-**For the team**
-
-* The number for WhatsApp stands in one place, `GuardNgin_Help::WHATSAPP`. Empty, there is no button and no link.
-* No company name on the screen any more. The steps say "Press Need help? and tell us.", also in lines of History that older versions have saved. The author of the plugin stands in the list of plugins as before.
-* The comments in the bar at the top, in wp-admin and on the website: they stay when new posts or a published post take comments, when one waits for approval, when readers have written some, in a shop with reviews, and when the database did not answer. A check decides it, at the latest after a week. The menu "Comments" stays.
-
 = 1.5.2 =
-
-**For the owner of the website**
 
 * The page "Redirects" is calmer: the list comes first, "New redirect" opens in a window of its own, and pages that were not found are one short part.
 * The menu has the order Dashboard, Redirects, History.
@@ -129,16 +104,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Visitors can make pages larger with two fingers on a phone. Screen readers find the main part of a page and say the names of buttons and links that show only an image.
 * Pages with a form open faster: the spam check of Google that is saved in Divi is not loaded any more when no form uses it.
 
-**For the team**
-
-* Who deletes, switches off or changes a redirect is in History, with both addresses.
-* After a plugin was switched off or deleted, the saved pages of WP Rocket are emptied by themselves, at most 3 times a day.
-* Small copies that are still to come do not make an area "Partly checked" any more. Images without an author, from an import, get their copies too.
-* The list of redirects as a file comes from the command line: `wp guardngin redirects --export=csv`, `htaccess` or `redirection`. The list stays in the database when GuardNgin is deleted. Where somebody ticked the box of before to delete it too, that still counts.
-
 = 1.5.1 =
-
-**For the owner of the website**
 
 * The dashboard is calmer. When everything was looked at and nothing is to do, it says "All caught up!". What nobody here has to solve is one group, "Notice". All areas are in one table, and the images have a card of their own.
 * A point that is opened says what was found, line by line. Ignore is a button, and it asks first.
@@ -148,77 +114,24 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * After a change of the website address GuardNgin makes the sitemap new and does what the button "Regenerate WP Rocket configuration files now" does, by itself and once.
 * New images get their small copies also when WordPress loses the timer for them.
 * An image that is replaced under the same name can show its old copy for a minute or two.
-* When GuardNgin could not repair something in two rounds, it does not promise it any longer. The button is there, and the team is asked.
-
-**For the team**
-
-* After GuardNgin took over the redirects of the plugin Redirection, that plugin is kept for 14 days, so Undo works. A redirect that misses visitors only because of the slash at the end is corrected by itself. Visitors from advertisements arrive too, where they found nothing before.
-* Repaired: one wrong redirect, or a page that went in a circle for one night, could change or switch off other redirects. Now GuardNgin changes only a few at once. When more look wrong, it changes none and says so.
-* The tables of GuardNgin are InnoDB, also on a server that makes MyISAM tables when nobody says which.
-* The messages for the hosting company are not in the plugin any more.
-* A plugin that is deleted keeps its name in History.
-* Timers: WordPress keeps all of them in one list, and two requests at the same moment can lose one. GuardNgin reads the list again before it writes, and plans a lost timer for images again in the next hour. "Images wait" counts from the day when the first one began to wait.
-* A plugin that makes the sizes of an image again in every page: the same bytes change nothing any more, no copy is made again, and a notice names the plugin.
-* Saved parts and templates of Divi, Elementor and other page builders are no pages: their address is "not found" for a visitor. GuardNgin does not open them, makes no redirects for them and counts no gallery in them. A form or a missing image in such a part belongs to the page that shows it. For headers, footers and templates that are shown by conditions GuardNgin opens the home page and some others until it sees the part. When it does not, the point says that the page is not known.
-* That search is made once for all parts together, with 10 pages and one minute for each round. What the limit leaves open goes on in the next round, and no other result waits for it. Missing files in headers, footers and saved parts are a point of their own.
-* A form in a synced pattern or in a widget, or in a saved part that a page shows with a shortcode, counts as a form on a page.
-* Several visitors at once: an image file that another visitor is writing at this moment looked like a new image, and its copy was deleted and made again. Now the timer compares it a minute later.
-* WP Rocket: after GuardNgin empties the folder with the minified files it looks at the home page once. When that names a file that is not there, the saved pages are cleared once more.
-* The nightly check also says when the timer for new images does not run, or when WordPress does not take it.
-* `wp guardngin log --since=` takes a date, a date with a time, or seconds. Anything else is an error, before it showed everything.
+* When GuardNgin could not repair something in two rounds, it does not promise it any longer. The button is there, and the point says what to do.
 
 = 1.5.0 =
-
-**For the owner of the website**
 
 * Redirects are in GuardNgin now: when the address of a page changes, the old address leads to the new one by itself. Changed back: the redirect goes.
 * An address that visitors still ask for leads to its page again, when it was here once or a page of the website still has a link to it, and exactly one page has the same name. With Undo.
 * One plugin less: GuardNgin can take the list over from the plugin Redirection. Every address is tested before and after.
 
-**For our team**
-
-* New page "Redirects": old address, new address, for good or for some time, visits, a note. One by one, or many at once from lines or a CSV file. Before one is saved, GuardNgin tests it: the old address is no page, the new one opens, no circle, no chain, and another website only when a person says yes.
-* A changed address counts for published pages, posts, products and categories, with everything below them.
-* Addresses that visitors do not find: only the address, the day, and whether somebody came from another website. Nothing about the visitor, 30 days, without robots. GuardNgin makes a redirect by itself only when visitors asked on two days, for 30 days on trial, and never more than 200. Everything else is a suggestion with one click, or only a notice.
-* Taking over from Redirection: it is only switched off when all answers are the same. With Undo. Conditions (login, browser, language and so on) cannot be taken over, then Redirection stays. Its log with IP addresses is never taken over. When it is deleted later and leaves tables behind, they can go with the button of the clean-up, but only when GuardNgin has every redirect that is in them.
-* Undo of that looks first whether Redirection still has its list. When it does not, nothing is changed, and the redirects stay in GuardNgin.
-* Every night: new addresses that do not open, circles, chains, and redirects to other websites that nobody confirmed. Nobody is sent there. Other websites are not opened for that. A redirect with a problem is looked at again every hour, and the point goes by itself when it is right.
-* The same list over the REST API of WordPress, only for administrators.
-* The list as CSV, as lines for .htaccess, and as a file for Redirection, for the day when a website moves away. When GuardNgin is deleted, its redirects end. The list stays in the database, unless somebody ticks the box.
-* When PHP stops in the middle of a night, History still says which redirects were made, and Undo takes back exactly these.
-* Files that do not belong to WordPress: what can be a PHP file, a link or a rule for the server comes first now, also with thousands of other files beside it. A point of this kind that was ignored can come back once.
-* A check ends its request before the memory of PHP is full, and the next request goes on. After an update only the code of that plugin is read again, not the code of all plugins.
-
 = 1.4.1 =
-
-**For the owner of the website**
 
 * Fewer warnings, and only about what still happens. What was repaired goes away by itself, most of it within an hour.
 * What only we or the hosting company can do is no work for you any more. It stands in a calm block of its own.
-* No text and no design is changed without a yes. After a yes, one click: the first part of the home page appears at once, videos load when somebody plays them, Google may show a website that was hidden. Each with Undo.
-* Contact forms made with Divi are tested once a month too, after one click by our team on each website. The email of a test comes to us only.
+* No text and no design is changed without you. When you want it, one click: the first part of the home page appears at once, videos load when somebody plays them, Google may show a website that was hidden. Each with Undo.
+* Contact forms made with Divi are tested once a month too, after one click. The email of a test never goes to your mailbox for real questions.
 * Images and styles that a page still asks for without https are loaded with https, and images lead to https like the pages do.
 * The check of the night and the smaller images go on by themselves, also when nobody visits the website. They work in short parts, for one website of a server at a time, and make a pause when the website is slower than usual.
 * Comments and pingbacks for new posts go off when nobody uses comments here. With reviews of a shop, or lessons of a course, they stay on. With Undo.
 * The privacy page is chosen in the settings when there is exactly one.
-
-**For our team**
-
-* "To do" is only what a person in WordPress can do. What can lose an enquiry, an order or the backup is never quiet: a wrong receiver in a form, a disk that is almost full and a certificate with less than 7 days are urgent.
-* PHP errors: over when they did not come back for more than a day. An error that comes again and again, also once a week or once a month, stays a thing to do, and many in an hour are urgent. When something broke off that a visitor sent, it is a thing to do from the first time on. After a repair of the file it is a notice, and a thing to do again when it comes back.
-* Open points are looked at again every hour, and when somebody opens the dashboard.
-* Forms: one that failed its test is tested every day until it works. A Divi form has the button "Test this form now, and every month by itself". Forms of Contact Form 7 with Form Vault need no click.
-* Emails: enquiries that nobody got are urgent only while the email does not work. An email that a plugin sends to nobody, because no address is typed in, names the plugin.
-* A new main email address that nobody has confirmed: the point says for how many days, and who has the link.
-* What a removed plugin left behind (tables, settings, timed jobs, folders) goes with one button for each plugin, 24 plugins so far. GuardNgin first proves that nothing uses it, makes a copy and compares it, tests the website, and only then deletes. Undo works for 30 days. Settings and timed jobs of such a plugin go by themselves 30 days after it was deleted. Enquiries, files of visitors, orders and users are never part of it, and nothing is deleted while there is an open sign of a break-in.
-* The remote control plugin that we do not use any more: remove it or keep it, with one click. Its keys are deleted and never copied.
-* WP Rocket: its adverts for RocketCDN are hidden, and RocketCDN goes off where nobody has an account for it. Pages with a gallery of Divi load their scripts at once, because the gallery can stand still otherwise. Both with Undo. After a change to https its own lists of old addresses are made new. A new point asks whether it is a genuine copy with a licence, and never shows the licence.
-* All-In-One Security: when visitors can open its copies of wp-config.php and .htaccess, GuardNgin closes the folder and tests it. With Undo.
-* When Form Vault could not be installed, GuardNgin tries it again every night for a week before it asks a person.
-* Backups: one number, how many are complete and of which days. Pages "not found": an address that opens again leaves the list. Files that prove a domain and folders of the hosting company are known now. A list of active plugins for which no page was found.
-* The check of the files asks a slow disk only half as often. The rule for PHP files in the cache folders comes in short steps.
-* A point that somebody ignored comes back when it changes, and says why. A new file is not hidden any more because an older one was ignored.
-* Prepared, and switched off in this version: a website can send our team a signed report about its state.
 
 **Seen once after the update**
 
@@ -308,8 +221,8 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 = 1.3.2 =
 * Files that visitors sent: when the form plugin that kept them is gone, GuardNgin closes the folder, so that nobody can open them from outside. It tests this on the website. No file is deleted. With Undo.
 * Database: tables of the old type MyISAM are changed to InnoDB by GuardNgin, some seconds each night, only with a complete backup. Tables with a full-text search and large ones stay as they are. With Undo.
-* Old downloads from maintenance work in the home folder are deleted by themselves after a day.
-* Old enquiries of the plugin Advanced CF7 DB are no work for the owner any more: they stay until they are in Form Vault.
+* Old downloads in the home folder, copies of plugins and WordPress, are deleted by themselves after a day.
+* Old enquiries of the plugin Advanced CF7 DB are no work for you any more: they stay until they are in Form Vault.
 
 = 1.3.1 =
 * WebP copies and the rule for PHP files in uploads: some servers follow a new rule only after some seconds. GuardNgin waits for that now, up to 12 seconds. Websites where it gave up too early are tried once more by themselves.

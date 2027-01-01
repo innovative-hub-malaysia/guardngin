@@ -70,6 +70,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-memory.php` | Gives pages for visitors 256 MB of memory: a small file in mu-plugins, or lines in `.user.ini`. See "Memory". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
+| `includes/class-guardngin-logs.php` | Closes `error_log` and `debug.log` for visitors. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
 | `includes/class-guardngin-used-css.php` | Reduced CSS of WP Rocket: starts pages again that failed or that its queue has lost. |
@@ -755,14 +756,15 @@ A file there that the server does not accept answers 500 for everything, and the
 
 | File | It goes only when |
 |---|---|
-| `error_log` in `wp-admin`, `wp-includes` or a folder below | The first line and the last lines are those of a log of PHP, nothing in the whole file that a log never has, no new line for 7 days, and it is not the log that PHP is told to use |
+| `error_log` in `wp-admin`, `wp-includes` or a folder below | The first line and the last lines are those of a log of PHP, nothing in the whole file that a log never has, no new line for 30 days, and it is not the log that PHP is told to use |
+| `error_log` in the public folder, `wp-content/debug.log`, `wp-content/error_log` (`WHOLE`) | The same, also when PHP is told to write there: it makes the file again when it needs it. Not when `wp-content` is in another place. Another owner or a file larger than a copy only means that it stays. "Errors" says what goes wrong in them, so they never ask for anything here |
 | `wp-admin/.rnd` | Exactly 1,024 bytes, no PHP code, and no PHP file of WordPress, the plugins, must-use plugins and themes names it |
 
 - Both: a real file without a second name, no link on the way, the same owner as `wp-load.php`, not larger than 64 MB.
 - The name alone says nothing. A sign of a hack (`SIGNS`): PHP code (each `<?`, because with `short_open_tag` PHP needs no space after it), or bytes that are no text. Such a file, a link, a second name or another owner is the point `house-files-false`, urgent, with the reason.
 - What only means that nobody can judge it (`DOUBTS` and the like) is the calm point `house-files-unsure`: XML, more than 500 letters and numbers in one piece or 8 lines of them, a piece of more than 2,000 characters without a space, or more than half of the lines without a date and not of a stack trace, larger than 64 MB, another first or last line, a `.rnd` of another size. Measured on 13 real logs: at most 81 and 167 characters, and 11% of the lines. No fix and no click deletes a file of these two points.
-- 7 days and not 1, because "Errors" counts the last 7 days with these logs. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first. When all these lines are from commands on the server, there is nothing to repair, as in "Errors": the log only waits its 7 days. The last error is always one of PHP, with its day. When visitors can read a log that stays, `house-files-open` says so. That is something to do and not urgent: on usual hosting every such log can be read.
-- Idea, not built: a rule that closes exactly `error_log` and `debug.log`. `GuardNgin_Htaccess` has all that it needs: a `<FilesMatch "^(error_log|debug\.log)$">` in the part of GuardNgin in the public folder, tested with a log that was open before (403 after it) and with the pages as before.
+- 30 days, because "Errors" counts the last 7 days with these logs, and somebody may want to read an older line. A log with a line of the last 24 hours is the point `house-files-log` with its last error: that must be repaired first. When all these lines are from commands on the server, there is nothing to repair, as in "Errors": the log only waits its 30 days. The last error is always one of PHP, with its day.
+- Until it goes, no visitor can open it (`GuardNgin_Logs`, fix `close-logs`): a `<FilesMatch>` for exactly `error_log` and `debug.log`, between `# BEGIN GuardNgin logs` and `# END GuardNgin logs` in the public `.htaccess`. It is only written when a real log opens from outside, it is tried in a folder of its own first, and it stays only when that log is refused after it and the pages are as before. A kill, an update, switching off and Undo take out exactly these lines. Where the server does not follow it (Nginx), `house-files-open` asks the hosting company. That is something to do and not urgent.
 - Only "Housekeeping" speaks about a file called `error_log` in these folders, whatever is in it. "Files" leaves it out, so there are never two cards about one file.
 - `GuardNgin_Copies` makes the copy: gzip, name, rights, time and SHA-256, in one option for each file (`guardngin_copy_...`, not loaded at the start). It is read back, unpacked and compared before the file goes. Limits: 5 MB, 1 MB packed, 20 copies, and what `max_allowed_packet` allows. After 30 days the copy is deleted at the end of a round, with a line in History. Deleting GuardNgin deletes the copies too.
 - A file that cannot have a copy must be in the newest complete backup of UpdraftPlus on the server, with the same size and SHA-256. Only the list of the zip and this one entry are read, nothing is unpacked. `house-files-backup` says why not. The free UpdraftPlus has no files of WordPress in its backup.
@@ -773,7 +775,7 @@ A file there that the server does not accept answers 500 for everything, and the
 
 ## A change in steps
 
-`GuardNgin_Steps`, for `hide-php`, `hsts`, `close-includes`, `https-address`, `force-https` and `known-files`. On shared hosting a page without a cache often needs 3 to 6 seconds, and one change has 10 to 25 questions.
+`GuardNgin_Steps`, for `hide-php`, `hsts`, `close-includes`, `close-logs`, `https-address`, `force-https` and `known-files`. On shared hosting a page without a cache often needs 3 to 6 seconds, and one change has 10 to 25 questions.
 
 - The work is written as if it had all the time. Every question and every change is a step (`step()`, or `part()` for several with one result), and its result is kept in the option `guardngin_steps`. When less than 13 seconds of a request are left, the work stops before the next question. The next request does the work from the start: known steps give their result at once.
 - So nothing outside a step may change what comes next: no time, no random word, no content of a file. That is the one rule for new code there.

@@ -10,14 +10,22 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
+// lane names
+require_once __DIR__ . '/class-guardngin-editor.php';
+require_once __DIR__ . '/class-guardngin-editor-off.php';
+require_once __DIR__ . '/class-guardngin-strong.php';
+require_once __DIR__ . '/class-guardngin-names.php';
 
 // lane redirect: the list of redirects, for its three fixes and its checks.
 require_once __DIR__ . '/class-guardngin-redirects.php';
 GuardNgin_Redirects::load();
+
+require_once __DIR__ . '/class-guardngin-found-image.php'; // lane lost
+require_once __DIR__ . '/class-guardngin-sent-form.php'; // lane lost
 
 /**
  * Class GuardNgin_Fixes
@@ -57,6 +65,11 @@ class GuardNgin_Fixes {
 		'redirect-move'  => array( 'GuardNgin_Redirect_Move', 'finish' ),
 		// lane memory
 		'more-memory'    => array( 'GuardNgin_Memory', 'finish' ),
+		// lane names
+		'editor-off'     => array( 'GuardNgin_Editor_Off', 'finish' ),
+		'public-name'    => array( 'GuardNgin_Names', 'finish' ),
+		// lane lost
+		'image-use'      => array( 'GuardNgin_Found_Image', 'finish' ),
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -83,6 +96,11 @@ class GuardNgin_Fixes {
 		'redirect-move'  => 'the plugin Redirection: it has to be on, or the redirects have to be in GuardNgin > Redirects',
 		// lane memory
 		'more-memory'    => 'the file guardngin-memory.php in wp-content/mu-plugins, and the lines of GuardNgin in the file .user.ini',
+		// lane names
+		'editor-off'     => 'Plugins > Plugin File Editor: is it there?',
+		'public-name'    => 'the names under Users',
+		// lane lost
+		'image-use'      => 'the image in the media library, and the page that shows it',
 	);
 
 	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
@@ -122,7 +140,7 @@ class GuardNgin_Fixes {
 	const DIED = 'PHP stopped during this fix.';
 
 	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
-	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files' );
+	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files', /* lane log */ 'close-logs' );
 
 	/** Two steps of one thing, only by the timer: the first one ends every login, also the one of a person who checks now. */
 	const HTTPS = array( 'https-address', 'force-https' );
@@ -152,6 +170,7 @@ class GuardNgin_Fixes {
 			'default-role'       => array( 'title' => 'New users start with the lowest role', 'auto' => true, 'undo' => true ),
 			'empty-temp-files'   => array( 'title' => 'Delete empty leftover files', 'auto' => true, 'undo' => false ),
 			'known-files'        => array( 'title' => 'Delete files that PHP and OpenSSL left in the folders of WordPress', 'auto' => true, 'undo' => true ),
+			'close-logs'         => array( 'title' => 'Close the logs of PHP errors for visitors', 'auto' => true, 'undo' => true ), // lane log
 			'visitor-files'      => array( 'title' => 'Close the folders with files of visitors', 'auto' => true, 'undo' => true ),
 			'old-downloads'      => array( 'title' => 'Delete old downloads in the home folder', 'auto' => true, 'undo' => false ),
 			'innodb'             => array( 'title' => 'Change old MyISAM tables to InnoDB', 'auto' => true, 'undo' => true ),
@@ -206,6 +225,11 @@ class GuardNgin_Fixes {
 			'redirect-move'      => array( 'title' => 'Take the redirects over from the plugin Redirection', 'auto' => false, 'undo' => true, 'careful' => 'Redirection is switched on again, and the redirects that came from it go out of GuardNgin. Go on?' ),
 			// lane memory
 			'more-memory'        => array( 'title' => 'Give pages for visitors 256 MB of memory', 'auto' => true, 'undo' => true, 'night' => true ),
+			// lane names
+			'editor-off'         => array( 'title' => 'Turn off the editor for plugin and design files in WordPress', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'public-name'        => array( 'title' => 'The public name does not show the login name', 'auto' => true, 'undo' => true, 'retry' => true ),
+			// lane lost
+			'image-use'          => array( 'title' => 'Use an image that fits for one that is missing', 'auto' => false, 'undo' => true ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -891,6 +915,9 @@ class GuardNgin_Fixes {
 		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
 		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id, $line['key'] );
 		unset( $r['quiet'] );
+		// lane names: one fix for several people, and each of them has a line with its own Undo. The same keys when this is done twice.
+		$each = isset( $r['each'] ) ? $r['each'] : array();
+		unset( $r['each'] );
 		if ( $same ) {
 			// Not in History, but in the log: without it the same round would try the fix once more. One such line is enough.
 			self::drop( $id );
@@ -902,7 +929,24 @@ class GuardNgin_Fixes {
 		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
 		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
+		foreach ( $each as $n => $one ) { // lane names
+			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
+			GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'], array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
+		}
 		return $r;
+	}
+
+	/**
+	 * lane names: this round did its part of a point, and the next one goes on. So the point does not count as one that stays.
+	 *
+	 * @param string $id Point.
+	 */
+	public static function more_to_come( $id ) {
+		$all = get_option( self::ROUNDS, array() );
+		if ( is_array( $all ) && isset( $all[ $id ] ) ) {
+			unset( $all[ $id ] );
+			update_option( self::ROUNDS, $all, false );
+		}
 	}
 
 	/**
@@ -1544,7 +1588,7 @@ class GuardNgin_Fixes {
 				return $r;
 			}
 			if ( in_array( $line['fix'], self::FILES, true ) ) {
-				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : GuardNgin_Headers::undo( $line['fix'] );
+				$r = 'close-includes' === $line['fix'] ? GuardNgin_Includes::open() : ( GuardNgin_Logs::FIX === $line['fix'] ? GuardNgin_Logs::open() : GuardNgin_Headers::undo( $line['fix'] ) ); // lane log: close-logs
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			// lane calm.
@@ -1552,10 +1596,26 @@ class GuardNgin_Fixes {
 				$r = 'copies-close' === $line['fix'] ? GuardNgin_Aios_Copies::open( $line['new']['folders'] ) : ( 'gallery-defer' === $line['fix'] ? GuardNgin_Rocket_Look::gallery_on( $line['old'] ) : GuardNgin_Rocket_Look::cdn_on( $line['old'] ) );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane lost
+			if ( GuardNgin_Found_Image::FIX === $line['fix'] ) {
+				$r = GuardNgin_Found_Image::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			// lane redirect.
 			if ( 0 === strpos( $line['fix'], 'redirect-' ) ) {
 				$r = 'redirect-move' === $line['fix'] ? GuardNgin_Redirect_Move::undo() : GuardNgin_Redirect_Care::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// lane names
+			if ( GuardNgin_Editor::FIX === $line['fix'] ) {
+				$r = GuardNgin_Editor_Off::undo();
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( GuardNgin_Names::FIX === $line['fix'] ) {
+				$r = GuardNgin_Names::undo( $line );
+				$r = $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+				$r['ok'] && self::stop( $line['fix'], '' ); // Only for this person. The others still get another name.
+				return $r;
 			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
@@ -2017,9 +2077,24 @@ class GuardNgin_Fixes {
 		return GuardNgin_Memory::raise();
 	}
 
+	/** lane names: the editor for files in wp-admin. @return array */
+	private static function do_editor_off() {
+		return GuardNgin_Editor_Off::off();
+	}
+
+	/** lane names: login names that visitors can read. @return array */
+	private static function do_public_name() {
+		return GuardNgin_Names::change();
+	}
+
 	/** Files that PHP and OpenSSL left in the folders of WordPress. @return array */
 	private static function do_known_files() {
 		return GuardNgin_Leftovers::delete();
+	}
+
+	/** lane log: logs of PHP errors that visitors can open. @return array */
+	private static function do_close_logs() {
+		return GuardNgin_Logs::close();
 	}
 
 	/** Tables of the old type. @return array */
@@ -2080,6 +2155,11 @@ class GuardNgin_Fixes {
 	/** lane 155: a person says yes again after new security keys. @return array */
 	private static function do_redirect_okay() {
 		return GuardNgin_Redirect_Care::okay();
+	}
+
+	/** lane lost. @return array */
+	private static function do_image_use() {
+		return GuardNgin_Found_Image::take();
 	}
 
 	/** lane redirect: from the plugin Redirection. @return array */

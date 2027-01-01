@@ -62,6 +62,7 @@ group( 'owner: every text', static function () {
 	foreach ( (array) glob( GUARDNGIN_DIR . 'assets/*.js' ) as $file ) {
 		same( 'owner: ' . basename( $file ), 0, preg_match( OWNER_NOT, preg_replace( array( '~/\*.*?\*/~s', '~^\s*//.*$~m' ), '', file_get_contents( $file ) ) ) );
 	}
+	same( 'owner: "View details" of the plugin', array(), array_values( preg_grep( OWNER_NOT, file( GUARDNGIN_DIR . 'readme.txt' ) ) ) );
 	same( 'owner: the test sees such a sentence', 4, count( preg_grep( OWNER_NOT, array( 'Give them to the client.', 'Tell the team.', 'Let the owner look first.', 'After a yes: press it.', 'PHP runs as the owner of the files.', 'Your enquiries' ) ) ) );
 } );
 

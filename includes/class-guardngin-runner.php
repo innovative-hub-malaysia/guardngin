@@ -128,6 +128,9 @@ class GuardNgin_Runner {
 		// lane redirect: both only read the list, and test some of the new addresses.
 		'content.not_found'    => 'daily',
 		'content.redirects'    => 'daily',
+		// lane lost: looks at some files, and at a number that is there already.
+		'content.images'       => 'daily',
+		'errors.sent_forms'    => 'daily',
 		// How far the copies of old pictures are. Only reads the database.
 		'pictures.progress'    => 'daily',
 		'pictures.problems'    => 'weekly',
@@ -156,7 +159,8 @@ class GuardNgin_Runner {
 			'rocket_real' => 'GuardNgin_Rocket_Look',
 			'gallery'     => 'GuardNgin_Rocket_Look',
 		),
-		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look' ),
+		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look', /* lane lost: behind all others */ 'images' => 'GuardNgin_Found_Image' ),
+		'errors'   => array( 'sent_forms' => 'GuardNgin_Sent_Form' ), // lane lost
 		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
 	);
 

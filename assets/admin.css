@@ -134,3 +134,6 @@
 	.gn-area > summary { padding: 8px 16px; }
 	.gn-pics { padding: 22px 20px; }
 }
+/* lane lost */
+.gn-offer code { overflow-wrap: anywhere; }
+.gn-offer img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; }

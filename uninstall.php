@@ -82,6 +82,12 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		wp_clear_scheduled_hook( 'guardngin_clean_work' );
 		delete_option( 'guardngin_fix_rounds' ); // lane pictures-late
+		// lane names
+		delete_option( 'guardngin_no_editor' );
+		delete_site_option( 'guardngin_no_editor' );
+		delete_option( 'guardngin_names_done' );
+		delete_transient( 'guardngin_editor_key' );
+		delete_option( 'guardngin_sent_forms' ); // lane lost. A copy of an image that a person has chosen stays: a page shows it.
 		// lane 155
 		delete_option( 'guardngin_breaks' );
 		delete_option( 'guardngin_php' );
@@ -102,13 +108,14 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 
 // Normally switching off has done this already: the lines in the public folder and the file in wp-includes go. First, because
 // the options say what is not finished.
-foreach ( array( 'rules', 'steps', 'htaccess', 'headers', 'https', 'includes' ) as $guardngin_name ) {
+foreach ( array( 'rules', 'steps', 'logs' /* lane log */, 'htaccess', 'headers', 'https', 'includes' ) as $guardngin_name ) {
 	if ( ! class_exists( 'GuardNgin_' . ucfirst( $guardngin_name ), false ) && is_file( __DIR__ . '/includes/class-guardngin-' . $guardngin_name . '.php' ) ) {
 		require_once __DIR__ . '/includes/class-guardngin-' . $guardngin_name . '.php';
 	}
 }
 if ( class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Includes', false ) ) {
 	class_exists( 'GuardNgin_Https', false ) && GuardNgin_Https::leave();
+	class_exists( 'GuardNgin_Logs', false ) && GuardNgin_Logs::leave(); // lane log
 	GuardNgin_Headers::leave();
 	GuardNgin_Includes::is_ours() && GuardNgin_Includes::open();
 }

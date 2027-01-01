@@ -739,7 +739,7 @@ class GuardNgin_Board {
 		$word  = GuardNgin_Words::button( $fix );
 		$ask   = GuardNgin_Words::ask( $fix, isset( $i['confirm'] ) && $fix === $i['fix'] ? $i['confirm'] : '', $i['title'] );
 		// "Fix" and "Turn off" are on more than one button. A title of a fix is there only once.
-		return self::button( 'fix', $word, array( 'fix' => $fix, 'module' => $i['module'] ) + $ask, $class, $title === $word ? '' : GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] );
+		return self::button( 'fix', $word, array( 'fix' => $fix, 'module' => $i['module'] ) + ( isset( $i['offer']['key'] ) ? array( 'item' => $i['offer']['key'] ) : array() ) /* lane lost */ + $ask, $class, $title === $word ? '' : GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'] );
 	}
 
 	/**
@@ -952,6 +952,7 @@ class GuardNgin_Board {
 		$back  = 'ok' !== $i['status'] && ! $skip ? GuardNgin_Ignored::why( $i['id'] ) : ''; // lane connect
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';
 		$html .= empty( $i['stop'] ) || $skip ? '' : '<p><a href="' . esc_url( self::url( 'overview', $i['stop'] ) ) . '">Open that sign</a></p>'; // lane 155
+		$html .= GuardNgin_Found_Image::show( $i ); // lane lost
 		$html .= empty( $i['rule'] ) ? '' : '<p>The rule for .htaccess:</p><pre tabindex="0">' . esc_html( $i['rule'] ) . '</pre>';
 		$seen  = isset( $used['seen'] ) ? '' : self::seen( $i );
 		$html .= $seen ? '<p>' . esc_html( $seen ) . '</p>' : '';

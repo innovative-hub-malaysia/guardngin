@@ -136,6 +136,7 @@ group( 'card: what turns is CSS, and only for who wants it', static function () 
 	$calm = preg_replace( '~@media \(prefers-reduced-motion: no-preference\) \{.*?\n\}~s', '', $css );
 	same( 'turn: nothing outside of the question', array( 2, 0, 0 ), array( substr_count( $css, 'animation: gn-turn' ), preg_match( '~animation:~', $calm ), preg_match( '~transition: stroke~', $calm ) ) );
 	same( 'turn: the short piece is not there then, and the ring is', array( 1, 1 ), array( preg_match( '~\.gn-ring \.gn-run \{ display: none;~', $calm ), preg_match( '~\.gn-ring \.gn-fill \{ stroke~', $calm ) ) );
+	same( 'turn: "checks did not run" is not there while they wait', array( 1, 1 ), array( substr_count( $css, '.gn-running ~ .gn-part [data-key="not_told"]' ), preg_match( "~add\( 'not_told'~", file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-board.php' ) ) ) );
 	same( 'turn: no timer for it in the script', array( 0, 0 ), array( substr_count( $js, 'setInterval' ), substr_count( $js, 'requestAnimationFrame' ) ) );
 	same( 'turn: the card is the one of the server', array( 1, 1, 1 ), array( substr_count( $js, 'now.innerHTML = gn.run.card' ), preg_match( "~class=\"gn-now\"></p><p>Keep this page open\.</p>~", GuardNgin_Board::running() ), substr_count( GuardNgin_Board::running(), 'data-self' ) ? 0 : 1 ) );
 	same( 'turn: after a reload it goes on where it was', array( 1, 1 ), array( substr_count( $js, 'all( place() )' ), substr_count( $js, "place( { at: id, failed: failed } );" ) ) );

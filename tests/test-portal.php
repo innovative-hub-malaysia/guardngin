@@ -605,6 +605,7 @@ group( 'portal: no title with text of the website', static function () {
 		// 1.5.0: three numbers added up.
 		'files-core-extra',
 		'php-memory', // lane memory: a number.
+		'content-images-many', 'errors-sent-forms', // lane lost: a number.
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.
 	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX' );
