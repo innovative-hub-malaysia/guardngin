@@ -161,12 +161,14 @@ class GuardNgin_Rights {
 		$left = 0;
 		if ( ! $plan ) {
 			$job = new GuardNgin_Job();
+			GuardNgin_Job::watch( false ); // Nobody keeps this place, so only the time ends it.
 			do {
 				$now = self::look( $job );
 				if ( ! $now && ! GuardNgin_Job::more() ) {
 					return array( 'ok' => false, 'message' => 'GuardNgin must look at all files first, and that takes longer than one click. Nothing was changed. Press "Check again" in the part Files, and then the button there.', 'later' => true );
 				}
 			} while ( ! $now );
+			GuardNgin_Job::watch( true );
 			$list = self::found( $auto );
 			$plan = self::plan( $list );
 			$k    = self::state();

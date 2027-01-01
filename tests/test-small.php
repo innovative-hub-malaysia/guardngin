@@ -516,6 +516,8 @@ group( 'not found: robots that guess', static function () {
 	$h    = home_url();
 	$look = static function ( ...$rows ) {
 		$GLOBALS['wpdb']       = new Small_404();
+		// lane redirect: this is about the table of Redirection. Without that plugin GuardNgin has its own list.
+		redirection_is_on(); // lane redirect
 		$GLOBALS['wpdb']->rows = $rows;
 		$is = in_words( GuardNgin_Check_Content::not_found() );
 		same( 'not found: one of the two points says it', 1, count( $is ) );
@@ -554,6 +556,7 @@ group( 'not found: something is broken on a page of this website', static functi
 	$all  = static function ( ...$rows ) {
 		$GLOBALS['wpdb']       = new Small_404();
 		$GLOBALS['wpdb']->rows = $rows;
+		redirection_is_on(); // lane redirect
 		return in_words( GuardNgin_Check_Content::not_found() );
 	};
 	$look = static function ( ...$rows ) use ( $all ) {
@@ -905,6 +908,7 @@ group( 'PHP logs in the folders of WordPress', static function () {
 		file_put_contents( ABSPATH . $name, $text );
 	};
 	is_file( ABSPATH . 'wp-admin/includes/update.php' ) || $put( 'wp-admin/includes/update.php', '<?php' );
+	$put( 'wp-admin/a-very-long-name.php', '' );
 	$GLOBALS['sums'] = array();
 	$all             = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( rtrim( ABSPATH, '/' ), FilesystemIterator::SKIP_DOTS ) );
 	foreach ( $all as $f ) {
@@ -931,6 +935,67 @@ group( 'PHP logs in the folders of WordPress', static function () {
 	$put( 'wp-includes/notes.txt', $old );
 	same( 'log: only the text, under another name', array( 'files-core-extra' ), array_keys( $look() ) );
 	unlink( ABSPATH . 'wp-includes/notes.txt' );
+
+	// A folder full of rubbish, and behind it, in the order of the names, what somebody wants to hide.
+	$say = static function () {
+		$job = new GuardNgin_Job();
+		return array_column( GuardNgin_Check_Files::core( $job ), null, 'id' ) + array( 'd' => $job->data );
+	};
+	mkdir( ABSPATH . 'wp-admin/a' );
+	for ( $i = 0; $i < 2100; $i++ ) {
+		$put( "wp-admin/a/$i.txt", '' );
+	}
+	$r = $say();
+	same( 'rubbish: all are counted, some are named', array( 'Files that do not belong to WordPress: 2100', 1 ), array( $r['files-core-extra']['title'], preg_match( '~^wp-admin/a/0\.txt, (\S+, ){6}\S+ and 2092 more\. Ask~', $r['files-core-extra']['detail'] ) ) );
+	same( 'rubbish: only some names are kept', array( 8, 0 ), array( count( $r['d']['other'] ), count( $r['d']['extra'] ) ) );
+	mkdir( ABSPATH . 'wp-includes/z' );
+	$hide = array( 'wp-includes/z/.htaccess', 'wp-includes/z/.user.ini', 'wp-includes/z/a.PHP', 'wp-includes/z/b.phtml', 'wp-includes/z/c' );
+	foreach ( array_slice( $hide, 0, 4 ) as $name ) {
+		$put( $name, 'x' );
+	}
+	symlink( ABSPATH . 'wp-admin/a', ABSPATH . $hide[4] );
+	$put( 'xmas.php', '<?php' );
+	$r = $say();
+	same( 'rubbish: what can run, a rule and a link come first', array( 'Files that do not belong to WordPress: 2106', 'Look at these first, they can be PHP files, links or rules for the server: ' . implode( ', ', $hide ) . ', xmas.php. The others: wp-admin/a/0.txt, wp-admin/a/1.txt, wp-admin/a/10.txt and 2097 more. Ask the hosting company for a copy and look inside. Only then let them delete it.' ), array( $r['files-core-extra']['title'], $r['files-core-extra']['detail'] ) );
+	unlink( ABSPATH . 'xmas.php' );
+	array_map( 'unlink', array_map( static function ( $name ) {
+		return ABSPATH . $name;
+	}, $hide ) );
+	foreach ( array(
+		'extra' => array( 'x.php', 'x.php5', 'x.php56', 'x.php.jpg', 'x.PHP7.bak', 'x.phtml', 'x.phtml.txt', 'x.phar', 'x.phar.gz', 'x.pht', 'x.pht.png', 'x.phps', 'x.inc', 'x.inc.php', 'x.shtml', 'x.php.suspected', 'x.suspected', '.htaccess', '.htaccess.bak', '.htaccess.old.1', '.user.ini' ),
+		'other' => array( 'x.txt', 'php', 'php.txt', 'xphp', 'x.phpx', 'x.incl', 'x.html', 'htaccess.txt' ),
+	) as $list => $names ) {
+		foreach ( $names as $name ) {
+			$put( "wp-includes/z/$name", 'x' );
+			$d = $say()['d'];
+			same( "rubbish: $name is in the list $list", array( "wp-includes/z/$name", 1 ), array( 'extra' === $list ? implode( $d['extra'] ) : 'wp-includes/z/' . $name, count( $d['extra'] ) + $d['others'] - 2100 + ( 'other' === $list ? count( $d['extra'] ) : 0 ) ) );
+			unlink( ABSPATH . "wp-includes/z/$name" );
+		}
+	}
+	mkdir( ABSPATH . 'wp-includes/z/a.php.d' );
+	$put( 'wp-includes/z/a.php.d/x.txt', '' );
+	same( 'rubbish: only the name of the file counts, not of its folder', array(), $say()['d']['extra'] );
+	unlink( ABSPATH . 'wp-includes/z/a.php.d/x.txt' );
+	rmdir( ABSPATH . 'wp-includes/z/a.php.d' );
+	rmdir( ABSPATH . 'wp-includes/z' );
+	// More of them than names are kept.
+	for ( $i = 0; $i < 2100; $i++ ) {
+		rename( ABSPATH . "wp-admin/a/$i.txt", ABSPATH . "wp-admin/a/$i.php" );
+	}
+	$put( 'wp-admin/a/x.txt', '' );
+	$r = $say();
+	same( 'rubbish: thousands of PHP files', array( 'Files that do not belong to WordPress: 2101', 2000, 100, 1 ), array( $r['files-core-extra']['title'], count( $r['d']['extra'] ), $r['d']['more'], preg_match( '~ and 2092 more\. The others: wp-admin/a/x\.txt\. Ask~', $r['files-core-extra']['detail'] ) ) );
+	array_map( 'unlink', glob( ABSPATH . 'wp-admin/a/*' ) );
+	rmdir( ABSPATH . 'wp-admin/a' );
+	// The rest of a reinstall, beside the folder of rubbish.
+	$put( 'wp-admin/a-very-long-na', '' );
+	symlink( ABSPATH . 'wp-admin/a-very-long-name.php', ABSPATH . 'wp-admin/a-very-long-nam' );
+	$r = $say();
+	same( 'rubbish: a cut-off name has a point of its own, but not a link', array( 'WordPress files with a cut-off name: 1', 'wp-admin/a-very-long-nam. ' ), array( $r['files-core-cut']['title'], substr( $r['files-core-extra']['detail'], 0, 26 ) ) );
+	unlink( ABSPATH . 'wp-admin/a-very-long-na' );
+	unlink( ABSPATH . 'wp-admin/a-very-long-nam' );
+	same( 'rubbish: and all is as before', $fine, $look() );
+	unlink( ABSPATH . 'wp-admin/a-very-long-name.php' );
 } );
 
 group( 'uploads: known PHP files are counted', static function () {

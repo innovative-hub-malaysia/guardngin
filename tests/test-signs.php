@@ -556,6 +556,30 @@ function signs() {
 				},
 			),
 		),
+		// lane redirect
+		'redirect-other'         => array(
+			'look' => signs_step( 'content', 'redirects' ),
+			'was'  => static function () {
+				require_once __DIR__ . '/redirect-db.php';
+				defined( 'DB_NAME' ) || define( 'DB_NAME', 'test' );
+				$GLOBALS['wpdb'] = new Redirect_Db();
+				GuardNgin_Redirect_List::ready();
+				for ( $i = 1; $i <= 7; $i++ ) {
+					$GLOBALS['wpdb']->query( "INSERT INTO wp_guardngin_redirects (k, t, old, new, created) VALUES ('k$i', '', '/a$i/', 'https://a.example.net/$i', '2026-01-01 00:00:00')" );
+				}
+			},
+			'then' => array(
+				'another website in the place of one that is not named' => static function () {
+					$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET new = 'https://b.example.net/7' WHERE id = 7" );
+				},
+				'another page of the same website'                      => static function () {
+					$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET new = 'https://a.example.net/x' WHERE id = 1" );
+				},
+				'another old address'                                   => static function () {
+					$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET old = '/b7/' WHERE id = 7" );
+				},
+			),
+		),
 		'updates-hole-*'         => array(
 			'look' => static function () {
 				GuardNgin_Job::clock( null ); // These steps ask only when there is time for an answer.
@@ -799,6 +823,17 @@ group( 'signs: more files than a check names', static function () {
 	put( ABSPATH . WPINC . '/more/f3009.php', IGNORED_EVIL );
 	$now = signs_look( 'files-core-extra', $core );
 	same( 'more: 2010 beside WordPress, the last one has changed', array( $was['title'], false ), array( $now['title'], $was['sum'] === $now['sum'] ) );
+	signs_site();
+
+	// Files that are only counted, because nothing in them can run. The website of this test has some already.
+	$n = GuardNgin_Ignored::count( signs_look( 'files-core-extra', $core )['title'] );
+	for ( $i = 100; $i < 120; $i++ ) {
+		put( ABSPATH . WPINC . "/more/f$i.txt", 'x' );
+	}
+	$was = signs_look( 'files-core-extra', $core );
+	put( ABSPATH . WPINC . '/more/f119.txt', 'y' );
+	$now = signs_look( 'files-core-extra', $core );
+	same( 'more: 20 that are only counted, the last one has no name in the text and has changed', array( 'Files that do not belong to WordPress: ' . ( $n + 20 ), false, $was['title'], false ), array( $was['title'], strpos( $was['detail'], 'f119' ), $now['title'], $was['sum'] === $now['sum'] ) );
 	signs_site();
 	wipe( WP_CONTENT_DIR );
 	$GLOBALS['wpdb'] = $GLOBALS['old_db'];

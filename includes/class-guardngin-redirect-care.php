@@ -1,0 +1,954 @@
+<?php
+/**
+ * What GuardNgin does with the redirects by itself, and what it says about them.
+ *
+ * - Counts addresses that visitors do not find: the address, the day, and whether somebody came from another website. Nothing else.
+ * - Makes a redirect when something here proves that this address belongs to the website, exactly one page of this website has the same last part, and visitors asked on
+ *   two different days. A visit alone proves nothing: anybody can ask for any address.
+ * - Looks at the list: a chain is made short, a circle is switched off. What it cannot decide, it says.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Redirect_Care
+ */
+class GuardNgin_Redirect_Care {
+
+	/** So many addresses are kept, and for so many days. */
+	const MAX  = 1000;
+	const DAYS = 30;
+
+	/** A redirect that GuardNgin made by itself is for good (301) after so many days without a complaint. */
+	const FIRM = 30;
+
+	/** So many redirects are made by themselves in one night, and so many addresses are looked at. */
+	const MAKE = 25;
+	const SEEK = 300;
+
+	/** So many in total. After that a person clicks. */
+	const MOST = 200;
+
+	/** Parts of a page that nobody can open alone. */
+	const PARTS = array( 'wp_block', 'wp_navigation', 'wp_template', 'wp_template_part', 'et_pb_layout', 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'elementor_library' );
+
+	/** For so many addresses of one look the own pages are searched for a link. */
+	const PAGES = 30;
+
+	/** A redirect is tested again after so many days. */
+	const AGAIN = 7;
+
+	/** So many requests to the own website in one look at the list. The rest is for the next night. */
+	const TESTS = 200;
+
+	/** So many addresses that nobody knows are opened before they are listed, in one look. */
+	const LOOKS = 20;
+
+	/** So many redirects with a problem are looked at again every hour. */
+	const HOURLY = 20;
+
+	// ---------------------------------------------------------------- Counting.
+
+	/**
+	 * Count an address that is not found.
+	 *
+	 * @param string $path    Path, from parts().
+	 * @param bool   $outside Did the visitor come from another website?
+	 */
+	public static function count( $path, $outside = false ) {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table( 'missed' );
+		$n     = $wpdb->query( $wpdb->prepare( "INSERT INTO `$table` (k, day, old, visits, outside) VALUES (%s, %s, %s, 1, %d) ON DUPLICATE KEY UPDATE visits = visits + 1, outside = outside | %d", GuardNgin_Redirects::key( $path ), gmdate( 'Y-m-d' ), substr( GuardNgin_Redirects::coded( $path ), 0, 1000 ), (int) $outside, (int) $outside ) ); // phpcs:ignore WordPress.DB
+		if ( 1 === (int) $n ) {
+			// New today. A robot that guesses must not fill the database.
+			self::prune();
+		}
+	}
+
+	/**
+	 * Old days go, and with too many addresses those that were asked for least.
+	 */
+	public static function prune() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table( 'missed' );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM `$table` WHERE day < %s", self::from() ) ); // phpcs:ignore WordPress.DB
+		$more = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT k) FROM `$table`" ) - self::MAX; // phpcs:ignore WordPress.DB
+		if ( $more > 0 ) {
+			$keys = $wpdb->get_col( $wpdb->prepare( "SELECT k FROM `$table` GROUP BY k ORDER BY SUM(visits), MAX(day), k LIMIT %d", $more ) ); // phpcs:ignore WordPress.DB
+			self::drop( $keys );
+		}
+	}
+
+	/**
+	 * First day that counts.
+	 *
+	 * @return string
+	 */
+	private static function from() {
+		return gmdate( 'Y-m-d', time() - ( self::DAYS - 1 ) * DAY_IN_SECONDS );
+	}
+
+	/**
+	 * These addresses are not in the list any more.
+	 *
+	 * @param array $keys Keys.
+	 */
+	public static function drop( $keys ) {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table( 'missed' );
+		$keys && $wpdb->query( $wpdb->prepare( "DELETE FROM `$table` WHERE k IN (" . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ')', ...array_values( $keys ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * The addresses, most visits first. Without those that have a redirect by now.
+	 *
+	 * @param int $max   How many.
+	 * @param int $least At least so many visits.
+	 * @return array Objects: k, old, n = visits, days = different days, last, outside = somebody came from another website.
+	 */
+	public static function missed( $max = 100, $least = 1 ) {
+		global $wpdb;
+		$g     = 'GuardNgin_Redirects';
+		$table = $g::table( 'missed' );
+		$out   = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT k, MIN(old) old, SUM(visits) n, COUNT(*) days, MAX(day) last, MAX(outside) outside FROM `$table` WHERE day >= %s GROUP BY k HAVING n >= %d ORDER BY n DESC, days DESC, k LIMIT %d", self::from(), $least, 2 * $max ) ) as $row ) { // phpcs:ignore WordPress.DB
+			list( $path, $query ) = $g::parts( $row->old );
+			if ( count( $out ) >= $max ) {
+				break;
+			}
+			if ( self::is_there( $path ) ) {
+				self::drop( array( $row->k ) ); // Somebody has made the page, or brought the file back.
+			} elseif ( ! $g::pick( $g::rows( $g::keys( $path, $query, $g::state()['regex'] ) ), $path, $query ) ) {
+				$out[] = (object) array( 'k' => $row->k, 'old' => $row->old, 'n' => (int) $row->n, 'days' => (int) $row->days, 'last' => $row->last, 'outside' => (bool) (int) $row->outside );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is there a page or a file at this address by now? Without a request.
+	 *
+	 * @param string $path Path.
+	 * @return bool
+	 */
+	private static function is_there( $path ) {
+		$up   = wp_get_upload_dir();
+		$base = GuardNgin_Redirects::plain( trailingslashit( (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH ) ) );
+		if ( 0 === strpos( $path, $base ) ) {
+			return ! strpos( $path, '..' ) && ! strpos( $up['basedir'], '://' ) && is_file( trailingslashit( $up['basedir'] ) . substr( $path, strlen( $base ) ) );
+		}
+		return GuardNgin_Redirect_Slugs::is_page( GuardNgin_Redirects::coded( $path ) );
+	}
+
+	// ---------------------------------------------------------------- Where could it be now?
+
+	/**
+	 * Pages, products and categories with the same last part of the address. For a picture: the same picture under another name.
+	 *
+	 * @param string $old Old address.
+	 * @return array sure = can GuardNgin decide this by itself, list = paths of the new addresses.
+	 */
+	public static function match( $old ) {
+		$g    = 'GuardNgin_Redirects';
+		$path = $g::parts( $old )[0];
+		$file = self::picture( $path );
+		if ( null !== $file ) {
+			return array( 'sure' => false, 'list' => $file ? array( $file ) : array() );
+		}
+		// Pages 2, 3 of a list are the list. That is no sure thing.
+		$bare = preg_replace( '~/(page|seite|comment-page)[/-]?\d+/?$~i', '', rtrim( $path, '/' ) );
+		$part = $g::small( basename( $bare ) );
+		$name = preg_replace( '~\.html?$~', '', $part );
+		if ( strlen( $name ) < 3 || preg_match( '~^[\d_.-]+$~', $name ) || '/' === $bare ) {
+			return array( 'sure' => false, 'list' => array() );
+		}
+		$was = self::once( $old );
+		if ( '' !== $was['to'] && $g::key( $g::parts( $was['to'] )[0] ) !== $g::key( $path ) ) {
+			return array( 'sure' => true, 'list' => array( $g::coded( $g::parts( $was['to'] )[0] ) ) );
+		}
+		$list = array();
+		foreach ( self::named( strtolower( $g::coded( $name ) ) ) as $url ) {
+			if ( $g::is_own( $url ) && ! strpos( $url, '?' ) && $g::key( $g::parts( $url )[0] ) !== $g::key( $path ) ) {
+				$list[ $g::key( $g::parts( $url )[0] ) ] = $g::coded( $g::parts( $url )[0] );
+			}
+		}
+		return array( 'sure' => 1 === count( $list ) && $name === $part && rtrim( $path, '/' ) === $bare, 'list' => array_values( $list ) );
+	}
+
+	/**
+	 * Was there something at this address once? The database has to say it, because anybody can ask for any address.
+	 *
+	 * @param string $old Address.
+	 * @return array is = yes or no, to = where the page is now, empty = it is gone.
+	 */
+	public static function once( $old ) {
+		global $wpdb;
+		$g    = 'GuardNgin_Redirects';
+		$path = $g::parts( $old )[0];
+		$up   = wp_get_upload_dir();
+		$base = $g::plain( trailingslashit( (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH ) ) );
+		if ( 0 === strpos( $path, $base ) ) {
+			// A file of the media library, also in one of its sizes.
+			$name = substr( $path, strlen( $base ) );
+			$bare = preg_replace( '~(-\d{2,4}x\d{2,4}|-scaled)(?=\.\w+$)~', '', $name );
+			return array( 'is' => (bool) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_value IN (%s, %s, %s) LIMIT 1", $name, $bare, preg_replace( '~(?=\.\w+$)~', '-scaled', $bare ) ) ), 'to' => '' );
+		}
+		$slug = strtolower( $g::coded( basename( $path ) ) );
+		// A page with another name now, and one in the trash. WordPress keeps the name that they had.
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT p.ID, p.post_status, p.post_type, p.post_password, m.meta_key FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id WHERE m.meta_key IN ('_wp_old_slug', '_wp_desired_post_slug') AND m.meta_value = %s LIMIT 20", $slug ) ) as $p ) {
+			$trash = '_wp_desired_post_slug' === $p->meta_key;
+			$post  = ( $trash ? 'trash' : 'publish' ) === $p->post_status ? get_post( (int) $p->ID ) : null;
+			if ( ! $post ) {
+				continue;
+			}
+			$then              = clone $post;
+			$then->post_name   = $slug;
+			$then->post_status = 'publish';
+			$then->filter      = 'raw'; // So WordPress takes this one, and does not read it again.
+			if ( $g::key( $g::parts( str_replace( '__trashed', '', (string) get_permalink( $then ) ) )[0] ) === $g::key( $path ) ) {
+				return array( 'is' => true, 'to' => ! $trash && '' === $p->post_password && is_post_type_viewable( $p->post_type ) ? (string) get_permalink( (int) $p->ID ) : '' );
+			}
+		}
+		// /project_category/leather-sofa/: a kind of page or category that no plugin and no theme knows any more. The database still has it.
+		$part = explode( '/', trim( substr( $path, strlen( $g::base() ) ), '/' ) );
+		if ( 2 === count( $part ) && 0 === strpos( $path, $g::base() ) ) {
+			$has = array_merge(
+				(array) $wpdb->get_col( $wpdb->prepare( "SELECT x.taxonomy FROM $wpdb->terms t JOIN $wpdb->term_taxonomy x ON x.term_id = t.term_id WHERE t.slug = %s LIMIT 20", $slug ) ),
+				(array) $wpdb->get_col( $wpdb->prepare( "SELECT post_type FROM $wpdb->posts WHERE post_name = %s LIMIT 20", $slug ) )
+			);
+			foreach ( $has as $kind ) {
+				if ( str_replace( '-', '_', strtolower( $part[0] ) ) === str_replace( '-', '_', $kind ) && ! taxonomy_exists( $kind ) && ! post_type_exists( $kind ) ) {
+					return array( 'is' => true, 'to' => '' );
+				}
+			}
+		}
+		return array( 'is' => false, 'to' => '' );
+	}
+
+	/**
+	 * Addresses of everything public with this name.
+	 *
+	 * @param string $slug Name as WordPress keeps it.
+	 * @return array Addresses.
+	 */
+	public static function named( $slug ) {
+		global $wpdb;
+		$out = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_type FROM $wpdb->posts WHERE post_name = %s AND post_status = 'publish' AND post_password = '' AND post_type <> 'attachment' LIMIT 20", $slug ) ) as $p ) {
+			if ( is_post_type_viewable( $p->post_type ) ) {
+				$out[] = get_permalink( (int) $p->ID );
+			}
+		}
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT t.term_id, x.taxonomy, x.count FROM $wpdb->terms t JOIN $wpdb->term_taxonomy x ON x.term_id = t.term_id WHERE t.slug = %s LIMIT 20", $slug ) ) as $t ) {
+			// An empty category has a page too, but it helps nobody.
+			if ( $t->count && taxonomy_exists( $t->taxonomy ) && is_taxonomy_viewable( $t->taxonomy ) ) {
+				$out[] = get_term_link( (int) $t->term_id, $t->taxonomy );
+			}
+		}
+		return array_filter( $out, 'is_string' );
+	}
+
+	/**
+	 * A picture that is gone: is the same one there under another name? WordPress adds -scaled, -1 or a size to a name.
+	 *
+	 * @param string $path Path of the picture.
+	 * @return string|null Path of the other one, empty = none, null = this is no picture in uploads.
+	 */
+	public static function picture( $path ) {
+		$up   = wp_get_upload_dir();
+		$base = GuardNgin_Redirects::plain( trailingslashit( (string) wp_parse_url( $up['baseurl'], PHP_URL_PATH ) ) );
+		if ( ! preg_match( '~\.(jpe?g|png|gif|webp|avif|svg)$~i', $path ) ) {
+			return null;
+		}
+		if ( 0 !== strpos( $path, $base ) || strpos( $path, '..' ) || strpos( $up['basedir'], '://' ) ) {
+			return '';
+		}
+		$bare  = static function ( $name ) {
+			$name = preg_replace( '~\.[a-z]+$~i', '', $name );
+			do {
+				$was  = $name;
+				$name = preg_replace( '~(-\d{2,4}x\d{2,4}|-scaled|-rotated|-e\d{10,}|-\d)$~', '', $name );
+			} while ( $was !== $name );
+			return GuardNgin_Redirects::small( $name );
+		};
+		$in    = substr( dirname( $path ) . '/', strlen( $base ) );
+		$dir   = trailingslashit( $up['basedir'] ) . $in;
+		$want  = $bare( basename( $path ) );
+		$best  = '';
+		$worth = -1;
+		foreach ( strlen( $want ) > 2 && GuardNgin_Sight::is_dir( $dir ) ? (array) GuardNgin_Sight::names( $dir ) : array() as $name ) {
+			if ( $name === basename( $path ) || ! preg_match( '~\.(jpe?g|png|gif|webp|avif|svg)$~i', $name ) || $bare( $name ) !== $want ) {
+				continue;
+			}
+			// The whole picture before a small one, and the same kind of file before another one.
+			$size = preg_match( '~-(\d{2,4})x\d{2,4}\.\w+$~', $name, $m ) ? (int) $m[1] : ( strpos( $name, '-scaled.' ) ? 90000 : 80000 );
+			$size = $size * 2 + ( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) === strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) ? 1 : 0 );
+			if ( $size > $worth ) {
+				$worth = $size;
+				$best  = $name;
+			}
+		}
+		return '' === $best ? '' : GuardNgin_Redirects::coded( $base . $in . $best );
+	}
+
+	/**
+	 * Page of this website with a link to this address, in its text or in a menu. Only what people of this website write: some plugins keep
+	 * the messages of visitors as published posts, and a forum its topics. Words of a visitor prove nothing.
+	 *
+	 * @param string $old Address.
+	 * @return string The page in words, empty = none was found.
+	 */
+	public static function linked( $old ) {
+		global $wpdb;
+		$path = untrailingslashit( GuardNgin_Redirects::parts( $old )[0] );
+		$kind = implode( "','", array_map( 'esc_sql', array_merge( array_diff( GuardNgin_Tools::seen_types(), array( 'topic', 'reply' ) ), self::PARTS ) ) );
+		foreach ( array_unique( array( $path, GuardNgin_Redirects::coded( $path ), strtolower( GuardNgin_Redirects::coded( $path ) ) ) ) as $text ) {
+			$like = '%' . $wpdb->esc_like( $text ) . '%';
+			$end  = '~["\'\s=(]([a-z]+:)?(//[^/"\'\s]+)?' . preg_quote( $text, '~' ) . '/?(["\'?#\s)<\\\\]|$)~i';
+			foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT post_title, post_content FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN ('$kind') AND post_content LIKE %s LIMIT 5", $like ) ) as $p ) {
+				if ( preg_match( $end, ' ' . $p->post_content ) ) {
+					return '' === $p->post_title ? 'a page without a title' : 'the page "' . $p->post_title . '"';
+				}
+			}
+			foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM $wpdb->postmeta WHERE meta_key = '_menu_item_url' AND meta_value LIKE %s LIMIT 5", $like ) ) as $url ) {
+				if ( preg_match( $end, ' ' . $url ) ) {
+					return 'a menu';
+				}
+			}
+		}
+		return '';
+	}
+
+	// ---------------------------------------------------------------- By itself: a redirect for an address that is not found.
+
+	/** What this night makes, for the fix that calls make(). @var array|null */
+	private static $todo = null;
+
+	/**
+	 * Addresses for which GuardNgin makes a redirect by itself: visitors asked on two different days or more, something on this website proves
+	 * that the address belongs here, exactly one page has the same last part, and nobody has said no.
+	 *
+	 * The proof is in the database (see once()), or it is a link on an own page or in a menu. What a request says is no proof, also not the
+	 * website that it names as the one before: anybody can write that. A person can still take the suggestion in the list.
+	 *
+	 * @return array Old address => new address.
+	 */
+	public static function wanted() {
+		$g    = 'GuardNgin_Redirects';
+		$left = self::left();
+		if ( ! $left || $g::other() || ! get_option( 'permalink_structure' ) ) {
+			return array();
+		}
+		$no  = (array) get_option( GuardNgin_Redirect_List::REFUSED, array() );
+		$out = array();
+		$n   = 0;
+		foreach ( self::missed( self::SEEK, 2 ) as $row ) {
+			if ( $row->days < 2 || in_array( $row->k, $no, true ) ) {
+				continue;
+			}
+			$to = self::match( $row->old );
+			if ( ! $to['sure'] ) {
+				continue;
+			}
+			if ( self::once( $row->old )['is'] || ( ++$n <= self::PAGES && '' !== self::linked( $row->old ) ) ) {
+				$out[ $row->old ] = $to['list'][0];
+			}
+		}
+		return array_slice( $out, 0, min( $left, self::MAKE ), true );
+	}
+
+	/**
+	 * How many redirects may still be made by themselves?
+	 *
+	 * @return int|null Null = the database does not say how many there are. Then none.
+	 */
+	private static function left() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		$n     = $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE made = 'found'" ); // phpcs:ignore WordPress.DB
+		return null === $n ? null : max( 0, self::MOST - (int) $n );
+	}
+
+	/**
+	 * The fix "redirect-found".
+	 *
+	 * @return array ok, message, old, new.
+	 */
+	public static function make() {
+		$list = array();
+		foreach ( null === self::$todo ? self::wanted() : self::$todo as $old => $new ) {
+			$list[] = array( 'old' => $old, 'new' => $new, 'code' => 302, 'made' => 'found', 'note' => 'Made by GuardNgin: visitors asked for the old address' );
+		}
+		$made = array();
+		$no   = array();
+		if ( $list && ! self::begin() ) {
+			return array( 'ok' => false, 'message' => 'The database did not take the line for History, so no redirect was made.', 'unsure' => true );
+		}
+		GuardNgin_Redirect_Test::fresh();
+		foreach ( GuardNgin_Redirect_Test::add( $list, array(), time() + 8 ) as $n => $r ) {
+			if ( $r['ok'] && 'same' !== $r['code'] ) {
+				$made[ $r['id'] ] = (object) $r;
+			} elseif ( ! $r['ok'] && in_array( $r['code'], array( 'exists', 'taken', 'dead', 'circle', 'other' ), true ) ) {
+				$no[] = GuardNgin_Redirects::key( GuardNgin_Redirects::parts( $list[ $n ]['old'] )[0] );
+			}
+		}
+		// Not tried every night. A person still sees it in the list.
+		GuardNgin_Redirect_List::refuse( $no );
+		if ( ! $made ) {
+			return array( 'ok' => false, 'message' => 'No redirect was made: the tests of the addresses were not good.' ) + ( $no ? array() : array( 'unsure' => true ) );
+		}
+		return self::say_made( $made );
+	}
+
+	/**
+	 * Write the line in History before the first redirect. When PHP is killed, a later request finds by it what was made.
+	 *
+	 * @return bool Is it there? Without it nothing may be made.
+	 */
+	private static function begin() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		$last  = $wpdb->get_var( "SELECT COALESCE(MAX(id), 0) FROM `$table`" ); // phpcs:ignore WordPress.DB
+		return null !== $last && GuardNgin_Fixes::note( array(), array( 'after' => (int) $last ) );
+	}
+
+	/**
+	 * PHP was killed while redirects were made: which ones are there? Each was tested before it was saved.
+	 *
+	 * @param array $old  Not used.
+	 * @param array $new  after = the last id before them.
+	 * @param bool  $back It broke off every time: do not ask the website any more.
+	 * @return array ok, message, old, new.
+	 */
+	public static function finish_found( $old, $new, $back ) {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		$made  = array();
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE id > %d AND made = 'found' ORDER BY id", $new['after'] ) ) as $row ) { // phpcs:ignore WordPress.DB
+			$made[ (int) $row->id ] = $row;
+		}
+		if ( $wpdb->last_error ) {
+			throw new RuntimeException( 'The list of redirects could not be read.' ); // Once more in some minutes.
+		}
+		if ( ! $made ) {
+			return array( 'ok' => false, 'message' => 'No redirect was made.', 'unsure' => true );
+		}
+		$job = (object) array( 'data' => array( 'asked' => 0, 'chain' => array(), 'circle' => array(), 'better' => array() ) );
+		$end = time() + 8;
+		foreach ( $back ? array() : $made as $row ) {
+			// What there is no time for, the check of the list tests.
+			time() < $end && self::one( $row, $job );
+		}
+		return self::say_made( $made );
+	}
+
+	/**
+	 * The line in History about new redirects.
+	 *
+	 * @param array $made Id => old, new.
+	 * @return array ok, message, old, new.
+	 */
+	private static function say_made( $made ) {
+		$text = array();
+		foreach ( $made as $row ) {
+			$text[] = GuardNgin_Redirect_Test::read( $row->old ) . ' to ' . GuardNgin_Redirect_Test::read( $row->new );
+		}
+		return array(
+			'ok'      => true,
+			'message' => 'Visitors asked for ' . ( 1 === count( $made ) ? 'an address that does' : count( $made ) . ' addresses that do' ) . ' not exist. ' . ( 1 === count( $made ) ? 'It leads' : 'They lead' ) . ' to the page with the same name now: ' . GuardNgin_Tools::join( $text, 5 ) . '. After ' . self::FIRM . ' days without a complaint this is for good.',
+			'old'     => array(),
+			'new'     => array( 'ids' => array_keys( $made ) ),
+		);
+	}
+
+	// ---------------------------------------------------------------- By itself: the list stays in order.
+
+	/**
+	 * Test redirects: first those with a problem, because a problem that is over must not stay on the page, then those that were not
+	 * tested for some days, some in every look.
+	 *
+	 * @param GuardNgin_Job $job  Place.
+	 * @param bool          $only Only those with a problem.
+	 * @return array|null left = how many wait, null = goes on in the next request.
+	 */
+	private static function test( $job, $only ) {
+		global $wpdb;
+		$table      = GuardNgin_Redirects::table();
+		$job->data += array( 'last' => 0, 'asked' => 0, 'chain' => array(), 'circle' => array(), 'better' => array(), 'bad' => null );
+		$old        = gmdate( 'Y-m-d H:i:s', time() - self::AGAIN * DAY_IN_SECONDS );
+		if ( null === $job->data['bad'] ) {
+			$job->data['bad'] = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM `$table` WHERE active = 1 AND fault IN ('dead', 'circle', 'unsure') ORDER BY visits DESC, id LIMIT %d", $only ? self::HOURLY : self::TESTS / 2 ) ) ); // phpcs:ignore WordPress.DB
+		}
+		while ( $job->data['bad'] ) {
+			if ( ! GuardNgin_Job::more() ) {
+				return null;
+			}
+			$row = GuardNgin_Redirect_List::get( array_shift( $job->data['bad'] ) );
+			$row && $row->active && self::one( $row, $job );
+		}
+		while ( ! $only && $job->data['asked'] < self::TESTS ) {
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE id > %d AND active = 1 AND kind <> 'regex' AND code BETWEEN 300 AND 399 AND ( tested IS NULL OR tested < %s ) ORDER BY id LIMIT 20", $job->data['last'], $old ) ); // phpcs:ignore WordPress.DB
+			foreach ( $rows as $row ) {
+				if ( ! GuardNgin_Job::more() ) {
+					return null;
+				}
+				$job->data['last'] = (int) $row->id;
+				self::one( $row, $job );
+			}
+			if ( count( $rows ) < 20 ) {
+				break;
+			}
+		}
+		return array( 'left' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND kind <> 'regex' AND code BETWEEN 300 AND 399 AND ( tested IS NULL OR tested < %s ) AND fault <> 'again'", $old ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * Test one.
+	 *
+	 * @param object        $row Redirect.
+	 * @param GuardNgin_Job $job Place.
+	 */
+	private static function one( $row, $job ) {
+		global $wpdb;
+		$g     = 'GuardNgin_Redirects';
+		$own   = $g::is_own( $g::absolute( $row->new ) );
+		$save  = static function ( $fault, $done = true ) use ( $row, $wpdb, $g ) {
+			$wpdb->update( $g::table(), array( 'tested' => $done ? gmdate( 'Y-m-d H:i:s' ) : null, 'fault' => $fault ), array( 'id' => $row->id ) );
+		};
+		if ( ! $own && $g::seal( $row ) !== $row->okay ) {
+			$save( 'other' );
+			return;
+		}
+		if ( ! $own ) {
+			// Another website is not opened at night. Only the own one is asked: does it send visitors there, or is a page here now?
+			++$job->data['asked'];
+			$is    = GuardNgin_Redirect_Test::ask( array( array( $g::absolute( $row->old ), '' ) ) )[0];
+			$ok    = 'GuardNgin' === $is['by'] || ( $is['code'] >= 200 && $is['code'] < 300 ) || $g::other();
+			$twice = in_array( $row->fault, array( 'again', 'unsure' ), true );
+			$save( $ok ? '' : ( $twice ? 'unsure' : 'again' ), $ok || $twice );
+			return;
+		}
+		if ( self::is_open( $row->new ) ) {
+			$save( '' );
+			return;
+		}
+		++$job->data['asked'];
+		$to = GuardNgin_Redirect_Test::follow( $row, true );
+		if ( 'gone' === $to['is'] || 'unsure' === $to['is'] ) {
+			// Perhaps only for a moment, such as in an update. Said when the next night sees the same.
+			$fault = 'gone' === $to['is'] ? 'dead' : 'unsure';
+			$twice = in_array( $row->fault, array( 'again', $fault ), true );
+			$save( $twice ? $fault : 'again', $twice );
+			$is    = $twice && 'dead' === $fault ? self::match( $row->new ) : array( 'sure' => false );
+			if ( $is['sure'] ) {
+				$job->data['better'][ $row->id ] = $is['list'][0];
+			}
+			return;
+		}
+		if ( 'circle' === $to['is'] ) {
+			$save( 'circle' );
+			$job->data['circle'][] = (int) $row->id;
+			return;
+		}
+		if ( $to['short'] && $g::is_own( $to['url'] ) && 'rest' !== $row->kind ) {
+			$job->data['chain'][ $row->id ] = GuardNgin_Redirect_List::address( $to['url'] );
+		}
+		$save( '' );
+	}
+
+	/**
+	 * Is this a public page, so that nobody has to open it?
+	 *
+	 * @param string $new Path.
+	 * @return bool
+	 */
+	private static function is_open( $new ) {
+		$g    = 'GuardNgin_Redirects';
+		$id   = strpos( $new, '?' ) ? 0 : url_to_postid( $g::absolute( strtok( $new, '#' ) ) );
+		$post = $id ? get_post( $id ) : null;
+		return $post && 'publish' === $post->post_status && $g::parts( (string) get_permalink( $post ) )[0] === $g::parts( $new )[0];
+	}
+
+	/**
+	 * The fix "redirect-tidy".
+	 *
+	 * @param array $do What test() has found: chain, better = id => new address, circle = ids. firm = ids that are for good now.
+	 * @return array ok, message, old, new.
+	 */
+	public static function tidy( $do ) {
+		$plan = array();
+		$old  = array();
+		$say  = array();
+		foreach ( array_merge( array_keys( $do['chain'] ), array_keys( $do['better'] ), $do['circle'], $do['firm'] ) as $id ) {
+			$row = GuardNgin_Redirect_List::get( $id );
+			if ( $row && $row->active ) {
+				$plan[ (int) $id ] = self::was( $row );
+			}
+		}
+		if ( $plan && ! GuardNgin_Fixes::note( $plan, array( 'ids' => array_keys( $plan ) ) ) ) {
+			return array( 'ok' => false, 'message' => 'The database did not take the line for History, so nothing in the list was changed.', 'unsure' => true );
+		}
+		$took = static function ( $id, $new ) use ( &$old ) {
+			$row = GuardNgin_Redirect_List::get( $id );
+			if ( ! $row || ! $row->active ) {
+				return false;
+			}
+			$old[ $id ] = self::was( $row );
+			foreach ( $new as $name => $value ) {
+				$row->$name = $value;
+			}
+			$row->fault = '';
+			return GuardNgin_Redirect_List::update( $id, $row );
+		};
+		foreach ( array( 'chain' => 'lead straight to the last address now', 'better' => 'had a new address that is gone, and lead to the page with the same name now' ) as $kind => $text ) {
+			$n = 0;
+			foreach ( $do[ $kind ] as $id => $new ) {
+				$n += (int) $took( (int) $id, array( 'new' => $new, 'okay' => '' ) );
+			}
+			$n && $say[] = $n . ( 1 === $n ? ' redirect: ' : ' redirects ' ) . ( 1 === $n ? 'chain' === $kind ? 'it leads straight to the last address now' : 'its new address was gone, and it leads to the page with the same name now' : $text );
+		}
+		$n = 0;
+		foreach ( $do['circle'] as $id ) {
+			// One of the circle is enough. The others are fine then.
+			$row = GuardNgin_Redirect_List::get( $id );
+			GuardNgin_Redirect_Test::fresh();
+			if ( $row && $row->active && 'circle' === GuardNgin_Redirect_Test::follow( $row, true )['is'] ) {
+				$n += (int) $took( (int) $id, array( 'active' => 0, 'note' => 'Switched off by GuardNgin: it went in a circle' ) );
+				GuardNgin_Redirect_List::forget( array( $row->old ) );
+			} elseif ( $row ) {
+				GuardNgin_Redirect_List::set( array( $id ), array( 'fault' => '' ) );
+			}
+		}
+		$n && $say[] = $n . ( 1 === $n ? ' redirect went in a circle and is off now' : ' redirects went in a circle and are off now' );
+		$n = 0;
+		foreach ( $do['firm'] as $id ) {
+			$n += (int) $took( (int) $id, array( 'code' => 301 ) );
+		}
+		$n && $say[] = $n . ( 1 === $n ? ' redirect that GuardNgin made ' : ' redirects that GuardNgin made ' ) . self::FIRM . ' days ago ' . ( 1 === $n ? 'is' : 'are' ) . ' for good now (301)';
+		return $say ? array( 'ok' => true, 'message' => 'In the list of redirects: ' . implode( '. ', $say ) . '.', 'old' => $old, 'new' => array( 'ids' => array_keys( $old ) ) ) : array( 'ok' => false, 'message' => 'Nothing in the list had to be changed any more.' );
+	}
+
+	/**
+	 * What the fix "redirect-tidy" can change in a redirect, for Undo.
+	 *
+	 * @param object $row Redirect.
+	 * @return array Column => value.
+	 */
+	private static function was( $row ) {
+		return array( 'new' => (string) $row->new, 'code' => (int) $row->code, 'active' => (int) $row->active, 'okay' => (string) $row->okay, 'note' => (string) $row->note );
+	}
+
+	/**
+	 * PHP was killed while the list was put in order: which redirects are not as before? Every single change was complete.
+	 *
+	 * @param array $old  Id => was().
+	 * @param array $new  Not used.
+	 * @param bool  $back Not used: nothing is asked of the website here.
+	 * @return array ok, message, old, new.
+	 */
+	public static function finish_tidy( $old, $new, $back ) {
+		global $wpdb;
+		foreach ( $old as $id => $was ) {
+			$row = GuardNgin_Redirect_List::get( $id );
+			if ( $wpdb->last_error ) {
+				throw new RuntimeException( 'The list of redirects could not be read.' ); // Once more in some minutes.
+			}
+			if ( ! $row || self::was( $row ) === $was ) {
+				unset( $old[ $id ] );
+			}
+		}
+		$n = count( $old );
+		return $n ? array( 'ok' => true, 'message' => 'In the list of redirects: ' . $n . ( 1 === $n ? ' redirect was' : ' redirects were' ) . ' put in order.', 'old' => $old, 'new' => array( 'ids' => array_keys( $old ) ) ) : array( 'ok' => false, 'message' => 'Nothing in the list was changed.', 'unsure' => true );
+	}
+
+	/**
+	 * Redirects that GuardNgin made by itself so long ago that they are for good.
+	 *
+	 * @return array Ids.
+	 */
+	private static function firm() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM `$table` WHERE made = 'found' AND code = 302 AND active = 1 AND fault = '' AND created < %s LIMIT 200", gmdate( 'Y-m-d H:i:s', time() - self::FIRM * DAY_IN_SECONDS ) ) ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/** What tidy() has to do, for the fix that calls it. @var array */
+	private static $do = array();
+
+	/**
+	 * Called by the fixes.
+	 *
+	 * @return array ok, message, old, new.
+	 */
+	public static function tidy_now() {
+		return self::tidy( self::$do + array( 'chain' => array(), 'better' => array(), 'circle' => array(), 'firm' => array() ) );
+	}
+
+	/**
+	 * Undo of the two fixes.
+	 *
+	 * @param array $line Line of History.
+	 * @return array ok, message.
+	 */
+	public static function undo( $line ) {
+		if ( 'redirect-found' === $line['fix'] ) {
+			$n = 0;
+			foreach ( $line['new']['ids'] as $id ) {
+				$row = GuardNgin_Redirect_List::get( $id );
+				// One that a person changed since belongs to that person.
+				$n += $row && 'found' === $row->made ? GuardNgin_Redirect_List::remove( array( $id ) ) : 0;
+			}
+			return array( 'ok' => true, 'message' => $n ? ( 1 === $n ? 'The redirect is' : 'These ' . $n . ' redirects are' ) . ' gone. GuardNgin does not make ' . ( 1 === $n ? 'it' : 'them' ) . ' again.' : 'These redirects were gone or changed already.' );
+		}
+		$n = 0;
+		foreach ( $line['old'] as $id => $was ) {
+			$row = GuardNgin_Redirect_List::get( $id );
+			if ( $row ) {
+				foreach ( $was as $name => $value ) {
+					$row->$name = $value;
+				}
+				$n += (int) GuardNgin_Redirect_List::update( (int) $id, $row );
+			}
+		}
+		return array( 'ok' => true, 'message' => $n . ( 1 === $n ? ' redirect is' : ' redirects are' ) . ' as before.' );
+	}
+
+	// ---------------------------------------------------------------- What the checks say.
+
+	/**
+	 * May this look repair something? The one of every hour only looks, see GuardNgin_Again.
+	 *
+	 * @return bool
+	 */
+	private static function repairs() {
+		return ! GuardNgin_Runner::readonly() && ! GuardNgin_Again::$now;
+	}
+
+	/**
+	 * Step of the check "Content": the list itself.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Items.
+	 */
+	public static function look( $job ) {
+		global $wpdb;
+		$t     = 'GuardNgin_Tools';
+		$g     = 'GuardNgin_Redirects';
+		$table = $g::table();
+		if ( $g::TABLES !== $g::state()['v'] ) {
+			// Only after an update that is not finished, or when the database refused the table.
+			return self::ready_or_say();
+		}
+		$n = $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1" ); // phpcs:ignore WordPress.DB
+		if ( null === $n ) {
+			return array( $t::item( 'redirect-list', 'info', 'The list of redirects could not be read', 'The database did not answer.' ) + array( 'unknown' => 'try', 'who' => 'team' ) );
+		}
+		$n = (int) $n;
+		if ( ! $n ) {
+			return array( $t::item( 'redirect-list', 'ok', $g::other() ? 'The redirects are in the plugin Redirection' : 'No redirects', $g::other() ? 'GuardNgin can take them over: GuardNgin > Redirects.' : 'When the address of a page changes, GuardNgin makes one by itself.' ) );
+		}
+		$left = self::test( $job, GuardNgin_Again::$now );
+		if ( null === $left ) {
+			return null;
+		}
+		self::$do = array_intersect_key( $job->data, array( 'chain' => 1, 'better' => 1, 'circle' => 1 ) ) + array( 'firm' => $g::other() ? array() : self::firm() );
+		if ( self::repairs() && array_filter( self::$do ) ) {
+			GuardNgin_Fixes::apply( 'redirect-tidy', 'automatic' );
+		}
+		return array_merge( self::two( $g::other() ), self::items( $n, $left['left'] ) );
+	}
+
+	/**
+	 * Redirects that were taken over from Redirection and are at work.
+	 *
+	 * @return int
+	 */
+	public static function taken() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND made = 'move'" ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * Somebody has switched Redirection on again after its list was taken over.
+	 *
+	 * @param bool $other Is Redirection at work?
+	 * @return array Items.
+	 */
+	public static function two( $other ) {
+		$n = $other ? self::taken() : 0;
+		return $n ? array( GuardNgin_Tools::item( 'redirect-two', 'ask', 'The plugin Redirection is on again, and it answers first', 'GuardNgin has taken over its list before: ' . $n . ( 1 === $n ? ' redirect' : ' redirects' ) . '. As long as the plugin is on, a change in GuardNgin > Redirects can be without effect, and GuardNgin makes no redirects by itself.' ) + array( 'who' => 'team' ) ) : array();
+	}
+
+	/**
+	 * Without the table nothing can be said.
+	 *
+	 * @return array
+	 */
+	private static function ready_or_say() {
+		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Redirect_List::ready() ) {
+			return array( GuardNgin_Tools::item( 'redirect-list', 'ok', 'No redirects', 'When the address of a page changes, GuardNgin makes one by itself.' ) );
+		}
+		return array( GuardNgin_Tools::item( 'redirect-list', 'info', 'The list of redirects could not be made', 'The database did not take the new table.' ) + array( 'unknown' => 'try', 'who' => 'team' ) );
+	}
+
+	/**
+	 * The points about the list.
+	 *
+	 * @param int $n    Redirects that are on.
+	 * @param int $left Not tested yet.
+	 * @return array Items.
+	 */
+	public static function items( $n, $left ) {
+		global $wpdb;
+		$t     = 'GuardNgin_Tools';
+		$g     = 'GuardNgin_Redirects';
+		$table = $g::table();
+		$out   = array();
+		$say   = static function ( $rows ) {
+			return array_map(
+				static function ( $row ) {
+					return GuardNgin_Redirect_Test::read( $row->old ) . ' to ' . GuardNgin_Redirect_Test::read( $row->new );
+				},
+				$rows
+			);
+		};
+		$away  = array_filter(
+			(array) $wpdb->get_results( "SELECT id, old, new, okay FROM `$table` WHERE active = 1 AND new LIKE 'http%' ORDER BY id DESC LIMIT 5000" ), // phpcs:ignore WordPress.DB
+			static function ( $row ) use ( $g ) {
+				return ! $g::is_own( $row->new );
+			}
+		);
+		// Another website that nobody has confirmed. Looked at in the table every time: whoever breaks in writes there.
+		$other = array_filter(
+			$away,
+			static function ( $row ) use ( $g ) {
+				return $g::seal( $row ) !== $row->okay;
+			}
+		);
+		if ( $other ) {
+			$out[] = GuardNgin_Ignored::exact(
+				array_map(
+					static function ( $row ) {
+						return array( $row->old, $row->new );
+					},
+					array_values( $other )
+				)
+			) + $t::item( 'redirect-other', 'ask', 'Redirects to another website that nobody confirmed: ' . count( $other ), $t::join( $say( $other ), 5 ) . '. GuardNgin does not send visitors there.' );
+		}
+		$dead = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'dead' ORDER BY visits DESC LIMIT 1000" ); // phpcs:ignore WordPress.DB
+		if ( $dead ) {
+			$out[] = $t::item( 'redirect-dead', 'ask', 'Redirects whose new address does not open: ' . count( $dead ), $t::join( $say( $dead ), 5 ) . '.' );
+		}
+		$circle = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'circle' LIMIT 1000" ); // phpcs:ignore WordPress.DB
+		if ( $circle ) {
+			$out[] = $t::item( 'redirect-circle', 'ask', 'Redirects that go in a circle: ' . count( $circle ), $t::join( $say( $circle ), 5 ) . '.' );
+		}
+		$page = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND early = 1 AND kind = 'one' AND strict = 0 AND query IN ('any', 'drop') OR active = 1 AND early = 1 AND kind = 'one' AND made = 'move' LIMIT 1000" ); // phpcs:ignore WordPress.DB
+		if ( $page ) {
+			$out[] = $t::item( 'redirect-page', 'info', 'Pages that exist, but visitors are sent on: ' . count( $page ), $t::join( $say( $page ), 5 ) . '. It was like that in the plugin Redirection too. To show such a page again, switch its redirect off.' );
+		}
+		$dark = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'unsure' LIMIT 1000" ); // phpcs:ignore WordPress.DB
+		if ( $dark ) {
+			$out[] = $t::item( 'redirect-dark', 'info', 'Redirects that could not be tested: ' . count( $dark ), $t::join( $say( $dark ), 5 ) . '. This website gave no clear answer to its own server, in two nights.' ) + array( 'unknown' => 'never' );
+		}
+		$regex = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND kind = 'regex'" ); // phpcs:ignore WordPress.DB
+		$note  = ( $left ? 'Tested so far: ' . ( $n - $left - $regex ) . '. The rest follows in the next nights. ' : '' ) . ( $regex ? 'Patterns from the plugin Redirection: ' . $regex . '. They were tested when they were taken over. ' : '' ) . ( $g::other() ? 'The plugin Redirection answers first. ' : '' );
+		$well  = 'Every new address ' . ( $away ? 'on this website ' : '' ) . 'opens, and none goes in a circle.' . ( $away ? ' Redirects to other websites: ' . count( $away ) . '. GuardNgin does not open those websites, it only tests that visitors are sent there.' : '' );
+		if ( ! $out || $left ) {
+			array_unshift( $out, $t::item( 'redirect-list', $left ? 'info' : 'ok', 'Redirects: ' . $n, trim( $note . ( $left || $out ? '' : $well ) ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Step of the check "Content": addresses that visitors do not find, from the own list.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null Items. Null = the time of this request is up.
+	 */
+	public static function not_found( $job ) {
+		if ( GuardNgin_Redirects::TABLES !== GuardNgin_Redirects::state()['v'] && ( GuardNgin_Runner::readonly() || ! GuardNgin_Redirect_List::ready() ) ) {
+			return array(); // The step after this one says it.
+		}
+		$t = 'GuardNgin_Tools';
+		$g = 'GuardNgin_Redirects';
+		$d = &$job->data;
+		if ( ! isset( $d['todo'] ) ) {
+			$d['todo'] = self::repairs() ? self::wanted() : array();
+		}
+		$d += array( 'made' => '', 'there' => array() );
+		if ( $d['todo'] ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return null; // Every new one is tested. That needs time.
+			}
+			self::$todo = $d['todo'];
+			$d['todo']  = array();
+			$r          = GuardNgin_Fixes::apply( 'redirect-found', 'automatic' );
+			$d['made']  = $r['ok'] ? ' ' . $r['message'] : '';
+			self::$todo = null;
+		}
+		$since = (int) $g::state()['since'];
+		$days  = max( 1, min( self::DAYS, (int) ceil( ( time() - $since ) / DAY_IN_SECONDS ) ) );
+		$link  = array();
+		$may   = array();
+		$rest  = array();
+		$same  = 0;
+		$full  = 0 === self::left();
+		$no    = (array) get_option( GuardNgin_Redirect_List::REFUSED, array() );
+		$all   = self::missed( 100, 3 );
+		$bare  = count( $all ) <= self::PAGES; // Was every one of them looked for in the own pages, and none found?
+		foreach ( $all as $n => $row ) {
+			$text  = $g::plain( $row->old ) . ' (' . $row->n . ')';
+			$match = self::match( $row->old );
+			$page  = $n < self::PAGES ? self::linked( $row->old ) : '';
+			$week  = $row->last >= gmdate( 'Y-m-d', time() - 7 * DAY_IN_SECONDS );
+			if ( ! isset( $d['there'][ $row->k ] ) && ( $match['list'] || '' !== $page || ( $week && count( $d['there'] ) < self::LOOKS ) ) ) {
+				if ( ! GuardNgin_Job::more() ) {
+					return null;
+				}
+				// Is it still so? Only WordPress itself knows every address of a category or of a plugin.
+				$is                    = GuardNgin_Redirect_Test::ask( array( array( $g::absolute( $row->old ), 'none' ) ) )[0];
+				$d['there'][ $row->k ] = in_array( $is['page'], array( 'yes', 'same' ), true ) || ( '' === $is['page'] && $is['code'] >= 200 && $is['code'] < 400 );
+			}
+			if ( ! empty( $d['there'][ $row->k ] ) ) {
+				self::drop( array( $row->k ) );
+				continue;
+			}
+			if ( ! $match['list'] && '' !== $page ) {
+				$link[] = 'Nothing is at ' . $g::plain( $row->old ) . ', and ' . $page . ' names it (' . $row->n . ' times, last on ' . $row->last . ')';
+			} elseif ( $match['list'] && in_array( $row->k, $no, true ) ) {
+				// Somebody has said no with Undo, or the redirect did not pass the tests. It is still on the page of the redirects.
+				continue;
+			} elseif ( $week ) {
+				// Nobody asked for a week: it is over. The complete list is on the page of the redirects.
+				if ( ! $match['list'] || ( '' === $page && ! self::once( $row->old )['is'] ) || ( $match['sure'] && $row->days < 2 && ! $full ) ) {
+					// Nothing proves that it was ever here, or GuardNgin makes the redirect as soon as somebody asks on another day.
+					$rest[] = $text;
+					$same  += $match['list'] ? 1 : 0;
+					$bare   = $bare && '' === $page;
+				} else {
+					$may[] = $text;
+				}
+			}
+		}
+		$out  = array();
+		$when = ( $days < self::DAYS ? 'GuardNgin counts since ' . wp_date( 'j F Y', $since ) . '.' : 'Last 30 days, without robots.' );
+		if ( $link ) {
+			// The same point as with the plugin Redirection, see GuardNgin_Check_Content::not_found().
+			$n     = count( $link );
+			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $link, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right picture or link there. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
+		} else {
+			$out[] = $t::item( 'content-404', 'ok', 'No page has a link to an address that visitors did not find', $when . $d['made'] );
+		}
+		if ( $may ) {
+			$out[] = $t::item( 'redirect-suggest', 'ask', 'Addresses for which GuardNgin has a suggestion: ' . count( $may ), $t::join( $may, 5 ) . '.' . ( $full ? ' GuardNgin has made ' . self::MOST . ' redirects by itself. It does not make more, so these need a click.' : '' ) );
+		}
+		if ( $rest ) {
+			$out[] = $t::item( 'redirect-asked', 'info', 'Addresses that visitors asked for and that do not exist: ' . count( $rest ), $t::join( $rest, 5 ) . '. ' . ( $bare ? 'No page of this website has a link to them. ' : '' ) . 'Often these are robots that try addresses, or old links on other websites. ' . ( $same ? 'For ' . $same . ' of them a page with the same name is here, see GuardNgin > Redirects. ' : '' ) . $when );
+		}
+		return $out;
+	}
+}

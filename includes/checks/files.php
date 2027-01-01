@@ -20,6 +20,15 @@ class GuardNgin_Check_Files {
 	const PHP = '~\.(php\d?|phtml|phar|pht|inc\.php|suspected)$~i';
 
 	/**
+	 * Extra files in the folders of WordPress that a person looks at first: what a server can run, also with one more ending (some run
+	 * x.php.jpg), and rules for the server, also a copy of them.
+	 */
+	const FIRST = '~\.(?:(?:php\d*|phtml|phar|pht|htaccess)(?:\.[^/]*)?|phps|inc|shtml|suspected|user\.ini)$~i';
+
+	/** So many names of extra files in the folders of WordPress are kept. The others are counted. */
+	const MANY = 2000;
+
+	/**
 	 * The parts of the check, in order.
 	 *
 	 * @return array
@@ -40,7 +49,7 @@ class GuardNgin_Check_Files {
 		if ( ! $sums ) {
 			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) + array( 'unknown' => 'try' ) );
 		}
-		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'cut' => array(), 'rest' => '', 'wp-admin' => '', 'wp-includes' => '' );
+		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'more' => 0, 'other' => array(), 'others' => 0, 'cut' => array(), 'rest' => '', 'wp-admin' => '', 'wp-includes' => '' );
 		$names      = array_keys( $sums );
 		for ( $max = count( $names ); $job->data['n'] < $max; ) {
 			$name = $names[ $job->data['n']++ ];
@@ -62,11 +71,12 @@ class GuardNgin_Check_Files {
 						if ( GuardNgin_Leftovers::kind( $name ) ) {
 							return; // Only "Housekeeping" speaks about it, whatever is in it: it looks inside, also without the list of wordpress.org.
 						}
-						if ( count( $job->data['extra'] ) < 2000 ) {
-							$job->data[ self::is_cut( $name, $names ) ? 'cut' : 'extra' ][] = $name;
-						} else {
-							// Not named, but ignoring ends when one of these changes too.
-							$job->data['rest'] = md5( $job->data['rest'] . $name . GuardNgin_Ignored::content( $f->getPathname() ) );
+						$named = self::named( $job->data );
+						self::extra( $job->data, $name, $f->isLink(), $names );
+						if ( self::named( $job->data ) === $named ) {
+							// Not named, but ignoring ends when one of these changes too. Of very many only the size and the times are asked.
+							$read              = $job->data['more'] + $job->data['others'] <= GuardNgin_Ignored::FILES;
+							$job->data['rest'] = md5( $job->data['rest'] . $name . GuardNgin_Ignored::content( $f->getPathname(), $read ) );
 						}
 					}
 				},
@@ -83,7 +93,8 @@ class GuardNgin_Check_Files {
 			$r[ $k ] = array_merge( $r[ $k ], $root[ $k ] );
 		}
 		$changed = GuardNgin_Ignored::exact( $r['changed'], self::under( ABSPATH, $r['changed'] ), $job );
-		$extra   = GuardNgin_Ignored::exact( $r['extra'] ? array_merge( $r['extra'], array( $r['rest'] ) ) : array(), self::under( ABSPATH, $r['extra'] ), $job );
+		$named   = array_merge( $r['extra'], $r['other'] );
+		$extra   = GuardNgin_Ignored::exact( $named ? array_merge( $named, array( $r['rest'] ) ) : array(), self::under( ABSPATH, $named ), $job );
 		if ( null === $changed || null === $extra ) {
 			return null;
 		}
@@ -97,8 +108,8 @@ class GuardNgin_Check_Files {
 		if ( $r['cut'] ) {
 			$out[] = $t::item( 'files-core-cut', 'ask', 'WordPress files with a cut-off name: ' . count( $r['cut'] ), $t::join( $r['cut'], 3 ) . '. Usually left by a reinstall of the hosting company. Ask them to compare each one with the real file, and then to delete it.' ) + array( 'seen' => GuardNgin_Again::seen( $r['cut'] ) );
 		}
-		if ( $r['extra'] ) {
-			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . count( $r['extra'] ), $t::join( $r['extra'] ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $extra + array( 'seen' => GuardNgin_Again::seen( $r['extra'] ) );
+		if ( $r['extra'] || $r['others'] ) {
+			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . ( count( $r['extra'] ) + $r['more'] + $r['others'] ), self::say_extra( $r ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $extra + array( 'seen' => GuardNgin_Again::seen( $named ) );
 		}
 		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
 	}
@@ -117,6 +128,57 @@ class GuardNgin_Check_Files {
 			},
 			$names
 		);
+	}
+
+	/**
+	 * How many extra files are kept with their names?
+	 *
+	 * @param array $d Findings.
+	 * @return int
+	 */
+	private static function named( $d ) {
+		return count( $d['extra'] ) + count( $d['other'] ) + count( $d['cut'] );
+	}
+
+	/**
+	 * Keep an extra file. What can run, change a rule or lead to another place has a list of its own, so a folder full of rubbish never
+	 * hides it. Of all others the first names are enough.
+	 *
+	 * @param array  $d     Findings. Changed.
+	 * @param string $name  Name.
+	 * @param bool   $link  Is it a link?
+	 * @param array  $names Official names.
+	 */
+	private static function extra( &$d, $name, $link, $names ) {
+		if ( $link || preg_match( self::FIRST, $name ) ) {
+			if ( count( $d['extra'] ) < self::MANY ) {
+				$d['extra'][] = $name;
+			} else {
+				++$d['more'];
+			}
+		} elseif ( $d['others'] < self::MANY && count( $d['cut'] ) < self::MANY && self::is_cut( $name, $names ) ) {
+			$d['cut'][] = $name; // This question takes long, so it is not asked for tens of thousands of files.
+		} elseif ( ++$d['others'] <= 8 ) {
+			$d['other'][] = $name;
+		}
+	}
+
+	/**
+	 * The names of the extra files for a person, the important ones first.
+	 *
+	 * @param array $r See extra().
+	 * @return string
+	 */
+	private static function say_extra( $r ) {
+		$say = static function ( $list, $all, $max ) {
+			$list = array_slice( $list, 0, $max );
+			return implode( ', ', $list ) . ( $all > count( $list ) ? ' and ' . ( $all - count( $list ) ) . ' more' : '' );
+		};
+		$all = count( $r['extra'] ) + $r['more'];
+		if ( ! $all || ! $r['others'] ) {
+			return $all ? $say( $r['extra'], $all, 8 ) : $say( $r['other'], $r['others'], 8 );
+		}
+		return 'Look at these first, they can be PHP files, links or rules for the server: ' . $say( $r['extra'], $all, 8 ) . '. The others: ' . $say( $r['other'], $r['others'], 3 );
 	}
 
 	/**

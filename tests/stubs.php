@@ -298,6 +298,10 @@ function rest_url( $p ) {
 	return 'https://www.example.com/wp-json/' . $p;
 }
 function get_permalink( $id ) {
+	// lane redirect: $GLOBALS['links'] = address of each post.
+	if ( isset( $GLOBALS['links'] ) ) {
+		return str_replace( '%postname%', isset( $id->post_name ) ? $id->post_name : '', $GLOBALS['links'][ is_object( $id ) ? $id->ID : $id ] );
+	}
 	return 'https://www.example.com/?p=' . $id;
 }
 function is_post_type_viewable( $type ) {
@@ -708,6 +712,10 @@ class Fake_Db {
 	}
 	public $postmeta = 'wp_postmeta';
 	public $prefix   = 'wp_';
+	// lane redirect.
+	public function get_charset_collate() {
+		return '';
+	}
 	public function suppress_errors( $suppress = true ) {
 		return false;
 	}
@@ -754,6 +762,10 @@ class Fake_Db {
 		return array( $sql, $args );
 	}
 	public function query( $q ) {
+		// lane redirect: CREATE TABLE has no values.
+		if ( is_string( $q ) ) {
+			return ! db_fails( $q );
+		}
 		list( $sql, $a ) = $q;
 		if ( db_fails( $sql ) ) {
 			return false;
@@ -958,4 +970,13 @@ function wp_basename( $path, $suffix = '' ) {
 }
 function set_url_scheme( $url, $scheme = null ) {
 	return preg_replace( '~^\w+://~', ( $scheme ? $scheme : 'https' ) . '://', $url );
+}
+
+// lane redirect
+/** The plugin Redirection is at work, for the tests that read its table of addresses that were not found. */
+function redirection_is_on() {
+	$file = WP_PLUGIN_DIR . '/redirection/redirection.php';
+	is_dir( dirname( $file ) ) || mkdir( dirname( $file ), 0777, true );
+	is_file( $file ) || file_put_contents( $file, '<?php' );
+	$GLOBALS['options']['active_plugins'] = array( 'redirection/redirection.php' );
 }

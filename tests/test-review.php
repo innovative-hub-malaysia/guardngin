@@ -162,6 +162,92 @@ group( '9', static function () {
 	same( '9 no set_time_limit', 0, substr_count( file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ), 'set_time_limit' ) );
 } );
 
+/** A check with one long step. Every piece leaves so many bytes in the memory of its request. */
+class GuardNgin_Check_Greedy {
+	public static $adds  = 0;
+	public static $max   = 0;
+	public static $calls = array();
+	public static function steps() {
+		return array( 'eat', 'after' );
+	}
+	public static function eat( $job ) {
+		$job->data += array( 'n' => 0 );
+		while ( $job->data['n'] < self::$max ) {
+			++$job->data['n'];
+			++$GLOBALS['request'][1];
+			$GLOBALS['request'][0] += self::$adds;
+			if ( $job->data['n'] < self::$max && ! GuardNgin_Job::more() ) {
+				return null;
+			}
+		}
+		return array( GuardNgin_Tools::item( 'greedy-eat', 'ok', 'All ' . $job->data['n'] ) );
+	}
+	public static function after() {
+		return array( GuardNgin_Tools::item( 'greedy-after', 'ok', 'After' ) );
+	}
+}
+
+group( 'memory', static function () {
+	$mb   = MB_IN_BYTES;
+	$was  = ini_get( 'memory_limit' );
+	$use  = 0;
+	$ask  = static function ( $limit, $uses, $soft = null ) use ( &$use, $mb ) {
+		ini_set( 'memory_limit', $limit );
+		GuardNgin_Job::clock( 60 );
+		$out = '';
+		foreach ( $uses as $n ) {
+			$use  = $n * $mb;
+			$out .= GuardNgin_Job::more( $soft ) ? 'y' : ( GuardNgin_Job::is_short() ? 'n' : '?' );
+		}
+		GuardNgin_Job::clock( null );
+		return $out;
+	};
+	GuardNgin_Job::$use = static function () use ( &$use ) {
+		return $use;
+	};
+	same( 'memory: 96 MB keep 24 free', 'yyyn', $ask( '96M', array( 50, 60, 72, 73 ) ) );
+	same( 'memory: 128 MB keep 32 free', 'yyyn', $ask( '128M', array( 50, 80, 96, 97 ) ) );
+	same( 'memory: 512 MB keep 32 free too', 'yyyn', $ask( '512M', array( 50, 300, 480, 481 ) ) );
+	same( 'memory: no limit, no end', 'yyyy', $ask( '-1', array( 50, 300, 4800, 48000 ) ) );
+	same( 'memory: nearly full before the first piece, so a new request helps only when this one has added something', 'yyyn', $ask( '96M', array( 85, 86, 88, 89 ) ) );
+	same( 'memory: it was given back', 'yyny', $ask( '96M', array( 60, 70, 80, 70 ) ) );
+	same( 'memory: a question with a limit of its own is only about the time', 'yyy', $ask( '96M', array( 60, 80, 95 ), 6 ) );
+	ini_set( 'memory_limit', '96M' );
+	GuardNgin_Job::clock( 0 );
+	$use = 95 * $mb;
+	same( 'memory: the time is over, and that is the reason', array( false, false ), array( GuardNgin_Job::more(), GuardNgin_Job::is_short() ) );
+	GuardNgin_Job::clock( null );
+	same( 'memory: no clock, no end', true, GuardNgin_Job::more() );
+
+	GuardNgin_Job::$use = static function () {
+		return $GLOBALS['request'][0];
+	};
+	// Free before the first piece and added by each piece, in MB. Then pieces, and requests: the step after it can need one more.
+	foreach ( array(
+		'enough room'                    => array( 46, 0, 500, 1 ),
+		'five pieces in a request'       => array( 46, 5, 40, 9 ),
+		'nearly full from the start'     => array( 10, 1, 40, 9 ),
+		'large pieces, two in a request' => array( 10, 50, 25, 13 ),
+		'more pieces than requests'      => array( 10, 50, 500, 31 ),
+	) as $name => list( $free, $adds, $max, $want ) ) {
+		GuardNgin_Check_Greedy::$adds = $adds * $mb;
+		GuardNgin_Check_Greedy::$max  = $max;
+		GuardNgin_Job::clear( 'greedy' );
+		$n = 0;
+		do {
+			$GLOBALS['request'] = array( ( 96 - $free ) * $mb, 0 );
+			GuardNgin_Job::clock( 60 );
+			$done = GuardNgin_Runner::slice( 'greedy' );
+			GuardNgin_Job::clock( null );
+			$idle = ! $GLOBALS['request'][1];
+		} while ( ++$n < 200 && ! $done && ! $idle );
+		same( "memory, $name: it comes to its end, and never says that it did not", array( true, array( "All $max", 'After' ), $want ), array( $done, array_column( get_option( GuardNgin_Runner::RESULTS )['greedy']['items'], 'title' ), $n ) );
+	}
+	GuardNgin_Job::$use = null;
+	ini_set( 'memory_limit', $was );
+	unset( $GLOBALS['options'][ GuardNgin_Runner::RESULTS ]['greedy'], $GLOBALS['request'] );
+} );
+
 group( '10', static function () {
 	foreach ( array( 'guardngin-1.0.0.zip' => 1, 'guardngin-1.10.zip' => 1, 'source.zip' => 0, 'guardngin-1.0.0.zip.exe' => 0, 'x-guardngin-1.0.0.zip' => 0, 'guardngin-pro-1.0.zip' => 0 ) as $n => $want ) {
 		same( "10 $n", $want, preg_match( GuardNgin_Updates::ASSET, $n ) );

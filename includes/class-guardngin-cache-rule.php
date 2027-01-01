@@ -802,14 +802,13 @@ class GuardNgin_Cache_Rule {
 	private static function look_first( &$work ) {
 		$job       = new GuardNgin_Job();
 		$job->data = $work['data'];
-		while ( ! self::look( $job ) ) {
-			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
-				$work['data'] = $job->data;
-				return false;
-			}
-		}
-		$work['data'] = array();
-		return true;
+		GuardNgin_Job::watch( false ); // Only the time ends it: with little memory it would stop after every piece.
+		do {
+			$all = self::look( $job );
+		} while ( ! $all && GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) );
+		GuardNgin_Job::watch( true );
+		$work['data'] = $all ? array() : $job->data;
+		return $all;
 	}
 
 	/**
@@ -961,7 +960,7 @@ class GuardNgin_Cache_Rule {
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'code' => null, 'hit' => '' );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'code' => null );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
 				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) || self::is_past( $s ) ) {
@@ -1263,34 +1262,40 @@ class GuardNgin_Cache_Rule {
 	/**
 	 * Does a plugin or the theme use the address of a PHP file in a cache folder?
 	 *
-	 * @param GuardNgin_Job $job Place.
+	 * All code of a website can be tens of thousands of files. So every plugin has a sum of its own, and only what is new or has changed is
+	 * read again.
+	 *
+	 * @param GuardNgin_Job $job Place. code = folders to read, of = folder => its sum, and what was found in it.
 	 * @return bool False = go on in the next request.
 	 */
 	private static function read_code( $job ) {
-		$known = self::state();
-		$all   = self::code();
-		if ( null === $job->data['code'] ) {
-			$sum = '';
-			foreach ( array_keys( $all ) as $dir ) {
-				// A new version has a new main file, whatever its name is.
-				$sum .= $dir;
-				foreach ( GuardNgin_Sight::is_dir( $dir ) ? array_merge( GuardNgin_Sight::glob( $dir . '/*.php' ), GuardNgin_Sight::glob( $dir . '/*.css' ) ) : array( $dir ) as $file ) {
-					$sum .= GuardNgin_Sight::ask( 'filemtime', $file ) . ',';
-				}
-			}
-			$sum               = md5( $sum . GUARDNGIN_VERSION );
-			$job->data['code'] = isset( $known['code']['sum'] ) && $sum === $known['code']['sum'] ? array() : array_keys( $all );
-			$job->data['sum']  = $sum;
-		}
-		if ( ! $job->data['code'] ) {
+		if ( array() === $job->data['code'] ) {
 			return true;
 		}
+		$all = self::code();
+		if ( ! isset( $job->data['of'] ) ) { // Also in a job of the version before.
+			$known     = self::state();
+			$known     = isset( $known['code']['of'] ) ? $known['code']['of'] : array();
+			$job->data = array( 'code' => array(), 'of' => array(), 'at' => '' ) + $job->data;
+			foreach ( array_keys( $all ) as $dir ) {
+				$sum = self::sum( $dir );
+				$key = GuardNgin_Tools::short( $dir );
+				if ( isset( $known[ $key ] ) && $sum === $known[ $key ][0] ) {
+					$job->data['of'][ $key ] = $known[ $key ];
+				} else {
+					$job->data['of'][ $key ] = array( $sum, '' );
+					$job->data['code'][]     = $dir;
+				}
+			}
+		}
+		$read = (bool) $job->data['code'];
 		while ( $job->data['code'] ) {
 			$dir  = $job->data['code'][0];
+			$key  = GuardNgin_Tools::short( $dir );
 			$name = isset( $all[ $dir ] ) ? $all[ $dir ] : '';
-			$each = static function ( $f ) use ( $job, $name ) {
-				if ( ! $job->data['hit'] && self::has_address( $f->getPathname() ) ) {
-					$job->data['hit'] = $name . ' uses the address of a PHP file in a cache folder (' . $f->getFilename() . ').';
+			$each = static function ( $f ) use ( $job, $key, $name ) {
+				if ( ! $job->data['of'][ $key ][1] && self::has_address( $f->getPathname() ) ) {
+					$job->data['of'][ $key ][1] = $name . ' uses the address of a PHP file in a cache folder (' . $f->getFilename() . ').';
 				}
 			};
 			if ( is_file( $dir ) ) {
@@ -1298,17 +1303,35 @@ class GuardNgin_Cache_Rule {
 			} elseif ( ! GuardNgin_Tools::walk( $dir, $each, $job->data['at'] ) ) {
 				return false;
 			}
+			if ( GuardNgin_Sight::has( 'files' ) ) {
+				$job->data['of'][ $key ][0] = ''; // Code that could not be read is not known: then it is read again the next time.
+			}
 			$job->data['at'] = '';
 			array_shift( $job->data['code'] );
 		}
-		if ( ! $job->data['hit'] && GuardNgin_Tools::active( 'autoptimize/autoptimize.php' ) && ! get_option( 'autoptimize_cache_nogzip' ) ) {
+		$hit = array_filter( array_column( $job->data['of'], 1 ) );
+		if ( ! $hit && GuardNgin_Tools::active( 'autoptimize/autoptimize.php' ) && ! get_option( 'autoptimize_cache_nogzip' ) ) {
 			// Its names are made of parts, so the search does not find them.
-			$job->data['hit'] = 'Autoptimize sends its CSS and JavaScript through PHP files. The setting "Save aggregated script/css as static files" changes that.';
+			$hit = array( 'Autoptimize sends its CSS and JavaScript through PHP files. The setting "Save aggregated script/css as static files" changes that.' );
 		}
 		self::note( 'code', null );
-		// Code that could not be read is not known: then it is read again the next time.
-		self::note( 'code', array( 'sum' => GuardNgin_Sight::has( 'files' ) ? '' : $job->data['sum'], 'hit' => $job->data['hit'] ) );
-		return GuardNgin_Job::more();
+		self::note( 'code', array( 'of' => $job->data['of'], 'hit' => $hit ? reset( $hit ) : '' ) );
+		return ! $read || GuardNgin_Job::more();
+	}
+
+	/**
+	 * A sum that changes with the version of a plugin or theme, and with a change of a file at its top.
+	 *
+	 * @param string $dir Folder, or a plugin that is one file.
+	 * @return string
+	 */
+	private static function sum( $dir ) {
+		$sum = $dir;
+		// A new version has a new main file, whatever its name is.
+		foreach ( GuardNgin_Sight::is_dir( $dir ) ? array_merge( GuardNgin_Sight::glob( $dir . '/*.php' ), GuardNgin_Sight::glob( $dir . '/*.css' ) ) : array( $dir ) as $file ) {
+			$sum .= basename( $file ) . GuardNgin_Sight::ask( 'filemtime', $file ) . ',';
+		}
+		return md5( $sum . GUARDNGIN_VERSION );
 	}
 
 	/**

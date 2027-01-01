@@ -143,6 +143,8 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' ); // Of the update checker.
 					// lane quiet
 					wp_clear_scheduled_hook( GuardNgin_Again::HOOK );
+					// lane redirect.
+					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
 				};
 				$timers();
 				// Nobody looks after these any more.

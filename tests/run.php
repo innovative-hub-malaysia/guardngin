@@ -50,6 +50,9 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
 }
+// lane redirect.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
+in_array( 'vault-light', $argv, true ) || GuardNgin_Redirects::load(); // Not in a request of a visitor.
 foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors', 'maillog', 'vault' ) as $f ) {
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
@@ -107,6 +110,10 @@ GuardNgin_Rules::$clock = array(
 // lane quiet: the sweep has its own.
 if ( ! in_array( 'sweep', $argv, true ) ) {
 	function get_post( $id ) {
+		// lane redirect: its tests have a real table of posts.
+		if ( isset( $GLOBALS['redirect_stub']['get_post'], $GLOBALS['wpdb']->posts ) && $GLOBALS['wpdb'] instanceof Redirect_Db ) {
+			return $GLOBALS['redirect_stub']['get_post']( $id );
+		}
 		return isset( $GLOBALS['stub_posts'][ $id ] ) ? (object) array( 'ID' => $id, 'post_status' => 'publish', 'post_modified_gmt' => $GLOBALS['stub_posts'][ $id ] ) : null;
 	}
 }
@@ -178,6 +185,8 @@ $parts = array_slice( $argv, 1 );
 foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
 	'notice', 'over', 'again', 'named', 'divi', 'loud',
+	// lane redirect.
+	'redirect',
 ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }

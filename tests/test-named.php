@@ -11,6 +11,7 @@ if ( ! class_exists( 'Small_404', false ) ) {
 
 /** The website: path => array( code, text, type ). Everything else is not there. */
 function named_site( $pages ) {
+	redirection_is_on(); // lane redirect
 	$GLOBALS['named_asked'] = array();
 	$GLOBALS['server']      = static function ( $url ) use ( $pages ) {
 		$path                     = wp_parse_url( $url, PHP_URL_PATH );
@@ -22,6 +23,7 @@ function named_site( $pages ) {
 
 /** The points, with this list of Redirection. The last visit was yesterday if nothing else is said. */
 function named_points( ...$rows ) {
+	redirection_is_on(); // lane redirect
 	$GLOBALS['wpdb']       = new Small_404();
 	$GLOBALS['wpdb']->rows = array_map( static function ( $r ) {
 		return $r + array( 3 => named_time( DAY_IN_SECONDS ) );

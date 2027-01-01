@@ -123,6 +123,9 @@ class GuardNgin_Runner {
 		'speed.autoload'       => 'weekly',
 		'pictures.plugins'     => 'weekly',
 		'pictures.uploads'     => 'weekly',
+		// lane redirect: both only read the list, and test some of the new addresses.
+		'content.not_found'    => 'daily',
+		'content.redirects'    => 'daily',
 		// How far the copies of old pictures are. Only reads the database.
 		'pictures.progress'    => 'daily',
 		'pictures.problems'    => 'weekly',
@@ -560,6 +563,7 @@ class GuardNgin_Runner {
 			} else {
 				++$job->tries;
 				$job->save( $part );
+				GuardNgin_Job::watch( $job->short < GuardNgin_Job::SHORT );
 				try {
 					$out = self::step( $id, $steps[ $job->step ], $job );
 				} catch ( Throwable $e ) {
@@ -569,7 +573,7 @@ class GuardNgin_Runner {
 			$job->tries   = 0;
 			$job->seconds = $used + microtime( true ) - $start;
 			if ( null === $out ) {
-				++$job->slices;
+				GuardNgin_Job::is_short() ? ++$job->short : ++$job->slices;
 				break;
 			}
 			foreach ( array_filter( (array) $out ) as $item ) {
@@ -578,6 +582,7 @@ class GuardNgin_Runner {
 			$job->data   = array();
 			$job->missed = array();
 			$job->slices = 0;
+			$job->short  = 0;
 			++$job->step;
 			if ( ! GuardNgin_Job::more() ) {
 				break;

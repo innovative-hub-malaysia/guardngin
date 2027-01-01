@@ -45,7 +45,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy}.php', GLOB_BRACE ) ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy}.php', GLOB_BRACE ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
@@ -125,6 +125,8 @@ group( 'where: every point is decided', static function () {
 		'errors-php-now', 'files-public-proof', 'content-http-other', 'content-videos', 'content-404-over', 'forms-other-robots', 'maillog-nobody',
 		'maillog', 'maillog-login', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past', 'vault-maybe', 'vault-unknown', 'vault-uncovered', 'vault-old', 'email-way',
+		// lane redirect.
+		'redirect-list', 'redirect-other', 'redirect-dead', 'redirect-circle', 'redirect-page', 'redirect-dark', 'redirect-suggest', 'redirect-asked', 'redirect-two',
 	);
 	$points = points();
 	$map    = array_merge( array_keys( GuardNgin_Tools::WHERE['ask'] ), array_keys( GuardNgin_Tools::WHERE['info'] ) );

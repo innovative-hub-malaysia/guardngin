@@ -608,6 +608,10 @@ group( 'portal: no title with text of the website', static function () {
 		// 1.4.1: numbers. The title of a fix is one of ours. RocketCDN and https: two or three sentences without anything in them.
 		'content-404-page', 'content-idle', 'cache-gallery', 'cache-rocket-cdn', 'security-https-old', 'security-https-address', 'self::FIX', "\$line['fix']",
 		'content-404-over', 'content-videos', 'forms-other-robots', 'settings-admin-email-waiting',
+		// lane redirect: numbers and words of ours.
+		'redirect-list', 'redirect-slug',
+		// 1.5.0: three numbers added up.
+		'files-core-extra',
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.
 	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX' );

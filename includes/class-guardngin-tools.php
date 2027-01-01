@@ -118,6 +118,7 @@ class GuardNgin_Tools {
 			'errors-php', 'errors-php-now', 'errors-timer-lost',
 			'house-rows', 'house-db-size', 'house-files-log', 'house-files-backup',
 			'maillog-login', 'maillog-nobody', 'vault-old',
+			'redirect-two', // lane redirect.
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);

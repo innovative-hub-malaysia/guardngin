@@ -240,3 +240,15 @@
 - [ ] ManageWP, and a page that answers 500 without it: everything is back, and its keys are the same bytes as before
 - [ ] MySQL 8 or newer: delete a large table and make a small one with the same name. GuardNgin goes by the size of now, not by the one that the database remembers for a day
 - [ ] Switch GuardNgin off in the middle of a clean-up: everything is back
+
+## Redirects
+
+- [ ] Change the address of a page with pages below it, and open the old addresses: each one leads to its new one. Change it back: the redirect is gone
+- [ ] GuardNgin > Redirects: an old address that is a page, a new one that does not open, a circle, another website without the yes: none is saved, and the reason is there
+- [ ] With a page cache: open the old address before and after a redirect is saved. The second time it leads to the new one
+- [ ] Write another website into `guardngin_redirects` with a database tool: nobody is sent there, and "Needs you now" says it after the next check. "It is all right", then another address in that row: it is there again
+- [ ] A copy of a website with Redirection: "Take over", then the same addresses give the same answers, and Redirection is off. Undo in History: it is on
+- [ ] The same, and close the page in the middle: the timer brings it to its end
+- [ ] After the change delete Redirection by FTP: the point "Redirection is gone, but it left something behind" with one button. Without the change its tables have no button, and the point says how to keep the redirects
+- [ ] After the change delete Redirection in WordPress, install it again, and press Undo: refused, and every redirect works
+- [ ] Delete GuardNgin and install it again: the redirects are there. The same with the box ticked: they are not

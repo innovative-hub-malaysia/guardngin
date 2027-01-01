@@ -378,6 +378,7 @@ group( 'over: repaired some minutes ago', static function () {
 	$file = WP_PLUGIN_DIR . '/club/a.php';
 	$name = 'wp-content/plugins/club/a.php';
 	$six  = '';
+	$made = time(); // The log is made now. A slow run can be a second further below, and then the file would be newer than the last error.
 	for ( $n = 6; $n; $n-- ) {
 		$six .= over_error( 600 + $n * 9, $name );
 	}
@@ -396,7 +397,7 @@ group( 'over: repaired some minutes ago', static function () {
 	same( 'repaired: it comes again after that', array( array( 'errors-php' ), 'you', 'Serious PHP errors: 2 in 24 hours, 2 in 7 days' ), $say( over_error( 600, $name ) . over_error( 60, $name ) ) );
 	same( 'repaired: another error still comes', array( array( 'errors-php' ), 'you' ), array_slice( $say( $six . over_error( 60, '/srv/site/wp-content/x.php' ) ), 0, 2 ) );
 	same( 'repaired: but the page still shows the error', 'errors-php-now', array_keys( over_look( $six, array( '' => 500 ) ) )[0] );
-	touch( $file, time() - 609 );
+	touch( $file, $made - 609 );
 	same( 'repaired: in the second of the last error nobody knows which was first', array( 'errors-php-now', 'errors-php' ), $say( $six )[0] );
 	touch( $file, time() - 3 * HOUR_IN_SECONDS );
 	$is = $say( over_error( 28 * HOUR_IN_SECONDS, $name ) . over_error( 4 * HOUR_IN_SECONDS, $name ) );

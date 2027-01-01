@@ -140,6 +140,9 @@ const GN_LOUD = array(
 	// Only the owner can say it.
 	'settings-waiting-comments' => 'none: WordPress keeps them, and shows the number in its menu',
 	'settings-admin-email-waiting' => 'nobody confirms the new address',
+	// lane redirect
+	'redirect-list'            => 'none: the list could not be read once. The redirects themselves go on, and a page that is missing is content-404-page',
+	'redirect-two'             => 'none: Redirection answers too, so every old address still leads to its page',
 );
 
 /**

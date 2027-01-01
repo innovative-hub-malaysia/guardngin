@@ -68,6 +68,8 @@ group( 'who: every point is decided', static function () {
 		'content-links', 'content-no-picture', 'content-pictures', 'content-shown',
 		'maillog', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past',
+		// lane redirect
+		'redirect-suggest', 'redirect-dead', 'redirect-circle', 'redirect-other',
 		// An enquiry, an order or the backup can get lost, see test-loud.php.
 		'backup-plugin', 'backup-schedule-*', 'content-slow', 'content-robots', 'forms-config-*', 'security-aios-off', 'security-aios-keys', 'settings-address', 'settings-admin-email', 'email-way',
 	);

@@ -18,7 +18,7 @@ class GuardNgin_Check_Content {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'pictures', 'no_pictures', 'in_pages', 'links', 'not_found', 'robots', 'sitemap', 'tests', 'videos' );
+		return array( 'pictures', 'no_pictures', 'in_pages', 'links', 'not_found', 'redirects', 'robots', 'sitemap', 'tests', 'videos' );
 	}
 
 	/**
@@ -411,6 +411,10 @@ class GuardNgin_Check_Content {
 	public static function not_found( $job = null ) {
 		global $wpdb;
 		$job   = $job ? $job : new GuardNgin_Job();
+		// lane redirect: the own list. The one of Redirection only as long as that plugin is at work.
+		if ( '' === GuardNgin_Redirect_Move::here() ) {
+			return GuardNgin_Redirect_Care::not_found( $job );
+		}
 		$t     = 'GuardNgin_Tools';
 		$table = $wpdb->prefix . 'redirection_404';
 		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
@@ -518,6 +522,16 @@ class GuardNgin_Check_Content {
 		}
 		$page = '' === trim( $page, '/' ) ? 'the home page' : 'the page ' . $page;
 		return $what ? 'A ' . $what . ' on ' . $page . ' is missing: ' . $name : 'Visitors came from ' . $page . ' to ' . $url . ', and nothing is there';
+	}
+
+	/**
+	 * lane redirect: the list of redirects.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function redirects( $job ) {
+		return GuardNgin_Redirect_Care::look( $job );
 	}
 
 	/**

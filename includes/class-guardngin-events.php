@@ -49,6 +49,8 @@ class GuardNgin_Events {
 		'watch-address',
 		'watch-approved',
 		'watch-picture',
+		// lane redirect: a redirect to another website that nobody confirmed.
+		'redirect-other',
 	);
 
 	const TYPES = array( 'problem', 'solved', 'fix', 'update', 'user', 'plugin', 'file', 'login', 'guard' );

@@ -37,7 +37,8 @@
     "watch-repaired",
     "maillog-login",
     "vault-unsent",
-    "vault-past"
+    "vault-past",
+    "redirect-other"
   ],
   "titles": {
     "security-aios-firewall": [

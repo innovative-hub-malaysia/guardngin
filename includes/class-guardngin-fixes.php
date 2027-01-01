@@ -15,6 +15,10 @@ foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
 
+// lane redirect: the list of redirects, for its three fixes and its checks.
+require_once __DIR__ . '/class-guardngin-redirects.php';
+GuardNgin_Redirects::load();
+
 /**
  * Class GuardNgin_Fixes
  */
@@ -44,6 +48,10 @@ class GuardNgin_Fixes {
 		'https-files'   => array( 'GuardNgin_Output_Fix', 'finish' ),
 		'still-start'   => array( 'GuardNgin_Output_Fix', 'finish' ),
 		'videos-later'  => array( 'GuardNgin_Output_Fix', 'finish' ),
+		// lane redirect.
+		'redirect-found' => array( 'GuardNgin_Redirect_Care', 'finish_found' ),
+		'redirect-tidy'  => array( 'GuardNgin_Redirect_Care', 'finish_tidy' ),
+		'redirect-move'  => array( 'GuardNgin_Redirect_Move', 'finish' ),
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -61,6 +69,10 @@ class GuardNgin_Fixes {
 		'https-files'   => 'a page with pictures',
 		'still-start'   => 'the first part of the home page',
 		'videos-later'  => 'a page with a video',
+		// lane redirect.
+		'redirect-found' => 'the list in GuardNgin > Redirects',
+		'redirect-tidy'  => 'the list in GuardNgin > Redirects',
+		'redirect-move'  => 'the plugin Redirection: it has to be on, or the redirects have to be in GuardNgin > Redirects',
 	);
 
 	/** End of the message when a test in several requests did not come to its end, and the server is not to blame for that. */
@@ -158,6 +170,11 @@ class GuardNgin_Fixes {
 			'privacy-page'       => array( 'title' => 'Choose the privacy policy page in the settings', 'auto' => true, 'undo' => true ),
 			// Has its own buttons and functions: know(), know_all().
 			'known-admin'        => array( 'title' => 'Administrator confirmed as known', 'auto' => false, 'undo' => true ),
+			// lane redirect. The check of the list runs the first two by itself. They are not "auto": Undo takes these redirects back and
+			// does not switch the whole thing off.
+			'redirect-found'     => array( 'title' => 'Old addresses lead to the page with the same name', 'auto' => false, 'undo' => true ),
+			'redirect-tidy'      => array( 'title' => 'Put the list of redirects in order', 'auto' => false, 'undo' => true ),
+			'redirect-move'      => array( 'title' => 'Take the redirects over from the plugin Redirection', 'auto' => false, 'undo' => true, 'careful' => 'Redirection is switched on again, and the redirects that came from it go out of GuardNgin. Go on?' ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -1211,6 +1228,11 @@ class GuardNgin_Fixes {
 				$r = 'copies-close' === $line['fix'] ? GuardNgin_Aios_Copies::open( $line['new']['folders'] ) : ( 'gallery-defer' === $line['fix'] ? GuardNgin_Rocket_Look::gallery_on( $line['old'] ) : GuardNgin_Rocket_Look::cdn_on( $line['old'] ) );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane redirect.
+			if ( 0 === strpos( $line['fix'], 'redirect-' ) ) {
+				$r = 'redirect-move' === $line['fix'] ? GuardNgin_Redirect_Move::undo() : GuardNgin_Redirect_Care::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -1668,6 +1690,21 @@ class GuardNgin_Fixes {
 	/** Old logins. @return array */
 	private static function do_end_old_logins() {
 		return GuardNgin_Logins::end();
+	}
+
+	/** lane redirect: old addresses. @return array */
+	private static function do_redirect_found() {
+		return GuardNgin_Redirect_Care::make();
+	}
+
+	/** lane redirect: chains and circles. @return array */
+	private static function do_redirect_tidy() {
+		return GuardNgin_Redirect_Care::tidy_now();
+	}
+
+	/** lane redirect: from the plugin Redirection. @return array */
+	private static function do_redirect_move() {
+		return GuardNgin_Redirect_Move::go();
 	}
 
 	/** Empty files. Each one is looked at again right before it goes. @return array */

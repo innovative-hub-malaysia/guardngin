@@ -108,6 +108,7 @@ hacked-timers | 'ask' | The timed jobs could not be read | unknown
 house-files-false | 'ask' | Files that are not what their name says:
 php-prepend | 'ask' | A file is loaded before every page
 php-prepend | 'ok' | The firewall of
+redirect-other | 'ask' | Redirects to another website that nobody confirmed:
 security-admins | 'ask' | Administrators could not be read | calm unknown
 security-admins | 'ask' | Administrators: | calm
 security-admins | 'ask' | Confirm every administrator again:

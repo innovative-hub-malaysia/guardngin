@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.5.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,6 +22,7 @@ The dashboard says how many things there are to do: first what needs you now, th
 * A website with Contact Form 7 or Divi forms gets our plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
+* Redirects from old addresses to new ones, in an own list. When the address of a page changes, the redirect is made by itself. Every one is tested before it is saved. The plugin Redirection is not needed any more: GuardNgin can take its list over. When GuardNgin is deleted, the redirects end, so save the list first (GuardNgin > Redirects).
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
 * A check every night, everything once a week, and open points every hour. What was repaired goes away by itself. No emails: the dashboard shows what is wrong, and History what happened.
 * What a removed plugin left behind goes with one button, after a copy and a test. Its settings and timed jobs go by themselves after 30 days. Undo works for 30 days.
@@ -46,6 +47,28 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.0 =
+
+**For the owner of the website**
+
+* Redirects are in GuardNgin now: when the address of a page changes, the old address leads to the new one by itself. Changed back: the redirect goes.
+* An address that visitors still ask for leads to its page again, when it was here once or a page of the website still has a link to it, and exactly one page has the same name. With Undo.
+* One plugin less: GuardNgin can take the list over from the plugin Redirection. Every address is tested before and after.
+
+**For our team**
+
+* New page "Redirects": old address, new address, for good or for some time, visits, a note. One by one, or many at once from lines or a CSV file. Before one is saved, GuardNgin tests it: the old address is no page, the new one opens, no circle, no chain, and another website only when a person says yes.
+* A changed address counts for published pages, posts, products and categories, with everything below them.
+* Addresses that visitors do not find: only the address, the day, and whether somebody came from another website. Nothing about the visitor, 30 days, without robots. GuardNgin makes a redirect by itself only when visitors asked on two days, for 30 days on trial, and never more than 200. Everything else is a suggestion with one click, or only a notice.
+* Taking over from Redirection: it is only switched off when all answers are the same. With Undo. Conditions (login, browser, language and so on) cannot be taken over, then Redirection stays. Its log with IP addresses is never taken over. When it is deleted later and leaves tables behind, they can go with the button of the clean-up, but only when GuardNgin has every redirect that is in them.
+* Undo of that looks first whether Redirection still has its list. When it does not, nothing is changed, and the redirects stay in GuardNgin.
+* Every night: new addresses that do not open, circles, chains, and redirects to other websites that nobody confirmed. Nobody is sent there. Other websites are not opened for that. A redirect with a problem is looked at again every hour, and the point goes by itself when it is right.
+* The same list over the REST API of WordPress, only for administrators.
+* The list as CSV, as lines for .htaccess, and as a file for Redirection, for the day when a website moves away. When GuardNgin is deleted, its redirects end. The list stays in the database, unless somebody ticks the box.
+* When PHP stops in the middle of a night, History still says which redirects were made, and Undo takes back exactly these.
+* Files that do not belong to WordPress: what can be a PHP file, a link or a rule for the server comes first now, also with thousands of other files beside it. A point of this kind that was ignored can come back once.
+* A check ends its request before the memory of PHP is full, and the next request goes on. After an update only the code of that plugin is read again, not the code of all plugins.
 
 = 1.4.1 =
 

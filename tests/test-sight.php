@@ -492,6 +492,10 @@ function sight_direct() {
 		'Only in the answer to a question of GuardNgin Portal, never for a visitor'  => 'portal.alive:define portal.alive:ob_get_level portal.alive:ob_end_clean portal.alive:header',
 		'Code of this request: where a function is written'                         => 'new ReflectionClass|new ReflectionFunction|new ReflectionMethod',
 		'Only a path. Whoever gives it has asked before whether PHP may look there' => 'housekeeping.unnamed:new SplFileInfo|tools.walk:new SplFileInfo|forms.timer_and_mail:new SplFileInfo',
+		// lane redirect
+		'GuardNgin_Quiet catches it. Then the page comes as it does without GuardNgin' => 'redirects.init:define redirects.send:define redirects.say_page:headers_sent redirects.say_page:header',
+		'Right before PHP reads the same file. The names are in this function'      => 'redirects.load:is_file redirects.load:ucwords',
+		'Only text. The line before asks whether PHP has it'                       => 'redirects.small:mb_convert_case',
 		'What it cannot open stops it, and then the careful answer counts'          => 'forms.timer_and_mail:new RecursiveIteratorIterator|forms.timer_and_mail:new RecursiveDirectoryIterator',
 	);
 }
@@ -667,7 +671,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		);
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
-	$quiet = 'php.run cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.videos content.idle errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
+	$quiet = 'php.run cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.idle errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );

@@ -676,7 +676,9 @@ class GuardNgin_Check_Housekeeping {
 			$out[] = $t::item( 'house-client-tables', 'ask', 'Tables with visitor data of a plugin that is gone: ' . count( $data ), $t::join( $data ) . '. ' . ( $none ? 'Without rows, so not in this list: ' . $none . '. ' : '' ) . 'No plugin or theme here names them. Enquiries or orders. Never delete without the word of the owner. Ask the hosting company for an export of these tables, for the owner.' );
 		}
 		if ( $rest ) {
-			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $rest ), $t::join( $rest ) . '. No plugin or theme here names them. Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
+			// lane redirect
+			$have  = array_intersect( $rest, array( $wpdb->prefix . 'redirection_items' ) ) ? ' The redirects of the plugin Redirection are in these tables. To keep them, install that plugin again. Then GuardNgin can take them over.' : '';
+			$out[] = $t::item( 'house-old-tables', 'ask', 'Tables of plugins that are gone: ' . count( $rest ), $t::join( $rest ) . '. No plugin or theme here names them.' . $have . ' Make a backup, then ask the hosting company for an export of these tables, and to delete them.' );
 		}
 		return $out;
 	}
@@ -721,6 +723,8 @@ class GuardNgin_Check_Housekeeping {
 			array( 'rest', 'smush_dir_images', array( 'wp-smushit', 'wp-smush-pro' ) ),
 			array( 'rest', 'wpr_(rucss|rocket_cache|above_the_fold|lazy_render|preload_fonts)', array( 'wp-rocket' ) ),
 		);
+		// lane redirect: while GuardNgin takes its list over, Redirection is at work, whatever is in the folder of the plugins.
+		GuardNgin_Redirect_Move::busy() && $plugins[] = 'redirection';
 		$out = array();
 		foreach ( $tables as $table ) {
 			$name = 0 === strpos( $table, $prefix ) ? substr( $table, strlen( $prefix ) ) : '';

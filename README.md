@@ -177,7 +177,7 @@ It gets the header with the mark, the tabs and the width of the page. Rows, butt
 
 ## Clean-up after removed plugins
 
-`GuardNgin_Clean*`. `GuardNgin_Clean_List` has the names of tables, settings, timed jobs and folders of 24 plugins, measured with the real plugins from wordpress.org. What is not in the list is only shown.
+`GuardNgin_Clean*`. `GuardNgin_Clean_List` has the names of tables, settings, timed jobs and folders of 25 plugins, measured with the real plugins from wordpress.org. What is not in the list is only shown.
 
 1. **Proof**: no folder of the plugin or its family is there, no plugin (also none that is switched off), theme, loader or saved snippet names what is left in its code (a file with another ending, such as `.module` or `.class`, counts when there is PHP in it), no page, widget or page builder has one of its short codes or blocks (`shows` in the list, unless another plugin answers it now), the option `guardngin_cache_old` does not name the plugin (then Undo of the change to WP Rocket still needs its rests), every file of code could be read (`GuardNgin_Clean_List::MENTIONS` has the plugins that only name it, for example UpdraftPlus in its list of tables to skip), and there is no open sign of a break-in.
 2. **Copy** in the table `<prefix>guardngin_copy`: packed, read back, compared with SHA-256 of every packet, and again with the original before the end. Limits: 200 MB of rows and 50 MB packed for one plugin, 150 MB for all. What is larger stays, and the point tells it to the team: GuardNgin deletes only what it has copied itself and can bring back.
@@ -259,6 +259,10 @@ Status: `urgent`, `todo` or `info`. The ids that are urgent are in `GuardNgin_Ev
 ## Time
 
 Shared hosting stops PHP after 30 seconds. One request of a check works for about 10 seconds and waits for nothing longer than 18 seconds after its work began. The start of WordPress comes on top: with 8 seconds for a page the longest request of a night had 26.8 seconds, and it was one of the checks.
+
+A request also ends when its memory gets short: when less than a quarter of `memory_limit` is free (16 MB at least, 32 MB at most) and the work has added 4 MB since its first piece. The next one begins without what this one has collected. A website whose other plugins use nearly all of it is not helped by that, so there the work goes on. Such requests do not count as "it takes too long", and after 30 of them in one step only the time counts. `GuardNgin_Job::more( 6 )`, a question with a time of its own, never looks at the memory.
+
+The search for plugins that use the address of a PHP file in a cache folder reads all code only once. After that every plugin and theme has a sum of its own (the times of the PHP and CSS files at its top), and only one that is new or has changed is read again. A new version of GuardNgin reads all of it once more.
 
 A fix that waits for the server (the rules in uploads and in the cache folders) needs up to 25 seconds, so a round starts it only in the first second of a request. `GuardNgin_Job::left()` counts from the start of the request and ends at 26: later no other cache folder begins, and no question waits longer. A test that this cut short says nothing about the server: the rule goes out, and the next night tries it again.
 A step gets the job, keeps its place in `$job->data`, and returns its items, or null to go on in the next request. Do at least one piece of work before asking `GuardNgin_Job::more()`.
@@ -747,6 +751,27 @@ Only a release counts, never a tag or a branch. When GitHub does not answer the 
 - `PUBLIC_KEY` is empty: no updates at all, only "Upload plugin" by hand.
 - Private key lost, or in wrong hands: make a new pair and upload the new version by hand on every site.
 - Not covered: a zip that an administrator uploads by hand is not checked.
+
+## Redirects (1.5.0)
+
+`GuardNgin_Redirects` is in every request and small. Everything else (`GuardNgin_Redirect_*`: list, test, slugs, care, move, out, rest) is loaded only when somebody works with the list. Table `<prefix>guardngin_redirects`, and `<prefix>guardngin_missed` for addresses that visitors do not find.
+
+- **For a visitor.** One hook on `template_redirect`, at -1000. A page that exists costs no question to the database, one that does not exist costs one, with an index. The only redirects in front of a page that exists come from the plugin Redirection. A redirect is never kept by a cache (`nocache_headers()`, `DONOTCACHEPAGE`).
+- **Before it is saved** GuardNgin asks its own website: is there a page at the old address, does the new one open, does it go in a circle? `X-GuardNgin-Look` with a key of the website switches all redirects off for that one request. Another website is opened once, when a person saves it, and never at night.
+- **Another website** needs a yes. The yes is kept with a sum over old and new address (`okay`). When somebody writes another address into the table past GuardNgin, the sum is wrong: nobody is sent there, and `redirect-other` is a sign of a break-in.
+- **By itself at night** (`redirect-found`): asked on two days, exactly one page has the same last part, and this website itself proves the address: a page in the trash, an old name that WordPress remembers, `/kind/name/` of a kind that no plugin knows any more, a file of the media library, or a link on an own page or in a menu. Nothing that a request says is a proof, also not its `Referer`. Everything else is a suggestion on the page. 302 at first, 301 after 30 days, 25 in a night, 200 at most.
+- **Killed at night.** `redirect-found` and `redirect-tidy` write their line in History before the first change (`GuardNgin_Fixes::note()`): the last id of the list, or the redirects as they were. A later request finds by that what was really done, and closes the line with an Undo for exactly these. Without the line nothing is changed.
+- **Every hour** (`GuardNgin_Again`) the list only looks, at 20 redirects with a problem at most. It repairs nothing then.
+- **From Redirection** (`GuardNgin_Redirect_Move`). The copies wait in the table with `active = 2`, where no visitor sees them. Every address is asked twice: as it is now, and with the copies. All the same: Redirection is switched off, and a part of the addresses is asked again. The page does it in pieces, and without the page the timer `guardngin_redirect_move_on` goes on, one website of a server at a time. What cannot be proven (conditions, a random post, its settings for https, www and headers) stops it before it begins.
+- `guardngin_redirect_move` keeps the phase. After the change it is `done`, with a sum of the list of Redirection. `GuardNgin_Clean_List::ready()` asks for both: the tables of Redirection can be cleaned up only while its list is the one that was taken over.
+- Undo compares both lists first. A plugin that was deleted and installed again has an empty list, and the redirects in GuardNgin are the only ones then. They stay.
+- The plugin Redirection is active: GuardNgin makes no redirects by itself and counts no addresses.
+- `uninstall.php` leaves the table with the redirects, unless the box on the page is ticked (`guardngin_redirect_leave`) or `GUARDNGIN_REMOVE_ALL` is true in wp-config.php.
+- A web server that answers "not found" for a picture itself never asks WordPress. GuardNgin says so when such a redirect is saved.
+
+### Back to 1.4.1 or older
+
+The older version does not know the list, so no redirect works. Before that: History, Undo of "Take the redirects over from the plugin Redirection", or save the list as a file for Redirection (GuardNgin > Redirects) and load it there.
 
 ## Comments, copies of All-In-One Security, WP Rocket (1.4.1)
 

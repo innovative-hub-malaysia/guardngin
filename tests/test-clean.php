@@ -149,7 +149,8 @@ group( 'clean: the list', static function () {
 	foreach ( $l::all() as $slug => $p ) {
 		$p = $l::one( $slug );
 		foreach ( $never as $name ) {
-			$l::fits( $p['tables'], $name, true ) && $hits[] = $slug . ' ' . $name;
+			// lane redirect: only after GuardNgin took the redirects over, see "redirect: the move".
+			$l::fits( $p['tables'], $name, true ) && 'redirection redirection_items' !== "$slug $name" && $hits[] = $slug . ' ' . $name;
 		}
 		foreach ( $keep as $name ) {
 			$l::fits( $p['options'], $name ) && $hits[] = $slug . ' ' . $name;

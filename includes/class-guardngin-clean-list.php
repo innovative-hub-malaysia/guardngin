@@ -5,10 +5,13 @@
  *
  * Every line was compared on 2027-01-01 with the real plugin from wordpress.org: installed, used, deleted, and what stayed was
  * counted. Not in the list on purpose, because a person wrote it, or it is a copy or a proof:
- * - redirects (Redirection, Rank Math), titles and texts for Google (Yoast, Rank Math), numbers of visitors (WP Statistics)
+ * - redirects of Rank Math, titles and texts for Google (Yoast, Rank Math), numbers of visitors (WP Statistics)
  * - enquiries, orders, users and files of visitors of any plugin
  * - backups (ai1wm-backups, aiowps_backups, ithemes-security, wp-file-manager), files that Defender locked away
  * - lists of sent emails: GuardNgin looks back into them
+ *
+ * The redirects of the plugin Redirection were written by a person too. They are in the list only after GuardNgin took them over,
+ * see ready().
  *
  * @package GuardNgin
  */
@@ -176,6 +179,15 @@ class GuardNgin_Clean_List {
 				'options' => 'wp[_-]smush[_-].+',
 				'jobs'    => 'wp_smush_\w+',
 			),
+			// lane redirect: see ready().
+			'redirection'   => array(
+				'name'    => 'Redirection',
+				'by'      => array( 'redirection' ),
+				'signs'   => array( 'redirection_' ),
+				'tables'  => 'redirection_(?:items|groups|logs|404|modules)',
+				'options' => 'redirection_(?:options|post|root|index|lookup)',
+				'jobs'    => 'redirection_log_delete',
+			),
 			'yarpp'         => array(
 				'name'    => 'YARPP',
 				'by'      => array( 'yet-another-related-posts', 'yarpp' ),
@@ -323,6 +335,16 @@ class GuardNgin_Clean_List {
 	}
 
 	/**
+	 * Has nobody any need for what this plugin left? With Redirection that is so when GuardNgin has its redirects.
+	 *
+	 * @param string $slug Name in the list.
+	 * @return bool
+	 */
+	public static function ready( $slug ) {
+		return 'redirection' !== $slug || GuardNgin_Redirect_Move::over(); // lane redirect
+	}
+
+	/**
 	 * Does this list have a point of its own for a table? Then the point for tables of removed plugins does not repeat it.
 	 *
 	 * @param string $table  Full name.
@@ -330,9 +352,9 @@ class GuardNgin_Clean_List {
 	 * @return bool
 	 */
 	public static function has_table( $table, $prefix ) {
-		foreach ( self::$points && 0 === strpos( $table, $prefix ) ? self::all() : array() as $p ) {
+		foreach ( self::$points && 0 === strpos( $table, $prefix ) ? self::all() : array() as $slug => $p ) {
 			if ( isset( $p['tables'] ) && self::fits( $p['tables'], substr( $table, strlen( $prefix ) ), true ) ) {
-				return true;
+				return self::ready( $slug );
 			}
 		}
 		return false;

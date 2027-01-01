@@ -27,6 +27,16 @@ class GuardNgin_Job {
 	const SLICES = 60;
 
 	/**
+	 * MB that a request keeps free: a quarter of memory_limit, but not less than the first number and not more than the second. The
+	 * largest answer of wordpress.org and what WordPress does at the end of a request must fit in.
+	 */
+	const SPARE = array( 16, 32 );
+	/** So many MB must have been added since the first piece of a request, or the next request would have no more room than this one. */
+	const GAIN = 4;
+	/** So many requests of one step may end early because of the memory. After that only the time counts, as before. */
+	const SHORT = 30;
+
+	/**
 	 * Step now.
 	 *
 	 * @var int
@@ -69,6 +79,13 @@ class GuardNgin_Job {
 	public $slices = 0;
 
 	/**
+	 * Requests of the step now that ended early because of the memory. They are no sign that it takes too long.
+	 *
+	 * @var int
+	 */
+	public $short = 0;
+
+	/**
 	 * Requests in a row that died in this place.
 	 *
 	 * @var int
@@ -88,6 +105,20 @@ class GuardNgin_Job {
 	 * @var array|null
 	 */
 	private static $clock = null;
+
+	/**
+	 * Memory of this request: limit in bytes, use at the first question, does it count now, and was it the reason of the last "no"?
+	 *
+	 * @var array
+	 */
+	private static $room = array( 'limit' => 0, 'first' => null, 'on' => false, 'no' => false );
+
+	/**
+	 * The use of memory, for the tests: a function that gives it in bytes. Null = PHP says it.
+	 *
+	 * @var callable|null
+	 */
+	public static $use = null;
 
 	/**
 	 * Jobs of a read-only run, which may not save anything.
@@ -136,16 +167,72 @@ class GuardNgin_Job {
 	 */
 	public static function clock( $soft = self::SOFT ) {
 		self::$clock = null === $soft ? null : array( microtime( true ), $soft );
+		self::$room  = array( 'limit' => GuardNgin_Tools::bytes( (string) GuardNgin_Sight::ask( 'ini_get', 'memory_limit' ) ), 'first' => null, 'on' => true, 'no' => false );
 	}
 
 	/**
-	 * Is there time for one more piece?
+	 * Is there time for one more piece, and room in the memory? Whoever asks has done a piece and has kept its place, or does one after a
+	 * yes: the first answer about the memory is always yes.
 	 *
-	 * @param float|null $soft Another limit, for work that cannot be stopped.
+	 * @param float|null $soft Another limit, for work that cannot be stopped, or that must not begin late. Then only the time counts.
 	 * @return bool
 	 */
 	public static function more( $soft = null ) {
-		return ! self::$clock || microtime( true ) - self::$clock[0] < ( null === $soft ? self::$clock[1] : min( $soft, self::$clock[1] ) );
+		if ( ! self::$clock ) {
+			return true;
+		}
+		self::$room['no'] = false;
+		if ( microtime( true ) - self::$clock[0] >= ( null === $soft ? self::$clock[1] : min( $soft, self::$clock[1] ) ) ) {
+			return false;
+		}
+		self::$room['no'] = null === $soft && self::$room['on'] && self::is_full();
+		return ! self::$room['no'];
+	}
+
+	/**
+	 * Does the memory of this request get short, and would the next request have more?
+	 *
+	 * A website can use nearly all of it before GuardNgin does anything. A new request does not help there, so the work goes on, as far as it
+	 * comes. What helps is to begin again without the things that this request has collected.
+	 *
+	 * @return bool
+	 */
+	private static function is_full() {
+		if ( self::$room['limit'] <= 0 || ( ! self::$use && ! function_exists( 'memory_get_usage' ) ) ) {
+			return false; // The hosting company has switched off the question.
+		}
+		$use = self::$use ? call_user_func( self::$use ) : memory_get_usage( true );
+		if ( null === self::$room['first'] ) {
+			self::$room['first'] = $use;
+		}
+		$is = static function ( $use ) {
+			$free = max( self::SPARE[0] * MB_IN_BYTES, min( self::SPARE[1] * MB_IN_BYTES, self::$room['limit'] / 4 ) );
+			return self::$room['limit'] - $use < $free && $use - self::$room['first'] >= self::GAIN * MB_IN_BYTES;
+		};
+		if ( ! $is( $use ) || self::$use || ! function_exists( 'gc_mem_caches' ) ) {
+			return $is( $use );
+		}
+		// PHP keeps memory that nobody uses any more, and gives it back only when somebody asks.
+		gc_mem_caches();
+		return $is( memory_get_usage( true ) );
+	}
+
+	/**
+	 * Has the memory ended the work, and not the time?
+	 *
+	 * @return bool
+	 */
+	public static function is_short() {
+		return self::$room['no'];
+	}
+
+	/**
+	 * May the memory end the work of this step?
+	 *
+	 * @param bool $on No = only the time.
+	 */
+	public static function watch( $on ) {
+		self::$room['on'] = $on;
 	}
 
 	/**

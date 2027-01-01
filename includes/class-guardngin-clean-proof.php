@@ -68,6 +68,9 @@ class GuardNgin_Clean_Proof {
 	 */
 	public static function gone( $slug ) {
 		$all = self::plugins();
+		if ( ! GuardNgin_Clean_List::ready( $slug ) ) {
+			return false;
+		}
 		foreach ( null === $all ? array() : $all as $name ) {
 			foreach ( GuardNgin_Clean_List::one( $slug )['by'] as $by ) {
 				if ( false !== strpos( $name, $by ) ) {

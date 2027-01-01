@@ -49,7 +49,7 @@ class GuardNgin_Again {
 		'settings'     => array( 'run' ),
 		'housekeeping' => array( 'home' ),
 		'forms'        => array( 'cf7', 'divi', 'others' ),
-		'content'      => array( 'links', 'not_found', 'robots', 'sitemap', 'tests' ),
+		'content'      => array( 'links', 'not_found', 'robots', 'sitemap', 'tests', /* lane redirect */ 'redirects' ),
 		'errors'       => array( 'logs', 'timer' ),
 		'maillog'      => array( 'run' ),
 		'vault'        => array( 'here', 'unsent' ),

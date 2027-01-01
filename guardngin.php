@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Website care: checks backup, cache, PHP, forms, updates, security, speed, settings, clean-up, email records and content. Fixes the safe things by itself.
- * Version:           1.4.1
+ * Version:           1.5.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.4.1' );
+define( 'GUARDNGIN_VERSION', '1.5.0' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -54,6 +54,8 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-clean-timer.php';
 // lane quiet
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-again.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-output.php';
+// lane redirect.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
 
 GuardNgin_Updates::init();
 GuardNgin_Formtest::init();
@@ -68,6 +70,8 @@ GuardNgin_Clean_Timer::init(); // lane clean.
 // lane quiet
 GuardNgin_Again::init();
 GuardNgin_Output::init();
+// lane redirect.
+GuardNgin_Redirects::init();
 
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
@@ -125,6 +129,9 @@ function guardngin_load_checks() {
 if ( is_admin() ) {
 	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 	GuardNgin_Admin::init();
+	// lane redirect.
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
+	GuardNgin_Redirect_Page::init();
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {

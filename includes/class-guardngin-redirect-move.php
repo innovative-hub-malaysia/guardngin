@@ -1,0 +1,1020 @@
+<?php
+/**
+ * Takes the redirects over from the plugin "Redirection", so that it is not needed any more.
+ *
+ * 1. Read its list. What GuardNgin cannot do is named, and then Redirection stays as it is.
+ * 2. Copy the list. The copies wait: no visitor sees them.
+ * 3. Ask every address two times from outside: as a visitor, whom Redirection answers, and with a header that only this website knows,
+ *    where Redirection steps back and the copies answer. Both answers must be the same.
+ * 4. Only then: the copies on, Redirection off, and some addresses once more as a visitor. Not the same: Redirection on again.
+ *
+ * Between two steps both are on, never none of them. So PHP can be killed at any moment. The tables of Redirection are never touched.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/class-guardngin-text.php';
+
+/**
+ * Class GuardNgin_Redirect_Move
+ */
+class GuardNgin_Redirect_Move {
+
+	/** Option: phase (test, stuck, ready), time, sum = picture of the list of Redirection, all, bad, why. */
+	const STATE = 'guardngin_redirect_move';
+
+	/** Timer. */
+	const TIMER = GuardNgin_Redirects::MOVE;
+
+	/** The other plugin. */
+	const PLUGIN = 'redirection/redirection.php';
+
+	/** Seconds for one piece of the test. */
+	const PIECE = 12;
+
+	/** So many addresses are asked once more after the change. */
+	const LAST = 25;
+
+	// ---------------------------------------------------------------- Read.
+
+	/**
+	 * Is Redirection at work here? Whoever deletes its folder by FTP leaves it in the list of active plugins, and WordPress does not load it.
+	 *
+	 * @return string Empty = not here, one = this website, all = the whole network.
+	 */
+	public static function here() {
+		$net = is_multisite() && isset( ( (array) get_site_option( 'active_sitewide_plugins' ) )[ self::PLUGIN ] );
+		$is  = $net ? 'all' : ( in_array( self::PLUGIN, (array) get_option( 'active_plugins', array() ), true ) ? 'one' : '' );
+		if ( '' === $is || GuardNgin_Redirects::other() ) {
+			return $is;
+		}
+		$gone = GuardNgin_Sight::aside(
+			static function () {
+				return GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/' . self::PLUGIN );
+			}
+		);
+		return $gone ? '' : $is;
+	}
+
+	/**
+	 * Name of one of its tables.
+	 *
+	 * @param string $what items, groups, logs.
+	 * @return string
+	 */
+	private static function table( $what ) {
+		global $wpdb;
+		return $wpdb->prefix . 'redirection_' . $what;
+	}
+
+	/**
+	 * A picture of its list. Another one = somebody changed something.
+	 *
+	 * @return string Empty when it cannot be read.
+	 */
+	public static function sum() {
+		global $wpdb;
+		$row = $wpdb->get_row( 'SELECT COUNT(*) n, MAX(id) m, SUM(CRC32(CONCAT_WS(\'|\', id, url, match_data, regex, position, group_id, status, action_type, action_code, action_data, match_type, title))) s FROM `' . self::table( 'items' ) . '`' ); // phpcs:ignore WordPress.DB -- own words.
+		return $row ? $row->n . '-' . $row->m . '-' . $row->s : '';
+	}
+
+	/**
+	 * Read its list and say what can be taken over.
+	 *
+	 * @return array rows = redirects for the own table, no = what cannot be taken over (old, why), stop = reasons that are not about one redirect,
+	 *               hosts = other websites, off = how many are off, gone = off and not possible, all = how many it has, null = it cannot be read.
+	 */
+	public static function read() {
+		global $wpdb;
+		$out   = array( 'rows' => array(), 'no' => array(), 'stop' => array(), 'hosts' => array(), 'off' => 0, 'gone' => 0, 'all' => null );
+		$items = $wpdb->get_results( 'SELECT * FROM `' . self::table( 'items' ) . '`' ); // phpcs:ignore WordPress.DB
+		$items = $wpdb->last_error ? null : $items; // An error looks like an empty list.
+		$group = array();
+		foreach ( (array) $wpdb->get_results( 'SELECT * FROM `' . self::table( 'groups' ) . '`' ) as $one ) { // phpcs:ignore WordPress.DB
+			$group[ (int) $one->id ] = $one;
+		}
+		$set = get_option( 'redirection_options' );
+		$set = is_array( $set ) ? $set : array();
+		if ( ! is_array( $items ) || ( $items && ! property_exists( $items[0], 'match_data' ) ) ) {
+			$out['stop'][] = 'The list of Redirection cannot be read. Update Redirection first, and open its page once.';
+			return $out;
+		}
+		$out['all']  = count( $items );
+		$out['stop'] = self::stops( $set );
+		// In the order in which Redirection looks at them. Those for "not found" only come last there.
+		usort(
+			$items,
+			static function ( $a, $b ) {
+				return array( 'page' === $a->match_type, (int) $a->position, (int) $a->id ) <=> array( 'page' === $b->match_type, (int) $b->position, (int) $b->id );
+			}
+		);
+		$free = true; // No pattern came yet that stays a pattern.
+		foreach ( $items as $n => $item ) {
+			$in  = isset( $group[ (int) $item->group_id ] ) ? $group[ (int) $item->group_id ] : null;
+			$on  = 'enabled' === $item->status;
+			$row = self::convert( $item, $set, $free );
+			if ( is_object( $row ) && $on && $in && 1 !== (int) $in->module_id ) {
+				$row = 'It is in a group for the file of the server (' . ( 2 === (int) $in->module_id ? 'Apache' : 'Nginx' ) . '), not in WordPress.';
+			}
+			if ( ! is_object( $row ) ) {
+				$on ? $out['no'][] = array( self::short( $item->url ), $row ) : ++$out['gone'];
+				continue;
+			}
+			$free         = $free && ! ( $on && 'regex' === $row->kind );
+			$row->place   = $n + 1;
+			$row->part    = $in ? GuardNgin_Redirect_List::words( $in->name, 50 ) : '';
+			$row->active  = $on ? 2 : 3;
+			$out['off']  += $on ? 0 : 1;
+			$out['rows'][] = $row;
+			if ( $on && $row->code >= 300 && $row->code < 400 && ! GuardNgin_Redirects::is_own( GuardNgin_Redirects::absolute( $row->new ) ) ) {
+				$host                  = (string) wp_parse_url( $row->new, PHP_URL_HOST );
+				$out['hosts'][ $host ] = ( isset( $out['hosts'][ $host ] ) ? $out['hosts'][ $host ] : 0 ) + 1;
+			}
+		}
+		self::never( $out['rows'] );
+		return $out;
+	}
+
+	/**
+	 * Settings of Redirection that do something for the whole website.
+	 *
+	 * @param array $set Its settings.
+	 * @return array Sentences.
+	 */
+	private static function stops( $set ) {
+		$out  = array();
+		$says = array(
+			'https'            => 'Redirection sends every visitor from http to https. Do that in WordPress or at the hosting company first, and switch it off in Redirection.',
+			'preferred_domain' => 'Redirection adds or removes "www" for every visitor. Let the hosting company do that first, and switch it off in Redirection.',
+			'aliases'          => 'Redirection sends visitors of other domains to this website. Let the hosting company do that first.',
+			'relocate'         => 'Redirection sends the whole website to another domain.',
+			'permalinks'       => 'Redirection knows an old form of all addresses ("permalink migration"). GuardNgin has nothing like that.',
+			'headers'          => 'Redirection sends HTTP headers of its own with every page. GuardNgin does not do that.',
+		);
+		foreach ( $says as $name => $text ) {
+			if ( ! empty( $set[ $name ] ) ) {
+				$out[] = $text;
+			}
+		}
+		if ( 'all' === self::here() ) {
+			$out[] = 'Redirection is active for the whole network. Its administrator has to activate it for each website alone first.';
+		}
+		return $out;
+	}
+
+	/**
+	 * One redirect of Redirection as a row of the own table.
+	 *
+	 * @param object $item Its row.
+	 * @param array  $set  Its settings.
+	 * @param bool   $easy May a pattern become "everything below"? Not when another pattern comes before it.
+	 * @return object|string Row, or why it is not possible.
+	 */
+	public static function convert( $item, $set, $easy = true ) {
+		$why = array(
+			'login'    => 'It depends on who is logged in.',
+			'role'     => 'It depends on who is logged in.',
+			'agent'    => 'It depends on the browser.',
+			'referrer' => 'It depends on where the visitor comes from.',
+			'cookie'   => 'It depends on a cookie.',
+			'header'   => 'It depends on an HTTP header.',
+			'ip'       => 'It depends on the IP address.',
+			'language' => 'It depends on the language of the browser.',
+			'server'   => 'It is for another domain.',
+			'custom'   => 'It depends on other code of this website.',
+		);
+		$type = '' === $item->match_type ? 'url' : $item->match_type;
+		if ( ! in_array( $type, array( 'url', 'page' ), true ) ) {
+			return isset( $why[ $type ] ) ? $why[ $type ] : 'It has a condition that GuardNgin does not know (' . sanitize_key( $type ) . ').';
+		}
+		$do = $item->action_type;
+		if ( 'random' === $do ) {
+			return 'It leads to a random post.';
+		}
+		if ( 'pass' === $do ) {
+			return 'It shows another page under the old address ("pass-through").';
+		}
+		if ( ! in_array( $do, array( 'url', 'error', 'nothing' ), true ) ) {
+			return 'GuardNgin does not know what it does (' . sanitize_key( $do ) . ').';
+		}
+		$code = 'nothing' === $do ? 0 : (int) $item->action_code;
+		if ( ! in_array( $code, GuardNgin_Redirect_List::MORE, true ) || ( 'url' === $do && ( $code < 300 || $code > 399 ) ) || ( 'error' === $do && $code < 400 ) ) {
+			return 'It answers with the code ' . $code . ', which GuardNgin does not have.';
+		}
+		$data = json_decode( (string) $item->match_data, true );
+		$flag = ( isset( $data['source'] ) && is_array( $data['source'] ) ? $data['source'] : array() ) + $set + array( 'flag_query' => 'exact', 'flag_case' => false, 'flag_trailing' => false );
+		$new  = '';
+		if ( 'url' === $do ) {
+			$new = (string) $item->action_data;
+			if ( 'page' === $type ) {
+				$data = is_serialized( $new ) ? @unserialize( trim( $new ), array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore -- no objects.
+				$new  = is_array( $data ) && isset( $data['url'] ) ? (string) $data['url'] : '';
+			}
+			if ( '' === $new ) {
+				return 'It has no new address.';
+			}
+			if ( preg_match( '~\[(userid|userlogin|unixtime|md5|upper|lower|dashes|underscores)|%user\w+%~', $new ) ) {
+				return 'It puts something into the new address that is different for every visitor.';
+			}
+			if ( ! preg_match( '~^(https?://[^/?#$]+([/?#]|$)|/(?!/))~i', $new ) ) {
+				return 'Its new address is not complete: ' . self::short( $new );
+			}
+		}
+		$query = array( 'exact' => 'exact', 'exactorder' => 'order', 'ignore' => 'drop', 'pass' => 'any' );
+		$row   = (object) array(
+			'old'    => '',
+			'new'    => $new,
+			'kind'   => 'one',
+			'code'   => $code,
+			'query'  => isset( $query[ $flag['flag_query'] ] ) ? $query[ $flag['flag_query'] ] : 'exact',
+			'strict' => ( $flag['flag_case'] ? 0 : 1 ) | ( $flag['flag_trailing'] ? 0 : 2 ),
+			'early'  => 'page' === $type ? 0 : 2,
+			'place'  => 0,
+			'visits' => (int) $item->last_count,
+			'last'   => preg_match( '~^(19[89]|2)~', (string) $item->last_access ) ? $item->last_access : null,
+			'note'   => GuardNgin_Redirect_List::words( (string) $item->title, 190 ),
+			'made'   => 'move',
+			'ref'    => (int) $item->id,
+			'okay'   => '',
+			'fault'  => '',
+		);
+		if ( $item->regex ) {
+			$row->kind  = 'regex';
+			$row->old   = (string) $item->url;
+			$row->query = 'exact';
+			if ( false === @preg_match( GuardNgin_Redirects::pattern( $row ), '/' ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+				return 'Its pattern has a mistake, so it does nothing: ' . self::short( $row->old );
+			}
+			$easy && self::easy( $row );
+			if ( 'regex' === $row->kind && ! self::examples( $row ) ) {
+				return 'Its pattern is too difficult to test: ' . self::short( $row->old );
+			}
+		} else {
+			if ( preg_match( '~^https?://~i', $item->url ) && ! GuardNgin_Redirects::is_own( $item->url ) ) {
+				return $why['server'];
+			}
+			list( $path, $q ) = GuardNgin_Redirects::parts( $item->url );
+			$row->old         = GuardNgin_Redirects::coded( $path ) . ( '' === $q ? '' : '?' . $q );
+		}
+		if ( strlen( $row->old ) > GuardNgin_Redirects::LONG || strlen( $row->new ) > GuardNgin_Redirects::LONG ) {
+			return 'Its address is too long.';
+		}
+		return $row;
+	}
+
+	/**
+	 * Most patterns only say "everything below". Then no pattern is needed, and it costs nothing for the other pages.
+	 *
+	 * @param object $row Redirect with a pattern. It is changed.
+	 */
+	private static function easy( $row ) {
+		if ( ! preg_match( '~^\^((?:/|\\\\[/.-]|[a-z0-9_-]|%[0-9a-f]{2})+?)(\(\.\*\)\$?|\.\*\$?|/\?\$|\$)?$~iD', $row->old, $m ) ) {
+			return;
+		}
+		$path = preg_replace( '~\\\\(.)~', '$1', $m[1] );
+		$end  = isset( $m[2] ) ? rtrim( $m[2], '$' ) : 'none';
+		$to   = $row->new;
+		$slash = '/' === substr( $path, -1 ) && strlen( $path ) > 1;
+		if ( 0 === strpos( ltrim( $end ), '/?' ) ) {
+			// ^/old/?$
+			if ( ! preg_match( '~[$\\\\]\d~', $to ) && '/' !== $path ) {
+				$row->kind   = 'one';
+				$row->strict = $row->strict & 1;
+			}
+		} elseif ( '' === $end && isset( $m[2] ) ) {
+			// ^/old$
+			if ( ! preg_match( '~[$\\\\]\d~', $to ) && '/' !== $path ) {
+				$row->kind   = 'one';
+				$row->strict = $row->strict | 2;
+			}
+		} elseif ( $slash && '(.*)' === $end && preg_match( '~^[^$\\\\]*/\$1$~D', $to ) && false === strpos( $to, '?' ) ) {
+			// ^/old/(.*) to /new/$1
+			$row->kind = 'rest';
+			$row->new  = substr( $to, 0, -2 );
+		} elseif ( $slash && 'none' === $end && preg_match( '~^[^$\\\\?#]*/$~D', $to ) ) {
+			// ^/old/ to /new/: only this piece is exchanged.
+			$row->kind = 'rest';
+		} elseif ( $slash && in_array( $end, array( '.*', '(.*)' ), true ) && ! preg_match( '~[$\\\\]\d~', $to ) ) {
+			// ^/old/.* to /new/
+			$row->kind = 'all';
+		}
+		if ( 'regex' !== $row->kind ) {
+			list( $path ) = GuardNgin_Redirects::parts( $path );
+			$row->old     = GuardNgin_Redirects::coded( $path );
+			$row->query   = 'one' === $row->kind ? 'exact' : ( 'rest' === $row->kind ? 'any' : 'drop' );
+			$row->strict  = 'one' === $row->kind ? $row->strict : $row->strict | 2;
+		}
+	}
+
+	/**
+	 * Does the first one take everything that the second one could take? Asked with the kinds of addresses that make a difference:
+	 * with and without the slash, in capitals, with one more part in the query, and with its parts in another order.
+	 *
+	 * @param object $first Redirect that comes earlier.
+	 * @param string $path  Path of the second one.
+	 * @param string $query Its query.
+	 * @param object $row   The second one.
+	 * @return bool
+	 */
+	private static function covers( $first, $path, $query, $row ) {
+		$paths = array( $path );
+		if ( ! ( $row->strict & 2 ) && '/' !== $path ) {
+			$paths = array( rtrim( $path, '/' ), rtrim( $path, '/' ) . '/' );
+		}
+		if ( ! ( $row->strict & 1 ) ) {
+			foreach ( $paths as $one ) {
+				$paths[] = strtoupper( $one );
+				$paths[] = strtolower( $one );
+			}
+		}
+		$queries = array( $query );
+		if ( in_array( $row->query, array( 'any', 'drop' ), true ) ) {
+			$queries[] = ltrim( $query . '&gn=1', '&' );
+		} elseif ( 'exact' === $row->query && strpos( $query, '&' ) ) {
+			$queries[] = implode( '&', array_reverse( explode( '&', $query ) ) );
+		}
+		foreach ( $paths as $one ) {
+			foreach ( $queries as $with ) {
+				if ( ! GuardNgin_Redirects::fits( $first, $one, $with ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * A redirect that never works, because another one before it takes its address: it is copied, but it is off. GuardNgin has another order
+	 * than Redirection, the exact address first, and there it would begin to work.
+	 *
+	 * @param array $rows Redirects in the order of Redirection.
+	 */
+	private static function never( $rows ) {
+		$wide = array();
+		$seen = array();
+		foreach ( $rows as $row ) {
+			if ( 2 !== $row->active ) {
+				continue;
+			}
+			list( $path, $query ) = GuardNgin_Redirects::parts( $row->old );
+			$key                  = GuardNgin_Redirects::key( $path );
+			foreach ( 'regex' === $row->kind ? array() : array_merge( $wide, isset( $seen[ $key ] ) ? $seen[ $key ] : array() ) as $first ) {
+				if ( self::covers( $first, $path, $query, $row ) ) {
+					$row->active = 3;
+					$row->note   = GuardNgin_Redirect_List::words( 'Never used: another redirect takes this address first. ' . $row->note, 190 );
+					break;
+				}
+			}
+			if ( 2 === $row->active ) {
+				'one' === $row->kind ? $seen[ $key ][] = $row : $wide[] = $row;
+			}
+		}
+	}
+
+	/**
+	 * Addresses with which a redirect is tested. For a pattern: addresses that visitors have really asked for, and one that is made from it.
+	 *
+	 * @param object $row Redirect.
+	 * @return array Paths. Empty = the pattern is too difficult.
+	 */
+	public static function examples( $row ) {
+		global $wpdb;
+		if ( 'one' === $row->kind ) {
+			// A space can be written in two ways, and both have to answer as before.
+			list( $path, $query ) = GuardNgin_Redirects::parts( $row->old );
+			$query                = '' === $query ? '' : '?' . $query;
+			$more                 = strtr( $path, array( ' ' => '+', '+' => ' ' ) );
+			return $more === $path ? array( $row->old ) : array( $row->old, GuardNgin_Redirects::coded( $more ) . $query );
+		}
+		$out = array();
+		foreach ( (array) $wpdb->get_col( $wpdb->prepare( 'SELECT url FROM `' . self::table( 'logs' ) . '` WHERE redirection_id = %d ORDER BY id DESC LIMIT 20', $row->ref ) ) as $url ) { // phpcs:ignore WordPress.DB
+			list( $path, $query ) = GuardNgin_Redirects::parts( $url );
+			if ( GuardNgin_Redirects::fits( $row, $path, $query ) ) {
+				$out[ GuardNgin_Redirects::coded( $path ) . ( '' === $query ? '' : '?' . $query ) ] = 1;
+			}
+		}
+		$out  = array_slice( array_keys( $out ), 0, 3 );
+		$made = 'regex' === $row->kind ? array( self::example( rawurldecode( $row->old ), 1 ), self::example( rawurldecode( $row->old ), 2 ) ) : array( rtrim( $row->old, '/' ) . '/', rtrim( $row->old, '/' ) . '/guardngin-test/one?a=1' );
+		foreach ( $made as $url ) {
+			list( $path, $query ) = GuardNgin_Redirects::parts( (string) $url );
+			if ( null !== $url && GuardNgin_Redirects::fits( $row, $path, $query ) ) {
+				$out[] = GuardNgin_Redirects::coded( $path ) . ( '' === $query ? '' : '?' . $query );
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Make an address that fits a pattern. Only simple patterns; fits() decides afterwards if it is right.
+	 *
+	 * @param string $text Pattern.
+	 * @param int    $n    How often something comes that can come often.
+	 * @return string|null
+	 */
+	public static function example( $text, $n = 1 ) {
+		$open = '^' !== substr( $text, 0, 1 );
+		$at   = 0;
+		$out  = self::piece( $text, $at, $n );
+		if ( null === $out || $at < strlen( $text ) ) {
+			return null;
+		}
+		return '/' === substr( $out, 0, 1 ) ? $out : ( $open ? '/' . $out : null );
+	}
+
+	/**
+	 * A part of a pattern until its end or its bracket.
+	 *
+	 * @param string $text Pattern.
+	 * @param int    $at   Place.
+	 * @param int    $n    How often.
+	 * @return string|null
+	 */
+	private static function piece( $text, &$at, $n ) {
+		$out  = '';
+		$long = strlen( $text );
+		$skip = false; // Behind a "|": the first one is taken.
+		while ( $at < $long ) {
+			$c = $text[ $at++ ];
+			if ( ')' === $c ) {
+				--$at;
+				return $out;
+			}
+			if ( '|' === $c ) {
+				$skip = true;
+				continue;
+			}
+			if ( '^' === $c || '$' === $c ) {
+				continue;
+			}
+			if ( '(' === $c ) {
+				if ( '?' === substr( $text, $at, 1 ) ) {
+					if ( ':' !== substr( $text, $at + 1, 1 ) ) {
+						return null;
+					}
+					$at += 2;
+				}
+				$one = self::piece( $text, $at, $n );
+				if ( null === $one || ')' !== substr( $text, $at, 1 ) ) {
+					return null;
+				}
+				++$at;
+			} elseif ( '[' === $c ) {
+				if ( ! preg_match( '~\G(\^?)((?:\\\\.|[^\]\\\\])+)\]~', $text, $m, 0, $at ) ) {
+					return null;
+				}
+				$at += strlen( $m[0] );
+				$one = null;
+				foreach ( array( 'a', '1', 'A', '-', '_', '.', '/' ) as $try ) {
+					if ( null === $one && @preg_match( '~^[' . str_replace( '~', '\\~', $m[1] . $m[2] ) . ']$~', $try ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+						$one = $try;
+					}
+				}
+				if ( null === $one ) {
+					$one = '' === $m[1] && '\\' !== $m[2][0] ? $m[2][0] : null;
+				}
+				if ( null === $one ) {
+					return null;
+				}
+			} elseif ( '\\' === $c ) {
+				$c     = substr( $text, $at++, 1 );
+				$known = array( 'd' => '1', 'w' => 'a', 's' => ' ', 'D' => 'a', 'W' => '-', 'S' => 'a' );
+				if ( isset( $known[ $c ] ) ) {
+					$one = $known[ $c ];
+				} elseif ( '' !== $c && ! ctype_alnum( $c ) ) {
+					$one = $c;
+				} else {
+					return null;
+				}
+			} else {
+				$one = '.' === $c ? 'a' : $c;
+			}
+			$many = 1;
+			if ( preg_match( '~\G(?:([*+?])|\{(\d+)(?:,\d*)?\})[?+]?~', $text, $m, 0, $at ) ) {
+				$at  += strlen( $m[0] );
+				$many = '' !== $m[1] ? ( '?' === $m[1] ? $n - 1 : $n ) : (int) $m[2];
+			}
+			$out .= $skip ? '' : str_repeat( $one, min( 50, $many ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * A short piece for a person.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	private static function short( $url ) {
+		return GuardNgin_Redirect_List::words( GuardNgin_Redirects::plain( $url ), 90 );
+	}
+
+	// ---------------------------------------------------------------- Copy and test.
+
+	/**
+	 * Where is it?
+	 *
+	 * @return array phase, all, done, bad, why.
+	 */
+	public static function state() {
+		$is = get_option( self::STATE );
+		return ( is_array( $is ) ? $is : array() ) + array( 'phase' => '', 'time' => 0, 'sum' => '', 'by' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '' );
+	}
+
+	/**
+	 * Does somebody need the tables of Redirection now: the plugin itself, or the move?
+	 *
+	 * @return bool
+	 */
+	public static function busy() {
+		return '' !== self::here() || in_array( self::state()['phase'], array( 'copy', 'test', 'ready' ), true );
+	}
+
+	/**
+	 * Does GuardNgin have everything that is in the tables of Redirection? Only then the clean-up may offer to delete them. When
+	 * Redirection was at work again after the move and its list is another one now, they stay.
+	 *
+	 * @return bool
+	 */
+	public static function over() {
+		global $wpdb;
+		$is = self::state();
+		if ( 'done' !== $is['phase'] || '' !== self::here() ) {
+			return false;
+		}
+		$there = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table( 'items' ) ) ) );
+		if ( ! $there ) {
+			return '' === $wpdb->last_error; // Without that table the others have only the visits of old days.
+		}
+		return '' !== $is['sum'] && self::sum() === $is['sum'];
+	}
+
+	/**
+	 * Keep something about it.
+	 *
+	 * @param array $new New values.
+	 */
+	private static function keep( $new ) {
+		update_option( self::STATE, $new + array( 'time' => time() ) + self::state(), false );
+	}
+
+	/**
+	 * Begin: copy the list. The caller has the lock.
+	 *
+	 * @param array $hosts Other websites that the person has confirmed.
+	 * @return array ok, message.
+	 */
+	public static function start( $hosts ) {
+		global $wpdb;
+		if ( 'one' !== self::here() || ! GuardNgin_Redirect_List::ready() ) {
+			return array( 'ok' => false, 'message' => 'Redirection is not active on this website.' );
+		}
+		$sum  = self::sum();
+		$list = self::read();
+		if ( $list['stop'] || $list['no'] ) {
+			return array( 'ok' => false, 'message' => 'Not everything can be taken over, so Redirection stays.' );
+		}
+		if ( ! $list['all'] ) {
+			return array( 'ok' => false, 'message' => 'Redirection has no redirects, so there is nothing to take over. Switch it off under Plugins.' );
+		}
+		if ( array_diff( array_keys( $list['hosts'] ), $hosts ) ) {
+			return array( 'ok' => false, 'message' => 'Some redirects lead to other websites. Look at their names first.' );
+		}
+		$twin = self::twins( $list['rows'] );
+		if ( $twin ) {
+			return array( 'ok' => false, 'message' => 'These addresses have a redirect in GuardNgin already. Delete it there first: ' . GuardNgin_Tools::join( $twin, 5 ) . '.' );
+		}
+		self::cancel();
+		self::keep( array( 'phase' => 'copy', 'sum' => $sum, 'by' => is_user_logged_in() ? wp_get_current_user()->user_login : 'command line', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '' ) );
+		$n = 0;
+		foreach ( array_chunk( $list['rows'], 200 ) as $part ) {
+			$n += self::copy( $part );
+		}
+		if ( count( $list['rows'] ) !== $n ) {
+			self::cancel();
+			return array( 'ok' => false, 'message' => 'The database did not take all redirects. Nothing was changed.' );
+		}
+		self::keep( array( 'phase' => 'test', 'all' => (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . GuardNgin_Redirects::table() . '` WHERE active = 2' ) ) ); // phpcs:ignore WordPress.DB
+		self::plan();
+		return array( 'ok' => true, 'message' => $n . ' redirects are copied. Now every address is tested.' );
+	}
+
+	/**
+	 * Addresses that are in the own list too, with another end.
+	 *
+	 * @param array $rows Redirects.
+	 * @return array Addresses.
+	 */
+	private static function twins( $rows ) {
+		$out = array();
+		if ( GuardNgin_Redirects::state()['n'] ) {
+			foreach ( $rows as $row ) {
+				$twin = 'regex' === $row->kind || 2 !== $row->active ? null : GuardNgin_Redirect_List::same_old( $row );
+				if ( $twin && $twin->active ) {
+					$out[] = GuardNgin_Redirect_Test::read( $twin->old );
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Write some rows at once.
+	 *
+	 * @param array $rows Redirects.
+	 * @return int How many.
+	 */
+	private static function copy( $rows ) {
+		global $wpdb;
+		$g    = 'GuardNgin_Redirects';
+		$args = array();
+		foreach ( $rows as $row ) {
+			$row->okay = $row->code >= 300 && $row->code < 400 && ! $g::is_own( $g::absolute( $row->new ) ) ? $g::seal( $row ) : '';
+			$own       = 'regex' !== $row->kind && '/' === substr( $row->new, 0, 1 );
+			$to        = $g::parts( $row->new );
+			array_push( $args, $g::row_key( $row ), $own ? $g::key( $to[0], $g::query( $to[1] ) ) : '', $row->old, $row->new, $row->kind, $row->code, $row->query, $row->strict, $row->early, $row->place, $row->active, $row->visits, $row->last ? $row->last : '1970-01-01 00:00:00', $row->note, $row->part, 'move', $row->ref, $row->okay, gmdate( 'Y-m-d H:i:s' ) );
+		}
+		$one = '(%s, %s, %s, %s, %s, %d, %s, %d, %d, %d, %d, %d, %s, %s, %s, %s, %d, %s, %s)';
+		$n   = $wpdb->query( $wpdb->prepare( 'INSERT INTO `' . $g::table() . '` (k, t, old, new, kind, code, query, strict, early, place, active, visits, last, note, part, made, ref, okay, created) VALUES ' . implode( ',', array_fill( 0, count( $rows ), $one ) ), ...$args ) ); // phpcs:ignore WordPress.DB
+		return (int) $n;
+	}
+
+	/**
+	 * Take the copies away. Redirection was never touched.
+	 */
+	public static function cancel() {
+		global $wpdb;
+		if ( GuardNgin_Redirects::TABLES === GuardNgin_Redirects::state()['v'] ) {
+			$wpdb->query( 'DELETE FROM `' . GuardNgin_Redirects::table() . '` WHERE active > 1' ); // phpcs:ignore WordPress.DB
+		}
+		wp_clear_scheduled_hook( self::TIMER );
+		delete_option( self::STATE );
+	}
+
+	/** The next piece in some minutes, when nobody looks at the page. */
+	private static function plan() {
+		wp_next_scheduled( self::TIMER ) || wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::TIMER );
+	}
+
+	/** The timer. One website of a server at a time, and in the same short pieces as the checks. */
+	public static function on() {
+		guardngin_load_checks();
+		if ( ! in_array( self::state()['phase'], array( 'test', 'ready' ), true ) || ! GuardNgin_Schedule::may( self::TIMER ) ) {
+			return;
+		}
+		self::plan();
+		$lock = GuardNgin_Lock::take();
+		if ( $lock ) {
+			GuardNgin_Job::clock();
+			try {
+				self::part();
+			} finally {
+				GuardNgin_Job::clock( null );
+				GuardNgin_Lock::give( $lock );
+			}
+		}
+	}
+
+	/**
+	 * Test some addresses. After the last one Redirection is switched off, when everything is the same. The caller has the lock.
+	 *
+	 * @return array See state(), and message at the end.
+	 */
+	public static function part() {
+		global $wpdb;
+		$is    = self::state();
+		$table = GuardNgin_Redirects::table();
+		$until = time() + self::PIECE;
+		$begun = 'ready' === $is['phase'];
+		if ( ! in_array( $is['phase'], array( 'test', 'ready' ), true ) ) {
+			return $is;
+		}
+		if ( 'one' !== self::here() || self::sum() !== $is['sum'] ) {
+			self::cancel();
+			self::keep( array( 'phase' => 'stuck', 'why' => 'Somebody changed something in Redirection during the test. Nothing was switched. Start again.' ) );
+			return self::state();
+		}
+		while ( 'test' === $is['phase'] && time() < $until && GuardNgin_Job::more() ) {
+			$rows = (array) $wpdb->get_results( "SELECT * FROM `$table` WHERE active = 2 AND tested IS NULL ORDER BY id LIMIT 3" ); // phpcs:ignore WordPress.DB
+			if ( ! $rows ) {
+				$is['phase'] = $is['nbad'] ? 'stuck' : 'ready';
+				$is['why']   = $is['nbad'] ? 'Not every address answers the same with GuardNgin. Redirection stays on, and nothing was changed for visitors.' : '';
+				break;
+			}
+			foreach ( self::compare( $rows ) as $id => $r ) {
+				++$is['done'];
+				if ( $r['bad'] ) {
+					++$is['nbad'];
+					count( $is['bad'] ) < 30 && $is['bad'][] = $r['bad'];
+				}
+				$wpdb->update( $table, array( 'tested' => gmdate( 'Y-m-d H:i:s' ), 'early' => $r['early'], 'fault' => $r['bad'] ? 'differs' : '' ), array( 'id' => $id ) );
+			}
+			if ( $is['nbad'] >= 30 ) {
+				$is['phase'] = 'stuck';
+				$is['why']   = 'Many addresses answer in another way with GuardNgin, so the test was stopped. Redirection stays on, and nothing was changed for visitors.';
+			}
+			self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why' ) ) ) );
+		}
+		self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why' ) ) ) );
+		// The change has a test of its own. Without enough time for it, it is the next piece.
+		if ( 'ready' === $is['phase'] && ( $begun || time() < $until - self::PIECE / 2 ) ) {
+			$r = GuardNgin_Fixes::apply( 'redirect-move', $is['by'] );
+			return array( 'message' => $r['message'], 'ok' => $r['ok'] ) + self::state();
+		}
+		return self::state();
+	}
+
+	/**
+	 * Ask the addresses of some redirects, with Redirection and with the copies.
+	 *
+	 * @param array $rows Redirects.
+	 * @return array Id => early, bad = array( address, before, after ) or null.
+	 */
+	private static function compare( $rows ) {
+		$ask = array();
+		foreach ( $rows as $row ) {
+			foreach ( self::examples( $row ) as $n => $url ) {
+				$ask[ $row->id . ' ' . $n . ' a' ] = array( GuardNgin_Redirects::absolute( $url ), '', true );
+				$ask[ $row->id . ' ' . $n . ' b' ] = array( GuardNgin_Redirects::absolute( $url ), 'only', true );
+			}
+		}
+		$is  = GuardNgin_Redirect_Test::ask( $ask );
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[ $row->id ] = array( 'early' => (int) $row->early, 'bad' => null );
+			foreach ( $ask as $key => $one ) {
+				list( $id, $n, $side ) = explode( ' ', $key );
+				if ( (int) $id !== (int) $row->id || 'a' !== $side ) {
+					continue;
+				}
+				$a = $is[ $key ];
+				$b = $is[ "$id $n b" ];
+				if ( ! self::same( $a, $b ) ) {
+					// One slow answer is no difference.
+					$again = GuardNgin_Redirect_Test::ask( array( array( $one[0], '', true ), array( $one[0], 'only', true ) ) );
+					$a     = $again[0];
+					$b     = $again[1];
+				}
+				if ( ! self::same( $a, $b ) ) {
+					$out[ $row->id ]['bad'] = array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $a ), self::text( $b ) );
+				}
+				if ( 2 === (int) $row->early && 'one' === $row->kind && 0 === strpos( $b['page'], 'no' ) ) {
+					// There is no page, so nobody has to look before every page.
+					$out[ $row->id ]['early'] = 0;
+				}
+			}
+			if ( ! $out[ $row->id ]['bad'] && 2 === $out[ $row->id ]['early'] ) {
+				$out[ $row->id ]['early'] = 1;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Is this the same answer?
+	 *
+	 * @param array $a With Redirection.
+	 * @param array $b With GuardNgin.
+	 * @return bool
+	 */
+	public static function same( $a, $b ) {
+		$url = static function ( $to ) {
+			if ( '' === $to ) {
+				return '';
+			}
+			$query = explode( '#', $to, 2 );
+			$parts = GuardNgin_Redirects::parts( $to );
+			return strtolower( preg_replace( '~^(https?://[^/?#]+).*$~is', '$1', $to ) ) . ' ' . $parts[0] . ' ' . rawurldecode( $parts[1] ) . ' ' . ( isset( $query[1] ) ? $query[1] : '' );
+		};
+		if ( ! $a['code'] || $a['code'] !== $b['code'] || $url( $a['to'] ) !== $url( $b['to'] ) ) {
+			return false;
+		}
+		// The header has to have worked: without its answer the second one was from Redirection too.
+		return '' !== $b['page'] || ( 'redirection' !== strtolower( $a['by'] ) && '' === $a['by'] && '' === $b['by'] );
+	}
+
+	/**
+	 * An answer for a person.
+	 *
+	 * @param array $is Answer.
+	 * @return string
+	 */
+	private static function text( $is ) {
+		return $is['code'] ? $is['code'] . ( '' === $is['to'] ? '' : ' to ' . GuardNgin_Redirect_Test::read( $is['to'] ) ) : 'no answer';
+	}
+
+	// ---------------------------------------------------------------- Switch.
+
+	/**
+	 * The fix "redirect-move": the copies on, Redirection off.
+	 *
+	 * @return array ok, message, old, new.
+	 */
+	public static function go() {
+		$is = self::state();
+		if ( 'ready' !== $is['phase'] || 'one' !== self::here() || self::sum() !== $is['sum'] ) {
+			return array( 'ok' => false, 'message' => 'The test is not finished, or Redirection was changed since. Nothing was switched.' );
+		}
+		$old = array( 'plugin' => self::PLUGIN );
+		$new = array( 'redirects' => $is['all'] );
+		if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
+			return array( 'ok' => false, 'message' => 'The database did not take the note for the way back, so nothing was switched.' );
+		}
+		return self::finish( $old, $new, false );
+	}
+
+	/**
+	 * Do it, or bring it to its end after PHP was killed. Can run as often as it wants.
+	 *
+	 * @param array $old  Not used.
+	 * @param array $new  How many.
+	 * @param bool  $back It broke off every time: only go back.
+	 * @return array ok, message, old, new.
+	 */
+	public static function finish( $old, $new, $back ) {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		if ( $back || doing_action( 'deactivate_' . GUARDNGIN_BASENAME ) ) {
+			// Or GuardNgin itself is switched off now: then Redirection has to go on with it.
+			return self::back( 'The change broke off.' );
+		}
+		self::turn( true );
+		if ( '' !== self::here() ) {
+			deactivate_plugins( self::PLUGIN );
+		}
+		if ( '' !== self::here() ) {
+			return self::back( 'Redirection could not be switched off.' );
+		}
+		$bad = self::proof();
+		if ( $bad ) {
+			return self::back( 'After the change ' . $bad[0] . ' answered ' . $bad[2] . ' and not ' . $bad[1] . '.' );
+		}
+		wp_clear_scheduled_hook( self::TIMER );
+		// See over(). Without this line in the database nothing is lost: the tables of Redirection only stay.
+		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '' ) );
+		return array(
+			'ok'      => true,
+			'message' => 'GuardNgin has the ' . $new['redirects'] . ' redirects of Redirection now. Every address answers as before, and Redirection is off. It is still installed, with its list. When everything is well for some weeks, it can be deleted.',
+			'old'     => array( 'plugin' => self::PLUGIN ),
+			'new'     => $new,
+		);
+	}
+
+	/**
+	 * The copies begin to work, or they wait again.
+	 *
+	 * @param bool $on On.
+	 */
+	private static function turn( $on ) {
+		GuardNgin_Redirect_List::change(
+			static function () use ( $on ) {
+				global $wpdb;
+				$table = GuardNgin_Redirects::table();
+				$wpdb->query( $on ? "UPDATE `$table` SET active = IF(active = 2, 1, 0) WHERE active > 1" : "UPDATE `$table` SET active = IF(active = 1, 2, 3) WHERE active < 2 AND made = 'move'" ); // phpcs:ignore WordPress.DB
+			}
+		);
+	}
+
+	/**
+	 * Go back: Redirection first, then the copies wait again.
+	 *
+	 * @param string $why Reason.
+	 * @return array ok, message.
+	 */
+	private static function back( $why ) {
+		if ( '' === self::here() ) {
+			$r = self::switch_on();
+			if ( '' !== $r ) {
+				return array( 'ok' => false, 'message' => $why . ' And Redirection could not be switched on again: ' . $r . ' So the redirects of GuardNgin stay on.' );
+			}
+		}
+		self::turn( false );
+		self::keep( array( 'phase' => 'stuck', 'why' => $why . ' Redirection is on again, as before.' ) );
+		return array( 'ok' => false, 'message' => $why . ' So Redirection is on again, as before.' );
+	}
+
+	/**
+	 * Switch Redirection on.
+	 *
+	 * @return string Empty, or why it did not work.
+	 */
+	private static function switch_on() {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		if ( ! GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . self::PLUGIN ) ) {
+			return 'it is not installed any more.';
+		}
+		$r = activate_plugin( self::PLUGIN );
+		return is_wp_error( $r ) ? GuardNgin_Text::short( $r->get_error_message() ) : ( '' === self::here() ? 'WordPress did not take it.' : '' );
+	}
+
+	/**
+	 * Ask some addresses as a visitor: is the answer the one of the copies?
+	 *
+	 * @return array|null Address, expected, answered. Null = all is well.
+	 */
+	private static function proof() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		// All kinds first, then some from everywhere.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE active = 1 AND made = 'move' ORDER BY kind = 'one', CRC32(id) LIMIT %d", self::LAST ) ); // phpcs:ignore WordPress.DB
+		$ask  = array();
+		foreach ( $rows as $row ) {
+			foreach ( array_slice( self::examples( $row ), 0, 1 ) as $url ) {
+				$ask[] = array( GuardNgin_Redirects::absolute( $url ), 'only', true );
+				$ask[] = array( GuardNgin_Redirects::absolute( $url ), '', true );
+			}
+		}
+		$is = GuardNgin_Redirect_Test::ask( $ask );
+		foreach ( $ask as $n => $one ) {
+			if ( $n % 2 ) {
+				continue;
+			}
+			$want = $is[ $n ];
+			$got  = $is[ $n + 1 ];
+			for ( $try = 0; $try < 3 && ! self::equal( $want, $got ); $try++ ) {
+				// A cache of PHP can have the old list of plugins for two seconds.
+				self::pause();
+				$again = GuardNgin_Redirect_Test::ask( array( array( $one[0], 'only', true ), array( $one[0], '', true ) ) );
+				$want  = $again[0];
+				$got   = $again[1];
+			}
+			if ( ! self::equal( $want, $got ) ) {
+				return array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $want ), self::text( $got ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The same code and the same new address, and not from Redirection.
+	 *
+	 * @param array $a Answer.
+	 * @param array $b Answer.
+	 * @return bool
+	 */
+	private static function equal( $a, $b ) {
+		return $a['code'] && $a['code'] === $b['code'] && $a['to'] === $b['to'] && $a['by'] === $b['by'];
+	}
+
+	/** Wait a moment. */
+	private static function pause() {
+		isset( $GLOBALS['slept'] ) || sleep( 2 );
+	}
+
+	/**
+	 * What came from Redirection and is in its list too. Whoever deletes the plugin deletes its list with it, and when it is installed
+	 * again, it is empty.
+	 *
+	 * @return array both = ids here, all = how many came from there.
+	 */
+	private static function both() {
+		global $wpdb;
+		$there = array();
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( self::table( 'items' ) ) ) ) ) {
+			foreach ( self::read()['rows'] as $row ) {
+				$there[ $row->ref . ' ' . $row->old ] = 1;
+			}
+		}
+		$rows = (array) $wpdb->get_results( 'SELECT id, ref, old FROM `' . GuardNgin_Redirects::table() . "` WHERE made = 'move'" ); // phpcs:ignore WordPress.DB
+		$both = array();
+		foreach ( $rows as $row ) {
+			if ( isset( $there[ $row->ref . ' ' . $row->old ] ) ) {
+				$both[] = (int) $row->id;
+			}
+		}
+		return array( 'both' => $both, 'all' => count( $rows ) );
+	}
+
+	/**
+	 * Undo: Redirection on, and what came from it goes. What was added or changed since stays, and what Redirection does not have any
+	 * more, too.
+	 *
+	 * @return array ok, message.
+	 */
+	public static function undo() {
+		$is = self::both();
+		if ( $is['all'] && ! $is['both'] ) {
+			return array( 'ok' => false, 'message' => 'The list of Redirection is not there any more, so nothing was changed. The redirects stay in GuardNgin, and they work.' );
+		}
+		if ( '' === self::here() ) {
+			$r = self::switch_on();
+			if ( '' !== $r ) {
+				return array( 'ok' => false, 'message' => 'Redirection could not be switched on: ' . $r . ' The redirects stay in GuardNgin, and they work.' );
+			}
+		}
+		$n = (int) GuardNgin_Redirect_List::change(
+			static function () use ( $is ) {
+				global $wpdb;
+				$table = GuardNgin_Redirects::table();
+				$n     = 0;
+				foreach ( array_chunk( $is['both'], 500 ) as $part ) {
+					$n += (int) $wpdb->query( "DELETE FROM `$table` WHERE made = 'move' AND id IN (" . implode( ',', $part ) . ')' ); // phpcs:ignore WordPress.DB
+				}
+				return $n;
+			}
+		);
+		$more = $is['all'] - count( $is['both'] );
+		delete_option( self::STATE );
+		return array( 'ok' => true, 'message' => 'Redirection is on again and has its list as before. ' . $n . ' redirects that came from it are gone here. ' . ( $more ? $more . ' that Redirection does not have any more stay here. ' : '' ) . 'What was added or changed in GuardNgin since then stays, but Redirection answers first.' );
+	}
+}

@@ -751,6 +751,90 @@ group( 'cache rule: somebody needs PHP there', static function () {
 	same( 'address in a new version: the same version is not read again', 'fix', $again() );
 	touch( $file, filemtime( $file ) + 60 );
 	same( 'address in a new version', 'ask', $again() );
+	// Every plugin has a sum of its own: one update reads one plugin again.
+	$url  = "\$u = content_url( '/cache/thumb/show.php' );";
+	$read = static function ( $do ) use ( $again, $url ) {
+		$do();
+		// Which ones are read? For that, all of them get such an address in a deeper folder, where no sum looks.
+		$keep = $GLOBALS['options'];
+		$dirs = array( 'plugins/hello', 'plugins/two', 'plugins/three', 'themes/child' );
+		foreach ( $dirs as $dir ) {
+			mkdir( WP_CONTENT_DIR . "/$dir/a" );
+			file_put_contents( WP_CONTENT_DIR . "/$dir/a/deep.php", "<?php
+$url" );
+		}
+		$again();
+		$in = array();
+		foreach ( $GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['code']['of'] as $key => $of ) {
+			if ( strpos( $of[1], '(deep.php)' ) ) {
+				$in[] = basename( $key );
+			}
+		}
+		sort( $in );
+		$GLOBALS['options'] = $keep;
+		foreach ( $dirs as $dir ) {
+			wipe( WP_CONTENT_DIR . "/$dir/a" );
+		}
+		return array( $again(), $in );
+	};
+	$more = array( 'plugins/hello/hello.php' => '<?php', 'plugins/two/two.php' => '<?php', 'plugins/two/in/deep.php' => '<?php', 'plugins/three/three.php' => '<?php', 'themes/child/functions.php' => '<?php' );
+	cache_site( $more );
+	$GLOBALS['options']['active_plugins'] = array( 'hello/hello.php', 'two/two.php', 'three/three.php' );
+	cache_point();
+	$put  = static function ( $name, $text ) {
+		file_put_contents( WP_CONTENT_DIR . '/' . $name, "<?php\n" . $text );
+		touch( WP_CONTENT_DIR . '/' . $name, time() + ++$GLOBALS['stub_later'] );
+		clearstatcache();
+	};
+	$GLOBALS['stub_later'] = 60;
+	same( 'code: nothing is new, nothing is read', array( 'fix', array() ), $read( static function () {} ) );
+	same( 'code: an update of one plugin reads only this one', array( 'fix', array( 'two' ) ), $read( static function () use ( $put ) {
+		$put( 'plugins/two/two.php', '// 2.0' );
+	} ) );
+	same( 'code: a changed file of another one is found', array( 'ask', array( 'hello' ) ), $read( static function () use ( $put, $url ) {
+		$put( 'plugins/hello/hello.php', $url );
+	} ) );
+	same( 'code: a second one', array( 'ask', array( 'three' ) ), $read( static function () use ( $put, $url ) {
+		$put( 'plugins/three/more.php', $url );
+	} ) );
+	same( 'code: the first one is off, and the second one still counts, without reading it again', array( 'ask', array() ), $read( static function () {
+		$GLOBALS['options']['active_plugins'] = array( 'two/two.php', 'three/three.php' );
+	} ) );
+	same( 'code: which one', 1, preg_match( '~^three uses the address of a PHP file in a cache folder \(more\.php\)\.$~', GuardNgin_Cache_Rule::known()['doubt'][0] ) );
+	same( 'code: a new file without such an address in its place', array( 'fix', array( 'three' ) ), $read( static function () {
+		rename( WP_CONTENT_DIR . '/plugins/three/more.php', WP_CONTENT_DIR . '/plugins/three/less.php' );
+		file_put_contents( WP_CONTENT_DIR . '/plugins/three/less.php', '<?php' );
+	} ) );
+	same( 'code: on again, read again', array( 'ask', array( 'hello' ) ), $read( static function () {
+		$GLOBALS['options']['active_plugins'][] = 'hello/hello.php';
+	} ) );
+	same( 'code: the state of a version before has one sum for all', array( 'ask', array( 'child', 'hello', 'three', 'two' ) ), $read( static function () {
+		$GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['code'] = array( 'sum' => 'x', 'hit' => 'Old.' );
+	} ) );
+	same( 'code: and that one is gone', array( 'hit', 'of' ), array_keys( array_reverse( $GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['code'] ) ) );
+	// The update of GuardNgin came in the middle of a check.
+	foreach ( array( 'in the middle of the code' => array( WP_CONTENT_DIR . '/plugins/two' ), 'after the code' => array() ) as $when => $left ) {
+		cache_site( $more );
+		$GLOBALS['options']['active_plugins'] = array( 'hello/hello.php', 'two/two.php' );
+		$put( 'plugins/hello/hello.php', $url );
+		$job       = new GuardNgin_Job();
+		$job->data = array( 'todo' => array( 'cache' ), 'gone' => array(), 'at' => $left ? 'in' : '', 'read' => false, 'php' => array(), 'tpl' => array(), 'but' => array(), 'code' => $left, 'sum' => 'x', 'hit' => '' );
+		for ( $n = 0; $n < 9 && ! GuardNgin_Cache_Rule::look( $job ); $n++ ) {
+			continue;
+		}
+		same( "code: a job of the version before, $when", array( true, $left ? 1 : 0 ), array( $n < 9, count( GuardNgin_Cache_Rule::known()['doubt'] ) ) );
+	}
+	// A file that PHP may not read: its plugin is read again the next time, the ones before it are not.
+	cache_site( $more );
+	$GLOBALS['options']['active_plugins'] = array( 'hello/hello.php', 'two/two.php', 'three/three.php' );
+	chmod( WP_CONTENT_DIR . '/plugins/two/in/deep.php', 0 );
+	$job = new GuardNgin_Job();
+	for ( $n = 0; $n < 9 && null === GuardNgin_Runner::step( 'files', 'cache_rule', $job ); $n++ ) {
+		continue;
+	}
+	$of = array_column( $GLOBALS['options'][ GuardNgin_Cache_Rule::STATE ]['code']['of'], 0 );
+	same( 'code: not readable is not known', array( true, 32, 0 ), array( $n < 9, strlen( $of[0] ), strlen( $of[1] ) ) );
+	chmod( WP_CONTENT_DIR . '/plugins/two/in/deep.php', 0644 );
 	cache_site( array( 'themes/child/functions.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
 	same( 'address in the theme', 'ask', cache_point()[0] );
 	cache_site( array( 'mu-plugins/x.php' => "<?php\n\$u = content_url( '/cache/thumb/show.php' );\n" ) );
@@ -942,6 +1026,31 @@ group( 'cache rule: a fix before any check', static function () {
 	$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $child ) . ' 2>&1' );
 	unlink( $child );
 	same( 'a fix before any check: it knows the empty index.php', 'FIRST:harmless', $out );
+} );
+
+group( 'cache rule: a fix that must look first, with little memory', static function () {
+	cache_site();
+	$was = ini_get( 'memory_limit' );
+	ini_set( 'memory_limit', '96M' );
+	$asked               = 0;
+	GuardNgin_Job::$use = static function () use ( &$asked ) {
+		return ( 60 + 10 * $asked++ ) * MB_IN_BYTES;
+	};
+	GuardNgin_Job::clock( 60 );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'automatic' );
+	same( 'little memory: only the time ends the look before the fix', array( true, 0 ), array( $r['ok'], $asked ) );
+	GuardNgin_Job::more();
+	same( 'little memory: after it the memory counts again', 1, $asked );
+	// It has no time: its place is kept, and the memory counts again too.
+	cache_site();
+	GuardNgin_Job::clock( 0.0 );
+	$r = GuardNgin_Fixes::apply( 'cache-no-php', 'automatic' );
+	GuardNgin_Job::clock( 60 );
+	GuardNgin_Job::more();
+	same( 'little memory: also when the time was up', array( false, 2 ), array( $r['ok'], $asked ) );
+	GuardNgin_Job::clock( null );
+	GuardNgin_Job::$use = null;
+	ini_set( 'memory_limit', $was );
 } );
 
 group( 'cache rule: the log of the server', static function () {

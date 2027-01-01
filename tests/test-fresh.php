@@ -477,7 +477,7 @@ group( 'fresh: settings of WP Rocket', static function () {
 // lane clean. This database takes no copy, so nothing may go and the answer is no: tests/clean-trial.php does the whole way with a real one.
 group( 'fresh: what removed plugins left behind', static function () {
 	$GLOBALS['wpdb'] = new Fake_Db();
-	$names           = array( 'smush' => 'wp-smush-x', 'defender' => 'wp_defender_x', 'sucuri' => 'sucuriscan_x', 'yoast' => 'wpseo_tracking_only', 'task-manager' => 'updraft_task_manager_plugins', 'old-cf7' => 'vsz_cf7_x', 'old-divi' => 'lwp_cfdb_x', 'rank-math' => 'rank_math_version', 'yarpp' => 'yarpp', 'super-cache' => 'supercache_x' );
+	$names           = array( 'smush' => 'wp-smush-x', 'defender' => 'wp_defender_x', 'sucuri' => 'sucuriscan_x', 'yoast' => 'wpseo_tracking_only', 'task-manager' => 'updraft_task_manager_plugins', 'old-cf7' => 'vsz_cf7_x', 'old-divi' => 'lwp_cfdb_x', 'rank-math' => 'rank_math_version', 'yarpp' => 'yarpp', 'redirection' => 'redirection_options', 'super-cache' => 'supercache_x' );
 	foreach ( GuardNgin_Clean_List::all() + GuardNgin_Clean_Moved::all() as $slug => $p ) {
 		$name = isset( $names[ $slug ] ) ? $names[ $slug ] : '';
 		foreach ( $name ? array() : $p['signs'] as $sign ) {
@@ -599,4 +599,4 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) ) ) );
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );

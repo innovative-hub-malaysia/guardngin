@@ -37,6 +37,18 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_option( 'guardngin_out_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_again' );
+		// lane redirect: the list of redirects is work of people. It stays, unless a person ticked the box for it, or the constant says that
+		// everything goes. What visitors did not find, and the rest, always goes.
+		$leave = get_option( 'guardngin_redirect_leave' ) || ( defined( 'GUARDNGIN_REMOVE_ALL' ) && GUARDNGIN_REMOVE_ALL );
+		foreach ( $leave ? array( 'missed', 'redirects' ) : array( 'missed' ) as $name ) {
+			$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS `' . $GLOBALS['wpdb']->prefix . 'guardngin_' . $name . '`' ); // phpcs:ignore WordPress.DB -- own table.
+		}
+		// Copies that waited for the end of the move from Redirection.
+		$leave || $GLOBALS['wpdb']->get_var( "SHOW TABLES LIKE '" . $GLOBALS['wpdb']->esc_like( $GLOBALS['wpdb']->prefix . 'guardngin_redirects' ) . "'" ) && $GLOBALS['wpdb']->query( 'DELETE FROM `' . $GLOBALS['wpdb']->prefix . 'guardngin_redirects` WHERE active > 1' ); // phpcs:ignore WordPress.DB -- own table.
+		foreach ( array( 'redirects', 'redirect_move', 'redirect_leave', 'redirect_no' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_redirect_move_on' );
 		delete_option( 'external_updates-guardngin' );
 		delete_option( 'guardngin_watch' );
 		delete_option( 'guardngin_watch_notes' );

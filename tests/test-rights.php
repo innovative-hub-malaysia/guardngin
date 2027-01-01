@@ -832,6 +832,24 @@ group( 'rights: the website does not go on', static function () {
 	}
 } );
 
+group( 'rights: a fix that must look first, with little memory', static function () {
+	rights_site( RIGHTS_OPEN );
+	$was = ini_get( 'memory_limit' );
+	ini_set( 'memory_limit', '96M' );
+	$asked               = 0;
+	GuardNgin_Job::$use = static function () use ( &$asked ) {
+		return ( 60 + 10 * $asked++ ) * MB_IN_BYTES;
+	};
+	GuardNgin_Job::clock( 60 );
+	$r = GuardNgin_Fixes::apply( 'file-rights', 'automatic' );
+	same( 'little memory: the look before the fix never asks about it, because nobody keeps its place', array( true, 0 ), array( $r['ok'], $asked ) );
+	GuardNgin_Job::more();
+	same( 'little memory: after it the memory counts again', 1, $asked );
+	GuardNgin_Job::clock( null );
+	GuardNgin_Job::$use = null;
+	ini_set( 'memory_limit', $was );
+} );
+
 group( 'rights: in small pieces', static function () {
 	$open = RIGHTS_OPEN + array( 'wp-content/updraft/' => 0777, 'wp-content/updraft/a/b.zip' => 0666, 'wp-content/uploads/z.jpg' => 0666, 'wp-content/themes/child/style.css' => 0664 );
 	$run  = static function ( $clock ) use ( $open ) {

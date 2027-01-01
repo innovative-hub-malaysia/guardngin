@@ -62,7 +62,7 @@ group( 'events: for a report', static function () {
 		same( "events: title $in", $out, $E::all( 0, 1 )[0]['title'] );
 	}
 	// Every urgent id is a point that exists.
-	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php', GUARDNGIN_DIR . 'includes/class-guardngin-over.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ) ) ) );
+	$code = implode( '', array_map( 'file_get_contents', array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-watch.php', GUARDNGIN_DIR . 'includes/class-guardngin-over.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ) ) ) );
 	same( 'events: urgent ids', array(), array_values( array_filter( $E::URGENT, static function ( $id ) use ( $code ) {
 		return false === strpos( $code, "'$id'" );
 	} ) ) );
@@ -79,6 +79,8 @@ group( 'schedule: the table', static function () {
 	// A new step must be decided: put it in GuardNgin_Runner::RHYTHM.
 	same( 'table: steps without a row', array(), array_values( array_diff( $want, array_keys( $R::RHYTHM ) ) ) );
 	$holes = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
+	// lane redirect: two steps of a weekly module are daily.
+	$want = array_merge( $want, array( 'content.not_found', 'content.redirects' ) );
 	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want ) ) );
 	same( 'table: the known holes are daily', array( 'daily' ), array_values( array_unique( array_map( static function ( $s ) use ( $R ) {
 		return $R::rhythm( 'updates', substr( $s, 8 ) );
@@ -86,7 +88,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', 'errors:logs,timer', 'maillog:run', 'vault:here,past,unsent,old,way', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane redirect */ 'content:not_found,redirects', 'errors:logs,timer', 'maillog:run', 'vault:here,past,unsent,old,way', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -262,7 +264,7 @@ group( 'schedule: rounds', static function () {
 		return array( $r['kind'], count( $r['todo'] ) );
 	};
 	$R::begin( 'daily' );
-	same( 'rounds: daily', array( 'daily', 12 ), $todo() );
+	same( 'rounds: daily', array( 'daily', 12 + 1 /* lane redirect: content */ ), $todo() );
 	$R::begin( 'weekly' );
 	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 17 ), $todo() );
 	array_shift( $GLOBALS['options'][ $R::ROUND ]['todo'] );
