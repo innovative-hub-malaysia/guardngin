@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.14
+Stable tag: 1.5.14.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -50,6 +50,10 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.14.1 =
+
+* "1 strange setting with hidden text" was a false alarm: GuardNgin found its own copy of the old page for updates, the one of the hosting company. It knows that copy now by its whole content. Anything else in that place is still a sign.
 
 = 1.5.14 =
 

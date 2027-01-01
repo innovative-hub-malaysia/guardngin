@@ -834,6 +834,9 @@ class GuardNgin_Check_Hacked {
 		if ( in_array( $name, array( 'guardngin_results', 'guardngin_jobs', 'guardngin_events', 'guardngin_history' ), true ) || preg_match( '~^_(?:site_)?transient_(?:timeout_|feed_|dash_)~', $name ) ) {
 			return $none;
 		}
+		if ( GuardNgin_Maintenance::OPTION === $name ) {
+			$value = GuardNgin_Maintenance::read_for_signs( $value );
+		}
 		$r        = self::judge( $value, $own, $about );
 		if ( preg_match( self::SUM, $name ) ) {
 			$r['odd'] = $r['code'] || ! ( null === $cache ? self::is_update_cache( $value ) : $cache );

@@ -27,6 +27,11 @@ if ( ! function_exists( 'get_plugins' ) ) {
 		return array();
 	}
 }
+if ( ! function_exists( 'is_serialized' ) ) {
+	function is_serialized( $v ) {
+		return is_string( $v ) && ( 'b:0;' === $v || false !== @unserialize( $v, array( 'allowed_classes' => false ) ) );
+	}
+}
 /** A website without anything of it. */
 function mnt_site( $html = '<html><body></body></html>' ) {
 	$GLOBALS['options']     = array( 'blogname' => 'Kedai &amp; Sons' );
@@ -103,6 +108,35 @@ group( 'maintenance: whose page is it', static function () {
 	) as $name => list( $want, $text ) ) {
 		same( "whose: $name", $want, $M::whose( $text ) );
 	}
+} );
+
+group( 'maintenance: the copy of the old page is no sign of a break-in', static function () {
+	$M    = 'GuardNgin_Maintenance';
+	$own  = array( 'www.example.com', 'example.com' );
+	$sign = static function ( $raw ) use ( $own, $M ) {
+		$r = GuardNgin_Check_Hacked::judge_option( $M::OPTION, $raw, $own );
+		return array( '' !== $r['code'] || $r['odd'], '' !== $r['spam'] );
+	};
+	$keep = static function ( $text, $more = array() ) {
+		return serialize( $more + array( 'was' => array( 'text' => base64_encode( $text ), 'mode' => 420 ), 'sums' => array( str_repeat( 'a', 64 ) ), 'found' => array( 'phone' => '' ), 'looked' => 1 ) );
+	};
+	$bad  = '<?php ' . 'ev' . 'al( base64' . '_decode( $_POST["x"] ) ); ' . str_repeat( '// more of it ', 60 );
+	// As GuardNgin really writes it, and as the check reads it.
+	$file = mnt_site();
+	file_put_contents( $file, mnt_toolkit() );
+	same( 'written', true, $M::write( true )['ok'] );
+	$raw = serialize( get_option( $M::OPTION ) );
+	same( 'the coded page is in it', true, false !== strpos( $raw, base64_encode( mnt_toolkit() ) ) );
+	same( 'as GuardNgin writes it', array( false, false ), $sign( $raw ) );
+	same( 'the usual page', array( false, false ), $sign( $keep( mnt_toolkit() ) ) );
+	same( 'with other words', array( false, false ), $sign( $keep( mnt_toolkit( 'Sorry for the inconvenience.', 'Sorry!' ) ) ) );
+	same( 'the same value in another option is a sign', true, '' !== GuardNgin_Check_Hacked::judge_option( 'another_option', $raw, $own )['code'] );
+	same( 'bad code in its place', true, $sign( $keep( $bad ) )[0] );
+	same( 'bad code, and its sum beside it', true, $sign( $keep( $bad, array( 'sums' => array( hash( 'sha256', $bad ) ) ) ) )[0] );
+	same( 'the page with more PHP', true, $sign( $keep( mnt_toolkit( '</body>', '<?php x(); ?></body>' ) ) )[0] );
+	same( 'bad code beside the usual page', true, $sign( $keep( mnt_toolkit(), array( 'more' => base64_encode( $bad ) ) ) )[0] );
+	same( 'no list', true, $sign( base64_encode( $bad ) )[0] );
+	$M::undo();
 } );
 
 group( 'maintenance: the numbers', static function () {

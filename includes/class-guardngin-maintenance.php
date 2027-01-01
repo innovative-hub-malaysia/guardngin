@@ -384,6 +384,25 @@ PHP;
 		return ( is_array( $is ) ? $is : array() ) + array( 'was' => null, 'sums' => array(), 'found' => array(), 'looked' => 0 );
 	}
 
+	/**
+	 * Our own option for the search for hidden code. The copy of the page of WP Toolkit is in it as coded PHP, and that looks like hidden
+	 * code. Only a page that GuardNgin itself would take goes out: the usual one, or one with other words in it, and then its words are
+	 * read. Anything else in this option stays as it is, so that it is found.
+	 *
+	 * @param string $raw Value as it is in the database.
+	 * @return string The same without the copy, or with its plain text.
+	 */
+	public static function read_for_signs( $raw ) {
+		$is   = is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : null; // phpcs:ignore WordPress.PHP -- our own option, and no classes.
+		$code = is_array( $is ) && isset( $is['was']['text'] ) && is_string( $is['was']['text'] ) ? $is['was']['text'] : '';
+		$text = '' === $code ? false : base64_decode( $code, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- see write().
+		if ( ! is_string( $text ) || base64_encode( $text ) !== $code ) { // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- nothing beside it.
+			return $raw;
+		}
+		$whose = self::whose( $text );
+		return 'known' === $whose || 'changed' === $whose ? str_replace( $code, 'known' === $whose ? '' : $text, $raw ) : $raw;
+	}
+
 	// ---------------------------------------------------------------- The numbers.
 
 	/**
