@@ -658,13 +658,15 @@ class GuardNgin_Old_Pictures {
 		if ( is_link( $file ) ) {
 			return false;
 		}
+		// lane 155. Never into a file that is there: it can be a second name of another one. What a killed PHP has left goes first.
+		self::release();
 		$need  = min( $most, max( min( $most, self::LEAST ), $need ) );
 		$part  = random_bytes( MB_IN_BYTES / 4 );
 		$began = self::now();
 		$asked = $began;
 		$n     = 0;
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the size is compared.
-		$f  = @fopen( $file, 'wb' );
+		$f  = @fopen( $file, 'xb' );
 		$ok = (bool) $f;
 		while ( $ok && $n < $most ) {
 			$used = self::now() - $began;

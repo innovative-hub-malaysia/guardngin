@@ -8,6 +8,7 @@
  * @package GuardNgin
  */
 
+raise_base(); // The parts that come first need it too.
 if ( ! function_exists( 'cache_site' ) ) {
 	require __DIR__ . '/test-cacherule.php';
 }
@@ -33,6 +34,15 @@ if ( ! function_exists( 'wp_mkdir_p' ) ) {
 const RAISE_OK   = 'Pages for visitors have 256 MB of memory now. Before it was 128 MB.';
 const RAISE_AIOS = "; Begin AIOWPSEC Firewall\nauto_prepend_file = '/home/x/aios-bootstrap.php'\n; End AIOWPSEC Firewall\n";
 const RAISE_HOST = "; cPanel-generated php ini directives, do not edit\n[PHP]\ndisplay_errors = Off\nmemory_limit = 128M\npost_max_size = 64M\n";
+
+/** What every website has. With it this part runs alone too. */
+function raise_base() {
+	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
+	if ( ! is_file( ABSPATH . 'wp-admin/includes/update.php' ) ) {
+		is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0755, true );
+		file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
+	}
+}
 
 /** The settings file in the public folder. */
 function raise_ini() {
@@ -69,11 +79,7 @@ function raise_has() {
 function raise_site( $set = array(), $text = '', $log = '' ) {
 	cache_site();
 	wipe( WPMU_PLUGIN_DIR );
-	$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
-	if ( ! is_file( ABSPATH . 'wp-admin/includes/update.php' ) ) {
-		is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0755, true );
-		file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
-	}
+	raise_base();
 	foreach ( array( '', '.user.ini', 'error_log' ) as $name ) {
 		$name && is_file( ABSPATH . $name ) && unlink( ABSPATH . $name );
 	}
@@ -163,6 +169,17 @@ function raise_wait( $seconds ) {
 	foreach ( array( 'time', 'until', 'first' ) as $name ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::OFF ][ GuardNgin_Memory::FIX ][ $name ] -= $seconds;
 	}
+}
+
+/** The same for its lines too, and the tries of the last hour are forgotten. */
+function raise_night( $hours ) {
+	raise_wait( $hours * HOUR_IN_SECONDS );
+	$log = GuardNgin_Fixes::log();
+	foreach ( $log as $n => $l ) {
+		$log[ $n ]['time'] -= $hours * HOUR_IN_SECONDS;
+	}
+	update_option( GuardNgin_Fixes::LOG, $log );
+	delete_transient( GuardNgin_Memory::TRIES );
 }
 
 /**
@@ -366,6 +383,45 @@ group( 'raise: it does not work', static function () {
 	same( 'some: the server gives only a part of it, and that stays', array( true, true, 'Pages for visitors have 200 MB of memory now. Before it was 128 MB. The server does not give them more.', null ), $go( array( 'gets' => '200M' ) ) );
 	$is = raise_look( 'php' );
 	same( 'some: then the hosting company is asked', array( 'ask', 1, false ), array( $is[0], preg_match( '~GuardNgin has raised it, and the server does not give a page more\. Ask the hosting company~', $is[3] ), isset( $GLOBALS['cron'][ $S::MEMORY ] ) ) );
+} );
+
+group( 'raise: the website never answers its own requests', static function () {
+	$F    = 'GuardNgin_Fixes';
+	$S    = 'GuardNgin_Schedule';
+	$id   = GuardNgin_Memory::FIX;
+	$says = 'The website did not say how much memory a page has with it. Everything is as before.';
+	// One night: so often it was written and taken away, and after how many hours it is tried again.
+	$night = static function () use ( $F, $S, $id ) {
+		$was = count( $F::log() );
+		GuardNgin_Memory::plan(); // As the point does it.
+		for ( $n = 0; $n < 9 && raise_timer(); $n++ );
+		$off = $F::off( $id );
+		return array( count( $F::log() ) - $was, $off ? (int) round( ( $off['until'] - time() ) / HOUR_IN_SECONDS ) : 0, raise_line()['message'], raise_there() );
+	};
+	raise_site( array( 'dead' => true ) );
+	$here                   = GuardNgin_Memory::$here;
+	GuardNgin_Memory::$here = '128M'; // The request of the timer knows what it has.
+	same( 'the first night: three times', array( 3, 6, $says, false ), $night() );
+	raise_night( 24 );
+	same( 'the second night, the same answer: once, and then after a week', array( 1, 168, $says, false ), $night() );
+	foreach ( array( 24, 24, 24, 24, 24 ) as $hours ) {
+		raise_night( $hours );
+		same( 'the nights after it: nothing is written', 0, $night()[0] );
+	}
+	raise_night( 50 );
+	same( 'after the week: once', array( 1, 168, $says, false ), $night() );
+	same( 'all that is one line in History', 1, count( raise_news() ) );
+	raise_night( 170 );
+	$GLOBALS['raise']['dead'] = false;
+	$night();
+	same( 'and when the website answers, it works', array( true, RAISE_OK ), array( raise_there(), raise_line()['message'] ) );
+	// Another answer in the second night is no reason to wait.
+	raise_site( array( 'dead' => true ) );
+	$night();
+	raise_night( 24 );
+	$GLOBALS['raise'] = array( 'dead' => false, 'bad' => '/', 'code' => 0 ) + $GLOBALS['raise'];
+	same( 'another answer: three times, and again in the next night', array( 3, 6, 'The website gave no clear answer. Everything is as before.', false ), $night() );
+	GuardNgin_Memory::$here = $here;
 } );
 
 group( 'raise: a file with this name that is not ours', static function () {
@@ -677,10 +733,10 @@ group( 'raise: with more memory, what the website broke off is tried again', sta
 		'The test was interrupted. ',
 		'The test broke off every time.',
 	) as $one ) {
-		same( "again: known, and still in the code: $one", array( true, 1 ), array( false !== strpos( $all, $one ), preg_match( $F::BROKE, $one ) ) );
+		same( "again: known, and still in the code: $one", array( true, 1 ), array( false !== strpos( $all, $one ), preg_match( GuardNgin_Breaks::SAID, $one ) ) );
 	}
 	foreach ( array( 'This server does not follow the rule. The hosting company must set it.', 'WordPress may not write the file .htaccess. Nothing was changed.', 'The server does not follow these lines in the file .htaccess of the website. The old file is back.', 'GuardNgin found 2 pages that can be it, so it did not choose. Nothing was changed.' ) as $one ) {
-		same( "again: another reason: $one", array( true, 0 ), array( false !== strpos( $all, strstr( $one, ' 2 ', true ) ? strstr( $one, ' 2 ', true ) : $one ), preg_match( $F::BROKE, $one ) ) );
+		same( "again: another reason: $one", array( true, 0 ), array( false !== strpos( $all, strstr( $one, ' 2 ', true ) ? strstr( $one, ' 2 ', true ) : $one ), preg_match( GuardNgin_Breaks::SAID, $one ) ) );
 	}
 	$tried = static function () use ( $F ) {
 		for ( $n = 0; $n < 9 && null !== $F::next(); $n++ );

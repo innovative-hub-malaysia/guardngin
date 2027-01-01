@@ -645,4 +645,4 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) ) ) );

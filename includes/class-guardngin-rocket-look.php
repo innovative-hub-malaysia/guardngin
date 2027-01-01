@@ -398,7 +398,7 @@ class GuardNgin_Rocket_Look {
 			foreach ( $new['pages'] as $id ) {
 				update_post_meta( $id, self::META, '1' );
 			}
-			self::clear( $new['pages'] );
+			self::clear( $new['pages'], $new['see'] );
 			foreach ( $new['see'] as $id ) {
 				$r = self::open( $id );
 				$r = 200 === $r['code'] ? $r : self::open( $id );
@@ -453,11 +453,15 @@ class GuardNgin_Rocket_Look {
 	 * Clear the saved copies of these pages.
 	 *
 	 * @param array $ids Pages.
+	 * @param array $now The ones that are looked at now. lane 155: many pages go at the end of the round, but these at once.
 	 */
-	private static function clear( $ids ) {
+	private static function clear( $ids, $now = array() ) {
 		if ( count( $ids ) > self::SINGLE && function_exists( 'rocket_clean_domain' ) ) {
-			GuardNgin_Fixes::rocket_pages();
-			return;
+			if ( ! GuardNgin_Once::later() ) {
+				GuardNgin_Fixes::rocket_pages();
+				return;
+			}
+			$ids = $now;
 		}
 		foreach ( function_exists( 'rocket_clean_post' ) ? $ids : array() as $id ) {
 			rocket_clean_post( $id );

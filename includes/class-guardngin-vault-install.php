@@ -37,6 +37,9 @@ class GuardNgin_Vault_Install {
 	 */
 	const FILES = 'guardngin_vault_files';
 
+	/** lane 155. Site option: the newest version of Form Vault with our signature that this website has seen. An older one is not installed. */
+	const NEWEST = 'guardngin_vault_newest';
+
 	/** So often GuardNgin tries to complete a half copy, once a night. Then it is for the team. */
 	const TRIES = 7;
 
@@ -480,6 +483,14 @@ class GuardNgin_Vault_Install {
 		if ( version_compare( $version, self::FIRST, '<' ) ) {
 			return $no( 'the version there is too old' );
 		}
+		// lane 155. The signature says "ours", not "the newest".
+		$newest = (string) get_site_option( self::NEWEST, '' );
+		$had    = self::record();
+		$newest = $had && version_compare( (string) $had['version'], $newest, '>' ) ? (string) $had['version'] : $newest;
+		if ( version_compare( $version, $newest, '<' ) ) {
+			self::$person = true; // Somebody can have changed it.
+			return $no( "version $version there is older than version $newest, which this website has seen before" );
+		}
 		// The address is made here, not taken from the answer.
 		$url = sprintf( self::ZIP, $version );
 		$sig = wp_safe_remote_get( $url . '.sig', array( 'limit_response_size' => 1024 ) + $args );
@@ -501,6 +512,7 @@ class GuardNgin_Vault_Install {
 			return $no( 'its signature is wrong' );
 		}
 		self::$version = $version;
+		update_site_option( self::NEWEST, $version );
 		return $zip;
 	}
 

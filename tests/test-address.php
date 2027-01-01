@@ -126,7 +126,7 @@ address_test( 'the step', static function ( $a ) {
 	address_site();
 	same( 'address: a note, and a timer in a minute', array( array( '', 0, true, array(), true ), true ), array( address_is(), abs( $GLOBALS['cron']['guardngin_new_address'] - time() - 60 ) < 3 ) );
 	do_action( 'shutdown' );
-	same( 'address: GuardNgin calls wp-admin at the end of this request, and does not wait for an answer', array( array( 'https://www.example.com/wp-admin/admin-post.php?action=guardngin_new_address&key=' . address_note()['key'] ), false, 0 ), array( $GLOBALS['asked'], $GLOBALS['last_args']['blocking'], address_note()['asked'] ) );
+	same( 'address: GuardNgin calls wp-admin at the end of this request, and does not wait for an answer', array( array( 'https://www.example.com/wp-admin/admin-post.php?action=guardngin_new_address' ), array( 'X-GuardNgin-Key' => address_note()['key'] ), false, 0 ), array( $GLOBALS['asked'], $GLOBALS['last_args']['headers'], $GLOBALS['last_args']['blocking'], address_note()['asked'] ) );
 	$a::run();
 	$with = $GLOBALS['did']['with'];
 	unset( $GLOBALS['did']['with'] );
@@ -303,14 +303,17 @@ address_test( 'somebody else changed the address', static function ( $a ) {
 
 address_test( 'the call', static function ( $a ) {
 	$call = static function ( $key ) use ( $a ) {
-		$_GET = null === $key ? array() : array( 'key' => $key );
+		unset( $_SERVER['HTTP_X_GUARDNGIN_KEY'] );
+		if ( null !== $key ) {
+			$_SERVER['HTTP_X_GUARDNGIN_KEY'] = $key;
+		}
 		try {
 			$a::called();
 			return 'goes on';
 		} catch ( Exception $e ) {
 			return trim( $e->getMessage() );
 		} finally {
-			$_GET = array();
+			unset( $_SERVER['HTTP_X_GUARDNGIN_KEY'] );
 		}
 	};
 	address_site();

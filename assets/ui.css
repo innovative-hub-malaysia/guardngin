@@ -94,6 +94,7 @@
 .gn-top-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .gn-top h1 { font-size: 32px; }
 .gn-top p { font-size: 17px; color: var(--gn-text-2); text-wrap: pretty; }
+.gn-top p.gn-did { color: var(--gn-text); }
 .gn-top .gn-btn { margin-top: 6px; }
 
 /* List */
@@ -117,6 +118,7 @@
 .gn-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .gn-who b { font-size: var(--gn-size-row); line-height: 1.4; font-weight: 600; }
 .gn-who > span { color: var(--gn-text-2); text-wrap: pretty; }
+.gn-who > .gn-can { font-size: 14px; font-weight: 600; }
 .gn-new { display: inline-block; margin-left: 6px; padding: 1px 9px; border-radius: 10px; background: var(--gn-soft); font-size: 14px; font-weight: 600; }
 .gn a.gn-tab[aria-current] .gn-new { background: var(--gn-surface); }
 .gn-state { flex: none; font-size: 14px; color: var(--gn-text-2); }

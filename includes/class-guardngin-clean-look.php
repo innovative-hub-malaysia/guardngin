@@ -192,7 +192,8 @@ class GuardNgin_Clean_Look {
 		}
 		$alarm = GuardNgin_Clean_Proof::alarm();
 		if ( $alarm ) {
-			return $t::item( $id, 'info', $title, $alarm . $list );
+			$sign = GuardNgin_Clean_Proof::sign(); // lane 155: the page has a link to it.
+			return $t::item( $id, 'info', $title, $alarm . $list ) + ( $sign ? array( 'stop' => $sign['id'] ) : array() );
 		}
 		$off = GuardNgin_Fixes::off( $fix );
 		if ( $off && 'undone' === $off['why'] ) {

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.4
+Stable tag: 1.5.5
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,12 +43,37 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 == Installation ==
 
 1. Upload the zip in Plugins > Add New, and activate it.
-2. GuardNgin > Dashboard > Check now.
+2. GuardNgin > Dashboard > Check and fix.
 3. Click "I know this person" for the administrators you know.
 
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.5 =
+
+**For the owner of the website**
+
+* The button is "Check and fix" now. At the top stands what GuardNgin repaired, what waits and why, and what comes in the next night.
+* When your mailbox is full and new enquiries do not reach you, GuardNgin says so as urgent. Before, it only said that an email could not be sent.
+* The same when the service that sends the emails has reached its limit.
+* A point that only the hosting company or the domain can solve says so under its title. Where GuardNgin does it by itself, it says that no button is needed.
+* While a page of your website breaks off now and then, GuardNgin does not change anything that it has to test, and comes back by itself when the website answers again. Before, such a repair was given up for 90 days.
+* After a change of the PHP version: which values are lower than before, and which parts are missing.
+* A form that could not be tested because its page broke off is tested again in the next nights.
+* The saved pages are emptied once for all repairs of a round, not once for each.
+
+**For the team**
+
+* Everybody who can do what an administrator can counts as one, also with another role or with rights of their own. When a role gets such rights, that is an event.
+* PHP files are refused in every folder of uploads, also in one with rewrite rules of its own. A server that does not allow these lines keeps the rule as it was. Look at pages, images and both forms on LiteSpeed right after the update.
+* New signs of a break-in: a settings file of PHP that opens what the hosting company has closed, and rules in uploads that let other files run as programs.
+* The loader file of ManageWP is no sign of a break-in, as long as its code is exactly the known one.
+* A check that gets an error 500 says that the website broke off, and not that a firewall stood in the way.
+* A signed release that is older than one the website has seen is refused, also for Form Vault. So a release is never taken back: a bad one needs a higher version.
+* "Pages not found": at most ten new addresses in a minute, so one scanner cannot fill the list.
+* The yes for a redirect to another website is made with the security keys of the website. After new keys it has to be given once more: GuardNgin says so at once, with one button for all of them.
+* Memory: a website that never answers its own requests is tried once a week after the second night, not three times every night.
 
 = 1.5.4 =
 

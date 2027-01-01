@@ -219,7 +219,8 @@ class GuardNgin_Output_Fix {
 			'access' => ( '2' === current( $new ) ? '' : 'Visitors can make every page larger with two fingers on a phone now. ' ) . 'Screen readers, which read a page aloud, find the main part of a page and say the names of buttons and links that show only an image. Nobody else sees a difference, and the pages themselves were not changed.',
 			'robot'  => 'Pages with a form do not load the spam check of Google (reCAPTCHA) any more, because no form uses it. So they open faster. The key in Divi stays. When somebody turns the check on in a form, Divi loads it again at once.',
 		);
-		$r     = GuardNgin_Tools::get( home_url( '/' ) );
+		// lane 155: the page cache of this website is emptied at the end of the round, so there is nothing to say about it.
+		$r     = GuardNgin_Once::is_coming() ? array( 'code' => 0 ) : GuardNgin_Tools::get( home_url( '/' ) );
 		$cache = 200 === $r['code'] && 'still' !== $what && self::left( $what, $r['body'], (string) current( $new ) ) ? ' Some saved pages are still old. They change when the page cache is cleared the next time.' : '';
 		return array( 'ok' => true, 'message' => $say[ $what ] . $cache, 'old' => $old, 'new' => $new );
 	}

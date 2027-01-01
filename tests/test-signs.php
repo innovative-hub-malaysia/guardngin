@@ -367,6 +367,43 @@ function signs() {
 				},
 			) + signs_files( WPMU_PLUGIN_DIR ),
 		),
+		// lane 155
+		'files-uploads-opened'   => array(
+			'look' => signs_step( 'files', 'uploads' ),
+			'was'  => static function () use ( $up ) {
+				for ( $i = 1; $i <= 8; $i++ ) {
+					put( "$up/o$i/.htaccess", "AddType application/x-httpd-php .jpg\n" );
+				}
+			},
+			'then' => array(
+				'something else in one that is not named' => static function () use ( $up ) {
+					put( "$up/o8/.htaccess", "AddType application/x-httpd-php .gif\n" );
+				},
+				'one more in the place of one'            => static function () use ( $up ) {
+					rename( "$up/o8/.htaccess", "$up/o7/x" );
+					put( "$up/o9/.htaccess", "AddType application/x-httpd-php .jpg\n" );
+				},
+			),
+		),
+		'security-php-opened'    => array(
+			'look' => signs_step( 'security', 'loaders' ),
+			'was'  => static function () {
+				for ( $i = 1; $i <= 8; $i++ ) {
+					put( WP_PLUGIN_DIR . "/p$i/php.ini", "disable_functions = NONE\n" );
+				}
+			},
+			'then' => array(
+				'it opens more'                             => static function () {
+					put( WP_PLUGIN_DIR . '/p1/php.ini', "disable_functions = NONE\nexec = ON\n" );
+				},
+				'something else in one that is not named'   => static function () {
+					put( WP_PLUGIN_DIR . '/p8/php.ini', "disable_functions = NONE\nauto_append_file = x\n" );
+				},
+				'one more in the place of one'              => static function () {
+					rename( WP_PLUGIN_DIR . '/p8/php.ini', WP_PLUGIN_DIR . '/p8/.user.ini' );
+				},
+			),
+		),
 		'security-aios-firewall' => array(
 			'look' => signs_step( 'security', 'firewall' ),
 			'was'  => static function () {

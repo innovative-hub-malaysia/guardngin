@@ -45,6 +45,7 @@ class GuardNgin_Watch {
 		'watch-admin-email'      => array( 'user', 'todo', 'The email address of an administrator was changed' ),
 		'watch-admin-password'   => array( 'user', 'todo', 'The password of an administrator was changed' ),
 		'watch-admin-double'     => array( 'user', 'urgent', 'Two accounts have the login name of one administrator' ),
+		'watch-role'             => array( 'user', 'todo', 'A role can now do what an administrator can' ), // lane 155
 		'watch-confirm'          => array( 'user', 'todo', 'The administrators have to be confirmed on the dashboard' ),
 		'watch-approved'         => array( 'user', 'urgent', 'A name was added to the list of known administrators' ),
 		'watch-picture'          => array( 'problem', 'urgent', 'What GuardNgin keeps for its comparison was changed or deleted' ),
@@ -99,6 +100,8 @@ class GuardNgin_Watch {
 		add_action( 'update_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'before_rights' ) ), 10, 3 );
 		add_action( 'updated_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'rights' ) ), 10, 4 );
 		add_action( 'added_user_meta', GuardNgin_Quiet::hook( array( __CLASS__, 'rights' ) ), 10, 4 );
+		add_action( 'set_user_role', GuardNgin_Quiet::hook( array( __CLASS__, 'role_set' ) ), 99, 2 ); // lane 155
+		add_action( 'update_option_' . $GLOBALS['wpdb']->get_blog_prefix() . 'user_roles', GuardNgin_Quiet::hook( array( __CLASS__, 'roles' ) ), 10, 2 ); // lane 155
 		add_action( 'granted_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin' ) ) );
 		add_action( 'revoked_super_admin', GuardNgin_Quiet::hook( array( __CLASS__, 'super_admin_gone' ) ) );
 		add_action( 'deleted_user', GuardNgin_Quiet::hook( array( __CLASS__, 'user_gone' ) ) );
@@ -154,6 +157,18 @@ class GuardNgin_Watch {
 		unset( $data['sig'] );
 		$keys = self::keys();
 		return hash_hmac( 'sha256', $name . '|' . get_current_blog_id() . '|' . serialize( $data ), '' === $keys ? ( $old ? wp_salt() : self::salt() ) : $keys ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- never read back.
+	}
+
+	/**
+	 * lane 155. A short seal for something that a person has confirmed, with the secret of the record. Whoever can only write in the database
+	 * cannot make one.
+	 *
+	 * @param string $text Text.
+	 * @return string 12 letters.
+	 */
+	public static function seal( $text ) {
+		$keys = self::keys();
+		return substr( hash_hmac( 'sha256', 'seal|' . get_current_blog_id() . '|' . $text, '' === $keys ? self::salt() : $keys ), 0, 12 );
 	}
 
 	/**
@@ -740,7 +755,45 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function is_admin_rights( $rights ) {
-		return is_array( $rights ) && ! empty( $rights['administrator'] );
+		// lane 155: whatever the role is called.
+		return is_array( $rights ) && ( ! empty( $rights['administrator'] ) || ( GuardNgin_Quiet::load( 'strong' ) && GuardNgin_Strong::of( $rights ) ) );
+	}
+
+	/**
+	 * lane 155. Somebody got another role. With one that only reads, also the rights go that are written to the account itself.
+	 *
+	 * @param int    $user User.
+	 * @param string $role New role.
+	 */
+	public static function role_set( $user, $role ) {
+		$gone = GuardNgin_Quiet::load( 'strong' ) ? GuardNgin_Strong::role_set( $user, $role ) : array();
+		if ( $gone && class_exists( 'GuardNgin_Events' ) ) {
+			GuardNgin_Events::add( 'user', 'watch-rights-gone', 'info', 'Rights of an administrator were taken away together with the role', array( 'user_id' => (int) $user, 'what' => $gone ) );
+		}
+	}
+
+	/**
+	 * lane 155. The roles were saved in WordPress.
+	 *
+	 * @param mixed $old Before.
+	 * @param mixed $new Now.
+	 */
+	public static function roles( $old, $new ) {
+		if ( ! GuardNgin_Quiet::load( 'strong' ) ) {
+			return;
+		}
+		$a = GuardNgin_Strong::of_roles( $old );
+		$b = GuardNgin_Strong::of_roles( $new );
+		foreach ( array_keys( $a + $b ) as $role ) {
+			$is = isset( $b[ $role ] ) ? $b[ $role ] : null;
+			if ( $is === ( isset( $a[ $role ] ) ? $a[ $role ] : null ) ) {
+				continue;
+			}
+			self::note( 'roles', $role, $is );
+			if ( $is && ! isset( $a[ $role ] ) ) {
+				self::event( 'watch-role', array( 'what' => array( $role . ': ' . $is ) ), $role );
+			}
+		}
 	}
 
 	/**
@@ -835,7 +888,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function is_administrator( $u ) {
-		return $u && ( in_array( 'administrator', (array) $u->roles, true ) || ( is_multisite() && is_super_admin( $u->ID ) ) );
+		return $u && ( in_array( 'administrator', (array) $u->roles, true ) || ( isset( $u->caps ) && self::is_admin_rights( $u->caps ) ) || ( is_multisite() && is_super_admin( $u->ID ) ) );
 	}
 
 	/**
@@ -1074,6 +1127,8 @@ class GuardNgin_Watch {
 	 */
 	public static function look() {
 		$now = array( 'admins' => self::present(), 'doubles' => null ) + self::options();
+		// lane 155
+		$now['roles'] = GuardNgin_Quiet::load( 'strong' ) ? GuardNgin_Strong::roles() : null;
 		if ( is_main_site() ) {
 			if ( is_multisite() ) {
 				$now['supers'] = self::supers();
@@ -1151,7 +1206,18 @@ class GuardNgin_Watch {
 			$out[ (int) $u->ID ] = self::person( $u );
 		}
 		// A website without any administrator does not exist: then the question failed.
-		return $out ? $out : null;
+		if ( ! $out ) {
+			return null;
+		}
+		// lane 155: also who can do the same without the name.
+		$others = GuardNgin_Quiet::load( 'strong' ) ? GuardNgin_Strong::others() : null;
+		if ( null === $others ) {
+			return null;
+		}
+		foreach ( $others as $u ) {
+			$out[ (int) $u->ID ] = self::person( $u );
+		}
+		return $out;
 	}
 
 	/**
@@ -1405,6 +1471,20 @@ class GuardNgin_Watch {
 			$news['watch-picture'][]   = array( 'part' => 'picture', 'key' => $why );
 			$open['picture:signature'] = array( 'id' => 'watch-picture', 'part' => 'picture', 'key' => $why, 'time' => time(), 'value' => 1, 'lost' => $lost );
 		}
+		if ( isset( $parts['admins'], $now['admins'], $now['roles'] ) ) {
+			// lane 155: a picture from before 1.5.5 knew only the role "administrator", and with a role that got more rights everybody who
+			// has it counts. Both is nothing that somebody did with the account. The point about administrators asks for the names.
+			$old_roles = isset( $parts['roles'] ) ? $parts['roles'] : null;
+			foreach ( array_diff_key( $now['admins'], $parts['admins'] ) as $key => $one ) {
+				if ( null === $old_roles ? GuardNgin_Strong::is_other( $key ) : GuardNgin_Strong::by_role( $key, $old_roles ) ) {
+					$parts['admins'][ $key ] = $one;
+				}
+			}
+			if ( null === $old_roles ) {
+				$parts['roles'] = $now['roles'];
+				$looks['roles'] = 1;
+			}
+		}
 		foreach ( $now as $part => $new ) {
 			// Who was administrator at the first look at the list? Without that the names say nothing.
 			if ( null === $new || ( 'approved' === $part && $never && array_key_exists( 'admins', $now ) && null === $now['admins'] ) ) {
@@ -1573,6 +1653,8 @@ class GuardNgin_Watch {
 				return null === $b ? '' : 'watch-admin-double';
 			case 'supers':
 				return null === $b ? '' : ( self::is_known( $key ) ? 'watch-admin-known' : 'watch-admin-new' );
+			case 'roles': // lane 155
+				return null !== $b && array_diff( explode( ', ', $b ), explode( ', ', (string) $a ) ) ? 'watch-role' : '';
 			case 'ignored':
 				return null === $b ? '' : 'watch-ignored';
 			case 'plugins':

@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin from version 1.3, the list of the files to load is still the old one.
-foreach ( array( 'vault-link', 'vault', 'vault-install', 'vault-past', 'vault-work', 'way' ) as $guardngin_name ) {
+foreach ( array( 'vault-link', 'vault', 'vault-install', 'vault-past', 'vault-work', 'way', /* lane 155 */ 'mail-why' ) as $guardngin_name ) {
 	if ( is_file( __DIR__ . '/class-guardngin-' . $guardngin_name . '.php' ) ) {
 		require_once __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
 	}
@@ -1164,6 +1164,7 @@ class GuardNgin_Runner {
 			'left'     => $left,
 			'counts'   => $counts,
 			'fixed'    => count( wp_list_filter( $fixes, array( 'ok' => true ) ) ),
+			'did'      => GuardNgin_Fixes::did(), // lane 155: for the card at the top.
 			'log'      => $log ? end( $log )['key'] : '',
 			'problems' => wp_list_pluck( $problems, 'title' ),
 			'new'      => array_keys( $new ),

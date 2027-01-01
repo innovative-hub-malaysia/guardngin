@@ -12,15 +12,16 @@
 isset( $GLOBALS['people'] ) || $GLOBALS['people'] = array();
 
 if ( ! function_exists( 'get_users' ) ) {
-	function get_users() {
+	function get_users( $args = array() ) {
 		if ( isset( $GLOBALS['zoom_admins'] ) ) {
 			return array_keys( $GLOBALS['zoom_admins'] );
 		}
 		return array_values(
 			array_filter(
 				$GLOBALS['people'],
-				static function ( $u ) {
-					return in_array( 'administrator', $u->roles, true );
+				static function ( $u ) use ( $args ) {
+					// lane 155: with "include" it is the list of users, whatever the role is. An account with "hidden" is left out by a hack.
+					return isset( $args['include'] ) ? in_array( $u->ID, $args['include'], true ) && empty( $u->hidden ) : in_array( 'administrator', $u->roles, true );
 				}
 			)
 		);

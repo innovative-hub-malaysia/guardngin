@@ -302,9 +302,11 @@ group( 'missing: the own list', static function () {
 	// The number of robots cannot push a visitor out.
 	$db->query( 'DELETE FROM wp_guardngin_missed' );
 	$c::count( '/visitor/' );
-	for ( $i = 0; $i < 230; $i++ ) {
+	for ( $i = 0; $i < 231; $i++ ) {
+		$c::$now = 6 * $i; // Ten in a minute, lane 155.
 		$c::count( "/r$i/", false, $i % 2 ? 'robot' : 'program' );
 	}
+	$c::$now = null;
 	same( 'own: so many of them, and the visitor stays', array( (string) GuardNgin_Missing::ROWS, '1' ), array( $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE k > 'g'" ), $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE k < 'g'" ) ) );
 	same( 'own: nothing about the visitor in the table', array( 'k', 'day', 'old', 'visits', 'outside' ), array_keys( (array) $db->get_row( 'SELECT * FROM wp_guardngin_missed' ) ) );
 } );

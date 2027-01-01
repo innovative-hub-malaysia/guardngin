@@ -53,6 +53,18 @@ class GuardNgin_Redirect_Care {
 	/** So many redirects may be changed in one night, or a tenth of the list (at most of TESTS). More is no order, it is a fault somewhere. */
 	const FEW = 3;
 
+	/**
+	 * lane 155. So many addresses that were never asked for come into the list in one minute, of visitors and of robots each. One scanner with
+	 * the name of a browser could fill the list with words of its own. An address that is in the list counts always.
+	 */
+	const IN_A_MINUTE = 10;
+
+	/** lane 155. Option: the minute, and how many came new in it, of visitors and of robots. */
+	const MINUTE = 'guardngin_missed_minute';
+
+	/** Clock for the tests, null = now. @var int|null */
+	public static $now = null;
+
 	// ---------------------------------------------------------------- Counting.
 
 	/**
@@ -67,11 +79,39 @@ class GuardNgin_Redirect_Care {
 		$table = GuardNgin_Redirects::table( 'missed' );
 		// The key of an address has the letters 0 to f. With r or p before it, it is a line of its own, and no visitor is in it.
 		$key = substr( substr( $who, 0, 1 ) . GuardNgin_Redirects::key( $path ), 0, 20 );
-		$n     = $wpdb->query( $wpdb->prepare( "INSERT INTO `$table` (k, day, old, visits, outside) VALUES (%s, %s, %s, 1, %d) ON DUPLICATE KEY UPDATE visits = visits + 1, outside = outside | %d", $key, gmdate( 'Y-m-d' ), substr( GuardNgin_Redirects::coded( $path ), 0, 1000 ), (int) $outside, (int) $outside ) ); // phpcs:ignore WordPress.DB
-		if ( 1 === (int) $n ) {
-			// New today. A robot that guesses must not fill the database.
-			self::prune();
+		$day = gmdate( 'Y-m-d' );
+		// lane 155
+		if ( $wpdb->query( $wpdb->prepare( "UPDATE `$table` SET visits = visits + 1, outside = outside | %d WHERE k = %s AND day = %s", (int) $outside, $key, $day ) ) ) { // phpcs:ignore WordPress.DB
+			return;
 		}
+		$n = self::place_for( $key, $who ? 2 : 1 );
+		if ( ! $n ) {
+			return;
+		}
+		$wpdb->query( $wpdb->prepare( "INSERT INTO `$table` (k, day, old, visits, outside) VALUES (%s, %s, %s, 1, %d) ON DUPLICATE KEY UPDATE visits = visits + 1, outside = outside | %d", $key, $day, substr( GuardNgin_Redirects::coded( $path ), 0, 1000 ), (int) $outside, (int) $outside ) ); // phpcs:ignore WordPress.DB
+		// A robot that guesses must not fill the database. Once in a minute is enough, because so few come in.
+		1 === $n && self::prune();
+	}
+
+	/**
+	 * lane 155. May an address that is new today come into the list?
+	 *
+	 * @param string $key  Its key.
+	 * @param int    $side 1 = a visitor, 2 = a robot or a program.
+	 * @return int 0 = no. Else the number of this one in this minute, of both together. MAX = it is in the list from another day.
+	 */
+	private static function place_for( $key, $side ) {
+		global $wpdb;
+		$now = (int) floor( ( null === self::$now ? time() : self::$now ) / MINUTE_IN_SECONDS );
+		$is  = get_option( self::MINUTE );
+		$is  = is_array( $is ) && isset( $is[0], $is[1], $is[2] ) && $now === $is[0] ? $is : array( $now, 0, 0 );
+		if ( $is[ $side ] >= self::IN_A_MINUTE ) {
+			$table = GuardNgin_Redirects::table( 'missed' );
+			return $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM `$table` WHERE k = %s LIMIT 1", $key ) ) ? self::MAX : 0; // phpcs:ignore WordPress.DB
+		}
+		++$is[ $side ];
+		update_option( self::MINUTE, $is, false );
+		return $is[1] + $is[2];
 	}
 
 	/**
@@ -862,6 +902,21 @@ class GuardNgin_Redirect_Care {
 	}
 
 	/**
+	 * lane 155. A line of History from before 1.5.5 has the seal of that time.
+	 *
+	 * @param object $row Redirect.
+	 * @param array  $was was().
+	 * @return array The same with the seal of now.
+	 */
+	private static function with_seal( $row, $was ) {
+		$is = (object) array( 'old' => $row->old, 'new' => isset( $was['new'] ) ? $was['new'] : '' );
+		if ( ! empty( $was['okay'] ) && GuardNgin_Redirects::seal_before( $is ) === $was['okay'] ) {
+			$was['okay'] = GuardNgin_Redirects::seal( $is );
+		}
+		return $was;
+	}
+
+	/**
 	 * Undo of the two fixes.
 	 *
 	 * @param array $line Line of History.
@@ -881,7 +936,8 @@ class GuardNgin_Redirect_Care {
 		$stay = 0;
 		foreach ( $line['old'] as $id => $was ) {
 			$row = GuardNgin_Redirect_List::get( $id );
-			if ( $row && isset( $line['new']['is'][ $id ] ) && self::was( $row, isset( $was['strict'] ) ) !== $line['new']['is'][ $id ] ) {
+			$was = $row ? self::with_seal( $row, $was ) : $was;
+			if ( $row && isset( $line['new']['is'][ $id ] ) && self::was( $row, isset( $was['strict'] ) ) !== self::with_seal( $row, $line['new']['is'][ $id ] ) ) {
 				++$stay; // Somebody changed it since. Lines of 1.5.0 do not know how GuardNgin left it.
 			} elseif ( $row ) {
 				// Not once more by itself: this person wants it exact.
@@ -978,6 +1034,195 @@ class GuardNgin_Redirect_Care {
 		return array( GuardNgin_Tools::item( 'redirect-list', 'info', 'The list of redirects could not be made', 'The database did not take the new table.' ) + array( 'unknown' => 'try', 'who' => 'team' ) );
 	}
 
+	/** lane 155. Redirects to another website whose yes does not fit any more, because the website got new security keys: id => mark(). */
+	const KEYS = 'guardngin_redirect_keys';
+
+	/** lane 155. So many of them stand in the point, and the button is for these. Nobody says yes to what they cannot see. */
+	const LISTED = 30;
+
+	/**
+	 * lane 155. The website has new security keys. Until now every yes for another website had a seal with the old ones, so none fits, and
+	 * GuardNgin sends nobody there. That must not happen in silence.
+	 */
+	public static function new_keys() {
+		$g   = 'GuardNgin_Redirects';
+		$had = '' !== $g::state()['keys'];
+		if ( GuardNgin_Runner::readonly() ) {
+			return;
+		}
+		if ( $had ) {
+			$again = array();
+			foreach ( self::in_doubt( self::outside() ) as $row ) {
+				if ( '' !== (string) $row->okay ) {
+					$again[ (int) $row->id ] = self::mark( $row );
+				}
+			}
+			// One that nobody had confirmed before is a sign of a break-in. Then nobody can tell it from the others any more: all stay a sign.
+			$seen  = GuardNgin_Runner::results();
+			$signs = array_filter(
+				isset( $seen['content'] ) ? $seen['content']['items'] : array(),
+				static function ( $i ) {
+					return 'redirect-other' === $i['id'];
+				}
+			);
+			$again = $signs ? array() : $again;
+			// With a seal: whoever can only write in the database cannot put a row of their own into the point with the button.
+			update_option( self::KEYS, array( 'rows' => $again, 'seal' => self::seal( $again ) ), false );
+		}
+		// After the list: when PHP stops before this line, the next request does it once more.
+		GuardNgin_Redirect_List::put( array( 'keys' => $g::keys_mark() ) );
+		foreach ( $had ? self::away( self::outside() ) : array() as $i ) {
+			GuardNgin_Runner::found( 'content', $i );
+		}
+	}
+
+	/**
+	 * Redirects to another website. Looked at in the table every time: whoever breaks in writes there.
+	 *
+	 * @return object[]
+	 */
+	private static function outside() {
+		global $wpdb;
+		$table = GuardNgin_Redirects::table();
+		return array_filter(
+			(array) $wpdb->get_results( "SELECT id, old, new, okay FROM `$table` WHERE active = 1 AND new LIKE 'http%' ORDER BY id DESC LIMIT 5000" ), // phpcs:ignore WordPress.DB
+			static function ( $row ) {
+				return ! GuardNgin_Redirects::is_own( $row->new );
+			}
+		);
+	}
+
+	/**
+	 * lane 155. Those without a yes that fits.
+	 *
+	 * @param object[] $rows See outside().
+	 * @return object[]
+	 */
+	private static function in_doubt( $rows ) {
+		return array_values(
+			array_filter(
+				$rows,
+				static function ( $row ) {
+					return GuardNgin_Redirects::seal( $row ) !== $row->okay;
+				}
+			)
+		);
+	}
+
+	/**
+	 * lane 155. What stays the same as long as nobody changes this redirect.
+	 *
+	 * @param object $row Redirect.
+	 * @return string
+	 */
+	private static function mark( $row ) {
+		return substr( md5( $row->old . '|' . $row->new . '|' . $row->okay ), 0, 12 );
+	}
+
+	/**
+	 * lane 155. The seal of the list in the option KEYS, made with the new security keys.
+	 *
+	 * @param array $rows Id => see mark().
+	 * @return string
+	 */
+	private static function seal( $rows ) {
+		return GuardNgin_Watch::seal( 'redirect keys|' . wp_json_encode( $rows ) );
+	}
+
+	/**
+	 * lane 155. Those that had a yes until the website got new security keys, and that nobody changed since.
+	 *
+	 * @param object[] $rows See in_doubt().
+	 * @return object[]
+	 */
+	private static function had_yes( $rows ) {
+		$kept  = get_option( self::KEYS );
+		$again = isset( $kept['rows'], $kept['seal'] ) && is_array( $kept['rows'] ) && is_string( $kept['seal'] ) && hash_equals( self::seal( $kept['rows'] ), $kept['seal'] ) ? $kept['rows'] : array();
+		return array_values(
+			array_filter(
+				$rows,
+				static function ( $row ) use ( $again ) {
+					return isset( $again[ (int) $row->id ] ) && self::mark( $row ) === $again[ (int) $row->id ];
+				}
+			)
+		);
+	}
+
+	/**
+	 * lane 155. The points about redirects to another website.
+	 *
+	 * @param object[] $rows See outside().
+	 * @return array Items.
+	 */
+	private static function away( $rows ) {
+		$t     = 'GuardNgin_Tools';
+		$out   = array();
+		$all   = self::in_doubt( $rows );
+		$again = self::had_yes( $all );
+		$other = array_values( array_udiff( $all, $again, static function ( $a, $b ) {
+			return $a->id - $b->id;
+		} ) );
+		$exact = static function ( $rows ) {
+			return GuardNgin_Ignored::exact(
+				array_map(
+					static function ( $row ) {
+						return array( $row->old, $row->new );
+					},
+					$rows
+				)
+			);
+		};
+		if ( $other ) {
+			$out[] = $exact( $other ) + $t::item( 'redirect-other', 'ask', 'Redirects to another website that nobody confirmed: ' . count( $other ), $t::join( self::say( $other ), 5 ) . '. GuardNgin does not send visitors there.' );
+		}
+		if ( $again ) {
+			$n     = count( $again );
+			$out[] = $exact( $again ) + $t::item( 'redirect-keys', 'ask', 'Redirects to another website that have to be confirmed again: ' . $n, 'The website has new security keys. So GuardNgin does not know any more which redirects to another website a person has confirmed, and does not send visitors there until somebody says yes again. ' . implode( '. ', self::say( array_slice( $again, 0, self::LISTED ) ) ) . '. Read them first: after a break-in one of them can be from a stranger.' . ( $n > self::LISTED ? ' The button is for these ' . self::LISTED . ', then the next ones come.' : '' ), 'redirect-okay' );
+		}
+		return $out;
+	}
+
+	/**
+	 * lane 155. The button "redirect-okay": a person says yes to all that stand in the point.
+	 *
+	 * @return array ok, message, old, new.
+	 */
+	public static function okay() {
+		$old = array();
+		$is  = array();
+		foreach ( array_slice( self::had_yes( self::in_doubt( self::outside() ) ), 0, self::LISTED ) as $one ) {
+			$row = GuardNgin_Redirect_List::get( $one->id );
+			if ( ! $row || self::mark( $row ) !== self::mark( $one ) ) {
+				continue;
+			}
+			$old[ (int) $one->id ] = self::was( $row );
+
+			$row->okay = GuardNgin_Redirects::seal( $row );
+			GuardNgin_Redirect_List::update( (int) $one->id, $row, false );
+			$is[ (int) $one->id ] = self::was( $row );
+		}
+		$n = count( $old );
+		if ( ! $n ) {
+			return array( 'ok' => false, 'message' => 'No redirect waits for this any more. Nothing was changed.' );
+		}
+		return array( 'ok' => true, 'message' => $n . ( 1 === $n ? ' redirect leads' : ' redirects lead' ) . ' to another website again.', 'old' => $old, 'new' => array( 'ids' => array_keys( $old ), 'is' => $is ) );
+	}
+
+	/**
+	 * Redirects in words.
+	 *
+	 * @param object[] $rows Rows.
+	 * @return string[]
+	 */
+	private static function say( $rows ) {
+		return array_map(
+			static function ( $row ) {
+				return GuardNgin_Redirect_Test::read( $row->old ) . ' to ' . GuardNgin_Redirect_Test::read( $row->new );
+			},
+			$rows
+		);
+	}
+
 	/**
 	 * The points about the list.
 	 *
@@ -990,57 +1235,27 @@ class GuardNgin_Redirect_Care {
 		$t     = 'GuardNgin_Tools';
 		$g     = 'GuardNgin_Redirects';
 		$table = $g::table();
-		$out   = array();
-		$say   = static function ( $rows ) {
-			return array_map(
-				static function ( $row ) {
-					return GuardNgin_Redirect_Test::read( $row->old ) . ' to ' . GuardNgin_Redirect_Test::read( $row->new );
-				},
-				$rows
-			);
-		};
-		$away  = array_filter(
-			(array) $wpdb->get_results( "SELECT id, old, new, okay FROM `$table` WHERE active = 1 AND new LIKE 'http%' ORDER BY id DESC LIMIT 5000" ), // phpcs:ignore WordPress.DB
-			static function ( $row ) use ( $g ) {
-				return ! $g::is_own( $row->new );
-			}
-		);
-		// Another website that nobody has confirmed. Looked at in the table every time: whoever breaks in writes there.
-		$other = array_filter(
-			$away,
-			static function ( $row ) use ( $g ) {
-				return $g::seal( $row ) !== $row->okay;
-			}
-		);
-		if ( $other ) {
-			$out[] = GuardNgin_Ignored::exact(
-				array_map(
-					static function ( $row ) {
-						return array( $row->old, $row->new );
-					},
-					array_values( $other )
-				)
-			) + $t::item( 'redirect-other', 'ask', 'Redirects to another website that nobody confirmed: ' . count( $other ), $t::join( $say( $other ), 5 ) . '. GuardNgin does not send visitors there.' );
-		}
-		$dead = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'dead' ORDER BY visits DESC LIMIT 1000" ); // phpcs:ignore WordPress.DB
+		$away  = self::outside();
+		$out   = self::away( $away ); // lane 155
+		$dead  = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'dead' ORDER BY visits DESC LIMIT 1000" ); // phpcs:ignore WordPress.DB
 		if ( $dead ) {
-			$out[] = $t::item( 'redirect-dead', 'ask', 'Redirects whose new address does not open: ' . count( $dead ), $t::join( $say( $dead ), 5 ) . '.' );
+			$out[] = $t::item( 'redirect-dead', 'ask', 'Redirects whose new address does not open: ' . count( $dead ), $t::join( self::say( $dead ), 5 ) . '.' );
 		}
 		$circle = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'circle' LIMIT 1000" ); // phpcs:ignore WordPress.DB
 		if ( $circle ) {
-			$out[] = $t::item( 'redirect-circle', 'ask', 'Redirects that go in a circle: ' . count( $circle ), $t::join( $say( $circle ), 5 ) . '.' );
+			$out[] = $t::item( 'redirect-circle', 'ask', 'Redirects that go in a circle: ' . count( $circle ), $t::join( self::say( $circle ), 5 ) . '.' );
 		}
 		$many = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'many' ORDER BY visits DESC LIMIT 1000" ); // phpcs:ignore WordPress.DB
 		if ( $many ) {
-			$out[] = $t::item( 'redirect-many', 'ask', 'Redirects that GuardNgin did not change, because they were too many at once: ' . count( $many ), $t::join( $say( $many ), 5 ) . '. Their new addresses go on to other pages or in a circle. So many at once come mostly from one wrong redirect, or from a plugin that sends every visitor to another page. GuardNgin changed none of them.' ) + array( 'who' => 'team' );
+			$out[] = $t::item( 'redirect-many', 'ask', 'Redirects that GuardNgin did not change, because they were too many at once: ' . count( $many ), $t::join( self::say( $many ), 5 ) . '. Their new addresses go on to other pages or in a circle. So many at once come mostly from one wrong redirect, or from a plugin that sends every visitor to another page. GuardNgin changed none of them.' ) + array( 'who' => 'team' );
 		}
 		$page = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND early = 1 AND kind = 'one' AND strict = 0 AND query IN ('any', 'drop') OR active = 1 AND early = 1 AND kind = 'one' AND made = 'move' LIMIT 1000" ); // phpcs:ignore WordPress.DB
 		if ( $page ) {
-			$out[] = $t::item( 'redirect-page', 'info', 'Pages that exist, but visitors are sent on: ' . count( $page ), $t::join( $say( $page ), 5 ) . '. It was like that in the plugin Redirection too. To show such a page again, switch its redirect off.' );
+			$out[] = $t::item( 'redirect-page', 'info', 'Pages that exist, but visitors are sent on: ' . count( $page ), $t::join( self::say( $page ), 5 ) . '. It was like that in the plugin Redirection too. To show such a page again, switch its redirect off.' );
 		}
 		$dark = (array) $wpdb->get_results( "SELECT id, old, new FROM `$table` WHERE active = 1 AND fault = 'unsure' LIMIT 1000" ); // phpcs:ignore WordPress.DB
 		if ( $dark ) {
-			$out[] = $t::item( 'redirect-dark', 'info', 'Redirects that could not be tested: ' . count( $dark ), $t::join( $say( $dark ), 5 ) . '. This website gave no clear answer to its own server, in two nights.' ) + array( 'unknown' => 'never' );
+			$out[] = $t::item( 'redirect-dark', 'info', 'Redirects that could not be tested: ' . count( $dark ), $t::join( self::say( $dark ), 5 ) . '. This website gave no clear answer to its own server, in two nights.' ) + array( 'unknown' => 'never' );
 		}
 		$regex = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND kind = 'regex'" ); // phpcs:ignore WordPress.DB
 		$note  = ( $left ? 'Tested so far: ' . ( $n - $left - $regex ) . '. The rest follows in the next nights. ' : '' ) . ( $regex ? 'Patterns from the plugin Redirection: ' . $regex . '. They were tested when they were taken over. ' : '' ) . ( $g::other() ? 'The plugin Redirection answers first. ' : '' );

@@ -160,7 +160,7 @@ group( 'over: what goes on is never quiet', static function () {
 		$six .= over_error( $n * 9 );
 	}
 	same( 'members: many times an hour needs you now', array( 'errors-php-now team ask The website breaks off again and again', 'errors-php team ask Serious PHP errors: 6 in 24 hours, 6 in 7 days' ), $say( $six ) );
-	same( 'members: it says why GuardNgin does not see it', 1, preg_match( '~: 6 times in the last hour\. It can be the pages of members, the cart or a form: GuardNgin cannot open those by itself\.~', over_look( $six )['errors-php-now'] ) );
+	same( 'members: it says why GuardNgin does not see it', 1, preg_match( '~: 6 times in the last hour\. It can be a page for people who are logged in or a form that somebody sends\. GuardNgin cannot open those by itself\.~', over_look( $six )['errors-php-now'] ) );
 	same( 'members: some in an hour', array( 'errors-php you ask Serious PHP errors: 2 in 24 hours, 2 in 7 days' ), $say( over_error( 3000 ) . over_error( 60 ) ) );
 	// New since the last look, also when that was in the night.
 	same( 'new: since the look of the night', array( 'errors-php you ask Serious PHP errors: 1 in 24 hours, 1 in 7 days' ), $say( over_error( 5 * HOUR_IN_SECONDS ), array(), 9 * HOUR_IN_SECONDS ) );
@@ -174,7 +174,7 @@ group( 'over: what goes on is never quiet', static function () {
 	// The doors of forms and of the shop.
 	foreach ( array( 'wp-json' => 'REST API answers', 'admin-ajax' => 'admin-ajax answers' ) as $door => $text ) {
 		$is = over_look( over_error( 3 * HOUR_IN_SECONDS ), array( $door => 500 ) );
-		same( "door: $door", array( 0, 1, 'team' ), array( strpos( $is['errors-php-now'], 'ask What visitors send may get lost now | ' ), substr_count( $is['errors-php-now'], ": $text with an error. Forms and the shop send through these." ), $GLOBALS['over_who']['errors-php'] ) );
+		same( "door: $door", array( 0, 1, 'team' ), array( strpos( $is['errors-php-now'], 'ask What visitors send may get lost now | ' ), substr_count( $is['errors-php-now'], ": $text with an error. Forms send through these." ), $GLOBALS['over_who']['errors-php'] ) );
 	}
 	$events                                        = isset( $GLOBALS['options'][ GuardNgin_Events::OPTION ] ) ? $GLOBALS['options'][ GuardNgin_Events::OPTION ] : array();
 	$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array( array( 'time' => time() - 20, 'type' => 'update', 'id' => 'plugin:club/club.php', 'status' => 'info', 'title' => 'x', 'by' => '', 'data' => array( 'time' => time() - 90, 'name' => 'Club' ) ) );
@@ -183,7 +183,7 @@ group( 'over: what goes on is never quiet', static function () {
 	// On the page.
 	$t = 'GuardNgin_Tools';
 	foreach ( array(
-		'Needs you now' => array( array( 'errors-php-now', 'The website breaks off again and again', 'The website breaks off again and again' ), array( 'errors-php-now', 'What visitors send may get lost now', 'Messages and orders of visitors may get lost' ) ),
+		'Needs you now' => array( array( 'errors-php-now', 'The website breaks off again and again', 'The website breaks off again and again' ), array( 'errors-php-now', 'What visitors send may get lost now', 'What visitors send may get lost' ) ),
 		'To do'         => array( array( 'errors-php', 'Serious PHP errors: 2 in 24 hours, 9 in 7 days', 'The website still breaks off for some visitors' ), array( 'errors-php', 'PHP errors that come back: 3 in 7 days, none in the last 24 hours', 'The website breaks off from time to time, 3 times this week' ), array( 'errors-php', 'Serious PHP errors behind the website: 1 in 24 hours, 1 in 7 days', 'Something that visitors do not see breaks off' ) ),
 		'note'          => array( array( 'errors-php', 'The website stopped 17 times, last on 31 December 2026, and GuardNgin looks if it comes back', 'The website broke off 17 times, the last time on 31 December 2026' ) ),
 	) as $group => $rows ) {
@@ -420,6 +420,27 @@ group( 'over: what the pages say', static function () {
 	same( 'pages: the page of WordPress for an error, sent with a good code', array( 'errors-php-now' => 'ask Visitors get an error page now: 1', 'errors-php' => $still ), $say( array( '' => array( 'code' => 200, 'headers' => array(), 'body' => '<html><body id="error-page"><div class="wp-die-message">x' ) ) ) );
 	same( 'pages: only behind the page cache: a form that is sent there gets the error', array( 'errors-php-now' => 'ask Pages that open only from the page cache: 1', 'errors-php' => $still ), $say( array( 'guardngin=' => 500 ) ) );
 	same( 'pages: it says what visitors get then', array( 1, 0 ), array( substr_count( over_look( $old, array( 'guardngin=' => 500 ) )['errors-php'], 'Visitors still get the saved page of the page cache: home page' ), substr_count( over_look( $old, array( '' => 500 ) )['errors-php'], 'saved page' ) ) );
+	// lane 155: no cache is there, the website breaks off now and then.
+	$turns = static function ( $row ) {
+		return static function () use ( &$row ) {
+			return (int) array_shift( $row );
+		};
+	};
+	$home  = static function ( $row ) use ( $old, $turns ) {
+		$is = over_look( $old, array( '' => $turns( $row ) ) );
+		return array( explode( ' | ', isset( $is['errors-php-now'] ) ? $is['errors-php-now'] : '' )[0], count( preg_grep( '~wp-json|admin-ajax~', $GLOBALS['over_asked'], PREG_GREP_INVERT ) ) );
+	};
+	same( 'pages: an error at every second visit is no saved page', array( 'ask Pages that break off now and then: 1', 3 ), $home( array( 500, 200, 500, 200 ) ) );
+	same( 'pages: and not when it opens past the page cache too', array( 'ask Pages that break off now and then: 1', 4 ), $home( array( 500, 200, 200, 200 ) ) );
+	same( 'pages: a saved page opens every time, and without it there is an error every time', array( 'ask Pages that open only from the page cache: 1', 4 ), $home( array( 500, 200, 200, 500 ) ) );
+	// A slow website: no answer, or a busy server. Nobody knows then.
+	foreach ( array( array( 500, 0 ), array( 500, 200, 0 ), array( 500, 200, 200, 0 ), array( 500, 200, 200, 503 ) ) as $row ) {
+		same( 'pages: no answer does not say what it is: ' . implode( ' ', $row ), array( '', count( $row ) ), $home( $row ) );
+		same( 'pages: and it says so', 1, substr_count( over_look( $old, array( '' => $turns( $row ) ) )['errors-php'], 'These could not be looked at: home page.' ) );
+	}
+	$is = over_look( $old, array( '' => $turns( array( 500, 200, 500 ) ) ) );
+	same( 'pages: it says that it is not every time, and nothing about a page cache', array( 1, 0 ), array( substr_count( $is['errors-php'], 'These answer with an error: home page. But not every time: home page.' ), substr_count( implode( $is ), 'page cache' ) ) );
+	same( 'pages: a door that answers now and then is not red by itself', array( 'errors-php' => $still ), $say( array( 'wp-json' => $turns( array( 500, 401, 500 ) ) ) ) );
 	same( 'pages: a door that visitors do not open', array( 'errors-php-now' => 'ask What visitors send may get lost now', 'errors-php' => $still ), $say( array( 'wp-json' => 500 ) ) );
 	same( 'pages: no answer is no proof', array( 'errors-php' => $quiet ), $say( array( '' => 'timed out' ) ) );
 	same( 'pages: the server is busy, nobody knows', array( 'errors-php' => $quiet ), $say( array( '' => 503 ) ) );

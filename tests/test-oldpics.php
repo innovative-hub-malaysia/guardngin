@@ -662,6 +662,14 @@ oldpics( 'proof', static function () use ( $P ) {
 	$O::$disk = null;
 	clearstatcache();
 	same( 'proof: with real bytes', array( true, false ), array( $O::prove( $O::LEAST ) >= $O::LEAST, is_file( $file ) ) );
+	// lane 155. A second name of a file of the website.
+	$own = $GLOBALS['uploads'] . '/own.txt';
+	file_put_contents( $own, 'mine' );
+	link( $own, $file );
+	same( 'proof: never into a file that was there', array( true, 'mine', false ), array( $O::prove( $O::LEAST ) >= $O::LEAST, file_get_contents( $own ), is_file( $file ) ) );
+	file_put_contents( $file, 'left by a killed PHP' );
+	same( 'proof: what was left goes', array( true, false ), array( $O::prove( $O::LEAST ) >= $O::LEAST, is_file( $file ) ) );
+	unlink( $own );
 	$O::$disk = new Fake_Disk();
 } );
 

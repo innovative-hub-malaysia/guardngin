@@ -28,6 +28,9 @@ class GuardNgin_Check_Forms {
 	/** A form whose test failed is tested again after this time: nobody has to come back and press a button. */
 	const AFTER_FAILURE = DAY_IN_SECONDS;
 
+	/** lane 155. What could not be looked at comes again in the nights after it, see GuardNgin_Runner::missed(). */
+	const AGAIN = ' GuardNgin tries again in the next nights.';
+
 	/** Our own add-on under both of its names. Its settings are looked at all the same, see vault_does(). */
 	const OURS = array( 'form-vault', 'divi-form-vault' );
 
@@ -247,14 +250,19 @@ class GuardNgin_Check_Forms {
 			$lost  = is_callable( array( $v, 'has_error' ) ) && $v->has_error( 'mail.recipient', 'unsafe_email_without_protection' ) ? array_diff( $lost, array( 'mail.recipient' ) ) : $lost;
 			$out[] = $t::item( 'forms-config-' . $id, $say ? 'ask' : 'ok', $name . ( $lost ? ': the receiver or the sender is wrong' : ( $say ? ': settings with a mistake' : ': settings' ) ), $t::join( $say, 5 ) ) + ( $lost ? array( 'now' => true ) + GuardNgin_Ignored::exact( array_merge( $say, array_intersect_key( (array) $form->prop( 'mail' ), array( 'recipient' => 1, 'sender' => 1 ) ) ) ) : array() );
 		}
+		if ( null === $page && GuardNgin_Places::is_dark( 'cf7-' . $id ) ) { // lane 155
+			$out[] = $t::item( 'forms-where-' . $id, 'info', $name . ': GuardNgin does not know its page', 'It is in a part that a page builder shows by conditions, for example a footer. GuardNgin did not see it yet, and a page where it can be did not open.' . self::AGAIN ) + array( 'unknown' => 'try' );
+			return $out;
+		}
 		if ( null === $page ) {
 			$out[] = $t::item( 'forms-where-' . $id, 'info', $name . ': GuardNgin does not know its page', 'It is in a part that a page builder shows by conditions, for example a footer. GuardNgin did not see it on the pages that it opened, such as the home page. So nobody has checked whether the form is on its page.' ) + array( 'unknown' => 'never' );
 			return $out;
 		}
 		$url = GuardNgin_Places::url( $page );
 		$r   = $t::get( $url );
+		$r   = $r['code'] >= 500 && GuardNgin_Job::more( 8 ) ? $t::get( $url ) : $r; // lane 155: it can have been a single moment.
 		if ( ! $r['code'] ) {
-			$out[] = $t::item( 'forms-page-' . $id, 'info', $name . ': its page could not be read', $url . ' ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' );
+			$out[] = $t::item( 'forms-page-' . $id, 'info', $name . ': its page could not be read', $url . ' ' . $t::answer( $r ) . '.' . self::AGAIN ) + array( 'unknown' => 'try' );
 			return $out;
 		}
 		$bad   = 200 === $r['code'] ? self::page_problem( $r['body'] ) : 'the page ' . $t::answer( $r );
@@ -348,7 +356,7 @@ class GuardNgin_Check_Forms {
 		}
 		$why = self::refuse( $form );
 		if ( $why ) {
-			return $t::item( $id, $why[0], $name . ': not tested', $why[1] ) + array( 'unknown' => $why[2] );
+			return $t::item( $id, $why[0], $name . ': not tested', $why[1] . ( 'try' === $why[2] ? self::AGAIN : '' ) ) + array( 'unknown' => $why[2] ); // lane 155
 		}
 		$last   = self::last( $form->id() );
 		$state  = self::state( $form, $also );
@@ -738,9 +746,31 @@ class GuardNgin_Check_Forms {
 			$item = $t::item( $id, 'info', $name . ': not tested', 'The website did not take the test. Nothing was sent to anybody. ' . implode( ' ', $sent['more'] ) ) + array( 'unknown' => 'try' );
 		} else {
 			$why  = array( 'spam' => 'Another plugin saw the test as spam.', 'mail_failed' => 'The server could not send the email. The client is losing enquiries.', 'aborted' => 'Another plugin stopped it.', 'old key' => 'The page has an old key for its form, so the form refuses everybody. A page cache keeps the page for too long. Clear the page cache.' );
+			// lane 155: the mailbox for tests can be full as well, and that says nothing about the enquiries.
+			$full = 'mail_failed' === $state && self::said( 'mailbox full', $start );
+			// lane 155: an error of the website itself is no firewall.
+			$url  = $divi ? $form->url() : rest_url( 'contact-form-7/v1/contact-forms/' . $form->id() . '/feedback' );
+			$why  = '' === $state && GuardNgin_Breaks::is_itself( (int) $sent['code'], $url ) ? array( '' => 'The website itself broke off when it got the form. That happens to enquiries of visitors too, and then they get lost.' ) : $why;
+			$why  = ( $full ? array( 'mail_failed' => 'The mailbox for tests is full, so it did not take the email. That says nothing about the enquiries: they go to another mailbox. Delete old emails in the mailbox for tests, then send the test again.' ) : array() ) + $why;
 			$item = $t::item( $id, 'ask', $name . ': the test failed (' . ( $state ? $state : $sent['code'] ) . ')', isset( $why[ $state ] ) ? $why[ $state ] : 'The server did not accept the form. A firewall may block it for visitors too.' );
 		}
 		return self::keep( $form->id(), GuardNgin_Vault_Work::tested( $item, $divi ? $sent['vault'] : $form->id(), $start, $state, ! empty( $n['held'] ) ), $sum, $also );
+	}
+
+	/**
+	 * lane 155. Is this the reason why the email of the test was refused?
+	 *
+	 * @param string $why   See GuardNgin_Maillog::why().
+	 * @param int    $start From this second on.
+	 * @return bool
+	 */
+	private static function said( $why, $start ) {
+		foreach ( (array) GuardNgin_Lock::fresh( GuardNgin_Maillog::OPTION, array() ) as $l ) {
+			if ( $l['time'] >= $start && "failed ($why)" === $l['result'] && 0 === strpos( $l['subject'], '[' . GuardNgin_Formtest::WORD ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

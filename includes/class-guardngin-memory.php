@@ -316,7 +316,7 @@ PHP;
 			return false;
 		}
 		// The timer tries it again later. Only when PHP stopped in it, the next part does.
-		if ( $off && 0 !== strpos( $off['message'], 'PHP stopped' ) ) {
+		if ( $off && 'PHP stopped during this fix.' !== $off['message'] ) {
 			return false;
 		}
 		if ( GuardNgin_Job::left() < self::ROOM || GuardNgin_Steps::going() || (int) get_transient( self::TRIES ) >= self::MOST ) {
@@ -361,10 +361,11 @@ PHP;
 		GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, $more ? time() + 10 * MINUTE_IN_SECONDS : 0 );
 		$is = self::now();
 		$r  = $is['locked'] || false === self::is_low( $is['has'] ) ? array() : GuardNgin_Fixes::apply( self::FIX, 'automatic' );
-		if ( empty( $r['unsure'] ) ) {
+		$over = empty( $r['unsure'] ) || ! empty( $r['seldom'] );
+		if ( $over ) {
 			GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, 0 );
 		}
-		if ( empty( $r['unsure'] ) || ! $more ) {
+		if ( $over || ! $more ) {
 			delete_transient( self::TRIES );
 		}
 		return ! empty( $r['ok'] ) || ( $r && GuardNgin_Fixes::off( self::FIX ) );
@@ -628,17 +629,35 @@ PHP;
 	}
 
 	/**
+	 * Did a try of an earlier night end with the same answer? Then the website will hardly say something else in the next one.
+	 *
+	 * @param string $why One sentence.
+	 * @return bool
+	 */
+	private static function was_so( $why ) {
+		$is = false;
+		foreach ( GuardNgin_Fixes::log() as $l ) {
+			if ( self::FIX === $l['fix'] && 'automatic' === $l['by'] && $l['time'] > time() - 2 * WEEK_IN_SECONDS ) {
+				$is = ! $l['ok'] && ( $is || ( $l['time'] < time() - 12 * HOUR_IN_SECONDS && false !== strpos( $l['message'], $why ) ) );
+			}
+		}
+		return $is;
+	}
+
+	/**
 	 * It did not work: take the change back.
 	 *
 	 * @param string      $why   One sentence.
 	 * @param array       $new   See raise().
 	 * @param bool|string $later Is it tried again? See GuardNgin_Fixes::until(). night = the website gave no clear answer.
+	 *                           The same answer in a second night: from then on once a week, because each try writes a file and takes it away.
 	 * @return array
 	 */
 	private static function failed( $why, $new, $later ) {
-		$left = self::out();
+		$seldom = 'night' === $later && self::was_so( $why );
+		$left   = self::out();
 		self::tell( $new['was'] );
-		return array( 'ok' => false, 'message' => $why . ( $left ? ' WordPress could not take the change back: ' . implode( ', ', $left ) . '.' : ' Everything is as before.' ) ) + ( $later ? array( 'later' => $later ) : array() ) + ( 'night' === $later ? array( 'unsure' => true ) : array() );
+		return array( 'ok' => false, 'message' => $why . ( $left ? ' WordPress could not take the change back: ' . implode( ', ', $left ) . '.' : ' Everything is as before.' ) ) + ( $later ? array( 'later' => $seldom ? 7 : $later ) : array() ) + ( 'night' === $later ? array( 'unsure' => true ) : array() ) + ( $seldom ? array( 'seldom' => true ) : array() );
 	}
 
 	/**

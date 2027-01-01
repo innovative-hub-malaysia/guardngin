@@ -151,6 +151,7 @@ class GuardNgin_Output_Gone {
 	 * @param string $lang Only the pages of this language.
 	 */
 	public static function emptied( $lang = '' ) {
+		$lang || ! GuardNgin_Quiet::load( 'once' ) || GuardNgin_Once::done(); // lane 155
 		if ( ! $lang && wp_next_scheduled( GuardNgin_Output::GONE ) ) {
 			wp_clear_scheduled_hook( GuardNgin_Output::GONE );
 			self::notice();

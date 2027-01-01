@@ -222,6 +222,9 @@ function request( $post = array(), $fields = null ) {
 	$GLOBALS['memory']      = array();
 	$GLOBALS['wp_actions']  = array();
 	$GLOBALS['rocket_dirs'] = null;
+	if ( class_exists( 'GuardNgin_Tools', false ) ) { // lane 155. A request of a visitor does not load it.
+		GuardNgin_Tools::$errors = array();
+	}
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
@@ -241,6 +244,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'help', 'bar',
 	// lane memory
 	'memory', 'raise',
+	// lane 155
+	'mailbox', 'breaks', 'once', 'did', 'gaps', 'strong',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {

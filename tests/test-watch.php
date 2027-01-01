@@ -1270,6 +1270,7 @@ group( 'hacked: timed jobs', static function () {
  */
 function as_google( $web ) {
 	$n                 = array();
+	GuardNgin_Tools::$errors = array(); // lane 155: only what this look gets.
 	$GLOBALS['server'] = static function ( $url, $args ) use ( $web, &$n ) {
 		$phone     = strpos( $args['user-agent'], 'Mobile' ) ? 'phone' : 'visitor';
 		$who       = false !== strpos( $args['user-agent'], 'Googlebot' ) ? 'google' : ( empty( $args['headers']['referer'] ) ? $phone : 'search' );

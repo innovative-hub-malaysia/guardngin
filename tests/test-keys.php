@@ -665,7 +665,10 @@ group( 'keys: only the one who asks gets the answer', static function () {
 	$inner           = $GLOBALS['ajax'];
 	$GLOBALS['ajax'] = static function ( $url, $args ) use ( $inner, &$seen ) {
 		$seen[] = $args['body']['key'];
-		return $inner( $url, $args );
+		$first  = $inner( $url, $args );
+		$twice  = $inner( $url, $args )['code']; // lane 155: somebody else with the same key, while ask() still waits.
+		same( 'answer: the key works once', array( 200, 403 ), array( $first['code'], $twice ) );
+		return $first;
 	};
 	same( 'answer: ask() gets it', PHP_VERSION, $P::ask()['version'] );
 	same( 'answer: the key is over then', array( 1, null ), array( count( $seen ), keys_elsewhere( static function () use ( $seen, $P ) {
@@ -709,7 +712,7 @@ group( 'keys: switched off in the night', static function () {
 	same( 'night: no timer for new keys', false, isset( $GLOBALS['cron'][ KEYS_TIMER ] ) );
 	same( 'night: the page cache, before and after the test', array( 'pages', 'pages' ), $GLOBALS['steps'] );
 	same( 'night: a page that was saved between both is gone too', array(), $GLOBALS['saved'] );
-	same( 'night: tested in new requests, before and after', 4, count( $GLOBALS['asked'] ) );
+	same( 'night: tested in new requests, before and after', 4 + 2 /* lane 155: does the website break off by itself? */, count( $GLOBALS['asked'] ) );
 	same( 'night: History says what it means', 1, preg_match( '~page cache was cleared.*[Ee]verybody who was logged in has to log in once more~', $line['message'] ) );
 	keys_request();
 	same( 'night: the next request sees no change of the keys', array( false, false ), array( isset( $GLOBALS['cron'][ $S::KEYS ] ), GuardNgin_Watch::alarm() ) );

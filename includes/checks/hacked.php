@@ -149,7 +149,7 @@ class GuardNgin_Check_Hacked {
 	 * @return array
 	 */
 	private static function unread( $r ) {
-		$words = array( 'admins' => 'administrators', 'doubles' => 'login names', 'settings' => 'settings', 'approved' => 'known administrators', 'supers' => 'administrators of the network', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads', 'ignored' => 'ignored points' );
+		$words = array( 'admins' => 'administrators', 'doubles' => 'login names', 'settings' => 'settings', 'approved' => 'known administrators', 'supers' => 'administrators of the network', 'active' => 'active plugins', 'plugins' => 'plugins folder', 'mu' => 'mu-plugins', 'loaders' => 'loader files', 'uploads' => 'uploads', 'ignored' => 'ignored points', 'roles' => 'roles' );
 		return $r['unread'] ? array( GuardNgin_Tools::item( 'hacked-not-compared' . ( array( 'uploads' ) === $r['unread'] ? '-uploads' : '' ), 'ask', 'Could not be compared with the last check: ' . count( $r['unread'] ), GuardNgin_Tools::join( array_intersect_key( $words, array_flip( $r['unread'] ) ) ) . '. The database or the server did not answer. Check again. When it stays, ask the hosting company whether PHP may read wp-content.' ) + array( 'unknown' => 'try' ) ) : array();
 	}
 
@@ -1165,7 +1165,7 @@ class GuardNgin_Check_Hacked {
 			$job->data['pages'] = array_slice( GuardNgin_Tools::sample_pages(), 0, 3 );
 		}
 		$aios       = (array) get_option( 'aio_wp_security_configs', array() );
-		$job->data += array( 'got' => array(), 'bad' => array(), 'all' => array(), 'unread' => array(), 'n' => 0, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
+		$job->data += array( 'got' => array(), 'bad' => array(), 'all' => array(), 'unread' => array(), 'n' => 0, 'broke' => false, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
 		$own        = self::own_hosts();
 		$eyes       = $job->data['closed'] ? array( 'visitor', 'phone', 'search' ) : array( 'visitor', 'phone', 'google', 'search' );
 		while ( $job->data['pages'] ) {
@@ -1186,6 +1186,8 @@ class GuardNgin_Check_Hacked {
 					$job->data['all'][] = array( $name, self::differences( $job->data['got'], PHP_INT_MAX )['bad'] );
 				} elseif ( $r['unread'] ) {
 					$job->data['unread'][] = $name . ': ' . implode( ', ', $r['unread'] );
+					$code                 = max( array_column( array_merge( ...array_values( $job->data['got'] ) ), 'code' ) ); // lane 155
+					$job->data['broke']   = $job->data['broke'] || GuardNgin_Breaks::is_itself( $code, $url );
 				}
 				++$job->data['n'];
 				array_shift( $job->data['pages'] );
@@ -1195,7 +1197,7 @@ class GuardNgin_Check_Hacked {
 				return null;
 			}
 		}
-		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'], $job->data['all'] ) );
+		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'], $job->data['all'], $job->data['broke'] ) );
 	}
 
 	/**
@@ -1206,12 +1208,16 @@ class GuardNgin_Check_Hacked {
 	 * @param bool  $closed The security plugin refuses everybody who says to be Google.
 	 * @param int   $n      Pages.
 	 * @param array $all    The differences, nothing left out.
+	 * @param bool  $broke  lane 155. The website itself broke off, see GuardNgin_Breaks::is_itself().
 	 * @return array
 	 */
-	public static function judge_google( $bad, $unread, $closed, $n, $all = array() ) {
+	public static function judge_google( $bad, $unread, $closed, $n, $all = array(), $broke = false ) {
 		$t = 'GuardNgin_Tools';
 		if ( $bad ) {
 			return $t::item( 'hacked-google', 'ask', 'The page that Google or its visitors get is not the normal one', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT ) + GuardNgin_Ignored::exact( array( $bad, $all ) );
+		}
+		if ( $unread && $broke ) {
+			return $t::item( 'hacked-google', 'ask', 'The website broke off, so it is not known whether Google gets the same page', implode( '. ', $unread ) . '. The website itself gave this error, not a firewall. GuardNgin looks again with the next check.' ) + array( 'unknown' => 'try' );
 		}
 		if ( $unread || ! $n ) {
 			return $t::item( 'hacked-google', 'ask', 'It could not be checked whether Google gets the same page', ( $unread ? implode( '. ', $unread ) . '. ' : '' ) . 'Often a firewall or a service in front of the website refuses this check, and that is no hack. Look in Google Search Console with the URL inspection instead.' ) + array( 'unknown' => 'try' );
@@ -1377,6 +1383,7 @@ class GuardNgin_Check_Hacked {
 				}
 			} elseif ( ! in_array( $r['code'], array( 404, 410 ), true ) ) {
 				$job->data['unread'][] = 'robots.txt ' . GuardNgin_Tools::answer( $r );
+				$job->data['broke']    = GuardNgin_Breaks::is_itself( $r['code'], home_url( '/robots.txt' ) ); // lane 155
 			}
 			if ( ! $job->data['todo'] ) {
 				$job->data['guess'] = array( home_url( '/sitemap_index.xml' ), home_url( '/wp-sitemap.xml' ), home_url( '/sitemap.xml' ) );
@@ -1415,6 +1422,7 @@ class GuardNgin_Check_Hacked {
 				}
 			} elseif ( $sure ) {
 				$job->data['unread'][] = $name . ' ' . ( 200 === $r['code'] ? 'is not a sitemap' : GuardNgin_Tools::answer( $r ) );
+				$job->data['broke']    = ! empty( $job->data['broke'] ) || GuardNgin_Breaks::is_itself( $r['code'], $url ); // lane 155
 			}
 			if ( ( $job->data['todo'] || $job->data['guess'] ) && ! GuardNgin_Job::more() ) {
 				return null;
@@ -1492,7 +1500,7 @@ class GuardNgin_Check_Hacked {
 			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap leads Google to other pages', $t::join( array_unique( $d['bad'] ), 6 ) . '. An old address of this website is usually left from a move: correct it in the SEO plugin. An unknown one is a sign of a hack.' ) + GuardNgin_Ignored::exact( array( array_unique( $d['bad'] ), isset( $d['all'] ) ? $d['all'] : array() ) );
 		}
 		if ( $d['unread'] ) {
-			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap could not be read', $t::join( $d['unread'], 4 ) . '. Open both in a browser. The sitemap is made by the SEO plugin.' ) + array( 'unknown' => 'try' );
+			return $t::item( 'hacked-sitemap', 'ask', 'robots.txt or the sitemap could not be read', $t::join( $d['unread'], 4 ) . ( empty( $d['broke'] ) ? '. Open both in a browser. The sitemap is made by the SEO plugin.' : '. The website itself broke off when GuardNgin asked for them. GuardNgin looks again with the next check.' ) ) + array( 'unknown' => 'try' );
 		}
 		$few = isset( $d['related'] ) ? count( $d['related'] ) : 0;
 		if ( ! $weak && $few >= 3 ) {

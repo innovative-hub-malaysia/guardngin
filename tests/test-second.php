@@ -563,11 +563,16 @@ group( 'A1 signature', static function () use ( $pair ) {
 	$sign = static function ( $file, $version, $with = null ) use ( $pair ) {
 		return base64_encode( sodium_crypto_sign_detached( "guardngin release\n$version\n" . hash_file( 'sha256', $file ), sodium_crypto_sign_secretkey( $with ? $with : $pair ) ) ) . "\n";
 	};
+	// lane 155. The signed time of the release, in its file .info. null = there is no such file.
+	$when = time() - HOUR_IN_SECONDS;
+	$info = static function ( $version ) use ( $pair, &$when ) {
+		return null === $when ? null : "$when\n0\n" . base64_encode( sodium_crypto_sign_detached( GuardNgin_Updates::info_message( $version, $when, 0 ), sodium_crypto_sign_secretkey( $pair ) ) ) . "\n";
+	};
 	// One update. Gives "installed", or the reason.
-	$try = static function ( $file, $sig, $version = '9.1.0', $extra = array( 'plugin' => GUARDNGIN_BASENAME ), $reply = false ) use ( $U, $url ) {
+	$try = static function ( $file, $sig, $version = '9.1.0', $extra = array( 'plugin' => GUARDNGIN_BASENAME ), $reply = false ) use ( $U, $url, $info ) {
 		$GLOBALS['zips']         = array( $url => $file );
-		$GLOBALS['http']         = null === $sig ? array() : array( "$url.sig" => array( 200, '', $sig ) );
-		$GLOBALS['site_options'] = array( '_site_transient_update_plugins' => (object) array( 'response' => array( GUARDNGIN_BASENAME => (object) array( 'new_version' => $version, 'package' => $url ) ) ) );
+		$GLOBALS['http']         = ( null === $sig ? array() : array( "$url.sig" => array( 200, '', $sig ) ) ) + ( null === $info( $version ) ? array() : array( "$url.info" => array( 200, '', $info( $version ) ) ) );
+		$GLOBALS['site_options'] = array_intersect_key( $GLOBALS['site_options'], array( GuardNgin_Updates::NEWEST => 1 ) ) + array( '_site_transient_update_plugins' => (object) array( 'response' => array( GUARDNGIN_BASENAME => (object) array( 'new_version' => $version, 'package' => $url ) ) ) );
 		$r                       = $U::download( $reply, $url, null, $extra );
 		$left                    = count( glob( ABSPATH . 'download-*.tmp' ) );
 		array_map( 'unlink', glob( ABSPATH . 'download-*.tmp' ) );
@@ -582,6 +587,33 @@ group( 'A1 signature', static function () use ( $pair ) {
 	same( 'A1 another zip', 'its signature is wrong', $try( $old, $sign( $zip, '9.1.0' ) ) );
 	same( 'A1 old signed zip as a new version', 'its signature is wrong', $try( $old, $sign( $old, '8.0.0' ) ) );
 	same( 'A1 older version', 'the offered version is not newer', $try( $old, $sign( $old, '8.9.9' ), '8.9.9' ) );
+	// lane 155. Signed, and still not the newest: somebody with the login at GitHub offers it again.
+	$seen = static function ( $version, $time ) {
+		$GLOBALS['site_options'] = array( GuardNgin_Updates::NEWEST => array( 'version' => $version, 'time' => $time ) );
+	};
+	$good = $sign( $zip, '9.1.0' );
+	$GLOBALS['site_options'] = array();
+	same( 'S5 the first one is written down', array( 'installed', array( 'version' => '9.1.0', 'time' => $when ) ), array( $try( $zip, $good ), get_site_option( $U::NEWEST ) ) );
+	same( 'S5 the same one again', 'installed', $try( $zip, $good ) );
+	$seen( '9.2.0', $when + 60 );
+	same( 'S5 an older release than one that was seen', array( 'this release is older than version 9.2.0, which this website has seen before', '9.2.0' ), array( $try( $zip, $good ), get_site_option( $U::NEWEST )['version'] ) );
+	$seen( '9.0.0', $when + 60 );
+	same( 'S5 a higher number, but made before the installed one', array( 'this release is older than version 9.0.0, which this website has seen before', '9.0.0' ), array( $try( $zip, $good ), get_site_option( $U::NEWEST )['version'] ) );
+	$seen( '9.0.0', $when - 60 );
+	same( 'S5 newer in both', 'installed', $try( $zip, $good ) );
+	$GLOBALS['site_options'] = array();
+	$was  = $when;
+	$when = null;
+	same( 'S5 without the signed time', 'the signed time of its release is missing', $try( $zip, $good ) );
+	$when = time() + 30 * DAY_IN_SECONDS;
+	$try( $zip, $good );
+	same( 'S5 a wrong clock at a release does not stop the next one', true, get_site_option( $U::NEWEST )['time'] <= time() );
+	$when                    = $was;
+	$GLOBALS['site_options'] = array();
+	update_option( $U::OFFER, array( 'version' => '9.1.0', 'seen' => time(), 'time' => $when, 'urgent' => 0, 'ok' => time() ) );
+	$GLOBALS['asked'] = array();
+	same( 'S5 the timer has asked for the time already', array( 'installed', array() ), array( $try( $zip, $good ), array_values( preg_grep( '~\.info$~', $GLOBALS['asked'] ) ) ) );
+	delete_option( $U::OFFER );
 	file_put_contents( ABSPATH . 'other.zip', 'bad code' );
 	same( 'A1 a file that another plugin downloaded', 'its signature is wrong', $try( $zip, $sign( $zip, '9.1.0' ), '9.1.0', array( 'plugin' => GUARDNGIN_BASENAME ), ABSPATH . 'other.zip' ) );
 	same( 'A1 another plugin is not our business', false, $try( $zip, null, '9.1.0', array( 'plugin' => 'x/x.php' ) ) );
@@ -627,6 +659,18 @@ group( 'A1 scripts', static function () {
 	same( 'A1 an urgent release', array( true, '1', true ), $info() );
 	unlink( "$zip.info" );
 	unlink( "$zip.sig" );
+	// lane 155. A release with a time that is too old would be refused by every website.
+	$late = ABSPATH . 'late/guardngin-9.1.0.zip';
+	is_dir( dirname( $late ) ) || mkdir( dirname( $late ) );
+	file_put_contents( ABSPATH . 'late.php', "<?php\n/**\n * Version:           9.1.0\n */" );
+	touch( ABSPATH . 'late.php', time() + 3 * DAY_IN_SECONDS );
+	$z = new ZipArchive();
+	$z->open( $late, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+	$z->addFile( ABSPATH . 'late.php', 'guardngin/guardngin.php' );
+	$z->addFromString( 'guardngin/includes/class-guardngin-updates.php', "<?php const PUBLIC_KEY = '$public';" );
+	$z->close();
+	$r = $run( $sign . escapeshellarg( $late ), $key );
+	same( 'S5 sign refuses: the clock is behind', array( 1, 1, false ), array( $r[0], substr_count( $r[2], 'the clock of this computer' ), is_file( "$late.sig" ) ) );
 	copy( $zip, ABSPATH . 'guardngin-9.2.0.zip' );
 	foreach ( array( 'no key' => array( $zip, null ), 'wrong key' => array( $zip, base64_encode( sodium_crypto_sign_secretkey( sodium_crypto_sign_keypair() ) ) ), 'public key' => array( $zip, $public ), 'other version in the name' => array( ABSPATH . 'guardngin-9.2.0.zip', $key ) ) as $n => $x ) {
 		same( "A1 sign refuses: $n", array( 1, false ), array( $run( $sign . escapeshellarg( $x[0] ), $x[1] )[0], is_file( "$x[0].sig" ) ) );

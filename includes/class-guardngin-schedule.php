@@ -165,6 +165,7 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
 					wp_clear_scheduled_hook( GuardNgin_New_Address::HOOK ); // lane missing
 					wp_clear_scheduled_hook( GuardNgin_Output::GONE ); // lane zoom
+					wp_clear_scheduled_hook( GuardNgin_Output::DUE ); // lane 155
 					wp_clear_scheduled_hook( GuardNgin_Bar::COMMENTS ); // lane 153
 				};
 				$timers();
@@ -515,6 +516,14 @@ class GuardNgin_Schedule {
 			if ( version_compare( $was, '1.3.8', '<' ) ) {
 				guardngin_load_checks();
 				GuardNgin_Cache_Rule::forget_refusals();
+			}
+			if ( version_compare( $was, '1.5.5', '<' ) ) {
+				// lane 155: until then a repair was off for 90 days when the website broke off by itself in its test.
+				guardngin_load_checks();
+				GuardNgin_Breaks::upgrade();
+				GuardNgin_Redirects::load() && GuardNgin_Redirect_List::seal_again();
+				// It is read in every request. While it does not exist, that is a question to the database each time.
+				null === get_option( GuardNgin_Vault::OPTION, null ) && update_option( GuardNgin_Vault::OPTION, array(), true );
 			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();

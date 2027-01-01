@@ -232,7 +232,7 @@ group( 'portal: shared rules and samples', static function () {
 	same( 'urgent ids: what the plugin sends as urgent is in the list', array(), $sorted( array_diff( $sent, $list ) ) );
 	same( 'urgent ids: and the page that visitors cannot open', true, in_array( 'errors-php-now', $sent, true ) && in_array( 'errors-php-now', $both['ids'], true ) );
 	// These are urgent only sometimes, and the report says when. By its name such a point is always urgent there, so it must not be in the list.
-	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'php-memory' /* lane memory */, 'pictures-space', 'security-ssl' ), $sorted( array_unique( $now ) ) );
+	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'php-memory' /* lane memory */, 'pictures-space', 'security-ssl', 'vault-limit' /* lane 155 */, 'vault-mailbox' ), $sorted( array_unique( $now ) ) );
 	same( 'urgent ids: none of them is in the list', array(), array_intersect( $now, $list ) );
 } );
 
@@ -585,11 +585,11 @@ group( 'portal: no title with text of the website', static function () {
 	// Looked at by a person: the pieces in these titles are numbers, dates, versions, names of plugins and words of ours.
 	$fine = array(
 		'backup-complete', "backup-schedule-' . \$what", 'cache-works', 'content-media', 'content-pictures', 'content-parts', 'content-links', 'content-404', 'content-robots',
-		'email-spf', 'email-dkim', 'email-dmarc', 'errors-php', 'errors-timer', 'files-plugins', 'files-uploads-php', 'files-uploads-rule', 'files-open-copies', 'files-owner',
+		'email-spf', 'email-dkim', 'email-dmarc', 'errors-php', 'errors-timer', 'files-plugins', 'files-uploads-php', 'files-uploads-opened', 'files-uploads-rule', 'files-open-copies', 'files-owner',
 		"forms-other-' . sanitize_key( \$name )", 'forms-whatsapp', 'house-leftovers', 'house-bk-pictures', 'house-temp-backup', 'house-home', 'house-transients', 'house-rows', 'maillog',
 		'php-prepend-missing', 'php-version', 'php-values', 'php-display-errors', 'php-log-errors', 'php-modules', 'php-prepend',
 		'pictures-new', 'pictures-plugin', 'pictures-webp', 'pictures-resmushit', 'pictures-cdn', 'pictures-rule', 'pictures-late', 'pictures-timer', 'pictures-remade', 'pictures-saved', '$say[0]',
-		'security-subscribers', 'security-admins', 'security-registration', 'security-file-edit', 'security-mu-plugins', 'security-aios-on', 'security-config-copy', 'security-ssl', 'security-https-redirect',
+		'security-subscribers', 'security-admins', 'security-registration', 'security-file-edit', 'security-mu-plugins', 'security-php-opened', 'security-aios-on', 'security-config-copy', 'security-ssl', 'security-https-redirect',
 		'security-home-page', 'security-headers', 'security-odd-options', 'settings-identity', 'settings-timezone', 'settings-home', 'settings-search', 'settings-comments', 'settings-open-comments',
 		'settings-waiting-comments', 'speed-rocket', 'speed-cache-life', 'speed-divi', 'speed-used-css', 'speed-compressed', 'speed-answer',
 		'updates-core', 'updates-plugins', 'updates-themes', 'updates-inactive', 'updates-extra-themes', 'updates-itself', 'updates-old', 'known-admin',
@@ -601,7 +601,7 @@ group( 'portal: no title with text of the website', static function () {
 		'content-404-page', 'content-idle', 'cache-gallery', 'cache-rocket-cdn', 'security-https-old', 'security-https-address', 'self::FIX', "\$line['fix']",
 		'content-404-over', 'content-videos', 'forms-other-robots', 'settings-admin-email-waiting',
 		// lane redirect: numbers and words of ours.
-		'redirect-list', 'redirect-slug', "redirect-' . \$what",
+		'redirect-list', 'redirect-slug', /* lane 155 */ 'redirect-keys', "redirect-' . \$what",
 		// 1.5.0: three numbers added up.
 		'files-core-extra',
 		'php-memory', // lane memory: a number.

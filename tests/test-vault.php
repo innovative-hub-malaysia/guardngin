@@ -39,6 +39,17 @@ group( 'vault: only a zip that is proven to be ours', static function () {
 	same( 'not signed', array( 'its signature is missing', array() ), array( $why(), array_values( preg_grep( '~\.zip$~', $GLOBALS['asked'] ) ) ) );
 	vault_release( '2.1.9' );
 	same( 'older than the one that GuardNgin was tested with', 'the version there is too old', $why() );
+	// lane 155
+	vault_site();
+	vault_release( '2.4.0' );
+	same( 'S5 the newest one that was seen is written down', array( 'installed', '2.4.0' ), array( $why(), get_site_option( GuardNgin_Vault_Install::NEWEST ) ) );
+	vault_release( '2.3.0' );
+	same( 'S5 signed, but older than one that was seen', array( 'version 2.3.0 there is older than version 2.4.0, which this website has seen before', '2.4.0' ), array( $why(), get_site_option( GuardNgin_Vault_Install::NEWEST ) ) );
+	unset( $GLOBALS['site_options'][ GuardNgin_Vault_Install::NEWEST ] );
+	update_site_option( GuardNgin_Vault_Install::FILES, array( 'version' => '2.5.0', 'done' => 1 ) );
+	same( 'S5 the one that GuardNgin installed counts too', 'version 2.3.0 there is older than version 2.5.0, which this website has seen before', $why() );
+	unset( $GLOBALS['site_options'][ GuardNgin_Vault_Install::FILES ], $GLOBALS['site_options'][ GuardNgin_Vault_Install::NEWEST ] );
+	vault_site();
 	vault_release( '2.2.0/../../x' );
 	same( 'a strange version', 'GitHub gave no complete answer', $why() );
 	vault_release();
@@ -800,8 +811,11 @@ group( 'vault: the past', static function () {
 	same( 'none of them is in Form Vault, so it gets no seconds yet', array(), $GLOBALS['fv']['marked'] );
 	same( 'GuardNgin keeps the seconds until they are moved', array( 124, $first ), array( count( get_option( GuardNgin_Vault_Work::PAST )['times'] ), get_option( GuardNgin_Vault_Work::PAST )['times'][0] ) );
 	same( 'nothing of anybody in it', false, strpos( json_encode( array( $GLOBALS['options'], $p ) ), 'secret' ) );
+	// lane 155: GuardNgin_Mail_Why reads the reasons (its words) every time, that is not the search.
+	$search    = '~^(?!SHOW COLUMNS)(?!.*SUBSTR\( content, 1, 2000 \)).*(?:debug_events|divi_cf_db)~s';
+	$asks      = (bool) preg_grep( $search, $db->asked );
 	$db->asked = array();
-	same( 'it looks back once', array( $p['title'], array() ), array( vault_points( 'past' )['vault-past']['title'], preg_grep( '~debug_events|divi_cf_db~', $db->asked ) ) );
+	same( 'it looks back once', array( true, $p['title'], array() ), array( $asks, vault_points( 'past' )['vault-past']['title'], preg_grep( $search, $db->asked ) ) );
 	$db->run( 'DROP TABLE wp_easywpsmtp_debug_events' );
 	update_option( GuardNgin_Vault_Work::PAST, array( 'marked' => array() ) + get_option( GuardNgin_Vault_Work::PAST ) );
 	same( 'again after an import, and somebody deleted the table: the number stays', $p['title'], vault_points( 'past' )['vault-past']['title'] );

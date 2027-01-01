@@ -64,7 +64,17 @@ function server( $how ) {
 		if ( 'error' === $how && $text ) {
 			return $say( 500 );
 		}
-		if ( 'follow' === $how && preg_match_all( '~^RewriteRule (\S+) - \[F,L,NC\]~m', $text, $m ) && preg_match( '~' . implode( '|', $m[1] ) . '~i', $name ) ) {
+		// lane 155. $GLOBALS['no_auth']: "ignore" = such lines do nothing here, "error" = this server does not allow them in a .htaccess.
+		$auth = isset( $GLOBALS['no_auth'] ) ? $GLOBALS['no_auth'] : '';
+		if ( 'error' === $auth && strpos( $text, 'Require all denied' ) ) {
+			return $say( 500 );
+		}
+		if ( 'follow' === $how && ! $auth && preg_match( '~^<FilesMatch "([^"]+)">\r?\n<IfModule mod_authz_core\.c>\r?\nRequire all denied~m', $text, $m ) && preg_match( '~' . $m[1] . '~', basename( $name ) ) ) {
+			return $say( 403 );
+		}
+		// A folder with rewrite rules of its own does not get the ones of the folder above.
+		$own = '.' !== dirname( $name ) && is_file( dirname( $file ) . '/.htaccess' ) ? file_get_contents( dirname( $file ) . '/.htaccess' ) : '';
+		if ( 'follow' === $how && ! preg_match( '~^RewriteEngine~m', $own ) && preg_match_all( '~^RewriteRule (\S+) - \[F,L,NC\]~m', $text, $m ) && preg_match( '~' . implode( '|', $m[1] ) . '~i', $name ) ) {
 			return $say( 403 );
 		}
 		if ( 'always' === $how && $text && is_file( "$file.webp" ) ) {
@@ -95,7 +105,7 @@ function rules( $name, $run ) {
 	attachment( 5, 'a b.jpg' );
 	server( 'follow' );
 	group( "rules $name", $run );
-	unset( $GLOBALS['server'], $GLOBALS['during'], $GLOBALS['main_site'], $GLOBALS['slow'], $GLOBALS['types'] );
+	unset( $GLOBALS['server'], $GLOBALS['during'], $GLOBALS['main_site'], $GLOBALS['slow'], $GLOBALS['types'], $GLOBALS['no_auth'] );
 	wipe( $GLOBALS['uploads'] );
 }
 
@@ -129,6 +139,12 @@ RewriteCond %{HTTP_ACCEPT} image/webp
 RewriteCond %{REQUEST_FILENAME}.webp -f
 RewriteRule \.(png|jpe?g)$ %{REQUEST_URI}.webp [T=image/webp,E=GNWEBP:1,L,NC]
 </IfModule>
+# The same for folders with rules of their own
+<FilesMatch "\.(?i:php[0-9]?|phtml|phar|pht)$">
+<IfModule mod_authz_core.c>
+Require all denied
+</IfModule>
+</FilesMatch>
 <IfModule mod_headers.c>
 <FilesMatch "(?i)\.(png|jpe?g|webp)$">
 Header append Vary Accept
@@ -275,6 +291,136 @@ group( 'rules pattern', static function () {
 	foreach ( array( 'my.php-guide.jpg', 'old.php-files/b.jpg', 'php/a.jpg', 'a.phps.jpg' ) as $no ) {
 		same( "rules pattern leaves $no", 0, preg_match( "~$m[1]~i", $no ) );
 	}
+} );
+
+// lane 155
+/** The block as it was until 1.5.4: nothing for the folders below. */
+function block_before( $rules = array( 'php' ) ) {
+	$text = "# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( $rules ) ) . "\n# END GuardNgin\n";
+	return str_replace( "# The same for folders with rules of their own\n" . implode( "\n", GuardNgin_Rules::BELOW ) . "\n", '', $text );
+}
+
+/** The whole point, when the server had time to follow the file. */
+function below_point() {
+	do {
+		$list = GuardNgin_Check_Files::uploads_rule();
+	} while ( null === $list );
+	return $list[0];
+}
+
+/** A folder in uploads with a .htaccess of its own. */
+function own_rules( $dir, $text ) {
+	$dir = $GLOBALS['uploads'] . '/' . $dir;
+	is_dir( $dir ) || mkdir( $dir, 0777, true );
+	file_put_contents( $dir . '/.htaccess', $text );
+}
+
+rules( 'folders below', static function () {
+	$F    = 'GuardNgin_Fixes';
+	$asks = static function ( $name ) {
+		return GuardNgin_Tools::get( wp_get_upload_dir()['baseurl'] . '/' . $name )['code'];
+	};
+	$up   = $GLOBALS['uploads'];
+	own_rules( 'own', "RewriteEngine On\n" );
+	own_rules( 'closed', "Require all denied\n" );
+	same( 'below: the whole block', BY_HAND, "# BEGIN GuardNgin\n" . implode( "\n", GuardNgin_Rules::lines( array( 'php', 'webp' ) ) ) . "\n# END GuardNgin\n" );
+	htaccess( block_before() );
+	unlink( "$up/own/.htaccess" );
+	$i = below_point();
+	same( 'below: no folder has rules of its own, so the title says nothing of one', array( 'fix', 'uploads-no-php', 'The rule that stops PHP in uploads can be stronger', 1, 0 ), array( $i['status'], $i['fix'], $i['title'], substr_count( $i['detail'], 'GuardNgin found no open folder' ), substr_count( $i['detail'], 'could run' ) ) );
+	own_rules( 'own', "RewriteEngine On\n" );
+	same( 'below: until now a PHP file opened there', array( 403, 404 ), array( $asks( 'x.php' ), $asks( 'own/x.php' ) ) );
+	$i = below_point();
+	same( 'below: the check says it, and GuardNgin repairs it', array( 'fix', 'uploads-no-php', 'Uploads has a rule that stops PHP, but it does not count in a folder with rules of its own', 1 ), array( $i['status'], $i['fix'], $i['title'], substr_count( $i['detail'], 'such as own.' ) ) );
+	same( 'below: the round does it', array( array( 'files' ), array( 'php' ), 1 ), php_round() );
+	same( 'below: now it is refused there too', array( 403, 403, 403 ), array( $asks( 'x.php' ), $asks( 'own/x.php' ), $asks( 'own/x.PHT' ) ) );
+	$i = below_point();
+	same( 'below: and the sentence says what was tested', array( 'ok', 'Tested on the website, and where a folder has rules of its own.' ), array( $i['status'], $i['detail'] ) );
+	same( 'below: one time', array( null, array( 'php' ), 0 ), php_round() );
+	same( 'below: images still open', 200, $asks( 'a%20b.jpg' ) );
+
+	// The other rule comes and goes: these lines stay.
+	htaccess( block_before( array( 'php', 'webp' ) ) );
+	same( 'below: together with the rule for images', array( true, BY_HAND ), array( $F::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+	$F::undo( $F::log()[0]['key'] );
+	same( 'below: Undo takes the whole rule out', array( array( 'webp' ), false ), array( GuardNgin_Rules::here(), strpos( htaccess(), 'Require' ) ) );
+} );
+
+foreach ( array( 'ignore', 'error' ) as $auth ) {
+	rules( "folders below, a server that does not allow it: $auth", static function () use ( $auth ) {
+		$GLOBALS['no_auth'] = $auth;
+		same( "below $auth: a new rule comes without these lines", array( true, block_before() ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+		same( "below $auth: and that is fine", array( 'ok', array( null, array( 'php' ), 0 ) ), array( uploads_point()[0], php_round() ) );
+		own_rules( 'own', "RewriteEngine On\n" );
+		$i = below_point();
+		same( "below $auth: a folder where it does not count is for the hosting company", array( 'ask', '', 'Uploads has a rule that stops PHP, but not in folders with rules of their own: 1', 1 ), array( $i['status'], $i['fix'], $i['title'], substr_count( $i['detail'], 'own. Each of them' ) ) );
+
+		// A block that was there before this version.
+		delete_option( GuardNgin_Rules::STATE );
+		same( "below $auth: the lines of before come back, byte by byte", array( false, block_before() ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], htaccess() ) );
+		same( "below $auth: not again and again", false, GuardNgin_Rules::is_open_below() );
+		GuardNgin_Rules::forget( 'php' );
+		same( "below $auth: again when the website itself was broken then", true, GuardNgin_Rules::is_open_below() );
+	} );
+}
+
+group( 'rules of a folder in uploads', static function () {
+	GuardNgin_Quiet::load( 'ownrules' );
+	$runs = static function ( $text ) {
+		return count( GuardNgin_Ownrules::runs( $text ) );
+	};
+	foreach ( array(
+		'an image is a program'          => "AddType application/x-httpd-php .jpg\n",
+		'another ending'                 => "AddHandler application/x-httpd-php80 .txt\n",
+		'everything is a program'        => "<IfModule mime_module>\nSetHandler application/x-httpd-php\n</IfModule>\n",
+		'through a handler of PHP-FPM'   => "SetHandler \"proxy:unix:/run/php.sock|fcgi://localhost\"\n",
+		'PHP is on again'                => "php_flag engine on\n",
+		'a file before every other one'  => "php_value auto_prepend_file /tmp/x.jpg\n",
+		'through a rewrite rule'         => "RewriteRule \\.jpg$ - [H=application/x-httpd-php]\n",
+		'PHP files are open again'       => "<FilesMatch \"\\.(php|phtml)$\">\nRequire all granted\n</FilesMatch>\n",
+		'the same, the older way'        => "<Files *.php>\nOrder allow,deny\nAllow from all\n</Files>\n",
+		'open again under a condition'   => "<If \"%{REQUEST_URI} =~ m#x#\">\nRequire all granted\n</If>\n",
+		'with a > in the condition'      => "<If \"%{TIME_HOUR} -gt 5 && 'b' > 'a'\">\nRequire all granted\n</If>\n",
+		'in any other case'              => "<If \"false\">\nRequire all denied\n</If>\n<Else>\nRequire all granted\n</Else>\n",
+		'another condition'              => "<ElseIf \"true\">\nAllow from all\n</ElseIf>\n",
+		'a pattern that nobody can read' => "<FilesMatch \"(((\">\nRequire all granted\n</FilesMatch>\n",
+		'in two lines'                   => "AddType \\\n application/x-httpd-php .gif\n",
+	) as $name => $text ) {
+		same( "own rules: $name", 1, $runs( $text ) );
+	}
+	foreach ( array(
+		'closed'                             => "Order deny,allow\nDeny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n",
+		'a form plugin closes its folder'    => "<Files *>\n  SetHandler none\n  SetHandler default-handler\n  Options -ExecCGI\n  RemoveHandler .cgi .php .phtml .pl .py\n</Files>\n<IfModule mod_php5.c>\n  php_flag engine off\n</IfModule>\n<IfModule headers_module>\n  Header set X-Robots-Tag \"noindex\"\n</IfModule>\n",
+		'only images are open'               => "<Files ~ \".*\\..*\">\nDeny from all\n</Files>\n<FilesMatch \"\\.(jpg|jpeg|png|gif)$\">\nAllow from all\n</FilesMatch>\n",
+		'only images, under a condition'     => "<FilesMatch \"\\.(jpg|png)$\">\n<If \"true\">\nRequire all granted\n</If>\n</FilesMatch>\n",
+		'after the end of a condition'       => "<If \"true\">\nRequire all denied\n</If>\nRequire all granted\n",
+		'<IfModule> is no condition'         => "<IfModule mod_authz_core.c>\nRequire all granted\n</IfModule>\n",
+		'PHP files are text'                 => "AddType text/plain .php .phtml\n",
+		'programs without the right to run'  => "Options -Indexes -ExecCGI\nAddHandler cgi-script .php .pl .py\n",
+		'the whole folder is open'           => "Require all granted\n",
+		'only a remark'                      => "# AddType application/x-httpd-php .jpg\n",
+		'nothing'                            => '',
+	) as $name => $text ) {
+		same( "own rules, fine: $name", 0, $runs( $text ) );
+	}
+	same( 'own rules: does it have rewrite rules?', array( true, true, false ), array( GuardNgin_Ownrules::rewrites( "<IfModule mod_rewrite.c>\n RewriteEngine Off\n</IfModule>" ), GuardNgin_Ownrules::rewrites( "RewriteRule ^ - [L]" ), GuardNgin_Ownrules::rewrites( "# RewriteEngine On\nDeny from all\n" ) ) );
+} );
+
+rules( 'a folder that runs images', static function () {
+	$look = static function () {
+		$job = new GuardNgin_Job();
+		do {
+			$out = GuardNgin_Check_Files::uploads( $job );
+		} while ( null === $out );
+		return array_column( $out, null, 'id' );
+	};
+	own_rules( '2026/12', "Options -Indexes\n" );
+	same( 'opened: nothing', array( 'files-uploads-php' ), array_keys( $look() ) );
+	own_rules( '2026/12', "AddType application/x-httpd-php .jpg\n" );
+	$i = $look()['files-uploads-opened'];
+	same( 'opened: an urgent sign, with the line', array( 'ask', true, 1, true ), array( $i['status'], GuardNgin_Runner::is_sign( $i ), substr_count( $i['detail'], '2026/12/.htaccess (AddType application/x-httpd-php .jpg)' ), ! empty( $i['sum'] ) ) );
+	htaccess( "AddType application/x-httpd-php .php\n" );
+	same( 'opened: the file at the top is not one of them', 1, substr_count( $look()['files-uploads-opened']['detail'], '.htaccess (' ) );
 } );
 
 rules( 'never touched', static function () {
@@ -1093,7 +1239,7 @@ webp_rules( 'a server that remembers the type', static function () {
 	same( 'type: the older lines are found', array( 'pictures-rule', 'fix', 'webp-rule', '' ), webp_point() );
 	slow_server( 6 );
 	$r = patience( 'webp-rule' );
-	same( 'type: the newer lines come by themselves', array( true, str_replace( "</FilesMatch>\n", "</FilesMatch>\n" . implode( "\n", GuardNgin_Rules::TYPE ) . "\n", $was ), 'yes', false ), array( $r[0], htaccess(), GuardNgin_Rules::sending(), GuardNgin_Rules::is_behind() ) );
+	same( 'type: the newer lines come by themselves', array( true, str_replace( "Vary Accept\n</FilesMatch>\n", "Vary Accept\n</FilesMatch>\n" . implode( "\n", GuardNgin_Rules::TYPE ) . "\n", $was ), 'yes', false ), array( $r[0], htaccess(), GuardNgin_Rules::sending(), GuardNgin_Rules::is_behind() ) );
 	same( 'type: and all is well', array( 'pictures-rule', 'ok', '', '' ), webp_point() );
 	$log = GuardNgin_Fixes::log();
 	same( 'type: this step has no Undo of its own', false, GuardNgin_Fixes::undo( end( $log )['key'] )['ok'] );

@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'copies', 'leftovers' ) as $guardngin_file ) {
+foreach ( array( 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'rights', 'copies', 'leftovers', /* lane 155 */ 'ownrules' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -410,10 +410,20 @@ class GuardNgin_Check_Files {
 	 */
 	public static function uploads( $job ) {
 		$t          = 'GuardNgin_Tools';
-		$job->data += array( 'at' => '', 'php' => array(), 'known' => array(), 'known_n' => 0, 'aios' => 0 );
+		$job->data += array( 'at' => '', 'php' => array(), 'known' => array(), 'known_n' => 0, 'aios' => 0, 'opens' => array() );
+		$top        = wp_normalize_path( wp_get_upload_dir()['basedir'] ) . '/.htaccess';
 		$all        = $t::walk(
 			wp_get_upload_dir()['basedir'],
-			static function ( $f ) use ( $job ) {
+			static function ( $f ) use ( $job, $top ) {
+				if ( '.htaccess' === $f->getFilename() ) {
+					// lane 155: rules that make a program of an image, or open PHP files again.
+					$path  = wp_normalize_path( $f->getPathname() );
+					$lines = $path !== $top ? GuardNgin_Ownrules::runs( GuardNgin_Sight::text( $path ) ) : array();
+					if ( $lines ) {
+						$job->data['opens'][ $path ] = implode( ', ', array_slice( $lines, 0, 3 ) );
+					}
+					return;
+				}
 				if ( ! preg_match( self::PHP, $f->getFilename() ) || ! $f->isFile() ) {
 					return;
 				}
@@ -434,12 +444,36 @@ class GuardNgin_Check_Files {
 		if ( null === $sum ) {
 			return null;
 		}
+		$opens = self::opens( $job );
+		if ( null === $opens ) {
+			return null;
+		}
 		$php   = array_map( array( $t, 'short' ), $job->data['php'] );
 		$known = $job->data['known_n'];
 		if ( ! $php && $known ) {
-			return array( $t::item( 'files-uploads-php', 'ok', 'Only known PHP files in uploads: ' . $known . ( $known === $job->data['aios'] ? ' (All-In-One Security)' : '' ), 'They do nothing when somebody opens them: empty index.php files, or data after a stop. ' . implode( ', ', $job->data['known'] ) . ( $known > 4 ? ' and ' . ( $known - 4 ) . ' more' : '' ) . '.' ) );
+			return array_merge( $opens, array( $t::item( 'files-uploads-php', 'ok', 'Only known PHP files in uploads: ' . $known . ( $known === $job->data['aios'] ? ' (All-In-One Security)' : '' ), 'They do nothing when somebody opens them: empty index.php files, or data after a stop. ' . implode( ', ', $job->data['known'] ) . ( $known > 4 ? ' and ' . ( $known - 4 ) . ' more' : '' ) . '.' ) ) );
 		}
-		return array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) + $sum + ( $php ? array( 'seen' => GuardNgin_Again::seen( $php ) ) : array() ) );
+		return array_merge( $opens, array( $t::item( 'files-uploads-php', $php ? 'ask' : 'ok', $php ? 'PHP files in uploads: ' . count( $php ) : 'No PHP files in uploads', $php ? $t::join( $php ) . '. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' : '' ) + $sum + ( $php ? array( 'seen' => GuardNgin_Again::seen( $php ) ) : array() ) ) );
+	}
+
+	/**
+	 * lane 155. Rules in folders of uploads that let the server run files there.
+	 *
+	 * @param GuardNgin_Job $job Place, opens = path => lines.
+	 * @return array|null Point, or nothing. Null = go on in the next request.
+	 */
+	private static function opens( $job ) {
+		$t   = 'GuardNgin_Tools';
+		$all = $job->data['opens'];
+		$sum = GuardNgin_Ignored::exact( $all, array_keys( $all ), $job );
+		if ( null === $sum || ! $all ) {
+			return null === $sum ? null : array();
+		}
+		$say = array();
+		foreach ( $all as $path => $lines ) {
+			$say[] = $t::short( $path ) . ' (' . $lines . ')';
+		}
+		return array( $t::item( 'files-uploads-opened', 'ask', 'Rules in uploads that let files run as programs: ' . count( $all ), $t::join( $say, 5 ) . '. With such a rule a file that looks like an image can be a program. This can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) + $sum );
 	}
 
 	/**
@@ -478,17 +512,29 @@ class GuardNgin_Check_Files {
 		if ( null === $works && ! $rule && GuardNgin_Sight::dark( $file ) ) {
 			return array(); // Neither tested nor read. The runner says so.
 		}
-		$dirs  = GuardNgin_Rules::folders();
+		$own   = array();
+		$dirs  = GuardNgin_Rules::folders( $own );
 		if ( $dirs && in_array( 'php', GuardNgin_Rules::here(), true ) ) {
 			return array( $t::item( 'files-uploads-rule', 'ask', 'The rule that stops PHP in uploads also refuses the pictures in some folders', 'The names of these folders end like a PHP file: ' . $t::join( $dirs, 5 ) . '. Use Undo in History for the rule, or ask the hosting company to give the folders another name.' ) );
 		}
-		if ( $works || ( null === $works && $rule ) ) {
-			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? 'Tested on the website.' : 'The rule is there. It could not be tested on the website.' ) + ( $works ? array() : array( 'unknown' => 'try' ) ) );
+		// lane 155: a folder with rules of its own does not look at the rule above it. In the request that updates GuardNgin the class of the
+		// version before is still in memory.
+		$newer = method_exists( 'GuardNgin_Rules', 'open_folders' );
+		$open  = $works && $newer ? GuardNgin_Rules::open_folders( $own, $all ) : array();
+		$below = $works && $newer && GuardNgin_Rules::wants_below( $open );
+		if ( ( $works && ! $below && ! $open ) || ( null === $works && $rule ) ) {
+			$say = 'Tested on the website' . ( ! empty( $all ) ? ', and where a folder has rules of its own' : '' ) . '.';
+			return array( $t::item( 'files-uploads-rule', 'ok', 'Uploads has a rule that stops PHP', $works ? $say : 'The rule is there. It could not be tested on the website.' ) + ( $works ? array() : array( 'unknown' => 'try' ) ) );
+		}
+		if ( $open && ! $below ) {
+			return array( array( 'rule' => implode( "\n", GuardNgin_Rules::BELOW ) ) + $t::item( 'files-uploads-rule', 'ask', 'Uploads has a rule that stops PHP, but not in folders with rules of their own: ' . count( $open ), $t::join( $open, 5 ) . '. Each of them has a .htaccess of its own, so the server does not look at the rule above it there. ' . ( GuardNgin_Rules::blocked() ? GuardNgin_Rules::blocked() . ' ' : 'GuardNgin tried it with .htaccess, and this server does not follow that. ' ) . 'Ask the hosting company for a rule that no PHP file can run in wp-content/uploads and in every folder of it.' ) );
 		}
 		if ( $half && GuardNgin_Rules::is_older() ) {
 			return array( array( 'rule' => implode( "\n", GuardNgin_Rules::PHP ) ) + $t::item( 'files-uploads-rule', 'ask', 'The rule that stops PHP in uploads misses addresses such as x.php/a', 'It was written by hand, so GuardNgin does not change it. Ask the hosting company to put the line below in the place of the RewriteRule for php in uploads/.htaccess.' ) );
 		}
 		$title = $half ? 'Uploads has a rule that stops PHP, but it misses addresses such as x.php/a' : ( $rule ? 'Uploads has a rule that stops PHP, but the server does not follow it' : 'Uploads has no rule that stops PHP' );
+		// lane 155: with $below and no open folder nothing is wrong now, and the rule only gets stronger.
+		$title = $below ? ( $open ? 'Uploads has a rule that stops PHP, but it does not count in a folder with rules of its own' : 'The rule that stops PHP in uploads can be stronger' ) : $title;
 		$no    = GuardNgin_Rules::blocked();
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
 			$lost = GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
@@ -500,7 +546,7 @@ class GuardNgin_Check_Files {
 			$auto = ! $ask && ! $out;
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. ' . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the images in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, ( $below ? 'The server does not look at a rule above a folder that has a .htaccess of its own' . ( $open ? ', such as ' . $t::join( $open, 5 ) : '' ) . '. ' : '' ) . ( $below && ! $open ? 'GuardNgin found no open folder, but one that gets such a file later would be open. ' : 'A PHP file that somebody gets into uploads could run. ' ) . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the images in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );

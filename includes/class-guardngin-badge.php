@@ -31,11 +31,14 @@ class GuardNgin_Badge {
 		return '<svg width="' . (int) $size . '" height="' . (int) $size . '" viewBox="0 0 240 240" fill="none" aria-hidden="true" focusable="false" style="display:block;flex:none"><defs><linearGradient id="' . $id . '" x1="0" y1="0" x2="240" y2="240" gradientUnits="userSpaceOnUse"><stop stop-color="#EA4335"/><stop offset="1" stop-color="#FF6B35"/></linearGradient></defs><rect x="10" y="10" width="220" height="220" rx="54" fill="url(#' . $id . ')"/><path fill="#fff" d="' . implode( '', self::MARK ) . '"/></svg>';
 	}
 
+	/** lane 155: the words under the login form, only here. The owner chose them. */
+	const LINE = 'Protected by GuardNgin';
+
 	/** Under the login form. Not in the small window in wp-admin that asks for the password again: it has no room. */
 	public static function show() {
 		if ( empty( $GLOBALS['interim_login'] ) ) {
 			// Styles in the tag: a login page of a theme can have rules for every paragraph, and a picture or a colour behind it.
-			echo '<p class="guardngin-badge" style="position:relative;z-index:1;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:fit-content;max-width:calc(100% - 32px);margin:18px auto;padding:5px 13px 5px 6px;border:0;border-radius:15px;background:#FFFFFF;box-shadow:0 0 0 1px #D9DEE8;font-size:13px;font-weight:400;line-height:20px;letter-spacing:normal;text-align:left;text-transform:none;text-shadow:none;color:#586072">' . self::mark( 20 ) . 'Protected by GuardNgin</p>'; // phpcs:ignore WordPress.Security.EscapeOutput -- a fixed drawing.
+			echo '<p class="guardngin-badge" style="position:relative;z-index:1;box-sizing:border-box;display:flex;align-items:center;gap:7px;width:fit-content;max-width:calc(100% - 32px);margin:18px auto;padding:5px 13px 5px 6px;border:0;border-radius:15px;background:#FFFFFF;box-shadow:0 0 0 1px #D9DEE8;font-size:13px;font-weight:400;line-height:20px;letter-spacing:normal;text-align:left;text-transform:none;text-shadow:none;color:#586072">' . self::mark( 20 ) . self::LINE . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput -- a fixed drawing.
 		}
 	}
 }

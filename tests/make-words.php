@@ -26,13 +26,18 @@ const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-cop
 	'errors-php-now', 'errors-php-now (forms)', 'errors-php-now (saved)', 'errors-php-now (again and again)', 'forms-config-* (address)', 'pictures-space (used up)',
 	// lane memory
 	'php-memory (full)',
+	// lane 155
+	'errors-php-now (now and then)',
 );
 
 /** "Senior, at once", and still no sign of a break-in. Every other one is a sign. */
 const GN_NO_SIGN = array( 'watch-security-off', 'files-open-copies' );
 
 /** Nobody knows if it is fine: GuardNgin could not look, or nobody has looked yet. Then the page never says "All caught up!". */
-const GN_DARK = array( 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)' );
+const GN_DARK = array( 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)',
+	// lane 155
+	'hacked-google (broke)',
+);
 
 /**
  * What the list says to our team, and the plugin in another way: its reader may be the client. And where nobody has to do anything, no
@@ -162,6 +167,9 @@ const GN_BUTTONS = array(
 	'robot-off'          => 'Turn off',
 	// lane memory
 	'more-memory'        => 'Fix',
+	// lane 155
+	'mailbox-space'      => 'There is space again',
+	'redirect-okay'      => 'They are right',
 );
 
 /**
@@ -205,6 +213,8 @@ const GN_ASKS = array(
 	'vault-told'         => array( 'ask' => 'Does the person who answers enquiries have all of these now?', 'text' => 'Say yes only when they got the complete list. This point goes away then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
 	'vault-partly-told'  => array( 'ask' => 'Did somebody look at these enquiries?', 'text' => 'Say yes only when the person who answers enquiries has all of them. This point goes away then.', 'yes' => 'Yes', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
 	'vault-past-told'    => array( 'ask' => 'Does the person who answers enquiries have all of these now?', 'text' => 'Say yes only when they got the complete list. This point goes away then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
+	// lane 155
+	'mailbox-space'      => array( 'ask' => 'Is there space in the mailbox again?', 'text' => 'Say yes only when somebody deleted old emails there, or when it got more space. This point comes back when the next enquiry is refused.', 'yes' => 'Yes, there is space', 'all' => 1, 'back' => 'The point is on the dashboard again.' ),
 	'email-inbox'        => array( 'ask' => 'Did the test email arrive in the Inbox?', 'text' => 'GuardNgin writes down your answer.', 'yes' => 'Yes, in the Inbox', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
 	'email-spam'         => array( 'ask' => 'Did the test email land in Spam?', 'text' => 'GuardNgin writes down your answer.', 'yes' => 'Yes, in Spam', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
 	'email-nothing'      => array( 'ask' => 'Did you look in Spam too?', 'text' => 'Only when the test email is not there either, nothing arrived. GuardNgin writes that down.', 'yes' => 'Yes, nothing arrived', 'back' => 'GuardNgin forgets your answer. The one from before is back.' ),
@@ -224,6 +234,7 @@ const GN_ASKS = array(
 	'robot-off'          => array( 'ask' => 'Turn off the spam check that no form uses?', 'text' => 'Pages with a form open faster. Every form keeps the check that it has now.', 'yes' => 'Turn it off', 'back' => 'Pages with a form load the spam check of Google again.' ),
 	// lane redirect.
 	'redirect-found'     => array( 'ask' => 'Lead the old addresses to the right page?', 'text' => 'Visitors of an old address come to the page with the same name.', 'yes' => 'Lead them', 'back' => 'Visitors of these old addresses see "not found" again. GuardNgin does not lead them by itself any more.' ),
+	'redirect-okay'      => array( 'ask' => 'Do you know all of these addresses?', 'text' => 'Say yes only when you have read the list. GuardNgin sends visitors to these websites again then.', 'yes' => 'Yes, all of them', 'all' => 1, 'back' => 'GuardNgin sends nobody to these websites any more, until somebody says yes again.' ), // lane 155
 	'redirect-tidy'      => array( 'ask' => 'Put the list of redirects in order?', 'text' => 'Old addresses lead straight to the last page then, and none goes in a circle.', 'yes' => 'Put it in order', 'back' => 'The list of redirects is as it was before.' ),
 	'redirect-move'      => array( 'ask' => 'Take over the redirects of the plugin Redirection?', 'text' => 'GuardNgin does them then, and Redirection goes off. Nothing is deleted.', 'yes' => 'Take them over', 'back' => 'The plugin Redirection is turned on again. The redirects that came from it go out of GuardNgin.' ),
 	// lane clean.
@@ -257,6 +268,9 @@ const GN_AREAS = array(
 	'vault'        => 'Enquiries',
 );
 
+/** lane 155. The name of the button for all checks, the same as GuardNgin_Board::CHECK. */
+const GN_CHECK = 'Check and fix';
+
 /** How a sentence of the list is said in the plugin, in this order. {who} is our team, see gn_us(). */
 const GN_SAY = array(
 	'~^Still here [^?]+\? Press ~'                            => 'Press ',
@@ -267,7 +281,7 @@ const GN_SAY = array(
 	'~^Open the list in GuardNgin~'                           => 'Look at the list below',
 	'~from the list in GuardNgin~'                            => 'from the list below',
 	'~under (?:\*\*)?Details(?:\*\*)?\.$~'                       => 'below.',
-	'~\*\*Check now\*\*~'                                     => '**Check again**',
+	'~\*\*' . GN_CHECK . '\*\*~'                            => '**Check again**',
 	'~(\*\*Check again\*\*) in GuardNgin~'                    => '$1',
 	// The message to the hosting company is not in the plugin: our team sends it.
 	'~Press \*\*Copy message\*\* and send it to the hosting company~' => 'Ask {who}',
@@ -347,8 +361,8 @@ function gn_steps( $text, $id, $once ) {
 			break;
 		}
 		$fix  = preg_match( '~^(?:Still here [^?]+\? )?Press \*\*(Fix|Turn off|Clear|Clean up)\*\* in GuardNgin~', $step ) || preg_match( '~press \*\*Turn off\*\* in GuardNgin~', $step );
-		$all  = 0 === strpos( $id, 'not_' ) && false !== strpos( $step, '**Check now**' );
-		$step = $all ? 'Press **Check now**.' : str_replace( ' in GuardNgin.', '.', preg_replace( array_keys( GN_SAY ), array_values( GN_SAY ), $step ) );
+		$all  = 0 === strpos( $id, 'not_' ) && false !== strpos( $step, '**' . GN_CHECK . '**' );
+		$step = $all ? 'Press **' . GN_CHECK . '**.' : str_replace( ' in GuardNgin.', '.', preg_replace( array_keys( GN_SAY ), array_values( GN_SAY ), $step ) );
 		$one  = array( 'text' => ucfirst( $step ) );
 		if ( $fix ) {
 			$one['do'] = 'fix';

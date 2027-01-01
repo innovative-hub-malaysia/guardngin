@@ -18,7 +18,16 @@ class GuardNgin_Check_Vault {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'here', 'past', 'unsent', 'old', 'way' );
+		return array( 'here', 'past', 'unsent', /* lane 155 */ 'mailbox', 'old', 'way' );
+	}
+
+	/**
+	 * lane 155. Is the mailbox full that gets the enquiries?
+	 *
+	 * @return array
+	 */
+	public static function mailbox() {
+		return GuardNgin_Mail_Why::mailbox();
 	}
 
 	/**
@@ -84,7 +93,7 @@ class GuardNgin_Check_Vault {
 			$text = $u['maybe'] ? ( $u['n'] ? $text : 'The server stopped while it was sending. ' ) : '';
 			$new  = $u['n'] ? self::again( $u['last'] ) : '';
 			$name = $new ? 'Old enquiries that nobody got by email: ' . $u['n'] . '. ' . $new : 'Enquiries that were saved, but nobody got the email: ' . $u['n'];
-			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? $name : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . ( $new ? self::NEWER : self::refused() ) ) + GuardNgin_Ignored::exact( array( $u['n'], $u['maybe'], $u['first'], $u['last'] ) );
+			$item = $t::item( 'vault-unsent', 'ask', $u['n'] ? $name : 'Enquiries whose email maybe did not go out: ' . $u['maybe'], self::since( $u ) . $text . ( $counts ? 'Open Form Vault, choose the filter "Not sent by email", give the list to the client, and press "Done" there.' : self::where( $u['first'] ) ) . ' ' . ( $new ? self::NEWER : self::refused( $u['first'], $u['last'] ) ) ) + GuardNgin_Ignored::exact( array( $u['n'], $u['maybe'], $u['first'], $u['last'] ) );
 			$item = $u['n'] && ! $new ? $item : array( 'calm' => true ) + $item;
 			$out[] = $counts ? $item : array( 'fix' => 'vault-told', 'confirm' => 'Does the client have all of these enquiries now?' ) + $item;
 		}
@@ -185,7 +194,7 @@ class GuardNgin_Check_Vault {
 			return $t::item( 'vault-past', 'info', $title, 'A person noted on ' . wp_date( 'j M Y', $p['told'] ) . ' that the client knows.' );
 		}
 		$new  = self::again( $p['last'] );
-		$item = $t::item( 'vault-past', 'ask', $title . ( $new ? '. ' . $new : '' ), 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . ( $new ? self::NEWER : self::refused() ), 'vault-past-told' ) + GuardNgin_Ignored::exact( array( $p['n'], $p['first'], $p['last'] ) ) + array( 'confirm' => 'Does the client have all of these enquiries now?' );
+		$item = $t::item( 'vault-past', 'ask', $title . ( $new ? '. ' . $new : '' ), 'The last one: ' . wp_date( 'j F Y', $p['last'] ) . '. GuardNgin compared the saved enquiries with the record of failed emails. ' . ( $counts ? self::outside() : self::where( 0 ) ) . ' ' . ( $new ? self::NEWER : self::refused( $p['first'], $p['last'] ) ), 'vault-past-told' ) + GuardNgin_Ignored::exact( array( $p['n'], $p['first'], $p['last'] ) ) + array( 'confirm' => 'Does the client have all of these enquiries now?' );
 		return $new ? array( 'calm' => true ) + $item : $item;
 	}
 
@@ -199,7 +208,8 @@ class GuardNgin_Check_Vault {
 	 * @return string For the title. Empty = no, or nobody knows.
 	 */
 	private static function again( $last ) {
-		$since = self::login() ? 0 : GuardNgin_Way::again( (int) $last );
+		// lane 155: a test that went out says nothing about the mailbox of the client.
+		$since = self::login() || GuardNgin_Mail_Why::is_full() ? 0 : GuardNgin_Way::again( (int) $last );
 		return $since ? 'The email works again since ' . wp_date( 'j F Y', $since ) : '';
 	}
 
@@ -226,12 +236,18 @@ class GuardNgin_Check_Vault {
 	}
 
 	/**
-	 * Is it still like that?
+	 * Is it still like that, and why?
 	 *
+	 * @param int $first Time of the first one.
+	 * @param int $last  Time of the last one.
 	 * @return string
 	 */
-	private static function refused() {
-		return self::login() ? 'The email of this website is still refused now: see "Email log".' : 'Send a test email too, see below: does the email work now?';
+	private static function refused( $first, $last ) {
+		if ( self::login() ) {
+			return 'The email of this website is still refused now: see "Email log".';
+		}
+		$why = GuardNgin_Mail_Why::text( $first, $last ); // lane 155
+		return $why ? $why : 'Send a test email too, see below: does the email work now?';
 	}
 
 	/**

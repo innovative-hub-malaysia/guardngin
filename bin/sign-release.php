@@ -32,6 +32,7 @@ if ( ! is_file( $zip ) || true !== $open->open( $zip ) ) {
 }
 $main = (string) $open->getFromName( 'guardngin/guardngin.php' );
 $code = (string) $open->getFromName( 'guardngin/includes/class-guardngin-updates.php' );
+$made = $open->statName( 'guardngin/guardngin.php' );
 $open->close();
 if ( ! preg_match( '~^ \* Version:\s*([\d.]+)\s*$~m', $main, $m ) || basename( $zip ) !== 'guardngin-' . $m[1] . '.zip' ) {
 	stop( 'the version in the zip and its file name are not the same.' );
@@ -40,6 +41,10 @@ $version = $m[1];
 $public  = base64_encode( sodium_crypto_sign_publickey_from_secretkey( $secret ) );
 if ( ! preg_match( "~const PUBLIC_KEY = '([^']*)';~", $code, $m ) || ! hash_equals( $m[1], $public ) ) {
 	stop( 'PUBLIC_KEY in the zip does not belong to this private key.' );
+}
+// The websites refuse a release that is older than one that they have seen, so its time must be right.
+if ( ! $made || time() < $made['mtime'] - 86400 ) {
+	stop( 'the clock of this computer is behind the files in the zip.' );
 }
 define( 'ABSPATH', __DIR__ );
 require dirname( __DIR__ ) . '/includes/class-guardngin-updates.php';

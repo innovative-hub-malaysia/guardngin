@@ -264,6 +264,8 @@
 			} else if ( module ) {
 				// The server stopped during a fix: the point says it now.
 				again = again.concat( module );
+			} else if ( r.success && r.data.done ) {
+				say( gn.fixing.replace( '{done}', r.data.done ) );
 			}
 			return r.success && r.data.more ? fixes( again.concat( r.data.again ), module ) : again.filter( function ( id, n ) {
 				return again.indexOf( id ) === n;
@@ -353,7 +355,7 @@
 		var list = Object.keys( gn.modules );
 		var failed = [];
 		function step( id, n ) {
-			say( 'Checking ' + gn.modules[ id ] + ', ' + ( n + 1 ) + ' of ' + list.length + '. Keep this page open.' );
+			say( gn.going.replace( '{n}', n + 1 ).replace( '{all}', list.length ) );
 		}
 		message( '' );
 		return run( list, step, true ).then( function ( bad ) {
@@ -373,7 +375,8 @@
 				remember( false );
 				put( r.data );
 				say( '' );
-				message( text || 'All checks are done.' + ( r.data.fixes ? ' Fixed by itself: ' + r.data.fixes : '' ), !! text );
+				// What was repaired stands in the card at the top, with a link to each of them.
+				message( text || 'All checks are done.', !! text );
 				return;
 			}
 			remember( true );

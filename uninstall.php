@@ -40,6 +40,8 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		delete_option( 'guardngin_gone_at' ); // lane zoom
 		wp_clear_scheduled_hook( 'guardngin_plugin_gone' ); // lane zoom
+		wp_clear_scheduled_hook( 'guardngin_pages_due' ); // lane 155
+		delete_option( 'guardngin_pages_since' ); // lane 155
 		wp_clear_scheduled_hook( 'guardngin_again' );
 		// lane redirect: the list of redirects is work of people. It stays, unless a person ticked the box for it (until 1.5.1), or the constant says that
 		// everything goes. What visitors did not find, and the rest, always goes.
@@ -49,7 +51,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		// Copies that waited for the end of the move from Redirection.
 		$leave || $GLOBALS['wpdb']->get_var( "SHOW TABLES LIKE '" . $GLOBALS['wpdb']->esc_like( $GLOBALS['wpdb']->prefix . 'guardngin_redirects' ) . "'" ) && $GLOBALS['wpdb']->query( 'DELETE FROM `' . $GLOBALS['wpdb']->prefix . 'guardngin_redirects` WHERE active > 1' ); // phpcs:ignore WordPress.DB -- own table.
-		foreach ( array( 'redirects', 'redirect_move', 'redirect_leave', 'redirect_no' ) as $name ) {
+		foreach ( array( 'redirects', 'redirect_move', 'redirect_leave', 'redirect_no', /* lane 155 */ 'redirect_keys' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_redirect_move_on' );
@@ -76,6 +78,10 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		wp_clear_scheduled_hook( 'guardngin_clean_work' );
 		delete_option( 'guardngin_fix_rounds' ); // lane pictures-late
+		// lane 155
+		delete_option( 'guardngin_breaks' );
+		delete_option( 'guardngin_php' );
+		delete_option( 'guardngin_missed_minute' );
 		delete_option( 'guardngin_places' ); // lane pictures-late
 		delete_option( 'guardngin_parts' ); // lane pictures-late
 		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'DROP TABLE IF EXISTS %i', $GLOBALS['wpdb']->prefix . 'guardngin_copy' ) );
@@ -131,3 +137,6 @@ if ( ! class_exists( 'GuardNgin_Lock', false ) && is_file( __DIR__ . '/includes/
 method_exists( 'GuardNgin_Lock', 'remove' ) && GuardNgin_Lock::remove();
 delete_site_option( 'external_updates-guardngin' );
 delete_site_option( 'guardngin_vault_files' );
+// lane 155
+delete_site_option( 'guardngin_vault_newest' );
+delete_site_option( 'guardngin_newest' );

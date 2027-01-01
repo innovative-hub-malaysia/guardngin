@@ -180,6 +180,7 @@ group( 'words: two meanings of one id', static function () {
 		array( 'forms-page-9', 'Form "Contact": the form is not on the page', 'A contact form is not on its page', 'Visitors cannot send an enquiry there.' ),
 		array( 'hacked-google', 'The security plugin blocks this check, so it is not known whether Google gets the same page', 'GuardNgin cannot see what Google sees', 'The security plugin blocks everybody who says to be Google, also this check. Look in Google Search Console.' ),
 		array( 'hacked-google', 'It could not be checked whether Google gets the same page', 'GuardNgin cannot see what Google sees', 'Usually a firewall stops this check.' ),
+		array( 'hacked-google', 'The website broke off, so it is not known whether Google gets the same page', 'GuardNgin cannot see what Google sees', 'The website itself gave an error when GuardNgin looked.' ),
 		array( 'hacked-google', 'The page that Google or its visitors get is not the normal one', 'Google sees another page than you', '' ),
 		array( 'security-dropins', 'Loader files to check: object-cache.php (Redis, but that plugin is gone)', 'Files that load by themselves need a look', 'Usually left by a plugin that is gone.' ),
 		array( 'security-dropins', 'Loader files to check: db.php (unknown)', 'Files that load by themselves need a look', 'Usually left by a plugin that is gone.' ),

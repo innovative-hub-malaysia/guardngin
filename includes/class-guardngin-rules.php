@@ -44,6 +44,19 @@ class GuardNgin_Rules {
 
 	/** The end also stops x.php/a, which opens x.php. */
 	const PHP  = array( 'RewriteRule \.(php[0-9]?|phtml|phar)(/|$) - [F,L,NC]' );
+
+	/**
+	 * lane 155. A folder with rewrite rules of its own does not look at the rule above. These lines are handed down to every folder. The
+	 * ending .pht is only here: an answer 403 for it proves that the server follows these lines too.
+	 */
+	const BELOW = array(
+		'<FilesMatch "\.(?i:php[0-9]?|phtml|phar|pht)$">',
+		'<IfModule mod_authz_core.c>',
+		'Require all denied',
+		'</IfModule>',
+		'</FilesMatch>',
+	);
+
 	const WEBP = array(
 		'RewriteCond %{HTTP_ACCEPT} image/webp',
 		'RewriteCond %{REQUEST_FILENAME}.webp -f',
@@ -111,6 +124,14 @@ class GuardNgin_Rules {
 	 * @var bool
 	 */
 	private static $renew = false;
+
+	/**
+	 * lane 155. Write the lines for every folder below in a block that has none (true), or never (false). Null = a new block gets them, one
+	 * that works stays as it is.
+	 *
+	 * @var bool|null
+	 */
+	private static $below = null;
 
 	/**
 	 * Clock for the tests: array( time now, wait so many seconds ).
@@ -202,6 +223,8 @@ class GuardNgin_Rules {
 		$php  = in_array( 'php', $rules, true );
 		$webp = in_array( 'webp', $rules, true );
 		$older = array_flip( array_intersect_key( self::OLDER, array_flip( $keep ) ) );
+		// lane 155
+		$below = $php && ( null === self::$below ? in_array( self::BELOW[0], $keep, true ) || ! array_intersect( array( self::PHP[0], array_keys( self::OLDER )[0] ), $keep ) : self::$below );
 		$lines = array_merge(
 			$php ? array( '# No PHP file may open in uploads' ) : array(),
 			array( '<IfModule mod_rewrite.c>', 'RewriteEngine On' ),
@@ -211,6 +234,8 @@ class GuardNgin_Rules {
 			$webp ? array( '# Send the WebP copy (picture.jpg.webp) when it exists and the browser can read it' ) : array(),
 			$webp ? self::WEBP : array(),
 			array( '</IfModule>' ),
+			$below ? array( '# The same for folders with rules of their own' ) : array(),
+			$below ? self::BELOW : array(),
 			$webp ? array( '<IfModule mod_headers.c>', self::VARY, 'Header append Vary Accept', '</FilesMatch>' ) : array(),
 			$webp ? self::TYPE : array(),
 			$webp ? array( '</IfModule>', 'AddType image/webp .webp' ) : array()
@@ -241,6 +266,67 @@ class GuardNgin_Rules {
 	 */
 	public static function is_behind() {
 		return self::lacks_types() && (int) self::state( 'newer' ) < time() - self::AGAIN && ! self::blocked();
+	}
+
+	/**
+	 * lane 155. Is our rule for PHP files there without the lines for the folders below, and can it get them?
+	 *
+	 * @return bool False also when they did not work here in the last months, or nobody may write the file.
+	 */
+	public static function is_open_below() {
+		$ours = self::ours( self::read() );
+		return in_array( self::PHP[0], $ours, true ) && ! in_array( self::BELOW[0], $ours, true ) && self::may_below();
+	}
+
+	/**
+	 * lane 155. Were the lines for the folders below not tried without success in the last months?
+	 *
+	 * @return bool
+	 */
+	private static function may_below() {
+		return (int) self::state( 'below' ) < time() - self::AGAIN && ! self::blocked();
+	}
+
+	/**
+	 * lane 155. Can our lines help in folders where the rule above does not count?
+	 *
+	 * @param array $open See open_folders().
+	 * @return bool
+	 */
+	public static function wants_below( $open ) {
+		return self::is_open_below() || ( $open && ! in_array( 'php', self::here(), true ) && self::may_below() );
+	}
+
+	/**
+	 * lane 155. Folders in uploads that have rules of their own, and where a PHP file is not refused. Asked on the website.
+	 *
+	 * @param array $own  Every .htaccess below uploads, see folders().
+	 * @param bool  $all  Set to true when there was one, and each of them was asked.
+	 * @return array Folders.
+	 */
+	public static function open_folders( $own, &$all = false ) {
+		$all = false;
+		$out = array();
+		if ( ! $own || ! GuardNgin_Quiet::load( 'ownrules' ) ) {
+			return $out;
+		}
+		$n    = 0;
+		$base = wp_get_upload_dir()['basedir'];
+		foreach ( $own as $file ) {
+			$text = GuardNgin_Sight::text( $base . '/' . $file );
+			if ( ! GuardNgin_Ownrules::rewrites( $text ) && ! GuardNgin_Ownrules::runs( $text ) ) {
+				continue; // The rule of the folder above counts.
+			}
+			$all = ++$n <= 5;
+			if ( ! $all ) {
+				break;
+			}
+			$code = self::ask( dirname( $file ) . '/guardngin-' . strtolower( wp_generate_password( 10, false ) ) . '.php' )['code'];
+			if ( $code && $code < 500 && 403 !== $code ) {
+				$out[] = dirname( $file );
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -578,7 +664,11 @@ class GuardNgin_Rules {
 		$was = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 		$now = self::read();
 		// Somebody else changed other lines in the meantime: then only our part goes back.
-		$goal = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ), $was );
+		// lane 155: with or without the lines for the folders below, as it was.
+		$below       = self::$below;
+		self::$below = in_array( self::BELOW[0], self::ours( $was ), true );
+		$goal        = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ), $was );
+		self::$below = $below;
 		if ( ! self::closed() && ( $now === $goal || self::put( $goal ) ) ) {
 			delete_option( self::OPEN );
 			return true;
@@ -651,6 +741,19 @@ class GuardNgin_Rules {
 	public static function why_not( $rule ) {
 		$s = self::state( $rule );
 		return isset( $s['why'], $s['time'] ) && ( in_array( $s['why'], array( 'undone', 'cache' ), true ) || $s['time'] > time() - self::AGAIN ) ? $s['why'] : '';
+	}
+
+	/**
+	 * lane 155: the last test of a rule said no, and the website gives an error without the rule too.
+	 *
+	 * @param string $rule php, https or webp.
+	 */
+	public static function forget( $rule ) {
+		'php' === $rule && self::state( 'below' ) && self::remember( 'below', null );
+		if ( 'server' === self::why_not( $rule ) ) {
+			self::remember( $rule, null );
+			'webp' === $rule && self::set_sending( null );
+		}
 	}
 
 	/**
@@ -939,9 +1042,10 @@ class GuardNgin_Rules {
 	/**
 	 * Folders in uploads that the rule for PHP files would close, with every picture in them: their name ends in .php.
 	 *
+	 * @param array $own lane 155: every .htaccess below uploads is added here.
 	 * @return array|null Names in uploads. Null = nobody knows: more folders than $most, and none found until there, or PHP may not look.
 	 */
-	public static function folders() {
+	public static function folders( &$own = array() ) {
 		$most = self::$most;
 		$base = wp_normalize_path( wp_get_upload_dir()['basedir'] );
 		$out  = array();
@@ -956,6 +1060,9 @@ class GuardNgin_Rules {
 					return $out ? $out : null;
 				}
 				foreach ( (array) @scandir( $base . $dir ) as $name ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a folder can be closed for PHP.
+					if ( '.htaccess' === $name && '' !== $dir && ! is_link( "$base$dir/$name" ) ) {
+						$own[] = ltrim( "$dir/$name", '/' ); // lane 155
+					}
 					// A name with another ending is a file: that saves a question to the disk for every picture.
 					if ( ! $name || '.' === $name[0] || ( preg_match( '~\.(jpe?g|png|gif|webp|avif|svg|pdf|mp4|zip)$~i', $name ) ) || is_link( "$base$dir/$name" ) || ! is_dir( "$base$dir/$name" ) ) {
 						continue;
@@ -1021,10 +1128,14 @@ class GuardNgin_Rules {
 		if ( $half && self::is_older() ) {
 			return array( 'ok' => false, 'message' => 'The rule that is there was written by hand. GuardNgin does not change it.' );
 		}
-		if ( $works ) {
+		// lane 155: the rule can work in uploads, and not in a folder below that has rules of its own.
+		$had = in_array( 'php', self::here(), true );
+		$own = array();
+		$all = self::$auto || ( $works && ! $had ) ? self::folders( $own ) : array();
+		if ( $works && ! self::wants_below( $had ? array() : self::open_folders( $own ) ) ) {
 			return array( 'ok' => true, 'message' => 'This website refuses PHP files in uploads already. Nothing was changed.' );
 		}
-		$dirs = self::$auto ? self::folders() : array();
+		$dirs = self::$auto ? $all : array();
 		if ( array() !== $dirs ) {
 			return array( 'ok' => false, 'message' => ( $dirs ? 'A folder in uploads has a name that ends in .php.' : 'Uploads has too many folders to look for one with a name that ends in .php.' ) . ' A person must decide. Nothing was changed.' );
 		}
@@ -1038,32 +1149,72 @@ class GuardNgin_Rules {
 		};
 		$pair = array_values( array_filter( $list, array( __CLASS__, 'has_copy' ) ) );
 		$was  = $pair ? self::sends( $pair[0] ) : array();
-		$had  = in_array( 'php', self::here(), true );
 		if ( null === $works || 200 !== $ask() ) {
 			return self::answer( 'php', null, '', $had );
 		}
-		$ok = self::add(
-			'php',
-			static function () use ( $ask, $pair, $was ) {
+		$fails = false;
+		$test  = static function () use ( $ask, $pair, $was, $works, &$fails ) {
+			$fails   = false;
+			$picture = $ask();
+			if ( 200 !== $picture ) {
+				$fails = (bool) $picture;
+				return $picture ? false : null;
+			}
+			$ok = self::stops_php();
+			if ( $ok && self::$below ) {
+				$is = self::stops_below();
+				if ( ! $is ) {
+					$fails = false === $is;
+					// With a rule that worked before, the answer can still be from the old file.
+					return false === $is ? ( $works ? 'wait' : false ) : null;
+				}
+			}
+			if ( $ok ) {
+				// Asked once more: the answer before can be from the old file, and this one is not.
 				$picture = $ask();
 				if ( 200 !== $picture ) {
+					$fails = (bool) $picture;
 					return $picture ? false : null;
 				}
-				$ok = self::stops_php();
-				if ( $ok ) {
-					// Asked once more: the answer before can be from the old file, and this one is not.
-					$picture = $ask();
-					if ( 200 !== $picture ) {
-						return $picture ? false : null;
-					}
-				}
-				if ( $ok && $pair && ! in_array( self::bodies( self::sends( $pair[0] ) ), array( self::bodies( $was ), array( 'copy', 'picture' ) ), true ) ) {
-					$ok = false;
-				}
-				return false === $ok ? 'wait' : $ok;
 			}
-		);
-		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now, and images still open. Tested on the website.' : '', $had );
+			if ( $ok && $pair && ! in_array( self::bodies( self::sends( $pair[0] ) ), array( self::bodies( $was ), array( 'copy', 'picture' ) ), true ) ) {
+				$ok = false;
+			}
+			return false === $ok ? 'wait' : $ok;
+		};
+		$ok    = null;
+		$below = self::may_below();
+		try {
+			self::$below = $below;
+			$ok          = self::add( 'php', $test );
+			if ( $below && false === $ok && $fails && ! self::kept() ) { // Not while the file could not be put back.
+				// Not every server allows these lines in a .htaccess. The rule is good without them too.
+				self::remember( 'below', time() );
+				if ( $works ) {
+					return array( 'ok' => false, 'message' => 'The lines for folders with rules of their own do not work here. ' . ( self::kept() ? 'uploads/.htaccess could not be put back yet.' : 'uploads/.htaccess is as before.' ) );
+				}
+				$below       = false;
+				self::$below = false;
+				$ok          = self::add( 'php', $test );
+			}
+		} finally {
+			self::$below = null;
+		}
+		$ok && $below && self::remember( 'below', null );
+		if ( $works && ! $ok ) {
+			return array( 'ok' => false, 'unsure' => null === $ok, 'message' => 'The lines for folders with rules of their own could not be tested on the website. ' . ( self::kept() ? 'uploads/.htaccess could not be put back yet.' : 'uploads/.htaccess is as before.' ) );
+		}
+		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now' . ( $below ? ', also in folders with rules of their own' : '' ) . ', and images still open. Tested on the website.' : '', $had );
+	}
+
+	/**
+	 * lane 155. Does the server follow the lines that are handed down to every folder? Only they refuse the ending .pht.
+	 *
+	 * @return bool|null Null = no answer.
+	 */
+	private static function stops_below() {
+		$code = self::ask( 'guardngin-' . strtolower( wp_generate_password( 10, false ) ) . '.pht' )['code'];
+		return 403 === $code ? true : ( $code && $code < 500 ? false : null );
 	}
 
 	/**
@@ -1325,7 +1476,8 @@ class GuardNgin_Rules {
 	 * @return bool Is there something to try again?
 	 */
 	public static function forget_server() {
-		$again = false;
+		$again = (bool) self::state( 'below' ); // lane 155
+		$again && self::remember( 'below', null );
 		foreach ( array( 'php', 'webp' ) as $rule ) { // The one for https is younger.
 			if ( 'server' === self::why_not( $rule ) ) {
 				self::remember( $rule, null );

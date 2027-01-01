@@ -213,22 +213,87 @@ class GuardNgin_Maillog {
 	 * @return string
 	 */
 	private static function kind( $error ) {
+		$why = self::why( $error );
+		return $why ? " ($why)" : '';
+	}
+
+	/**
+	 * lane 155. The same without brackets, also for the words that a mail plugin has written down.
+	 *
+	 * A full mailbox comes first: the text around it says "recipient" too, and then it looks like a wrong address.
+	 *
+	 * @param string $error Text.
+	 * @return string Empty = nobody knows.
+	 */
+	public static function why( $error ) {
 		$kinds = array(
 			array( 'unauthenticated|\bdmarc\b|\bspf\b|\bdkim\b', 'sender not trusted' ),
 			array( 'could not authenticate|(?:^|[\s:(])53[458][ -]', 'login refused' ),
+			array( '\bspam\b|\bblocked using\b|\b(?:black|block) ?list|\b(?:dns|r)bl\b|\b(?:message|email|mail|content) (?:was |is |has been )?blocked|\breputation\b', 'refused as spam' ),
 			array( 'recipient|no such user|user unknown|unknown user|mailbox (?:unavailable|not found)', 'address refused' ),
 			array( 'authentication (?:failed|failure|unsuccessful|rejected|required|error|credentials)|(?:incorrect|invalid|bad) (?:authentication|login|credentials|password|user ?name)|(?:login|password) (?:is |was )?(?:failed|denied|refused|rejected|incorrect|invalid|wrong|not accepted)|invalid_grant', 'login refused' ),
 			array( 'connect|timed? ?out', 'no connection' ),
 			array( 'address', 'address refused' ),
 			array( 'instantiate', 'PHP mail does not work' ),
 		);
-		$error = (string) preg_replace( '~[^\s<>@,;"\']+@[a-z0-9.-]+~i', ' ', (string) $error );
+		$error = (string) preg_replace( '~[^\s<>@,;"\']+@[a-z0-9.-]+~i', ' ', substr( (string) $error, 0, 4000 ) );
+		if ( self::full( $error ) ) {
+			return 'mailbox full';
+		}
+		if ( self::limit( $error ) ) {
+			return 'sending limit';
+		}
 		foreach ( $kinds as $one ) {
 			if ( preg_match( '~' . $one[0] . '~i', $error ) ) {
-				return ' (' . $one[1] . ')';
+				return $one[1];
 			}
 		}
 		return '';
+	}
+
+	/** lane 155. Words about the limit of the one who sends: so many emails in an hour or a month, or what a plan allows. */
+	const SENDS = '\b(?:submission|sending|outgoing|relay(?:ing)?|daily|hourly|weekly|monthly|\d+[ -]hour|plan|rate) ?(?:\w+ ){0,3}(?:quota|limits?)\b|\brate ?limit|\bquota metric|googleapis|\bper (?:second|minute|hour|day|month)\b|\bmax (?:defers|emails)|\bsender(?:\W?s)? (?:\w+ ){0,4}(?:quota|limit|full|storage)|\byour (?:\w+ ){0,2}(?:plan|account)\b';
+
+	/** lane 155. An email that is too large, and a mail server that has no space itself. */
+	const ITSELF = '\b(?:message|mail|email) (?:size|too (?:big|large))|\b[45]\.3\.\d|\bsystem storage';
+
+	/**
+	 * lane 155. Does a mail server say that the mailbox of the receiver is full?
+	 *
+	 * Only with a sign of the receiver: the code 4.2.2 or 5.2.2, or words that name the mailbox or the person in it. "Quota exceeded" alone
+	 * is not enough. The service that sends the emails says that too, and then nobody should delete emails in a mailbox.
+	 *
+	 * @param string $error Text, without addresses.
+	 * @return bool
+	 */
+	private static function full( $error ) {
+		$box  = '(?:mail ?box(?:es)?|in-?box|mail ?dir|mail ?drop)';
+		$who  = '(?:user|recipient|addressee|account (?:that )?you tried to reach)';
+		$no   = '(?:over ?quota|over (?:the |its |their |his |her )?(?:\w+ )?quota|quota (?:\w+ ){0,2}(?:exceeded|reached|full)|exceed(?:s|ed|ing)? (?:\w+ ){0,4}(?:quota|storage)|(?:no|out of|insufficient|not enough) (?:\w+ ){0,2}(?:storage|space)|storage (?:\w+ ){0,3}(?:exceeded|full))\b';
+		$full = 'full\b(?! (?:details|text|log|name|error|message))';
+		$over = "exceed(?:s|ed|ing)? (?:\\w+ ){0,3}(?:storage allocation|$box (?:\\w+ )?limit)"; // The first one is the usual text of the code 552.
+		$is   = "\\b[45]\\.2\\.2\\b|\\b$over\\b|\\b$box\\b[^.;]{0,40}\\b(?:$full|$no|(?:size|storage) limit)|\\bfull $box\\b|\\b$who\\b[^.;]{0,40}\\b(?:is $full|$no)|\\b$no" . "[^.;]{0,40}\\b(?:$box|$who)\\b";
+		return preg_match( "~$is~i", $error ) && ! preg_match( '~' . self::SENDS . '|' . self::ITSELF . '~i', $error );
+	}
+
+	/**
+	 * lane 155. Does the service that sends the emails say that it has reached its limit? Every "quota" that is not the one of the receiver.
+	 *
+	 * @param string $error Text, without addresses.
+	 * @return bool
+	 */
+	private static function limit( $error ) {
+		return preg_match( '~\b(?:over)?quota\b|\b(?:sending|outgoing|relay(?:ing)?|daily|hourly|weekly|monthly|\d+[ -]hour|plan) (?:\w+ ){0,3}limits?\b|\brate ?limit\b|\bmax (?:defers|emails)|\btoo many (?:emails|messages)~i', $error ) && ! preg_match( '~' . self::ITSELF . '~i', $error );
+	}
+
+	/**
+	 * lane 155. Did the mailbox of the receiver refuse it? Then a test says nothing about it: a test goes to another address.
+	 *
+	 * @param string $result Result of a line.
+	 * @return bool
+	 */
+	public static function theirs( $result ) {
+		return in_array( $result, array( 'failed (address refused)', 'failed (mailbox full)', 'failed (refused as spam)' ), true );
 	}
 
 	/**

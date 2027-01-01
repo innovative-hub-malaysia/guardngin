@@ -88,7 +88,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', 'php:memory', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane redirect */ 'content:not_found,redirects', 'errors:logs,timer', 'maillog:run', 'vault:here,past,unsent,old,way', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( 'backup:run', 'php:memory', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane redirect */ 'content:not_found,redirects', 'errors:logs,timer', 'maillog:run', 'vault:here,past,unsent,mailbox,old,way', 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -195,6 +195,14 @@ group( 'schedule: timers', static function () {
 		GuardNgin_Runner::finish( 'weekly' );
 		same( "timers $schedule: a known point is no news", array(), GuardNgin_Events::all() );
 	}
+	// lane 155. Read in every request, so it has to exist.
+	$old( 'monthly' );
+	$S::upgrade();
+	same( 'options: the one of Form Vault is there', array(), get_option( GuardNgin_Vault::OPTION ) );
+	$old( 'monthly' );
+	$GLOBALS['options'][ GuardNgin_Vault::OPTION ] = array( 'mine' => 1 );
+	$S::upgrade();
+	same( 'options: and stays as it is', array( 'mine' => 1 ), get_option( GuardNgin_Vault::OPTION ) );
 	// Lost for another reason.
 	$GLOBALS['cron'] = array();
 	$S::upgrade();
@@ -338,7 +346,7 @@ group( 'events of a round', static function () {
 	same( 'round: from "please confirm" to a stranger', array( array(), array( 'problem security-admins urgent' ) ), array( $news( $http, array( 'title' => 'Confirm the administrators once more: 2', 'calm' => true ) + $adm ), $news( $http, $adm ) ) );
 	$GLOBALS['stub_user'] = array( 'id' => 7, 'caps' => array( 'manage_options' ) );
 	$news();
-	same( 'round: who clicked "Check now" did not make the problem', array( array( 'problem security-headers todo' ), '' ), array( $news( $http ), GuardNgin_Events::all()[0]['user'] ) );
+	same( 'round: who clicked "Check and fix" did not make the problem', array( array( 'problem security-headers todo' ), '' ), array( $news( $http ), GuardNgin_Events::all()[0]['user'] ) );
 	GuardNgin_Events::add( 'user', 'watch-admin-new', 'urgent', 'x', array( 'found' => 'check' ) );
 	GuardNgin_Events::add( 'user', 'watch-admin-new', 'urgent', 'x', array() );
 	same( 'events: found by the comparison = nobody did it', array( 'user7', '' ), array_slice( array_column( GuardNgin_Events::all(), 'user' ), 0, 2 ) );

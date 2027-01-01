@@ -95,8 +95,8 @@ class GuardNgin_Way {
 	/**
 	 * Some enquiries were saved, and nobody got their email. Does the email work again since then?
 	 *
-	 * Only the email of a form and a test of a form can say it, and the newest one of them must have gone out. When the address of
-	 * the client was refused, a test says nothing: it goes to another address. The day is kept, because the log has only 200 lines.
+	 * Only the email of a form and a test of a form can say it, and the newest one of them must have gone out. When the
+	 * mailbox of the client refused it, a test says nothing: it goes to another address. The day is kept, because the log has only 200 lines.
 	 *
 	 * @param int  $last Time of the newest enquiry that nobody got.
 	 * @param bool $keep Keep the day? Only for the points about the enquiries.
@@ -115,7 +115,7 @@ class GuardNgin_Way {
 			}
 			if ( 0 === strpos( $l['result'], 'failed' ) ) {
 				$bad[ $form ] = true;
-				$ours         = $test ? $ours : 'failed (address refused)' !== $l['result'];
+				$ours         = $test ? $ours : ! GuardNgin_Maillog::theirs( $l['result'] ); // lane 155
 				$since        = 0;
 				$broke        = $l['time'];
 			} elseif ( 'sent' === $l['result'] && $l['time'] > $last && ( $test ? $ours : ! isset( $bad[ $form ] ) ) ) {

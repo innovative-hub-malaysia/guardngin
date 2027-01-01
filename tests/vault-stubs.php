@@ -92,9 +92,6 @@ function get_gmt_from_date( $t ) {
 function get_filesystem_method() {
 	return $GLOBALS['method'];
 }
-function update_site_option( $k, $v ) {
-	$GLOBALS['site_options'][ $k ] = $v;
-}
 /** As WordPress: the file runs once before it is in the list. */
 function activate_plugin( $file ) {
 	$GLOBALS['steps'][] = 'on';

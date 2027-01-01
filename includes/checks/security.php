@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 // GuardNgin_Watch loads this file by itself. And in the request that updates GuardNgin, guardngin_load_checks() is still the one of
 // the version before.
-foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory' ) as $guardngin_file ) {
+foreach ( array( 'sight', 'htaccess', 'headers', 'https', 'includes', 'logins', 'rights', 'memory', /* lane 155 */ 'strong' ) as $guardngin_file ) {
 	require_once dirname( __DIR__ ) . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -90,7 +90,9 @@ class GuardNgin_Check_Security {
 	 */
 	private static function rows() {
 		global $wpdb;
-		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT u.ID, u.user_login, u.display_name, u.user_registered FROM $wpdb->usermeta m JOIN $wpdb->users u ON u.ID = m.user_id WHERE m.meta_key = %s AND m.meta_value LIKE %s", $wpdb->get_blog_prefix() . 'capabilities', '%' . $wpdb->esc_like( '"administrator"' ) . '%' ) );
+		// lane 155
+		return array_merge( $rows, (array) GuardNgin_Strong::others() );
 	}
 
 	/**
@@ -101,9 +103,18 @@ class GuardNgin_Check_Security {
 	 */
 	public static function admins( $rows = null ) {
 		$rows = null === $rows ? self::rows() : $rows;
+		// lane 155: who can do the same without the name. wp-admin has to show these too, with the role that they have.
+		$more = array();
+		$ids  = array();
+		foreach ( $rows as $u ) {
+			if ( isset( $u->can ) ) {
+				$more[ $u->user_login ] = $u->can;
+				$ids[]                  = (int) $u->ID;
+			}
+		}
 		$real = array_unique( array_merge( wp_list_pluck( $rows, 'user_login' ), GuardNgin_Watch::logins() ) );
-		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array() );
-		return self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm() );
+		$seen = array_merge( wp_list_pluck( get_users( array( 'role' => 'administrator' ) ), 'user_login' ), is_multisite() ? get_super_admins() : array(), $ids ? wp_list_pluck( get_users( array( 'include' => $ids ) ), 'user_login' ) : array() );
+		return self::judge_admins( $real, $seen, GuardNgin_Watch::approved(), GuardNgin_Watch::waiting(), wp_list_pluck( $rows, 'user_registered', 'user_login' ), GuardNgin_Watch::alarm(), $more );
 	}
 
 	/**
@@ -141,20 +152,22 @@ class GuardNgin_Check_Security {
 	 * @param array $wait Logins from the list of before version 1.3, that a person confirms once.
 	 * @param array $made Login => when the account was made.
 	 * @param bool  $loud What GuardNgin compares with was changed or deleted.
+	 * @param array $more Login => why somebody who is no administrator by name can do the same.
 	 * @return array
 	 */
-	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array(), $loud = false ) {
+	public static function judge_admins( $real, $seen, $ok, $wait = array(), $made = array(), $loud = false, $more = array() ) {
 		$t    = 'GuardNgin_Tools';
 		$out  = array();
 		$hid  = array_udiff( $real, $seen, 'strcasecmp' );
 		$bad  = array_udiff( $real, $ok, 'strcasecmp' );
 		$old  = array_uintersect( $bad, $wait, 'strcasecmp' );
 		$odd  = array_udiff( $bad, $wait, 'strcasecmp' );
-		$name = static function ( $list ) use ( $t, $made ) {
+		$name = static function ( $list ) use ( $t, $made, $more ) {
 			// An account that was made last week between others that are years old: a person sees that at once.
 			$all = array();
 			foreach ( $list as $login ) {
-				$all[] = $login . ( empty( $made[ $login ] ) ? '' : ' (account from ' . substr( $made[ $login ], 0, 10 ) . ')' );
+				$say   = array_filter( array( empty( $made[ $login ] ) ? '' : 'account from ' . substr( $made[ $login ], 0, 10 ), isset( $more[ $login ] ) ? 'no administrator by name, but ' . $more[ $login ] : '' ) );
+				$all[] = $login . ( $say ? ' (' . implode( '; ', $say ) . ')' : '' );
 			}
 			return $t::join( $all, 15 );
 		};
@@ -176,7 +189,7 @@ class GuardNgin_Check_Security {
 		} elseif ( ! $odd ) {
 			$out[] = $t::item( 'security-admins', 'ask', 'Confirm the administrators once more: ' . count( $old ), $name( $old ) . '. An older version of GuardNgin knows them already. The new one also protects this list from hackers, so it asks one more time. Do all of them still belong here? Then one click is enough. If not, first take the administrator role from that account, under Users.' ) + array( 'calm' => true );
 		} else {
-			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. Nobody has confirmed them. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
+			$out[] = $t::item( 'security-admins', 'ask', 'Unknown administrators: ' . count( $odd ), $name( $odd ) . '. Nobody has confirmed them. Find out who made the account, and when. If nobody knows it, it can be a hacker: take its administrator role away first, then look for more.' . ( array_intersect_key( $more, array_fill_keys( $odd, 1 ) ) ? ' For one that is no administrator by name: give it the role Subscriber under Users. GuardNgin then also takes away the rights that are written to the account itself.' : '' ) . ( $old ? ' Also confirm once more the ones from before: ' . $name( $old ) . '.' : '' ) );
 		}
 		if ( in_array( 'admin', array_map( 'strtolower', $real ), true ) ) {
 			$out[] = $t::item( 'security-user-admin', 'ask', 'An administrator has the login name that robots try first', 'The name is "admin". Make a new account, move the content to it, then delete this one.' );
@@ -289,7 +302,8 @@ class GuardNgin_Check_Security {
 			if ( GuardNgin_Sight::is_dir( $f ) || 'php' !== pathinfo( $f, PATHINFO_EXTENSION ) || ( 'index.php' === basename( $f ) && GuardNgin_Sight::ask( 'filesize', $f ) < 100 ) || ! GuardNgin_Sight::readable( $f ) ) {
 				continue;
 			}
-			$whose = self::firewall_of( $f );
+			$whose = self::written( $f ); // lane 155
+			$whose = '' === $whose ? self::firewall_of( $f ) : $whose;
 			if ( null === $whose ) {
 				continue;
 			}
@@ -330,7 +344,111 @@ class GuardNgin_Check_Security {
 			}
 		}
 		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) ) + GuardNgin_Ignored::exact( $odd, $paths );
-		return $out;
+		return array_merge( $out, self::opened() ); // lane 155
+	}
+
+	/**
+	 * lane 155. What no normal settings file of PHP switches on: functions that run programs on the server. PHP does not know such settings
+	 * at all. They are in the files that an old break-in leaves.
+	 */
+	const PROGRAMS = array( 'exec', 'shell_exec', 'system', 'passthru', 'popen', 'proc_open', 'pcntl_exec' );
+
+	/**
+	 * lane 155. Settings files of PHP in the folders of this website that open what the hosting company has closed. A sign and no proof: a
+	 * person looks, and nothing is deleted. One file that only has an empty line for it is no sign yet: most times nobody meant anything by
+	 * that. It is one together with something else, see is_odd().
+	 *
+	 * @param string|null $closed Functions that are closed here, null = as PHP says.
+	 * @return array One item, or none.
+	 */
+	public static function opened( $closed = null ) {
+		$t      = 'GuardNgin_Tools';
+		$in     = array( WP_PLUGIN_DIR . '/', trailingslashit( get_theme_root() ), trailingslashit( wp_get_upload_dir()['basedir'] ) );
+		$found  = array();
+		$files  = array();
+		// Without ini_get() nobody can ask, and it is the hosting company that closes functions like this one.
+		$closed = null === $closed ? GuardNgin_Sight::ask( 'ini_get', 'disable_functions' ) : $closed;
+		$sure   = null === $closed || array_intersect( self::PROGRAMS, array_map( 'trim', explode( ',', strtolower( (string) $closed ) ) ) );
+		foreach ( array_unique( array_map( 'wp_normalize_path', array_merge( self::roots(), array( ABSPATH . 'wp-admin/', ABSPATH . WPINC . '/', WP_CONTENT_DIR . '/', WPMU_PLUGIN_DIR . '/' ), $in ) ) ) as $dir ) {
+			foreach ( array( 'php.ini', '.user.ini' ) as $name ) {
+				$files[] = $dir . $name;
+				$files   = in_array( $dir, array_map( 'wp_normalize_path', $in ), true ) ? array_merge( $files, GuardNgin_Sight::glob( $dir . '*/' . $name ) ) : $files;
+			}
+		}
+		foreach ( array_unique( $files ) as $file ) {
+			$open = GuardNgin_Sight::is_file( $file ) ? self::opens( GuardNgin_Sight::text( $file, 200000 ) ) : array();
+			if ( $open ) {
+				$time = GuardNgin_Sight::ask( 'filemtime', $file );
+				$says = self::reads( basename( $file ), PHP_SAPI );
+				$sure = $sure || preg_grep( '~ = nothing$~D', $open, PREG_GREP_INVERT ) || self::is_odd( $file, $time );
+
+				$found[ $file ] = str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $file ) ) . ' (' . implode( ', ', $open ) . ')' . ( $time ? ', from ' . wp_date( 'Y-m-d', $time ) : '' ) . '. ' . ( null === $says ? 'It is not known if PHP reads it' : ( $says ? 'PHP reads it for the files in this folder' : 'PHP does not read it on this server' ) );
+			}
+		}
+		$exact = $found ? GuardNgin_Ignored::exact( array_values( $found ), array_keys( $found ) ) : array();
+		if ( $found && ! $sure && 1 === count( $found ) ) {
+			return array( $t::item( 'security-php-look', 'ask', 'A settings file of PHP with an empty line for closed functions', current( $found ) . '. Nothing stands behind this setting. Most times nobody meant anything by that, but an old break-in can leave such a file too. Who made it, and why? GuardNgin deletes nothing here.' ) + $exact );
+		}
+		return $found ? array( $t::item( 'security-php-opened', 'ask', 'Settings files of PHP that open closed functions: ' . count( $found ), $t::join( array_values( $found ), 4 ) . '. An old break-in often leaves such a file. Ask the hosting company for a copy, and for everything else that was written on that day. GuardNgin deletes nothing here.' ) + $exact ) : array();
+	}
+
+	/**
+	 * lane 155. Is this file not like the ones beside it: of another owner, or more than a day newer than all of them?
+	 *
+	 * @param string   $file Path.
+	 * @param int|null $time Its day.
+	 * @return bool
+	 */
+	private static function is_odd( $file, $time ) {
+		$core  = ABSPATH . 'wp-settings.php';
+		$owner = array( GuardNgin_Sight::ask( 'fileowner', $file ), GuardNgin_Sight::ask( 'fileowner', $core ) );
+		// 0 = the server itself wrote it, and nobody can do that through the website.
+		if ( $owner[0] && is_int( $owner[1] ) && $owner[0] !== $owner[1] ) {
+			return true;
+		}
+		$new = 0;
+		foreach ( GuardNgin_Sight::glob( dirname( $file ) . '/*.php' ) as $one ) {
+			$new = max( $new, (int) GuardNgin_Sight::ask( 'filemtime', $one ) );
+		}
+		$new = $new ? $new : (int) GuardNgin_Sight::ask( 'filemtime', $core ); // No other program in this folder.
+		return $time && $new && $time > $new + DAY_IN_SECONDS;
+	}
+
+	/**
+	 * lane 155. What this settings file of PHP opens.
+	 *
+	 * @param string $text Text of a php.ini or .user.ini.
+	 * @return array Lines, as they are in the file.
+	 */
+	public static function opens( $text ) {
+		$out = array();
+		preg_match_all( '~^[ \t]*([a-z_]+)[ \t]*=[ \t]*["\']?([^"\';\r\n]*)~mi', $text, $m, PREG_SET_ORDER );
+		foreach ( $m as $one ) {
+			$key   = strtolower( $one[1] );
+			$value = strtolower( trim( $one[2] ) );
+			// A copy of the whole php.ini of PHP has "disable_functions =" with nothing behind it, and nobody meant anything by that.
+			$none  = in_array( $value, array( 'none', 'off', 'no', 'false', 'null', '0' ), true ) || ( '' === $value && strlen( $text ) < 4096 );
+			if ( $none ? in_array( $key, array( 'disable_functions', 'disable_classes', 'open_basedir' ), true ) : in_array( $key, self::PROGRAMS, true ) ) {
+				$out[ $key ] = $key . ' = ' . ( '' === $value ? 'nothing' : trim( $one[2] ) );
+			}
+		}
+		return array_values( $out );
+	}
+
+	/**
+	 * lane 155. Does PHP read a settings file with this name in a folder of the website?
+	 *
+	 * @param string $name php.ini or .user.ini.
+	 * @param string $sapi How PHP runs here, see PHP_SAPI.
+	 * @return bool|null Null = nobody knows: the command line can have another PHP than the website.
+	 */
+	public static function reads( $name, $sapi ) {
+		$own = array( 'cgi-fcgi', 'fpm-fcgi', 'litespeed' );
+		if ( '.user.ini' === $name ) {
+			return 'apache2handler' === $sapi ? false : ( in_array( $sapi, $own, true ) ? true : null );
+		}
+		// As CGI it can look into the folder of the file that it runs. The others have one php.ini for all.
+		return in_array( $sapi, array( 'fpm-fcgi', 'apache2handler' ), true ) ? false : ( 'cgi-fcgi' === $sapi ? true : null );
 	}
 
 	/**
@@ -472,6 +590,43 @@ class GuardNgin_Check_Security {
 		}
 		$real = GuardNgin_Sight::ask( 'realpath', $a );
 		return $real && GuardNgin_Sight::ask( 'realpath', $b ) === $real;
+	}
+
+	/**
+	 * lane 155. Files that a plugin writes into mu-plugins by itself: name => the plugin, its name, and all code of the file without comments
+	 * and spaces, see code(). ManageWP Worker: src/MMB/Core.php, buildLoaderContent(). It loads the plugin when that is switched on, and
+	 * does nothing else.
+	 */
+	const WRITTEN = array(
+		'0-worker.php' => array(
+			'worker/init.php',
+			'ManageWP Worker',
+			'<?php if(!function_exists(\'untrailingslashit\')||!defined(\'WP_PLUGIN_DIR\')){exit;}if(file_exists(untrailingslashit(WP_PLUGIN_DIR).\'/worker/init.php\')){if(in_array(\'worker/init.php\',(array)get_option(\'active_plugins\'))||(function_exists(\'get_site_option\')&&array_key_exists(\'worker/init.php\',(array)get_site_option(\'active_sitewide_plugins\')))){$GLOBALS[\'mwp_is_mu\']=true;include_onceuntrailingslashit(WP_PLUGIN_DIR).\'/worker/init.php\';}}',
+		),
+	);
+
+	/**
+	 * lane 155. The plugin that has written this file in mu-plugins. The name of the file proves nothing: all of its code must be the code that
+	 * the plugin writes. When the plugin is gone and its file stayed, it is a rest that does nothing, and no sign of a break-in.
+	 *
+	 * @param string $file Path of the file.
+	 * @return string|null Whose it is, in words, or empty. Null = nobody knows, a function of PHP is switched off.
+	 */
+	public static function written( $file ) {
+		if ( class_exists( 'GuardNgin_Memory' ) && GuardNgin_Memory::is_ours( $file ) ) {
+			return 'GuardNgin';
+		}
+		$name = basename( $file );
+		if ( ! isset( self::WRITTEN[ $name ] ) || ! self::same_path( $file, WPMU_PLUGIN_DIR . '/' . $name ) || GuardNgin_Sight::ask( 'filesize', $file ) > 20000 ) {
+			return '';
+		}
+		list( $plugin, $title, $want ) = self::WRITTEN[ $name ];
+
+		$code = self::code( GuardNgin_Sight::text( $file ) );
+		if ( $code !== $want ) {
+			return null === $code ? null : '';
+		}
+		return GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/' . $plugin ) ? 'left behind by ' . $title . ', and it does nothing any more' : $title;
 	}
 
 	/**

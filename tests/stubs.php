@@ -407,6 +407,9 @@ $GLOBALS['site_options'] = array();
 function get_site_option( $k, $d = false ) {
 	return array_key_exists( $k, $GLOBALS['site_options'] ) ? $GLOBALS['site_options'][ $k ] : $d;
 }
+function update_site_option( $k, $v ) { // lane 155: was in vault-stubs.php.
+	$GLOBALS['site_options'][ $k ] = $v;
+}
 function get_site_transient( $k ) {
 	return get_site_option( '_site_transient_' . $k );
 }
@@ -714,6 +717,8 @@ class Fake_Db {
 	public $full        = false;
 	public $show_errors = false;
 	public $logged      = array();
+	/** lane 155: expired transients, see test-house.php. */
+	public $expired     = 0;
 	public function show_errors( $show = true ) {
 		$was               = $this->show_errors;
 		$this->show_errors = $show;

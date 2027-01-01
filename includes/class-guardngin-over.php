@@ -144,8 +144,8 @@ class GuardNgin_Over {
 	 *
 	 * @param array         $list Errors.
 	 * @param GuardNgin_Job $job  Place.
-	 * @return array|null Name => opens, error (a visitor gets an error page now), partly (only without the page cache), or unsure.
-	 *                    Null = goes on in the next request.
+	 * @return array|null Name => opens, error (a visitor gets an error page now), partly (only without the page cache), sometimes (now and
+	 *                    then, lane 155), or unsure. Null = goes on in the next request.
 	 */
 	public static function pages( $list, $job ) {
 		if ( ! isset( $job->data['pages'] ) ) {
@@ -162,7 +162,41 @@ class GuardNgin_Over {
 			$did                      = true;
 			$job->data['is'][ $name ] = self::page( $url );
 		}
+		// lane 155: an error past the page cache, and then the page opened. That is a saved page, or a website that breaks off now and then.
+		foreach ( array_keys( $job->data['is'], 'partly', true ) as $name ) {
+			if ( isset( $job->data['twice'][ $name ] ) ) {
+				continue;
+			}
+			if ( $did && ! GuardNgin_Job::more( 6 ) ) {
+				return null;
+			}
+			$did                         = true;
+			$job->data['twice'][ $name ] = true;
+			$job->data['is'][ $name ]    = self::once_more( $job->data['pages'][ $name ] );
+		}
 		return $job->data['is'];
+	}
+
+	/**
+	 * One answer.
+	 *
+	 * @param string $url  Address.
+	 * @param string $past A number that keeps a page cache away. Empty = what a visitor gets, the address itself.
+	 * @return string opens, error or unsure.
+	 */
+	private static function answer( $url, $past = '' ) {
+		$url = '' === $past ? $url : add_query_arg( 'guardngin', $past, $url );
+		// No answer is an answer here: it is said below, and the check did not miss anything.
+		$r = GuardNgin_Sight::aside(
+			static function () use ( $url ) {
+				return GuardNgin_Tools::get( $url, array( 'timeout' => self::WAIT, 'headers' => array( 'Cache-Control' => 'no-cache' ) ) );
+			}
+		);
+		// The page of WordPress for "a critical error", also when the first half was sent before. The words in it are translated.
+		if ( 500 === $r['code'] || ( $r['code'] && preg_match( '~<body[^>]* id="error-page"~', $r['body'] ) && $r['code'] < 400 ) ) {
+			return 'error';
+		}
+		return $r['code'] && $r['code'] < 500 ? 'opens' : 'unsure';
 	}
 
 	/**
@@ -172,24 +206,48 @@ class GuardNgin_Over {
 	 * @return string See pages().
 	 */
 	private static function page( $url ) {
-		$is = static function ( $url ) {
-			// No answer is an answer here: it is said below, and the check did not miss anything.
-			$r = GuardNgin_Sight::aside(
-				static function () use ( $url ) {
-					return GuardNgin_Tools::get( $url, array( 'timeout' => self::WAIT, 'headers' => array( 'Cache-Control' => 'no-cache' ) ) );
-				}
-			);
-			// The page of WordPress for "a critical error", also when the first half was sent before. The words in it are translated.
-			if ( 500 === $r['code'] || ( $r['code'] && preg_match( '~<body[^>]* id="error-page"~', $r['body'] ) && $r['code'] < 400 ) ) {
-				return 'error';
-			}
-			return $r['code'] && $r['code'] < 500 ? 'opens' : 'unsure';
-		};
-		// The number keeps a page cache away.
-		$one = $is( add_query_arg( 'guardngin', (string) time(), $url ) );
-		// What a visitor gets is the address itself.
-		$two = 'error' === $one ? $is( $url ) : $one;
-		return 'error' === $one && 'error' !== $two ? 'partly' : $two;
+		$one = self::answer( $url, (string) time() );
+		$two = 'error' === $one ? self::answer( $url ) : $one;
+		return 'error' === $one && 'opens' === $two ? 'partly' : $two;
+	}
+
+	/**
+	 * lane 155. Past the page cache there was an error, and then the page opened. A saved page opens every time, and without it there is an
+	 * error every time. In this order, so that a website that breaks off at every second visit does not look like one.
+	 *
+	 * @param string $url Address.
+	 * @return string partly, sometimes, or unsure: a slow website gives no answer, and that says nothing. See pages().
+	 */
+	private static function once_more( $url ) {
+		$is = self::answer( $url );
+		if ( 'opens' !== $is ) {
+			return 'error' === $is ? 'sometimes' : $is;
+		}
+		$is = self::answer( $url, time() . '1' );
+		return 'error' === $is ? 'partly' : ( 'opens' === $is ? 'sometimes' : $is );
+	}
+
+	/**
+	 * lane 155. Does this website have a shop?
+	 *
+	 * @return bool
+	 */
+	private static function has_shop() {
+		return class_exists( 'WooCommerce', false ) || GuardNgin_Tools::active( 'woocommerce/woocommerce.php' );
+	}
+
+	/**
+	 * lane 155. Where errors can be that GuardNgin does not see, because it cannot open these by itself. Only what this website has: every one
+	 * has people who log in, and not every one has a shop or a form.
+	 *
+	 * @return string Sentence.
+	 */
+	private static function unseen() {
+		$all  = GuardNgin_Runner::results();
+		$none = in_array( 'forms-none', array_column( isset( $all['forms']['items'] ) ? $all['forms']['items'] : array(), 'id' ), true );
+		$list = array_merge( array( 'a page for people who are logged in' ), self::has_shop() ? array( 'the cart' ) : array(), $none ? array() : array( 'a form that somebody sends' ) );
+		$last = array_pop( $list );
+		return 'It can be ' . ( $list ? implode( ', ', $list ) . ' or ' . $last : $last ) . '. GuardNgin cannot open ' . ( $list ? 'those' : 'that' ) . ' by itself.';
 	}
 
 	/**
@@ -206,7 +264,8 @@ class GuardNgin_Over {
 		$t     = 'GuardNgin_Tools';
 		$now   = time();
 		$open  = array_keys( $pages, 'opens', true );
-		$bad   = array_merge( array_keys( $pages, 'error', true ), array_keys( $pages, 'partly', true ) );
+		$at_times = array_keys( $pages, 'sometimes', true ); // lane 155
+		$bad   = array_merge( array_keys( $pages, 'error', true ), array_keys( $pages, 'partly', true ), $at_times );
 		$names = static function ( $list ) {
 			return implode( ', ', array_map( static function ( $name ) {
 				return ltrim( $name, '*' );
@@ -230,6 +289,7 @@ class GuardNgin_Over {
 		$look .= $bad ? ' These answer with an error: ' . $names( $bad ) . '.' : '';
 		$saved = array_keys( $pages, 'partly', true );
 		$look .= $saved ? ' Visitors still get the saved page of the page cache: ' . $names( $saved ) . '.' : '';
+		$look .= $at_times ? ' But not every time: ' . $names( $at_times ) . '.' : '';
 		$look .= count( $open ) + count( $bad ) < count( $pages ) ? ' These could not be looked at: ' . $names( array_diff( array_keys( $pages ), $open, $bad ) ) . '.' : '';
 		$look .= $blind ? ' ' . $blind : '';
 		$text  = static function ( $list ) {
@@ -251,12 +311,14 @@ class GuardNgin_Over {
 		if ( $now_bad ) {
 			$red = array( $t::item( 'errors-php-now', 'ask', 'Visitors get an error page now: ' . count( $now_bad ), $at . ', with and without the page cache: ' . $names( $now_bad ) . '.' . $code ) );
 		} elseif ( $doors ) {
-			$red = array( $t::item( 'errors-php-now', 'ask', 'What visitors send may get lost now', $at . ': ' . implode( ', ', $doors ) . ( 1 === count( $doors ) ? ' answers' : ' answer' ) . ' with an error. Forms and the shop send through these.' . $code ) );
+			$red = array( $t::item( 'errors-php-now', 'ask', 'What visitors send may get lost now', $at . ': ' . implode( ', ', $doors ) . ( 1 === count( $doors ) ? ' answers' : ' answer' ) . ' with an error. ' . ( self::has_shop() ? 'Forms and the shop send' : 'Forms send' ) . ' through these.' . $code ) );
 		} elseif ( preg_grep( '~^\*~', $saved ) ) {
 			// A form that is sent, a member and a cart never get the saved page.
 			$red = array( $t::item( 'errors-php-now', 'ask', 'Pages that open only from the page cache: ' . count( preg_grep( '~^\*~', $saved ) ), $at . ': ' . $names( preg_grep( '~^\*~', $saved ) ) . '. The page itself answers with an error. Who sends a form there or is logged in gets that error.' . $code ) );
+		} elseif ( preg_grep( '~^\*~', $at_times ) ) {
+			$red = array( $t::item( 'errors-php-now', 'ask', 'Pages that break off now and then: ' . count( preg_grep( '~^\*~', $at_times ) ), $at . ': ' . $names( preg_grep( '~^\*~', $at_times ) ) . '. Each was opened more than once: sometimes it worked, and sometimes there was an error.' . $code ) );
 		} elseif ( $hour >= self::MANY ) {
-			$red = array( $t::item( 'errors-php-now', 'ask', 'The website breaks off again and again', $at . ': ' . $hour . ' times in the last hour. It can be the pages of members, the cart or a form: GuardNgin cannot open those by itself.' . $code ) );
+			$red = array( $t::item( 'errors-php-now', 'ask', 'The website breaks off again and again', $at . ': ' . $hour . ' times in the last hour. ' . self::unseen() . $code ) );
 		}
 		if ( $red ) {
 			// "Ignore" counts for these pages and this code. Another page or another error is here again, see GuardNgin_Ignored.

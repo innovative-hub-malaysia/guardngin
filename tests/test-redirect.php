@@ -580,13 +580,16 @@ group( 'redirect: addresses that are not found', static function () {
 	same( 'undo', array( true, '404', array() ), array( $r['ok'], redirect_to( '/project_category/leather-sofa/' ), $c::wanted() ) );
 	// The list does not grow for ever.
 	$db->query( 'DELETE FROM wp_guardngin_missed' );
-	for ( $i = 0; $i < 1010; $i++ ) {
+	for ( $i = 0; $i < 1011; $i++ ) {
+		$c::$now = 6 * $i; // Ten in a minute, lane 155.
 		$c::count( "/robot-$i/" );
 		$i || $c::count( '/robot-0/' );
 	}
 	same( 'at most 1,000, and the one with more visits stays', array( '1000', '2' ), array( $db->get_var( 'SELECT COUNT(DISTINCT k) FROM wp_guardngin_missed' ), $db->get_var( "SELECT visits FROM wp_guardngin_missed WHERE old = '/robot-0/'" ) ) );
 	$db->query( "UPDATE wp_guardngin_missed SET day = '2020-01-01' WHERE old <> '/robot-0/'" );
+	$c::$now += 60;
 	$c::count( '/robot-new/' );
+	$c::$now = null;
 	same( '30 days', '2', $db->get_var( 'SELECT COUNT(*) FROM wp_guardngin_missed' ) );
 	// A picture under another name.
 	$was                = isset( $GLOBALS['uploads'] ) ? $GLOBALS['uploads'] : null;
@@ -734,6 +737,169 @@ group( 'redirect: somebody invents addresses', static function () {
 	$ask( '/any/where/page-no-7/', false );
 	$GLOBALS['wpdb']->query( "UPDATE wp_posts SET post_title = 'Team', post_content = '<a href=\"/any/where/page-no-7/\">x</a>' WHERE ID = 3" );
 	same( 'an own page has the link', array( '/any/where/page-no-7/' => '/page-no-7/' ), $c::wanted() );
+} );
+
+// lane 155
+group( 'redirect: the yes for another website', static function () {
+	redirect_new( array( '/' => 200, '/new/' => 200 ) );
+	$g    = 'GuardNgin_Redirects';
+	$l    = 'GuardNgin_Redirect_List';
+	$db   = $GLOBALS['wpdb'];
+	$is   = array( $g, 'is_confirmed' );
+	$okay = static function ( $id, $text = null ) use ( $db ) {
+		null === $text || $db->update( 'wp_guardngin_redirects', array( 'okay' => $text ), array( 'id' => $id ) );
+		return $db->get_var( "SELECT okay FROM wp_guardngin_redirects WHERE id = $id" );
+	};
+	redirect_add( '/a/', 'https://other.test/', array(), array( 'other' ) );
+	redirect_add( '/b/', 'https://other.test/b/', array(), array( 'other' ) );
+	update_option( GuardNgin_Schedule::VERSION, '1.5.5' );
+	$row = $l::get( 1 );
+	same( 'yes: it has a secret in it', array( true, false, 12 ), array( $is( $row ), $g::seal_before( $row ) === $row->okay, strlen( $row->okay ) ) );
+	$row->okay = $g::seal_before( $row );
+	same( 'yes: somebody who writes the old one into the database gets nothing', false, $is( $row ) );
+	$row->okay = '';
+	same( 'yes: nobody said it', false, $is( $row ) );
+	// A website that comes from 1.5.4.
+	update_option( GuardNgin_Schedule::VERSION, '1.5.4' );
+	$old = $g::seal_before( $l::get( 1 ) );
+	$okay( 1, $old );
+	$okay( 2, 'wrong' );
+	same( 'yes: no redirect stops right after the update', array( true, false ), array( $is( $l::get( 1 ) ), $is( $l::get( 2 ) ) ) );
+	$l::seal_again();
+	update_option( GuardNgin_Schedule::VERSION, '1.5.5' );
+	same( 'yes: it got the new one, and a wrong one did not', array( true, $g::seal( $l::get( 1 ) ), 'wrong' ), array( $is( $l::get( 1 ) ), $okay( 1 ), $okay( 2 ) ) );
+	// Undo of a line of History from before the update.
+	$was  = array( 'new' => 'https://other.test/', 'code' => 301, 'active' => 1, 'okay' => $old, 'note' => (string) $l::get( 1 )->note );
+	$line = array( 'fix' => 'redirect-tidy', 'old' => array( 1 => $was + array( 'strict' => 3 ) ), 'new' => array( 'ids' => array( 1 ), 'is' => array( 1 => $was + array( 'strict' => 0 ) ) ) );
+	same( 'yes: Undo of a line from before', array( '1 redirect is as before.', 3, true ), array( GuardNgin_Redirect_Care::undo( $line )['message'], (int) $l::get( 1 )->strict, $is( $l::get( 1 ) ) ) );
+} );
+
+group( 'redirect: the website got new security keys', static function () {
+	redirect_new( array( '/' => 200, '/new/' => 200 ) );
+	$c    = 'GuardNgin_Redirect_Care';
+	$g    = 'GuardNgin_Redirects';
+	$l    = 'GuardNgin_Redirect_List';
+	$F    = 'GuardNgin_Fixes';
+	$db   = $GLOBALS['wpdb'];
+	$salt = isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : null;
+	update_option( GuardNgin_Schedule::VERSION, '1.5.5' );
+	// New security keys. Another part of the tests can have written one into "wp-config.php" already: then the others are added there.
+	$keys = static function () {
+		foreach ( defined( 'AUTH_KEY' ) ? array( 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT' ) : array() as $name ) {
+			if ( ! defined( $name ) ) {
+				define( $name, 'only for the tests, ' . $name );
+				return;
+			}
+		}
+		$GLOBALS['salt'] = ( isset( $GLOBALS['salt'] ) ? $GLOBALS['salt'] : '' ) . 'new';
+	};
+	// What the first request in wp-admin does, see GuardNgin_Redirects::init().
+	$request = static function () use ( $c, $g ) {
+		$g::state()['keys'] === $g::keys_mark() || $c::new_keys();
+	};
+	$points  = static function () {
+		$all = GuardNgin_Runner::results();
+		return array_intersect_key( array_column( isset( $all['content'] ) ? $all['content']['items'] : array(), 'title', 'id' ), array( 'redirect-keys' => 1, 'redirect-other' => 1 ) );
+	};
+	$events  = static function () {
+		$out = array();
+		foreach ( GuardNgin_Events::all() as $e ) {
+			0 === strpos( $e['id'], 'redirect-keys' ) && $out[] = $e['status'];
+		}
+		return $out;
+	};
+	$start   = static function () use ( $request ) {
+		update_option( 'guardngin_results', array( 'content' => array( 'time' => time(), 'seconds' => 1, 'items' => array() ) ) );
+		update_option( GuardNgin_Fixes::LOG, array() );
+		$request();
+	};
+	redirect_add( '/a/', 'https://other.test/', array(), array( 'other' ) );
+	redirect_add( '/b/', 'https://other.test/b/', array(), array( 'other' ) );
+	redirect_add( '/c/', '/new/' );
+	$start();
+	same( 'keys: the first look only remembers them', array( array(), array(), '301 https://other.test/' ), array( $points(), $events(), redirect_to( '/a/' ) ) );
+	$keys();
+	same( 'keys: after new ones nobody is sent to the other website', array( '404', '301 https://www.example.com/new/' ), array( redirect_to( '/a/' ), redirect_to( '/c/' ) ) );
+	$request();
+	same( 'keys: the next request says it, without a check', array( array( 'redirect-keys' => 'Redirects to another website that have to be confirmed again: 2' ), array( 'todo' ) ), array( $points(), $events() ) );
+	$i = array_column( GuardNgin_Runner::results()['content']['items'], null, 'id' )['redirect-keys'];
+	same( 'keys: with both addresses and the button, and no alarm', array( 1, 'redirect-okay', false, false, 'you' ), array( preg_match( '~/b/ to other\.test/b/|/b/ to https://other\.test/b/~', $i['detail'] ), $i['fix'], GuardNgin_Runner::urgent( $i ), GuardNgin_Runner::is_sign( $i ), GuardNgin_Tools::who( $i ) ) );
+	$request();
+	same( 'keys: said once', array( 'todo' ), $events() );
+	same( 'keys: the next check says the same', array( 'redirect-keys' ), array_values( array_intersect( array_column( $c::items( 3, 0 ), 'id' ), array( 'redirect-keys', 'redirect-other' ) ) ) );
+	// A stranger writes into the database in the meantime: into one of them, and a new one with a yes that looks like an old one.
+	$db->query( "UPDATE wp_guardngin_redirects SET new = 'https://evil.test/' WHERE id = 2" );
+	$db->query( "INSERT INTO wp_guardngin_redirects (k, t, old, new, okay, created) VALUES ('x', '', '/x/', 'https://evil.test/x', 'abcdefabcdef', '2026-01-01 00:00:00')" );
+	$is = array_column( $c::items( 4, 0 ), 'title', 'id' );
+	// And writes both into the list of those that had a yes. Without the security keys there is no fitting seal.
+	$list = get_option( $c::KEYS );
+	$rows = $db->get_results( 'SELECT id, old, new, okay FROM wp_guardngin_redirects WHERE new LIKE "https://evil.test/%"' );
+	$evil = array();
+	foreach ( $rows as $row ) {
+		$evil[ (int) $row->id ] = substr( md5( $row->old . '|' . $row->new . '|' . $row->okay ), 0, 12 );
+	}
+	foreach ( array( $evil + $list['rows'], array( 'rows' => $evil + $list['rows'] ) + $list, array( 'rows' => $evil, 'seal' => array() ), 'x' ) as $n => $fake ) {
+		update_option( $c::KEYS, $fake );
+		same( "keys: a list that somebody else wrote counts as empty, $n", array( 'redirect-other' => 'Redirects to another website that nobody confirmed: 3' ), array_intersect_key( array_column( $c::items( 4, 0 ), 'title', 'id' ), array( 'redirect-keys' => 1, 'redirect-other' => 1 ) ) );
+	}
+	same( 'keys: two rows of a stranger', 2, count( $evil ) );
+	update_option( $c::KEYS, $list );
+	same( 'keys: these two are a sign of a break-in', array( 'Redirects to another website that have to be confirmed again: 1', 'Redirects to another website that nobody confirmed: 2' ), array( $is['redirect-keys'], $is['redirect-other'] ) );
+	$r = $F::apply( 'redirect-okay' );
+	same( 'keys: the button is for what stood in the point, and only for that', array( true, '1 redirect leads to another website again.', '301 https://other.test/', '404', '404' ), array( $r['ok'], $r['message'], redirect_to( '/a/' ), redirect_to( '/b/' ), redirect_to( '/x/' ) ) );
+	same( 'keys: a second time there is nothing to do', false, $F::apply( 'redirect-okay' )['ok'] );
+	$log = array_values( wp_list_filter( $F::log(), array( 'ok' => true, 'fix' => 'redirect-okay' ) ) );
+	$F::undo( $log[0]['key'] );
+	same( 'keys: undo', array( '404', 1 ), array( redirect_to( '/a/' ), count( wp_list_filter( $c::items( 4, 0 ), array( 'id' => 'redirect-keys' ) ) ) ) );
+	// More than the point can show.
+	$db->query( 'DELETE FROM wp_guardngin_redirects' );
+	for ( $n = 1; $n <= $c::LISTED + 2; $n++ ) {
+		redirect_add( "/m$n/", "https://other.test/m$n/", array(), array( 'other' ) );
+	}
+	$start();
+	$keys();
+	$request();
+	same( 'keys: many', array( 'redirect-keys' => 'Redirects to another website that have to be confirmed again: 32' ), $points() );
+	same( 'keys: the button takes what can be read', array( '30 redirects lead to another website again.', '2 redirects lead to another website again.' ), array( $F::apply( 'redirect-okay' )['message'], $F::apply( 'redirect-okay' )['message'] ) );
+	// One without a yes was there before: then the new keys explain nothing.
+	$db->query( "UPDATE wp_guardngin_redirects SET new = 'https://evil.test/' WHERE id = ( SELECT MIN( id ) FROM wp_guardngin_redirects )" );
+	$start();
+	GuardNgin_Runner::replace( 'content', $c::items( 32, 0 )[0], true );
+	$keys();
+	$request();
+	same( 'keys: with a sign before, all of them stay a sign', array( 'redirect-other' => 'Redirects to another website that nobody confirmed: 32' ), $points() );
+	$GLOBALS['salt'] = $salt;
+} );
+
+group( 'redirect: one visitor cannot fill the list of addresses', static function () {
+	redirect_new( array( '/' => 200 ) );
+	$c    = 'GuardNgin_Redirect_Care';
+	$db   = $GLOBALS['wpdb'];
+	$list = static function ( $which = "k < 'g'" ) use ( $db ) {
+		return (int) $db->get_var( "SELECT COUNT(DISTINCT k) FROM wp_guardngin_missed WHERE $which" );
+	};
+	$db->query( 'DELETE FROM wp_guardngin_missed' );
+	$db->insert( 'wp_guardngin_missed', array( 'k' => GuardNgin_Redirects::key( '/known' ), 'day' => gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ), 'old' => '/known/', 'visits' => 4 ) );
+	$c::$now = 600;
+	for ( $i = 0; $i < 500; $i++ ) {
+		$c::count( "/words-of-a-stranger-$i/" );
+	}
+	same( 'flood: ten in a minute', 1 + $c::IN_A_MINUTE, $list() );
+	$c::count( '/words-of-a-stranger-3/' );
+	same( 'flood: one that is in the list counts', '2', $db->get_var( "SELECT visits FROM wp_guardngin_missed WHERE old = '/words-of-a-stranger-3/'" ) );
+	$c::count( '/known/' );
+	same( 'flood: also one from another day', '5', $db->get_var( "SELECT SUM(visits) FROM wp_guardngin_missed WHERE old = '/known/'" ) );
+	$c::count( '/robot/', false, 'robot' );
+	same( 'flood: robots have their own number', 1, $list( "k > 'g'" ) );
+	$db->asked = array();
+	$c::count( '/one-more/' );
+	$n = count( $db->asked );
+	$c::count( '/words-of-a-stranger-4/' );
+	same( 'flood: cheap for the database', array( 2, 1 ), array( $n, count( $db->asked ) - $n ) );
+	$c::$now = 660;
+	$c::count( '/one-more/' );
+	same( 'flood: in the next minute there is place again', 2 + $c::IN_A_MINUTE, $list() );
+	$c::$now = null;
 } );
 
 group( 'redirect: where a visitor came from', static function () {

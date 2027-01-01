@@ -52,7 +52,7 @@ class GuardNgin_Again {
 		'content'      => array( 'links', 'not_found', 'robots', 'sitemap', 'tests', /* lane redirect */ 'redirects' ),
 		'errors'       => array( 'logs', 'timer' ),
 		'maillog'      => array( 'run' ),
-		'vault'        => array( 'here', 'unsent' ),
+		'vault'        => array( 'here', 'unsent', /* lane 155 */ 'mailbox' ),
 	);
 
 	/** This is such a look, and not a round: a step can look only at what it has found. @var bool */

@@ -90,7 +90,7 @@ class GuardNgin_Logins {
 		if ( ! is_array( $all ) ) {
 			return array( 0, $text );
 		}
-		// The person who clicks "Check now" is not thrown out in the middle of the work. The next night does it.
+		// The person who clicks "Check and fix" is not thrown out in the middle of the work. The next night does it.
 		$mine = is_user_logged_in() ? hash( 'sha256', wp_get_session_token() ) : '';
 		$n    = 0;
 		foreach ( $all as $key => $one ) {

@@ -110,6 +110,11 @@ class GuardNgin_Redirects {
 				if ( ( self::TABLES !== $is['v'] || ( $is['rough'] && $is['rough'] < time() - MINUTE_IN_SECONDS ) ) && self::load() ) {
 					GuardNgin_Redirect_List::ready();
 				}
+				// lane 155: after new security keys no yes of a person fits any more. Everybody has to log in again then, so this comes at once.
+				if ( self::TABLES === self::state()['v'] && self::state()['keys'] !== self::keys_mark() && self::load() ) {
+					guardngin_load_checks();
+					GuardNgin_Redirect_Care::new_keys();
+				}
 			} ) );
 		}
 	}
@@ -139,7 +144,7 @@ class GuardNgin_Redirects {
 	 */
 	public static function state() {
 		$is = get_option( self::OPTION );
-		return ( is_array( $is ) ? $is : array() ) + array( 'v' => 0, 'n' => 0, 'early' => array(), 'regex' => false, 'rough' => 0, 'seed' => '', 'since' => 0 );
+		return ( is_array( $is ) ? $is : array() ) + array( 'v' => 0, 'n' => 0, 'early' => array(), 'regex' => false, 'rough' => 0, 'seed' => '', 'since' => 0, /* lane 155 */ 'keys' => '' );
 	}
 
 	/**
@@ -607,7 +612,7 @@ class GuardNgin_Redirects {
 			return;
 		}
 		$url = $code < 400 ? self::target( $row, $path, $query ) : '';
-		if ( $code < 400 && ( '' === $url || self::parts( $url ) === array( $path, $query ) && self::is_own( $url ) || ( ! self::is_own( $url ) && self::seal( $row ) !== $row->okay ) ) ) {
+		if ( $code < 400 && ( '' === $url || self::parts( $url ) === array( $path, $query ) && self::is_own( $url ) || ( ! self::is_own( $url ) && ! self::is_confirmed( $row ) ) ) ) {
 			// No address, the same address again, or another website that nobody has confirmed: the check says it.
 			return;
 		}
@@ -641,7 +646,37 @@ class GuardNgin_Redirects {
 	 * @return string
 	 */
 	public static function seal( $row ) {
+		return GuardNgin_Watch::seal( 'redirect|' . $row->old . '|' . $row->new );
+	}
+
+	/**
+	 * lane 155. A mark of the security keys, to see that the website got new ones. It says nothing about them.
+	 *
+	 * @return string
+	 */
+	public static function keys_mark() {
+		return GuardNgin_Watch::seal( 'redirects' );
+	}
+
+	/**
+	 * lane 155. The seal as it was until 1.5.4. It had no secret, so whoever wrote a redirect into the database could write it too.
+	 *
+	 * @param object $row Redirect.
+	 * @return string
+	 */
+	public static function seal_before( $row ) {
 		return substr( md5( 'ok|' . $row->old . '|' . $row->new ), 0, 12 );
+	}
+
+	/**
+	 * lane 155. Has a person confirmed this other website? The seal of before counts only until the first request after the update that
+	 * is not one of a visitor, see GuardNgin_Redirect_List::seal_again(). So no redirect stops in between.
+	 *
+	 * @param object $row Redirect.
+	 * @return bool
+	 */
+	public static function is_confirmed( $row ) {
+		return self::seal( $row ) === $row->okay || ( self::seal_before( $row ) === $row->okay && version_compare( (string) get_option( GuardNgin_Schedule::VERSION, '0' ), '1.5.5', '<' ) );
 	}
 
 	/**

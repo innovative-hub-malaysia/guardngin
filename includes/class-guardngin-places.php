@@ -98,6 +98,17 @@ class GuardNgin_Places {
 	}
 
 	/**
+	 * lane 155. Did the last search not see it, while a page did not open? Then it can be on that page, and the next round looks again.
+	 *
+	 * @param string $key Name.
+	 * @return bool
+	 */
+	public static function is_dark( $key ) {
+		$all = self::all();
+		return isset( $all[ $key ] ) && ! isset( $all[ $key ]['page'] ) && ! empty( $all[ $key ]['dark'] );
+	}
+
+	/**
 	 * Address of a page.
 	 *
 	 * @param int|null $page Page, 0 = the home page.

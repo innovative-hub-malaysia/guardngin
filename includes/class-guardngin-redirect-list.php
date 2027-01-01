@@ -30,6 +30,23 @@ class GuardNgin_Redirect_List {
 	/** Codes that Redirection knows too. 0 = leave this address alone. */
 	const MORE = array( 0, 301, 302, 303, 307, 308, 403, 404, 410, 418, 451 );
 
+	/**
+	 * lane 155. Every other website that a person has confirmed until 1.5.4 gets the new seal, once, after the update.
+	 */
+	public static function seal_again() {
+		global $wpdb;
+		$g = 'GuardNgin_Redirects';
+		if ( $g::TABLES !== $g::state()['v'] ) {
+			return;
+		}
+		$table = $g::table();
+		foreach ( (array) $wpdb->get_results( "SELECT id, old, new, okay FROM `$table` WHERE okay <> ''" ) as $row ) { // phpcs:ignore WordPress.DB -- own table.
+			if ( $g::seal_before( $row ) === $row->okay ) {
+				$wpdb->update( $table, array( 'okay' => $g::seal( $row ) ), array( 'id' => (int) $row->id ) ); // phpcs:ignore WordPress.DB
+			}
+		}
+	}
+
 	// ---------------------------------------------------------------- Tables.
 
 	/**
@@ -143,7 +160,7 @@ class GuardNgin_Redirect_List {
 	 *
 	 * @param array $new Name => value.
 	 */
-	private static function put( $new ) {
+	public static function put( $new ) { // lane 155: public for GuardNgin_Redirect_Care::new_keys().
 		$is  = GuardNgin_Lock::fresh( GuardNgin_Redirects::OPTION );
 		$new = $new + ( is_array( $is ) ? $is : array() );
 		$new === $is || update_option( GuardNgin_Redirects::OPTION, $new, true );

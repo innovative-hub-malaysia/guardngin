@@ -624,7 +624,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
 	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
-	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ + 1 /* lane 155: DUE of GuardNgin_Output */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -721,21 +721,25 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 153
 		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Runner|bar.needed: Comments',
 		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
+		// lane 155
+		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
+		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
 	);
 	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );
 	same( 'late: a class that a plain request does not have', array(), array_values( array_diff( $is, $may ) ) );
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php' ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	$never = array();
+	$late  = implode( "\n", array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'includes/{,checks/}*.php', GLOB_BRACE ) ) ); // lane 155
 	foreach ( glob( GUARDNGIN_DIR . 'includes/class-guardngin-*.php' ) as $f ) {
 		$name = substr( basename( $f, '.php' ), 16 );
 		// class-guardngin-clean.php has a list of its own, without "clean-".
 		$own  = 0 === strpos( $name, 'clean-' ) ? '|foreach \( array\([^)]*\'' . substr( $name, 6 ) . '\'[^)]*\) as \$guardngin_file \) \{\n\t*require_once __DIR__ \. \'/class-guardngin-clean-' : '';
-		if ( ! preg_match( '~class-guardngin-' . $name . '\.php\'|foreach \( array\([^)]*\'' . $name . '\'[^)]*\) as \$guardngin_(?:file|name)' . $own . '~', $lists ) ) {
+		if ( false === strpos( $late, "GuardNgin_Quiet::load( '$name' )" ) && ! preg_match( '~class-guardngin-' . $name . '\.php\'|foreach \( array\([^)]*\'' . $name . '\'[^)]*\) as \$guardngin_(?:file|name)' . $own . '~', $lists ) ) {
 			$never[] = $name;
 		}
 	}

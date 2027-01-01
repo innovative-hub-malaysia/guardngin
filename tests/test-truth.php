@@ -86,6 +86,7 @@ files-core-changed | 'ask' | WordPress files were changed:
 files-core-extra | 'ask' | Files that do not belong to WordPress:
 files-plugin-folders | 'ask' | In the plugins folder, but not a plugin:
 files-plugins | $bad ? 'ask' : 'ok' | Plugins with changed or extra files:
+files-uploads-opened | 'ask' | Rules in uploads that let files run as programs:
 files-uploads-php | $php ? 'ask' : 'ok' | PHP files in uploads:
 files-uploads-php | 'ok' | Only known PHP files in uploads:
 hacked-changed | 'ask' | Changes made outside WordPress:
@@ -93,6 +94,7 @@ hacked-changed | 'info' | First look at administrators, plugins and files
 hacked-changed | 'ok' | No changes made outside WordPress
 hacked-google | 'ask' | It could not be checked whether Google gets the same page | unknown
 hacked-google | 'ask' | The page that Google or its visitors get is not the normal one
+hacked-google | 'ask' | The website broke off, so it is not known whether Google gets the same page | unknown
 hacked-google | 'info' | The security plugin blocks this check, so it is not known whether Google gets the same page | unknown
 hacked-google | 'ok' | Google gets the same page as a visitor:
 hacked-scripts | 'ask' | Doubtful scripts or hidden frames:
@@ -125,11 +127,13 @@ security-mu-plugins | $unknown ? 'ask' : 'ok' | Files in mu-plugins:
 security-odd-content | 'ask' | Pages with hidden code:
 security-odd-options | 'ask' | Settings with a random name or hidden code:
 security-odd-options | 'ok' | No settings with a random name or hidden code
+security-php-opened | 'ask' | Settings files of PHP that open closed functions:
 LIST;
 
 /** Of these the ones that ask a person, and are no sign: something else has the name of a sign. */
 const GN_SIGNS_NOT = array(
 	'hacked-google | It could not be checked whether Google gets the same page',
+	'hacked-google | The website broke off, so it is not known whether Google gets the same page',
 	'hacked-sitemap | robots.txt or the sitemap could not be read',
 	'hacked-timers | The timed jobs could not be read',
 	'security-admins | Administrators could not be read',

@@ -149,19 +149,30 @@ class GuardNgin_Clean_Proof {
 	 * @return string What stops it. Empty = nothing.
 	 */
 	public static function alarm() {
-		$all     = GuardNgin_Runner::results();
-		$ignored = GuardNgin_Runner::ignored();
+		$all = GuardNgin_Runner::results();
 		if ( empty( $all['hacked']['items'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
 			return 'GuardNgin has not looked for signs of a break-in yet, or not for days.';
 		}
-		foreach ( $all as $r ) {
+		$sign = self::sign();
+		// lane 155: it says which one.
+		return $sign ? 'There is an open sign of a break-in: "' . rtrim( GuardNgin_Words::look( $sign['id'], $sign['title'], isset( $sign['detail'] ) ? $sign['detail'] : '' )['text'], '. ' ) . '". Until somebody has answered it, GuardNgin deletes nothing, because it can be a proof.' : '';
+	}
+
+	/**
+	 * lane 155. The open sign of a break-in that stops the cleaning.
+	 *
+	 * @return array|null Item.
+	 */
+	public static function sign() {
+		$ignored = GuardNgin_Runner::ignored();
+		foreach ( GuardNgin_Runner::results() as $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				if ( GuardNgin_Runner::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) ) {
-					return 'There is an open sign of a break-in. Until somebody has answered it, GuardNgin deletes nothing, because it can be a proof.';
+					return $i;
 				}
 			}
 		}
-		return '';
+		return null;
 	}
 
 	// ---------------------------------------------------------------- The search.

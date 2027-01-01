@@ -5,7 +5,9 @@
 - [ ] Description in the header: 200 characters or less
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
-- [ ] Check now: all 17 modules finish
+- [ ] Check and fix: all 17 modules finish
+- [ ] While it runs: "Checking and repairing, 5 of 17". After it the card at the top says how many things were fixed, with a link to them in History, and how many wait and why. Reload: the same sentence. A check that repairs nothing has no sentence
+- [ ] A point in "Needs you now" or "To do" that only the hosting company or the domain can solve says "For the hosting" or "For the domain" under its title, also on a phone. No other one says whose work it is
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
 - [ ] Dashboard at 1200, 390 and 320 pixels, with a break-in, with a few points, and with nothing to do: nothing is cut off, no line falls into single letters, and it is short when all is fine
 - [ ] A sign of a break-in is the first point. Nothing says "Can wait" or "Not urgent"
@@ -44,6 +46,7 @@
 - [ ] WP Rocket active, Autoptimize deleted, a folder `wp-content/cache/autoptimize`: a point. WP Rocket names the plugin, not the folder
 - [ ] Ignore a point: it leaves the count
 - [ ] `PUBLIC_KEY` is filled in. An update with a wrong `.sig`, and one without, is refused: by a click, by the timer, by WP-CLI. The right one is installed
+- [ ] `guardngin_newest` says that a higher version was seen: a release below it is refused, by a click and by the timer, and the point says why. The next higher one is installed
 - [ ] An automatic update that is refused: nobody gets an email about GuardNgin, but still one about another plugin that failed. The dashboard shows it, History has it once
 - [ ] Automatic updates that all went well: no email, History has them
 - [ ] The column of the Plugins screen says "Updates itself". The timer does not install a new version before its time, a click does
@@ -53,12 +56,16 @@
 - [ ] Form with IHTEST, no test address: no email leaves, the log says "held"
 - [ ] Form with IHTEST, with a test address, form has a Cc: only the test address gets it
 - [ ] Form of a normal visitor: the client gets it, also when the message mentions ihtest
-- [ ] Check now sends no form test. The round of the timer sends one per form, the next round none. "Send test" sends one
+- [ ] Check and fix sends no form test. The round of the timer sends one per form, the next round none. "Send test" sends one
 - [ ] With Flamingo active: the test waits for a click, also in the round of the timer, and there is no switch
 - [ ] With Redirection for Contact Form 7 and only a redirect: after one test there is a switch. On: the timer sends the test. Change the form: the switch is off, with the reason
 - [ ] The same with a second action (send mail, save entry): no switch
 - [ ] "Send test" of a form with an add-on: the question names the add-on
 - [ ] With Flamingo or "Save Entry": the saved entry of a test has no `guardngin_` field
+- [ ] Write `manage_options` to a subscriber (`wp user add-cap`, and once directly in the database): "Unknown administrators: 1" with the reason. Set the role to Subscriber under Users: the right is gone, and History says it
+- [ ] A shop with shop managers: they are not in the list of administrators. WooCommerce off: they are, and the point says why
+- [ ] Check PHP, change the PHP version in the hosting panel, check again: "PHP was changed from 8.1 to 8.3, and since then these values are lower: ..." in the details of the point about the values
+- [ ] The page of a Divi form gives an error 500 in the round of the night: "not tested ... GuardNgin tries again in the next nights.", and with the page repaired the next night tests it
 - [ ] With reCAPTCHA v3: "Send test" works, a robot is still refused
 - [ ] With WP Rocket and Divi: "Clear the page cache" and open a page in another browser: it has its CSS
 - [ ] Recommendations have their own list, no Fix button, and are not in the count or in the events
@@ -95,6 +102,8 @@
 - [ ] Delete one enquiry whose email failed, of many: the others keep their mark, and there is no "No failed email found since ..." over that day
 - [ ] `disable_functions = glob` in PHP, Form Vault switched off: GuardNgin still finds it. No right to read `wp-content/plugins`: "could not look", no button
 - [ ] Failed emails of another plugin at the time of the enquiries: "Possibly not sent", calm, no button. Failed emails of the form itself: "were saved but not sent by email"
+- [ ] A form whose receiver is refused with "452 4.2.2 Mailbox is full": "New enquiries do not reach you, because your mailbox is full" is urgent, also after a test that went out. "There is space again" takes it away, Undo and the next refused enquiry bring it back
+- [ ] A form whose email is refused with "Your monthly email quota has been reached": "... because the service that sends the emails has reached its limit" is urgent, nothing says that a mailbox is full, and a test that goes out takes it away
 - [ ] A Divi form with two receivers, one of them refused: "An email of 1 enquiry failed, another one went out"
 - [ ] Kill PHP while it unpacks Form Vault, or fill the disk: the website works, the next night repairs it. Three nights without success: a point for the team, and it stays quiet
 - [ ] A file of your own in a folder `form-vault` that is only half there: nothing is touched, the point says so
@@ -136,12 +145,16 @@
 - [ ] Delete the image: its copies are gone
 - [ ] Full disk, broken image: the original is the same, the check reports it
 - [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
+- [ ] A file in mu-plugins that answers every second visit of the home page with 500: the check changes no `.htaccess`, the points say "GuardNgin waits with this", `guardngin_fix_off` stays empty. Delete the file and check again: all of them are done
+- [ ] WP Rocket, and two points that change what visitors get (images without https, no zoom on a phone): a check empties the saved pages one time, at its end, and the pages that are saved after it have both repairs. Close the page in the middle: the timer `guardngin_pages_due` does it
 - [ ] "Refuse PHP files in uploads" runs by itself in the round: a `.php` name in uploads answers 403, an image 200. Undo of one rule keeps the other, and the next round does not write it again: the point has a button and says why
 - [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
 - [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
 - [ ] A rule against hotlinks in the main `.htaccess`: the first round writes nothing, the point names the lines, the button asks first
 - [ ] `uploads/.htaccess` with CRLF and without a last line end: Fix and Undo give the same bytes (`shasum`)
 - [ ] Full disk during the test: the file is never empty, one red point, and it is put back when there is space again
+- [ ] Website that has the rule of 1.5.4, and `uploads/own/.htaccess` with `RewriteEngine On`: the round brings the new lines, `uploads/own/x.php` and `uploads/x.pht` answer 403, images and both forms work. On Apache **and on LiteSpeed**, there in the first minutes after the release
+- [ ] `AddType application/x-httpd-php .jpg` in a `.htaccess` in a folder of uploads: an urgent sign. The files of form plugins that only close their folder are no sign
 - [ ] Behind a CDN: no rule for WebP, one calm point. "Refuse PHP files in uploads" also stops `x.php/a`
 - [ ] The timer does not start the automatic updates of WordPress: no "Automatic updates starting" from its round
 - [ ] The options table cannot be written, `WP_DEBUG_DISPLAY` is on: a Contact Form 7 form still answers, and its JSON has no `wpdberror`
@@ -159,6 +172,9 @@
 - [ ] All-In-One Security with its firewall: "Only known PHP files in uploads: 2 (All-In-One Security)", no question
 - [ ] Redirection plugin, an image taken out of uploads, its page opened four times: the point names the page and the image, and there is no word about a redirect for it. Image back: gone after "Check again"
 - [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
+- [ ] Update from 1.5.4 with a redirect to another website: it works right after the update, and after the first page of wp-admin too. Copy `okay` of another row into it: no visitor is sent there, and the point says so
+- [ ] After a change from http to https: no line with `key=` in the access log of the server
+- [ ] Ask for 100 made-up addresses in a few seconds, with the name of a browser: 10 are in the list, and an address that was there before still counts
 - [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not under "Pages not found" in GuardNgin > Redirects. A broken link on a page of the website is
 - [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP image with the name `.jpg`: no point
 - [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts, and one in a timed job that `wp cron event run` started. The same with WP-CLI as plain files (WP Toolkit of cPanel)
@@ -167,10 +183,10 @@
 - [ ] Another image plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after
-- [ ] Apache: "Check now" writes the lines for the PHP version and HSTS, `curl -I` shows them on a page from PHP, a page from the cache and an image. Undo of the PHP lines gives the same bytes (`shasum`)
+- [ ] Apache: "Check and fix" writes the lines for the PHP version and HSTS, `curl -I` shows them on a page from PHP, a page from the cache and an image. Undo of the PHP lines gives the same bytes (`shasum`)
 - [ ] Apache with `AllowOverride None`, and one without `FileInfo`: the main `.htaccess` keeps its bytes and its inode, the point asks for the hosting company
 - [ ] Kill PHP (`kill -9`) right after the main `.htaccess` was written: a minute later the first visitor brings the old one back
-- [ ] HSTS on, then a second `Strict-Transport-Security` in the main `.htaccess`, in the server and in a plugin: `curl -I` never shows two, never the short one, and after "Check now" our line is out. Undo with the other one there: no `max-age=0`
+- [ ] HSTS on, then a second `Strict-Transport-Security` in the main `.htaccess`, in the server and in a plugin: `curl -I` never shows two, never the short one, and after "Check and fix" our line is out. Undo with the other one there: no `max-age=0`
 - [ ] A server that reads `.htaccess` 4, 8 and 20 seconds late: it works, it works, "did not show in time". No request of a change over 18 seconds
 - [ ] LiteSpeed: which kind of HSTS line does it get, or none ("does not let GuardNgin switch HSTS on safely")? The rest is the same as on Apache, and `wp-includes/version.php/x` answers 403
 - [ ] `.htaccess` without a line end at the end, and `echo '# x' >> .htaccess` during the test, then a test that fails: our lines are out, `# x` has its own line
@@ -215,6 +231,7 @@
 - [ ] WP Rocket 3.24 or newer without an account for RocketCDN, CDN switched on: after the night it is off, Undo brings it back and it stays on
 - [ ] A page with a gallery of Divi and "Load JavaScript deferred" on: after the night the saved page has no deferred scripts, another page still has them
 - [ ] A plugin with a wrong function on one page: `errors-php` names the plugin and since when, under "To do". Repair the file and press "Check again": a line for our team at once, "The file was changed after the last error". Break it again and open the page: "To do". Repair it, wait an hour, open the dashboard: "that is over", without a round
+- [ ] memory_limit so low that every page gives an error 500, then "Check this area" in the break-in check: "The website broke off, so it is not known whether Google gets the same page". A firewall that answers 403: "It could not be checked whether Google gets the same page".
 - [ ] A plugin that stops only for people who are logged in, the home page opens for visitors: six times is "Needs you now", "The website breaks off again and again". One new time is "To do". Quiet for some hours: a line for our team, not "over". After 26 hours: over
 - [ ] A plugin that stops in admin-ajax for a visitor, one time: "1 message or order of a visitor may be lost" under "To do", also on the next days. Repair the file: a line for our team
 - [ ] A log with the same error 24, 17 and 10 days ago: "The website breaks off from time to time" under "To do". Empty the log and check again: still there, "its line is not in the log any more". Repair the file: gone
@@ -238,7 +255,7 @@
 ## Connection to GuardNgin Portal, and ignored points
 
 - [ ] Without an address: no row on the dashboard, no timer `guardngin_portal_report`, no request
-- [ ] Connect with a code, press Check now: the report is there after a minute, without a visitor waiting for it
+- [ ] Connect with a code, press Check and fix: the report is there after a minute, without a visitor waiting for it
 - [ ] Put a PHP file into uploads and check: urgent on both sides. Ignore it: the other side says that somebody ignored it
 - [ ] Then add a second file, change the first one under the same name, or put another one in its place: each time it is back and urgent after the next night, and the page says why
 - [ ] Ignore a folder that is no plugin, and PHP files in the cache folder. Then put a file into a folder inside the first one, and change one letter in the last file of the other: both are here again with the next check
@@ -252,7 +269,9 @@
 - [ ] Install Wordfence, delete it without its own clean-up, check: one point with one button. After the click its tables, `wflogs` and settings are gone. Undo: the same rows, files and rights
 - [ ] The same, but another plugin names a table of it in its code: no button, "still in use"
 - [ ] `kill -9` in the middle, then wait two minutes: finished, or as before. The website answers all the time
-- [ ] A sign of a break-in is open: the click deletes nothing and says why
+- [ ] A sign of a break-in is open: the click deletes nothing and names the sign. A point that waits for it has the link "Open that sign", and it opens the right row
+- [ ] `wp-content/php.ini` with `disable_functions = NONE` and `exec = ON`: "Settings of PHP open what the hosting company has closed" in "Needs you now", with the lines and the day of the file. Only `memory_limit` in it: nothing. Only `disable_functions =` in it, as old as the files beside it: a notice, not "Needs you now"
+- [ ] ManageWP Worker is installed, with its `mu-plugins/0-worker.php`: "Only known files in mu-plugins". Write one more line into that file: "Needs you now"
 - [ ] A plugin that is gone for 30 days: its settings go at night, one line in History. After Undo they stay, also after a click on the page of before that was refused
 - [ ] A table with more than 200 MB, also with a complete backup: it stays, the others go, and the point says "too large for an own copy"
 - [ ] A short code of the removed plugin in a page, in a text widget, or in a module of Divi: no button, and the point names the page
@@ -273,6 +292,7 @@
 - [ ] `wp guardngin redirects --export=csv`, `htaccess`, `redirection`: the complete list each time
 - [ ] With a page cache: open the old address before and after a redirect is saved. The second time it leads to the new one
 - [ ] Write another website into `guardngin_redirects` with a database tool: nobody is sent there, and "Needs you now" says it after the next check. "It is all right", then another address in that row: it is there again
+- [ ] Two confirmed redirects to another website, then new security keys in wp-config.php, and log in: "2 redirects to another website need your yes again" is there without a check, with an event in History. No visitor is sent there. "They are right": both work again. Undo: the point is back
 - [ ] A copy of a website with Redirection: "Take over", then the same addresses give the same answers, and Redirection is off. Undo in History: it is on
 - [ ] The same, and close the page in the middle: the timer brings it to its end
 - [ ] Change a redirect, switch it off and delete it: three lines in History with both addresses and the name of who did it. Cancel in the question before deleting: it is still there
@@ -290,3 +310,13 @@
 - [ ] A website with 30,000 products, and one that needs 6 seconds for a page, with 15 footers: the check of the content comes to its end, and no point says "It takes too long"
 - [ ] A gallery in the library of Divi that no page shows: no point. The same gallery in a page: a point
 - [ ] A point with an automatic fix that cannot work, two nights: another sentence, a button, and it is a notice
+
+## Check and fix (1.5.5)
+
+- [ ] 128 MB for a page, and a hosting that reads `.user.ini`: some minutes after the update a page has 256 MB, and the round comes after it
+- [ ] A hosting that has locked the memory, and a home page that needs too much at every second visit: "Check and fix" repairs what does not test the website, the card says how many wait and why, and nothing is off for 90 days
+- [ ] The same website: "1 page shows an error to visitors now and then", and nothing about a saved copy
+- [ ] Give it more memory: in the next round all that waited is done
+- [ ] A form, and a mail server that says `552 5.2.2`: "New enquiries do not reach you, because your mailbox is full" after the next check. With `550 5.4.5 Daily user sending limit exceeded` it is the limit of the service, and nobody is asked to delete emails. After an email that goes out both are gone
+- [ ] "There is space again", then one more refused enquiry: the point is there again
+- [ ] A folder in uploads with an own `.htaccess`: a PHP file in it answers 403, an image opens. On Apache and on LiteSpeed

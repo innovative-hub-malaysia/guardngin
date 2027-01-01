@@ -34,6 +34,12 @@ class GuardNgin_Output {
 	/** Timer: a plugin was switched off or deleted some minutes ago, see GuardNgin_Output_Gone. */
 	const GONE = 'guardngin_plugin_gone'; // lane zoom
 
+	/** lane 155. Timer: a round of repairs has changed what visitors get, and the saved pages are still from before. See GuardNgin_Once. */
+	const DUE = 'guardngin_pages_due';
+
+	/** Other page caches: the functions that empty them. */
+	const CACHES = array( 'wp_cache_clear_cache', 'w3tc_flush_posts', 'wpfc_clear_all_cache', 'sg_cachepress_purge_cache' );
+
 	/** What is on in this request: name => value. @var array */
 	private static $on = array();
 
@@ -58,6 +64,7 @@ class GuardNgin_Output {
 		add_action( 'update_option_blog_public', GuardNgin_Quiet::hook( array( __CLASS__, 'fresh' ) ), 10, 0 );
 		// lane zoom.
 		add_action( self::GONE, GuardNgin_Quiet::hook( array( __CLASS__, 'clear' ) ) );
+		add_action( self::DUE, GuardNgin_Quiet::hook( array( __CLASS__, 'due' ) ) ); // lane 155
 		add_action( 'activated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'came' ) ) );
 		add_action( 'rocket_after_clean_domain', GuardNgin_Quiet::hook( array( __CLASS__, 'emptied' ) ) );
 		if ( isset( self::$on['robot'] ) && GuardNgin_Quiet::load( 'output-robot' ) ) {
@@ -190,6 +197,11 @@ class GuardNgin_Output {
 	/** Some minutes after one has gone. */
 	public static function clear() {
 		self::may_save() && GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::clear();
+	}
+
+	/** lane 155. A round of repairs did not come to its end. */
+	public static function due() {
+		self::may_save() && GuardNgin_Quiet::load( 'once' ) && GuardNgin_Once::late();
 	}
 
 	/**
@@ -395,8 +407,11 @@ class GuardNgin_Output {
 		return $props;
 	}
 
-	/** Delete the saved pages, so that visitors get the new ones. */
+	/** Delete the saved pages, so that visitors get the new ones. lane 155: in a round of repairs only once, at its end. */
 	public static function fresh() {
+		if ( class_exists( 'GuardNgin_Once', false ) && GuardNgin_Once::later() ) {
+			return;
+		}
 		try {
 			if ( function_exists( 'rocket_clean_domain' ) ) {
 				// When PHP stops half-way, a later request does it: GuardNgin_Schedule::finish_clearing().
@@ -406,7 +421,7 @@ class GuardNgin_Output {
 				delete_option( GuardNgin_Schedule::CLEARING );
 			}
 			do_action( 'litespeed_purge_all' );
-			foreach ( array( 'wp_cache_clear_cache', 'w3tc_flush_posts', 'wpfc_clear_all_cache', 'sg_cachepress_purge_cache' ) as $clear ) {
+			foreach ( self::CACHES as $clear ) {
 				function_exists( $clear ) ? $clear() : null;
 			}
 		} catch ( Throwable $e ) {

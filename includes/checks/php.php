@@ -11,6 +11,7 @@ defined( 'ABSPATH' ) || exit;
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-sight.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-memory.php'; // lane memory
+require_once dirname( __DIR__ ) . '/class-guardngin-phpwas.php'; // lane 155
 
 /**
  * Class GuardNgin_Check_Php
@@ -60,6 +61,7 @@ class GuardNgin_Check_Php {
 		}
 		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
 		'cli' === PHP_SAPI && set_transient( self::TOLD, self::said( $v ), HOUR_IN_SECONDS ); // lane memory
+		$v['since'] = GuardNgin_Phpwas::look( $v ); // lane 155
 		return array_merge( $files, self::judge( $v ) );
 	}
 
@@ -274,6 +276,14 @@ class GuardNgin_Check_Php {
 			$out[] = $t::item( 'php-xdebug', 'ask', 'xdebug is on', 'This is a tool for developers. It makes a live website slow. Ask the hosting company to turn it off.' );
 		}
 		$out = array_values( array_filter( $out ) );
+		if ( ! empty( $v['since'] ) ) {
+			// lane 155: what a change of the version took away stands where a person looks for it.
+			$is = array_column( $out, 'status', 'id' );
+			$at = isset( $is['php-values'] ) && 'ask' === $is['php-values'] ? 'php-values' : ( isset( $is['php-modules'] ) && 'ask' === $is['php-modules'] ? 'php-modules' : 'php-version' );
+			$n  = array_search( $at, array_column( $out, 'id' ), true );
+
+			$out[ $n ]['detail'] = trim( $out[ $n ]['detail'] . ' ' . $v['since'] );
+		}
 		if ( null === $v['prepend'] || ( array_key_exists( 'firewall', $v ) && null === $v['firewall'] ) ) {
 			return $out; // Whether there is such a file, or whose it is, nobody knows.
 		}
@@ -372,7 +382,8 @@ class GuardNgin_Check_Php {
 		if ( ! $want || ! $key || ! hash_equals( (string) $want, hash( 'sha256', $key ) ) ) {
 			wp_die( '', '', array( 'response' => 403 ) );
 		}
-		// ask() deletes the key when it has the answer. Deleted here, it would not notice that, and could not ask again.
+		// The key works once (lane 155). ask() deletes it when it has the answer. Deleted here, it would not notice that, and could not ask again.
+		set_transient( self::TOKEN, 'used', MINUTE_IN_SECONDS );
 		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), 'memory' => GuardNgin_Memory::here() /* lane memory */ ) );
 	}
 }

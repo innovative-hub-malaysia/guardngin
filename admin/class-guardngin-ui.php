@@ -350,14 +350,15 @@ class GuardNgin_UI {
 	 * @param string $title Title.
 	 * @param string $note  Second line.
 	 * @param string $more  What is under it, only in a row that does not open. HTML, escaped.
+	 * @param string $can   lane 155. Who can solve it, in some words. Empty = nothing is said.
 	 * @return string HTML, escaped.
 	 */
-	public static function who( $sign, $title, $note = '', $more = '' ) {
+	public static function who( $sign, $title, $note = '', $more = '', $can = '' ) {
 		$tag = $more ? 'div' : 'span';
 		if ( $sign && ! isset( self::GROUPS[ $sign ] ) ) {
-			return '<span class="gn-pic">' . self::ic( $sign ) . '</span>' . substr( self::who( '', $title, $note, $more ), strlen( '<span class="gn-nosign"></span>' ) );
+			return '<span class="gn-pic">' . self::ic( $sign ) . '</span>' . substr( self::who( '', $title, $note, $more, $can ), strlen( '<span class="gn-nosign"></span>' ) );
 		}
-		return ( $sign ? self::sign( $sign ) : ( null === $sign ? '' : '<span class="gn-nosign"></span>' ) ) . "<$tag class=\"gn-who\"><b>" . ( $sign ? '<span class="screen-reader-text">' . self::GROUPS[ $sign ] . ': </span>' : '' ) . esc_html( $title ) . '</b>' . ( '' === $note ? '' : ' <span>' . esc_html( $note ) . '</span>' ) . $more . "</$tag>";
+		return ( $sign ? self::sign( $sign ) : ( null === $sign ? '' : '<span class="gn-nosign"></span>' ) ) . "<$tag class=\"gn-who\"><b>" . ( $sign ? '<span class="screen-reader-text">' . self::GROUPS[ $sign ] . ': </span>' : '' ) . esc_html( $title ) . '</b>' . ( '' === $note ? '' : ' <span>' . esc_html( $note ) . '</span>' ) . ( '' === $can ? '' : ' <span class="gn-can">' . esc_html( $can ) . '</span>' ) . $more . "</$tag>";
 	}
 
 	/**

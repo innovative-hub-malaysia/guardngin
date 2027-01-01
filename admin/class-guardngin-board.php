@@ -39,6 +39,17 @@ class GuardNgin_Board {
 	/** A page of its own that stands in the same menu, after the places. */
 	const PAGE = 'redirects';
 
+	/**
+	 * lane 155. The words of a check that repairs too: its button, and what the page says meanwhile. The button has this name in steps
+	 * too, see GN_CHECK in tests/make-words.php. {n} = number of the part, {all} = how many there are, {done} = repairs so far.
+	 */
+	const CHECK  = 'Check and fix';
+	const GOING  = 'Checking and repairing, {n} of {all}. Keep this page open.';
+	const FIXING = 'Repairing what was found, {done} done. Keep this page open.';
+
+	/** lane 155. A point that is solved outside of WordPress: where => words. All others say nothing, it would be the same line everywhere. */
+	const CAN = array( 'hosting' => 'For the hosting', 'dns' => 'For the domain' );
+
 	/** Where the page says how far a check is. */
 	const PROGRESS = '<p id="gn-progress" role="status" aria-live="polite"></p>';
 
@@ -490,6 +501,37 @@ class GuardNgin_Board {
 	}
 
 	/**
+	 * lane 155. What the last check has repaired, and what it could not repair yet.
+	 *
+	 * @param array $own Points that GuardNgin does by itself.
+	 * @return string HTML, escaped. Empty = it has repaired nothing, and nothing waits.
+	 */
+	private static function did( $own ) {
+		$rounds = GuardNgin_Runner::history();
+		$n      = $rounds && isset( end( $rounds )['did'] ) ? (int) end( $rounds )['did'] : 0;
+		$waits  = 0;
+		$night  = 0;
+		foreach ( $own as $i ) {
+			if ( ! empty( $i['held'] ) && empty( $i['at_night'] ) ) {
+				++$waits;
+			} elseif ( ! empty( $i['held'] ) || GuardNgin_Fixes::question( $i['fix'] ) ) {
+				++$night;
+			}
+		}
+		$say = array();
+		if ( $n ) {
+			$say[] = 'GuardNgin fixed ' . self::n( $n, 'thing', 'things' ) . '.';
+		}
+		if ( $waits ) {
+			$say[] = ( $n ? $waits . ( 1 === $waits ? ' waits' : ' wait' ) : self::n( $waits, 'repair waits', 'repairs wait' ) ) . ', because ' . GuardNgin_Breaks::why() . '.';
+		}
+		if ( $night ) {
+			$say[] = ( $say ? $night . ( 1 === $night ? ' comes' : ' come' ) : self::n( $night, 'repair comes', 'repairs come' ) ) . ' in the next night.';
+		}
+		return $say ? '<p class="gn-did">' . esc_html( implode( ' ', $say ) ) . ( $n ? ' <a href="' . esc_url( GuardNgin_UI::url( 'history' ) . '&place=fixes' ) . '">See what it did</a>' : '' ) . '</p>' : '';
+	}
+
+	/**
 	 * Address of a place of the dashboard.
 	 *
 	 * @param string $place One of PLACES.
@@ -547,7 +589,7 @@ class GuardNgin_Board {
 			if ( $all ) {
 				$html .= 'pictures' === $at ? self::pictures( $all ) : self::ideas( $things['idea'] );
 			} else {
-				$html .= self::nothing( 'Not checked yet. Press "Check now" in the overview.' );
+				$html .= self::nothing( 'Not checked yet. Press "' . self::CHECK . '" in the overview.' );
 			}
 		}
 		return '<div class="gn-places" data-place="' . $at . '" data-round="' . (int) ( $rounds ? end( $rounds )['time'] : 0 ) . '">' . self::side( $at, $things ) . '<div class="gn-parts">' . $html . '</div></div>';
@@ -572,7 +614,7 @@ class GuardNgin_Board {
 	 */
 	private static function overview( $all, $things ) {
 		$top    = $all ? self::top( $all, $things ) : array();
-		$html   = '<div class="gn-card gn-top">' . ( $all ? GuardNgin_UI::ring( $top[2] ) : '' ) . '<div class="gn-top-text">' . self::say( $all, $top ) . '<button type="button" class="gn-btn' . ( $all ? '' : ' gn-main' ) . '" data-do="all">Check now</button>' . self::PROGRESS . '</div></div>';
+		$html   = '<div class="gn-card gn-top">' . ( $all ? GuardNgin_UI::ring( $top[2] ) : '' ) . '<div class="gn-top-text">' . self::say( $all, $top ) . ( $all ? self::did( $things['own'] ) : '' ) . '<button type="button" class="gn-btn' . ( $all ? '' : ' gn-main' ) . '" data-do="all">' . self::CHECK . '</button>' . self::PROGRESS . '</div></div>';
 		foreach ( array( 'now', 'wait' ) as $group ) {
 			if ( $things[ $group ] ) {
 				$html .= '<section class="gn-part"><div class="gn-part-head"><h2>' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . '</h2></div><div class="gn-card gn-list">';
@@ -681,7 +723,26 @@ class GuardNgin_Board {
 		$more .= self::skip( $thing, $used );
 		$body .= self::details( $thing, $used ) . ( $more ? '<div class="gn-btns">' . $more . '</div>' : '' );
 		$body .= GuardNgin_Help::ask( $say['text'] );
-		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'] ), '<div class="gn-in">' . $body . '</div>', $open );
+		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'], '', self::can( $thing, $fixes ) ), '<div class="gn-in">' . $body . '</div>', $open );
+	}
+
+	/**
+	 * lane 155. Who can solve this thing? Nothing is said when a button here does it, or begins it.
+	 *
+	 * @param array $thing Thing.
+	 * @param array $fixes Its fixes.
+	 * @return string See CAN. Empty = a click here.
+	 */
+	private static function can( $thing, $fixes ) {
+		$first = current( self::steps( $thing ) );
+		if ( $fixes || ( isset( $first['do'] ) && in_array( $first['do'], array( 'all', 'check', 'formtest' ), true ) ) ) {
+			return '';
+		}
+		$where = array();
+		foreach ( $thing['parts'] as $i ) {
+			$where[ isset( $i['where'], self::CAN[ $i['where'] ] ) ? $i['where'] : '' ] = true;
+		}
+		return 1 === count( $where ) && key( $where ) ? self::CAN[ key( $where ) ] : '';
 	}
 
 	/**
@@ -697,7 +758,7 @@ class GuardNgin_Board {
 		$do   = isset( $step['do'] ) ? $step['do'] : '';
 		$html = '';
 		if ( 'all' === $do ) {
-			$html = self::button( 'all', 'Check now', array(), 'gn-main', $thing['words']['text'] );
+			$html = self::button( 'all', self::CHECK, array(), 'gn-main', $thing['words']['text'] );
 		} elseif ( 'check' === $do ) {
 			foreach ( array_unique( array_column( $thing['parts'], 'module' ) ) as $module ) {
 				$html .= self::button( 'check', 'Check again', array( 'module' => $module ), '', GuardNgin_Words::area( $module ) . ', ' . $thing['words']['text'] );
@@ -826,6 +887,7 @@ class GuardNgin_Board {
 		$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 		$back  = 'ok' !== $i['status'] && ! $skip ? GuardNgin_Ignored::why( $i['id'] ) : ''; // lane connect
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';
+		$html .= empty( $i['stop'] ) || $skip ? '' : '<p><a href="' . esc_url( self::url( 'overview', $i['stop'] ) ) . '">Open that sign</a></p>'; // lane 155
 		$html .= empty( $i['rule'] ) ? '' : '<p>The rule for .htaccess:</p><pre tabindex="0">' . esc_html( $i['rule'] ) . '</pre>';
 		$seen  = isset( $used['seen'] ) ? '' : self::seen( $i );
 		$html .= $seen ? '<p>' . esc_html( $seen ) . '</p>' : '';
@@ -833,10 +895,12 @@ class GuardNgin_Board {
 		$bad   = $auto ? GuardNgin_Fixes::failed( $i['fix'] ) : null;
 		if ( $bad ) {
 			$html .= '<p>' . esc_html( 'GuardNgin tried this by itself on ' . wp_date( 'Y-m-d', $bad['time'] ) . '. It did not work: ' . $bad['message'] . ' It tries again in the next round.' ) . '</p>';
+		} elseif ( $auto && ! empty( $i['held'] ) ) {
+			$html .= '<p>No button needed.</p>'; // lane 155: its details say already why it waits, and that it comes by itself.
 		} elseif ( $auto && GuardNgin_Fixes::question( $i['fix'] ) ) {
 			$html .= '<p>GuardNgin does this by itself in the next night. To have it now, press the button.</p>';
 		} elseif ( $auto ) {
-			$html .= '<p>GuardNgin does this by itself in the next round. To have it now, press "Check this area".</p>';
+			$html .= '<p>No button needed: GuardNgin does this by itself after the next check. To have it now, press "Check this area".</p>';
 		}
 		$buttons = $skip || isset( $used['formtest'] ) ? '' : self::test( $i );
 		if ( ! $skip && ! empty( $i['every'] ) && ! empty( $i['form'] ) ) {
@@ -979,6 +1043,16 @@ class GuardNgin_Board {
 	}
 
 	/**
+	 * lane 155. Does everything here wait, because the website breaks off by itself?
+	 *
+	 * @param array $items What GuardNgin does by itself.
+	 * @return bool
+	 */
+	private static function all_wait( $items ) {
+		return $items && count( wp_list_filter( $items, array( 'held' => true ) ) ) === count( $items );
+	}
+
+	/**
 	 * What GuardNgin does by itself, in one row.
 	 *
 	 * @param array $items Items.
@@ -989,9 +1063,10 @@ class GuardNgin_Board {
 		$html  = '';
 		foreach ( $items as $i ) {
 			$texts[] = GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] )['text'];
-			$html   .= '<li><p class="gn-strong">' . esc_html( end( $texts ) ) . '</p>' . str_replace( 'press "Check this area"', 'press "Check now"', self::part( $i, array(), end( $texts ) ) ) . '</li>';
+			$html   .= '<li><p class="gn-strong">' . esc_html( end( $texts ) ) . '</p>' . str_replace( 'press "Check this area"', 'press "' . self::CHECK . '"', self::part( $i, array(), end( $texts ) ) ) . '</li>';
 		}
-		return $items ? GuardNgin_UI::fold( 'own', GuardNgin_UI::who( 'fine', 'GuardNgin is on it', implode( '. ', array_unique( $texts ) ) . '.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
+		$waits = self::all_wait( $items ); // lane 155
+		return $items ? GuardNgin_UI::fold( 'own', GuardNgin_UI::who( $waits ? 'checks' : 'fine', $waits ? 'GuardNgin waits' : 'GuardNgin is on it', implode( '. ', array_unique( $texts ) ) . '.' ), '<div class="gn-in"><ul class="gn-lines">' . $html . '</ul></div>' ) : '';
 	}
 
 	/**
@@ -1218,7 +1293,7 @@ class GuardNgin_Board {
 			return array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'open', ucfirst( $left ) ) : array( 'good', 'Good, ' . $left );
 		}
 		if ( $things['own'] ) {
-			return array( 'good', 'GuardNgin is on it' );
+			return self::all_wait( $things['own'] ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // lane 155
 		}
 		// What nobody can check on this website is no work, but it is said.
 		$never = count( self::never( $mine ) );
@@ -1403,7 +1478,7 @@ class GuardNgin_Board {
 			return array( 'idea', 'Recommendation' );
 		}
 		if ( self::by_itself( $i ) && ! GuardNgin_Fixes::failed( $i['fix'] ) ) {
-			return array( 'good', 'GuardNgin is on it' );
+			return empty( $i['held'] ) ? array( 'good', 'GuardNgin is on it' ) : array( 'open', 'GuardNgin waits' ); // lane 155
 		}
 		if ( in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
 			if ( self::is_urgent( $i ) ) {

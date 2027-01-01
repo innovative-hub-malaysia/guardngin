@@ -100,7 +100,7 @@ class GuardNgin_Admin {
 		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
 			$names[ $id ] = GuardNgin_Words::area( $id );
 		}
-		wp_localize_script( 'guardngin', 'guardngin', array( 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
+		wp_localize_script( 'guardngin', 'guardngin', array( 'going' => GuardNgin_Board::GOING, 'fixing' => GuardNgin_Board::FIXING, /* lane 155 */ 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
 	}
 
 	/** Stop when this is not an administrator who clicked on this page. */
@@ -186,7 +186,9 @@ class GuardNgin_Admin {
 			$names[] = GuardNgin_Runner::split( $part )[0];
 		}
 		$data = array( 'more' => null !== $again, 'again' => $names );
-		if ( $id ) {
+		if ( ! $id ) {
+			$data['done'] = GuardNgin_Fixes::did(); // lane 155
+		} else {
 			$log = GuardNgin_Fixes::log();
 			if ( $data['more'] && ! GuardNgin_Fixes::$fresh && end( $log )['ok'] ) {
 				$data['message'] = 'Fixed by itself: ' . end( $log )['message'];

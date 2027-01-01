@@ -97,6 +97,12 @@ class GuardNgin_Vault_Past {
 		),
 	);
 
+	/** lane 155. The column with the words of the mail server, in the same records. */
+	const WORDS = array( 'easywpsmtp_debug_events' => 'content', 'wpmailsmtp_debug_events' => 'content', 'post_smtp_logs' => 'success', 'fsmpt_email_logs' => 'response' );
+
+	/** lane 155. So many failed emails of one record are enough to say why they fail. */
+	const NEWEST = 500;
+
 	/**
 	 * The piece of time that is read now: from this Unix time on, and everything before $to is complete.
 	 *
@@ -935,6 +941,55 @@ class GuardNgin_Vault_Past {
 		sort( $out[0] );
 		sort( $out[1] );
 		return $out;
+	}
+
+	/**
+	 * lane 155. Why did the newest emails fail? The words of a mail server can hold addresses, so only the kind of each leaves this
+	 * function, see GuardNgin_Maillog::why().
+	 *
+	 * @param int $since Unix time.
+	 * @return array[] The oldest first: time, why (empty = nobody knows), and: 2 = it is proven to be the email of a form to its owner,
+	 *                 1 = it can be one, 0 = WordPress itself sent it.
+	 * @throws RuntimeException When the database gives an error.
+	 */
+	public static function reasons( $since ) {
+		global $wpdb;
+		$out   = array();
+		$forms = null;
+		foreach ( self::RECORDS as $table => $r ) {
+			if ( ! self::has( $table ) ) {
+				continue;
+			}
+			$has  = (array) $wpdb->get_col( "SHOW COLUMNS FROM `{$wpdb->prefix}$table`" ); // phpcs:ignore WordPress.DB
+			$text = self::WORDS[ $table ];
+			self::answered();
+			if ( ! in_array( $text, $has, true ) ) {
+				continue;
+			}
+			$forms = $forms ? $forms : self::forms();
+			$whose = $r['code'] ? ( in_array( $r['code'], $has, true ) ? "SUBSTR( {$r['code']}, 1, 500 )" : "''" ) : self::to( array_intersect( $r['to'], $has ), $forms );
+			$rows  = (array) $wpdb->get_results( "SELECT {$r['time'][0]}, SUBSTR( $text, 1, 2000 ), $whose FROM {$wpdb->prefix}$table WHERE {$r['bad']} ORDER BY id DESC LIMIT " . self::NEWEST, ARRAY_N ); // phpcs:ignore WordPress.DB
+			self::answered();
+			foreach ( $rows as $row ) {
+				$time = self::when( $row[0], $r['time'][1] );
+				if ( $time >= $since ) {
+					$is    = $r['code'] ? self::code( (string) $row[2], $forms ) : array( (int) $row[2], 1 );
+					$out[] = array( $time, GuardNgin_Maillog::why( $row[1] ), $is[0] ? 2 : ( $is[1] ? 1 : 0 ) );
+				}
+			}
+		}
+		sort( $out );
+		return $out;
+	}
+
+	/**
+	 * lane 155. First letter and domain of every address that a form of this website sends to.
+	 *
+	 * @return string[] See GuardNgin_Maillog::mask().
+	 */
+	public static function masks() {
+		$forms = self::forms();
+		return array_values( array_unique( array_filter( array_map( array( 'GuardNgin_Maillog', 'mask' ), array_merge( $forms[ self::CF7 ], $forms[ self::DIVI ] ) ) ) ) );
 	}
 
 	/**

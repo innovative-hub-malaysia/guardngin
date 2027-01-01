@@ -210,7 +210,9 @@ function output_site( $pages, $broken = '' ) {
 		if ( $broken && ( $on( 'https' ) || $on( 'still' ) || $on( 'videos' ) ) ) {
 			return 'code' === $broken ? $out( 500 ) : $out( 200, 'half' === $broken ? substr( $html, 0, 100 ) : $pages[ $path ] );
 		}
-		$GLOBALS['saved'][ $path ] = $html;
+		if ( ! strpos( $url, 'guardngin-look' ) ) { // lane 155: a page with something behind the "?" is not the saved one.
+			$GLOBALS['saved'][ $path ] = $html;
+		}
 		return $out( 200, $html );
 	};
 }

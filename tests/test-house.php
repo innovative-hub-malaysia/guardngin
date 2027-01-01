@@ -314,7 +314,7 @@ group( 'one card: no button for what happens by itself', static function () {
 	$role     = $t::item( 'security-default-role', 'fix', 'Role', 'Detail.', 'default-role' );
 	$register = $t::item( 'security-registration', 'fix', 'Anyone', 'Detail.', 'registration-off' );
 	card_checked( 'security', array( $role ) );
-	same( 'button: none', array( 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press &quot;Check this area&quot;.' ) + substr_count( GuardNgin_Admin::card( 'security' ), 'GuardNgin does this by itself in the next round. To have it now, press "Check this area".' ) ) );
+	same( 'button: none', array( 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'No button needed: GuardNgin does this by itself after the next check. To have it now, press &quot;Check this area&quot;.' ) + substr_count( GuardNgin_Admin::card( 'security' ), 'No button needed: GuardNgin does this by itself after the next check. To have it now, press "Check this area".' ) ) );
 	same( 'button: the top does not promise a click', array( 1, 0 ), array( preg_match( '~<b><span class="screen-reader-text">Working well: </span>GuardNgin is on it</b>~', GuardNgin_Board::board() ), substr_count( gn_above( GuardNgin_Board::board() ), 'data-do="fix"' ) ) );
 	card_checked( 'security', array( $register ) );
 	same( 'button: a person decides', array( 1, 0, 1 ), array( $button( 'security' ), substr_count( GuardNgin_Admin::card( 'security' ), 'by itself' ), substr_count( gn_above( GuardNgin_Board::board() ), 'data-do="fix"' ) ) );

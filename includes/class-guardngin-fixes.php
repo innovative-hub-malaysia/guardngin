@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -106,9 +106,6 @@ class GuardNgin_Fixes {
 	 */
 	const TRIES = 3;
 
-	/** lane memory: so the messages begin or end when the website broke off in the test, or GuardNgin itself. See more_room(). */
-	const BROKE = '~answers 5\d\d|with an error|did not open|not as good as before|no (?:clear )?answer|could not be tested|^PHP stopped|stopped every time|broke off|was interrupted~';
-
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
 
@@ -120,6 +117,9 @@ class GuardNgin_Fixes {
 		// lane memory
 		'GuardNgin raises it by itself and tests the website.' => 'Ask the hosting company to raise memory_limit to 256M, for the PHP version the website uses. Many hosting panels have a page for this.',
 	);
+
+	/** lane 155: a line says this from its start, until the fix is at its end. */
+	const DIED = 'PHP stopped during this fix.';
 
 	/** Fixes that change another .htaccess, or test the website in steps. Their point is looked at again also when they did not work: then it says why. */
 	const FILES = array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'https-address', 'force-https', 'known-files' );
@@ -179,6 +179,7 @@ class GuardNgin_Fixes {
 			'vault-told'         => array( 'title' => 'The client has these enquiries now', 'auto' => false, 'undo' => true ),
 			'vault-partly-told'  => array( 'title' => 'Somebody looked at the enquiries of which one email failed', 'auto' => false, 'undo' => true ),
 			'vault-past-told'    => array( 'title' => 'The client has the old enquiries now', 'auto' => false, 'undo' => true ),
+			'mailbox-space'      => array( 'title' => 'There is space in the mailbox again', 'auto' => false, 'undo' => true ), // lane 155
 			'email-inbox'        => array( 'title' => 'It arrived in the Inbox', 'auto' => false, 'undo' => true ),
 			'email-spam'         => array( 'title' => 'It landed in Spam', 'auto' => false, 'undo' => true ),
 			'email-nothing'      => array( 'title' => 'Nothing arrived', 'auto' => false, 'undo' => true ),
@@ -201,6 +202,7 @@ class GuardNgin_Fixes {
 			// does not switch the whole thing off.
 			'redirect-found'     => array( 'title' => 'Old addresses lead to the page with the same name', 'auto' => false, 'undo' => true ),
 			'redirect-tidy'      => array( 'title' => 'Put the list of redirects in order', 'auto' => false, 'undo' => true ),
+			'redirect-okay'      => array( 'title' => 'These redirects to another website are right', 'auto' => false, 'undo' => true ), // lane 155
 			'redirect-move'      => array( 'title' => 'Take the redirects over from the plugin Redirection', 'auto' => false, 'undo' => true, 'careful' => 'Redirection is switched on again, and the redirects that came from it go out of GuardNgin. Go on?' ),
 			// lane memory
 			'more-memory'        => array( 'title' => 'Give pages for visitors 256 MB of memory', 'auto' => true, 'undo' => true, 'night' => true ),
@@ -239,7 +241,9 @@ class GuardNgin_Fixes {
 		if ( $going && ! self::is_mine( $going ) ) {
 			return null; // The timer goes on with it.
 		}
+		GuardNgin_Breaks::look(); // lane 155
 		$todo  = array();
+		$ids   = array();
 		$id    = $going;
 		// Also without a card a person can have started this.
 		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
@@ -266,21 +270,41 @@ class GuardNgin_Fixes {
 				if ( ! $on && $day && in_array( $i['fix'], self::HTTPS, true ) ) {
 					continue; // Everybody must log in once more. The next night does it.
 				}
+				if ( ! $on && GuardNgin_Breaks::is_for_night( $i['fix'] ) ) {
+					continue; // lane 155: perhaps the server refuses it, and then visitors get an error while it is tested.
+				}
 				$todo[ $i['fix'] ][] = $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
-				if ( ! $id && ( ! $card || ( $card === $module && ! self::tried_after( $i['fix'], isset( $i['time'] ) ? $i['time'] : $r['time'] ) ) ) ) {
-					$id = $i['fix'];
+				if ( ! $card || ( $card === $module && ! self::tried_after( $i['fix'], isset( $i['time'] ) ? $i['time'] : $r['time'] ) ) ) {
+					$ids[] = $i['fix'];
 				}
 			}
 		}
+		// lane 155: what gives the website more memory first, and nothing that tests it while it breaks off by itself.
+		GuardNgin_Breaks::$asked = false;
+		$id = $id ? $id : GuardNgin_Breaks::choose( $ids, (bool) array_filter( GuardNgin_Breaks::FIRST, array( __CLASS__, 'is_open' ) ) );
+		if ( $id && GuardNgin_Breaks::$asked && GuardNgin_Job::left() < GuardNgin_Job::HARD ) {
+			self::$fresh = true;
+			return array(); // The next request knows the answer, and has all its time for the fix.
+		}
 		if ( ! $id ) {
-			return null;
+			// The saved pages go now, one time for all repairs of this round. The checks that follow see the new ones.
+			if ( GuardNgin_Once::end() ) {
+				return null;
+			}
+			self::$fresh = true;
+			return array();
 		}
 		if ( 'webp-rule' === $id && ! in_array( 'pictures', $todo[ $id ], true ) ) {
 			// Only now it is known that browsers get the copies: then this step says how far the old pictures are.
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
-		$r = self::apply( $id, 'automatic', $card );
+		GuardNgin_Once::$round = true; // lane 155
+		try {
+			$r = self::apply( $id, 'automatic', $card );
+		} finally {
+			GuardNgin_Once::$round = false;
+		}
 		if ( ! empty( $r['half'] ) || self::$fresh ) {
 			return array();
 		}
@@ -327,7 +351,7 @@ class GuardNgin_Fixes {
 	 * @return array|null Line of the log. Null also when it is tried again every night: that is no work for a person yet.
 	 */
 	public static function failed( $id ) {
-		if ( self::soon( $id ) ) {
+		if ( self::soon( $id ) || GuardNgin_Breaks::waits( $id ) || GuardNgin_Breaks::is_for_night( $id ) /* lane 155 */ ) {
 			return null;
 		}
 		$last = null;
@@ -361,6 +385,13 @@ class GuardNgin_Fixes {
 			return $i;
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
+		// lane 155: the website breaks off by itself, so nobody can say now if this works. Or it waits for the night after the update.
+		if ( 'fix' === $i['status'] && ! $off && ! empty( self::all()[ $i['fix'] ]['auto'] ) ) {
+			$night = GuardNgin_Breaks::is_for_night( $i['fix'] );
+			if ( $night || GuardNgin_Breaks::waits( $i['fix'] ) ) {
+				return array_merge( $i, array( 'held' => true, 'at_night' => $night, 'detail' => trim( GuardNgin_Breaks::say( $i['fix'] ) . ' ' . $i['detail'] ) ) );
+			}
+		}
 		if ( 'fix' === $i['status'] && ( ! $off || self::comes_back( $off ) ) && ! empty( self::all()[ $i['fix'] ]['auto'] ) && self::rounds( $i['id'] ) >= self::PATIENCE ) {
 			$i['late'] = true;
 			if ( ! in_array( $i['fix'], self::DOORS, true ) ) {
@@ -423,7 +454,7 @@ class GuardNgin_Fixes {
 		$now     = array();
 		foreach ( GuardNgin_Runner::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( ! $i['fix'] || empty( self::all()[ $i['fix'] ]['auto'] ) || in_array( $i['id'], $ignored, true ) || self::soon( $i['fix'] ) ) {
+				if ( ! $i['fix'] || empty( self::all()[ $i['fix'] ]['auto'] ) || in_array( $i['id'], $ignored, true ) || self::soon( $i['fix'] ) || GuardNgin_Breaks::waits( $i['fix'] ) /* lane 155 */ ) {
 					continue;
 				}
 				$off = self::off( $i['fix'] );
@@ -431,7 +462,7 @@ class GuardNgin_Fixes {
 					continue;
 				}
 				$n = isset( $was[ $i['id'] ] ) ? (int) $was[ $i['id'] ] : 0;
-				$n = $day && ( self::question( $i['fix'] ) || in_array( $i['fix'], self::HTTPS, true ) ) ? $n : $n + 1;
+				$n = $day && ( self::question( $i['fix'] ) || in_array( $i['fix'], self::HTTPS, true ) ) || GuardNgin_Breaks::is_for_night( $i['fix'] ) /* lane 155 */ ? $n : $n + 1;
 				$n && $now[ $i['id'] ] = $n;
 			}
 		}
@@ -538,37 +569,124 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * lane memory: a page had too little memory, and now it has more. What did not work because the website broke off in its test is tried again
-	 * in this round. Not what a person took back, and not what failed for another reason.
+	 * lane memory: a page had too little memory, and now it has more. What waited for that, and what did not work because the website broke off in
+	 * its test, is tried again in this round.
 	 */
 	public static function more_room() {
-		$broke = static function ( $id, $message ) {
-			return GuardNgin_Memory::FIX !== $id && preg_match( self::BROKE, $message );
-		};
-		$again = false;
-		$off   = get_option( self::OFF, array() );
-		foreach ( is_array( $off ) ? $off : array() as $id => $o ) {
-			if ( 'failed' === $o['why'] && $broke( $id, $o['message'] ) ) {
-				self::stop( $id, '' );
-				$again = true;
+		GuardNgin_Breaks::over( true );
+	}
+
+	/**
+	 * lane 155: automatic fixes of the last day in which PHP stopped before they had changed something.
+	 *
+	 * @return array Fix => time of its last try.
+	 */
+	public static function died() {
+		$out = array();
+		foreach ( self::log() as $l ) {
+			$out[ $l['fix'] ] = self::DIED === $l['message'] && 'automatic' === $l['by'] && ! $l['ok'] && empty( $l['room'] ) && $l['time'] > time() - DAY_IN_SECONDS ? $l['time'] : 0;
+		}
+		return array_filter( $out );
+	}
+
+	/**
+	 * lane 155: how often was this fix excused since it worked the last time? A website can break off and refuse the change too.
+	 *
+	 * @param string $id Fix.
+	 * @return int
+	 */
+	private static function excused( $id ) {
+		$n = 0;
+		foreach ( self::log() as $l ) {
+			if ( $l['fix'] === $id ) {
+				$n = $l['ok'] ? 0 : $n + ( empty( $l['room'] ) ? 0 : 1 );
 			}
 		}
-		// The line of its try stays, and does not count for this round. The rules in uploads/.htaccess have only such a line.
+		return $n;
+	}
+
+	/**
+	 * lane 155: this fix did not work, and the website gives the same error without the change. So that says nothing about the fix.
+	 * But only until the last of GuardNgin_Breaks::TRIES: then it is off as any other that failed, and a person has to look.
+	 *
+	 * @param string $id Fix.
+	 * @return bool False = it is not tried again soon, or its last try ended in another way.
+	 */
+	public static function excuse( $id ) {
+		$log  = self::log();
+		$last = null;
+		$old  = false;
+		foreach ( $log as $n => $l ) {
+			if ( $l['fix'] === $id ) {
+				$old  = null !== $last && ! empty( $log[ $last ]['room'] );
+				$last = $n;
+			}
+		}
+		if ( null === $last || $log[ $last ]['ok'] || $log[ $last ]['undone'] || isset( $log[ $last ]['open'] ) || ! empty( $log[ $last ]['room'] ) ) {
+			return false;
+		}
+		$off = self::waits( $id );
+		if ( self::excused( $id ) >= GuardNgin_Breaks::TRIES - 1 || ( $off && ! $off['until'] && ! empty( self::all()[ $id ]['night'] ) ) ) {
+			return false; // The second one: see only_a_person().
+		}
+		// room = it does not count as tried, see next(). again = one such line in History is enough.
+		$log[ $last ] = array_merge( $log[ $last ], array( 'room' => true, 'message' => rtrim( $log[ $last ]['message'] ) . ' The website gives an error without this change too, so GuardNgin tries it again later.' ), $old ? array( 'again' => true ) : array() );
+		update_option( self::LOG, $log, false );
+		self::forget( $id );
+		return true;
+	}
+
+	/**
+	 * lane 155: the website does not break off any more. What did not work only because of that is tried again: not what a person took back,
+	 * not what only a person may start again (until = 0), and not what failed for another reason. One more try after those of excuse(), not
+	 * one each time that this is called.
+	 *
+	 * @return string[] These fixes.
+	 */
+	public static function free() {
 		$log  = self::log();
 		$last = array();
 		foreach ( $log as $n => $l ) {
 			$last[ $l['fix'] ] = $n;
 		}
-		foreach ( $last as $id => $n ) {
-			$l = $log[ $n ];
-			if ( 'automatic' === $l['by'] && ! $l['ok'] && ! isset( $l['open'] ) && empty( $l['half'] ) && empty( $l['room'] ) && $l['time'] > time() - WEEK_IN_SECONDS && $broke( $id, $l['message'] ) ) {
-				$log[ $n ]['room'] = true;
-				$again             = true;
+		$ids = array();
+		$off = get_option( self::OFF, array() );
+		$off = is_array( $off ) ? $off : array();
+		foreach ( $off as $id => $o ) {
+			if ( 'failed' === $o['why'] && $o['until'] && ! in_array( $id, GuardNgin_Breaks::FIRST, true ) && self::excused( $id ) < GuardNgin_Breaks::TRIES && preg_match( GuardNgin_Breaks::SAID, $o['message'] ) ) {
+				$ids[] = $id;
 			}
 		}
-		if ( $again ) {
+		// The rules in uploads/.htaccess have only the line.
+		foreach ( array_diff_key( $last, array_filter( $off, static function ( $o ) {
+			return ! $o['until'];
+		} ), array_flip( GuardNgin_Breaks::FIRST ) ) as $id => $n ) {
+			$l = $log[ $n ];
+			if ( 'automatic' === $l['by'] && ! $l['ok'] && ! $l['undone'] && ! isset( $l['open'] ) && empty( $l['half'] ) && empty( $l['room'] ) && self::excused( $id ) < GuardNgin_Breaks::TRIES && preg_match( GuardNgin_Breaks::SAID, $l['message'] ) ) {
+				$log[ $n ]['room'] = true;
+				$ids[]             = $id;
+			}
+		}
+		if ( $ids ) {
 			update_option( self::LOG, $log, false );
-			GuardNgin_Schedule::round_soon();
+			$ids = array_values( array_unique( $ids ) );
+			array_map( array( __CLASS__, 'forget' ), $ids );
+		}
+		return $ids;
+	}
+
+	/**
+	 * lane 155: forget that a fix failed. What a person took back stays so.
+	 *
+	 * @param string $id Fix.
+	 */
+	private static function forget( $id ) {
+		$off = self::waits( $id );
+		if ( $off && 'failed' === $off['why'] ) {
+			self::stop( $id, '' );
+		}
+		if ( isset( self::RULES[ $id ] ) ) {
+			GuardNgin_Rules::forget( self::RULES[ $id ] );
 		}
 	}
 
@@ -625,6 +743,21 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * lane 155. How many things did GuardNgin repair after the end of the last round? Each fix once, and not one that only looked once more.
+	 *
+	 * @return int
+	 */
+	public static function did() {
+		$out = array();
+		foreach ( self::since() as $l ) {
+			if ( $l['ok'] && ! $l['undone'] && empty( $l['quiet'] ) && empty( $l['half'] ) ) {
+				$out[ $l['fix'] ] = true;
+			}
+		}
+		return count( $out );
+	}
+
+	/**
 	 * Run one fix and write it down, also when it stops with an error.
 	 *
 	 * @param string $id Fix.
@@ -662,6 +795,7 @@ class GuardNgin_Fixes {
 		$off             = get_option( self::OFF, array() );
 		self::$fresh     = false;
 		self::$line      = $line;
+		GuardNgin_Tools::$broke = 0; // lane 155
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
 		self::write( $line );
 		$night = ! empty( $all[ $id ]['night'] );
@@ -704,6 +838,7 @@ class GuardNgin_Fixes {
 			unset( $r['later'] );
 			self::write( array_merge( $line, $r ) );
 			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS );
+			GuardNgin_Breaks::after( $id, null ); // lane 155
 			GuardNgin_Schedule::go_on();
 			return $r;
 		}
@@ -748,6 +883,7 @@ class GuardNgin_Fixes {
 		self::write( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ) );
 		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night );
 		self::settled();
+		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
 		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
 		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
 		return $r;
@@ -838,6 +974,7 @@ class GuardNgin_Fixes {
 	private static function end_line( $line, $say ) {
 		$tries      = (int) $line['open'];
 		self::$line = null;
+		GuardNgin_Tools::$broke = 0; // lane 155
 		if ( $tries >= 2 * self::TRIES ) {
 			unset( $line['open'] );
 			$names = isset( $line['new']['folders'] ) ? preg_filter( '~^~', 'uploads/', $line['new']['folders'] ) : ( isset( $line['new']['tables'] ) ? $line['new']['tables'] : array() );
@@ -952,7 +1089,7 @@ class GuardNgin_Fixes {
 			'fix'     => $id,
 			'by'      => $by ? $by : self::who(),
 			'ok'      => false,
-			'message' => 'PHP stopped during this fix.',
+			'message' => self::DIED,
 			'old'     => null,
 			'new'     => null,
 			'undone'  => 0,
@@ -1309,6 +1446,10 @@ class GuardNgin_Fixes {
 			}
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			if ( 'mailbox-space' === $line['fix'] ) { // lane 155
+				$r = GuardNgin_Mail_Why::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( preg_match( '~^(?:vault|email)-~', $line['fix'] ) ) {
@@ -1806,6 +1947,11 @@ class GuardNgin_Fixes {
 		return GuardNgin_Vault_Work::told( 'past' );
 	}
 
+	/** lane 155. The full mailbox has space again. */
+	private static function do_mailbox_space() {
+		return GuardNgin_Mail_Why::space();
+	}
+
 	/** The three answers of a person: did the test email arrive? */
 	private static function do_email_inbox() {
 		return GuardNgin_Way::say( 'email-inbox' );
@@ -1904,6 +2050,11 @@ class GuardNgin_Fixes {
 	/** lane redirect: chains and circles. @return array */
 	private static function do_redirect_tidy() {
 		return GuardNgin_Redirect_Care::tidy_now();
+	}
+
+	/** lane 155: a person says yes again after new security keys. @return array */
+	private static function do_redirect_okay() {
+		return GuardNgin_Redirect_Care::okay();
 	}
 
 	/** lane redirect: from the plugin Redirection. @return array */

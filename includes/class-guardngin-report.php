@@ -580,6 +580,9 @@ class GuardNgin_Report {
 			foreach ( get_users( array( 'role' => 'administrator', 'fields' => array( 'user_login' ), 'number' => 200 ) ) as $u ) {
 				$all[] = $u->user_login;
 			}
+			// lane 155
+			require_once __DIR__ . '/class-guardngin-strong.php';
+			$all = array_merge( $all, array_column( (array) GuardNgin_Strong::others(), 'user_login' ) );
 			self::$logins = array();
 			foreach ( array_unique( $all ) as $login ) {
 				if ( strlen( $login ) > 2 && preg_match( '~~u', $login ) ) {

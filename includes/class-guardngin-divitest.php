@@ -267,12 +267,20 @@ class GuardNgin_Divitest {
 		if ( ! $this->locate() && ! $this->is['page'] ) {
 			return array( 'why' => 'GuardNgin still looks for its page. Send the test again.', 'try' => true );
 		}
+		if ( isset( $this->is['found'] ) && ! $this->is['found'] && $this->is['part'] && GuardNgin_Places::is_dark( $this->thing()[0] ) ) {
+			// lane 155: nobody knows that it is on no page, so the next nights look again.
+			$this->view = array( 'why' => 'It is in a part that the theme shows by conditions. GuardNgin did not see it yet, and a page where it can be did not open.', 'try' => true );
+			return $this->view;
+		}
 		if ( isset( $this->is['found'] ) && ! $this->is['found'] ) {
 			$this->view = array( 'why' => 'It is in a part that the theme shows by conditions. GuardNgin did not see it on the pages that it opened, such as the home page, so its page is not known.', 'try' => false );
 			return $this->view;
 		}
 		// No saved page has this address, so WordPress makes the page new.
 		$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_form', wp_rand( 100000, 999999 ), $this->url() ), array( 'timeout' => GuardNgin_Job::cap( 20 ) ) );
+		if ( $r['code'] >= 500 && GuardNgin_Job::more( 8 ) ) { // lane 155: a website that breaks off now and then often answers the second time.
+			$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_form', wp_rand( 100000, 999999 ), $this->url() ), array( 'timeout' => GuardNgin_Job::cap( 20 ) ) );
+		}
 		if ( 200 !== $r['code'] ) {
 			$this->view = array( 'why' => 'Its page could not be read: ' . $this->url() . ' ' . GuardNgin_Tools::answer( $r ) . '.', 'try' => true );
 			return $this->view;

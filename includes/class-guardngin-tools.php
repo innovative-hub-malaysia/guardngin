@@ -45,6 +45,8 @@ class GuardNgin_Tools {
 			'security-file-mods'     => 'hosting',
 			'security-debug'         => 'hosting',
 			'security-mu-plugins'    => 'hosting',
+			'security-php-opened'    => 'hosting', // lane 155
+			'files-uploads-opened'   => 'hosting', // lane 155
 			'security-dropins'       => 'hosting',
 			'security-ssl'           => 'hosting',
 			'security-headers'       => 'hosting',
@@ -122,6 +124,7 @@ class GuardNgin_Tools {
 			'redirect-two', // lane redirect.
 			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
 			'pictures-timer', // lane pictures-late
+			'security-php-look', // lane 155
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);
@@ -233,6 +236,12 @@ class GuardNgin_Tools {
 		return is_plugin_active( $file );
 	}
 
+	/** lane 155: so often the website answered with an error of the server, see GuardNgin_Breaks::after(). @var int */
+	public static $broke = 0;
+
+	/** lane 155: the pages that gave such an error in this request: path => true. Not 503: a service in front of the website says that too. @var array */
+	public static $errors = array();
+
 	/**
 	 * Read a page of this site as a visitor. A redirect is followed only while it stays on this site:
 	 * otherwise a page could send the server to an address inside the network of the hosting.
@@ -267,6 +276,11 @@ class GuardNgin_Tools {
 			$go   = $to && $hops-- > 0 && self::same_site( $to );
 			$url  = $go ? $to : $url;
 		} while ( $go );
+		// lane 155.
+		self::$broke += $code >= 500 ? 1 : 0;
+		if ( $code >= 500 && 503 !== $code ) {
+			self::$errors[ (string) wp_parse_url( $url, PHP_URL_PATH ) ] = true;
+		}
 		return array( 'code' => $code, 'body' => (string) wp_remote_retrieve_body( $r ), 'headers' => $h, 'error' => '', 'slow' => 0 );
 	}
 

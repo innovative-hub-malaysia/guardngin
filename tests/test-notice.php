@@ -67,9 +67,9 @@ group( 'who: every point is decided', static function () {
 		'forms-page-*', 'forms-test-*', 'forms-whatsapp',
 		'content-links', 'content-no-picture', 'content-pictures', 'content-parts', 'content-shown',
 		'maillog', 'maillog-enquiries',
-		'vault', 'vault-unsent', 'vault-partly', 'vault-past',
+		'vault', 'vault-unsent', 'vault-partly', 'vault-past', /* lane 155 */ 'vault-mailbox', 'vault-limit',
 		// lane redirect
-		'redirect-dead', 'redirect-circle', 'redirect-other',
+		'redirect-dead', 'redirect-circle', 'redirect-other', /* lane 155 */ 'redirect-keys',
 		// An enquiry, an order or the backup can get lost, see test-loud.php.
 		'backup-plugin', 'backup-schedule-*', 'content-slow', 'content-robots', 'forms-config-*', 'security-aios-off', 'security-aios-keys', 'settings-address', 'settings-admin-email', 'email-way',
 	);

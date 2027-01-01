@@ -34,6 +34,9 @@ class GuardNgin_New_Address {
 	/** Name of the timer, and of the call. */
 	const HOOK = 'guardngin_new_address';
 
+	/** lane 155. The key of the call comes in this header. */
+	const KEY = 'X-GuardNgin-Key';
+
 	/** The message of WP Rocket, and what it knows as the address. Both are in base64. */
 	const MESSAGE = 'rocket_domain_changed';
 	const KNOWN   = 'wp_rocket_last_base_url';
@@ -224,12 +227,14 @@ class GuardNgin_New_Address {
 	 */
 	private static function call( $file, $args ) {
 		guardngin_load_checks();
-		return GuardNgin_Tools::get( admin_url( $file . '?action=' . self::HOOK . '&key=' . self::note()['key'] ), $args );
+		// lane 155: the key in a header. The address of a request stands in the log of the server.
+		return GuardNgin_Tools::get( admin_url( $file . '?action=' . self::HOOK ), $args + array( 'headers' => array( self::KEY => self::note()['key'] ) ) );
 	}
 
 	/** The call has come in. Only with the key, so nobody else can load the server with it. */
 	public static function called() {
-		$key  = isset( $_GET['key'] ) && is_string( $_GET['key'] ) ? $_GET['key'] : ''; // phpcs:ignore WordPress.Security -- a key of its own, only compared.
+		$name = 'HTTP_' . strtoupper( str_replace( '-', '_', self::KEY ) );
+		$key  = isset( $_SERVER[ $name ] ) && is_string( $_SERVER[ $name ] ) ? $_SERVER[ $name ] : ''; // phpcs:ignore WordPress.Security -- a key of its own, only compared.
 		$note = self::note();
 		$is   = $note && '' !== $note['key'] && hash_equals( $note['key'], $key );
 		if ( $is ) {

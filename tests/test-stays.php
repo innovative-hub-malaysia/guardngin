@@ -307,7 +307,7 @@ group( 'stays: a promise has an end', static function () {
 	};
 	$html  = static function ( $id = 'cache' ) {
 		$h = GuardNgin_Admin::card( $id );
-		return array( substr_count( $h, 'GuardNgin does this by itself in the next round' ), substr_count( $h, 'rounds it is still not done' ), substr_count( $h, 'data-do="fix"' ) );
+		return array( substr_count( $h, 'GuardNgin does this by itself after the next check' ), substr_count( $h, 'rounds it is still not done' ), substr_count( $h, 'data-do="fix"' ) );
 	};
 	$GLOBALS['options'] = array_diff_key( $kept, array( $F::OFF => 1, $F::LOG => 1, $F::ROUNDS => 1, 'guardngin_results' => 1 ) );
 	$GLOBALS['options'][ $S::LAST ] = array( 'daily' => time(), 'weekly' => time() );

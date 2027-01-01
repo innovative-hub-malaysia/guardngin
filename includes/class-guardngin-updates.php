@@ -41,6 +41,9 @@ class GuardNgin_Updates {
 	/** Option: what is known about the newest version. version, seen, time, urgent, ok (last answer of GitHub). */
 	const OFFER = 'guardngin_offer';
 
+	/** lane 155. Site option: the newest signed release that this website has seen. version, time (the signed one, never in the future). */
+	const NEWEST = 'guardngin_newest';
+
 	/** The websites are spread over this time. */
 	const SPREAD = 2 * DAY_IN_SECONDS;
 
@@ -156,6 +159,15 @@ class GuardNgin_Updates {
 		if ( is_wp_error( $answer ) || 200 !== (int) wp_remote_retrieve_response_code( $answer ) ) {
 			return self::refused( 'its signature is missing' );
 		}
+		// lane 155. The signature says "ours", not "the newest". With a stolen login at GitHub somebody could offer an older release again.
+		$o    = self::offer();
+		$info = $version === $o['version'] && $o['time'] ? $o : static::info( $version, $package );
+		if ( ! $info ) {
+			return self::refused( 'the signed time of its release is missing' );
+		}
+		if ( self::is_old( $version, $info['time'] ) ) {
+			return self::refused( 'this release is older than version ' . self::newest()['version'] . ', which this website has seen before' );
+		}
 		$file = is_string( $reply ) && '' !== $reply ? $reply : download_url( $package, 300 );
 		if ( is_wp_error( $file ) ) {
 			self::$why = GuardNgin_Text::short( $file->get_error_message() );
@@ -166,6 +178,41 @@ class GuardNgin_Updates {
 			return self::refused( 'its signature is wrong' );
 		}
 		return $file;
+	}
+
+	/**
+	 * lane 155. The newest signed release that this website has seen.
+	 *
+	 * @return array version and time.
+	 */
+	private static function newest() {
+		$n = get_site_option( self::NEWEST );
+		return is_array( $n ) && isset( $n['version'], $n['time'] ) ? array( 'version' => (string) $n['version'], 'time' => (int) $n['time'] ) : array( 'version' => '', 'time' => 0 );
+	}
+
+	/**
+	 * lane 155. Is this release older than one that this website has seen, by its version or by its signed time?
+	 *
+	 * @param string $version Version.
+	 * @param int    $time    Signed time of the release.
+	 * @return bool
+	 */
+	private static function is_old( $version, $time ) {
+		$n = self::newest();
+		return version_compare( $version, $n['version'], '<' ) || ( $version !== $n['version'] && $time < $n['time'] );
+	}
+
+	/**
+	 * lane 155. This website has seen a release. Only with a time that was signed. One from the future, of a wrong clock, counts as now: else
+	 * the next good one would be refused.
+	 *
+	 * @param string $version Version.
+	 * @param int    $time    Signed time of the release.
+	 */
+	private static function saw( $version, $time ) {
+		if ( $version !== self::newest()['version'] && ! self::is_old( $version, $time ) ) {
+			update_site_option( self::NEWEST, array( 'version' => $version, 'time' => min( $time, time() ) ) );
+		}
 	}
 
 	/**
@@ -468,7 +515,7 @@ class GuardNgin_Updates {
 
 	/**
 	 * Time and "urgent" of a release, from its signed file. Missing or not signed: not urgent, and the waiting time starts
-	 * when the version was seen here. This never says that a zip is good, see download().
+	 * when the version was seen here. This never says that a zip is good, see download(). Without it nothing is installed (lane 155).
 	 *
 	 * @param string $version Version.
 	 * @param string $package Address of the zip.
@@ -479,7 +526,11 @@ class GuardNgin_Updates {
 		if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) || ! preg_match( '~^(\d{10})\n([01])\n([\w+/=]+)\s*$~D', wp_remote_retrieve_body( $r ), $m ) ) {
 			return array();
 		}
-		return static::verified( self::info_message( $version, (int) $m[1], (int) $m[2] ), $m[3] ) ? array( 'time' => (int) $m[1], 'urgent' => (int) $m[2] ) : array();
+		if ( ! static::verified( self::info_message( $version, (int) $m[1], (int) $m[2] ), $m[3] ) ) {
+			return array();
+		}
+		self::saw( $version, (int) $m[1] );
+		return array( 'time' => (int) $m[1], 'urgent' => (int) $m[2] );
 	}
 
 	/**
@@ -500,6 +551,9 @@ class GuardNgin_Updates {
 	public static function upgraded() {
 		$o = self::offer();
 		update_option( self::OFFER, array( 'ok' => time() ) + $o, false );
+		if ( $o['time'] && GUARDNGIN_VERSION === $o['version'] ) {
+			self::saw( $o['version'], (int) $o['time'] ); // lane 155. Installed by a version that did not write it down.
+		}
 		$f = self::failure();
 		if ( ! $f || isset( $f['reach'] ) || empty( $f['back'] ) ) {
 			static::tell();
@@ -555,7 +609,7 @@ class GuardNgin_Updates {
 			return $t::item( $id, 'ask', 'WordPress took the new version of GuardNgin back', 'Version ' . $f['version'] . ', ' . wp_date( 'Y-m-d H:i', $f['time'] ) . ': the home page did not answer, or with an error, when WordPress opened it after the update.' . $has . ' ' . $next );
 		}
 		if ( $f ) {
-			return $t::item( $id, 'ask', 'GuardNgin could not update itself', ( $f['version'] ? 'Version ' . $f['version'] . ', ' : '' ) . wp_date( 'Y-m-d H:i', $f['time'] ) . ': ' . rtrim( $f['why'], '. ' ) . '.' . $has . ' WordPress tries again by itself. When the signature is missing or wrong, look at the release first and do not install it by hand.' );
+			return $t::item( $id, 'ask', 'GuardNgin could not update itself', ( $f['version'] ? 'Version ' . $f['version'] . ', ' : '' ) . wp_date( 'Y-m-d H:i', $f['time'] ) . ': ' . rtrim( $f['why'], '. ' ) . '.' . $has . ' WordPress tries again by itself. When the signature is missing or wrong, or the release is an older one, look at the release first and do not install it by hand.' );
 		}
 		$why = self::blocked();
 		if ( $why ) {

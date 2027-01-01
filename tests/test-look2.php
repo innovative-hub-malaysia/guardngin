@@ -712,6 +712,8 @@ group( 'nobody knows: no good news while something was not looked at', static fu
 		'house-tables-unread'     => 'The same, and the check says itself if it can look another time.',
 		'settings-admin-email'    => 'A question to a person, with a button.',
 		'email-way'               => 'The test was read.',
+		'vault-limit (late)'      => 'What is not known is the next enquiry. The point itself is always "To do", see GuardNgin_Mail_Why.', // lane 155
+		'vault-mailbox (late)'    => 'The same, with a button.', // lane 155
 		'pictures-timer'          => 'The timer was looked at. What is wrong is known, and it is work for a person.',
 	);
 	$bad  = array();
