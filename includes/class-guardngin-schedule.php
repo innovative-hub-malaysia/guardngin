@@ -889,7 +889,17 @@ class GuardNgin_Schedule {
 			return;
 		}
 		self::read_timers();
-		$at   = time() + ( wp_next_scheduled( self::PART ) ? 30 : 5 ) * MINUTE_IN_SECONDS;
+		self::early( wp_next_scheduled( self::PART ) ? 30 : 5 );
+	}
+
+	/**
+	 * lane 156: the next check comes in some minutes, when none comes sooner.
+	 *
+	 * @param int $minutes Minutes.
+	 */
+	public static function early( $minutes ) {
+		self::read_timers();
+		$at   = time() + $minutes * MINUTE_IN_SECONDS;
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! $next || $next > $at ) {
 			self::mark( 'early', $at );
@@ -1092,7 +1102,7 @@ class GuardNgin_Schedule {
 	private static function due() {
 		self::read_timers();
 		$out = array();
-		foreach ( array( self::HOOK, self::PART, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
+		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
 			$next = wp_next_scheduled( $hook );
 			if ( $next && $next <= time() + self::BREATH ) {
 				$out[] = $hook;

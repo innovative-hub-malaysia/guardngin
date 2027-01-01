@@ -152,7 +152,7 @@ class GuardNgin_Redirect_Page {
 		if ( 'move' === $what ) {
 			$r = GuardNgin_Redirect_Move::start( array_filter( explode( ' ', self::post( 'hosts' ) ) ) );
 		} elseif ( 'move-stop' === $what ) {
-			GuardNgin_Redirect_Move::cancel();
+			GuardNgin_Redirect_Move::stop(); // lane 156
 			$r = array( 'ok' => true, 'message' => 'Stopped. Redirection works as before.' );
 		} else {
 			$r = GuardNgin_Redirect_Move::part();

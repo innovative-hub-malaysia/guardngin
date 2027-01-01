@@ -144,6 +144,9 @@ class GuardNgin_Clean_Proof {
 		return in_array( 'house-gone-' . $slug, $ignored, true ) || ( isset( self::OLD_POINTS[ $what ] ) && in_array( self::OLD_POINTS[ $what ], $ignored, true ) );
 	}
 
+	/** What stops everything before the first look. */
+	const UNKNOWN = 'GuardNgin has not looked for signs of a break-in yet, or not for days.';
+
 	/**
 	 * Is there an open sign of a break-in? Then nothing is cleaned, because it can be a proof.
 	 *
@@ -153,7 +156,7 @@ class GuardNgin_Clean_Proof {
 	public static function alarm( $all_of_them = false ) {
 		$all = GuardNgin_Runner::results();
 		if ( empty( $all['hacked']['items'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
-			return 'GuardNgin has not looked for signs of a break-in yet, or not for days.';
+			return self::UNKNOWN;
 		}
 		$sign = self::sign( $all_of_them );
 		// lane 155: it says which one.

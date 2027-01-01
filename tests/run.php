@@ -256,6 +256,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'memory', 'raise',
 	// lane 156
 	'goes',
+	// lane resmush
+	'goesown',
 	// lane 155
 	'mailbox', 'breaks', 'once', 'did', 'gaps', 'strong',
 	// lane look156

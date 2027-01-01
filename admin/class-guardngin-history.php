@@ -343,15 +343,25 @@ class GuardNgin_History {
 		$quiet  = array();
 		$used   = array();
 		$before = 0;
+		// Two checks can be minutes apart, such as after two updates. Each event belongs to the one that is nearest in time.
+		$near = array();
+		foreach ( $events as $n => $e ) {
+			foreach ( $rounds as $k => $r ) {
+				$far = abs( $e['time'] - $r['time'] );
+				if ( $far <= self::NEAR && ( ! isset( $near[ $n ] ) || $far < $near[ $n ][1] ) ) {
+					$near[ $n ] = array( $k, $far );
+				}
+			}
+		}
 		foreach ( $rounds as $k => $r ) {
 			$news = array();
 			$told = array();
 			foreach ( $r['time'] >= $since ? $events : array() as $n => $e ) {
-				if ( $e['time'] <= $before - self::NEAR || $e['time'] > $r['time'] + self::NEAR ) {
+				if ( $e['time'] <= $before - self::NEAR || $e['time'] > $r['time'] + self::NEAR || ( isset( $near[ $n ] ) && $near[ $n ][0] > $k ) ) {
 					continue;
 				}
 				$told[ $e['type'] . ' ' . ( 'solved' === $e['type'] ? $e['title'] : $e['id'] ) ] = true;
-				if ( abs( $e['time'] - $r['time'] ) <= self::NEAR && ! isset( $used[ $n ] ) ) {
+				if ( isset( $near[ $n ] ) && $near[ $n ][0] === $k ) {
 					$used[ $n ] = true;
 					$news[]     = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'] );
 				}

@@ -50,6 +50,7 @@ foreach ( array(
 		$GLOBALS['options']['active_plugins'] = array_values( array_diff( (array) get_option( 'active_plugins', array() ), array( $file ) ) );
 	},
 	'activate_plugin'          => static function ( $file ) {
+		empty( $GLOBALS['on_activate'] ) || $GLOBALS['on_activate']( $file ); // lane 156: the file of the plugin runs first.
 		$GLOBALS['options']['active_plugins'][] = $file;
 	},
 ) as $gn_name => $gn_f ) {
@@ -1553,11 +1554,13 @@ group( 'redirect: after the move', static function () {
 	};
 	$at  = $m::since();
 	same( 'off: the time is the one of the change', true, $at > time() - 60 );
-	same( 'off: not in the list on the first day', array( '', 'Redirection is switched off and stays until ' . $day( $at + DAY_IN_SECONDS ) . ': Undo needs its list. GuardNgin has its redirects since ' . $day( $at ) . '.' ), $m::off( 'Redirection' ) );
-	$age( 0.9 );
-	same( 'off: also not some hours later', '', $m::off( 'Redirection' )[0] );
+	$tests = array( '', 'Redirection is switched off and stays until GuardNgin has tested its addresses. GuardNgin has its redirects since ' . $day( $at ) . '.' );
+	same( 'off: not in the list before its addresses are tested', $tests, $m::off( 'Redirection' ) );
+	$age( 15 );
+	same( 'off: also not some days later', '', $m::off( 'Redirection' )[0] );
+	$GLOBALS['options'][ $m::STATE ]['proved'] = time();
 	$at = $age( 15 );
-	same( 'off: after that day, and where its redirects are', array( 'Redirection (its redirects are in GuardNgin since ' . $day( $at ) . ')', '' ), $m::off( 'Redirection' ) );
+	same( 'off: after the test, and where its redirects are', array( 'Redirection (its redirects are in GuardNgin since ' . $day( $at ) . ')', '' ), $m::off( 'Redirection' ) );
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/later/' WHERE id = 1" );
 	same( 'off: its list is another one now', array( 'Redirection (somebody changed its list after GuardNgin took it over on ' . $day( $at ) . ', so look at it first)', '' ), $m::off( 'Redirection' ) );
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET url = '/a/' WHERE id = 1" );
@@ -1919,7 +1922,7 @@ group( 'redirect: visitors from advertisements', static function () {
 	};
 	$r     = $take( array( $exact, array( 'url' => '/c/' ) ) );
 	same( 'tags: only now, and only what was exact', array( true, array( 'track', 'any' ) ), array( $r['ok'], $is() ) );
-	same( 'tags: the message says how many', 1, preg_match( '~Redirection is off\. 1 redirect works for visitors from advertisements too now \(gclid, utm_source and other such tags\)\. They found nothing there before\. It is still~', $r['message'] ) );
+	same( 'tags: the message says how many', 1, preg_match( '~Redirection is off\. 1 redirect works for visitors from advertisements too now \(gclid, utm_source and other such tags\)\. They found nothing there before\. GuardNgin tests~', $r['message'] ) );
 	same( 'tags: the new address gets them, and another query still does not count', array( "301 $u/n1/?gclid=x", "301 $u/n1/?gclid=a%2Fb&utm_source=x", '404', '404' ), array_map( 'redirect_to', array( '/a/?gclid=x', '/a/?gclid=a%2Fb&utm_source=x', '/a/?y=1', '/a/?y=1&gclid=x' ) ) );
 	$log = GuardNgin_Fixes::log();
 	same( 'tags: Undo of the move', array( true, 'one', array() ), array( GuardNgin_Fixes::undo( end( $log )['key'] )['ok'], $m::here(), $is() ) );
@@ -2040,14 +2043,17 @@ group( 'redirect: the move', static function () {
 	GuardNgin_Clean_List::$points = true;
 	same( 'tables: before the end the clean-up does not know them', array( array( false, false, false ), false ), array( $ready(), redirect_gone( true ) ) );
 	$run();
-	// lane missing: Undo needs its list, so for a day nobody offers to delete it, also not when the plugin is deleted already.
+	// lane missing: Undo needs its list, so until the test is over nobody offers to delete it, also not when the plugin is deleted already.
+	$prove = static function ( $time = null ) use ( $m ) {
+		$GLOBALS['options'][ $m::STATE ]['proved'] = null === $time ? time() : $time;
+	};
 	$age = static function ( $days ) use ( $m ) {
 		$GLOBALS['options'][ $m::STATE ]['time'] = time() - (int) ( $days * DAY_IN_SECONDS );
 	};
-	same( 'tables: not on the first day', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
-	$age( 0.9 );
-	same( 'tables: not some hours later', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
-	$age( 1 );
+	same( 'tables: not before the test', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
+	$age( 3 );
+	same( 'tables: not some days later', array( array( false, false, false ), false, array( 'wp_yarpp_x' ) ), array( $ready(), redirect_gone( true ), $gone() ) );
+	$prove();
 	same( 'tables: after it, and the plugin is deleted, it does', array( true, true, true ), $ready() );
 	same( 'tables: with the plugin itself nothing is offered', array( false, true ), array( redirect_gone( false ), redirect_gone( true ) ) );
 	same( 'tables: the other ones were always ready', true, GuardNgin_Clean_List::ready( 'yarpp' ) );
@@ -2066,21 +2072,22 @@ group( 'redirect: the move', static function () {
 		return array( $n, $is );
 	};
 	$moved = (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM wp_guardngin_redirects WHERE active = 1 AND made = 'move'" );
-	same( 'goes: everything is as on the day of the change', array( '', '', true, array( $moved, null ) ), array( $m::stays(), $m::stays( false ), $moved > 1, $every() ) );
+	same( 'goes: everything is as on the day of the change', array( '', true, array( $moved, null ) ), array( $m::stays(), $moved > 1, $every() ) );
 	same( 'goes: not more addresses than after the change', null, $m::answers( $m::LAST ) );
 	$sql = static function ( $change, $back ) use ( $m ) {
 		$GLOBALS['wpdb']->query( $change );
-		$why = array( $m::stays(), $m::stays( false ) );
+		$why = $m::stays();
 		$GLOBALS['wpdb']->query( $back );
-		return array( $why[0] === $why[1] ? $why[0] : $why, $m::stays() );
+		return array( $why, $m::stays() );
 	};
-	$age( 0.9 );
-	same( 'goes: not on the same day, but a person can do it', array( 'GuardNgin took its redirects over less than 24 hours ago', '' ), array( $m::stays(), $m::stays( false ) ) );
-	$age( -3 );
-	same( 'goes: the day of the change is in the future, so the clock is wrong', 'GuardNgin took its redirects over less than 24 hours ago', $m::stays() );
+	$age( 0.01 );
+	same( 'goes: on the same day too', '', $m::stays() );
+	$prove( 0 );
+	same( 'goes: not before the test', 'GuardNgin still tests its addresses', $m::stays() );
+	$prove();
 	$age( 15 );
 	update_option( 'active_plugins', array( $m::PLUGIN ) );
-	same( 'goes: somebody switched it on again', array( 'somebody switched it on again', 'somebody switched it on again' ), array( $m::stays(), $m::stays( false ) ) );
+	same( 'goes: somebody switched it on again', 'somebody switched it on again', $m::stays() );
 	update_option( 'active_plugins', array() );
 	$say_list = 'its list is another one than on ' . wp_date( 'j F Y', time() - 15 * DAY_IN_SECONDS ) . ', when GuardNgin took it over, or nobody can read it';
 	same( 'goes: somebody changed a redirect there', array( $say_list, '' ), $sql( "UPDATE wp_redirection_items SET action_data = '/page/' WHERE id = 1", "UPDATE wp_redirection_items SET action_data = '/n1/' WHERE id = 1" ) );
@@ -2117,7 +2124,7 @@ group( 'redirect: the move', static function () {
 	$is = $m::state();
 	foreach ( array( 'one', 'test', 'stuck', 'undone', '' ) as $phase ) {
 		$GLOBALS['options'][ $m::STATE ]['phase'] = $phase;
-		same( "goes: not while the change is '$phase'", array( false, false ), array( '' === $m::stays(), '' === $m::stays( false ) ) );
+		same( "goes: not while the change is '$phase'", false, '' === $m::stays() );
 	}
 	$GLOBALS['options'][ $m::STATE ] = $is;
 	// A visitor does not get there any more.
@@ -2202,7 +2209,9 @@ group( 'redirect: the move', static function () {
 	fclose( $hold );
 	$GLOBALS['site']['asked'] = array();
 	$m::on();
-	same( 'timer: then it goes on to the end', array( '', '301 https://www.example.com/n1/' ), array( $m::here(), redirect_to( '/a/' ) ) );
+	same( 'timer: then it goes on to the end', array( '', '301 https://www.example.com/n1/', 0, true ), array( $m::here(), redirect_to( '/a/' ), $m::state()['proved'], isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
+	$m::on();
+	same( 'timer: and then every address is asked once more', array( true, '', false ), array( $m::state()['proved'] > 0, $m::stays(), isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
 	GuardNgin_Lock::leave_pool();
 
 	$here();
@@ -2237,6 +2246,424 @@ group( 'redirect: the move', static function () {
 	$r                       = $run();
 	$GLOBALS['server']       = $old;
 	same( 'back', array( false, 'one', 0, 'stuck', '301 https://www.example.com/n1/' ), array( $r['ok'], $m::here(), GuardNgin_Redirects::state()['n'], $m::state()['phase'], redirect_to( '/a/' ) ) );
+} );
+
+// lane 156.
+group( 'redirect: the test after the change', static function () {
+	$m    = 'GuardNgin_Redirect_Move';
+	$u    = 'https://www.example.com';
+	$here = static function () use ( $u ) {
+		redirect_new( array( '/' => 200, '/n1/' => 200, '/page/' => 200, '/only/' => 200 ) );
+		redirect_other( array( array(), array( 'url' => '/b/' ), array( 'url' => '/only/', 'match_type' => 'page', 'action_data' => serialize( array( 'page' => '404', 'url' => '/n1/' ) ) ), array( 'url' => '^/p/(\\d+)', 'regex' => 1 ) ) );
+		$GLOBALS['site']['other'] = array( '/a/' => array( 301, "$u/n1/" ), '/b/' => array( 301, "$u/n1/" ), '/p/1' => array( 301, "$u/n1/" ), '/p/11' => array( 301, "$u/n1/" ) );
+	};
+	$run  = static function () use ( $m ) {
+		$r = $m::start( array() );
+		for ( $n = 0; $n < 20 && in_array( $m::state()['phase'], array( 'test', 'ready' ), true ); $n++ ) {
+			$r = $m::part();
+		}
+		return $r;
+	};
+	$bend = static function ( $how ) {
+		$old               = $GLOBALS['server'];
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $old, $how ) {
+			$r = $how( $url, $args );
+			return null === $r ? $old( $url, $args ) : $r;
+		};
+		return $old;
+	};
+	$line = static function () {
+		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $one ) {
+			if ( 'redirect-move' === $one['fix'] ) {
+				return $one;
+			}
+		}
+	};
+	$here();
+	$r   = $run();
+	$all = get_option( $m::BEFORE );
+	same( 'after: taken over, with the answers from before', array( true, 4, array( 200, 301, 301, 301 ) ), array( $r['ok'], count( $all ), ( static function ( $codes ) {
+		sort( $codes );
+		return $codes;
+	} )( array_column( $all, 'code' ) ) ) );
+	same( 'after: no address of a visitor is kept', false, strpos( wp_json_encode( $all ), '/p/' ) );
+	$time = $m::since();
+	$m::on();
+	same( 'after: all are right, also a page that Redirection lets open', array( true, '', $time ), array( $m::state()['proved'] > 0, $m::stays(), $m::since() ) );
+
+	// One answers in another way, and GuardNgin itself does not know that it is wrong: only the answer from before says so.
+	$here();
+	$run();
+	$old = $bend( static function ( $url ) use ( $u ) {
+		return false !== strpos( $url, '/b/' ) ? array( 'code' => 301, 'headers' => array( 'Location' => "$u/page/", 'X-Redirect-By' => 'GuardNgin' ), 'body' => '' ) : null;
+	} );
+	$m::on();
+	$GLOBALS['server'] = $old;
+	$is                = $m::state();
+	same( 'after: one is wrong, so Redirection is on again', array( 'one', 'stuck', 0, 0, "301 $u/n1/" ), array( $m::here(), $is['phase'], $m::since(), GuardNgin_Redirects::state()['n'], redirect_to( '/b/' ) ) );
+	same( 'after: the address is named, and History has it', array( 1, true, true ), array( preg_match( '~^After the change /b/ answers 301 to /page/ and not 301 to /n1/~', $is['why'] ), ! empty( $line()['undone'] ), false !== strpos( wp_json_encode( GuardNgin_Events::all() ), 'The plugin Redirection is on again' ) ) );
+	same( 'after: no timer is left', false, isset( $GLOBALS['cron'][ $m::TIMER ] ) );
+	// What the switch itself saw.
+	$here();
+	$run();
+	$own = null;
+	$GLOBALS['on_activate'] = static function () use ( &$own ) {
+		$own = GuardNgin_Events::is_own();
+	};
+	$GLOBALS['options'][ $m::STATE ]['wrong'] = 'After the change /b/ answers 404.';
+	$m::on();
+	$GLOBALS['on_activate'] = null;
+	same( 'after: it is the own work of GuardNgin, so nobody is warned', array( 'one', true ), array( $m::here(), $own ) );
+
+	// The plugin is deleted: Undo of the takeover changes nothing and says what comes first.
+	$here();
+	$run();
+	$dir = dirname( WP_PLUGIN_DIR . '/' . $m::PLUGIN );
+	rename( $dir, "$dir-away" );
+	$r = GuardNgin_Fixes::undo( $line()['key'] );
+	rename( "$dir-away", $dir );
+	same( 'undo: the plugin is deleted, so that one comes first', array( false, 1, '', "301 $u/n1/" ), array( $r['ok'], substr_count( $r['message'], 'Undo its deletion first' ), $m::here(), redirect_to( '/b/' ) ) );
+
+	// PHP was killed when Redirection was on again, and the copies were on too.
+	$here();
+	$run();
+	$GLOBALS['options'][ $m::STATE ]['wrong'] = 'After the change /b/ answers 404.';
+	update_option( 'active_plugins', array( $m::PLUGIN ) );
+	$m::on();
+	same( 'after: killed on the way back, and the next piece ends it', array( 'one', 'stuck', '', 0, true ), array( $m::here(), $m::state()['phase'], $m::state()['wrong'], GuardNgin_Redirects::state()['n'], ! empty( $line()['undone'] ) ) );
+
+	// A busy server and a database without an answer are no wrong redirect.
+	$here();
+	$run();
+	$old = $bend( static function ( $url ) {
+		return false !== strpos( $url, '/b/' ) ? array( 'code' => 503, 'headers' => array(), 'body' => '' ) : null;
+	} );
+	$m::on();
+	$is = $m::state();
+	same( 'after: the server is busy, so it is asked again later', array( '', 'done', 1, 0, true ), array( $m::here(), $is['phase'], $is['dumb'], $is['proved'], $GLOBALS['cron'][ $m::TIMER ] > time() + 60 ) );
+	$m::on();
+	same( 'after: and once more', array( '', 2 ), array( $m::here(), $m::state()['dumb'] ) );
+	$GLOBALS['server'] = $old;
+	$m::on();
+	same( 'after: it was only busy', array( '', true, 0 ), array( $m::here(), $m::state()['proved'] > 0, $m::state()['dumb'] ) );
+	$here();
+	$run();
+	$bend( static function ( $url ) {
+		return false !== strpos( $url, '/b/' ) ? array( 'code' => 503, 'headers' => array(), 'body' => '' ) : null;
+	} );
+	$m::on();
+	$m::on();
+	$m::on();
+	same( 'after: three times no good answer, so Redirection is on again', 'one', $m::here() );
+
+	// Somebody switched it on again in the middle.
+	$here();
+	$run();
+	update_option( 'active_plugins', array( $m::PLUGIN ) );
+	$m::on();
+	same( 'after: a person switched it on, so nothing is done', array( 'done', 0, false, 'somebody switched it on again' ), array( $m::state()['phase'], $m::state()['proved'], isset( $GLOBALS['cron'][ $m::TIMER ] ), $m::stays() ) );
+
+	// A person changes one of them in between: that is no mistake.
+	$here();
+	$run();
+	$id = (int) $GLOBALS['wpdb']->get_var( "SELECT id FROM wp_guardngin_redirects WHERE old = '/b/'" );
+	GuardNgin_Redirect_Test::change( $id, array( 'new' => '/page/' ) );
+	$m::on();
+	same( 'after: a person changed one, and that is right', array( '', true ), array( $m::here(), $m::state()['proved'] > 0 ) );
+
+	// Taken over by an older version: there are no answers from before.
+	$here();
+	$run();
+	delete_option( $m::BEFORE );
+	$m::on();
+	same( 'after: an older version took it over, and all are right', '', $m::stays() );
+	$here();
+	$run();
+	delete_option( $m::BEFORE );
+	$old = $bend( static function ( $url ) {
+		return false !== strpos( $url, '/b/' ) ? array( 'code' => 404, 'headers' => array(), 'body' => '' ) : null;
+	} );
+	$m::on();
+	same( 'after: an older version, and one is wrong: nothing is switched, and it stays', array( '', 'done', '/b/ answers 404 and not 301 to /n1/', false ), array( $m::here(), $m::state()['phase'], $m::stays(), isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
+	// Up to 200 questions are not asked in every check. After a week they are, or when somebody changed one of these redirects.
+	$next = static function () use ( $m ) {
+		GuardNgin_Redirect_Auto::point( true, '' );
+		$is = (bool) wp_next_scheduled( $m::TIMER );
+		wp_clear_scheduled_hook( $m::TIMER );
+		return $is;
+	};
+	same( 'after: an older version, and one is wrong: the next check does not ask all of them again', false, $next() );
+	$was = $m::state();
+	GuardNgin_Redirect_List::change( static function () {
+		$GLOBALS['wpdb']->query( 'UPDATE `' . GuardNgin_Redirects::table() . "` SET new = '/page/' WHERE old = '/b/'" );
+	} );
+	same( 'after: somebody changed that redirect, so it does', array( true, 0 ), array( $next(), $m::state()['at'] ) );
+	$GLOBALS['options'][ $m::STATE ]         = $was;
+	$GLOBALS['options'][ $m::STATE ]['rest'] = strtr( $was['rest'], array( strtok( $was['rest'], '/' ) => time() - 8 * DAY_IN_SECONDS ) );
+	GuardNgin_Redirect_List::change( static function () {
+		$GLOBALS['wpdb']->query( 'UPDATE `' . GuardNgin_Redirects::table() . "` SET new = '/n1/' WHERE old = '/b/'" );
+	} );
+	same( 'after: and after a week', true, $next() );
+	$GLOBALS['server'] = $old;
+	$m::on();
+	same( 'after: now it is right again', array( '', '' ), array( $m::stays(), $m::state()['why'] ) );
+	$m::doubt();
+	same( 'after: an address was wrong when the plugin was about to go', array( 'GuardNgin still tests its addresses', true ), array( $m::stays(), isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
+
+	// Settings of Redirection that are for the whole website: they would go with the plugin, and nobody would know.
+	foreach ( array( 'https' => true, 'preferred_domain' => 'www', 'headers' => array( array( 'headerName' => 'X-Frame-Options' ) ), 'flag_case' => false ) as $name => $value ) {
+		$here();
+		$m::start( array() );
+		$GLOBALS['options']['redirection_options'][ $name ] = $value;
+		$m::part();
+		same( "settings: $name changed during the test, so nothing is switched", array( 'one', 'stuck', 0 ), array( $m::here(), $m::state()['phase'], GuardNgin_Redirects::state()['n'] ) );
+	}
+	$here();
+	$m::start( array() );
+	$GLOBALS['options'][ $m::STATE ]['phase']         = 'ready';
+	$GLOBALS['options']['redirection_options']['https'] = true;
+	$GLOBALS['options'][ $m::STATE ]['sum']           = $m::sum(); // Only the switch itself can see it now.
+	$r = $m::go();
+	same( 'settings: the switch looks itself', array( false, 'one', 1 ), array( $r['ok'], $m::here(), substr_count( $r['message'], 'from http to https' ) ) );
+	$r = $m::finish( array(), array( 'redirects' => 4 ), false );
+	same( 'settings: also when PHP was stopped in the middle of it', array( false, 'one', 'stuck' ), array( $r['ok'], $m::here(), $m::state()['phase'] ) );
+	$here();
+	$run();
+	$m::on();
+	$is                                                 = $m::stays();
+	$GLOBALS['options']['redirection_options']['https'] = true;
+	same( 'settings: after the change the plugin stays, and says why', array( '', 'a setting of it is for the whole website, and GuardNgin does not do that: Redirection sends every visitor from http to https' ), array( $is, $m::stays() ) );
+	$GLOBALS['options']['redirection_options']['https'] = false;
+	$GLOBALS['options'][ $m::STATE ]['sum']             = explode( '/', $m::sum() )[0];
+	same( 'settings: a takeover by an older version counts as before', array( true, '' ), array( $m::over(), $m::stays() ) );
+
+	// Not more than 200, and the rest is not asked.
+	$here();
+	$items = array();
+	for ( $i = 1; $i <= 210; $i++ ) {
+		$items[]                              = array( 'url' => "/r$i/" );
+		$GLOBALS['site']['other'][ "/r$i/" ] = array( 301, "$u/n1/" );
+	}
+	$site = $GLOBALS['site']['other'];
+	redirect_other( $items );
+	$GLOBALS['site']['other'] = $site;
+	$run();
+	same( 'after: answers are kept for 200', 200, count( array_filter( get_option( $m::BEFORE ) ) ) );
+	for ( $i = 0; $i < 50 && ! $m::state()['proved']; $i++ ) {
+		$m::on();
+	}
+	same( 'after: and 200 are asked', array( true, 200 ), array( $m::state()['proved'] > 0, $m::state()['at'] ) );
+} );
+
+// lane 156.
+group( 'redirect: taken over without a click', static function () {
+	$m    = 'GuardNgin_Redirect_Move';
+	$u    = 'https://www.example.com';
+	$here = static function ( $items = array( array(), array( 'url' => '/b/' ) ), $set = array() ) use ( $u ) {
+		redirect_new( array( '/' => 200, '/n1/' => 200 ) );
+		redirect_other( $items, $set );
+		$GLOBALS['site']['other'] = array( '/a/' => array( 301, "$u/n1/" ), '/b/' => array( 301, "$u/n1/" ), '/o/' => array( 301, 'https://other.test/' ) );
+	};
+	$say  = static function ( $timer = true, $alarm = '' ) {
+		$r = GuardNgin_Redirect_Auto::point( $timer, $alarm );
+		return $r ? array( $r['status'], $r['title'] ) : null;
+	};
+	$end  = static function () use ( $m ) {
+		for ( $n = 0; $n < 20 && wp_next_scheduled( $m::TIMER ); $n++ ) {
+			$m::on();
+		}
+		return array( $m::here(), $m::state()['phase'], $m::state()['proved'] > 0 );
+	};
+	$runs = array( 'info', 'GuardNgin is taking over the redirects of the plugin Redirection' );
+	$soon = array( 'ok', 'GuardNgin takes over the redirects of the plugin Redirection by itself' );
+	$here();
+	same( 'auto: a person presses Check: it is only said', array( $soon, '' ), array( $say( false ), $m::state()['phase'] ) );
+	same( 'auto: a sign of a break-in: not now', array( $soon, '' ), array( $say( true, 'Look at the files first.' ), $m::state()['phase'] ) );
+	same( 'auto: the timer begins', array( $runs, 'test', 'automatic' ), array( $say(), $m::state()['phase'], $m::state()['by'] ) );
+	same( 'auto: the next check only tells', $runs, $say() );
+	same( 'auto: to the end without a click', array( array( '', 'done', true ), "301 $u/n1/", '' ), array( $end(), redirect_to( '/a/' ), $m::stays() ) );
+	same( 'auto: and then it says nothing more', null, $say() );
+
+	// Undo of the deletion: both are taken back.
+	same( 'auto: Undo brings all of it back', array( ' It is switched on and does the redirects again, as before.', 'one', 'undone', '0' ), array( GuardNgin_Redirect_Auto::back(), $m::here(), $m::state()['phase'], $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ) ) );
+	same( 'auto: and it is not taken over again', array( null, 'undone' ), array( $say(), $m::state()['phase'] ) );
+	// PHP was stopped in the middle of Undo: both lists are on, or Redirection is not even on yet. The next check brings Undo to its end.
+	foreach ( array( 'both are on' => true, 'before it is on' => false ) as $when => $on ) {
+		foreach ( array( 'check', 'Undo of the deletion' ) as $who ) {
+			$here();
+			$say();
+			$end();
+			$GLOBALS['options'][ $m::STATE ]['undoing'] = 1;
+			$on && update_option( 'active_plugins', array( $m::PLUGIN ) );
+			$is = array( '' !== $m::stays(), 'check' === $who ? $say() : GuardNgin_Redirect_Auto::back() );
+			same( "auto: Undo was stopped, $when, and the $who goes on", array( array( true, 'check' === $who ? null : ' It is switched on and does the redirects again, as before.' ), 'one', 'undone', '0' ), array( $is, $m::here(), $m::state()['phase'], $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM `' . GuardNgin_Redirects::table() . "` WHERE made = 'move'" ) ) );
+			same( "auto: $when, $who: and nothing begins again", array( null, 'undone' ), array( $say(), $m::state()['phase'] ) );
+		}
+	}
+	// And Undo itself writes down that it has begun, before it changes anything.
+	$here();
+	$say();
+	$end();
+	$GLOBALS['options']['active_plugins'] = array();
+	$is = null;
+	add_filter( 'pre_update_option_active_plugins', $see = static function ( $v ) use ( $m, &$is ) {
+		$is = $m::state()['undoing'];
+		return $v;
+	} );
+	$m::undo();
+	remove_filter( 'pre_update_option_active_plugins', $see );
+	same( 'auto: Undo is written down first', array( strpos( ( new ReflectionFunction( 'activate_plugin' ) )->getFileName(), 'vault-stubs' ) ? 1 : null, 'undone', 0 ), array( $is, $m::state()['phase'], $m::state()['undoing'] ) );
+	// PHP ends right before a note is written: with the old note, and never without any.
+	$kill = static function ( $phase, $do ) use ( $m ) {
+		$f = static function ( $v ) use ( $phase ) {
+			if ( is_array( $v ) && $phase === $v['phase'] ) {
+				throw new Error( 'killed' );
+			}
+			return $v;
+		};
+		add_filter( 'pre_update_option_' . $m::STATE, $f );
+		try {
+			$do();
+			$r = 'not killed';
+		} catch ( Error $e ) {
+			$r = $e->getMessage();
+		}
+		remove_filter( 'pre_update_option_' . $m::STATE, $f );
+		return $r;
+	};
+	$line = static function () {
+		$all = array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+			return 'redirect-move' === $l['fix'] && $l['ok'];
+		} );
+		return (bool) end( $all )['undone'];
+	};
+	foreach ( array( 'all are in Redirection' => 0, 'one is not in Redirection any more' => 1, 'none of the rest is' => 2 ) as $when => $left ) {
+		$here();
+		$say();
+		$end();
+		if ( $left ) {
+			$GLOBALS['wpdb']->query( "DELETE FROM wp_redirection_items WHERE url = '/b/'" );
+		}
+		same( "auto: Undo, killed before its end, $when", array( 'killed', 'done', 1, 'one' ), array( $kill( 'undone', array( $m, 'undo' ) ), $m::state()['phase'], $m::state()['undoing'], $m::here() ) );
+		if ( 2 === $left ) { // The person presses it again.
+			$r = $m::undo();
+			same( 'auto: Undo again after a kill says what is true', array( true, true ), array( $r['ok'], false !== strpos( $r['message'], 'has its list as before. The redirects that came from it are gone here. 1 that' ) ) );
+		}
+		same( "auto: and the next check ends it, $when", array( null, 'undone', 'one', min( 1, $left ), true ), array( $say(), $m::state()['phase'], $m::here(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ), $line() ) );
+		same( "auto: and nothing begins again, $when", array( null, 'undone' ), array( $say(), $m::state()['phase'] ) );
+	}
+	$here();
+	$say();
+	$end();
+	$m::undo();
+	same( 'auto: killed right before History was told: the next check does it', array( false, null, true ), array( $line(), $say(), $line() ) );
+	$here();
+	$say();
+	same( 'auto: Stop, killed before its note', array( 'killed', 'test', 'automatic' ), array( $kill( 'stopped', array( $m, 'stop' ) ), $m::state()['phase'], $m::state()['by'] ) );
+	$here();
+	$say();
+	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET action_data = '/other/' WHERE url = '/b/'" );
+	same( 'auto: another list in the test, killed before its note', array( 'killed', 'test' ), array( $kill( 'stuck', array( $m, 'part' ) ), $m::state()['phase'] ) );
+
+	// Redirection ends PHP when it is switched on. Two tries, and then no check dies there any more.
+	$n    = 0;
+	$dies = static function () use ( &$n ) {
+		++$n;
+		throw new Error( 'a fatal error in Redirection' );
+	};
+	$try  = static function ( $do ) {
+		try {
+			return $do();
+		} catch ( Error $e ) {
+			return 'PHP ended';
+		}
+	};
+	$here();
+	$say();
+	$end();
+	$GLOBALS['on_activate'] = $dies;
+	same( 'auto: Undo with a plugin that ends PHP', array( 'PHP ended', 'PHP ended', 2, 1 ), array( $try( array( $m, 'undo' ) ), $try( $say ), $n, $m::state()['undoing'] ) );
+	$off = array( 'info', 'Undo did not work: the plugin Redirection does not start' );
+	same( 'auto: after two tries there is a point', array( $off, $off, $off, 2, '' ), array( $say(), $say(), $say( false ), $n, $m::here() ) );
+	$r = GuardNgin_Redirect_Auto::point( false, '' );
+	same( 'auto: it says what happened, and the redirects work', array( true, 'team', "301 $u/n1/" ), array( false !== strpos( $r['detail'], 'PHP stopped 2 times' ), GuardNgin_Tools::who( $r ), redirect_to( '/a/' ) ) );
+	same( 'auto: and the plugin is not deleted', 'somebody pressed Undo, and it could not be switched on', $m::stays() );
+	same( 'auto: a person can press it again', array( 'PHP ended', 3 ), array( $try( array( $m, 'undo' ) ), $n ) );
+	$GLOBALS['on_activate'] = null;
+	same( 'auto: and when it works again, Undo comes to its end', array( null, 'undone', 'one', true ), array( $say(), $m::state()['phase'], $m::here(), $line() ) );
+
+	// The same on the way back after an address that answers in another way.
+	$here();
+	$say();
+	for ( $i = 0; $i < 20 && '' !== $m::here(); $i++ ) {
+		$m::on();
+	}
+	$GLOBALS['site']['other']['/b/'][1] = "$u/other/";
+	$GLOBALS['options'][ $m::STATE ]['wrong'] = 'After the change /b/ answers 404 and not 301.';
+	$n                      = 0;
+	$GLOBALS['on_activate'] = $dies;
+	$m::plan();
+	for ( $i = 0; $i < 9 && wp_next_scheduled( $m::TIMER ); $i++ ) {
+		GuardNgin_Lock::give( get_option( GuardNgin_Lock::NAME ) );
+		$try( array( $m, 'on' ) );
+	}
+	$GLOBALS['on_activate'] = null;
+	same( 'auto: way back with a plugin that ends PHP: two tries, and the redirects stay in GuardNgin', array( 2, '', 'done', '', true, "301 $u/n1/" ), array( $n, $m::here(), $m::state()['phase'], $m::state()['wrong'], false !== strpos( $m::state()['why'], 'PHP stopped 2 times' ), redirect_to( '/a/' ) ) );
+
+	// A person pressed the button: that one stays.
+	$here();
+	$m::start( array(), 'sam' );
+	$end();
+	same( 'auto: a person took it over, so Undo of the deletion leaves that', array( '', '' ), array( GuardNgin_Redirect_Auto::back(), $m::here() ) );
+
+	$here();
+	$say();
+	$m::stop();
+	same( 'auto: a person pressed Stop', array( null, 'stopped', 'one' ), array( $say(), $m::state()['phase'], $m::here() ) );
+	$here();
+	update_option( GuardNgin_Goes::KEEP, array( 'redirection' => time() ) );
+	same( 'auto: a person wants to keep it', array( null, '' ), array( $say(), $m::state()['phase'] ) );
+
+	$here( array( array(), array( 'url' => '/o/', 'action_data' => 'https://other.test/' ) ) );
+	$r = GuardNgin_Redirect_Auto::point( true, '' );
+	same( 'auto: other websites need a person, and the point is to do', array( 'ask', 'you', 'Redirects that lead to other websites: 1', true, '' ), array( $r['status'], GuardNgin_Tools::who( $r ), $r['title'], false !== strpos( $r['detail'], 'other.test' ), $m::state()['phase'] ) );
+	$here( array( array(), array( 'url' => '/l/', 'match_type' => 'login', 'action_data' => serialize( array( 'url_from' => '/x', 'url_notfrom' => '/y' ) ) ) ) );
+	$r = GuardNgin_Redirect_Auto::point( true, '' );
+	same( 'auto: one cannot be taken over, so nothing is', array( 'info', '/l/: It depends on who is logged in. Nothing was changed.', '', 'one' ), array( $r['status'], $r['detail'], $m::state()['phase'], $m::here() ) );
+	$here( array( array() ), array( 'https' => true ) );
+	same( 'auto: it does more than redirects', array( 'info', '' ), array( $say()[0], $m::state()['phase'] ) );
+
+	// An empty list.
+	$here( array() );
+	same( 'auto: no redirects, so it is only switched off', array( $runs, array( '', 'done', true ), '' ), array( $say(), $end(), $m::stays() ) );
+
+	// A test that failed.
+	$here();
+	$GLOBALS['site']['other']['/b/'][1] = "$u/other/";
+	$say();
+	$end();
+	$r = GuardNgin_Redirect_Auto::point( true, '' );
+	same( 'auto: one answers in another way, and the point names it', array( 'stuck', 'info', true ), array( $m::state()['phase'], $r['status'], false !== strpos( $r['detail'], '/b/ (now 301 to /other/, with GuardNgin 301 to /n1/)' ) ) );
+	same( 'auto: the same list is not tried every day', 'stuck', $m::state()['phase'] );
+	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET action_data = '/other/' WHERE url = '/b/'" );
+	same( 'auto: another list is', array( $runs, 'test' ), array( $say(), $m::state()['phase'] ) );
+	$here();
+	$say();
+	$GLOBALS['options'][ $m::STATE ] = array( 'phase' => 'stuck', 'time' => time() - 8 * DAY_IN_SECONDS, 'sum' => $m::sum(), 'why' => 'x' );
+	same( 'auto: and after a week too', $runs, $say() );
+	$here();
+	$GLOBALS['options'][ $m::STATE ] = array( 'phase' => 'copy', 'time' => time(), 'sum' => $m::sum() );
+	same( 'auto: killed while it copied, so it begins again', array( $runs, 'test' ), array( $say(), $m::state()['phase'] ) );
+
+	// Taken over before this version, and nobody tested it after that.
+	$here();
+	$m::start( array(), 'sam' );
+	while ( 'test' === $m::state()['phase'] || 'ready' === $m::state()['phase'] ) {
+		$m::part();
+	}
+	wp_clear_scheduled_hook( $m::TIMER );
+	delete_option( $m::BEFORE );
+	same( 'auto: an older version took it over, so the check begins the test', array( null, true, array( '', 'done', true ) ), array( $say(), (bool) wp_next_scheduled( $m::TIMER ), $end() ) );
 } );
 
 group( 'redirect: the page', static function () {

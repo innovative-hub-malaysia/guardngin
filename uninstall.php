@@ -55,7 +55,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		// Copies that waited for the end of the move from Redirection.
 		$leave || $GLOBALS['wpdb']->get_var( "SHOW TABLES LIKE '" . $GLOBALS['wpdb']->esc_like( $GLOBALS['wpdb']->prefix . 'guardngin_redirects' ) . "'" ) && $GLOBALS['wpdb']->query( 'DELETE FROM `' . $GLOBALS['wpdb']->prefix . 'guardngin_redirects` WHERE active > 1' ); // phpcs:ignore WordPress.DB -- own table.
-		foreach ( array( 'redirects', 'redirect_move', 'redirect_leave', 'redirect_no', /* lane 155 */ 'redirect_keys' ) as $name ) {
+		foreach ( array( 'redirects', 'redirect_move', 'redirect_leave', 'redirect_no', /* lane 156 */ 'redirect_before', /* lane 155 */ 'redirect_keys' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_redirect_move_on' );

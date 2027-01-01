@@ -1941,8 +1941,8 @@ class GuardNgin_Fixes {
 			}
 			if ( 'vault-import' === $line['fix'] ) {
 				$add( array_filter( (array) GuardNgin_Vault::state( 'old' ) ), $line['time'] + self::KEPT );
-			} elseif ( 'redirect-move' === $line['fix'] ) {
-				$add( array( GuardNgin_Redirect_Move::PLUGIN ), $line['time'] + GuardNgin_Redirect_Move::STAYS );
+			} elseif ( 'redirect-move' === $line['fix'] && GuardNgin_Redirect_Move::waits() ) {
+				$add( array( GuardNgin_Redirect_Move::PLUGIN ), time() + DAY_IN_SECONDS ); // lane 156: until its addresses are tested.
 			}
 		}
 		$cache = get_option( GuardNgin_Clean_Proof::CACHE ); // Of the change to WP Rocket.

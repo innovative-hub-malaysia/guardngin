@@ -127,7 +127,9 @@ class GuardNgin_Check_Pictures {
 		}
 		$active = in_array( 'reSmush.it', GuardNgin_Pictures::others(), true );
 		if ( $d['old'] || $active ) {
-			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : 'off' ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: ask the hosting company for a copy before anybody deletes them.' . ( $active ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $active ? 'resmushit-off' : '' );
+			// lane resmush: where GuardNgin deletes the plugin by itself, no button is needed that only switches it off.
+			$button = $active && ( is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_goes' ) );
+			$out[] = $t::item( 'pictures-resmushit', 'info', 'reSmush.it is ' . ( $active ? 'active' : ( GuardNgin_Goes::here( 'resmushit' ) ? 'off' : 'gone' ) ) . ', its copies of old originals: ' . $d['old'], $t::mb( $d['old_size'] ) . ' in files with the name -unsmushed. They are the only good originals: ask the hosting company for a copy before anybody deletes them.' . ( $button ? ' The button only switches the plugin off. It deletes nothing.' : '' ), $button ? 'resmushit-off' : '' );
 		}
 		return $out;
 	}

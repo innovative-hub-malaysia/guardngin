@@ -210,10 +210,21 @@ pictures( 'check', static function () use ( $P ) {
 	GuardNgin_Job::clock( null );
 	$by = array_column( $items, null, 'id' );
 	same( 'pictures counted in pieces', array( true, 'Pictures without a WebP copy: 2 of 2' ), array( $n > 3, $by['pictures-webp']['title'] ) );
-	same( 'pictures resmushit line', array( 'info', 'resmushit-off', 1 ), array( $by['pictures-resmushit']['status'], $by['pictures-resmushit']['fix'], preg_match( '~originals: 2$~', $by['pictures-resmushit']['title'] ) ) );
+	// lane resmush: GuardNgin deletes it by itself, so the button is only where nothing may be deleted.
+	same( 'pictures resmushit line', array( 'info', '', 1 ), array( $by['pictures-resmushit']['status'], $by['pictures-resmushit']['fix'], preg_match( '~originals: 2$~', $by['pictures-resmushit']['title'] ) ) );
 	same( 'pictures the button never runs by itself', false, GuardNgin_Fixes::all()['resmushit-off']['auto'] );
 	$GLOBALS['options']['active_plugins'] = array();
 	same( 'pictures nothing to switch off', false, GuardNgin_Fixes::apply( 'resmushit-off' )['ok'] );
+	// lane resmush: its copies of old originals stay when the plugin is gone.
+	foreach ( array( 'off' => true, 'gone' => false ) as $word => $here ) {
+		$here ? mkdir( WP_PLUGIN_DIR . '/resmushit-image-optimizer', 0755, true ) : rmdir( WP_PLUGIN_DIR . '/resmushit-image-optimizer' );
+		clearstatcache();
+		$job = new GuardNgin_Job();
+		do {
+			$items = $j::uploads( $job );
+		} while ( null === $items );
+		same( "pictures resmushit: $word", array( "reSmush.it is $word, its copies of old originals: 2", '' ), array( array_column( $items, 'title', 'id' )['pictures-resmushit'], array_column( $items, 'fix', 'id' )['pictures-resmushit'] ) );
+	}
 } );
 
 pictures( 'B4 visitors', static function () use ( $P ) {

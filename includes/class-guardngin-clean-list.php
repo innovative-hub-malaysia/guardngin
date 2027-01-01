@@ -46,6 +46,8 @@ class GuardNgin_Clean_List {
 		'autoptimize'  => array( 'hummingbird-performance', 'litespeed-cache', 'sg-cachepress', 'simple-history', 'wp-smushit' ),
 		'rank-math'    => array( 'litespeed-cache', 'redirection', 'elementor' ),
 		'smush'        => array( 'wp-optimize' ),
+		// lane resmush: it can take its settings over when somebody asks for it, and it warns when both are on.
+		'schema-pro'   => array( 'seo-by-rank-math', 'seo-by-rank-math-pro' ),
 		'sucuri'       => array( 'google-site-kit' ),
 		'managewp'     => array( 'google-site-kit', 'breeze' ),
 		// lane 156: tables that a backup may leave out, two that read its list once when somebody asks for it, and a diary of changes.
@@ -219,6 +221,26 @@ class GuardNgin_Clean_List {
 				'options' => 'wp[_-]smush[_-].+',
 				'jobs'    => 'wp_smush_\w+',
 				'folders' => array( 'uploads/smush' => '(?:[\w-]+/)?(?:index\.php|[\w.-]+\.log)' ), // lane log
+			),
+			// lane resmush: see GuardNgin_Goes_Own. Its copies of old originals with "-unsmushed" in the name are in no list: nobody has decided
+			// about them, and images are never touched.
+			'resmushit'     => array(
+				'name'    => 'reSmush.it',
+				'by'      => array( 'resmushit' ),
+				'dirs'    => array( 'resmushit-image-optimizer' ),
+				'signs'   => array( 'resmushit', 'resmushed_', 'Resmush-notices' ),
+				'options' => 'resmushit[_-]\w+|Resmush-notices',
+				'jobs'    => 'resmushit_\w+',
+			),
+			// lane resmush: settings that other plugins of the same maker share are not here (brainstrom_products, bsf_..., astra_notices_allowed).
+			'schema-pro'    => array(
+				'name'    => 'Schema Pro',
+				'by'      => array( 'wp-schema-pro' ),
+				'dirs'    => array( 'wp-schema-pro' ),
+				'signs'   => array( 'aiosrs', 'schema_pro_', 'schema-pro', 'wpsp_start_onboarding', 'wpsp_onboarding_triggered', '__wpsp_do_redirect', 'sp_hide_label', 'wp_backward_field' ),
+				'options' => 'wp-schema-pro-[\w-]+|aiosrs-pro-settings|schema_pro_\w+|wpsp_(?:start_onboarding|onboarding_triggered)|__wpsp_do_redirect|sp_hide_label|wp_backward_field\d+|nps-survey-schema-pro|wp-schema-pro-activated',
+				'jobs'    => 'schema_pro_\w+',
+				'shows'   => array( '[wp_schema_pro_rating_shortcode', '[aiosrs_pro_custom_field', 'wp:wpsp/' ),
 			),
 			// lane redirect: see ready().
 			'redirection'   => array(
@@ -441,12 +463,16 @@ class GuardNgin_Clean_List {
 	}
 
 	/**
-	 * Has nobody any need for what this plugin left? With Redirection that is so when GuardNgin has its redirects for some time.
+	 * Has nobody any need for what this plugin left? With Redirection that is so when GuardNgin has its redirects for some time, and with
+	 * Schema Pro when an SEO plugin is there: without one somebody may bring it back.
 	 *
 	 * @param string $slug Name in the list.
 	 * @return bool
 	 */
 	public static function ready( $slug ) {
+		if ( GuardNgin_Goes_Own::SCHEMA === $slug ) {
+			return null !== GuardNgin_Goes_Own::seo(); // lane resmush
+		}
 		return 'redirection' !== $slug || ( GuardNgin_Redirect_Move::over() && ! GuardNgin_Redirect_Move::waits() ); // lane redirect, lane missing
 	}
 

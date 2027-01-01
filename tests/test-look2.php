@@ -276,6 +276,7 @@ group( 'days: one way to write them', static function () {
 		same( "days: $was", $is, GuardNgin_Words::plain( $was ) );
 	}
 	same( 'days: also in the words of the list', 'The old plugin Redirection goes by itself on 31 January 2027', GuardNgin_Words::look( 'updates-goes-redirection', 'Redirection is switched off and goes by itself on 2027-01-31' )['text'] );
+	same( 'days: and without a day, as most of the time', 'The old plugin Redirection goes by itself', GuardNgin_Words::look( 'updates-goes-redirection', 'Redirection is switched off and goes by itself' )['text'] ); // lane 156
 } );
 
 group( 'hosting: its message is not in the plugin', static function () {
@@ -664,6 +665,15 @@ group( 'History: each point of a check is there once', static function () {
 	look2_event( $noon - 3600, 'problem', 'house-tomorrow', $p['house-tomorrow'], array(), '', 'todo' );
 	look2_round( $noon, $p, array_keys( $p ), array( 'Something with emails' ) );
 	same( 'check: once, the urgent one first', array( '12:00 Check: 2 new, 1 solved | New: 2 files that do not belong in the image folder Urgent | New: 11 links lead nowhere | Solved: Something with emails', '11:00 Check: 1 new | New: Old downloads: 4', '09:00 First check: nothing found' ), $see() );
+	$kept = $GLOBALS['options'];
+	// Two checks within five minutes: what the second one found is its own, and the first one does not take it.
+	look2_round( $noon + 1000 );
+	look2_event( $noon + 1000, 'solved', 'house-files-log', 'PHP writes errors' );
+	look2_round( $noon + 1263, $p, array( 'content-links' ) );
+	look2_event( $noon + 1263, 'problem', 'content-links', $p['content-links'], array(), '', 'todo' );
+	look2_event( $noon + 1100, 'problem', 'house-tomorrow', $p['house-tomorrow'], array(), '', 'todo' );
+	same( 'check: two checks within minutes, each with its own', array( '12:21 Check: 1 new | New: 11 links lead nowhere', '12:16 Check: 1 new, 1 solved | New: Old downloads: 4 | Solved: A part of the website makes errors' ), array_slice( $see(), 0, 2 ) );
+	$GLOBALS['options'] = $kept;
 	look2_round( $noon + 3600, $p );
 	look2_round( $noon + 7200, $p );
 	look2_round( $noon + 7300, $p, array(), array(), array( 'forms', 'email' ) );

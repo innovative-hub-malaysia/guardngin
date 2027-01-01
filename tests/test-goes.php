@@ -1101,7 +1101,7 @@ group( 'goes: file managers', static function () {
 			}
 		}
 	}
-	same( 'manager: only these folders, each one by its whole name', array( 'wp-file-manager', 'wp-file-manager-pro', 'file-manager-advanced', 'file-manager-advanced-shortcode', 'file-manager', 'filester', 'fileorganizer', 'fileorganizer-pro' ), $names );
+	same( 'manager: only these folders, each one by its whole name', array( 'resmushit-image-optimizer', 'wp-schema-pro' /* lane resmush */, 'wp-file-manager', 'wp-file-manager-pro', 'file-manager-advanced', 'file-manager-advanced-shortcode', 'file-manager', 'filester', 'fileorganizer', 'fileorganizer-pro' ), $names );
 	goes_end();
 } );
 
@@ -1109,18 +1109,27 @@ group( 'goes: the old plugin Redirection', static function () {
 	$file  = GuardNgin_Redirect_Move::PLUGIN;
 	$ready = static function ( $days, $looks = 15 ) use ( $file ) {
 		$rows = array( 'redirection_items' => array( array( 1, '/old/' ), array( 2, '/older/' ) ), 'redirection_groups' => array( array( 1, 'Redirections' ) ), 'redirection_logs' => array( array( 1, '203.0.113.9 /old/' ) ), 'redirection_404' => array( array( 1, '203.0.113.9 /x/' ) ) );
-		goes_site( array( $file => 'Redirection' ), array(), array(), array( 'redirection_options' => array( 'flag_query' => 'pass' ), GuardNgin_Redirect_Move::STATE => array( 'phase' => 'done', 'time' => time() - (int) ( $days * DAY_IN_SECONDS ), 'sum' => 'x', 'all' => 2 ) ), $rows );
+		goes_site( array( $file => 'Redirection' ), array(), array(), array( 'redirection_options' => array( 'flag_query' => 'pass' ), GuardNgin_Redirect_Move::STATE => array( 'phase' => 'done', 'time' => time() - (int) ( $days * DAY_IN_SECONDS ), 'sum' => 'x', 'all' => 2, 'proved' => time() ) ), $rows );
 		goes_days( $looks );
 	};
 	$ready( 15, 1 );
 	same( 'redirection: its time begins when GuardNgin took its list over', array( 'redirection', true ), array( GuardNgin_Goes::unit( 'redirection' )['what'], GuardNgin_Goes::watch()['units']['redirection']['since'] < time() - 14 * DAY_IN_SECONDS ) );
 	goes_backup();
 	same( 'redirection: a day after that', '', GuardNgin_Goes::stops( 'redirection', true ) );
-	$ready( 0.9, 0 );
+	$ready( 0.01, 0 );
 	goes_backup();
-	same( 'redirection: not on the same day, but the button does it now', array( false, '' ), array( '' === GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
+	GuardNgin_Goes::look();
+	same( 'redirection: on the same day, when its addresses are tested', array( '', '' ), array( GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
 	$item = goes_point( 'updates-goes-redirection' );
-	same( 'redirection: meanwhile the point is green, and says the day', array( 'ok', 'clean-redirection', 1 ), array( $item['status'], $item['fix'], preg_match( '~^Redirection is switched off and goes by itself on \d+ \w+ \d{4}$~D', $item['title'] ) ) );
+	same( 'redirection: and the timer does it', array( 'fix', 'clean-redirection', 'The old plugin Redirection goes now: its redirects are in GuardNgin' ), array( $item['status'], $item['fix'], $item['title'] ) );
+	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['proved'] = 0;
+	$no = 'Nothing was deleted, because GuardNgin still tests its addresses.';
+	same( 'redirection: not before they are tested, also not with the button', array( $no, $no ), array( GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
+	$item = goes_point( 'updates-goes-redirection' );
+	same( 'redirection: meanwhile the point is green and has no button', array( 'ok', '', 'Redirection is switched off and goes by itself' ), array( $item['status'], $item['fix'], $item['title'] ) );
+	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['why'] = '/old/ answers 404 and not 301 to /new/';
+	$item = goes_point( 'updates-goes-redirection' );
+	same( 'redirection: the test found something, and the point has the address', array( 'ask', 'It stays, because /old/ answers 404 and not 301 to /new/. GuardNgin asks again in a week, or when somebody changes one of these redirects.' ), array( $item['status'], $item['detail'] ) );
 	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['phase'] = 'undone';
 	same( 'redirection: GuardNgin does not have its list, so it is a plugin like the others', array( null, 'off' ), array( GuardNgin_Goes::unit( 'redirection' ), GuardNgin_Goes::unit( 'plugin-redirection' )['what'] ) );
 
@@ -1164,11 +1173,17 @@ group( 'goes: the old plugin Redirection', static function () {
 	same( 'redirection: an address does not get there, so it stays', array( false, 'Nothing was deleted, because /old/ answers 404 and not 301 to /new/.', GOES_STAYS ), array( $r['ok'], $r['message'], goes_is( 'plugins/redirection' ) ) );
 	// Each address is asked in a step of its own, so the last one counts as much as the first one.
 	$GLOBALS['wpdb']->moves = array( (object) ( array( 'id' => 2, 'old' => '/always/' ) + (array) $moved ), (object) ( array( 'id' => 3, 'old' => '/always/too/' ) + (array) $moved ), $moved );
+	same( 'redirection: and all of them are asked again', 'GuardNgin still tests its addresses', GuardNgin_Redirect_Move::stays() );
+	$tested = static function () {
+		$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['proved'] = time();
+	};
+	$tested();
 	$r                      = GuardNgin_Clean::start( 'redirection', true );
 	same( 'redirection: also when only the last address does not get there', array( false, 'Nothing was deleted, because /old/ answers 404 and not 301 to /new/.', GOES_STAYS ), array( $r['ok'], $r['message'], goes_is( 'plugins/redirection' ) ) );
 	$GLOBALS['server'] = $server( static function () {
 		return goes_is( 'plugins/redirection' )[0];
 	} );
+	$tested();
 	$r                 = GuardNgin_Clean::start( 'redirection', true );
 	same( 'redirection: an address does not get there any more after it, so everything is back', array( false, 'After the clean-up /old/ answers 404 and not 301 to /new/, so everything was put back.', GOES_STAYS, array( array( 1, '/old/' ), array( 2, '/older/' ) ) ), array( $r['ok'], $r['message'], goes_is( 'plugins/redirection' ), $GLOBALS['wpdb']->rows['ab_redirection_items'] ) );
 
@@ -1192,6 +1207,43 @@ group( 'goes: the old plugin Redirection', static function () {
 	same( 'redirection: its list is in the copy, and no visitor', array( true, false ), array( false !== strpos( $all, '/older/' ), strpos( $all, '203.0.113.9' ) ) );
 	$r = goes_undo( 'redirection' );
 	same( 'redirection: Undo brings its list back, and its lists of visits are empty', array( true, array( true, array( array( '1', '/old/' ), array( '2', '/older/' ) ), array(), true ) ), array( $r['ok'], $left() ) );
+	goes_end();
+} );
+
+group( 'goes: a new website, and the first look for a break-in comes after the plugins', static function () {
+	$R   = 'GuardNgin_Runner';
+	$new = static function ( $round = array() ) use ( $R ) {
+		goes_site();
+		goes_days( 15 );
+		goes_backup();
+		$safe = $GLOBALS['options'][ $R::RESULTS ];
+		unset( $GLOBALS['options'][ $R::RESULTS ]['security'], $GLOBALS['options'][ $R::RESULTS ]['hacked'], $GLOBALS['options'][ $R::RESULTS ]['files'] );
+		$R::$timed = true;
+		$items     = GuardNgin_Goes::items();
+		$waits     = GuardNgin_Goes::waited();
+		$GLOBALS['options'][ $R::RESULTS ]            = $safe;
+		$GLOBALS['options'][ $R::RESULTS ]['updates'] = array( 'time' => time(), 'items' => $items );
+		update_option( $R::ROUND, $round + array( 'started' => time(), 'kind' => 'daily', 'used' => 0, 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array() ) );
+		return array( array_column( $items, 'status', 'id' ), $waits );
+	};
+	list( $is, $waits ) = $new();
+	same( 'same round: nothing goes before that look', array( false, false ), array( in_array( 'fix', $is, true ), $waits ) );
+	same( 'same round: now it is known, so look once more', true, GuardNgin_Goes::waited() );
+	// The whole round, as the timer does it.
+	$all = static function () use ( $R ) {
+		if ( ! is_file( ABSPATH . 'wp-admin/includes/update.php' ) ) {
+			is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0755, true );
+			file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
+		}
+		for ( $n = 0; $n < 40 && ! $R::work(); $n++ ) {
+			goes_on();
+		}
+		return array( is_dir( WP_PLUGIN_DIR . '/old-slider' ), get_option( $R::ROUND ) );
+	};
+	same( 'same round: it goes in this round, and the round ends', array( false, false ), $all() );
+	$new( array( 'goes' => 1 ) );
+	same( 'same round: looked at once more only once', array( true, false ), $all() );
+	delete_option( $R::ROUND );
 	goes_end();
 } );
 

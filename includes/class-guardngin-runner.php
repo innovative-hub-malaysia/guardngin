@@ -1104,6 +1104,14 @@ class GuardNgin_Runner {
 					// A fix can wait up to 25 seconds for the server. It gets a request of its own.
 					break;
 				}
+				if ( empty( $round['goes'] ) ) {
+					$round['goes'] = 1; // lane 156: once in each round.
+					if ( class_exists( 'GuardNgin_Goes', false ) && GuardNgin_Goes::waited() ) {
+						$round['todo'] = array( 'updates:goes' );
+						self::save( $round );
+						continue;
+					}
+				}
 				$parts = GuardNgin_Fixes::next();
 				if ( GuardNgin_Fixes::$fresh ) {
 					break; // It is late in this request. The next part begins with this fix.

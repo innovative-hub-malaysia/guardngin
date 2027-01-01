@@ -224,7 +224,7 @@ class GuardNgin_Goes {
 	 * Everything on this website that could go. A unit is a whole folder: with one main file in it that is switched on, all of it is in
 	 * use.
 	 *
-	 * @return array|null Name => slug, kind (plugin, theme), what (manager, redirection, off, unneeded, theme), dirs (folders, or one file),
+	 * @return array|null Name => slug, kind (plugin, theme), what (manager, own, redirection, off, unneeded, theme), dirs (folders, or one file),
 	 *                    files (main files of a plugin), name, version, on (is one of them switched on?). Null = nobody can look.
 	 */
 	public static function units() {
@@ -248,8 +248,11 @@ class GuardNgin_Goes {
 			$files = array_merge( ...array_values( array_intersect_key( $by, array_flip( $dirs ) ) ) );
 			$by    = array_diff_key( $by, array_flip( $dirs ) );
 			$on    = self::on( array_keys( $files ) );
+			if ( GuardNgin_Goes_Own::SCHEMA === $slug && ! GuardNgin_Goes_Own::seo() ) {
+				continue; // lane resmush: nobody else tells Google what is on a page.
+			}
 			if ( 'redirection' !== $slug || ! $on ) {
-				$out[ $slug ] = self::made( $slug, 'redirection' === $slug ? 'redirection' : 'manager', $dirs, $files, $on );
+				$out[ $slug ] = self::made( $slug, GuardNgin_Goes_Own::is( $slug ) ? 'own' : ( 'redirection' === $slug ? 'redirection' : 'manager' ), $dirs, $files, $on );
 			}
 		}
 		foreach ( $by as $dir => $files ) {
@@ -572,7 +575,18 @@ class GuardNgin_Goes {
 	 * @return int
 	 */
 	private static function over( $u ) {
-		return 'manager' === $u['what'] ? 0 : $u['since'] + self::WAIT; // A way in for hackers does not wait.
+		return self::is_fast( $u ) ? 0 : $u['since'] + self::WAIT; // A way in for hackers does not wait, and what GuardNgin or the SEO plugin does instead neither.
+	}
+
+	/**
+	 * Does it go without the 24 hours? The old Redirection too: GuardNgin switched it off itself and has tested every address. But when somebody
+	 * switched it on and off after that, it waits like the others.
+	 *
+	 * @param array $u Unit from look().
+	 * @return bool
+	 */
+	private static function is_fast( $u ) {
+		return in_array( $u['what'], array( 'manager', 'own' ), true ) || ( 'redirection' === $u['what'] && ! empty( $u['since'] ) && GuardNgin_Redirect_Move::since() === $u['since'] );
 	}
 
 	/**
@@ -594,7 +608,7 @@ class GuardNgin_Goes {
 	 * @return bool
 	 */
 	private static function is_due( $u, $now ) {
-		return 'manager' === $u['what'] || ( ! empty( $u['since'] ) && $now >= self::over( $u ) && $u['last'] <= $now && $u['last'] > $now - self::GAP * DAY_IN_SECONDS );
+		return self::is_fast( $u ) || ( ! empty( $u['since'] ) && $now >= self::over( $u ) && $u['last'] <= $now && $u['last'] > $now - self::GAP * DAY_IN_SECONDS );
 	}
 
 	/**
@@ -670,7 +684,7 @@ class GuardNgin_Goes {
 				}
 			}
 		}
-		return 'unneeded' === $u['what'] ? GuardNgin_Goes_Use::marks( $u['dirs'][0] ) : '';
+		return 'unneeded' === $u['what'] ? GuardNgin_Goes_Use::marks( $u['dirs'][0] ) : ( 'own' === $u['what'] ? GuardNgin_Goes_Own::why( $u['slug'], $auto ) : '' );
 	}
 
 	/**
@@ -698,7 +712,7 @@ class GuardNgin_Goes {
 	 * @return string[]
 	 */
 	private static function points( $u ) {
-		$old = array( 'manager' => 'updates-not-needed', 'unneeded' => 'updates-not-needed', 'off' => 'updates-inactive', 'redirection' => 'updates-inactive', 'theme' => 'updates-extra-themes' );
+		$old = array( 'manager' => 'updates-not-needed', 'own' => 'updates-not-needed', 'unneeded' => 'updates-not-needed', 'off' => 'updates-inactive', 'redirection' => 'updates-inactive', 'theme' => 'updates-extra-themes' );
 		return array( $old[ $u['what'] ], self::ID . ( isset( self::GROUPS[ $u['what'] ] ) ? self::GROUPS[ $u['what'] ] : $u['what'] ), self::ID . $u['slug'], GuardNgin_Clean_Look::ID . $u['slug'] );
 	}
 
@@ -733,7 +747,7 @@ class GuardNgin_Goes {
 				return self::NO . ( null === $left ? 'the database did not say what went today already.' : self::FEW . ' went in the last 12 hours already. The next ones go after that.' );
 			}
 			$same = $seen && $seen['what'] === $u['what'] && $seen['dirs'] === $u['dirs'];
-			if ( $same && ! $u['on'] && ! $job && 'manager' !== $u['what'] ) {
+			if ( $same && ! $u['on'] && ! $job && ! self::is_fast( array( 'since' => $seen['since'] ) + $u ) ) {
 				$seen['since'] = $seen['since'] ? max( $seen['since'], self::put_off( $u['files'], self::watch()['from'] ) ) : 0;
 			}
 			if ( ! $same || ! self::is_due( $seen, $now ) ) {
@@ -741,7 +755,7 @@ class GuardNgin_Goes {
 			}
 		}
 		if ( 'redirection' === $u['what'] ) {
-			$why = GuardNgin_Redirect_Move::stays( $auto );
+			$why = GuardNgin_Redirect_Move::stays();
 			if ( '' !== $why ) {
 				return self::NO . $why . '.';
 			}
@@ -953,7 +967,11 @@ class GuardNgin_Goes {
 					return '';
 				}
 				// One reason for all of them is no news behind each name.
-				return is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_goes' ) ? $name : $name . ' (stays: ' . $u['stays'] . ')';
+				$all = is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_goes' );
+				if ( 'own' === $u['what'] && ! $all ) {
+					return ''; // It has a point of its own.
+				}
+				return $all ? $name : $name . ' (stays: ' . $u['stays'] . ')';
 			}
 		}
 		return $name;
@@ -981,19 +999,23 @@ class GuardNgin_Goes {
 		$left  = (int) self::left();
 		$wait  = array(); // Group => name => unit.
 		$need  = '';      // Why a backup is needed now.
-		$order = array_flip( array( 'manager', 'redirection', 'off', 'unneeded', 'theme' ) );
+		$order = array_flip( array( 'manager', 'own', 'redirection', 'off', 'unneeded', 'theme' ) );
 		uasort(
 			$plan,
 			static function ( $a, $b ) use ( $order ) {
 				return array( $order[ $a['what'] ], $a['since'], $a['slug'] ) <=> array( $order[ $b['what'] ], $b['since'], $b['slug'] );
 			}
 		);
+		$out[] = GuardNgin_Redirect_Auto::point( $timer, $alarm );
 		foreach ( $plan as $slug => $u ) {
 			if ( GuardNgin_Clean::runs( $slug ) ) {
 				$out[] = $t::item( self::ID . $slug, 'info', 'GuardNgin is deleting ' . $u['name'], 'It goes on by itself, and the end is in History.' );
 				continue;
 			}
 			if ( '' !== $u['stays'] ) {
+				if ( 'own' === $u['what'] ) {
+					$out[] = GuardNgin_Goes_Own::point( $u );
+				}
 				continue;
 			}
 			$why = self::is_due( $u, $now ) ? self::backup( self::paths( $u ) ) : '';
@@ -1005,15 +1027,35 @@ class GuardNgin_Goes {
 				$out[] = self::goes_now( $u );
 				continue;
 			}
+			if ( 'own' === $u['what'] ) {
+				$out[] = GuardNgin_Goes_Own::point( $u, $alarm );
+				continue;
+			}
 			$wait[ $u['what'] ][ $slug ] = $u;
 		}
 		foreach ( $wait as $what => $units ) {
-			$out[] = 'redirection' === $what ? self::redirection( reset( $units ) ) : self::group( $what, $units, $alarm, $now, $left );
+			$out[] = 'redirection' === $what ? self::redirection( reset( $units ), $alarm ) : self::group( $what, $units, $alarm, $now, $left );
 		}
 		$backup = GuardNgin_Goes_Backup::items( $need );
 		// With an open sign of a break-in nothing goes, so a backup for it has time until the night.
 		self::waits_for_backup( '' === $alarm && in_array( self::ID . 'backup', array_column( $backup, 'id' ), true ) );
 		return array_values( array_filter( array_merge( $out, $backup ) ) );
+	}
+
+	/**
+	 * A round has looked at everything, and its repairs begin. On a new website the plugins came before the first look for signs of a break-in,
+	 * so all of them had to wait. Now that is known: look once more in this round.
+	 *
+	 * @return bool
+	 */
+	public static function waited() {
+		$all = GuardNgin_Runner::results();
+		foreach ( isset( $all['updates']['items'] ) ? $all['updates']['items'] : array() as $i ) {
+			if ( 0 === strpos( $i['id'], self::ID ) && strpos( $i['detail'], GuardNgin_Clean_Proof::UNKNOWN ) ) {
+				return '' === GuardNgin_Clean_Proof::alarm();
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1040,12 +1082,13 @@ class GuardNgin_Goes {
 	private static function goes_now( $u ) {
 		$say = array(
 			'manager'     => $u['name'] . ' goes now: a file manager in wp-admin is a way in for hackers',
+			'own'         => $u['name'] . ' goes now: ' . ( GuardNgin_Goes_Own::SCHEMA === $u['slug'] ? 'the SEO plugin does its work too' : 'nothing on a page comes from it' ),
 			'redirection' => 'The old plugin ' . $u['name'] . ' goes now: its redirects are in GuardNgin',
 			'off'         => $u['name'] . ' goes now: it is switched off',
 			'unneeded'    => $u['name'] . ' goes now: no page uses it',
 			'theme'       => 'The theme ' . $u['name'] . ' goes now: nobody uses it',
 		);
-		return GuardNgin_Tools::item( self::ID . $u['slug'], 'fix', $say[ $u['what'] ], 'Version ' . $u['version'] . '. GuardNgin makes a copy first, tests the website before and after it, and puts everything back when something is not as before. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $u['slug'] ) + array( 'who' => 'team' ) + ( isset( self::GROUPS[ $u['what'] ] ) ? array( 'fixes' => array( self::FIX . $u['slug'] ) ) : array() );
+		return GuardNgin_Tools::item( self::ID . $u['slug'], 'fix', $say[ $u['what'] ], 'Version ' . $u['version'] . '.' . GuardNgin_Goes_Own::names( $u['slug'], ' In it: ' ) . ' GuardNgin makes a copy first, tests the website before and after it, and puts everything back when something is not as before. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $u['slug'] ) + array( 'who' => 'team' ) + ( isset( self::GROUPS[ $u['what'] ] ) ? array( 'fixes' => array( self::FIX . $u['slug'] ) ) : array() );
 	}
 
 	/**
@@ -1110,15 +1153,19 @@ class GuardNgin_Goes {
 	/**
 	 * The old plugin Redirection, before it goes: nothing is to do, so the point is green. The button does it at once.
 	 *
-	 * @param array $u Unit.
+	 * @param array  $u     Unit.
+	 * @param string $alarm What stops every clean-up now, a sentence. Empty = nothing.
 	 * @return array Item.
 	 */
-	private static function redirection( $u ) {
-		$why = isset( $u['waits'] ) ? $u['waits'] : GuardNgin_Redirect_Move::stays( false );
-		if ( '' !== $why ) {
-			return GuardNgin_Tools::item( self::ID . 'redirection', isset( $u['waits'] ) ? 'ok' : 'ask', $u['name'] . ' is switched off, and it stays for now', 'It stays, because ' . $why . '.' ) + array( 'who' => 'team' );
+	private static function redirection( $u, $alarm = '' ) {
+		if ( GuardNgin_Redirect_Move::waits() && '' === GuardNgin_Redirect_Move::state()['why'] ) {
+			return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes by itself', 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . ', and tests the addresses once more. After that it makes a copy of the plugin and its list, and deletes it.' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
 		}
-		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes by itself on ' . wp_date( 'j F Y', $u['night'] ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. The button does the same now.', GuardNgin_Clean_List::FIX . 'redirection' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
+		$why = isset( $u['waits'] ) ? $u['waits'] : GuardNgin_Redirect_Move::stays();
+		if ( '' !== $why ) {
+			return GuardNgin_Tools::item( self::ID . 'redirection', isset( $u['waits'] ) ? 'ok' : 'ask', $u['name'] . ' is switched off, and it stays for now', 'It stays, because ' . $why . '.' . ( GuardNgin_Redirect_Move::waits() ? ' GuardNgin asks again in a week, or when somebody changes one of these redirects.' : '' ) ) + array( 'who' => 'team' );
+		}
+		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes by itself' . ( self::is_fast( $u ) ? '' : ' on ' . wp_date( 'j F Y', $u['night'] ) ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. ' . ( '' === $alarm ? 'The button does the same now.' : 'It waits: ' . $alarm ), '' === $alarm ? GuardNgin_Clean_List::FIX . 'redirection' : '' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
 	}
 
 	/**

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.14.1
+Stable tag: 1.5.15
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -50,6 +50,16 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.15 =
+
+* GuardNgin replaces the plugin Redirection by itself. It copies the redirects, asks every address with both lists, and switches Redirection off only when every answer is the same. Then it asks up to 200 addresses once more and compares them with the answers from before. One is wrong: Redirection is on again at once, and the point names the address. All are right: the plugin and its list go the same day, with a copy. Undo brings back both, switched on as before.
+* A redirect that GuardNgin cannot do, such as one that depends on a login: nothing is taken over, and the point says which one and why. Redirects to other websites need one click of a person, because an unknown name can come from a break-in.
+* Redirection that was replaced with the button before goes too, without a day of waiting. What its addresses answered then is not known any more, so GuardNgin asks up to 200 of them and looks if each one does what its redirect says. One does not: nothing is switched, the plugin stays, and the point names the address.
+* GuardNgin deletes reSmush.it by itself, with its settings. No image changes, and its copies of old originals stay.
+* GuardNgin deletes Schema Pro by itself when Yoast SEO or Rank Math already tells Google what is on the pages. Addresses of social profiles are carried over. When it writes something that the SEO plugin does not, such as opening hours or FAQ, it stays and GuardNgin asks.
+* On a new website the plugins that are not needed go in the first check already, when there is a fresh backup.
+* History puts each new point to the check that found it. With two checks within five minutes, the earlier one took it, and the later one said "nothing new".
 
 = 1.5.14.1 =
 
