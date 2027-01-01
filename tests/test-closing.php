@@ -1081,6 +1081,123 @@ group( 'closing: the night goes on beside other work', static function () {
 	null === $keep || $GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $keep;
 } );
 
+// 1.5.19: a live website, 2 January 2027. The list of WordPress was empty for a moment, and that counted as a try of the new version.
+function_exists( 'wp_update_plugins' ) || eval( 'function wp_update_plugins() { isset( $GLOBALS["stub_ask"] ) && $GLOBALS["stub_ask"](); }' ); // phpcs:ignore Squiz.PHP.Eval
+group( 'closing: the list is empty for a moment', static function () {
+	$name = '_site_transient_update_plugins';
+	$asks = 0;
+	$file = '';
+	// An update that is ready for the window, with its package.
+	$ready = static function ( $step = 'window' ) use ( &$file, $name ) {
+		closing_site();
+		update_night();
+		closing_again();
+		unset( $GLOBALS['options'][ GuardNgin_Update::BAD ], $GLOBALS['options'][ GuardNgin_Window::LOG ] );
+		GuardNgin_Update::forget();
+		$why  = GuardNgin_Update::start( 'plugin', CLOSING_CF7, 'night', true );
+		$job  = array( 'step' => $step, 'sum' => GuardNgin_Pack::sum( WP_PLUGIN_DIR . '/contact-form-7' ), 'urls' => array(), 'before' => array(), 'need' => 1 ) + GuardNgin_Update::job();
+		$file = GuardNgin_Update::folder() . '/' . $job['id'] . '-new.zip';
+		file_put_contents( $file, 'x' );
+		update_option( GuardNgin_Update::JOB, $job );
+		return '' === $why ? clone $GLOBALS['site_options'][ $name ] : $why;
+	};
+	$gone = static function () use ( $name ) {
+		$GLOBALS['site_options'][ $name ] = (object) array( 'last_checked' => time() );
+	};
+	$call = static function () {
+		$m = new ReflectionMethod( 'GuardNgin_Update', 'moved' );
+		PHP_VERSION_ID < 80100 && $m->setAccessible( true );
+		$r = $m->invoke( null, GuardNgin_Update::job(), true );
+		return isset( $r['later'] ) ? $r['later'] . ': ' . ( isset( $r['inner'] ) ? $r['inner'] : $r['why'] ) : array_keys( $r );
+	};
+	$ask  = static function ( $list ) use ( $name, &$asks ) {
+		$asks                = 0;
+		$GLOBALS['stub_ask'] = static function () use ( $name, $list, &$asks ) {
+			++$asks;
+			null === $list || $GLOBALS['site_options'][ $name ] = clone $list;
+		};
+	};
+	$list = $ready();
+	$ask( $list );
+	same( 'moved: nothing did, and nobody is asked', array( array(), 0 ), array( $call(), $asks ) );
+	$gone();
+	same( 'moved: no list, WordPress gets one, and a new request goes on', array( array( 'rest' ), 1 ), array( $call(), $asks ) );
+	$gone();
+	same( 'moved: in the work itself, nothing is lost', array( null, 'window', 1, 0, array() ), array( GuardNgin_Update::work(), GuardNgin_Update::job()['step'], GuardNgin_Update::job()['asked'], GuardNgin_Update::job()['at'], GuardNgin_Update::bads() ) );
+	$gone();
+	$ask( null );
+	same( 'moved: asked one time only', array( 'moved: no offer', 0 ), array( $call(), $asks ) );
+	// What it was, and it is no try.
+	$row = static function () {
+		$r   = GuardNgin_Update::work();
+		$bad = GuardNgin_Update::bads();
+		$x   = reset( $bad );
+		return array( $r['message'], $x ? array( $x['later'], $x['inner'], $x['tries'] ) : null, GuardNgin_Update::job(), count( GuardNgin_Window::log() ), closing_row() ? closing_row()[0] : '' );
+	};
+	$say = 'Contact Form 7 was not updated: something changed on the website while the update was prepared. Nothing has changed.';
+	$ready();
+	$gone();
+	$is = $row();
+	same( 'moved: no answer from WordPress: later, no try, no line in History', array( $say, array( 'moved', 'no offer', 0 ), null, 0 ), array_slice( $is, 0, 4 ) );
+	$GLOBALS['site_options'][ $name ] = clone $list;
+	same( 'moved: it waits for the next night', array( 'wait', GuardNgin_Update_Plan::LATER['moved'] ), ( static function () {
+		GuardNgin_Update_Holes::forget();
+		$x = array_column( GuardNgin_Update_Plan::all(), null, 'name' )[ CLOSING_CF7 ];
+		return array( $x['how'], $x['why'] );
+	} )() );
+	for ( $n = 0; $n < 4; $n++ ) {
+		$all = get_option( GuardNgin_Update::BAD );
+		$all[ 'plugin:' . CLOSING_CF7 ]['time'] -= DAY_IN_SECONDS;
+		update_option( GuardNgin_Update::BAD, $all );
+		GuardNgin_Update::start( 'plugin', CLOSING_CF7, 'night', true );
+		update_option( GuardNgin_Update::JOB, array( 'step' => 'fetch' ) + GuardNgin_Update::job() );
+		$gone();
+		GuardNgin_Update::work();
+		$GLOBALS['site_options'][ $name ] = clone $list;
+	}
+	$all = get_option( GuardNgin_Update::BAD );
+	$all[ 'plugin:' . CLOSING_CF7 ]['time'] -= DAY_IN_SECONDS;
+	update_option( GuardNgin_Update::BAD, $all );
+	same( 'moved: also before the download, and after five nights it is still tried', array( 'auto', 0 ), array( closing_row()[0], $all[ 'plugin:' . CLOSING_CF7 ]['tries'] ) );
+	$ready();
+	unlink( $file );
+	same( 'moved: the package is gone', array( $say, array( 'moved', 'the package is gone', 0 ) ), array_slice( $row(), 0, 2 ) );
+	$ready();
+	file_put_contents( WP_PLUGIN_DIR . '/contact-form-7/new.php', 'x' );
+	same( 'moved: the files are others', array( $say, array( 'moved', 'the files are others', 0 ) ), array_slice( $row(), 0, 2 ) );
+	unlink( WP_PLUGIN_DIR . '/contact-form-7/new.php' );
+	// A newer one: no failure and no note, the night takes that one. Its version for the hole is chosen anew.
+	$ready();
+	$job = GuardNgin_Update::job();
+	update_option( GuardNgin_Update::JOB, array( 'to' => '6.2.1' ) + $job );
+	same( 'moved: a newer version came out', array( 'Contact Form 7 was not updated: version ' . $job['to'] . ' came out in this moment. Nothing has changed.', null, null, 0, 'auto' ), $row() );
+	$ready();
+	update_option( GuardNgin_Update::JOB, array( 'to' => '9.9' ) + GuardNgin_Update::job() );
+	same( 'moved: an older one is offered', 'moved: offered is ' . $job['to'], $call() );
+	// Notes of before are forgiven, and only these.
+	$note = static function ( $more ) {
+		$GLOBALS['options'][ GuardNgin_Update::BAD ] = array( 'plugin:' . CLOSING_CF7 => $more + array( 'version' => '6.2.5', 'time' => time(), 'why' => 'something changed while the update was prepared', 'tries' => 2, 'killed' => false, 'slow' => false, 'person' => false ) );
+		return count( GuardNgin_Update::bads() );
+	};
+	same( 'moved: the notes of 1.5.18 and before', array( 0, 1, 1 ), array( $note( array() ), $note( array( 'tries' => 99 ) ), $note( array( 'why' => 'the home page is white' ) ) ) );
+
+	// Nothing begins beside a round. One that hangs does not hold the night.
+	$ready();
+	GuardNgin_Update::forget();
+	unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
+	$keep  = isset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ] ) ? $GLOBALS['options'][ GuardNgin_Runner::ROUND ] : null;
+	$round = static function ( $ago ) {
+		$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = array( 'kind' => 'daily', 'started' => time() - $ago, 'stage' => 'run', 'todo' => array( 'updates' ) );
+		wp_schedule_single_event( time() + 5, GuardNgin_Schedule::PART );
+		return array( GuardNgin_Schedule::is_at_work( 30 * MINUTE_IN_SECONDS ), GuardNgin_Schedule::is_at_work() );
+	};
+	same( 'moved: a round that hangs', array( false, true ), $round( 31 * MINUTE_IN_SECONDS ) );
+	same( 'moved: a round is at work, so nothing begins', array( array( true, true ), MINUTE_IN_SECONDS, null ), array( $round( 60 ), GuardNgin_Update_Night::work(), GuardNgin_Update::job() ) );
+	wp_clear_scheduled_hook( GuardNgin_Schedule::PART );
+	unset( $GLOBALS['options'][ GuardNgin_Runner::ROUND ], $GLOBALS['stub_ask'] );
+	null === $keep || $GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $keep;
+} );
+
 group( 'closing: what WordPress does not offer, themes, and the updates of WordPress itself', static function () {
 	closing_site( array( '6.2.4', '6.2.5' ), array(), array( 'up-paid' => array( 'Paid', '1.0', '2.0', '' ) ) );
 	closing_rocket( '' );

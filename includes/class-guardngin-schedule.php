@@ -1344,12 +1344,14 @@ class GuardNgin_Schedule {
 	/**
 	 * join holes: is a round of the timer at work? Its timer alone says nothing: a repair of a person's check uses it too, see go_on().
 	 *
+	 * @param int $seconds 1.5.19: only one that began in this time. 0 = any.
 	 * @return bool
 	 */
-	public static function is_at_work() {
+	public static function is_at_work( $seconds = 0 ) {
 		GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
 		self::read_timers();
-		return self::round() && wp_next_scheduled( self::PART );
+		$round = self::round();
+		return $round && wp_next_scheduled( self::PART ) && ( ! $seconds || $round['started'] > time() - $seconds );
 	}
 
 	/**

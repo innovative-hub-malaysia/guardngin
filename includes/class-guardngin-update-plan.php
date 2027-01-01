@@ -156,6 +156,7 @@ class GuardNgin_Update_Plan {
 	const LATER = array(
 		'lock' => 'WordPress itself or somebody else was installing something in the last night, so GuardNgin tries again',
 		'net'  => 'wordpress.org did not answer in the last night, so GuardNgin tries again',
+		'moved' => 'something changed on the website while GuardNgin prepared it in the last night, so GuardNgin tries again', // 1.5.19
 		// lane 157.
 		'next'  => 'the package of this version was not the right one, so GuardNgin takes the next version',
 		'needs' => 'it needs a newer PHP or WordPress',

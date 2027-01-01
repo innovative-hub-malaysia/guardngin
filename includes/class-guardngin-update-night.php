@@ -79,6 +79,9 @@ class GuardNgin_Update_Night {
 		if ( ! $job && '' !== GuardNgin_Clean::busy() ) { // join holes: first the plugin that is just being deleted.
 			return GuardNgin_Update_Calm::AGAIN;
 		}
+		if ( ! $job && GuardNgin_Schedule::is_at_work( 30 * MINUTE_IN_SECONDS ) ) {
+			return MINUTE_IN_SECONDS; // 1.5.19: a round asks WordPress for its list, and that is empty for a moment. One that hangs does not hold the night.
+		}
 		GuardNgin_Update_Holes::forget(); // lane 157: the update before this one can have changed everything.
 		if ( ! $job && ( ( GuardNgin_Update_Holes::at_work() && false !== GuardNgin_Update_Holes::look() ) || GuardNgin_Update_Same::round() ) ) {
 			return 10; // It only reads. After that the plan is another one.

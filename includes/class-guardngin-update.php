@@ -284,11 +284,15 @@ class GuardNgin_Update {
 				},
 				'GuardNgin made a mistake, see the error log'
 			);
+			if ( is_array( $r ) && isset( $r['later'] ) ) { // 1.5.19: first, because the window can say it too.
+				return self::later( $job, $r['why'], $r['later'], isset( $r['inner'] ) ? $r['inner'] : '' );
+			}
+			if ( is_array( $r ) && isset( $r['rest'] ) ) {
+				self::save( array( 'at' => 0, 'asked' => 1 ) + $job ); // 1.5.19: the same step again, with all the time of a new request.
+				return null;
+			}
 			if ( 'window' === $job['step'] ) {
 				return self::result( $job, $r );
-			}
-			if ( isset( $r['later'] ) ) {
-				return self::later( $job, $r['why'], $r['later'] );
 			}
 			if ( is_string( $r ) ) {
 				return self::fail( $job, $r );
@@ -338,11 +342,13 @@ class GuardNgin_Update {
 	 *
 	 * @param array  $job  Job.
 	 * @param string $why  Reason.
-	 * @param string $code Key of GuardNgin_Update_Plan::LATER, or ask: a person has to say yes first.
+	 * @param string $code Key of GuardNgin_Update_Plan::LATER, or ask: a person has to say yes first. new: there is a newer version now, and
+	 *                     the plan of the night knows what to do with that one.
+	 * @param string $inner What it was exactly. No page shows it.
 	 * @return array
 	 */
-	private static function later( $job, $why, $code ) {
-		'night' === $job['by'] && self::wait( $job, $why, $code );
+	private static function later( $job, $why, $code, $inner = '' ) {
+		'night' === $job['by'] && 'new' !== $code && self::wait( $job, $why, $code, $inner );
 		self::drop( $job );
 		'next' === $code && GuardNgin_Update_Holes::look(); // lane 157: another version has to close the hole.
 		return array( 'ok' => false, 'message' => $job['title'] . ' was not updated: ' . $why . '. Nothing has changed.' );
@@ -354,15 +360,16 @@ class GuardNgin_Update {
 	 * @param array  $x    kind, name, to.
 	 * @param string $why  Reason.
 	 * @param string $code Key of GuardNgin_Update_Plan::LATER.
+	 * @param string $inner See later().
 	 */
-	private static function wait( $x, $why, $code ) {
+	private static function wait( $x, $why, $code, $inner = '' ) {
 		$all         = self::bads();
 		$key         = $x['kind'] . ':' . $x['name'];
 		$old         = isset( $all[ $key ] ) && $all[ $key ]['version'] === $x['to'] ? $all[ $key ] : array();
 		if ( $old && $old['tries'] < 99 && $old['time'] < time() - WEEK_IN_SECONDS ) {
 			$old = array_intersect_key( $old, array( 'unready' => 1 ) ); // Its week is over. With the time of now, the failures of then would cost one more week.
 		}
-		$all[ $key ] = array( 'time' => time(), 'later' => $code ) + $old + array( 'version' => $x['to'], 'why' => $why, 'tries' => 0, 'killed' => false );
+		$all[ $key ] = array( 'time' => time(), 'later' => $code, 'inner' => $inner ) + $old + array( 'version' => $x['to'], 'why' => $why, 'tries' => 0, 'killed' => false );
 		update_option( self::BAD, $all, false );
 	}
 
@@ -442,7 +449,7 @@ class GuardNgin_Update {
 		return array_filter(
 			is_array( $all ) ? $all : array(),
 			static function ( $x ) {
-				return ! self::never_asked( $x );
+				return ! self::never_asked( $x ) && ! self::was_moved( $x );
 			}
 		);
 	}
@@ -456,6 +463,17 @@ class GuardNgin_Update {
 	 */
 	public static function never_asked( $x ) {
 		return empty( $x['slow'] ) && empty( $x['person'] ) && isset( $x['why'] ) && 1 === preg_match( '~ gives no answer$~D', $x['why'] );
+	}
+
+	/**
+	 * 1.5.19: until then it counted as a try when the list of WordPress was empty for a moment. Such a note does not count. There are no new
+	 * ones, see moved().
+	 *
+	 * @param array $x Row of bads().
+	 * @return bool
+	 */
+	private static function was_moved( $x ) {
+		return isset( $x['why'], $x['tries'] ) && $x['tries'] < 99 && 'something changed while the update was prepared' === $x['why'];
 	}
 
 	/**
@@ -557,13 +575,14 @@ class GuardNgin_Update {
 	 * @return array|string
 	 */
 	private static function step_fetch( $job ) {
+		$is = self::moved( $job );
+		if ( $is ) {
+			return $is;
+		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/misc.php';
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		$now = self::offer( $job['kind'], $job['name'] );
-		if ( ! $now || $now['to'] !== $job['to'] || $now['from'] !== $job['from'] ) {
-			return 'another version came out in this moment';
-		}
 		$up = new WP_Upgrader( new WP_Ajax_Upgrader_Skin() );
 		$up->init();
 		$up->fs_connect( array( WP_CONTENT_DIR ) );
@@ -749,15 +768,78 @@ class GuardNgin_Update {
 	}
 
 	/**
+	 * 1.5.19: is everything still as it was when the update was prepared? If not, nobody is to blame, so it never counts as a try.
+	 *
+	 * WordPress empties its list of new versions after each installation, and for some seconds while it asks for a new one. So a version that
+	 * is not in the list says nothing: the list is read again, and if that does not help, WordPress asks for it one time.
+	 *
+	 * @param array $job   Job.
+	 * @param bool  $files Look at the files too.
+	 * @return array Empty = yes. later, why, inner: see later(). rest: yes, but it took time, so a new request goes on.
+	 */
+	private static function moved( $job, $files = false ) {
+		$same = static function ( $now ) use ( $job ) {
+			return $now && $now['to'] === $job['to'] && $now['from'] === $job['from'];
+		};
+		$rest = false;
+		$now  = self::offer( $job['kind'], $job['name'] );
+		if ( ! $same( $now ) ) {
+			self::read_list( $job['kind'] );
+			$now = self::offer( $job['kind'], $job['name'] );
+			$ask = 'wp_update_' . $job['kind'] . 's';
+			if ( ! $same( $now ) && empty( $job['asked'] ) && function_exists( $ask ) ) {
+				$ask();
+				$now  = self::offer( $job['kind'], $job['name'] );
+				$rest = true;
+			}
+		}
+		$inner = '';
+		if ( ! $now || '' === $now['to'] ) {
+			$inner = 'no offer';
+		} elseif ( $now['from'] !== $job['from'] ) {
+			$inner = 'installed is ' . $now['from'];
+		} elseif ( $now['to'] !== $job['to'] ) {
+			if ( GuardNgin_Holes::cmp( $now['to'], $job['to'], 'gt' ) ) {
+				return array( 'later' => 'new', 'why' => 'version ' . $now['to'] . ' came out in this moment' );
+			}
+			$inner = 'offered is ' . $now['to'];
+		} elseif ( $files && ! self::zip( $job ) ) {
+			$inner = 'the package is gone';
+		} elseif ( $files && GuardNgin_Pack::sum( $job['path'] ) !== $job['sum'] ) {
+			$inner = 'the files are others';
+		}
+		if ( '' !== $inner ) {
+			return array( 'later' => 'moved', 'why' => 'something changed on the website while the update was prepared', 'inner' => $inner );
+		}
+		return $rest ? array( 'rest' => true ) : array();
+	}
+
+	/**
+	 * 1.5.19: read the list of new versions again: another request can have written it since this one began.
+	 *
+	 * @param string $kind plugin or theme.
+	 */
+	private static function read_list( $kind ) {
+		$name = 'update_' . $kind . 's';
+		if ( wp_using_ext_object_cache() ) {
+			wp_cache_get( $name, 'site-transient', true );
+		} elseif ( is_multisite() ) {
+			wp_cache_delete( get_current_network_id() . ':_site_transient_' . $name, 'site-options' );
+		} else {
+			GuardNgin_Lock::fresh( '_site_transient_' . $name );
+		}
+	}
+
+	/**
 	 * The dangerous part, in one request.
 	 *
 	 * @param array $job Job.
-	 * @return string Reason why the new version is not there. Empty = it is.
+	 * @return string|array Reason why the new version is not there. Empty = it is. Array: see moved().
 	 */
 	private static function step_window( $job ) {
-		$now = self::offer( $job['kind'], $job['name'] );
-		if ( ! $now || $now['to'] !== $job['to'] || ! self::zip( $job ) || GuardNgin_Pack::sum( $job['path'] ) !== $job['sum'] ) {
-			return 'something changed while the update was prepared';
+		$is = self::moved( $job, true );
+		if ( $is ) {
+			return $is;
 		}
 		$why = GuardNgin_Window::busy();
 		if ( '' !== $why ) {
