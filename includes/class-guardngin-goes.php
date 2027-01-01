@@ -25,6 +25,7 @@ class GuardNgin_Goes {
 	/**
 	 * Option: units = what is watched, see look(). bad = name => since when its clean-up does not work. from = when GuardNgin looked for the
 	 * first time, 1 = it was here before that. wait = does something wait for a new backup? halt = the last one that was put back, see halted().
+	 * rule = the RULE with which the units were noted.
 	 */
 	const WATCH = 'guardngin_goes';
 
@@ -42,6 +43,9 @@ class GuardNgin_Goes {
 	 * off for an hour, often all of them at once. What was off before that does not wait.
 	 */
 	const WAIT = DAY_IN_SECONDS;
+
+	/** One more whenever begins() or GuardNgin_Goes_Use::folder() decides in another way, so that no old note holds a theme or a plugin back. */
+	const RULE = 2;
 
 	/** After so many days without a look nobody knows what was in between, and the time begins again. */
 	const GAP = 4;
@@ -385,7 +389,7 @@ class GuardNgin_Goes {
 		foreach ( array( 'units', 'bad' ) as $part ) {
 			$is[ $part ] = isset( $is[ $part ] ) && is_array( $is[ $part ] ) ? $is[ $part ] : array();
 		}
-		return $is + array( 'from' => 0, 'wait' => false, 'halt' => array() );
+		return $is + array( 'from' => 0, 'wait' => false, 'halt' => array(), 'rule' => 0 );
 	}
 
 	/**
@@ -419,18 +423,26 @@ class GuardNgin_Goes {
 		if ( $first ) {
 			$is['from'] = GuardNgin_Schedule::last( 'weekly' ) || GuardNgin_Schedule::last( 'daily' ) ? 1 : $now;
 		}
-		$new = array();
+		// Noted by a version with other rules: the folders are read again, and themes do not wait for a day that no rule asks for any more.
+		$other      = self::RULE !== $is['rule'];
+		$is['rule'] = self::RULE;
+		$moved      = false; // Somebody changed the theme today. WordPress has no word about its parent, only the old note has: then the notes stay.
+		foreach ( $other ? $units : array() as $u ) {
+			$moved = $moved || ( 'theme' === $u['kind'] && self::put_off( $u, $is['from'] ) > $now - self::WAIT );
+		}
+		$new        = array();
 		foreach ( $units as $slug => $u ) {
+			$anew = $other && ! $moved && 'theme' === $u['kind'];
 			$old  = isset( $is['units'][ $slug ] ) ? $is['units'][ $slug ] + array( 'since' => 0, 'last' => 0, 'what' => '', 'dirs' => array(), 'version' => '' ) : null;
 			$runs = GuardNgin_Clean::runs( $slug );
 			if ( $runs && $old ) {
 				$new[ $slug ] = $old; // GuardNgin itself has switched it off now.
 				continue;
 			}
-			$same = $old && $old['since'] && $old['what'] === $u['what'] && $old['dirs'] === $u['dirs'] && $old['last'] <= $now && $old['last'] > $now - self::GAP * DAY_IN_SECONDS && $old['since'] >= self::put_off( $u, $is['from'] );
-			$one  = $u + array( 'since' => $same ? $old['since'] : self::begins( $u, $now, $first, $is['from'] ), 'last' => $now );
+			$same = ! $anew && $old && $old['since'] && $old['what'] === $u['what'] && $old['dirs'] === $u['dirs'] && $old['last'] <= $now && $old['last'] > $now - self::GAP * DAY_IN_SECONDS && $old['since'] >= self::put_off( $u, $is['from'] );
+			$one  = $u + array( 'since' => $same ? $old['since'] : self::begins( $u, $now, $first || ( $anew && $old ), $is['from'] ), 'last' => $now );
 			// Reads the whole folder, so only for a new one or a new version, and again before it goes.
-			$known         = $old && $old['version'] === $u['version'] && isset( $old['folder'] ) && ! self::is_due( $one, $now );
+			$known         = ! $other && $old && $old['version'] === $u['version'] && isset( $old['folder'] ) && ! self::is_due( $one, $now );
 			$one['folder'] = $known ? $old['folder'] : GuardNgin_Goes_Use::folder( $u );
 			// join holes: since when could it go? See soon().
 			$one['due']    = ! self::is_due( $one, $now ) ? 0 : ( ! empty( $old['due'] ) && $old['what'] === $u['what'] ? min( $old['due'], $now ) : $now );

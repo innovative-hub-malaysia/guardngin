@@ -423,7 +423,41 @@ group( 'goes: what was not in use before goes at once, the rest after 24 hours',
 		same( 'theme, first look: nobody knows its time (' . $name . '), so it goes', true, $theme() );
 	}
 	unset( $GLOBALS['options'][ $mods ] );
-	$dir = WP_CONTENT_DIR . '/themes/old-look';
+	// What a version with other rules has noted: the theme waits for a day, and its folder cannot go.
+	$dir   = WP_CONTENT_DIR . '/themes/old-look';
+	$noted = static function ( $rule, $folder ) {
+		$GLOBALS['options'][ GuardNgin_Goes::WATCH ]['units']['theme-old-look'] = array( 'since' => time() - HOUR_IN_SECONDS, 'folder' => $folder ) + $GLOBALS['options'][ GuardNgin_Goes::WATCH ]['units']['theme-old-look'];
+		if ( null === $rule ) {
+			unset( $GLOBALS['options'][ GuardNgin_Goes::WATCH ]['rule'] );
+		}
+	};
+	$theme();
+	$noted( GuardNgin_Goes::RULE, 'old words' );
+	same( 'rule: noted by this version, so it waits', array( false, 'old words' ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['folder'] ) );
+	$noted( null, 'old words' );
+	same( 'rule: noted by an older version, so GuardNgin looks again, and it goes', array( true, '', GuardNgin_Goes::RULE ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['folder'], GuardNgin_Goes::watch()['rule'] ) );
+	file_put_contents( $dir . '/error_log', "[05-Nov-2026 01:33:24 Asia/Kuala_Lumpur] PHP Fatal error:  Uncaught Error: Call to undefined function add_action()\n" );
+	$noted( null, 'somebody wrote into its folder later, and nobody knows what that is: error_log' );
+	same( 'rule: the log of PHP in its folder does not hold it back either', array( true, '' ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['folder'] ) );
+	unlink( $dir . '/error_log' );
+	$GLOBALS['options'][ $mods ] = array( 'sidebars_widgets' => array( 'time' => time() - 2 * HOUR_IN_SECONDS, 'data' => array() ) );
+	$noted( null, '' );
+	same( 'rule: it was the active one until 2 hours ago, so it waits all the same', array( false, time() - HOUR_IN_SECONDS, '', GuardNgin_Goes::RULE ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['since'], GuardNgin_Goes::watch()['units']['theme-old-look']['folder'], GuardNgin_Goes::watch()['rule'] ) );
+	$GLOBALS['options']['theme_mods_old-child'] = $GLOBALS['options'][ $mods ];
+	$GLOBALS['themes']['old-child']             = new Goes_Theme( 'old-child', 'Old Child' );
+	is_dir( dirname( $dir ) . '/old-child' ) || mkdir( dirname( $dir ) . '/old-child' );
+	copy( $dir . '/style.css', dirname( $dir ) . '/old-child/style.css' );
+	unset( $GLOBALS['options'][ $mods ] );
+	$noted( null, 'old words' );
+	same( 'rule: another theme was the active one until 2 hours ago, and this one can have been a part of it, so it waits', array( false, '' ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['folder'] ) );
+	unlink( dirname( $dir ) . '/old-child/style.css' );
+	rmdir( dirname( $dir ) . '/old-child' );
+	unset( $GLOBALS['options']['theme_mods_old-child'], $GLOBALS['themes']['old-child'] );
+	unset( $GLOBALS['options'][ $mods ] );
+	$files( 3 );
+	$noted( null, '' );
+	same( 'rule: its files came 3 hours ago, so it waits all the same', false, $look( 0 )[1] );
+	$files( 48 );
 	rename( $dir, $dir . '-away' );
 	clearstatcache();
 	$theme();
