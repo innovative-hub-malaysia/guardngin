@@ -18,7 +18,7 @@ class GuardNgin_Check_Cache {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'plugin', 'rocket', 'divi' );
+		return array( 'plugin', 'others', 'rocket', 'divi' );
 	}
 
 	/**
@@ -29,13 +29,38 @@ class GuardNgin_Check_Cache {
 	public static function plugin() {
 		$t = 'GuardNgin_Tools';
 		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
+			if ( GuardNgin_Cache_Others::active() || GuardNgin_Cache_Swap::is_open() ) {
+				return array(); // See others().
+			}
+			// lane back.
+			$back = GuardNgin_Return_Work::points( 'rocket', 'cache-works' );
+			if ( null !== $back ) {
+				return $back;
+			}
 			return array( $t::item( 'cache-works', 'ask', 'WP Rocket is not active', 'GuardNgin can only check the cache of WP Rocket. Install it, or make sure that another cache works.' ) );
 		}
+		GuardNgin_Return_Work::seen( 'rocket' ); // lane back.
 		if ( GuardNgin_Sight::dark( WP_CONTENT_DIR . '/advanced-cache.php' ) ) {
 			return array(); // The runner says that nobody knows.
 		}
 		$works = $t::rocket_works();
 		return array( $t::item( 'cache-works', $works ? 'ok' : 'ask', $works ? 'WP Rocket cache is on' : 'WP Rocket is active, but its cache does not work', $works ? '' : 'Another cache plugin may be in the way: switch that off. Then switch WP Rocket off and on again under Plugins, because that writes its settings again. If this does not help, ask the hosting company to make wp-config.php and the folder wp-content writable.' ) );
+	}
+
+	/**
+	 * Another cache plugin. WP Rocket takes its place.
+	 *
+	 * @return array
+	 */
+	public static function others() {
+		$t = 'GuardNgin_Tools';
+		$odd = GuardNgin_Cache_Swap::strange(); // lane cache-only.
+		if ( GuardNgin_Cache_Swap::is_open() ) {
+			$on = GuardNgin_Cache_Swap::ON === GuardNgin_Cache_Swap::state()['fix']; // lane back.
+			return array( $t::item( 'cache-others', 'info', $on ? 'GuardNgin is switching WP Rocket on again' : 'GuardNgin is changing the cache plugin', GuardNgin_Cache_Swap::goes_on() ) + array( 'at_work' => true, 'waits' => true ) );
+		}
+		GuardNgin_Cache_Swap::forget();
+		return array_merge( $odd, GuardNgin_Cache_Only::points() );
 	}
 
 	/**

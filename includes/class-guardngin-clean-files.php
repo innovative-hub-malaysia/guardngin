@@ -14,9 +14,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Clean_Files {
 
-	/** More files or bytes than this are not copied. */
-	const MOST = 5000;
-	const SIZE = 50 * MB_IN_BYTES;
+	/** More files or bytes than this are not copied. lane cache-only: W3 Total Cache alone has 6,000 files and folders and 61 MB. */
+	const MOST = 8000;
+	const SIZE = 100 * MB_IN_BYTES;
 
 	/**
 	 * Lane 156: a file that a server could run has another name as long as it lies in place(). The .htaccess there is only for Apache and

@@ -132,6 +132,10 @@ class Sweep_Theme {
 	public function get_template() {
 		return $this->slug;
 	}
+	/** join 160: for the part about the year. */
+	public function get_files( ...$a ) {
+		return array();
+	}
 	public function get_theme_root() {
 		return get_theme_root();
 	}
@@ -150,12 +154,14 @@ function wp_get_themes() {
 	}
 	return $out;
 }
+/** join 160. */
+function post_type_exists( $type ) {
+	return false;
+}
 function wp_get_theme( $slug = '' ) {
 	return new Sweep_Theme( $slug ? $slug : 'divi' );
 }
-function get_template() {
-	return 'Divi';
-}
+$GLOBALS['template'] = 'Divi'; // For get_template() of stubs.php.
 function get_stylesheet() {
 	return 'Divi';
 }
@@ -292,8 +298,16 @@ function sweep_site() {
 	sweep_put( 'wp-content/uploads/.htaccess', "<FilesMatch \"\\.php$\">\nRequire all denied\n</FilesMatch>\n" );
 	sweep_put( 'error_log', '[' . gmdate( 'd-M-Y H:i:s', time() - 40 * DAY_IN_SECONDS ) . " UTC] PHP Notice:  x in /x.php on line 1\n" );
 	foreach ( array( 'db', 'plugins', 'themes', 'uploads', 'others' ) as $part ) {
-		sweep_put( "wp-content/updraft/backup_1-$part.gz", str_repeat( 'x', 50 ) );
-		$set[ $part ] = 'db' === $part ? "backup_1-$part.gz" : array( "backup_1-$part.gz" );
+		// lane cache: a backup that can be opened. A zip with one file, and a database with its main tables and its last line.
+		$tables = implode( '', array_map( static function ( $name ) {
+			return "\nCREATE TABLE `wp_$name` (\n)\n\nINSERT INTO `wp_$name` VALUES (1);";
+		}, array( 'options', 'posts', 'postmeta', 'users', 'usermeta', 'terms' ) ) );
+		$head = pack( 'vvvvvVVVvv', 20, 0, 0, 0, 0, crc32( 'x' ), 1, 1, 1, 0 ) . 'a';
+		$zip  = "PK\x03\x04{$head}xPK\x01\x02" . pack( 'v', 20 ) . substr( $head, 0, 26 ) . pack( 'vvvVV', 0, 0, 0, 0, 0 ) . 'a';
+		$name = "backup_1-$part" . ( 'db' === $part ? '.gz' : '.zip' );
+		sweep_put( "wp-content/updraft/$name", 'db' === $part ? gzencode( "$tables\n/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;\n" ) : $zip . "PK\x05\x06" . pack( 'vvvvVVv', 0, 0, 1, 1, 47, 32, 0 ) );
+		$set[ $part ] = 'db' === $part ? $name : array( $name );
+		// end of lane cache
 	}
 	if ( 'planted' === getenv( 'GN_SWEEP' ) ) {
 		// The loader of a known firewall. Nobody has to look at it.
@@ -445,7 +459,7 @@ function sweep_server( $url, $args = array() ) {
 		$copy   = false !== strpos( $accept, 'webp' ) && is_file( $file . '.webp' );
 		return is_file( $file ) ? $say( 200, file_text( $file . ( $copy ? '.webp' : '' ) ), array( 'Content-Type' => $copy ? 'image/webp' : 'image/jpeg' ) ) : $say( 404 );
 	}
-	return $say( 200, '<!DOCTYPE html><html lang="en"><head><title>Shop</title><meta name="viewport" content="width=device-width"></head><body><p>Welcome</p><a href="https://wa.me/60123456789">WhatsApp</a><form class="wpcf7-form" action="/#wpcf7-f9-o1"><input name="_wpcf7" value="9"></form></body></html>', $home );
+	return $say( 200, '<!DOCTYPE html><html lang="en"><head><title>Shop</title><meta name="viewport" content="width=device-width"></head><body><p>Welcome</p><a href="/">Shop</a><a href="https://wa.me/60123456789">WhatsApp</a><form class="wpcf7-form" action="/#wpcf7-f9-o1"><input name="_wpcf7" value="9"></form></body></html>', $home );
 }
 
 /**

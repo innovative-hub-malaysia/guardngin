@@ -361,6 +361,7 @@ group( 'ignored: the page', static function () {
 	ignored_night();
 	$key  = GuardNgin_Ignored::shown( ignored_item() );
 	$html = GuardNgin_Board::board();
+	same( 'page: "all right" is only for the points about the company and its privacy policy', 0, substr_count( $html, 'Looked at, all right' ) );
 	same( 'page: the button says what it is about', 1, preg_match( '~data-do="ignore"[^>]*data-item="files-uploads-php"[^>]*data-key="' . $key . '" data-to="ignore"~', $html ) );
 	ignored_click();
 	$html = GuardNgin_Board::board();

@@ -327,6 +327,7 @@ class GuardNgin_Check_Php {
 			$out['modules'][] = 'opcache';
 		}
 		$out['prepend'] = $get( 'auto_prepend_file' );
+		$out['every']   = $get( 'user_ini.cache_ttl' ); // lane security-switch: so many seconds can a process still have the old file.
 		$out['off']     = array();
 		foreach ( array( 'ini_get', 'ini_get_all', 'get_loaded_extensions' ) as $name ) {
 			function_exists( $name ) ? null : $out['off'][] = $name;
@@ -375,6 +376,8 @@ class GuardNgin_Check_Php {
 		self::$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
 		GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || ! self::$code;
 		$v = is_wp_error( $r ) ? null : json_decode( wp_remote_retrieve_body( $r ), true );
+		// lane standard: names of headers of a proxy. None proves nothing: the server can reach itself past the proxy.
+		! empty( $v['proxy'] ) && GuardNgin_Standard_Proxy::keep( $v['proxy'] );
 		return is_array( $v ) && isset( $v['version'] ) && array_key_exists( 'modules', $v ) ? $v : array();
 	}
 
@@ -389,6 +392,6 @@ class GuardNgin_Check_Php {
 		}
 		// The key works once (lane 155). ask() deletes it when it has the answer. Deleted here, it would not notice that, and could not ask again.
 		set_transient( self::TOKEN, 'used', MINUTE_IN_SECONDS );
-		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), 'memory' => GuardNgin_Memory::here() /* lane memory */, 'values' => GuardNgin_Values::here() /* lane values */ ) );
+		wp_send_json( self::values() + array( 'login_keys' => GuardNgin_Login_Keys::works(), 'rights' => GuardNgin_Rights::me(), /* lane standard */ 'proxy' => GuardNgin_Standard_Proxy::read( $_SERVER, false ), 'memory' => GuardNgin_Memory::here() /* lane memory */, 'values' => GuardNgin_Values::here() /* lane values */ ) );
 	}
 }

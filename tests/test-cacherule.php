@@ -531,7 +531,7 @@ group( 'cache rule: a request of its own', static function () {
 	unset( $GLOBALS['options'][ $R::RESULTS ], $GLOBALS['options'][ $R::ROUND ], $GLOBALS['options'][ $R::HISTORY ] );
 	// The page of a person asks once more, as for a change in several steps.
 	$code = file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' );
-	same( 'own, a click: the page asks again', array( 1, 1 ), array( preg_match( "~'more' => ! empty\( .r\['half'\] \) \|\| .fresh~", $code ), preg_match( '~whole\( what, data, ! r\.data\.fresh \)~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) ) );
+	same( 'own, a click: the page asks again', array( 1, 1 ), array( preg_match( "~'more' => .half \|\| .fresh~", $code ), preg_match( '~whole\( what, data, ! r\.data\.fresh \)~', file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ) ) ) );
 } );
 
 group( 'cache rule: the front page comes from PHP or from the page cache', static function () {

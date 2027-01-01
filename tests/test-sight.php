@@ -492,6 +492,8 @@ function sight_direct() {
 		'A key cannot be made without them. connect() catches that, and does not come to save() then' => 'portal.connect:sodium_crypto_sign_keypair portal.connect:sodium_crypto_sign_secretkey portal.connect:sodium_crypto_sign_publickey portal.connect:base64_encode portal.save:base64_encode',
 		'WordPress does not start without it, and whoever wants a report catches an error' => 'portal.save:json_encode portal.json:json_encode|portal.json:new RuntimeException',
 		'Only in the answer to a question of GuardNgin Portal, never for a visitor'  => 'portal.alive:define portal.alive:ob_get_level portal.alive:ob_end_clean portal.alive:header',
+		'On the login page of All-In-One Security, a constant that page caches read'  => 'standard-timer.login:define',
+		'Who asks in this request, no question to the server' => 'standard-timer.by_rocket:new Exception', // lane back.
 		'Code of this request: where a function is written'                         => 'new ReflectionClass|new ReflectionFunction|new ReflectionMethod',
 		'Only a path. Whoever gives it has asked before whether PHP may look there' => 'housekeeping.unnamed:new SplFileInfo|tools.walk:new SplFileInfo|forms.timer_and_mail:new SplFileInfo',
 		// lane names
@@ -505,6 +507,16 @@ function sight_direct() {
 		'Only the own update of GuardNgin waits here, and begin() has asked before' => 'way-home.before:sleep',
 		'Only text. The line before asks whether PHP has it'                       => 'redirects.small:mb_convert_case',
 		'What it cannot open stops it, and then the careful answer counts'          => 'forms.timer_and_mail:new RecursiveIteratorIterator|forms.timer_and_mail:new RecursiveDirectoryIterator',
+		// lane cache
+		'All of them are asked for before the first file is opened'                 => 'backup-look.zip:fopen backup-look.zip:filesize backup-look.read:fseek backup-look.read:fread backup-look.fits:inflate_init backup-look.fits:inflate_add backup-look.database:gzopen backup-look.database:gzread backup-look.database:gzeof backup-look.database:gzclose',
+		'Only with a text that it has already'                                      => 'backup-look.end_of_zip:unpack backup-look.names_in_zip:unpack backup-look.large:unpack backup-look.files_in_zip:unpack backup-look.fits:hash_init backup-look.fits:hash_update backup-look.fits:hash_final',
+		// end of lane cache
+		// lane backup
+		'The line before asks for it, see $can'                                     => 'backup-space.command:proc_open backup-space.command:proc_close backup-space.command:proc_terminate backup-space.command:stream_select backup-space.command:stream_set_blocking backup-space.command:fread backup-space.command:exec backup-space.command:shell_exec',
+		'Only with a program that runs already. WordPress does not start without them' => 'backup-space.command:is_resource backup-space.command:feof backup-space.command:fclose',
+		'Only text, or a number for a person'                                       => 'backup-space.cpanel:strstr backup-space.wrote:array_intersect_assoc backup-space.mb:number_format backup-old.files:gmmktime',
+		'What it cannot open stops it, and then nobody knows how large the files are' => 'backup-space.files:new RecursiveCallbackFilterIterator|backup-space.files:new RecursiveDirectoryIterator|backup-space.files:new RecursiveIteratorIterator',
+		// end of lane backup
 	);
 }
 
@@ -526,7 +538,7 @@ group( 'sight: every function of PHP that is called without a question has a rea
 	same( 'the files of every request are found', array( true, true, true ), array( in_array( 'quiet', $m[1], true ), in_array( 'watch', $m[1], true ), count( $m[1] ) > 12 ) );
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array_map( static function ( $name ) {
 		return GUARDNGIN_DIR . "includes/class-guardngin-$name.php";
-	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places' ) ) ) ) ) as $file ) {
+	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', /* lane cache */ 'backup-look', /* lane backup */ 'backup-space', 'backup-old', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places' ) ) ) ) ) as $file ) {
 		foreach ( sight_calls( $file ) as $name => $places ) {
 			foreach ( $places as $in ) {
 				$fits   = array_intersect( array( $name, "$in:$name" ), $may );
@@ -603,11 +615,16 @@ function sight_allowed() {
 			'It looks only at what the other steps have found, and these say what they could not look at' => 'content.images',
 			'It reads only one option of this website'                                    => 'errors.sent_forms',
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'WooCommerce is not on this website. With it: test-sells.php'               => 'settings.sells', // lane sells
 			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It is asleep in this version and looks at nothing'                            => 'vault.sender', // lane sender
 			'WP Rocket is not on this website, so there is nothing to look at. With it see test-rocket-own.php' => 'speed.combine speed.phones', // lane rocket-own
 			'It reads only files and folders of this website'                           => 'housekeeping.removed housekeeping.managewp backup.run php.memory cache.plugin cache.rocket cache.divi security.loaders security.config_copy security.copies security.firewall hacked.uploads files.uploads files.plugin_folders files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.home errors.logs errors.lost_jobs vault.here',
 			'It reads only settings and tables of this website'                         => 'security.settings security.aios security.users security.logins security.old_addresses security.hidden hacked.picture hacked.changed hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload pictures.plugins pictures.progress pictures.problems housekeeping.database housekeeping.gone_tables forms.cf7 forms.divi forms.others content.no_pictures content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record cache.rocket_cdn cache.rocket_real cache.gallery content.idle',
+			// lane cache
+			'It reads only the files of the backup, on this server'                     => /* lane backup: whole */ 'backup.whole backup.opens',
+			'It reads the list of plugins, and what GuardNgin noted'                    => 'cache.others',
+			// end of lane cache
 			'It asks the website only about a file that is missing'                     => 'content.pictures content.in_pages content.in_parts',
 			'It asks the website who PHP is only when somebody may change a file'       => 'files.rights',
 			'It says what wordpress.org said last. The steps ask_core, ask_plugins and ask_themes say that there is no new answer' => 'updates.compare',
@@ -618,12 +635,15 @@ function sight_allowed() {
 		'files' => array(
 			// lane lost
 			'It looks only at what the other steps have found, and these say what they could not look at' => 'content.images',
+			'It reads the texts from the database, and the home page as a visitor does' => 'content.year', // lane copyright-year
 			'It reads only one option of this website'                                    => 'errors.sent_forms',
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'WooCommerce is not on this website. With it: test-sells.php'               => 'settings.sells', // lane sells
 			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It is asleep in this version and looks at nothing'                            => 'vault.sender', // lane sender
 			'WP Rocket is not on this website, so there is nothing to look at. With it see test-rocket-own.php' => 'speed.combine speed.phones', // lane rocket-own
-			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org',
+			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org law.look',
+			'It reads the list of plugins. A folder that is closed is a reason in its text' => 'cache.others', // lane cache
 			'updates.compare and updates.holes say that the folders of the plugins could not be read' => 'updates.ask_plugins updates.ask_list',
 			'It reads only settings and tables. Of wp-config.php it needs only the rights, and everybody may see those' => 'security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record cache.rocket_cdn cache.gallery content.idle',
 			'The home folder of the account is not part of the website. Many servers close it' => 'housekeeping.home',
@@ -631,14 +651,17 @@ function sight_allowed() {
 		'inner' => array(
 			// lane lost
 			'It looks only at what the other steps have found, and these say what they could not look at' => 'content.images',
+			'It reads the texts from the database, and the home page as a visitor does' => 'content.year', // lane copyright-year
 			'It reads only one option of this website'                                    => 'errors.sent_forms',
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'WooCommerce is not on this website. With it: test-sells.php'               => 'settings.sells', // lane sells
 			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It is asleep in this version and looks at nothing'                            => 'vault.sender', // lane sender
 			'WP Rocket is not on this website, so there is nothing to look at. With it see test-rocket-own.php' => 'speed.combine speed.phones', // lane rocket-own
 			'It reads code only when a removed plugin left something, and then its point says which file could not be read' => 'housekeeping.removed',
-			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record housekeeping.home cache.rocket_cdn cache.gallery content.idle',
+			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org law.look updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.mailbox vault.old updates.record housekeeping.home cache.rocket_cdn cache.gallery content.idle',
 			'It needs only the names in folders that are open, and the size of files there' => 'housekeeping.managewp backup.run security.config_copy security.copies files.open_files housekeeping.leftovers_left housekeeping.visitor_files housekeeping.temp_files housekeeping.gone_tables vault.here',
+			'It needs only the list of plugins'                                         => 'cache.others', // lane cache
 			'A loader file that PHP may not read any more is a change, and it says so'  => 'hacked.changed',
 			'It reads one file in wp-content, and that folder is open'                 => 'updates.update_page', // lane maintenance
 		),
@@ -647,12 +670,17 @@ function sight_allowed() {
 			'It looks only at what the other steps have found, and these say what they could not look at' => 'content.images',
 			'It reads only one option of this website'                                    => 'errors.sent_forms',
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'WooCommerce is not on this website. With it: test-sells.php'               => 'settings.sells', // lane sells
 			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It is asleep in this version and looks at nothing'                            => 'vault.sender', // lane sender
 			'WP Rocket is not on this website, so there is nothing to look at. With it see test-rocket-own.php' => 'speed.combine speed.phones', // lane rocket-own
 			'It reads only files and folders, and the names of the plugins'             => 'housekeeping.managewp cache.plugin cache.rocket security.loaders security.config_copy security.copies security.firewall files.core files.plugins files.plugin_folders files.uploads files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs',
+			// lane cache
+			'It reads the files of the backup, and an option'                           => /* lane backup: whole */ 'backup.whole backup.opens',
+			'It reads only options, and WordPress has them before a check begins'       => 'cache.others',
+			// end of lane cache
 			'It reads files, and asks the website. What it remembers is an option'      => 'php.memory files.cache_rule files.rights security.includes',
-			'It asks the website or another server, as a visitor does'                  => 'security.home_page speed.home pictures.uploads email.run forms.whatsapp content.robots content.sitemap updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list',
+			'It asks the website or another server, as a visitor does'                  => 'security.home_page speed.home pictures.uploads email.run forms.whatsapp content.robots content.sitemap updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list law.look',
 			$options                                                                    => 'backup.run updates.compare updates.holes updates.record security.settings security.aios security.hidden hacked.timers speed.rocket speed.unused_css speed.divi speed.animation pictures.plugins errors.timer maillog.run vault.way cache.rocket_cdn cache.rocket_real cache.gallery',
 			'Form Vault is not on this website, so nothing is asked'                    => 'vault.unsent vault.old',
 			'It reads one file, and options'                                            => 'updates.update_page', // lane maintenance
@@ -693,7 +721,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		}
 	}
 	$light = sight_sweep( 'light' )['steps'];
-	same( 'every step of all 17 modules', array( 17, $all ), array( count( GuardNgin_Runner::modules() ), array_keys( $light ) ) );
+	same( 'every step of every module', array( GN_N, $all ), array( count( GuardNgin_Runner::modules() ), array_keys( $light ) ) );
 	$good = static function ( $items ) {
 		return array_column(
 			array_filter(
@@ -707,7 +735,10 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
 	// lane 156: updates.goes is not one of them: Redirection is at work here, and GuardNgin takes its redirects over.
-	$quiet = 'php.run php.memory cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record updates.update_page security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation speed.combine speed.phones pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way vault.sender'; // lane sender: the last one.
+	$quiet = /* lane backup */ 'backup.whole ' . 'php.run php.memory cache.others cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record updates.update_page security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation speed.combine speed.phones pictures.plugins pictures.problems settings.sells housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help content.images content.year errors.lost_jobs errors.sent_forms maillog.run vault.here vault.past vault.unsent vault.mailbox vault.old vault.way vault.sender law.look'; // lane sender, lane law
+	// lane cache: with GuardNgin_Standard this step asks a WP Rocket that runs, and here is none. So it says itself that it could not look.
+	$frame = class_exists( 'GuardNgin_Standard' ) && null !== GuardNgin_Standard::profile( 'rocket' );
+	$quiet = $frame ? str_replace( ' speed.unused_css', ' speed.rocket speed.unused_css', $quiet ) : $quiet;
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );
@@ -738,6 +769,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		foreach ( $reasons as $steps ) {
 			$may = array_merge( $may, explode( ' ', $steps ) );
 		}
+		$may = $frame ? array_diff( $may, array( 'speed.rocket' ) ) : $may; // lane cache
 		foreach ( $is['steps'] as $step => $items ) {
 			$gap = in_array( 'try', array_column( $items, 3 ), true );
 			if ( ! $gap ) {

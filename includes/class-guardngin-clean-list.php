@@ -98,6 +98,7 @@ class GuardNgin_Clean_List {
 	 * - options, jobs = settings and timed jobs.
 	 * - shows   = short codes and blocks in a page or widget that this plugin fills with life. Only their beginning.
 	 * - folders = in wp-content => files that this plugin writes there. With another file in it the folder is only shown.
+	 *             lane cache-only: it can be one file. Its rule is then (?!), which no file in a folder of that name fits.
 	 * - dirs    = lane 156: folders of the plugin itself, free and paid. With these the plugin goes too while it is installed, see
 	 *             GuardNgin_Goes.
 	 * - bare    = lane 156: tables with visits of people. Only how they are made is in the copy, so Undo brings them back empty.
@@ -145,6 +146,8 @@ class GuardNgin_Clean_List {
 			'wordfence'     => array(
 				'name'    => 'Wordfence',
 				'by'      => array( 'wordfence' ),
+				'dirs'    => array( 'wordfence' ), // lane security-switch: see GuardNgin_Security_Swap.
+				'bare'    => 'wf(?:hits|livetraffichuman|logins|crawlers|reversecache|net404s|leechers|throttlelog|trafficrates|status|locs|blockediplog|blockedcommentlog|securityevents|auditevents|lockedout|scanners|badleechers|hoover|knownfilelist|filemods|filechanges|snipcache)',
 				'signs'   => array( 'wordfence', 'Wordfence', 'wfls_', 'wflogs', 'wf_plugin', 'wfHits', 'wfConfig', 'wfconfig', 'wfhits', 'wfAudit', 'wfaudit', 'wfBad', 'wfbad', 'wfBlock', 'wfblock', 'wfCraw', 'wfcraw', 'wfFile', 'wffile', 'wfHoov', 'wfhoov', 'wfIssu', 'wfissu', 'wfKnow', 'wfknow', 'wfLeech', 'wfleech', 'wfLive', 'wflive', 'wfLock', 'wflock', 'wfLocs', 'wflocs', 'wfLogin', 'wflogin', 'wfNet', 'wfnet', 'wfNoti', 'wfnoti', 'wfPend', 'wfpend', 'wfRever', 'wfrever', 'wfScann', 'wfscann', 'wfSecu', 'wfsecu', 'wfSNIP', 'wfsnip', 'wfStatus', 'wfstatus', 'wfThrot', 'wfthrot', 'wfTraf', 'wftraf', 'wfVuln', 'wfvuln', 'wfWaf', 'wfwaf' ),
 				'tables'  => 'wf(?:auditevents|badleechers|blockedcommentlog|blockediplog|blocks|blocks7|blocksadv|config|crawlers|filechanges|filemods|hits|hoover|issues|knownfilelist|leechers|livetraffichuman|lockedout|locs|logins|net404s|notifications|pendingissues|reversecache|scanners|securityevents|snipcache|status|throttlelog|trafficrates|vulnscanners|waffailures|ls_2fa_secrets|ls_passkeys|ls_role_counts|ls_settings)',
 				'options' => 'wordfence_\w+|wordfenceActivated|wf_plugin_act_error|wfls_\w+',
@@ -155,6 +158,9 @@ class GuardNgin_Clean_List {
 			'solid-security' => array(
 				'name'    => 'Solid Security (iThemes Security)',
 				'by'      => array( 'better-wp-security', 'ithemes-security', 'solid-security' ),
+				'dirs'    => array( 'better-wp-security' ), // lane security-switch
+				'bare'    => 'itsec_(?:logs?|lockouts|dashboard_(?:events|lockouts)|geolocation_cache|temp|distributed_storage)',
+				'private' => array( 'uploads/ithemes-security' ),
 				'signs'   => array( 'itsec' ),
 				'tables'  => 'itsec_(?:bans|dashboard_events|dashboard_lockouts|distributed_storage|fingerprints|firewall_rules|geolocation_cache|lockouts|log|logs|mutexes|opaque_tokens|temp|user_groups|vulnerabilities)',
 				'options' => 'itsec[_-].+',
@@ -164,11 +170,16 @@ class GuardNgin_Clean_List {
 			'litespeed'     => array(
 				'name'    => 'LiteSpeed Cache',
 				'by'      => array( 'litespeed' ),
+				'dirs'    => array( 'litespeed-cache' ), // lane cache-only: see GuardNgin_Cache_Only.
 				'signs'   => array( 'litespeed' ),
 				'tables'  => 'litespeed_(?:avatar|crawler|crawler_blacklist|cssjs|img_optm|img_optming|optimizer|url|url_file)',
 				'options' => 'litespeed[._-].+',
 				'jobs'    => 'litespeed_\w+',
 				'shows'   => array( '[esi ' ),
+				'folders' => array(
+					'litespeed'           => '(?:[\w-]+/)*(?:index\.(?:php|html)|\.htaccess|robots\.txt|\.\w+|[\w.-]+\.(?:log|css|js|tmp))',
+					'.litespeed_conf.dat' => '(?!)',
+				),
 			),
 			'wp-optimize'   => array(
 				'name'    => 'WP-Optimize',
@@ -192,6 +203,7 @@ class GuardNgin_Clean_List {
 			'w3tc'          => array(
 				'name'    => 'W3 Total Cache',
 				'by'      => array( 'w3-total-cache' ),
+				'dirs'    => array( 'w3-total-cache' ), // lane cache-only
 				'signs'   => array( 'w3tc', 'w3_' ),
 				'options' => 'w3tc_\w+',
 				'jobs'    => 'w3tc_\w+|w3_(?:cdn|dbcache|minify|objectcache|pgcache)_\w+',
@@ -200,18 +212,27 @@ class GuardNgin_Clean_List {
 			'autoptimize'   => array(
 				'name'    => 'Autoptimize',
 				'by'      => array( 'autoptimize' ),
+				'dirs'    => array( 'autoptimize' ), // lane cache-only
 				'signs'   => array( 'autoptimize', 'ao_c' ),
 				'options' => 'autoptimize_\w+',
 				'jobs'    => 'ao_(?:cachechecker|ccss_\w+)',
-				'folders' => array( 'cache/autoptimize' => '(?:(?:js|css)/)?(?:index\.html|\.htaccess|[\w.-]+\.(?:js|css|js\.gz|css\.gz|js\.br|css\.br|none))' ),
+				'folders' => array(
+					'cache/autoptimize'           => '(?:(?:js|css)/)?(?:index\.html|\.htaccess|autoptimize_(?:single_|snippet_)?[0-9a-f]{32}\.php|[\w.-]+\.(?:js|css|js\.gz|css\.gz|js\.br|css\.br|none))',
+					'autoptimize_404_handler.php' => '(?!)', // lane cache-only
+					'uploads/ao_ccss'             => '(?:index\.html|\.htaccess|[\w.-]+\.css|queue\.lock|queuelog\.html)', // lane cache-only
+				),
 			),
 			'hummingbird'   => array(
 				'name'    => 'Hummingbird',
 				'by'      => array( 'hummingbird' ),
+				'dirs'    => array( 'hummingbird-performance' ), // lane cache-only
 				'signs'   => array( 'wphb' ),
 				'options' => 'wphb[_-].+',
 				'jobs'    => 'wphb_\w+',
-				'folders' => array( 'wphb-logs' => $logs ),
+				'folders' => array(
+					'wphb-logs'  => $logs,
+					'wphb-cache' => '(?:[\w.:-]+/)*(?:index\.html|[\w.-]+\.(?:html|css|js))(?:\.gz)?|wphb-cache\.php', // lane cache-only
+				),
 			),
 			'smush'         => array(
 				'name'    => 'Smush',
@@ -314,6 +335,8 @@ class GuardNgin_Clean_List {
 			'defender'      => array(
 				'name'    => 'Defender',
 				'by'      => array( 'defender' ),
+				'dirs'    => array( 'defender-security' ), // lane security-switch
+				'bare'    => 'defender_(?:audit_log|lockout_log|email_log)',
 				'signs'   => array( 'defender_', 'wpdef_', 'wd_' ),
 				'tables'  => 'defender_(?:antibot|audit_log|email_log|lockout|lockout_log|scan|scan_item|unlockout)',
 				'options' => 'wp_defender_?\w*|defender_(?:free_install_date|postponed_notice_date)|wd_(?:dashboard_usage_notice_initialized|db_version|show_dashboard_usage_notice|show_feature_ai_abilities|show_usage_data)',
@@ -323,6 +346,7 @@ class GuardNgin_Clean_List {
 			'sucuri'        => array(
 				'name'    => 'Sucuri Security',
 				'by'      => array( 'sucuri' ),
+				'dirs'    => array( 'sucuri-scanner' ), // lane security-switch
 				'signs'   => array( 'sucuri' ),
 				'options' => 'sucuriscan_\w+',
 				'jobs'    => 'sucuriscan_\w+',
@@ -346,6 +370,8 @@ class GuardNgin_Clean_List {
 			'super-cache'   => array(
 				'name'    => 'WP Super Cache',
 				'by'      => array( 'wp-super-cache' ),
+				'dirs'    => array( 'wp-super-cache' ), // lane cache-only
+				'folders' => array( 'wp-cache-config.php' => '(?!)' ), // lane cache-only
 				'signs'   => array( 'wp_cache_', 'supercache', 'super_cache', 'ossdl_' ),
 				'options' => 'wpsupercache_\w+|supercache_\w+|super_cache_meta|ossdl_\w+',
 				'jobs'    => 'wp_cache_(?:add_site_cache_index|check_site_hook|full_preload_hook|gc|gc_watcher|preload_hook)',
@@ -353,6 +379,8 @@ class GuardNgin_Clean_List {
 			'fastest-cache' => array(
 				'name'    => 'WP Fastest Cache',
 				'by'      => array( 'wp-fastest-cache' ),
+				'dirs'    => array( 'wp-fastest-cache' ), // lane cache-only
+				'folders' => array( 'cache/tmpWpfc' => '(?:[\w.-]+/)*[\w.-]+\.(?:html|xml|json|css|js)' ), // lane cache-only
 				'signs'   => array( 'FastestCache', 'WpFc', 'wpfc', 'wp_fastest_cache' ),
 				'options' => 'WpFastestCache\w*|WpFc\w+|wpfc[_-][\w-]+',
 				'jobs'    => 'wp_fastest_cache\w*',
@@ -368,10 +396,68 @@ class GuardNgin_Clean_List {
 			'loginizer'     => array(
 				'name'    => 'Loginizer',
 				'by'      => array( 'loginizer' ),
+				'dirs'    => array( 'loginizer' ), // lane security-switch
 				'signs'   => array( 'loginizer' ),
 				'tables'  => 'loginizer_logs',
 				'options' => 'loginizer_\w+',
 				'jobs'    => 'loginizer_\w+',
+			),
+			// lane security-switch: read and tried on 2027-01-01, Limit Login Attempts Reloaded 3.4.14 and Imunify Security 4.1.4.
+			'login-limits'  => array(
+				'name'    => 'Limit Login Attempts Reloaded',
+				'by'      => array( 'limit-login-attempts' ),
+				'dirs'    => array( 'limit-login-attempts-reloaded' ),
+				'signs'   => array( 'limit_login_', 'llar_' ),
+				'options' => 'limit_login_\w+|llar_\w+',
+				'jobs'    => 'llar_\w+|limit_login_\w+',
+			),
+			// The program of the hosting company on the server keeps its files in wp-content/imunify-security. Only the plugin goes.
+			'imunify'       => array(
+				'name'    => 'Imunify Security',
+				'by'      => array( 'imunify-security' ),
+				'dirs'    => array( 'imunify-security' ),
+				'signs'   => array( 'imunify' ),
+				'tables'  => 'imunify_bot_(?:rl|blocks|blocks_active|violations|hourly|hourly_ip)',
+				'options' => 'imunify_\w+',
+				'jobs'    => 'imunify_\w+',
+				'bare'    => 'imunify_bot_\w+',
+				'private' => array( 'imunify-security' ),
+			),
+			// lane cache-only: read and tried on 2027-01-02. Breeze also brings tables with "actionscheduler" in their name. Other plugins use the same ones, so they stay.
+			'breeze'          => array(
+				'name'    => 'Breeze',
+				'by'      => array( 'breeze' ),
+				'dirs'    => array( 'breeze' ),
+				'signs'   => array( 'breeze_', 'breeze-' ),
+				'options' => 'breeze_\w+',
+				'jobs'    => 'breeze_\w+',
+				'folders' => array( 'breeze-config' => '(?:index\.html|\.htaccess|breeze-(?:config|protected-urls)(?:-\d+)?\.php)' ),
+			),
+			'speed-optimizer' => array(
+				'name'    => 'Speed Optimizer',
+				'by'      => array( 'sg-cachepress' ),
+				'dirs'    => array( 'sg-cachepress' ),
+				'signs'   => array( 'siteground_optimizer', 'siteground_settings_optimizer', 'sg_cachepress', 'sg_file_cache', 'sgo_' ),
+				'options' => 'siteground_optimizer_\w+|siteground_settings_optimizer\w*|sg_cachepress\w*|sg_file_cache_\w+|sgo_\w+',
+				'jobs'    => 'siteground_optimizer_\w+',
+				'folders' => array( 'uploads/siteground-optimizer-assets' => '[\w.-]+\.(?:css|js|woff2?|ttf|html)(?:\.gz)?', 'sgo-config.php' => '(?!)' ), // lane cache-only
+			),
+			'cache-enabler'   => array(
+				'name'    => 'Cache Enabler',
+				'by'      => array( 'cache-enabler' ),
+				'dirs'    => array( 'cache-enabler' ),
+				'signs'   => array( 'cache_enabler', 'cache-enabler' ),
+				'options' => 'cache_enabler(?:_\w+)?|cache-enabler',
+				'jobs'    => 'cache_enabler_\w+',
+				'folders' => array( 'settings/cache-enabler' => '(?:[\w-]+\.)+[\w-]+\.php' ),
+			),
+			'comet-cache'     => array(
+				'name'    => 'Comet Cache',
+				'by'      => array( 'comet-cache' ),
+				'dirs'    => array( 'comet-cache' ),
+				'signs'   => array( 'comet_cache' ),
+				'options' => 'comet_cache_\w+',
+				'jobs'    => '_cron_comet_cache_\w+',
 			),
 			'yoast'         => array(
 				'name'    => 'Yoast SEO',

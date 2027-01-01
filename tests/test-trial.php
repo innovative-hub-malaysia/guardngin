@@ -212,7 +212,7 @@ group( 'trial: switched off, deleted, all in one process', static function () {
 		'<?php foreach ( array( "GUARDNGIN_DIR" => ' . var_export( "$dir/", true ) . ', "ABSPATH" => ' . var_export( "$dir/", true ) . ', "WP_CONTENT_DIR" => ' . var_export( "$dir/wp-content", true ) . ', "WP_PLUGIN_DIR" => ' . var_export( "$dir/wp-content/plugins", true ) . ', "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "GUARDNGIN_VERSION" => "9.0.0", "WPINC" => "wp-includes", "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824, "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800 ) as $k => $v ) { defined( $k ) || define( $k, $v ); }
 		ini_set( "log_errors", "0" );
 		require ' . var_export( __DIR__ . '/stubs.php', true ) . ';
-		foreach ( glob( GUARDNGIN_DIR . "includes/*.php" ) as $f ) { require $f; }
+		foreach ( glob( GUARDNGIN_DIR . "includes/*.php" ) as $f ) { require_once $f; }
 		function real_' . $m[0] . '
 		array_map( "unlink", glob( GUARDNGIN_DIR . "includes/*.php" ) );
 		clearstatcache();

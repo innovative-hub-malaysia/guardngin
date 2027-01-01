@@ -24,9 +24,6 @@ if ( ! function_exists( 'get_plugins' ) ) {
 	function is_plugin_active_for_network() {
 		return false;
 	}
-	function get_template() {
-		return 'x';
-	}
 	function get_stylesheet() {
 		return 'x';
 	}
@@ -222,7 +219,8 @@ group( 'portal: shared rules and samples', static function () {
 		foreach ( $m[0] as $one ) {
 			// The point that it is said about: the last id before it.
 			preg_match_all( "~item\( '([a-z0-9-]+)'~", substr( $text, 0, $one[1] ), $id );
-			$id[1] && $now[] = end( $id[1] ); // lane kill: an answer of the page can have this word too, and there is no point before it.
+			$at = 'class-guardngin-standard.php' === basename( $f ) ? 'standard-aios-approval' : (string) end( $id[1] );
+			$at && $now[] = $at; // lane kill: an answer of the page can have this word too, and there is no point before it. lane standard: put together from the name of the plugin and of the button.
 		}
 	}
 	$sent = array_filter( array_unique( array_merge( $all, $ours ) ), static function ( $id ) {
@@ -232,7 +230,7 @@ group( 'portal: shared rules and samples', static function () {
 	same( 'urgent ids: what the plugin sends as urgent is in the list', array(), $sorted( array_diff( $sent, $list ) ) );
 	same( 'urgent ids: and the page that visitors cannot open', true, in_array( 'errors-php-now', $sent, true ) && in_array( 'errors-php-now', $both['ids'], true ) );
 	// These are urgent only sometimes, and the report says when. By its name such a point is always urgent there, so it must not be in the list.
-	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'php-memory' /* lane memory */, 'pictures-space', 'security-ssl', 'vault-limit' /* lane 155 */, 'vault-mailbox' ), $sorted( array_unique( $now ) ) );
+	same( 'urgent ids: those with "now"', array( 'email-way', 'forms-config-', 'php-memory' /* lane memory */, 'pictures-space', 'security-ssl', 'standard-aios-approval', 'vault-limit' /* lane 155 */, 'vault-mailbox' ), $sorted( array_unique( $now ) ) );
 	same( 'urgent ids: none of them is in the list', array(), array_intersect( $now, $list ) );
 } );
 
@@ -600,18 +598,26 @@ group( 'portal: no title with text of the website', static function () {
 		// 1.4.1: numbers. The title of a fix is one of ours. RocketCDN and https: two or three sentences without anything in them.
 		'content-404-page', 'content-idle', 'cache-gallery', 'cache-rocket-cdn', 'security-https-old', 'security-https-address', 'self::FIX', "\$line['fix']",
 		'content-404-over', 'content-videos', 'forms-other-robots', 'settings-admin-email-waiting',
+		// 1.6.0: numbers, days, names of plugins and hosting companies, and words of ours. The law check puts no name of a company into a title.
+		'cache-others', 'backup-opens', "\$old['fix']", 'standard-rocket-look', 'standard', '$point', 'law-policy-language',
 		// lane redirect: numbers and words of ours.
-		'redirect-list', 'redirect-slug', /* lane 155 */ 'redirect-keys', "redirect-' . \$what",
+		'redirect-list', 'redirect-slug',
+		'backup-account', // lane backup: numbers.
+		'self::POINT', 'self::PARTS', // lane sells: words of ours, and a number.
+		'updates-back', "return-' . \$id", // lane back: names of our standard plugins.
+		'redirect-keys', "redirect-' . \$what", // lane 155
 		// 1.5.0: three numbers added up.
 		'files-core-extra',
 		'php-memory', // lane memory: a number.
+		'self::ID', // lane security-switch: names of security plugins out of its own list.
 		'content-images-many', 'errors-sent-forms', // lane lost: a number.
 		'backup-account', // lane 156, from lane backup: numbers.
 		'updates-slow', 'updates:holes', 'updates:switch', 'updates:alone', 'updates:off', "step:' . \$line['name']", // lane 157: names of plugins, versions, numbers.
+		'content-year', // lane copyright-year: only years, four digits each.
 		'GuardNgin_Redirect_Auto::ID', // lane 156: one title has a number, the others nothing.
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.
-	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX', /* lane 156: names of plugins and themes, and days */ "self::ID . \$u['slug']", 'self::ID . self::GROUPS', "self::ID . 'redirection" );
+	$parts  = array( "updates-hole-'", "updates-closed-'", "\$kind . ':'", '$key', '$id', 'string $id', '$s', 'GuardNgin_Way::state()', "\$i['id']", "\$item['id']", 'self::ID . $slug', 'GuardNgin_Clean_List::FIX', /* lane standard */ 'GuardNgin_Standard::FIX', "self::FIX . \$id . '-", '$fix', /* lane 156: names of plugins and themes, and days */ "self::ID . \$u['slug']", 'self::ID . self::GROUPS', "self::ID . 'redirection" );
 	$titles = portal_titles( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'includes/*.php' ) ) );
 	$new    = array();
 	foreach ( $titles as $one ) {
@@ -667,7 +673,7 @@ group( 'portal: no title with text of the website', static function () {
 	preg_match_all( "~(?:item|tip)\( '([a-z0-9-]+)'|Events::add\( '[a-z]+', '([a-z0-9-]+)'~", $code, $m );
 	$ids = array_filter( array_unique( array_merge( $m[1], $m[2] ) ) );
 	same( 'about: all ids of ours', array( array(), true ), array( array_values( array_filter( $ids, static function ( $id ) use ( $T ) {
-		return $id !== $T::about( 'problem', $id ) && ! in_array( $id, array( 'forms-other-', 'redirect-', 'standard-updraft-changed' /* lane 156: nobody writes it before 1.6.0 */ ), true );
+		return $id !== $T::about( 'problem', $id ) && ! in_array( $id, array( 'forms-other-', 'redirect-', /* lane back: only the beginning */ 'return-' ), true );
 	} ) ), count( $ids ) > 60 ) );
 	foreach ( array( array( 'login', 'security-anna', '' ), array( 'user', 'anna', '' ), array( 'user', 'known-admin', 'known-admin' ), array( 'guard', 'anna', '' ), array( 'update', 'core:', 'wordpress' ), array( 'update', 'theme:my-theme', 'my-theme' ), array( 'update', 'plugin:hello.php', 'hello' ), array( 'login', 'plugin:anna/x.php', '' ), array( 'solved', 'forms-other-anna', '' ), array( 'guard', 'ignored-back', 'ignored-back' ), array( 'guard', 'ignored-gone', 'ignored-gone' ), array( 'guard', 'others', 'others' ) ) as $x ) {
 		same( "about: $x[0] $x[1]", $x[2], $T::about( $x[0], $x[1] ) );

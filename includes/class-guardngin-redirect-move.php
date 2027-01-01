@@ -1061,6 +1061,7 @@ class GuardNgin_Redirect_Move {
 		if ( ( ! in_array( self::state()['phase'], array( 'test', 'ready', 'stopped' ), true ) && ! self::is_after() ) || ! GuardNgin_Schedule::may( self::TIMER ) ) {
 			return;
 		}
+		// First the timer, then the work: PHP can be killed in it.
 		self::plan();
 		GuardNgin_Schedule::follow(); // lane 156: the next piece comes after a breath, also when nobody opens the website.
 		$lock = GuardNgin_Lock::take();
@@ -1541,7 +1542,7 @@ class GuardNgin_Redirect_Move {
 	public static function finish( $old, $new, $back ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		if ( $back || doing_action( 'deactivate_' . GUARDNGIN_BASENAME ) ) {
-			// Or GuardNgin itself is switched off now: then Redirection has to go on with it.
+			// Or GuardNgin itself is switched off now: then Redirection has to go on with it. See release() too.
 			return self::back( 'The change broke off.' );
 		}
 		if ( '' !== self::here() ) {
@@ -1551,11 +1552,16 @@ class GuardNgin_Redirect_Move {
 			}
 		}
 		self::turn( true );
+		$stop = '';
 		if ( '' !== self::here() ) {
-			deactivate_plugins( self::PLUGIN );
+			$stop = GuardNgin_Plugin_List::change(
+				static function () {
+					deactivate_plugins( self::PLUGIN );
+				}
+			)['stop'];
 		}
-		if ( '' !== self::here() ) {
-			return self::back( 'Redirection could not be switched off.' );
+		if ( $stop || '' !== self::here() ) {
+			return self::back( $stop ? $stop : 'Redirection could not be switched off.' );
 		}
 		$bad = self::proof();
 		if ( $bad ) {
@@ -1611,6 +1617,29 @@ class GuardNgin_Redirect_Move {
 	const TRIES = 2;
 
 	/**
+	 * GuardNgin is switched off. Did PHP die in the middle of the change before? Then none of the two would have the redirects, so Redirection
+	 * goes on. Not now: WordPress writes its list of plugins at the end of this, as the list was before. And the lock of the PHP that
+	 * died can still be there, so finish() does not always come. The line in History stays open then: when GuardNgin is on again, it goes on.
+	 *
+	 * @return bool Is there something to do at the end of the request?
+	 */
+	public static function release() {
+		foreach ( GuardNgin_Fixes::log() as $line ) {
+			if ( 'redirect-move' === $line['fix'] && isset( $line['open'] ) ) {
+				register_shutdown_function( array( __CLASS__, 'leave' ) );
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** See release(). */
+	public static function leave() {
+		GuardNgin_Lock::fresh( 'active_plugins' );
+		'' === self::here() && GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . self::PLUGIN ) && self::switch_on();
+	}
+
+	/**
 	 * Switch Redirection on. lane 156: a plugin with an error can end PHP in here, and then the next check would end at the same place, and
 	 * every one after it. So each try is written down first.
 	 *
@@ -1627,7 +1656,12 @@ class GuardNgin_Redirect_Move {
 			return 'PHP stopped ' . self::TRIES . ' times while it was switched on.';
 		}
 		self::keep( array( 'time' => $is['time'], 'tries' => $is['tries'] + 1 ) );
-		$r = activate_plugin( self::PLUGIN );
+		$r = GuardNgin_Plugin_List::change(
+			static function () {
+				return activate_plugin( self::PLUGIN );
+			},
+			true
+		)['r'];
 		self::keep( array( 'time' => $is['time'], 'tries' => 0 ) );
 		return is_wp_error( $r ) ? GuardNgin_Text::short( $r->get_error_message() ) : ( '' === self::here() ? 'WordPress did not take it.' : '' );
 	}

@@ -66,6 +66,9 @@ abstract class GuardNgin_Standard_Profile {
 	 *            show: only say it,
 	 *   step  => settings with the same word here are set and tested together. Without it: each one alone,
 	 *   more  => for "click": the word of its button, see buttons(). Without it the button for all others does it too,
+	 *   ends  => it counts only while something is true, such as "nobody can register here". GuardNgin takes its own one back after that, also
+	 *            when a person has clicked for it. The profile does that: then the setting is there with another "want" and an automatic button,
+	 *   stays => for "safe": when a person changes it, it stays like that from the first time on,
 	 *   always => for "click": say it every time. It is not taken for the wish of a person when somebody has changed it,
 	 *   good  => optional function( $is ): is this value good too? Without it only "want" is,
 	 *   to    => optional function( $is ): the new value, made from the old one, such as a list with one line more. Not "want" then,
@@ -142,6 +145,17 @@ abstract class GuardNgin_Standard_Profile {
 	 * @param array $names Names.
 	 */
 	public static function after( $names ) {}
+
+	/**
+	 * Lane back: settings that are on, and what they have written outside the database is gone. A plugin takes that away when it is switched
+	 * off.
+	 *
+	 * @param array $is Name => value.
+	 * @return array Names.
+	 */
+	public static function torn( $is ) {
+		return array();
+	}
 
 	/**
 	 * Seconds until the website surely works with the new values. Until then a good answer proves nothing. A server can read a

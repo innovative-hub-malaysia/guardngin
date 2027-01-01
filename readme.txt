@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.19
+Stable tag: 1.6.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Your website, cared for every day. GuardNgin watches over security, backups, spe
 
 == Description ==
 
-GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, images, settings, clean-up, email records, contact forms, content, errors, the email log, and enquiries with the website's email.
+GuardNgin looks at 18 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, images, settings, clean-up, email records, contact forms, content, errors, the email log, enquiries with the website's email, and company details with privacy.
 
 The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, and you decide. GuardNgin never does those by itself.
 
@@ -20,7 +20,7 @@ The dashboard says how many things there are to do: first what needs you now, th
 * Pages, images, enquiries and files of people are never deleted by GuardNgin itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
 * Plugins that are switched off, themes that nobody uses, and file managers go by themselves. Only after a complete backup, with a copy and a test of the website. "Keep" stops it, and Undo works for 30 days.
 * Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to your mailbox for real questions, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
-* A website with Contact Form 7 or Divi forms gets the plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
+* A website with Contact Form 7 or Divi forms gets the plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
 * New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded image itself is never changed. Old images get their copies slowly, at night, or at once with a button, and the dashboard shows how much smaller the images are for visitors. Quiet while another image plugin is active.
 * Redirects from old addresses to new ones, in an own list. When the address of a page changes, the redirect is made by itself. Every one is tested before it is saved. The plugin Redirection is not needed any more: GuardNgin can take its list over. When GuardNgin is deleted, the redirects end, so save the list first: `wp guardngin redirects --export=csv`, `htaccess` or `redirection`.
@@ -36,9 +36,10 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 
 = Services it talks to =
 
-* wordpress.org: official file lists, to find changed files, which plugins were closed there or get no updates any more, and the new version of a plugin with a known security hole.
+* wordpress.org: official file lists, to find changed files, which plugins were closed there or get no updates any more, and the new version of a plugin with a known security hole. All-In-One Security and UpdraftPlus are installed from there when the website has none.
 * wpvulnerability.net: known security holes. It gets the short names of the plugins and themes, and the version of WordPress, never the address of the website. Names that look made for this website are not sent.
 * github.com: new versions of GuardNgin, and Form Vault. Only a version with the right signature is installed.
+* Google Fonts (fonts.googleapis.com and fonts.gstatic.com): only with WP Rocket, and only for fonts that the website loads from there already. Their files are saved on the website, so that visitors do not ask Google for them.
 * The website itself: to look at the pages like a visitor, and like a visitor from Google.
 * wa.me (WhatsApp): only when somebody clicks "Need help?" or "Not sure? Ask us". The link has the address of the website and the title of the point in it. Nothing is loaded from there before.
 
@@ -51,6 +52,34 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.6.0 =
+
+* All-In-One Security is the security plugin of every website. GuardNgin puts it in the place of Wordfence, Solid Security, Defender, Sucuri, Loginizer, Limit Login Attempts Reloaded and Imunify Security by itself at night. One firewall is always on, each step is tested, and Undo is in History.
+* A paid security plugin, or one with a second code at the login, is a question first.
+* A change that waits for a backup begins in the first night after it, not at the next weekly check.
+* No security plugin, or no backup? GuardNgin installs All-In-One Security and UpdraftPlus at night, sets them up and tests the website.
+* All-In-One Security, UpdraftPlus and WP Rocket get safe settings in small steps. What somebody chose on purpose stays. Every step has Undo.
+* Was one of them deleted or switched off? GuardNgin brings it back as it was, once in a year. "Leave it off" stops that.
+* WPS Hide Login is not needed any more. The login address stays the same.
+* Locked out after wrong passwords? The login page says until when. The longest lock is 60 minutes.
+* When comments are opened, GuardNgin takes back the settings that would stop them.
+* WP Rocket is the only cache plugin. GuardNgin puts it in the place of another one by itself at night and tests the pages. Then the old plugin goes with a copy, and Undo brings it back. When something is not right, the old one comes back by itself.
+* WP Rocket is not on the website? Then the other cache plugin stays, and a point says so.
+* A backup every week, and 8, 6 or 4 of them are kept, as many as fit on the server.
+* GuardNgin opens every backup and looks whether it is whole. When the newest one is damaged or old, it makes a new one at night.
+* Old backup files that UpdraftPlus does not know any more: one click deletes them, after you have read their names.
+* Shop or only a catalog? GuardNgin sees whether people can buy on the website, and asks only when it cannot tell. A catalog gets no points for shops.
+* New check for companies in Malaysia: does the website show the name and number of the company and a privacy policy? GuardNgin only reminds, and changes no page.
+* New check: does the firewall refuse links of advertisements?
+* Old enquiries that are all in Form Vault: one click deletes the old copies and the old plugin. When one is missing, nothing is deleted. Files of visitors always stay, and Undo works for 30 days.
+* Were some of them deleted in Form Vault on purpose? Say so with one button and a reason.
+* The copyright line gets the new year by itself in January, with Undo. A year in a file of the theme is only named, and a line of somebody else stays.
+* While an update is at work, visitors see a clean page that says so.
+* The notes of GuardNgin about a change of plugins have a seal. When somebody changes them in the database, GuardNgin stops and says so.
+* The files in which Sucuri keeps its settings are no sign of a break-in any more.
+* The test folder of GuardNgin is no sign of a break-in any more.
+* Fixed: with WP Super Cache the year in the footer was not changed, and History said so six times.
 
 = 1.5.19 =
 

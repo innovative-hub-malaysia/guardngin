@@ -92,10 +92,6 @@ class Oldpics_Db extends Fake_Db {
 if ( ! function_exists( '_prime_post_caches' ) ) {
 	/** Nothing to keep here. */
 	function _prime_post_caches() {}
-	/** Type. */
-	function get_post_type( $id ) {
-		return isset( $GLOBALS['posts'][ $id ] ) ? 'attachment' : false;
-	}
 }
 
 /** A disk with a speed and a limit, and a clock that knows how long it wrote. It writes no real bytes, only the size. */

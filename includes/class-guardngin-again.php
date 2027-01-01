@@ -6,8 +6,8 @@
  * nobody has done anything. So the steps that have found something look once more, and only they. A point that is solved goes
  * away by itself, with a line in History.
  *
- * It is no watch: only open points are looked at, nothing new is searched for. A space that gets full at noon is found by the round
- * of the night, and from then on the space is looked at every hour.
+ * It is no watch: only open points are looked at, and calm ones that wait for something, such as a backup. Nothing new is searched
+ * for. A space that gets full at noon is found by the round of the night, and from then on the space is looked at every hour.
  *
  * The steps in STEPS are cheap: they read the database, some files, or a page of this website. They repair nothing, send nothing
  * and ask no other server. A step that reads all files or all pages looks again only when one of the things that it has found
@@ -40,7 +40,7 @@ class GuardNgin_Again {
 	const STEPS = array(
 		'backup'       => array( 'run' ),
 		'php'          => array( 'run', /* lane memory */ 'memory' ),
-		'cache'        => array( 'plugin' ),
+		'cache'        => array( 'plugin', /* fix-160-wait */ 'others' ),
 		'updates'      => array( 'compare', 'holes' ),
 		'security'     => array( 'users', 'settings', 'loaders', 'aios', 'firewall', 'config_copy', 'website', 'home_page', 'response', 'includes', 'logins' ),
 		'files'        => array( 'plugin_folders', 'open_files' ),
@@ -49,7 +49,7 @@ class GuardNgin_Again {
 		'settings'     => array( 'run' ),
 		'housekeeping' => array( 'home' ),
 		'forms'        => array( 'cf7', 'divi', 'others' ),
-		'content'      => array( 'links', 'not_found', 'robots', 'sitemap', 'tests', /* lane redirect */ 'redirects', /* lane lost */ 'images' ),
+		'content'      => array( 'links', 'not_found', 'robots', 'sitemap', 'tests', /* lane redirect */ 'redirects', /* lane lost */ 'images', /* lane copyright-year */ 'year' ),
 		'errors'       => array( 'logs', 'timer', /* lane lost */ 'sent_forms' ),
 		'maillog'      => array( 'run' ),
 		'vault'        => array( 'here', 'unsent', /* lane 155 */ 'mailbox' ),
@@ -73,10 +73,11 @@ class GuardNgin_Again {
 		guardngin_load_checks();
 		$done = get_option( self::OPTION, array() );
 		$out  = array();
-		foreach ( GuardNgin_Runner::problems( GuardNgin_Runner::results() ) as $i ) {
+		$all  = GuardNgin_Runner::results();
+		foreach ( GuardNgin_Runner::problems( $all ) + GuardNgin_Runner::waiting( $all ) as $i ) {
 			$id   = $i['module'];
 			$step = isset( $i['step'] ) ? $i['step'] : 'run';
-			if ( ! in_array( $step, GuardNgin_Runner::steps( $id ), true ) || ! ( isset( self::STEPS[ $id ] ) && in_array( $step, self::STEPS[ $id ], true ) || self::changed( $i ) ) ) {
+			if ( ! in_array( $step, GuardNgin_Runner::steps( $id ), true ) || ! ( self::is_cheap( $id, $step ) || self::changed( $i ) ) ) {
 				continue;
 			}
 			if ( isset( $i['unknown'] ) && 'never' === $i['unknown'] ) {
@@ -91,7 +92,6 @@ class GuardNgin_Again {
 		}
 		// join holes: GuardNgin updated something, or took it back, after this answer. Then a hole that is closed would stand there until the
 		// next night. It is no problem but a notice, so the list above does not have it.
-		$all  = GuardNgin_Runner::results();
 		$seen = array_column( wp_list_filter( isset( $all['updates'] ) ? $all['updates']['items'] : array(), array( 'step' => 'holes' ) ), 'time' );
 		$ends = get_option( 'guardngin_update_log' ); // GuardNgin_Window::LOG. That class is not loaded here.
 		$ends = is_array( $ends ) ? array_column( $ends, 'end' ) : array();
@@ -103,6 +103,17 @@ class GuardNgin_Again {
 		}
 		asort( $out );
 		return $out;
+	}
+
+	/**
+	 * Is this one of the cheap steps?
+	 *
+	 * @param string $id   Module.
+	 * @param string $step Step.
+	 * @return bool
+	 */
+	public static function is_cheap( $id, $step ) {
+		return isset( self::STEPS[ $id ] ) && in_array( $step, self::STEPS[ $id ], true );
 	}
 
 	/**
@@ -261,6 +272,7 @@ class GuardNgin_Again {
 	 */
 	public static function mark() {
 		guardngin_load_checks();
-		return md5( serialize( wp_list_pluck( GuardNgin_Runner::problems( GuardNgin_Runner::results() ), 'title' ) ) );
+		$all = GuardNgin_Runner::results();
+		return md5( serialize( wp_list_pluck( GuardNgin_Runner::problems( $all ) + GuardNgin_Runner::waiting( $all ), 'title' ) ) );
 	}
 }

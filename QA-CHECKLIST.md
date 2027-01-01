@@ -5,7 +5,8 @@
 - [ ] Description in the header: 200 characters or less
 - [ ] No client name, password or email address in the code
 - [ ] New site: activate, no PHP message in `debug.log`
-- [ ] Check and fix: all 17 modules finish
+- [ ] Check and fix: all 18 modules finish
+- [ ] Company details and privacy: "Looked at, all right" asks for a reason, the point goes and is in History, "Check again" does not bring it back. Change the footer and check again: it is back and says since when. With a policy that is a PDF nothing says that there is no policy. A home page with only "coming soon" gives "Look at it anyway", and after that button its text is checked
 - [ ] While it runs: "Checking and repairing, 5 of 17". After it the card at the top says how many things were fixed, with a link to them in History, and how many wait and why. Reload: the same sentence. A check that repairs nothing has no sentence
 - [ ] A point in "Needs you now" or "To do" that only the hosting company or the domain can solve says "For the hosting" or "For the domain" under its title, also on a phone. No other one says whose work it is
 - [ ] Dashboard and History: open, there is no Settings tab, an old link to it opens the dashboard, no PHP message, also on a phone
@@ -212,6 +213,58 @@
 - [ ] 501 files with 664: a question first, 500 for one click, the last one with the next click, also without a new check
 - [ ] GuardNgin new on a website, no check yet: `wp guardngin fix cache-no-php` and `wp guardngin fix file-rights` do the work or say why not. "already" only when `wp-content/cache/x.php` really answers 403 and the rights are right
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
+- [ ] No security plugin and no backup plugin: after two nights both are there and set up, the first backup is complete, History has a line with Undo for each step
+- [ ] All-In-One Security with settings of a person: only the safe ones are set by themselves, the rest is one list, and "Leave it" makes it a notice
+- [ ] 5 wrong passwords: the login is locked for everybody with this internet address, and the right password works again after 60 minutes at the latest. With `define( 'AIOS_DISABLE_LOGIN_LOCKOUT', true );` in wp-config.php it works at once
+- [ ] Behind a proxy (Cloudflare): the lock is not set by itself, the point names the setting. After it is chosen in All-In-One Security, 6 wrong passwords lock only their own address
+- [ ] Nobody has opened wp-admin since GuardNgin came: no lock, a notice. An administrator opens wp-admin without a proxy: the lock is on after the next night
+- [ ] Switch Cloudflare on after that, lock the login with 6 wrong passwords, and wait for the night: the lock is off, one line in History, and the right password works at once
+- [ ] "Manual approval" on, and a customer registers in a shop: the point is urgent, its button lets the customer log in
+- [ ] A security or backup plugin that is not in the list, and only its description says it: a question, nothing is installed until somebody clicks
+- [ ] After the standard is set `/?x=%3Cscript%3E` and `/?utm_campaign=a%20%7C%20b` give 403, `/?utm_campaign=Brand-Search_1` opens the home page, and the team has a notice about advertisement links
+- [ ] A stock or bookkeeping program that is connected to the website: it still works after 6G is on (6G refuses python and paths with a comma)
+- [ ] Early firewall with `.user.ini`: a PHP file without WordPress gives 403 to `curl -A sqlmap` after 5 minutes, and 200 to a normal visitor. Undo: 200 at once, and `aios-bootstrap.php` is still there
+- [ ] WPS Hide Login with an address and a redirect page of its own: wp-admin without a login goes to the same page before and after. After the move the same address shows the login page, a real login works, `wp-login.php` gives 404. Undo: the same
+- [ ] Kill PHP during each of these: the website and the login page answer, and the next request ends the work
+- [ ] Change a safe setting by hand two times: it goes back once, then it stays and is a notice
+- [ ] Newest backup: cut 1 KB off the end of a zip. The next night there is a new backup, one line in History, and no older set was deleted
+- [ ] Newest backup: the same zip, but an older complete set is in the list too. The next night there is a new backup, and the older one is still there
+- [ ] A hosting account with a limit that is smaller than the last backup: no new backup is started, the point says that there is not enough space in the account, `uploads/guardngin-space.tmp` is gone
+- [ ] A hosting account with cPanel: after the first night UpdraftPlus makes a backup every week, and `wp guardngin backup --dry-run` shows the same numbers as cPanel under "Disk Usage", with "from": "file"
+- [ ] The same account some days later, when nobody has opened cPanel: "numbers_of" says how old the numbers are. Older than 2 days, or older than "folder_changed": "sure" is false, and the number of backups does not change
+- [ ] GuardNgin keeps 8. Set 30 and 30 in UpdraftPlus > Settings, and wait for some nights: both stay, one line in History. In a small account there is a point for the team with the missing MB, and no backup is deleted
+- [ ] An account with little space, and a weekly backup runs: the next night the number of backups is the same as before
+- [ ] GuardNgin goes from 8 to 6, and in that minute somebody saves 30 in UpdraftPlus > Settings: 30 stays, History says "Somebody has changed this in UpdraftPlus at the same time", and nowhere "This did not work"
+- [ ] UpdraftPlus set to "Daily" by a person after GuardNgin has set "Weekly": it stays daily, one line in History, no point. With "Every 12 hours" 16 are kept the next night
+- [ ] Files weekly and database daily: once a week there is a backup with both, and the others are not called incomplete
+- [ ] A hosting account where PHP may not start programs: a point for the team with the button "Enter the space". Write the line of cPanel into it: the point is gone, and `wp guardngin backup` shows both numbers
+- [ ] An account that gets full (cPanel says 9 GB of 10 GB), GuardNgin keeps 8: nothing in the first night, one step fewer after cPanel has said it in two nights, never fewer than 4, and then the point says how much is missing. A larger package: one step more each time it looks, up to 8
+- [ ] The same numbers entered with "Enter the space": the number of backups does not go down
+- [ ] Cut the last 1 KB off a zip of an older backup, and wait for the night: that backup does not count, UpdraftPlus keeps one more, and nothing is deleted
+- [ ] Four backups are kept and the fifth comes by its timer: the oldest one goes, and files and database are in one backup
+- [ ] Less space than one backup needs, and the timer comes: no backup begins, the log of UpdraftPlus says "aborted (via filter)", the point says how much is missing. "Backup Now" still works
+- [ ] Old files of UpdraftPlus that it does not list: they stay until somebody clicks "Clean up", and every other file in the folder stays too
+- [ ] Delete All-In-One Security with its own login address set (its option "delete tables and settings" on): within an hour it is back, the login page has the same address, the settings are as before, and the dashboard has one line "was removed and is back"
+- [ ] The same with UpdraftPlus: its list of backups is there again. It sent them to another place before: a point asks to connect it again
+- [ ] The same with Form Vault: all enquiries are still there
+- [ ] Switch one of them off: after 24 hours it is on again, not before. Delete it once more: a question with "Fix" and "Leave it off", and nothing happens by itself
+- [ ] Delete the folder of All-In-One Security by FTP: the login page opens at wp-login.php, nothing happens for 24 hours, then it is back. History says the address of the login page
+- [ ] Forbid changes of files (`DISALLOW_FILE_MODS`), delete a plugin, and allow them again more than 7 days later: a question with both buttons, and nothing comes back by itself
+- [ ] `kill -9` while it is installed, and right after it is switched on: the website opens, and the next timer ends the work
+- [ ] Switch WP Rocket off (licence in place): one day later it is on again, and the pages are as before. Delete it: one point for the team with "Fix" and "Leave it off", nothing is installed
+- [ ] WP Rocket new, a website with many Google fonts: the setting for local fonts is on after some minutes, and no page needed longer than before. Clear the cache: the next page has its own fonts at once. Delete one file in `cache/fonts`, clear the cache: the page shows the fonts of Google, and its own ones again after the timer and the next clearing
+- [ ] The same website: cut one file in `cache/fonts/1/google-fonts/fonts` to half, put an HTML page in the place of another one, and clear the cache. The next page has the address of Google, and some minutes later both files are right again
+- [ ] For each of the ten cache plugins: change to WP Rocket and take it back. `advanced-cache.php`, `object-cache.php`, `WP_CACHE` and `.htaccess` are as before, and the plugin is on
+- [ ] The same with `kill -9` in every step: the home page always answers, and the next request ends the work
+- [ ] Switch GuardNgin off while a cache plugin is being switched off (let that plugin wait some seconds in `deactivated_plugin`): GuardNgin stays off, the old plugin works again
+- [ ] While the cache plugin is changed, let the website answer none of its own requests (a rule in the firewall for its own address): the old plugin is back after a few requests, and History says that somebody has to look
+- [ ] After the night with a new WP Rocket: one point asks to look at the website. "Looked at" ends it, and the next night it stays away
+- [ ] WP Rocket new and untouched: after the night it is set as in the standard, except the two buttons (CSS, JavaScript). Undo gives every old value back
+- [ ] While the cache plugin changes, a click on a button of All-In-One Security or UpdraftPlus says that it has to wait, and History has no line of it
+- [ ] After the change of the cache plugin and after the move of the login address: "Plugins that are off and kept for Undo" with the right day, and no point says that the old plugin can be deleted
+- [ ] Undo of the move of the login address while WP Rocket is on: WPS Hide Login is back, the login address opened twice still lets a person log in, and no saved copy of it is in wp-content/cache/wp-rocket
+- [ ] WP Rocket set by a person: only the safe ones change, the rest is one list
+- [ ] Both WP Rocket buttons on a Divi website: menu, slider, gallery, form. The page with a gallery has its JavaScript as before
 - [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, an image, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
 - [ ] The same with a page as front page and no rule for https: after the first night `curl -I` leads only the home page to https (`X-Redirect-By: WordPress`), and the point says "only on the home page". After the second night a page, a file and www too
 - [ ] The night after `force-https`, with our rules in uploads: `curl -I` with http for an image leads to https, over https a browser that accepts WebP still gets the copy. Undo of `force-https`: `uploads/.htaccess` is as before it
@@ -285,6 +338,22 @@
 - [ ] ManageWP, and a page that answers 500 without it: everything is back, and its keys are the same bytes as before
 - [ ] MySQL 8 or newer: delete a large table and make a small one with the same name. GuardNgin goes by the size of now, not by the one that the database remembers for a day
 - [ ] Switch GuardNgin off in the middle of a clean-up: everything is back
+- [ ] Old enquiries, one of them with another text in Form Vault: no button, and the point says 1. The same with a file of a visitor that is gone, and with an entry in the trash that Form Vault never got
+- [ ] Delete two moved enquiries in Form Vault: the point has "These were deleted on purpose" with days and forms, and nothing of what is in them. Without a reason, or with an email address in it, nothing is saved. With a reason: a line in History, and the button to delete the old ones. Delete a third one in Form Vault: the point asks again
+- [ ] A database at UTC, at +08:00 and in a zone with summer time, and old entries of Advanced CF7 DB without `submit_time`: the button works
+- [ ] A moved enquiry that is marked as a form test in Form Vault: it is asked about, because Form Vault deletes it by itself
+- [ ] All there, 7 days over, no backup since the move: no button. After a complete backup: the button. After the click the files in `uploads/advanced-cf7-upload` open in Form Vault as before
+
+## Shop or only a catalog
+
+- [ ] WooCommerce with products without a price and no payment method: "This website only shows products", no question, no point about delivery or terms
+- [ ] A payment method on, the button to buy hidden: the question in "To do", with both buttons and what GuardNgin saw
+- [ ] No payment method, no price, and an order of a customer that is on hold: the question, not "This website only shows products"
+- [ ] "No", then buy something as a visitor: the question is back at once with the date of the order, and History says why
+- [ ] "Yes", then Undo: the answer before it is back
+- [ ] A shop with orders, its checkout page set to draft: a thing to do within a day
+- [ ] The same with the old order tables (WooCommerce > Settings > Advanced > Features)
+- [ ] Rename the folder of WooCommerce for three nights: "GuardNgin could not look" with the reason, no question
 
 ## Redirects
 

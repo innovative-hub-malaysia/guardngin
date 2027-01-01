@@ -66,12 +66,16 @@ const GN_FOUND = array(
 	'The file .htaccess could not be put back after a test',
 	'HSTS could not be switched on',
 	'This server cannot make WebP copies',
+	// lane back.
+	' could not be brought back',
+	'WP Rocket is switched off, and GuardNgin cannot switch it on',
 	'Old browsers get a WebP picture too, and cannot show it',
 	'GuardNgin took its rule for WebP out: browsers that cannot show WebP got it too',
 	'Emails that could not be sent: ',
 	'The website cannot send email. The test of ',
 	'Form Vault does not work: it cannot save enquiries',
 	'Form Vault could not be installed: ',
+	/* lane standard */ ' could not be installed: ',
 	'Old enquiries that could not be moved into Form Vault: ',
 );
 
@@ -775,7 +779,7 @@ group( 'truth: a part could not be checked', static function () {
 	unset( $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] );
 	$core = gn_gap( 'files-core', 'WordPress files could not be compared' );
 	$html = gn_board( $core );
-	same( 'gap: nothing to do is not "All caught up!"', array( 'title' => 'Nothing to do', 'line' => '1 part could not be checked. GuardNgin tries again with the next check. Last check today.', 'ring' => 'ic', 'areas' => '16 of 17' ), array_diff_key( gn_top( $html ), array( 'note' => 1 ) ) );
+	same( 'gap: nothing to do is not "All caught up!"', array( 'title' => 'Nothing to do', 'line' => '1 part could not be checked. GuardNgin tries again with the next check. Last check today.', 'ring' => 'ic', 'areas' => ( GN_N - 1 ) . ' of ' . GN_N ), array_diff_key( gn_top( $html ), array( 'note' => 1 ) ) );
 	same( 'gap: the part says why', array( array( 'open', 'Partly checked' ), 1, 0 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span>Not checked</span>' ), substr_count( $html, 'All caught up!' ) ) );
 	$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = strtotime( gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS ) . ' 04:00 UTC' );
 	same( 'gap: when it tries again', 1, preg_match( '~<p>1 part could not be checked\. GuardNgin tries again with the next check\. Last check today at \d\d:\d\d\. Next check: on ' . gmdate( 'l', $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] ) . ' at 04:00\.</p>~', gn_board( $core ) ) );
@@ -805,7 +809,7 @@ group( 'truth: a part could not be checked', static function () {
 		return gn_gap( $x[0], $x[1], 0, 'info', 'never' );
 	};
 	$html = gn_board( $n( 'files-plugins-unknown', 'Plugins that cannot be compared: 4' ) );
-	same( 'never: all fine, and it is said openly', array( 'title' => 'All caught up!', 'line' => 'Last check today.', 'ring' => 'face', 'areas' => '16 of 17', 'note' => '' ), gn_top( $html ) );
+	same( 'never: all fine, and it is said openly', array( 'title' => 'All caught up!', 'line' => 'Last check today.', 'ring' => 'face', 'areas' => ( GN_N - 1 ) . ' of ' . GN_N, 'note' => '' ), gn_top( $html ) );
 	same( 'never: also in its part', array( array( 'good', 'Good, 1 not checked' ), 1, 1 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span>Not checked</span>' ), preg_match( '~<p class="gn-about-area">Checked [^<]* 4 plugins cannot be compared with the original\.</p>~', $html ) ) );
 	$html = gn_board( $n( 'files-plugins-unknown', 'Plugins that cannot be compared: 1' ), $n( 'files-a', 'A is not known' ), $n( 'files-b', 'B is not known' ), $n( 'files-c', 'C is not known' ), $n( 'updates-unknown', 'No update information: 2' ) );
 	same( 'never: not a long list', array( array( 'good', 'Good, 4 not checked' ), array( 'good', 'Good, 1 not checked' ), 1 ), array( gn_area( $html, 'files' ), gn_area( $html, 'updates' ), preg_match( '~ 1 plugin cannot be compared with the original\. A is not known\. 2 more points cannot be checked here\.</p>~', $html ) ) );
@@ -890,9 +894,9 @@ group( 'truth: after an update of GuardNgin', static function () {
 	gn_board();
 	$html = $was();
 	same( 'update: not "All caught up!"', array( 'Nothing to do', $say . 'Last check today.', 'ic', 0 ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'], substr_count( $html, 'All caught up!' ) + substr_count( $html, '<span>Good</span></span></summary>' ) ) );
-	same( 'update: the table says it too', array( '0 of 17, 17 before', 'From before the update of GuardNgin.' ), array( gn_top( $html )['areas'], gn_top( $html )['note'] ) );
+	same( 'update: the table says it too', array( '0 of ' . GN_N . ', ' . GN_N . ' before', 'From before the update of GuardNgin.' ), array( gn_top( $html )['areas'], gn_top( $html )['note'] ) );
 	same( 'update: one part is new already, the others not', 'Nothing to do', gn_top( $was( GUARDNGIN_VERSION ) )['title'] );
-	same( 'update: another version', 'Nothing to do', gn_top( $was( ...array_fill( 0, 17, '1.0.0' ) ) )['title'] );
+	same( 'update: another version', 'Nothing to do', gn_top( $was( ...array_fill( 0, GN_N, '1.0.0' ) ) )['title'] );
 	$less = static function ( $version ) use ( $R ) {
 		$all = get_option( $R::RESULTS );
 		unset( $all['vault'] );
@@ -903,11 +907,11 @@ group( 'truth: after an update of GuardNgin', static function () {
 		$html = GuardNgin_Board::board();
 		return array( gn_top( $html )['title'], gn_top( $html )['areas'], gn_titles( $html, 'To do' ) );
 	};
-	same( 'update: a new part has no result yet, and that is no thing to do', array( 'Nothing to do', '0 of 17, 16 before', array() ), $less( '1.0.0' ) );
-	same( 'update: the others are new, this one is still to come', array( 'Nothing to do', '16 of 17', array() ), $less( GUARDNGIN_VERSION ) );
+	same( 'update: a new part has no result yet, and that is no thing to do', array( 'Nothing to do', '0 of ' . GN_N . ', ' . ( GN_N - 1 ) . ' before', array() ), $less( '1.0.0' ) );
+	same( 'update: the others are new, this one is still to come', array( 'Nothing to do', ( GN_N - 1 ) . ' of ' . GN_N, array() ), $less( GUARDNGIN_VERSION ) );
 	same( 'update: and that is said', $say . 'Last check today.', gn_top( GuardNgin_Board::board() )['line'] );
 	gn_board();
-	same( 'update: all are new', array( 'All caught up!', 'Last check today.' ), array_values( array_intersect_key( gn_top( $was( ...array_fill( 0, 17, GUARDNGIN_VERSION ) ) ), array( 'title' => 1, 'line' => 1 ) ) ) );
+	same( 'update: all are new', array( 'All caught up!', 'Last check today.' ), array_values( array_intersect_key( gn_top( $was( ...array_fill( 0, GN_N, GUARDNGIN_VERSION ) ) ), array( 'title' => 1, 'line' => 1 ) ) ) );
 	gn_board( $t::item( 'files-core-changed', 'ask', 'WordPress files were changed: 2' ) );
 	same( 'update: urgent is said first', 'It is urgent. ' . $say . 'Last check today.', gn_top( $was() )['line'] );
 	gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) );
@@ -930,14 +934,14 @@ group( 'truth: after an update of GuardNgin', static function () {
 	// The complete round is over. A part that it did not do is not hidden behind the update.
 	$S::ended( 'weekly' );
 	gn_board();
-	same( 'update: over, and one part was not done', array( '1 thing to do', '16 of 17, 1 before', array( '1 check did not run' ) ), array( gn_top( $was( ...array_fill( 0, 16, GUARDNGIN_VERSION ) ) )['title'], gn_top( GuardNgin_Board::board() )['areas'], gn_titles( GuardNgin_Board::board(), 'To do' ) ) );
+	same( 'update: over, and one part was not done', array( '1 thing to do', ( GN_N - 1 ) . ' of ' . GN_N . ', 1 before', array( '1 check did not run' ) ), array( gn_top( $was( ...array_fill( 0, GN_N - 1, GUARDNGIN_VERSION ) ) )['title'], gn_top( GuardNgin_Board::board() )['areas'], gn_titles( GuardNgin_Board::board(), 'To do' ) ) );
 	same( 'update: over, and no word of a check that is to come', 0, substr_count( GuardNgin_Board::board(), 'is updated. The complete check' ) + substr_count( GuardNgin_Board::board(), 'was updated. The complete check' ) );
 	gn_board();
-	same( 'update: without an update it did not run', array( '1 thing to do', '16 of 17', array( '1 check did not run' ) ), $less( GUARDNGIN_VERSION ) );
+	same( 'update: without an update it did not run', array( '1 thing to do', ( GN_N - 1 ) . ' of ' . GN_N, array( '1 check did not run' ) ), $less( GUARDNGIN_VERSION ) );
 	// The first complete round of a new website: no word of an update.
 	$R::begin( 'weekly' );
 	$rest();
-	same( 'first round: the rest is still to come', array( 'Nothing to do', '16 of 17', array() ), $less( GUARDNGIN_VERSION ) );
+	same( 'first round: the rest is still to come', array( 'Nothing to do', ( GN_N - 1 ) . ' of ' . GN_N, array() ), $less( GUARDNGIN_VERSION ) );
 	same( 'first round: and that is said', 'The complete check is still going on. Last check today.', gn_top( GuardNgin_Board::board() )['line'] );
 	update_option( $R::ROUND, array( 'started' => time() - 2 * DAY_IN_SECONDS ) + get_option( $R::ROUND ) );
 	same( 'first round: one that stands still for a day hides nothing', array( '1 check did not run' ), gn_titles( GuardNgin_Board::board(), 'To do' ) );
@@ -996,14 +1000,14 @@ group( 'truth: old results', static function () {
 		return GuardNgin_Board::board();
 	};
 	$html = $old( 90 );
-	same( 'old: one thing to do', array( '1 thing to do', array( 'GuardNgin has not checked this website for 90 days' ), '0 of 17' ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_top( $html )['areas'] ) );
-	same( 'old: no check mark in the table', array( 17, 0 ), array( substr_count( $html, 'class="gn-is gn-is-open"' ), preg_match( '~<summary>(?:(?!</summary>).)*gn-is-good~s', $html ) ) );
+	same( 'old: one thing to do', array( '1 thing to do', array( 'GuardNgin has not checked this website for 90 days' ), '0 of ' . GN_N ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_top( $html )['areas'] ) );
+	same( 'old: no check mark in the table', array( GN_N, 0 ), array( substr_count( $html, 'class="gn-is gn-is-open"' ), preg_match( '~<summary>(?:(?!</summary>).)*gn-is-good~s', $html ) ) );
 	same( 'old: "Last check" once', 1, substr_count( $html, 'Last check' ) );
 	same( 'old: each part says it', array( 'open', 'Not checked for 90 days' ), gn_area( $html, 'php' ) );
 	same( 'old: a week is normal', 'All caught up!', gn_top( $old( 7 ) )['title'] );
 	$html = $old( 12, array( 'content', 'speed' ) );
-	same( 'old: only some parts', array( array( '2 parts were not checked for more than a week' ), '15 of 17', 1 ), array( gn_titles( $html, 'To do' ), gn_top( $html )['areas'], substr_count( $html, 'Last check' ) ) );
-	same( 'old: only the important points every night', array( 'All 17 parts' => false, 'titles' => array( '17 parts were not checked for more than a week' ) ), array( 'All 17 parts' => strpos( $old( 12, null, 1 ), 'has not checked this website' ), 'titles' => gn_titles( $old( 12, null, 1 ), 'To do' ) ) );
+	same( 'old: only some parts', array( array( '2 parts were not checked for more than a week' ), ( GN_N - 2 ) . ' of ' . GN_N, 1 ), array( gn_titles( $html, 'To do' ), gn_top( $html )['areas'], substr_count( $html, 'Last check' ) ) );
+	same( 'old: only the important points every night', array( 'All 17 parts' => false, 'titles' => array( GN_N . ' parts were not checked for more than a week' ) ), array( 'All 17 parts' => strpos( $old( 12, null, 1 ), 'has not checked this website' ), 'titles' => gn_titles( $old( 12, null, 1 ), 'To do' ) ) );
 } );
 
 group( 'truth: a round that did not finish', static function () {
@@ -1015,7 +1019,7 @@ group( 'truth: a round that did not finish', static function () {
 	update_option( $R::RESULTS, $all );
 	$R::finish( '', array( 'email', 'forms' ) );
 	$html = GuardNgin_Board::board();
-	same( 'stopped: it stays, with the names', array( array( '2 checks did not finish' ), 1, '15 of 17', array( 'open', 'Not finished' ) ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>Email records and Forms. ' ), gn_top( $html )['areas'], gn_area( $html, 'forms' ) ) );
+	same( 'stopped: it stays, with the names', array( array( '2 checks did not finish' ), 1, ( GN_N - 2 ) . ' of ' . GN_N, array( 'open', 'Not finished' ) ), array( gn_titles( $html, 'To do' ), substr_count( $html, '<span>Email records and Forms. ' ), gn_top( $html )['areas'], gn_area( $html, 'forms' ) ) );
 	same( 'stopped: the page knows which round it is', 1, substr_count( $html, 'data-round="' . $R::history()[0]['time'] . '"' ) );
 	$R::finish( 'daily' );
 	same( 'stopped: the short round of the night does not end it', array( '2 checks did not finish' ), gn_titles( GuardNgin_Board::board(), 'To do' ) );
@@ -1096,7 +1100,8 @@ group( 'truth: words that say no more than the check', static function () {
 		array( 'updates-itself', 'GuardNgin cannot look for new versions', '', 'GuardNgin cannot see if there is a new version', false ),
 		array( 'cache-works', 'WP Rocket is not active', '', 'GuardNgin does not see a cache on this website', false ),
 		array( 'cache-works', 'WP Rocket is active, but its cache does not work', '', 'The website is slower than it should be', false ),
-		array( 'security-plugin', 'All-In-One Security is not active', '', 'GuardNgin does not see a security plugin on this website', false, 'To do' ),
+		array( 'security-plugin', 'This website has no security plugin', '', 'This website has no security plugin', false, 'To do' ), // lane standard: other words.
+		array( 'security-plugin', 'Another security plugin is on: Wordfence', '', 'Another security plugin is on', false, 'To do' ),
 		array( 'pictures-rule', 'The rule for WebP copies needs its newer lines', '', 'The rule for the small images can be better', false ),
 		array( 'forms-page-9', 'Form "Contact": the form is not on the page', '', 'A contact form is not on its page', false, 'To do' ),
 		array( 'forms-page-9', 'Form "Contact": the page answers 500', '', 'The page with a contact form does not open', false, 'To do' ),

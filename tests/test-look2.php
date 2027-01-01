@@ -795,6 +795,9 @@ group( 'nobody knows: no good news while something was not looked at', static fu
 		'email-way'               => 'The test was read.',
 		'vault-limit (late)'      => 'What is not known is the next enquiry. The point itself is always "To do", see GuardNgin_Mail_Why.', // lane 155
 		'vault-mailbox (late)'    => 'The same, with a button.', // lane 155
+		'settings-sells (no product)' => 'It was looked at. What nobody can say is what comes one day.', // join 160
+		'backup-plugin (unsure)'  => 'A question to a person, with a button. It is known that there are no backups.', // join 160
+		'standard-rocket-look'    => 'GuardNgin has tested the website. The look of a person comes on top of that.', // join 160
 		'pictures-timer'          => 'The timer was looked at. What is wrong is known, and it is work for a person.',
 	);
 	$bad  = array();

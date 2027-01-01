@@ -42,6 +42,12 @@ class GuardNgin_Check_Updates {
 			'defender-security'                      => 'Only one security plugin: All-In-One Security.',
 			'really-simple-ssl'                      => 'Only one security plugin: All-In-One Security. Keep the http to https redirect.',
 			'wp-file-manager'                        => 'A file manager in wp-admin is a well-known way in for hackers.',
+			// lane sells: others of the same kind. The first and the third are paid, so they are not in the directory of wordpress.org.
+			'wp-file-manager-pro'                    => 'A file manager in wp-admin is a well-known way in for hackers.',
+			'file-manager-advanced'                  => 'A file manager in wp-admin is a well-known way in for hackers.',
+			'file-manager-advanced-shortcode'        => 'A file manager in wp-admin is a well-known way in for hackers.',
+			'filester'                               => 'A file manager in wp-admin is a well-known way in for hackers.',
+			'file-manager'                           => 'A file manager in wp-admin is a well-known way in for hackers.',
 		);
 	}
 
@@ -230,25 +236,46 @@ class GuardNgin_Check_Updates {
 		$out   = array_merge( $out, self::too_new( $wait ) );
 
 		$off  = array();
+		$stay = array(); // GuardNgin has switched them off, and Undo needs them.
+		$kept = GuardNgin_Fixes::kept();
+		$both = GuardNgin_Cache_Others::active(); // The point cache-others says what to do with these, and with WP Rocket beside them.
+		$next = '';
 		$more = ''; // lane missing: Redirection stays for some time after GuardNgin took its redirects over.
 		// lane 156: what goes by itself, or stays because a person said so, is not asked here. goes() says when it goes.
 		$plan = GuardNgin_Goes::plan();
 		$own  = false;
 		foreach ( $all as $file => $p ) {
 			if ( ! is_plugin_active( $file ) && ! is_plugin_active_for_network( $file ) && GUARDNGIN_BASENAME !== $file ) {
-				$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] );
-				$own = $own || '' === $say;
-				if ( '' !== $say ) {
-					list( $off[], $more ) = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::off( $say ) : array( $say, $more );
+				if ( $both && GuardNgin_Cache_Others::ROCKET === $file ) {
+					$next = ' Not counted: ' . $p['Name'] . '. It can take the place of ' . GuardNgin_Cache_Others::names( $both ) . '.';
+				} elseif ( GuardNgin_Return_Work::waits_for( $file ) ) {
+					continue; // lane back: it comes back, or a point of its own asks about it.
+				} elseif ( isset( $kept[ $file ] ) ) {
+					$stay[ $file ] = $p['Name'] . ': kept until ' . wp_date( 'Y-m-d', $kept[ $file ] ) . ', so that Undo works';
+				} else {
+					$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] );
+					$own = $own || '' === $say;
+					if ( '' !== $say ) {
+						list( $off[], $more ) = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::off( $say ) : array( $say, $more );
+					}
 				}
 			}
 		}
-		$off = array_values( array_filter( $off ) );
-		$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : ( $more || $own ? 'No other plugins that are switched off' : 'No plugins that are switched off' ), ltrim( ( $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' : '' ) . ( $more ? ' ' . $more : '' ) ) );
+		$undo = $stay ? implode( '. ', $stay ) . '. Do not delete ' . ( 1 === count( $stay ) ? 'it' : 'them' ) . ' before that day.' : '';
+		$off  = array_values( array_filter( $off ) );
+		if ( $all && ! $off && $stay && ! $more ) {
+			$out[] = $t::item( 'updates-inactive', 'info', 'Plugins that are off and kept for Undo: ' . count( $stay ), $undo . $next );
+		} else {
+			$out[] = ! $all ? null : $t::item( 'updates-inactive', $off ? 'ask' : 'ok', $off ? 'Plugins that are switched off: ' . count( $off ) : ( $more || $own ? 'No other plugins that are switched off' : 'No plugins that are switched off' ), ltrim( ( $off ? $t::join( $off ) . '. Free plugin: delete. Paid plugin: save a zip first, then delete.' . ( $undo ? ' Not in this number: ' . $undo : '' ) . $next : trim( $next ) ) . ( $more ? ' ' . $more : '' ) ) );
+		}
 
-		$go = array();
+		$out = array_merge( $out, GuardNgin_Return_Work::news() ); // lane back.
+		$go  = array();
 		foreach ( self::not_needed() as $folder => $why ) {
-			foreach ( $all as $file => $p ) {
+			if ( GuardNgin_Security_Swap::knows( $folder ) ) {
+				continue; // lane security-switch: it has a point of its own, and GuardNgin does it.
+			}
+			foreach ( array_diff_key( $all, $stay, array_flip( $both ) ) as $file => $p ) {
 				if ( 0 === strpos( $file, $folder . '/' ) ) {
 					$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] ); // lane 156
 					if ( '' !== $say ) {

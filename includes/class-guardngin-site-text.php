@@ -37,6 +37,9 @@ class GuardNgin_Site_Text {
 	/** So many texts come back. */
 	const MOST = 1000;
 
+	/** So many seconds after its last sign of life an editor counts as open, as in WordPress. */
+	const OPEN = 150;
+
 	/** So many marks of a page are kept, see marks(). */
 	const MARKS = 800;
 
@@ -76,7 +79,11 @@ class GuardNgin_Site_Text {
 			return null;
 		}
 		foreach ( $names as $name ) {
-			foreach ( self::leaves( GuardNgin_Lock::fresh( $name ) ) as $way => $text ) {
+			$raw = self::raw( $name );
+			if ( null === $raw && $wpdb->last_error ) {
+				return null;
+			}
+			foreach ( self::leaves( maybe_unserialize( $raw ) ) as $way => $text ) {
 				foreach ( $words as $word ) {
 					if ( false !== stripos( $text, $word ) ) {
 						$out[ "option:$name:$way" ] = $text;
@@ -86,6 +93,33 @@ class GuardNgin_Site_Text {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * A setting as it stands in the database. Another plugin can change on the way what WordPress gives, such as a text in the language of the
+	 * visitor. That must never be saved.
+	 *
+	 * @param string $name Option.
+	 * @return string|null Null = it is not there, or the database did not answer.
+	 */
+	private static function raw( $name ) {
+		global $wpdb;
+		return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s LIMIT 1", $name ) );
+	}
+
+	/**
+	 * Has a person this text open in the editor? Their next click on "Save" would write their own text over every change.
+	 *
+	 * @param string $name Name.
+	 * @return bool
+	 */
+	public static function is_open( $name ) {
+		if ( 0 !== strpos( $name, 'post:' ) ) {
+			return false; // A setting has no such sign.
+		}
+		$id = (int) substr( $name, 5 );
+		wp_cache_delete( $id, 'post_meta' );
+		return (int) get_post_meta( $id, '_edit_lock', true ) > time() - self::OPEN; // It begins with the time.
 	}
 
 	/**
@@ -116,7 +150,7 @@ class GuardNgin_Site_Text {
 			$post = $wpdb->get_row( $wpdb->prepare( "SELECT post_content, post_status FROM $wpdb->posts WHERE ID = %d", $id ) );
 			return $post && 'trash' !== $post->post_status ? (string) $post->post_content : null;
 		}
-		$value = 'option' === $kind ? GuardNgin_Lock::fresh( $id ) : null;
+		$value = 'option' === $kind ? maybe_unserialize( self::raw( $id ) ) : null;
 		foreach ( '' === $way ? array() : array_map( 'rawurldecode', explode( '/', $way ) ) as $key ) {
 			$value = is_array( $value ) && isset( $value[ $key ] ) ? $value[ $key ] : null;
 		}
@@ -232,20 +266,20 @@ class GuardNgin_Site_Text {
 		if ( $now === $one[ $to ] ) {
 			return 'done';
 		}
-		// Another plugin changed it on the way. The old text is always right, so that one is written directly.
-		if ( 0 === strpos( $one['name'], 'post:' ) ) {
-			global $wpdb;
-			$id = (int) substr( $one['name'], 5 );
-			$wpdb->update( $wpdb->posts, array( 'post_content' => $one['old'] ), array( 'ID' => $id ) );
-			clean_post_cache( $id );
-		} elseif ( $now !== $one['old'] ) {
-			self::write( $one['name'], $one['old'] );
+		global $wpdb;
+		if ( 0 !== strpos( $one['name'], 'post:' ) ) {
+			// Written directly, so nobody changed it on the way: the database did not take it, or somebody else was faster.
+			return $now === $one[ $from ] || $wpdb->last_error ? 'no' : 'other';
 		}
+		// Another plugin changed it on the way. The old text is always right, so that one is written directly.
+		$id = (int) substr( $one['name'], 5 );
+		$wpdb->update( $wpdb->posts, array( 'post_content' => $one['old'] ), array( 'ID' => $id ) );
+		clean_post_cache( $id );
 		return 'old' === $to && self::read( $one['name'] ) === $one['old'] ? 'done' : 'no';
 	}
 
 	/**
-	 * Write a text with WordPress' own functions.
+	 * Write a text: a post with WordPress' own functions, a setting directly, see raw().
 	 *
 	 * @param string $name Name.
 	 * @param string $text Text.
@@ -256,14 +290,21 @@ class GuardNgin_Site_Text {
 			self::save( (int) $id, array( 'post_content' => $text ) );
 			return;
 		}
-		$all  = GuardNgin_Lock::fresh( $id );
+		global $wpdb;
+		$raw  = self::raw( $id );
+		$all  = maybe_unserialize( $raw );
+		if ( null === $raw ) {
+			return;
+		}
 		$part = &$all;
 		foreach ( '' === $way ? array() : array_map( 'rawurldecode', explode( '/', $way ) ) as $key ) {
 			$part = &$part[ $key ];
 		}
 		$part = $text;
 		unset( $part );
-		update_option( $id, $all );
+		// Only when it is still the same one: somebody can save the widgets in this moment.
+		$wpdb->update( $wpdb->options, array( 'option_value' => maybe_serialize( $all ) ), array( 'option_name' => $id, 'option_value' => $raw ) );
+		GuardNgin_Lock::fresh( $id ); // WordPress forgets what it knew.
 	}
 
 	/**
@@ -307,8 +348,7 @@ class GuardNgin_Site_Text {
 			ET_Core_PageResource::do_remove_static_resources( 'all', 'all' );
 		}
 		if ( class_exists( 'GuardNgin_Redirects' ) && GuardNgin_Redirects::load() ) {
-			GuardNgin_Redirect_List::forget( array(), 1 );
-			GuardNgin_Redirect_List::forget( array(), 2 );
+			GuardNgin_Redirect_List::forget( array(), 2 ); // Every other page cache, also the ones of a host.
 		}
 	}
 

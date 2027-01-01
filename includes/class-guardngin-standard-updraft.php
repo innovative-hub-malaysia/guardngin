@@ -38,7 +38,7 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 	const PARTS = array(
 		'plugins' => 'the plugins',
 		'themes'  => 'the themes',
-		'uploads' => 'the images and documents', // lane 156: the page says "image" since 1.5.3.
+		'uploads' => 'the images and documents',
 		'others'  => 'the other files in wp-content',
 	);
 

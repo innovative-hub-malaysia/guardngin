@@ -577,25 +577,32 @@ class GuardNgin_Redirect_List {
 	 *                     forget all: with a page its whole branch has moved.
 	 */
 	public static function forget( $paths, $much = 0 ) {
+		// join 160: each one by itself. An error in a cache plugin never breaks off the work of GuardNgin, and the others are still asked.
 		$run = static function ( $f, ...$args ) {
-			function_exists( $f ) && $f( ...$args );
+			try {
+				is_callable( $f ) && call_user_func_array( $f, $args );
+			} catch ( \Throwable $e ) {
+				unset( $e );
+			}
 		};
 		if ( $much ) {
 			$run( 'wpfc_clear_all_cache' );
-			do_action( 'breeze_clear_all_cache' );
-			do_action( 'wphb_clear_page_cache' );
+			$run( 'do_action', 'breeze_clear_all_cache' );
+			$run( 'do_action', 'wphb_clear_page_cache' );
 		}
 		if ( 2 === $much ) {
 			$run( 'rocket_clean_domain' );
 			$run( 'w3tc_flush_all' );
-			$run( 'wp_cache_clear_cache', get_current_blog_id() );
+			$run( 'wp_cache_clear_cache', is_multisite() ? get_current_blog_id() : 0 ); // With a number WP Super Cache calls get_blog_option(), which only a network has.
 			$run( 'sg_cachepress_purge_cache' );
 			foreach ( array( 'litespeed_purge_all', 'cache_enabler_clear_complete_cache', 'jetpack_boost_clear_page_cache_all', 'rt_nginx_helper_purge_all' ) as $hook ) {
-				do_action( $hook );
+				$run( 'do_action', $hook );
 			}
-			if ( is_callable( array( 'WPO_Page_Cache', 'instance' ) ) ) {
-				WPO_Page_Cache::instance()->purge();
-			}
+			$run(
+				static function () {
+					is_callable( array( 'WPO_Page_Cache', 'instance' ) ) && WPO_Page_Cache::instance()->purge();
+				}
+			);
 			return;
 		}
 		foreach ( array_unique( $paths ) as $path ) {
@@ -611,11 +618,9 @@ class GuardNgin_Redirect_List {
 					$run( $f, $one );
 				}
 				foreach ( array( 'litespeed_purge_url', 'cache_enabler_clear_page_cache_by_url', 'jetpack_boost_clear_page_cache_url', 'rt_nginx_helper_purge_url' ) as $hook ) {
-					do_action( $hook, $one );
+					$run( 'do_action', $hook, $one );
 				}
-				if ( is_callable( array( 'WPO_Page_Cache', 'delete_cache_by_url' ) ) ) {
-					WPO_Page_Cache::delete_cache_by_url( $one );
-				}
+				$run( array( 'WPO_Page_Cache', 'delete_cache_by_url' ), $one );
 			}
 		}
 	}

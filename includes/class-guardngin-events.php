@@ -171,6 +171,25 @@ class GuardNgin_Events {
 	}
 
 	/**
+	 * Is this line there already? For work that is done again after PHP was killed.
+	 *
+	 * @param string $type  One of TYPES.
+	 * @param string $id    What it is about.
+	 * @param string $title Sentence, as for add().
+	 * @param int    $since Only from this time on.
+	 * @return bool
+	 */
+	public static function has( string $type, string $id, string $title, int $since ) {
+		$title = self::cut( wp_strip_all_tags( $title ) );
+		foreach ( self::fresh() as $one ) {
+			if ( $one['time'] >= $since && $type === $one['type'] && $id === $one['id'] && $title === $one['title'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * One or two words for a person.
 	 *
 	 * @param array $event Event.

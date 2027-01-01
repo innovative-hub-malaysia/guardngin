@@ -30,12 +30,14 @@ class Redirect_Db {
 	public $inno  = 'DEFAULT';
 	public $types = array();
 	private $db;
+	private $list;
 
 	/** lane 156. */
 	public function suppress_errors( $suppress = true ) {
 		return false;
 	}
 	public function __construct() {
+		$this->list = new Fake_Db();
 		$this->db = class_exists( 'Pdo\\Sqlite' ) ? new \Pdo\Sqlite( 'sqlite::memory:' ) : new PDO( 'sqlite::memory:' );
 		$this->db->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
 		$make = method_exists( $this->db, 'createFunction' ) ? 'createFunction' : 'sqliteCreateFunction';
@@ -91,6 +93,9 @@ class Redirect_Db {
 	}
 
 	public function prepare( $sql, ...$args ) {
+		if ( 0 === strpos( ltrim( $sql ), 'SELECT option_value' ) && array( 'active_plugins' ) === $args || 0 === strpos( $sql, 'UPDATE' ) && isset( $args[2] ) && 'active_plugins' === $args[1] ) {
+			return array( $sql, $args ); // The list of plugins stands with the options, see Fake_Db in stubs.php.
+		}
 		if ( substr_count( str_replace( '%%', '', $sql ), '%' ) !== count( $args ) ) {
 			echo "PREPARE with the wrong number of values: $sql\n";
 			$GLOBALS['failed']++;
@@ -154,6 +159,9 @@ class Redirect_Db {
 	}
 
 	public function query( $sql ) {
+		if ( is_array( $sql ) ) {
+			return $this->list->query( $sql );
+		}
 		$add = 0;
 		if ( strpos( $sql, 'ON DUPLICATE KEY UPDATE' ) ) {
 			$add = (int) $this->db->query( 'SELECT COUNT(*) FROM wp_guardngin_missed' )->fetchColumn();
@@ -201,6 +209,9 @@ class Redirect_Db {
 	}
 
 	public function get_var( $sql ) {
+		if ( is_array( $sql ) ) {
+			return $this->list->get_var( $sql );
+		}
 		$r = $this->get_col( $sql );
 		return $r ? $r[0] : null;
 	}

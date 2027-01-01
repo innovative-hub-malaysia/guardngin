@@ -14,6 +14,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-guardngin-text.php';
+require_once __DIR__ . '/class-guardngin-return-work.php'; // lane back.
 
 /**
  * Class GuardNgin_Vault_Install
@@ -205,8 +206,13 @@ class GuardNgin_Vault_Install {
 		if ( ! $need ) {
 			return array();
 		}
+		// lane back.
+		$back = GuardNgin_Return_Work::points( 'vault', 'vault' );
+		if ( null !== $back ) {
+			return $back;
+		}
 		if ( $seen ) {
-			return array( GuardNgin_Tools::item( 'vault', 'info', $now['file'] ? 'Form Vault is switched off: nobody keeps a copy of the enquiries' : 'Form Vault was deleted: nobody keeps a copy of the enquiries', 'A person did that, so GuardNgin does not change it by itself. When an email gets lost, the enquiry is lost too.', 'vault-install' ) );
+			return array( GuardNgin_Tools::item( 'vault', 'info', $now['file'] ? 'Form Vault is switched off: nobody keeps a copy of the enquiries' : 'Form Vault was deleted: nobody keeps a copy of the enquiries', 'Somebody did that, and GuardNgin does not know when. So it does not change it by itself. When an email gets lost, the enquiry is lost too. Bring it back with the first button. Or leave it off: then this point goes away.', 'vault-install' ) + array( 'fixes' => array( GuardNgin_Return_Work::no( 'vault' ) ) ) );
 		}
 		if ( 'mixed' === $whose ) {
 			return array( GuardNgin_Tools::item( 'vault', 'ask', 'Form Vault is only half there, and other files are in its folder', 'So it cannot be switched on, and nobody keeps a copy of the enquiries. GuardNgin does not touch the files of somebody else. Look into the folder wp-content/plugins/form-vault. When nobody needs it, delete it: then GuardNgin installs Form Vault again.' ) );
@@ -299,19 +305,29 @@ class GuardNgin_Vault_Install {
 			$now['file'] = 'form-vault/form-vault.php';
 		}
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		GuardNgin_Return_Work::begin( 'vault' ); // lane back.
 		GuardNgin_Vault::keep( array( 'trial' => time(), 'mine' => 1 ) );
 		if ( time() - (int) GuardNgin_Lock::fresh( GuardNgin_Vault::OPTION, array( 'trial' => 0 ) )['trial'] > MINUTE_IN_SECONDS ) {
 			return $no( 'The database did not keep a note of GuardNgin, so Form Vault was not switched on.' );
 		}
+		require_once __DIR__ . '/class-guardngin-plugin-list.php';
 		GuardNgin_Vault_Link::$off = false;
 		GuardNgin_Fixes::only_a_person();
 		try {
-			$r   = activate_plugin( $now['file'] );
-			$bad = is_wp_error( $r ) ? 'WordPress could not switch it on: ' . GuardNgin_Text::short( $r->get_error_message() ) : GuardNgin_Pace::together(
-				static function () use ( $pages ) {
-					return self::look( $pages ); // lane gentle: nobody rests in the middle of it.
+			$is  = GuardNgin_Plugin_List::change(
+				static function () use ( $now ) {
+					return activate_plugin( $now['file'] );
 				}
 			);
+			$r   = $is['r'];
+			$bad = $is['stop'];
+			if ( '' === $bad ) {
+				$bad = is_wp_error( $r ) ? 'WordPress could not switch it on: ' . GuardNgin_Text::short( $r->get_error_message() ) : GuardNgin_Pace::together(
+					static function () use ( $pages ) {
+						return self::look( $pages ); // lane gentle: nobody rests in the middle of it.
+					}
+				);
+			}
 		} catch ( Throwable $e ) {
 			$bad = 'It stopped with an error: ' . GuardNgin_Text::short( $e->getMessage() );
 		}
@@ -320,6 +336,7 @@ class GuardNgin_Vault_Install {
 		}
 		if ( '' !== $bad ) {
 			self::off( $now['file'] );
+			GuardNgin_Return_Work::failed( 'vault' ); // lane back.
 			$wait = self::$silent ? array( 'later' => 'night', 'unsure' => true ) : array(); // lane slow: no answer is not the fault of Form Vault.
 			return array( 'ok' => false, 'message' => 'Form Vault was switched off again, and the website is as before. ' . rtrim( $bad, '.' ) . '.' ) + $wait;
 		}
@@ -327,6 +344,7 @@ class GuardNgin_Vault_Install {
 		if ( self::record() && 'form-vault' === dirname( $now['file'] ) ) {
 			update_site_option( self::FILES, array( 'bad' => 0, 'done' => 1 ) + self::record() );
 		}
+		GuardNgin_Return_Work::back( 'vault' ); // lane back.
 		return array( 'ok' => true, 'message' => 'Form Vault is on. It keeps a copy of every enquiry from now on. The home page' . array( ' was', ' and the page with the form were', ' and the 2 pages with forms were' )[ count( $forms['pages'] ) ] . ' looked at after it.', 'old' => array(), 'new' => array() );
 	}
 
@@ -338,7 +356,13 @@ class GuardNgin_Vault_Install {
 	 */
 	private static function off( $file ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		deactivate_plugins( $file );
+		require_once __DIR__ . '/class-guardngin-plugin-list.php';
+		GuardNgin_Plugin_List::change(
+			static function () use ( $file ) {
+				deactivate_plugins( $file );
+			},
+			true
+		);
 		GuardNgin_Vault::keep( array( 'trial' => 0 ) );
 		GuardNgin_Vault_Link::$off = ! GuardNgin_Tools::active( $file );
 		return GuardNgin_Vault_Link::$off;
@@ -353,13 +377,14 @@ class GuardNgin_Vault_Install {
 		$now = self::find();
 		$ok  = ( ! $now['on'] || self::off( $now['file'] ) ) && ! GuardNgin_Vault_Link::there();
 		if ( $ok ) {
+			GuardNgin_Return_Work::undone( 'vault' ); // lane back.
 			return array( 'ok' => true, 'message' => 'Form Vault is off. The enquiries that it saved stay in the database.' );
 		}
 		return array( 'ok' => false, 'message' => $now['blind'] ? 'Form Vault is still on, and GuardNgin could not look for it. Switch it off under Plugins.' : 'Form Vault is still on. In a network it can be on for all websites: switch it off there.' );
 	}
 
 	/**
-	 * Somebody switched a plugin off. Form Vault does not come back by itself then.
+	 * Somebody switched a plugin off. When it was Form Vault, GuardNgin remembers that it was here. Whether it comes back: GuardNgin_Return.
 	 *
 	 * @param string $file Folder/file.php.
 	 */
@@ -377,10 +402,20 @@ class GuardNgin_Vault_Install {
 		if ( GuardNgin_Vault::state( 'trial' ) > time() - self::TRIAL ) {
 			return;
 		}
-		$on   = (array) get_option( 'active_plugins', array() );
-		$left = array_values( array_filter( $on, array( __CLASS__, 'is_other' ) ) );
-		if ( count( $left ) !== count( $on ) ) {
-			update_option( 'active_plugins', $left );
+		require_once __DIR__ . '/class-guardngin-plugin-list.php';
+		$is = GuardNgin_Plugin_List::change(
+			static function () {
+				$on   = (array) get_option( 'active_plugins', array() );
+				$left = array_values( array_filter( $on, array( __CLASS__, 'is_other' ) ) );
+				if ( count( $left ) === count( $on ) ) {
+					return false;
+				}
+				update_option( 'active_plugins', $left );
+				return true;
+			},
+			true
+		);
+		if ( $is['r'] ) {
 			GuardNgin_Vault_Link::$off = true;
 			GuardNgin_Events::add( 'plugin', 'vault', 'todo', 'Form Vault was switched off again: its installation stopped half-way' );
 		}

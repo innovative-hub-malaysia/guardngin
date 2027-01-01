@@ -81,7 +81,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: steps without a row', array(), array_values( array_diff( $want, array_keys( $R::RHYTHM ) ) ) );
 	$holes = array( 'updates.ask_org', 'updates.ask_list', 'updates.holes', 'updates.record' );
 	// lane redirect: two steps of a weekly module are daily.
-	$want = array_merge( $want, array( 'content.not_found', 'content.redirects', 'php.memory' /* lane memory */, 'content.images' /* lane lost */, 'housekeeping.managewp' /* lane 156 */ ) );
+	$want = array_merge( $want, array( 'content.not_found', 'content.redirects', /* lane sells */ 'settings.sells', 'php.memory' /* lane memory */, 'content.images' /* lane lost */, 'housekeeping.managewp' /* lane 156 */, 'cache.others' /* lane cache-only */, 'content.year' /* lane copyright-year */ ) );
 	same( 'table: rows without a step', array(), array_values( array_diff( array_keys( $R::RHYTHM ), $want ) ) );
 	same( 'table: the known holes are daily', array( 'daily' ), array_values( array_unique( array_map( static function ( $s ) use ( $R ) {
 		return $R::rhythm( 'updates', substr( $s, 8 ) );
@@ -89,7 +89,7 @@ group( 'schedule: the table', static function () {
 	same( 'table: two words', array( 'daily', 'weekly' ), array_values( array_unique( array_values( $R::RHYTHM ) ) ) );
 	same( 'table: not in it = weekly', array( 'weekly', 'weekly' ), array( $R::rhythm( 'new', 'x' ), $R::rhythm( 'security', 'new' ) ) );
 	$daily = 'updates:' . implode( ',', array_diff( $R::steps( 'updates' ), array( 'ask_core', 'ask_plugins', 'ask_themes' ) ) );
-	same( 'table: a daily round', array( 'backup:run', 'php:memory', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane 156 */ 'housekeeping:managewp', /* lane redirect */ 'content:not_found,redirects,images', 'errors:logs,timer,sent_forms', 'maillog:run', 'vault:here,past,unsent,mailbox,old,way,sender' /* lane sender */, 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
+	same( 'table: a daily round', array( /* lane backup: whole */ 'backup:whole,run,opens', 'php:memory', /* lane cache-only */ 'cache:others', $daily, 'security:users,settings,loaders,home_page,response,includes,logins,https', 'speed:unused_css', 'pictures:progress', /* lane sells */ 'settings:sells', /* lane 156 */ 'housekeeping:managewp', /* lane redirect */ 'content:not_found,redirects,images,year', 'errors:logs,timer,sent_forms', 'maillog:run', 'vault:here,past,unsent,mailbox,old,way,sender' /* lane sender */, 'hacked:picture,uploads,changed', 'files:plugin_folders', 'files:uploads', 'files:cache_rule' ), $R::parts( 'daily' ) );
 	same( 'table: a weekly round', array_keys( $R::modules() ), $R::parts( 'weekly' ) );
 } );
 
@@ -317,13 +317,13 @@ group( 'schedule: rounds', static function () {
 		return array( $r['kind'], count( $r['todo'] ) );
 	};
 	$R::begin( 'daily' );
-	same( 'rounds: daily', array( 'daily', 12 + 1 /* lane redirect: content */ + 1 /* lane memory: php */ + 1 /* lane 156: housekeeping */ ), $todo() );
+	same( 'rounds: daily', array( 'daily', 12 + 1 /* lane redirect: content */ + 1 /* lane sells: settings */ + 1 /* lane memory: php */ + 1 /* lane 156: housekeeping */ + 1 /* lane cache-only: cache */ ), $todo() );
 	$R::begin( 'weekly' );
-	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', 17 ), $todo() );
+	same( 'rounds: weekly does not wait for a daily one', array( 'weekly', GN_N ), $todo() );
 	array_shift( $GLOBALS['options'][ $R::ROUND ]['todo'] );
 	$R::begin( 'daily' );
 	$R::begin( 'weekly' );
-	same( 'rounds: a weekly one goes on', array( 'weekly', 16 ), $todo() );
+	same( 'rounds: a weekly one goes on', array( 'weekly', GN_N - 1 ), $todo() );
 
 	// A daily round has several pieces, but does not go on for ever.
 	same( 'rounds: one piece is short, a night can have many', true, GuardNgin_Job::HARD <= 20 && $R::DAILY >= 5 * GuardNgin_Job::HARD );

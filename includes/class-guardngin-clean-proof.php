@@ -12,6 +12,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-guardngin-text.php';
+require_once __DIR__ . '/class-guardngin-return.php'; // lane back.
 
 /**
  * Class GuardNgin_Clean_Proof
@@ -31,9 +32,6 @@ class GuardNgin_Clean_Proof {
 	/** Endings of code, and of files without PHP. With another ending, such as .module or .class, it is code when there is PHP in it. */
 	const PHP  = 'php\d?|phtml|inc';
 	const DATA = 'js|mjs|cjs|ts|tsx|jsx|vue|css|scss|sass|less|map|json|lock|ya?ml|xml|xsd|xsl|svg|png|jpe?g|gif|webp|avif|ico|bmp|psd|woff2?|ttf|otf|eot|po|pot|mo|txt|md|markdown|rst|csv|pdf|zip|gz|tgz|tar|br|mp[34]|m4a|ogg|wav|webm|mov|wasm|mmdb|dat|bin|sql|crt|pem|key|log';
-
-	/** Option of the change to WP Rocket: what its Undo needs. The plugins that it can bring back are in "old". */
-	const CACHE = 'guardngin_cache_old';
 
 	/** Plugins and themes that keep code in the database, in a form that GuardNgin does not know. */
 	const CODE = array( 'insert-php', 'php-everywhere', 'wpcodebox', 'wpcodebox2', 'advanced-scripts', 'scripts-organizer', 'oxygen', 'breakdance', 'post-snippets', 'my-custom-functions', 'php-code-widget' );
@@ -68,7 +66,7 @@ class GuardNgin_Clean_Proof {
 	 */
 	public static function gone( $slug ) {
 		$all = self::plugins();
-		if ( ! GuardNgin_Clean_List::ready( $slug ) ) {
+		if ( ! GuardNgin_Clean_List::ready( $slug ) || ( 'aios' === $slug && GuardNgin_Return::holds( $slug ) ) ) { // lane back: it comes back, with its settings.
 			return false;
 		}
 		foreach ( null === $all ? array() : $all as $name ) {
@@ -125,7 +123,7 @@ class GuardNgin_Clean_Proof {
 		$out['jobs'] = array_values( $out['jobs'] );
 		foreach ( array_keys( $p['folders'] ) as $path ) {
 			// Folders belong to all websites of a network. Only the first one looks after them.
-			if ( is_main_site() && GuardNgin_Sight::is_dir( WP_CONTENT_DIR . '/' . $path ) ) {
+			if ( is_main_site() && ( GuardNgin_Sight::is_dir( WP_CONTENT_DIR . '/' . $path ) || GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/' . $path ) ) ) { // lane cache-only: some leave a single file.
 				$out['folders'][] = $path;
 			}
 		}
@@ -207,8 +205,9 @@ class GuardNgin_Clean_Proof {
 		$used   = array();
 		$unread = '';
 		foreach ( $slugs as $slug => $has ) {
-			$p = GuardNgin_Clean_List::one( $slug );
-			if ( self::cache_undo( $p['by'] ) ) {
+			$p    = GuardNgin_Clean_List::one( $slug );
+			$gone = GuardNgin_Cache_Only::handed( $slug ); // lane cache-only: it goes with a copy.
+			if ( self::cache_undo( $p['by'] ) && ! $gone ) {
 				$used[ $slug ] = array( 'GuardNgin itself, because Undo can still bring this cache plugin back' => 1 );
 			}
 			if ( GuardNgin_Clean_Moved::is( $slug ) ) {
@@ -232,7 +231,7 @@ class GuardNgin_Clean_Proof {
 			}
 			foreach ( $has['folders'] as $path ) {
 				// autoptimize/autoptimize.php is the plugin, not its folder.
-				$rules[] = '~(?:' . preg_quote( $path, '~' ) . '|/' . preg_quote( basename( $path ), '~' ) . ')(?![A-Za-z0-9_-]|\.php)~';
+				$rules[] = '~(?:' . ( $gone ? '/' : '' ) . preg_quote( $path, '~' ) . '|/' . preg_quote( basename( $path ), '~' ) . ')(?![A-Za-z0-9_-]|\.php)~';
 			}
 			// lane 156
 			$whole = isset( $has['whole'] ) ? GuardNgin_Goes_Use::find( $has['whole'] ) : null;
@@ -247,7 +246,7 @@ class GuardNgin_Clean_Proof {
 			}
 			// A name that is built from pieces: 'sign_' . $x, "sign_{$x}", LIKE 'sign_%'.
 			$rules[] = '~[\'"`][\w\s.{}$>\\\\-]{0,60}(?:' . $quote( $p['signs'] ) . ')[\w.\\\\-]*(?:[\'"]\s*\.\s*[$\w(\\\\]|\{?\$|\\\\?%)~';
-			$find[ $slug ] = array( 'signs' => $p['signs'], 'rules' => $rules ) + ( $whole ? array( 'whole' => $whole ) : array() );
+			$find[ $slug ] = array( 'signs' => $p['signs'], 'rules' => $rules, 'gone' => $gone, 'own' => array_map( array( __CLASS__, 'at' ), $has['folders'] ) ) + ( $whole ? array( 'whole' => $whole ) : array() );
 		}
 		return array( 'find' => $find, 'used' => $used, 'unread' => $unread, 'root' => -1, 'at' => '', 'ask' => array_keys( $find ) );
 	}
@@ -259,8 +258,8 @@ class GuardNgin_Clean_Proof {
 	 * @return bool
 	 */
 	private static function cache_undo( $by ) {
-		$old = get_option( self::CACHE );
-		foreach ( is_array( $old ) && isset( $old['old'] ) ? (array) $old['old'] : array() as $file ) {
+		$old = GuardNgin_Cache_Swap::note(); // join 160: only what GuardNgin wrote itself.
+		foreach ( isset( $old['old'] ) ? (array) $old['old'] : array() as $file ) {
 			foreach ( $by as $part ) {
 				if ( false !== stripos( (string) $file, $part ) ) {
 					return true;
@@ -372,11 +371,19 @@ class GuardNgin_Clean_Proof {
 	 */
 	private static function text( &$s, $text, $who ) {
 		foreach ( $s['find'] as $slug => $f ) {
+			if ( isset( $f['own'] ) && in_array( $who, $f['own'], true ) ) {
+				continue; // lane cache-only: one file that the plugin itself has left in wp-content. It names the folder of the plugin too.
+			}
 			if ( isset( $f['whole'] ) && ! self::folder( $s, $text, $who, $slug ) ) {
 				return; // lane 156
 			}
 			$only = isset( GuardNgin_Clean_List::MENTIONS[ $slug ] ) ? GuardNgin_Clean_List::MENTIONS[ $slug ] : array();
 			if ( isset( $s['used'][ $slug ][ $who ] ) || ( 0 === strpos( $who, 'the plugin ' ) && in_array( substr( $who, 11 ), $only, true ) ) ) {
+				continue;
+			}
+			if ( ! empty( $f['gone'] ) && 0 === strpos( $who, 'the ' ) ) {
+				// lane cache-only: many plugins and themes name a cache plugin, to empty its cache or to keep out of its way. Divi, All-In-One
+				// Security and WP Rocket itself do. It is off, WP Rocket has its place, and the pages were compared without it.
 				continue;
 			}
 			$has = false;
@@ -397,6 +404,11 @@ class GuardNgin_Clean_Proof {
 		}
 	}
 
+	/** lane cache-only: a path in wp-content as file() names it. @param string $path Path. @return string */
+	private static function at( $path ) {
+		return GuardNgin_Tools::short( wp_normalize_path( WP_CONTENT_DIR . '/' . $path ) );
+	}
+
 	/**
 	 * Lane 156: does a text need a file in the folder that goes? Who is asked decides how much counts, see GuardNgin_Goes_Use::find().
 	 *
@@ -407,8 +419,9 @@ class GuardNgin_Clean_Proof {
 	 * @return bool False: nobody can say it, and the search is over.
 	 */
 	private static function folder( &$s, $text, $who, $slug ) {
-		$f   = $s['find'][ $slug ]['whole'];
-		$has = false;
+		$f    = $s['find'][ $slug ]['whole'];
+		$has  = false;
+		$text = (string) preg_replace( '~\bwordpress\.org/(?:[a-z-]+/)?plugins/[\w-]+/?~i', '', $text ); // lane cache-only: the address of its page there is no file. Divi names Speed Optimizer so.
 		foreach ( $f['signs'] as $sign ) {
 			$has = $has || false !== stripos( $text, $sign );
 		}

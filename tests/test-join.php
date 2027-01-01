@@ -624,7 +624,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
 	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
-	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ + 1 /* lane 155: DUE of GuardNgin_Output */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 12 + 1 /* lane standard */ + 1 /* lane redirect: MOVE */ + 2 /* lane back: the timer, and the one of the fonts */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ + 1 /* lane 155: DUE of GuardNgin_Output */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -665,7 +665,7 @@ group( 'join: the rule for WebP starts the count of the old pictures', static fu
  *
  * @param string $file   Path.
  * @param array  $loaded Small names of the classes that are always there.
- * @return array "part.function: class", without the functions that load the checks themselves.
+ * @return array "part.function: class". In a function that loads the checks itself only what stands before that.
  */
 function late_classes( $file, $loaded ) {
 	$part  = preg_replace( '~^class-guardngin-|\.php$~', '', basename( $file ) );
@@ -683,18 +683,17 @@ function late_classes( $file, $loaded ) {
 			$in = $word( $n + 1 );
 		} elseif ( in_array( $word( $n ), array( 'guardngin_load_checks', 'require_once', 'load', 'installer' ), true ) ) {
 			$loads[ $in ] = 1;
-		} elseif ( '::' === $word( $n + 1 ) && 0 === strpos( $word( $n ), 'GuardNgin_' ) && ! in_array( strtolower( $word( $n ) ), $loaded, true ) ) {
+		} elseif ( '::' === $word( $n + 1 ) && 0 === strpos( $word( $n ), 'GuardNgin_' ) && ! in_array( strtolower( $word( $n ) ), $loaded, true ) && empty( $loads[ $in ] ) ) {
 			$found[ $in ][ $word( $n ) ] = "$part.$in: " . $word( $n );
 		}
 	}
-	$found = array_diff_key( $found, $loads );
 	return $found ? array_values( array_merge( ...array_values( array_map( 'array_values', $found ) ) ) ) : array();
 }
 
 group( 'join: a plain request has every class that it uses', static function () {
 	// All tests together load every file, so a class that is missing on a real website is not missing here.
-	file_put_contents( ABSPATH . 'late.php', '<?php class A { function a() { GuardNgin_Quiet::log(); GuardNgin_Tools::item(); GuardNgin_Tools::ago(); } function b() { guardngin_load_checks(); GuardNgin_Tools::item(); } }' );
-	same( 'late: finds a class that comes later', array( 'late.a: GuardNgin_Tools' ), late_classes( ABSPATH . 'late.php', array( 'guardngin_quiet' ) ) );
+	file_put_contents( ABSPATH . 'late.php', '<?php class A { function a() { GuardNgin_Quiet::log(); GuardNgin_Tools::item(); GuardNgin_Tools::ago(); } function b() { guardngin_load_checks(); GuardNgin_Tools::item(); } function c() { GuardNgin_Lock::take(); guardngin_load_checks(); GuardNgin_Job::more(); } }' );
+	same( 'late: finds a class that comes later', array( 'late.a: GuardNgin_Tools', 'late.c: GuardNgin_Lock' ), late_classes( ABSPATH . 'late.php', array( 'guardngin_quiet' ) ) );
 	unlink( ABSPATH . 'late.php' );
 	$main = file_get_contents( GUARDNGIN_DIR . 'guardngin.php' );
 	preg_match_all( "~^require_once GUARDNGIN_DIR \\. 'includes/class-guardngin-([a-z-]+)\\.php';~m", $main, $m );
@@ -710,7 +709,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Htaccess|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
-		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
+		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.due: Cache_Swap|schedule.due: Security_Swap|schedule.feels: Tools|schedule.may: Lock|schedule.is_changing: Steps|schedule.is_changing: Standard|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane memory
 		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.leave: Values|schedule.leave: Ini_Rule|schedule.rested: Runner|schedule.round_soon: Lock|schedule.round_soon: Runner',
 		// lane redirect
@@ -721,7 +720,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 153
 		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Runner|bar.needed: Comments',
 		// lane 157
-		'begin() has loaded everything before, and own() and open() ask whether the class is there' => 'way-home.own: Update|way-home.before: Lock|way-home.before: Update|way-home.before: Update_Data|way-home.before: Window|way-home.unlock: Lock|way-home.after: Window|record.open: Update',
+		'begin() has loaded everything before, and own() and open() ask whether the class is there' => 'way-home.own: Update|way-home.inside: Guard|way-home.left: Guard|way-home.begin: Window|way-home.before: Lock|way-home.before: Update|way-home.before: Update_Data|way-home.before: Window|way-home.unlock: Lock|way-home.after: Window|record.open: Update',
+		'Only other changes ask for it, and they belong to the checks'         => 'way-home.is_updating: Lock', // join 160
 		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
 		// lane loader
 		'The comparison too, and the check of the loader files'                => 'watch.sums: Loader|watch.written_by: Loader|watch.written_by: Tools|watch.owner_of: Loader|watch.is_left: Tools',
@@ -737,6 +737,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'A step of the errors, and the checks are loaded before it'            => 'sent-form.sent_forms: Ignored',
 		// lane slow
 		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.least: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace|schedule.feels: Pace|rules.timed: Pace|schedule.nap: Pace|schedule.nap: Job|schedule.go: Pace',
+		'It asks first whether the class is there'                             => 'output.fresh: Once',
 		// lane look156
 		'Only a check and a fix, or its Undo, look at the folders below uploads' => 'rules.wants_below: Below|rules.open_folders: Below|rules.file_answer: Pace|rules.timed: Below|rules.try_php: Pace|rules.try_php: Below|rules.find_way: Below|rules.close_own: Below|rules.close_own: Tools|rules.undo: Below|rules.undo: Tools',
 	);
@@ -745,8 +746,12 @@ group( 'join: a plain request has every class that it uses', static function () 
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-goes-page.php' /* lane sitemap-page */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */ ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-cache-swap.php', 'includes/class-guardngin-year.php', /* join 160 */ 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-goes-page.php' /* lane sitemap-page */, 'includes/class-guardngin-standard-rocket.php' /* lane back */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */, /* 1.6.0 */ 'includes/class-guardngin-standard.php', 'includes/checks/law.php', 'includes/checks/security.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
+	}
+	// lane standard: GuardNgin_Standard::profile() loads the file of a plugin by its name.
+	foreach ( array_keys( GuardNgin_Standard::PROFILES ) as $id ) {
+		$lists .= "class-guardngin-standard-$id.php'";
 	}
 	$never = array();
 	$late  = implode( "\n", array_map( 'file_get_contents', glob( GUARDNGIN_DIR . 'includes/{,checks/}*.php', GLOB_BRACE ) ) ); // lane 155
@@ -759,6 +764,41 @@ group( 'join: a plain request has every class that it uses', static function () 
 		}
 	}
 	same( 'late: every file is loaded somewhere', array(), $never );
+} );
+
+// lane score: GuardNgin goes on with the settings of a plugin in later requests, and no check has run there.
+group( 'join: a request that goes on with the standard settings has every class', static function () {
+	$main = file_get_contents( GUARDNGIN_DIR . 'guardngin.php' );
+	preg_match_all( "~^require_once GUARDNGIN_DIR \. '(includes/class-guardngin-[a-z-]+\.php)';~m", $main, $light );
+	preg_match( '~^function guardngin_load_checks\(\) \{.*?^\}~ms', $main, $load );
+	$dir = sys_get_temp_dir() . '/guardngin-goes-on-' . getmypid();
+	mkdir( "$dir/site/wp-content/uploads", 0777, true );
+	file_put_contents( "$dir/stubs.php", str_replace( 'function guardngin_load_checks() {}', $load[0], file_get_contents( __DIR__ . '/stubs.php' ) ) );
+	$is   = array();
+	$late = array();
+	// Each one in a PHP of its own: another plugin of the standard must not bring what this one needs.
+	foreach ( array_keys( GuardNgin_Standard::PROFILES ) as $id ) {
+		file_put_contents(
+			"$dir/child.php",
+			'<?php foreach ( array( "GUARDNGIN_DIR" => ' . var_export( GUARDNGIN_DIR, true ) . ', "ABSPATH" => ' . var_export( "$dir/site/", true ) . ', "WP_CONTENT_DIR" => ' . var_export( "$dir/site/wp-content", true ) . ', "WP_PLUGIN_DIR" => ' . var_export( "$dir/site/wp-content/plugins", true ) . ', "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "GUARDNGIN_VERSION" => "9.0.0", "WPINC" => "wp-includes", "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824, "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800 ) as $k => $v ) { defined( $k ) || define( $k, $v ); }
+			ini_set( "log_errors", "0" );
+			ini_set( "display_errors", "1" );
+			require __DIR__ . "/stubs.php";
+			foreach ( ' . var_export( $light[1], true ) . ' as $f ) { require_once GUARDNGIN_DIR . $f; }
+			guardngin_load_checks();
+			GuardNgin_Standard::profile( ' . var_export( $id, true ) . ' );
+			echo "THERE ", implode( " ", preg_grep( "~^GuardNgin_~", get_declared_classes() ) );'
+		);
+		$out       = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( "$dir/child.php" ) . ' 2>&1' );
+		$there     = explode( ' ', strtolower( (string) substr( strrchr( $out, "\n" ) ? strrchr( $out, "\n" ) : $out, 0 ) ) );
+		$is[ $id ] = 0 === strpos( trim( $out ), 'THERE ' ) && in_array( 'guardngin_standard_' . $id, $there, true ) && ! in_array( 'guardngin_check_speed', $there, true );
+		$late      = array_merge( $late, late_classes( GUARDNGIN_DIR . "includes/class-guardngin-standard-$id.php", $there ) );
+	}
+	same( 'goes on: control, each one is loaded, and no check is', array_fill_keys( array_keys( GuardNgin_Standard::PROFILES ), true ), $is );
+	// Each of these comes to it only after first(), and that loads the class. lane security-switch: or out of GuardNgin_Security_Swap::step(), and that loads it too.
+	$may = array( 'standard-firewall.second: GuardNgin_Check_Security', 'standard-firewall.strangers: GuardNgin_Check_Security', 'standard-firewall.before: GuardNgin_Check_Security', 'standard-firewall.with: GuardNgin_Check_Security' );
+	same( 'goes on: a class that is not there', $may, $late );
+	wipe( $dir );
 } );
 
 group( 'join: a plain request really does it', static function () {
@@ -796,5 +836,54 @@ group( 'join: a plain request really does it', static function () {
 	foreach ( array( 'update' => 'GuardNgin_Schedule::new_version( "/tmp/x/guardngin/" );', 'timer' => 'GuardNgin_Schedule::finish_fix();' ) as $what => $code ) {
 		same( "plain: $what", 'ALIVE 01', $do( array( 'guardngin_steps' => array( 'fix' => 'hide-php', 'sum' => 'x', 'last' => time(), 'busy' => false, 'open' => '', 'steps' => array() ) ), $code ) );
 	}
+	// lane backup: a change in many requests goes on where no check has run.
+	foreach ( array( 'GuardNgin_Backup_Space::first();', 'GuardNgin_Backup_Space::lack();', 'GuardNgin_Backup_Space::look();', 'GuardNgin_Backup_Old::size();', 'GuardNgin_Standard::profile( "updraft" ); GuardNgin_Standard_Updraft::settings(); GuardNgin_Standard_Updraft::buttons(); GuardNgin_Standard_Updraft::point();' ) as $code ) {
+		same( "plain: $code", 'ALIVE 01', $do( array( 'updraft_backup_history' => array() ), 'if ( ! function_exists( "_get_cron_array" ) ) { function _get_cron_array() { return array(); } } guardngin_load_checks(); GuardNgin_Backup_Space::$run = static function () {}; ' . $code ) );
+	}
+	$dry = 'if ( ! function_exists( "_get_cron_array" ) ) { function _get_cron_array() { return array(); } }
+	guardngin_load_checks(); GuardNgin_Standard::profile( "updraft" );
+	GuardNgin_Backup_Space::$free = 100000;
+	GuardNgin_Backup_Space::$run  = static function () { return \'{"data":{"megabyte_limit":"10240","megabytes_used":"900"}}\'; };
+	require_once GUARDNGIN_DIR . "includes/class-guardngin-cli.php";
+	$was = json_encode( $GLOBALS["options"] );
+	( new GuardNgin_CLI() )->backup( array(), array( "dry-run" => true ) );
+	$t = json_decode( WP_CLI::$out, true ); echo $t["from"], " ", $t["space"], " ", $t["used"], " ", $t["fit"], " ";
+	echo json_encode( $GLOBALS["options"] ) === $was ? "SAME " : json_encode( $GLOBALS["options"] );';
+	$old = array( 'updraft_backup_history' => array(), 'updraft_interval' => 'weekly', 'updraft_interval_database' => 'weekly', 'guardngin_backup_space' => array( 'time' => time(), 'from' => 'cpanel', 'asked' => time(), 'quota' => 5000, 'used' => 800, 'rest' => 800, 'set' => 1, 'fits' => 8, 'plans' => array( 'updraft_interval' => 'monthly', 'updraft_interval_database' => 'monthly' ) ) );
+	same( 'plain: wp guardngin backup --dry-run asks now, and writes nothing', 'cpanel 10240 900 6 SAME ALIVE 01', $do( $old, $dry ) );
+	// lane law: PHP follows the early firewall only after minutes. So its way back is in such a request too, or GuardNgin is switched off there.
+	$aios = 'class AIOWPSecurity_Utility_Firewall {
+		public static function get_bootstrap_path() { return ABSPATH . "aios-bootstrap.php"; }
+		public static function get_muplugin_path() { return WP_CONTENT_DIR . "/mu-plugins/aios-firewall-loader.php"; }
+		public static function get_muplugin_file() { return new self(); }
+		public function get_contents() { return "x"; }
+	}
+	file_put_contents( ABSPATH . "aios-bootstrap.php", "<?php // Another text." );
+	file_put_contents( ABSPATH . ".user.ini", "x=1\n# Begin AIOWPSEC Firewall\nauto_prepend_file=\'" . ABSPATH . "aios-bootstrap.php\'\n# End AIOWPSEC Firewall\n" );
+	guardngin_load_checks(); GuardNgin_Standard::profile( "firewall" );
+	GuardNgin_Standard_Firewall::write( array( "early" => "" ) );
+	echo strpos( file_get_contents( ABSPATH . ".user.ini" ), "auto_prepend_file" ) ? "STILL THERE " : "GONE ";';
+	same( 'plain: the early firewall is taken back', 'GONE ALIVE 01', $do( array(), $aios ) );
+
 	wipe( $dir );
+} );
+
+// lane law: the tests of forms with reCAPTCHA wait for a later version. A merge must not bring a part of them back.
+group( 'join: nothing of the tests for reCAPTCHA is here', static function () {
+	$files = array( 'guardngin.php', 'uninstall.php', 'readme.txt', 'README.md', 'QA-CHECKLIST.md' );
+	foreach ( array( 'includes', 'admin', 'assets' ) as $dir ) {
+		foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( GUARDNGIN_DIR . $dir, FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+			$files[] = substr( $file->getPathname(), strlen( GUARDNGIN_DIR ) );
+		}
+	}
+	$found = array();
+	$known = 0;
+	foreach ( $files as $file ) {
+		$text   = file_get_contents( GUARDNGIN_DIR . $file );
+		$known += substr_count( $text, 'forms-other-robots' ); // It is in the check and in the words: so the search does read them.
+		if ( preg_match_all( '~GuardNgin_Captcha|class-guardngin-captcha|guardngin_(?:captcha|knock)|forms-captcha|siteverify~i', $file . "\n" . $text, $m ) ) {
+			$found[ $file ] = array_values( array_unique( $m[0] ) );
+		}
+	}
+	same( 'no class, option, secret, point or question to Google', array( true, array() ), array( $known > 1, $found ) );
 } );

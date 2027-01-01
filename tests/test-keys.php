@@ -401,6 +401,8 @@ group( 'keys: PHP is killed after the change', static function () {
 		// lane names
 		'editor-off'    => array( array(), array( 'editor' => 1 ), 'Plugins > Plugin File Editor: is it there?' ),
 		'public-name'   => array( array(), array( 'people' => array( 1 => 'x' ) ), 'the names under Users' ),
+		// lane copyright-year
+		'copyright-year' => array( array(), array( 'copy' => 'x', 'year' => 2027 ), 'the copyright line at the end of the home page' ),
 	) as $id => list( $old, $new, $say ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time(), 'fix' => $id, 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'old' => $old, 'new' => $new, 'undone' => 0, 'open' => 2 * GuardNgin_Fixes::TRIES ) );
 		GuardNgin_Fixes::finish_open();

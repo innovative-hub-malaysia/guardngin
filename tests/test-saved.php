@@ -11,8 +11,8 @@
 
 defined( 'WP_ROCKET_VERSION' ) || define( 'WP_ROCKET_VERSION', '3.24.5' );
 defined( 'WP_ROCKET_CONFIG_PATH' ) || define( 'WP_ROCKET_CONFIG_PATH', WP_CONTENT_DIR . '/wp-rocket-config/' );
-define( 'WP_ROCKET_CACHE_ROOT_PATH', WP_CONTENT_DIR . '/cache/' );
-define( 'WP_ROCKET_CACHE_PATH', WP_CONTENT_DIR . '/cache/wp-rocket/' );
+defined( 'WP_ROCKET_CACHE_ROOT_PATH' ) || define( 'WP_ROCKET_CACHE_ROOT_PATH', WP_CONTENT_DIR . '/cache/' );
+defined( 'WP_ROCKET_CACHE_PATH' ) || define( 'WP_ROCKET_CACHE_PATH', WP_CONTENT_DIR . '/cache/wp-rocket/' );
 if ( ! function_exists( 'get_home_path' ) ) {
 	function get_home_path() {
 		return ABSPATH;

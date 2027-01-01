@@ -6,9 +6,6 @@
  * - ManageWP goes only when UpdraftPlus makes a backup every week by itself. Where its schedule is rarer, or where it has none, GuardNgin
  *   sets it to every week: the last 8 are kept, or 6, or 4 where the hosting account has little space (GuardNgin_Backup_Space).
  *
- * The rules, and how the settings are written, came forward from 1.6.0 as they are. Only this one setting: the other standard settings, the
- * test of a backup and the look for old backups come with that version.
- *
  * @package GuardNgin
  */
 
@@ -16,14 +13,10 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-guardngin-text.php';
 
-// Of 1.6.0. Without its frame a few small classes stand in for it.
 require_once __DIR__ . '/class-guardngin-backup-space.php';
 require_once __DIR__ . '/class-guardngin-backup-new.php';
 require_once __DIR__ . '/class-guardngin-standard-profile.php';
 require_once __DIR__ . '/class-guardngin-standard-updraft.php';
-if ( ! is_file( __DIR__ . '/class-guardngin-standard.php' ) ) {
-	require_once __DIR__ . '/class-guardngin-goes-stand.php';
-}
 
 /**
  * Class GuardNgin_Goes_Backup

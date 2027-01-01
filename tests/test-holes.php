@@ -23,16 +23,13 @@ if ( ! function_exists( 'get_plugins' ) ) {
 	function is_plugin_active_for_network() {
 		return false;
 	}
-	function get_template() {
-		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x'; // Set in test-vault.php.
-	}
 	function get_stylesheet() {
 		return 'x';
 	}
 	function wp_get_themes() {
 		return $GLOBALS['themes'];
 	}
-	function wp_get_theme( $slug ) {
+	function wp_get_theme( $slug = '' ) {
 		return isset( $GLOBALS['themes'][ $slug ] ) ? $GLOBALS['themes'][ $slug ] : new Fake_Theme( '', '', false, false );
 	}
 }
@@ -46,6 +43,10 @@ class Fake_Theme {
 		$this->data   = array( 'Name' => $name, 'Version' => $version );
 		$this->parent = $parent;
 		$this->there  = $there;
+	}
+	/** join 160: for the part about the year. */
+	public function get_files( ...$a ) {
+		return class_exists( 'Year_Theme', false ) ? ( new Year_Theme() )->get_files( ...$a ) : array();
 	}
 	public function get( $k ) {
 		return $this->data[ $k ];

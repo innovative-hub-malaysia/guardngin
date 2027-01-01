@@ -31,7 +31,7 @@ class GuardNgin_Report {
 	const TITLE = 200;
 
 	/** How the ids of our own checks begin. An event with another id is sent without it. */
-	const IDS = '~^(?:backup|php|cache|updates|security|hacked|files|speed|pictures|settings|house|email|forms|content|errors|maillog|portal|watch|vault|rights|used-css|left|others|ignored|redirect|point-kept|old-pictures|new-address|https)(?:-[a-z0-9._-]+)?$~D';
+	const IDS = '~^(?:backup|php|cache|updates|security|hacked|files|speed|pictures|settings|house|email|forms|content|errors|maillog|portal|watch|vault|rights|used-css|left|others|ignored|redirect|point-kept|old-pictures|new-address|https|law|standard|return)(?:-[a-z0-9._-]+)?$~D';
 
 	/** What WordPress knows about new versions counts for this long. */
 	const OLD = 3 * DAY_IN_SECONDS;

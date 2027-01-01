@@ -65,13 +65,17 @@ group( 'who: every point is decided', static function () {
 		'settings-comments', 'settings-home', 'settings-privacy', 'settings-search', 'house-files', 'settings-timezone',
 		'house-myisam', 'house-empty-files', 'house-downloads', 'house-transients',
 		'forms-page-*', 'forms-test-*', 'forms-whatsapp',
-		'content-links', 'content-no-picture', 'content-pictures', 'content-parts', 'content-shown',
+		'content-links', /* lane copyright-year */ 'content-year', 'content-no-picture', 'content-pictures', 'content-parts', 'content-shown',
 		'maillog', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past', /* lane 155 */ 'vault-mailbox', 'vault-limit',
 		// lane redirect
 		'redirect-dead', 'redirect-circle', 'redirect-other', /* lane 155 */ 'redirect-keys',
 		// An enquiry, an order or the backup can get lost, see test-loud.php.
-		'backup-plugin', 'backup-schedule-*', 'content-slow', 'content-robots', 'forms-config-*', 'security-aios-off', 'security-aios-keys', 'settings-address', 'settings-admin-email', 'email-way',
+		'backup-plugin', 'backup-schedule-*', 'backup-damaged', 'backup-opens', 'backup-smaller', 'standard-updraft', 'standard-updraft-list', 'standard-aios-approval',
+		// GuardNgin does these by itself, or with one click. And what a person writes on a page.
+		'standard-aios', 'standard-firewall', 'standard-login', 'standard-rocket', 'cache-others', 'law-policy-closed', 'law-policy-link', 'law-policy-template',
+		'standard-updraft-number', // lane backup.
+		'content-slow', 'content-robots', 'forms-config-*', 'security-aios-off', 'security-aios-keys', 'settings-address', 'settings-admin-email', 'email-way',
 	);
 	$not = array();
 	foreach ( points() as $id => $calls ) {
@@ -112,6 +116,13 @@ group( 'who: the dashboard', static function () {
 	$html = gn_board( $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ) );
 	same( 'board: each in its own group', array( array( 'Comments that wait for a yes: 3' ), array( '3 plugins are very old' ), array() ), array( gn_titles( GuardNgin_Board::board( 'recommendations' ), 'idea' ), gn_titles( $html, 'note' ), gn_titles( $html, 'idea' ) ) );
 	same( 'board: nothing for a person here, so it is a happy face and no number', array( 'All caught up!', 'Last check today.', 'face' ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'] ) );
+
+	// lane backup: the button of a point for our team is not among the notices, but once in its area.
+	$old = $t::item( 'backup-old-files', 'ask', 'Old backup files that UpdraftPlus does not list any more: 4', 'They take 11 MB.', 'backup-old-files' ) + array( 'who' => 'team', 'confirm' => 'Delete these 4 old backup files for good?' );
+	$own = array( gn_notice( gn_board( $old ) ) );
+	$own[] = gn_board( $old );
+	$own[] = gn_notice( gn_board( $t::item( 'backup-account', 'ask', 'Nobody knows how much space this hosting account has' ) + array( 'who' => 'team', 'space' => 1 ) ) );
+	same( 'board: the button of a team point', array( 0, 1, 1 ), array( preg_match_all( '~data-do="fix"~', $own[0] ), preg_match_all( '~data-do="fix" data-fix="backup-old-files"~', $own[1] ), preg_match_all( '~data-do="space"[^>]*data-text="[^">]*&quot;Disk Usage&quot;~', $own[2] ) ) );
 
 	// These keep their group, whoever solves them.
 	$rows = array(
@@ -233,4 +244,13 @@ group( 'who: the command line says everything', static function () {
 	$i                  = GuardNgin_Runner::problems( GuardNgin_Runner::results() )['updates-old'];
 	same( 'cli: still something to do, and for whom', array( 'ask', 'team' ), array( $i['status'], $i['who'] ) );
 	same( 'cli: not saved', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'who' ) );
+} );
+
+group( 'area: a plugin that is away or that is changed is not "Good"', static function () {
+	$t    = 'GuardNgin_Tools';
+	$back = $t::item( 'backup-plugin', 'info', 'UpdraftPlus is switched off, and GuardNgin brings it back', 'It does that within an hour.', 'standard-updraft-return' );
+	same( 'area: it comes back', array( 'good', 'GuardNgin is on it' ), gn_area( gn_board( $back + array( 'at_work' => true ) ), 'backup' ) );
+	same( 'area: another line without work stays as it was', array( 'good', 'Good' ), gn_area( gn_board( $t::item( 'backup-number', 'info', 'Complete backups: 3' ) ), 'backup' ) );
+	same( 'area: something to do comes first', array( 'todo', 'To do' ), gn_area( gn_board( $back + array( 'at_work' => true ), $t::item( 'backup-old', 'ask', 'The last complete backup is old' ) ), 'backup' ) );
+	delete_option( GuardNgin_Runner::RESULTS );
 } );

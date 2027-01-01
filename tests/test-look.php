@@ -198,6 +198,8 @@ group( 'words: two meanings of one id', static function () {
 		array( 'updates-closed-x-security', 'Closed for a security reason: Old Slider', 'Old Slider was closed for a security reason', 'It gets no updates. Replace it.' ),
 		array( 'updates-closed-x', 'Closed on wordpress.org: Old Slider', 'Old Slider was closed on wordpress.org', 'It gets no updates now.' ),
 		array( 'updates-inactive', 'Plugins that are switched off: 1', '1 plugin is switched off and stays', 'GuardNgin deletes a plugin that is off as soon as there is a fresh backup. The details say why these stay.' ),
+		array( 'updates-inactive', 'Plugins that are off and kept for Undo: 1', '1 plugin is off, and it stays for Undo', 'GuardNgin has switched it off. Until the day in GuardNgin it can bring it back.' ),
+		array( 'updates-inactive', 'Plugins that are off and kept for Undo: 2', '2 plugins are off, and they stay for Undo', '' ),
 		array( 'updates-not-needed', 'Plugins that are better removed: 2', '2 plugins can be removed', 'The website works without them.' ),
 		array( 'security-config-copy', 'Is the copy of wp-config.php protected? It could not be checked', 'GuardNgin does not know if a copy of the password file is safe', '' ),
 		array( 'security-config-copy', 'A copy of wp-config.php is not protected well enough', 'A copy of the password file is not safe', '' ),
@@ -315,13 +317,17 @@ group( 'words: points of 1.3.3, 1.3.4 and 1.3.6', static function () {
 		array( 'left', 'Lines of GuardNgin are still in a file', 'GuardNgin was switched off, and some of its lines are still here' ),
 		array( 'left-includes', 'A file of GuardNgin is still there', 'GuardNgin was switched off, and one small file is still here' ),
 		array( 'others', 'Somebody else wrote lines between the lines of GuardNgin', 'Somebody else wrote something between the lines of GuardNgin' ),
+		array( 'backup-new', 'Let UpdraftPlus make a new backup', 'UpdraftPlus made a new backup' ), // lane cache
+		array( 'backup-new', 'Let UpdraftPlus make a new backup. This did not work', 'No good new backup was made' ),
+		array( 'cache-swap', 'Put WP Rocket in the place of the other cache plugin', 'WP Rocket takes the place of the old cache plugin' ),
+		array( 'cache-swap', 'Put WP Rocket in the place of the other cache plugin. This did not work', 'The old cache plugin stays' ),
 		array( 'maillog-login', 'The mailbox refused the login for some time. Emails go out again', 'For some time this website could not send emails' ),
 	) as $x ) {
 		same( "happened: $x[1]", $x[2], GuardNgin_Words::look( $x[0], $x[1] )['text'] );
 	}
 	// Every ending of a fix with words of its own has them under the title that the plugin really writes.
 	$none = array();
-	foreach ( array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'end-old-logins', 'aios-keys', 'cache-keys', 'cache-no-php', 'config-rights', 'file-rights' ) as $id ) {
+	foreach ( array( 'hide-php', 'hsts', 'hsts-end', 'close-includes', 'end-old-logins', 'aios-keys', 'cache-keys', 'cache-no-php', 'config-rights', 'file-rights', 'backup-new', 'cache-swap', 'cache-swap-shop' ) as $id ) {
 		$fix  = GuardNgin_Fixes::all()[ $id ];
 		$all  = array( $fix['title'], $fix['title'] . '. This did not work' );
 		$all += empty( $fix['undo'] ) ? array() : array( 2 => 'Taken back: ' . $fix['title'] );
@@ -372,7 +378,7 @@ group( 'words: rules of the list', static function () {
 	$bad   = array();
 	foreach ( $table['rows'] as $row ) {
 		$steps = isset( $row['steps'] ) ? $row['steps'] : array();
-		if ( count( $steps ) > 5 || preg_match( '~\x{2014}|Senior~u', gn_text( $row ) ) || gn_private( gn_text( $row ), true ) ) {
+		if ( count( $steps ) > 5 || preg_match( '~\x{2014}|Senior~u', gn_text( $row ) ) || array_diff( gn_private( gn_text( $row ), true ), 0 === strpos( $row['ids'][0], 'law-' ) ? array( 'Malaysia' ) : array() ) ) { // lane law: the law of a country has to be named.
 			$bad[] = $row['ids'][0];
 		}
 		// A sign of a break-in: change nothing, and ask. Nothing else.
@@ -382,7 +388,10 @@ group( 'words: rules of the list', static function () {
 	}
 	same( 'words: short, and nothing internal', array(), $bad );
 	same( 'words: a name for every part', array(), array_diff( array_keys( GuardNgin_Runner::modules() ), array_keys( $table['areas'] ) ) );
-	same( 'words: only fixes that exist', array(), array_diff( array_keys( $table['buttons'] ), array_keys( GuardNgin_Fixes::all() ) ) );
+	$has = array_keys( GuardNgin_Fixes::all() );
+	// lane cache: these buttons come from the frame of the lane "standard".
+	$has = class_exists( 'GuardNgin_Standard' ) ? $has : array_merge( $has, preg_grep( '~^standard-rocket~', array_keys( $table['buttons'] ) ) );
+	same( 'words: only fixes that exist', array(), array_diff( array_keys( $table['buttons'] ), $has ) );
 	same( 'words: a button and a part without words', array( 'Clear', 'Nothing arrived', 'Cleaning up', 'later' ), array( GuardNgin_Words::button( 'rocket-bloat' ), GuardNgin_Words::button( 'email-nothing' ), GuardNgin_Words::area( 'housekeeping' ), GuardNgin_Words::area( 'later' ) ) );
 } );
 
@@ -418,7 +427,7 @@ group( 'look: numbers', static function () {
 		return array_slice( $m, 1 );
 	};
 	same( 'look: all is fine', array( 'All caught up!', '' ), $h1( gn_board() ) );
-	same( 'look: short when all is fine', array( 0, 0, 17, 1 ), array( preg_match( '~Needs you now|Urgent~', gn_board() ), substr_count( gn_board(), 'To do' ), gn_good( gn_board() ), substr_count( gn_board(), '<section ' ) ) );
+	same( 'look: short when all is fine', array( 0, 0, GN_N, 1 ), array( preg_match( '~Needs you now|Urgent~', gn_board() ), substr_count( gn_board(), 'To do' ), gn_good( gn_board() ), substr_count( gn_board(), '<section ' ) ) );
 	same( 'look: one', array( '1 thing to do', '' ), $h1( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ) ) );
 	same( 'look: only one, and it is urgent', array( '1 thing to do', 'It is urgent.' ), $h1( gn_board( $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) ) );
 	same( 'look: all are urgent', array( '2 things to do', '2 of them are urgent.' ), $h1( gn_board( $t::item( 'files-open-copies', 'ask', 'Old backups that anybody can download: 1' ), $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) ) );
@@ -437,7 +446,7 @@ group( 'look: numbers', static function () {
 	unset( $all['security'], $all['content'] );
 	update_option( GuardNgin_Runner::RESULTS, $all );
 	$html = GuardNgin_Board::board();
-	same( 'look: not checked is not fine', array( '1 thing to do', 1, 15, 2 ), array( $h1( $html )[0], preg_match( '~2 checks did not run~', $html ), gn_good( $html ), substr_count( $html, '<span>Not checked yet</span></span></summary>' ) ) );
+	same( 'look: not checked is not fine', array( '1 thing to do', 1, GN_N - 2, 2 ), array( $h1( $html )[0], preg_match( '~2 checks did not run~', $html ), gn_good( $html ), substr_count( $html, '<span>Not checked yet</span></span></summary>' ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 	$html = GuardNgin_Board::board();
 	same( 'look: before the first check', array( 1, 0, 1 ), array( substr_count( $html, 'Not checked yet' ), substr_count( $html, 'fine' ), substr_count( $html, 'data-do="all"' ) ) );
@@ -761,6 +770,21 @@ group( 'look: History', static function () {
 	same( 'history: Undo', array( 1, 1 ), array( substr_count( $page(), 'data-do="undo" data-key="' . $key . '" data-ask="Undo this?"' ), substr_count( $page(), 'By ada.' ) ) );
 	GuardNgin_Fixes::undo( $key );
 	same( 'history: undone', array( 0, 1 ), array( substr_count( $page(), 'data-do="undo"' ), substr_count( $page(), '>Taken back</span></b>' ) ) );
+	// lane cache: Undo of the cache plugin goes when the old plugin is deleted, or its note has ended.
+	$old = 'wp-super-cache/wp-cache.php';
+	$GLOBALS['options'][ GuardNgin_Fixes::LOG ][] = array( 'key' => 'k-swap', 'fix' => 'cache-swap', 'time' => time(), 'by' => 'ada', 'ok' => true, 'message' => 'Done.', 'old' => array(), 'new' => array(), 'undone' => 0 );
+	$GLOBALS['options']['guardngin_cache_old'] = GuardNgin_Sealed::sealed( 'guardngin_cache_old', array( 'time' => time(), 'fix' => 'cache-swap', 'old' => array( $old ) ) );
+	@mkdir( WP_PLUGIN_DIR . '/' . dirname( $old ), 0777, true );
+	touch( WP_PLUGIN_DIR . '/' . $old );
+	$has = array( substr_count( $page(), 'data-key="k-swap"' ) );
+	unlink( WP_PLUGIN_DIR . '/' . $old );
+	$has[] = substr_count( $page(), 'data-key="k-swap"' );
+	touch( WP_PLUGIN_DIR . '/' . $old );
+	unset( $GLOBALS['options']['guardngin_cache_old'] );
+	$has[] = substr_count( $page(), 'data-key="k-swap"' );
+	unlink( WP_PLUGIN_DIR . '/' . $old );
+	same( 'history: Undo of the cache plugin, only as long as it works', array( 1, 0, 0 ), $has );
+	// end of lane cache.
 } );
 
 group( 'look: the badge on the login page', static function () {
@@ -792,21 +816,21 @@ group( 'look: when a part is fine', static function () {
 	};
 	$stranger = $t::item( 'security-admins', 'ask', 'Unknown administrators: 1' );
 	$links    = $t::item( 'content-links', 'ask', 'Broken pages or links: 11' );
-	same( 'fine: a stranger is also against the break-in check', 15, $n( $stranger ) );
+	same( 'fine: a stranger is also against the break-in check', GN_N - 2, $n( $stranger ) );
 	same( 'fine: and it says why', array( 'now', 'Urgent', 'Signs in Security.' ), $note( 'hacked', $stranger ) );
 	same( 'fine: signs in two parts', array( 'now', 'Urgent', 'Signs in Security and Files.' ), $note( 'hacked', $stranger, $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ) );
-	same( 'fine: nobody can read the administrators', array( 16, 1 ), array( $n( $t::item( 'security-admins', 'ask', 'Administrators could not be read' ) + array( 'unknown' => 'try' ) ), substr_count( gn_board( $t::item( 'security-admins', 'ask', 'Administrators could not be read' ) + array( 'unknown' => 'try' ) ), '>Nothing to do</h1><p>1 part could not be checked.' ) ) );
-	same( 'fine: a question about known people is no sign', 16, $n( $t::item( 'security-admins', 'ask', 'Administrators: 2, not confirmed yet' ) + array( 'calm' => true ) ) );
-	same( 'fine: links are no sign', array( 16, array( 'good', 'Good' ), array( 'todo', 'To do', '1 thing to do.' ) ), array( $n( $links ), $note( 'hacked', $links ), $note( 'content', $links ) ) );
+	same( 'fine: nobody can read the administrators', array( GN_N - 1, 1 ), array( $n( $t::item( 'security-admins', 'ask', 'Administrators could not be read' ) + array( 'unknown' => 'try' ) ), substr_count( gn_board( $t::item( 'security-admins', 'ask', 'Administrators could not be read' ) + array( 'unknown' => 'try' ) ), '>Nothing to do</h1><p>1 part could not be checked.' ) ) );
+	same( 'fine: a question about known people is no sign', GN_N - 1, $n( $t::item( 'security-admins', 'ask', 'Administrators: 2, not confirmed yet' ) + array( 'calm' => true ) ) );
+	same( 'fine: links are no sign', array( GN_N - 1, array( 'good', 'Good' ), array( 'todo', 'To do', '1 thing to do.' ) ), array( $n( $links ), $note( 'hacked', $links ), $note( 'content', $links ) ) );
 	$own = $t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' );
-	same( 'fine: also when only GuardNgin has work', array( 1, 16, array( 'good', 'GuardNgin is on it', 'GuardNgin is on it.' ) ), array( substr_count( gn_board( $own ), 'All caught up!' ), $n( $own ), $note( 'housekeeping', $own ) ) );
+	same( 'fine: also when only GuardNgin has work', array( 1, GN_N - 1, array( 'good', 'GuardNgin is on it', 'GuardNgin is on it.' ) ), array( substr_count( gn_board( $own ), 'All caught up!' ), $n( $own ), $note( 'housekeeping', $own ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array( 'files-uploads-php', 'content-links' ) ) );
-	same( 'fine: ignored is not simply good', array( 16, array( 'good', 'Good, 1 ignored', '1 ignored.' ), 1 ), array( $n( $links ), $note( 'content', $links ), substr_count( gn_board( $links ), 'All caught up!' ) ) );
+	same( 'fine: ignored is not simply good', array( GN_N - 1, array( 'good', 'Good, 1 ignored', '1 ignored.' ), 1 ), array( $n( $links ), $note( 'content', $links ), substr_count( gn_board( $links ), 'All caught up!' ) ) );
 	// At the top when there is nothing else. In the table always.
 	same( 'fine: the top says why', array( 1, 1 ), array( substr_count( gn_board( $links ), '>All caught up!</h1><p>Last check' ), preg_match_all( '~ 1 point in Content is ignored\.</p>~', gn_board( $links ) ) ) );
 	same( 'fine: what is to do is said first', array( 'todo', 'To do', '1 thing to do, 1 ignored.' ), $note( 'content', $links, $t::item( 'content-shown', 'ask', 'Visitors see a missing file: 3' ) ) );
 	$file = $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' );
-	same( 'fine: an ignored sign is never good', array( 15, array( 'now', 'Urgent, 1 ignored', '1 ignored.' ), array( 'now', 'Urgent', 'Signs in Files.' ) ), array( $n( $file ), $note( 'files', $file ), $note( 'hacked', $file ) ) );
+	same( 'fine: an ignored sign is never good', array( GN_N - 2, array( 'now', 'Urgent, 1 ignored', '1 ignored.' ), array( 'now', 'Urgent', 'Signs in Files.' ) ), array( $n( $file ), $note( 'files', $file ), $note( 'hacked', $file ) ) );
 	same( 'fine: an ignored sign is never under "All caught up!"', array( 0, 1, 1 ), array( substr_count( gn_board( $file ), 'All caught up!' ), substr_count( gn_board( $file ), '>1 sign of a break-in was ignored</h1><p>Last check' ), substr_count( gn_board( $file ), '</svg><span>1</span>' ) ) );
 	same( 'fine: with something to do, that comes first', 1, substr_count( gn_board( $file, $t::item( 'content-shown', 'ask', 'Visitors see a missing file: 3' ) ), '>1 thing to do</h1>' ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
@@ -875,4 +899,33 @@ group( 'look: when the next check is', static function () {
 	same( 'next: it stands at the top, beside the last check, and nowhere else', array( 1, 1, 0 ), array( preg_match( '~<h1[^>]*>All caught up!</h1><p>Last check today at \d\d:\d\d\. Next check: on ' . gmdate( 'l \a\t H:i', $far ) . '\.</p>~', $html ), substr_count( $html, 'Next check' ), substr_count( $html, 'by itself every night' ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 	$GLOBALS['cron'] = $keep;
+} );
+
+// lane law.
+group( 'look: company details and privacy', static function () {
+	$t    = 'GuardNgin_Tools';
+	$say  = static function ( $html ) {
+		preg_match( '~data-key="area-law".*?<span class="gn-is[^"]*">.*?<span>(.*?)</span>.*?<p class="gn-about-area">Checked [^.]*\. ?(.*?)</p>~s', $html, $m );
+		return array( isset( $m[1] ) ? $m[1] : '', isset( $m[2] ) ? $m[2] : '', gn_good( $html ) ); // join 160
+	};
+	// A policy that is a PDF: nobody may read that there is none.
+	$html = gn_board( $t::item( 'law-policy', 'info', 'The privacy policy is no page of this website', 'The link goes to a file.' ) + array( 'unknown' => 'never' ) );
+	same( 'law: a policy that is a file', array( 'Good, 1 not checked', 'The privacy policy is a file or on another website, so GuardNgin has not read it.', GN_N - 1 ), $say( $html ) );
+	same( 'law: nothing says that there is no policy', 0, preg_match( '~has no privacy policy|not found~', $html ) );
+	// Another country: nothing was looked at, so it is not fine, and it is no work.
+	$html = gn_board( $t::item( 'law-country', 'info', 'Company details and privacy: not looked at, GuardNgin knows only the rules of Malaysia', 'x' ) + array( 'unknown' => 'never', 'whole' => true, 'answer' => 'country' ) );
+	same( 'law: another country', array( 'Not looked at', 'Company details and privacy were not looked at: GuardNgin knows only the rules of Malaysia.', GN_N - 1 ), $say( $html ) );
+	same( 'law: another country is no work, and has no check mark', array( 0, 1 ), array( substr_count( $html, 'To do' ), preg_match( '~data-key="area-law"[^>]*><summary>(?:(?!</summary>).)*?<span class="gn-is gn-is-open">~', $html ) ) );
+	// Not the website itself: a person can say that it is.
+	$door = array( 'unknown' => 'try', 'answer' => 'anyway', 'doors' => array( 'a', 'b' ) );
+	$html = gn_board( $t::item( 'law-door', 'info', 'Pages that do not look like the website itself: 2', 'x' ) + $door );
+	same( 'law: look at it anyway', array( 1, 1, 0 ), array( preg_match( '~<button[^>]*data-do="law"[^>]*>Look at it anyway<~', $html ), substr_count( $html, 'data-key="' . md5( 'a,b' ) . '"' ), substr_count( $html, '1 thing to do' ) ) );
+	$html = gn_board( $t::item( 'law-door', 'info', 'Pages that do not look like the website itself: 2', 'x' ) + $door + array( 'since' => time() - 9 * DAY_IN_SECONDS ) );
+	same( 'law: after a week it is for a person, with the same button', array( true, 2 ), array( false !== strpos( $html, '1 thing to do' ), substr_count( $html, '>Look at it anyway<' ) ) );
+	$html = gn_board( $t::item( 'law-door', 'info', 'Looked at anyway, although it does not look like the website itself: 1', 'x' ) + array( 'answer' => 'anyway', 'looked' => time() ) );
+	same( 'law: and it can be taken back', array( 1, 1 ), array( preg_match( '~<button[^>]*data-to="again"[^>]*>Look at this again<~', $html ), substr_count( $html, 'All caught up!' ) ) );
+	$html = gn_board( $t::item( 'law-forms', 'ask', 'Forms where no word about privacy was found: 2', 'x' ) + array( 'sum' => 'x' ) );
+	same( 'law: the reason has no names', 1, preg_match( '~data-text="[^"]*No names of people~', $html ) );
+	same( 'law: "all right" is there, and it takes the place of "Ignore"', array( 1, 0 ), array( preg_match( '~data-do="law"[^>]*>Looked at, all right<~', $html ), substr_count( $html, 'data-do="ignore"' ) ) );
+	delete_option( GuardNgin_Runner::RESULTS );
 } );

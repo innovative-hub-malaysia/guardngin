@@ -256,8 +256,7 @@ address_test( 'somebody else changed the address', static function ( $a ) {
 	$GLOBALS['stub_user'] = $user;
 	// Back again before anything ran.
 	address_site( array( 'note' => false ) );
-	update_option( 'home', 'http://www.example.com' );
-	$a::saved( 'https://www.example.com', 'http://www.example.com' );
+	update_option( 'home', 'http://www.example.com' ); // join 160: its hook calls saved() with both values, as in WordPress.
 	same( 'address, as it was before: nothing to do', array( 'back', 'http://www.example.com/' ), array( address_is()[0], address_note()['home'] ) );
 	$a::changed( 'https://www.example.com', true );
 	$a::timer();

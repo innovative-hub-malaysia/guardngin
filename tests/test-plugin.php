@@ -69,3 +69,13 @@ $log = GuardNgin_Fixes::log();
 $GLOBALS['options']['users_can_register'] = '1';
 same( 'undo refuses when changed since', false, GuardNgin_Fixes::undo( end( $log )['key'] )['ok'] );
 same( 'unknown fix', false, GuardNgin_Fixes::apply( 'all' )['ok'] );
+
+// join 160: the class of the updates is not there when a person presses a button or a timer goes on. Whoever names it has to load it first.
+$found = array();
+foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/*.php' ), glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), glob( GUARDNGIN_DIR . 'admin/*.php' ) ) as $file ) {
+	$code = (string) file_get_contents( $file );
+	if ( 0 !== strpos( basename( $file ), 'class-guardngin-update' ) && preg_match( '~^(?!\s*(?:\*|//)).*GuardNgin_Update::~m', $code ) && ! preg_match( '~(?:GuardNgin_Way_Home|self)::load\(\)|class_exists\( \'GuardNgin_Update\', false \)~', $code ) ) {
+		$found[] = basename( $file );
+	}
+}
+same( 'nobody asks the updates without loading them', array(), $found );

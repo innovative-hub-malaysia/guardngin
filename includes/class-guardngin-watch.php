@@ -1787,6 +1787,9 @@ class GuardNgin_Watch {
 						$open[ $n ]    = array( 'id' => $id, 'part' => $part, 'key' => $key, 'time' => time(), 'value' => $b );
 					}
 				}
+				// What is gone again, or has changed again, is closed here at the next look. For a file that is safe: there is nothing left that
+				// could run, its event stays in History, and a part that could not be read to its end never comes here (null). When the
+				// file comes back it is new again, because this picture does not have it.
 				foreach ( $open as $n => $o ) {
 					$is = isset( $now[ $part ][ $o['key'] ] ) ? $now[ $part ][ $o['key'] ] : null;
 					if ( $o['part'] === $part && ( $is !== $o['value'] || self::explained( $o ) ) ) {

@@ -24,9 +24,6 @@ foreach ( array(
 	'taxonomy_exists'          => static function ( $name ) {
 		return 0 !== strpos( $name, 'gone_' );
 	},
-	'post_type_exists'         => static function ( $name ) {
-		return 0 !== strpos( $name, 'gone_' );
-	},
 	'is_taxonomy_viewable'     => static function ( $name ) {
 		return 'hidden' !== $name && 0 !== strpos( $name, 'gone_' );
 	},
@@ -47,11 +44,14 @@ foreach ( array(
 	},
 	'doing_action'             => null,
 	'deactivate_plugins'       => static function ( $file ) {
-		$GLOBALS['options']['active_plugins'] = array_values( array_diff( (array) get_option( 'active_plugins', array() ), array( $file ) ) );
+		// As WordPress: the list is read before the plugin works, and written after it.
+		$on = (array) get_option( 'active_plugins', array() );
+		do_action( 'deactivated_plugin', $file );
+		update_option( 'active_plugins', array_values( array_diff( $on, array( $file ) ) ) );
 	},
 	'activate_plugin'          => static function ( $file ) {
 		empty( $GLOBALS['on_activate'] ) || $GLOBALS['on_activate']( $file ); // lane 156: the file of the plugin runs first.
-		$GLOBALS['options']['active_plugins'][] = $file;
+		update_option( 'active_plugins', array_merge( (array) get_option( 'active_plugins', array() ), array( $file ) ) );
 	},
 ) as $gn_name => $gn_f ) {
 	$GLOBALS['redirect_stub'][ $gn_name ] = $gn_f;
@@ -1439,6 +1439,8 @@ function redirect_other( $items, $set = array() ) {
 	}
 	$GLOBALS['options']['redirection_options'] = $set + array( 'flag_query' => 'pass', 'flag_case' => true, 'flag_trailing' => true, 'https' => false, 'headers' => array(), 'aliases' => array(), 'permalinks' => array(), 'relocate' => '', 'preferred_domain' => '' );
 	$GLOBALS['options']['active_plugins']      = array( 'redirection/redirection.php' );
+	$GLOBALS['on_activate']                    = null; // In the complete run activate_plugin() is the one of vault-stubs.php.
+	GuardNgin_Plugin_List::begin();
 }
 
 group( 'redirect: what Redirection has', static function () {
@@ -2251,6 +2253,27 @@ group( 'redirect: the move', static function () {
 	same( 'timer: then it goes on to the end', array( '', '301 https://www.example.com/n1/', 0, true ), array( $m::here(), redirect_to( '/a/' ), $m::state()['proved'], isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
 	$m::on();
 	same( 'timer: and then every address is asked once more', array( true, '', false ), array( $m::state()['proved'] > 0, $m::stays(), isset( $GLOBALS['cron'][ $m::TIMER ] ) ) );
+	// A long list: the next piece comes at once, and when nothing went on, in some minutes.
+	$here();
+	$m::start( array( 'other.test' ) );
+	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
+	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
+	$GLOBALS['cron']    = array();
+	$server             = $GLOBALS['server'];
+	$GLOBALS['server']  = static function ( $url, $args = array() ) use ( $server, $clock ) {
+		$clock->setValue( null, array( microtime( true ) - GuardNgin_Job::HARD, 10 ) ); // The time of this request is over.
+		return $server( $url, $args );
+	};
+	$m::on();
+	$is = array( $m::state()['phase'], $m::state()['done'] > 0, $GLOBALS['cron'][ $m::TIMER ] - time() <= GuardNgin_Schedule::BREATH );
+	same( 'timer: the next piece is due soon', array( 'test', true, true ), $is );
+	$GLOBALS['server'] = $server;
+	$lock              = GuardNgin_Lock::take();
+	$GLOBALS['cron']   = array();
+	$m::on();
+	GuardNgin_Lock::give( $lock );
+	same( 'timer: a person is at work, so it comes in some minutes', true, $GLOBALS['cron'][ $m::TIMER ] - time() > 60 );
+	$m::stop();
 	GuardNgin_Lock::leave_pool();
 
 	$here();
@@ -2285,6 +2308,70 @@ group( 'redirect: the move', static function () {
 	$r                       = $run();
 	$GLOBALS['server']       = $old;
 	same( 'back', array( false, 'one', 0, 'stuck', '301 https://www.example.com/n1/' ), array( $r['ok'], $m::here(), GuardNgin_Redirects::state()['n'], $m::state()['phase'], redirect_to( '/a/' ) ) );
+
+	// Somebody switches another plugin off in the same moment. WordPress writes the whole list, so it would come back.
+	$on   = static function ( ...$list ) {
+		update_option( 'active_plugins', $list );
+		GuardNgin_Plugin_List::begin();
+	};
+	$away = static function ( $file ) {
+		$GLOBALS['hooks']['deactivated_plugin'] = array();
+		add_action( 'deactivated_plugin', static function () use ( $file ) {
+			$GLOBALS['options']['active_plugins'] = array_values( array_diff( $GLOBALS['options']['active_plugins'], array( $file ) ) );
+		} );
+	};
+	$here();
+	$on( GUARDNGIN_BASENAME, 'x/x.php', $m::PLUGIN );
+	$m::start( array( 'other.test' ) );
+	$away( 'x/x.php' );
+	$r = $run();
+	same( 'another plugin goes off in the same moment: it stays off', array( true, array( GUARDNGIN_BASENAME ) ), array( $r['ok'], get_option( 'active_plugins' ) ) );
+
+	// GuardNgin itself: then nobody would answer for the old addresses.
+	$here();
+	$on( GUARDNGIN_BASENAME, $m::PLUGIN );
+	$m::start( array( 'other.test' ) );
+	$away( GUARDNGIN_BASENAME );
+	$r = $run();
+	same( 'GuardNgin goes off in the same moment: Redirection is on again', array( false, array( $m::PLUGIN ), 0, 1 ), array( $r['ok'], get_option( 'active_plugins' ), GuardNgin_Redirects::state()['n'], substr_count( $r['message'], 'GuardNgin itself was switched off in the meantime.' ) ) );
+	$GLOBALS['hooks']['deactivated_plugin'] = array();
+
+	// PHP was killed in the middle, and then GuardNgin is switched off. WordPress writes its list after that, as it was before.
+	$here();
+	$on( GUARDNGIN_BASENAME, $m::PLUGIN );
+	$m::start( array( 'other.test' ) );
+	redirect_killed( $run, "SELECT COUNT(*) n, SUM(kind = 'regex')" );
+	$on( GUARDNGIN_BASENAME ); // Redirection was off already.
+	$GLOBALS['doing'] = 'deactivate_' . GUARDNGIN_BASENAME;
+	same( 'GuardNgin is switched off after a kill: something is left to do', true, $m::release() );
+	GuardNgin_Fixes::finish_open();
+	unset( $GLOBALS['doing'] );
+	update_option( 'active_plugins', array() );
+	$m::leave();
+	same( 'Redirection is on, and the copies wait', array( array( $m::PLUGIN ), 0, false ), array( get_option( 'active_plugins' ), GuardNgin_Redirects::state()['n'], $m::release() ) );
+	$m::leave();
+	same( 'it is on already: once in the list', array( $m::PLUGIN ), get_option( 'active_plugins' ) );
+	$here();
+	$on( GUARDNGIN_BASENAME, $m::PLUGIN );
+	$m::start( array( 'other.test' ) );
+	redirect_killed( $run, "SELECT COUNT(*) n, SUM(kind = 'regex')" );
+	$on(); // The lock of the PHP that died is still there, so finish_open() did not come.
+	$m::leave();
+	same( 'the lock is still there: Redirection is on too', 'one', $m::here() );
+	$on( GUARDNGIN_BASENAME, $m::PLUGIN );
+	GuardNgin_Fixes::finish_open();
+	same( 'GuardNgin is on again: it ends the change', array( '', array( GUARDNGIN_BASENAME ), 'done', '301 https://www.example.com/n1/' ), array( $m::here(), get_option( 'active_plugins' ), $m::state()['phase'], redirect_to( '/a/' ) ) );
+
+	// 1.6.0: a change of the cache plugin is open. Every fix waits for it, and nothing is lost.
+	$here();
+	$m::start( array( 'other.test' ) );
+	$GLOBALS['options'][ GuardNgin_Cache_Swap::STATE ] = GuardNgin_Sealed::sealed( GuardNgin_Cache_Swap::STATE, array( 'stage' => 'bare', 'time' => time(), 'end' => 0, 'ok' => false, 'undo' => false, 'old' => array() ) );
+	$r = $run();
+	$r = isset( $r['message'] ) ? $r : $m::part();
+	same( 'another work is open: it waits', array( false, 'ready', 'one', 1, array() ), array( $r['ok'], $m::state()['phase'], $m::here(), substr_count( $r['message'], 'Nothing was changed.' ), GuardNgin_Fixes::log() ) );
+	unset( $GLOBALS['options'][ GuardNgin_Cache_Swap::STATE ] );
+	$r = $m::part();
+	same( 'then it goes on', array( true, 'done', '' ), array( $r['ok'], $m::state()['phase'], $m::here() ) );
 } );
 
 // lane 156.

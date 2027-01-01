@@ -335,9 +335,23 @@ leftover_group( 'leftovers: the backup, for a file that cannot have a copy', sta
 	same( 'same size, other bytes', 1, preg_match( '~^house-files-backup ask .*does not hold the same file~', $one() ) );
 	lay( $log, $text, 31 );
 	backed_up( array( $log => strrev( $text ) ), 33 );
-	unset( $GLOBALS['options']['updraft_backup_history'][ max( array_keys( $GLOBALS['options']['updraft_backup_history'] ) ) ] );
+	ksort( $GLOBALS['options']['updraft_backup_history'] );
+	$GLOBALS['options']['updraft_backup_history'] = array_slice( $GLOBALS['options']['updraft_backup_history'], 0, 1, true ); // Only the oldest. The ones before can have one second or two.
 	same( 'changed after the backup', 1, preg_match( '~^house-files-wait info .*error_log \(waits for the next complete backup\)~', $one() ) );
+	// The night after another backup looks again, and no other night: this step reads many files.
+	left_points( true );
+	$night = static function () {
+		$all = GuardNgin_Runner::results();
+		foreach ( $all['housekeeping']['items'] as $n => $i ) {
+			$all['housekeeping']['items'][ $n ]['step'] = 'known_files';
+		}
+		update_option( 'guardngin_results', $all );
+		return in_array( 'housekeeping:known_files', GuardNgin_Runner::parts( 'daily' ), true );
+	};
+	same( 'the same backup: no look in the night', false, $night() );
 	backed_up( array( 'a' => 'b', 'c' => 'd', $log => $text ), 3, 3 );
+	same( 'another backup: the night looks', true, $night() );
+	delete_option( 'guardngin_results' );
 	same( 'in the second of several zip files', 1, preg_match( '~^house-files fix Files that PHP or OpenSSL left behind: 1 \| wp-admin/error_log\. ~', $one() ) );
 	same( 'kept for the fix', array( $log => hash( 'sha256', $text ) ), get_option( 'guardngin_leftovers' )['files'] );
 	// A newer complete backup counts, also when it is worse.

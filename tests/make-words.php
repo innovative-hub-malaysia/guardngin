@@ -18,7 +18,7 @@
 const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
-const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
+const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values|backup-new|cache-swap|security-swap) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'updates-hole-* (licence of WP Rocket)', 'updates-hole-* (not offered)', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
@@ -37,6 +37,8 @@ const GN_NO_SIGN = array( 'watch-security-off', 'files-open-copies' );
 const GN_DARK = array( 'backup-account', 'not_told', 'not_told (stopped)', 'not_checked', 'not_checked (all)', 'not_read', 'not_read (days)', 'not_read (more)', '*-not-finished', 'security-admins (unread)', 'hacked-timers (unread)', 'hacked-google (closed)', 'hacked-google (unread)', 'hacked-sitemap (unread)', 'hacked-database', 'hacked-not-compared', 'security-config-copy (not checked)', 'files-plugins-unknown', 'updates-holes-unasked', 'updates-old-unasked', 'updates-holes-numbers', 'updates-holes-private', 'updates-unknown', 'updates-itself (no answer)', 'speed-rocket (not seen)', 'pictures-webp', 'forms-test-* (not finished)', 'forms-test-* (first click)', 'forms-test-* (not tested)', 'forms-other-robots', 'forms-other-*', 'email-way (not tested)', 'email-way (added)', 'vault (closed)', 'vault-unknown', 'vault-uncovered', 'php-prepend-missing (closed)', 'errors-php (no list)', 'house-leftovers (unread)', 'redirect-list (never)', 'redirect-dark (never)', 'content-404 (unread)',
 	// lane 155
 	'hacked-google (broke)',
+	// join 160
+	'security-ad-links (unread)', 'standard-*-dark', 'law-not-read',
 );
 
 /**
@@ -174,6 +176,8 @@ const GN_BUTTONS = array(
 	'vault-install'      => 'Fix',
 	'vault-import'       => 'Fix',
 	'vault-partly-told'  => 'Somebody looked at them',
+	'sells-yes'          => 'Yes, people can buy', // lane sells.
+	'sells-no'           => 'No, it only shows products',
 	'hide-php'           => 'Fix',
 	'hsts'               => 'Fix',
 	'hsts-end'           => 'Fix',
@@ -189,6 +193,49 @@ const GN_BUTTONS = array(
 	'cache-no-php'       => 'Fix',
 	'config-rights'      => 'Fix',
 	'file-rights'        => 'Fix',
+	// lane standard.
+	'standard-aios'             => 'Fix',
+	'standard-aios-install'     => 'Fix',
+	'standard-aios-keep'        => 'Leave it',
+	'standard-aios-back'        => 'Set back',
+	'standard-aios-apps'        => 'Fix',
+	'standard-aios-approval'    => 'Fix',
+	'standard-aios-lock'        => 'Fix',
+	'standard-aios-unlock'      => 'Fix',
+	'standard-aios-ended'       => 'Fix', // lane score.
+	'standard-login'            => 'Fix',
+	'standard-login-back'       => 'Set back',
+	'standard-login-anyway'     => 'Fix',
+	'standard-firewall'         => 'Fix',
+	'standard-firewall-keep'    => 'Leave it',
+	'standard-firewall-back'    => 'Set back',
+	'standard-firewall-files'   => 'Fix',
+	'standard-updraft'          => 'Fix',
+	'standard-updraft-install'  => 'Fix',
+	'standard-updraft-keep'     => 'Leave it',
+	'standard-updraft-back'     => 'Set back',
+	// lane cache.
+	'backup-new'         => 'Fix',
+	// lane backup.
+	'backup-old-files'        => 'Clean up',
+	'standard-updraft-number' => 'Fix',
+	'cache-swap'         => 'Fix',
+	// lane security-switch
+	'security-swap'      => 'Fix',
+	'security-swap-yes'  => 'Fix',
+	'cache-swap-shop'    => 'Fix',
+	'rocket-looked'      => 'Looked at',
+	'standard-rocket'      => 'Fix',
+	'standard-rocket-keep' => 'Leave it',
+	'standard-rocket-back' => 'Set back',
+	'standard-rocket-css'  => 'Fix',
+	'standard-rocket-js'   => 'Fix',
+	// lane back.
+	'standard-aios-leave'    => 'Leave it off',
+	'standard-updraft-leave' => 'Leave it off',
+	'standard-rocket-leave'  => 'Leave it off',
+	'vault-leave'            => 'Leave it off',
+	'cache-swap-on'          => 'Fix',
 	// lane calm.
 	'copies-close'       => 'Fix',
 	'rocket-cdn-off'     => 'Fix',
@@ -217,6 +264,7 @@ const GN_BUTTONS = array(
 	'editor-off'         => 'Turn off',
 	'public-name'        => 'Fix',
 	'image-use'          => 'Use this image', // lane lost
+	'copyright-year'     => 'Fix', // lane copyright-year
 	'sender-own'         => 'Fix', // lane sender
 );
 
@@ -228,6 +276,47 @@ const GN_BUTTONS = array(
  * question of the point says. back = the text before Undo, without it: "...is taken back". GuardNgin_Words adds where Undo is.
  */
 const GN_ASKS = array(
+	// join 160: the standard, the cache plugin, backups, and what a website sells.
+	'standard-aios' => array( 'ask' => 'Set up All-In-One Security?', 'text' => 'GuardNgin tests the website and goes back when something does not work. What somebody chose on purpose stays.', 'yes' => 'Set it up', 'back' => 'All-In-One Security has its settings from before again.' ),
+	'standard-aios-keep' => array( 'ask' => 'Leave All-In-One Security as it is?', 'text' => 'GuardNgin does not change these settings any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at these settings again.' ),
+	'standard-aios-back' => array( 'ask' => 'Set All-In-One Security back to the standard?', 'text' => 'Somebody changed these settings. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The settings are as somebody changed them.' ),
+	'standard-aios-again' => array( 'ask' => 'Set up All-In-One Security as it was?', 'text' => 'It gets the settings that it had before it was removed. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it up', 'back' => 'All-In-One Security has its settings from before again.' ),
+	'standard-aios-approval' => array( 'ask' => 'Let new customers log in at once?', 'text' => 'Nobody has to approve a new account any more. Robots that made an account can log in too.', 'yes' => 'Let them log in', 'back' => 'New accounts wait for an approval again.' ),
+	'standard-aios-lock' => array( 'ask' => 'Lock the login after wrong passwords?', 'text' => 'Perhaps all visitors have the same address here. Then one robot can lock everybody out for some time.', 'yes' => 'Lock it', 'back' => 'The login is not locked after wrong passwords any more.' ),
+	'standard-aios-unlock' => array( 'ask' => 'Turn off the lock of the login page?', 'text' => 'Perhaps all visitors have the same address here, and one robot could lock everybody out.', 'yes' => 'Turn it off', 'back' => 'The login is locked after wrong passwords again.' ),
+	'standard-aios-ended' => array( 'ask' => 'Turn off what does not fit any more?', 'text' => 'People can write comments or register here now, and some old settings would stop them.', 'yes' => 'Turn it off', 'back' => 'These settings are on again. They can stop comments or new accounts.' ),
+	'standard-aios-apps' => array( 'ask' => 'Turn off passwords for apps?', 'text' => 'An app or another service that logs in with such a password cannot do it any more.', 'yes' => 'Turn them off', 'back' => 'Apps can log in with their own password again.' ),
+	'standard-firewall' => array( 'ask' => 'Turn on the firewall?', 'text' => 'It stops many attacks before the website starts. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Turn it on', 'back' => 'The firewall is as it was before.' ),
+	'standard-firewall-keep' => array( 'ask' => 'Leave the firewall as it is?', 'text' => 'GuardNgin does not change it any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at the firewall again.' ),
+	'standard-firewall-back' => array( 'ask' => 'Set the firewall back to the standard?', 'text' => 'Somebody changed it. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The firewall is as somebody changed it.' ),
+	'standard-firewall-again' => array( 'ask' => 'Set up the firewall as it was?', 'text' => 'It gets the settings that it had before it was removed. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it up', 'back' => 'The firewall is as it was before.' ),
+	'standard-firewall-files' => array( 'ask' => 'Turn on the firewall for other programs too?', 'text' => 'It can refuse what they get, for example a message about a payment. Try them after the click.', 'yes' => 'Turn it on', 'back' => 'The firewall is as it was before.' ),
+	'standard-login' => array( 'ask' => 'Move the login address?', 'text' => 'The address stays the same. All-In-One Security takes care of it then, and the old plugin goes off.', 'yes' => 'Move it', 'back' => 'The old plugin takes care of the login address again. The address stays the same.' ),
+	'standard-login-keep' => array( 'ask' => 'Leave the login page as it is?', 'text' => 'GuardNgin does not change it any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at the login page again.' ),
+	'standard-login-back' => array( 'ask' => 'Set the login page back to the standard?', 'text' => 'Somebody changed it. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The login page is as somebody changed it.' ),
+	'standard-login-anyway' => array( 'ask' => 'Move the login address all the same?', 'text' => 'The address stays the same. Who opens wp-admin without a login can see another page than now.', 'yes' => 'Move it', 'back' => 'The old plugin takes care of the login address again. The address stays the same.' ),
+	'standard-updraft' => array( 'ask' => 'Set up UpdraftPlus?', 'text' => 'It makes backups by itself then. What somebody chose on purpose stays.', 'yes' => 'Set it up', 'back' => 'UpdraftPlus has its settings from before again. All backups stay.' ),
+	'standard-updraft-keep' => array( 'ask' => 'Leave UpdraftPlus as it is?', 'text' => 'GuardNgin does not change these settings any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at these settings again.' ),
+	'standard-updraft-back' => array( 'ask' => 'Set UpdraftPlus back to the standard?', 'text' => 'Somebody changed these settings. All backups stay.', 'yes' => 'Set it back', 'back' => 'The settings are as somebody changed them.' ),
+	'standard-updraft-again' => array( 'ask' => 'Set up UpdraftPlus as it was?', 'text' => 'It gets the settings that it had before it was removed. All backups stay.', 'yes' => 'Set it up', 'back' => 'UpdraftPlus has its settings from before again. All backups stay.' ),
+	'standard-updraft-number' => array( 'ask' => 'Change how many backups are kept?', 'text' => 'When the number is smaller, UpdraftPlus deletes the oldest ones after its next backup. Those do not come back.', 'yes' => 'Change it', 'back' => 'UpdraftPlus keeps as many backups as before. Backups that are deleted do not come back.' ),
+	'standard-rocket' => array( 'ask' => 'Set up WP Rocket?', 'text' => 'GuardNgin tests the website and goes back when something does not work. What somebody chose on purpose stays.', 'yes' => 'Set it up', 'back' => 'WP Rocket has its settings from before again.' ),
+	'standard-rocket-keep' => array( 'ask' => 'Leave WP Rocket as it is?', 'text' => 'GuardNgin does not change these settings any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at these settings again.' ),
+	'standard-rocket-back' => array( 'ask' => 'Set WP Rocket back to the standard?', 'text' => 'Somebody changed these settings. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The settings are as somebody changed them.' ),
+	'standard-rocket-leave' => array( 'ask' => 'Leave WP Rocket off?', 'text' => 'Pages open slower without it. GuardNgin does not ask again.', 'yes' => 'Leave it off', 'back' => 'GuardNgin asks about WP Rocket again.' ),
+	'standard-rocket-again' => array( 'ask' => 'Set up WP Rocket as it was?', 'text' => 'It gets the settings that it had before it was removed. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it up', 'back' => 'WP Rocket has its settings from before again.' ),
+	'standard-rocket-css' => array( 'ask' => 'Load only the design that a page needs?', 'text' => 'Pages get smaller. Look at the menu, the forms and the sliders after 15 minutes, also on a phone.', 'yes' => 'Load only that', 'back' => 'Every page loads the whole design again.' ),
+	'standard-rocket-js' => array( 'ask' => 'Load the scripts after the page?', 'text' => 'The text appears sooner. Try the menu, the forms and the sliders after that, also on a phone.', 'yes' => 'Load them later', 'back' => 'The scripts load together with the page again.' ),
+	'standard-aios-install' => array( 'ask' => 'Install All-In-One Security?', 'text' => 'It is free. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Install it', 'back' => 'GuardNgin turns All-In-One Security off again. Nothing else protects the login then.' ),
+	'standard-aios-leave' => array( 'ask' => 'Leave All-In-One Security off?', 'text' => 'GuardNgin does not bring it back, and does not ask again.', 'yes' => 'Leave it off', 'back' => 'GuardNgin asks about All-In-One Security again.' ),
+	'standard-updraft-install' => array( 'ask' => 'Install UpdraftPlus?', 'text' => 'It is free, and makes the backups of this website. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Install it', 'back' => 'GuardNgin turns UpdraftPlus off again. All backups stay, and no new ones are made.' ),
+	'standard-updraft-leave' => array( 'ask' => 'Leave UpdraftPlus off?', 'text' => 'Does something else make the backups? GuardNgin does not bring it back, and does not ask again.', 'yes' => 'Leave it off', 'back' => 'GuardNgin asks about UpdraftPlus again.' ),
+	'vault-leave' => array( 'ask' => 'Leave Form Vault off?', 'text' => 'No copy of an enquiry is kept then. GuardNgin does not bring it back, and does not ask again.', 'yes' => 'Leave it off', 'back' => 'GuardNgin asks about Form Vault again.' ),
+	'sells-yes' => array( 'ask' => 'Can people buy on this website?', 'text' => 'GuardNgin uses the rules for a shop then. Nothing on the website changes.', 'yes' => 'Yes, people can buy', 'back' => 'GuardNgin forgets your answer.' ),
+	'sells-no' => array( 'ask' => 'Does this website only show products?', 'text' => 'GuardNgin leaves out what is only for shops. Nothing on the website changes.', 'yes' => 'Yes, it only shows them', 'back' => 'GuardNgin forgets your answer.' ),
+	'cache-swap-on' => array( 'ask' => 'Turn on WP Rocket again?', 'text' => 'GuardNgin goes in small steps and tests the website after each one. It takes some minutes.', 'yes' => 'Turn it on' ),
+	'rocket-looked' => array( 'ask' => 'Did you look at the website?', 'text' => 'Say yes only when the menu, the sliders and the forms are right, on a computer and on a phone.', 'yes' => 'Yes, all is well' ),
+	'backup-old-files' => array( 'ask' => 'Delete the old backup files?', 'text' => 'UpdraftPlus does not know them any more. The newest complete backup stays. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete them', 'red' => 1 ),
 	'expired-transients' => array( 'ask' => 'Delete the old temporary data?', 'text' => 'WordPress does not need it any more. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete it', 'red' => 1 ),
 	'rocket-bloat'       => array( 'ask' => 'Clear the saved pages?', 'text' => 'Pages are slower for some minutes, then normal. The website makes them again by itself.', 'yes' => 'Clear them' ),
 	'cache-keys'         => array( 'ask' => 'Clear the saved pages?', 'text' => 'The login keys changed, so forms on saved pages do not work. The website makes the pages again by itself.', 'yes' => 'Clear them' ),
@@ -305,6 +394,8 @@ const GN_ASKS = array(
 	// lane names
 	'editor-off'         => array( 'ask' => 'Turn off the editor for code?', 'text' => 'Nobody can change the files of plugins and designs inside WordPress then. Updates work as before.', 'yes' => 'Turn it off', 'back' => 'Administrators can change the code inside WordPress again.' ),
 	'public-name'        => array( 'ask' => 'Give these people another public name?', 'text' => 'Visitors see the first and last name, or the name of the website. The login stays the same.', 'yes' => 'Change the public names', 'back' => 'The public name of this person is the login name again. GuardNgin does not change it any more.' ),
+	// lane copyright-year
+	'copyright-year'     => array( 'ask' => 'Write the present year in the copyright line?', 'text' => 'Only the year changes. GuardNgin compares the pages before and after.', 'yes' => 'Change the year', 'back' => 'The old year is back, and GuardNgin does not change it again by itself.' ),
 	// lane values
 	'raise-values'       => array( 'ask' => 'Raise the PHP values of this website?', 'text' => 'Larger uploads and backups come to their end then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Raise them', 'back' => 'The website has the PHP values of the hosting company again. A large upload may stop half-way.' ),
 	'update-page'        => array( 'ask' => 'Use the GuardNgin page for updates?', 'text' => 'Visitors see a calm page with your logo for the minutes of an update. The page that is there now is kept.', 'yes' => 'Use it', 'back' => 'Visitors see the page from before again during an update.' ), // lane maintenance
@@ -312,6 +403,12 @@ const GN_ASKS = array(
 	'rocket-combine'     => array( 'ask' => 'Load the design in small files?', 'text' => 'A page loads only what it needs then. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Load small files', 'back' => 'WP Rocket puts all design files into one big file again.' ),
 	'rocket-sizes'       => array( 'ask' => 'Add the missing sizes of images?', 'text' => 'Pages do not jump any more while they load. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Add them', 'back' => 'Pages can jump again while they load.' ),
 	'rocket-phones'      => array( 'ask' => 'Load the whole design at once?', 'text' => 'Pages have their right width on a phone from the start. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Load it at once', 'back' => 'WP Rocket shows a page first with its short list of design rules again.' ),
+	// lane security-switch
+	'security-swap'      => array( 'ask' => 'Change to All-In-One Security?', 'text' => 'The new firewall is on and tested before the old plugin goes, with a copy. It takes about 20 minutes.', 'yes' => 'Change it', 'back' => 'The old plugin comes back with its settings and its firewall, and is switched on. It takes about 20 minutes.' ),
+	'security-swap-yes'  => array( 'ask' => 'Change to All-In-One Security?', 'text' => 'The new firewall is on and tested before the old plugin goes, with a copy. It takes about 20 minutes.', 'yes' => 'Change it', 'back' => 'The old plugin comes back with its settings and its firewall, and is switched on. It takes about 20 minutes.' ),
+	// lane cache-only
+	'cache-swap'         => array( 'ask' => 'Change to WP Rocket?', 'text' => 'WP Rocket takes over and is tested. Then the old plugin goes, with a copy. It takes some minutes.', 'yes' => 'Change it', 'back' => 'The old plugin comes back with its settings and is switched on. It takes some minutes.' ),
+	'cache-swap-shop'    => array( 'ask' => 'Change to WP Rocket in this shop?', 'text' => 'The object cache of the old plugin goes too. A large shop can be slower without it. The old plugin goes with a copy.', 'yes' => 'Change it', 'back' => 'The old plugin comes back with its settings and its object cache. It takes some minutes.' ),
 );
 
 /** Names of the parts, as in the drawing. "hacked" and "vault" are not in it. */
@@ -333,6 +430,7 @@ const GN_AREAS = array(
 	'errors'       => 'Errors',
 	'maillog'      => 'Sent emails',
 	'vault'        => 'Enquiries',
+	'law'          => 'Company and privacy', // lane law.
 );
 
 /** lane 155. The name of the button for all checks, the same as GuardNgin_Board::CHECK. */

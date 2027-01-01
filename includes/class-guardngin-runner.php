@@ -45,6 +45,9 @@ class GuardNgin_Runner {
 	 */
 	const DAILY = 300;
 
+	/** So long a round waits for a change that goes on with a timer of its own, see work(). Normally that takes some minutes. */
+	const WAITS = 30 * MINUTE_IN_SECONDS;
+
 	/** Days in which GuardNgin tries again by itself when a check could not look. After that a person has to know it. */
 	const PATIENCE = 7;
 
@@ -61,11 +64,15 @@ class GuardNgin_Runner {
 	 * not in this list is weekly. A new step needs a row here: tests/test-auto.php names the ones that are missing.
 	 */
 	const RHYTHM = array(
-		'backup'               => 'daily',
+		// lane cache: backup.opens reads a new backup once, and the same one again after some days.
+		'backup.whole'         => 'daily', // lane backup: a file of a backup is opened once.
+		'backup.run'           => 'daily',
+		'backup.opens'         => 'daily',
 		'php'                  => 'weekly',
 		// lane memory: a page that stops half-way cannot wait for a week. Reads the log only.
 		'php.memory'           => 'daily',
 		'cache'                => 'weekly',
+		'cache.others'         => 'daily', // lane cache-only: somebody can install one at any time.
 		// WordPress itself asks twice a day what is new. The daily round only reads that.
 		'updates.ask_core'     => 'weekly',
 		'updates.ask_plugins'  => 'weekly',
@@ -134,11 +141,13 @@ class GuardNgin_Runner {
 		'content.redirects'    => 'daily',
 		// lane lost: looks at some files, and at a number that is there already.
 		'content.images'       => 'daily',
+		'content.year'         => 'daily', // lane copyright-year: so the first night of January finds it.
 		'errors.sent_forms'    => 'daily',
 		// How far the copies of old pictures are. Only reads the database.
 		'pictures.progress'    => 'daily',
 		'pictures.problems'    => 'weekly',
 		'settings'             => 'weekly',
+		'settings.sells'       => 'daily', // lane sells: shop or catalog.
 		'housekeeping'         => 'weekly',
 		'housekeeping.managewp' => 'daily', // lane 156: it goes in the night after the backup that it waits for.
 		'email'                => 'weekly',
@@ -150,6 +159,8 @@ class GuardNgin_Runner {
 		'maillog'              => 'daily',
 		// Form Vault, enquiries that nobody got by email, and how the website sends its email.
 		'vault'                => 'daily',
+		// lane law: opens up to 10 pages of the website.
+		'law'                  => 'weekly',
 	);
 
 	/**
@@ -164,11 +175,12 @@ class GuardNgin_Runner {
 			'rocket_real' => 'GuardNgin_Rocket_Look',
 			'gallery'     => 'GuardNgin_Rocket_Look',
 		),
-		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look', /* lane lost: behind all others */ 'images' => 'GuardNgin_Found_Image' ),
+		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look', /* lane lost: behind all others */ 'images' => 'GuardNgin_Found_Image', /* lane copyright-year */ 'year' => 'GuardNgin_Year' ),
 		'errors'   => array( 'sent_forms' => 'GuardNgin_Sent_Form' ), // lane lost
 		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
 		'updates'  => array( 'update_page' => 'GuardNgin_Maintenance' ), // lane maintenance
 		'speed'    => array( 'combine' => 'GuardNgin_Rocket_Own', 'phones' => 'GuardNgin_Rocket_Own' ), // lane rocket-own
+		'settings' => array( 'sells' => 'GuardNgin_Sells' ), // lane sells.
 	);
 
 	/**
@@ -195,6 +207,8 @@ class GuardNgin_Runner {
 			'errors'       => 'Errors',
 			'maillog'      => 'Email log',
 			'vault'        => 'Enquiries and website email',
+			// lane law.
+			'law'          => 'Company details and privacy',
 		);
 	}
 
@@ -239,10 +253,15 @@ class GuardNgin_Runner {
 		}
 		$out  = array();
 		$last = array();
+		// fix-160-wait: what it waited for can be there now. A cheap step comes in its place: a large website does not reach the end of the list.
+		$wait = array();
+		foreach ( self::waiting( self::results() ) as $i ) {
+			$wait[ $i['module'] ][] = isset( $i['step'] ) ? $i['step'] : 'run';
+		}
 		foreach ( $ids as $id ) {
 			$steps = array();
 			foreach ( self::steps( $id ) as $step ) {
-				if ( 'daily' === self::rhythm( $id, $step ) ) {
+				if ( 'daily' === self::rhythm( $id, $step ) || ( isset( $wait[ $id ] ) && in_array( $step, $wait[ $id ], true ) && GuardNgin_Again::is_cheap( $id, $step ) ) ) {
 					$steps[] = $step;
 				}
 			}
@@ -262,15 +281,18 @@ class GuardNgin_Runner {
 	}
 
 	/**
-	 * Steps of the complete round that could not look the last time. The next nights try them again, after everything else.
+	 * Steps of the complete round that could not look the last time, or whose point waits for something, see waiting(). The next nights try
+	 * them again, after everything else.
 	 *
 	 * @return array Parts.
 	 */
 	private static function missed() {
-		$out = array();
-		foreach ( self::results() as $id => $r ) {
+		$out  = array();
+		$all  = self::results();
+		$wait = self::waiting( $all ); // fix-160-wait: what it waited for can be there now.
+		foreach ( $all as $id => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( isset( $i['step'] ) && ( isset( $i['unseen'] ) || ( self::is_gap( $i ) && ! self::is_stuck( $i, self::PATIENCE ) ) ) && in_array( $i['step'], self::steps( $id ), true ) && 'daily' !== self::rhythm( $id, $i['step'] ) ) {
+				if ( isset( $i['step'] ) && ( isset( $i['unseen'] ) || ( isset( $wait[ $i['id'] ] ) && ! GuardNgin_Again::is_cheap( $id, $i['step'] ) ) || ( self::is_gap( $i ) && ! self::is_stuck( $i, self::PATIENCE ) ) ) && in_array( $i['step'], self::steps( $id ), true ) && 'daily' !== self::rhythm( $id, $i['step'] ) ) {
 					$out[ $id . ':' . $i['step'] ] = array_search( $id, array_keys( self::modules() ), true );
 				}
 			}
@@ -951,6 +973,41 @@ class GuardNgin_Runner {
 	}
 
 	/**
+	 * Points that wait for something, and it is time to look again. They can be calm, so problems() does not have them. Without this only
+	 * the complete round would notice that a backup is there now. Not what a person ignores.
+	 *
+	 * The check says it where it makes the point, with "waits":
+	 * - true: look again each time. Only for a step that is cheap, see GuardNgin_Again::STEPS.
+	 * - array( 'backup' => time of the newest complete backup, 0 = none ): when there is another one. For a step that reads many files.
+	 * - array( 'until' => time ): from then on.
+	 *
+	 * @param array $results Module => result.
+	 * @return array Item id => item.
+	 */
+	public static function waiting( $results ) {
+		$ignored = self::ignored();
+		$last    = null;
+		$out     = array();
+		foreach ( $results as $module => $r ) {
+			foreach ( (array) ( isset( $r['items'] ) ? $r['items'] : array() ) as $i ) {
+				if ( empty( $i['waits'] ) || in_array( $i['id'], $ignored, true ) ) {
+					continue;
+				}
+				if ( isset( $i['waits']['backup'] ) ) {
+					$last = null === $last ? (int) call_user_func( array( self::load( 'backup' ), 'last_complete' ) ) : $last;
+					$due  = $last && (int) $i['waits']['backup'] !== $last;
+				} else {
+					$due = true === $i['waits'] || ( isset( $i['waits']['until'] ) && $i['waits']['until'] <= time() );
+				}
+				if ( $due ) {
+					$out[ $i['id'] ] = array_merge( $i, array( 'module' => $module ) );
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Recommendations for the client: they would change how a page looks or what it says, so they are never a problem and never a fix.
 	 *
 	 * @param array $results Module => result.
@@ -1110,6 +1167,15 @@ class GuardNgin_Runner {
 				}
 				array_shift( $round['todo'] );
 			} elseif ( 'check' === $round['stage'] ) {
+				if ( ! GuardNgin_Standard::at_work() ) {
+					unset( $round['waits'] );
+				} elseif ( ! isset( $round['waits'] ) || $round['waits'] > time() - self::WAITS ) {
+					// Lanes standard and cache: a change with a timer of its own. Nothing else may change the website meanwhile, so the round
+					// waits for its end. Then the next one can still have its turn in this night.
+					$round += array( 'waits' => time() );
+					update_option( self::ROUND, $round, false );
+					break;
+				}
 				if ( ! GuardNgin_Job::more( 1 ) ) {
 					// A fix can wait up to 25 seconds for the server. It gets a request of its own.
 					break;

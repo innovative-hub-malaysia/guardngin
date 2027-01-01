@@ -122,7 +122,13 @@ class GuardNgin_Tools {
 			'errors-php', 'errors-php-now', 'errors-timer-lost',
 			'house-rows', 'house-db-size', 'house-files-log', 'house-files-backup',
 			'maillog-login', 'maillog-nobody', 'vault-old',
+			// 1.6.0. Most of them say it in their item too. Those of UpdraftPlus are not here: a backup is never a quiet line.
+			'security-ad-links', 'standard-aios-list', 'standard-firewall-list', 'standard-login-list', 'standard-rocket-list', 'standard-aios-lock', 'standard-aios-unlock', 'standard-aios-apps', 'standard-login-anyway', 'standard-firewall-files', 'standard-rocket-css', 'standard-rocket-js', 'standard-rocket-look',
+			'law-number', 'law-company', 'law-policy', 'law-policy-language', 'law-policy-name', 'law-policy-parts', 'law-forms', 'law-tracking', 'law-shop', 'law-shop-language',
 			'redirect-two', // lane redirect.
+			'standard-aios-waiting', 'standard-aios-ended', // lane score.
+			'security-other', // lane security-switch.
+			'backup-room', 'backup-account', 'backup-old-files', // lane backup.
 			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
 			'pictures-timer', // lane pictures-late
 			'updates-goes-*', // lane 156

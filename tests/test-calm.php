@@ -368,6 +368,9 @@ group( 'calm: RocketCDN off', static function () {
 	same( 'the test breaks off every time: the old value', array( false, 1 ), array( GuardNgin_Rocket_Look::cdn_finish( array( 'cdn' => 1 ), array( 'cdn' => 0 ), true )['ok'], get_option( 'wp_rocket_settings' )['cdn'] ) );
 } );
 
+// join 160: another part can come before the group that sets them, when the complete run is shared.
+$GLOBALS['calm_key']   = true;
+$GLOBALS['calm_asked'] = 0;
 /** The pretend answer of WP Rocket about its licence. With "no" it leaves an error, as the real one does. */
 function rocket_valid_key() {
 	$is = $GLOBALS['calm_key'];

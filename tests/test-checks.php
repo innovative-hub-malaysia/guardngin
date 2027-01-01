@@ -63,7 +63,7 @@ foreach ( array( '<?php // Silence is golden.' => true, "<?php\n/* x */\nexit;" 
 	file_put_contents( "$tmp/index.php", $code );
 	same( "files silent: $code", $want, GuardNgin_Check_Files::silent( "$tmp/index.php" ) );
 }
-foreach ( array( '<?php __halt_compiler();{"a":1}' => true, '<?php echo 1; __halt_compiler();' => false, ' <?php __halt_compiler();' => false ) as $code => $want ) {
+foreach ( array( '<?php __halt_compiler();{"a":1}' => true, '<?php echo 1; __halt_compiler();' => false, ' <?php __halt_compiler();' => false, /* lane security-switch: Sucuri */ "<?php exit(0); ?>\n{\"a\":1}" => true, "<?php\n// datastore=auditqueue;\n// created_on=1;\nexit(0);\n?>\n1:\"x\"" => true, "<?php\n// a ?><?php echo 1;\nexit(0);" => false, "<?php\n// a\necho 1; exit(0);" => false, "<?php /* a */ exit(0);" => false, "<?php exit( f() );" => false, "<?php exit(0) . f();" => false ) as $code => $want ) {
 	file_put_contents( "$tmp/index.php", $code );
 	same( "files inert: $code", $want, GuardNgin_Check_Files::inert( "$tmp/index.php" ) );
 }
@@ -80,6 +80,8 @@ foreach ( array_keys( GuardNgin_Check_Security::aios_on() ) as $k ) {
 }
 same( 'aios all right', array( 'off' => array(), 'on' => array() ), GuardNgin_Check_Security::compare_aios( $on ) );
 same( 'aios nothing set', count( GuardNgin_Check_Security::aios_on() ), count( GuardNgin_Check_Security::compare_aios( array() )['off'] ) );
+// lane score: a plugin that GuardNgin does not know can make accounts, and then every customer waits.
+same( 'aios: nobody is asked to let new accounts wait for an approval', false, isset( GuardNgin_Check_Security::aios_on()['enable_manual_registration_approval'] ) );
 $k = key( GuardNgin_Check_Security::aios_off() );
 same( 'aios one too many', 1, count( GuardNgin_Check_Security::compare_aios( $on + array( 'aiowps_' . $k => '1' ) )['on'] ) );
 

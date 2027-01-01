@@ -675,9 +675,11 @@ class GuardNgin_Leftovers {
 		);
 		foreach ( $texts as $is => $text ) {
 			if ( $list( $is ) ) {
-				$out[] = $t::item( 'house-files-backup', 'ask', 'Leftover files that are not proven to be in a backup: ' . count( $list( $is ) ), $t::join( array_keys( $list( $is ) ), 6 ) . '. ' . $large . $text );
+				$out[] = $t::item( 'house-files-backup', 'ask', 'Leftover files that are not proven to be in a backup: ' . count( $list( $is ) ), $t::join( array_keys( $list( $is ) ), 6 ) . '. ' . $large . $text ) + ( 'none' === $is ? array( 'waits' => array( 'backup' => 0 ) ) : array() );
 			}
 		}
+		// fix-160-wait: this step reads many files, so only when there is another backup than now.
+		$next = $list( 'later' ) ? array( 'waits' => array( 'backup' => (int) call_user_func( array( GuardNgin_Runner::load( 'backup' ), 'last_complete' ) ) ) ) : array();
 		$wait = array();
 		foreach ( array( 'new' => 'its last line is younger than 30 days', 'large' => 'larger than GuardNgin can copy', 'later' => 'waits for the next complete backup', 'full' => 'waits until older copies are deleted', 'used' => '', 'named' => 'a PHP file here names it', 'unread' => 'not all PHP files could be read, so it is not known whether something uses it' ) as $is => $why ) {
 			foreach ( $list( $is ) as $name => $say ) {
@@ -685,7 +687,7 @@ class GuardNgin_Leftovers {
 			}
 		}
 		if ( $wait ) {
-			$out[] = $t::item( 'house-files-wait', 'info', 'Leftover files that stay for now: ' . count( $wait ), $t::join( $wait, 6 ) . '. There is nothing to do.' );
+			$out[] = $t::item( 'house-files-wait', 'info', 'Leftover files that stay for now: ' . count( $wait ), $t::join( $wait, 6 ) . '. There is nothing to do.' ) + $next;
 		}
 		return $out;
 	}

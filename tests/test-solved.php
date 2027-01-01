@@ -324,6 +324,7 @@ group( 'solved: by GuardNgin, or not', static function () {
 } );
 
 group( 'solved: what a person reads in History', static function () {
+	$GLOBALS['zone'] = 'UTC'; // join 160: a part before this one can have left another.
 	$noon = look2_empty();
 	$see  = static function () {
 		return look2_lines( str_replace( '<li class="gn-by">', '<li>', look2_page( array( 'place' => 'checks' ) ) ) );

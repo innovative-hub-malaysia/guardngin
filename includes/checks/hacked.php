@@ -131,7 +131,7 @@ class GuardNgin_Check_Hacked {
 		$all = GuardNgin_Tools::walk(
 			$dir,
 			static function ( $f ) use ( $job, $files, $dir ) {
-				if ( count( $job->data['php'] ) < 2000 && preg_match( $files::PHP, $f->getFilename() ) && $f->isFile() && ! $files::silent( $f->getPathname() ) && ! $files::inert( $f->getPathname() ) ) {
+				if ( count( $job->data['php'] ) < 2000 && preg_match( $files::PHP, $f->getFilename() ) && $f->isFile() && ! $files::silent( $f->getPathname() ) && ! $files::inert( $f->getPathname() ) && ! ( method_exists( $files, 'tests' ) && $files::tests( $f->getPathname() ) ) ) {
 					// Size and time are enough to see a new content, without reading a big file every day.
 					$job->data['php'][ substr( wp_normalize_path( $f->getPathname() ), strlen( wp_normalize_path( $dir ) ) + 1 ) ] = $f->getSize() . ' ' . $f->getMTime();
 				}

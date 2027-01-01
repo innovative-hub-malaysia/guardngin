@@ -82,6 +82,44 @@ class GuardNgin_Below {
 	}
 
 	/**
+	 * The PHP file of a test. All it does is to say its word backwards.
+	 *
+	 * @param string $word 20 small letters and digits.
+	 * @return string
+	 */
+	private static function program( $word ) {
+		return "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( '$word' );\n";
+	}
+
+	/**
+	 * lane two-flaws. Is this a PHP file of our own test? When PHP is killed in the middle of one, its folder stays until sweep() takes it away,
+	 * and nobody may take it for a break-in.
+	 *
+	 * The name proves nothing, because everybody can name a folder so. The whole content does: it is our text from the first letter to the last
+	 * one, and only 20 small letters and digits in it are free. Such a file does nothing but say them, whoever wrote it. So no note is needed
+	 * that could be missing after a kill, or that somebody could write into the database. An empty file is from a kill before the text was in.
+	 *
+	 * @param string $file Path.
+	 * @return bool
+	 */
+	public static function is_own( $file ) {
+		$base = wp_normalize_path( self::path( '' ) );
+		$file = wp_normalize_path( $file );
+		if ( 0 !== strpos( $file, $base ) || ! preg_match( '~\A' . self::PROBE . '[a-z0-9]{12}(?:/(?:in|o|require|deny|own|d\d))+/x\.php\z~', substr( $file, strlen( $base ) ) )
+			|| false !== GuardNgin_Sight::ask( 'is_link', $file ) ) {
+			return false;
+		}
+		clearstatcache( true, $file );
+		$size = GuardNgin_Sight::ask( 'filesize', $file );
+		if ( 0 === $size ) {
+			return true;
+		}
+		// The size first: of a longer file nobody reads only the beginning.
+		$text = strlen( self::program( str_repeat( 'a', 20 ) ) ) === $size ? GuardNgin_Sight::text( $file ) : '';
+		return 1 === preg_match( "~strrev\( '([a-z0-9]{20})' \)~", $text, $m ) && self::program( $m[1] ) === $text;
+	}
+
+	/**
 	 * Make a folder for a test.
 	 *
 	 * @param array $all Name => what stands in the .htaccess of each level, null = no such file. The PHP file is in the last one.
@@ -123,7 +161,7 @@ class GuardNgin_Below {
 					return array();
 				}
 			}
-			if ( ! $put( "$at/w.txt", $word ) || ! $put( "$at/x.php", "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( '$word' );\n" ) ) {
+			if ( ! $put( "$at/w.txt", $word ) || ! $put( "$at/x.php", self::program( $word ) ) ) {
 				return array();
 			}
 		}
@@ -140,14 +178,30 @@ class GuardNgin_Below {
 		self::$probe = array();
 	}
 
-	/** Take away what a killed request has left. */
+	/** Take away what a killed request has left. A folder with our name and somebody else's PHP file in it stays as it is: it can be a proof. */
 	public static function sweep() {
 		foreach ( GuardNgin_Sight::glob( self::path( self::PROBE . '*' ), true ) as $dir ) {
 			$made = GuardNgin_Sight::ask( 'filemtime', $dir );
-			if ( preg_match( '~/' . self::PROBE . '[a-z0-9]{12}$~', $dir ) && ! in_array( basename( $dir ), self::$tests, true ) && $made && $made < time() - self::LOST ) {
+			if ( preg_match( '~/' . self::PROBE . '[a-z0-9]{12}$~', $dir ) && ! in_array( basename( $dir ), self::$tests, true ) && $made && $made < time() - self::LOST && ! self::has_foreign( $dir ) ) {
 				self::drop( $dir );
 			}
 		}
+	}
+
+	/**
+	 * lane two-flaws. Is there a file x.php in this folder that is not ours?
+	 *
+	 * @param string $dir Folder with the name of a test, or one in it.
+	 * @return bool
+	 */
+	private static function has_foreign( $dir ) {
+		foreach ( (array) GuardNgin_Sight::ask( 'scandir', $dir ) as $name ) {
+			$path = "$dir/$name";
+			if ( 'x.php' === $name ? ! self::is_own( $path ) : preg_match( '~^(?:in|o|require|deny|own|d\d)$~', (string) $name ) && false === GuardNgin_Sight::ask( 'is_link', $path ) && is_dir( $path ) && self::has_foreign( $path ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

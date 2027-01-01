@@ -80,13 +80,13 @@ group( 'vault: when it is installed', static function () {
 	same( 'the last one and the forms', 1, preg_match( '~^Last one: \d+ \w+ 20\d\d, \d\d:\d\d\. Forms: Divi\.$~', $p['detail'] ) );
 	update_option( 'active_plugins', array() );
 	$p = vault_points( 'here' )['vault'];
-	same( 'a person switched it off: no fix by itself', array( 'info', 'vault-install', 'Form Vault is switched off: nobody keeps a copy of the enquiries' ), array( $p['status'], $p['fix'], $p['title'] ) );
+	same( 'somebody switched it off: it comes back, see test-return.php', array( 'info', 'vault-install', 'Form Vault is switched off, and GuardNgin brings it back' ), array( $p['status'], $p['fix'], $p['title'] ) );
 	$r = GuardNgin_Vault_Install::install();
 	same( 'the button switches the old folder on, no second copy', array( true, array( 'divi-form-vault/divi-form-vault.php' ), array( 'on' ), false ), array( $r['ok'], get_option( 'active_plugins' ), $GLOBALS['steps'], file_exists( WP_PLUGIN_DIR . '/form-vault' ) ) );
 	update_option( 'active_plugins', array() );
 	wipe( WP_PLUGIN_DIR . '/divi-form-vault' );
 	$p = vault_points( 'here' )['vault'];
-	same( 'a person deleted it: no fix by itself', array( 'info', 1 ), array( $p['status'], preg_match( '~was deleted~', $p['title'] ) ) );
+	same( 'and then deleted it: that is the second time, so it is a question', array( 'ask', 1 ), array( $p['status'], preg_match( '~was deleted again~', $p['title'] ) ) );
 	vault_files( 'form-vault', true );
 	$GLOBALS['fv']['status']['healthy'] = false;
 	same( 'not healthy', 'ask', vault_points( 'here' )['vault']['status'] );
@@ -126,7 +126,7 @@ group( 'vault: the installation', static function () {
 	same( 'both pages, before and after, past the page cache', array( 2, 2 ), array( count( preg_grep( '~com/\?guardngin_look=\d+$~', $GLOBALS['asked'] ) ), count( preg_grep( '~p=7&guardngin_look=\d+$~', $GLOBALS['asked'] ) ) ) );
 	$r = $F::undo( $F::log()[0]['key'] );
 	same( 'undo switches it off, the files stay', array( true, array(), true ), array( $r['ok'], get_option( 'active_plugins' ), is_file( WP_PLUGIN_DIR . '/form-vault/form-vault.php' ) ) );
-	same( 'and it does not come back by itself', array( 'info', 'undone' ), array( vault_points( 'here' )['vault']['status'], $F::off( 'vault-install' )['why'] ) );
+	same( 'and it does not come back by itself', array( 'ask', 'undone' ), array( vault_points( 'here' )['vault']['status'], $F::off( 'vault-install' )['why'] ) );
 
 	foreach ( array( 'code', 'half' ) as $how ) {
 		$ready();
@@ -327,7 +327,7 @@ group( 'vault: the points in the same request', static function () {
 	$r = GuardNgin_Vault_Install::install();
 	same( 'a second time: nothing to do', array( true, 'Form Vault is on already.', array( 'on' ), $n ), array( $r['ok'], $r['message'], $GLOBALS['steps'], count( $GLOBALS['asked'] ) ) );
 	GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
-	same( 'Undo', 'Form Vault is switched off: nobody keeps a copy of the enquiries', $here()['title'] );
+	same( 'Undo', 'Form Vault is switched off', $here()['title'] );
 	same( 'and on again', array( true, 'ok', true ), array( GuardNgin_Vault_Install::install()['ok'], $here()['status'], GuardNgin_Vault_Link::there() ) );
 	$new();
 	$GLOBALS['broken_page'] = array( 'p=7' => 'code' );

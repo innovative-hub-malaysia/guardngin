@@ -54,7 +54,7 @@ class GuardNgin_Goes {
 	const FRESH = 8;
 
 	/** A point for each group: what it is => its name in the point and in the fix "Keep". */
-	const GROUPS = array( 'manager' => 'managers', 'off' => 'plugins', 'unneeded' => 'unneeded', 'theme' => 'themes' );
+	const GROUPS = array( 'manager' => 'managers', 'off' => 'plugins', 'unneeded' => 'unneeded', 'theme' => 'themes', /* lane security-switch */ 'security' => 'security', /* lane cache-only */ 'cache' => 'caches' );
 
 	/**
 	 * Plugins that are switched on and may go too, when no page uses them. Each one was read (2027-01-01): without it the website looks the
@@ -62,7 +62,7 @@ class GuardNgin_Goes {
 	 */
 	const UNNEEDED = array( 'disable-admin-notices', 'duplicate-page', 'wp-sitemap-page', 'http-headers', 'wp-optimize' );
 
-	/** Security plugins. None of them goes, also not one that is switched off: a website is never without one. */
+	/** Security plugins. None of them goes, also not one that is switched off: a website is never without one. Only after GuardNgin has put All-In-One Security in its place, see GuardNgin_Security_Swap::handed(). */
 	const SECURITY = array( 'all-in-one-wp-security-and-firewall', 'all-in-one-wp-security-and-firewall-premium', 'wordfence', 'wordfence-login-security', 'better-wp-security', 'ithemes-security-pro', 'sucuri-scanner', 'sg-security', 'wp-cerber', 'wp-simple-firewall', 'secupress', 'secupress-pro', 'bulletproof-security', 'defender-security', 'wp-defender', 'ninjafirewall', 'nfwplus', 'malcare-security', 'imunify-security', 'security-ninja', 'security-ninja-premium', 'security-malware-firewall', 'gotmls', 'hide-my-wp', 'anti-spam', 'jetpack-protect', 'really-simple-ssl', 'really-simple-ssl-pro', 'limit-login-attempts', 'limit-login-attempts-reloaded', 'loginizer', 'loginizer-security', 'wps-limit-login', 'wp-limit-login-attempts', 'login-lockdown' );
 
 	/** The same for those that are not in the list, by their name. */
@@ -133,6 +133,9 @@ class GuardNgin_Goes {
 		if ( self::is( $slug ) ) {
 			return true;
 		}
+		if ( self::is_held( $slug ) ) {
+			return false; // lane security-switch, lane cache-only
+		}
 		$p = GuardNgin_Clean_List::one( $slug );
 		foreach ( isset( $p['dirs'] ) && ( 'redirection' !== $slug || GuardNgin_Redirect_Move::since() ) ? $p['dirs'] : array() as $dir ) {
 			if ( GuardNgin_Sight::is_dir( WP_PLUGIN_DIR . '/' . $dir ) ) {
@@ -140,6 +143,16 @@ class GuardNgin_Goes {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Is this a security plugin or a cache plugin that GuardNgin has not replaced?
+	 *
+	 * @param string $slug Name.
+	 * @return bool
+	 */
+	private static function is_held( $slug ) {
+		return ( isset( GuardNgin_Security_Swap::PLUGINS[ $slug ] ) && ! GuardNgin_Security_Swap::handed( $slug ) ) || ( isset( GuardNgin_Cache_Only::PLUGINS[ $slug ] ) && ! GuardNgin_Cache_Only::handed( $slug ) );
 	}
 
 	/**
@@ -187,7 +200,7 @@ class GuardNgin_Goes {
 				$out[ GuardNgin_Clean_List::FIX . $slug ] = array( 'title' => self::title( $slug ), 'auto' => true, 'undo' => true, 'night' => true );
 			}
 		}
-		foreach ( array( 'managers' => 'Keep all file managers', 'plugins' => 'Keep all plugins that are off', 'unneeded' => 'Keep all these plugins', 'themes' => 'Keep all these themes' ) as $group => $title ) {
+		foreach ( array( 'managers' => 'Keep all file managers', 'plugins' => 'Keep all plugins that are off', 'unneeded' => 'Keep all these plugins', 'themes' => 'Keep all these themes', 'security' => 'Keep all these security plugins', 'caches' => 'Keep all these cache plugins' ) as $group => $title ) {
 			$out[ self::FIX . $group ] = array( 'title' => $title, 'auto' => false, 'undo' => true );
 		}
 		foreach ( array_unique( array_merge( array_keys( $units ), array_diff( $keep, self::GROUPS, array( '' ) ) ) ) as $slug ) {
@@ -241,7 +254,8 @@ class GuardNgin_Goes {
 		$out = array();
 		foreach ( GuardNgin_Clean_List::all() as $slug => $p ) {
 			$dirs = isset( $p['dirs'] ) ? array_values( array_intersect( $p['dirs'], array_map( 'strval', array_keys( $by ) ) ) ) : array();
-			if ( ! $dirs || ( 'redirection' === $slug && ! GuardNgin_Redirect_Move::since() ) ) {
+			$safe = isset( GuardNgin_Security_Swap::PLUGINS[ $slug ] ); // lane security-switch
+			if ( ! $dirs || ( 'redirection' === $slug && ! GuardNgin_Redirect_Move::since() ) || self::is_held( $slug ) ) {
 				continue; // As long as GuardNgin does not have its list, Redirection is a plugin like every other one.
 			}
 			$files = array_merge( ...array_values( array_intersect_key( $by, array_flip( $dirs ) ) ) );
@@ -251,7 +265,7 @@ class GuardNgin_Goes {
 				continue; // lane resmush: nobody else tells Google what is on a page.
 			}
 			if ( 'redirection' !== $slug || ! $on ) {
-				$out[ $slug ] = self::made( $slug, GuardNgin_Goes_Own::is( $slug ) ? 'own' : ( 'redirection' === $slug ? 'redirection' : 'manager' ), $dirs, $files, $on );
+				$out[ $slug ] = self::made( $slug, $safe ? 'security' : ( GuardNgin_Goes_Own::is( $slug ) ? 'own' : ( 'redirection' === $slug ? 'redirection' : ( isset( GuardNgin_Cache_Only::PLUGINS[ $slug ] ) ? 'cache' : 'manager' ) ) ), $dirs, $files, $on );
 			}
 		}
 		foreach ( $by as $dir => $files ) {
@@ -597,7 +611,7 @@ class GuardNgin_Goes {
 	 * @return int
 	 */
 	private static function over( $u ) {
-		return self::is_fast( $u ) ? 0 : $u['since'] + self::WAIT; // A way in for hackers does not wait, and what GuardNgin or the SEO plugin does instead neither.
+		return self::is_fast( $u ) ? 0 : $u['since'] + self::WAIT; // A way in for hackers does not wait, and what GuardNgin or the SEO plugin does instead neither. lane security-switch: nor what All-In-One Security has replaced.
 	}
 
 	/**
@@ -608,7 +622,7 @@ class GuardNgin_Goes {
 	 * @return bool
 	 */
 	private static function is_fast( $u ) {
-		return in_array( $u['what'], array( 'manager', 'own' ), true ) || ( 'redirection' === $u['what'] && ! empty( $u['since'] ) && GuardNgin_Redirect_Move::since() === $u['since'] );
+		return in_array( $u['what'], array( 'manager', 'own', 'security', 'cache' ), true ) || ( 'redirection' === $u['what'] && ! empty( $u['since'] ) && GuardNgin_Redirect_Move::since() === $u['since'] );
 	}
 
 	/**
@@ -797,7 +811,7 @@ class GuardNgin_Goes {
 	 * @return string[]
 	 */
 	private static function points( $u ) {
-		$old = array( 'manager' => 'updates-not-needed', 'own' => 'updates-not-needed', 'unneeded' => 'updates-not-needed', 'off' => 'updates-inactive', 'redirection' => 'updates-inactive', 'theme' => 'updates-extra-themes' );
+		$old = array( 'security' => GuardNgin_Security_Swap::ID, 'cache' => 'cache-others' /* lane cache-only */, 'manager' => 'updates-not-needed', 'own' => 'updates-not-needed', 'unneeded' => 'updates-not-needed', 'off' => 'updates-inactive', 'redirection' => 'updates-inactive', 'theme' => 'updates-extra-themes' );
 		return array( $old[ $u['what'] ], self::ID . ( isset( self::GROUPS[ $u['what'] ] ) ? self::GROUPS[ $u['what'] ] : $u['what'] ), self::ID . $u['slug'], GuardNgin_Clean_Look::ID . $u['slug'] );
 	}
 
@@ -1190,8 +1204,9 @@ class GuardNgin_Goes {
 		$halt  = self::halt(); // join holes
 		$seen  = self::watch();
 		$wait  = array(); // Group => name => unit.
-		$need  = '';      // Why a backup is needed now.
-		$order = array_flip( array( 'manager', 'own', 'redirection', 'off', 'unneeded', 'theme' ) );
+		$need  = GuardNgin_Security_Swap::needs();
+		$need  = '' === $need ? GuardNgin_Cache_Only::needs() : $need; // Why a backup is needed now. lane security-switch: also before that change.
+		$order = array_flip( array( 'manager', 'security', 'cache', 'own', 'redirection', 'off', 'unneeded', 'theme' ) );
 		uasort(
 			$plan,
 			static function ( $a, $b ) use ( $order, $seen ) {
@@ -1330,6 +1345,8 @@ class GuardNgin_Goes {
 		$say = array(
 			'manager'     => $u['name'] . ' goes now: a file manager in wp-admin is a way in for hackers',
 			'own'         => $u['name'] . ' goes now: ' . ( GuardNgin_Goes_Own::SCHEMA === $u['slug'] ? 'the SEO plugin does its work too' : 'nothing on a page comes from it' ),
+			'security'    => $u['name'] . ' goes now: All-In-One Security has its place',
+			'cache'       => $u['name'] . ' goes now: WP Rocket has its place',
 			'redirection' => 'The old plugin ' . $u['name'] . ' goes now: its redirects are in GuardNgin',
 			'off'         => $u['name'] . ' goes now: it is switched off',
 			'unneeded'    => $u['name'] . ' goes now: no page uses it',
@@ -1379,6 +1396,8 @@ class GuardNgin_Goes {
 		$soon  = '' === $alarm ? $soon : 'when the break-in check is all right';
 		$when  = '' === $first || '' !== $alarm ? $soon : ( $same ? 'on ' : 'from ' ) . wp_date( 'j F Y', $first ) . ( $same ? '' : ' on' );
 		$title = array(
+			'security' => 'Security plugins that All-In-One Security has replaced, and that GuardNgin deletes ',
+			'cache'    => 'Cache plugins that WP Rocket has replaced, and that GuardNgin deletes ',
 			'manager'  => 'File managers that GuardNgin deletes ',
 			'off'      => 'Plugins that are switched off, and that GuardNgin deletes ',
 			'unneeded' => 'Plugins that nobody needs here, and that GuardNgin deletes ',
@@ -1386,6 +1405,8 @@ class GuardNgin_Goes {
 		);
 		$one   = 1 === count( $units );
 		$say   = array(
+			'security' => 'All-In-One Security does their work now.',
+			'cache'    => 'WP Rocket does their work now.',
 			'manager'  => 'Who gets into wp-admin can change every file of the website with it.',
 			'off'      => 'Also a plugin that is off can have holes.',
 			'unneeded' => 'The website works without ' . ( $one ? 'it. Before it goes, GuardNgin looks' : 'them. Before one goes, GuardNgin looks' ) . ' whether a page uses it.',

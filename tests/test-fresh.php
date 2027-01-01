@@ -11,7 +11,7 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise', /* lane names */ 'names_site' => 'names' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise', /* lane names */ 'names_site' => 'names', /* lane copyright-year */ 'year_site' => 'year' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
 		require_once __DIR__ . "/test-$fresh_file.php"; // lane zoom: once, also when run.php asks for it after this.
 	}
@@ -641,6 +641,19 @@ group( 'fresh: the privacy page', static function () {
 	}
 	$GLOBALS['wpdb'] = new Fake_Db();
 } );
+group( 'fresh: standard settings, the backup and the cache plugin', static function () {
+	// Their own parts test them on a website that has the plugins, never checked before. Here nothing of it is there: nobody may read that it is done.
+	$GLOBALS['options'] = array( 'active_plugins' => array() );
+	foreach ( array_keys( GuardNgin_Fixes::all() ) as $id ) {
+		if ( preg_match( '~^(?:standard-(?!.*-(?:install|leave)$)|backup-new$)~', $id ) ) {
+			fresh_try( $id, 'the plugin is not there', static function () {
+				return false;
+			} );
+		} elseif ( preg_match( '~^(?:standard-.*-(?:install|leave)$|vault-leave$|cache-swap|security-swap|rocket-looked$)~', $id ) ) {
+			$GLOBALS['fresh'][ $id ] = true; // It fetches a file (test-standard-install.php), asks the website itself (test-swap.php, test-security-swap.php), or only notes what a person has decided.
+		}
+	}
+} );
 
 // lane names
 group( 'fresh: the editor for files, and the public name', static function () {
@@ -656,6 +669,15 @@ group( 'fresh: the editor for files, and the public name', static function () {
 	$GLOBALS['wpdb'] = $keep;
 	unset( $GLOBALS['names_meta'] );
 	$GLOBALS['server'] = null;
+} );
+
+// lane copyright-year
+group( 'fresh: the year in the copyright line', static function () {
+	year_site( static function ( $db ) {
+		fresh_try( 'copyright-year', 'never checked', static function () use ( $db ) {
+			return false !== strpos( $db->rows[11]['post_content'], 'Copyright 2027' );
+		} );
+	} );
 } );
 
 // lane maintenance
@@ -695,4 +717,16 @@ $GLOBALS['cron']   = array();
 unset( $GLOBALS['zone'], $GLOBALS['template'] );
 list( $GLOBALS['wpdb'], WPCF7_ContactForm::$all ) = $fresh_keep;
 
-same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane values: in its own test */ array( 'raise-values' => 1 ) + /* lane sender: in test-sender.php */ array( 'sender-own' => 1 ) + /* lane rocket-own: in its own test */ array( 'rocket-combine' => 1, 'rocket-sizes' => 1, 'rocket-phones' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) + /* lane 156: in test-goes.php */ array( 'weekly-backup' => 1, 'backup-new' => 1, 'goes-keep-plugins' => 1, 'goes-keep-managers' => 1, 'goes-keep-unneeded' => 1, 'goes-keep-themes' => 1 ) ) ) );
+// lane sells
+group( 'fresh: can people buy here', static function () {
+	foreach ( array( 'sells-yes' => 'shop', 'sells-no' => 'catalog' ) as $id => $want ) {
+		foreach ( array( 'never checked' => array( 'woocommerce/woocommerce.php' ), 'no WooCommerce' => array() ) as $name => $on ) {
+			$GLOBALS['options'] = array( 'active_plugins' => $on );
+			fresh_try( $id, $name, static function () use ( $want ) {
+				return GuardNgin_Sells::kind() === $want;
+			} );
+		}
+	}
+} );
+
+same( 'fresh: every fix was here', array(), array_keys( array_diff_key( GuardNgin_Fixes::all(), $GLOBALS['fresh'], array( 'known-admin' => 1, /* lane backup: in test-backup-space.php */ 'backup-old-files' => 1 ) + /* lane 155: in test-mailbox.php and test-redirect.php */ array( 'mailbox-space' => 1, 'redirect-okay' => 1 ) + /* lane lost: in test-lost.php */ array( 'image-use' => 1 ) + /* lane log: in test-logs.php */ array( 'close-logs' => 1 ) + /* lane values: in its own test */ array( 'raise-values' => 1 ) + /* lane sender: in test-sender.php */ array( 'sender-own' => 1 ) + /* lane rocket-own: in its own test */ array( 'rocket-combine' => 1, 'rocket-sizes' => 1, 'rocket-phones' => 1 ) + /* lane redirect: in its own test */ array( 'redirect-found' => 1, 'redirect-tidy' => 1, 'redirect-move' => 1 ) + /* lane 156: in test-goes.php */ array( 'weekly-backup' => 1, 'backup-new' => 1, 'goes-keep-plugins' => 1, 'goes-keep-managers' => 1, 'goes-keep-unneeded' => 1, 'goes-keep-themes' => 1, /* lane security-switch */ 'goes-keep-security' => 1, /* lane cache-only: in test-cache-only.php */ 'goes-keep-caches' => 1 ) ) ) );

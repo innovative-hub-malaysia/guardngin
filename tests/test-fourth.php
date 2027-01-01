@@ -70,9 +70,6 @@ if ( ! function_exists( 'get_plugins' ) ) {
 	function is_plugin_active_for_network() {
 		return false;
 	}
-	function get_template() {
-		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x'; // Set in test-vault.php.
-	}
 	function get_stylesheet() {
 		return 'x';
 	}

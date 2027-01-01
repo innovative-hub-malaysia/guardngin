@@ -35,7 +35,6 @@ class GuardNgin_Check_Security {
 			'enable_rename_login_page'            => 'renamed login page',
 			'enable_login_honeypot'               => 'honeypot on the login page',
 			'enable_registration_honeypot'        => 'honeypot on the registration page',
-			'enable_manual_registration_approval' => 'approve new registrations by hand',
 			'enforce_strong_password'             => 'strong passwords',
 			'hibp_user_profile_update'            => 'refuse leaked passwords',
 			'disable_application_password'        => 'application passwords off',
@@ -475,8 +474,10 @@ class GuardNgin_Check_Security {
 	public static function aios() {
 		$t = 'GuardNgin_Tools';
 		if ( ! $t::active( self::AIOS ) ) {
-			return array( $t::item( 'security-plugin', 'ask', 'All-In-One Security is not active', 'GuardNgin can only check the settings of this security plugin. Install it, or make sure that another one works.' ) );
+			// lane standard.
+			return array_merge( GuardNgin_Security_Swap::strange() /* lane security-switch */, GuardNgin_Standard_Install::points( 'aios', 'security-plugin' ) );
 		}
+		GuardNgin_Return_Work::seen( 'aios' ); // lane back.
 		$c   = (array) get_option( 'aio_wp_security_configs', array() );
 		$r   = self::compare_aios( $c );
 		$out = array(
@@ -485,6 +486,11 @@ class GuardNgin_Check_Security {
 		if ( $r['on'] ) {
 			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
 		}
+		// lane standard: with a button and a test for each step. The two points above stay for a version of the plugin that works in another way.
+		$out = GuardNgin_Standard::compare( 'aios' )['why'] ? $out : GuardNgin_Standard::points( 'aios' );
+		$old = GuardNgin_Standard::profile( 'login' );
+		$out = array_merge( $out, $old::here() ? GuardNgin_Standard::points( 'login' ) : array() );
+		$out = array_merge( $out, GuardNgin_Security_Swap::strange(), (array) GuardNgin_Security_Swap::points() ); // lane security-switch: another one beside it.
 		$keys  = 'GuardNgin_Login_Keys';
 		$cache = $keys::cache();
 		if ( $cache && $keys::is_on() ) {
@@ -670,6 +676,9 @@ class GuardNgin_Check_Security {
 		if ( null === $code ) {
 			return null;
 		}
+		if ( '<?php' === trim( $code ) && self::same_path( $file, self::roots()[0] . 'aios-bootstrap.php' ) ) {
+			return 'All-In-One Security'; // lane standard: taken back, and it does nothing. See GuardNgin_Standard_Firewall::NONE.
+		}
 		$path = '((?:__DIR__\.)?\'[^\'\\\\]+\')';
 		$load = 'if\(file_exists\(' . $path . '\)\)\{';
 		$real = static function ( $text ) use ( $file ) {
@@ -683,15 +692,23 @@ class GuardNgin_Check_Security {
 			}
 			return '' === $text || false === self::there( $real( $text ) ) || ( $deep && '' !== self::firewall_of( $real( $text ), false ) );
 		};
+		$globals = '(?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);';
+		$ours    = static function ( $m ) use ( $real, $fine ) {
+			// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.
+			$rules = preg_replace( '~/sites/\d+/?$~', '', wp_get_upload_dir()['basedir'] ) . '/aios/firewall-rules';
+			return self::same_path( $real( $m[3] ), ABSPATH ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] );
+		};
+		// lane back: the plugin takes only the last lines out when somebody switches it off. What stays loads nothing.
+		if ( preg_match( '~^<\?php ' . $globals . '$~', $code, $m ) && self::same_path( $file, self::roots()[0] . 'aios-bootstrap.php' ) ) {
+			return $ours( $m ) ? 'All-In-One Security' : '';
+		}
 		if ( $t::active( self::AIOS ) ) {
 			$boot = self::roots()[0] . 'aios-bootstrap.php';
 			if ( preg_match( '~^<\?php ' . $load . 'include_once\(\1\);\}$~', $code, $m ) ) {
 				return self::same_path( $real( $m[1] ), $boot ) && ! self::same_path( $file, $boot ) && ( GuardNgin_Sight::gone( $boot ) || self::firewall_of( $boot, $deep ) ) ? 'All-In-One Security' : '';
 			}
-			if ( preg_match( '~^<\?php (?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);' . $load . 'include_once\(\4\);\}$~', $code, $m ) ) {
-				// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.
-				$rules = preg_replace( '~/sites/\d+/?$~', '', wp_get_upload_dir()['basedir'] ) . '/aios/firewall-rules';
-				return self::same_path( $real( $m[3] ), ABSPATH ) && self::same_path( $real( $m[4] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && self::same_path( $real( $m[2] ), $rules ) && $fine( $m[1] ) ? 'All-In-One Security' : '';
+			if ( preg_match( '~^<\?php ' . $globals . $load . 'include_once\(\4\);\}$~', $code, $m ) ) {
+				return self::same_path( $real( $m[4] ), WP_PLUGIN_DIR . '/' . dirname( self::AIOS ) . '/classes/firewall/wp-security-firewall.php' ) && $ours( $m ) ? 'All-In-One Security' : '';
 			}
 		}
 		if ( $t::active( 'wordfence/wordfence.php' ) && preg_match( '~^<\?php (?:' . $load . 'include_once\1;\})?' . $load . 'define\("WFWAF_LOG_PATH",' . $path . '\);include_once\2;\}(?:\?>)?$~', $code, $m ) ) {
@@ -721,6 +738,10 @@ class GuardNgin_Check_Security {
 		}
 		$file  = GuardNgin_Sight::is_file( $boot );
 		$clean = '' !== self::firewall_of( $boot );
+		// lane standard: with a trial, a test and a way back.
+		if ( ! GuardNgin_Standard::compare( 'firewall' )['why'] && ( ! GuardNgin_Standard_Firewall::there() || ( $clean && ! $soon ) ) ) {
+			return GuardNgin_Standard::points( 'firewall' );
+		}
 		// Null = nobody can ask when PHP loads it. That it is gone, or changed, is known without this.
 		return $file && $clean && array( null ) === $all ? array() : array( self::judge_firewall( $file, $clean, $soon, $late ) );
 	}
@@ -884,7 +905,10 @@ class GuardNgin_Check_Security {
 			unset( $missing['x-frame-options'] );
 		}
 		$out[] = $t::item( 'security-headers', $missing ? 'ask' : 'ok', $missing ? 'Security headers missing: ' . preg_replace( '~: [\w-]+~', '', implode( ', ', $missing ) ) : 'Security headers', ( $missing ? 'Ask the hosting company to send these with every page: ' . implode( ', ', $missing ) . '. ' : '' ) );
-		return $out;
+		// lane standard: the home page opens. Also with the address of an advertisement?
+		require_once dirname( __DIR__ ) . '/class-guardngin-ad-links.php';
+		GuardNgin_Standard::profile( 'aios' )::every_night();
+		return array_merge( $out, GuardNgin_Ad_Links::points() );
 	}
 
 	/**

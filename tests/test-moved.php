@@ -316,6 +316,7 @@ group( 'moved: what a person reads', static function () {
 	same( 'point: all there, one click', array( 'ask', 'clean-old-cf7', '' ), $look( 'go', $s ) );
 	same( 'point: one is missing, no button', array( 'info', '', 'team' ), $look( 'go', array( 'miss' => 1, 'which' => array( 5 ) ) + $s ) );
 	same( 'point: no backup yet', array( 'info', '', '' ), $look( 'backup' ) );
+	same( 'point: the night after the next backup looks again', array( 'backup' => 0 ), $m::item( 'old-cf7', 'backup' )['waits'] );
 	same( 'point: one table is too large, only told', array( 'info', '', 'team' ), $look( 'stays', array( 'stay' => array( 'mv_cf7_vdata_entry' => GuardNgin_Clean::LARGE ) ) + $s ) );
 	same( 'point: nothing to say', array( null, null ), array( $look( 'no' ), $look( 'soon' ) ) );
 	same( 'fix: never by itself, and with Undo', array( false, true ), array( $m::fixes()['clean-old-cf7']['auto'], $m::fixes()['clean-old-cf7']['undo'] ) );
@@ -458,6 +459,8 @@ group( 'moved: a network', static function () {
 		PHP_VERSION_ID < 80100 && $m->setAccessible( true );
 		return $m->invoke( null, ...$args );
 	};
+	$keep                      = $GLOBALS['wpdb'];
+	$GLOBALS['wpdb']           = $GLOBALS['moved_keep']; // join 160: the list of plugins is read from the database itself.
 	$file                      = 'worker/init.php';
 	$was                       = array_intersect_key( $GLOBALS, array_flip( array( 'options', 'on_activate', 'wide' ) ) );
 	$wide                      = null;
@@ -485,6 +488,7 @@ group( 'moved: a network', static function () {
 	foreach ( array( 'options', 'on_activate', 'wide' ) as $name ) {
 		$GLOBALS[ $name ] = isset( $was[ $name ] ) ? $was[ $name ] : null;
 	}
+	$GLOBALS['wpdb'] = $keep;
 } );
 $GLOBALS['zone'] = $moved_zone;
 $GLOBALS['wpdb'] = $moved_keep;

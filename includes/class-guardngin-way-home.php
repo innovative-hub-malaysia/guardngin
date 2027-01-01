@@ -268,6 +268,20 @@ class GuardNgin_Way_Home {
 	}
 
 	/**
+	 * Is an update at work? For everybody who has to wait for it: the class of the updates is not there when a person presses a button, or
+	 * when a timer goes on with a change.
+	 *
+	 * @return bool
+	 */
+	public static function is_updating() {
+		if ( ! GuardNgin_Lock::fresh( 'guardngin_update_job', null ) ) {
+			return false; // Mostly. So nothing more is loaded.
+		}
+		self::load();
+		return GuardNgin_Update::is_on();
+	}
+
+	/**
 	 * An update is open, or PHP was killed in one.
 	 */
 	private static function left() {

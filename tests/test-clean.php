@@ -14,6 +14,11 @@ if ( ! function_exists( 'wp_mkdir_p' ) ) {
 		return is_dir( $dir ) || mkdir( $dir, 0755, true );
 	}
 }
+if ( ! function_exists( '_get_cron_array' ) ) {
+	function _get_cron_array() {
+		return isset( $GLOBALS['options']['cron'] ) ? $GLOBALS['options']['cron'] : array();
+	}
+}
 if ( ! function_exists( 'get_template' ) ) {
 	function get_template() {
 		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'theme'; // lane sitemap-page
@@ -285,7 +290,7 @@ group( 'clean: a page that shows something of it', static function () {
 group( 'clean: what Undo of the change to WP Rocket needs', static function () {
 	$options = array( 'litespeed.conf.x' => '1' );
 	$cache   = static function ( ...$old ) {
-		return array( GuardNgin_Clean_Proof::CACHE => array( 'time' => 1, 'fix' => 'cache-swap', 'old' => $old ) );
+		return array( GuardNgin_Cache_Swap::OLD => GuardNgin_Sealed::sealed( GuardNgin_Cache_Swap::OLD, array( 'time' => 1, 'fix' => 'cache-swap', 'old' => $old ) ) );
 	};
 	clean_site( array(), array( 'litespeed_url' ), $options + $cache( 'litespeed-cache/litespeed-cache.php' ) );
 	same( 'cache: it stays while Undo is possible', array( array( 'GuardNgin itself, because Undo can still bring this cache plugin back' ), '' ), clean_used( 'litespeed' ) );
@@ -436,7 +441,7 @@ defined( 'ARRAY_N' ) || define( 'ARRAY_N', 'ARRAY_N' );
 group( 'clean: the request that updates GuardNgin has the old list of files', static function () {
 	$names = array( '', '_Timer', '_List', '_Copy', '_Files', '_Proof', '_Look', '_Moved' );
 	foreach ( array( 'checks/housekeeping.php', 'class-guardngin-fixes.php' ) as $file ) {
-		$code = "error_reporting( -1 ); define( 'ABSPATH', '/' ); require " . var_export( GUARDNGIN_DIR . 'includes/' . $file, true ) . '; foreach ( ' . var_export( $names, true ) . " as \$c ) { echo (int) class_exists( 'GuardNgin_Clean' . \$c, false ); }";
+		$code = "error_reporting( -1 ); define( 'ABSPATH', '/' ); define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' ); function get_option( \$a, \$b = false ) { return \$b; } function is_multisite() { return false; } require " . var_export( GUARDNGIN_DIR . 'includes/' . $file, true ) . '; foreach ( ' . var_export( $names, true ) . " as \$c ) { echo (int) class_exists( 'GuardNgin_Clean' . \$c, false ); }";
 		same( 'update: brings the new classes along: ' . $file, str_repeat( '1', count( $names ) ), trim( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=1 -r ' . escapeshellarg( $code ) ) ) );
 	}
 } );
@@ -580,6 +585,11 @@ class Clean_Jobs extends Clean_Db {
 		if ( preg_match( '~^SHOW TABLES|LIKE~', $sql ) ) {
 			return parent::prepare( $sql, ...$args );
 		}
+		if ( array_filter( $args, static function ( $v ) {
+			return in_array( $v, array( 'active_plugins', 'active_sitewide_plugins' ), true );
+		} ) ) {
+			return parent::prepare( $sql, ...$args ); // See GuardNgin_Plugin_List: the list is an array here.
+		}
 		$args = isset( $args[0] ) && is_array( $args[0] ) ? $args[0] : $args;
 		return preg_replace_callback( '~%[sd]~', static function ( $m ) use ( &$args ) {
 			$v = array_shift( $args );
@@ -718,7 +728,10 @@ class Clean_Jobs extends Clean_Db {
 	}
 	public function query( $q ) {
 		$this->last_error = '';
-		if ( ! is_string( $q ) || 0 === strpos( $q, 'SET ' ) ) {
+		if ( is_array( $q ) ) {
+			return parent::query( $q );
+		}
+		if ( 0 === strpos( $q, 'SET ' ) ) {
 			return 0;
 		}
 		$this->did[] = substr( $q, 0, 60 );

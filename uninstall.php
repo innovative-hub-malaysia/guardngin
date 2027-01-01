@@ -67,8 +67,44 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		}
 		wp_clear_scheduled_hook( 'guardngin_redirect_move_on' );
 		delete_option( 'external_updates-guardngin' );
+		// lane law.
+		delete_option( 'guardngin_law' );
 		delete_option( 'guardngin_watch' );
 		delete_option( 'guardngin_watch_notes' );
+		// lane standard.
+		foreach ( array( 'guardngin_standard', 'guardngin_standard_open', 'guardngin_standard_times', 'guardngin_standard_trial', 'guardngin_standard_proxy', 'guardngin_ad_links' ) as $name ) {
+			delete_option( $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_standard_open' );
+		delete_option( 'guardngin_sells' ); // lane sells.
+		// lane back.
+		delete_option( 'guardngin_return' );
+		wp_clear_scheduled_hook( 'guardngin_return' );
+		delete_option( 'guardngin_rocket_fonts' );
+		wp_clear_scheduled_hook( 'guardngin_rocket_fonts' );
+		$dir = ( defined( 'WP_ROCKET_CACHE_ROOT_PATH' ) ? WP_ROCKET_CACHE_ROOT_PATH : WP_CONTENT_DIR . '/cache/' ) . 'fonts/' . get_current_blog_id() . '/google-fonts/guardngin';
+		if ( is_dir( $dir ) && ! is_link( $dir ) ) {
+			foreach ( new FilesystemIterator( $dir ) as $file ) {
+				unlink( $file->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+			rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+		// lane score.
+		delete_option( 'guardngin_standard_hand' );
+		// lane cache.
+		foreach ( array( 'guardngin_backup_look', 'guardngin_backup_new', 'guardngin_cache_swap', 'guardngin_cache_old', 'guardngin_rocket_test', 'guardngin_rocket_looked' ) as $name ) {
+			delete_option( $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_cache_swap' );
+		// end of lane cache.
+		// lane security-switch.
+		delete_option( 'guardngin_security_swap' );
+		delete_option( 'guardngin_security_old' );
+		wp_clear_scheduled_hook( 'guardngin_security_swap' );
+		// lane backup.
+		foreach ( array( 'guardngin_backup_space', 'guardngin_backup_files', 'guardngin_backup_old' ) as $name ) {
+			delete_option( $name );
+		}
 		delete_option( 'guardngin_rocket_lists' ); // lane small141
 		delete_post_meta_by_key( '_guardngin_remade' ); // lane pictures-late
 		// lane missing
@@ -107,6 +143,9 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_no_editor' );
 		delete_site_option( 'guardngin_no_editor' );
 		delete_option( 'guardngin_names_done' );
+		// lane copyright-year
+		delete_option( 'guardngin_year_copy' );
+		delete_option( 'guardngin_year_done' );
 		delete_transient( 'guardngin_editor_key' );
 		delete_option( 'guardngin_sent_forms' ); // lane lost. A copy of an image that a person has chosen stays: a page shows it.
 		// lane 155
@@ -193,6 +232,7 @@ if ( ! class_exists( 'GuardNgin_Lock', false ) && is_file( __DIR__ . '/includes/
 method_exists( 'GuardNgin_Lock', 'remove' ) && GuardNgin_Lock::remove();
 delete_site_option( 'external_updates-guardngin' );
 delete_site_option( 'guardngin_vault_files' );
+delete_site_option( 'guardngin_standard_files' ); // lane standard.
 // lane 155
 delete_site_option( 'guardngin_vault_newest' );
 delete_site_option( 'guardngin_newest' );

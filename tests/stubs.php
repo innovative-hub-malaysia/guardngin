@@ -9,6 +9,9 @@ $GLOBALS['options'] = array();
 $GLOBALS['mails']   = array();
 $GLOBALS['mail_ok'] = true;
 
+function get_template() { // lane sells: one for all parts. $GLOBALS['template'] = the theme that is on.
+	return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x';
+}
 function get_option( $k, $d = false ) {
 	if ( isset( $GLOBALS['cache'] ) ) {
 		return cached_option( $k, $d );
@@ -33,7 +36,7 @@ function update_option( $k, $v, $a = null ) {
 	}
 	// WordPress gives numbers back as text after a new page load.
 	$GLOBALS['options'][ $k ] = is_scalar( $v ) ? (string) $v : $v;
-	do_action( 'update_option_' . $k );
+	do_action( 'update_option_' . $k, $old, $v, $k );
 	return true;
 }
 function delete_option( $k ) {
@@ -135,6 +138,12 @@ function wipe( $dir ) {
 		$is->isDir() && ! $is->isLink() ? wipe( "$dir/$f" ) : unlink( "$dir/$f" );
 	}
 	is_dir( $dir ) && rmdir( $dir );
+}
+
+// A PHP that was killed leaves its folder behind (test-oldpics.php does that on purpose), and after a while its number comes again.
+if ( 'guardngin-tests-' . getmypid() === basename( ABSPATH ) && is_dir( ABSPATH ) ) {
+	chmod( ABSPATH, 0777 );
+	wipe( rtrim( ABSPATH, '/' ) );
 }
 
 // GuardNgin looks where wp_mail comes from, so it is in the same place as in WordPress.
@@ -597,6 +606,10 @@ function gn_cron_list() {
 	}
 	return $out;
 }
+// lane backup.
+function wp_get_schedules() {
+	return array( 'twicedaily' => array( 'interval' => DAY_IN_SECONDS / 2 ), 'daily' => array( 'interval' => DAY_IN_SECONDS ), 'every3days' => array( 'interval' => 3 * DAY_IN_SECONDS ), 'weekly' => array( 'interval' => WEEK_IN_SECONDS ), 'fortnightly' => array( 'interval' => 2 * WEEK_IN_SECONDS ), 'monthly' => array( 'interval' => 30 * DAY_IN_SECONDS ) );
+}
 function wp_next_scheduled( $h ) {
 	if ( isset( $GLOBALS['cron_seen']['cron'] ) ) {
 		return isset( $GLOBALS['cron_seen']['cron'][ $h ] ) ? $GLOBALS['cron_seen']['cron'][ $h ] : false;
@@ -688,6 +701,7 @@ function wp_remote_get( $url, $args = array() ) {
 	if ( false === $r ) {
 		$r = stub_answer( $url, $args );
 		do_action( 'http_api_debug', $r, 'response', 'WpOrg\Requests\Requests', $args, $url );
+		$r = is_wp_error( $r ) ? $r : apply_filters( 'http_response', $r, $args, $url ); // lane back: as in WordPress, after the word about it.
 	}
 	return $r;
 }
@@ -761,6 +775,7 @@ class Fake_Db {
 	public $options = 'wp_options';
 	public $sitemeta = 'wp_sitemeta';
 	public $posts   = 'wp_posts';
+	public $comments = 'wp_comments'; // join 160
 	public $users    = 'wp_users';
 	public $usermeta = 'wp_usermeta';
 	public function get_blog_prefix() {
@@ -799,7 +814,14 @@ class Fake_Db {
 	}
 	public $rows    = array();
 	public function prepare( $sql, ...$args ) {
+		if ( preg_match( '~^\w+ LIKE %s$| AND $~D', $sql ) ) {
+			return vsprintf( str_replace( '%s', "'%s'", $sql ), array_map( 'addslashes', $args ) ); // join 160: a piece of a larger question, see GuardNgin_Site_Text.
+		}
 		return array( $sql, $args );
+	}
+	/** join 160: GuardNgin_Clean::sure(). */
+	public function get_row( $q ) {
+		return is_array( $q ) && 0 === strpos( $q[0], 'SELECT 1 AS here' ) ? array( 'here' => 1, 'v' => isset( $GLOBALS['options'][ $q[1][0] ] ) ? serialize( $GLOBALS['options'][ $q[1][0] ] ) : null ) : null;
 	}
 	public function query( $q ) {
 		// lane redirect: CREATE TABLE has no values.

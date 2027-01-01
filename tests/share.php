@@ -15,9 +15,18 @@
 /** Which pieces are ours, and what came out. */
 class GN_Share {
 	/** Parts that are cut into their groups. What they do outside of a group is a piece too: the name of the part. */
-	private static $cut = array( 'look', 'oldpics' );
+	private static $cut = array( 'look', 'oldpics', 'loads' );
 	/** Piece => seconds (PHP 8.4, 2027-01-01, 22:45, on a busy Mac), the longest first. Only for even shares: a wrong number or an old name makes nothing wrong. */
 	private static $heavy = array(
+		// join 160: a fresh PHP for each thing, so the time is that of many small ones.
+		'loads: loads: a fresh PHP, fix' => 28,
+		'loads: loads: a fresh PHP, undo' => 26,
+		'loads: loads: a fresh PHP, next' => 14,
+		'loads: loads: a fresh PHP, hook' => 9,
+		'loads: loads: a fresh PHP, ajax' => 4,
+		'loads: loads: a fresh PHP, a round' => 3,
+		'loads: loads: a fresh PHP, module' => 3,
+		'loads: loads: the code' => 6,
 		'sight' => 9,
 		'vault' => 8.4,
 		'fresh' => 7.5,

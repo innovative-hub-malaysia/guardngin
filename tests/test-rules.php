@@ -473,7 +473,7 @@ rules( 'the ways: PHP was killed', static function () {
 	$GLOBALS['no_auth'] = 'ignore';
 	own_rules( 'own', implode( "\n", GuardNgin_Below::OWN ) . "\nRewriteEngine On\n" );
 	mkdir( "$up/guardngin-test-abcdefghij12/o/in", 0777, true );
-	file_put_contents( "$up/guardngin-test-abcdefghij12/o/in/x.php", 'x' );
+	file_put_contents( "$up/guardngin-test-abcdefghij12/o/in/x.php", '' );
 	mkdir( "$up/guardngin-test-ABC" );
 	touch( "$up/guardngin-test-abcdefghij12", time() - 200 );
 	GuardNgin_Rules::remember( 'trying', array( time(), array( 'own' ) ) );

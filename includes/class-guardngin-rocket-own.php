@@ -101,15 +101,16 @@ class GuardNgin_Rocket_Own {
 	/**
 	 * The point that needs no look at a page. The one for combined CSS is in combine().
 	 *
+	 * @param bool $list join 160: does the caller have a list with the setting for combined CSS too? Only then it is asked for.
 	 * @return array Setting => item, null = another step says something about this setting.
 	 */
-	public static function points() {
+	public static function points( $list = true ) {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
 		if ( self::not() ) {
 			return $out;
 		}
-		if ( self::old( 'rocket-combine' ) && self::opens() ) {
+		if ( $list && self::old( 'rocket-combine' ) && self::opens() ) {
 			$out['minify_concatenate_css'] = null;
 		}
 		if ( self::old( 'rocket-sizes' ) ) {
@@ -467,6 +468,9 @@ class GuardNgin_Rocket_Own {
 		}
 		GuardNgin_Fixes::rocket_pages();
 		delete_option( GuardNgin_Schedule::CLEARING );
+		if ( isset( $values['async_css'] ) && class_exists( 'GuardNgin_Standard' ) ) {
+			GuardNgin_Standard::saw( 'rocket', array( 'async_css' => $values['async_css'] ) ); // join 160: else it says that somebody has changed it.
+		}
 		do_action( 'rocket_options_changed', $s ); // As WP Rocket does it. It begins with its new pages then.
 	}
 

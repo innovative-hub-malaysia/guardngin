@@ -184,6 +184,11 @@ class GuardNgin_Update {
 		if ( '' !== $busy ) {
 			return 'GuardNgin deletes ' . $busy . ' or brings it back at this moment. Try it again in some minutes';
 		}
+		// join 160: a change over several requests compares the website with how it was before.
+		$busy = GuardNgin_Standard::at_work();
+		if ( '' !== $busy ) {
+			return rtrim( $busy, '.' ) . '. Try it again in some minutes';
+		}
 		$offer = self::offer( $kind, $name );
 		$why   = self::refused( $kind, $name, $offer );
 		if ( '' !== $why ) {
@@ -203,6 +208,17 @@ class GuardNgin_Update {
 	public static function job() {
 		$job = GuardNgin_Lock::fresh( self::JOB, null );
 		return is_array( $job ) && isset( $job['step'], $job['kind'], $job['name'], $job['begun'] ) ? $job : null;
+	}
+
+	/**
+	 * join 160: is an update at work? Then no change over several requests may begin or go on: it would take a fault of the new version for its
+	 * own. A job that nobody goes on with does not count.
+	 *
+	 * @return bool
+	 */
+	public static function is_on() {
+		$job = self::job();
+		return $job && $job['begun'] > time() - self::OLD;
 	}
 
 	/**

@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.19
+ * Version:           1.6.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.19' );
+define( 'GUARDNGIN_VERSION', '1.6.0' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -60,6 +60,8 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-again.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-output.php';
 // lane redirect.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php';
+// lane score.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-note.php';
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
 // lane lost: a form that a visitor sent, and that ended with an error.
@@ -95,6 +97,15 @@ GuardNgin_Editor::init();
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
 GuardNgin_Way_Home::init();
 
+// lane standard: the timer of the standard settings.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-standard-timer.php';
+GuardNgin_Standard_Timer::init();
+GuardNgin_Login_Note::init(); // lane score: who is locked out reads until when.
+
+// lane back: a standard plugin that somebody deleted or switched off.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-return.php';
+GuardNgin_Return::init();
+
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
 	if ( GuardNgin_Quiet::load( 'badge' ) ) {
@@ -105,6 +116,81 @@ add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
 // lane sender.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-sender.php';
 GuardNgin_Sender::init();
+
+// lane cache: WP Rocket takes the place of another cache plugin, in several requests.
+add_action( 'guardngin_cache_swap', GuardNgin_Quiet::hook( static function () {
+	guardngin_load_checks();
+	GuardNgin_Cache_Swap::go_on();
+} ) );
+add_action( 'init', GuardNgin_Quiet::hook( static function () {
+	// Runs in every request, so it asks only the options that WordPress has loaded anyway.
+	if ( ! empty( wp_load_alloptions()['guardngin_cache_swap'] ) ) {
+		guardngin_load_checks();
+		GuardNgin_Cache_Swap::watch();
+	}
+} ), PHP_INT_MAX );
+// lane security-switch: All-In-One Security takes the place of another security plugin, in the same way.
+add_action( 'guardngin_security_swap', GuardNgin_Quiet::hook( static function () {
+	guardngin_load_checks();
+	GuardNgin_Security_Swap::go_on();
+} ) );
+add_action( 'init', GuardNgin_Quiet::hook( static function () {
+	if ( ! empty( wp_load_alloptions()['guardngin_security_swap'] ) ) {
+		guardngin_load_checks();
+		GuardNgin_Security_Swap::watch();
+	}
+} ), PHP_INT_MAX );
+// end of lane security-switch.
+// A backup that GuardNgin has started is work of the night too: other websites of this server wait for it. It never waits itself.
+foreach ( array( 'updraft_backupnow_backup_all', 'updraft_backup_resume' ) as $guardngin_name ) {
+	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function () {
+		$new = get_option( 'guardngin_backup_new' );
+		if ( ! empty( $new['own'] ) && empty( $new['end'] ) ) {
+			require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
+			GuardNgin_Lock::pool();
+		}
+	} ), 1 );
+}
+unset( $guardngin_name );
+// Every timer of GuardNgin looks first whether a killed PHP has left the large file of its proof of space behind.
+foreach ( array( GuardNgin_Schedule::HOOK, GuardNgin_Schedule::PART, GuardNgin_Schedule::KEYS, GuardNgin_Schedule::FIX_OPEN, GuardNgin_Schedule::CSS, 'guardngin_cache_swap', /* lane security-switch */ 'guardngin_security_swap' ) as $guardngin_timer ) {
+	add_action( $guardngin_timer, GuardNgin_Quiet::hook( static function () {
+		guardngin_load_checks();
+		GuardNgin_Backup_New::sweep();
+	} ), 1 );
+}
+unset( $guardngin_timer );
+// end of lane cache.
+
+// lane backup: UpdraftPlus asks this right before it begins. In the timer of the backup, never in another request. The first part runs before
+// UpdraftPlus opens its log: that changes the time of its folder.
+foreach ( array( 'updraft_backup', 'updraft_backup_database' ) as $guardngin_name ) {
+	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function () {
+		guardngin_load_checks();
+		GuardNgin_Backup_Space::begins();
+	} ), 1 );
+}
+unset( $guardngin_name );
+add_filter( 'updraftplus_boot_backup', GuardNgin_Quiet::hook( static function ( $go, $files = null, $base = null ) {
+	if ( ! $go || ( true !== $files && true !== $base ) ) {
+		return $go; // A person has clicked "Backup Now".
+	}
+	guardngin_load_checks();
+	GuardNgin_Runner::load( 'backup' );
+	return GuardNgin_Backup_Space::may_start( $go, $files, $base );
+} ), 10, 3 );
+
+// lane sells: a paid order where somebody has said that nobody can buy. Everywhere else this only reads one option.
+foreach ( array( 'processing', 'completed' ) as $guardngin_name ) {
+	add_action( 'woocommerce_order_status_' . $guardngin_name, GuardNgin_Quiet::hook( static function ( $id, $order = null ) {
+		$said = get_option( 'guardngin_sells' );
+		if ( isset( $said['answer'] ) && 'no' === $said['answer'] ) {
+			guardngin_load_checks();
+			GuardNgin_Sells::paid( $order );
+		}
+	} ), 99, 2 );
+}
+unset( $guardngin_name );
 
 // lane calm.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-calm.php';
@@ -162,6 +248,21 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-way.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-mail-why.php'; // lane 155
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php';
+	// lane law. The check loads the files for the pages and the countries itself.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-law.php';
+	// lane cache.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-look.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-new.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-plugin-list.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-others.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-page-test.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-swap.php';
+	// end of lane cache.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-security-swap.php'; // lane security-switch.
+	// lane backup.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-space.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-old.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-return-work.php'; // lane back.
 	// lane calm.
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-comments.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-aios-copies.php';
@@ -170,6 +271,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-page-css.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-rocket-own.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-idle.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-sells.php'; // lane sells.
 	// lane quiet
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-over.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-privacy.php';
@@ -185,6 +287,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-names.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php'; // lane sender
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-year.php'; // lane copyright-year
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }
 

@@ -767,7 +767,7 @@ class GuardNgin_Clean_Moved {
 			return $t::item( $id, 'info', 'GuardNgin is deleting the old enquiries of ' . $name, 'It goes on by itself, and the end is in History.' );
 		}
 		if ( 'backup' === $state ) {
-			return $t::item( $id, 'info', 'The old enquiries of ' . $name . ' are here twice', 'All of them were moved into Form Vault. A button to delete the old ones comes here after the next complete backup, so that one more copy of the website from after the move is there. GuardNgin does not look for the enquiries in that backup: it compares each one with Form Vault and makes a copy of its own.' );
+			return $t::item( $id, 'info', 'The old enquiries of ' . $name . ' are here twice', 'All of them were moved into Form Vault. A button to delete the old ones comes here after the next complete backup, so that one more copy of the website from after the move is there. GuardNgin does not look for the enquiries in that backup: it compares each one with Form Vault and makes a copy of its own.' ) + array( 'waits' => array( 'backup' => (int) call_user_func( array( GuardNgin_Runner::load( 'backup' ), 'last_complete' ) ) ) );
 		}
 		if ( 'stays' === $state ) {
 			$list = array();

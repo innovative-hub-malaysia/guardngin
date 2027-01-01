@@ -428,6 +428,9 @@ class GuardNgin_Check_Files {
 				if ( ! preg_match( self::PHP, $f->getFilename() ) || ! $f->isFile() ) {
 					return;
 				}
+				if ( self::tests( $f->getPathname() ) ) {
+					return; // lane two-flaws
+				}
 				$name = GuardNgin_Tools::short( $f->getPathname() );
 				if ( ! self::silent( $f->getPathname() ) && ! self::inert( $f->getPathname() ) ) {
 					$job->data['php'][] = $f->getPathname();
@@ -598,7 +601,20 @@ class GuardNgin_Check_Files {
 	 * @return bool
 	 */
 	public static function inert( $path ) {
-		return 1 === preg_match( '~^<\?php\s+__halt_compiler\(\)\s*;~', GuardNgin_Sight::text( $path, 100 ) );
+		// lane security-switch: Sucuri keeps its settings and its list of logins in uploads, in files that begin with exit(0). Before that only lines
+		// that begin with //, and none of them may end PHP, because what stands after that would run.
+		return 1 === preg_match( '~\A<\?php\s+(?:__halt_compiler\(\)|(?://(?:(?!\?>)[^\r\n])*+[\r\n]\s*+)*+exit(?:\(0?\))?)\s*;~', GuardNgin_Sight::text( $path, 500 ) );
+	}
+
+	/**
+	 * lane two-flaws: a file of GuardNgin's own test in uploads, from a request that was killed. Place and whole content count, not the name.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	public static function tests( $path ) {
+		// In the request that updates GuardNgin the class of the version before is still in memory.
+		return is_callable( array( 'GuardNgin_Below', 'is_own' ) ) && GuardNgin_Below::is_own( $path );
 	}
 
 	/**

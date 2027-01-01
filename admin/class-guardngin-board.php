@@ -214,10 +214,11 @@ class GuardNgin_Board {
 		if ( $stopped ) {
 			$add( 'not_told-stopped', 'Checks that did not finish: ' . count( $stopped ), self::names( $stopped ) );
 		}
-		// Mostly the server does not let GuardNgin look, and nobody here can change that. The break-in check is never a quiet line.
+		// Mostly the server does not let GuardNgin look, and nobody here can change that. The break-in check is never a quiet line,
+		// and a point with a button (lane law), or one that says itself that it is for a person here, neither.
 		$groups = array( 'you' => array(), 'team' => array() );
 		foreach ( self::gaps( $results, true ) as $i ) {
-			$groups[ 'hacked' === $i['module'] ? 'you' : 'team' ][] = $i;
+			$groups[ 'hacked' === $i['module'] || isset( $i['answer'] ) || ( isset( $i['who'] ) && 'you' === $i['who'] ) ? 'you' : 'team' ][] = $i;
 		}
 		foreach ( $groups as $who => $gaps ) {
 			$key = 'not_read' . ( 'team' === $who ? '-team' : '' );
@@ -352,6 +353,7 @@ class GuardNgin_Board {
 		$out = array();
 		foreach ( $parts as $i ) {
 			// A question to a person has a button for each answer. lane 156: "Keep" is there too while GuardNgin does the rest by itself.
+			// lane back: also when the first answer is something that no button can do.
 			$list = $i['fix'] && ( ! self::by_itself( $i ) || GuardNgin_Fixes::failed( $i['fix'] ) || GuardNgin_Fixes::question( $i['fix'] ) ) ? array( $i['fix'] ) : array();
 			foreach ( array_merge( $list, isset( $i['fixes'] ) ? $i['fixes'] : array() ) as $fix ) {
 				$out += array( $fix => $i );
@@ -797,8 +799,19 @@ class GuardNgin_Board {
 			$more            .= self::repaired( reset( $kept ) );
 			$used['repaired'] = true; // Two of them stand each at its own sign, with the details.
 		}
+		// lane law: the answers stand in the row, not under "Details".
+		$law = implode( '', array_map( array( __CLASS__, 'law' ), $thing['parts'] ) );
+		if ( $law ) {
+			$more       .= $law;
+			$used['law'] = true;
+		}
 		$more .= self::skip( $thing, $used );
-		$body .= self::details( $thing, $used ) . ( $more ? '<div class="gn-btns">' . $more . '</div>' : '' );
+		$facts = self::details( $thing, $used );
+		// lane sells: whoever answers the question sees what GuardNgin saw, without opening "Details". join 160: short details are open anyway.
+		foreach ( $thing['parts'] as $i ) {
+			$body .= 0 === strpos( $facts, '<details' ) && GuardNgin_Sells::POINT === $i['id'] && preg_match( '~GuardNgin (?:saw|could not look at): .+$~s', $i['detail'], $m ) ? '<p class="gn-note">' . esc_html( $m[0] ) . '</p>' : '';
+		}
+		$body .= $facts . ( $more ? '<div class="gn-btns">' . $more . '</div>' : '' );
 		$body .= GuardNgin_Help::ask( $say['text'] );
 		return GuardNgin_UI::fold( $thing['key'], GuardNgin_UI::who( $group, $say['text'], $say['means'], '', self::can( $thing, $fixes ) ), '<div class="gn-in">' . $body . '</div>', $open );
 	}
@@ -885,8 +898,8 @@ class GuardNgin_Board {
 	 */
 	private static function parts( $thing, $used ) {
 		$html = '';
-		$one  = 1 === count( $thing['parts'] );
-		$used = array( 'fix' => true ) + ( $one ? array( 'seen' => true ) : array() ) + $used; // In its row already.
+		$one   = 1 === count( $thing['parts'] );
+		$used += array( 'fix' => true ) + ( $one ? array( 'seen' => true ) : array() ); // In its row already.
 		foreach ( $thing['parts'] as $i ) {
 			$html .= self::part( $i, $used, $one ? $thing['words']['text'] : '', $thing['words']['means'], self::is_notice( $thing ) );
 		}
@@ -1010,6 +1023,9 @@ class GuardNgin_Board {
 		$buttons .= $skip || isset( $used['meant'] ) ? '' : self::meant( $i ); // Lane clean.
 		$buttons .= $skip || isset( $used['update'] ) ? '' : self::updates( $i ); // lane 157
 		$buttons .= isset( $used['repaired'] ) ? '' : self::repaired( $i );
+		$buttons .= isset( $used['law'] ) || $skip ? '' : self::law( $i ); // lane law.
+		// lane backup: for a server that does not say how much space there is.
+		$buttons .= empty( $i['space'] ) || $skip ? '' : self::button( 'space', 'Enter the space', array( 'module' => $i['module'], 'ask' => 'How much space does this hosting account have?', 'text' => 'It stands in cPanel on the right, under "Disk Usage".', 'why' => 'Write it as it is there, for example: 3.85 GB / 10 GB', 'yes' => 'Save' ), '', $i['title'] );
 		$buttons .= isset( $used['ignore'] ) ? '' : self::ignore( $i, $skip );
 		$html    .= $buttons ? '<div class="gn-btns">' . $buttons . '</div>' : '';
 		return $html ? '<div class="gn-item" data-module="' . esc_attr( $i['module'] ) . '">' . $html . '</div>' : '';
@@ -1099,6 +1115,9 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function ignore( $i, $skip = false, $class = '' ) {
+		if ( 'law' === $i['module'] && isset( $i['sum'] ) && ! $skip ) {
+			return ''; // lane law: "Looked at, all right" stands in its place. join 160: in every list.
+		}
 		if ( ( ! in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) && ! GuardNgin_Runner::is_stuck( $i ) ) || in_array( $i['id'], GuardNgin_Settings::FIRM, true ) || ( ! $skip && 'ask' === $i['status'] && GuardNgin_Goes::is_list( $i['id'] ) ) ) { // lane 156: is_list
 			return '';
 		}
@@ -1120,6 +1139,31 @@ class GuardNgin_Board {
 		}
 		$used['ignore'] = true;
 		return self::ignore( reset( $thing['parts'] ), false, $class );
+	}
+
+	/**
+	 * Lane law: what a person can answer about a point of the law check. "All right" ends when the page changes, so there is no "Ignore".
+	 *
+	 * @param array $i Item.
+	 * @return string HTML, escaped.
+	 */
+	private static function law( $i ) {
+		if ( 'law' !== $i['module'] ) {
+			return ''; // Points of the break-in check have a "sum" too: what somebody has ignored (GuardNgin_Ignored).
+		}
+		$about = GuardNgin_Words::plain( $i['title'] );
+		if ( isset( $i['answer'] ) && 'country' === $i['answer'] ) {
+			return self::button( 'law', GuardNgin_Law::name( 'MY' ), array( 'to' => 'country', 'item' => 'MY', 'module' => $i['module'] ), '', $about ) . self::button( 'law', 'Another country', array( 'to' => 'country', 'item' => GuardNgin_Law::OTHER, 'module' => $i['module'] ), '', $about );
+		}
+		if ( ! empty( $i['doors'] ) ) {
+			return self::button( 'law', 'Look at it anyway', array( 'to' => 'ok', 'item' => $i['id'], 'key' => md5( implode( ',', $i['doors'] ) ), 'module' => $i['module'] ), '', $about );
+		}
+		if ( empty( $i['sum'] ) && empty( $i['looked'] ) ) {
+			return '';
+		}
+		return isset( $i['looked'] )
+			? self::button( 'law', 'Look at this again', array( 'to' => 'again', 'item' => $i['id'], 'module' => $i['module'] ), 'gn-plain', $about )
+			: self::button( 'law', 'Looked at, all right', array( 'to' => 'ok', 'item' => $i['id'], 'key' => $i['sum'], 'module' => $i['module'], 'ask' => 'Why is this all right?', 'text' => 'Write it for the next person. No names of people: this text is kept.', 'why' => 'The next person sees your reason.', 'yes' => 'Save' ), '', $about );
 	}
 
 	/**
@@ -1281,10 +1325,10 @@ class GuardNgin_Board {
 		$used = array();
 		$skip = self::skip( $thing, $used );
 		$say  = implode( ' ', GuardNgin_Facts::calm( GuardNgin_Facts::sentences( $thing['words']['means'] ) ) );
-		// lane 156: nothing is to do, but what goes by itself can be kept.
+		// lane 156: nothing is to do, but what goes by itself can be kept. join 160: one with two answers has both of them here, not only the second.
 		$keep = '';
 		foreach ( $thing['parts'] as $i ) {
-			foreach ( isset( $i['fixes'] ) ? $i['fixes'] : array() as $fix ) {
+			foreach ( empty( $i['fixes'] ) ? array() : array_keys( self::fixes( array( $i ) ) ) as $fix ) {
 				$keep .= self::fix_button( $fix, $i );
 			}
 		}
@@ -1367,6 +1411,17 @@ class GuardNgin_Board {
 	}
 
 	/**
+	 * Lane law: is this a part where nothing at all was looked at, such as the law of a country that GuardNgin does not know? That is no
+	 * work, and it is not fine either. The check says it with "whole".
+	 *
+	 * @param array $r Result of a module.
+	 * @return bool
+	 */
+	private static function unseen( $r ) {
+		return array() !== array_filter( array_column( $r['items'], 'whole' ) );
+	}
+
+	/**
 	 * Points that nobody can check on this website.
 	 *
 	 * @param array $results Results.
@@ -1441,8 +1496,11 @@ class GuardNgin_Board {
 		if ( $skip ) {
 			return array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'open', ucfirst( $left ) ) : array( 'good', 'Good, ' . $left );
 		}
-		if ( $things['own'] || self::closes( $mine ) ) { // lane 157: closes().
+		if ( $things['own'] || self::closes( $mine ) /* lane 157 */ || array_column( $results[ $id ]['items'], 'at_work' ) /* join 160: a plugin that comes back, or one that is changed */ ) {
 			return self::all_wait( $things['own'] ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // lane 155
+		}
+		if ( self::unseen( $results[ $id ] ) ) {
+			return array( 'open', 'Not looked at' ); // lane law.
 		}
 		// What nobody can check on this website is no work, but it is said.
 		$never = count( self::never( $mine ) );
@@ -1623,6 +1681,9 @@ class GuardNgin_Board {
 		}
 		if ( isset( $i['unknown'] ) && ( 'info' === $i['status'] || GuardNgin_Runner::is_gap( $i ) ) ) {
 			return array( 'open', 'Not checked' );
+		}
+		if ( ! empty( $i['at_work'] ) ) {
+			return array( 'good', 'GuardNgin is on it' ); // join 160
 		}
 		if ( 'tip' === $i['status'] ) {
 			return array( 'idea', 'Recommendation' );

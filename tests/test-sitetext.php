@@ -69,7 +69,27 @@ class Sitetext_Db {
 		preg_match( '~ID = (\d+)~', $q, $m );
 		return ! $this->dead && isset( $this->rows[ $m[1] ] ) ? (object) ( array( 'ID' => $m[1] ) + $this->rows[ $m[1] ] ) : null;
 	}
+	/** What another request does between reading and writing. @var callable|null */
+	public $meanwhile = null;
+	/** The row of an option, past every filter. */
+	public function get_var( $q ) {
+		$this->last_error = $this->dead ? 'gone away' : '';
+		if ( ! preg_match( "~option_name = '(.*?)' LIMIT 1~", $q, $m ) ) {
+			return null;
+		}
+		$value = ! $this->dead && isset( $GLOBALS['options'][ $m[1] ] ) ? $GLOBALS['options'][ $m[1] ] : null;
+		$do    = $this->meanwhile;
+		$do && $do();
+		return $value;
+	}
 	public function update( $table, $set, $where ) {
+		if ( $this->options === $table ) {
+			if ( ! isset( $GLOBALS['options'][ $where['option_name'] ] ) || $GLOBALS['options'][ $where['option_name'] ] !== $where['option_value'] ) {
+				return 0;
+			}
+			$GLOBALS['options'][ $where['option_name'] ] = $set['option_value'];
+			return 1;
+		}
 		$this->rows[ $where['ID'] ] = $set + $this->rows[ $where['ID'] ];
 		return 1;
 	}
@@ -225,6 +245,103 @@ group( 'site text: copy, seal, change, undo', static function () {
 		unset( $GLOBALS['options']['widget_text'][3] );
 		same( 'the widget is gone: none is made', array( 'other', false ), array( $S::change( $S::open( 'j', $raw, $S::seal( 'j', $raw ) ) ), isset( $GLOBALS['options']['widget_text'][3] ) ) );
 	} );
+	sitetext_site( static function ( $db ) {
+		// Another plugin gives other words while the setting is read, and changes what is saved.
+		$S    = 'GuardNgin_Site_Text';
+		$name = 'option:et_divi:custom_footer_credits';
+		$was  = $GLOBALS['options'];
+		$GLOBALS['translated'] = array( 'et_divi' => array( 'custom_footer_credits' => 'Hak cipta 2024', 'a/b:c' => 'Words of the filter' ) );
+		foreach ( array( 'et_divi', 'widget_text' ) as $k ) {
+			add_filter( "pre_update_option_$k", static function () {
+				return 'spoiled';
+			} );
+		}
+		try {
+			same( 'filter: the row is read', array( 'Copyright 2024', 'Copyright 2024' ), array( $S::read( $name ), $S::find( array( 'copyright' ) )[ $name ] ) );
+			$raw = $S::copy( $name, 'Copyright 2024', 'Copyright 2027' );
+			$one = $S::open( 'j', $raw, $S::seal( 'j', $raw ) );
+			$new = $was;
+			$new['et_divi']['custom_footer_credits'] = 'Copyright 2027';
+			same( 'filter: none of its words is saved', array( 'done', true ), array( $S::change( $one ), $new == $GLOBALS['options'] ) );
+			same( 'filter: nor with Undo', array( 'done', true ), array( $S::back( $one ), $was == $GLOBALS['options'] ) );
+			// Somebody saves the setting between reading and writing.
+			$n             = 0;
+			$db->meanwhile = static function () use ( &$n ) {
+				if ( 2 === ++$n ) {
+					$GLOBALS['options']['et_divi']['custom_footer_credits'] = 'Words of a person';
+				}
+			};
+			same( 'faster: the words of a person stay', array( 'other', 'Words of a person' ), array( $S::change( $one ), $GLOBALS['options']['et_divi']['custom_footer_credits'] ) );
+			$db->meanwhile = null;
+		} finally {
+			unset( $GLOBALS['translated'] );
+		}
+		$db->dead = true;
+		same( 'no answer about a setting is not "somebody changed it"', 'no', $S::back( $one ) );
+	} );
+} );
+
+group( 'site text: an open editor', static function () {
+	$S   = 'GuardNgin_Site_Text';
+	$was = $GLOBALS['postmeta'];
+	$is  = array();
+	foreach ( array( '', time() . ':1', ( time() - 120 ) . ':1', ( time() - 200 ) . ':1' ) as $lock ) {
+		$GLOBALS['postmeta'][11] = array( '_edit_lock' => $lock );
+		$is[]                    = $S::is_open( 'post:11' );
+	}
+	$GLOBALS['postmeta'][11] = array( '_edit_lock' => time() . ':1' );
+	same( 'none, now, two minutes, more than that', array( false, true, true, false ), $is );
+	same( 'another one, and a setting', array( false, false ), array( $S::is_open( 'post:12' ), $S::is_open( 'option:widget_text:11/text' ) ) );
+	$GLOBALS['postmeta'] = $was;
+} );
+
+group( 'site text: the saved pages', static function () {
+	$was               = $GLOBALS['hooks'];
+	$GLOBALS['hooks']  = array();
+	$GLOBALS['purged'] = array();
+	// W3 Total Cache, WP Super Cache and the cache of SiteGround have functions, the others listen.
+	foreach ( array( 'w3tc_flush_all', 'wp_cache_clear_cache', 'sg_cachepress_purge_cache', 'wpfc_clear_all_cache' ) as $f ) {
+		if ( ! function_exists( $f ) ) {
+			// WP Super Cache goes with a number into get_blog_option(), which only a network has.
+			eval( "function $f( \$n = 0 ) { if ( ! empty( \$GLOBALS['purge_throws'] ) || ( 'wp_cache_clear_cache' === '$f' && \$n && ! is_multisite() ) ) { throw new Error( 'Call to undefined function get_blog_option()' ); } \$GLOBALS['purged'][] = '$f'; }" );
+		}
+	}
+	$own = array_filter( array( 'w3tc_flush_all', 'wp_cache_clear_cache', 'sg_cachepress_purge_cache', 'wpfc_clear_all_cache' ), static function ( $f ) {
+		return false !== strpos( ( new ReflectionFunction( $f ) )->getFileName(), 'test-sitetext.php' );
+	} );
+	foreach ( array( 'litespeed_purge_all', 'breeze_clear_all_cache', 'rt_nginx_helper_purge_all' ) as $hook ) {
+		$own[] = $hook;
+		add_action( $hook, static function () use ( $hook ) {
+			$GLOBALS['purged'][] = $hook;
+		} );
+	}
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-redirects.php'; // The plugin always loads it.
+	GuardNgin_Site_Text::fresh();
+	$told = array_count_values( $GLOBALS['purged'] );
+	// join 160: errors in the cache plugins of others.
+	$GLOBALS['purged']       = array();
+	$GLOBALS['purge_throws'] = true;
+	add_action( 'breeze_clear_all_cache', static function () {
+		throw new Error( 'x' );
+	} );
+	$end = '';
+	try {
+		GuardNgin_Redirect_List::forget( array(), 2 );
+		GuardNgin_Redirect_List::forget( array( '/a/' ), 1 );
+		$end = 'returns';
+	} catch ( Throwable $e ) {
+		$end = $e->getMessage();
+	}
+	unset( $GLOBALS['purge_throws'] );
+	same( 'functions and hooks that throw: the others are still told, and it comes to its end', array( 'returns', true, true ), array( $end, in_array( 'litespeed_purge_all', $GLOBALS['purged'], true ), in_array( 'rt_nginx_helper_purge_all', $GLOBALS['purged'], true ) ) );
+	$GLOBALS['purged'] = array();
+	GuardNgin_Redirect_List::forget( array(), 2 );
+	same( 'WP Super Cache gets no number without a network', in_array( 'wp_cache_clear_cache', $own, true ), in_array( 'wp_cache_clear_cache', $GLOBALS['purged'], true ) );
+	$GLOBALS['hooks'] = $was;
+	ksort( $told );
+	sort( $own );
+	same( 'every cache is told, and only once', array_fill_keys( $own, 1 ), $told );
+	same( 'control: these are some', true, count( $own ) >= 3 );
 } );
 
 group( 'site text: what a visitor sees', static function () {

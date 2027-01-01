@@ -17,9 +17,6 @@ if ( ! function_exists( 'get_plugins' ) ) {
 	function is_plugin_active_for_network() {
 		return false;
 	}
-	function get_template() {
-		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x';
-	}
 	function get_stylesheet() {
 		return 'x';
 	}
@@ -214,6 +211,17 @@ group( 'maintenance: the page', static function () {
 	$none = array();
 	exec( escapeshellarg( PHP_BINARY ) . ' -n ' . escapeshellarg( $file ), $none );
 	same( 'somebody opens the file itself: nothing', '', implode( '', $none ) );
+	// join 160: something was sent before it. No buffer, so that the headers are gone.
+	$late = static function ( $page ) {
+		$out = array();
+		exec( escapeshellarg( PHP_BINARY ) . ' -n -d display_errors=1 -d output_buffering=0 -r ' . escapeshellarg( 'define( "ABSPATH", "x" ); echo "sent\n"; flush(); include $argv[1];' ) . ' ' . escapeshellarg( $page ), $out );
+		return array( substr_count( implode( "\n", $out ), 'headers already sent' ), substr_count( implode( "\n", $out ), '</html>' ) );
+	};
+	$old = $M::BEFORE . substr( $text, strlen( $M::HEAD ) );
+	file_put_contents( $file . '.old', $old );
+	same( 'something was sent already: no warning, and the page is whole', array( 0, 1 ), $late( $file ) );
+	same( 'the control: the page until 1.5.18 warned', array( 3, 1 ), $late( $file . '.old' ) );
+	unlink( $file . '.old' );
 	same( 'words of the design', array( 1, 1, 1, 1, 0, 0 ), array( substr_count( $text, '<title>We’ll be right back - Kedai &amp; Sons</title>' ), substr_count( $text, '<h1>We’ll be right back</h1>' ), substr_count( $text, '<p>We’re updating our website.<br>It usually takes a few minutes.</p>' ), substr_count( $text, '<div class="name">Kedai &amp; Sons</div>' ), substr_count( $text, 'mailto:' ), substr_count( $text, '{' . 'name}' ) ) );
 	same( 'numbers as people write them', array( 1, 1 ), array( substr_count( $text, 'Call 03-1234 5678</a>' ), substr_count( $text, 'WhatsApp 012-345 6789</a>' ) ) );
 	same( 'nothing from another place, and nothing of the visitor', array( 0, 0 ), array( preg_match( '~(?:src|href)="https?://(?!wa\.me/)~', $text ), preg_match( '~\$_|getenv|REQUEST_URI|HTTP_HOST~', $text ) ) );
@@ -287,6 +295,19 @@ group( 'maintenance: point, repair and Undo', static function () {
 	$do   = static function ( $by = 'automatic' ) use ( $F, $M ) {
 		return $F::apply( $M::FIX, $by )['ok'];
 	};
+	// join 160: the page until 1.5.18 is there, with its sum in the database, without it, and changed by somebody.
+	$do();
+	$new = file_get_contents( $file );
+	$old = $M::BEFORE . substr( $new, strlen( $M::HEAD ) );
+	foreach ( array( 'with its sum' => array( hash( 'sha256', $old ) ), 'without it' => array() ) as $what => $sums ) {
+		file_put_contents( $file, $old );
+		$GLOBALS['options'][ $M::OPTION ]['sums'] = $sums;
+		same( "the page until 1.5.18, $what: a new one takes its place", array( 'guardngin', $fix, true, $new ), array( $M::whose( $old ), mnt_point(), $do(), file_get_contents( $file ) ) );
+	}
+	$GLOBALS['options'][ $M::OPTION ]['sums'] = array();
+	file_put_contents( $file, str_replace( 'be right back', 'be gone', $old ) );
+	same( 'the page until 1.5.18, and somebody changed it: GuardNgin asks', array( array( $M::ITEM . '-edited', 'info', $M::FIX ), false ), array( mnt_point(), $do() ) );
+	$file = mnt_site();
 	same( 'none: GuardNgin makes one', array( $fix, true, 'guardngin', array( $M::ITEM, 'ok', '' ) ), array( mnt_point(), $do(), $M::whose( file_get_contents( $file ) ), mnt_point() ) );
 	$log = $F::log();
 	same( 'Undo: gone again, and it stays so', array( true, false, array( $M::ITEM . '-changed', 'info', $M::FIX ) ), array( $F::undo( end( $log )['key'] )['ok'], file_exists( $file ), mnt_point() ) );

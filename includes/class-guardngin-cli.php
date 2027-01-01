@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | keep | formtest | formauto | log | pictures | redirects | set
+ * Command line: wp guardngin check | fix | undo | keep | formtest | formauto | log | pictures | redirects | set | law | backup
  *
  * @package GuardNgin
  */
@@ -110,7 +110,8 @@ class GuardNgin_CLI {
 		}
 		do {
 			$r = $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] );
-		} while ( ! empty( $r['half'] ) || ! empty( $r['fresh'] ) );
+			// lane standard: its settings go on with a timer of their own.
+		} while ( ( ! empty( $r['half'] ) && ! GuardNgin_Standard::has( $args[0] ) ) || ! empty( $r['fresh'] ) );
 		$this->say( $r );
 	}
 
@@ -410,6 +411,79 @@ class GuardNgin_CLI {
 			$this->say( $this->locked( array( 'GuardNgin_Maintenance', 'fill' ), str_replace( 'none', '', array_map( 'strval', $numbers ) ) ) );
 		}
 		WP_CLI::line( wp_json_encode( array_intersect_key( GuardNgin_Settings::get(), array( 'approved_admins' => 1, 'ignored' => 1 ) ) + GuardNgin_Maintenance::filled(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/**
+	 * Lane law. The check of company details and privacy: set the country, or say that a point is all right. Without options: show what is saved.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--country=<code>]
+	 * : Two letters, such as MY. "auto" = GuardNgin guesses.
+	 *
+	 * [--ok=<id>]
+	 * : Somebody looked at this point, and it is all right. It comes back when the text of the page changes.
+	 * law-door = these pages are the website, look at them anyway. That needs no reason.
+	 *
+	 * [--reason=<text>]
+	 * : Why. Needed for --ok, but not for law-door. No names of people.
+	 *
+	 * [--again=<id>]
+	 * : Look at this point again.
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
+	 */
+	public function law( $args, $assoc ) {
+		guardngin_load_checks();
+		foreach ( array( 'country', 'ok', 'again' ) as $what ) {
+			if ( isset( $assoc[ $what ] ) ) {
+				$this->say( GuardNgin_Law::answer( $what, (string) $assoc[ $what ], '', isset( $assoc['reason'] ) ? (string) $assoc['reason'] : '' ) );
+			}
+		}
+		$all = GuardNgin_Law::all();
+		WP_CLI::line( wp_json_encode( array( 'country' => $all['country'] ? $all['country'] : 'auto', 'ok' => $all['ok'] ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+	}
+
+	/**
+	 * Lane backup. How much space the hosting account has, and how many backups GuardNgin keeps in it. Without options: show the numbers.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--space=<MB>]
+	 * : What the hosting account has, in MB. 0 = no limit. Only for a server that does not tell it to GuardNgin.
+	 *
+	 * [--used=<MB>]
+	 * : What is in use in it now, in MB, with the backups. Both numbers are needed together. In cPanel they stand on the right, under "Disk Usage".
+	 *
+	 * [--dry-run]
+	 * : Ask and count now, and only show it. Nothing is saved, set, or written into History.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp guardngin backup --dry-run
+	 *     wp guardngin backup --space=10240 --used=3900
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
+	 */
+	public function backup( $args, $assoc ) {
+		guardngin_load_checks();
+		$dry = ! empty( $assoc['dry-run'] );
+		if ( $dry && ! GuardNgin_Runner::readonly() ) {
+			define( 'GUARDNGIN_READONLY', true ); // Only this command runs in this PHP.
+		}
+		GuardNgin_Runner::load( 'backup' );
+		if ( isset( $assoc['space'] ) || isset( $assoc['used'] ) ) {
+			// An option without a number behind it is true.
+			$mb = array_filter( $assoc, 'is_string' ) + array( 'space' => '', 'used' => '' );
+			$is = GuardNgin_Backup_Space::team( $mb['space'], $mb['used'] );
+			$this->say( array( 'ok' => $is['ok'], 'message' => $is['message'] . ( $is['ok'] ? '' : ' Example: --space=10240 --used=3900' ) ) );
+		} else {
+			$seen = GuardNgin_Backup_Space::look( null, $dry );
+			$seen || WP_CLI::warning( 'GuardNgin cannot see the backups at the moment, or UpdraftPlus is making one. These are the numbers from before.' );
+		}
+		WP_CLI::line( wp_json_encode( GuardNgin_Backup_Space::numbers(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 	}
 
 	/**

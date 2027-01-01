@@ -435,6 +435,27 @@ class GuardNgin_Clean {
 	}
 
 	/**
+	 * Is a clean-up at work? One that comes to no end again and again does not count: nothing else would ever have its turn.
+	 *
+	 * @return bool
+	 */
+	public static function is_on() {
+		$at = self::at();
+		return $at && ( ! isset( $at['tries'] ) || $at['tries'] < 3 );
+	}
+
+	/**
+	 * Is the website in the middle of a change: the plugin is off, and its things are moved aside or come back, without a test at the end?
+	 *
+	 * @return bool
+	 */
+	public static function is_half() {
+		$at = self::at();
+		// join 160: in "site" the first change is done when n is not 0 any more.
+		return $at && ( in_array( $at['step'], array( 'away', 'compare', 'light', 'test', 'back', 'swap' ), true ) || ( 'site' === $at['step'] && $at['n'] ) );
+	}
+
+	/**
 	 * Save the place. The key of a row can have any letter in it, and the table of settings takes only text.
 	 *
 	 * @param array|null $at Place. Null = nothing runs.
@@ -775,6 +796,9 @@ class GuardNgin_Clean {
 		}
 		// Before the work: when PHP is killed, this one goes on.
 		self::plan();
+		if ( GuardNgin_Standard::at_work() ) {
+			return; // Lanes standard and cache: both test the website, and each one would take the change of the other for its own fault.
+		}
 		$lock = GuardNgin_Lock::take();
 		if ( ! $lock ) {
 			self::plan( self::NEXT ); // lane clean-progress: a check is at work for some seconds. It waited for two minutes.
@@ -1042,7 +1066,7 @@ class GuardNgin_Clean {
 		}
 		foreach ( $has['folders'] as $path ) {
 			$all = self::folder_stays( $slug, $path );
-			if ( '' === $all && $whole ) {
+			if ( '' === $all && $whole && ! in_array( $whole['what'], array( 'security', 'cache' ), true ) ) { // lane security-switch, lane cache-only: that is a log or a list of settings, it changes at every visit, and its copy is complete.
 				// lane 156: old backups of a file manager. What is in no backup of this website stays, and the plugin goes without it.
 				$all = GuardNgin_Goes_Set::left_out( GuardNgin_Goes::newest(), $path );
 			}
@@ -1601,7 +1625,11 @@ class GuardNgin_Clean {
 			foreach ( $on as $file ) {
 				self::fits( $job, 'plugins', $file ) && GuardNgin_Watch::turns( $file, false ); // fix undo-watch
 			}
-			deactivate_plugins( $on, true, $job['moved'] ? false : null );
+			GuardNgin_Plugin_List::change(
+				static function () use ( $on, $job ) {
+					deactivate_plugins( $on, true, $job['moved'] ? false : null );
+				}
+			);
 		}
 		if ( array_filter( $job['plugins'], array( 'GuardNgin_Tools', 'active' ) ) ) {
 			self::go_to( $at, 'back', 0, 0, array( 'why' => 'WordPress could not switch the plugin off, so nothing was changed.' ) );
@@ -2508,7 +2536,13 @@ class GuardNgin_Clean {
 			if ( GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . $file ) && ! GuardNgin_Tools::active( $file ) ) {
 				self::fits( $job, 'on', $file ) && GuardNgin_Watch::turns( $file, true ); // fix undo-watch
 				self::here( 'said on' );
-				if ( is_wp_error( activate_plugin( $file, '', isset( $job['net'] ) && in_array( $file, $job['net'], true ), $quiet ) ) ) {
+				$one = GuardNgin_Plugin_List::change(
+					static function () use ( $file, $quiet, $job ) {
+						return activate_plugin( $file, '', isset( $job['net'] ) && in_array( $file, $job['net'], true ), $quiet );
+					},
+					true
+				);
+				if ( is_wp_error( $one['r'] ) ) {
 					GuardNgin_Watch::did_not_come( '', $file );
 					$bad = true;
 				}

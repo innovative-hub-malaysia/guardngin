@@ -729,7 +729,7 @@ group( 'slow: a website is not closed after one error', static function () {
 		};
 		$GLOBALS['asked'] = array();
 		$i                = GuardNgin_Check_Security::home_page( $job );
-		return array( $i ? $i[0]['id'] : null, $i ? $i[0]['title'] : '', count( $GLOBALS['asked'] ) );
+		return array( $i ? $i[0]['id'] : null, $i ? $i[0]['title'] : '', count( preg_grep( '~\?~', $GLOBALS['asked'], PREG_GREP_INVERT ) ) ); // join 160: without the address of an advertisement.
 	};
 	$opens = static function ( $n ) {
 		return array( 'security-headers', 'Security headers missing: X-Frame-Options, X-Content-Type-Options, Referrer-Policy', $n );

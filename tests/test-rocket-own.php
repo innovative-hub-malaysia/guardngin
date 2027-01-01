@@ -181,15 +181,15 @@ group( 'own: the shape of an image', static function () {
 group( 'own: points', static function () {
 	$is = static function ( $s ) {
 		own_rocket( $s );
-		return own_points( GuardNgin_Check_Speed::rocket() );
+		return array_diff_key( own_points( GuardNgin_Check_Speed::rocket() ), array_flip( array( 'standard-rocket', 'standard-rocket-list', 'standard-rocket-css', 'standard-rocket-js' ) ) ); // join 160: those have their own part.
 	};
 	$life = array( 'purge_cron_interval' => 10 );
-	same( 'sizes by itself, and combined CSS has its own step', array( 'speed-rocket' => 'ok ', 'speed-rocket-sizes' => 'fix rocket-sizes', 'speed-cache-life' => 'ok ' ), $is( $life + array( 'minify_concatenate_css' => 1, 'image_dimensions' => 0 ) ) );
-	same( 'right already', array( 'speed-rocket' => 'ok ', 'speed-cache-life' => 'ok ' ), $is( $life + array( 'minify_concatenate_css' => 0, 'image_dimensions' => 1 ) ) );
-	same( 'a version without them', array( 'speed-rocket' => 'ok ', 'speed-cache-life' => 'ok ' ), $is( $life ) );
-	same( '"remove unused CSS" stays with a person', array( 'speed-rocket' => 'ask ', 'speed-cache-life' => 'ok ' ), $is( $life + array( 'remove_unused_css' => 0 ) ) );
+	same( 'sizes by itself, and combined CSS has its own step', array( 'speed-rocket-sizes' => 'fix rocket-sizes' ), $is( $life + array( 'minify_concatenate_css' => 1, 'image_dimensions' => 0 ) ) );
+	same( 'right already', array(), $is( $life + array( 'minify_concatenate_css' => 0, 'image_dimensions' => 1 ) ) );
+	same( 'a version without them', array(), $is( $life ) );
+	same( 'join 160: only one sets them', array(), array_intersect( array( 'minify_concatenate_css', 'image_dimensions' ), array_keys( GuardNgin_Standard_Rocket::settings() ) ) );
 	$GLOBALS['stub_multisite'] = true;
-	same( 'in a network they stay in the list', array( 'speed-rocket' => 'ask ', 'speed-cache-life' => 'ok ' ), $is( $life + array( 'image_dimensions' => 0 ) ) );
+	same( 'in a network GuardNgin does not change them', array(), $is( $life + array( 'image_dimensions' => 0 ) ) );
 } );
 
 group( 'own: combined CSS', static function () {
@@ -266,14 +266,13 @@ group( 'own: combined CSS', static function () {
 	$GLOBALS['server'] = static function () {
 		return array( 'code' => 200, 'headers' => array(), 'body' => own_page( array(), false ) );
 	};
-	$new = array( GuardNgin_Rocket_Own::combine(), own_points( GuardNgin_Check_Speed::rocket() ) );
+	$new = GuardNgin_Rocket_Own::combine();
 	$GLOBALS['server'] = static function () {
 		return array( 'code' => 503, 'headers' => array(), 'body' => '' );
 	};
 	$i = GuardNgin_Rocket_Own::combine();
-	$l = GuardNgin_Check_Speed::rocket()[0];
-	same( 'no page opens: it stays in the list, and the next night looks again', array( 'ask', true, true ), array( $l['status'], false !== strpos( $l['detail'], 'combine CSS: off' ), (bool) array_filter( $i, array( 'GuardNgin_Runner', 'is_gap' ) ) ) );
-	same( 'a new WP Rocket keeps the setting and does nothing: no point', array( array(), array( 'speed-rocket' => 'ok ', 'speed-cache-life' => 'ask ' ) ), $new );
+	same( 'no page opens: the next night looks again', true, (bool) array_filter( $i, array( 'GuardNgin_Runner', 'is_gap' ) ) );
+	same( 'a new WP Rocket keeps the setting and does nothing: no point', array(), $new );
 } );
 
 group( 'own: by itself, and Undo', static function () {

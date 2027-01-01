@@ -86,6 +86,10 @@ group( 'breaks: which fixes wait', static function () {
 		'raise-values', // lane values
 		'backup-new', // lane 156: what needs it waits too, and then it would be too old.
 		'rocket-combine', 'rocket-sizes', // lane rocket-own
+		// join 160: all of them test the website.
+		'standard-aios', 'standard-aios-again', 'standard-aios-unlock', 'standard-aios-ended', 'standard-aios-install', 'standard-firewall', 'standard-firewall-again', 'standard-login', 'standard-updraft',
+		'standard-updraft-again', 'standard-updraft-number', 'standard-updraft-install', 'standard-rocket', 'standard-rocket-again', 'cache-swap', 'cache-swap-on', 'security-swap',
+		'copyright-year', // lane copyright-year
 	);
 	$auto = array();
 	foreach ( GuardNgin_Fixes::all() as $id => $f ) {

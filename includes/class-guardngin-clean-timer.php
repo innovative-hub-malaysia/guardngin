@@ -26,14 +26,29 @@ class GuardNgin_Clean_Timer {
 	/** PHP was killed, or somebody deleted the timer: plan it again. */
 	public static function look() {
 		$all = wp_load_alloptions();
-		if ( ! empty( $all[ self::AT ] ) && ! ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) && ! wp_next_scheduled( self::HOOK ) ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::HOOK );
+		if ( empty( $all[ self::AT ] ) || ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) ) {
+			return;
+		}
+		// join 160: the same timer deletes old copies after 30 days. A request that wrote an old list of timers brought that one back, and the
+		// job waited for it. A job that is tried again waits 6 hours at most.
+		$next = wp_next_scheduled( self::HOOK );
+		if ( ! $next || $next > time() + 7 * HOUR_IN_SECONDS ) {
+			GuardNgin_Schedule::at( self::HOOK, time() + MINUTE_IN_SECONDS );
 		}
 	}
 
 	/** Go on with the job. */
 	public static function work() {
 		guardngin_load_checks();
+		if ( GuardNgin_Runner::readonly() ) {
+			return;
+		}
+		if ( GuardNgin_Clean::is_half() ) {
+			// Something is moved aside and not tested yet. That never waits for another website of this server, but the others wait for it.
+			GuardNgin_Lock::pool();
+		} elseif ( ! GuardNgin_Schedule::may( self::HOOK ) ) {
+			return;
+		}
 		GuardNgin_Clean::work();
 	}
 }

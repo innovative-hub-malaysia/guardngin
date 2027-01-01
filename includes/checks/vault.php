@@ -60,6 +60,7 @@ class GuardNgin_Check_Vault {
 		if ( ! GuardNgin_Vault::state( 'trial' ) && ! GuardNgin_Runner::readonly() ) {
 			// From now on it is the decision of a person when it is not there.
 			GuardNgin_Vault::keep( array( 'seen' => 1 ) );
+			GuardNgin_Return_Work::seen( 'vault' ); // lane back.
 		}
 		if ( ! GuardNgin_Vault_Link::answers() ) {
 			return array( $t::item( 'vault', 'info', 'Form Vault is on, but its version is old', GuardNgin_Vault_Link::inside() ? GuardNgin_Vault_Link::INSIDE : 'It updates itself. Still the same in a week: update it under Plugins.' ) );

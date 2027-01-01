@@ -60,6 +60,47 @@ group( 'again: which points', static function () {
 	again_clean();
 } );
 
+group( 'again: what waits, also when it is calm', static function () {
+	$t    = 'GuardNgin_Tools';
+	$A    = 'GuardNgin_Again';
+	$R    = 'GuardNgin_Runner';
+	$keep = get_option( 'updraft_backup_history' );
+	$wait = static function ( $id, $step, $waits, $status = 'info' ) use ( $t ) {
+		return array( array( 'waits' => $waits ) + $t::item( $id, $status, 'x' ) + array( 'step' => $step, 'time' => time() - 7200 ) );
+	};
+	$is = static function ( $items ) use ( $A, $R ) {
+		again_clean();
+		$all = implode( ' ', $R::parts( 'daily' ) );
+		again_kept( $items );
+		$A::plan();
+		$new = implode( ' ', array_diff( $R::parts( 'daily' ), explode( ' ', $all ) ) );
+		return array( array_keys( $A::open( 600 ) ), $new, (bool) wp_next_scheduled( $A::HOOK ) );
+	};
+	$no = array( array(), '', false );
+	delete_option( 'updraft_backup_history' );
+	same( 'wait: a calm point alone does nothing', $no, $is( $wait( 'security-other', 'aios', null ) ) );
+	same( 'wait: each hour, and each night in its place, not at the end', array( array( 'security:aios' ), 'security:users,settings,loaders,aios,home_page,response,includes,logins,https', true ), $is( $wait( 'security-other', 'aios', true ) ) );
+	same( 'wait: a day that has not come', $no, $is( $wait( 'security-other', 'aios', array( 'until' => time() + 600 ) ) ) );
+	same( 'wait: and then', array( 'security:aios' ), $is( $wait( 'security-other', 'aios', array( 'until' => time() ) ) )[0] );
+	same( 'wait: a step that reads many files, only in the night, and at the end', array( array(), 'housekeeping:removed', false ), $is( $wait( 'housekeeping-gone', 'removed', array( 'until' => time() ) ) ) );
+	same( 'wait: for a backup, and there is none', $no, $is( $wait( 'housekeeping-wait', 'known_files', array( 'backup' => 0 ) ) ) );
+	same( 'wait: something else is in the field', $no, $is( $wait( 'security-other', 'aios', array( 'x' => 1 ) ) ) );
+	same( 'wait: a step that is there every night is there once', '', $is( $wait( 'cache-others', 'others', true ) )[1] );
+	$GLOBALS['options']['guardngin_settings'] = array( 'ignored' => array( 'security-other' ) );
+	same( 'wait: not what a person ignores', $no, $is( $wait( 'security-other', 'aios', true ) ) );
+	unset( $GLOBALS['options']['guardngin_settings'] );
+	// The timer looks, and then the point does not wait any more.
+	again_clean();
+	again_kept( $wait( 'errors-timer', 'timer', true ) );
+	$GLOBALS['cron']['x'] = time() + 600;
+	$was                  = $A::mark();
+	$A::timer();
+	same( 'wait: the timer has looked, the page knows it, and no timer is left', array( 'ok', true, false ), array( $R::results()['errors']['items'][0]['status'], $was !== $A::mark(), (bool) wp_next_scheduled( $A::HOOK ) ) );
+	unset( $GLOBALS['cron']['x'] );
+	again_clean();
+	$keep && update_option( 'updraft_backup_history', $keep );
+} );
+
 group( 'again: the timer', static function () {
 	$t    = 'GuardNgin_Tools';
 	$A    = 'GuardNgin_Again';

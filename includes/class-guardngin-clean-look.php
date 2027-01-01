@@ -243,7 +243,9 @@ class GuardNgin_Clean_Look {
 		if ( ! $light ) {
 			return $t::item( $id, 'info', $title, 'Somebody ignores the point about tables or folders of removed plugins, so they stay.' . $list );
 		}
-		return $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $dark . $list );
+		// fix-160-wait: the night of that day looks, not only the next complete round.
+		$next = $blind || ( $off && ! $off['until'] ) ? 0 : max( $from, $off ? $off['until'] : 0 );
+		return ( $next ? array( 'waits' => array( 'until' => $next ) ) : array() ) + $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $dark . $list );
 	}
 
 	/**

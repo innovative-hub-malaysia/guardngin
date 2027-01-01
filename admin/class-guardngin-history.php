@@ -517,7 +517,8 @@ class GuardNgin_History {
 	 */
 	private static function undo( $l, $title ) {
 		$all = GuardNgin_Fixes::all();
-		if ( empty( $all[ $l['fix'] ]['undo'] ) ) {
+		// join 160: a deletion can be stopped in the middle, and say_fix() has asked whether now. The other long ones only when they are over.
+		if ( empty( $all[ $l['fix'] ]['undo'] ) || ( '' === GuardNgin_Clean_List::slug( $l['fix'] ) && GuardNgin_Fixes::unfinished( $l ) ) || GuardNgin_Fixes::is_over( $l ) ) {
 			return '';
 		}
 		return '<button type="button" class="gn-btn gn-small" data-do="undo"' . GuardNgin_UI::data( array( 'key' => $l['key'] ) + GuardNgin_Words::back( $l['fix'] ) ) . '>Undo<span class="screen-reader-text">: ' . esc_html( $title . ', ' . GuardNgin_UI::date( $l['time'] ) ) . '</span></button>';

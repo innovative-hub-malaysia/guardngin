@@ -51,6 +51,7 @@ class GuardNgin_UI {
 		'maillog'      => 'M3 6h18v12H3V6zM3 7l9 7 9-7',
 		'vault'        => 'M4 4h16v5H4V4zM5.500 9v11h13V9M10 13h4',
 		'redirects'    => 'M4.500 19v-4.500a5 5 0 0 1 5-5H20M15.500 5l4.500 4.500-4.500 4.500',
+		'law'          => 'M12 4v16M8 20h8M5 7h14M5 7l-2.500 6a2.800 2.800 0 0 0 5 0L5 7zM19 7l-2.500 6a2.800 2.800 0 0 0 5 0L19 7z', // lane law: a pair of scales.
 		'overview'     => 'M4 4h6.500v6.500H4V4zM13.500 4H20v6.500h-6.500V4zM4 13.500h6.500V20H4v-6.500zM13.500 13.500H20V20h-6.500v-6.500z',
 		'all'          => 'M4 6h16M4 12h16M4 18h16',
 		'fixes'        => 'M5 12.500l4.500 4.500L19 7.500',

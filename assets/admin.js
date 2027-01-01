@@ -812,7 +812,7 @@
 				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
 				// Not when the fix has ended the login of this page: its next request would be refused.
-				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || 'meant' === what || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
+				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || 'meant' === what || 'space' === what || ( 'law' === what && ! why ) || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
 					return ( r.success && 'undo' !== what ? alone( module ) : check( module ) ).then( function () {
 						// The button for it only now: before, the page is still busy.
 						if ( key ) {

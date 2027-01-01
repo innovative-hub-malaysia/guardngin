@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost goes address update closing both saved]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
  *
  * A few need another one before them: watch ignored signs, headers house leftovers logs, holes goes both.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -75,7 +75,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'report', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'sells', /* lane sells */ 'report', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -88,6 +88,13 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
 foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'plugin-list', 'pack', 'update-data', 'update-parts', 'update-pages', 'window', 'update-same', 'update-plan', 'update', 'update-undo', 'update-steps', 'update-calm', 'update-night', 'update-points', 'update-holes', 'update-rocket' ) as $f ) {
 	require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 }
+// lane standard.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-standard-timer.php';
+// lane back.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-return.php';
+in_array( 'vault-light', $argv, true ) || require_once GUARDNGIN_DIR . 'includes/class-guardngin-return-work.php';
+// lane score.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-note.php';
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php'; // lane 153
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
@@ -98,9 +105,17 @@ foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'backup', 'p
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
 
+// lane backup: no test asks a program of this computer how much space there is.
+if ( class_exists( 'GuardNgin_Backup_Space', false ) ) {
+	GuardNgin_Backup_Space::$run = static function () {
+		return null;
+	};
+	GuardNgin_Backup_Space::$home = array( ABSPATH . 'nowhere/public_html', ABSPATH ); // And none reads its file of cPanel.
+}
 // lane pictures: the lock for all websites of a server has a folder of its own here.
 if ( class_exists( 'GuardNgin_Lock', false ) ) {
 	GuardNgin_Lock::$folder = sys_get_temp_dir() . '/guardngin-pool-' . getmypid();
+	wipe( GuardNgin_Lock::$folder ); // See stubs.php: from a PHP that was killed.
 	mkdir( GuardNgin_Lock::$folder );
 	register_shutdown_function( static function ( $dir ) {
 		foreach ( array_diff( scandir( $dir ), array( '.', '..' ) ) as $f ) {
@@ -154,6 +169,14 @@ GuardNgin_Rules::$clock = array(
 	},
 );
 
+// lane law. Not in a request of a visitor.
+if ( ! in_array( 'vault-light', $argv, true ) ) {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-law.php';
+	require GUARDNGIN_DIR . 'includes/checks/law.php';
+}
+// The number of modules, for every test that needs it: more lanes add one.
+define( 'GN_N', class_exists( 'GuardNgin_Runner', false ) ? count( GuardNgin_Runner::modules() ) : 0 );
+
 // lane quiet: the sweep has its own.
 if ( ! in_array( 'sweep', $argv, true ) ) {
 	function get_post( $id ) {
@@ -162,6 +185,20 @@ if ( ! in_array( 'sweep', $argv, true ) ) {
 			return $GLOBALS['redirect_stub']['get_post']( $id );
 		}
 		return isset( $GLOBALS['stub_posts'][ $id ] ) ? (object) array( 'ID' => $id, 'post_status' => 'publish', 'post_modified_gmt' => $GLOBALS['stub_posts'][ $id ] ) : null;
+	}
+}
+// join 160: one for all parts. Each part had its own, and the first one that was loaded answered for the others.
+if ( ! in_array( 'sweep', $argv, true ) ) {
+	/** $GLOBALS['wpdb']->rows = posts of a small website, $GLOBALS['posts'] = images. */
+	function get_post_type( $id ) {
+		if ( isset( $GLOBALS['wpdb']->rows[ $id ]['post_type'] ) ) {
+			return $GLOBALS['wpdb']->rows[ $id ]['post_type'];
+		}
+		return isset( $GLOBALS['posts'][ $id ] ) ? 'attachment' : false;
+	}
+	/** Each type is there, but not "gone_..." of a plugin that was removed, and none of Divi with $GLOBALS['year_no_divi']. */
+	function post_type_exists( $type ) {
+		return 0 !== strpos( $type, 'gone_' ) && empty( $GLOBALS['year_no_divi'] );
 	}
 }
 // lane 153: every dashboard has a link to a person now. The sweep has its own.
@@ -215,6 +252,9 @@ function group( $name, $run ) {
 	WPCF7_Submission::$data    = null;
 	request();
 	rested(); // lane gentle
+	if ( class_exists( 'GuardNgin_Runner', false ) ) {
+		GuardNgin_Runner::$timed = false; // join 160: a part before was in a round.
+	}
 	GN_Share::group( $name, static function () use ( $name, $run ) {
 		try {
 			$run();
@@ -272,8 +312,12 @@ $parts = array_slice( $argv, 1 );
 foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
 	'notice', 'over', 'again', 'named', 'divi', 'loud',
+	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane back */ 'return', /* lane score */ 'score',
+	// lane backup.
+	'backup-space',
 	// lane redirect.
 	'redirect',
+	'sells', // lane sells.
 	// lane missing.
 	'missing',
 	// lane pictures-late
@@ -291,8 +335,13 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'goesown',
 	// lane sitemap-page
 	'sitetext', 'goespage',
+	// lane copyright-year: needs sitetext before it.
+	'year',
 	// lane clean-progress
 	'progress',
+	// lane security-switch
+	'security-swap',
+	/* lane cache-only */ 'cache-only',
 	// lane 155
 	'mailbox', 'breaks', 'once', 'did', 'gaps', 'strong',
 	// lane look156
@@ -331,7 +380,7 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 	// lane 157: after it, for the same reason.
-	'saved',
+	'saved', /* join 160: a fresh PHP for each thing */ 'loads',
 ) as $f ) {
 	GN_Share::part( $f );
 	require_once __DIR__ . "/test-$f.php"; // lane zoom: "fresh" has brought some of them along.

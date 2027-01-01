@@ -29,12 +29,13 @@ class GuardNgin_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant', 'pictures', 'progress', 'update' ) as $name ) { // update: lane 157
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'law', 'meant', 'pictures', 'progress', 'update' ) as $name ) { // update: lane 157
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// lane clean-progress
 		add_action( 'wp_ajax_guardngin_running', array( __CLASS__, 'ajax_running' ) );
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'plugin_row' ), 10, 2 );
+		add_action( 'wp_ajax_guardngin_space', array( __CLASS__, 'ajax_space' ) ); // lane backup.
 		// lane quiet
 		add_action( 'wp_ajax_guardngin_again', array( __CLASS__, 'ajax_again' ) );
 		add_action( 'wp_ajax_guardngin_contact', array( __CLASS__, 'ajax_contact' ) ); // lane maintenance
@@ -253,12 +254,13 @@ class GuardNgin_Admin {
 			self::done( $lock, array( 'message' => $r['message'], 'login' => true ) );
 		}
 		$fresh = ! empty( $r['fresh'] );
+		$half  = ! empty( $r['half'] ) && ! GuardNgin_Standard::has( $fix ); // The page asks for the next step. The standard settings have a timer of their own.
 		if ( $r['ok'] || ! empty( $r['half'] ) || $fresh ) {
 			// With the line of History, so that the page can offer "Undo" at once. Not while a test in several requests goes on.
 			$log  = GuardNgin_Fixes::log();
 			$last = $log ? end( $log ) : array();
 			$key  = $r['ok'] && $last && ! isset( $last['open'] ) /* lane memory: not tested yet */ && $fix === $last['fix'] && ! empty( GuardNgin_Fixes::all()[ $fix ]['undo'] ) ? $last['key'] : '';
-			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => ! empty( $r['half'] ) || $fresh, 'fresh' => $fresh ) );
+			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => $half || $fresh, 'fresh' => $fresh ) );
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( $r['message'] );
@@ -459,6 +461,28 @@ class GuardNgin_Admin {
 	public static function ajax_repaired() {
 		self::allowed();
 		self::changes( 'repaired', self::post( 'module' ), sanitize_key( self::post( 'key' ) ), self::post( 'item' ) );
+	}
+
+	/** Lane law: a person says which country it is, or that a point of the law check is all right. */
+	public static function ajax_law() {
+		self::allowed();
+		$lock = self::begin();
+		$r    = GuardNgin_Law::answer( self::post( 'to' ), self::post( 'item' ), self::post( 'key' ), self::post( 'why' ) );
+		if ( $r['ok'] ) {
+			self::done( $lock, array( 'message' => $r['message'] ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( $r['message'] );
+	}
+
+	/** Lane backup: how much space the hosting account has, as it stands in cPanel. The page checks the module again. */
+	public static function ajax_space() {
+		self::allowed();
+		$lock = self::begin();
+		GuardNgin_Runner::load( 'backup' );
+		$r = GuardNgin_Backup_Space::said( self::post( 'why' ) );
+		GuardNgin_Lock::give( $lock );
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
 	}
 
 	/** Lane clean: old enquiries were deleted in Form Vault on purpose. The page checks the module again. */

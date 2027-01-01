@@ -72,6 +72,11 @@ class GuardNgin_Check_Speed {
 		if ( ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
 			return array( $t::item( 'speed-rocket', 'info', 'Speed settings not checked', 'GuardNgin knows the settings of WP Rocket only.' ) + array( 'unknown' => 'never' ) );
 		}
+		// lane cache.
+		if ( self::standard() ) {
+			return array_merge( GuardNgin_Standard::points( 'rocket' ), GuardNgin_Standard_Rocket::look(), array_values( array_filter( GuardNgin_Rocket_Own::points( false ) ) ) ); // The settings of Divi are in it too. join 160: and two that have their own way.
+		}
+		// end of lane cache.
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
 		$own   = GuardNgin_Rocket_Own::points(); // lane rocket-own: it has its own points for these.
 		$wrong = self::rocket_wrong( array_diff_key( $c, $own ) );
@@ -88,13 +93,22 @@ class GuardNgin_Check_Speed {
 	}
 
 	/**
+	 * Lane cache: does GuardNgin compare and set WP Rocket itself?
+	 *
+	 * @return bool
+	 */
+	private static function standard() {
+		return class_exists( 'GuardNgin_Standard' ) && null !== GuardNgin_Standard::profile( 'rocket' );
+	}
+
+	/**
 	 * Divi must not do the same work as WP Rocket.
 	 *
 	 * @return array
 	 */
 	public static function divi() {
 		$t = 'GuardNgin_Tools';
-		if ( ! $t::divi() || ! $t::active( 'wp-rocket/wp-rocket.php' ) ) {
+		if ( ! $t::divi() || ! $t::active( 'wp-rocket/wp-rocket.php' ) || self::standard() ) {
 			return array();
 		}
 		$bad = self::divi_on( (array) get_option( 'et_divi', array() ) );

@@ -87,6 +87,18 @@ group( 'watch: files of the firewall', static function () {
 	same( 'firewall: WordPress is loaded from another folder', '', $is( str_replace( "'ABSPATH' => '" . ABSPATH, "'ABSPATH' => '/tmp/.cache/", aios_boot() ) ) );
 	same( 'firewall: no folder for WordPress', '', $is( str_replace( "'ABSPATH' => '" . ABSPATH, "'ABSPATH' => '", aios_boot() ) ) );
 	same( 'firewall: empty', '', $is( '' ) );
+	// lane back: what the plugin leaves when somebody switches it off or deletes it. Seen on a real website.
+	$left = preg_replace( '~// Begin AIOWPSEC Firewall.*// End AIOWPSEC Firewall\n~s', '', aios_boot() );
+	same( 'firewall: taken out by the plugin itself', array( false, 'All-In-One Security' ), array( strpos( $left, 'include_once' ), $is( $left ) ) );
+	$GLOBALS['options']['active_plugins'] = array();
+	same( 'firewall: the same when the plugin is gone', 'All-In-One Security', $is( $left ) );
+	same( 'firewall: one line more in it', '', $is( $left . 'eval( $x );' ) );
+	same( 'firewall: it loads something else', '', $is( preg_replace( '~// Begin AIOWPSEC Firewall.*// End AIOWPSEC Firewall\n~s', '', aios_boot( '', 'phar:///x/a.jpg/b.php' ) ) ) );
+	same( 'firewall: the rules are in another place', '', $is( str_replace( 'aios/firewall-rules', '2020/01', $left ) ) );
+	same( 'firewall: the whole file, and the plugin is gone', '', $is( aios_boot() ) );
+	same( 'firewall: the same text in another file', '', $s::firewall_of( put( ABSPATH . 'other-boot.php', $left ) ) );
+	unlink( ABSPATH . 'other-boot.php' );
+	$GLOBALS['options'] = $on;
 
 	$waf = ABSPATH . 'wordfence-waf.php';
 	put( $waf, '<?php echo 1;' );
@@ -588,6 +600,100 @@ group( 'watch: own work and known people make no noise', static function () {
 	same( 'files of somebody else are found', array( 'ask', 'Changes made outside WordPress: 3', 0 ), array( $point['status'], $point['title'], substr_count( $point['detail'], 'newer' ) ) );
 	same( 'and reported once', array( 'watch-plugin-installed todo', 'watch-file-mu todo', 'watch-file-uploads todo' ), news() );
 	same( 'the point stays, the event does not come again', array( 'ask', array() ), array( daily()['status'], news() ) );
+} );
+
+/** A folder of GuardNgin's own test in uploads, as a killed request leaves it. */
+function killed_test() {
+	$make = new ReflectionMethod( 'GuardNgin_Below', 'make' );
+	PHP_VERSION_ID < 80100 && $make->setAccessible( true );
+	$on = "RewriteEngine On\n";
+	return wp_get_upload_dir()['basedir'] . '/' . $make->invoke( null, array( 'o' => array( null, $on ), 'require' => array( $on, $on ), 'deny' => array( $on, $on ), 'own' => array( null, $on ) ) )[0];
+}
+
+/** The point about PHP files in uploads. */
+function php_in_uploads() {
+	$i = array_column( GuardNgin_Runner::load( 'files' )::uploads( new GuardNgin_Job() ), null, 'id' )['files-uploads-php'];
+	return array( $i['status'], $i['title'] );
+}
+
+group( 'watch: two-flaws, the own test of GuardNgin was killed', static function () {
+	watched_site();
+	$up  = wp_get_upload_dir()['basedir'];
+	$dir = killed_test();
+	same( 'there are four PHP files', 4, count( glob( "$dir/*/in/x.php" ) ) );
+	same( 'no sign of a break-in, and no event', array( 'ok', array() ), array( daily()['status'], news() ) );
+	same( 'the part Files says nothing either', array( 'ok', 'No PHP files in uploads' ), php_in_uploads() );
+	file_put_contents( "$dir/deny/in/x.php", '' );
+	same( 'killed before the text was in the file', array( 'ok', array() ), array( daily()['status'], news() ) );
+
+	// The name alone is believed by nobody.
+	$own  = file_get_contents( "$dir/o/in/x.php" );
+	$word = strtok( substr( $own, strpos( $own, "'" ) + 1 ), "'" );
+	$bad  = array(
+		'other code'          => '<?php eval( $_POST[1] );',
+		'more behind it'      => $own . 'eval( $_POST[1] );',
+		'code before it'      => '<?php eval( $_POST[1] ); ?>' . $own,
+		'code in the word'    => str_replace( $word, "'.exec(`id`).'aaaaaa", $own ),
+		'another word'        => str_replace( $word, str_repeat( 'A', 20 ), $own ),
+		'the word is shorter' => str_replace( $word, substr( $word, 1 ), $own ),
+		'one letter changed'  => str_replace( 'strrev', 'system', $own ),
+	);
+	foreach ( $bad as $what => $text ) {
+		file_put_contents( "$dir/o/in/x.php", $text );
+		same( "$what: a sign, with the one file", array( 'ask', 'Changes made outside WordPress: 1', array( 'ask', 'PHP files in uploads: 1' ) ), array( daily()['status'], daily()['title'], php_in_uploads() ) );
+		file_put_contents( "$dir/o/in/x.php", $own );
+		same( "$what: closed at the next look when it is gone", 'ok', daily()['status'] );
+	}
+	foreach ( array( 'guardngin-test-abcdefghij12/o/in/y.php', 'guardngin-test-abcdefghij12/x.php', 'guardngin-test-abcdefghij12/other/x.php', 'guardngin-test-short/o/in/x.php', '2026/guardngin-test-abcdefghij12/o/in/x.php', '2026/x.php' ) as $n => $name ) {
+		put( "$up/$name", $own );
+		same( "our text in another place, $name", 'ask', daily()['status'] );
+		unlink( "$up/$name" );
+		same( "our text in another place, $name: gone", 'ok', daily()['status'] );
+	}
+	news();
+
+	// A sign of 1.5.18 for these files, and the folder is still there or gone.
+	edit_picture( static function ( &$all ) use ( $dir ) {
+		$key                                = basename( $dir ) . '/o/in/x.php';
+		$all['parts']['uploads'][ $key ]    = '97 1';
+		$all['open'][ 'uploads:' . $key ] = array( 'id' => 'watch-file-uploads', 'part' => 'uploads', 'key' => $key, 'time' => time(), 'value' => '97 1' );
+	} );
+	same( 'the sign of an older version is open', 1, count( GuardNgin_Watch::open() ) );
+	same( 'and closes at the next look', array( 'ok', array() ), array( daily()['status'], news() ) );
+
+	// The next run takes the folder away, when nobody can be using it any more.
+	GuardNgin_Below::sweep();
+	same( 'a test of this request stays', true, is_dir( $dir ) );
+	$old = "$up/guardngin-test-zyxwvutsrq98";
+	rename( $dir, $old );
+	GuardNgin_Below::sweep();
+	same( 'a young folder stays', true, is_dir( $old ) );
+	touch( $old, time() - 200 );
+	GuardNgin_Below::sweep();
+	same( 'then it goes', false, is_dir( $old ) );
+	rename( killed_test(), $old );
+	file_put_contents( "$old/o/in/x.php", '<?php echo 1;' );
+	touch( $old, time() - 200 );
+	GuardNgin_Below::sweep();
+	same( 'somebody else put a PHP file in: everything stays, it can be a proof', array( 4, 'ask' ), array( count( glob( "$old/*/in/x.php" ) ), daily()['status'] ) );
+} );
+
+group( 'watch: two-flaws, files that are gone again close their sign', static function () {
+	watched_site();
+	$file = wp_get_upload_dir()['basedir'] . '/2026/12/x.php';
+	put( $file, '<?php echo 1;' );
+	same( 'a PHP file of somebody else', 'ask', daily()['status'] );
+	GuardNgin_Watch::compare( array( 'uploads' => null ) );
+	same( 'nobody could look: it stays open', 1, count( GuardNgin_Watch::open() ) );
+	unlink( $file );
+	same( 'gone: closed', 'ok', daily()['status'] );
+	same( 'its event stays in History, and it is the only one', array( 'watch-file-uploads todo' ), news() );
+	put( $file, '<?php echo 1;' );
+	same( 'there again: a new sign', array( 'ask', array( 'watch-file-uploads todo' ) ), array( daily()['status'], news() ) );
+	put( dirname( $file ) . '/y.php', '<?php echo 2;' );
+	daily();
+	unlink( $file );
+	same( 'only one of two is gone: the other one keeps it open', array( 'ask', 'Changes made outside WordPress: 1' ), array( daily()['status'], daily()['title'] ) );
 } );
 
 group( 'watch: past WordPress', static function () {

@@ -53,8 +53,12 @@ class GuardNgin_Vault_Work {
 	 */
 	public static function undo( $line ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		require_once __DIR__ . '/class-guardngin-plugin-list.php';
 		if ( 'vault-install' === $line['fix'] ) {
 			return GuardNgin_Vault_Install::undo();
+		}
+		if ( 'vault-leave' === $line['fix'] ) {
+			return GuardNgin_Return_Work::ask( 'vault' ); // lane back.
 		}
 		if ( 'vault-import' === $line['fix'] ) {
 			$old = array_filter( (array) GuardNgin_Vault::state( 'old' ) );
@@ -63,7 +67,15 @@ class GuardNgin_Vault_Work {
 			$on  = array();
 			$bad = array();
 			foreach ( $old as $file ) {
-				$r = is_file( WP_PLUGIN_DIR . '/' . $file ) ? activate_plugin( $file ) : new WP_Error( 'gone', 'It was deleted.' );
+				$r = new WP_Error( 'gone', 'It was deleted.' );
+				if ( is_file( WP_PLUGIN_DIR . '/' . $file ) ) {
+					$r = GuardNgin_Plugin_List::change(
+						static function () use ( $file ) {
+							return activate_plugin( $file );
+						},
+						true
+					)['r'];
+				}
 				if ( is_wp_error( $r ) ) {
 					$bad[ $file ] = 'The ' . self::names( array( self::name( $file ) ), ' could not be switched on: ' ) . GuardNgin_Text::short( wp_strip_all_tags( $r->get_error_message() ) );
 				} else {
@@ -239,8 +251,16 @@ class GuardNgin_Vault_Work {
 			// Written before, so that Undo knows them whatever happens now.
 			GuardNgin_Vault::keep( array( 'old' => array_values( array_unique( array_merge( array_filter( (array) GuardNgin_Vault::state( 'old' ) ), array_keys( $old ) ) ) ) ) );
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			require_once __DIR__ . '/class-guardngin-plugin-list.php';
 			foreach ( array_keys( $old ) as $file ) {
-				deactivate_plugins( $file, false, false ); // Only on this website, never in the whole network: another one can still need it.
+				$is = GuardNgin_Plugin_List::change(
+					static function () use ( $file ) {
+						deactivate_plugins( $file, false, false ); // Only on this website, never in the whole network: another one can still need it.
+					}
+				);
+				if ( $is['stop'] ) {
+					break; // Somebody has switched GuardNgin off. The ones that are still on are in the sentence below.
+				}
 			}
 		}
 		GuardNgin_Vault::keep( $end );

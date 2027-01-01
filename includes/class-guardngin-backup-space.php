@@ -1045,7 +1045,8 @@ class GuardNgin_Backup_Space {
 		}
 		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
 			$dir = explode( '/', (string) $file )[0];
-			if ( isset( GuardNgin_Standard_Install::PLUGINS['updraft']['others'][ $dir ] ) ) {
+			// Lane 156: not ManageWP. Nobody may count on a backup from there, and GuardNgin takes it away.
+			if ( 'worker' !== $dir && isset( GuardNgin_Standard_Install::PLUGINS['updraft']['others'][ $dir ] ) ) {
 				return GuardNgin_Standard_Install::PLUGINS['updraft']['others'][ $dir ];
 			}
 		}
@@ -1213,7 +1214,7 @@ class GuardNgin_Backup_Space {
 			$now   = self::kept( $s );
 			$out[] = $t::item( 'backup-room', 'ask', 'The backups do not fit into this hosting account', self::account_words( $s, max( $now ), self::all( 0, $s['set'], self::stay(), $now, $s['base'] ) ) . ( $stay ? $stay : ( self::far() ? ' They go to another place too, so GuardNgin does not lower the number by itself.' : self::WAITS ) ) . $help ) + $team;
 		}
-		if ( null === $s['quota'] && ! $out ) {
+		if ( null === $s['quota'] && ! $out && ! self::runs( $s ) ) {
 			$why   = array(
 				'large' => ' One backup has ' . self::mb( (int) $s['set'] ) . '. More than 2 GB can fill a usual account, so GuardNgin sets no schedule and no number by itself.',
 				'blind' => ' GuardNgin could not measure either how large one backup is, so it sets no schedule and no number by itself.',
@@ -1222,6 +1223,16 @@ class GuardNgin_Backup_Space {
 			$out[] = $t::item( 'backup-account', 'ask', 'Nobody knows how much space this hosting account has', ( $s['asked'] ? 'The last numbers are from ' . wp_date( 'Y-m-d', $s['asked'] ) . ', too old to count with.' : 'This server does not tell it to GuardNgin.' ) . $is . ' It stands in cPanel on the right, under "Disk Usage". Enter it here once.' ) + $team + array( 'space' => 1 );
 		}
 		return $out;
+	}
+
+	/**
+	 * Do the backups run, without a damaged one? Then nobody has to say how much space there is.
+	 *
+	 * @param array $s See state().
+	 * @return bool
+	 */
+	private static function runs( $s ) {
+		return 'manual' !== get_option( 'updraft_interval', 'manual' ) && 'manual' !== get_option( 'updraft_interval_database', 'manual' ) && $s['last'] > time() - 35 * DAY_IN_SECONDS && ! $s['broken'];
 	}
 
 	/**

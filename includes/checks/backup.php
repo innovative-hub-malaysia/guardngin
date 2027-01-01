@@ -7,10 +7,66 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// lane backup. In the request that updates GuardNgin, the list of the files to load is still the old one.
+require_once dirname( __DIR__ ) . '/class-guardngin-backup-space.php';
+require_once dirname( __DIR__ ) . '/class-guardngin-backup-old.php';
+
 /**
  * Class GuardNgin_Check_Backup
  */
 class GuardNgin_Check_Backup {
+
+	// lane backup.
+	/** Days: the newest complete backup is late, and it is a point for our team. UpdraftPlus makes one every week. */
+	const LATE = 8;
+
+	/** Days: two in a row did not come, and a person here must do something. */
+	const LOST = 15;
+	// end of lane backup.
+
+	// lane cache: opens(), and a new backup by itself before a person is asked (GuardNgin_Backup_New, also in run()).
+	/**
+	 * The parts of the check, in order.
+	 *
+	 * @return array
+	 */
+	public static function steps() {
+		return array( 'whole', 'run', 'opens' );
+	}
+
+	/**
+	 * lane backup: open what nobody has opened yet, so that run() counts no damaged backup as a good one.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null No items.
+	 */
+	public static function whole( $job ) {
+		return GuardNgin_Tools::active( 'updraftplus/updraftplus.php' ) ? GuardNgin_Backup_Look::all( $job ) : array();
+	}
+
+	/**
+	 * lane backup: the two numbers of days above, for a website where a person wants fewer backups than one a week.
+	 *
+	 * @return int[] Late, lost.
+	 */
+	private static function days() {
+		$days = 0;
+		foreach ( array( 'updraft_interval', 'updraft_interval_database' ) as $name ) {
+			$days = max( $days, (int) ceil( GuardNgin_Backup_Space::every( (string) get_option( $name, 'manual' ) ) / DAY_IN_SECONDS ) );
+		}
+		return $days > 7 ? array( $days + 1, 2 * $days + 1 ) : array( self::LATE, self::LOST );
+	}
+
+	/**
+	 * Can the newest backup be opened?
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return array|null
+	 */
+	public static function opens( $job ) {
+		return GuardNgin_Tools::active( 'updraftplus/updraftplus.php' ) ? GuardNgin_Backup_Look::run( $job ) : array();
+	}
+	// end of lane cache
 
 	/**
 	 * The check.
@@ -21,8 +77,13 @@ class GuardNgin_Check_Backup {
 		$t   = 'GuardNgin_Tools';
 		$out = array();
 		if ( ! $t::active( 'updraftplus/updraftplus.php' ) ) {
-			return array( $t::item( 'backup-plugin', 'ask', 'No UpdraftPlus', 'GuardNgin can only check UpdraftPlus backups. Install it, or make sure there is another backup.' ) );
+			// lane standard.
+			return GuardNgin_Standard_Install::points( 'updraft', 'backup-plugin' );
 		}
+		// lane back.
+		GuardNgin_Return_Work::seen( 'updraft' );
+		GuardNgin_Backup_New::look(); // lane cache.
+		GuardNgin_Backup_Space::look(); // lane backup.
 		$sets = self::sets();
 		$good = array_filter( wp_list_pluck( $sets, 'complete' ) );
 		$last = $good ? max( array_keys( $good ) ) : 0;
@@ -31,23 +92,58 @@ class GuardNgin_Check_Backup {
 		$sets = $dark ? array() : $sets; // Nobody knows whether the files are there. The runner says so.
 		if ( $dark ) {
 			$last = 0;
+		} elseif ( ! $sets && GuardNgin_Standard::profile( 'updraft' )::soon() ) {
+			// lane standard: GuardNgin has just set it up. Two days later it is a point for a person again.
+			$out[] = $t::item( 'backup-complete', 'info', 'The first backup has not been made yet', GuardNgin_Standard_Updraft::soon() );
 		} elseif ( ! $last ) {
-			$out[] = $t::item( 'backup-complete', 'ask', 'No complete backup', 'No set has all parts with their files on the server or in remote storage. Make a new backup before anything else.' );
+			$out[] = GuardNgin_Backup_New::judge( $t::item( 'backup-complete', 'ask', 'No complete backup', 'No set has all parts with their files on the server or in remote storage. Make a new backup before anything else.' ) ); // lane cache: judge().
 		} else {
-			$out[] = $t::item( 'backup-complete', $days > 35 ? 'ask' : 'ok', 'Last complete backup: ' . wp_date( 'Y-m-d H:i', $last ), $days > 35 ? $days . ' days old. Make a new one.' : 'All parts are there: ' . $sets[ $last ]['parts'] . ', ' . $t::mb( $sets[ $last ]['size'] ) . '.' );
+			// lane backup.
+			list( $late, $lost ) = self::days();
+			$late                = time() - $last >= $late * DAY_IN_SECONDS;
+			$lost                = time() - $last >= $lost * DAY_IN_SECONDS;
+			$out[] = $t::item( 'backup-complete', $late ? 'ask' : 'ok', 'Last complete backup: ' . wp_date( 'Y-m-d H:i', $last ), $late ? $days . ' days old. Make a new one.' : 'All parts are there: ' . $sets[ $last ]['parts'] . ', ' . $t::mb( $sets[ $last ]['size'] ) . '.' ) + ( $late && ! $lost ? array( 'who' => 'team' ) : array() );
+			// lane cache.
+			$out[0] = $late ? GuardNgin_Backup_New::judge( $out[0] ) : $out[0];
+			$new    = max( array_keys( $sets ) );
+			if ( $sets[ $new ]['wrong'] && ! GuardNgin_Backup_New::is_running() ) {
+				// The newest one cannot be used, although an older one is complete.
+				$out[] = GuardNgin_Backup_New::judge( $t::item( 'backup-damaged', 'ask', 'Damaged files in the newest backup: ' . count( $sets[ $new ]['wrong'] ), 'Backup of ' . wp_date( 'Y-m-d H:i', $new ) . '. ' . self::damage( $sets[ $new ] ) . ' The website cannot be brought back with it. The complete one before it is from ' . wp_date( 'Y-m-d', $last ) . '. Delete no older backup until there is a new one that is good.' ) );
+				unset( $sets[ $new ] );
+			}
 		}
 		$bad = array();
+		$not = 0; // lane backup.
 		foreach ( $sets as $time => $s ) {
-			if ( ! $s['complete'] ) {
+			if ( ! $s['complete'] && ! GuardNgin_Backup_Space::half( $s ) ) { // lane backup: half().
 				$bad[] = wp_date( 'Y-m-d', $time ) . ' (' . $s['why'] . ')';
+				$not  += $s['wrong'] ? 1 : 0;
 			}
 		}
 		if ( $bad ) {
-			$out[] = $t::item( 'backup-incomplete', $last ? 'info' : 'ask', 'Incomplete backups in the list: ' . count( $bad ), $t::join( $bad, 4 ) . '. They cannot be used to restore the whole site.' );
+			$out[] = $t::item( 'backup-incomplete', $last ? 'info' : 'ask', 'Incomplete backups in the list: ' . count( $bad ), $t::join( $bad, 4 ) . '. They cannot be used to restore the whole site.' . ( $not ? ' Damaged ones do not count as backups, and GuardNgin deletes nothing because of them.' : '' ) ) + ( $last ? array( 'who' => 'team' ) : array() );
 		}
+		// lane standard: with a button and a test. The two points below stay for a version of the plugin that works in another way, and for a schedule of
+		// a person without a timer.
+		$can = ! GuardNgin_Standard::compare( 'updraft' )['why'];
+		$out = array_merge( $out, $can ? GuardNgin_Standard::points( 'updraft' ) : array() );
+		// lane backup.
+		foreach ( $out as $n => $i ) {
+			if ( in_array( $i['id'], array( 'standard-updraft', 'standard-updraft-list' ), true ) && in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
+				$out[ $n ]['detail'] = trim( $i['detail'] . ' ' . GuardNgin_Standard_Updraft::stays() );
+			}
+		}
+		if ( $can && GuardNgin_Backup_Space::plan()['room'] ) {
+			// lane backup: too little space for the standard. Its own point says it, so nobody says here that all is set.
+			$out = array_filter( $out, static function ( $i ) {
+				return 'standard-updraft' !== $i['id'] || 'ok' !== $i['status'];
+			} );
+		}
+		$out = array_merge( $out, $can ? GuardNgin_Backup_Space::points() : array(), $dark ? array() : GuardNgin_Backup_Old::points() ); // lane backup.
 		foreach ( array( 'updraft_interval' => 'files', 'updraft_interval_database' => 'database' ) as $option => $what ) {
-			if ( 'manual' === get_option( $option, 'manual' ) ) {
-				$out[] = $t::item( 'backup-schedule-' . $what, 'ask', 'No automatic backup of the ' . $what, 'Set a schedule in UpdraftPlus > Settings.' );
+			$lost = $can ? GuardNgin_Standard_Updraft::lost( $option ) : ''; // lane backup.
+			if ( $lost || ( ! $can && 'manual' === get_option( $option, 'manual' ) ) ) {
+				$out[] = $t::item( 'backup-schedule-' . $what, 'ask', 'No automatic backup of the ' . $what, $lost ? 'UpdraftPlus is set to "' . $lost . '", but the timer for it is gone. Open UpdraftPlus > Settings and press "Save Changes": then it comes back.' : 'Set a schedule in UpdraftPlus > Settings.' );
 			}
 		}
 		$of = array();
@@ -55,7 +151,7 @@ class GuardNgin_Check_Backup {
 			$of[] = wp_date( 'j F Y', $time );
 		}
 		// One number for people. How many UpdraftPlus is told to keep is another number, and only for our team.
-		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), $of ? 'Of ' . $t::join( $of, 6 ) . '.' : '' ) + array( 'team' => 'UpdraftPlus is set to keep ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files and ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' );
+		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), $of ? 'Of ' . $t::join( $of, 6 ) . '.' : '' ) + array( 'team' => 'UpdraftPlus is set to keep ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files and ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' . GuardNgin_Backup_Space::note() );
 
 		$size = 0;
 		foreach ( GuardNgin_Sight::glob( $t::updraft_dir() . '/*' ) as $f ) {
@@ -67,7 +163,22 @@ class GuardNgin_Check_Backup {
 		if ( $empty ) {
 			$out[] = $t::item( 'backup-empty-files', 'fix', 'Empty files left by failed backups: ' . count( $empty ), $t::join( array_map( 'basename', $empty ), 3 ), 'empty-temp-files' );
 		}
-		return $out;
+		return array_merge( $out, GuardNgin_Return_Work::places() ); // lane back.
+	}
+
+	/**
+	 * lane backup: what is wrong with the files of a damaged backup.
+	 *
+	 * @param array $s See sets().
+	 * @return string
+	 */
+	private static function damage( $s ) {
+		$size = array_diff( $s['wrong'], array_keys( $s['cut'] ) );
+		$cut  = array();
+		foreach ( $s['cut'] as $name => $why ) {
+			$cut[] = $name . ' (' . $why . ')';
+		}
+		return trim( ( $size ? 'These files do not have the size that UpdraftPlus wrote down for them: ' . GuardNgin_Tools::join( $size, 5 ) . '.' : '' ) . ( $cut ? ' These files cannot be opened: ' . GuardNgin_Tools::join( $cut, 5 ) . '.' : '' ) );
 	}
 
 	/**
@@ -83,7 +194,7 @@ class GuardNgin_Check_Backup {
 	/**
 	 * Every backup set in the list, compared with the files on the disk. The list alone proves nothing.
 	 *
-	 * @return array Time => complete, why, parts, size, dark (nobody can see its files), wrong (names of files with another size than noted).
+	 * @return array Time => complete, why, parts, size, dark (nobody can see its files), wrong (names of files with another size than noted, or damaged), cut (name => what is wrong, when it was opened).
 	 */
 	public static function sets() {
 		$need = array( 'db' );
@@ -115,7 +226,8 @@ class GuardNgin_Check_Backup {
 			return $s && 'none' !== $s && 'email' !== $s;
 		} );
 		$missing = array();
-		$wrong   = array(); // lane 156, as in lane backup: GuardNgin_Backup_Space counts them.
+		$wrong   = array(); // GuardNgin_Backup_Space counts them.
+		$cut     = array(); // lane backup.
 		$size    = 0;
 		$dark    = false;
 		foreach ( $need as $part ) {
@@ -139,7 +251,12 @@ class GuardNgin_Check_Backup {
 					$missing[] = $part . ' file not on the server';
 				} elseif ( $is >= 0 && ( 0 === $is || ( $should && $is !== $should ) ) ) {
 					$missing[] = $part . ' file has the wrong size';
-					$wrong[]   = basename( (string) $name ); // lane 156
+					$wrong[]   = basename( (string) $name );
+				} elseif ( $is > 0 && GuardNgin_Backup_Look::known( $file, $is ) ) {
+					// lane backup.
+					$cut[ basename( $file ) ] = GuardNgin_Backup_Look::known( $file, $is );
+					$missing[]                = $part . ' file is damaged';
+					$wrong[]                  = basename( $file );
 				}
 			}
 		}
@@ -149,7 +266,8 @@ class GuardNgin_Check_Backup {
 			'parts'    => count( $need ),
 			'size'     => $size,
 			'dark'     => $dark,
-			'wrong'    => $wrong, // lane 156
+			'wrong'    => $wrong,
+			'cut'      => $cut,
 		);
 	}
 }

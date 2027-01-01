@@ -112,7 +112,7 @@ class Goes_Db extends Clean_Jobs {
 		return $this->none( $q ) ? '0' : parent::get_var( $q );
 	}
 	public function query( $q ) {
-		return 0 === strpos( $q, "INSERT IGNORE INTO ab_options (option_name, option_value, autoload) VALUES ('guardngin_lock'" ) ? 1 : parent::query( $q ); // Nobody else has it.
+		return is_string( $q ) && 0 === strpos( $q, "INSERT IGNORE INTO ab_options (option_name, option_value, autoload) VALUES ('guardngin_lock'" ) ? 1 : parent::query( $q ); // Nobody else has it.
 	}
 }
 
@@ -667,7 +667,10 @@ group( 'goes: each of these alone stops it', static function () {
 			$GLOBALS['no_file_mods'] = true;
 		}, 'DISALLOW_FILE_MODS', true ),
 		'GuardNgin needs it for an Undo'        => array( static function () {
-			$GLOBALS['options'][ GuardNgin_Clean_Proof::CACHE ] = array( 'time' => time() - DAY_IN_SECONDS, 'fix' => 'cache-swap', 'old' => array( 'old-slider/old-slider.php' ) );
+			$old = array( 'time' => time() - DAY_IN_SECONDS, 'fix' => 'cache-swap', 'old' => array( 'old-slider/old-slider.php' ) );
+			$GLOBALS['options'][ GuardNgin_Cache_Swap::OLD ] = GuardNgin_Sealed::sealed( GuardNgin_Cache_Swap::OLD, $old );
+			// lane cache-only: only while the change runs. After it the old plugin has a copy of its own.
+			$GLOBALS['options'][ GuardNgin_Cache_Swap::STATE ] = GuardNgin_Sealed::sealed( GuardNgin_Cache_Swap::STATE, array( 'stage' => 'try', 'end' => 0 ) + $old );
 		}, 'for an Undo', true ),
 		'another plugin needs it'               => array( static function () {
 			$GLOBALS['plugins']['other/other.php']['RequiresPlugins'] = 'something, old-slider';
@@ -806,15 +809,15 @@ group( 'goes: the folder itself', static function () {
 	foreach ( array( 'error_log', 'inc/error_log' ) as $file ) {
 		$log( $file, $line );
 		$h = fopen( WP_PLUGIN_DIR . "/old-slider/$file", 'r+' );
-		ftruncate( $h, 61 * MB_IN_BYTES );
+		ftruncate( $h, 111 * MB_IN_BYTES );
 		fclose( $h );
 		clearstatcache();
-		same( "folder: $file is too large, and the reason is its size", "GuardNgin cannot copy it: the log wp-content/plugins/old-slider/$file is too large for that, 61 MB", GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
+		same( "folder: $file is too large, and the reason is its size", "GuardNgin cannot copy it: the log wp-content/plugins/old-slider/$file is too large for that, 111 MB", GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
 	}
 	goes_days();
 	goes_backup();
 	$old = GuardNgin_Goes::unit( GOES_OFF );
-	same( 'folder: the point of the plugins that are off says it too', 'Old Slider (stays: GuardNgin cannot copy it: the log wp-content/plugins/old-slider/inc/error_log is too large for that, 61 MB)', GuardNgin_Goes::says( GuardNgin_Goes::plan(), $old['files'][0], 'Old Slider' ) );
+	same( 'folder: the point of the plugins that are off says it too', 'Old Slider (stays: GuardNgin cannot copy it: the log wp-content/plugins/old-slider/inc/error_log is too large for that, 111 MB)', GuardNgin_Goes::says( GuardNgin_Goes::plan(), $old['files'][0], 'Old Slider' ) );
 	rename( WP_PLUGIN_DIR . '/old-slider/inc/error_log', WP_PLUGIN_DIR . '/old-slider/inc/film.mp4' );
 	same( 'folder: another large file', 'GuardNgin cannot copy it: it is very large', GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
 	$log( 'error_log', $line );
@@ -1268,7 +1271,9 @@ group( 'goes: file managers', static function () {
 			}
 		}
 	}
-	same( 'manager: only these folders, each one by its whole name', array( 'resmushit-image-optimizer', 'wp-schema-pro' /* lane resmush */, 'wp-file-manager', 'wp-file-manager-pro', 'file-manager-advanced', 'file-manager-advanced-shortcode', 'file-manager', 'filester', 'fileorganizer', 'fileorganizer-pro' ), $names );
+	$safe = array_merge( array_map( 'dirname', array_column( GuardNgin_Security_Swap::PLUGINS, 'file' ) ) ); // lane security-switch: see test-security-swap.php.
+	same( 'security: the folders are the ones that GuardNgin changes', array(), array_merge( array_diff( $safe, $names ), array_diff( $safe, GuardNgin_Goes::SECURITY ) ) );
+	same( 'manager: only these folders, each one by its whole name', array( 'resmushit-image-optimizer', 'wp-schema-pro' /* lane resmush */, 'wp-file-manager', 'wp-file-manager-pro', 'file-manager-advanced', 'file-manager-advanced-shortcode', 'file-manager', 'filester', 'fileorganizer', 'fileorganizer-pro' ), array_values( array_diff( $names, $safe, array_map( 'dirname', GuardNgin_Cache_Only::PLUGINS ) /* lane cache-only: see test-cache-only.php */ ) ) );
 	goes_end();
 } );
 
@@ -1782,6 +1787,28 @@ group( 'goes: old backups of a file manager are deleted only when the backup has
 	same( 'old backups: a person marked a folder for UpdraftPlus', array( '', 'UpdraftPlus leaves it out of the backup' ), array_map( static function ( $name ) {
 		return GuardNgin_Goes_Set::left_out( GuardNgin_Goes::newest(), "uploads/$name" );
 	}, array( 'plain', 'marked' ) ) );
+	goes_end();
+} );
+
+// lane security-switch
+group( 'goes: the security plugin that All-In-One Security has replaced', static function () {
+	$aios = GuardNgin_Security_Swap::AIOS;
+	goes_site( array( 'wordfence/wordfence.php' => 'Wordfence', $aios => 'All-In-One Security' ), array( 'wflogs/attack-data.php' => 'x', 'wflogs/.htaccess' => 'x' ), array( $aios ) );
+	GuardNgin_Goes::look();
+	goes_backup();
+	same( 'nobody has changed it: it is no unit', false, isset( GuardNgin_Goes::units()['wordfence'] ) );
+	$GLOBALS['options'][ GuardNgin_Security_Swap::OLD ] = GuardNgin_Sealed::sealed( GuardNgin_Security_Swap::OLD, array( 'wordfence' => array( 'time' => time(), 'done' => time(), 'back' => 0 ) ) );
+	GuardNgin_Goes::look();
+	same( 'after the change it can go', 'security', GuardNgin_Goes::units()['wordfence']['what'] );
+	touch( WP_CONTENT_DIR . '/wflogs/attack-data.php', time() + 60 ); // It writes at every visit, so it is always younger than the backup.
+	$r = GuardNgin_Fixes::apply( 'clean-wordfence', 'automatic' ); // On the same day, without days of waiting.
+	goes_on();
+	$log = GuardNgin_Fixes::log();
+	$log = end( $log );
+	same( 'the plugin and its folder of logs are gone', array( true, true, false, false, 0 ), array( $r['ok'], $log['ok'], is_dir( WP_PLUGIN_DIR . '/wordfence' ), is_dir( WP_CONTENT_DIR . '/wflogs' ), preg_match( '~Not touched~', $log['message'] ) ) );
+	GuardNgin_Fixes::undo( $log['key'] );
+	goes_on();
+	same( 'Undo: both are back', array( true, true ), array( is_file( WP_PLUGIN_DIR . '/wordfence/wordfence.php' ), is_file( WP_CONTENT_DIR . '/wflogs/attack-data.php' ) ) );
 	goes_end();
 } );
 

@@ -122,6 +122,7 @@ group( 'safe: it goes by itself, and Undo', static function () {
 	$was = safe_left();
 	$i   = safe_point();
 	same( 'by day it says when, and why there is no button', array( 'info', '', 1 ), array( $i['status'], $i['fix'], preg_match( '~GuardNgin deletes it by itself at night, the next time it looks~', $i['detail'] ) ) );
+	same( '... and the next night looks', array( true, true ), array( isset( $i['waits']['until'] ), isset( $i['waits']['until'] ) && $i['waits']['until'] <= time() ) );
 	$zone = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
 	for ( $h = -11; $h <= 12 && ! GuardNgin_Schedule::is_night(); $h++ ) {
 		$GLOBALS['zone'] = sprintf( '%s%02d:00', $h < 0 ? '-' : '+', abs( $h ) );
@@ -136,6 +137,7 @@ group( 'safe: it goes by itself, and Undo', static function () {
 	// Less than 30 days, or written later.
 	safe_site();
 	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'wp-optimize' => time() - 29 * DAY_IN_SECONDS );
+	same( '29 days: the night after the last day looks', true, isset( safe_point()['waits']['until'] ) && abs( safe_point()['waits']['until'] - time() - DAY_IN_SECONDS ) < 5 );
 	same( '29 days: it stays', array( 'info', false, $was ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
 	safe_site();
 	touch( WP_CONTENT_DIR . '/uploads/wpo/logs/cron-1.log', time() - DAY_IN_SECONDS );

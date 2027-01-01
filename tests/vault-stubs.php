@@ -73,6 +73,9 @@ class Vault_Db extends Fake_Db {
 		return $this->ask( $q, PDO::FETCH_NUM );
 	}
 	public function get_var( $q ) {
+		if ( is_array( $q ) && in_array( $q[1][0], array( 'active_plugins', 'active_sitewide_plugins' ), true ) ) {
+			return parent::get_var( $q ); // The options are not in this database.
+		}
 		$r = $this->ask( $q );
 		return $r ? (string) $r[0] : null;
 	}
@@ -80,11 +83,6 @@ class Vault_Db extends Fake_Db {
 
 function sanitize_textarea_field( $v ) {
 	return trim( strip_tags( (string) $v ) );
-}
-if ( ! function_exists( 'get_template' ) ) {
-	function get_template() {
-		return $GLOBALS['template'];
-	}
 }
 function get_gmt_from_date( $t ) {
 	return ( new DateTimeImmutable( $t, wp_timezone() ) )->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
@@ -105,11 +103,13 @@ function activate_plugin( $file ) {
 function deactivate_plugins( $file, $silent = false, $network_wide = null ) {
 	$GLOBALS['steps'][] = 'off';
 	$GLOBALS['wide']    = $network_wide; // Null = also in the whole network, when it is on there.
+	empty( $GLOBALS['on_deactivate'] ) || $GLOBALS['on_deactivate']( $file ); // join 160
 	if ( isset( $GLOBALS['sticks'] ) && in_array( $file, $GLOBALS['sticks'], true ) ) {
 		return; // Other code puts it into the list again.
 	}
-	update_option( 'active_plugins', array_values( array_diff( (array) get_option( 'active_plugins', array() ), (array) $file ) ) );
-	do_action( 'deactivated_plugin', $file );
+	$on = (array) get_option( 'active_plugins', array() );
+	$silent || do_action( 'deactivated_plugin', $file ); // As WordPress: the list is read before, and written after it.
+	update_option( 'active_plugins', array_values( array_diff( $on, (array) $file ) ) );
 }
 /** WordPress leaves the reason in here, and gives back nothing. */
 class Automatic_Upgrader_Skin {
@@ -128,6 +128,10 @@ class Plugin_Upgrader {
 	public function install( $file, $args = array() ) {
 		$GLOBALS['steps'][] = 'unpack';
 		$to                 = WP_PLUGIN_DIR . '/form-vault';
+		$look               = new ZipArchive(); // lane standard: other plugins too.
+		if ( true === $look->open( $file ) && 0 !== strpos( (string) $look->getNameIndex( 0 ), 'form-vault/' ) ) {
+			$to = WP_PLUGIN_DIR . '/' . strtok( (string) $look->getNameIndex( 0 ), '/' );
+		}
 		if ( file_exists( $to ) && empty( $args['overwrite_package'] ) ) {
 			$this->skin->result = new WP_Error( 'folder_exists', 'Destination folder already exists. ' . $to . '/' );
 			return null;
@@ -225,7 +229,7 @@ $GLOBALS['on_activate'] = null;
 
 /** A website with a Divi form on page 7. Every page answers, unless $GLOBALS['broken_page'] says something else. */
 function vault_site( $forms = true ) {
-	$GLOBALS['options']     = array();
+	$GLOBALS['options']     = array( 'active_plugins' => array() ); // WordPress always has this row.
 	$GLOBALS['hooks']       = array();
 	$GLOBALS['wpdb']        = new Vault_Db();
 	$GLOBALS['template']    = 'Divi';

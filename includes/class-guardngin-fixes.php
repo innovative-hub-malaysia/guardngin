@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once', /* lane solved */ 'solved' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'standard', 'copies', 'leftovers', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once', /* lane solved */ 'solved' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -28,6 +28,7 @@ require_once __DIR__ . '/class-guardngin-found-image.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-sent-form.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-values.php'; // lane values: it brings the memory along.
 require_once __DIR__ . '/class-guardngin-maintenance.php'; // lane maintenance
+require_once __DIR__ . '/class-guardngin-year.php'; // lane copyright-year
 
 /**
  * Class GuardNgin_Fixes
@@ -36,6 +37,9 @@ class GuardNgin_Fixes {
 
 	const LOG = 'guardngin_fix_log';
 	const MAX = 100;
+
+	/** So long a plugin that GuardNgin switched off stays for Undo, see kept(). The change of the cache plugin has the same 30 days. */
+	const KEPT = 30 * DAY_IN_SECONDS;
 
 	/** Option: automatic fixes that a person took back, or that did not work here. Fix => why, time, message, until. */
 	const OFF = 'guardngin_fix_off';
@@ -79,6 +83,7 @@ class GuardNgin_Fixes {
 		'rocket-combine' => array( 'GuardNgin_Rocket_Own', 'finish' ),
 		'rocket-sizes'   => array( 'GuardNgin_Rocket_Own', 'finish' ),
 		'rocket-phones'  => array( 'GuardNgin_Rocket_Own', 'finish' ),
+		'copyright-year' => array( 'GuardNgin_Year', 'finish' ), // lane copyright-year
 	);
 
 	/** What a person has to look at when also the later test stops every time. %s = folders or tables of this line. */
@@ -117,10 +122,8 @@ class GuardNgin_Fixes {
 		'rocket-combine' => 'Settings > WP Rocket > File Optimization > Combine CSS files',
 		'rocket-sizes'   => 'Settings > WP Rocket > Media > Add missing image dimensions',
 		'rocket-phones'  => 'Settings > WP Rocket > File Optimization > Optimize CSS delivery',
+		'copyright-year' => 'the copyright line at the end of the home page', // lane copyright-year
 	);
-
-	/** lane 156: so long a plugin that GuardNgin switched off stays for Undo, see kept(). The same name and days as in 1.6.0. */
-	const KEPT = 30 * DAY_IN_SECONDS;
 
 	/** Option: points that GuardNgin does by itself and that were still there at the end of a round. Id of the point => so many rounds. */
 	const ROUNDS = 'guardngin_fix_rounds'; // lane pictures-late
@@ -174,6 +177,12 @@ class GuardNgin_Fixes {
 	const HTTPS = array( 'https-address', 'force-https' );
 
 	/**
+	 * lane copyright-year: these change words that visitors read. Ignore on their point stops them, and right after an update the timer waits for
+	 * the night. Fix => point.
+	 */
+	const TEXTS = array( 'copyright-year' => 'content-year' );
+
+	/**
 	 * Does the last fix wait for a request of its own? Then this one ends here, see apply().
 	 *
 	 * @var bool
@@ -190,7 +199,8 @@ class GuardNgin_Fixes {
 	 * @return array
 	 */
 	public static function all() {
-		return array(
+		// lane standard: its actions are in GuardNgin_Standard.
+		return GuardNgin_Standard::fixes() + array(
 			'expired-transients' => array( 'title' => 'Delete expired temporary data', 'auto' => true, 'undo' => false ),
 			'rocket-bloat'       => array( 'title' => 'Clear the page cache and the theme CSS files together', 'auto' => true, 'undo' => false ),
 			// Runs from GuardNgin_Schedule::new_keys(), not for a point.
@@ -223,6 +233,10 @@ class GuardNgin_Fixes {
 			'config-rights'      => array( 'title' => 'Set stricter rights for wp-config.php', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'file-rights'        => array( 'title' => 'Stop others on the server from changing files', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'vault-install'      => array( 'title' => 'Install Form Vault, which keeps a copy of every enquiry', 'auto' => true, 'undo' => true, 'night' => true ),
+			'vault-leave'        => array( 'title' => 'Leave Form Vault off', 'auto' => false, 'undo' => true ), // lane back.
+			// lane sells: the two answers to one question. The page asks once more with the title as a question.
+			'sells-yes'          => array( 'title' => 'People can buy on this website', 'auto' => false, 'undo' => true ),
+			'sells-no'           => array( 'title' => 'This website only shows products', 'auto' => false, 'undo' => true ),
 			'vault-import'       => array( 'title' => 'Move the old enquiries into Form Vault', 'auto' => false, 'undo' => true ),
 			'vault-told'         => array( 'title' => 'You have these enquiries now', 'auto' => false, 'undo' => true ),
 			'vault-partly-told'  => array( 'title' => 'Somebody looked at the enquiries of which one email failed', 'auto' => false, 'undo' => true ),
@@ -231,6 +245,16 @@ class GuardNgin_Fixes {
 			'email-inbox'        => array( 'title' => 'It arrived in the Inbox', 'auto' => false, 'undo' => true ),
 			'email-spam'         => array( 'title' => 'It landed in Spam', 'auto' => false, 'undo' => true ),
 			'email-nothing'      => array( 'title' => 'Nothing arrived', 'auto' => false, 'undo' => true ),
+			// lane cache.
+			'backup-new'         => array( 'title' => 'Let UpdraftPlus make a new backup', 'auto' => true, 'undo' => false, 'retry' => true ),
+			'cache-swap'         => array( 'title' => 'Put WP Rocket in the place of the other cache plugin', 'auto' => true, 'undo' => true, 'careful' => 'GuardNgin changes the cache plugin in small steps, tests the website after each one, and goes back when something is not right. This takes some minutes. Go on?' ),
+			'cache-swap-on'      => array( 'title' => 'Switch WP Rocket on again', 'auto' => true, 'undo' => false, 'careful' => 'GuardNgin switches WP Rocket on in small steps, tests the website after each one, and goes back when something is not right. This takes some minutes. Go on?' ), // lane back.
+			'cache-swap-shop'    => array( 'title' => 'Put WP Rocket in the place of the other cache plugin, without an object cache', 'auto' => false, 'undo' => true, 'careful' => 'This shop has an object cache that belongs to the old cache plugin: it goes and comes together with it. Without it the shop can be slower for customers and in wp-admin. Go on?' ),
+			// lane security-switch.
+			'security-swap'      => array( 'title' => 'Put All-In-One Security in the place of the other security plugin', 'auto' => true, 'undo' => true ),
+			'security-swap-yes'  => array( 'title' => 'Put All-In-One Security in the place of the other security plugin, after a question', 'auto' => false, 'undo' => true ),
+			'rocket-looked'      => array( 'title' => 'Somebody looked at the website with the new settings of WP Rocket', 'auto' => false, 'undo' => false ),
+			// end of lane cache.
 			// lane calm.
 			'copies-close'       => array( 'title' => 'Close the folder with the copies of All-In-One Security', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'rocket-cdn-off'     => array( 'title' => 'Switch RocketCDN off, which WP Rocket had switched on by itself', 'auto' => true, 'undo' => true, 'retry' => true ),
@@ -252,6 +276,8 @@ class GuardNgin_Fixes {
 			'redirect-tidy'      => array( 'title' => 'Put the list of redirects in order', 'auto' => false, 'undo' => true ),
 			'redirect-okay'      => array( 'title' => 'These redirects to another website are right', 'auto' => false, 'undo' => true ), // lane 155
 			'redirect-move'      => array( 'title' => 'Take the redirects over from the plugin Redirection', 'auto' => false, 'undo' => true, 'careful' => 'Redirection is switched on again, and the redirects that came from it go out of GuardNgin. Go on?' ),
+			// lane backup. The question before it is in its point.
+			'backup-old-files'   => array( 'title' => 'Delete old backup files that UpdraftPlus does not list any more', 'auto' => false, 'undo' => false ),
 			// lane memory
 			'more-memory'        => array( 'title' => 'Give pages for visitors 256 MB of memory', 'auto' => true, 'undo' => true, 'night' => true ),
 			// lane names
@@ -263,7 +289,6 @@ class GuardNgin_Fixes {
 			'raise-values'       => array( 'title' => 'Raise PHP values that are too low', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'sender-own'         => array( 'title' => 'Send the emails as the own domain of the website', 'auto' => true, 'undo' => true ), // lane sender
 			// lane 156: what must be there before something goes by itself.
-			'backup-new'         => array( 'title' => 'Let UpdraftPlus make a new backup', 'auto' => true, 'undo' => false, 'retry' => true ),
 			'weekly-backup'      => array( 'title' => 'UpdraftPlus makes a backup every week', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane maintenance
 			'update-page'        => array( 'title' => 'Put your own page there for the minutes of an update', 'auto' => true, 'undo' => true, 'retry' => true ),
@@ -271,6 +296,8 @@ class GuardNgin_Fixes {
 			'rocket-combine'     => array( 'title' => 'Stop WP Rocket from putting all CSS files into one', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'rocket-sizes'       => array( 'title' => 'Let WP Rocket add the missing sizes of images', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'rocket-phones'      => array( 'title' => 'Load the design of a page at once, not after it', 'auto' => false, 'undo' => true ),
+			// lane copyright-year
+			'copyright-year'     => array( 'title' => 'Write the present year in the copyright line', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane clean: one for each removed plugin that GuardNgin knows, and ManageWP. lane 156: and what goes by itself.
 		) + GuardNgin_Clean_List::fixes();
 	}
@@ -288,7 +315,7 @@ class GuardNgin_Fixes {
 
 	/**
 	 * Do the next automatic fix that is needed and not tried yet in this round. Also for a point that a person ignores:
-	 * that hides the point, it does not switch the fix off. Only a careful one stays away then.
+	 * that hides the point, it does not switch the fix off. Only a careful one stays away then, and one that changes words (TEXTS).
 	 *
 	 * The check of one card is a round of its own: a fix is tried once after each check of its point, and the next night
 	 * does not count it.
@@ -303,8 +330,8 @@ class GuardNgin_Fixes {
 		$all   = self::all();
 		$tried = array_column( $card ? array() : wp_list_filter( self::since(), array( 'room' => true ), 'NOT' ), 'fix' ); // lane memory: see more_room().
 		$going = GuardNgin_Steps::going();
-		if ( $going && ! self::is_mine( $going ) ) {
-			return null; // The timer goes on with it.
+		if ( ( $going && ! self::is_mine( $going ) ) || GuardNgin_Standard::at_work() ) {
+			return null; // The timer goes on with it. GuardNgin_Runner::work() waits for the ones of lanes standard and cache.
 		}
 		GuardNgin_Breaks::look(); // lane 155
 		$todo  = array();
@@ -325,7 +352,16 @@ class GuardNgin_Fixes {
 				if ( ! $on && ( 'fix' !== $i['status'] || empty( $all[ $i['fix'] ]['auto'] ) || in_array( $i['fix'], $tried, true ) || ! self::is_mine( $i['fix'] ) ) ) {
 					continue;
 				}
+				if ( self::is_long( $i['fix'] ) && '' !== GuardNgin_Standard::others_work() ) { // join 160
+					continue; // The next night does it.
+				}
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
+					continue;
+				}
+				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && ( ! GuardNgin_Schedule::is_night() || in_array( $i['id'], $ignored, true ) ) ) {
+					continue; // lane security-switch: many tests of the website, and somebody who ignores it wants the other plugin. lane cache-only: the same.
+				}
+				if ( ! $on && isset( self::TEXTS[ $i['fix'] ] ) && ( in_array( $i['id'], $ignored, true ) || ( $day && GuardNgin_Runner::$timed ) ) ) {
 					continue;
 				}
 				$wait = $card ? null : self::soon( $i['fix'] );
@@ -346,7 +382,10 @@ class GuardNgin_Fixes {
 		}
 		// lane 155: what gives the website more memory first, and nothing that tests it while it breaks off by itself.
 		GuardNgin_Breaks::$asked = false;
-		$id = $id ? $id : GuardNgin_Breaks::choose( $ids, (bool) array_filter( GuardNgin_Breaks::FIRST, array( __CLASS__, 'is_open' ) ) );
+		// One that works over several requests comes last: until its end no other one can begin.
+		$long = array_filter( $ids, array( __CLASS__, 'is_long' ) );
+		$ids  = array_merge( array_diff( $ids, $long ), $long );
+		$id   = $id ? $id : GuardNgin_Breaks::choose( $ids, (bool) array_filter( GuardNgin_Breaks::FIRST, array( __CLASS__, 'is_open' ) ) );
 		if ( $id && GuardNgin_Breaks::$asked && GuardNgin_Job::left() < GuardNgin_Job::HARD ) {
 			self::$fresh = true;
 			return array(); // The next request knows the answer, and has all its time for the fix.
@@ -848,9 +887,10 @@ class GuardNgin_Fixes {
 		}
 		GuardNgin_Steps::let_go(); // lane slow
 		$going = GuardNgin_Steps::going();
-		if ( $going !== $id && self::busy() ) {
+		$busy  = $going === $id ? '' : self::busy( $id );
+		if ( $busy ) {
 			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
-			return array( 'ok' => false, 'message' => self::busy() );
+			return array( 'ok' => false, 'message' => $busy );
 		}
 		self::complete(); // lane kill
 		$open = self::open_lines();
@@ -884,6 +924,10 @@ class GuardNgin_Fixes {
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $id, $by ) {
+					// lane standard.
+					if ( GuardNgin_Standard::has( $id ) ) {
+						return GuardNgin_Standard::run( $id, 'automatic' === $by, self::$line['key'] );
+					}
 					// lane clean: one function for all of them.
 					if ( '' !== GuardNgin_Clean_List::slug( $id ) ) {
 						return GuardNgin_Clean::start( GuardNgin_Clean_List::slug( $id ), 'automatic' === $by );
@@ -911,6 +955,13 @@ class GuardNgin_Fixes {
 			self::$fresh = true;
 			update_option( self::OFF, $off, false );
 			update_option( self::LOG, array_values( wp_list_filter( self::log(), array( 'key' => $line['key'] ), 'NOT' ) ), false );
+			return $r;
+		}
+		if ( ! empty( $r['half'] ) && GuardNgin_Standard::has( $id ) ) {
+			// lane standard: its own timer goes on with it, and end_work() writes the end.
+			unset( $r['later'] );
+			self::write( array_merge( $line, $r ) );
+			self::stop( $id, '' );
 			return $r;
 		}
 		// lane memory
@@ -958,6 +1009,17 @@ class GuardNgin_Fixes {
 		unset( $line['open'] );
 		self::write( array_merge( $line, array( 'old' => null, 'new' => null ) ) );
 		self::settled();
+	}
+
+	/**
+	 * Lanes standard and cache: a fix that works over several requests with a timer of its own. join 160: and the installation of a standard
+	 * plugin, which tests the website too.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function is_long( $id ) {
+		return ( GuardNgin_Standard::has( $id ) && ! preg_match( '~-leave$~D', $id ) ) || 0 === strpos( $id, 'cache-swap' ) || 0 === strpos( $id, GuardNgin_Security_Swap::FIX ); // lane security-switch
 	}
 
 	/**
@@ -1012,6 +1074,11 @@ class GuardNgin_Fixes {
 		foreach ( $each as $n => $one ) { // lane names
 			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
 			$say[] = array( $title, array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
+		}
+		if ( $r['ok'] && 'automatic' !== $by && isset( self::TEXTS[ $id ] ) ) {
+			// lane copyright-year: somebody pressed the button, so Ignore does not count any more. Before the end: after a kill it is done again.
+			$ignored = (array) GuardNgin_Settings::get( 'ignored' );
+			in_array( self::TEXTS[ $id ], $ignored, true ) && GuardNgin_Settings::save( array( 'ignored' => array_values( array_diff( $ignored, array( self::TEXTS[ $id ] ) ) ) ) );
 		}
 		self::end( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array(), $none ), array( $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night ), $say );
 		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
@@ -1144,6 +1211,10 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	public static function is_open( $id ) {
+		// lane standard.
+		if ( GuardNgin_Standard::has( $id ) ) {
+			return GuardNgin_Standard::busy_with( $id );
+		}
 		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
 			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
 				return true;
@@ -1627,6 +1698,31 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * lane standard: the timer brought a work over several requests to its end. The line in History gets its result and its Undo,
+	 * also when PHP was killed in the first request.
+	 *
+	 * @param string $key  Key of its line.
+	 * @param array  $r    ok, message, old, new, later.
+	 * @param bool   $undo The work was the Undo of this line.
+	 */
+	public static function end_work( $key, $r, $undo ) {
+		foreach ( self::log() as $n => $line ) {
+			if ( $line['key'] !== $key ) {
+				continue;
+			}
+			unset( $line['half'] );
+			if ( ! $undo ) {
+				self::close( $line, $r );
+			} elseif ( $r['ok'] ) {
+				self::undone( $n, $r['message'] );
+			} else {
+				GuardNgin_Events::add( 'fix', $line['fix'], 'info', 'The old settings did not come back', array( 'message' => $r['message'] ) );
+			}
+			return;
+		}
+	}
+
+	/**
 	 * Put the old value back. Not when somebody changed it again since.
 	 *
 	 * @param string $key Key of the log line.
@@ -1684,14 +1780,22 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Is a change waiting for its next step? Then no other one may come in between.
+	 * Is a change waiting for its next step? Then no other one may come in between: each one compares the website with how it was at its
+	 * start, and would take a change of another for its own fault. It did not begin, so there is no line in History.
 	 *
+	 * @param string $id Fix that wants to begin, or whose Undo does.
 	 * @return string Words for a person, empty when there is none.
 	 */
-	private static function busy() {
+	private static function busy( $id = '' ) {
 		$going = GuardNgin_Steps::going();
 		$all   = self::all();
-		return isset( $all[ $going ] ) ? 'GuardNgin is still testing another change: ' . $all[ $going ]['title'] . '. Try again in some minutes.' : '';
+		if ( isset( $all[ $going ] ) ) {
+			return 'GuardNgin is still testing another change: ' . $all[ $going ]['title'] . '. Try again in some minutes.';
+		}
+		// Lanes standard and cache.
+		$work = GuardNgin_Standard::at_work();
+		$work = ! $work && self::is_long( $id ) ? GuardNgin_Standard::others_work() : $work; // join 160
+		return $work ? $work . ' Try it again in some minutes. Nothing was changed.' : '';
 	}
 
 	/**
@@ -1713,7 +1817,7 @@ class GuardNgin_Fixes {
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );
 			}
-			$busy = 'known-admin' === $line['fix'] ? '' : self::busy();
+			$busy = 'known-admin' === $line['fix'] ? '' : self::busy( $line['fix'] );
 			if ( $busy ) {
 				return array( 'ok' => false, 'message' => $busy );
 			}
@@ -1728,6 +1832,21 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane standard.
+			if ( GuardNgin_Standard::has( $line['fix'] ) ) {
+				$r = GuardNgin_Standard::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// lane cache.
+			if ( 0 === strpos( $line['fix'], 'cache-swap' ) ) {
+				$r = GuardNgin_Cache_Swap::undo( $line['time'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// end of lane cache.
+			if ( 0 === strpos( $line['fix'], GuardNgin_Security_Swap::FIX ) ) { // lane security-switch
+				$r = GuardNgin_Security_Swap::undo( $line['time'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'mailbox-space' === $line['fix'] ) { // lane 155
 				$r = GuardNgin_Mail_Why::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -1737,6 +1856,11 @@ class GuardNgin_Fixes {
 			}
 			if ( preg_match( '~^(?:vault|email)-~', $line['fix'] ) ) {
 				$r = 'v' === $line['fix'][0] ? GuardNgin_Vault_Work::undo( $line ) : GuardNgin_Way::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
+			// lane sells.
+			if ( in_array( $line['fix'], array( 'sells-yes', 'sells-no' ), true ) ) {
+				$r = GuardNgin_Sells::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			// lane clean.
@@ -1845,6 +1969,11 @@ class GuardNgin_Fixes {
 				$r = 'redirect-move' === $line['fix'] ? GuardNgin_Redirect_Move::undo() : GuardNgin_Redirect_Care::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane copyright-year
+			if ( GuardNgin_Year::FIX === $line['fix'] ) {
+				$r = GuardNgin_Year::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			// lane names
 			if ( GuardNgin_Editor::FIX === $line['fix'] ) {
 				$r = GuardNgin_Editor_Off::undo();
@@ -1905,6 +2034,24 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * join 160: an Undo over several requests put nothing back. The line in History was "taken back" from its start on. Now its button is
+	 * there again. GuardNgin still does not do the change again by itself: nobody wanted it.
+	 *
+	 * @param string $id   Fix.
+	 * @param int    $time When was the change?
+	 */
+	public static function not_back( $id, $time ) {
+		$log = self::log();
+		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
+			if ( $id === $log[ $n ]['fix'] && $log[ $n ]['undone'] && abs( $log[ $n ]['time'] - $time ) <= 5 * MINUTE_IN_SECONDS ) {
+				$log[ $n ]['undone'] = 0;
+				update_option( self::LOG, $log, false );
+				return;
+			}
+		}
+	}
+
+	/**
 	 * Lane clean: a person says that old enquiries were deleted in Form Vault on purpose, and why.
 	 *
 	 * @param string $slug Name in the list.
@@ -1944,6 +2091,18 @@ class GuardNgin_Fixes {
 	 * @return string What a person reads then. Empty = the line says it itself.
 	 */
 	public static function unfinished( $line ) {
+		// lane standard.
+		if ( ! empty( $line['half'] ) && GuardNgin_Standard::has( $line['fix'] ) ) {
+			return 'Not finished yet. It goes on by itself in some minutes.';
+		}
+		// lane cache.
+		if ( 0 === strpos( $line['fix'], 'cache-swap' ) ) {
+			return $line['ok'] && ! $line['undone'] && null === $line['old'] && GuardNgin_Cache_Swap::is_open() ? 'Not finished yet. ' . GuardNgin_Cache_Swap::goes_on() : '';
+		}
+		// end of lane cache.
+		if ( 0 === strpos( $line['fix'], GuardNgin_Security_Swap::FIX ) ) { // lane security-switch
+			return $line['ok'] && ! $line['undone'] && null === $line['old'] && GuardNgin_Security_Swap::is_open() ? 'Not finished yet. ' . GuardNgin_Security_Swap::goes_on() : '';
+		}
 		// lane clean.
 		if ( '' !== GuardNgin_Clean_List::slug( $line['fix'] ) ) {
 			return $line['undone'] ? '' : GuardNgin_Clean::unfinished( $line );
@@ -1955,7 +2114,24 @@ class GuardNgin_Fixes {
 		return $is ? 'Not finished yet. ' . GuardNgin_Vault_Link::goes_on() : '';
 	}
 
-	// lane 156.
+	// lane cache.
+	/**
+	 * Is the time over in which this could be taken back? Then there is no button for it.
+	 *
+	 * @param array $line Line.
+	 * @return bool
+	 */
+	public static function is_over( $line ) {
+		if ( 0 === strpos( $line['fix'], GuardNgin_Security_Swap::FIX ) ) { // lane security-switch
+			return ! GuardNgin_Security_Swap::can_undo( $line['time'] );
+		}
+		// Before that came All-In-One Security alone. Without it nothing protects the website now: Undo of the change itself brings the old one back.
+		if ( ( GuardNgin_Security_Swap::FIRST === $line['fix'] && GuardNgin_Security_Swap::instead() ) || ( 'standard-firewall' === $line['fix'] && GuardNgin_Security_Swap::instead( $line['time'] ) ) ) {
+			return true;
+		}
+		return 0 === strpos( $line['fix'], 'cache-swap' ) && ! GuardNgin_Cache_Swap::can_undo( $line['time'] );
+	}
+	// end of lane cache.
 
 	/**
 	 * Plugins that GuardNgin itself switched off, and that Undo needs. Nobody is told to delete one before its time is over, and whoever
@@ -1964,27 +2140,28 @@ class GuardNgin_Fixes {
 	 * @return int[] Folder/file.php => until when. Only times in the future.
 	 */
 	public static function kept() {
-		$out = array();
-		$add = static function ( $list, $until ) use ( &$out ) {
+		$out   = GuardNgin_Cache_Swap::kept();
+		$class = GuardNgin_Standard::profile( 'login' );
+		$login = $class ? array( $class::OLD ) : array();
+		$add   = static function ( $list, $time ) use ( &$out ) {
 			foreach ( $list as $file ) {
-				if ( is_string( $file ) ) {
-					$out[ $file ] = max( isset( $out[ $file ] ) ? $out[ $file ] : 0, $until );
-				}
+				$out[ $file ] = max( isset( $out[ $file ] ) ? $out[ $file ] : 0, $time + self::KEPT );
 			}
 		};
 		foreach ( self::log() as $line ) {
 			if ( ! $line['ok'] || $line['undone'] ) {
 				continue;
 			}
-			if ( 'vault-import' === $line['fix'] ) {
-				$add( array_filter( (array) GuardNgin_Vault::state( 'old' ) ), $line['time'] + self::KEPT );
+			if ( 'standard-login' === $line['fix'] && ! empty( $line['old']['old'] ) ) {
+				$add( $login, $line['time'] );
+			} elseif ( 'vault-import' === $line['fix'] ) {
+				$add( array_filter( (array) GuardNgin_Vault::state( 'old' ) ), $line['time'] );
 			} elseif ( 'redirect-move' === $line['fix'] && GuardNgin_Redirect_Move::waits() ) {
-				$add( array( GuardNgin_Redirect_Move::PLUGIN ), time() + DAY_IN_SECONDS ); // lane 156: until its addresses are tested.
+				$add( array( GuardNgin_Redirect_Move::PLUGIN ), time() - self::KEPT + DAY_IN_SECONDS ); // lane 156: until its addresses are tested.
 			}
 		}
-		$cache = get_option( GuardNgin_Clean_Proof::CACHE ); // Of the change to WP Rocket.
-		if ( is_array( $cache ) && ! empty( $cache['old'] ) && ! empty( $cache['time'] ) ) {
-			$add( (array) $cache['old'], (int) $cache['time'] + self::KEPT );
+		if ( GuardNgin_Standard::busy( 'login' ) ) {
+			$add( $login, time() ); // The way back can come in the next request.
 		}
 		return array_filter(
 			$out,
@@ -1994,12 +2171,9 @@ class GuardNgin_Fixes {
 		);
 	}
 
-	/** lane 156: a fresh backup before something goes. @return array */
-	private static function do_backup_new( $auto ) {
-		return GuardNgin_Backup_New::start( $auto );
-	}
+	// lane 156.
 
-	/** lane 156: UpdraftPlus makes a backup every week. @return array */
+	/** UpdraftPlus makes a backup every week. @return array */
 	private static function do_weekly_backup( $auto ) {
 		return GuardNgin_Goes_Backup::set( $auto );
 	}
@@ -2164,9 +2338,13 @@ class GuardNgin_Fixes {
 		if ( is_plugin_active_for_network( $file ) ) {
 			return array( 'ok' => false, 'message' => 'reSmush.it is active for the whole network. Switch it off in the network admin.' );
 		}
-		deactivate_plugins( $file );
+		$is = GuardNgin_Plugin_List::change(
+			static function () use ( $file ) {
+				deactivate_plugins( $file );
+			}
+		);
 		return is_plugin_active( $file )
-			? array( 'ok' => false, 'message' => 'reSmush.it is still active.' )
+			? array( 'ok' => false, 'message' => trim( $is['stop'] . ' reSmush.it is still active.' ) )
 			: array( 'ok' => true, 'message' => 'reSmush.it is off. Nothing was deleted. To go back, activate it under Plugins.' );
 	}
 
@@ -2336,6 +2514,21 @@ class GuardNgin_Fixes {
 		return GuardNgin_Vault_Install::install();
 	}
 
+	/** Lane back: nobody wants it here. @return array */
+	private static function do_vault_leave() {
+		return GuardNgin_Return_Work::leave( 'vault' );
+	}
+
+	/** Lane sells: a person says that people can buy here. @return array */
+	private static function do_sells_yes() {
+		return GuardNgin_Sells::answer( 'yes' );
+	}
+
+	/** Lane sells: a person says that the website only shows products. @return array */
+	private static function do_sells_no() {
+		return GuardNgin_Sells::answer( 'no' );
+	}
+
 	/** Move the enquiries of the old plugins into Form Vault. */
 	private static function do_vault_import() {
 		return GuardNgin_Vault_Work::start();
@@ -2411,6 +2604,16 @@ class GuardNgin_Fixes {
 		return GuardNgin_Names::change();
 	}
 
+	/**
+	 * lane copyright-year: an old year in the copyright line.
+	 *
+	 * @param bool $auto No person has clicked.
+	 * @return array
+	 */
+	private static function do_copyright_year( $auto ) {
+		return GuardNgin_Year::change( $auto );
+	}
+
 	/** lane values: PHP values that are too low. @return array */
 	private static function do_raise_values() {
 		return GuardNgin_Values::raise();
@@ -2474,6 +2677,50 @@ class GuardNgin_Fixes {
 	/** Old logins. @return array */
 	private static function do_end_old_logins() {
 		return GuardNgin_Logins::end();
+	}
+
+	// lane cache.
+	/** The newest backup is damaged, old, or missing. @return array */
+	private static function do_backup_new( $auto ) {
+		return GuardNgin_Backup_New::start( $auto );
+	}
+
+	/** Another cache plugin. @return array */
+	private static function do_cache_swap( $auto ) {
+		return GuardNgin_Cache_Swap::start( GuardNgin_Cache_Swap::FIX, $auto ); // lane cache-only: also by itself.
+	}
+
+	/** Lane back. @return array */
+	private static function do_cache_swap_on() {
+		return GuardNgin_Cache_Swap::start( GuardNgin_Cache_Swap::ON );
+	}
+
+	/** lane security-switch. @return array */
+	private static function do_security_swap( $auto ) {
+		return GuardNgin_Security_Swap::start( GuardNgin_Security_Swap::FIX, $auto );
+	}
+
+	/** lane security-switch. @return array */
+	private static function do_security_swap_yes() {
+		return GuardNgin_Security_Swap::start( GuardNgin_Security_Swap::ASK, false );
+	}
+
+	/** A person has looked at what GuardNgin set by itself. @return array */
+	private static function do_rocket_looked() {
+		$is = class_exists( 'GuardNgin_Standard' ) && null !== GuardNgin_Standard::profile( 'rocket' );
+		return $is ? GuardNgin_Standard_Rocket::looked() : array( 'ok' => false, 'message' => 'This point is not there any more. Load the page again.' );
+	}
+
+	/** The same in a shop with an object cache. @return array */
+	private static function do_cache_swap_shop() {
+		return GuardNgin_Cache_Swap::start( GuardNgin_Cache_Swap::SHOP );
+	}
+	// end of lane cache.
+
+	/** lane backup: old backup files that stood in the list. @return array */
+	private static function do_backup_old_files() {
+		GuardNgin_Runner::load( 'backup' );
+		return GuardNgin_Backup_Old::delete();
 	}
 
 	/** lane redirect: old addresses. @return array */

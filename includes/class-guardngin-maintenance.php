@@ -67,6 +67,22 @@ class GuardNgin_Maintenance {
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+if ( ! headers_sent() ) {
+	header( 'Content-Type: text/html; charset=utf-8', true, 503 );
+	header( 'Retry-After: 120' );
+	header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+}
+?>
+
+PHP;
+
+	/** join 160: the same until 1.5.18. When something had been sent already, it wrote four warnings into the log. Such a page is ours too, and a new one takes its place. */
+	const BEFORE = <<<'PHP'
+<?php
+// The page for visitors while WordPress updates. GuardNgin writes this file, and writes it again for a new name, logo or number.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 header( 'Content-Type: text/html; charset=utf-8', true, 503 );
 header( 'Retry-After: 120' );
 header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
@@ -95,13 +111,13 @@ PHP;
 	}
 
 	/**
-	 * Is this text a page of GuardNgin? Then all PHP in it is HEAD.
+	 * Is this text a page of GuardNgin? Then all PHP in it is HEAD, or BEFORE.
 	 *
 	 * @param string $text Text of the file.
 	 * @return bool
 	 */
 	public static function is_ours( $text ) {
-		return 0 === strpos( $text, self::HEAD ) && 1 === substr_count( $text, '<?' );
+		return ( 0 === strpos( $text, self::HEAD ) || 0 === strpos( $text, self::BEFORE ) ) && 1 === substr_count( $text, '<?' );
 	}
 
 	/**
@@ -133,7 +149,11 @@ PHP;
 	 */
 	public static function is_written( $text ) {
 		// Without the sum, such as after a database from a backup, it can still be the page of today.
-		return in_array( hash( 'sha256', $text ), self::saved()['sums'], true ) || ( self::is_ours( $text ) && self::text() === $text );
+		if ( in_array( hash( 'sha256', $text ), self::saved()['sums'], true ) ) {
+			return true;
+		}
+		$text = 0 === strpos( $text, self::BEFORE ) ? self::HEAD . substr( $text, strlen( self::BEFORE ) ) : $text;
+		return self::is_ours( $text ) && self::text() === $text;
 	}
 
 	/**

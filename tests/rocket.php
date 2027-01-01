@@ -41,5 +41,10 @@ function get_rocket_option( $k, $d = '' ) {
 	if ( ! empty( $GLOBALS['rocket_off'] ) ) {
 		return $d;
 	}
+	if ( isset( $GLOBALS['options']['wp_rocket_settings'] ) ) {
+		// lane cache: a website with settings of its own, and the filter that comes before them.
+		$v = apply_filters( 'pre_get_rocket_option_' . $k, null, $d );
+		return null !== $v ? $v : ( isset( $GLOBALS['options']['wp_rocket_settings'][ $k ] ) ? $GLOBALS['options']['wp_rocket_settings'][ $k ] : $d );
+	}
 	return in_array( $k, array( 'remove_unused_css', 'lazyload', 'defer_all_js', 'delay_js', 'minify_css', 'minify_js', 'cache_mobile', 'do_caching_mobile_files' ), true ) ? 1 : $d;
 }

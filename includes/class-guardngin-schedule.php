@@ -165,6 +165,13 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( 'puc_cron_check_updates-guardngin' ); // Of the update checker.
 					// lane quiet
 					wp_clear_scheduled_hook( GuardNgin_Again::HOOK );
+					// lane standard.
+					wp_clear_scheduled_hook( GuardNgin_Standard_Timer::OPEN );
+					wp_clear_scheduled_hook( 'guardngin_cache_swap' ); // lane cache. Its class is not loaded yet.
+					wp_clear_scheduled_hook( 'guardngin_security_swap' ); // lane security-switch. Its class is not loaded yet.
+					// lane back.
+					wp_clear_scheduled_hook( GuardNgin_Return::OPTION );
+					wp_clear_scheduled_hook( GuardNgin_Standard_Timer::FONTS );
 					// lane redirect.
 					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
 					wp_clear_scheduled_hook( GuardNgin_New_Address::HOOK ); // lane missing
@@ -177,11 +184,14 @@ class GuardNgin_Schedule {
 				$timers();
 				// Nobody looks after these any more.
 				guardngin_load_checks();
+				GuardNgin_Redirect_Move::release(); // lane redirect: before finish_open(), which closes its line.
 				$lock = GuardNgin_Lock::take();
 				$lock && GuardNgin_Steps::let_go(); // lane slow
 				GuardNgin_Steps::cancel( 'GuardNgin was switched off in the middle of the test.' );
 				if ( $lock ) {
 					GuardNgin_Fixes::finish_open();
+					// lane standard.
+					GuardNgin_Standard::leave();
 					GuardNgin_Lock::give( $lock );
 				}
 				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
@@ -192,6 +202,8 @@ class GuardNgin_Schedule {
 				GuardNgin_Rules::back();
 				GuardNgin_Below::mend(); // lane look156
 				GuardNgin_Cache_Rule::finish( true );
+				GuardNgin_Cache_Swap::release(); // lane cache
+				GuardNgin_Security_Swap::release(); // lane security-switch
 				self::leave();
 				// All this takes some seconds, and it asks the website. GuardNgin still worked in those requests, and in the ones
 				// of visitors, so timers can be there again. This request still has the list of timers from its beginning.
@@ -475,7 +487,7 @@ class GuardNgin_Schedule {
 		$lock = GuardNgin_Lock::take();
 		$lock && GuardNgin_Steps::let_go(); // lane slow
 		// Not in the middle of a change that needs several requests either: both test the website.
-		if ( $lock && GuardNgin_Steps::going() ) {
+		if ( $lock && self::is_changing() ) {
 			GuardNgin_Lock::give( $lock );
 			$lock = '';
 		}
@@ -1031,7 +1043,7 @@ class GuardNgin_Schedule {
 	 *
 	 * After an hour a check goes on all the same, one part for each visitor as before 1.4.1: the old pictures of another
 	 * website can need the whole night. The old pictures do that after a day, and our team can read it in History. The test of
-	 * a change never waits, because it would be taken back.
+	 * a change never waits, because it would be taken back, or stand there without its test.
 	 *
 	 * @param string $hook Timer that called.
 	 * @return bool False = it is planned again.
@@ -1039,7 +1051,7 @@ class GuardNgin_Schedule {
 	public static function may( $hook ) {
 		$free  = false !== GuardNgin_Lock::pool();
 		$chain = self::chain();
-		if ( $free || GuardNgin_Steps::going() ) {
+		if ( $free || self::is_changing() ) {
 			$free && $chain['since'] && self::keep( array( 'since' => 0 ) );
 			return true;
 		}
@@ -1064,6 +1076,16 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * Is a change in the middle that needs several requests? Also the settings of a plugin and the change of the cache plugin,
+	 * which have timers of their own.
+	 *
+	 * @return bool
+	 */
+	private static function is_changing() {
+		return '' !== GuardNgin_Steps::going() || '' !== GuardNgin_Standard::at_work();
+	}
+
+	/**
 	 * The old pictures go on without the lock in this night. One line for our team in each night.
 	 *
 	 * @param int $last When that was written last.
@@ -1078,14 +1100,18 @@ class GuardNgin_Schedule {
 	 * This request does a part of the work, and the next part must come, also when nobody opens the website: with a page
 	 * cache the visitors get saved pages, and WordPress does not run for them. So the website calls itself at the end of
 	 * this request. Never in a request that a visitor waits for: with ALTERNATE_WP_CRON the timed jobs run in one.
+	 *
+	 * @return bool Will it do that?
 	 */
 	public static function follow() {
 		static $call = null;
-		if ( self::can_follow() ) {
-			$call = $call ? $call : GuardNgin_Quiet::hook( array( __CLASS__, 'call' ) );
-			remove_action( 'shutdown', $call, PHP_INT_MAX );
-			add_action( 'shutdown', $call, PHP_INT_MAX );
+		if ( ! self::can_follow() ) {
+			return false;
 		}
+		$call = $call ? $call : GuardNgin_Quiet::hook( array( __CLASS__, 'call' ) );
+		remove_action( 'shutdown', $call, PHP_INT_MAX );
+		add_action( 'shutdown', $call, PHP_INT_MAX );
+		return true;
 	}
 
 	/**
@@ -1121,7 +1147,8 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * Parts that are due now or after a breath: of the round, of the old pictures, and of new uploads.
+	 * Parts that are due now or after a breath: of the round, of the old pictures, of new uploads, of the settings of plugins, of the
+	 * change of the cache plugin and of the security plugin, of the move of the redirects, of a standard plugin that comes back, and of the fonts.
 	 *
 	 * @param float $more lane gentle: seconds that the website still rests. A part that waits for that is due too.
 	 * @return array Timers.
@@ -1129,7 +1156,7 @@ class GuardNgin_Schedule {
 	private static function due( $more = 0 ) {
 		self::read_timers();
 		$out = array();
-		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
+		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK, GuardNgin_Standard_Timer::OPEN, GuardNgin_Cache_Swap::HOOK, GuardNgin_Security_Swap::HOOK, /* lane back */ GuardNgin_Return::OPTION, GuardNgin_Standard_Timer::FONTS ) as $hook ) {
 			$next = wp_next_scheduled( $hook );
 			if ( $next && $next <= time() + self::BREATH + $more ) {
 				$out[] = $hook;
@@ -1149,9 +1176,11 @@ class GuardNgin_Schedule {
 	public static function call() {
 		$start = microtime( true );
 		$on    = '' !== GuardNgin_Steps::going();
+		// This one takes some minutes. So it breathes, but it does not rest: the website would stand there half changed.
+		$long  = ! $on && self::is_changing();
 		// may() found another request of this website at work. Is that one gone now?
 		GuardNgin_Lock::is_mine() && GuardNgin_Lock::pool();
-		$due   = $on || GuardNgin_Lock::pooled() ? self::due( GuardNgin_Pace::wait() ) : array();
+		$due   = $on || $long || GuardNgin_Lock::pooled() ? self::due( GuardNgin_Pace::wait() ) : array();
 		if ( ! $due || self::timer_is_busy() || ! self::one_more() ) {
 			GuardNgin_Lock::leave_pool();
 			return;
@@ -1159,8 +1188,8 @@ class GuardNgin_Schedule {
 		if ( ! $on ) {
 			// lane gentle: when this request has asked pages, it knows how the website feels. One more question would be one too many.
 			$feels = GuardNgin_Pace::felt();
-			if ( null === $feels && GuardNgin_Pace::is_long() ) {
-				$feels = ''; // It has only looked whether the rest is over.
+			if ( $long || ( null === $feels && GuardNgin_Pace::is_long() ) ) {
+				$feels = ''; // It is in the middle of a change, or it has only looked whether the rest is over.
 			} elseif ( null === $feels ) {
 				$feels = self::feels( true );
 			} else {

@@ -152,10 +152,44 @@ const GN_LOUD = array(
 	'redirect-suggest'         => 'none: these addresses were not found before either, and a person can choose the page',
 	'redirect-many'            => 'none: GuardNgin changed none of them, so visitors go the same way as before',
 	'content-sitemap'          => 'hidden from Google',
+	// 1.6.0: standard settings, cache plugins, and what the law asks for.
+	'security-plugin'          => 'a sign of a break-in',
+	'security-other'           => 'none: the other plugin protects the website, and it stays until the new one is on and tested', // lane security-switch.
+	'security-ad-links'        => 'none: an enquiry can get lost, but only our team can change a campaign or the rule. So it is a point under "For Innovative Hub" (decided on 2027-01-01)',
+	'standard-aios-list'       => 'a sign of a break-in',
+	'standard-aios-apps'       => 'a sign of a break-in',
+	'standard-aios-unlock'     => 'none: GuardNgin takes its own lock off at once, and until then only the login page can wait',
+	'standard-aios-lock'       => 'none: all pages open, only the login page waits for some time',
+	'standard-aios-ended'      => 'none: GuardNgin switches them off by itself', // lane score.
+	'standard-aios-waiting'    => 'none: these accounts came although nobody can register, so mostly robots, and the team looks at them', // lane score.
+	'standard-login-list'      => 'none: the login address works, only two plugins hide it',
+	'standard-login-anyway'    => 'none: the login address works, only two plugins hide it',
+	'standard-firewall-list'   => 'a sign of a break-in',
+	'standard-firewall-files'  => 'a sign of a break-in',
+	'standard-rocket-list'     => 'pages without an answer',
+	'standard-rocket-css'      => 'pages without an answer',
+	'standard-rocket-js'       => 'pages without an answer',
+	'standard-rocket-look'     => 'visitors see a missing file',
+	'law-number'               => 'none: it is about what the pages say',
+	'law-company'              => 'none: it is about what the pages say',
+	'law-policy'               => 'none: it is about what the pages say',
+	'law-policy-language'      => 'none: it is about what the pages say',
+	'law-policy-name'          => 'none: it is about what the pages say',
+	'law-policy-parts'         => 'none: it is about what the pages say',
+	'law-forms'                => 'none: it is about what the pages say',
+	'law-tracking'             => 'none: it is about what the pages say',
+	'law-shop'                 => 'none: it is about what the pages say',
+	'law-shop-language'        => 'none: it is about what the pages say',
 	// Only the owner can say it.
 	'settings-waiting-comments' => 'none: WordPress keeps them, and shows the number in its menu',
 	'settings-admin-email-waiting' => 'nobody confirms the new address',
 	// lane redirect
+	// lane backup
+	'backup-room'              => 'the last backup is too old',
+	'backup-account'           => 'the last backup is too old',
+	'backup-complete'          => 'the last backup is too old',
+	'backup-incomplete'        => 'the last backup is too old',
+	'backup-old-files'         => 'none: they only take space. When the backups do not fit because of it, backup-room says so',
 	'redirect-list'            => 'none: the list could not be read once. The redirects themselves go on, and a page that is missing is content-404-page',
 	'redirect-two'             => 'none: Redirection answers too, so every old address still leads to its page',
 );
@@ -206,11 +240,25 @@ function loud_cases() {
 	GuardNgin_Runner::load( 'backup' );
 	$active                               = get_option( 'active_plugins' );
 	$GLOBALS['options']['active_plugins'] = array();
+	// GuardNgin installs UpdraftPlus by itself, but not when somebody has switched it off.
+	$GLOBALS['options'][ GuardNgin_Standard_Timer::TIMES ] = array( 'updraftplus/updraftplus.php' => time() - DAY_IN_SECONDS );
 	$out['no backup at all']              = array( $one( GuardNgin_Check_Backup::run(), 'backup-plugin' ), $todo );
+	unset( $GLOBALS['options'][ GuardNgin_Standard_Timer::TIMES ] );
 	$GLOBALS['options']['active_plugins'] = array( 'updraftplus/updraftplus.php' );
 	$b                                    = GuardNgin_Check_Backup::run();
 	$out['a backup without all parts']    = array( $one( $b, 'backup-complete' ), $todo );
 	$out['nobody starts the backup']      = array( $one( $b, 'backup-schedule-database' ), $todo );
+	// lane backup: GuardNgin has tried it for a week, and our team knows it since 8 days.
+	$set                                  = array( 'nonce' => 'abcdef123456' );
+	foreach ( array( 'db', 'plugins', 'themes', 'uploads', 'others' ) as $part ) {
+		$set[ $part ] = 'loud-' . $part . '.zip';
+		is_dir( GuardNgin_Tools::updraft_dir() ) || mkdir( GuardNgin_Tools::updraft_dir(), 0777, true );
+		file_put_contents( GuardNgin_Tools::updraft_dir() . '/' . $set[ $part ], 'x' );
+	}
+	$GLOBALS['options']['updraft_backup_history'] = array( time() - 16 * DAY_IN_SECONDS => $set );
+	$out['the last backup is too old']    = array( $one( GuardNgin_Check_Backup::run(), 'backup-complete' ), $todo );
+	array_map( 'unlink', glob( GuardNgin_Tools::updraft_dir() . '/loud-*' ) );
+	unset( $GLOBALS['options']['updraft_backup_history'] );
 	$GLOBALS['options']['active_plugins'] = $active;
 
 	// The space.
@@ -251,6 +299,11 @@ function loud_cases() {
 	$out += array(
 		'the emails go to another place' => array( $t::item( 'email-mx-changed', 'ask', 'The mail server of the domain has changed' ), $todo ),
 		'the certificate'             => array( $t::item( 'security-ssl', 'ask', 'SSL is valid for 6 days' ) + array( 'now' => true ), $now ),
+		'a damaged backup'            => array( $t::item( 'backup-damaged', 'ask', 'Damaged files in the newest backup: 2' ), $todo ),
+		'a backup that cannot be opened' => array( $t::item( 'backup-opens', 'ask', 'Damaged files in the newest backup: 2' ), $todo ),
+		'a backup with less in it'    => array( $t::item( 'backup-smaller', 'ask', 'The newest backup is much smaller than the one before' ), $todo ),
+		'no schedule for the backup'  => array( $t::item( 'standard-updraft-list', 'ask', 'Settings of UpdraftPlus that are not as in the standard: 2', '', 'standard-updraft' ), $todo ),
+		'customers wait for an approval' => array( $t::item( 'standard-aios-approval', 'ask', 'New customers must wait for an approval before they can log in', '', 'standard-aios-approval' ) + array( 'now' => true ), $now ),
 		'a known hole'                => array( $t::item( 'updates-hole-plugin-some-gallery-2-1', 'ask', 'Known security hole: Some Gallery 2.0' ), $now ),
 		'a sign of a break-in'        => array( $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ), $now ),
 		'pages without an answer'     => array( $t::item( 'content-slow', 'ask', 'Pages that give no answer within 12 seconds: 2' ), $todo ),

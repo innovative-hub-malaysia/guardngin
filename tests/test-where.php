@@ -14,14 +14,30 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
  */
 function points() {
 	$out = array();
-	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-rocket-own.php' /* lane rocket-own */, GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php' /* lane names */, GUARDNGIN_DIR . 'includes/class-guardngin-names.php', GUARDNGIN_DIR . 'includes/class-guardngin-values.php' /* lane values */, GUARDNGIN_DIR . 'includes/class-guardngin-mail-why.php' /* lane 155 */, GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php' /* lane sender */, GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy,goes-backup}.php', GLOB_BRACE ) ) as $f ) {
+	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array( GUARDNGIN_DIR . 'includes/class-guardngin-rocket-own.php' /* lane rocket-own */, GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php' /* lane names */, GUARDNGIN_DIR . 'includes/class-guardngin-names.php', GUARDNGIN_DIR . 'includes/class-guardngin-values.php' /* lane values */, GUARDNGIN_DIR . 'includes/class-guardngin-mail-why.php' /* lane 155 */, GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php' /* lane sender */, GUARDNGIN_DIR . 'includes/class-guardngin-used-css.php', GUARDNGIN_DIR . 'includes/class-guardngin-headers.php', GUARDNGIN_DIR . 'includes/class-guardngin-https.php', GUARDNGIN_DIR . 'includes/class-guardngin-includes.php', GUARDNGIN_DIR . 'includes/class-guardngin-logins.php', GUARDNGIN_DIR . 'includes/class-guardngin-leftovers.php' ), array( /* lane cache */ GUARDNGIN_DIR . 'includes/class-guardngin-backup-look.php', /* lane standard */ GUARDNGIN_DIR . 'includes/class-guardngin-standard-rocket.php', /* lane redirect */ GUARDNGIN_DIR . 'includes/class-guardngin-redirect-care.php' ), /* lane calm */ glob( GUARDNGIN_DIR . 'includes/class-guardngin-{comments,aios-copies,rocket-look,idle,over,privacy,backup-space,backup-old,goes-backup}.php', GLOB_BRACE ) ) as $f ) {
 		foreach ( array_slice( preg_split( '~(?=::(?:item|tip)\()~', file_get_contents( $f ) ), 1 ) as $call ) {
 			if ( preg_match( '~^::item\(\s*\'([a-z0-9-]+)\'~', $call, $m ) ) {
 				$out[ $m[1] ] = ( isset( $out[ $m[1] ] ) ? $out[ $m[1] ] : '' ) . strtok( $call, "\n" );
 			}
 		}
+		// lane standard: the installer gets the id of its point from the check.
+		if ( preg_match( "~Standard_Install::points\( '\w+', '([a-z-]+)' \)~", file_get_contents( $f ), $m ) ) {
+			$out[ $m[1] ] = "'ask' 'fix'" . ( 'backup-plugin' === $m[1] ? '' : " 'who' => 'team'" );
+		}
 	}
-	return $out;
+	$out['standard-aios-waiting'] = "'ask' 'who' => 'team'"; // lane score.
+	$out['security-other']        = "'ask' 'fix' 'who' => 'team'"; // lane security-switch: its id is a constant.
+	// lane standard: these ids are put together from the name of the plugin. The backup is never for our team only.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-standard.php';
+	foreach ( array_keys( GuardNgin_Standard::PROFILES ) as $id ) {
+		$class = GuardNgin_Standard::profile( $id );
+		$team  = 'updraft' === $id ? '' : " 'who' => 'team'";
+		$out  += array( "standard-$id" => "'fix'", "standard-$id-list" => "'ask'$team" );
+		foreach ( $class::buttons() as $more => $b ) {
+			$out[ "standard-$id-$more" ] = "'ask'" . ( isset( $b['who'] ) && 'you' === $b['who'] ? '' : $team );
+		}
+	}
+	return $out + array( 'standard-aios-lock' => "'ask' 'who' => 'team'", 'security-ad-links' => "'ask' 'who' => 'team'" );
 }
 
 /**
@@ -53,6 +69,9 @@ group( 'where: every point is decided', static function () {
 	// A new point must be put in GuardNgin_Tools::WHERE, or here.
 	$inside = array(
 		'backup-plugin', 'backup-complete', 'backup-incomplete', 'backup-number', 'backup-space', 'backup-empty-files', 'backup-schedule-',
+		// lane cache
+		'backup-opens', 'backup-smaller', 'backup-damaged', 'cache-others',
+		// end of lane cache
 		'cache-works', 'cache-bloat', 'cache-divi',
 		'updates-core', 'updates-itself', 'updates-plugins', 'updates-unknown', 'updates-themes', 'updates-inactive', 'updates-not-needed', 'updates-extra-themes',
 		'updates-hole-',
@@ -65,7 +84,7 @@ group( 'where: every point is decided', static function () {
 		'updates-old',
 		'updates-old-unasked',
 		'updates-need-wordpress',
-		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-plugin', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-address', 'security-https-old', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
+		'security-display-name', 'security-subscribers', 'security-admins', 'security-user-admin', 'security-registration', 'security-default-role', 'security-file-edit', 'security-plugin', /* lane security-switch */ 'security-other', 'security-aios-on', 'security-aios-off', 'security-aios-keys', 'security-login-name', 'security-https-address', 'security-https-old', 'security-home-page', 'security-odd-content', 'security-updraftcentral',
 		'security-aios-firewall',
 		'security-old-logins',
 		'hacked-changed',
@@ -95,6 +114,14 @@ group( 'where: every point is decided', static function () {
 		'pictures-timer', 'pictures-remade', 'forms-where-', 'content-parts', // lane pictures-late
 		'maillog', 'maillog-login', 'maillog-enquiries',
 		'vault', 'vault-unsent', 'vault-partly', 'vault-past', 'vault-maybe', 'vault-unknown', 'vault-uncovered', 'vault-old', 'email-way',
+		// lane law.
+		'law-company', 'law-number', 'law-policy', 'law-policy-closed', 'law-policy-link', 'law-policy-language', 'law-policy-parts', 'law-policy-template', 'law-policy-name', 'law-forms', 'law-tracking', 'law-shop', 'law-shop-language', 'law-note', 'law-not-read', 'law-door',
+		// lanes standard and cache.
+		'standard-aios', 'standard-aios-list', 'standard-aios-approval', 'standard-aios-lock', 'standard-aios-unlock', 'standard-aios-apps', 'standard-firewall', 'standard-firewall-list', 'standard-firewall-files', 'standard-login', 'standard-login-list', 'standard-login-anyway',
+		'standard-updraft', 'standard-updraft-list', 'standard-rocket', 'standard-rocket-list', 'standard-rocket-css', 'standard-rocket-js', 'standard-rocket-look', 'security-ad-links',
+		'standard-aios-ended', 'standard-aios-waiting', // lane score.
+		// lane backup. It is the package of the customer: our team sells a larger one, or finds what takes the space.
+		'backup-room', 'backup-account', 'backup-old-files', 'standard-updraft-number',
 		// lane redirect.
 		'redirect-list', 'redirect-other', 'redirect-dead', 'redirect-circle', 'redirect-page', 'redirect-dark', 'redirect-suggest', 'redirect-two',
 		'redirect-many', // lane missing
@@ -248,6 +275,8 @@ group( 'where: command line and page', static function () {
 		'log'      => 'page', // Tab History.
 		'pictures' => 'page', // Points pictures-webp and pictures-saved.
 		'set'      => 'ajax_ignore', // And ajax_know.
+		'law'      => 'ajax_law', // lane law.
+		'backup'   => 'ajax_space', // lane backup.
 		'keep'     => 'ajax_ignore', // The reason comes only from here, and the page shows it.
 	);
 	$has  = array_map( static function ( $m ) {
