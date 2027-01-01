@@ -860,7 +860,7 @@ group( 'truth: the button "It is repaired"', static function () {
 	same( 'button: an ignored sign can be closed too', array( 1, 1, 1 ), $n( gn_board( $old ) ) );
 	GuardNgin_Settings::save( array( 'ignored' => array() ) );
 	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
-	same( 'button: the page looks again after it', 1, substr_count( $js, "'repaired' === what" ) );
+	same( 'button: the page looks again after it, also when the point says it already (lane kill)', 2, substr_count( $js, "'repaired' === what" ) );
 	same( 'button: the server knows it', true, method_exists( 'GuardNgin_Admin', 'ajax_repaired' ) );
 } );
 

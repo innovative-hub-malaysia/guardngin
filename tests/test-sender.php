@@ -75,6 +75,44 @@ function sender_dns( $dns, &$dark ) {
 	};
 }
 
+group( 'sender: asleep, as it is delivered', static function () {
+	same( 'asleep', true, GuardNgin_Sender::asleep() );
+	$hooks = static function () {
+		$GLOBALS['hooks'] = array();
+		GuardNgin_Sender::init();
+		return array_keys( $GLOBALS['hooks'] );
+	};
+	same( 'asleep: no hook', array(), $hooks() );
+	sender_on();
+	$was = $GLOBALS['options'][ GuardNgin_Sender::OPTION ];
+	same( 'asleep: a website where it was on sends as before', '', sender_mail( 'wordpress@example.com' ) );
+	$job  = new GuardNgin_Job();
+	$look = GuardNgin_Runner::load( 'vault' );
+	same( 'asleep: no point, and no question to DNS', array( array(), array() ), array( $look::sender( $job ), (array) $job->data ) );
+	$GLOBALS['sender_sent']  = array();
+	$GLOBALS['sender_takes'] = '__return_true';
+	$r                       = GuardNgin_Fixes::apply( 'sender-own', 'automatic' );
+	same( 'asleep: not by itself and not by hand, no email, no line', array( false, false, array(), array() ), array( GuardNgin_Fixes::is_mine( 'sender-own' ), $r['ok'], $GLOBALS['sender_sent'], GuardNgin_Fixes::log() ) );
+	same( 'asleep: the option stays', $was, $GLOBALS['options'][ GuardNgin_Sender::OPTION ] );
+
+	// The update from 1.5.9: the point and its button go at once.
+	$t = 'GuardNgin_Tools';
+	update_option( 'guardngin_results', array( 'vault' => array( 'time' => time(), 'items' => array( $t::item( 'email-sender', 'fix', 'x', '', 'sender-own' ), $t::item( 'vault-old', 'info', 'y' ) ) ) ) );
+	$GLOBALS['options'][ GuardNgin_Schedule::VERSION ] = '1.5.9';
+	$GLOBALS['stub_admin']                             = true;
+	GuardNgin_Schedule::upgrade();
+	$GLOBALS['stub_admin'] = false;
+	same( 'asleep: no old point after the update', array( 'vault-old' ), array_column( get_option( 'guardngin_results' )['vault']['items'], 'id' ) );
+	same( 'asleep: and the option is as it was', $was, $GLOBALS['options'][ GuardNgin_Sender::OPTION ] );
+
+	// A line of 1.5.9 in History.
+	update_option( GuardNgin_Fixes::LOG, array( array( 'key' => 'k', 'time' => time() - 60, 'fix' => 'sender-own', 'by' => 'automatic', 'ok' => true, 'message' => 'x', 'old' => array(), 'new' => array(), 'undone' => 0 ) ) );
+	$r = GuardNgin_Fixes::undo( 'k' );
+	same( 'asleep: its Undo works, and is remembered', array( true, 0, 'undone' ), array( $r['ok'], GuardNgin_Sender::state()['on'], GuardNgin_Fixes::off( 'sender-own' )['why'] ) );
+	GuardNgin_Sender::$awake = true;
+	same( 'the control: awake it has its hooks', array( 'phpmailer_init', 'wp_mail_succeeded', 'wp_mail_failed' ), $hooks() );
+} );
+
 group( 'sender: at each email', static function () {
 	sender_on();
 	same( 'the host sets nothing in this PHP', '', GuardNgin_Sender::hindered() );
@@ -264,5 +302,6 @@ group( 'sender: the test, and Undo', static function () {
 	same( 'SPF changed in between: no email at all', array( false, array() ), array( GuardNgin_Fixes::apply( 'sender-own', 'automatic' )['ok'], $GLOBALS['sender_sent'] ) );
 } );
 
+GuardNgin_Sender::$awake = false;
 unset( $GLOBALS['options'][ GuardNgin_Sender::OPTION ], $GLOBALS['options'][ GuardNgin_Fixes::OFF ], $GLOBALS['options'][ GuardNgin_Maillog::OPTION ], $GLOBALS['phpmailer'] );
 list( $GLOBALS['wpdb'], $GLOBALS['posts'], $GLOBALS['postmeta'] ) = $sender_was;

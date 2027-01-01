@@ -494,6 +494,10 @@ class GuardNgin_Old_Pictures {
 			}
 		);
 		$s['wrote'] += self::$wrote - $most;
+		if ( 'time' === $feels ) {
+			$s['tries'] = 0;
+			return self::late( $s, $feels );
+		}
 		if ( $feels ) {
 			$s['stop']  = $feels;
 			$s['tries'] = 0;
@@ -523,11 +527,11 @@ class GuardNgin_Old_Pictures {
 	 * @return bool More to do tonight?
 	 */
 	private static function late( &$s, $feels ) {
-		if ( 'site' === $feels && ++$s['late'] < self::LATE ) {
+		if ( 'down' !== $feels && ++$s['late'] < self::LATE ) {
 			$s['again'] = time() + GuardNgin_Schedule::REST;
 			return true;
 		}
-		$s['stop'] = $feels;
+		$s['stop'] = 'time' === $feels ? 'site' : $feels;
 		return false;
 	}
 

@@ -292,11 +292,13 @@ class GuardNgin_Steps {
 	 * again, and the change would stay without a proof. It is an open line as any other now: GuardNgin_Fixes::finish_open() tests it and
 	 * puts it back after some tries.
 	 *
+	 * One that waited for too long does not count any more, see kept(). It goes too, or it stays in the database for ever.
+	 *
 	 * The caller has the lock of GuardNgin, so no request is at work in it. One that was not killed says so at its end.
 	 */
 	public static function let_go() {
 		$work = self::$work ? null : self::kept();
-		if ( $work && self::NOTE === $work['open'] && $work['busy'] ) {
+		if ( $work ? self::NOTE === $work['open'] && $work['busy'] : ! self::$work && GuardNgin_Lock::fresh( self::OPTION ) ) {
 			delete_option( self::OPTION );
 		}
 	}

@@ -222,7 +222,7 @@ group( 'portal: shared rules and samples', static function () {
 		foreach ( $m[0] as $one ) {
 			// The point that it is said about: the last id before it.
 			preg_match_all( "~item\( '([a-z0-9-]+)'~", substr( $text, 0, $one[1] ), $id );
-			$now[] = end( $id[1] );
+			$id[1] && $now[] = end( $id[1] ); // lane kill: an answer of the page can have this word too, and there is no point before it.
 		}
 	}
 	$sent = array_filter( array_unique( array_merge( $all, $ours ) ), static function ( $id ) {

@@ -258,7 +258,7 @@ group( 'values: it does not work', static function () {
 	same( 'no: a page has an error: never again by itself', array( true, false, 'This page had an error with it: https://www.example.com/.' . $back, 0 ), $go( array( 'bad' => '/' ) ) );
 	same( 'no: the login has an error', array( true, false, 'This page had an error with it: https://www.example.com/wp-login.php.' . $back, 0 ), $go( array( 'bad' => '/wp-login.php' ) ) );
 	same( 'no: another value got lower', array( true, false, 'This value is lower with it: max_input_time.' . $back, 0 ), $go( array( 'has' => array( 'max_input_time' => '900' ) + VALUES_LOW, 'shift' => array( 'max_input_time' => '20' ) ) ) );
-	same( 'no: a visitor can open the file', array( true, false, 'On this server a visitor could open the file .user.ini.' . $back, 720 ), $go( array( 'open' => 'always' ) ) );
+	same( 'no: a visitor can open the file', array( true, false, 'On this server a visitor could open the file .user.ini, and no rule closes it.' . $back, 720 ), $go( array( 'open' => 'always' ) ) );
 	same( 'no: nothing stays open', array( false, false ), array( get_option( GuardNgin_Schedule::FIX_OPEN ), get_option( GuardNgin_Values::COPY ) ) );
 	same( 'no: a line that PHP cannot read', array( true, false, 'The file .user.ini has a line that PHP cannot read, or it counts only for one folder. So GuardNgin does not add anything to it.' . $back, 720 ), $go( array(), "a = 1\nthis is (broken\n" ) );
 	same( 'no: only for one folder', array( true, false, 720 ), array_values( array_diff_key( $go( array(), "a = 1\n[PATH=/home/x]\nb = 2\n" ), array( 2 => 1 ) ) ) );
@@ -383,13 +383,21 @@ group( 'values: a visitor must not open the file', static function () {
 	same( 'open: the file of somebody else too', array( true, 0600 ), array( raise_line()['ok'], fileperms( raise_ini() ) & 0777 ) );
 	$F::undo( $F::log()[0]['key'] );
 	same( 'open: Undo gives it its rights back', array( RAISE_AIOS, 0644 ), array( values_text(), fileperms( raise_ini() ) & 0777 ) );
-	// No clear answer: it asks again, and not for ever.
+	// No clear answer: nothing is written.
 	values_site( array( 'open' => 'late' ) );
+	$r = values_go();
+	same( 'open: nobody knows it: nothing is written, and the next night', array( false, null, false, 1 ), array( $r['ok'], values_text(), $F::is_open( GuardNgin_Values::FIX ), preg_match( '~^The website gave no clear answer to its own server\. Everything is as before\.~', $r['message'] ) ) );
+	// The answer is missing only after the lines were written: it asks again, and not for ever.
+	values_site();
 	values_go();
+	$log = $F::log();
+	unset( $log[ count( $log ) - 1 ]['new']['shut'] );
+	update_option( $F::LOG, $log );
+	$GLOBALS['values']['open'] = 'late';
 	for ( $n = 0; $n < 20 && $F::is_open( GuardNgin_Values::FIX ); $n++ ) {
 		raise_later();
 	}
-	same( 'open: nobody knows it: back', array( true, false, null ), array( $n < 12, raise_line()['ok'], values_text() ) );
+	same( 'open: nobody knows it after that: back', array( true, false, null ), array( $n > 0 && $n < 12, raise_line()['ok'], values_text() ) );
 } );
 
 group( 'values: PHP is killed', static function () {

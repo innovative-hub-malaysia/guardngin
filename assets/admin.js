@@ -376,6 +376,25 @@
 		} );
 	}
 
+	// lane kill. The same behind the page, when it says already what a person has done. Nobody waits for it: with the next click it ends.
+	function behind( module, more, left ) {
+		if ( busy || ! left ) {
+			return;
+		}
+		send( 'check', { module: module, start: more ? '' : 1 } ).then( function ( r ) {
+			if ( busy || ! r.success ) {
+				return;
+			}
+			if ( r.data.busy || r.data.more ) {
+				wait( r.data.busy ? 3 : 1 ).then( function () {
+					behind( module, more || r.data.more, left - 1 );
+				} );
+				return;
+			}
+			put( r.data );
+		} );
+	}
+
 	function say( text ) {
 		document.getElementById( 'gn-progress' ).textContent = text;
 	}
@@ -608,7 +627,7 @@
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '[data-do]' );
 		var row = e.target.closest( '.gn-area > summary' );
-		var card, module, what, key;
+		var card, module, what, key, later;
 		if ( row ) {
 			e.preventDefault();
 			show( row.parentNode );
@@ -654,6 +673,11 @@
 						button.replaceWith( 'Taken back' );
 					}
 				}
+				// lane kill: the points say it already. Only a sign that was marked as repaired is looked for once more.
+				if ( r.success && r.data.now ) {
+					later = 'repaired' === what;
+					return;
+				}
 				// Also when it did not work: then the point can say something else now, and nothing is tried twice.
 				// Not when the fix has ended the login of this page: its next request would be refused.
 				if ( ( 'fix' === what || 'know' === what || 'knowall' === what || 'repaired' === what || 'meant' === what || ( 'undo' === what && board ) ) && ! ( r.success && r.data.login ) ) {
@@ -672,6 +696,9 @@
 			busy = false;
 			root.removeAttribute( 'aria-busy' );
 			button.removeAttribute( 'aria-disabled' );
+			if ( later ) {
+				behind( module, false, 40 );
+			}
 		} );
 	} );
 }() );

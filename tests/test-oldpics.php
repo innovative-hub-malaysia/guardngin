@@ -563,6 +563,19 @@ oldpics( 'time', static function () {
 	same( 'time: ten seconds at most', array( 10 ), array_values( array_unique( array_slice( $asked, 1 ) ) ) + array( 10 ) );
 } );
 
+oldpics( 'cut', static function () use ( $O ) {
+	$GLOBALS['server'] = static function () {
+		return new WP_Error( 'x', 'cURL error 28: Operation timed out' );
+	};
+	$bad = static function () {
+		$c = get_option( GuardNgin_Schedule::CHAIN );
+		return ! empty( $c['bad'] );
+	};
+	same( 'cut: this request had too little time, so later, and nothing bad is written down', array( true, '', true, false ), array( part( 16 ), $O::state()['stop'], $O::state()['again'] > time(), $bad() ) );
+	old_state( array( 'again' => 0 ) );
+	same( 'cut: no answer in the whole time is one', array( false, 'down', true ), array( part( 100 ), $O::state()['stop'], $bad() ) );
+} );
+
 oldpics( 'names', static function () use ( $P ) {
 	// Many servers run PHP without a language. There basename() of PHP 7.4 drops letters at the start of a name.
 	$was   = setlocale( LC_ALL, '0' );

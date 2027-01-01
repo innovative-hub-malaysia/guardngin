@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -130,6 +130,9 @@ class GuardNgin_Fixes {
 
 	/** The line of the fix that runs now. @var array|null */
 	private static $line = null;
+
+	/** lane kill: the option OFF from before an Undo. Null = it has not begun. @var array|null */
+	private static $before = null;
 
 	/** What a point says about an automatic fix => the same when it only runs after a click. */
 	const PROMISES = array(
@@ -374,7 +377,7 @@ class GuardNgin_Fixes {
 	public static function done_for( $card, $time ) {
 		$out = array();
 		foreach ( self::log() as $l ) {
-			if ( isset( $l['card'] ) && $l['card'] === $card && $l['ok'] && ! $l['undone'] && $l['time'] > $time - 10 * MINUTE_IN_SECONDS ) {
+			if ( isset( $l['card'] ) && $l['card'] === $card && $l['ok'] && ! $l['undone'] && empty( $l['quiet'] ) && $l['time'] > $time - 10 * MINUTE_IN_SECONDS ) {
 				$out[] = $l['message'];
 			}
 		}
@@ -518,7 +521,7 @@ class GuardNgin_Fixes {
 	/**
 	 * Why does this automatic fix not run here?
 	 *
-	 * The rules in uploads/.htaccess are not here: GuardNgin_Rules remembers that itself, and the point says it.
+	 * The rules in uploads/.htaccess are here only when PHP was killed in an Undo: GuardNgin_Rules remembers that itself, and the point says it.
 	 *
 	 * @param string $id Fix.
 	 * @return array|null why (undone, failed, done = a careful one that worked), time, message. Null = it runs.
@@ -737,7 +740,8 @@ class GuardNgin_Fixes {
 	 * @param bool   $night   Is it one that is tried again every night?
 	 */
 	private static function stop( $id, $why, $message = '', $until = 0, $night = false ) {
-		if ( empty( self::all()[ $id ]['auto'] ) || isset( self::RULES[ $id ] ) ) {
+		// lane kill: of a rule only the intention of an Undo is here, until GuardNgin_Rules remembers it or the rule works again.
+		if ( empty( self::all()[ $id ]['auto'] ) || ( isset( self::RULES[ $id ] ) && ! in_array( $why, array( 'undone', '' ), true ) ) ) {
 			return;
 		}
 		$all = get_option( self::OFF, array() );
@@ -805,7 +809,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function apply( $id, $by = '', $card = '', $twice = false ) {
 		$all = self::all();
-		if ( ! isset( $all[ $id ] ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
+		if ( ! isset( $all[ $id ] ) || self::sleeps( $id ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
@@ -817,6 +821,7 @@ class GuardNgin_Fixes {
 			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
 			return array( 'ok' => false, 'message' => self::busy() );
 		}
+		self::complete(); // lane kill
 		$open = self::open_lines();
 		if ( isset( $open[ $id ] ) && $going !== $id ) { // lane slow: its test goes on in this request.
 			return self::end_line( $open[ $id ], self::KILLED );
@@ -959,7 +964,9 @@ class GuardNgin_Fixes {
 		$again = 'automatic' === $by && ! empty( $r['unsure'] ) && self::was_unsure( $id, $line['key'], $r['message'] );
 		// Only done again, such as a rule that "Clear cache" deletes every day: the line of the first time and its Undo stay.
 		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id, $line['key'] );
-		unset( $r['quiet'] );
+		// Nothing was there to do any more: no line for that either.
+		$same = $same || ! empty( $r['none'] );
+		unset( $r['quiet'], $r['none'] );
 		// lane names: one fix for several people, and each of them has a line with its own Undo. The same keys when this is done twice.
 		$each = isset( $r['each'] ) ? $r['each'] : array();
 		unset( $r['each'] );
@@ -968,18 +975,71 @@ class GuardNgin_Fixes {
 			self::drop( $id );
 			$r = array_diff_key( $r, array( 'old' => 1, 'new' => 1 ) );
 		}
-		self::write( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ) );
-		self::stop( $id, $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night );
-		self::settled();
+		// lane kill: first the lines of the single people, and then everything that follows, together with the end.
+		$title = self::all()[ $id ]['title'];
+		$say   = $again || $same ? array() : array( array( $title . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $by, 'message' => $r['message'] ) ) );
+		foreach ( $each as $n => $one ) { // lane names
+			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
+			$say[] = array( $title, array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
+		}
+		self::end( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ), array( $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night ), $say );
 		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
 		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
 		GuardNgin_Values::FIX === $id && GuardNgin_Values::look(); // lane values
-		$again || $same || GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'] . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $line['by'], 'message' => $r['message'] ) );
-		foreach ( $each as $n => $one ) { // lane names
-			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
-			GuardNgin_Events::add( 'fix', $id, 'info', self::all()[ $id ]['title'], array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
-		}
+		self::tell( $line['key'] );
 		return $r;
+	}
+
+	/**
+	 * lane kill: write the end of a fix, or of its Undo, and with it what has to follow: the note whether it runs again by itself, and the
+	 * line in History. When PHP is killed before both are there, the next request does it: see complete().
+	 *
+	 * @param array $line Line of the log.
+	 * @param array $off  For stop(): why, message, until, night.
+	 * @param array $say  Lines for History, each with title and data.
+	 * @param array $log  The log, when other lines of it change too. Null = as it is.
+	 */
+	private static function end( $line, $off, $say, $log = null ) {
+		get_option( GuardNgin_Schedule::FIX_OPEN ) || update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		$line['end'] = array( 'time' => time(), 'off' => $off, 'say' => $say );
+		self::write( $line, $log );
+		self::stop( $line['fix'], ...$off );
+	}
+
+	/**
+	 * lane kill: the lines in History that end() promised, and then the promise goes.
+	 *
+	 * @param string $key   Key of the line.
+	 * @param bool   $later Is this another request? Then PHP can have been killed right after one of them, and it is there already.
+	 */
+	private static function tell( $key, $later = false ) {
+		$line = current( wp_list_filter( self::log(), array( 'key' => $key ) ) );
+		if ( ! $line || empty( $line['end'] ) ) {
+			return;
+		}
+		$there = array();
+		foreach ( $later ? GuardNgin_Events::all( $line['end']['time'], 0 ) : array() as $e ) {
+			$there[] = array( $e['id'], $e['data'] );
+		}
+		foreach ( $line['end']['say'] as $one ) {
+			in_array( array( $line['fix'], $one[1] ), $there, true ) || GuardNgin_Events::add( 'known-admin' === $line['fix'] ? 'user' : 'fix', $line['fix'], 'info', $one[0], $one[1] );
+		}
+		// Something between both can have changed the line.
+		unset( $line['end'] );
+		self::write( $line );
+		self::settled();
+	}
+
+	/**
+	 * lane kill: PHP was killed after the end of a fix was written. Do what follows from it. The caller has the lock.
+	 */
+	private static function complete() {
+		foreach ( self::log() as $line ) {
+			if ( ! empty( $line['end'] ) ) {
+				self::stop( $line['fix'], ...$line['end']['off'] );
+				self::tell( $line['key'], true );
+			}
+		}
 	}
 
 	/**
@@ -1064,6 +1124,7 @@ class GuardNgin_Fixes {
 	 * End the fixes in which PHP was killed after the change. The caller has the lock.
 	 */
 	public static function finish_open() {
+		self::complete(); // lane kill
 		foreach ( self::open_lines() as $line ) {
 			self::end_line( $line, self::KILLED );
 		}
@@ -1130,9 +1191,9 @@ class GuardNgin_Fixes {
 		return array( 'ok' => true, 'message' => $r['message'] );
 	}
 
-	/** No line is open any more: the mark for it goes. */
+	/** No line is open any more, and nothing has to follow: the mark for it goes. */
 	private static function settled() {
-		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() ) {
+		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() && ! array_filter( array_column( self::log(), 'end' ) ) ) {
 			delete_option( GuardNgin_Schedule::FIX_OPEN );
 		}
 	}
@@ -1282,7 +1343,7 @@ class GuardNgin_Fixes {
 		self::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => $one ? array() : null, 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
 		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator confirmed their own account as known' : ( $one ? 'An administrator was confirmed as known' : 'Administrators were confirmed as known: ' . count( $logins ) ), array( 'login' => $who, 'by' => $line['by'] ) );
 		self::changed_now();
-		return array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ) . ' Undo is in History.' );
+		return array( 'ok' => true, 'message' => 'Saved. ' . $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ) . ' Undo is in History.' );
 	}
 
 	/**
@@ -1426,8 +1487,16 @@ class GuardNgin_Fixes {
 		return md5( self::seen( $i ) . '|' . ( isset( $i['time'] ) ? (int) $i['time'] : 0 ) );
 	}
 
-	/** The point about changes past WordPress says at once what a person has just confirmed. */
+	/**
+	 * The points about administrators and about changes past WordPress say at once what a person has just confirmed or taken back. Only
+	 * from the database: on a slow website nobody waits for a check.
+	 */
 	private static function changed_now() {
+		// lane kill
+		$class = GuardNgin_Runner::load( 'security' );
+		foreach ( $class::admins() as $i ) {
+			'security-admins' === $i['id'] && GuardNgin_Runner::replace( 'security', $i );
+		}
 		GuardNgin_Runner::replace( 'hacked', self::changes() );
 	}
 
@@ -1445,9 +1514,10 @@ class GuardNgin_Fixes {
 	 * Add a line to the log, or replace the line with the same key.
 	 *
 	 * @param array $line Line.
+	 * @param array $log  The log, when other lines of it change too.
 	 */
-	private static function write( $line ) {
-		$log = self::log();
+	private static function write( $line, $log = null ) {
+		$log = null === $log ? self::log() : $log;
 		$n   = array_search( $line['key'], array_column( $log, 'key' ), true );
 		if ( false === $n ) {
 			$log[] = $line;
@@ -1472,7 +1542,6 @@ class GuardNgin_Fixes {
 			if ( $id === $log[ $n ]['fix'] ) {
 				if ( ! $log[ $n ]['undone'] ) {
 					$log[ $n ] = array_merge( $log[ $n ], array( 'ok' => $ok, 'message' => $message, 'old' => (array) $log[ $n ]['old'], 'new' => null === $new ? (array) $log[ $n ]['new'] : $new ) );
-					update_option( self::LOG, $log, false );
 					// lane clean: an automatic one that did not work is tried again after some days, and one that worked is not off.
 					// What is too large for the copy is too large after some days too.
 					// lane slow: no answer of the website says nothing about the clean-up, so the next night tries it again, for a week.
@@ -1480,7 +1549,9 @@ class GuardNgin_Fixes {
 					foreach ( $log as $l ) {
 						$night = $night && ! ( $l['fix'] === $id && ! $l['ok'] && $l['time'] < time() - WEEK_IN_SECONDS && $l['time'] > time() - 2 * WEEK_IN_SECONDS && preg_match( '~gave no answer~', $l['message'] ) );
 					}
-					self::stop( $id, $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : self::until( $id, $night ? 'night' : true ), $night );
+					self::end( $log[ $n ], array( $ok ? '' : 'failed', $message, $ok || strpos( $message, GuardNgin_Clean::SIZE ) ? 0 : self::until( $id, $night ? 'night' : true ), $night ), array( array( $message, array( 'ok' => $ok ) ) ) ); // lane kill
+					self::tell( $log[ $n ]['key'] );
+					return;
 				}
 				break;
 			}
@@ -1497,7 +1568,13 @@ class GuardNgin_Fixes {
 	public static function undo( $key ) {
 		return GuardNgin_Events::own(
 			static function () use ( $key ) {
-				return self::put_back( $key );
+				self::complete(); // lane kill
+				self::$before = null;
+				$r            = self::put_back( $key );
+				if ( ! $r['ok'] && null !== self::$before ) {
+					update_option( self::OFF, self::$before, false ); // Nothing was taken back, so nothing is remembered.
+				}
+				return $r;
 			},
 			'undo'
 		);
@@ -1510,7 +1587,17 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	public static function is_mine( $id ) {
-		return ! in_array( $id, self::HTTPS, true ) || wp_doing_cron();
+		return ( ! in_array( $id, self::HTTPS, true ) || wp_doing_cron() ) && ! self::sleeps( $id );
+	}
+
+	/**
+	 * lane sender: is this a fix that GuardNgin does not use now? It stays in the list for its lines in History and their Undo.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function sleeps( $id ) {
+		return 'sender-own' === $id && ( ! is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) || GuardNgin_Sender::asleep() );
 	}
 
 	/**
@@ -1563,6 +1650,13 @@ class GuardNgin_Fixes {
 			if ( $busy ) {
 				return array( 'ok' => false, 'message' => $busy );
 			}
+			// lane kill: a person does not want this. That is written before the first change: when PHP is killed in the middle, GuardNgin would
+			// do it again by itself. Not for the names: each of them has its turn only once, and the others still get another one.
+			$off = get_option( self::OFF, array() );
+			foreach ( GuardNgin_Names::FIX === $line['fix'] ? array() : ( in_array( $line['fix'], self::HTTPS, true ) ? self::HTTPS : array( $line['fix'] ) ) as $id ) {
+				self::stop( $id, 'undone' );
+			}
+			self::$before = $off;
 			if ( isset( self::RULES[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rules::undo( self::RULES[ $line['fix'] ] );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
@@ -1604,8 +1698,7 @@ class GuardNgin_Fixes {
 				foreach ( $log as $k => $one ) {
 					$log[ $k ]['undone'] = in_array( $one['fix'], array_merge( self::HTTPS, array( 'uploads-https' ) ), true ) && $one['ok'] && ! $one['undone'] ? time() : $one['undone'];
 				}
-				update_option( self::LOG, $log, false );
-				return self::undone( $n, $r['message'] );
+				return self::undone( $n, $r['message'], $log );
 			}
 			if ( 'cache-no-php' === $line['fix'] ) {
 				$r = GuardNgin_Cache_Rule::open( $line['new']['folders'] );
@@ -1632,9 +1725,8 @@ class GuardNgin_Fixes {
 				// The line stays open for the others: their copies are still there, and only this line leads to them.
 				$log[ $n ]['old']['files'] = $r['open'];
 				$log[ $n ]['message']     .= ' Undo of ' . wp_date( 'Y-m-d' ) . ': ' . $r['message'];
-				update_option( self::LOG, $log, false );
-				self::stop( $line['fix'], 'undone' );
-				GuardNgin_Events::add( 'fix', $line['fix'], 'info', 'Taken back, but not for all files: ' . $all[ $line['fix'] ]['title'], array( 'by' => self::who() ) );
+				self::end( $log[ $n ], array( 'undone' ), array( array( 'Taken back, but not for all files: ' . $all[ $line['fix'] ]['title'], array( 'by' => self::who() ) ) ) ); // lane kill
+				self::tell( $key );
 				return array( 'ok' => true, 'message' => $r['message'] );
 			}
 			// lane memory
@@ -1678,9 +1770,7 @@ class GuardNgin_Fixes {
 			}
 			if ( GuardNgin_Names::FIX === $line['fix'] ) {
 				$r = GuardNgin_Names::undo( $line );
-				$r = $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
-				$r['ok'] && self::stop( $line['fix'], '' ); // Only for this person. The others still get another name.
-				return $r;
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
@@ -1691,7 +1781,9 @@ class GuardNgin_Fixes {
 					}
 				}
 				GuardNgin_Settings::save( array( 'approved_admins' => $list ) );
-				return self::undone( $n, 'Not known any more: ' . implode( ', ', (array) $line['new']['login'] ) . '.' );
+				$r = self::undone( $n, 'Not known any more: ' . implode( ', ', (array) $line['new']['login'] ) . '.' );
+				self::changed_now(); // lane kill
+				return $r + array( 'now' => true );
 			}
 			foreach ( $line['new'] as $option => $value ) {
 				if ( (string) get_option( $option ) !== (string) $value ) {
@@ -1711,15 +1803,17 @@ class GuardNgin_Fixes {
 	 *
 	 * @param int    $n       Place in the log.
 	 * @param string $message Text for the person.
+	 * @param array  $log     The log, when more lines of it change. Null = as it is.
 	 * @return array ok, message.
 	 */
-	private static function undone( $n, $message ) {
-		$log                 = self::log();
+	private static function undone( $n, $message, $log = null ) {
+		$log                 = null === $log ? self::log() : $log;
 		$log[ $n ]['undone'] = time();
-		update_option( self::LOG, $log, false );
-		$id = $log[ $n ]['fix'];
-		self::stop( $id, 'undone' );
-		GuardNgin_Events::add( 'known-admin' === $id ? 'user' : 'fix', $id, 'info', 'Taken back: ' . self::all()[ $id ]['title'], array( 'by' => self::who() ) );
+		$id                  = $log[ $n ]['fix'];
+		// lane kill: GuardNgin_Rules remembers the rules in uploads/.htaccess by itself now. A name is taken back only for one person.
+		$why = isset( self::RULES[ $id ] ) || GuardNgin_Names::FIX === $id ? '' : 'undone';
+		self::end( $log[ $n ], array( $why ), array( array( 'Taken back: ' . self::all()[ $id ]['title'], array( 'by' => self::who() ) ) ), $log );
+		self::tell( $log[ $n ]['key'] );
 		return array( 'ok' => true, 'message' => $message );
 	}
 
@@ -1822,7 +1916,10 @@ class GuardNgin_Fixes {
 	private static function do_expired_transients() {
 		$before = GuardNgin_Tools::expired_transients();
 		delete_expired_transients( true );
-		return array( 'ok' => true, 'message' => 'Deleted ' . max( 0, $before - GuardNgin_Tools::expired_transients() ) . ' expired entries.' );
+		$n = $before - GuardNgin_Tools::expired_transients();
+		return $n > 0
+			? array( 'ok' => true, 'message' => 'Deleted ' . $n . ' expired entries.' )
+			: array( 'ok' => true, 'message' => 'WordPress has deleted the expired data already.', 'none' => true );
 	}
 
 	/**

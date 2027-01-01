@@ -250,6 +250,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'card', 'owner',
 	// lane values
 	'values',
+	// lane kill: needs rules, join and house before it.
+	'kill',
 	// lane slow
 	'slow',
 	// lane names
@@ -259,6 +261,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'old-ini',
 	// lane log: needs clean before it.
 	'safe',
+	// needs headers before it.
+	'ini-rule',
 	// lane lost
 	'lost',
 	// lane sender

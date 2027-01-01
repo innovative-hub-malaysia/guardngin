@@ -356,6 +356,16 @@ group( 'one card: the fixes run at once', static function () {
 	list( , $r ) = page_asks( 'fixes', array( 'module' => 'housekeeping' ) );
 	same( 'at once: one try', array( false, array(), 1 ), array( $r['more'], $r['again'], count( GuardNgin_Fixes::log() ) ) );
 
+	// WordPress was faster: a line in the log, so that this round does not try it once more, but none that a person sees.
+	$keep = $GLOBALS['options'];
+	delete_option( GuardNgin_Fixes::LOG );
+	$n = count( GuardNgin_Events::all() );
+	card_checked( 'housekeeping', array( $many ), time() - 5 );
+	list( $ok, $r ) = page_asks( 'fixes', array( 'module' => 'housekeeping' ) );
+	same( 'at once: nothing was there any more, and nothing is said', array( true, false, $n, 0 ), array( $ok, isset( $r['message'] ), count( GuardNgin_Events::all() ), substr_count( GuardNgin_Admin::card( 'housekeeping' ), 'Fixed by itself' ) ) );
+	same( 'at once: and it is not tried again', array( 1, array() ), array( count( GuardNgin_Fixes::log() ), page_asks( 'fixes', array( 'module' => 'housekeeping' ) )[1]['again'] ) );
+	$GLOBALS['options'] = $keep;
+
 	// After the check that follows.
 	card_checked( 'housekeeping', array( $t::item( 'house-transients', 'ok', 'Expired temporary data: 0' ) ) );
 	$card = GuardNgin_Admin::card( 'housekeeping' );

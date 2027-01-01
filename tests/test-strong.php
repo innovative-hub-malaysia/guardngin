@@ -130,7 +130,7 @@ group( 'strong: an account with rights that somebody wrote into the database', s
 	login_as( 1 );
 	$r = GuardNgin_Fixes::know( 'buyer' );
 	login_as( 0 );
-	same( 'strong: the button works', array( true, 'buyer is a known administrator now. Undo is in History.' ), array( $r['ok'], $r['message'] ) );
+	same( 'strong: the button works', array( true, 'Saved. buyer is a known administrator now. Undo is in History.' ), array( $r['ok'], $r['message'] ) );
 	same( 'strong: then it is known', array( 'security-admins' => 'All administrators are known: 2' ), strong_points()[0] );
 	$GLOBALS['people'][7]->hidden = true;
 	same( 'strong: a hack hides it in the list of users', true, isset( strong_points()[0]['security-hidden-admin'] ) );

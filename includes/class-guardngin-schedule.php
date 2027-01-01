@@ -268,7 +268,13 @@ class GuardNgin_Schedule {
 		// lane values
 		$left = is_multisite() && ! is_main_site() ? array() : GuardNgin_Values::out();
 		if ( $left ) {
-			GuardNgin_Events::add( 'guard', 'left-values', 'todo', 'Lines of GuardNgin with PHP values are still in a file', array( 'what' => 'WordPress could not change this: ' . implode( ', ', $left ) . '. Ask the hosting company to take out the lines from "; BEGIN GuardNgin values" to "; END GuardNgin values". No page breaks because of them.' ) );
+			// The values are still in the file, so visitors must not read it: the rule stays too.
+			$left = array_merge( $left, GuardNgin_Ini_Rule::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) ) ? array( GuardNgin_Headers::file() ) : array() );
+		} elseif ( ! GuardNgin_Ini_Rule::leave() ) {
+			$left = array( GuardNgin_Headers::file() );
+		}
+		if ( $left ) {
+			GuardNgin_Events::add( 'guard', 'left-values', 'todo', 'Lines of GuardNgin with PHP values are still in a file', array( 'what' => 'WordPress could not change this: ' . implode( ', ', $left ) . '. Ask the hosting company to take out the lines from "; BEGIN GuardNgin values" to "; END GuardNgin values", and from "# BEGIN GuardNgin settings files" to "# END GuardNgin settings files". No page breaks because of them.' ) );
 		}
 	}
 
@@ -549,6 +555,14 @@ class GuardNgin_Schedule {
 				guardngin_load_checks();
 				version_compare( $was, '1.5.5', '<' ) || GuardNgin_Breaks::upgrade();
 				update_option( GuardNgin_Pace::OPTION, array(), false );
+			}
+			// lane sender: 1.5.9 had a point about it. Without this its button would stay until the next check.
+			if ( GuardNgin_Sender::asleep() ) {
+				$kept = get_option( 'guardngin_results' );
+				if ( is_array( $kept ) && isset( $kept['vault']['items'] ) && is_array( $kept['vault']['items'] ) ) {
+					$kept['vault']['items'] = array_values( wp_list_filter( $kept['vault']['items'], array( 'id' => 'email-sender' ), 'NOT' ) );
+					update_option( 'guardngin_results', $kept, false );
+				}
 			}
 			$again = version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::forget_server();
 			$look  = ! $again && version_compare( $was, '1.3.1', '<' ) && GuardNgin_Rules::is_behind();
@@ -1101,7 +1115,7 @@ class GuardNgin_Schedule {
 	 *
 	 * @param bool       $again Ask in any case. Otherwise a good answer counts for some seconds.
 	 * @param float|null $left  Seconds that the caller still has. The question and one redirect end in them.
-	 * @return string site = slower than usual, down = no good answer, or empty.
+	 * @return string site = slower than usual, down = no good answer, time = the caller had too little time to wait for it, or empty.
 	 */
 	public static function feels( $again = false, $left = null ) {
 		$chain = self::chain();
@@ -1114,9 +1128,13 @@ class GuardNgin_Schedule {
 		// lane slow: but as long as a page needs here while nobody knows the usual time. With 5 seconds a website that needs 7 never had one,
 		// and a round went on only when somebody came.
 		$wait  = $usual ? min( 15, max( 5, 3 * $usual ) ) : GuardNgin_Pace::patience();
+		$full  = $wait;
 		$wait  = null === $left ? $wait : min( $wait, max( 1, $left / 2 ) );
 		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $wait, 'redirection' => 1 ) );
 		$used  = microtime( true ) - $start;
+		if ( ! $r['code'] && $r['slow'] && $wait < $full ) {
+			return 'time'; // Cut off before a page has had its usual time. That says nothing about the website, so nothing is written down.
+		}
 		if ( ! $r['code'] || $r['code'] >= 500 ) {
 			self::keep( array( 'bad' => time(), 'code' => $r['code'] ) );
 			return 'down';

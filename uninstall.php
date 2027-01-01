@@ -132,7 +132,8 @@ if ( is_file( __DIR__ . '/includes/class-guardngin-memory.php' ) ) {
 // lane values: its lines in .user.ini.
 if ( is_file( __DIR__ . '/includes/class-guardngin-values.php' ) ) {
 	require_once __DIR__ . '/includes/class-guardngin-values.php';
-	GuardNgin_Values::out();
+	// While its lines are still in the file, the rule that closes the file stays.
+	! GuardNgin_Values::out() && class_exists( 'GuardNgin_Headers', false ) && class_exists( 'GuardNgin_Ini_Rule', false ) && GuardNgin_Ini_Rule::leave();
 }
 
 if ( is_multisite() ) {

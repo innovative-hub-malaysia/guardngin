@@ -724,6 +724,15 @@ class GuardNgin_Runner {
 			return $result;
 		}
 		$all         = self::kept();
+		// lane kill: a person has pressed a button while this check was under way. What was written then is newer than what the check has
+		// seen before that. Not for a sign that was marked as repaired: that the check has found it again counts.
+		$old = array_column( isset( $all[ $id ]['items'] ) ? $all[ $id ]['items'] : array(), null, 'id' );
+		foreach ( $result['items'] as $n => $i ) {
+			$was = isset( $old[ $i['id'] ]['time'], $i['time'] ) ? $old[ $i['id'] ] : null;
+			if ( $was && $was['time'] > $i['time'] && $was['time'] <= time() && self::MARKED !== $was['title'] ) {
+				$result['items'][ $n ] = $was;
+			}
+		}
 		$new         = self::gaps( $result['items'], isset( $all[ $id ]['items'] ) ? $all[ $id ]['items'] : array() );
 		$new['lost'] = array_unique( array_merge( isset( $all[ $id ]['lost'] ) ? $all[ $id ]['lost'] : array(), $new['lost'] ) );
 		$result      = array( 'items' => $new['items'] ) + ( $new['lost'] ? array( 'lost' => $new['lost'] ) : array() ) + $result;
@@ -1206,6 +1215,7 @@ class GuardNgin_Runner {
 		self::tell( $before, $problems, $solved );
 		GuardNgin_Copies::expire();
 		GuardNgin_Logs::rest(); // lane log
+		GuardNgin_Ini_Rule::rest();
 		if ( $kind ) {
 			GuardNgin_Schedule::ended( $kind );
 		}

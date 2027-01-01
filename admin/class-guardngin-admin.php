@@ -190,7 +190,7 @@ class GuardNgin_Admin {
 			$data['done'] = GuardNgin_Fixes::did(); // lane 155
 		} else {
 			$log = GuardNgin_Fixes::log();
-			if ( $data['more'] && ! GuardNgin_Fixes::$fresh && end( $log )['ok'] ) {
+			if ( $data['more'] && ! GuardNgin_Fixes::$fresh && end( $log )['ok'] && empty( end( $log )['quiet'] ) ) {
 				$data['message'] = 'Fixed by itself: ' . end( $log )['message'];
 			}
 		}
@@ -256,6 +256,9 @@ class GuardNgin_Admin {
 		self::allowed();
 		$lock = self::begin();
 		$r    = GuardNgin_Fixes::undo( self::post( 'key' ) );
+		if ( $r['ok'] && ! empty( $r['now'] ) && self::post( 'place' ) ) {
+			self::done( $lock, array( 'message' => $r['message'], 'now' => true ) ); // lane kill: nothing to check, see changes().
+		}
 		GuardNgin_Lock::give( $lock );
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
 	}
@@ -346,23 +349,17 @@ class GuardNgin_Admin {
 		wp_send_json_error( $r['message'] );
 	}
 
-	/** A person knows this administrator. The page checks the module again. */
+	/** A person knows this administrator. */
 	public static function ajax_know() {
 		self::allowed();
-		$lock = self::begin();
-		$r    = GuardNgin_Fixes::know( isset( $_POST['item'] ) && is_string( $_POST['item'] ) ? sanitize_user( wp_unslash( $_POST['item'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- after allowed().
-		GuardNgin_Lock::give( $lock );
-		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+		self::changes( 'know', isset( $_POST['item'] ) && is_string( $_POST['item'] ) ? sanitize_user( wp_unslash( $_POST['item'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- after allowed().
 	}
 
-	/** A person knows all administrators from before version 1.3. The page checks the module again. */
+	/** A person knows all administrators from before version 1.3. */
 	public static function ajax_knowall() {
 		self::allowed();
 		$names = isset( $_POST['item'] ) && is_string( $_POST['item'] ) ? json_decode( wp_unslash( $_POST['item'] ), true ) : null; // phpcs:ignore WordPress.Security -- after allowed(), compared with the names in the database.
-		$lock  = self::begin();
-		$r     = GuardNgin_Fixes::know_all( is_array( $names ) ? $names : array() );
-		GuardNgin_Lock::give( $lock );
-		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+		self::changes( 'know_all', is_array( $names ) ? $names : array() );
 	}
 
 	/** A person knows the changes that nobody made in WordPress. */
@@ -393,7 +390,8 @@ class GuardNgin_Admin {
 	}
 
 	/**
-	 * Do something with a sign, and show the dashboard again.
+	 * Do something with a sign, and show the dashboard again. lane kill: now = the stored points say it already, so nobody waits for a
+	 * check of the module.
 	 *
 	 * @param string $method   Function of GuardNgin_Fixes.
 	 * @param string ...$more For that function.
@@ -402,7 +400,7 @@ class GuardNgin_Admin {
 		$lock = self::begin();
 		$r    = GuardNgin_Fixes::$method( ...$more );
 		if ( $r['ok'] ) {
-			self::done( $lock, array( 'message' => $r['message'] ) );
+			self::done( $lock, array( 'message' => $r['message'], 'now' => true ) );
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( $r['message'] );

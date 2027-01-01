@@ -5,7 +5,7 @@
  * These values are fixed before WordPress starts, so only lines in the file .user.ini of the public folder can change them, and only
  * where the server reads that file. PHP reads it again after some minutes (user_ini.cache_ttl). So the change is written down, the line
  * in History stays open, and a later request asks the website what it really has. A value without effect goes out again. When a page is
- * worse, or a visitor can open the file, all of it goes.
+ * worse, or a visitor can open the file, all of it goes. Before anything is written, the file must be closed: see GuardNgin_Ini_Rule.
  *
  * What somebody else wrote in that file stays, line by line. A value that is high enough is never touched.
  *
@@ -16,6 +16,7 @@ defined( 'ABSPATH' ) || exit;
 
 // uninstall.php loads this class without the others.
 require_once __DIR__ . '/class-guardngin-memory.php';
+require_once __DIR__ . '/class-guardngin-ini-rule.php';
 
 /**
  * Class GuardNgin_Values
@@ -324,6 +325,20 @@ class GuardNgin_Values {
 	 * @return array ok, message, old, new, later. waits = it is changed, and can be tested so many seconds later.
 	 */
 	public static function raise() {
+		$r = self::write();
+		if ( empty( $r['half'] ) && GuardNgin_Steps::going() === self::FIX ) {
+			GuardNgin_Steps::cancel(); // The website gave another answer than in the request before, so the rule is not needed.
+			GuardNgin_Ini_Rule::rest();
+		}
+		return $r;
+	}
+
+	/**
+	 * See raise().
+	 *
+	 * @return array
+	 */
+	private static function write() {
 		if ( is_multisite() && ! is_main_site() ) {
 			return array( 'ok' => false, 'message' => 'The main website of this network does this for all websites in it. Press the button there.' );
 		}
@@ -362,6 +377,14 @@ class GuardNgin_Values {
 				);
 				if ( ! $keys ) {
 					return self::failed( 'Higher values are in the file ' . basename( $file ) . ' already, and the server does not follow them.', null, true );
+				}
+				if ( null !== self::added( $text, array_merge( self::keys_of( self::block( $text ) ), $keys ) ) ) {
+					// Nothing is written as long as a visitor could read it.
+					$r = GuardNgin_Ini_Rule::ready( self::FIX, $file );
+					if ( ! $r['ok'] ) {
+						return empty( $r['half'] ) ? self::failed( $r['message'], null, $r['later'] ) : $r;
+					}
+					$text = GuardNgin_Htaccess::read( $file );
 				}
 				$own = self::block( $text );
 				$new = self::added( $text, array_merge( self::keys_of( $own ), $keys ) );
@@ -552,7 +575,7 @@ class GuardNgin_Values {
 		}
 		return array(
 			'ok'      => true,
-			'message' => 'These PHP values are higher now: ' . implode( ', ', $say ) . '.' . ( $no ? ' The hosting company keeps ' . implode( ', ', $no ) . '.' : '' ),
+			'message' => 'These PHP values are higher now: ' . implode( ', ', $say ) . '.' . ( $no ? ' The hosting company keeps ' . implode( ', ', $no ) . '.' : '' ) . ( GuardNgin_Ini_Rule::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) ) ? ' A rule in the file .htaccess closes the file ' . basename( $file ) . ' for visitors.' : '' ),
 			'old'     => array(),
 			'new'     => array_intersect_key( $new, array( 'was' => 1, 'here' => 1, 'keys' => 1 ) ),
 			'quiet'   => true,
@@ -586,7 +609,8 @@ class GuardNgin_Values {
 		if ( $new ) {
 			self::$now = self::before( $new );
 		}
-		return array( 'ok' => false, 'message' => $why . ( $left ? ' WordPress could not take the change back: ' . implode( ', ', $left ) . '.' : ' Everything is as before.' ) ) + ( $later ? array( 'later' => $later ) : array() ) + ( 'night' === $later ? array( 'unsure' => true ) : array() );
+		$shut = GuardNgin_Ini_Rule::rest();
+		return array( 'ok' => false, 'message' => $why . ( $left ? ' WordPress could not take the change back: ' . implode( ', ', $left ) . '.' : ( $shut ? ' Everything else is as before, and visitors still cannot open the file ' . basename( self::file() ) . '.' : ' Everything is as before.' ) ) ) + ( $later ? array( 'later' => $later ) : array() ) + ( 'night' === $later ? array( 'unsure' => true ) : array() );
 	}
 
 	/**
@@ -610,7 +634,8 @@ class GuardNgin_Values {
 	public static function undo( $new ) {
 		$left      = self::out();
 		self::$now = $left ? null : self::before( $new );
-		return $left ? array( 'ok' => false, 'message' => 'WordPress could not change this: ' . implode( ', ', $left ) . '.' ) : array( 'ok' => true, 'message' => 'GuardNgin took its lines back. In some minutes the website has the PHP values of the hosting company again.' );
+		$shut      = ! $left && GuardNgin_Ini_Rule::rest();
+		return $left ? array( 'ok' => false, 'message' => 'WordPress could not change this: ' . implode( ', ', $left ) . '.' ) : array( 'ok' => true, 'message' => 'GuardNgin took its lines back. In some minutes the website has the PHP values of the hosting company again.' . ( $shut ? ' Other settings are still there, so visitors still cannot open the file ' . basename( self::file() ) . '.' : '' ) );
 	}
 
 	/**

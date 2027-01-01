@@ -257,6 +257,7 @@ foreach ( array(
 	'wp_check_password' => 'return $b === "hash of " . $a;',
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
 	'is_super_admin'  => 'return in_array( $a, $GLOBALS["supers"], true );',
+	'get_super_admins' => 'return isset( $GLOBALS["supers"] ) ? $GLOBALS["supers"] : array();', // lane kill
 	'wp_mkdir_p'             => 'return is_dir( $a ) || @mkdir( $a, 0777, true );',
 	'get_current_network_id' => 'return 1;',
 	'get_nav_menu_locations' => 'return $GLOBALS["menu"] ? array( "main" => 3 ) : array();',

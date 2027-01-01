@@ -72,6 +72,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-values.php` | Raises PHP values that are too low (uploads, time, fields of a form) with lines in `.user.ini`, and proves it later. See "PHP values". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logs.php` | Closes `error_log` and `debug.log` for visitors. |
+| `includes/class-guardngin-ini-rule.php` | Closes `.user.ini` and `php.ini` for visitors before PHP values are raised. |
 | `includes/class-guardngin-old-ini.php` | An old `wp-content/php.ini` that opens closed functions goes by itself. |
 | `includes/class-guardngin-logins.php` | Ends logins of administrators that are older than 7 days. |
 | `includes/class-guardngin-bar.php` | The speech bubble "Comments" in the bar at the top goes where nobody needs it. A check saves the answer, a page only reads it. |
@@ -530,6 +531,8 @@ The point `email-way`, so that nobody adds an SMTP plugin for nothing. "Accepted
 
 ### The hidden sender (envelope sender, Return-Path)
 
+**Asleep since 1.5.10** (`GuardNgin_Sender::ASLEEP`): no hook, no point, no fix. On the first website the emails passed SPF, DKIM and DMARC with it and landed in Spam all the same, three of three, and none of them without it. The option and the Undo of 1.5.9 stay. Its tests go on with `GuardNgin_Sender::$awake`.
+
 WordPress sets none, so the server writes its own: user@name-of-the-server. SPF looks only at this one, and then it says nothing about the domain of the website. `GuardNgin_Sender` sets it to an address of the same domain, right before the email goes out. The point is `email-sender`, the fix `sender-own` runs by itself, with Undo.
 
 - Only for an email that PHP sends itself (`Mailer` is `mail`), that has no sender yet, and whose "From" has the domain of the website or one above it. For exactly this domain, SPF must allow every address of the server that is known. The check looks at that, not every email. Without an answer of DNS the old one counts for 30 days.
@@ -612,6 +615,8 @@ GuardNgin raises it (`more-memory`, `GuardNgin_Memory`), by a timer of its own (
 - Only values that are too low, that the server lets a folder change (`ini_get_all`, INI_PERDIR), and that stand nowhere higher in the same file. No limit is never touched: for PHP that is 0, and -1, in all of them but `max_input_vars`.
 - Never `max_execution_time` (`LEAVE`): a page that hangs would keep a small server busy ten times longer, for every visitor. It is only a notice.
 - The lines are the last ones in `.user.ini`, between `; BEGIN GuardNgin values` and `; END GuardNgin values`. Every line of somebody else stays. A link, a line that PHP cannot read, or `[PATH=...]`: nothing is written. The option `guardngin_values_copy` has the old text, its rights, and the values without effect (`kept`, tried again after 30 days).
+- Before anything is written (`GuardNgin_Ini_Rule`), it asks for the file as a visitor. Without such a file a harmless comment stands there during the test. Does the server refuse it, no rule is needed. Does it give the file out, GuardNgin writes a rule for exactly the names `.user.ini` and `php.ini` at the top of the `.htaccess` in the public folder. The ways come one after the other: `Require all denied` (Apache), `Deny from all` in `FilesMatch` (LiteSpeed), a rewrite line. Each one is tried in a folder in uploads first. It stays only when the file is refused after it and the pages are as before. When no rule works, it asks whether rights for the owner only (0600) close the file. Without a proof nothing is written. A slow website needs several requests (`GuardNgin_Steps`).
+- The rule goes when none of these files with content is there any more, in the public folder, the folder of WordPress, `wp-admin` or `wp-content`: after Undo, and at the end of each round. Lines of somebody else in them count too, and then Undo says that the files stay closed. Switched off or deleted: the rule goes in any case.
 - At once after that it asks for the file as a visitor. Opens it: only the owner may read it from then on (0600), and it asks again. Still open: everything goes back.
 - PHP reads the file again after `user_ini.cache_ttl`, often 300 seconds. So the line in History stays open (`waits`), and `guardngin_fix_open` comes a minute after that time, in a request of its own. Killed in between, the next request goes on. A value is lower than before, or a page is worse: everything goes back. A value without effect: only its line goes.
 - The server itself gives enough later: the next check takes the line out (`trim()`), so it never holds a value down.

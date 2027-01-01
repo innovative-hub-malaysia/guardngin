@@ -918,4 +918,15 @@ group( 'slow: the other settings, step by step', static function () {
 	$GLOBALS['options'] = $results;
 } );
 
+group( 'slow: what is left of a work that nobody goes on with', static function () {
+	$keep = $GLOBALS['options'];
+	$left = static function ( $ago, $busy ) {
+		$GLOBALS['options'][ GuardNgin_Steps::OPTION ] = array( 'fix' => 'access-help', 'sum' => 'x', 'last' => GuardNgin_Htaccess::now() - $ago, 'gap' => 0, 'runs' => 4, 'open' => 'log', 'slow' => array( 0, 0 ), 'steps' => array(), 'busy' => $busy );
+		GuardNgin_Steps::let_go();
+		return isset( $GLOBALS['options'][ GuardNgin_Steps::OPTION ] );
+	};
+	same( 'left: killed a moment ago, killed long ago, waits for its next step, waited too long', array( false, false, true, false ), array( $left( 5, true ), $left( 700, true ), $left( 5, false ), $left( 700, false ) ) );
+	$GLOBALS['options'] = $keep;
+} );
+
 unset( $GLOBALS['wp_filter'] ); // keys_site() ties it to the list of hooks, and the parts after this one fill both.

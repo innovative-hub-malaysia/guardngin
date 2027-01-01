@@ -28,7 +28,8 @@ class GuardNgin_Check_Vault {
 	 * @return array|null
 	 */
 	public static function sender( $job ) {
-		return GuardNgin_Sender_Look::step( $job );
+		// The request that updates GuardNgin can have the class of an older version, or none at all.
+		return ! is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) || GuardNgin_Sender::asleep() ? array() : GuardNgin_Sender_Look::step( $job );
 	}
 
 	/**

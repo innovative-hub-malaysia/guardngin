@@ -35,6 +35,15 @@ class GuardNgin_Sender {
 	 */
 	const OPTION = 'guardngin_sender';
 
+	/**
+	 * It is asleep since 1.5.10: no hook, no point, no fix. On the first website the emails passed SPF and DMARC with it, and landed in Spam
+	 * all the same, and without it they did not. The option stays, and so does the Undo of 1.5.9.
+	 */
+	const ASLEEP = true;
+
+	/** Only for the tests: it works all the same. @var bool */
+	public static $awake = false;
+
 	/** So long a domain counts when DNS gives no answer any more. */
 	const FRESH = 30 * DAY_IN_SECONDS;
 
@@ -48,8 +57,20 @@ class GuardNgin_Sender {
 	 */
 	private static $set = '';
 
+	/**
+	 * Does all of this do nothing?
+	 *
+	 * @return bool
+	 */
+	public static function asleep() {
+		return self::ASLEEP && ! self::$awake;
+	}
+
 	/** Hooks. */
 	public static function init() {
+		if ( self::asleep() ) {
+			return;
+		}
 		// After every mail plugin.
 		add_action( 'phpmailer_init', GuardNgin_Quiet::hook( array( __CLASS__, 'sender' ) ), PHP_INT_MAX - 1 );
 		add_action( 'wp_mail_succeeded', GuardNgin_Quiet::hook( array( __CLASS__, 'clear' ) ), PHP_INT_MAX, 0 );
@@ -160,7 +181,7 @@ class GuardNgin_Sender {
 	 */
 	public static function sender( $mailer ) {
 		self::clear();
-		if ( ! is_object( $mailer ) || ! isset( $mailer->Mailer, $mailer->From, $mailer->Sender ) || 'mail' !== $mailer->Mailer || '' !== trim( (string) $mailer->Sender ) ) {
+		if ( self::asleep() || ! is_object( $mailer ) || ! isset( $mailer->Mailer, $mailer->From, $mailer->Sender ) || 'mail' !== $mailer->Mailer || '' !== trim( (string) $mailer->Sender ) ) {
 			return;
 		}
 		$s      = self::state();

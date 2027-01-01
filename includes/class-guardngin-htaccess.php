@@ -15,6 +15,7 @@ defined( 'ABSPATH' ) || exit;
 // uninstall.php loads this class without the others.
 require_once __DIR__ . '/class-guardngin-sight.php';
 require_once __DIR__ . '/class-guardngin-logs.php'; // lane log
+require_once __DIR__ . '/class-guardngin-ini-rule.php';
 
 /**
  * Class GuardNgin_Htaccess
@@ -701,11 +702,11 @@ class GuardNgin_Htaccess {
 	 * @param string      $file Path.
 	 * @param string|null $was  Content before.
 	 * @param string|null $text New content.
-	 * @return array|null Lines before and after, see GuardNgin_Headers::here(), and did the rule for https come, and the one for logs? Null =
+	 * @return array|null Lines before and after, see GuardNgin_Headers::here(), and did the rule for https come, the one for logs, the one for settings files? Null =
 	 *                    another file.
 	 */
 	private static function set( $file, $was, $text ) {
-		return GuardNgin_Headers::file() === $file ? array( GuardNgin_Headers::here( (string) $was ), GuardNgin_Headers::here( (string) $text ), GuardNgin_Https::with( (string) $was, false ) === $was && GuardNgin_Https::with( (string) $text, false ) !== $text, /* lane log */ ! GuardNgin_Logs::has( $was ) && GuardNgin_Logs::has( $text ) ) : null;
+		return GuardNgin_Headers::file() === $file ? array( GuardNgin_Headers::here( (string) $was ), GuardNgin_Headers::here( (string) $text ), GuardNgin_Https::with( (string) $was, false ) === $was && GuardNgin_Https::with( (string) $text, false ) !== $text, /* lane log */ ! GuardNgin_Logs::has( $was ) && GuardNgin_Logs::has( $text ), ! GuardNgin_Ini_Rule::has( $was ) && GuardNgin_Ini_Rule::has( $text ) ) : null;
 	}
 
 	/**
@@ -729,6 +730,7 @@ class GuardNgin_Htaccess {
 			return false;
 		}
 		$now = empty( $set[3] ) ? $now : GuardNgin_Logs::with( $now, false ); // lane log
+		$now = empty( $set[4] ) ? $now : GuardNgin_Ini_Rule::with( $now );
 		return GuardNgin_Headers::back_to( $now, $set[0], $set[1], (string) $change['was'] );
 	}
 

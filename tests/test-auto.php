@@ -6,6 +6,7 @@
  */
 
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+require_once __DIR__ . '/stub-people.php'; // lane kill
 
 group( 'events', static function () {
 	$E = 'GuardNgin_Events';

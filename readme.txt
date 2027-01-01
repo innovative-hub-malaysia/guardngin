@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.9
+Stable tag: 1.5.10
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,6 +49,16 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.10 =
+
+* The website sends its emails through the sender of the server again, as before version 1.5.9. On the first website more emails landed in Spam with the new one.
+* Before GuardNgin raises PHP values, it closes the files .user.ini and php.ini for visitors, and proves it. Without the proof it changes nothing.
+* The night work on old images waits and goes on later when it had too little time to ask the website. It does not say any more that the website did not answer.
+* When WordPress has deleted its expired data already, History has no line about it. It said "Deleted 0 expired entries" before.
+* When PHP stops in the middle of a repair or its Undo, History still gets its line, and GuardNgin never repeats what a person took back.
+* A confirmed administrator leaves the list at once, also on a slow website.
+* What a repair that was interrupted leaves in the database is cleaned up.
 
 = 1.5.9 =
 
