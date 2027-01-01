@@ -291,6 +291,7 @@ class GuardNgin_Check_Files {
 					// Only "not found" means that wordpress.org does not have it. Everything else is no answer.
 					GuardNgin_Sight::miss( 'net', 'downloads.wordpress.org' );
 				} else {
+					GuardNgin_Loader::learn( $slug, $all[ $file ]['Version'], $json['files'] ); // lane loader
 					$done = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'], $job );
 					$sum  = $done ? GuardNgin_Ignored::exact( $job->data['diff'], $job->data['paths'], $job ) : null;
 					$done = null !== $sum;
@@ -610,9 +611,12 @@ class GuardNgin_Check_Files {
 		if ( 'index.php' !== basename( $path ) || GuardNgin_Sight::ask( 'filesize', $path ) > 300 ) {
 			return false;
 		}
-		$code = GuardNgin_Sight::text( $path );
-		$left = trim( preg_replace( array( '~/\*.*?\*/~s', '~(//|#)[^\n]*~', '~<\?php|\?>~', '~\s+~' ), ' ', $code ) );
-		return '' === $left || 1 === preg_match( '~^(exit|die)(\(\))?\s*;?$|^defined\(\s*.ABSPATH.\s*\)\s*(\|\||or)\s*(exit|die)(\(\))?\s*;$|^header\(.{0,60}(403|404).{0,20}\);?\s*(exit;?)?$~i', $left );
+		// lane loader: from the start to the end, so that no code hides behind the end of a comment.
+		$gap  = '(?:\s++|(?://|#(?!\[))(?:(?!\?>)[^\n\r])*+|/\*.*?\*/)*+';
+		$stop = '(?:exit|die)(?:\(\))?';
+		// join 1517: header() has no variable in it but the protocol of the server, because a variable can call something.
+		$does = $stop . '\s*;?|defined\(\s*[\'"]ABSPATH[\'"]\s*\)\s*(?:\|\||or)\s*' . $stop . '\s*;|header\((?![^)]*(?:include|require|__))(?!(?:\$_SERVER\[\s*(?:\'SERVER_PROTOCOL\'|"SERVER_PROTOCOL")\s*\]|[^)$])*+\$)(?=(?:[^\'"()]|\'[^\'$\\\\]*+\'|"[^"$\\\\]*+")*+\))[^`(){};]{0,60}40[34][^`(){};]{0,20}\)\s*;?\s*(?:' . $stop . '\s*;?)?';
+		return 1 === preg_match( '~\A\s*+(?:<\?php(?=\s|/|\z)' . $gap . '(?:(?:' . $does . ')' . $gap . ')?(?:\?>\s*+)?)?\z~is', GuardNgin_Sight::text( $path ) );
 	}
 
 	/**

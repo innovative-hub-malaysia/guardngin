@@ -166,6 +166,7 @@
 			recall();
 		} );
 		live();
+		works(); // lane clean-progress
 		if ( panel ) {
 			renew( panel.place, function () {
 				var now = area( panel.key );
@@ -301,6 +302,78 @@
 		}, 4000 );
 	}
 
+	// lane clean-progress. Something is being deleted or put back: where it is, every ten seconds, while somebody looks at the page. It stops
+	// by itself when nothing of it is on the page any more.
+	var working = 0;
+	function works( bad, soon ) {
+		clearTimeout( working );
+		if ( ! root.querySelector( '[data-works]' ) ) {
+			return;
+		}
+		working = setTimeout( function () {
+			var is = {};
+			if ( document.hidden || busy ) {
+				works( bad );
+				return;
+			}
+			root.querySelectorAll( '[data-works]' ).forEach( function ( el ) {
+				is[ el.getAttribute( 'data-works' ) ] = true;
+			} );
+			send( 'running', { works: Object.keys( is ).join( ',' ) } ).then( function ( r ) {
+				if ( ! r.success ) {
+					if ( ( bad || 0 ) < 5 ) {
+						works( ( bad || 0 ) + 1 );
+					}
+					return;
+				}
+				if ( busy ) {
+					works();
+					return;
+				}
+				root.querySelectorAll( '[data-works]' ).forEach( function ( el ) {
+					var key = el.getAttribute( 'data-works' ).split( ':' )[ 0 ];
+					var step = el.querySelector( '.gn-step' );
+					if ( undefined !== r.data.say[ key ] && step.textContent !== r.data.say[ key ] ) {
+						step.textContent = r.data.say[ key ];
+					}
+				} );
+				Object.keys( r.data.rows ).forEach( function ( key ) {
+					line( key, r.data.rows[ key ] );
+				} );
+				if ( r.data.html ) {
+					put( r.data );
+				}
+				if ( r.data.end ) {
+					message( r.data.end );
+				}
+				works();
+			} );
+		}, soon ? 500 : 10000 );
+	}
+	// History: the new line of a deletion, at the same place.
+	function line( key, html ) {
+		var row = root.querySelector( '.gn-hist [data-works^="' + key + ':"]' );
+		var page = document.createElement( 'template' );
+		if ( ! row ) {
+			return;
+		}
+		page.innerHTML = html;
+		page = page.content.firstChild;
+		if ( ! page ) {
+			row.removeAttribute( 'data-works' );
+			return;
+		}
+		page.classList.add( 'gn-fresh' );
+		renew( row.parentNode, function () {
+			row.replaceWith( page );
+		} );
+	}
+	document.addEventListener( 'visibilitychange', function () {
+		if ( ! document.hidden ) {
+			works( 0, true );
+		}
+	} );
+
 	// An area opens on top of the page. The page keeps its own copy: that is what stands there without JavaScript.
 	var panel = null;
 	function area( key ) {
@@ -394,8 +467,25 @@
 		} );
 	}
 
+	// lane loader. On the page History nothing shows the points, but the dashboard must be right when somebody goes there. So the step of
+	// what was taken back is checked behind the page too. The next click comes first, and then it goes on.
+	var due = [];
+	var turn = 0;
+	function next() {
+		var mine = ++turn;
+		if ( due.length && ! busy ) {
+			behind( due[ 0 ], false, 40, function () {
+				// A click in between has begun a new turn.
+				if ( mine === turn ) {
+					due.shift();
+					next();
+				}
+			} );
+		}
+	}
+
 	// lane kill. The same behind the page, when it says already what a person has done. Nobody waits for it: with the next click it ends.
-	function behind( module, more, left ) {
+	function behind( module, more, left, then ) {
 		if ( busy || ! left ) {
 			return;
 		}
@@ -405,11 +495,14 @@
 			}
 			if ( r.data.busy || r.data.more ) {
 				wait( r.data.busy ? 3 : 1 ).then( function () {
-					behind( module, more || r.data.more, left - 1 );
+					behind( module, more || r.data.more, left - 1, then );
 				} );
 				return;
 			}
 			put( r.data );
+			if ( then ) {
+				then();
+			}
 		} );
 	}
 
@@ -635,6 +728,7 @@
 	recall();
 	named();
 	live();
+	works(); // lane clean-progress
 	// lane look156: this tab was in the middle of a check when the page was loaded again.
 	if ( board && board.querySelector( '.gn-top:not(.gn-running)' ) && place() ) {
 		busy = true;
@@ -652,7 +746,7 @@
 		var button = e.target.closest( '[data-do]' );
 		var row = e.target.closest( '.gn-area > summary' );
 		var link = e.target.closest( 'a[href^="#area-"]' );
-		var card, module, what, key, later;
+		var card, module, what, key, later, at;
 		if ( link && area( link.hash.slice( 1 ) ) ) { // lane 157: a second click on it changes no address, so named() does not hear it.
 			e.preventDefault();
 			show( area( link.hash.slice( 1 ) ) );
@@ -699,8 +793,16 @@
 				if ( r.success ) {
 					put( r.data );
 					key = r.data.key;
-					if ( 'undo' === what && ! board ) {
+					if ( 'undo' === what && ! board && r.data.row ) { // lane clean-progress
+						at = button.closest( '.gn-row' );
+						at.outerHTML = r.data.row;
+						works();
+					} else if ( 'undo' === what && ! board ) {
 						button.replaceWith( 'Taken back' );
+					}
+					// join 1517: not while it is still being put back. Its end looks at it by itself.
+					if ( 'undo' === what && ! board && r.data.part && due.indexOf( r.data.part ) < 0 && ! /data-works=/.test( r.data.row || '' ) ) {
+						due.push( r.data.part );
 					}
 				}
 				// lane kill: the points say it already. Only a sign that was marked as repaired is looked for once more.
@@ -729,6 +831,7 @@
 			if ( later ) {
 				behind( module, false, 40 );
 			}
+			next();
 		} );
 	} );
 }() );

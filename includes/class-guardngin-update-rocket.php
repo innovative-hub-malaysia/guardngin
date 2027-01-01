@@ -302,6 +302,11 @@ class GuardNgin_Update_Rocket {
 		if ( ! $lock ) {
 			return;
 		}
+		if ( ! GuardNgin_Pace::settle() ) { // join 1517: the website still rests from the last question.
+			self::again( self::AGAIN );
+			GuardNgin_Lock::give( $lock );
+			return;
+		}
 		$wait = 2 * MINUTE_IN_SECONDS;
 		if ( ! GuardNgin_Update::job() && ! GuardNgin_Guard::read( 'open' ) ) { // An update looks at the pages: not at the same time.
 			GuardNgin_Job::clock();
@@ -431,17 +436,20 @@ class GuardNgin_Update_Rocket {
 	 */
 	private static function renew( $page ) {
 		$for = array();
+		GuardNgin_Pace::rest();
 		foreach ( $page['files'] as $file ) {
 			$for[ false === strpos( basename( $file ), '-mobile' ) ? 'desk' : 'phone' ] = true;
 			@rename( $file, $file . self::KEPT ); // phpcs:ignore WordPress
 		}
 		GuardNgin_Window::step( 'page-aside' );
 		$ok = true;
+		GuardNgin_Pace::closed( true ); // join 1517: no rest while the saved page is away. It comes before and after.
 		foreach ( array_keys( $for ) as $who ) {
 			$args = array( 'timeout' => GuardNgin_Job::cap( GuardNgin_Update_Pages::WAIT ), 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $page['url'] ) ) + ( 'phone' === $who ? array( 'user-agent' => GuardNgin_Update_Pages::PHONE ) : array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 			$r    = $ok ? GuardNgin_Tools::get( $page['url'], $args ) : array( 'code' => 0 );
 			$ok   = $ok && $r['code'] && $r['code'] < 500;
 		}
+		GuardNgin_Pace::closed( false );
 		GuardNgin_Window::step( 'page-made' );
 		foreach ( $page['files'] as $file ) {
 			if ( is_file( $file . self::KEPT ) ) {

@@ -886,6 +886,13 @@ group( 'cache rule: PHP files that are there', static function () {
 		'guard or'  => "<?php\n// A file.\ndefined( 'ABSPATH' ) || exit;\nfunction a() {}\n",
 		'guard {'   => "<?php\n/** A. */\nif ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n",
 		'empty'     => '',
+		'text "'    => "<?php\nif ( ! defined( \"WPINC\" ) ) { die( \"No.\" ); }\necho 1;",
+		'end'       => "<?php exit() ?>x",
+		'return'    => "<?php\n# A.\ndefined( 'ABSPATH' ) or return;\necho 1;",
+		'own name'  => "<?php\nif ( ! defined( 'WP_ROCKET_X' ) ) exit;\necho 1;",
+		'halt'      => '<?php __halt_compiler();a',
+		'number'    => "<?php exit( 0 );\necho 1;", // join 1517
+		'number -'  => "<?php defined( 'ABSPATH' ) || die( -1 );\necho 1;",
 	);
 	foreach ( $fine as $n => $text ) {
 		cache_site( array( 'cache/a/x.php' => $text ) );
@@ -896,6 +903,17 @@ group( 'cache rule: PHP files that are there', static function () {
 		'hack'     => '<?php eval( $_POST["a"] );',
 		'hidden'   => "<?php\n// die();\nsystem( \$_GET['a'] );",
 		'late die' => "<?php\nsystem( \$_GET['a'] ); die();",
+		'in exit'  => '<?php exit(eval($_POST[1]));',
+		'in die'   => '<?php defined( "ABSPATH" ) or die( system( $_GET["a"] ) );',
+		'in a text' => '<?php die( "{$a->b( 1 )}" );',
+		'text and more' => '<?php die( "a" . system( "id" ) );',
+		'number and more' => '<?php die( 1 . system( "id" ) );',
+		'return'   => '<?php defined( "ABSPATH" ) || return system( "id" );',
+		'always'   => '<?php defined( "PHP_VERSION" ) || exit; system( $_GET["a"] );',
+		'always 2' => '<?php if ( ! defined( "true" ) ) { exit; } system( $_GET["a"] );',
+		'comment'  => "<?php // ?><?php system( \$_GET['a'] );\nexit;",
+		'comment 2' => "<?php // a\rsystem( \$_GET['a'] );\nexit;",
+		'attribute' => "<?php #[A] fn() => 1; system( \$_GET['a'] );\nexit;",
 		'no guard' => "<?php\nif ( defined( 'ABSPATH' ) ) { exit; }\nsystem( \$_GET['a'] );",
 	) as $n => $text ) {
 		cache_site( array( 'cache/a/x.php' => $text, 'cache/index.php' => '<?php // Silence is golden.' ) );

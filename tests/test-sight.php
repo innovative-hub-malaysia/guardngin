@@ -487,7 +487,7 @@ function sight_direct() {
 		'A list or an error in the memory of this request'                          => 'vault-past.zone:new DateTime|vault-past.texts:new RecursiveIteratorIterator|vault-past.texts:new RecursiveArrayIterator|vault-past.answered:new RuntimeException|vault-link.counts:new RuntimeException|formtest.only_us:new RuntimeException|schedule.is_night:new DateTimeImmutable|schedule.next:new DateTimeImmutable|schedule.kind:new DateTimeImmutable|schedule.zone:new DateTimeZone',
 		'It writes. Without it there is no proof, as in a folder that is closed'    => 'watch.write_proof:file_put_contents',
 		// lane sender
-		'The same function asks for it with function_exists() before'               => 'sender.host:gethostname sender.hindered:ini_get',
+		'The same function asks for it with function_exists() before'               => 'sender.host:gethostname sender.hindered:ini_get forms.without_filters:token_get_all',
 		// lane connect
 		'A key cannot be made without them. connect() catches that, and does not come to save() then' => 'portal.connect:sodium_crypto_sign_keypair portal.connect:sodium_crypto_sign_secretkey portal.connect:sodium_crypto_sign_publickey portal.connect:base64_encode portal.save:base64_encode',
 		'WordPress does not start without it, and whoever wants a report catches an error' => 'portal.save:json_encode portal.json:json_encode|portal.json:new RuntimeException',

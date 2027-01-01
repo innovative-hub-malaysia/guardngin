@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.16.2
+Stable tag: 1.5.17
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,23 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.17 =
+
+* WP Sitemap Page goes by itself, also when a page shows its list. The page becomes a draft, its address leads to the home page, and the links to it in menus, footer, widgets and texts go. One Undo brings everything back. When the page has more on it than the list, GuardNgin asks first.
+* A redirect for a page that is a draft now counts also for people who are logged in.
+* History says who solved a point: "Fixed by GuardNgin" or "Solved without GuardNgin". A point is solved only when the test of its repair is over.
+* The plugin Redirection on a slow website: an address that does not answer in time is asked again, and one slow moment does not end the takeover any more. After three tries without an answer GuardNgin waits a week. Undo and Stop work all the time.
+* The small files that cache plugins put into every page are known by what is in them, not by their name. So WP Rocket and others raise no false alarm, and a strange PHP file in a cache folder is seen at the next look.
+* A deletion that is at work says so, with its step, in History, on the Dashboard and in the list of plugins of WordPress. It does not wait for the next visitor between its steps any more, so it is done much sooner.
+* A repair that did not work has no tick in History any more.
+* A check is easier on a slow website: after each question the website rests for as long as its answer took, GuardNgin never asks two addresses at once, and a round stops for some minutes when the pages get slower.
+* A point is checked again right after Undo in History.
+* The command line asks for --yes whenever a plugin or theme does not go by itself, and says why. The button for Schema Pro says before the click what Google does not get any more.
+* A plugin or theme that stays because of a very large log of PHP says so, with the name of the log.
+* New websites with forms get Form Vault 2.3.0 or newer.
+* Files that visitors send with Form Vault: GuardNgin makes no other versions of these images, and a Divi form with such a field is tested too.
+* A plugin that only changes emails does not stop the test of a form any more.
 
 = 1.5.16.2 =
 

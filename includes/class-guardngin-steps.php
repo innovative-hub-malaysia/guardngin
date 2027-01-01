@@ -128,11 +128,14 @@ class GuardNgin_Steps {
 		$key = self::$at[0] . ++self::$at[1] . ' ' . $name;
 		if ( ! isset( self::$work['steps'][ $key ] ) ) {
 			// lane slow: PHP has used some of its time before this work, too.
-			if ( $need && self::$did && min( GuardNgin_Htaccess::left(), GuardNgin_Job::left() ) < $need ) {
+			// join 1517: a long rest puts off a question only while nothing is changed. With a change in place its test goes on at once, and
+			// all of the rests come after it.
+			$open = '' !== self::$work['open'];
+			if ( $need && self::$did && ( ( ! $open && GuardNgin_Pace::is_long() ) || min( GuardNgin_Htaccess::left(), GuardNgin_Job::left() ) < $need ) ) {
 				throw new GuardNgin_Later();
 			}
 			self::$did                   = self::$did || $need > 0;
-			$value                       = $do();
+			$value                       = $open && $need ? GuardNgin_Pace::together( $do ) : $do();
 			self::$work['steps'][ $key ] = array( $value );
 			self::save();
 		}
@@ -198,6 +201,7 @@ class GuardNgin_Steps {
 				if ( self::is_seldom() ) {
 					return 'seldom';
 				}
+				GuardNgin_Pace::ready(); // lane gentle: before the change, so that its first question comes at once.
 				if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
 					return 'note';
 				}
@@ -205,12 +209,12 @@ class GuardNgin_Steps {
 				$do();
 				return '';
 			},
-			GuardNgin_Pace::need() + 3
+			GuardNgin_Pace::need() + 3 + GuardNgin_Pace::wait()
 		);
 	}
 
 	/**
-	 * lane slow: ask for a page as a step. A website can be slow for a moment, so a question without an answer is asked twice.
+	 * lane slow: ask for a page as a step. One without an answer is not asked again in this round, because its page can still be at work.
 	 *
 	 * @param string   $url  Address.
 	 * @param callable $say  Gets the answer, gives what is needed from it. The page itself is not kept.
@@ -218,18 +222,23 @@ class GuardNgin_Steps {
 	 * @return array code, slow, answer = the same in words, say.
 	 */
 	public static function ask( $url, $say = null, $args = array() ) {
-		$r = null;
-		for ( $n = 0; $n < ( self::is_on() ? 2 : 1 ) && ( ! $r || ( ! $r['code'] && $r['slow'] ) ); $n++ ) {
-			$r = self::step(
-				'ask',
-				static function () use ( $url, $say, $args ) {
-					$r = GuardNgin_Tools::get( $url, $args + array( 'timeout' => GuardNgin_Pace::patience() ) );
-					return array( 'code' => $r['code'], 'slow' => $r['slow'], 'answer' => GuardNgin_Tools::answer( $r ), 'say' => $say ? $say( $r ) : null );
-				},
-				isset( $args['timeout'] ) ? $args['timeout'] + 1 : GuardNgin_Pace::need() + 1 + GuardNgin_Pace::wait()
-			);
-		}
-		return $r;
+		return self::step(
+			'ask',
+			static function () use ( $url, $say, $args ) {
+				$r = GuardNgin_Tools::get( $url, $args + array( 'timeout' => GuardNgin_Pace::patience() ) );
+				return array( 'code' => $r['code'], 'slow' => $r['slow'], 'answer' => GuardNgin_Tools::answer( $r ), 'say' => $say ? $say( $r ) : null );
+			},
+			( isset( $args['timeout'] ) ? $args['timeout'] : GuardNgin_Pace::need() ) + 1 + self::rest()
+		);
+	}
+
+	/**
+	 * join 1517: so many seconds the next question of this work waits for its turn. 0 while a change is in place, see step().
+	 *
+	 * @return float
+	 */
+	public static function rest() {
+		return self::$work && '' !== self::$work['open'] ? 0 : GuardNgin_Pace::wait();
 	}
 
 	/**
@@ -268,10 +277,11 @@ class GuardNgin_Steps {
 	/**
 	 * The fix that must go on.
 	 *
+	 * @param bool $fresh lane solved: false = what this request has read already is enough, such as for each point of a page.
 	 * @return string Empty when there is none.
 	 */
-	public static function going() {
-		$work = self::kept();
+	public static function going( $fresh = true ) {
+		$work = self::kept( $fresh );
 		return $work ? $work['fix'] : '';
 	}
 
@@ -326,13 +336,14 @@ class GuardNgin_Steps {
 	/**
 	 * The work from the database itself. One that waits for too long does not count.
 	 *
+	 * @param bool $fresh See going().
 	 * @return array|null
 	 */
-	private static function kept() {
+	private static function kept( $fresh = true ) {
 		if ( self::$work ) {
 			return self::$work;
 		}
-		$work = GuardNgin_Lock::fresh( self::OPTION );
+		$work = $fresh ? GuardNgin_Lock::fresh( self::OPTION ) : get_option( self::OPTION );
 		return is_array( $work ) && isset( $work['fix'], $work['sum'], $work['last'], $work['steps'] ) && $work['last'] > GuardNgin_Htaccess::now() - ( $work['open'] ? self::GAP : self::OLD ) ? $work : null;
 	}
 

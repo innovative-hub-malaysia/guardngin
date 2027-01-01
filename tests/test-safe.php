@@ -70,6 +70,16 @@ group( 'safe: the list of folders that never go', static function () {
 	same( 'what goes by itself is in the clean-up list, with a reason', array(), array_filter( array_keys( $l::SAFE ), static function ( $path ) use ( $here ) {
 		return ! in_array( $path, $here, true ) || strlen( GuardNgin_Clean_List::SAFE[ $path ] ) < 20;
 	} ) );
+	// join 1517: #[ is no comment from PHP 8 on, so code can stand behind it.
+	$silent = new ReflectionMethod( 'GuardNgin_Clean', 'is_silent' );
+	PHP_VERSION_ID < 80100 && $silent->setAccessible( true );
+	$file = sys_get_temp_dir() . '/guardngin-silent-' . getmypid() . '.php';
+	foreach ( array( "<?php\n# Silence is golden.\n" => true, "<?php\n// Silence.\n?>" => true, '<?php #[A] fn() => 1; echo 1;' => false, "<?php\n# A.\n#[A] echo 1;" => false, "<?php # [A]\n" => true ) as $code => $want ) {
+		file_put_contents( $file, $code );
+		clearstatcache();
+		same( "an empty index.php: $code", $want, $silent->invoke( null, $file ) );
+	}
+	unlink( $file );
 	same( 'what can be a proof, or a person made, waits for a click', array(), array_intersect( array( 'wflogs', 'uploads/sucuri', 'w3tc-config', 'cache/autoptimize', 'litespeed', 'wphb-cache' ), array_keys( $l::SAFE ) ) );
 	$no = static function ( $paths ) use ( $l ) {
 		return array_values( array_filter( $paths, static function ( $path ) use ( $l ) {
@@ -80,7 +90,7 @@ group( 'safe: the list of folders that never go', static function () {
 		return 'uploads/' . $n;
 	}, array_keys( GuardNgin_Tidy::FOLDERS ) );
 	same( 'every folder with files of visitors that GuardNgin knows', array( true, array() ), array( count( $tidy ) > 4, $no( $tidy ) ) );
-	same( 'forms, shops, members, backups, and the copies of GuardNgin', array(), $no( array( 'uploads/wpcf7_uploads', 'uploads/wpcf7-submissions', 'uploads/wp_dndcf7_uploads', 'uploads/gravity_forms', 'uploads/formidable', 'uploads/ninja-forms', 'uploads/forminator', 'uploads/fluentform', 'uploads/everest_forms_uploads', 'uploads/woocommerce_uploads', 'uploads/ultimatemember', 'uploads/job-manager-uploads', 'ai1wm-backups', 'updraft', 'uploads/backwpup-1a2b', 'uploads/ithemes-security', 'guardngin' ) ) );
+	same( 'forms, shops, members, backups, and the copies of GuardNgin', array(), $no( array( 'uploads/wpcf7_uploads', 'uploads/wpcf7-submissions', 'uploads/wp_dndcf7_uploads', 'uploads/gravity_forms', 'uploads/formidable', 'uploads/ninja-forms', 'uploads/forminator', 'uploads/fluentform', 'uploads/form-vault-files', 'uploads/form-vault-files/new', 'uploads/everest_forms_uploads', 'uploads/woocommerce_uploads', 'uploads/ultimatemember', 'uploads/job-manager-uploads', 'ai1wm-backups', 'updraft', 'uploads/backwpup-1a2b', 'uploads/ithemes-security', 'guardngin' ) ) );
 	same( 'what is below it, around it, in other letters, or a way out', array(), $no( array( 'uploads/wpforms/abc/cv', 'uploads/elementor', 'uploads/Elementor/Forms', 'uploads/WPForms', 'x/wpforms/y', 'uploads/', 'uploads', '', '..', 'uploads/../wpforms', 'cache/../x' ) ) );
 	same( 'control: these can go', array( 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ), $no( array( 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ) ) );
 } );

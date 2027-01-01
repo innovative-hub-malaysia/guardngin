@@ -367,18 +367,14 @@ class GuardNgin_Login_Keys {
 	 * @return bool|null Null = no answer.
 	 */
 	private static function seen() {
-		$r = null;
-		for ( $n = 0; $n < ( GuardNgin_Steps::is_on() ? 2 : 1 ) && ( ! $r || ! $r['code'] ); $n++ ) { // As in GuardNgin_Steps::ask().
-			$r = GuardNgin_Steps::step(
-				'keys',
-				static function () {
-					$is = call_user_func( array( GuardNgin_Runner::load( 'php' ), 'ask' ), GuardNgin_Pace::patience() );
-					return array( 'code' => GuardNgin_Check_Php::$code, 'is' => isset( $is['login_keys'] ) ? (bool) $is['login_keys'] : null );
-				},
-				GuardNgin_Pace::need() + 1
-			);
-		}
-		return $r['is'];
+		return GuardNgin_Steps::step(
+			'keys',
+			static function () {
+				$is = call_user_func( array( GuardNgin_Runner::load( 'php' ), 'ask' ), GuardNgin_Pace::patience() );
+				return isset( $is['login_keys'] ) ? (bool) $is['login_keys'] : null;
+			},
+			GuardNgin_Pace::need() + 1 + GuardNgin_Steps::rest()
+		);
 	}
 
 	/**

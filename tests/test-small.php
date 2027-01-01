@@ -31,6 +31,7 @@ function in_words( $items ) {
 function in_pieces( $step, $time = null ) {
 	$job = new GuardNgin_Job();
 	for ( $n = 1; $n < 200; $n++ ) {
+		rested();
 		GuardNgin_Job::clock( $time );
 		$out = $step( $job );
 		GuardNgin_Job::clock( null );

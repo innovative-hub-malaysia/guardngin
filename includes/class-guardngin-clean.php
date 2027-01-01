@@ -25,8 +25,9 @@ require_once __DIR__ . '/class-guardngin-text.php'; // lane 156
 foreach ( array( 'timer', 'list', 'copy', 'files', 'proof', 'look', 'moved' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-clean-' . $guardngin_file . '.php';
 }
+require_once __DIR__ . '/class-guardngin-clean-now.php'; // lane clean-progress
 // lane 156
-foreach ( array( 'goes', 'goes-use', 'goes-backup', 'goes-set', 'goes-own' /* lane resmush */, 'redirect-auto' ) as $guardngin_file ) {
+foreach ( array( 'goes', 'goes-use', 'goes-backup', 'goes-set', 'goes-own' /* lane resmush */, 'goes-page' /* lane sitemap-page */, 'redirect-auto' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -66,6 +67,12 @@ class GuardNgin_Clean {
 
 	/** So often PHP may be killed at the same place. */
 	const TRIES = 5;
+
+	/** lane clean-progress: seconds until the next piece, when a visitor starts it. */
+	const NEXT = 20;
+
+	/** lane clean-progress: the same after a click. Whoever clicked has the page open, and it asks for the next piece, see GuardNgin_Clean_Now::push(). */
+	const CLICK = 5;
 
 	/** lane slow: so many requests ask a page that gives no answer. */
 	const SILENT = 3;
@@ -245,7 +252,7 @@ class GuardNgin_Clean {
 		}
 		$over = 'done' === $job['state'];
 		$sure = $over || ! empty( $job['gone'] );
-		if ( $note && '' === $note['slug'] && ( $sure || in_array( $step, array( 'off', 'away', 'compare', 'light', 'test', 'sure', 'drop' ), true ) ) ) {
+		if ( $note && '' === $note['slug'] && ( $sure || in_array( $step, array( 'site' /* lane sitemap-page */, 'off', 'away', 'compare', 'light', 'test', 'sure', 'drop' ), true ) ) ) {
 			$note = null; // Nobody can read it, and the list knows enough.
 		}
 		$older = $note && ! $over && ( 'done' === $note['state'] || ( ! $sure && ( ! empty( $note['gone'] ) || self::parts( $note ) !== self::parts( $job ) ) ) );
@@ -437,6 +444,7 @@ class GuardNgin_Clean {
 			delete_option( GuardNgin_Clean_Timer::AT );
 			return;
 		}
+		$at['on'] = time(); // lane clean-progress: the last sign of it, see GuardNgin_Clean_Now.
 		update_option( GuardNgin_Clean_Timer::AT, $at, true );
 		$now = self::at();
 		if ( ! $now || $now['step'] !== $at['step'] || $now['n'] !== $at['n'] || $now['part'] !== $at['part'] ) {
@@ -698,6 +706,7 @@ class GuardNgin_Clean {
 				return self::$end + ( self::$end['ok'] ? $new : array( 'later' => true ) );
 			}
 		}
+		self::soon( self::CLICK ); // lane clean-progress: the plan from before the work is for a PHP that was killed.
 		if ( $goes ) {
 			return array( 'ok' => true, 'message' => 'GuardNgin is deleting ' . $p['name'] . '. It goes on by itself in a few minutes, and the end is in History. You can close this page.' ) + $new; // lane 156
 		}
@@ -726,8 +735,37 @@ class GuardNgin_Clean {
 	 * @param int $seconds From now.
 	 */
 	private static function plan( $seconds = 120 ) {
-		// 1.5.16.2: with the list of now. After some seconds of work the old one would throw away what others have planned, such as the updates.
-		GuardNgin_Schedule::at( GuardNgin_Clean_Timer::HOOK, time() + $seconds );
+		GuardNgin_Schedule::at( GuardNgin_Clean_Timer::HOOK, time() + $seconds ); // lane clean-progress: it reads the list of timers again first.
+	}
+
+	/**
+	 * lane clean-progress. This request has done its piece, and there is more. Most of the time of a deletion was waiting for the next
+	 * visitor. Now the website calls itself after a breath, in the same way as a round does it: not while it is slower than usual, and
+	 * not while another website of this server is at work. When it cannot do that, the next visitor starts the next piece, as before.
+	 *
+	 * Also not when this request did not get further, and not on a slow website: there GuardNgin_Pace rests between two pages inside the
+	 * request, and one request after the other would keep a place of the server busy nearly all the time.
+	 *
+	 * @param int         $else Seconds from now, when a visitor or an open page has to start it.
+	 * @param string|null $was  See spot(), from the start of this request. Null = it began in this request.
+	 */
+	private static function soon( $else = self::NEXT, $was = null ) {
+		$at   = self::at();
+		$rest = GuardNgin_Pace::is_long() ? (int) ceil( GuardNgin_Pace::wait() ) : 0; // join 1517: a long rest, such as after a question without an answer.
+		$slow = $rest || GuardNgin_Pace::is_slow();
+		// $pause is set only by the tests: they stop PHP at a certain place, and no second request may go on behind that.
+		$goes = ! self::$pause && ! $slow && self::spot() !== $was && ( ! $at || ! $at['tries'] );
+		self::plan( $goes && GuardNgin_Schedule::chain_on() ? GuardNgin_Schedule::BREATH : ( $slow ? max( self::NEXT, $else, $rest ) : $else ) );
+	}
+
+	/**
+	 * lane clean-progress: how far is it?
+	 *
+	 * @return string Empty = nothing has a place.
+	 */
+	private static function spot() {
+		$at = self::at();
+		return $at ? implode( '|', array( $at['key'], $at['step'], $at['n'], $at['part'] ) ) : '';
 	}
 
 	/** Go on, from the timer. */
@@ -739,12 +777,19 @@ class GuardNgin_Clean {
 		self::plan();
 		$lock = GuardNgin_Lock::take();
 		if ( ! $lock ) {
+			self::plan( self::NEXT ); // lane clean-progress: a check is at work for some seconds. It waited for two minutes.
 			return;
 		}
 		try {
 			if ( null === self::sure( GuardNgin_Clean_Timer::AT ) ) {
 				return; // Without an answer it would look as if nothing runs.
 			}
+			if ( ! GuardNgin_Pace::settle() ) {
+				// join 1517: the website still rests from the last question. That is no try, and nobody calls this again before that time.
+				self::plan( max( self::NEXT, (int) ceil( GuardNgin_Pace::wait() ) ) );
+				return;
+			}
+			$was = self::spot(); // lane clean-progress
 			if ( ! self::at() ) {
 				self::next();
 			}
@@ -768,7 +813,8 @@ class GuardNgin_Clean {
 		if ( $open ) {
 			// Without progress less and less often, but never not at all: something can be moved aside.
 			$tries = self::at() ? (int) self::at()['tries'] : 0;
-			self::plan( $tries < 2 ? 20 : (int) min( 6 * HOUR_IN_SECONDS, 60 * pow( 2, min( 12, $tries ) ) ) );
+			// lane clean-progress: it went on, so the next piece comes soon.
+			$tries ? self::plan( $tries < 2 ? self::NEXT : (int) min( 6 * HOUR_IN_SECONDS, 60 * pow( 2, min( 12, $tries ) ) ) ) : self::soon( self::NEXT, $was );
 		} elseif ( PHP_INT_MAX !== $ends ) {
 			self::plan( max( HOUR_IN_SECONDS, $ends + 60 - time() ) );
 		} else {
@@ -1076,6 +1122,14 @@ class GuardNgin_Clean {
 		if ( $secret ) {
 			$job['things'][] = array( 'kind' => 'secrets', 'name' => $secret, 'parts' => 0, 'rows' => count( $secret ) );
 		}
+		// lane sitemap-page: the page with the list, its redirect and the links to it.
+		$page = $whole ? GuardNgin_Goes_Page::thing( $job ) : array();
+		if ( null === $page ) {
+			return false;
+		}
+		if ( $page ) {
+			$job['things'][] = $page;
+		}
 		$secret = $whole ? GuardNgin_Goes_Own::secrets( $slug ) : array(); // lane resmush
 		if ( $secret ) {
 			$job['things'][] = array( 'kind' => 'secrets', 'name' => $secret, 'parts' => 0, 'rows' => count( $secret ), 'own' => true );
@@ -1220,6 +1274,13 @@ class GuardNgin_Clean {
 			$was === $job || self::save( $job );
 			return $bad;
 		}
+		if ( ! empty( $job['page'] ) ) {
+			// lane sitemap-page
+			$was = $job;
+			$bad = GuardNgin_Goes_Page::look( $job, $n, $after );
+			$was === $job || self::save( $job );
+			return $bad;
+		}
 		if ( empty( $job['whole'] ) || 'redirection' !== $job['whole']['what'] ) {
 			return null;
 		}
@@ -1338,7 +1399,7 @@ class GuardNgin_Clean {
 	 */
 	private static function is_silent( $file ) {
 		$text = filesize( $file ) < 500 ? file_get_contents( $file ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions
-		return is_string( $text ) && 1 === preg_match( '~^\s*(?:<\?php\s*(?:(?://|#)(?:(?!\?>)[^\r\n])*(?:\s+|$)|/\*(?:(?!\*/).)*+\*/\s*)*)?(?:\?>\s*)?$~sD', $text );
+		return is_string( $text ) && 1 === preg_match( '~^\s*(?:<\?php\s*(?:(?://|#(?!\[))(?:(?!\?>)[^\r\n])*(?:\s+|$)|/\*(?:(?!\*/).)*+\*/\s*)*)?(?:\?>\s*)?$~sD', $text );
 	}
 
 	/**
@@ -1385,7 +1446,7 @@ class GuardNgin_Clean {
 			if ( ! self::note( $job, time() ) ) {
 				throw new RuntimeException( 'GuardNgin could not write the note beside the copy.' );
 			}
-			self::go_to( $at, $job['plugins'] ? 'off' : 'away' );
+			self::go_to( $at, null !== GuardNgin_Goes_Page::at( $job ) ? 'site' /* lane sitemap-page */ : ( $job['plugins'] ? 'off' : 'away' ) );
 			return true;
 		}
 		$t    = $job['things'][ $n ];
@@ -1439,6 +1500,15 @@ class GuardNgin_Clean {
 		} elseif ( 'jobs' === $t['kind'] ) {
 			$rows = self::timers( $t['name'] );
 			$p    = array( 'raw' => serialize( $rows ), 'n' => count( $rows ), 'last' => array() ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		} elseif ( 'page' === $t['kind'] ) {
+			// lane sitemap-page: one page, text or point of a menu in each part, as it is and as it will be.
+			$raw = GuardNgin_Goes_Page::part( $job, $t['name'][ $part ] );
+			if ( null === $raw ) {
+				return $stay( 'somebody changed it a moment ago' );
+			}
+			$p              = array( 'raw' => $raw, 'n' => 1, 'last' => array() );
+			$last           = count( $t['name'] ) <= $part + 1;
+			$job['seals'][] = GuardNgin_Goes_Page::seal( $at['key'], $part, $raw );
 		} else {
 			$p = null; // Secrets are never copied.
 		}
@@ -1458,6 +1528,48 @@ class GuardNgin_Clean {
 		}
 		self::here( 'copied' );
 		$last ? self::go_to( $at, 'copy', $n + 1 ) : self::go_to( $at, 'copy', $n, $part + 1, array( 'after' => $p['last'] ) );
+		return true;
+	}
+
+	/**
+	 * Lane sitemap-page: the page becomes a draft with a redirect, and the links to it go. Before the plugin is switched off: else visitors would
+	 * see its short code as text.
+	 *
+	 * @param array $at  Place.
+	 * @param array $job Job.
+	 * @return bool
+	 */
+	private static function step_site( $at, $job ) {
+		self::here( 'site' );
+		if ( ! $at['n'] ) {
+			// Right before the first change everything is asked once more, as in step_away().
+			$why = GuardNgin_Clean_Proof::alarm();
+			if ( '' !== $why ) {
+				$why .= ' Nothing was deleted.';
+			} elseif ( $at['time'] < time() - DAY_IN_SECONDS || GuardNgin_Goes_Use::world( $job['plugins'] ) !== $job['world'] ) {
+				$why = GuardNgin_Goes::NO . 'another plugin or theme was switched on or off meanwhile, or the search is more than a day old. So GuardNgin has to look again who uses it.';
+			} else {
+				$why = GuardNgin_Goes::stops( $job['slug'], $job['auto'], $job );
+			}
+			if ( '' !== $why ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => $why ) );
+				return true;
+			}
+		}
+		$was = $job;
+		$is  = GuardNgin_Goes_Page::change( $job, $at['n'] );
+		$was === $job || self::save( $job );
+		if ( false === $is ) {
+			self::go_to( $at, 'back', 0, 0, array( 'why' => 'WordPress could not change the page or a link to it, so everything is as before.' ) );
+			return true;
+		}
+		if ( null === $is ) {
+			GuardNgin_Goes_Page::fresh( $job );
+			self::here( 'site done' );
+			self::go_to( $at, $job['plugins'] ? 'off' : 'away' );
+			return true;
+		}
+		self::go_to( $at, 'site', $at['n'] + 1 );
 		return true;
 	}
 
@@ -1501,6 +1613,9 @@ class GuardNgin_Clean {
 	 * @return string
 	 */
 	private static function what( $t ) {
+		if ( 'page' === $t['kind'] ) {
+			return 'its page or a link to it'; // lane sitemap-page
+		}
 		$words = array( 'table' => 'the table ', 'rows' => empty( $t['own'] ) ? 'the old enquiries in the table ' : 'its entries in the table ' ); // lane resmush: own
 		return isset( $words[ $t['kind'] ] ) ? $words[ $t['kind'] ] . $t['name'] : 'the folder ' . GuardNgin_Tools::short( $t['name'] );
 	}
@@ -1922,7 +2037,7 @@ class GuardNgin_Clean {
 		if ( 'jobs' === $t['kind'] ) {
 			return count( array_diff( $t['name'], array_column( self::timers( $t['name'] ), 1 ) ) );
 		}
-		if ( 'secrets' === $t['kind'] || 'rows' === $t['kind'] ) {
+		if ( 'secrets' === $t['kind'] || 'rows' === $t['kind'] || 'page' === $t['kind'] /* lane sitemap-page */ ) {
 			return count( (array) $t['name'] );
 		}
 		$table = 'table' === $t['kind'];
@@ -1953,7 +2068,7 @@ class GuardNgin_Clean {
 				$n    = (int) GuardNgin_Redirect_Move::state()['all'];
 				$say .= ' ' . ( $n > 1 ? 'All ' . $n . ' redirects are' : ( $n ? 'Its redirect is' : 'Its redirects are' ) ) . ' in GuardNgin since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Its lists of visits are not in the copy.';
 			}
-			$say .= GuardNgin_Goes_Own::says( $job ) . $end; // lane resmush
+			$say .= GuardNgin_Goes_Own::says( $job ) . GuardNgin_Goes_Page::says( $job ) /* lane sitemap-page */ . $end; // lane resmush
 		}
 		if ( $job['moved'] ) {
 			$say = 'Deleted ' . self::say( $job ) . '. Each one was compared with Form Vault first' . ( empty( $job['sure'] ) ? ', and all of them are there.' : '. ' . GuardNgin_Clean_Moved::sure( $job['sure'] ) . ' All others are there.' ) . ( $job['files'] ? ' The files of visitors stay in uploads/' . GuardNgin_Clean_Moved::FOLDER . ': Form Vault shows them from there.' : '' ) . $end;
@@ -2131,7 +2246,13 @@ class GuardNgin_Clean {
 			$copy[ $n ] = $has;
 		}
 		$social      = empty( $job['carries'] ) ? '' : GuardNgin_Goes_Own::social_out( $job ); // lane resmush: a part of the copy was gone in the last step.
-		$say         = ( isset( $at['why'] ) ? $at['why'] : 'Everything is as before.' ) . self::plugins_on( $job, true ) . $social;
+		$on          = self::plugins_on( $job, true );
+		$page        = GuardNgin_Goes_Page::back( $job, isset( $job['gone'] ) ); // lane sitemap-page: with the plugin on, so nobody sees its short code.
+		if ( ! is_string( $page ) ) {
+			false === $page && self::go_to( $at, 'back', 0, $at['part'] + 1, isset( $at['why'] ) ? array( 'why' => $at['why'] ) : array() );
+			return false;
+		}
+		$say         = ( isset( $at['why'] ) ? $at['why'] : 'Everything is as before.' ) . $on . $social . $page;
 		self::fresh_pages( $job ); // lane 156
 		if ( ( ! empty( $job['whole'] ) || ! empty( $job['worker'] ) ) && isset( $at['why'] ) && 0 === strpos( $at['why'], self::PAGE ) ) {
 			GuardNgin_Goes::halted( $job['slug'] ); // join holes
@@ -2494,13 +2615,16 @@ class GuardNgin_Clean {
 		if ( '' === $job['slug'] ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin does not know any more what is in this copy, so Undo does not work. The copy is there until ' . self::until( $job ) . ': press "Need help?" and tell us.' );
 		}
-		if ( $at && $at['key'] !== $key ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin is busy with another clean-up. Try it again in some minutes.' );
-		}
+		// lane clean-progress: before the next question. It waits because another one is at work.
 		if ( 'wait' === $job['state'] ) {
-			self::keep( $key, null );
+			if ( ! self::keep( $key, null ) ) {
+				return array( 'ok' => false, 'message' => 'The database did not answer. Try it again in some minutes.' );
+			}
 			GuardNgin_Clean_Look::refresh( $job['slug'] );
 			return array( 'ok' => true, 'message' => 'It had not begun. Nothing was deleted.' );
+		}
+		if ( $at && $at['key'] !== $key ) {
+			return array( 'ok' => false, 'message' => 'GuardNgin is busy with another clean-up. Try it again in some minutes.' );
 		}
 		if ( $at && in_array( $at['step'], array( 'look', 'build', 'verify', 'swap', 'back' ), true ) ) {
 			return $wait;
@@ -2528,6 +2652,7 @@ class GuardNgin_Clean {
 			$clock && GuardNgin_Job::clock( null );
 		}
 		if ( ! self::$end ) {
+			self::soon( self::CLICK ); // lane clean-progress
 			return $wait;
 		}
 		// Stopped before anything was deleted: that is what Undo wanted.
@@ -2747,10 +2872,15 @@ class GuardNgin_Clean {
 			// lane 156
 			$more = self::say( $job, true );
 			$bad  = self::plugins_on( $job, true );
+			$page = GuardNgin_Goes_Page::back( $job, true ); // lane sitemap-page
+			if ( ! is_string( $page ) ) {
+				false === $page && self::go_to( $at, 'swap', 0, $at['part'] + 1 );
+				return false;
+			}
 			$bad  = '' === $bad && 'theme' !== $job['whole']['kind'] ? ( $job['on'] ? ' It is switched on, as before.' : ' It is switched off, as before.' ) : $bad;
 			$auto = 'redirection' === $job['slug'] ? GuardNgin_Redirect_Auto::back() : '';
 			$bad  = '' === $auto ? $bad : $auto;
-			$say  = self::full( $job, true ) . ' is back' . ( '' === $more ? '' : ', with ' . $more ) . '.' . $bad . ' GuardNgin does not delete it again by itself.';
+			$say  = self::full( $job, true ) . ' is back' . ( '' === $more ? '' : ', with ' . $more ) . '.' . $bad . ' GuardNgin does not delete it again by itself.' . ( null === GuardNgin_Goes_Page::at( $job ) ? '' : ( '' === $page ? ' Its page and the links to it are back too.' : $page ) /* lane sitemap-page */ );
 			self::fresh_pages( $job );
 		}
 		if ( self::has( $job, 'secrets' ) && ! empty( $job['whole'] ) ) {
@@ -2765,17 +2895,26 @@ class GuardNgin_Clean {
 		if ( isset( $seen[ $job['slug'] ] ) ) {
 			update_option( self::SEEN, array( $job['slug'] => time() ) + $seen, false );
 		}
+		// lane undo-end: first History, then the copy. When PHP is killed in between, the timer does this step again, and History has the line
+		// already. The other way round History offered an Undo for a copy that was gone.
+		GuardNgin_Fixes::taken_back( isset( $job['line'] ) ? $job['line'] : '' );
+		self::here( 'undo told' );
 		if ( $other ) {
 			$say = self::keeps( $job, $say );
 		} else {
 			self::no_copy( $at['key'], $job );
 		}
+		self::here( 'copy gone' );
 		self::place( null );
+		self::here( 'undo over' );
 		GuardNgin_Clean_Files::leave();
 		if ( self::$waits ) {
 			self::$end = array( 'ok' => true, 'message' => $say );
 		} else {
-			GuardNgin_Fixes::taken_back( isset( $job['line'] ) ? $job['line'] : '' );
+			if ( ! empty( $page ) ) {
+				// lane sitemap-page: nobody waits for the sentence, so it goes into History.
+				GuardNgin_Events::add( 'fix', GuardNgin_Clean_List::FIX . $job['slug'], 'info', 'Undo brought back ' . $job['name'] . ', but not everything of its page', array( 'ok' => true, 'message' => trim( $page ) ) );
+			}
 		}
 		GuardNgin_Clean_Look::refresh( $job['slug'] );
 		return false;
@@ -3099,11 +3238,8 @@ class GuardNgin_Clean {
 	 * @return string Empty = the line says it itself.
 	 */
 	public static function unfinished( $line ) {
-		$key  = isset( $line['new']['job'] ) ? $line['new']['job'] : '';
-		$at   = get_option( GuardNgin_Clean_Timer::AT );
-		$jobs = get_option( self::JOBS );
-		$runs = $key && ( ( isset( $at['key'] ) && $at['key'] === $key ) || ( isset( $jobs[ $key ] ) && 'done' !== $jobs[ $key ]['state'] ) );
-		return $runs ? 'Not finished yet. GuardNgin goes on by itself.' : '';
+		$now = GuardNgin_Clean_Now::of( $line ); // lane clean-progress
+		return $now ? GuardNgin_Clean_Now::word( $now['is'] ) . ': ' . lcfirst( $now['say'] ) : '';
 	}
 
 	/**

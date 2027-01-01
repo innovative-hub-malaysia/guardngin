@@ -162,7 +162,7 @@ class GuardNgin_Htaccess {
 	 */
 	private static function share() {
 		$from = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : 0;
-		return $from ? max( GuardNgin_Pace::patience() + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
+		return $from ? max( GuardNgin_Pace::need() + 3.5, min( self::LIMIT, self::LIMIT - ( self::now() - $from ) ) ) : self::LIMIT;
 	}
 
 	/**
@@ -232,7 +232,7 @@ class GuardNgin_Htaccess {
 	}
 
 	/**
-	 * Ask for a page as a step of a work. A website can be slow for a moment, so a question without an answer is asked twice.
+	 * Ask for a page as a step of a work. One without an answer is not asked again in this round, because its page can still be at work.
 	 *
 	 * @param string        $url   Address.
 	 * @param callable|null $say   Gets the answer, gives what is needed from it. The page itself is not kept.
@@ -242,27 +242,23 @@ class GuardNgin_Htaccess {
 	 */
 	public static function page( $url, $say = null, $hops = 0, $as_is = false ) {
 		while ( true ) {
-			$r = null;
-			for ( $n = 0; $n < ( GuardNgin_Steps::is_on() ? 2 : 1 ) && ( ! $r || ( ! $r['code'] && $r['slow'] ) ); $n++ ) {
-				$r = GuardNgin_Steps::step(
-					'ask',
-					static function () use ( $url, $say, $as_is ) {
-						$from = self::now();
-						$r    = self::ask( $url, 0, $as_is );
-						if ( $r['code'] || $r['slow'] ) {
-							GuardNgin_Steps::took( self::now() - $from );
-						}
-						return array(
-							'code'    => $r['code'],
-							'headers' => array_intersect_key( $r['headers'], array_flip( array( 'location', 'content-type', 'x-powered-by', 'strict-transport-security', 'x-redirect-by', 'x-guardngin-try', 'x-guardngin-keep' ) ) ),
-							'error'   => $r['error'],
-							'slow'    => $r['slow'],
-							'say'     => $say ? $say( $r ) : null,
-						);
-					},
-					GuardNgin_Pace::need() + 1 + GuardNgin_Pace::wait() // lane slow
-				);
-			}
+			$r = GuardNgin_Steps::step(
+				'ask',
+				static function () use ( $url, $say, $as_is ) {
+					$r = self::ask( $url, 0, $as_is );
+					if ( $r['code'] || $r['slow'] ) {
+						GuardNgin_Steps::took( GuardNgin_Pace::$took ); // lane gentle: without the rest before it.
+					}
+					return array(
+						'code'    => $r['code'],
+						'headers' => array_intersect_key( $r['headers'], array_flip( array( 'location', 'content-type', 'x-powered-by', 'strict-transport-security', 'x-redirect-by', 'x-guardngin-try', 'x-guardngin-keep' ) ) ),
+						'error'   => $r['error'],
+						'slow'    => $r['slow'],
+						'say'     => $say ? $say( $r ) : null,
+					);
+				},
+				GuardNgin_Pace::need() + 1 + GuardNgin_Steps::rest() // lane slow
+			);
 			$to = $r['code'] >= 300 && $r['code'] < 400 ? self::header( $r, 'location' ) : array();
 			$to = $to ? WP_Http::make_absolute_url( end( $to ), $url ) : '';
 			if ( ! $to || $hops-- < 1 || ! GuardNgin_Tools::same_site( $to ) ) {
@@ -587,9 +583,10 @@ class GuardNgin_Htaccess {
 		$done = GuardNgin_Steps::step(
 			'change',
 			static function () use ( $file, $was, $text, $new ) {
+				GuardNgin_Pace::ready(); // lane gentle: before the change, so that its first question comes at once.
 				return self::begin( $file, $was, $text, $new );
 			},
-			GuardNgin_Pace::need() + 3 // lane slow
+			GuardNgin_Pace::need() + 3 + GuardNgin_Pace::wait() // lane slow
 		);
 		if ( ! is_array( $done ) ) {
 			return $done;

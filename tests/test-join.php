@@ -723,9 +723,12 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane 157
 		'begin() has loaded everything before, and own() and open() ask whether the class is there' => 'way-home.own: Update|way-home.before: Lock|way-home.before: Update|way-home.before: Update_Data|way-home.before: Window|way-home.unlock: Lock|way-home.after: Window|record.open: Update',
 		'The comparison. It belongs to a round, or to an approval on the page' => 'watch.by_cache: Tools|watch.do_compare: Tools|watch.sums: Check_Security',
+		// lane loader
+		'The comparison too, and the check of the loader files'                => 'watch.sums: Loader|watch.written_by: Loader|watch.written_by: Tools|watch.owner_of: Loader|watch.is_left: Tools',
 		// lane 155
 		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
 		// join holes
+		'Only a deletion asks for it, and that works with the lock'            => 'schedule.chain_on: Lock',
 		'Only GuardNgin_Goes::after_check() asks for it, and that belongs to the checks' => 'schedule.is_at_work: Lock|schedule.is_at_work: Runner',
 		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
 		// lane maintenance
@@ -733,7 +736,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane lost
 		'A step of the errors, and the checks are loaded before it'            => 'sent-form.sent_forms: Ignored',
 		// lane slow
-		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.least: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace|schedule.feels: Pace',
+		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.least: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace|schedule.feels: Pace|rules.timed: Pace|schedule.nap: Pace|schedule.nap: Job|schedule.go: Pace',
 		// lane look156
 		'Only a check and a fix, or its Undo, look at the folders below uploads' => 'rules.wants_below: Below|rules.open_folders: Below|rules.file_answer: Pace|rules.timed: Below|rules.try_php: Pace|rules.try_php: Below|rules.find_way: Below|rules.close_own: Below|rules.close_own: Tools|rules.undo: Below|rules.undo: Tools',
 	);
@@ -742,7 +745,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */ ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-goes-page.php' /* lane sitemap-page */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */ ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	$never = array();

@@ -38,6 +38,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_bar' ); // lane 153
 		// lane log
 		delete_option( 'guardngin_old_ini' );
+		delete_option( 'guardngin_loader' ); // lane loader
 		delete_option( 'guardngin_logs_none' );
 		delete_option( 'guardngin_sender' ); // lane sender
 		wp_clear_scheduled_hook( 'guardngin_bar' ); // lane 153
@@ -87,6 +88,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_contact' );
 		wp_clear_scheduled_hook( 'guardngin_memory' );
 		delete_option( 'guardngin_pace' ); // lane slow
+		delete_option( 'guardngin_rest' ); // lane gentle
 		// lane slow
 		delete_transient( 'guardngin_twice' );
 		delete_transient( 'guardngin_known' );

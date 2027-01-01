@@ -16,7 +16,7 @@ if ( ! function_exists( 'wp_mkdir_p' ) ) {
 }
 if ( ! function_exists( 'get_template' ) ) {
 	function get_template() {
-		return 'theme';
+		return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'theme'; // lane sitemap-page
 	}
 }
 if ( ! function_exists( 'get_stylesheet' ) ) {
@@ -359,7 +359,7 @@ group( 'clean: the points', static function () {
 	same( 'point: tables that somebody keeps', array( 'info', '', '' ), $look( $heavy ) );
 	$GLOBALS['options'] = $old;
 	$GLOBALS['options'][ GuardNgin_Fixes::OFF ] = array( 'clean-yarpp' => array( 'why' => 'undone', 'time' => time(), 'message' => '', 'until' => 0 ) );
-	same( 'point: somebody took it back', array( 'info', '', '' ), $look( $heavy + $light ) );
+	same( 'point: somebody took it back, and a person still has the button', array( 'info', 'clean-yarpp', '' ), $look( $heavy + $light ) );
 	same( 'numbers', array( '1 table', '2 tables and 1 folder', '3 tables, 1 setting and 2 timed jobs', '' ), array_map( array( 'GuardNgin_Clean_Look', 'count' ), array( array( 'tables' => 1 ), array( 'tables' => 2, 'folders' => 1 ), array( 'tables' => 3, 'options' => 1, 'jobs' => 2 ), array() ) ) );
 } );
 

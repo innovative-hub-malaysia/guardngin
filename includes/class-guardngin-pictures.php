@@ -63,7 +63,7 @@ class GuardNgin_Pictures {
 	const GAIN    = 0.9;
 
 	/** Folders in uploads with files that visitors sent. */
-	const VISITORS = 'advanced-cf7-upload|wpcf7_uploads|wp_dndcf7_uploads|wpcf7-submissions|cfdb7_uploads|gravity_forms|wpforms|ninja-forms|fluentform|formidable|elementor/forms';
+	const VISITORS = 'advanced-cf7-upload|wpcf7_uploads|wp_dndcf7_uploads|wpcf7-submissions|cfdb7_uploads|gravity_forms|wpforms|ninja-forms|fluentform|formidable|elementor/forms|form-vault-files';
 
 	/** Seconds for one million pixels, on the slow side. */
 	const PACE = 0.4;

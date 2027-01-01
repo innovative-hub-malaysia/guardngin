@@ -112,6 +112,8 @@
 .gn-hist .gn-ic { flex: none; }
 .gn-hist .gn-lines { padding: 0 20px 16px 116px; color: var(--gn-text-2); }
 .gn-hist .gn-lines > li { flex-direction: row; align-items: baseline; padding: 4px 0; border: 0; }
+.gn-hist .gn-lines > .gn-by { padding-top: 12px; color: var(--gn-text); }
+.gn-hist .gn-lines > .gn-by:first-child { padding-top: 4px; }
 .gn .gn-btn.gn-small { min-height: 36px; padding: 0 16px; font-size: 14px; }
 .gn-hist .gn-empty + .gn-older, .gn-hist .gn-empty + .gn-note, .gn-hist .gn-day + .gn-note { margin-top: 20px; }
 .gn-older { display: flex; justify-content: center; }

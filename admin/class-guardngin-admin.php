@@ -32,6 +32,9 @@ class GuardNgin_Admin {
 		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant', 'pictures', 'progress', 'update' ) as $name ) { // update: lane 157
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
+		// lane clean-progress
+		add_action( 'wp_ajax_guardngin_running', array( __CLASS__, 'ajax_running' ) );
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'plugin_row' ), 10, 2 );
 		// lane quiet
 		add_action( 'wp_ajax_guardngin_again', array( __CLASS__, 'ajax_again' ) );
 		add_action( 'wp_ajax_guardngin_contact', array( __CLASS__, 'ajax_contact' ) ); // lane maintenance
@@ -134,6 +137,10 @@ class GuardNgin_Admin {
 		if ( ! $lock ) {
 			wp_send_json_success( array( 'busy' => true ) );
 		}
+		if ( ! GuardNgin_Pace::settle() ) { // lane gentle
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_success( array( 'busy' => true ) );
+		}
 		GuardNgin_Job::clock();
 		return $lock;
 	}
@@ -155,8 +162,9 @@ class GuardNgin_Admin {
 	/** A piece of one module. The page asks again until it is done. */
 	public static function ajax_check() {
 		self::allowed();
-		$id = self::post( 'module' );
-		if ( ! isset( GuardNgin_Runner::modules()[ $id ] ) ) {
+		$id                    = self::post( 'module' );
+		list( $module, $only ) = GuardNgin_Runner::split( $id ); // lane loader: after Undo in History only one step.
+		if ( ! isset( GuardNgin_Runner::modules()[ $module ] ) || ( $only && array_diff( $only, GuardNgin_Runner::steps( $module ) ) ) ) {
 			wp_send_json_error( 'Unknown module.', 400 );
 		}
 		$lock = self::begin();
@@ -293,7 +301,7 @@ class GuardNgin_Admin {
 			self::done( $lock, array( 'message' => $r['message'], 'now' => true ) ); // lane kill: nothing to check, see changes().
 		}
 		GuardNgin_Lock::give( $lock );
-		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );
+		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'], 'part' => GuardNgin_Fixes::part( self::post( 'key' ) ) ) + GuardNgin_Works::undone( self::post( 'key' ), self::post( 'place' ) ) /* lane clean-progress */ ) : wp_send_json_error( $r['message'] );
 	}
 
 	/** The question before a test: the add-ons as they are at this moment, not at the last check. */
@@ -367,6 +375,33 @@ class GuardNgin_Admin {
 		}
 		GuardNgin_Pictures_Now::is_on() && GuardNgin_Pictures_Now::push();
 		wp_send_json_success( array( 'card' => GuardNgin_Board::pictures() ) );
+	}
+
+	/** lane clean-progress: how far is the deletion that this page shows? */
+	public static function ajax_running() {
+		self::allowed();
+		$board = '' !== self::post( 'place' );
+		GuardNgin_Clean_Now::push();
+		$news         = GuardNgin_Works::news( self::post( 'works' ), $board );
+		$news['html'] = $news['board'] ? GuardNgin_Board::board( self::post( 'place' ) ) : '';
+		$news['end']  = implode( ' ', $news['end'] );
+		unset( $news['board'] );
+		wp_send_json_success( $news );
+	}
+
+	/**
+	 * lane clean-progress: the list of plugins of WordPress. Nothing is loaded for it while nothing is at work.
+	 *
+	 * @param array  $meta Words under the description of a plugin.
+	 * @param string $file Its file.
+	 * @return array
+	 */
+	public static function plugin_row( $meta, $file ) {
+		if ( ! get_option( GuardNgin_Clean_Timer::AT ) ) {
+			return $meta;
+		}
+		guardngin_load_checks();
+		return GuardNgin_Clean_Now::plugin( (array) $meta, $file );
 	}
 
 	/** lane maintenance: the numbers on the page for updates. */

@@ -53,6 +53,11 @@ class GuardNgin_Update_Night {
 		if ( ! $lock ) {
 			return;
 		}
+		if ( ! GuardNgin_Pace::settle() ) { // join 1517: the website still rests from the last question.
+			self::again( (int) ceil( GuardNgin_Pace::wait() ) );
+			GuardNgin_Lock::give( $lock );
+			return;
+		}
 		GuardNgin_Job::clock();
 		$more = GuardNgin_Events::own( array( __CLASS__, 'work' ), 'updates of the night' );
 		GuardNgin_Job::clock( null );

@@ -176,7 +176,7 @@ class GuardNgin_Check_Maillog {
 	 */
 	private static function tell( $since, $what ) {
 		if ( ! in_array( 'maillog-login', array_column( GuardNgin_Events::all( $since, 0 ), 'id' ), true ) ) {
-			GuardNgin_Events::add( 'solved', 'maillog-login', 'info', 'The mailbox refused the login for some time. Emails go out again', array( 'what' => $what ) );
+			GuardNgin_Events::add( 'solved', 'maillog-login', 'info', 'The mailbox refused the login for some time. Emails go out again', array( 'what' => $what, 'by' => GuardNgin_Solved::OTHER ) ); // lane solved
 		}
 	}
 

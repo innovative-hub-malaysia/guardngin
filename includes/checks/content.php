@@ -331,11 +331,11 @@ class GuardNgin_Check_Content {
 			return $r;
 		};
 		while ( isset( $d['pages'][ $d['n'] ] ) && $d['seconds'] < 40 ) {
-			// Every page gets its full 12 seconds, or a slow request before it makes this one look slow.
+			// Every page gets its full time, or a slow request before it makes this one look slow.
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return null;
 			}
-			$start = microtime( true );
+			$start = GuardNgin_Pace::clock();
 			$url   = $d['pages'][ $d['n']++ ];
 			$r     = $open( $url );
 			if ( 200 === $r['code'] ) {
@@ -366,7 +366,7 @@ class GuardNgin_Check_Content {
 			} elseif ( $r['code'] < 300 || $r['code'] >= 400 ) {
 				$d['bad'][ $url . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . ')' ] = array( $url, '' );
 			}
-			$d['seconds'] += microtime( true ) - $start;
+			$d['seconds'] += GuardNgin_Pace::clock() - $start;
 			if ( ! GuardNgin_Job::more() ) {
 				return null;
 			}
@@ -377,7 +377,7 @@ class GuardNgin_Check_Content {
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return null;
 			}
-			$start = microtime( true );
+			$start = GuardNgin_Pace::clock();
 			$l     = $other[ $d['l']++ ];
 			$r     = $open( $l, array( 'limit_response_size' => 2048 ) );
 			if ( $r['slow'] ) {
@@ -386,7 +386,7 @@ class GuardNgin_Check_Content {
 			} elseif ( ! $r['code'] || ( $r['code'] >= 400 && ! in_array( $r['code'], array( 403, 405, 429 ), true ) ) ) {
 				$d['bad'][ $l . ' (' . ( $r['code'] ? $r['code'] : 'no answer' ) . '), a link on ' . $d['links'][ $l ] ] = array( $l, $d['links'][ $l ] );
 			}
-			$d['seconds'] += microtime( true ) - $start;
+			$d['seconds'] += GuardNgin_Pace::clock() - $start;
 			if ( ! GuardNgin_Job::more() ) {
 				return null;
 			}

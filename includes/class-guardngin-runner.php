@@ -519,6 +519,7 @@ class GuardNgin_Runner {
 				GuardNgin_Job::clear( $id );
 			}
 			$first = false;
+			GuardNgin_Pace::settle(); // lane gentle: nobody stops the command line, so it always takes the whole rest.
 			GuardNgin_Job::clock();
 			$done = self::slice( $id );
 			GuardNgin_Job::clock( null );
@@ -560,7 +561,7 @@ class GuardNgin_Runner {
 	 * @return bool True when it is done and its result is kept.
 	 */
 	public static function slice( $part ) {
-		$start             = microtime( true );
+		$start             = GuardNgin_Pace::clock(); // lane gentle: the rests are no work.
 		$job               = GuardNgin_Job::load( $part );
 		list( $id, $only ) = self::split( $part );
 		$steps             = self::steps( $id );
@@ -588,7 +589,7 @@ class GuardNgin_Runner {
 				}
 			}
 			$job->tries   = 0;
-			$job->seconds = $used + microtime( true ) - $start;
+			$job->seconds = $used + GuardNgin_Pace::clock() - $start;
 			if ( null === $out ) {
 				GuardNgin_Job::is_short() ? ++$job->short : ++$job->slices;
 				break;
@@ -998,6 +999,7 @@ class GuardNgin_Runner {
 			GuardNgin_Job::clear( $part );
 		}
 		self::readonly() || GuardNgin_Login_Keys::look_again();
+		GuardNgin_Pace::begin(); // lane gentle
 		update_option(
 			self::ROUND,
 			array(
@@ -1099,9 +1101,9 @@ class GuardNgin_Runner {
 				$round['todo'] = array();
 			}
 			if ( $round['todo'] ) {
-				$start          = microtime( true );
+				$start          = GuardNgin_Pace::clock();
 				$done           = self::slice( $round['todo'][0] );
-				$round['used'] += microtime( true ) - $start;
+				$round['used'] += GuardNgin_Pace::clock() - $start;
 				if ( ! $done ) {
 					self::save( $round );
 					break;
@@ -1205,6 +1207,9 @@ class GuardNgin_Runner {
 		$fixes   = GuardNgin_Fixes::since();
 		$history = self::history();
 		$before  = $history ? (array) end( $history )['problems'] : array();
+		// lane solved: a point whose repair was not tested to the end is still known.
+		$held    = $history && isset( end( $history )['held'] ) ? end( $history )['held'] : array();
+		$before += $held;
 		foreach ( self::closed() as $id => $time ) {
 			if ( $history && $time >= end( $history )['time'] ) {
 				unset( $before[ $id ] ); // Not solved, and new when it is there again.
@@ -1216,12 +1221,18 @@ class GuardNgin_Runner {
 				$said[ $e['id'] ] = $e['type'];
 				if ( 'solved' === $e['type'] ) {
 					unset( $before[ $e['id'] ] ); // Solved between two rounds, and said then. New when it is there again.
+				} elseif ( ! isset( $before[ $e['id'] ] ) && ! isset( $problems[ $e['id'] ] ) && GuardNgin_Solved::held( array( $e['id'] => $e['title'] ) ) ) {
+					$before[ $e['id'] ] = $e['title']; // lane solved: found between two rounds, and its repair is not over.
 				}
 			}
 		}
 		$log    = GuardNgin_Fixes::log();
 		$new    = array_diff_key( $problems, $before );
-		$solved = self::gone( $before, $problems, $infos, self::lost() );
+		$lost   = self::lost();
+		$held   = GuardNgin_Solved::held( array_diff_key( $before, $problems, array_flip( array_merge( self::ignored(), $lost ) ) ), $held );
+		$solved = array_diff_key( self::gone( $before, $problems, $infos, $lost ), $held );
+		$by     = array_map( array( 'GuardNgin_Solved', 'by' ), array_map( 'strval', array_keys( $solved ) ) );
+		$late   = GuardNgin_Solved::late( $problems );
 		$history[] = array(
 			'time'     => time(),
 			'kind'     => $kind,
@@ -1233,9 +1244,9 @@ class GuardNgin_Runner {
 			'problems' => wp_list_pluck( $problems, 'title' ),
 			'new'      => array_keys( $new ),
 			'solved'   => array_values( $solved ),
-		);
+		) + ( $solved ? array( 'by' => $by ) : array() ) + ( $held ? array( 'held' => $held ) : array() ) + ( $late ? array( 'late' => $late ) : array() ); // lane solved: by = who, in the same order as solved.
 		update_option( self::HISTORY, array_slice( $history, -self::ROUNDS ), false );
-		self::tell( $before, $problems, $solved );
+		self::tell( $before, $problems, $solved, $by );
 		GuardNgin_Copies::expire();
 		GuardNgin_Logs::rest(); // lane log
 		GuardNgin_Ini_Rule::rest();
@@ -1257,7 +1268,9 @@ class GuardNgin_Runner {
 		$before = wp_list_pluck( self::problems( self::results() ), 'title' );
 		$out    = $do();
 		$now    = self::problems( self::results() );
-		self::tell( $before, $now, self::gone( $before, $now, self::infos(), self::lost( false ) ) );
+		$gone   = self::gone( $before, $now, self::infos(), self::lost( false ) );
+		$gone   = array_diff_key( $gone, GuardNgin_Solved::held( $gone ) ); // lane solved
+		self::tell( $before, $now, $gone, array_map( array( 'GuardNgin_Solved', 'by' ), array_map( 'strval', array_keys( $gone ) ) ) );
 		return $out;
 	}
 
@@ -1301,15 +1314,17 @@ class GuardNgin_Runner {
 	 * @param array $before   Id => title.
 	 * @param array $problems Points now.
 	 * @param array $solved   Id => title.
+	 * @param array $by       lane solved: who did it, in the same order. Asked before the line of the round is written.
 	 */
-	private static function tell( $before, $problems, $solved ) {
+	private static function tell( $before, $problems, $solved, $by ) {
 		foreach ( $problems as $id => $i ) {
 			if ( isset( $before[ $id ] ) ? self::urgent( $i ) && self::worse( $before[ $id ], $i['title'] ) : ! self::told( $i ) ) {
 				self::event( $i );
 			}
 		}
 		foreach ( $solved as $id => $title ) {
-			GuardNgin_Events::add( 'solved', $id, 'info', $title );
+			$who = array_shift( $by );
+			GuardNgin_Events::add( 'solved', $id, 'info', $title, $who ? array( 'by' => $who ) : array() );
 		}
 	}
 
@@ -1374,8 +1389,9 @@ class GuardNgin_Runner {
 		$told = self::told( $item );
 		if ( $bad && ! $told ) {
 			self::event( $item + array( 'module' => $id ) );
-		} elseif ( 'ok' === $item['status'] && $told ) {
-			GuardNgin_Events::add( 'solved', $item['id'], 'info', $item['title'] );
+		} elseif ( 'ok' === $item['status'] && $told && ! GuardNgin_Solved::waits( $item['id'], $item['title'], $item ) ) { // lane solved
+			$who = GuardNgin_Solved::by( $item['id'] );
+			GuardNgin_Events::add( 'solved', $item['id'], 'info', $item['title'], $who ? array( 'by' => $who ) : array() );
 		}
 	}
 

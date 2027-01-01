@@ -1177,14 +1177,19 @@ group( 'redirect: the list at night', static function () {
 } );
 
 group( 'redirect: the timer does not hold the server', static function () {
-	$lines = new ReflectionMethod( 'GuardNgin_Redirect_Test', 'lines' );
-	PHP_VERSION_ID < 80100 && $lines->setAccessible( true );
-	$was                   = isset( $GLOBALS['stub_timer'] ) ? $GLOBALS['stub_timer'] : null;
-	$is                    = array( $lines->invoke( null ) );
-	$GLOBALS['stub_timer'] = true;
-	$is[]                  = $lines->invoke( null );
-	$GLOBALS['stub_timer'] = $was;
-	same( 'three requests at once while a person waits, one at night', array( 3, 1 ), $is );
+	// lane gentle: also while a person waits.
+	redirect_new( array( '/' => 200, '/b/' => 200 ) );
+	$at                    = array();
+	$GLOBALS['stub_ajax']  = true;
+	$GLOBALS['server']     = static function ( $url, $args ) use ( &$at ) {
+		$at[]              = GuardNgin_Rules::now();
+		$GLOBALS['slept'] += 2;
+		return redirect_site( $url, $args );
+	};
+	GuardNgin_Redirect_Test::ask( array( array( 'https://www.example.com/', 'none' ), array( 'https://www.example.com/b/', 'none' ) ) );
+	$GLOBALS['stub_ajax']  = false;
+	same( 'one after the other, with a rest in between', array( 2, 2.5 ), array( count( $at ), round( end( $at ) - $at[0], 1 ) ) );
+	rested();
 	// And none waits longer than this request may live.
 	redirect_new( array( '/' => 200 ) );
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
@@ -2373,6 +2378,8 @@ group( 'redirect: the test after the change', static function () {
 		return false !== strpos( $url, '/b/' ) ? array( 'code' => 503, 'headers' => array(), 'body' => '' ) : null;
 	} );
 	$m::on();
+	same( 'after: it was not the first of this piece, so it had not the whole time and does not count', array( true, 0 ), array( $m::state()['at'] > 0, $m::state()['dumb'] ) ); // lane 156
+	$m::on();
 	$is = $m::state();
 	same( 'after: the server is busy, so it is asked again later', array( '', 'done', 1, 0, true ), array( $m::here(), $is['phase'], $is['dumb'], $is['proved'], $GLOBALS['cron'][ $m::TIMER ] > time() + 60 ) );
 	$m::on();
@@ -2385,6 +2392,7 @@ group( 'redirect: the test after the change', static function () {
 	$bend( static function ( $url ) {
 		return false !== strpos( $url, '/b/' ) ? array( 'code' => 503, 'headers' => array(), 'body' => '' ) : null;
 	} );
+	$m::on();
 	$m::on();
 	$m::on();
 	$m::on();
@@ -2599,6 +2607,42 @@ group( 'redirect: taken over without a click', static function () {
 	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET action_data = '/other/' WHERE url = '/b/'" );
 	same( 'auto: another list in the test, killed before its note', array( 'killed', 'test' ), array( $kill( 'stuck', array( $m, 'part' ) ), $m::state()['phase'] ) );
 
+	// Killed right after the note of Stop: the copies and the timer are still there. The timer takes them away, and so does a new start.
+	foreach ( array( 'the timer', 'a person who starts again' ) as $who ) {
+		$here();
+		$say();
+		$f = static function () {
+			throw new Error( 'killed' );
+		};
+		add_action( 'update_option_' . $m::STATE, $f );
+		try {
+			$m::stop();
+		} catch ( Error $e ) {
+			unset( $e );
+		}
+		remove_filter( 'update_option_' . $m::STATE, $f );
+		$copies = static function () {
+			return (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' );
+		};
+		same( "auto: Stop, killed after its note, before $who", array( 'stopped', 2, true, 'stopped', 2 ), array( $m::state()['phase'], $copies(), (bool) wp_next_scheduled( $m::TIMER ), $m::part()['phase'], $copies() ) );
+		if ( 'the timer' === $who ) {
+			$m::on();
+			same( 'auto: the timer takes the copies away and ends', array( 'stopped', 0, false, null, 'one' ), array( $m::state()['phase'], $copies(), (bool) wp_next_scheduled( $m::TIMER ), $say(), $m::here() ) );
+		} else {
+			same( 'auto: a new start has each redirect once', array( true, 2, 2 ), array( $m::start( array(), 'sam' )['ok'], $copies(), $m::state()['all'] ) );
+		}
+	}
+	// The database does not take the copies: what a person decided before stays.
+	foreach ( array( 'undone' => 'undone', 'stopped' => 'stopped', '' => 'stuck' ) as $was => $then ) {
+		$here();
+		GuardNgin_Redirect_List::ready();
+		$was && $GLOBALS['options'][ $m::STATE ] = array( 'phase' => $was, 'time' => 5, 'by' => 'automatic' );
+		$GLOBALS['wpdb']->refuse = 'INSERT INTO `wp_guardngin_redirects`';
+		$r = $was ? $m::start( array(), 'sam' ) : array( 'ok' => $say() && false );
+		$GLOBALS['wpdb']->refuse = '';
+		same( "auto: the database does not take the copies, before it was '$was'", array( false, $then, $was ? null : array( 'info', 'The plugin Redirection stays for now' ), $then ), array( $r['ok'], $m::state()['phase'], $say(), $m::state()['phase'] ) );
+	}
+
 	// Redirection ends PHP when it is switched on. Two tries, and then no check dies there any more.
 	$n    = 0;
 	$dies = static function () use ( &$n ) {
@@ -2625,6 +2669,16 @@ group( 'redirect: taken over without a click', static function () {
 	same( 'auto: a person can press it again', array( 'PHP ended', 3 ), array( $try( array( $m, 'undo' ) ), $n ) );
 	$GLOBALS['on_activate'] = null;
 	same( 'auto: and when it works again, Undo comes to its end', array( null, 'undone', 'one', true ), array( $say(), $m::state()['phase'], $m::here(), $line() ) );
+
+	// Undo of the deletion is a press too: a try of an earlier day does not count. One that goes on after a kill does.
+	foreach ( array( 0 => 'one', 1 => '' ) as $going => $is ) {
+		$here();
+		$say();
+		$end();
+		$GLOBALS['options'][ $m::STATE ] = array( 'tries' => 2, 'undoing' => $going ) + $m::state();
+		GuardNgin_Redirect_Auto::back();
+		same( 'auto: Undo of the deletion with 2 tries from before, ' . ( $going ? 'it goes on' : 'a press' ), array( $is, 0 ), array( $m::here(), $m::state()['tries'] ) );
+	}
 
 	// The same on the way back after an address that answers in another way.
 	$here();
@@ -2666,6 +2720,164 @@ group( 'redirect: taken over without a click', static function () {
 	same( 'auto: one cannot be taken over, so nothing is', array( 'info', '/l/: It depends on who is logged in. Nothing was changed.', '', 'one' ), array( $r['status'], $r['detail'], $m::state()['phase'], $m::here() ) );
 	$here( array( array() ), array( 'https' => true ) );
 	same( 'auto: it does more than redirects', array( 'info', '' ), array( $say()[0], $m::state()['phase'] ) );
+
+	// A slow website: each request has time for some questions, and then nothing comes back. That is no other answer.
+	$all = array();
+	for ( $i = 1; $i <= 12; $i++ ) {
+		$all[] = array( 'url' => "/s$i/" );
+	}
+	$slow = static function ( $has, $never = '' ) use ( &$asked, $here, $all, $u ) {
+		$here( $all );
+		foreach ( $all as $one ) {
+			$GLOBALS['site']['other'][ $one['url'] ] = array( 301, "$u/n1/" );
+		}
+		$old               = $GLOBALS['server'];
+		$asked             = 0;
+		$GLOBALS['server'] = static function ( $url, $args ) use ( &$asked, $has, $never ) {
+			return ++$asked > $has || ( '' !== $never && strpos( $url, $never ) ) ? new WP_Error( 'x', 'cURL error 28: timed out' ) : redirect_site( $url, $args );
+		};
+		return $old;
+	};
+	$GLOBALS['stub_timer'] = true;
+	$old = $slow( 11 );
+	$say();
+	for ( $i = 0; $i < 80 && wp_next_scheduled( $m::TIMER ); $i++ ) {
+		$asked = 0;
+		$m::on();
+	}
+	$GLOBALS['server'] = $old;
+	same( 'slow: taken over in small pieces, and nothing counts as different', array( '', 'done', true, 0, 12 ), array( $m::here(), $m::state()['phase'], $m::state()['proved'] > 0, $m::state()['nbad'], $m::state()['done'] ) );
+
+	// One address never gives an answer: three times with the whole time, and then the point says what it is. The next check tries again.
+	$old = $slow( 11, '/s3/' );
+	$say();
+	for ( $i = 0; $i < 80 && wp_next_scheduled( $m::TIMER ); $i++ ) {
+		$asked = 0;
+		$m::on();
+	}
+	$r = GuardNgin_Redirect_Auto::point( false, '' );
+	same( 'slow: an address without any answer', array( 'one', 'stuck', 'info', 'The website gave no answer in time, so GuardNgin could not compare every address. Redirection stays on, and nothing was changed for visitors. /s3/ (no answer in time). GuardNgin tries again in the next check.' ), array( $m::here(), $m::state()['phase'], $r['status'], $r['detail'] ) );
+	$GLOBALS['server'] = $old;
+	same( 'slow: the next check tries again, and not only after a week', array( $runs, 'test' ), array( $say(), $m::state()['phase'] ) );
+
+	// 1.5.15 counted a missing answer as another one, and stopped for a week. The first check after the update begins again.
+	$old_bad = array(
+		'in the test' => array( 'why' => 'Not every address answers the same with GuardNgin. Redirection stays on, and nothing was changed for visitors.', 'bad' => array( array( '/s1/', 'no answer', 'no answer' ), array( '/s2/', '301 to /n1/', 'no answer' ) ), 'nbad' => 2 ),
+		'right after the change' => array( 'why' => 'After the change /s1/ answered no answer and not 301 to /n1/. Redirection is on again, as before.' ),
+		'later' => array( 'why' => 'After the change /s1/ answers no answer and not 301 to /n1/. Redirection is on again, as before.' ),
+		'the other side' => array( 'why' => 'After the change /s1/ answered 301 to /n1/ and not no answer. Redirection is on again, as before.' ),
+	);
+	foreach ( $old_bad as $when => $state ) {
+		$here();
+		$say();
+		$GLOBALS['options'][ $m::STATE ] = $state + array( 'phase' => 'stuck', 'time' => time(), 'sum' => $m::sum(), 'by' => 'automatic' );
+		same( "slow: 1.5.15 stopped $when: a person who checks sees that it goes on", array( array( 'info', 'The plugin Redirection stays for now' ), 1, 'stuck' ), array( $say( false ), substr_count( GuardNgin_Redirect_Auto::point( false, '' )['detail'], 'tries again in the next check' ), $m::state()['phase'] ) );
+		same( "slow: 1.5.15 stopped $when, and the first check begins again", array( $runs, 'test' ), array( $say(), $m::state()['phase'] ) );
+	}
+	// Three tries without an answer, and then a week of rest. Both for the test before the change and for the one after it.
+	$go = static function () use ( $m, &$asked ) {
+		for ( $i = 0; $i < 80 && wp_next_scheduled( $m::TIMER ); $i++ ) {
+			$asked = 0;
+			$m::on();
+		}
+	};
+	$old = $slow( 11, '/s3/' );
+	$n   = 0;
+	while ( $n < 9 && $runs === $say() ) {
+		++$n;
+		$go();
+	}
+	$r = GuardNgin_Redirect_Auto::point( true, '' );
+	same( 'slow: an address that never answers is tried three times', array( 3, 3, 1, 1 ), array( $n, (int) $m::state()['silent'], substr_count( $r['detail'], '/s3/ (no answer in time). GuardNgin has tried it 3 times. It tries again when its list changes, or in a week.' ), substr_count( $r['detail'], 'gave no answer in time' ) ) );
+	$GLOBALS['options'][ $m::STATE ]['time'] = time() - 8 * DAY_IN_SECONDS;
+	$say();
+	$go();
+	same( 'slow: after the week one try, and then it rests again', array( 4, 'stuck' ), array( (int) $m::state()['silent'], call_user_func( static function () use ( $say, $m ) {
+		$say();
+		return $m::state()['phase'];
+	} ) ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_redirection_items SET action_data = '/other/' WHERE url = '/s5/'" );
+	$say();
+	same( 'slow: with another list the count begins again', array( 'test', 0 ), array( $m::state()['phase'], (int) $m::state()['silent'] ) );
+	$GLOBALS['server'] = $old;
+
+	// The address answers until Redirection is off.
+	$old   = $slow( 11 );
+	$inner = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $inner, $m ) {
+		return '' === $m::here() && $m::since() && strpos( $url, '/s3/' ) ? new WP_Error( 'x', 'cURL error 28: timed out' ) : $inner( $url, $args );
+	};
+	$back = static function () {
+		return count( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+			return 'redirect-move' === $l['fix'] && $l['undone'];
+		} ) );
+	};
+	$was = $back();
+	$n   = 0;
+	while ( $n < 9 && $runs === $say() ) {
+		++$n;
+		$go();
+	}
+	$r = GuardNgin_Redirect_Auto::point( true, '' );
+	same( 'slow: no answer only after the change: three times on and off, and then a week of rest', array( 3, 3, 'one', 'stuck', 1 ), array( $n, $back() - $was, $m::here(), $m::state()['phase'], substr_count( $r['detail'], 'After the change /s3/ gave no answer in time. Redirection is on again, as before. GuardNgin has tried it 3 times.' ) ) );
+	$GLOBALS['server'] = $old;
+
+	// Taken over by an older version: nothing is switched there, and the questions have the same limit.
+	$old = $slow( 99 );
+	$say();
+	$go();
+	delete_option( $m::BEFORE );
+	$GLOBALS['options'][ $m::STATE ] = array( 'proved' => 0, 'at' => 0 ) + $m::state();
+	$inner = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $inner ) {
+		return strpos( $url, '/s3/' ) ? new WP_Error( 'x', 'cURL error 28: timed out' ) : $inner( $url, $args );
+	};
+	$n = 0;
+	$say();
+	while ( $n < 9 && wp_next_scheduled( $m::TIMER ) ) {
+		++$n;
+		$go();
+		$say();
+	}
+	same( 'slow: taken over before, and one address never answers: three times, and then a week of rest', array( 3, '', 3, '/s3/ gave no answer in time' ), array( $n, $m::here(), (int) $m::state()['silent'], $m::stays() ) );
+	$GLOBALS['server'] = $old;
+
+	// The same error with both lists: nobody has compared this redirect.
+	$old   = $slow( 11 );
+	$inner = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url, $args ) use ( $inner ) {
+		return strpos( $url, '/s3/' ) ? array( 'code' => 500, 'headers' => array(), 'body' => '' ) : $inner( $url, $args );
+	};
+	$say();
+	$go();
+	$r = GuardNgin_Redirect_Auto::point( false, '' );
+	same( 'slow: an error with both lists is no proof', array( 'one', 'stuck', 1, 0, 1 ), array( $m::here(), $m::state()['phase'], $m::state()['nbad'], (int) $m::state()['silent'], substr_count( $r['detail'], 'The website answered with an error, so GuardNgin could not compare every address. Redirection stays on, and nothing was changed for visitors. /s3/ (error 500). GuardNgin tries again when' ) ) );
+	$GLOBALS['server'] = $old;
+
+	// The whole website stops right when Redirection is off.
+	foreach ( array( true, null ) as $timer ) {
+		$GLOBALS['stub_timer'] = $timer;
+		$here();
+		$say();
+		$inner = $GLOBALS['server'];
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $inner, $m ) {
+			return '' === $m::here() ? array( 'code' => 500, 'headers' => array(), 'body' => '' ) : $inner( $url, $args );
+		};
+		$n = 0;
+		while ( 'stuck' !== $m::state()['phase'] && ! $m::since() && $n++ < 20 ) {
+			$m::part();
+		}
+		$GLOBALS['server'] = $inner;
+		same( 'right after the change every address answers 500: back at once' . ( $timer ? ', timer' : '' ), array( 'one', 'stuck', 1, 0 ), array( $m::here(), $m::state()['phase'], preg_match( '~^After the change /\w+/ answered 500\. Redirection is on again, as before\.$~', $m::state()['why'] ), (int) $m::state()['silent'] ) );
+	}
+	$GLOBALS['stub_timer'] = true;
+	$here();
+	$say();
+	$GLOBALS['options'][ $m::STATE ] = array( 'phase' => 'stuck', 'time' => time(), 'sum' => $m::sum(), 'why' => 'x', 'nbad' => 2, 'bad' => array( array( '/a/', 'no answer', 'no answer' ), array( '/b/', '301 to /x/', '301 to /y/' ) ) );
+	$say();
+	same( 'slow: a real difference beside it rests a week', 'stuck', $m::state()['phase'] );
+
+	$GLOBALS['stub_timer'] = null;
 
 	// An empty list.
 	$here( array() );

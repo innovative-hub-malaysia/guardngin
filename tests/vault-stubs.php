@@ -372,7 +372,7 @@ function vault_files( $folder = 'form-vault', $on = false ) {
 }
 
 /** What is in the zip of a release: name => text. */
-function vault_pack( $version = '2.2.0' ) {
+function vault_pack( $version = GuardNgin_Vault_Install::FIRST ) {
 	return array(
 		'form-vault.php'       => "<?php\n/**\n * Version: $version\n */\ndefine( 'DFV_VERSION', '$version' );",
 		'includes/class-a.php' => "<?php // A $version",
@@ -388,7 +388,7 @@ function vault_ours( $only = null, $record = array() ) {
 	foreach ( null === $only ? array_keys( $pack ) : $only as $name ) {
 		file_put_contents( WP_PLUGIN_DIR . '/form-vault/' . $name, $pack[ $name ] );
 	}
-	update_site_option( GuardNgin_Vault_Install::FILES, $record + array( 'version' => '2.2.0', 'files' => array_map( 'strlen', $pack ), 'before' => array(), 'done' => null === $only ? 1 : 0, 'bad' => null === $only ? 0 : 1, 'time' => time() - 86400 ) );
+	update_site_option( GuardNgin_Vault_Install::FILES, $record + array( 'version' => GuardNgin_Vault_Install::FIRST, 'files' => array_map( 'strlen', $pack ), 'before' => array(), 'done' => null === $only ? 1 : 0, 'bad' => null === $only ? 0 : 1, 'time' => time() - 86400 ) );
 }
 
 /** The files in the folder form-vault. */
@@ -403,7 +403,7 @@ function vault_folder() {
 }
 
 /** The newest release on GitHub. */
-function vault_release( $version = '2.2.0', $sign = true, $more = array() ) {
+function vault_release( $version = GuardNgin_Vault_Install::FIRST, $sign = true, $more = array() ) {
 	$pair            = sodium_crypto_sign_keypair();
 	Vault_Test::$key = sodium_crypto_sign_publickey( $pair );
 	$zip             = ABSPATH . 'fv.zip';

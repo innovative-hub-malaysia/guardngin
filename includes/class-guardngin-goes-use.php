@@ -53,7 +53,8 @@ class GuardNgin_Goes_Use {
 			}
 			$all = GuardNgin_Clean_Files::paths( $path );
 			if ( is_string( $all ) ) {
-				return 'GuardNgin cannot copy it: ' . $all;
+				$log = self::large_log( $path );
+				return 'GuardNgin cannot copy it: ' . ( '' === $log ? $all : $log );
 			}
 			$opened = self::opened( $path, $all );
 			if ( '' !== $opened ) {
@@ -75,6 +76,26 @@ class GuardNgin_Goes_Use {
 			}
 		}
 		return $late ? 'somebody wrote into its folder later, and nobody knows what that is: ' . GuardNgin_Tools::join( $late, 3 ) : '';
+	}
+
+	/**
+	 * join 1517: is it the log of PHP that makes this folder too large for a copy? Then the point says so: without the log it can go.
+	 *
+	 * @param string $path Folder.
+	 * @return string Empty = no.
+	 */
+	private static function large_log( $path ) {
+		foreach ( array( '', '/*' ) as $in ) {
+			foreach ( self::LOGS as $name ) {
+				foreach ( GuardNgin_Sight::glob( $path . $in . '/' . $name ) as $file ) {
+					$size = is_link( $file ) ? 0 : (int) GuardNgin_Sight::ask( 'filesize', $file );
+					if ( $size > GuardNgin_Clean_Files::SIZE ) {
+						return 'the log ' . GuardNgin_Tools::short( $file ) . ' is too large for that, ' . GuardNgin_Tools::mb( $size );
+					}
+				}
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -149,6 +170,9 @@ class GuardNgin_Goes_Use {
 		}
 		// The long search comes on the last day. What everybody can see on a page is said from the first day on, and not "nobody needs it".
 		global $wpdb;
+		if ( GuardNgin_Goes_Page::DIR === $dir ) {
+			return GuardNgin_Goes_Page::why(); // lane sitemap-page: a page that shows nothing else goes with it.
+		}
 		foreach ( isset( self::SHOWS[ $dir ] ) ? self::SHOWS[ $dir ] : array() as $mark ) {
 			$title = $wpdb->get_var( $wpdb->prepare( "SELECT post_title FROM $wpdb->posts WHERE post_status IN ( 'publish', 'private', 'draft', 'pending', 'future' ) AND post_type <> 'revision' AND post_content LIKE %s ORDER BY ID LIMIT 1", '%' . $wpdb->esc_like( $mark ) . '%' ) );
 			if ( null !== $title ) {

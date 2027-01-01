@@ -16,6 +16,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-guardngin-facts.php';
+require_once __DIR__ . '/class-guardngin-works.php'; // lane clean-progress
 
 /**
  * Class GuardNgin_Board
@@ -624,6 +625,7 @@ class GuardNgin_Board {
 		$top    = $all ? self::top( $all, $things ) : array();
 		$run    = self::run();
 		$html   = $run ? self::running( $run, true ) : '<div class="gn-card gn-top">' . ( $all ? GuardNgin_UI::ring( $top[2] ) : '' ) . '<div class="gn-top-text">' . self::say( $all, $top ) . ( $all ? self::did( $things['own'] ) : '' ) . '<div class="gn-btns"><button type="button" class="gn-btn' . ( $all ? '' : ' gn-main' ) . '" data-do="all">' . self::CHECK . '</button>' . self::see( $top, $things ) . '</div>' . self::PROGRESS . '</div></div>';
+		$html .= GuardNgin_Works::card(); // lane clean-progress
 		foreach ( array( 'now', 'wait' ) as $group ) {
 			if ( $things[ $group ] ) {
 				$html .= '<section class="gn-part"><div class="gn-part-head"><h2>' . esc_html( GuardNgin_UI::GROUPS[ $group ] ) . '</h2></div><div class="gn-card gn-list">';
@@ -966,6 +968,7 @@ class GuardNgin_Board {
 		$skip  = in_array( $i['id'], GuardNgin_Runner::ignored(), true );
 		$html  = '' === $plain ? '<p><b>' . esc_html( GuardNgin_Words::plain( $i['title'] ) ) . '</b></p>' : '';
 		$html .= GuardNgin_Facts::html( ...self::facts( $i, $plain, $means, $quiet ) );
+		$html .= GuardNgin_Works::point( $i['id'] ); // lane clean-progress
 		$html .= 'ok' !== $i['status'] && GuardNgin_Settings::came_back( $i['id'] ) ? '<p>This point was ignored on this website. It is back, because nobody can ignore it any more: a hacker could hide that way.</p>' : '';
 		$back  = 'ok' !== $i['status'] && ! $skip ? GuardNgin_Ignored::why( $i['id'] ) : ''; // lane connect
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';

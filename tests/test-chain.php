@@ -402,6 +402,63 @@ chain( 'a slow website', 3, static function () {
 	};
 	same( 'slow: the first answer may take as long as a page', array( array( 1, 1 ), true ), array( array_slice( $one( 0, $late ), 0, 2 ), $wait >= 12 ) );
 	same( 'slow: and not for ever', array( array( 1, 1 ), 15 ), array( array_slice( $one( 7, $late ), 0, 2 ), (int) $wait ) );
+	// lane gentle: a part that has asked pages knows how they answer. Then nobody asks once more at its end, and the website rests first.
+	$part = static function ( ...$answers ) use ( $S, &$began ) {
+		$GLOBALS['options'] = array( $S::CHAIN => array( 'usual' => 0.05 ) );
+		$GLOBALS['server']  = 'chain_answer';
+		chain_job( $S::PART, 2, 5, 2, $began );
+		$job                             = $GLOBALS['C']['jobs'][ $S::PART ];
+		$GLOBALS['C']['jobs'][ $S::PART ] = static function () use ( $job, $answers ) {
+			GuardNgin_Pace::settle();
+			$job();
+			foreach ( $answers as $cut ) {
+				GuardNgin_Pace::saw( 4, array( 'code' => $cut ? 0 : 200, 'slow' => $cut ? 4 : 0, 'body' => $cut ? '' : '<html></html>' ) );
+				GuardNgin_Pace::answered( 4, $cut );
+			}
+		};
+		$GLOBALS['C']['asked'] = 0;
+		$GLOBALS['C']['calls'] = 0;
+		$GLOBALS['C']['time']  = 0;
+		chain_request();
+		$out = array( $GLOBALS['C']['asked'], $GLOBALS['C']['calls'], $GLOBALS['C']['time'] - 5, isset( $GLOBALS['cron'][ $S::PART ] ) ? $GLOBALS['cron'][ $S::PART ] - time() : null );
+		GuardNgin_Pace::settle();
+		return $out;
+	};
+	same( 'gentle: no page was asked: one question, and a breath of 2 seconds', array( 1, 1, 2, 0 ), $part() );
+	same( 'gentle: a page of 4 seconds was asked: no question, a breath of 3, and the next request looks whether the rest is over', array( 0, 1, 3, -1 ), $part( false ) );
+	same( 'gentle: a page gave no answer: no question, no call, and a minute', array( 0, 0, 0, 60 ), $part( true ) );
+	// A part begins with the rest that the one before has left, and nothing else comes first.
+	$rest = static function ( $cut ) use ( $S ) {
+		$GLOBALS['options'] = array();
+		GuardNgin_Pace::settle();
+		GuardNgin_Pace::answered( 2, $cut );
+		$from = $GLOBALS['slept'];
+		GuardNgin_Job::$from = GuardNgin_Rules::now();
+		$GLOBALS['cron']     = array( $S::PART => time() );
+		$S::part();
+		GuardNgin_Job::$from = null;
+		return round( $GLOBALS['slept'] - $from, 1 );
+	};
+	same( 'gentle: a part begins with the rest', array( 2.0, 2.0 ), array( $rest( false ), $rest( true ) ) );
+	$GLOBALS['hooks']['shutdown'] = array();
+	// A longer one holds no place: the request notes when the part may begin, and calls the next one after 3 seconds.
+	foreach ( array( false, true ) as $cut ) {
+		$GLOBALS['options'] = array();
+		GuardNgin_Pace::settle();
+		GuardNgin_Pace::answered( 12, $cut );
+		$GLOBALS['C']                 = array( 'asked' => 0, 'calls' => 0, 'time' => 0 ) + $GLOBALS['C'];
+		$from                         = $GLOBALS['slept'];
+		GuardNgin_Job::$from          = GuardNgin_Rules::now();
+		$GLOBALS['hooks']['shutdown'] = array();
+		$GLOBALS['cron']              = array( $S::PART => time() );
+		$S::part();
+		$at = $GLOBALS['cron'][ $S::PART ] - time();
+		do_action( 'shutdown' );
+		GuardNgin_Job::$from          = null;
+		$GLOBALS['hooks']['shutdown'] = array();
+		same( 'gentle: a long rest holds no place' . ( $cut ? ', after no answer' : '' ), array( 0.0, 12, 0, 1, 3, true ), array( $GLOBALS['slept'] - $from, $at, $GLOBALS['C']['asked'], $GLOBALS['C']['calls'], $GLOBALS['C']['time'], $GLOBALS['cron'][ $S::PART ] <= time() ) );
+	}
+	GuardNgin_Pace::answered( 0, false );
 	// A good answer counts for some seconds, but not before a call.
 	$GLOBALS['server']     = 'chain_answer';
 	$GLOBALS['options']    = array();

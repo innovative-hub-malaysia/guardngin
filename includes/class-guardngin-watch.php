@@ -18,6 +18,9 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Watch {
 
+	/** lane loader. In the picture, before the sum of a loader file: this plugin has written it, and then "|". */
+	const BY = 'by ';
+
 	/** The picture: part => key => value, and "open" = changes that nobody has explained. */
 	const OPTION = 'guardngin_watch';
 
@@ -1503,11 +1506,14 @@ class GuardNgin_Watch {
 			$file = $dir . '/' . $name;
 			if ( is_file( $file ) ) {
 				$whose = GuardNgin_Check_Security::firewall_of( $file );
-				$text  = is_readable( $file ) ? GuardNgin_Sight::ask( 'file_get_contents', $file ) : false;
+				$big   = GuardNgin_Loader::is_big( $file ); // lane loader: only its sum, without reading it into the memory.
+				$text  = is_readable( $file ) ? GuardNgin_Sight::ask( $big ? 'md5_file' : 'file_get_contents', $file ) : false;
 				if ( null === $whose || null === $text ) {
 					return null;
 				}
-				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? self::loader_sum( $name, (string) $text ) : 'closed' );
+				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? ( $big ? $text : self::loader_sum( $name, (string) $text ) ) : 'closed' );
+				$owner        = WP_CONTENT_DIR === $dir && ! $whose && is_string( $text ) ? self::written_by( $name, $out[ $name ] ) : ''; // lane loader
+				$out[ $name ] = $owner ? self::BY . $owner . '|' . $out[ $name ] : $out[ $name ];
 			} elseif ( is_dir( $file ) ) {
 				$out[ $name ] = 'folder';
 			} elseif ( ! GuardNgin_Sight::gone( $file ) ) {
@@ -1515,6 +1521,43 @@ class GuardNgin_Watch {
 			}
 		}
 		return null === $names ? null : $out;
+	}
+
+	/**
+	 * lane loader: the cache plugin that has written this loader file in wp-content.
+	 *
+	 * After an update of the plugin its own copy is a new one, and the file in wp-content stays the old one until the plugin writes it again. So
+	 * what was known in the last look stays known, as long as no letter of it changes and the plugin is on.
+	 *
+	 * @param string $name File in wp-content.
+	 * @param string $sum  Its sum, see loader_sum().
+	 * @return string Plugin. Empty = nobody knows.
+	 */
+	private static function written_by( $name, $sum ) {
+		$owner = GuardNgin_Loader::whose( $name );
+		if ( '' !== $owner || ! isset( GuardNgin_Loader::FROM[ $name ] ) ) {
+			return (string) $owner;
+		}
+		list( $all, $ours ) = self::kept( self::OPTION );
+		$was                = $ours && isset( $all['parts']['loaders'][ $name ] ) ? $all['parts']['loaders'][ $name ] : '';
+		foreach ( array_keys( GuardNgin_Loader::FROM[ $name ] ) as $plugin ) {
+			if ( self::BY . $plugin . '|' . $sum === $was && GuardNgin_Tools::active( $plugin ) ) {
+				return $plugin;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * lane loader: the same for the check of the loader files.
+	 *
+	 * @param string $name File in wp-content.
+	 * @return string Name of the plugin. Empty = nobody knows.
+	 */
+	public static function owner_of( $name ) {
+		$text  = isset( GuardNgin_Loader::FROM[ $name ] ) ? GuardNgin_Sight::ask( 'file_get_contents', WP_CONTENT_DIR . '/' . $name ) : null;
+		$owner = is_string( $text ) ? self::written_by( $name, self::loader_sum( $name, $text ) ) : '';
+		return $owner ? GuardNgin_Loader::NAMES[ $owner ] : '';
 	}
 
 	/**
@@ -1856,7 +1899,9 @@ class GuardNgin_Watch {
 			case 'mu':
 				return null === $b || 'known' === $b ? '' : 'watch-file-mu';
 			case 'loaders':
-				return null === $b || 'known' === $b || self::by_cache( $key, $a, $b ) ? '' : 'watch-file-loader';
+				// lane loader: a cache plugin has written it, or it is the file of before and only its plugin went off.
+				// WP Rocket empties its file when somebody switches it off, and nothing in it is like no file.
+				return null === $b || 'known' === $b || self::sum_of( $key, '' ) === $b || 0 === strpos( $b, self::BY ) || self::is_left( $a, $b ) || self::by_cache( $key, $a, $b ) ? '' : 'watch-file-loader';
 			case 'uploads':
 				return null === $b ? '' : 'watch-file-uploads';
 		}
@@ -1865,6 +1910,18 @@ class GuardNgin_Watch {
 			return $words[ $key ];
 		}
 		return $b ? ( 'register' === $key ? 'watch-registration-on' : 'watch-editor-on' ) : '';
+	}
+
+	/**
+	 * lane loader: is this the file of a cache plugin that went off, with no letter changed? Whose it is says the check of the loader files.
+	 *
+	 * @param string|null $a Before.
+	 * @param string      $b Now.
+	 * @return bool
+	 */
+	private static function is_left( $a, $b ) {
+		$was = explode( '|', substr( (string) $a, strlen( self::BY ) ), 2 );
+		return 0 === strpos( (string) $a, self::BY ) && isset( $was[1] ) && $was[1] === $b && ! GuardNgin_Tools::active( $was[0] );
 	}
 
 	/**
@@ -1877,6 +1934,27 @@ class GuardNgin_Watch {
 	 */
 	private static function by_cache( $name, $a, $b ) {
 		return 'advanced-cache.php' === $name && null !== $a && GuardNgin_Tools::active( 'wp-rocket/wp-rocket.php' ) && preg_match( '~^\w+ (\w+)\|\w+ \1$~', $a . '|' . $b );
+	}
+
+	/**
+	 * lane loader: for the check of the loader files. Is this what WP Rocket wrote, as far as the picture and the notes know?
+	 *
+	 * @param string $text All of advanced-cache.php.
+	 * @return bool|null Null = there is no picture to compare with.
+	 */
+	public static function knows_rocket( $text ) {
+		list( $all, $ours ) = self::kept( self::OPTION );
+		if ( ! $ours || ! isset( $all['parts']['loaders'] ) ) {
+			return null;
+		}
+		$key = 'loaders:advanced-cache.php';
+		if ( isset( $all['open'][ $key ] ) ) {
+			return false;
+		}
+		$is    = self::sum_of( 'advanced-cache.php', $text );
+		$notes = self::notes()[0];
+		$was   = isset( $all['parts']['loaders']['advanced-cache.php'] ) ? $all['parts']['loaders']['advanced-cache.php'] : null;
+		return $was === $is || ( isset( $notes[ $key ] ) && $notes[ $key ]['value'] === $is ) || (bool) self::by_cache( 'advanced-cache.php', $was, $is );
 	}
 
 	/**

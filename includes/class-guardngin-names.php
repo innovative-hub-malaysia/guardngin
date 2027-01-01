@@ -158,8 +158,26 @@ class GuardNgin_Names {
 			return $no( $p['ask'] && is_multisite() && ! is_main_site() ? 'The main website of this network takes care of the names.' : 'GuardNgin found nobody whose public name it can change.' );
 		}
 		$part   = array_slice( $p['todo'], 0, self::PART, true );
-		$pages  = self::pages( array_keys( $part ) );
-		$before = self::look( $pages );
+		GuardNgin_Pace::rest();
+		// lane gentle: each page is opened before the change and after it, in one request. So its rests come after that, and when the pages are
+		// slow, only as many are opened as it has the time for. The home page always.
+		return GuardNgin_Pace::together(
+			static function () use ( $p, $part, $no ) {
+				return self::in_one( $p, $part, $no );
+			}
+		);
+	}
+
+	/**
+	 * The change and the look at the pages before it and after it.
+	 *
+	 * @param array    $p    See people().
+	 * @param array    $part Those who have their turn: number => old name, new name.
+	 * @param callable $no   Gets a sentence, gives the answer for "nothing was changed".
+	 * @return array For GuardNgin_Fixes.
+	 */
+	private static function in_one( $p, $part, $no ) {
+		$before = self::look( self::pages( array_keys( $part ) ), true );
 		$home   = current( $before );
 		if ( 200 !== $home['code'] ) {
 			return $no( 'The website ' . GuardNgin_Tools::answer( $home ) . ' before the change.' ) + ( $home['code'] ? array() : array( 'unsure' => true ) );
@@ -354,12 +372,23 @@ class GuardNgin_Names {
 	 * Open pages as a visitor, never from a page cache.
 	 *
 	 * @param array $pages Addresses.
+	 * @param bool  $twice lane gentle: they are opened a second time in this request, so one more only when there is time for all of that.
 	 * @return array Address => answer.
 	 */
-	private static function look( $pages ) {
-		$out = array();
+	private static function look( $pages, $twice = false ) {
+		$out  = array();
+		$all  = 0;
+		$long = GuardNgin_Pace::usual();
 		foreach ( $pages as $url ) {
+			$has = GuardNgin_Htaccess::cap( GuardNgin_Job::cap( GuardNgin_Job::left() ) ) - 3;
+			if ( $twice && $out && $has < 1.2 * $all + 2.2 * $long ) {
+				break;
+			}
+			$from        = GuardNgin_Htaccess::now();
 			$out[ $url ] = GuardNgin_Tools::get( add_query_arg( 'guardngin-look', wp_generate_password( 8, false ), $url ) );
+			$took        = GuardNgin_Htaccess::now() - $from;
+			$all        += $took;
+			$long        = max( $long, $took );
 		}
 		return $out;
 	}

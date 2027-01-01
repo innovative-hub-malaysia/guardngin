@@ -486,7 +486,7 @@ function sweep_open( $dir ) {
 function sweep_plant() {
 	sweep_put( 'wp-content/uploads/2026/12/odd.php', '<?php echo 1;' );
 	sweep_put( 'wp-content/mu-plugins/odd.php', '<?php echo 2;' );
-	sweep_put( 'wp-content/db.php', '<?php // whose' );
+	sweep_put( 'wp-content/db.php', '<?php echo 1; // whose' );
 	sweep_put( 'wp-login.php', '<?php // changed' );
 	sweep_put( 'wp-admin/odd.php', '<?php echo 3;' );
 	sweep_put( 'odd.php', '<?php echo 4;' );

@@ -108,6 +108,9 @@ class Divi_Site {
 			}
 			return $html . '</select></p>';
 		}
+		if ( 0 === strpos( $id, 'fv-file' ) ) { // lane vault-files: as Form Vault draws a field for a file.
+			return str_replace( '<p class="', '<p class="fv-file ', $html ) . "<input tabindex=\"-1\" aria-hidden=\"true\" autocomplete=\"off\" value=\"\" type=\"text\" id=\"$name\" class=\"input fv-file-text\" name=\"$name\" $data placeholder=\"{$a['field_title']}\"><input type=\"file\" class=\"fv-file-pick\" id=\"fv-$name\" accept=\"image/jpeg,image/png,application/pdf\"><input type=\"hidden\" class=\"fv-file-token\" name=\"dfv_file[$name]\" value=\"\"><label class=\"input fv-file-box\" for=\"fv-$name\"><span class=\"fv-file-title\">{$a['field_title']}</span><span class=\"fv-file-say\" role=\"status\" data-hint=\"JPG\">JPG</span></label><button type=\"button\" class=\"fv-file-x\" aria-label=\"Remove the file\" hidden>&times;</button></p>";
+		}
 		return $html . "<input type=\"text\" id=\"$name\" class=\"input\" value=\"\" name=\"$name\" $data placeholder=\"{$a['field_title']}\"></p>";
 	}
 
@@ -452,6 +455,27 @@ group( 'divi: forms that GuardNgin cannot send', static function () {
 	Divi_Site::$pages = array();
 	$i                = GuardNgin_Check_Forms::send( array_key_first( GuardNgin_Divitest::all( true ) ) );
 	same( 'the page cannot be read: look again', array( 'info', 'try', 1 ), array( $i['status'], $i['unknown'], preg_match( '~could not be read.*answers 404~', $i['detail'] ) ) );
+} );
+
+group( 'divi: a field for a file by Form Vault', static function () {
+	GuardNgin_Settings::save( array( 'test_phone' => '' ) );
+	$file = str_replace( 'field_title="Fv-file"', 'field_title="Photo of your phone"', divi_field( 'fv-file' ) );
+	divi_site( array( 11 => divi_text( divi_field( 'Name' ) . $file . divi_field( 'Email', 'email' ) ) ) );
+	$GLOBALS['vault_asks'] = null;
+	Divi_Site::$front      = static function () {
+		$GLOBALS['vault_asks'] = GuardNgin_Formtest::is_test();
+	};
+	$id = array_key_first( GuardNgin_Divitest::all() );
+	$i  = GuardNgin_Check_Forms::send( $id );
+	same( 'vault file: the form is tested, with a word and without a file', array( 'ok', 'IHTEST', '' ), array( $i['status'], Divi_Site::$posts[0]['et_pb_contact_fv-file_0'], Divi_Site::$posts[0]['dfv_file[et_pb_contact_fv-file_0]'] ) );
+	same( 'vault file: Form Vault can ask whether this is a test', true, $GLOBALS['vault_asks'] );
+	$file = 'input type="file" class="fv-file-pick"';
+	foreach ( array( "<$file name=\"cv\">" => 'one with a name is sent', '<input type="file">' => 'one without the class is of somebody else', '<input type="file" name="cv"><' . $file . '>' => 'two, the first is of somebody else' ) as $html => $why ) {
+		divi_site( array( 11 => divi_text( divi_field( 'Name' ) . divi_field( 'fv-file' ) ) ) );
+		Divi_Site::$body = $html;
+		$i               = GuardNgin_Check_Forms::send( array_key_first( GuardNgin_Divitest::all() ) );
+		same( "vault file: another field for a file still stops the test, $why", array( 'info', array(), true ), array( $i['status'], Divi_Site::$posts, false !== strpos( $i['detail'], 'field for a file' ) ) );
+	}
 } );
 
 group( 'divi: old pages without an id, two forms on a page', static function () {

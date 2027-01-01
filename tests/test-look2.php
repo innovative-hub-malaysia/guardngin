@@ -700,6 +700,13 @@ group( 'History: fixes, with Undo as before', static function () {
 	$line( $noon + 300, 'registration-off', false, 'Once more the same.', array( 'again' => 1 ) );
 	$own = $all['registration-off']['title'];
 	same( 'fixes: what is different now is the title', array( "12:04 $own Not finished | The test comes.", '12:03 Registration is off Taken back | Taken back at 12:10.', '12:02 Deleted 12 expired entries', "12:01 $own Did not work | The setting could not be saved.", '12:00 Registration is off | Tested on the website. By ada. [Undo]' ), $see() );
+	// join 1517: the tick only beside one that worked.
+	$pic  = static function ( $icon, $flag ) {
+		return preg_match( '~' . preg_quote( GuardNgin_UI::ic( $icon ), '~' ) . '<span class="gn-who"><b>(?:(?!</b>).)*' . $flag . '<~s', look2_page( array( 'place' => 'fixes' ) ) );
+	};
+	same( 'fixes: one that did not work has a cross and no tick', array( 1, 0 ), array( $pic( 'close', 'Did not work' ), $pic( 'fixes', 'Did not work' ) ) );
+	same( 'fixes: one that is not finished has a clock and no tick', array( 1, 0 ), array( $pic( 'checks', 'Not finished' ), $pic( 'fixes', 'Not finished' ) ) );
+	same( 'fixes: the control, one that worked has the tick', 1, preg_match( '~' . preg_quote( GuardNgin_UI::ic( 'fixes' ), '~' ) . '<span class="gn-who"><b>Deleted 12 expired~', look2_page( array( 'place' => 'fixes' ) ) ) );
 	same( 'fixes: the filters', array( 2, 1, 1 ), array( count( $see( 'done' ) ), count( $see( 'failed' ) ), count( $see( 'undone' ) ) ) );
 	same( 'fixes: Undo asks as on the dashboard', 1, substr_count( look2_page(), 'data-do="undo" data-key="k' . $noon . '" data-ask="Undo this?"' ) );
 	// The events about them say nothing new. Who took it back is only there.

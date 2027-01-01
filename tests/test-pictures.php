@@ -72,7 +72,7 @@ pictures( 'original', static function () use ( $P ) {
 
 pictures( 'left out', static function () use ( $P ) {
 	$up = $GLOBALS['uploads'];
-	foreach ( array( 'a.jpg' => false, 'gravity_forms/a.jpg' => true, 'x/elementor/forms/a.jpg' => true, 'my-backup-1/a.jpg' => true, 'cache/a.jpg' => true, '2026/a-unsmushed.jpg' => true, 'a.bk.jpg' => true, 'backup-room.jpg' => false, '../wp-config.jpg' => true ) as $f => $want ) {
+	foreach ( array( 'a.jpg' => false, 'gravity_forms/a.jpg' => true, 'x/elementor/forms/a.jpg' => true, 'form-vault-files/fv-0a1b.jpg' => true, 'form-vault-files/new/0a1b.png' => true, 'my-form-vault-files/a.jpg' => false, 'my-backup-1/a.jpg' => true, 'cache/a.jpg' => true, '2026/a-unsmushed.jpg' => true, 'a.bk.jpg' => true, 'backup-room.jpg' => false, '../wp-config.jpg' => true ) as $f => $want ) {
 		same( "pictures protected $f", $want, $P::is_protected( "$up/$f" ) );
 	}
 	same( 'pictures protected outside', true, $P::is_protected( '/etc/x.jpg' ) );

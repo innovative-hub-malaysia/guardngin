@@ -256,6 +256,27 @@ group( 'names: the fix, and Undo for each person', static function () {
 		$r = $F::apply( 'public-name', 'automatic' );
 		same( "names: $name after it, all old names are back", array( false, array( 1 => 'kim88', 2 => 'mia', 3 => 'joe' ), false, 1 ), array( $r['ok'], $GLOBALS['wpdb']->names(), get_option( $N::DONE ), count( $F::log() ) ) );
 	}
+	// lane gentle: in a request of the timer, 2 seconds after its start. All pages when there is time for them, on a slow website the home page.
+	foreach ( array( array( 1, 6 ), array( 2.5, 6 ), array( 7.3, 2 ), array( 9, 2 ), array( 2.5, 4, 4 ) ) as $one ) {
+		// The last one: pages usually take 2.5 seconds, but now there are visitors, and they take longer.
+		list( $need, $count ) = $one;
+		names_site( $all, $meta );
+		update_option( GuardNgin_Pace::OPTION, array( $need, $need, $need ) );
+		$need              = isset( $one[2] ) ? $one[2] : $need;
+		$GLOBALS['asked']  = array();
+		$old               = $GLOBALS['server'];
+		$GLOBALS['server'] = static function ( $url, $args ) use ( $old, $need ) {
+			$GLOBALS['slept'] += min( $need, $args['timeout'] );
+			return $need > $args['timeout'] ? new WP_Error( 'x', 'cURL error 28: Operation timed out' ) : $old( $url );
+		};
+		rested();
+		GuardNgin_Job::$from = GuardNgin_Rules::now() - 2;
+		$r                   = $F::apply( 'public-name', 'automatic' );
+		same( "names: pages of $need seconds, and no rest in the middle", array( true, $new, $count, true ), array( $r['ok'], $GLOBALS['wpdb']->names(), count( $GLOBALS['asked'] ), 0 < GuardNgin_Job::left() ) );
+		same( "names: pages of $need seconds, the website rests after it", true, GuardNgin_Pace::wait() > 0.9 * $need * $count );
+		GuardNgin_Job::$from = null;
+	}
+	rested();
 	// Somebody saves the profile between reading and writing.
 	names_site( $all, $meta );
 	$GLOBALS['wpdb']->between = static function ( $id ) {

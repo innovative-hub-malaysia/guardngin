@@ -182,7 +182,8 @@ class GuardNgin_Job {
 			return true;
 		}
 		self::$room['no'] = false;
-		if ( microtime( true ) - self::$clock[0] >= ( null === $soft ? self::$clock[1] : min( $soft, self::$clock[1] ) ) ) {
+		// lane gentle: the rest before the next question belongs to this time. So the next request asks it, and with its whole time.
+		if ( GuardNgin_Pace::is_long() || microtime( true ) - self::$clock[0] + GuardNgin_Pace::wait() >= ( null === $soft ? self::$clock[1] : min( $soft, self::$clock[1] ) ) ) {
 			return false;
 		}
 		self::$room['no'] = null === $soft && self::$room['on'] && self::is_full();

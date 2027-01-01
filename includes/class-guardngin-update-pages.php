@@ -112,7 +112,7 @@ class GuardNgin_Update_Pages {
 	 * @return array code, end, text, errors, fatal, loaded, slow, took, time, json, and the ones of GuardNgin_Update_Parts.
 	 */
 	public static function look( $name, $url, $heads = array(), $wait = self::WAIT, $was = null ) {
-		$start  = microtime( true );
+		$start  = GuardNgin_Pace::clock(); // join 1517: the rest before a question is no time of the page.
 		$heads += method_exists( 'GuardNgin_Maintenance', 'heads' ) ? GuardNgin_Maintenance::heads() : array(); // join 1.7.0: somebody can switch the page on while this request runs. Also for the files below. join holes: the class of 1.5.12 has the same name, and only the page for updates.
 		$args   = array( 'own_time' => true, 'timeout' => $wait, 'headers' => $heads + array( 'Cache-Control' => 'no-cache', 'X-GuardNgin-Look' => '1' ), 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 		if ( in_array( $name, array( 'admin', 'posts', 'start' ), true ) ) {
@@ -123,7 +123,7 @@ class GuardNgin_Update_Pages {
 		}
 		// Not from a page cache.
 		$r    = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', wp_rand( 1000000, 9999999 ), $url ), $args );
-		$took = microtime( true ) - $start;
+		$took = GuardNgin_Pace::clock() - $start;
 		$body = $r['body'];
 		$bare = trim( preg_replace( '~\s+~', ' ', wp_strip_all_tags( preg_replace( '~<(script|style|noscript|svg)\b.*?</\1>~is', ' ', $body ) ) ) );
 		// The page with a form and the home page: also their styles and scripts.
@@ -139,7 +139,7 @@ class GuardNgin_Update_Pages {
 			'slow'   => (bool) $r['slow'],
 			'json'   => null !== json_decode( $body ),
 			'took'   => round( $took, 2 ),
-			'time'   => round( microtime( true ) - $start, 2 ), // With its files.
+			'time'   => round( GuardNgin_Pace::clock() - $start, 2 ), // With its files.
 		);
 	}
 

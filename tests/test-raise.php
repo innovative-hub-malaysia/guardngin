@@ -118,7 +118,9 @@ function raise_request() {
 function raise_look( $part = 'php:memory' ) {
 	GuardNgin_Job::clear( $part );
 	GuardNgin_Job::clock();
-	GuardNgin_Runner::slice( $part );
+	for ( $n = 0; $n < 9 && ! GuardNgin_Runner::slice( $part ); $n++ ) {
+		rested(); // lane gentle: the next request, when the answer before took long.
+	}
 	GuardNgin_Job::clock( null );
 	return raise_point();
 }

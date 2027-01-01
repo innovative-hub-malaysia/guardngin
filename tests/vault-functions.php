@@ -11,7 +11,7 @@ if ( empty( $GLOBALS['fv_new'] ) ) {
 	class DFV_Plugin {}
 }
 if ( ! defined( 'DFV_VERSION' ) ) {
-	define( 'DFV_VERSION', isset( $GLOBALS['fv_version'] ) ? $GLOBALS['fv_version'] : ( empty( $GLOBALS['fv_old'] ) ? '2.2.0' : '2.0.0' ) );
+	define( 'DFV_VERSION', isset( $GLOBALS['fv_version'] ) ? $GLOBALS['fv_version'] : ( empty( $GLOBALS['fv_old'] ) ? '2.3.0' : '2.0.0' ) );
 }
 /** Since version 2.2 it names the old plugins that have enquiries. */
 function fv_named( $i ) {

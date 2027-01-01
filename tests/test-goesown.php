@@ -395,6 +395,26 @@ group( 'own: a whole clean-up, its line in History, and a kill beside the social
 	goes_undo( 'schema-pro' );
 	same( 'Undo takes the address back', array( true, '' ), array( is_dir( WP_PLUGIN_DIR . '/wp-schema-pro' ), $has() ) );
 
+	// lane vault-230: the same from the command line. The point asks a person, so the command asks too.
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	$type = static function ( $assoc = array() ) {
+		WP_CLI::$out = '';
+		try {
+			( new GuardNgin_CLI() )->fix( array( 'clean-schema-pro' ), $assoc );
+		} catch ( Exception $e ) {
+			return 'NO ' . $e->getMessage();
+		}
+		return WP_CLI::$out;
+	};
+	$start();
+	same( 'command: it says what Yoast SEO does not write, and deletes nothing', array( 'NO It does not go by itself, because Yoast SEO does not write this by itself: "The firm" (Local business with address, phone number, opening hours). Nothing was deleted. To delete it all the same, write --yes behind the command.', true, array() ), array( $type(), is_dir( WP_PLUGIN_DIR . '/wp-schema-pro' ), GuardNgin_Clean::jobs() ) );
+	$say = $type( array( 'yes' => true ) );
+	goes_on();
+	same( 'command: with --yes it goes, as with the button', array( false, false, true ), array( strpos( $say, 'NO ' ), is_dir( WP_PLUGIN_DIR . '/wp-schema-pro' ), $line()['ok'] ) );
+	goesown_site( array( 1 => array( 'News', 'article' ) ) );
+	goes_days( 0 );
+	same( 'command: nothing is in it that Yoast SEO does not write, so nothing is asked', '', GuardNgin_Goes::asks( 'schema-pro' ) );
+
 	foreach ( array( 'the job goes on' => '', 'a part of the copy is gone, and it goes back' => 'part', 'the whole copy is gone, and it goes back' => 'all' ) as $what => $lost ) {
 		$start();
 		$dead                   = $run( 'social' );
@@ -474,6 +494,9 @@ group( 'own: what the page says, and when it goes', static function () {
 	$p = goes_point( 'updates-goes-schema-pro' );
 	same( 'FAQ: it stays, with name, kind and a button', array( array( 'ask', 'clean-schema-pro' ), 1, 1 ), array( goesown_point( 'schema-pro' ), substr_count( $p['detail'], '"Questions" (FAQ)' ), substr_count( $G::stops( 'schema-pro', true ), 'does not write this by itself' ) ) );
 	same( 'the button works', '', $G::stops( 'schema-pro', false ) );
+	// lane vault-230
+	$ask = GuardNgin_Words::ask( 'clean-schema-pro', isset( $p['confirm'] ) ? $p['confirm'] : '', $p['title'] );
+	same( 'the pop-up of the button says what is lost', array( 'Delete Schema Pro now?', 'Google does not get this from the website any more: "Questions" (FAQ). Yoast SEO does not write it by itself. GuardNgin makes a copy first and tests the website after it. Undo works for 30 days.' ), array( $ask['ask'], preg_replace( '~ Undo is in History\.$~', '', $ask['text'] ) ) );
 	same( 'no second point names it', array(), preg_grep( '~schema~i', array_map( static function ( $u ) use ( $G ) {
 		return $G::says( $G::plan(), 'wp-schema-pro/wp-schema-pro.php', $u );
 	}, array( 'Schema Pro' ) ) ) );

@@ -132,6 +132,59 @@ group( 'third 2: later emails', static function () {
 	same( '2 mail of PHP itself', $no, $try( 'late-c', 'function late_c_x() { as_schedule_single_action( 1, "x" ); @mail( 1, 2, 3 ); }' ) );
 	same( '2 only a timer', $yes, $try( 'late-d', 'function late_d_x( $o ) { wp_schedule_event( 1, "x", "y" ); $o->mail( 1 ); send_mail( 1 ); }' ) );
 	same( '2 only mail', $yes, $try( 'late-e', 'function late_e_x() { wp_mail( 1, 2, 3 ); }' ) );
+	// lane vault-files: the filter wp_mail changes an email of somebody else. Only that use of the name does not count.
+	same( '2 a timer and the filter of an email', $yes, $try( 'late-f', 'function late_f_x() { wp_schedule_event( 1, "x", "y" ); add_filter( "wp_mail", "late_f_y" ); }' ) );
+	same( '2 a timer, that filter, and an email in another file', $no, $try( 'late-g', 'function late_g_x() { wp_schedule_event( 1, "x", "y" ); add_filter( "wp_mail", "late_g_y" ); }', 'function late_g_y() { wp_mail( 1, 2, 3 ); }' ) );
+	$mails = static function ( $code ) {
+		static $n = 0;
+		$file = WP_CONTENT_DIR . '/late-' . ++$n . '.php';
+		file_put_contents( $file, "<?php\nwp_schedule_event( 1, 'x', 'y' );\n$code\n" );
+		return GuardNgin_Check_Forms::timer_and_mail( array( $file ) );
+	};
+	foreach ( array(
+		"add_filter( 'wp_mail', 'x' );",
+		'add_filter("wp_mail", array( $this, "x" ), 10, 1);',
+		"\\add_filter( 'wp_mail', 'x' );",
+		"return \\add_filter( 'wp_mail', 'x' );",
+		"ADD_FILTER( 'wp_mail', 'x' );",
+		"add_filter\n\t/* ( 'x', */ ( // one, two\n\t# three\n\t'wp_mail' /* ; */ ,\n\t'x' );",
+		"remove_filter( 'wp_mail', 'x' ); if ( has_filter( 'wp_mail' ) ) { \$a = apply_filters( 'wp_mail', \$a ); \$a = apply_filters_ref_array( 'wp_mail', array( &\$a ) ); }",
+		'$a = "text {$b[ has_filter( \'wp_mail\' ) ]}";',
+	) as $code ) {
+		same( "2 no email: $code", false, $mails( $code ) );
+	}
+	$ok = "add_filter( 'wp_mail', 'x' ); ";
+	foreach ( array(
+		'wp_mail( 1, 2, 3 );',
+		'\\wp_mail( 1, 2, 3 );',
+		"wp_mail /* a */\n( 1, 2, 3 );",
+		"call_user_func( 'wp_mail', 1, 2, 3 );",
+		"array_map( 'wp_mail', \$a );",
+		"\$f = 'wp_mail'; \$f( 1, 2, 3 );",
+		"('wp_mail')( 1, 2, 3 );",
+		"add_filter( 'x', 'wp_mail' );",
+		"add_filter( 'wp_mail', 'wp_mail' );",
+		"add_action( 'wp_mail', 'x' );",
+		"do_action( 'wp_mail' );",
+		"add_filter( 'wp_mail' . 'x', 'x' );",
+		"add_filter( \$a ? 'wp_mail' : 'x', 'x' );",
+		"add_filter( array( 'wp_mail' ), 'x' );",
+		"add_filter( 'wp_mail_from', 'x' );",
+		"\$a->add_filter( 'wp_mail', 'x' );",
+		"\$a -> /* b */ add_filter( 'wp_mail', 'x' );",
+		"Mine::add_filter( 'wp_mail', 'x' );",
+		"Mine\\add_filter( 'wp_mail', 'x' );",
+		"namespace\\add_filter( 'wp_mail', 'x' );",
+		"my_add_filter( 'wp_mail', 'x' );",
+		"\$add_filter( 'wp_mail', 'x' );",
+		"// add_filter( 'wp_mail', 'x' );",
+		"\$a = \"add_filter( 'wp_mail', 'x' );\";",
+		"?> add_filter( 'wp_mail', 'x' ); <?php",
+		'new PHPMailer();',
+		'mail( 1, 2, 3 );',
+	) as $code ) {
+		same( "2 an email, or nobody knows: $code", array( true, true ), array( $mails( $code ), $mails( $ok . $code ) ) );
+	}
 	// Code that is kept in the database: there is no file to read.
 	forms_site();
 	new WPCF7_ContactForm( 9, array( 'text* your-name' ) );

@@ -193,9 +193,9 @@ class GuardNgin_Check_Speed {
 	 */
 	public static function home() {
 		$t     = 'GuardNgin_Tools';
-		$start = microtime( true );
+		$start = GuardNgin_Pace::clock(); // lane gentle: without the rest before it.
 		$r     = $t::get( home_url( '/' ), array( 'decompress' => false, 'headers' => array( 'Accept-Encoding' => 'gzip, br' ) ) );
-		$sec   = round( microtime( true ) - $start, 2 );
+		$sec   = round( GuardNgin_Pace::clock() - $start, 2 );
 		if ( 200 !== $r['code'] ) {
 			return array( $t::item( 'speed-answer', 'info', 'The speed of the home page could not be read', 'The home page ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' ) );
 		}

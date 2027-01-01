@@ -485,6 +485,9 @@ class GuardNgin_Clean_Proof {
 			return '%' . $wpdb->esc_like( $sign ) . '%';
 		}, $p['signs'] );
 		$live = "p.post_type <> 'revision' AND p.post_status NOT IN ( 'trash', 'auto-draft' )";
+		// lane sitemap-page: pages that go with the plugin do not use it. In the question, because only 3 answers come back.
+		$lets  = GuardNgin_Goes_Page::lets( $slug );
+		$live .= $lets ? ' AND p.ID NOT IN ( ' . implode( ', ', $lets ) . ' )' : '';
 		$ask  = array(
 			$wpdb->prepare( "SELECT p.ID AS id, p.post_type AS type, p.post_title AS name FROM $wpdb->posts p WHERE $live AND " . $has( 'p.post_content' ) . ' LIMIT 3', ...$marks ), // phpcs:ignore WordPress.DB
 			// A page builder keeps its text beside the page. What the plugin itself wrote there does not count.

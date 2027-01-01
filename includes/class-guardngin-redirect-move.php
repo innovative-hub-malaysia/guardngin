@@ -554,7 +554,7 @@ class GuardNgin_Redirect_Move {
 	 */
 	public static function state() {
 		$is = get_option( self::STATE );
-		return ( is_array( $is ) ? $is : array() ) + array( 'phase' => '', 'time' => 0, 'begun' => 0, 'sum' => '', 'by' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '', 'rest' => '', 'undoing' => 0, 'tries' => 0, 'dead' => '' );
+		return ( is_array( $is ) ? $is : array() ) + array( 'phase' => '', 'time' => 0, 'begun' => 0, 'sum' => '', 'by' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '', 'rest' => '', 'undoing' => 0, 'tries' => 0, 'dead' => '', 'silent' => 0 );
 	}
 
 	/**
@@ -777,7 +777,7 @@ class GuardNgin_Redirect_Move {
 		} else {
 			$say = $row->code . ( 'one' === $row->kind && $row->code < 400 ? ' to ' . GuardNgin_Redirect_Test::read( $row->new ) : '' );
 		}
-		return GuardNgin_Redirect_Test::read( $url ) . ' answers ' . self::text( $got ) . ' and not ' . $say;
+		return self::differs( GuardNgin_Redirect_Test::read( $url ), $say, self::text( $got ), 'answers' );
 	}
 
 	/**
@@ -817,6 +817,7 @@ class GuardNgin_Redirect_Move {
 			return false;
 		}
 		if ( '' === $is['wrong'] ) {
+			$first = $is['at'];
 			do {
 				GuardNgin_Pace::rest();
 				$bad = self::answers( $is['at'], self::AFTER );
@@ -825,7 +826,7 @@ class GuardNgin_Redirect_Move {
 				}
 				if ( null === $bad ) {
 					wp_clear_scheduled_hook( self::TIMER );
-					self::keep( array( 'time' => $is['time'], 'proved' => time(), 'why' => '' ) );
+					self::keep( array( 'time' => $is['time'], 'proved' => time(), 'why' => '', 'silent' => 0 ) );
 					GuardNgin_Schedule::early( 2 ); // The plugin goes with the next check, and that one comes now.
 					return false;
 				}
@@ -838,15 +839,20 @@ class GuardNgin_Redirect_Move {
 			if ( '' === $bad ) {
 				return false;
 			}
-			if ( $is['dumb'] < 2 && preg_match( '~ answers (?:no answer|5\d\d)\b~', $bad ) ) {
-				// A busy server is no wrong redirect. The same address again in some minutes, and only then it counts.
-				self::keep( array( 'time' => $is['time'], 'dumb' => $is['dumb'] + 1 ) );
-				return true;
+			if ( preg_match( '~ answers 5\d\d\b| gave no answer in time$~', $bad ) ) {
+				if ( $first !== $is['at'] ) {
+					return false; // It had only what was left of the time. The next piece begins with it.
+				}
+				if ( $is['dumb'] < 2 ) {
+					// A busy server is no wrong redirect. The same address again in some minutes, and only the third time counts.
+					self::keep( array( 'time' => $is['time'], 'dumb' => $is['dumb'] + 1 ) );
+					return true;
+				}
 			}
 			if ( ! is_array( get_option( self::BEFORE ) ) || ! GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . self::PLUGIN ) ) {
 				// Taken over before 1.5.13. Nobody knows what it answered then, and its list can be an old one now. So nothing is switched.
 				wp_clear_scheduled_hook( self::TIMER );
-				self::keep( array( 'time' => $is['time'], 'why' => $bad, 'rest' => time() . '/' . self::mine() ) );
+				self::keep( array( 'time' => $is['time'], 'why' => $bad, 'rest' => time() . '/' . self::mine(), 'silent' => self::silent( array( 'bad' => array(), 'why' => $bad ) ) ) );
 				return false;
 			}
 			// Written down first: when PHP is stopped in the middle, the next piece goes on with it.
@@ -861,7 +867,7 @@ class GuardNgin_Redirect_Move {
 		);
 		wp_clear_scheduled_hook( self::TIMER );
 		if ( '' === self::here() ) {
-			self::keep( array( 'time' => $is['time'], 'wrong' => '', 'why' => rtrim( GuardNgin_Goes::bare( $r['message'] ), '.' ), 'rest' => time() . '/' . self::mine() ) );
+			self::keep( array( 'time' => $is['time'], 'wrong' => '', 'why' => rtrim( GuardNgin_Goes::bare( $r['message'] ), '.' ), 'rest' => time() . '/' . self::mine(), 'silent' => self::silent( array( 'bad' => array(), 'why' => $is['wrong'] ) ) ) );
 			return false;
 		}
 		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
@@ -907,7 +913,7 @@ class GuardNgin_Redirect_Move {
 	public static function again() {
 		$is   = self::state();
 		$rest = explode( '/', $is['rest'] . '/' );
-		if ( '' !== $is['why'] && (int) $rest[0] > time() - GuardNgin_Redirect_Auto::REST && self::mine() === $rest[1] ) {
+		if ( '' !== $is['why'] && ! self::soon( $is ) && (int) $rest[0] > time() - GuardNgin_Redirect_Auto::REST && self::mine() === $rest[1] ) {
 			return;
 		}
 		'' === $is['why'] || self::keep( array( 'time' => self::since(), 'at' => 0, 'dumb' => 0 ) );
@@ -960,16 +966,20 @@ class GuardNgin_Redirect_Move {
 		if ( $twin ) {
 			return array( 'ok' => false, 'message' => 'These addresses have a redirect in GuardNgin already. Delete it there first: ' . GuardNgin_Tools::join( $twin, 5 ) . '.' );
 		}
-		$begun = self::state()['begun']; // join holes: see moves().
+		$was   = self::state();
+		$begun = $was['begun']; // join holes: see moves().
 		self::clear();
-		self::fresh( array( 'phase' => 'copy', 'begun' => $begun > time() - WEEK_IN_SECONDS && $begun <= time() ? $begun : time(), 'sum' => $sum, 'by' => '' !== $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ), 'proved' => 0, 'at' => 0, 'wrong' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '' ) );
+		self::fresh( array( 'phase' => 'copy', 'begun' => $begun > time() - WEEK_IN_SECONDS && $begun <= time() ? $begun : time(), 'sum' => $sum, 'by' => '' !== $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ), 'proved' => 0, 'at' => 0, 'wrong' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'silent' => $was['sum'] === $sum ? $was['silent'] : 0 ) );
 		$n = 0;
 		foreach ( array_chunk( $list['rows'], 200 ) as $part ) {
 			$n += self::copy( $part );
 		}
 		if ( count( $list['rows'] ) !== $n ) {
-			self::cancel();
-			return array( 'ok' => false, 'message' => 'The database did not take all redirects. Nothing was changed.' );
+			// A person's Undo or Stop from before stays. Else the timer tries it again after a rest, and not in every check.
+			$why = 'The database did not take all redirects. Nothing was changed.';
+			self::clear();
+			self::fresh( in_array( $was['phase'], array( 'undone', 'stopped' ), true ) ? $was : array( 'phase' => 'stuck', 'sum' => $sum, 'why' => $why ) );
+			return array( 'ok' => false, 'message' => $why );
 		}
 		self::keep( array( 'phase' => 'test', 'all' => (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . GuardNgin_Redirects::table() . '` WHERE active = 2' ) ) ); // phpcs:ignore WordPress.DB
 		// lane 156: what Redirection answers for these is kept in the test. All kinds first, then some from everywhere, as in answers().
@@ -1019,15 +1029,7 @@ class GuardNgin_Redirect_Move {
 		return (int) $n;
 	}
 
-	/**
-	 * Take the copies away. Redirection was never touched.
-	 */
-	public static function cancel() {
-		self::clear();
-		delete_option( self::STATE );
-	}
-
-	/** lane 156: the same, and the note about it stays. */
+	/** Take the copies away. Redirection was never touched. The note about it stays: write the new one over it, see fresh(). */
 	private static function clear() {
 		global $wpdb;
 		if ( GuardNgin_Redirects::TABLES === GuardNgin_Redirects::state()['v'] ) {
@@ -1056,20 +1058,28 @@ class GuardNgin_Redirect_Move {
 	/** The timer. One website of a server at a time, and in the same short pieces as the checks. */
 	public static function on() {
 		guardngin_load_checks();
-		if ( ( ! in_array( self::state()['phase'], array( 'test', 'ready' ), true ) && ! self::is_after() ) || ! GuardNgin_Schedule::may( self::TIMER ) ) {
+		if ( ( ! in_array( self::state()['phase'], array( 'test', 'ready', 'stopped' ), true ) && ! self::is_after() ) || ! GuardNgin_Schedule::may( self::TIMER ) ) {
 			return;
 		}
 		self::plan();
 		GuardNgin_Schedule::follow(); // lane 156: the next piece comes after a breath, also when nobody opens the website.
 		$lock = GuardNgin_Lock::take();
+		if ( $lock && ! GuardNgin_Pace::settle() ) {
+			// join 1517: the website still rests from the last question. The next request looks again, as in a round.
+			GuardNgin_Lock::give( $lock );
+			GuardNgin_Schedule::at( self::TIMER, time() + (int) ceil( GuardNgin_Pace::wait() ) );
+			return;
+		}
 		if ( $lock ) {
 			GuardNgin_Job::clock();
 			$pause = false;
 			try {
 				if ( self::is_after() ) {
 					$pause = self::after();
+				} elseif ( 'stopped' === self::state()['phase'] ) {
+					self::clear(); // PHP was killed in stop(): its copies and this timer are still there.
 				} else {
-					self::part();
+					$pause = ! empty( self::part()['dumb'] );
 				}
 			} finally {
 				GuardNgin_Job::clock( null );
@@ -1098,14 +1108,37 @@ class GuardNgin_Redirect_Move {
 			self::fresh( array( 'phase' => 'stuck', 'why' => 'Somebody changed something in Redirection during the test. Nothing was switched. Start again.' ) );
 			return self::state();
 		}
-		while ( 'test' === $is['phase'] && time() < $until && GuardNgin_Job::more() ) {
-			$rows = (array) $wpdb->get_results( "SELECT * FROM `$table` WHERE active = 2 AND tested IS NULL ORDER BY id LIMIT 3" ); // phpcs:ignore WordPress.DB
+		$first = true;
+		$wait  = false;
+		// lane 156: the timer asks one address after the other, so it also takes one redirect after the other.
+		$size = wp_doing_cron() ? 1 : 3;
+		while ( ! $wait && 'test' === $is['phase'] && time() < $until && GuardNgin_Job::more() ) {
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE active = 2 AND tested IS NULL ORDER BY id LIMIT %d", $size ) ); // phpcs:ignore WordPress.DB
 			if ( ! $rows ) {
-				$is['phase'] = $is['nbad'] ? 'stuck' : 'ready';
-				$is['why']   = $is['nbad'] ? 'Not every address answers the same with GuardNgin. Redirection stays on, and nothing was changed for visitors.' : '';
+				$is['phase']  = $is['nbad'] ? 'stuck' : 'ready';
+				$is['why']    = $is['nbad'] ? self::verdict( $is ) : '';
+				$is['silent'] = $is['nbad'] ? self::silent( $is ) : $is['silent'];
 				break;
 			}
 			$all = self::compare( $rows );
+			// lane 156: no answer in time is no other answer. Such a redirect is asked again, as the first one of the next piece: there it has
+			// the whole time. Only the third time counts, and then the test ends: one that gives no answer is enough for Redirection to stay.
+			$dumb = array_filter( array_column( $all, 'dumb', 'id' ) );
+			if ( $first ) {
+				$is['dumb'] = $dumb ? $is['dumb'] + 1 : 0;
+			}
+			$first = false;
+			$stop  = $is['dumb'] > 2;
+			$wait  = $dumb && ! $stop;
+			if ( $wait ) {
+				$all  = array_diff_key( $all, $dumb );
+				$rows = array_filter(
+					$rows,
+					static function ( $row ) use ( $all ) {
+						return isset( $all[ $row->id ] );
+					}
+				);
+			}
 			self::let_in(
 				array_filter(
 					$rows,
@@ -1115,6 +1148,7 @@ class GuardNgin_Redirect_Move {
 				)
 			);
 			foreach ( $all as $id => $r ) {
+				$r['bad'] = $r['bad'] ? $r['bad'] : ( $r['dumb'] ? $r['dumb'] : null ); // The same error with both lists: it was never compared.
 				++$is['done'];
 				if ( $r['bad'] ) {
 					++$is['nbad'];
@@ -1122,13 +1156,15 @@ class GuardNgin_Redirect_Move {
 				}
 				$wpdb->update( $table, array( 'tested' => gmdate( 'Y-m-d H:i:s' ), 'early' => $r['early'], 'fault' => $r['bad'] ? 'differs' : '' ), array( 'id' => $id ) );
 			}
-			if ( $is['nbad'] >= 30 ) {
-				$is['phase'] = 'stuck';
-				$is['why']   = 'Many addresses answer in another way with GuardNgin, so the test was stopped. Redirection stays on, and nothing was changed for visitors.';
+			if ( $is['nbad'] >= 30 || ( $stop && $is['nbad'] ) ) {
+				$is['phase']  = 'stuck';
+				$is['why']    = self::verdict( $is );
+				$is['silent'] = self::silent( $is );
 			}
-			self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why' ) ) ) );
+			$is['dumb'] = $stop ? 0 : $is['dumb'];
+			self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why', 'dumb', 'silent' ) ) ) );
 		}
-		self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why' ) ) ) );
+		self::keep( array_intersect_key( $is, array_flip( array( 'done', 'bad', 'nbad', 'phase', 'why', 'dumb', 'silent' ) ) ) );
 		// The change has a test of its own. Without enough time for it, it is the next piece.
 		if ( 'ready' === $is['phase'] && ( $begun || time() < $until - self::PIECE / 2 ) ) {
 			$r = GuardNgin_Fixes::apply( 'redirect-move', $is['by'] );
@@ -1141,7 +1177,7 @@ class GuardNgin_Redirect_Move {
 	 * Ask the addresses of some redirects, with Redirection and with the copies.
 	 *
 	 * @param array $rows Redirects.
-	 * @return array Id => early, bad = array( address, before, after ) or null.
+	 * @return array Id => id, early, bad = array( address, before, after ) or null, dumb = the same when the website gave no good answer.
 	 */
 	private static function compare( $rows ) {
 		$ask  = array();
@@ -1158,7 +1194,7 @@ class GuardNgin_Redirect_Move {
 		$was = get_option( self::BEFORE ); // lane 156
 		$old = $was;
 		foreach ( $rows as $row ) {
-			$out[ $row->id ] = array( 'early' => (int) $row->early, 'bad' => null );
+			$out[ $row->id ] = array( 'id' => (int) $row->id, 'early' => (int) $row->early, 'bad' => null, 'dumb' => null );
 			foreach ( $ask as $key => $one ) {
 				list( $id, $n, $side ) = explode( ' ', $key );
 				if ( (int) $id !== (int) $row->id || 'a' !== $side ) {
@@ -1171,6 +1207,9 @@ class GuardNgin_Redirect_Move {
 					$again = GuardNgin_Redirect_Test::ask( array( array( $one[0], '', true ), array( $one[0], 'only', true ) ) );
 					$a     = $again[0];
 					$b     = $again[1];
+				}
+				if ( ! $out[ $row->id ]['dumb'] && self::dumb( $a, $b ) ) {
+					$out[ $row->id ]['dumb'] = array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $a ), self::text( $b ) );
 				}
 				if ( '0' === $n && isset( $was[ $row->id ] ) ) {
 					$was[ $row->id ] = array( 'code' => $a['code'], 'to' => $a['to'], 'by' => strtolower( $a['by'] ), 'mark' => $mark[ $row->id ] );
@@ -1189,6 +1228,102 @@ class GuardNgin_Redirect_Move {
 		}
 		$was !== $old && update_option( self::BEFORE, $was, false );
 		return $out;
+	}
+
+	/**
+	 * lane 156: no answer, or the error of a busy server. An error that GuardNgin or Redirection gives on purpose is an answer.
+	 *
+	 * @param array $a With Redirection.
+	 * @param array $b With GuardNgin.
+	 * @return bool
+	 */
+	private static function dumb( $a, $b ) {
+		return ! $a['code'] || ! $b['code'] || ( $a['code'] >= 500 && ( $b['code'] < 500 || '' === $b['page'] ) ) || ( $b['code'] >= 500 && '' === $b['page'] );
+	}
+
+	/** What text() says when nothing came back. */
+	const SILENT = 'no answer';
+
+	/**
+	 * Did the last try fail only because the website gave no answer in time? See soon().
+	 * A try of 1.5.15 counted a missing answer as another answer, and its words are known here too.
+	 *
+	 * @param array $is State.
+	 * @return bool
+	 */
+	public static function is_silent( $is ) {
+		foreach ( $is['bad'] as $one ) {
+			if ( self::SILENT !== $one[1] && self::SILENT !== $one[2] ) {
+				return false;
+			}
+		}
+		return $is['bad'] || 1 === preg_match( '~ gave no answer in time| (?:answered|answers) no answer | and not no answer\b~', $is['why'] );
+	}
+
+	/** So many tries that fail only for a missing answer come one check after the other. Then a week of rest, as after a real difference. */
+	const SILENTS = 3;
+
+	/**
+	 * How many tries one after the other failed only for a missing answer, with this one?
+	 *
+	 * @param array $is How it ended: bad and why.
+	 * @return int
+	 */
+	private static function silent( $is ) {
+		return self::is_silent( $is ) ? self::state()['silent'] + 1 : 0;
+	}
+
+	/**
+	 * Is the next try in the next check? After a real difference, and after some tries without an answer, it is after a week.
+	 *
+	 * @param array $is State.
+	 * @return bool
+	 */
+	public static function soon( $is ) {
+		return $is['silent'] < self::SILENTS && self::is_silent( $is );
+	}
+
+	/**
+	 * What came back from an address that could not be compared, for a person.
+	 *
+	 * @param array $one Address, with Redirection, with GuardNgin.
+	 * @return string Empty = there were two answers, and they are different.
+	 */
+	public static function unasked( $one ) {
+		return in_array( self::SILENT, array( $one[1], $one[2] ), true ) ? 'no answer in time' : ( $one[1] === $one[2] ? 'error ' . $one[1] : '' );
+	}
+
+	/**
+	 * Why does Redirection stay after a test that did not work?
+	 *
+	 * @param array $is State.
+	 * @return string
+	 */
+	public static function verdict( $is ) {
+		$end = ' Redirection stays on, and nothing was changed for visitors.';
+		if ( ! $is['bad'] ) {
+			return $is['why'];
+		}
+		if ( self::is_silent( $is ) ) {
+			return 'The website gave no answer in time, so GuardNgin could not compare every address.' . $end;
+		}
+		if ( ! in_array( '', array_map( array( __CLASS__, 'unasked' ), $is['bad'] ), true ) ) {
+			return 'The website answered with an error, so GuardNgin could not compare every address.' . $end;
+		}
+		return ( $is['nbad'] >= 30 ? 'Many addresses answer in another way with GuardNgin, so the test was stopped.' : 'Not every address answers the same with GuardNgin.' ) . $end;
+	}
+
+	/**
+	 * An address and its two answers, for a person. A missing answer is not called another answer.
+	 *
+	 * @param string $url  Address.
+	 * @param string $want Answer that it should give, from text() or in words.
+	 * @param string $got  Answer that came.
+	 * @param string $verb answers or answered.
+	 * @return string
+	 */
+	private static function differs( $url, $want, $got, $verb ) {
+		return in_array( self::SILENT, array( $want, $got ), true ) ? $url . ' gave no answer in time' : "$url $verb $got" . ( $got === $want ? '' : " and not $want" );
 	}
 
 	/**
@@ -1343,7 +1478,7 @@ class GuardNgin_Redirect_Move {
 	 * @return string
 	 */
 	private static function text( $is ) {
-		return $is['code'] ? $is['code'] . ( '' === $is['to'] ? '' : ' to ' . GuardNgin_Redirect_Test::read( $is['to'] ) ) : 'no answer';
+		return $is['code'] ? $is['code'] . ( '' === $is['to'] ? '' : ' to ' . GuardNgin_Redirect_Test::read( $is['to'] ) ) : self::SILENT;
 	}
 
 	// ---------------------------------------------------------------- Switch.
@@ -1424,12 +1559,12 @@ class GuardNgin_Redirect_Move {
 		}
 		$bad = self::proof();
 		if ( $bad ) {
-			return self::back( 'After the change ' . $bad[0] . ' answered ' . $bad[2] . ' and not ' . $bad[1] . '.' );
+			return self::back( 'After the change ' . self::differs( $bad[0], $bad[1], $bad[2], 'answered' ) . '.' );
 		}
 		$table = GuardNgin_Redirects::table();
 		$tags  = (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND made = 'move' AND query = 'track'" ); // phpcs:ignore WordPress.DB
 		// See over(). Without this line in the database nothing is lost: the tables of Redirection only stay.
-		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '', 'proved' => 0, 'at' => 0, 'wrong' => '' ) );
+		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '' ) );
 		GuardNgin_Schedule::at( self::TIMER, time() + GuardNgin_Schedule::BREATH ); // lane 156: after()
 		return array(
 			'ok'      => true,
@@ -1468,7 +1603,7 @@ class GuardNgin_Redirect_Move {
 			}
 		}
 		self::turn( false );
-		self::keep( array( 'phase' => 'stuck', 'why' => $why . ' Redirection is on again, as before.' ) );
+		self::keep( array( 'phase' => 'stuck', 'why' => $why . ' Redirection is on again, as before.', 'silent' => self::silent( array( 'bad' => array(), 'why' => $why ) ) ) );
 		return array( 'ok' => false, 'message' => $why . ' So Redirection is on again, as before.' );
 	}
 
@@ -1500,6 +1635,8 @@ class GuardNgin_Redirect_Move {
 	/**
 	 * Ask some addresses as a visitor: is the answer the one of the copies?
 	 *
+	 * lane 156: the timer asks one after the other, as many as it has time for, and at least one. after() asks them all, in more requests.
+	 *
 	 * @return array|null Address, expected, answered. Null = all is well.
 	 */
 	private static function proof() {
@@ -1514,14 +1651,27 @@ class GuardNgin_Redirect_Move {
 				$ask[] = array( GuardNgin_Redirects::absolute( $url ), '', true );
 			}
 		}
-		$is = GuardNgin_Redirect_Test::ask( $ask );
-		foreach ( $ask as $n => $one ) {
-			if ( $n % 2 ) {
-				continue;
+		$done = false;
+		foreach ( array_chunk( $ask, wp_doing_cron() ? 2 : max( 2, count( $ask ) ) ) as $part ) {
+			if ( $done && ! GuardNgin_Job::more() ) {
+				break;
 			}
-			list( $want, $got ) = self::settle( $one[0], $is[ $n ], $is[ $n + 1 ] );
-			if ( ! self::equal( $want, $got ) ) {
-				return array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $want ), self::text( $got ) );
+			$is = GuardNgin_Redirect_Test::ask( $part );
+			foreach ( $part as $n => $one ) {
+				if ( $n % 2 ) {
+					continue;
+				}
+				if ( $done && wp_doing_cron() && ( ! $is[ $n ]['code'] || ! $is[ $n + 1 ]['code'] ) ) {
+					return null; // The time was over in the middle of it.
+				}
+				list( $want, $got ) = self::settle( $one[0], $is[ $n ], $is[ $n + 1 ] );
+				if ( ! self::equal( $want, $got ) ) {
+					return array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $want ), self::text( $got ) );
+				}
+				if ( $got['code'] >= 500 && '' === $want['page'] ) {
+					return array( GuardNgin_Redirect_Test::read( $one[0] ), self::text( $want ), self::text( $got ) ); // The whole website does not work.
+				}
+				$done = true;
 			}
 		}
 		return null;

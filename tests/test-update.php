@@ -709,6 +709,67 @@ group( 'update: WordPress installs GuardNgin, and its page goes away last', stat
 	$GLOBALS['hooks']   = array();
 } );
 
+group( 'update: nobody rests while the website is closed', static function () {
+	// join 1517
+	$GLOBALS['options'] = array();
+	$GLOBALS['server']  = static function () {
+		$GLOBALS['slept'] += 4;
+		return array( 'code' => 200, 'headers' => array(), 'body' => '<html><body>' . str_repeat( 'Hello ', 50 ) . '</body></html>' );
+	};
+	$ask = static function ( $own, $closed ) {
+		rested();
+		GuardNgin_Tools::get( home_url( '/?guardngin=1' ), array( 'timeout' => 15 ) );
+		GuardNgin_Pace::closed( $closed );
+		$from = $GLOBALS['slept'];
+		for ( $n = 0; $n < 3; $n++ ) {
+			GuardNgin_Tools::get( home_url( '/?guardngin=1' ), array( 'timeout' => 15 ) + ( $own ? array( 'own_time' => true ) : array() ) );
+		}
+		GuardNgin_Pace::closed( false );
+		return array( round( $GLOBALS['slept'] - $from ), round( GuardNgin_Pace::wait() ) );
+	};
+	same( 'closed: the control, a rest before each page', array( 24.0, 4.0 ), $ask( false, false ) );
+	same( 'closed: no rest, and all of them come after it', array( 12.0, 16.0 ), $ask( false, true ) );
+	same( 'own time: the same without closed()', array( 12.0, 16.0 ), $ask( true, false ) );
+	// The page before gave no answer, a long rest has begun, and PHP has used all its time. Each one is asked all the same, with all of its seconds.
+	$all = static function ( $own ) {
+		rested();
+		$GLOBALS['options'][ GuardNgin_Pace::OPTION ] = array( 8, 8, 8 );
+		$from                = GuardNgin_Job::$from;
+		GuardNgin_Job::$from = GuardNgin_Rules::now() - 25;
+		GuardNgin_Pace::answered( 30, true );
+		$long = GuardNgin_Pace::is_long();
+		$time = array();
+		$old  = $GLOBALS['server'];
+		$GLOBALS['server'] = static function ( $url, $args ) use ( &$time ) {
+			$time[] = $args['timeout'];
+			return array( 'code' => 200, 'headers' => array(), 'body' => '<html><body><link rel="stylesheet" href="' . home_url( '/wp-content/cache/a.css' ) . '">' . str_repeat( 'Hello ', 50 ) . '</body></html>' );
+		};
+		$r = $own ? GuardNgin_Update_Pages::look( 'home', home_url( '/' ), array(), 30 ) : GuardNgin_Tools::get( home_url( '/?guardngin=1' ), array( 'timeout' => 30 ) );
+		$GLOBALS['server']   = $old;
+		GuardNgin_Job::$from = $from;
+		return array( $long, $r['code'], count( $time ), $time ? $time[0] : 0 );
+	};
+	same( 'own time: the control, another question is not asked', array( true, 0, 0, 0 ), $all( false ) );
+	same( 'own time: the page after an update and its file are asked', array( true, 200, 2, 30 ), $all( true ) );
+	$GLOBALS['options'] = array();
+	// From open() to the end, good or bad.
+	$free = new ReflectionProperty( 'GuardNgin_Pace', 'free' );
+	PHP_VERSION_ID < 80100 && $free->setAccessible( true );
+	$is = array();
+	foreach ( array( 'keep', 'back' ) as $end ) {
+		update_open( array( 'kind' => 'plugin', 'name' => 'up-test/x.php', 'title' => 'Test', 'from' => '1.0', 'to' => '2.0', 'by' => 'person', 'active' => false, 'core' => false ) );
+		GuardNgin_Pace::closed( true );
+		'keep' === $end ? GuardNgin_Window::keep() : GuardNgin_Window::back( 'x' );
+		$is[ $end ] = $free->getValue();
+	}
+	same( 'closed: open again, and the rests are back', array( 'keep' => false, 'back' => false ), $is );
+	$code = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-window.php' );
+	same( 'closed: open() says it before its first question', true, strpos( $code, 'GuardNgin_Pace::closed( true )' ) < strpos( $code, 'self::prove( $state )' ) );
+	$GLOBALS['server']  = null;
+	$GLOBALS['options'] = array();
+	rested();
+} );
+
 group( 'update: a database step that did not work is not tried every night', static function () {
 	$end = static function ( $kind, $why ) {
 		$GLOBALS['options'] = array();
@@ -1358,6 +1419,8 @@ group( 'update: the night waits while somebody uses the website', static functio
 			return parent::get_col( $q );
 		}
 	};
+	$zone            = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
+	$GLOBALS['zone'] = 'UTC'; // join 1517: the times below are in it, and a part before this one can have left another.
 	$ago  = static function ( $seconds ) {
 		return gmdate( 'Y-m-d H:i:s', time() - $seconds );
 	};
@@ -1393,6 +1456,7 @@ group( 'update: the night waits while somebody uses the website', static functio
 		same( "calm: $name", $want, GuardNgin_Update_Calm::why() );
 	}
 	unset( $GLOBALS['options'][ GuardNgin_Way_Home::ACTIVE ] );
+	$GLOBALS['zone'] = $zone;
 	$fake->tables = array();
 	$fake->down   = true;
 	same( 'calm: the database does not answer, so it waits', 'the database did not say whether somebody edits a page', GuardNgin_Update_Calm::why() );

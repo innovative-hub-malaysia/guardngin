@@ -50,9 +50,9 @@ class GuardNgin_Named {
 			if ( $d['seconds'] > self::SECONDS ) {
 				break;
 			}
-			$start = microtime( true );
+			$start = GuardNgin_Pace::clock(); // lane gentle
 			$is    = self::one( $url, $i, $d );
-			$d['seconds'] += microtime( true ) - $start;
+			$d['seconds'] += GuardNgin_Pace::clock() - $start;
 			if ( null === $is ) {
 				return null;
 			}
@@ -89,10 +89,10 @@ class GuardNgin_Named {
 				$job->data = $d;
 				return null;
 			}
-			$start              = microtime( true );
+			$start              = GuardNgin_Pace::clock();
 			$code               = self::answer( $url );
 			$d['opens'][ $url ] = $code >= 200 && $code < 300;
-			$d['took']         += microtime( true ) - $start;
+			$d['took']         += GuardNgin_Pace::clock() - $start;
 		}
 		$job->data = $d;
 		return $d['opens'];

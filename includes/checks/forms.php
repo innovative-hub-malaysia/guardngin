@@ -1069,7 +1069,7 @@ class GuardNgin_Check_Forms {
 						return true;
 					}
 					$timer = $timer || preg_match( '~wp_schedule_|as_enqueue_|as_schedule_~i', $code );
-					$mail  = $mail || preg_match( '~wp_mail|PHPMailer|(?<![\w>:$-])mail\s*\(~i', $code );
+					$mail  = $mail || preg_match( '~wp_mail|PHPMailer|(?<![\w>:$-])mail\s*\(~i', self::without_filters( $code ) );
 					if ( $timer && $mail ) {
 						return true;
 					}
@@ -1080,6 +1080,41 @@ class GuardNgin_Check_Forms {
 		}
 		$known[ $key ] = false;
 		return false;
+	}
+
+	/**
+	 * lane vault-files. Code without the name of the filter wp_mail. It changes an email that somebody else sends, and sends none.
+	 *
+	 * Only as PHP reads it: 'wp_mail' is all of the first argument, and the function is the one of WordPress, not a method with its name.
+	 * The name at every other place stays, also in a comment.
+	 *
+	 * @param string $code PHP file.
+	 * @return string The same code when it is very large, or when PHP cannot read it here: then the name counts.
+	 */
+	private static function without_filters( $code ) {
+		if ( ! preg_match( '~([\'"])wp_mail\1~', $code ) || strlen( $code ) > MB_IN_BYTES || ! function_exists( 'token_get_all' ) ) {
+			return $code;
+		}
+		$out  = array();
+		$real = array( array( 0, '', 0 ), array( 0, '', 0 ), array( 0, '', 0 ), array( 0, '', 0 ) ); // Kind, word and place, without spaces and comments.
+		foreach ( token_get_all( $code ) as $n => $one ) {
+			$out[ $n ] = is_array( $one ) ? $one[1] : $one;
+			if ( ! is_array( $one ) || ! in_array( $one[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				$real[] = array( is_array( $one ) ? $one[0] : 0, $out[ $n ], $n );
+			}
+		}
+		for ( $k = count( $real ) - 2; $k > 5; $k-- ) {
+			if ( ! in_array( $real[ $k ][1], array( "'wp_mail'", '"wp_mail"' ), true ) || ! in_array( $real[ $k + 1 ][1], array( ',', ')' ), true ) || '(' !== $real[ $k - 1 ][1] ) {
+				continue;
+			}
+			$from = $real[ $k - 3 ];
+			// Below PHP 8 a name such as \add_filter or Mine\add_filter comes in parts.
+			$own = in_array( $from[1], array( '->', '?->', '::' ), true ) || T_NEW === $from[0] || ( '\\' === $from[1] && in_array( $real[ $k - 4 ][0], array( T_STRING, T_NAMESPACE ), true ) );
+			if ( ! $own && preg_match( '~^\\\\?(?:(?:add|remove|has)_filter|apply_filters(?:_ref_array)?)$~iD', $real[ $k - 2 ][1] ) ) {
+				$out[ $real[ $k ][2] ] = "''";
+			}
+		}
+		return implode( '', $out );
 	}
 
 	/**
@@ -1220,15 +1255,20 @@ class GuardNgin_Check_Forms {
 				$body .= "--$b\r\nContent-Disposition: form-data; name=\"" . str_replace( '"', '', $k ) . ( is_array( $v ) ? '[]' : '' ) . "\"\r\n\r\n$one\r\n";
 			}
 		}
-		return wp_remote_post(
-			$url,
-			array(
-				'timeout'     => GuardNgin_Job::cap( 30 ),
-				'redirection' => 0,
-				'user-agent' => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
-				'headers'    => array( 'Content-Type' => 'multipart/form-data; boundary=' . $b, 'Referer' => $from, 'Accept' => 'application/json, */*;q=0.1' ),
-				'body'       => $body . "--$b--\r\n",
-			)
+		return GuardNgin_Pace::ask(
+			static function ( $seconds ) use ( $url, $b, $body, $from ) {
+				return wp_remote_post(
+					$url,
+					array(
+						'timeout'     => $seconds,
+						'redirection' => 0,
+						'user-agent'  => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
+						'headers'     => array( 'Content-Type' => 'multipart/form-data; boundary=' . $b, 'Referer' => $from, 'Accept' => 'application/json, */*;q=0.1' ),
+						'body'        => $body . "--$b--\r\n",
+					)
+				);
+			},
+			GuardNgin_Job::cap( 30 )
 		);
 	}
 

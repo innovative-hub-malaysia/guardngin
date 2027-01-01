@@ -206,7 +206,11 @@ class GuardNgin_Goes_Own {
 		$own = $schema && self::seo() ? self::kinds() : array();
 		if ( $own && $why === $u['stays'] ) {
 			$more = array_udiff( array_map( array( __CLASS__, 'named' ), (array) self::schemas() ), $own, 'strcmp' );
-			return $t::item( $id, 'ask', $u['name'] . ' writes something for Google that ' . self::seo()[0] . ' does not write by itself', $t::join( $own, 12 ) . '.' . self::lost( (array) self::schemas() ) . ' So GuardNgin does not delete it by itself. Is this not needed any more, or does ' . self::seo()[0] . ' have it too? Then the button deletes the plugin with all of it' . ( $more ? ', also ' . $t::join( $more, 12 ) : '' ) . '. GuardNgin makes a copy first, and Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $u['slug'] ) + array( 'who' => 'client' );
+			return $t::item( $id, 'ask', $u['name'] . ' writes something for Google that ' . self::seo()[0] . ' does not write by itself', $t::join( $own, 12 ) . '.' . self::lost( (array) self::schemas() ) . ' So GuardNgin does not delete it by itself. Is this not needed any more, or does ' . self::seo()[0] . ' have it too? Then the button deletes the plugin with all of it' . ( $more ? ', also ' . $t::join( $more, 12 ) : '' ) . '. GuardNgin makes a copy first, and Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $u['slug'] ) + array(
+				'who'     => 'client',
+				// lane vault-230: the pop-up of the button says it too.
+				'confirm' => 'Google does not get this from the website any more: ' . $t::join( $own, 12 ) . '. ' . self::seo()[0] . ' does not write it by itself. GuardNgin makes a copy first and tests the website after it. Undo works for ' . GuardNgin_Clean::DAYS . ' days.',
+			);
 		}
 		return $t::item( $id, 'info', $u['name'] . ' stays for now', 'It stays, because ' . $u['stays'] . '.' );
 	}

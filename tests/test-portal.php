@@ -641,6 +641,7 @@ group( 'portal: no title with text of the website', static function () {
 		array( 'forms-page-3', 'Form "x": Anna T...', 'Contact form 3: look at it in wp-admin' ),
 		array( 'settings-address', 'Site address: https://secret.example.com', 'Site address' ),
 		array( 'security-dropins', 'Loader files to check: db.php (unknown), object-cache.php (Redis, but that plugin is gone)', 'Loader files to check: db.php (unknown), object-cache.php (Redis, but that plugin is gone)' ),
+		array( 'security-dropins', 'Loader files to check: advanced-cache.php (WP Optimize, but that plugin is off), object-cache.php (Redis, but GuardNgin cannot match it)', 'Loader files to check: advanced-cache.php (WP Optimize, but that plugin is off), object-cache.php (Redis, but GuardNgin cannot match it)' ),
 		array( 'security-dropins', 'Loader files to check: anna.php (unknown)', 'Loader files to check' ),
 		array( 'security-dropins', 'Loader files to check: db.php (unknown) of anna', 'Loader files to check' ),
 		array( 'security-default-role', 'Role of new users: friend_of_anna', 'Role of new users' ),

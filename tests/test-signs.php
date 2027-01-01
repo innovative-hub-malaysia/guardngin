@@ -164,10 +164,9 @@ function signs() {
 			return GuardNgin_Check_Php::judge( array( 'prepend' => $GLOBALS['signs_prepend'] ? $GLOBALS['signs_prepend'] : $path, 'version' => '8.3.1', 'memory_limit' => '256M', 'post_max_size' => '128M', 'upload_max_filesize' => '128M', 'max_execution_time' => '300', 'max_input_time' => '300', 'max_input_vars' => '5000', 'display_errors' => '', 'log_errors' => '1', 'zlib.output_compression' => '', 'modules' => array( 'imagick', 'opcache', 'igbinary', 'sodium' ) ) );
 		};
 	};
-	$cache   = static function ( $files, $rest = array() ) {
-		update_option( GuardNgin_Cache_Rule::STATE, array( 'cache' => array( 'time' => time(), 'runs' => false, 'doubt' => array(), 'but' => array(), 'rest' => $rest, 'php' => array_map( static function ( $n ) {
-			return "wp-content/cache/$n";
-		}, $files ) ) ) );
+	$cache   = static function () {
+		// lane loader: what the files say comes from the files, each time. Only the questions to the website are answered already.
+		update_option( GuardNgin_Cache_Rule::STATE, array( 'cache' => array( 'time' => time(), 'runs' => false, 'opened' => array(), 'doubt' => array(), 'but' => array(), 'rest' => array(), 'php' => array() ) ) );
 	};
 	$form    = static function ( $wrong, $to, $more = '', $from = 'website' ) {
 		Loud_Validator::$errors = array_fill_keys( array_filter( array( $wrong, $more ) ), array( array( 'message' => 'Invalid mailbox syntax is used.' ) ) );
@@ -177,7 +176,6 @@ function signs() {
 	$stops   = static function ( $pages, $text = 'Uncaught Error: a' ) {
 		$GLOBALS['signs_over'] = array( array( 'day' => 1, 'week' => 1, 'list' => array( array( 'time' => time() - 600, 'text' => $text, 'file' => '/x/a.php', 'way' => 'page', 'kind' => '' ) ) ), $pages, '' );
 	};
-	$ten     = array( 'f10.php', 'f11.php', 'f12.php', 'f13.php', 'f14.php', 'f15.php', 'f16.php', 'f17.php', 'f18.php', 'f19 (1).php' );
 	$admin   = static function ( $login, $date ) {
 		$GLOBALS['signs_hidden'] = array( (object) array( 'ID' => 9, 'user_login' => $login, 'user_registered' => $date ) );
 	};
@@ -205,17 +203,16 @@ function signs() {
 		),
 		'files-cache-php'        => array(
 			'look' => signs_step( 'files', 'cache_rule' ),
-			'was'  => static function () use ( $cache, $ten ) {
+			'was'  => static function () use ( $cache ) {
 				signs_ten( WP_CONTENT_DIR . '/cache' );
-				$cache( $ten );
+				for ( $i = 20; $i < 70; $i++ ) {
+					put( WP_CONTENT_DIR . "/cache/f$i.php", "<?php echo $i;" );
+				}
+				$cache();
 			},
 			'then' => array(
-				'another file in the place of one that is not named' => static function () use ( $cache, $ten ) {
-					rename( WP_CONTENT_DIR . '/cache/f18.php', WP_CONTENT_DIR . '/cache/f18b.php' );
-					$cache( array_replace( $ten, array( 8 => 'f18b.php' ) ) );
-				},
-				'a file that is not even in the list' => static function () use ( $cache, $ten ) {
-					$cache( $ten, array( 'x' ) );
+				'a file that is not even in the list' => static function () {
+					put( WP_CONTENT_DIR . '/cache/f69.php', IGNORED_EVIL );
 				},
 			) + signs_files( WP_CONTENT_DIR . '/cache' ),
 		),

@@ -802,6 +802,20 @@ class GuardNgin_Goes {
 	}
 
 	/**
+	 * What GuardNgin saw at its last look, with what WordPress noted since then: somebody can have switched it off an hour ago.
+	 *
+	 * @param array $seen Unit from look().
+	 * @param array $u    The same one, as it is now.
+	 * @return array $seen with the newer time.
+	 */
+	private static function now( $seen, $u ) {
+		if ( ! $u['on'] && ! self::is_fast( array( 'since' => $seen['since'] ) + $u ) ) {
+			$seen['since'] = $seen['since'] ? max( $seen['since'], self::put_off( $u, self::watch()['from'] ) ) : 0;
+		}
+		return $seen;
+	}
+
+	/**
 	 * May it go now? Asked before a job begins, and once more right before something is moved.
 	 *
 	 * @param string $slug Name.
@@ -836,9 +850,7 @@ class GuardNgin_Goes {
 				return self::NO . $why . '.';
 			}
 			$same = $seen && $seen['what'] === $u['what'] && $seen['dirs'] === $u['dirs'];
-			if ( $same && ! $u['on'] && ! $job && ! self::is_fast( array( 'since' => $seen['since'] ) + $u ) ) {
-				$seen['since'] = $seen['since'] ? max( $seen['since'], self::put_off( $u, self::watch()['from'] ) ) : 0;
-			}
+			$seen = $same && ! $job ? self::now( $seen, $u ) : $seen;
 			if ( ! $same || ! self::is_due( $seen, $now ) ) {
 				return self::NO . ( $same ? self::early( $seen, $now ) : 'GuardNgin has not looked at it yet' ) . '.';
 			}
@@ -966,13 +978,15 @@ class GuardNgin_Goes {
 	}
 
 	/**
-	 * For the command line: does this plugin or theme not go by itself, because a person keeps it, or because it waits a day? The
+	 * For the command line: does this plugin or theme not go by itself, for any reason that plan() knows, or because it waits a day? The
 	 * button on the dashboard stands beside the words that say so. A command does not, so it asks for --yes.
 	 *
-	 * @param string $slug Name, as in clean-<name>.
+	 * @param string $slug  Name, as in clean-<name>.
+	 * @param bool   $never Gets true when the reason stops the button too, and so also --yes.
 	 * @return string Empty = nothing to ask. Else a sentence.
 	 */
-	public static function asks( $slug ) {
+	public static function asks( $slug, &$never = false ) {
+		$never = false;
 		if ( GuardNgin_Clean_List::WORKER === $slug ) {
 			return GuardNgin_Clean::has_worker() && GuardNgin_Goes_Backup::worker_kept() ? 'Somebody decided to keep ManageWP.' : '';
 		}
@@ -980,13 +994,23 @@ class GuardNgin_Goes {
 		if ( ! $u ) {
 			return '';
 		}
-		$why = self::person( $u );
+		$units = self::watch()['units'];
+		$seen  = isset( $units[ $slug ] ) ? self::now( $units[ $slug ], $u ) + $u : $u;
+		// lane vault-230: first what stops the button too. To ask for --yes would not be true then.
+		$u    += array( 'folder' => isset( $seen['folder'] ) ? $seen['folder'] : GuardNgin_Goes_Use::folder( $u ) );
+		$why   = self::why( $u, false );
+		$why   = '' === $why && 'redirection' === $u['what'] ? GuardNgin_Redirect_Move::stays() : $why;
+		$why   = '' === $why ? self::busy( false ) : $why; // join 1517
+		$never = '' !== $why;
+		$why   = $never ? $why : self::why( $u );
+		$why   = '' === $why ? self::failed( $slug ) : $why;
 		if ( '' !== $why ) {
 			return 'It does not go by itself, because ' . $why . '.';
 		}
-		$units = self::watch()['units'];
-		$seen  = isset( $units[ $slug ] ) ? $units[ $slug ] + $u : $u;
-		return self::is_due( $seen, time() ) ? '' : 'It does not go by itself yet: ' . self::early( $seen + array( 'since' => 0, 'last' => 0 ), time() ) . '.';
+		// join 1517: one that was put back stops the others too, and the hour after an update of WooCommerce belongs to it. Only a button goes on.
+		$why = self::is_due( $seen, time() ) ? self::busy( true ) : self::early( $seen + array( 'since' => 0, 'last' => 0 ), time() );
+		$why = '' === $why ? self::halt() : $why;
+		return '' === $why ? '' : 'It does not go by itself yet: ' . $why . '.';
 	}
 
 	/**
@@ -1024,14 +1048,21 @@ class GuardNgin_Goes {
 		$all = self::look( $now );
 		foreach ( null === $all ? array() : $all as $slug => $u ) {
 			$why = self::why( $u );
-			$off = '' === $why ? GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug ) : null;
-			if ( $off && 'failed' === $off['why'] && empty( $off['first'] ) ) {
-				// Tried, and a person has to look. One that is tried again every night is not for a person yet.
-				$why = self::bare( $off['message'] ) . '. GuardNgin looked at it on ' . wp_date( 'j F Y', $off['time'] );
-			}
-			$all[ $slug ] = $u + array( 'stays' => $why, 'person' => '' !== $why && '' === self::why( $u, false ) && ! $off, 'night' => self::night( $u, $now ) );
+			$bad = '' === $why ? self::failed( $slug ) : '';
+			$all[ $slug ] = $u + array( 'stays' => $why . $bad, 'person' => '' !== $why && '' === self::why( $u, false ), 'night' => self::night( $u, $now ) );
 		}
 		return $all;
+	}
+
+	/**
+	 * GuardNgin tried it, and a person has to look. One that is tried again every night is not for a person yet.
+	 *
+	 * @param string $slug Name.
+	 * @return string What was in the way and when, to stand behind "because". Empty = nothing.
+	 */
+	private static function failed( $slug ) {
+		$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+		return $off && 'failed' === $off['why'] && empty( $off['first'] ) ? self::bare( $off['message'] ) . '. GuardNgin looked at it on ' . wp_date( 'j F Y', $off['time'] ) : '';
 	}
 
 	/**
@@ -1061,7 +1092,7 @@ class GuardNgin_Goes {
 				}
 				// One reason for all of them is no news behind each name.
 				$all = is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_goes' );
-				if ( 'own' === $u['what'] && ! $all ) {
+				if ( ( 'own' === $u['what'] || ( GuardNgin_Goes_Page::is( $u['slug'] ) && GuardNgin_Goes_Page::why() === $u['stays'] ) /* lane sitemap-page */ ) && ! $all ) {
 					return ''; // It has a point of its own.
 				}
 				return $all ? $name : $name . ' (stays: ' . $u['stays'] . ')';
@@ -1124,6 +1155,7 @@ class GuardNgin_Goes {
 				if ( 'own' === $u['what'] ) {
 					$out[] = GuardNgin_Goes_Own::point( $u );
 				}
+				$out[] = GuardNgin_Goes_Page::point( $u ); // lane sitemap-page
 				continue;
 			}
 			$why = self::is_due( $u, $now ) ? self::backup( self::paths( $u ) ) : '';
@@ -1136,8 +1168,15 @@ class GuardNgin_Goes {
 			} elseif ( $asked && '' === $halt && '' === $alarm && self::is_ready( $u, $now ) ) {
 				$u['soon'] = true; // join holes: see after_check().
 			}
+			// join 1517: a point of its own says it too when one was put back in this night. The others say it for all of a kind, see group().
+			$one = $u + ( '' !== $halt && self::is_due( $u, $now ) ? array( 'waits' => $halt ) : array() );
 			if ( 'own' === $u['what'] ) {
-				$out[] = GuardNgin_Goes_Own::point( $u, $alarm );
+				$out[] = GuardNgin_Goes_Own::point( $one, $alarm );
+				continue;
+			}
+			$own = GuardNgin_Goes_Page::point( $one, $alarm, self::is_due( $u, $now ) ? '' : wp_date( 'j F Y', $u['night'] ) ); // lane sitemap-page
+			if ( $own ) {
+				$out[] = $own;
 				continue;
 			}
 			$wait[ $u['what'] ][ $slug ] = $u;
@@ -1239,6 +1278,9 @@ class GuardNgin_Goes {
 			'unneeded'    => $u['name'] . ' goes now: no page uses it',
 			'theme'       => 'The theme ' . $u['name'] . ' goes now: nobody uses it',
 		);
+		if ( GuardNgin_Goes_Page::is( $u['slug'] ) && GuardNgin_Goes_Page::pages() ) {
+			$say[ $u['what'] ] = $u['name'] . ' goes now: its page and the links to it go too'; // lane sitemap-page
+		}
 		return GuardNgin_Tools::item( self::ID . $u['slug'], 'fix', $say[ $u['what'] ], 'Version ' . $u['version'] . '.' . GuardNgin_Goes_Own::names( $u['slug'], ' In it: ' ) . ' GuardNgin makes a copy first, tests the website before and after it, and puts everything back when something is not as before. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $u['slug'] ) + array( 'who' => 'team' ) + ( isset( self::GROUPS[ $u['what'] ] ) ? array( 'fixes' => array( self::FIX . $u['slug'] ) ) : array() );
 	}
 
@@ -1310,13 +1352,21 @@ class GuardNgin_Goes {
 	 */
 	private static function redirection( $u, $alarm = '' ) {
 		if ( GuardNgin_Redirect_Move::waits() && '' === GuardNgin_Redirect_Move::state()['why'] ) {
+			if ( '' !== $alarm ) {
+				// join 1517: with an open sign of a break-in it does not go by itself.
+				return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off, and it stays for now', 'GuardNgin has its redirects, and tests the addresses once more. The plugin waits: ' . $alarm ) + array( 'who' => 'team' );
+			}
 			return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes by itself', 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . ', and tests the addresses once more. After that it makes a copy of the plugin and its list, and deletes it.' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
 		}
 		$why = isset( $u['waits'] ) ? $u['waits'] : GuardNgin_Redirect_Move::stays();
 		if ( '' !== $why ) {
-			return GuardNgin_Tools::item( self::ID . 'redirection', isset( $u['waits'] ) ? 'ok' : 'ask', $u['name'] . ' is switched off, and it stays for now', 'It stays, because ' . $why . '.' . ( GuardNgin_Redirect_Move::waits() ? ' GuardNgin asks again in a week, or when somebody changes one of these redirects.' : '' ) ) + array( 'who' => 'team' );
+			return GuardNgin_Tools::item( self::ID . 'redirection', isset( $u['waits'] ) ? 'ok' : 'ask', $u['name'] . ' is switched off, and it stays for now', 'It stays, because ' . $why . '.' . ( GuardNgin_Redirect_Move::waits() ? ( GuardNgin_Redirect_Move::soon( GuardNgin_Redirect_Move::state() ) ? ' GuardNgin asks again in the next check.' : ' GuardNgin asks again in a week, or when somebody changes one of these redirects.' ) : '' ) ) + array( 'who' => 'team' );
 		}
-		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes ' . ( ! empty( $u['soon'] ) ? 'in the next minutes' : 'by itself' . ( self::is_fast( $u ) ? '' : ' on ' . wp_date( 'j F Y', $u['night'] ) ) ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. ' . ( '' === $alarm ? 'The button does the same now.' : 'It waits: ' . $alarm ), '' === $alarm ? GuardNgin_Clean_List::FIX . 'redirection' : '' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
+		if ( '' !== $alarm ) {
+			// Nobody knows the day before somebody has answered that sign.
+			return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off, and it stays for now', 'GuardNgin has its redirects. The plugin waits: ' . $alarm ) + array( 'who' => 'team' );
+		}
+		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes ' . ( ! empty( $u['soon'] ) ? 'in the next minutes' : 'by itself' . ( self::is_fast( $u ) ? '' : ' on ' . wp_date( 'j F Y', $u['night'] ) ) ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. The button does the same now.', GuardNgin_Clean_List::FIX . 'redirection' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
 	}
 
 	/**
@@ -1347,6 +1397,11 @@ class GuardNgin_Goes {
 				GuardNgin_Runner::replace( 'updates', $now[ $id ] );
 			} elseif ( 0 === strpos( $id, self::ID ) && ( isset( $here[ $unit ] ) || ( null === $here && $unit === $slug ) ) ) {
 				$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $unit );
+				if ( $off && 'undone' === $off['why'] && '' === $halt ) {
+					// join 1517: a person stopped it or took it back. GuardNgin does not begin again by itself, and the button is there at once.
+					GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' stays for now', 'Somebody took this back on ' . wp_date( 'j F Y', $off['time'] ) . ', so GuardNgin does not delete it by itself. The button deletes it: GuardNgin makes a copy first and tests the website. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $unit ) );
+					continue;
+				}
 				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' is still on this website', '' !== $halt ? ucfirst( $halt ) . '.' : ( $off && 'failed' === $off['why'] ? $off['message'] : 'The reason is in History. GuardNgin looks at it again with the next check.' ) ) );
 			} else {
 				$gone = self::is( $unit ) ? GuardNgin_Clean_List::one( $unit )['name'] : $name; // join holes: also what went before this one.

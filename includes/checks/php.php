@@ -365,7 +365,12 @@ class GuardNgin_Check_Php {
 		$key = wp_generate_password( 40, false );
 		// Not wp_hash(): the login keys can be other ones in the new request.
 		set_transient( self::TOKEN, hash( 'sha256', $key ), MINUTE_IN_SECONDS );
-		$r = wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
+		$r = GuardNgin_Pace::ask(
+			static function ( $seconds ) use ( $key ) {
+				return wp_remote_post( admin_url( 'admin-ajax.php' ), array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'action' => 'guardngin_php', 'key' => $key ) ) );
+			},
+			$seconds
+		);
 		delete_transient( self::TOKEN );
 		self::$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
 		GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || ! self::$code;

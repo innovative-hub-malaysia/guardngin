@@ -332,6 +332,7 @@
 - [ ] The same with a website that never answers itself: everything is as before, one line in History for each repair, and the next night tries it again
 - [ ] A website with 128 MB for a page that breaks off often: as soon as GuardNgin has raised the memory, "The website breaks off again and again" and "Serious PHP errors" are gone with the next check. An error with another reason stays
 - [ ] The same website, its theme keeps letters small on a phone and a page loads an image with http: after one night both are repaired. Stop the web server in the middle of the test (between "half" in the log and its end), and start it again after 6 minutes: the change is tested and stays, or the old value is back
+- [ ] A website whose pages take 7 seconds, on a server with two places for PHP: open a page every 10 seconds while a round runs. In the log of the server no two questions of GuardNgin (`guardngin=`) overlap, and between two of them the website rests for about as long as the first one took
 - [ ] A home page that answers with an error once: no point "The website cannot open its own home page". With an error every time: the point is there
 
 ## Known security holes

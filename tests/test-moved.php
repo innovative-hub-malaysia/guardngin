@@ -225,7 +225,7 @@ group( 'moved: only marked as a form test, so Form Vault deletes it by itself', 
 } );
 
 group( 'moved: not before its version', static function () {
-	foreach ( array( '1.4.1' => 'no', '1.5.9' => 'no', '1.5.10' => 'no', '1.5.11' => 'no', '1.5.12' => 'no', '1.5.14' => 'no', '1.5.14.1' => 'no', '1.5.15' => 'no', '1.5.15.1' => 'no', '1.5.16' => 'no', '1.6.0' => 'goes on', '1.10.0' => 'goes on' ) as $version => $want ) {
+	foreach ( array( '1.4.1' => 'no', '1.5.9' => 'no', '1.5.10' => 'no', '1.5.11' => 'no', '1.5.12' => 'no', '1.5.14' => 'no', '1.5.14.1' => 'no', '1.5.15' => 'no', '1.5.15.1' => 'no', '1.5.16' => 'no', '1.5.16.1' => 'no', '1.5.16.2' => 'no', '1.5.17' => 'no', '1.6.0' => 'goes on', '1.10.0' => 'goes on' ) as $version => $want ) {
 		$code = "error_reporting( -1 ); define( 'ABSPATH', '/' ); define( 'GUARDNGIN_VERSION', '$version' ); function is_multisite() { exit( 'goes on' ); } require " . var_export( GUARDNGIN_DIR . 'includes/class-guardngin-clean-moved.php', true ) . "; echo GuardNgin_Clean_Moved::ready( 'old-cf7' );";
 		same( "version $version: $want", $want, trim( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=1 -r ' . escapeshellarg( $code ) ) ) );
 	}

@@ -885,6 +885,7 @@ class GuardNgin_Https {
 							return 'busy'; // PHP stopped in this same step before. The old addresses come back first.
 						}
 						$old = array( 'home' => (string) get_option( 'home' ), 'siteurl' => (string) get_option( 'siteurl' ) );
+						GuardNgin_Pace::ready(); // lane gentle: before the change, so that its first question comes at once.
 						if ( ! self::begin( $old ) ) {
 							return 'write';
 						}
@@ -895,7 +896,7 @@ class GuardNgin_Https {
 						self::clear();
 						return $old + array( 'key' => self::$mine );
 					},
-					GuardNgin_Pace::need() + 3 // lane slow
+					GuardNgin_Pace::need() + 3 + GuardNgin_Pace::wait() // lane slow
 				);
 				if ( ! is_array( $old ) ) {
 					return self::say( $old );
@@ -1267,10 +1268,15 @@ class GuardNgin_Https {
 				return GuardNgin_Steps::step(
 					'send',
 					static function () use ( $url ) {
-						$post = wp_remote_post( $url, array( 'timeout' => GuardNgin_Htaccess::cap( GuardNgin_Pace::patience() ), 'redirection' => 0, 'body' => array( 'a' => '1' ) ) );
+						$post = GuardNgin_Pace::ask(
+							static function ( $seconds ) use ( $url ) {
+								return wp_remote_post( $url, array( 'timeout' => $seconds, 'redirection' => 0, 'body' => array( 'a' => '1' ) ) );
+							},
+							GuardNgin_Htaccess::cap( GuardNgin_Pace::patience() )
+						);
 						return is_wp_error( $post ) ? null : ! in_array( (int) wp_remote_retrieve_response_code( $post ), array( 301, 302, 307, 308 ), true );
 					},
-					GuardNgin_Pace::need() + 1 // lane slow
+					GuardNgin_Pace::need() + 1 + GuardNgin_Steps::rest() // lane slow
 				);
 			}
 		);

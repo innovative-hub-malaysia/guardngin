@@ -154,7 +154,7 @@ class GuardNgin_Places {
 		}
 		while ( $left && $look['pages'] ) {
 			$page  = array_shift( $look['pages'] );
-			$start = microtime( true );
+			$start = GuardNgin_Pace::clock();
 			$html  = self::open( $page );
 			$rows  = array();
 			foreach ( $left as $key => $thing ) {
@@ -166,7 +166,7 @@ class GuardNgin_Places {
 			}
 			$look['opened'][] = $page;
 			$look['dark']     = $look['dark'] || null === $html;
-			$look['seconds'] += microtime( true ) - $start;
+			$look['seconds'] += GuardNgin_Pace::clock() - $start;
 			self::keep( $rows );
 			if ( $look['pages'] && $look['seconds'] >= self::$work ) {
 				$look['limit'] = (bool) $left;

@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'copies', 'leftovers', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once', /* lane solved */ 'solved' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -369,7 +369,7 @@ class GuardNgin_Fixes {
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
 		GuardNgin_Once::$round = true; // lane 155
 		try {
-			$r = self::apply( $id, 'automatic', $card, true );
+			$r = self::apply( $id, 'automatic', $card );
 		} finally {
 			GuardNgin_Once::$round = false;
 		}
@@ -443,6 +443,9 @@ class GuardNgin_Fixes {
 		if ( $i['fix'] && ( self::is_open( $i['fix'] ) || GuardNgin_Steps::going() === $i['fix'] ) ) {
 			// goes: next() still needs the name, but there is no button for it now.
 			return array_merge( $i, array( 'status' => 'info', 'goes' => $i['fix'], 'fix' => '', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
+		}
+		if ( in_array( $i['status'], array( 'ok', 'info' ), true ) && ! strpos( ' ' . $i['detail'], 'GuardNgin tests it' ) && GuardNgin_Solved::tests( $i['id'] ) ) { // lane solved: the check finds it good, but the test of the change is not over.
+			return array_merge( $i, array( 'status' => 'info', 'detail' => trim( 'GuardNgin is still testing this. ' . $i['detail'] ) ) );
 		}
 		$auto = 'fix' === $i['status'] && ! empty( self::all()[ $i['fix'] ]['auto'] ); // Asked once: the list looks for the folder of each plugin.
 		if ( $auto && ( ! empty( $i['confirm'] ) || ( isset( self::RULES[ $i['fix'] ] ) && 'undone' === GuardNgin_Rules::why_not( self::RULES[ $i['fix'] ] ) ) ) ) {
@@ -833,10 +836,9 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 * @param string $by Who started it.
 	 * @param string $card Module, when it runs by itself after the check of this one.
-	 * @param bool   $twice lane slow: without an answer of the website the caller does it once more, in another request.
 	 * @return array ok, message.
 	 */
-	public static function apply( $id, $by = '', $card = '', $twice = false ) {
+	public static function apply( $id, $by = '', $card = '' ) {
 		$all = self::all();
 		if ( ! isset( $all[ $id ] ) || self::sleeps( $id ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
@@ -855,12 +857,11 @@ class GuardNgin_Fixes {
 		if ( isset( $open[ $id ] ) && $going !== $id ) { // lane slow: its test goes on in this request.
 			return self::end_line( $open[ $id ], self::KILLED );
 		}
-		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() );
+		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() ) + array( 'points' => GuardNgin_Solved::points( $id ) ); // lane solved
 		foreach ( self::log() as $l ) {
 			if ( ! empty( $l['half'] ) && $l['fix'] === $id && $going === $id ) {
 				// The next request of the same change. A person can have started it.
 				$line  = array_diff_key( $l, array( 'half' => 1 ) );
-				$twice = false; // Each of its questions was asked twice already.
 			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going && ! isset( $l['open'] ) /* lane slow */ ) {
 				self::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
@@ -905,10 +906,6 @@ class GuardNgin_Fixes {
 			remove_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
 		}
 		self::$line = null;
-		// lane slow: no answer is not "it does not work", and everything is as before. One busy moment is no reason to wait for a day.
-		if ( $twice && GuardNgin_Pace::$silent && ! $r['ok'] && ! empty( $r['unsure'] ) && ( isset( self::RULES[ $id ] ) || ! empty( $r['later'] ) ) && GuardNgin_Memory::FIX !== $id && GuardNgin_Pace::twice( $id ) ) {
-			$r['fresh'] = true;
-		}
 		if ( ! empty( $r['fresh'] ) ) {
 			// Nothing was changed, and nothing is said. The caller does it once more in another request.
 			self::$fresh = true;
@@ -999,6 +996,7 @@ class GuardNgin_Fixes {
 		$same = 'automatic' === $by && ! empty( $r['quiet'] ) && self::has_undo( $id, $line['key'] );
 		// Nothing was there to do any more: no line for that either.
 		$same = $same || ! empty( $r['none'] );
+		$none = ! empty( $r['none'] ) ? array( 'none' => true ) : array(); // lane solved
 		unset( $r['quiet'], $r['none'] );
 		// lane names: one fix for several people, and each of them has a line with its own Undo. The same keys when this is done twice.
 		$each = isset( $r['each'] ) ? $r['each'] : array();
@@ -1015,7 +1013,7 @@ class GuardNgin_Fixes {
 			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
 			$say[] = array( $title, array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
 		}
-		self::end( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array() ), array( $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night ), $say );
+		self::end( array_merge( $line, $r, $again || $same ? array( 'again' => true ) : array(), $same ? array( 'quiet' => true ) : array(), $none ), array( $r['ok'] ? ( self::question( $id ) ? 'done' : '' ) : 'failed', $r['message'], $later, $night ), $say );
 		GuardNgin_Breaks::after( $id, $r['ok'] ); // lane 155
 		GuardNgin_Memory::FIX === $id && GuardNgin_Memory::look(); // lane memory
 		GuardNgin_Values::FIX === $id && GuardNgin_Values::look(); // lane values
@@ -1034,7 +1032,8 @@ class GuardNgin_Fixes {
 	 */
 	private static function end( $line, $off, $say, $log = null ) {
 		get_option( GuardNgin_Schedule::FIX_OPEN ) || update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
-		$line['end'] = array( 'time' => time(), 'off' => $off, 'say' => $say );
+		$line['end']  = array( 'time' => time(), 'off' => $off, 'say' => $say );
+		$line['over'] = time(); // lane solved
 		self::write( $line, $log );
 		self::stop( $line['fix'], ...$off );
 	}
@@ -1301,7 +1300,40 @@ class GuardNgin_Fixes {
 			'old'     => null,
 			'new'     => null,
 			'undone'  => 0,
+			'part'    => self::part_of( $id ),
 		);
+	}
+
+	/**
+	 * lane loader: which check has found what this fix repairs? After it the point is gone, so its line remembers it for Undo.
+	 *
+	 * @param string $id Fix.
+	 * @return string "module:step". Empty = no point has it now.
+	 */
+	private static function part_of( $id ) {
+		foreach ( GuardNgin_Runner::results() as $module => $r ) {
+			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
+				if ( isset( $i['fix'] ) && $id === $i['fix'] ) {
+					return $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * lane loader: what has to be checked again after this fix was taken back.
+	 *
+	 * @param string $key Key of the log line.
+	 * @return string "module:step". Empty = nobody knows: a line from before 1.5.17.
+	 */
+	public static function part( $key ) {
+		foreach ( self::log() as $line ) {
+			if ( $line['key'] === $key ) {
+				return isset( $line['part'] ) ? $line['part'] : '';
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -1857,7 +1889,12 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	private static function undone( $n, $message, $log = null ) {
-		$log                 = null === $log ? self::log() : $log;
+		if ( null === $log ) {
+			$log = self::log();
+			if ( ! empty( $log[ $n ]['undone'] ) ) {
+				return array( 'ok' => true, 'message' => $message ); // lane undo-end: taken_back() wrote it down already, right before the copy went.
+			}
+		}
 		$log[ $n ]['undone'] = time();
 		$id                  = $log[ $n ]['fix'];
 		// lane kill: GuardNgin_Rules remembers the rules in uploads/.htaccess by itself now. A name is taken back only for one person.

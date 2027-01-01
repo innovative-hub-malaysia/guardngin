@@ -684,6 +684,7 @@ group( 'closing: not everything in one night', static function () {
 	closing_done( array_column( GuardNgin_Update_Plan::all(), null, 'name' )['dd/dd.php'], array( 'by' => 'person', 'active' => true, 'data' => '' ) );
 	same( 'again: the answer for a click whose request died knows the button too', true, GuardNgin_Update_Points::after( $item . '|told-memory-backup' )['ok'] );
 	closing_many( $many );
+	$kept = $GLOBALS['options']['updraft_backup_history']; // join 1517: the one from before is older than these files when the computer was busy.
 	$small( true );
 	unset( $GLOBALS['options']['updraft_backup_history'] );
 	same( 'again: the command line does not ask', array( '', true ), $press( $item, 'command' ) );

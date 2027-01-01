@@ -32,6 +32,9 @@ class GuardNgin_Backup_New {
 	/** After a try that did not help: wait so long until the next one. */
 	const AGAIN = 7 * DAY_IN_SECONDS;
 
+	/** lane solved: so long after its time a new backup may have no end. */
+	const LIMIT = 2 * DAY_IN_SECONDS;
+
 	/** UpdraftPlus makes one by itself within this time: wait for that one. */
 	const SOON = 26 * HOUR_IN_SECONDS;
 
@@ -62,6 +65,26 @@ class GuardNgin_Backup_New {
 	}
 
 	/**
+	 * lane solved: the same, but nobody waits for ever. A try that got no end is over some days after its time, unless UpdraftPlus is still
+	 * working. It is not written down: look() and opened() still say how it went.
+	 *
+	 * @return array See state().
+	 */
+	private static function so_far() {
+		$s = self::state();
+		if ( $s && ! $s['end'] && time() > $s['time'] + self::LIMIT && ! self::is_running() ) {
+			$s = array( 'end' => $s['time'] + self::LIMIT, 'bad' => 'GuardNgin could not find out whether the new one is good.' ) + $s;
+		}
+		return $s;
+	}
+
+	/** lane solved: is a new backup on its way, or not looked at yet? @return bool */
+	public static function runs() {
+		$s = self::so_far();
+		return $s && ! $s['end'];
+	}
+
+	/**
 	 * Keep it, or forget it.
 	 *
 	 * @param array $s State, empty = forget.
@@ -82,7 +105,7 @@ class GuardNgin_Backup_New {
 			return $item;
 		}
 		$then = $fast ? 'Then GuardNgin looks whether it is good. ' : 'The next night GuardNgin looks whether it is good. ';
-		$s    = self::state();
+		$s    = self::so_far(); // lane solved
 		if ( $s && ! $s['end'] ) {
 			return array( 'status' => 'info', 'detail' => ( $s['own'] ? 'GuardNgin lets UpdraftPlus make a new backup: ' : 'UpdraftPlus makes the next backup by itself: ' ) . self::when( $s['time'] ) . '. ' . $then . $item['detail'] ) + $item;
 		}
@@ -278,7 +301,7 @@ class GuardNgin_Backup_New {
 		if ( ! self::can() ) {
 			return $no( 'UpdraftPlus is not ready, so no backup was started.' );
 		}
-		$s = self::state();
+		$s = self::so_far(); // lane solved
 		if ( $s && ! $s['end'] ) {
 			return array( 'ok' => true, 'message' => 'A new backup is on its way already: ' . self::when( $s['time'] ) . '. GuardNgin looks at it in the night after that.' );
 		}

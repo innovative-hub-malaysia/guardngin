@@ -72,6 +72,14 @@ class GuardNgin_Cache_Rule {
 	const DAYS  = 6;
 	const AGAIN = 90;
 
+	/**
+	 * lane loader. The files in the folders are looked at each time, because a strange one can come on any day: that asks the website nothing.
+	 * When a person starts it, always. The timer lets them rest for so many times as long as the last look took, and when that was more than
+	 * SLOW seconds, it does it only together with the questions, after DAYS.
+	 */
+	const REST = 20;
+	const SLOW = 30;
+
 	/** Read at most so much of the end of a log, and so many logs. */
 	const LOG  = 2 * MB_IN_BYTES;
 	const LOGS = 6;
@@ -769,7 +777,12 @@ class GuardNgin_Cache_Rule {
 				continue;
 			}
 			try {
-				$why = self::close_one( $name );
+				GuardNgin_Pace::rest(); // lane gentle
+				$why = GuardNgin_Pace::together(
+					static function () use ( $name ) {
+						return self::close_one( $name );
+					}
+				);
 			} finally {
 				self::clear();
 			}
@@ -983,7 +996,8 @@ class GuardNgin_Cache_Rule {
 	/**
 	 * Look at the cache folders: does PHP open there, and does anything need that? Goes on in the next request.
 	 *
-	 * The complete look is done again after some days. In between only the file is read: "Clear cache" can take it away.
+	 * The website is asked again after some days. In between only the files are looked at, and whether the rule is there: "Clear cache" can
+	 * take it away.
 	 *
 	 * @param GuardNgin_Job $job Place.
 	 * @return bool False = go on in the next request.
@@ -996,33 +1010,51 @@ class GuardNgin_Cache_Rule {
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();
-			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array(), 'code' => null );
+			$job->data = array( 'todo' => array(), 'gone' => array(), 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array(), 'code' => null, 'walk' => array(), 'took' => 0 );
 			foreach ( self::folders() as $name ) {
 				$s = isset( $state[ $name ] ) ? $state[ $name ] : array();
-				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'] ) || self::is_past( $s ) ) {
+				if ( ! isset( $s['time'] ) || $s['time'] < time() - self::DAYS * DAY_IN_SECONDS || ! isset( $s['runs'], $s['opened'] ) || self::is_past( $s ) ) {
 					$job->data['todo'][] = $name;
-				} elseif ( ! empty( $s['own'] ) && ! self::is_there( $name ) ) {
+					continue;
+				}
+				if ( ! empty( $s['own'] ) && ! self::is_there( $name ) ) {
 					$job->data['gone'][] = $name;
+				}
+				if ( self::is_due( $s ) ) {
+					$job->data['walk'][] = $name; // lane loader
 				}
 			}
 		}
-		$job->data += array( 'rest' => array(), 'made' => array() ); // A job of the version before.
+		$job->data += array( 'rest' => array(), 'made' => array(), 'walk' => array(), 'took' => 0 ); // A job of the version before.
 		// Which plugins and themes work here? Their code is read again when one is new or has another version.
 		if ( $job->data['todo'] && ! self::read_code( $job ) ) {
 			return false;
 		}
 		while ( $job->data['todo'] ) {
 			$name              = $job->data['todo'][0];
-			$job->data['read'] = $job->data['read'] || self::read_folder( $name, $job );
+			$job->data['read'] = $job->data['read'] || self::read_timed( $name, $job );
 			// A test asks the website some times: not at the end of this request.
 			if ( ! $job->data['read'] || ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
 				return false;
 			}
-			$new               = array( 'runs' => self::runs( $name ), 'doubt' => array_merge( self::opened( $name ), self::made( $job->data['made'] ) ), 'php' => $job->data['php'], 'tpl' => $job->data['tpl'], 'rest' => $job->data['rest'], 'but' => $job->data['but'] ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
+			$new = array( 'runs' => self::runs( $name ), 'opened' => self::opened( $name ) ) + ( self::is_there( $name ) ? array( 'own' => true ) : array() );
 			// A look that missed something does not count for the next days.
-			self::note( $name, array( 'time' => GuardNgin_Sight::has( 'files' ) ? 0 : time() ) + $new );
-			$job->data = array_merge( $job->data, array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array() ) );
+			self::note( $name, array( 'time' => GuardNgin_Sight::has( 'files' ) ? 0 : time() ) + $new + self::found( $new['opened'], $job ) );
+			$job->data = array_merge( $job->data, self::FRESH );
 			array_shift( $job->data['todo'] );
+		}
+		while ( $job->data['walk'] ) {
+			$name = $job->data['walk'][0];
+			if ( ! self::read_timed( $name, $job ) ) {
+				return false;
+			}
+			$s = ( isset( self::state()[ $name ] ) ? self::state()[ $name ] : array() ) + array( 'opened' => array() );
+			self::note( $name, ( GuardNgin_Sight::has( 'files' ) ? array( 'time' => 0 ) : array() ) + self::found( $s['opened'], $job ) );
+			$job->data = array_merge( $job->data, self::FRESH );
+			array_shift( $job->data['walk'] );
+			if ( ! GuardNgin_Job::more() ) {
+				return false;
+			}
 		}
 		while ( $job->data['gone'] ) {
 			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
@@ -1033,6 +1065,49 @@ class GuardNgin_Cache_Rule {
 			null === $is || self::note( $name, array( 'runs' => $is ) );
 		}
 		return true;
+	}
+
+	/** lane loader: a job before it begins with the next folder. */
+	const FRESH = array( 'at' => '', 'read' => false, 'php' => array(), 'tpl' => array(), 'rest' => array(), 'but' => array(), 'made' => array(), 'took' => 0 );
+
+	/**
+	 * lane loader: is it time to look at the files of this folder again?
+	 *
+	 * @param array $s What is remembered about it.
+	 * @return bool
+	 */
+	private static function is_due( $s ) {
+		if ( ! wp_doing_cron() ) {
+			return true;
+		}
+		$took = isset( $s['took'] ) ? $s['took'] : 0;
+		$ago  = time() - ( isset( $s['walked'] ) ? $s['walked'] : 0 );
+		return $took <= self::SLOW && ( $ago < 0 || $ago >= self::REST * $took );
+	}
+
+	/**
+	 * read_folder(), and how long it takes.
+	 *
+	 * @param string        $name Folder.
+	 * @param GuardNgin_Job $job  Place.
+	 * @return bool False = go on in the next request.
+	 */
+	private static function read_timed( $name, $job ) {
+		$from               = microtime( true );
+		$done               = self::read_folder( $name, $job );
+		$job->data['took'] += microtime( true ) - $from;
+		return $done;
+	}
+
+	/**
+	 * What a look at the files has found, for the state.
+	 *
+	 * @param array         $opened From opened().
+	 * @param GuardNgin_Job $job    Place.
+	 * @return array
+	 */
+	private static function found( $opened, $job ) {
+		return array( 'doubt' => array_merge( $opened, self::made( $job->data['made'] ) ), 'walked' => time(), 'took' => round( $job->data['took'], 1 ) ) + array_intersect_key( $job->data, array( 'php' => 1, 'tpl' => 1, 'rest' => 1, 'but' => 1 ) );
 	}
 
 	/**
@@ -1152,8 +1227,21 @@ class GuardNgin_Cache_Rule {
 			return true;
 		}
 		$code = GuardNgin_Sight::text( $path, 2000 );
-		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s+|//[^\n]*\n|#[^\n]*\n|/\*.*?\*/)*~s', '<?php ', $code ) );
-		return 1 === preg_match( '~\A<\?php (?:(?:die|exit|__halt_compiler)\b|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"][A-Z_]+[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:die|exit|return)\b)~i', $code );
+		// lane loader: W3 Total Cache writes the time of the end in front, as four bytes. They can be everything, but never the begin of code.
+		$code = (string) preg_replace( '~\A(?!.{0,2}<\?).{4}(?=<\?php exit; \?>)~s', '', $code );
+		// A comment ends at the end of PHP too, and #[ is none.
+		$code = ltrim( (string) preg_replace( '~\A<\?php\s+(?:\s++|(?://|#(?!\[))(?:(?!\?>)[^\n\r])*+[\n\r]|/\*.*?\*/)*+~s', '<?php ', $code ) );
+		// die( system( 1 ) ) and die( "$a" ) do something first.
+		$stop = '(?:die|exit)(?:\s*\(\s*(?:\'[^\'\\\\]*\'|"[^"\\\\$]*"|-?\d+)?\s*\))?\s*(?:;|\?>)';
+		if ( ! preg_match( '~\A<\?php (?:' . $stop . '|__halt_compiler\s*\(\s*\)|(?:if\s*\(\s*!\s*)?defined\s*\(\s*[\'"]([A-Z][A-Z_]*)[\'"]\s*\)\s*(?:\)\s*\{?|\|\||or)\s*(?:' . $stop . '|return\s*;))~i', $code, $m ) ) {
+			return false;
+		}
+		// What PHP itself defines is always there, and then the file goes on.
+		if ( empty( $m[1] ) || in_array( $m[1], array( 'ABSPATH', 'WPINC' ), true ) ) {
+			return true;
+		}
+		$all = GuardNgin_Sight::ask( 'get_defined_constants', true );
+		return is_array( $all ) && ! isset( array_change_key_case( array_merge( array(), ...array_values( array_diff_key( $all, array( 'user' => 1 ) ) ) ), CASE_UPPER )[ strtoupper( $m[1] ) ] );
 	}
 
 	/**

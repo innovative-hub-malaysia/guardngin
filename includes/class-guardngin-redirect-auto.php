@@ -75,11 +75,13 @@ class GuardNgin_Redirect_Auto {
 		if ( $list['hosts'] ) {
 			return self::say( 'ask', 'Redirects that lead to other websites: ' . array_sum( $list['hosts'] ), 'They are in the plugin Redirection, and they lead to ' . GuardNgin_Tools::join( array_keys( $list['hosts'] ), 10 ) . '. A name that nobody knows can come from a break-in. All of them are right? Say so in GuardNgin > Redirects. Then GuardNgin takes the redirects over, and the plugin goes by itself.' );
 		}
-		if ( 'stuck' === $is['phase'] && $is['sum'] === $m::sum() && $is['time'] > time() - self::REST ) {
+		$soon = $m::soon( $is ); // Nothing came back: the next check tries again, and not only after a week.
+		if ( 'stuck' === $is['phase'] && $is['sum'] === $m::sum() && $is['time'] > time() - self::REST && ! ( $soon && $timer && '' === $alarm ) ) {
 			$bad = array_map( static function ( $one ) {
-				return $one[0] . ' (now ' . $one[1] . ', with GuardNgin ' . $one[2] . ')';
+				$no = GuardNgin_Redirect_Move::unasked( $one );
+				return $no ? $one[0] . ' (' . $no . ')' : $one[0] . ' (now ' . $one[1] . ', with GuardNgin ' . $one[2] . ')';
 			}, $is['bad'] );
-			return self::say( 'info', 'The plugin Redirection stays for now', $is['why'] . ( $bad ? ' ' . GuardNgin_Tools::join( $bad, 5 ) . '.' : '' ) . ' GuardNgin tries again when its list changes, or in a week.' );
+			return self::say( 'info', 'The plugin Redirection stays for now', $m::verdict( $is ) . ( $bad ? ' ' . GuardNgin_Tools::join( $bad, 5 ) . '.' : '' ) . ( $soon ? ' GuardNgin tries again in the next check.' : ( $m::is_silent( $is ) ? ' GuardNgin has tried it ' . $is['silent'] . ' times. It' : ' GuardNgin' ) . ' tries again when its list changes, or in a week.' ) );
 		}
 		if ( $timer && '' === $alarm ) {
 			$r = GuardNgin_Redirect_List::ready() ? $m::start( array(), 'automatic' ) : array( 'ok' => false, 'message' => 'The database did not take the table for the redirects.' );
@@ -121,7 +123,7 @@ class GuardNgin_Redirect_Auto {
 		$m  = 'GuardNgin_Redirect_Move';
 		$is = $m::state();
 		if ( 'automatic' === $is['by'] && ( 'undone' === $is['phase'] || $is['undoing'] || ( '' === $m::here() && $m::since() ) ) ) {
-			$why = self::undo();
+			$why = self::undo( ! $is['undoing'] ); // A person pressed it just now, or it goes on with one that broke off.
 			if ( '' !== $why ) {
 				return ' ' . $why;
 			}
@@ -132,12 +134,13 @@ class GuardNgin_Redirect_Auto {
 	/**
 	 * Take the takeover back, with its line in History. PHP can be stopped at any place in it, and the next call brings it to its end.
 	 *
+	 * @param bool $press Does a person press it now? Then the tries of an earlier day do not count.
 	 * @return string Empty, or why it did not work.
 	 */
-	private static function undo() {
+	private static function undo( $press = false ) {
 		$m = 'GuardNgin_Redirect_Move';
 		if ( 'undone' !== $m::state()['phase'] ) {
-			$r = $m::undo( false );
+			$r = $m::undo( $press );
 			if ( ! $r['ok'] ) {
 				return $r['message'];
 			}

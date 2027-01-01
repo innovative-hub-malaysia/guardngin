@@ -261,14 +261,21 @@ class GuardNgin_Tools {
 		unset( $args['own_time'] );
 		// lane slow: how long does a page take here? And visitors get a place between two of them.
 		$page = GuardNgin_Pace::is_page( $url );
-		if ( $page && ! $own && GuardNgin_Pace::is_late( isset( $args['timeout'] ) ? $args['timeout'] : 12 ) ) {
+		if ( $page && ! $own && GuardNgin_Pace::is_late( isset( $args['timeout'] ) ? $args['timeout'] : GuardNgin_Pace::LEAST ) ) {
 			GuardNgin_Pace::$silent = true;
 			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
 		}
-		$page && ! $own && GuardNgin_Pace::rest();
-		$from = GuardNgin_Htaccess::now();
+		// lane gentle: also before a file or a saved page. What the rest has used the question does not have any more.
+		$args += array( 'timeout' => GuardNgin_Pace::usual_limit() );
+		$came  = GuardNgin_Htaccess::now();
+		if ( ! GuardNgin_Pace::rest( $args['timeout'], $own ) ) { // join 1517: one with its own time never rests before it, and is never refused.
+			return array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => 'no time left', 'slow' => 0 );
+		}
+		$from            = GuardNgin_Htaccess::now();
+		$args['timeout'] = GuardNgin_Pace::capped( $args['timeout'], $from - $came );
 		$seen = static function ( $r ) use ( $page, $from ) {
 			$page && GuardNgin_Pace::saw( GuardNgin_Htaccess::now() - $from, $r );
+			GuardNgin_Pace::answered( GuardNgin_Htaccess::now() - $from, (bool) $r['slow'] );
 			GuardNgin_Pace::$silent = GuardNgin_Pace::$silent || $r['slow'];
 			return $r;
 		};
@@ -287,7 +294,7 @@ class GuardNgin_Tools {
 			);
 			if ( is_wp_error( $r ) ) {
 				$text = GuardNgin_Text::short( $r->get_error_message() );
-				return $seen( array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => preg_match( '~cURL error 28\b|timed? ?out~i', $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 ) );
+				return $seen( array( 'code' => 0, 'body' => '', 'headers' => array(), 'error' => $text, 'slow' => GuardNgin_Pace::is_cut( $text ) ? max( 1, (int) round( microtime( true ) - $start ) ) : 0 ) );
 			}
 			$h    = wp_remote_retrieve_headers( $r );
 			$h    = array_change_key_case( is_object( $h ) ? $h->getAll() : (array) $h );

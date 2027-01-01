@@ -217,6 +217,9 @@ class GuardNgin_Window {
 		}
 		GuardNgin_Sight::can( 'set_time_limit' ) && @set_time_limit( self::LONG + 60 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a hosting company can forbid it.
 		ignore_user_abort( true );
+		// join 1517: the website rests before it is closed, and not while it is.
+		self::page() || GuardNgin_Pace::rest();
+		GuardNgin_Pace::closed( true );
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		foreach ( array( 'fresh', 'errors' ) as $name ) {
 			is_file( $dir . '/' . $name ) && unlink( $dir . '/' . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions
@@ -266,6 +269,7 @@ class GuardNgin_Window {
 			GuardNgin_Guard::undo( $id );
 			self::data();
 			self::settle( $why, false );
+			GuardNgin_Pace::closed( false );
 		}
 		return $why;
 	}
@@ -654,6 +658,7 @@ class GuardNgin_Window {
 		$ok = $open && GuardNgin_Guard::keep( $open['id'] );
 		self::step( 'kept' );
 		$ok && self::settle( '' );
+		$ok && GuardNgin_Pace::closed( false ); // join 1517
 		return $ok;
 	}
 
@@ -675,6 +680,7 @@ class GuardNgin_Window {
 			GuardNgin_Update_Pages::look( 'home', home_url( '/' ) );
 		}
 		self::settle( $why, $line );
+		GuardNgin_Pace::closed( false ); // join 1517
 		return $ok;
 	}
 

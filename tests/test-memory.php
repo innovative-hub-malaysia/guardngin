@@ -349,6 +349,7 @@ group( 'still: a round that stands still', static function () {
 		GuardNgin_Job::clock( null );
 		return array( $done, count( $seen ) > 0, array_keys( $seen, false, true ) );
 	};
+	rested();
 	GuardNgin_Job::clock();
 	GuardNgin_Job::more( 1 );
 	same( 'note: every part writes the time', array( true, true, array() ), $round( array( 'used' => GuardNgin_Runner::DAILY ) ) );

@@ -387,3 +387,44 @@ group( 'ignored: the page', static function () {
 	same( 'page: both are here again, and why', array( 2, 1 ), array( substr_count( gn_above( $html ), 'Somebody ignored this before. It has changed since then, so it is here again.' ), preg_match( '~<h2>Needs you now</h2>~', $html ) ) );
 	wipe( WP_CONTENT_DIR );
 } );
+
+group( 'vault files: the folder of Form Vault is no alarm, a program in it is', static function () {
+	ignored_site();
+	$own = WP_CONTENT_DIR . '/uploads/form-vault-files';
+	mkdir( $own . '/new', 0755, true );
+	$is = array(
+		'form-vault-files/.htaccess'     => "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder deny,allow\nDeny from all\n</IfModule>\n",
+		'form-vault-files/index.php'     => "<?php\n// Files of visitors. Closed.\n",
+		'form-vault-files/new/index.php' => "<?php\n// Files of visitors. Closed.\n",
+		'form-vault-files/fv-' . str_repeat( '0a', 16 ) . '.jpg'  => 'a photo',
+		'form-vault-files/new/' . str_repeat( '1b', 32 ) . '.pdf' => 'a letter',
+	);
+	ignored_files( $is );
+	$look = static function () {
+		$job = new GuardNgin_Job();
+		GuardNgin_Runner::load( 'hacked' );
+		GuardNgin_Check_Hacked::uploads( $job );
+		return array_keys( $job->data['php'] );
+	};
+	$night = preg_grep( '~files-uploads~', ignored_night() );
+	$i     = ignored_item();
+	same( 'vault files: nothing to do', array( array(), 'ok', 'Only known PHP files in uploads: 2', array(), array() ), array( $night, $i['status'], $i['title'], preg_grep( '~opened~', array_column( GuardNgin_Runner::results()['files']['items'], 'id' ) ), $look() ) );
+	same( 'vault files: no name of a file of a visitor in it', 0, preg_match( '~0a0a|1b1b~', serialize( GuardNgin_Runner::results() ) ) );
+	$open = array();
+	GuardNgin_Rules::folders( $open );
+	same( 'vault files: its rules are seen and left alone', array( array( 'form-vault-files/.htaccess' ), array() ), array( $open, GuardNgin_Rules::open_folders( $open ) ) );
+	same( 'vault files: everything is as before', array_values( $is ), array_map( static function ( $name ) {
+		return file_get_contents( WP_CONTENT_DIR . '/uploads/' . $name );
+	}, array_keys( $is ) ) );
+	foreach ( array( 'form-vault-files/fv-' . str_repeat( '0c', 16 ) . '.php', 'form-vault-files/new/x.phtml', 'form-vault-files/new/index.php' ) as $name ) {
+		ignored_files( array( $name => IGNORED_EVIL ) );
+		ignored_night();
+		$i = ignored_item();
+		same( "vault files: a program is an alarm, $name", array( 'ask', 'PHP files in uploads: 1', true, array( $name ) ), array( $i['status'], $i['title'], GuardNgin_Runner::is_sign( $i ), $look() ) );
+		ignored_files( array( $name => isset( $is[ $name ] ) ? $is[ $name ] : null ) );
+	}
+	ignored_files( array( 'form-vault-files/new/.htaccess' => "AddType application/x-httpd-php .jpg\n" ) );
+	ignored_night();
+	same( 'vault files: a rule that runs images is an alarm', 'ask', ignored_item( 'files-uploads-opened' )['status'] );
+	wipe( WP_CONTENT_DIR );
+} );

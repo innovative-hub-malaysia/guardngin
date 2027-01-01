@@ -25,9 +25,9 @@ class GuardNgin_Vault_Install {
 	const ZIP    = 'https://github.com/innovative-hub-malaysia/form-vault/releases/download/v%1$s/form-vault-%1$s.zip';
 
 	/** The first version that GuardNgin installs: the one that it was tested with. bin/build-release.sh warns when a newer one is out. */
-	const FIRST = '2.2.0';
+	const FIRST = '2.3.0';
 
-	/** Largest zip in bytes, ten times the one of 2.2.0. A larger one is something else, and must not fill the disk. */
+	/** Largest zip in bytes, ten times the one of 2.3.0. A larger one is something else, and must not fill the disk. */
 	const LARGEST = 3145728;
 
 	/**
@@ -307,7 +307,11 @@ class GuardNgin_Vault_Install {
 		GuardNgin_Fixes::only_a_person();
 		try {
 			$r   = activate_plugin( $now['file'] );
-			$bad = is_wp_error( $r ) ? 'WordPress could not switch it on: ' . GuardNgin_Text::short( $r->get_error_message() ) : self::look( $pages );
+			$bad = is_wp_error( $r ) ? 'WordPress could not switch it on: ' . GuardNgin_Text::short( $r->get_error_message() ) : GuardNgin_Pace::together(
+				static function () use ( $pages ) {
+					return self::look( $pages ); // lane gentle: nobody rests in the middle of it.
+				}
+			);
 		} catch ( Throwable $e ) {
 			$bad = 'It stopped with an error: ' . GuardNgin_Text::short( $e->getMessage() );
 		}

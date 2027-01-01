@@ -357,7 +357,8 @@ class GuardNgin_Divitest {
 					$out['fields'][ $select ]['values'][] = $value;
 				}
 			} elseif ( 'file' === $type ) {
-				$out['file'] = true;
+				// lane vault-files: the button of Form Vault has no name, so the form never sends it. The test sends no file either.
+				$out['file'] = $out['file'] || '' !== $name || false === strpos( $class, ' fv-file-pick ' );
 			} elseif ( in_array( $type, array( 'submit', 'button', 'reset', 'image' ), true ) ) {
 				continue;
 			} elseif ( false !== strpos( $class, ' et_pb_contact_captcha ' ) ) {
@@ -379,7 +380,7 @@ class GuardNgin_Divitest {
 					'for'    => isset( $a['id'] ) ? $a['id'] : '',
 					'box'    => $box,
 					'values' => array(),
-				);
+				) + ( false !== strpos( $class, ' fv-file-text ' ) ? array( 'vault' => true ) : array() ); // lane vault-files
 				$select = 'select' === $is ? count( $out['fields'] ) - 1 : -1;
 				if ( 'radio' === $type ) {
 					$values[ $box ][] = $value;
@@ -473,6 +474,9 @@ class GuardNgin_Divitest {
 			$list = array_values( array_filter( array_map( 'trim', $f['values'] ), 'strlen' ) );
 			return $list ? $list[0] : '';
 		}
+		if ( ! empty( $f['vault'] ) ) {
+			return GuardNgin_Formtest::WORD; // lane vault-files: the name of a file, whatever the field is called, such as "Photo of your phone".
+		}
 		if ( 'email' === $f['type'] || ( 'input' === $f['type'] && preg_match( '~\be-?mail~i', $about ) ) ) {
 			return $email;
 		}
@@ -505,15 +509,21 @@ class GuardNgin_Divitest {
 		}
 		$send[ GuardNgin_Formtest::FIELD ] = GuardNgin_Formtest::open( $also );
 		$to                                = GuardNgin_Tools::same_site( $v['action'] ) ? $v['action'] : $this->url();
-		$r                                 = wp_remote_post(
-			$to,
-			array(
-				'timeout'     => GuardNgin_Job::cap( 30 ),
-				'redirection' => 0,
-				'user-agent'  => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
-				'headers'     => array( 'X-Requested-With' => 'XMLHttpRequest', 'Referer' => $this->url(), 'Accept' => 'text/html, */*;q=0.1' ),
-				'body'        => $send,
-			)
+		$from                              = $this->url();
+		$r                                 = GuardNgin_Pace::ask(
+			static function ( $seconds ) use ( $to, $from, $send ) {
+				return wp_remote_post(
+					$to,
+					array(
+						'timeout'     => $seconds,
+						'redirection' => 0,
+						'user-agent'  => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
+						'headers'     => array( 'X-Requested-With' => 'XMLHttpRequest', 'Referer' => $from, 'Accept' => 'text/html, */*;q=0.1' ),
+						'body'        => $send,
+					)
+				);
+			},
+			GuardNgin_Job::cap( 30 )
 		);
 		$out = array( 'state' => '', 'code' => 'no answer', 'more' => array(), 'vault' => '' !== $v['unique'] ? $v['unique'] : ( '' !== $v['box'] ? $v['box'] : $v['n'] ), 'seen' => null );
 		if ( is_wp_error( $r ) ) {

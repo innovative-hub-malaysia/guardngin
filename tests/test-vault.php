@@ -7,6 +7,8 @@
 
 $vault_keep = array( $GLOBALS['wpdb'], WPCF7_ContactForm::$all );
 require_once __DIR__ . '/vault-stubs.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php'; // join 1517: this part runs alone too.
 
 group( 'vault: only a zip that is proven to be ours', static function () {
 	vault_site();
@@ -35,10 +37,17 @@ group( 'vault: only a zip that is proven to be ours', static function () {
 	$GLOBALS['cut'] = 0;
 	same( 'nothing is left in the folder for downloads', array(), glob( ABSPATH . 'download-*.tmp' ) );
 	vault_site();
-	vault_release( '2.2.0', false );
+	vault_release( GuardNgin_Vault_Install::FIRST, false );
 	same( 'not signed', array( 'its signature is missing', array() ), array( $why(), array_values( preg_grep( '~\.zip$~', $GLOBALS['asked'] ) ) ) );
-	vault_release( '2.1.9' );
-	same( 'older than the one that GuardNgin was tested with', 'the version there is too old', $why() );
+	// lane vault-230: 2.2.0 is signed, too. It does not know the files of visitors, and it updates itself without a look at the signature.
+	vault_site();
+	unset( $GLOBALS['site_options'][ GuardNgin_Vault_Install::NEWEST ] );
+	vault_release( '2.2.0' );
+	same( 'signed, but older than the one that GuardNgin was tested with', array( 'the version there is too old', '', array() ), array( $why(), get_site_option( GuardNgin_Vault_Install::NEWEST, '' ), array_values( preg_grep( '~\.zip~', $GLOBALS['asked'] ) ) ) );
+	vault_site();
+	vault_release( '2.3.0' );
+	same( 'the one that GuardNgin was tested with', array( 'installed', '2.3.0', '2.3.0' ), array( $why(), get_site_option( GuardNgin_Vault_Install::NEWEST ), GuardNgin_Vault_Install::FIRST ) );
+	same( 'GuardNgin knows that it looks after the files of visitors', true, version_compare( GuardNgin_Vault_Install::FIRST, GuardNgin_Vault_Link::FILES, '>=' ) );
 	// lane 155
 	vault_site();
 	vault_release( '2.4.0' );
@@ -50,7 +59,7 @@ group( 'vault: only a zip that is proven to be ours', static function () {
 	same( 'S5 the one that GuardNgin installed counts too', 'version 2.3.0 there is older than version 2.5.0, which this website has seen before', $why() );
 	unset( $GLOBALS['site_options'][ GuardNgin_Vault_Install::FILES ], $GLOBALS['site_options'][ GuardNgin_Vault_Install::NEWEST ] );
 	vault_site();
-	vault_release( '2.2.0/../../x' );
+	vault_release( GuardNgin_Vault_Install::FIRST . '/../../x' );
 	same( 'a strange version', 'GitHub gave no complete answer', $why() );
 	vault_release();
 	same( 'the key is the one of GuardNgin', false, vault_call( 'GuardNgin_Vault_Install', 'proven', 'x', base64_encode( str_repeat( 'x', 64 ) ) ) );
@@ -162,7 +171,7 @@ group( 'vault: the installation', static function () {
 group( 'vault: the installation did not work, and comes again every night', static function () {
 	$start = static function () {
 		vault_site();
-		vault_release( '2.2.0', false );
+		vault_release( GuardNgin_Vault_Install::FIRST, false );
 		wipe( WP_PLUGIN_DIR . '/form-vault' );
 		$GLOBALS['site_options']                                       = array();
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ]['vault']      = array( 'time' => time(), 'items' => array_values( vault_points( 'here' ) ) );
@@ -358,7 +367,7 @@ group( 'vault: files', static function () {
 	$GLOBALS['method'] = 'ftpext';
 	same( 'no right to write', array( 1, array() ), array( preg_match( '~may not write~', $put() ), $GLOBALS['steps'] ) );
 	$GLOBALS['method'] = 'direct';
-	vault_release( '2.2.0', false );
+	vault_release( GuardNgin_Vault_Install::FIRST, false );
 	same( 'without a signature nothing is unpacked', array( 1, array() ), array( preg_match( '~signature is missing~', $put() ), $GLOBALS['steps'] ) );
 } );
 
@@ -466,7 +475,7 @@ group( 'vault: a copy that is only half there', static function () {
 	$r                 = Vault_Test::install();
 	same( 'a file is missing, and WordPress does not say it: not switched on', array( false, 'WordPress could not unpack Form Vault. Often the disk is full.', array( 'unpack' ), 0 ), array( $r['ok'], $r['message'], $GLOBALS['steps'], $rec( 'done' ) ) );
 	$new();
-	vault_release( '2.2.0', false );
+	vault_release( GuardNgin_Vault_Install::FIRST, false );
 	Vault_Test::install();
 	same( 'the download did not work: this is a try of this night, too', array( 2, true, array( 'form-vault.php' ) ), array( $rec( 'bad' ), $rec( 'time' ) > time() - 5, vault_folder() ) );
 	$new( array( 'form-vault.php' ), array( 'before' => array( 'old.php' => 3 ) ) );
@@ -530,7 +539,7 @@ group( 'vault: a copy that is only half there', static function () {
 	same( 'a person took it back: not again', array( 'ask', 1 ), array( $is()[0], preg_match( '~Somebody took this fix back~', GuardNgin_Fixes::judge( vault_points( 'here' )['vault'] )['detail'] ) ) );
 
 	vault_site();
-	vault_release( '2.2.0', true, array( 'other/x.php' => 'x' ) );
+	vault_release( GuardNgin_Vault_Install::FIRST, true, array( 'other/x.php' => 'x' ) );
 	wipe( WP_PLUGIN_DIR . '/form-vault' );
 	same( 'a zip with something outside its folder', array( 'Form Vault was not installed: its zip cannot be read. Nothing changed on this website.', array(), array() ), array( vault_call( 'Vault_Test', 'put' ), $GLOBALS['steps'], glob( ABSPATH . 'download-*.tmp' ) ) );
 	vault_site();
@@ -541,7 +550,7 @@ group( 'vault: a copy that is only half there', static function () {
 } );
 
 group( 'vault: each website of a network decides for itself', static function () {
-	$site = static function ( $options = array(), $file = '2.2.0' ) {
+	$site = static function ( $options = array(), $file = GuardNgin_Vault_Install::FIRST ) {
 		vault_site();
 		vault_ours();
 		file_put_contents( WP_PLUGIN_DIR . '/form-vault/form-vault.php', vault_pack( $file )['form-vault.php'] );
@@ -554,8 +563,8 @@ group( 'vault: each website of a network decides for itself', static function ()
 	same( 'GuardNgin put the files there for another website, and it was never on here', $new, $site() );
 	same( 'it was on here before GuardNgin looked, and somebody switched it off', $off, $site( array( 'dfv_version' => '2.2.0' ) ) );
 	same( 'GuardNgin itself switched it on here, and off again because a page broke', $new, $site( array( 'dfv_version' => '2.2.0', GuardNgin_Vault::OPTION => array( 'mine' => 1 ) ) ) );
-	same( 'it updated itself since', $new, $site( array(), '2.3.0' ) );
-	same( 'an older one is the one of a person', $off, $site( array(), '2.1.0' ) );
+	same( 'it updated itself since', $new, $site( array(), '2.4.0' ) );
+	same( 'an older one is the one of a person', $off, $site( array(), '2.2.0' ) );
 	vault_site();
 	vault_files();
 	$GLOBALS['site_options'] = array();
@@ -618,7 +627,7 @@ group( 'vault: no folder of the server in a message', static function () {
 		}
 	}
 	sort( $raw );
-	same( 'only the email log, which keeps a word of its own, and a text of GuardNgin', array( "class-guardngin-maillog.php: self::add( 'failed', \$error->get_error_data(), \$error->get_error_message() );", /* lane sender: only compared */ "class-guardngin-sender.php: if ( '' === \$mine || ! is_wp_error( \$error ) || ! self::handed( \$error->get_error_message() ) ) {", 'class-guardngin-vault-install.php: return $zip->get_error_message();' ), $raw );
+	same( 'only the email log, which keeps a word of its own, and a text of GuardNgin', array( "class-guardngin-maillog.php: self::add( 'failed', \$error->get_error_data(), \$error->get_error_message() );", /* lane gentle: only looked at */ "class-guardngin-pace.php: self::answered( GuardNgin_Htaccess::now() - \$from, is_wp_error( \$r ) && self::is_cut( \$r->get_error_message() ) );", /* lane sender: only compared */ "class-guardngin-sender.php: if ( '' === \$mine || ! is_wp_error( \$error ) || ! self::handed( \$error->get_error_message() ) ) {", 'class-guardngin-vault-install.php: return $zip->get_error_message();' ), $raw );
 } );
 
 group( 'vault: PHP was killed while Form Vault moved old enquiries', static function () {

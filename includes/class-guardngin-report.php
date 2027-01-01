@@ -450,6 +450,9 @@ class GuardNgin_Report {
 				// Which sign a person has closed.
 				$row['point'] = self::id( (string) $e['data']['point'] );
 			}
+			if ( 'solved' === $e['type'] && isset( $e['data']['by'] ) && in_array( $e['data']['by'], array( GuardNgin_Solved::OWN, GuardNgin_Solved::OTHER ), true ) ) {
+				$row['by'] = $e['data']['by']; // lane solved: by GuardNgin or not. An older version does not say it.
+			}
 			$list[] = $row;
 		}
 		return array( 'list' => $list, 'left' => count( $all ) - count( $part ) + $late, 'mark' => $mark, 'more' => $cut );

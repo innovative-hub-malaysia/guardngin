@@ -13,9 +13,6 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Redirect_Test {
 
-	/** So many requests at the same time while a person waits. A small server has only a few places, and one of them is this request itself. */
-	const LINES = 3;
-
 	/** Seconds for one answer, and steps from one address to the next. */
 	const WAIT = 8;
 	const HOPS = 5;
@@ -43,7 +40,7 @@ class GuardNgin_Redirect_Test {
 	public static function add( $list, $yes = array(), $until = 0, $save = true ) {
 		$out  = array();
 		$list = self::inside( $list );
-		foreach ( array_chunk( $list, self::lines(), true ) as $part ) {
+		foreach ( array_chunk( $list, 1, true ) as $part ) {
 			if ( $until && time() >= $until ) {
 				foreach ( $part as $n => $in ) {
 					$out[ $n ] = self::say( false, 'later', 'There was no time left for this one. Send it again.' );
@@ -464,76 +461,26 @@ class GuardNgin_Redirect_Test {
 				$todo[ $key ][] = $n;
 			}
 		}
-		foreach ( array_chunk( $todo, self::lines(), true ) as $part ) {
-			$got = self::send( array_keys( $part ) );
-			foreach ( $part as $key => $all ) {
-				self::$known[ $key ] = $got[ $key ];
-				foreach ( $all as $n ) {
-					$out[ $n ] = $got[ $key ];
-				}
+		foreach ( $todo as $key => $all ) {
+			self::$known[ $key ] = self::send( $key );
+			foreach ( $all as $n ) {
+				$out[ $n ] = self::$known[ $key ];
 			}
 		}
 		return $out;
 	}
 
 	/**
-	 * How many requests at the same time? For the timer only one: nobody waits for it, and visitors need the places.
+	 * Send one request. lane gentle: never two at the same time, because visitors need the places.
 	 *
-	 * @return int
+	 * @param string $key "look address".
+	 * @return array Answer.
 	 */
-	private static function lines() {
-		return wp_doing_cron() ? 1 : self::LINES;
-	}
-
-	/**
-	 * Send some requests.
-	 *
-	 * @param array $keys "look address".
-	 * @return array Key => answer.
-	 */
-	private static function send( $keys ) {
-		$out  = array();
-		$ask  = array();
-		$wait = GuardNgin_Job::cap( self::WAIT );
-		foreach ( $keys as $key ) {
-			list( $look, $url ) = explode( ' ', $key, 2 );
-			$ask[ $key ]        = array(
-				'url'     => self::encoded( $url ),
-				'headers' => $look ? array( GuardNgin_Redirects::HEADER => GuardNgin_Redirects::look( $look ) ) : array(),
-			);
-		}
-		$multi = count( $ask ) > 1 && class_exists( '\WpOrg\Requests\Requests' ) && function_exists( 'curl_multi_exec' ) && ! defined( 'WP_PROXY_HOST' ) && ! defined( 'WP_HTTP_BLOCK_EXTERNAL' );
-		if ( $multi ) {
-			try {
-				$got = \WpOrg\Requests\Requests::request_multiple(
-					$ask,
-					array(
-						'timeout'          => $wait,
-						'connect_timeout'  => $wait,
-						'useragent'        => 'Mozilla/5.0 (compatible; GuardNgin/' . GUARDNGIN_VERSION . ')',
-						'follow_redirects' => false,
-						'max_bytes'        => 1024,
-						'verify'           => ABSPATH . WPINC . '/certificates/ca-bundle.crt',
-					)
-				);
-				foreach ( $got as $key => $r ) {
-					if ( is_object( $r ) && isset( $r->status_code, $r->headers ) && $r->status_code ) {
-						$h = array();
-						foreach ( array( 'location', strtolower( GuardNgin_Redirects::ANSWER ), 'x-redirect-by' ) as $name ) {
-							$h[ $name ] = (string) $r->headers[ $name ];
-						}
-						$out[ $key ] = self::answer( (int) $r->status_code, $h, $ask[ $key ]['url'], 0 );
-					}
-				}
-			} catch ( Throwable $e ) {
-				$out = array();
-			}
-		}
-		foreach ( array_diff( $keys, array_keys( $out ) ) as $key ) {
-			$r           = GuardNgin_Tools::get( $ask[ $key ]['url'], array( 'redirection' => 0, 'timeout' => $wait, 'headers' => $ask[ $key ]['headers'], 'limit_response_size' => 1024 ) );
-			$out[ $key ] = self::answer( $r['code'], $r['headers'], $ask[ $key ]['url'], $r['slow'] );
-		}
-		return $out;
+	private static function send( $key ) {
+		list( $look, $url ) = explode( ' ', $key, 2 );
+		$url                = self::encoded( $url );
+		$r                  = GuardNgin_Tools::get( $url, array( 'redirection' => 0, 'timeout' => GuardNgin_Job::cap( self::WAIT ), 'headers' => $look ? array( GuardNgin_Redirects::HEADER => GuardNgin_Redirects::look( $look ) ) : array(), 'limit_response_size' => 1024 ) );
+		return self::answer( $r['code'], $r['headers'], $url, $r['slow'] );
 	}
 
 	/**

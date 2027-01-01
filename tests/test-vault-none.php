@@ -35,7 +35,8 @@ group( 'no Form Vault', static function () {
 
 	// Switching it on brings the functions, as in WordPress.
 	vault_site();
-	$text = "<?php\n// Version: 2.2.0\ndefine( 'DFV_VERSION', '2.2.0' );\ndefine( 'DFV_PLUGIN_DIR', __DIR__ . '/' );\n";
+	$v    = GuardNgin_Vault_Install::FIRST;
+	$text = "<?php\n// Version: $v\ndefine( 'DFV_VERSION', '$v' );\ndefine( 'DFV_PLUGIN_DIR', __DIR__ . '/' );\n";
 	vault_ours( null, array( 'files' => array( 'form-vault.php' => strlen( $text ) ) ) );
 	$main = WP_PLUGIN_DIR . '/form-vault/form-vault.php';
 	file_put_contents( $main, $text );

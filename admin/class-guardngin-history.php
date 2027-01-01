@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-works.php'; // lane clean-progress
+
 /**
  * Class GuardNgin_History
  */
@@ -363,7 +365,7 @@ class GuardNgin_History {
 				$told[ $e['type'] . ' ' . ( 'solved' === $e['type'] ? $e['title'] : $e['id'] ) ] = true;
 				if ( isset( $near[ $n ] ) && $near[ $n ][0] === $k ) {
 					$used[ $n ] = true;
-					$news[]     = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'] );
+					$news[]     = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'], self::solver( $e ) ); // lane solved
 				}
 			}
 			$before = $r['time'];
@@ -373,8 +375,8 @@ class GuardNgin_History {
 			foreach ( $r['new'] as $id ) {
 				isset( $told[ 'problem ' . $id ] ) || ! isset( $r['problems'][ $id ] ) || ( $news[] = array( 'problem', $id, $r['problems'][ $id ], false ) );
 			}
-			foreach ( $r['solved'] as $title ) {
-				isset( $told[ 'solved ' . $title ] ) || ( $news[] = array( 'solved', '', $title, false ) );
+			foreach ( array_values( $r['solved'] ) as $n => $title ) {
+				isset( $told[ 'solved ' . $title ] ) || ( $news[] = array( 'solved', '', $title, false, isset( $r['by'][ $n ] ) ? $r['by'][ $n ] : '' ) );
 			}
 			$data = array( 'news' => $news, 'first' => $first && 0 === $k, 'open' => count( $r['problems'] ), 'times' => array( $r['time'] ), 'left' => empty( $r['kind'] ) && ! empty( $r['left'] ) ? $r['left'] : array() );
 			$day  = self::day( $r['time'] );
@@ -397,12 +399,22 @@ class GuardNgin_History {
 				$between[ ++$at ] = array( 'time' => $e['time'], 'news' => array() );
 			}
 			$between[ $at ]['last']   = $e['time'];
-			$between[ $at ]['news'][] = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'] );
+			$between[ $at ]['news'][] = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'], self::solver( $e ) );
 		}
 		foreach ( $between as $x ) {
 			$out[] = self::check( $x['time'], array( 'news' => $x['news'], 'first' => false, 'open' => 1, 'times' => array( $x['time'] ), 'left' => array() ) );
 		}
 		return $out;
+	}
+
+	/**
+	 * lane solved: who solved the point of this event?
+	 *
+	 * @param array $e Event.
+	 * @return string Id of GuardNgin_Solved. Empty = not known, or it is not about that.
+	 */
+	private static function solver( $e ) {
+		return 'solved' === $e['type'] && isset( $e['data']['by'] ) && is_string( $e['data']['by'] ) ? $e['data']['by'] : '';
 	}
 
 	/**
@@ -444,8 +456,25 @@ class GuardNgin_History {
 	private static function row( $line, $at, $here ) {
 		$say  = call_user_func( array( __CLASS__, $line['as'] ), $line['data'], $line );
 		$say += array( 'note' => '', 'flag' => '', 'list' => array(), 'end' => '' );
-		$head = self::time( $line['time'], $here ? ' id="gn-older"' : '' ) . self::drawing( $line ) . '<span class="gn-who"><b>' . ( 'all' === $at['place'] ? '<span class="screen-reader-text">' . esc_html( self::PLACES[ $line['place'] ] ) . ': </span>' : '' ) . esc_html( $say['title'] ) . self::flag( $say['flag'] ) . '</b>' . ( '' === $say['note'] ? '' : ' <span>' . esc_html( $say['note'] ) . '</span>' ) . '</span>';
+		if ( isset( $say['works'] ) ) {
+			// lane clean-progress: no tick before the end.
+			$x = $say['works'];
+			return '<div class="gn-row"' . GuardNgin_Works::data( $x['key'], $x ) . '>' . self::time( $line['time'], $here ? ' id="gn-older"' : '' ) . GuardNgin_UI::ic( 'checks' ) . '<span class="gn-who"><b>' . ( 'all' === $at['place'] ? '<span class="screen-reader-text">' . esc_html( self::PLACES[ $line['place'] ] ) . ': </span>' : '' ) . esc_html( $say['title'] ) . GuardNgin_Works::flag( $x ) . '</b> ' . GuardNgin_Works::say( $x, $say['note'] ) . '</span>' . $say['end'] . '</div>';
+		}
+		$head = self::time( $line['time'], $here ? ' id="gn-older"' : '' ) . self::drawing( $line, $say['flag'] ) . '<span class="gn-who"><b>' . ( 'all' === $at['place'] ? '<span class="screen-reader-text">' . esc_html( self::PLACES[ $line['place'] ] ) . ': </span>' : '' ) . esc_html( $say['title'] ) . self::flag( $say['flag'] ) . '</b>' . ( '' === $say['note'] ? '' : ' <span>' . esc_html( $say['note'] ) . '</span>' ) . '</span>';
 		return $say['list'] ? GuardNgin_UI::fold( $line['place'] . '-' . $line['time'], $head, '<ul class="gn-lines">' . implode( '', $say['list'] ) . '</ul>' ) : '<div class="gn-row">' . $head . $say['end'] . '</div>';
+	}
+
+	/**
+	 * lane clean-progress: one line of the log as it is now, for a page that is open.
+	 *
+	 * @param array $l Line of the log.
+	 * @return string HTML, escaped.
+	 */
+	public static function one( $l ) {
+		$all  = GuardNgin_Events::all();
+		$line = self::fixes( array(), $all, array( $l ), 0 );
+		return $line ? self::row( $line[0], array( 'place' => 'all' ), false ) : '';
 	}
 
 	/**
@@ -461,7 +490,13 @@ class GuardNgin_History {
 		$by   = 'automatic' === $l['by'] || '' === $l['by'] ? '' : ' By ' . $l['by'] . '.';
 		$text = GuardNgin_Words::plain( $l['message'] );
 		if ( $l['undone'] ) {
-			return array( 'title' => self::sentence( $own, $text )[0], 'flag' => 'Taken back', 'note' => 'Taken back ' . ( self::day( $l['undone'] ) === self::day( $l['time'] ) ? 'at ' . wp_date( 'H:i', $l['undone'] ) : 'on ' . GuardNgin_UI::date( $l['undone'] ) ) . ( '' === $x['who'] ? '' : ' by ' . $x['who'] ) . '.' );
+			// lane clean-progress: it was stopped before its end, so its text still says that it is at work.
+			return array( 'title' => 0 === strpos( $text, 'GuardNgin is ' ) ? $own : self::sentence( $own, $text )[0], 'flag' => 'Taken back', 'note' => 'Taken back ' . ( self::day( $l['undone'] ) === self::day( $l['time'] ) ? 'at ' . wp_date( 'H:i', $l['undone'] ) : 'on ' . GuardNgin_UI::date( $l['undone'] ) ) . ( '' === $x['who'] ? '' : ' by ' . $x['who'] ) . '.' );
+		}
+		// lane clean-progress: a deletion or its Undo is at work. Undo only when it can stop it at this moment.
+		$now = '' !== GuardNgin_Clean_List::slug( $l['fix'] ) ? GuardNgin_Clean_Now::of( $l ) : null;
+		if ( $now ) {
+			return array( 'title' => $own, 'works' => $now, 'note' => $by, 'end' => $l['ok'] && $now['undo'] ? self::undo( $l, $own ) : '' );
 		}
 		if ( $l['more'] || isset( $l['open'] ) ) {
 			return array( 'title' => $own, 'flag' => 'Not finished', 'note' => ( $l['more'] ? GuardNgin_Words::plain( $l['more'] ) : $text ) . $by, 'end' => $l['ok'] ? self::undo( $l, $own ) : '' );
@@ -614,11 +649,17 @@ class GuardNgin_History {
 	 * @return array title, note, list.
 	 */
 	private static function say_check( $d ) {
-		$rows = array( 'now' => array(), 'problem' => array(), 'solved' => array() ); // In this order.
+		$own  = GuardNgin_Solved::OWN; // lane solved
+		$else = GuardNgin_Solved::OTHER;
+		$rows = array( 'now' => array(), 'problem' => array(), 'solved' => array(), $own => array(), $else => array() ); // In this order.
 		$n    = array( 'problem' => 0, 'solved' => 0 );
 		foreach ( $d['news'] as $x ) {
 			++$n[ $x[0] ];
-			$rows[ $x[3] ? 'now' : $x[0] ][] = '<li><span>' . ( 'solved' === $x[0] ? 'Solved: ' : 'New: ' ) . esc_html( GuardNgin_Words::look( $x[1], $x[2] )['text'] ) . self::flag( $x[3] ? 'Urgent' : '' ) . '</span></li>';
+			$who = 'solved' === $x[0] && isset( $x[4] ) && in_array( $x[4], array( $own, $else ), true ) ? $x[4] : ''; // lane solved: an older version did not write down who.
+			$rows[ $who ? $who : ( $x[3] ? 'now' : $x[0] ) ][] = '<li><span>' . ( $who ? '' : ( 'solved' === $x[0] ? 'Solved: ' : 'New: ' ) ) . esc_html( GuardNgin_Words::look( $x[1], $x[2] )['text'] ) . self::flag( $x[3] ? 'Urgent' : '' ) . '</span></li>';
+		}
+		foreach ( array( $own => 'Fixed by GuardNgin', $else => 'Solved without GuardNgin' ) as $who => $name ) {
+			$rows[ $who ] && array_unshift( $rows[ $who ], '<li class="gn-by"><b>' . $name . ': ' . count( $rows[ $who ] ) . '</b></li>' );
 		}
 		$list  = array_merge( ...array_values( $rows ) );
 		$say   = ( $n['problem'] ? $n['problem'] . ' new' : '' ) . ( $n['problem'] && $n['solved'] ? ', ' : '' ) . ( $n['solved'] ? $n['solved'] . ' solved' : '' );
@@ -720,10 +761,16 @@ class GuardNgin_History {
 	/**
 	 * The drawing of a line. A change of the website shows what it is about: a person, a file, an address, a plugin.
 	 *
-	 * @param array $line Line.
+	 * @param array  $line Line.
+	 * @param string $flag The word beside its title.
 	 * @return string SVG.
 	 */
-	private static function drawing( $line ) {
+	private static function drawing( $line, $flag = '' ) {
+		// join 1517: a repair has the tick only when it worked. A clock while its test still comes.
+		$not = array( 'Did not work' => 'close', 'Not finished' => 'checks' );
+		if ( 'fixes' === $line['place'] && isset( $not[ $flag ] ) ) {
+			return GuardNgin_UI::ic( $not[ $flag ] );
+		}
 		if ( 'changes' !== $line['place'] ) {
 			return self::icon( $line['place'] );
 		}

@@ -108,7 +108,7 @@ class GuardNgin_Update_Parts {
 	 *               blind: the server refuses all of them, so nobody can say anything about files. No key of GuardNgin_Update_Pages::look().
 	 */
 	public static function files( $body, $heads = array(), $was = null, $wait = self::SECONDS ) {
-		$end   = microtime( true ) + min( self::SECONDS, $wait );
+		$end   = GuardNgin_Pace::clock() + min( self::SECONDS, $wait ); // join 1517: without the rests.
 		$out   = array( 'files' => array(), 'own' => 0, 'used' => 0, 'scripts' => 0, 'inline' => 0, 'dead' => array(), 'blind' => false );
 		$asked = 0;
 		preg_match_all( '~<style\b[^>]*>(.*?)</style>~is', $body, $m );
@@ -125,11 +125,11 @@ class GuardNgin_Update_Parts {
 			$out['scripts']      += $own && ! $sheet ? 1 : 0;
 			// Made by a plugin while the website runs, so an update can have deleted it.
 			$made = ! preg_match( '~/(plugins|themes|mu-plugins|wp-includes|wp-admin)/~', $path );
-			if ( ! ( $own || $made || ( $was && ! $known ) ) || $asked >= self::FILES || microtime( true ) > $end - 1 ) {
+			if ( ! ( $own || $made || ( $was && ! $known ) ) || $asked >= self::FILES || GuardNgin_Pace::clock() > $end - 1 ) {
 				continue;
 			}
 			++$asked;
-			$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', wp_rand( 1000000, 9999999 ), $url ), array( 'timeout' => min( 5, $end - microtime( true ) ), 'headers' => $heads + array( 'Cache-Control' => 'no-cache', 'X-GuardNgin-Look' => '1' ), 'limit_response_size' => $sheet && ! $was ? self::SHEET : 1024, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
+			$r = GuardNgin_Tools::get( add_query_arg( 'guardngin_look', wp_rand( 1000000, 9999999 ), $url ), array( 'own_time' => true /* join 1517 */, 'timeout' => min( 5, $end - GuardNgin_Pace::clock() ), 'headers' => $heads + array( 'Cache-Control' => 'no-cache', 'X-GuardNgin-Look' => '1' ), 'limit_response_size' => $sheet && ! $was ? self::SHEET : 1024, 'sslverify' => apply_filters( 'https_local_ssl_verify', false, $url ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- filter of WordPress.
 			if ( 200 !== $r['code'] ) {
 				$out['dead'][ $key ] = 'loads a file that is not there (' . basename( $path ) . ')';
 			} elseif ( '' === trim( $r['body'] ) && ( $known || ! $own ) ) {

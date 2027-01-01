@@ -250,6 +250,7 @@ function heads() {
 function whole( $fix, $between = 2 ) {
 	$time = array();
 	do {
+		rested();
 		$at     = $GLOBALS['slept'];
 		$r      = GuardNgin_Fixes::apply( $fix, 'automatic' );
 		$time[] = round( $GLOBALS['slept'] - $at, 3 );
@@ -1192,6 +1193,7 @@ function again() {
 	@unlink( ABSPATH . 'wp-includes/.htaccess' );
 	root( ROOT );
 	$GLOBALS['W']['seen'] = array();
+	rested();
 }
 
 /** A time that jumps, the same in every run. */
@@ -1217,23 +1219,23 @@ site( 'slow pages: as many requests as needed, none longer than 18 seconds', sta
 			same( "slow $name s: $fix, undo", array( true, true, 'hsts' !== $fix, 'hsts' === $fix ? 0 : null ), array( $u['ok'], round( $GLOBALS['slept'] - $at, 3 ) <= 18, untouched(), GuardNgin_Headers::here( root() )['hsts'] ) );
 		}
 	}
-	// Slower than that: the reason, and nothing was written, not even for a moment.
+	// Slower than that: the reason, and nothing was written, not even for a moment. lane gentle: one question without an answer is enough.
 	foreach ( array( 9.5, 11, 14, 60 ) as $each ) {
 		foreach ( array( 'hide-php', 'hsts', 'close-includes' ) as $fix ) {
 			again();
 			each_takes( $each );
 			$node = fileinode( ABSPATH . '.htaccess' );
 			$r    = whole( $fix );
-			same( "too slow $each s: $fix", array( false, 1, array(), true, $node ), array( $r['ok'], preg_match( '~only up to 8 seconds~', $r['message'] ), too_long( $r['time'] ), untouched(), fileinode( ABSPATH . '.htaccess' ) ) );
+			same( "too slow $each s: $fix", array( false, 1, array(), true, $node ), array( $r['ok'], preg_match( $each > 12 ? '~only up to 8 seconds|no clear answer|gives no answer within~' : '~only up to 8 seconds~', $r['message'] ), too_long( $r['time'] ), untouched(), fileinode( ABSPATH . '.htaccess' ) ) );
 		}
 	}
-	// One answer that does not come is asked again.
+	// lane gentle: an answer that does not come is not asked again in this round, because its page can still be at work. Nothing was changed.
 	again();
 	$n                      = 0;
 	$GLOBALS['W']['during'] = static function () use ( &$n ) {
 		$GLOBALS['slept'] += 0 === ++$n % 4 ? 60 : 1;
 	};
-	same( 'slow: some answers do not come', true, whole( 'hide-php' )['ok'] );
+	same( 'slow: some answers do not come', array( false, true, true ), array( whole( 'hide-php' )['ok'], untouched(), $GLOBALS['options']['guardngin_fix_off']['hide-php']['until'] - time() <= DAY_IN_SECONDS ) );
 	again();
 	unset( $GLOBALS['W']['during'] );
 } );
@@ -1241,6 +1243,7 @@ site( 'slow pages: as many requests as needed, none longer than 18 seconds', sta
 /** Requests until the change is in place and waits for its test. */
 function until_open( $fix ) {
 	for ( $n = 0; $n < 50; $n++ ) {
+		rested();
 		$r = GuardNgin_Fixes::apply( $fix, 'automatic' );
 		if ( get_option( 'guardngin_htaccess_open' ) || empty( $r['half'] ) ) {
 			return ! empty( $r['half'] );
@@ -1330,6 +1333,7 @@ site( 'the rules of the steps', static function () {
 		each_takes( $each );
 		$time = array();
 		do {
+			rested();
 			$at                             = $GLOBALS['slept'];
 			$_SERVER['REQUEST_TIME_FLOAT'] = GuardNgin_Htaccess::now() - 6;
 			$r                              = GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
@@ -1553,9 +1557,10 @@ site( 'the round goes on with a change before anything else', static function ()
 	do_action( 'shutdown' );
 	GuardNgin_Schedule::$nap = null;
 	$GLOBALS['stub_timer']   = $timer;
-	same( 'timer: ready, and after a breath only the old pictures are left', array( true, array( GuardNgin_Pictures::NIGHT ), 1, true ), array( GuardNgin_Headers::here( root() )['php'], $left, count( $sent ), $slept > 0 && $slept <= 2 ) );
+	same( 'timer: ready, and after a breath only the old pictures are left', array( true, array( GuardNgin_Pictures::NIGHT ), 1, true ), array( GuardNgin_Headers::here( root() )['php'], $left, count( $sent ), 3.0 === round( $slept, 1 ) ) ); // lane gentle: its last answer took 5 seconds, and no request sleeps longer than 3.
 	unset( $GLOBALS['post_server'] );
 	// The questions of a check to a slow website get a request of their own.
+	$GLOBALS['slept'] += 60;
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
 	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
 	$clock->setValue( null, array( microtime( true ) - 4, 10 ) );

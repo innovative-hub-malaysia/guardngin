@@ -268,7 +268,7 @@ class GuardNgin_Redirect_Page {
 		$leads = $code >= 300 && $code < 400;
 		$fixed = 'regex' === $row->kind || ! in_array( $code, GuardNgin_Redirect_List::CODES, true );
 		$codes = array( 301 => 'For good', 302 => 'For some time' );
-		$made  = array( 'slug' => 'Made when an address was changed', 'found' => 'Made because visitors asked for it', 'move' => 'From Redirection', 'rest' => 'From an SEO tool' );
+		$made  = array( 'slug' => 'Made when an address was changed', 'found' => 'Made because visitors asked for it', 'move' => 'From Redirection', 'rest' => 'From an SEO tool', 'goes' /* lane sitemap-page */ => 'Made when a page went with its plugin' );
 		$more  = $leads ? array( isset( $codes[ $code ] ) ? $codes[ $code ] : 'Code ' . $code ) : array();
 		if ( 'one' !== $row->kind ) {
 			$more[] = 'regex' === $row->kind ? 'A pattern' : 'Everything below it too';
@@ -421,12 +421,13 @@ class GuardNgin_Redirect_Page {
 		};
 		$out   = '';
 		if ( 'stuck' === $is['phase'] ) {
-			$out .= '<p><b>' . esc_html( $is['why'] ) . '</b></p>';
+			$m    = 'GuardNgin_Redirect_Move'; // lane 156
+			$out .= '<p><b>' . esc_html( $m::verdict( $is ) ) . '</b></p>';
 			$rows = array();
 			foreach ( $is['bad'] as $bad ) {
-				$rows[] = '<div class="gn-row">' . GuardNgin_UI::who( null, $bad[0], 'With Redirection: ' . $bad[1] . '. With GuardNgin: ' . $bad[2] . '.' ) . '</div>';
+				$rows[] = '<div class="gn-row">' . GuardNgin_UI::who( null, $bad[0], $m::unasked( $bad ) ? ucfirst( $m::unasked( $bad ) ) . '.' : 'With Redirection: ' . $bad[1] . '. With GuardNgin: ' . $bad[2] . '.' ) . '</div>';
 			}
-			$out .= $rows ? $lines( $rows, 'bad' ) . '<p>Delete or change these in Redirection, and start again.</p>' : '';
+			$out .= $rows ? $lines( $rows, 'bad' ) . ( $m::is_silent( $is ) ? '<p>GuardNgin asks them again ' . ( $m::soon( $is ) ? 'in the next check' : 'in a week' ) . '.</p>' : '<p>Delete or change these in Redirection, and start again.</p>' ) : '';
 		}
 		$n    = count( $list['rows'] );
 		$many = static function ( $n ) {

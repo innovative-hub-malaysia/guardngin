@@ -398,7 +398,7 @@ class GuardNgin_Updates {
 		if ( $f && ! empty( $f['back'] ) && ! isset( $f['reach'] ) ) {
 			// WordPress gives the same answer for a broken version and for a server that cannot open its own website. The
 			// version before is back now, so its answer tells the difference.
-			$r          = GuardNgin_Tools::get( home_url( '/' ), array( 'timeout' => 10 ) );
+			$r          = GuardNgin_Tools::get( home_url( '/' ), array( 'own_time' => true, 'timeout' => 10 ) ); // join 1517: "no time left" is not "it cannot be opened".
 			$f['reach'] = $r['code'] && $r['code'] < 500 ? 1 : 0;
 			update_option( self::FAILED, $f, false );
 		}

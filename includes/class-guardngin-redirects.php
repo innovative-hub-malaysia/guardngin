@@ -559,7 +559,7 @@ class GuardNgin_Redirects {
 			return;
 		}
 		list( $path, $query ) = self::parts( self::$asked );
-		$gone                 = is_404();
+		$gone                 = is_404() || self::is_hidden(); // lane sitemap-page
 		$all                  = $is['rough'] || self::$look;
 		$keys                 = self::keys( $path, $query, $is['regex'] || $all );
 		if ( ! $gone && ! $all && true !== $is['early'] && ! array_intersect( $keys, (array) $is['early'] ) ) {
@@ -582,6 +582,17 @@ class GuardNgin_Redirects {
 		if ( $row ) {
 			self::send( $row, $path, $query );
 		}
+	}
+
+	/**
+	 * lane sitemap-page. Who may edit a draft gets it at its address too, and a visitor gets "not found". A redirect counts for both, else the
+	 * people of the website would see another website than their visitors. A preview stays a preview.
+	 *
+	 * @return bool
+	 */
+	private static function is_hidden() {
+		$id = is_user_logged_in() && is_singular() && ! isset( $_GET['preview'] ) ? get_queried_object_id() : 0; // phpcs:ignore WordPress.Security.NonceVerification -- only looked at.
+		return $id && in_array( get_post_status( $id ), array( 'draft', 'pending' ), true );
 	}
 
 	/**

@@ -760,6 +760,14 @@ class GuardNgin_Schedule {
 		if ( 'weekly' === $kind ) {
 			unset( $all['again'] );
 		}
+		if ( isset( $all['early'] ) ) {
+			// join 1517: that round has run, so a late one by day is not taken for another. Only when it still comes, the mark stays.
+			self::read_timers();
+			$next = wp_next_scheduled( self::HOOK );
+			if ( ! $next || $next > max( (int) $all['early'], time() ) + self::SOON ) {
+				unset( $all['early'] );
+			}
+		}
 		update_option( self::LAST, $all, false );
 	}
 
@@ -1081,6 +1089,20 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * lane clean-progress: the same for a deletion that has more to do. It never waits for another website: then its visitors start the
+	 * pieces, as before.
+	 *
+	 * @return bool True = the next piece comes after this request. Plan its timer for a time within BREATH.
+	 */
+	public static function chain_on() {
+		if ( ! self::can_follow() || ! GuardNgin_Lock::pool() ) {
+			return false;
+		}
+		self::follow();
+		return true;
+	}
+
+	/**
 	 * Is this a request that may call the next one?
 	 *
 	 * @return bool
@@ -1101,14 +1123,15 @@ class GuardNgin_Schedule {
 	/**
 	 * Parts that are due now or after a breath: of the round, of the old pictures, and of new uploads.
 	 *
+	 * @param float $more lane gentle: seconds that the website still rests. A part that waits for that is due too.
 	 * @return array Timers.
 	 */
-	private static function due() {
+	private static function due( $more = 0 ) {
 		self::read_timers();
 		$out = array();
-		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
+		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK ) as $hook ) {
 			$next = wp_next_scheduled( $hook );
-			if ( $next && $next <= time() + self::BREATH ) {
+			if ( $next && $next <= time() + self::BREATH + $more ) {
 				$out[] = $hook;
 			}
 		}
@@ -1128,28 +1151,36 @@ class GuardNgin_Schedule {
 		$on    = '' !== GuardNgin_Steps::going();
 		// may() found another request of this website at work. Is that one gone now?
 		GuardNgin_Lock::is_mine() && GuardNgin_Lock::pool();
-		$due   = $on || GuardNgin_Lock::pooled() ? self::due() : array();
+		$due   = $on || GuardNgin_Lock::pooled() ? self::due( GuardNgin_Pace::wait() ) : array();
 		if ( ! $due || self::timer_is_busy() || ! self::one_more() ) {
 			GuardNgin_Lock::leave_pool();
 			return;
 		}
 		if ( ! $on ) {
-			$feels = self::feels( true );
+			// lane gentle: when this request has asked pages, it knows how the website feels. One more question would be one too many.
+			$feels = GuardNgin_Pace::felt();
+			if ( null === $feels && GuardNgin_Pace::is_long() ) {
+				$feels = ''; // It has only looked whether the rest is over.
+			} elseif ( null === $feels ) {
+				$feels = self::feels( true );
+			} else {
+				self::keep( $feels ? array( 'bad' => time(), 'code' => 200 ) : array( 'rests' => 0 ) );
+			}
 			if ( $feels ) {
 				$n    = self::chain()['rests']; // lane slow
 				$rest = isset( self::RESTS[ $n ] ) ? self::RESTS[ $n ] : self::REST;
 				self::keep( array( 'rests' => $n + 1 ) );
 				// When it never answered, it cannot call itself at all: the visitors start the parts, as always.
 				foreach ( 'site' === $feels || self::chain()['usual'] ? $due : array() as $hook ) {
-					self::at( $hook, time() + ( in_array( $hook, array( self::HOOK, self::PART ), true ) ? $rest : self::REST ) );
+					self::at( $hook, time() + ( in_array( $hook, array( self::HOOK, self::PART, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK ), true ) ? $rest : self::REST ) );
 				}
 				GuardNgin_Lock::leave_pool();
 				return;
 			}
-			self::nap( self::BREATH - ( microtime( true ) - $start ) );
-			$due = self::due();
-		} elseif ( GuardNgin_Pace::is_slow() ) {
-			self::nap( self::BREATH ); // lane slow: the questions of a test follow each other, and visitors need a place in between.
+			self::nap( self::BREATH - ( microtime( true ) - $start ), true );
+			$due = self::due( GuardNgin_Pace::wait() );
+		} else {
+			self::nap( GuardNgin_Pace::is_slow() ? self::BREATH : 0, true ); // lane slow: the questions of a test follow each other, and visitors need a place in between.
 		}
 		if ( ! $due || self::timer_is_busy() ) {
 			GuardNgin_Lock::leave_pool();
@@ -1198,11 +1229,14 @@ class GuardNgin_Schedule {
 		if ( ! $again && $chain['good'] > time() - 15 && $chain['good'] <= time() ) {
 			return '';
 		}
+		if ( ! GuardNgin_Pace::rest() ) { // lane gentle: before the clock of this question starts.
+			return 'time';
+		}
 		$start = microtime( true );
 		// With doing_wp_cron WordPress does not start the timed jobs in this request. Not long: this request takes a place too.
 		// lane slow: but as long as a page needs here while nobody knows the usual time. With 5 seconds a website that needs 7 never had one,
 		// and a round went on only when somebody came.
-		$wait  = $usual ? min( 15, max( 5, 3 * $usual ) ) : GuardNgin_Pace::patience();
+		$wait  = $usual ? min( 15, max( 5, 3 * $usual ) ) : GuardNgin_Pace::need();
 		$full  = $wait;
 		$wait  = null === $left ? $wait : min( $wait, max( 1, $left / 2 ) );
 		$r     = GuardNgin_Tools::get( add_query_arg( 'guardngin', wp_rand(), admin_url( 'admin-ajax.php?doing_wp_cron=1' ) ), array( 'timeout' => $wait, 'redirection' => 1 ) );
@@ -1280,12 +1314,13 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * A short breath, so that a visitor who waits gets a place first. Never longer than BREATH.
+	 * A short breath, so that a visitor who waits gets a place first.
 	 *
 	 * @param float $seconds Seconds.
+	 * @param bool  $rest    lane gentle: or until the website has rested from the last question, but no longer than GuardNgin_Pace::HOLD.
 	 */
-	private static function nap( $seconds ) {
-		$seconds = min( self::BREATH, $seconds );
+	private static function nap( $seconds, $rest = false ) {
+		$seconds = max( min( self::BREATH, $seconds ), $rest ? min( GuardNgin_Pace::wait(), GuardNgin_Pace::HOLD, GuardNgin_Job::left() - 1 ) : 0 );
 		if ( $seconds <= 0 ) {
 			return;
 		}
@@ -1400,6 +1435,11 @@ class GuardNgin_Schedule {
 	 * @param string $lock Lock.
 	 */
 	private static function go( $lock ) {
+		if ( ! GuardNgin_Pace::settle() ) { // lane gentle: before the clock starts. This is when the next part may begin, see call().
+			self::at( self::PART, time() + (int) ceil( GuardNgin_Pace::wait() ) );
+			GuardNgin_Lock::give( $lock );
+			return;
+		}
 		GuardNgin_Job::clock();
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
 		self::at( self::PART, time() + 2 * MINUTE_IN_SECONDS );

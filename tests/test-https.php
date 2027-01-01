@@ -320,6 +320,7 @@ function plain_site( $more = array() ) {
 
 /** A new request. */
 function fresh() {
+	rested();
 	foreach ( array( 'ssl' => null, 'old_page' => '', 'mine' => '' ) as $name => $value ) {
 		$p = new ReflectionProperty( 'GuardNgin_Https', $name );
 		PHP_VERSION_ID < 80100 && $p->setAccessible( true );
@@ -581,7 +582,7 @@ web( 'the home page alone says nothing', static function () {
 	same( 'plugin: said, and the rule comes', array( 1, true ), array( preg_match( '~everywhere \| Files do not\.~', $say() ), run_https( 'force-https' )[0] ) );
 	// The page is too slow for this check, but the file and the home page say enough.
 	half_way( array( 'during' => static function ( $url ) {
-		$GLOBALS['slept'] += strpos( $url, 'p=7&a=1' ) ? 13 : 0;
+		$GLOBALS['slept'] += strpos( $url, 'p=7&a=1' ) ? 25 : 0;
 	} ) );
 	same( 'slow page: it is seen all the same', array( 'fix force-https', 1 ), array( look_https()['https-redirect'], preg_match( '~everywhere \| Files do not\.~', $say() ) ) );
 	half_way( array( 'bare' => true ) );
@@ -759,7 +760,7 @@ web( 'the certificate', static function () {
 		$GLOBALS['slept'] += 99;
 	} ) ) );
 	same( 'certificate: https is only too slow now', 'info', $ready( array( 'during' => static function ( $url ) {
-		$GLOBALS['slept'] += 0 === strpos( $url, 'https' ) ? 13 : 0;
+		$GLOBALS['slept'] += 0 === strpos( $url, 'https' ) ? 25 : 0;
 	} ) )['ssl'] );
 	// The words for the hosting company: which part is wrong.
 	$why  = array( 'GuardNgin_Check_Security', 'problem_of' );
@@ -851,18 +852,29 @@ web( 'only at night', static function () {
 		$GLOBALS['zone']                  = sprintf( '%+03d:00', $ahead > 12 ? $ahead - 24 : $ahead );
 		$GLOBALS['options']['gmt_offset'] = 1; // Somebody has set it.
 	};
+	// lane gentle: with a rest after every question it needs more than one request.
+	$next = static function () {
+		for ( $n = 0; $n < 5; $n++ ) {
+			fresh();
+			$r = GuardNgin_Fixes::next();
+			if ( array() !== $r ) {
+				break;
+			}
+		}
+		return $r;
+	};
 	update_option( GuardNgin_Schedule::LAST, array( 'again' => 1 ) );
 	$clock( 14 );
 	same( 'night: after an update by day, nobody is logged out', array( null, 'http://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
 	$GLOBALS['options'][ GuardNgin_Schedule::LAST ] = array( 'again' => 1 );
 	$keep = $GLOBALS['options'];
 	$clock( 3 );
-	same( 'night: after an update at night', array( array( 'security:https' ), 'https://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
+	same( 'night: after an update at night', array( array( 'security:https' ), 'https://www.example.com' ), array( $next(), get_option( 'home' ) ) );
 	$GLOBALS['options'] = $keep;
 	GuardNgin_Schedule::ended( 'weekly' );
 	$GLOBALS['zone'] = $zone;
 	fresh();
-	same( 'night: the timer does it', array( array( 'security:https' ), 'https://www.example.com' ), array( GuardNgin_Fixes::next(), get_option( 'home' ) ) );
+	same( 'night: the timer does it', array( array( 'security:https' ), 'https://www.example.com' ), array( $next(), get_option( 'home' ) ) );
 } );
 
 // ---------------------------------------------------------------- The addresses had https, and something is wrong.
@@ -1111,14 +1123,15 @@ web( 'as many requests as needed, none longer than 18 seconds', static function 
 	}
 	// Slower than that: the reason, and the website never has the change for some seconds.
 	foreach ( array( 9.5, 11, 14 ) as $slow ) {
+		$why = $slow > 12 ? '~only up to 8 seconds|no clear answer|gives no answer~' : '~only up to 8 seconds~'; // lane gentle: one question without an answer is enough.
 		plain_site( array( 'slow' => $slow ) );
 		watch_home();
 		$r = run_https( 'https-address' );
-		same( "time $slow: the addresses, not touched", array( false, 1, false, true ), array( $r[0], preg_match( '~only up to 8 seconds~', $r[1] ), isset( $GLOBALS['N']['touched'] ), $r[2] <= 18.01 ) );
+		same( "time $slow: the addresses, not touched", array( false, 1, false, true ), array( $r[0], preg_match( $why, $r[1] ), isset( $GLOBALS['N']['touched'] ), $r[2] <= 18.01 ) );
 		half_way( array( 'slow' => $slow ) );
 		$node = fileinode( ABSPATH . '.htaccess' );
 		$r    = run_https( 'force-https' );
-		same( "time $slow: the rule, not touched", array( false, 1, $node, true ), array( $r[0], preg_match( '~only up to 8 seconds~', $r[1] ), fileinode( ABSPATH . '.htaccess' ), $r[2] <= 18.01 ) );
+		same( "time $slow: the rule, not touched", array( false, 1, $node, true ), array( $r[0], preg_match( $why, $r[1] ), fileinode( ABSPATH . '.htaccess' ), $r[2] <= 18.01 ) );
 	}
 } );
 

@@ -1137,11 +1137,16 @@ class GuardNgin_Rules {
 		}
 		self::$cdn   = '';
 		self::$why   = 'server';
+		GuardNgin_Pace::rest(); // lane gentle: before its time begins.
 		self::$until = self::now() + max( self::LEAST, min( self::LIMIT, GuardNgin_Job::left() ) );
 		try {
 			// Right after an undo the website still follows the old file.
 			self::left() && self::pause( self::left() );
-			return self::$what();
+			return GuardNgin_Pace::together(
+				static function () use ( $what ) {
+					return self::$what();
+				}
+			);
 		} finally {
 			self::$until = 0;
 			self::end();

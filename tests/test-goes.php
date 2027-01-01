@@ -83,12 +83,19 @@ class Goes_Db extends Clean_Jobs {
 	public $moves = array();
 	/** Title of a page that has a short code of a plugin. */
 	public $page = null;
+	/** lane sitemap-page: what else is on it. */
+	public $more = '<p>Call us.</p>';
 	private function none( $q ) {
 		$none             = is_string( $q ) && false !== strpos( $q, '1 = 0' );
 		$this->last_error = $none ? '' : $this->last_error;
 		return $none;
 	}
 	public function get_results( $q = null, $how = '' ) {
+		// lane sitemap-page
+		if ( 0 === strpos( is_array( $q ) ? (string) $q[0] : (string) $q, 'SELECT ID AS id, post_type AS type' ) ) {
+			$this->last_error = '';
+			return null === $this->page ? array() : array( array( 'id' => 12, 'type' => 'page', 'status' => 'publish', 'title' => $this->page, 'text' => $this->more . '[wp_sitemap_page]', 'pass' => '' ) );
+		}
 		if ( is_string( $q ) && preg_match( "~made = 'move' ORDER BY .* LIMIT (\d+), 1$~", $q, $m ) ) {
 			return array_slice( $this->moves, (int) $m[1], 1 );
 		}
@@ -795,6 +802,21 @@ group( 'goes: the folder itself', static function () {
 	same( 'folder: code at its very end, and where two parts of it meet', array( true, true ), array( '' !== $log( 'error_log', str_repeat( $line, 25000 ) . '<?' ), '' !== $log( 'error_log', str_repeat( 'x', MB_IN_BYTES - 1 ) . '<?' . $line ) ) );
 	same( 'folder: short code', true, '' !== $log( 'error_log', $line . '<?=`$_GET[1]`?>' ) );
 	same( 'folder: other names are no log', array( true, true, true, true ), array( '' !== $log( 'error_log.php', $line ), '' !== $log( 'my-error_log', $line ), '' !== $log( 'error_log/x.txt', $line ), '' !== $log( 'access.log', $line ) ) );
+	// join 1517: a log that is too large for a copy. Files with a hole in them, so they need no space.
+	foreach ( array( 'error_log', 'inc/error_log' ) as $file ) {
+		$log( $file, $line );
+		$h = fopen( WP_PLUGIN_DIR . "/old-slider/$file", 'r+' );
+		ftruncate( $h, 61 * MB_IN_BYTES );
+		fclose( $h );
+		clearstatcache();
+		same( "folder: $file is too large, and the reason is its size", "GuardNgin cannot copy it: the log wp-content/plugins/old-slider/$file is too large for that, 61 MB", GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
+	}
+	goes_days();
+	goes_backup();
+	$old = GuardNgin_Goes::unit( GOES_OFF );
+	same( 'folder: the point of the plugins that are off says it too', 'Old Slider (stays: GuardNgin cannot copy it: the log wp-content/plugins/old-slider/inc/error_log is too large for that, 61 MB)', GuardNgin_Goes::says( GuardNgin_Goes::plan(), $old['files'][0], 'Old Slider' ) );
+	rename( WP_PLUGIN_DIR . '/old-slider/inc/error_log', WP_PLUGIN_DIR . '/old-slider/inc/film.mp4' );
+	same( 'folder: another large file', 'GuardNgin cannot copy it: it is very large', GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
 	$log( 'error_log', $line );
 	file_put_contents( WP_PLUGIN_DIR . '/old-slider/cv.pdf', 'x' );
 	touch( WP_PLUGIN_DIR . '/old-slider/cv.pdf', time() + 3 * DAY_IN_SECONDS );
@@ -1026,6 +1048,36 @@ group( 'goes: PHP is killed at any place', static function () {
 		goes_undo( GOES_OFF );
 		same( "killed: Undo at '$place' comes to its end", array( $before, GOES_STAYS ), array( $whole(), goes_is( 'plugins/old-slider' ) ) );
 	}
+	// lane undo-end: the last moments of Undo, by a person who waits and by the timer. History must not say "deleted" with an Undo for a copy
+	// that is gone, and it says "Taken back" only once.
+	$fix   = GuardNgin_Clean_List::FIX . GOES_OFF;
+	$told  = static function () use ( $fix ) {
+		return array( ! empty( GuardNgin_Fixes::log()[0]['undone'] ), count( array_filter( GuardNgin_Events::all(), static function ( $e ) use ( $fix ) {
+			return $fix === $e['id'] && 0 === strpos( $e['title'], 'Taken back' );
+		} ) ) );
+	};
+	$press = static function ( ...$places ) use ( $fix ) {
+		goes_ready();
+		GuardNgin_Clean::start( GOES_OFF, true );
+		goes_on();
+		$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array();
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ]     = array( array( 'key' => 'u1', 'time' => time(), 'fix' => $fix, 'by' => 'automatic', 'ok' => true, 'message' => 'Deleted.', 'old' => array(), 'new' => array( 'job' => key( GuardNgin_Clean::jobs() ) ), 'undone' => 0 ) );
+		foreach ( $places as $place ) {
+			clean_kill( $place );
+			$r = isset( $r ) ? GuardNgin_Clean::go() : GuardNgin_Fixes::undo( 'u1' );
+		}
+		return isset( $r ) ? $r : GuardNgin_Fixes::undo( 'u1' );
+	};
+	$r = $press();
+	same( 'killed: no kill, so the person reads the end, and History says it once', array( true, 1, true, 1 ), array( $r['ok'], preg_match( '~ is back\.~', $r['message'] ), $told()[0], $told()[1] ) );
+	foreach ( array( 'light swapped', 'undo told', 'copy gone', 'undo over' ) as $place ) {
+		foreach ( array( array( $place ), array( 'swap', $place ) ) as $places ) {
+			$press( ...$places );
+			$mid = GuardNgin_Clean::jobs() || ! empty( GuardNgin_Fixes::log()[0]['undone'] );
+			goes_on();
+			same( 'killed: Undo at ' . implode( ' and then ', $places ) . ', History knows it, and once', array( true, true, 1, GOES_STAYS, array() ), array( $mid, $told()[0], $told()[1], goes_is( 'plugins/old-slider' ), GuardNgin_Clean::jobs() ) );
+		}
+	}
 	goes_end();
 } );
 
@@ -1245,11 +1297,22 @@ group( 'goes: the old plugin Redirection', static function () {
 	same( 'redirection: a person checks, and it goes right after that', array( 'Redirection is switched off and goes in the next minutes', 'The old plugin Redirection goes in the next minutes', true ), array( $item['title'], GuardNgin_Words::look( 'updates-goes-redirection', $item['title'] )['text'], $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] <= time() + MINUTE_IN_SECONDS ) );
 	GuardNgin_Runner::$asked = false;
 	GuardNgin_Runner::$timed = true;
+	$kept = $GLOBALS['options']['guardngin_results'];
+	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
+	$item = goes_point( 'updates-goes-redirection' );
+	same( 'redirection: an open sign of a break-in holds it back, so no day is said, and why', array( 'ok', 'Redirection is switched off, and it stays for now', '', true ), array( $item['status'], $item['title'], $item['fix'], false !== strpos( $item['detail'], 'The plugin waits: There is an open sign of a break-in' ) ) );
+	same( 'redirection: and its button would do nothing', false, GuardNgin_Clean::start( 'redirection', false )['ok'] );
+	$GLOBALS['options']['guardngin_results'] = $kept;
 	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['proved'] = 0;
 	$no = 'Nothing was deleted, because GuardNgin still tests its addresses.';
 	same( 'redirection: not before they are tested, also not with the button', array( $no, $no ), array( GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
 	$item = goes_point( 'updates-goes-redirection' );
 	same( 'redirection: meanwhile the point is green and has no button', array( 'ok', '', 'Redirection is switched off and goes by itself' ), array( $item['status'], $item['fix'], $item['title'] ) );
+	// join 1517
+	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
+	$item = goes_point( 'updates-goes-redirection' );
+	same( 'redirection: and with an open sign of a break-in it does not say that it goes by itself', array( 'ok', 'Redirection is switched off, and it stays for now', array(), true ), array( $item['status'], $item['title'], isset( $item['fixes'] ) ? $item['fixes'] : array(), false !== strpos( $item['detail'], 'The plugin waits: There is an open sign of a break-in' ) ) );
+	$GLOBALS['options']['guardngin_results'] = $kept;
 	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['why'] = '/old/ answers 404 and not 301 to /new/';
 	$item = goes_point( 'updates-goes-redirection' );
 	same( 'redirection: the test found something, and the point has the address', array( 'ask', 'It stays, because /old/ answers 404 and not 301 to /new/. GuardNgin asks again in a week, or when somebody changes one of these redirects.' ), array( $item['status'], $item['detail'] ) );
@@ -1477,6 +1540,8 @@ group( 'goes: all of them in one night', static function () {
 	$i = goes_point( 'updates-goes-themes' );
 	same( 'halt: the point says it', array( 'Themes that nobody uses, and that GuardNgin deletes in the next night: 8', true ), array( $i['title'], false !== strpos( $i['detail'], " It waits, because $halt." ) ) );
 	same( 'halt: whoever asks for it by itself', array( false, GuardNgin_Goes::NO . $halt . '.' ), array_slice( array_values( GuardNgin_Clean::start( 'theme-old-look-1', true ) ), 0, 2 ) );
+	$never = null;
+	same( 'halt: a command asks first, and --yes is like the click', array( 'It does not go by itself yet: ' . $halt . '.', false ), array( GuardNgin_Goes::asks( 'theme-old-look-1', $never ), $never ) ); // join 1517
 	same( 'halt: a click of a person is not stopped', array( true, false ), array( GuardNgin_Clean::start( 'theme-old-look-1', false )['ok'], is_dir( WP_CONTENT_DIR . '/themes/old-look-1' ) ) );
 	$later();
 	same( 'halt: the next night all the others go, and this one comes last', array( $rest - 2, true ), array( count( goes_night() ), is_dir( WP_PLUGIN_DIR . '/old-12' ) ) );
@@ -1567,7 +1632,11 @@ group( 'goes: what a page shows is said from the first day on', static function 
 	same( 'page: nobody uses it, so it is announced', true, isset( goes_points()['updates-goes-unneeded'] ) );
 	$db->page = 'All pages';
 	same( 'page: a page shows it, so nobody says that it goes', false, isset( goes_points()['updates-goes-unneeded'] ) );
-	same( 'page: and the reason has the name of the page', 'the page "All pages" shows something of it', GuardNgin_Goes::plan()['plugin-wp-sitemap-page']['stays'] );
+	same( 'page: and the reason has the name of the page', 'the page "All pages" has more on it than the list of all pages', GuardNgin_Goes::plan()['plugin-wp-sitemap-page']['stays'] );
+	// lane sitemap-page
+	$is = goes_point( 'updates-goes-plugin-wp-sitemap-page' );
+	same( 'page: GuardNgin asks the client, and only offers to keep it', array( 'ask', 'client', array( GuardNgin_Goes::FIX . 'plugin-wp-sitemap-page' ), '' ), array( $is['status'], $is['who'], $is['fixes'], (string) $is['fix'] ) );
+	same( 'page: and it says what to do', array( true, true ), array( false !== strpos( $is['detail'], 'the page "All pages" has more on it' ), false !== strpos( $is['detail'], 'Take [wp_sitemap_page] out of the page' ) ) );
 	$r = GuardNgin_Clean::start( 'plugin-wp-sitemap-page', false );
 	same( 'page: a click does not delete it either', array( false, true ), array( $r['ok'], is_dir( WP_PLUGIN_DIR . '/wp-sitemap-page' ) ) );
 	goes_end();
@@ -1843,9 +1912,45 @@ group( 'goes: the command line asks for --yes', static function () {
 	$run( 'clean-' . GOES_OFF );
 	same( 'command: its days are over, so nothing is asked', GOES_GONE, goes_is( 'plugins/old-slider' ) );
 	goes_ready();
+	update_option( GuardNgin_Update::JOB, array( 'step' => 'x', 'kind' => 'plugin', 'name' => 'other/other.php', 'title' => 'Other', 'begun' => time() ) );
+	$never = null;
+	same( 'command: an update is at work, and then the button waits too', array( 'It does not go by itself, because the update of Other is not finished.', true ), array( GuardNgin_Goes::asks( GOES_OFF, $never ), $never ) );
+	goes_ready();
+	update_option( 'recently_activated', array( 'old-slider/old-slider.php' => time() - HOUR_IN_SECONDS ) );
+	same( 'command: switched off since the last look', array( true, GOES_STAYS ), array( false !== strpos( $run( 'clean-' . GOES_OFF ), 'NO It does not go by itself yet: somebody switched it on or off' ), goes_is( 'plugins/old-slider' ) ) );
+	goes_ready();
 	$keeps();
 	$r = GuardNgin_Fixes::apply( 'clean-' . GOES_OFF, 'somebody' );
 	same( 'command: a click on the dashboard is a yes of its own', array( true, GOES_GONE ), array( $r['ok'], goes_is( 'plugins/old-slider' ) ) );
+
+	// lane vault-230: every other reason why it stays. These two stop the button too, so the command does not promise that --yes helps.
+	$both = ' Nothing was deleted, and as long as this is so, --yes does not delete it either.';
+	$file = 'wp-sitemap-page/wp-sitemap-page.php';
+	$db   = goes_site( array( $file => 'WP Sitemap Page' ), array(), array( $file ) );
+	goes_backup();
+	goes_days();
+	$db->page = 'All pages';
+	same( 'command: a page shows it', array( 'NO It does not go by itself, because the page "All pages" has more on it than the list of all pages.' . $both, GOES_STAYS ), array( $run( 'clean-plugin-wp-sitemap-page' ), goes_is( 'plugins/wp-sitemap-page' ) ) );
+	$click = GuardNgin_Fixes::apply( 'clean-plugin-wp-sitemap-page', 'somebody' )['message'];
+	same( 'command: a page shows it, with --yes as the button', array( 'NO ' . $click, GOES_STAYS ), array( $run( 'clean-plugin-wp-sitemap-page', array( 'yes' => true ) ), goes_is( 'plugins/wp-sitemap-page' ) ) );
+	$GLOBALS['options'][ GuardNgin_Goes::KEEP ] = array( 'plugin-wp-sitemap-page' => time() );
+	same( 'command: and somebody keeps it, but what stops --yes is said first', 1, substr_count( $run( 'clean-plugin-wp-sitemap-page' ), 'because the page "All pages" has more on it than the list of all pages.' . $both ) );
+
+	$rows = array( 'redirection_items' => array( array( 1, '/old/' ), array( 2, '/older/' ) ), 'redirection_groups' => array( array( 1, 'Redirections' ) ) );
+	goes_site( array( GuardNgin_Redirect_Move::PLUGIN => 'Redirection' ), array(), array(), array( GuardNgin_Redirect_Move::STATE => array( 'phase' => 'done', 'time' => time() - 15 * DAY_IN_SECONDS, 'sum' => 'x', 'all' => 2, 'proved' => time() ) ), $rows );
+	goes_backup();
+	goes_days();
+	same( 'command: GuardNgin has all redirects, so nothing is asked', '', GuardNgin_Goes::asks( 'redirection' ) );
+	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['proved'] = 0;
+	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['why']    = 'GuardNgin does not have these of its redirects: /older/';
+	same( 'command: GuardNgin does not have a redirect', array( 'NO It does not go by itself, because GuardNgin does not have these of its redirects: /older/.' . $both, GOES_STAYS ), array( $run( 'clean-redirection' ), goes_is( 'plugins/redirection' ) ) );
+	$click = GuardNgin_Fixes::apply( 'clean-redirection', 'somebody' )['message'];
+	same( 'command: GuardNgin does not have a redirect, with --yes as the button', array( 'NO ' . $click, GOES_STAYS ), array( $run( 'clean-redirection', array( 'yes' => true ) ), goes_is( 'plugins/redirection' ) ) );
+
+	goes_ready();
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ] = array( 'clean-' . GOES_OFF => array( 'time' => time(), 'why' => 'failed', 'until' => 0, 'message' => 'Nothing was deleted, because the page x is not as before.' ) );
+	$say = $run( 'clean-' . GOES_OFF );
+	same( 'command: it was tried, and a person has to look', array( 0, true, GOES_STAYS ), array( strpos( $say, 'NO It does not go by itself, because the page x is not as before. GuardNgin looked at it on ' ), false !== strpos( $say, 'write --yes' ), goes_is( 'plugins/old-slider' ) ) );
 	goes_end();
 } );
 
@@ -1897,6 +2002,23 @@ group( 'goes: the backup is made at once, and the check comes right after it', s
 	$GLOBALS['options'][ $S::LAST ] = array( 'early' => time() - 13 * HOUR_IN_SECONDS );
 	goes_hour( false );
 	same( 'made: half a day later it is over, so a round that is always by day still does everything', false, $S::is_extra() );
+	// join 1517: the mark goes with its round.
+	foreach ( array( 'daily', 'weekly' ) as $kind ) {
+		$night();
+		$GLOBALS['options'][ $S::LAST ] = array( 'early' => time() - 2 * HOUR_IN_SECONDS );
+		$is = $S::is_extra();
+		$S::ended( $kind );
+		same( "made: that round has run, so a late one by day is no extra one: $kind", array( true, false, 0 ), array( $is, $S::is_extra(), $S::last( 'early' ) ) );
+	}
+	$night();
+	$S::early( 30 );
+	$at = $S::last( 'early' );
+	$S::ended( 'daily' );
+	same( 'made: the round from before ends first, and the mark stays for the one that comes', array( 30, $at, true ), array( $check(), $S::last( 'early' ), $S::is_extra() ) );
+	$GLOBALS['options'][ $S::LAST ] = array( 'early' => time() - 600 );
+	$GLOBALS['cron'][ $S::HOOK ]    = time() + 5 * MINUTE_IN_SECONDS;
+	$S::ended( 'daily' );
+	same( 'made: a person was checking, so it comes some minutes late, and it is still the extra one', true, $S::is_extra() );
 	$night();
 	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
 	goes_points();
@@ -1928,7 +2050,7 @@ group( 'goes: a person checks, and what can go goes right after it', static func
 	goes_hour( false );
 	same( 'asked: by day, it goes in the next minutes', array( 'in the next minutes', 1 ), $press() );
 	same( 'asked: the check itself deletes nothing', array( GOES_STAYS, array() ), array( goes_is( 'plugins/old-slider' ), GuardNgin_Clean::jobs() ) );
-	same( 'asked: pressed twice, it is the same round', array( 'in the next minutes', 1 ), $press( array( $S::HOOK => time() + 30 ) ) );
+	same( 'asked: pressed twice, it is the same round', array( 'in the next minutes', 1 ), $press( array( $S::HOOK => time() + 40 ) ) );
 	same( 'asked: a repair of this check goes on in the next request, and that is no round', array( 'in the next minutes', 1 ), $press( array( $S::PART => time() + 30 ) ) );
 	$GLOBALS['options'][ $R::ROUND ] = array( 'started' => time() - 60, 'kind' => 'night', 'stage' => 'check', 'done' => array(), 'again' => array() );
 	$GLOBALS['cron']                 = array( $S::HOOK => time() + 9 * HOUR_IN_SECONDS, $S::PART => time() + 30 );

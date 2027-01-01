@@ -213,7 +213,7 @@ class GuardNgin_Clean_Look {
 		}
 		$off = GuardNgin_Fixes::off( $fix );
 		if ( $off && 'undone' === $off['why'] ) {
-			return $t::item( $id, 'info', $title, 'Somebody put this back on ' . wp_date( 'Y-m-d', $off['time'] ) . ', so everything stays.' . $list );
+			return $t::item( $id, 'info', $title, 'Somebody put this back on ' . wp_date( 'Y-m-d', $off['time'] ) . ', so GuardNgin does not delete it by itself.' . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? No plugin and no design here uses it. A copy stays for 30 days.' ); // join 1517: a person still has the button.
 		}
 		$since = GuardNgin_Clean::since( $slug );
 		$from  = ( $since ? $since : time() ) + GuardNgin_Clean::WAIT * DAY_IN_SECONDS;

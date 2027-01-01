@@ -289,23 +289,6 @@ function page_asks( $name, $post = array() ) {
 	return array( null, null );
 }
 
-/**
- * A module as it was checked a moment ago.
- *
- * @param string $id    Module.
- * @param array  $items Items.
- * @param int    $time  When.
- */
-function card_checked( $id, $items, $time = 0 ) {
-	$time = $time ? $time : time();
-	$all  = get_option( 'guardngin_results', array() );
-	foreach ( $items as $n => $i ) {
-		$items[ $n ] = $i + array( 'step' => 'run', 'time' => $time );
-	}
-	$all[ $id ] = array( 'time' => $time, 'seconds' => 1, 'items' => $items );
-	update_option( 'guardngin_results', $all );
-}
-
 group( 'one card: no button for what happens by itself', static function () {
 	$t        = 'GuardNgin_Tools';
 	$button   = static function ( $id ) {

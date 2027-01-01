@@ -886,10 +886,13 @@ group( 'record: found by the round', static function () {
 	GuardNgin_Check_Updates::record();
 	record_events();
 
+	$main                      = isset( $GLOBALS['main_site'] ) ? $GLOBALS['main_site'] : null;
+	$GLOBALS['main_site']      = false; // join 1517: a part before this one can have left another answer.
 	$GLOBALS['stub_multisite'] = array( 1, 2 );
 	on_disk( 'theme', '3.1' );
 	GuardNgin_Check_Updates::record();
 	same( 'record: only the main site of a network looks', array(), record_events() );
+	$GLOBALS['main_site']      = $main;
 	$GLOBALS['stub_multisite'] = false;
 	on_disk( 'theme', '3.0' );
 

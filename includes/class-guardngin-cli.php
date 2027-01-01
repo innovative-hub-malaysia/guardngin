@@ -95,7 +95,7 @@ class GuardNgin_CLI {
 	 * : Name of the fix, as shown by the check.
 	 *
 	 * [--yes]
-	 * : Also a plugin or theme that somebody keeps, or whose 24 hours are not over.
+	 * : Also a plugin or theme that does not go by itself: somebody keeps it, its 24 hours are not over, or a person has to decide.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
@@ -103,9 +103,10 @@ class GuardNgin_CLI {
 	public function fix( $args, $assoc = array() ) {
 		guardngin_load_checks();
 		// lane 156
-		$ask = empty( $assoc['yes'] ) ? GuardNgin_Goes::asks( GuardNgin_Clean_List::slug( $args[0] ) ) : '';
+		$never = false;
+		$ask   = empty( $assoc['yes'] ) ? GuardNgin_Goes::asks( GuardNgin_Clean_List::slug( $args[0] ), $never ) : '';
 		if ( '' !== $ask ) {
-			WP_CLI::error( $ask . ' Nothing was deleted. To delete it all the same, write --yes behind the command.' );
+			WP_CLI::error( $ask . ' Nothing was deleted' . ( $never ? ', and as long as this is so, --yes does not delete it either.' : '. To delete it all the same, write --yes behind the command.' ) );
 		}
 		do {
 			$r = $this->locked( array( 'GuardNgin_Fixes', 'apply' ), $args[0] );
@@ -257,7 +258,7 @@ class GuardNgin_CLI {
 	 * ## OPTIONS
 	 *
 	 * [--events]
-	 * : New problems, solved ones, fixes and updates, as JSON. unfinished: a sentence when the last check did not finish, or when it stands still.
+	 * : New problems, solved ones, fixes and updates, as JSON. A solved one says in data who did it: by = guardngin, or other. unfinished: a sentence when the last check did not finish, or when it stands still.
 	 *
 	 * [--since=<time>]
 	 * : Only what happened from this time on. A date in the time of the website, such as 2027-01-31 or "2027-01-31 18:00", or seconds since 1970.

@@ -319,24 +319,29 @@ class GuardNgin_Check_Security {
 			if ( ! GuardNgin_Sight::is_file( $f ) || ! GuardNgin_Sight::readable( $f ) ) {
 				continue; // Whose it is, nobody knows. That is no sign of a break-in.
 			}
-			$text  = GuardNgin_Sight::text( $f, 20000 );
-			$owner = 'maintenance.php' === $name && self::is_toolkit( $text ) ? 'WP Toolkit of the hosting panel' : '';
-			// lane maintenance: our own page, only as we wrote it.
-			$owner = 'maintenance.php' === $name && class_exists( 'GuardNgin_Maintenance', false ) && GuardNgin_Maintenance::is_written( GuardNgin_Sight::text( $f ) ) ? 'GuardNgin' : $owner;
-			foreach ( $owner ? array() : array( 'WP Rocket' => 'wp-rocket/', 'LiteSpeed' => 'litespeed-cache/', 'Redis' => 'redis-cache/', 'Memcache' => '', 'Query Monitor' => 'query-monitor/', 'SQLite' => 'sqlite-database-integration/' ) as $word => $folder ) {
-				if ( preg_match( '~' . str_replace( ' ', '[ _-]?', preg_quote( $word, '~' ) ) . '~i', $text ) ) {
-					$owner = $word . ( $folder && GuardNgin_Sight::gone( WP_PLUGIN_DIR . '/' . $folder ) ? ', but that plugin is gone' : '' );
-					break;
-				}
+			if ( GuardNgin_Loader::is_big( $f ) ) {
+				$odd[]   = $name . ' (unknown)';
+				$paths[] = $f;
+				continue;
 			}
-			if ( $owner && false === strpos( $owner, 'gone' ) ) {
-				$known[] = $name . ' (' . $owner . ')';
+			$text  = GuardNgin_Sight::text( $f );
+			$owner = 'maintenance.php' === $name && self::is_toolkit( substr( $text, 0, 20000 ) ) && ! GuardNgin_Loader::is_bad( $text ) ? 'WP Toolkit of the hosting panel' : '';
+			// lane maintenance: our own page, only as we wrote it.
+			$owner = 'maintenance.php' === $name && class_exists( 'GuardNgin_Maintenance', false ) && GuardNgin_Maintenance::is_written( $text ) ? 'GuardNgin' : $owner;
+			$owner = $owner ? $owner : GuardNgin_Watch::owner_of( $name ); // lane loader
+			if ( '' === $text && 0 !== GuardNgin_Sight::ask( 'filesize', $f ) ) {
+				continue; // It could not be read, and the step says that itself.
+			}
+			$is = $owner ? array( $owner, true ) : GuardNgin_Loader::judge( $name, $text );
+			if ( $is[1] ) {
+				$known[] = $name . ' (' . $is[0] . ')';
 			} else {
-				$odd[]   = $name . ( $owner ? ' (' . $owner . ')' : ' (unknown)' );
+				$odd[]   = $name . ' (' . ( $is[0] ? $is[0] : 'unknown' ) . ')';
 				$paths[] = $f;
 			}
 		}
-		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) ) + GuardNgin_Ignored::exact( $odd, $paths );
+		$sign  = (bool) preg_grep( '~ \(unknown\)$~', $odd );
+		$out[] = $t::item( 'security-dropins', $odd ? 'ask' : 'ok', $odd ? 'Loader files to check: ' . $t::join( $odd ) : 'Loader files in wp-content', $odd ? 'These files are in wp-content and run on every page. ' . ( $sign ? '' : 'GuardNgin finds no bad code in them. When their plugin is on, let it write its file again. ' ) . 'Ask the hosting company for a copy, to see whose they are. When their plugin is gone, they can be removed.' : $t::join( $known ) ) + GuardNgin_Ignored::exact( $odd, $paths );
 		return array_merge( $out, self::opened() ); // lane 155
 	}
 
