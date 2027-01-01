@@ -35,7 +35,7 @@ class GuardNgin_CLI {
 	 * : Only what needs something.
 	 *
 	 * [--finish]
-	 * : End the round as well: automatic fixes, history, events.
+	 * : End the round as well: automatic fixes, history, events. Unneeded plugins and themes go in the next minutes.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.
@@ -46,6 +46,7 @@ class GuardNgin_CLI {
 		$want = empty( $assoc['module'] ) ? array_keys( $all ) : explode( ',', $assoc['module'] );
 		$out  = array();
 		$rows = array();
+		GuardNgin_Runner::$asked = ! empty( $assoc['finish'] ); // join holes
 		foreach ( $want as $id ) {
 			if ( ! isset( $all[ $id ] ) ) {
 				WP_CLI::error( 'Unknown module ' . $id . '. Modules: ' . implode( ', ', array_keys( $all ) ) );
@@ -94,7 +95,7 @@ class GuardNgin_CLI {
 	 * : Name of the fix, as shown by the check.
 	 *
 	 * [--yes]
-	 * : Also a plugin or theme that somebody keeps, or whose 14 days are not over.
+	 * : Also a plugin or theme that somebody keeps, or whose 24 hours are not over.
 	 *
 	 * @param array $args  Arguments.
 	 * @param array $assoc Options.

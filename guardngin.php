@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.5.15.1
+ * Version:           1.5.16
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.5.15.1' );
+define( 'GUARDNGIN_VERSION', '1.5.16' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -91,6 +91,9 @@ GuardNgin_New_Address::init();
 GuardNgin_Bar::init();
 // lane names
 GuardNgin_Editor::init();
+// lane 157: what is left of an update when PHP was killed, and updates that close a known hole.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
+GuardNgin_Way_Home::init();
 
 // The badge under the login form. Its file is loaded there only.
 add_action( 'login_footer', GuardNgin_Quiet::hook( static function () {
@@ -109,12 +112,13 @@ GuardNgin_Calm::init();
 
 // lane 156: somebody switched a plugin on or off, or changed the theme: the 24 hours until one of them goes by itself begin again.
 foreach ( array( 'activated_plugin', 'deactivated_plugin', 'switch_theme' ) as $guardngin_name ) {
-	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function ( $file = '' ) use ( $guardngin_name ) {
+	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function ( $file = '', $new = null, $old = null ) use ( $guardngin_name ) {
 		if ( get_option( 'guardngin_goes' ) ) {
 			guardngin_load_checks();
-			GuardNgin_Goes::switched( 'switch_theme' === $guardngin_name ? '' : (string) $file );
+			$theme = 'switch_theme' === $guardngin_name;
+			GuardNgin_Goes::switched( $theme ? '' : (string) $file, $theme && $old instanceof WP_Theme ? array( $old->get_stylesheet(), $old->get_template() ) : null ); // join holes
 		}
-	} ) );
+	} ), 10, 3 );
 }
 unset( $guardngin_name );
 // When PHP was killed while GuardNgin measured the space for a new backup, its large file can still be there. Every timer looks first.

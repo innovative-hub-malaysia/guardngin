@@ -196,7 +196,7 @@ class GuardNgin_Goes_Own {
 		$schema = self::SCHEMA === $u['slug'];
 		$say    = $schema ? 'Two plugins tell Google what is on a page, and one is enough: ' . ( self::seo() ? self::seo()[0] : 'the SEO plugin' ) . '.' : 'Nothing that visitors see comes from it, and GuardNgin makes the smaller copies of images itself.';
 		if ( '' === $u['stays'] ) {
-			$waits = '' !== $alarm ? ' It waits: ' . $alarm : ( isset( $u['waits'] ) ? ' It waits, because ' . $u['waits'] . '.' : '' );
+			$waits = '' !== $alarm ? ' It waits: ' . $alarm : ( isset( $u['waits'] ) ? ' It waits, because ' . $u['waits'] . '.' : ( ! empty( $u['soon'] ) ? ' It goes in the next minutes.' : '' ) );
 			return $t::item( $id, 'ok', $u['name'] . ' is not needed any more, and GuardNgin deletes it by itself', $say . self::names( $u['slug'], ' In it: ' ) . ' GuardNgin makes a copy first and tests the website. Undo works for ' . GuardNgin_Clean::DAYS . ' days.' . $waits ) + array( 'fixes' => array( GuardNgin_Goes::FIX . $u['slug'] ) );
 		}
 		$why = self::why( $u['slug'] );

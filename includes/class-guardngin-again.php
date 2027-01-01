@@ -89,6 +89,18 @@ class GuardNgin_Again {
 				$out[ $part ] = isset( $out[ $part ] ) ? min( $out[ $part ], $time ) : $time;
 			}
 		}
+		// join holes: GuardNgin updated something, or took it back, after this answer. Then a hole that is closed would stand there until the
+		// next night. It is no problem but a notice, so the list above does not have it.
+		$all  = GuardNgin_Runner::results();
+		$seen = array_column( wp_list_filter( isset( $all['updates'] ) ? $all['updates']['items'] : array(), array( 'step' => 'holes' ) ), 'time' );
+		$ends = get_option( 'guardngin_update_log' ); // GuardNgin_Window::LOG. That class is not loaded here.
+		$ends = is_array( $ends ) ? array_column( $ends, 'end' ) : array();
+		if ( $seen && $ends ) {
+			$seen = max( (int) min( $seen ), isset( $done['updates:holes'] ) ? (int) $done['updates:holes'] : 0 );
+			if ( max( $ends ) >= $seen && max( $ends ) <= time() ) {
+				$out['updates:holes'] = $seen;
+			}
+		}
 		asort( $out );
 		return $out;
 	}

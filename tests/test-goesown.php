@@ -460,6 +460,9 @@ group( 'own: what the page says, and when it goes', static function () {
 	}
 	GuardNgin_Runner::$timed = false;
 	same( 'a person looks: the next check of the timer does it', array( 'ok', '' ), goesown_point( 'schema-pro' ) );
+	GuardNgin_Runner::$asked = true;
+	same( 'a person checks: it goes right after that', true, false !== strpos( goes_point( 'updates-goes-schema-pro' )['detail'], ' It goes in the next minutes.' ) );
+	GuardNgin_Runner::$asked = false;
 	same( 'with a button to keep it', array( 'goes-keep-schema-pro' ), goes_point( 'updates-goes-schema-pro' )['fixes'] );
 	GuardNgin_Runner::$timed = true;
 	$G::keep( 'goes-keep-schema-pro' );

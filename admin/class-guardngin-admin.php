@@ -29,7 +29,7 @@ class GuardNgin_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant', 'pictures', 'progress' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant', 'pictures', 'progress', 'update' ) as $name ) { // update: lane 157
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// lane quiet
@@ -163,6 +163,7 @@ class GuardNgin_Admin {
 		if ( self::post( 'start' ) ) {
 			GuardNgin_Job::clear( $id );
 		}
+		GuardNgin_Runner::$asked = '' === self::post( 'behind' ); // join holes
 		if ( ! GuardNgin_Runner::slice( $id ) ) {
 			GuardNgin_Lock::give( $lock );
 			wp_send_json_success( array( 'more' => true ) );
@@ -182,6 +183,9 @@ class GuardNgin_Admin {
 		}
 		$lock  = self::begin();
 		$again = GuardNgin_Fixes::next( $id );
+		if ( 'updates' === $id && null === $again ) {
+			GuardNgin_Goes::after_check(); // join holes: the check of this card alone ends here.
+		}
 		$names = array();
 		foreach ( (array) $again as $part ) {
 			$names[] = GuardNgin_Runner::split( $part )[0];
@@ -250,6 +254,34 @@ class GuardNgin_Admin {
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( $r['message'] );
+	}
+
+	/** lane 157: an update with a way back, or another button of the updates. The page asks again until it is done. */
+	public static function ajax_update() {
+		self::allowed();
+		GuardNgin_Way_Home::load();
+		$lock = self::begin();
+		$what = self::post( 'item' );
+		$r    = GuardNgin_Events::own(
+			static function () use ( $what ) {
+				return self::post( 'after' ) ? GuardNgin_Update_Points::after( $what ) : GuardNgin_Update_Points::press( $what );
+			},
+			'update'
+		);
+		if ( null === $r ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_success( array( 'busy' => true ) );
+		}
+		// The points say what is true now, also when it did not work.
+		GuardNgin_Job::clock();
+		GuardNgin_Update_Points::forget();
+		GuardNgin_Runner::slice( 'updates:compare' );
+		GuardNgin_Runner::slice( 'updates:holes' );
+		if ( $r['ok'] ) {
+			self::done( $lock, array( 'message' => $r['message'] ) );
+		}
+		GuardNgin_Lock::give( $lock );
+		wp_send_json_error( GuardNgin_Words::plain( $r['message'] ) );
 	}
 
 	/** Undo. */

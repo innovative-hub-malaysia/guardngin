@@ -113,6 +113,7 @@ class GuardNgin_Holes {
 			// The maker says that it gets its updates from somewhere else. Then it is not the plugin on wordpress.org.
 			$uri          = isset( $p['UpdateURI'] ) ? (string) $p['UpdateURI'] : '';
 			$one['org']   = $org;
+			$one['file']  = $file; // lane 157: which plugin it is, for the update that closes a hole.
 			$one['other'] = ( $offer && ! $org ) || ( '' !== $uri && ! preg_match( '~^(https?://)?(www\.)?(wordpress\.org|w\.org)/~i', $uri ) );
 			// No sign that others have it too: made for this website, often with the name of the client in it. Its name goes
 			// nowhere. An update offer is not enough as a sign, because wordpress.org sends none for a closed plugin.
@@ -249,6 +250,8 @@ class GuardNgin_Holes {
 			$time = isset( $all[ $key ] ) ? $all[ $key ]['time'] : 0;
 			// Not offered any more, but it was there last time: perhaps closed since yesterday.
 			$gone = isset( $all[ $key ]['state'] ) && 'open' === $all[ $key ]['state'] && ! $x['org'];
+			// lane update: another version is offered than the one we know: its date is needed.
+			$gone = $gone || ( 'org' === $which && $x['org'] && isset( $all[ $key ]['version'] ) && '' !== $x['new'] && $all[ $key ]['version'] !== $x['new'] );
 			if ( $time < time() - ( 'org' === $which && ! $gone ? self::FRESH_ORG : self::FRESH ) ) {
 				$out[ $key ] = $time;
 			}
@@ -263,7 +266,7 @@ class GuardNgin_Holes {
 	 * @param string $url Address.
 	 * @return array Code and JSON, null when it is none.
 	 */
-	private static function get( $url ) {
+	public static function get( $url ) { // lane 157: public, for the versions of a plugin.
 		$r = wp_safe_remote_get(
 			$url,
 			array(
@@ -306,15 +309,57 @@ class GuardNgin_Holes {
 			}
 			// The same versions again and again: once is enough, with the first number that people can look up.
 			$n = md5( (string) wp_json_encode( $one ) );
+			$bad = max( self::danger( $v ), isset( $holes[ $n ] ) ? $holes[ $n ][4] : 0 ); // lane update
 			if ( ! isset( $holes[ $n ] ) || ! $holes[ $n ][3] ) {
 				$holes[ $n ] = array_merge( $one, array( $id ) );
 			}
+			$holes[ $n ][4] = $bad;
 			if ( count( $holes ) > self::RANGES ) {
 				return null;
 			}
 		}
 		// A thing without a name is not in the list. For WordPress itself the answer is about exactly this version.
 		return array( 'known' => 'core' === $kind || ! empty( $data['name'] ) || $holes, 'holes' => array_values( $holes ) );
+	}
+
+	/**
+	 * How dangerous is a hole? Only for the order of the updates. // lane update
+	 *
+	 * @param array $v One entry of the list.
+	 * @return float 0 to 10, as in the public scale (CVSS). Without a number: what the names say.
+	 */
+	private static function danger( $v ) {
+		$score = isset( $v['impact']['cvss']['score'] ) && is_numeric( $v['impact']['cvss']['score'] ) ? (float) $v['impact']['cvss']['score'] : 0;
+		if ( $score > 0 && $score <= 10 ) {
+			return $score;
+		}
+		$names = isset( $v['source'] ) && is_array( $v['source'] ) ? implode( ' ', array_filter( array_column( $v['source'], 'name' ), 'is_string' ) ) : '';
+		if ( preg_match( '~code (execution|injection)|file (upload|deletion|inclusion)|privilege escalation|authentication bypass|account takeover|object injection|sql injection|backdoor~i', $names ) ) {
+			return 9.0;
+		}
+		return 5.0;
+	}
+
+	/**
+	 * Has this version no known hole of its own? For the version that is going to be installed, so stricter than judge(): when nobody has
+	 * solved a hole yet, every later version has it too. // lane 157
+	 *
+	 * @param string $key     Such as plugin/contact-form-7.
+	 * @param string $version Version.
+	 * @return bool|null Null = nobody knows, there is no fresh answer of the list.
+	 */
+	public static function clean( $key, $version ) {
+		$all = self::kept();
+		if ( ! isset( $all[ $key ]['holes'] ) || $all[ $key ]['time'] <= time() - self::OLD || empty( $all[ $key ]['known'] ) ) {
+			return null;
+		}
+		foreach ( $all[ $key ]['holes'] as $hole ) {
+			$open = $hole[2] && false !== $hole[0] ? ( ! $hole[0] || self::cmp( $version, $hole[0][0], $hole[0][1] ) ) : self::in( $version, $hole );
+			if ( $open ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -451,7 +496,7 @@ class GuardNgin_Holes {
 	 * Compare everything on this website with the kept answers.
 	 *
 	 * @return array Things, each with state: hit, ok, unlisted, private (never asked), numbers, unclear, unasked. A hit also has fix (version
-	 *               that solves it, empty = none), after (true = only a version after that one), ids and org.
+	 *               that solves it, empty = none), after (true = only a version after that one), ids, danger and org.
 	 */
 	public static function compare() {
 		$all = self::kept();
@@ -498,7 +543,7 @@ class GuardNgin_Holes {
 		}
 		if ( 'core' === $x['kind'] ) {
 			$ids = array_values( array_filter( array_column( $list['holes'], 3 ) ) );
-			return $list['holes'] ? array( 'state' => 'hit', 'fix' => '', 'after' => false, 'ids' => $ids ) : array( 'state' => 'ok' );
+			return $list['holes'] ? array( 'state' => 'hit', 'fix' => '', 'after' => false, 'ids' => $ids, 'danger' => 0 ) : array( 'state' => 'ok' );
 		}
 		$how = self::numbers( $x, $org );
 		if ( 'unknown' === $how ) {
@@ -533,9 +578,11 @@ class GuardNgin_Holes {
 		$after = false;
 		$none  = false;
 		$ids   = array();
+		$bad   = 0; // lane update
 		foreach ( $found as $f ) {
 			list( $hole, $plus ) = $f;
 			$ids[] = $hole[3];
+			$bad   = max( $bad, isset( $hole[4] ) ? $hole[4] : 5.0 );
 			if ( $hole[2] || ! $hole[1] ) {
 				$none = true;
 				continue;
@@ -549,7 +596,7 @@ class GuardNgin_Holes {
 				$after = $then;
 			}
 		}
-		return array( 'state' => 'hit', 'fix' => $none ? '' : $fix, 'after' => ! $none && $after, 'ids' => array_values( array_unique( array_filter( $ids ) ) ) );
+		return array( 'state' => 'hit', 'fix' => $none ? '' : $fix, 'after' => ! $none && $after, 'ids' => array_values( array_unique( array_filter( $ids ) ) ), 'danger' => $bad );
 	}
 
 	/**

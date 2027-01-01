@@ -1,0 +1,128 @@
+<?php
+/**
+ * The updates that GuardNgin makes by itself, at night, one after the other. Closing known holes is on at the beginning, normal updates
+ * are off until somebody switches them on.
+ *
+ * The round of the night plans it. Each time the timer comes, one update goes on for as long as a request may work.
+ *
+ * @package GuardNgin
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Class GuardNgin_Update_Night
+ */
+class GuardNgin_Update_Night {
+
+	/** Timer. */
+	const HOOK = 'guardngin_update_night';
+
+	/**
+	 * After the checks of the night: is there work? Called by the last step of the updates.
+	 */
+	public static function plan() {
+		GuardNgin_Update::old();
+		GuardNgin_Update_Holes::waits(); // lane 157: for at_work(), here and in the pages of wp-admin.
+		if ( self::on() && GuardNgin_Schedule::is_quiet() && ! wp_next_scheduled( self::HOOK ) ) {
+			// The checks come first, and the backup of the night has a chance to end.
+			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+		}
+	}
+
+	/**
+	 * Is there anything that GuardNgin may do by itself? // lane 157
+	 *
+	 * @return bool
+	 */
+	private static function on() {
+		return GuardNgin_Update_Plan::is_on() || GuardNgin_Update_Holes::at_work();
+	}
+
+	/**
+	 * One piece of work.
+	 */
+	public static function run() {
+		if ( ! self::on() || ! GuardNgin_Schedule::is_quiet() ) {
+			self::stop();
+			return;
+		}
+		$lock = GuardNgin_Lock::take();
+		// Planned before the work: when PHP is killed, the night still goes on.
+		self::again( $lock ? 4 * MINUTE_IN_SECONDS : 2 * MINUTE_IN_SECONDS );
+		if ( ! $lock ) {
+			return;
+		}
+		GuardNgin_Job::clock();
+		$more = GuardNgin_Events::own( array( __CLASS__, 'work' ), 'updates of the night' );
+		GuardNgin_Job::clock( null );
+		GuardNgin_Lock::give( $lock );
+		$more ? self::again( $more ) : wp_clear_scheduled_hook( self::HOOK );
+		$more || GuardNgin_Again::plan(); // join holes: the page still says what was open before the updates.
+	}
+
+	/**
+	 * Go on with the update of now, or begin the next one.
+	 *
+	 * @return int Seconds until it goes on. 0 = there is nothing more to do in this night.
+	 */
+	public static function work() {
+		$job = GuardNgin_Update::job();
+		if ( $job && 'night' !== $job['by'] && $job['begun'] > time() - GuardNgin_Update::OLD ) {
+			return 10; // A person has started one. After that.
+		}
+		if ( ! $job && '' !== GuardNgin_Clean::busy() ) { // join holes: first the plugin that is just being deleted.
+			return GuardNgin_Update_Calm::AGAIN;
+		}
+		GuardNgin_Update_Holes::forget(); // lane 157: the update before this one can have changed everything.
+		if ( ! $job && ( ( GuardNgin_Update_Holes::at_work() && false !== GuardNgin_Update_Holes::look() ) || GuardNgin_Update_Same::round() ) ) {
+			return 10; // It only reads. After that the plan is another one.
+		}
+		$x    = $job ? null : GuardNgin_Update_Plan::next();
+		$step = $job || $x ? '' : GuardNgin_Update_Steps::next();
+		if ( ! $job && ! $x && '' === $step ) {
+			return 0;
+		}
+		if ( $x && in_array( $x['name'], GuardNgin_Update_Holes::ALONE, true ) && GuardNgin_Clean::ended() > time() - HOUR_IN_SECONDS ) {
+			return GuardNgin_Update_Calm::AGAIN; // join holes: nothing is deleted in the hour of these, also not before them.
+		}
+		if ( GuardNgin_Update_Calm::waits() ) {
+			return GuardNgin_Update_Calm::AGAIN; // Until the night is over, see run(). Then the next night.
+		}
+		if ( '' !== $step ) {
+			GuardNgin_Update_Steps::run( $step, 'night' );
+			return 0;
+		}
+		if ( ! $job ) {
+			$why = GuardNgin_Update::start( $x['kind'], $x['name'], 'night', $x['hole'] );
+			if ( '' !== $why ) {
+				// Something that the rules did not see, such as files of another user. It is written down, and not tried again tonight.
+				GuardNgin_Update::not_started( $x, $why );
+				return 10;
+			}
+		}
+		GuardNgin_Update::work();
+		return 10;
+	}
+
+	/**
+	 * The night is over.
+	 */
+	private static function stop() {
+		wp_clear_scheduled_hook( self::HOOK );
+		$job = GuardNgin_Update::job();
+		if ( $job && 'night' === $job['by'] ) {
+			GuardNgin_Update::forget();
+		}
+	}
+
+	/**
+	 * Plan the next piece.
+	 *
+	 * @param int $seconds From now.
+	 */
+	private static function again( $seconds ) {
+		wp_clear_scheduled_hook( self::HOOK );
+		wp_schedule_single_event( time() + $seconds, self::HOOK );
+	}
+}

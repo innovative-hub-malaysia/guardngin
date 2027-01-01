@@ -976,6 +976,14 @@ class GuardNgin_Runner {
 	public static $timed = false;
 
 	/**
+	 * join holes: did a person ask for this check, with the button or with "wp guardngin check --finish"? What goes by itself then goes right
+	 * after it, see GuardNgin_Goes::after_check(). Not for a command that only looks.
+	 *
+	 * @var bool
+	 */
+	public static $asked = false;
+
+	/**
 	 * Start a round. A round that is already busy (younger than 3 days) goes on, except that a complete one does not
 	 * wait for a short one.
 	 *
@@ -1235,6 +1243,7 @@ class GuardNgin_Runner {
 			GuardNgin_Schedule::ended( $kind );
 		}
 		class_exists( 'GuardNgin_Again', false ) && GuardNgin_Again::plan();
+		'' === $kind && class_exists( 'GuardNgin_Goes', false ) && GuardNgin_Goes::after_check(); // join holes
 		return $problems;
 	}
 

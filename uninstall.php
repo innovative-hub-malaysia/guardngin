@@ -29,6 +29,12 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_portal_report' );
+		// lane 157
+		foreach ( array( 'updates', 'update_seen', 'update_wait', 'update_active', 'update_log', 'update_job', 'update_bad', 'update_same', 'update_holes', 'update_rocket' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
+		wp_clear_scheduled_hook( 'guardngin_update_night' );
+		wp_clear_scheduled_hook( 'guardngin_update_pages' );
 		delete_option( 'guardngin_bar' ); // lane 153
 		// lane log
 		delete_option( 'guardngin_old_ini' );
@@ -158,6 +164,17 @@ if ( is_multisite() ) {
 	}
 } else {
 	guardngin_uninstall_site();
+}
+// lane 157: the copies of plugins before their updates. While an update is open, its folder and the guard stay: the guard brings the old
+// version back without GuardNgin, and removes itself.
+if ( ! is_file( WP_CONTENT_DIR . '/guardngin/update/open.php' ) && ! is_file( WP_CONTENT_DIR . '/guardngin/update/back.php' ) && is_file( __DIR__ . '/includes/class-guardngin-pack.php' ) ) {
+	class_exists( 'GuardNgin_Pack', false ) || require_once __DIR__ . '/includes/class-guardngin-pack.php';
+	GuardNgin_Pack::clear( WP_CONTENT_DIR . '/guardngin/update' );
+	GuardNgin_Pack::clear( WP_CONTENT_DIR . '/guardngin/versions' );
+	$guardngin_file = WP_CONTENT_DIR . '/fatal-error-handler.php';
+	if ( is_file( $guardngin_file ) && false !== strpos( (string) file_get_contents( $guardngin_file ), 'final class GuardNgin_Guard' ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+		unlink( $guardngin_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
 }
 // The proof of each site that it was looked at, see GuardNgin_Watch::proof_file().
 if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {

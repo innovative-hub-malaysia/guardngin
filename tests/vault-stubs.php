@@ -89,9 +89,6 @@ if ( ! function_exists( 'get_template' ) ) {
 function get_gmt_from_date( $t ) {
 	return ( new DateTimeImmutable( $t, wp_timezone() ) )->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
 }
-function get_filesystem_method() {
-	return $GLOBALS['method'];
-}
 /** As WordPress: the file runs once before it is in the list. */
 function activate_plugin( $file ) {
 	$GLOBALS['steps'][] = 'on';

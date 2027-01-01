@@ -24,7 +24,7 @@ class GuardNgin_Goes {
 
 	/**
 	 * Option: units = what is watched, see look(). bad = name => since when its clean-up does not work. from = when GuardNgin looked for the
-	 * first time, 1 = it was here before that. wait = does something wait for a new backup?
+	 * first time, 1 = it was here before that. wait = does something wait for a new backup? halt = the last one that was put back, see halted().
 	 */
 	const WATCH = 'guardngin_goes';
 
@@ -48,11 +48,6 @@ class GuardNgin_Goes {
 
 	/** A backup must be younger than this. */
 	const FRESH = 8;
-
-	/** So many go in HALF_A_DAY. Each one is tested alone. */
-	const FEW = 4;
-
-	const HALF_A_DAY = 12 * HOUR_IN_SECONDS;
 
 	/** A point for each group: what it is => its name in the point and in the fix "Keep". */
 	const GROUPS = array( 'manager' => 'managers', 'off' => 'plugins', 'unneeded' => 'unneeded', 'theme' => 'themes' );
@@ -382,7 +377,7 @@ class GuardNgin_Goes {
 	/**
 	 * What is remembered.
 	 *
-	 * @return array units, bad, from, wait.
+	 * @return array units, bad, from, wait, halt (empty, or slug, name, time).
 	 */
 	public static function watch() {
 		$is = get_option( self::WATCH );
@@ -390,7 +385,7 @@ class GuardNgin_Goes {
 		foreach ( array( 'units', 'bad' ) as $part ) {
 			$is[ $part ] = isset( $is[ $part ] ) && is_array( $is[ $part ] ) ? $is[ $part ] : array();
 		}
-		return $is + array( 'from' => 0, 'wait' => false );
+		return $is + array( 'from' => 0, 'wait' => false, 'halt' => array() );
 	}
 
 	/**
@@ -408,7 +403,7 @@ class GuardNgin_Goes {
 	 * Look what is here and not in use, and since when. Once a day in the round, and whenever a person checks.
 	 *
 	 * since = from when it is so, as far as GuardNgin knows, see begins(), and it was so at every look after that. last = the last look.
-	 * folder = why its folder cannot go, see GuardNgin_Goes_Use::folder().
+	 * folder = why its folder cannot go, see GuardNgin_Goes_Use::folder(). due = since when it could go, 0 = not yet.
 	 *
 	 * @param int|null $now Time.
 	 * @return array|null The units with these times. Null = nobody can look, and nothing is counted.
@@ -432,11 +427,13 @@ class GuardNgin_Goes {
 				$new[ $slug ] = $old; // GuardNgin itself has switched it off now.
 				continue;
 			}
-			$same = $old && $old['since'] && $old['what'] === $u['what'] && $old['dirs'] === $u['dirs'] && $old['last'] <= $now && $old['last'] > $now - self::GAP * DAY_IN_SECONDS && $old['since'] >= self::put_off( $u['files'], $is['from'] );
+			$same = $old && $old['since'] && $old['what'] === $u['what'] && $old['dirs'] === $u['dirs'] && $old['last'] <= $now && $old['last'] > $now - self::GAP * DAY_IN_SECONDS && $old['since'] >= self::put_off( $u, $is['from'] );
 			$one  = $u + array( 'since' => $same ? $old['since'] : self::begins( $u, $now, $first, $is['from'] ), 'last' => $now );
 			// Reads the whole folder, so only for a new one or a new version, and again before it goes.
 			$known         = $old && $old['version'] === $u['version'] && isset( $old['folder'] ) && ! self::is_due( $one, $now );
 			$one['folder'] = $known ? $old['folder'] : GuardNgin_Goes_Use::folder( $u );
+			// join holes: since when could it go? See soon().
+			$one['due']    = ! self::is_due( $one, $now ) ? 0 : ( ! empty( $old['due'] ) && $old['what'] === $u['what'] ? min( $old['due'], $now ) : $now );
 			$new[ $slug ] = $one;
 		}
 		// One that went stays in the list as long as there is a copy: its line in History needs its name.
@@ -464,9 +461,9 @@ class GuardNgin_Goes {
 
 	/**
 	 * Since when is this one not in use? What the first look finds was so before: 1. But not when somebody switched it off in the 24 hours
-	 * before, or when its files are so young: then it begins with that. Nothing says when the theme was changed, so the first look is the
-	 * beginning for all themes. What comes later begins when somebody switched it off, or now when nobody knows that: it can also be new
-	 * here. Redirection begins when GuardNgin took its list over and switched it off itself, when nobody switched it on after that.
+	 * before, or when its files are so young: then it begins with that. The same for themes (join holes). Nobody
+	 * knows when a theme was replaced: it does not wait. Nobody can read how old its files are: it waits. What comes later begins when somebody switched it off, or now when nobody knows that: it can also be new here.
+	 * Redirection begins when GuardNgin took its list over and switched it off itself, when nobody switched it on after that.
 	 *
 	 * @param array $u     Unit.
 	 * @param int   $now   Time.
@@ -476,12 +473,13 @@ class GuardNgin_Goes {
 	 */
 	private static function begins( $u, $now, $first, $from ) {
 		if ( 'redirection' !== $u['what'] ) {
-			$off = self::put_off( $u['files'], $from );
-			if ( $first && 'plugin' === $u['kind'] ) {
+			$off   = self::put_off( $u, $from );
+			$theme = 'theme' === $u['kind'];
+			if ( $first ) {
 				$put = self::put_here( $u );
 				return null === $put ? $now : min( $now, max( 1, $off, $put > $now - self::WAIT ? $put : 0 ) );
 			}
-			return $off ? min( $off, $now ) : $now;
+			return $off && ( ! $theme || $off > $now - self::WAIT ) ? min( $off, $now ) : $now; // A theme can have the word of years ago, and be new here.
 		}
 		$since = GuardNgin_Redirect_Move::since();
 		foreach ( GuardNgin_Events::all( $since, 0 ) as $event ) {
@@ -494,8 +492,8 @@ class GuardNgin_Goes {
 	}
 
 	/**
-	 * When was this plugin put here or updated? The newest time of its folders and main files. An unpacked file can have the time of last
-	 * year, but not the other time that the server keeps itself. After a move of the whole website everything is new, and waits a day.
+	 * When was this plugin or theme put here or updated? The newest time of its folders and main files. An unpacked file can have the time
+	 * of last year, but not the other time that the server keeps itself. After a move of the whole website everything is new, and waits a day.
 	 *
 	 * @param array $u Unit.
 	 * @return int|null Null = nobody knows.
@@ -517,12 +515,23 @@ class GuardNgin_Goes {
 	/**
 	 * When did somebody switch one of these plugins off the last time, while GuardNgin was here or in the 24 hours before it came? WordPress
 	 * remembers a click for a week, for its own list. GuardNgin has every one in its events, also from the command line.
+	 * join holes: a theme too. When another one takes its place, WordPress mostly keeps its widgets in its settings, with the time.
 	 *
-	 * @param string[] $files Main files.
-	 * @param int      $from  See WATCH.
+	 * @param array $u    Unit.
+	 * @param int   $from See WATCH.
 	 * @return int 0 = not known, or long before GuardNgin came.
 	 */
-	private static function put_off( $files, $from ) {
+	private static function put_off( $u, $from ) {
+		if ( 'theme' === $u['kind'] ) {
+			$last = 0;
+			foreach ( $u['dirs'] as $dir ) {
+				$mods = get_option( 'theme_mods_' . $dir );
+				$time = is_array( $mods ) && isset( $mods['sidebars_widgets']['time'] ) ? (int) $mods['sidebars_widgets']['time'] : 0;
+				$last = $time <= time() && $time >= $from - self::WAIT ? max( $last, $time ) : $last;
+			}
+			return $last;
+		}
+		$files = $u['files'];
 		$all  = array_merge( (array) get_option( 'recently_activated', array() ), is_multisite() ? (array) get_site_option( 'recently_activated', array() ) : array() );
 		$last = 0;
 		foreach ( $files as $file ) {
@@ -540,13 +549,14 @@ class GuardNgin_Goes {
 	 * Somebody switched a plugin on or off, or changed the theme: the time begins again. GuardNgin itself does not count, it switches
 	 * plugins off without a word to anybody.
 	 *
-	 * @param string $file Main file of a plugin. Empty = a theme, and then the time of all themes begins again.
+	 * @param string        $file  Main file of a plugin. Empty = a theme.
+	 * @param string[]|null $theme join holes: folders of the theme that was the active one until now. Null = nobody knows, so all of them wait.
 	 */
-	public static function switched( $file = '' ) {
+	public static function switched( $file = '', $theme = null ) {
 		$is  = self::watch();
 		$was = $is;
 		foreach ( $is['units'] as $slug => $u ) {
-			if ( '' === $file ? 'theme' === $u['kind'] : in_array( $file, $u['files'], true ) ) {
+			if ( '' === $file ? 'theme' === $u['kind'] && ( null === $theme || array_intersect( $theme, $u['dirs'] ) ) : in_array( $file, $u['files'], true ) ) {
 				$is['units'][ $slug ] = array( 'since' => time() ) + $u;
 			}
 		}
@@ -622,25 +632,88 @@ class GuardNgin_Goes {
 		if ( empty( $u['since'] ) || $u['last'] > $now || $u['last'] <= $now - self::GAP * DAY_IN_SECONDS ) {
 			return 'GuardNgin has not looked at it yet';
 		}
-		return ( 'theme' === $u['kind'] ? 'GuardNgin waits 24 hours, in case somebody changed the theme of this website only for a moment' : 'somebody switched it on or off, put it here or updated it less than 24 hours ago' ) . '. It goes by itself on ' . wp_date( 'j F Y', self::night( $u, $now ) );
+		return ( 'theme' === $u['kind'] ? 'somebody put it here, updated it or used it as the theme of this website less than 24 hours ago' : 'somebody switched it on or off, put it here or updated it less than 24 hours ago' ) . '. It goes by itself on ' . wp_date( 'j F Y', self::night( $u, $now ) );
 	}
 
 	/**
-	 * How many more may go now? Every job by itself that began in the last hours counts, also one that still runs or that was
-	 * killed: the points are made again after each of them.
+	 * join holes: a page was not as before, so GuardNgin put this one back. The others wait until the next night: perhaps the website itself
+	 * has a problem now. In that night it comes after all the others, see items().
 	 *
-	 * @return int|null Null = the database did not answer, and then none goes.
+	 * @param string $slug Name.
 	 */
-	private static function left() {
-		$jobs = GuardNgin_Clean::sure();
-		if ( null === $jobs ) {
-			return null;
+	public static function halted( $slug ) {
+		self::save( array( 'halt' => array( 'slug' => $slug, 'name' => GuardNgin_Clean_List::one( $slug )['name'], 'time' => time() ) ) + self::watch() );
+	}
+
+	/**
+	 * join holes: why does nothing go by itself for now, also not what is ready? There is no limit for how many go in one night.
+	 *
+	 * @return string To stand behind "because". Empty = they go.
+	 */
+	public static function halt() {
+		if ( null === GuardNgin_Clean::sure() ) {
+			return 'the database did not say what went already';
 		}
-		$n = self::FEW;
-		foreach ( $jobs as $job ) {
-			$n -= ! empty( $job['whole'] ) && ! empty( $job['auto'] ) && isset( $job['made'] ) && abs( time() - $job['made'] ) < self::HALF_A_DAY ? 1 : 0;
+		$is = self::watch()['halt'];
+		return $is && $is['time'] <= time() && time() < GuardNgin_Schedule::next( $is['time'] ) ? 'GuardNgin put ' . $is['name'] . ' back: without it a page was not as before. The others go in the next night' : '';
+	}
+
+	/**
+	 * join holes: does this plugin go by itself so soon that an update before it would be for nothing? When its deletion has been waiting for
+	 * longer than that, the version without the hole comes first.
+	 *
+	 * @param string $file Main file of a plugin.
+	 * @param int    $days So many days an open hole can wait for it.
+	 * @return bool
+	 */
+	public static function soon( $file, $days = 1 ) {
+		$now  = time();
+		$move = GuardNgin_Redirect_Move::PLUGIN === $file ? GuardNgin_Redirect_Move::moves() : '';
+		if ( 'now' === $move ) {
+			return true; // Its addresses are being tested: a new version in the middle would change what is compared.
 		}
-		return max( 0, $n );
+		foreach ( self::watch()['units'] as $slug => $u ) {
+			if ( 'plugin' !== $u['kind'] || ! in_array( $file, $u['files'], true ) ) {
+				continue;
+			}
+			if ( GuardNgin_Clean::runs( $slug ) ) {
+				return '' !== GuardNgin_Clean::busy( $slug ); // One that does not come to its end for a day must not hide the hole.
+			}
+			$any = in_array( $u['what'], array( 'manager', 'own' ), true ); // These go also when they are switched on.
+			if ( ( empty( $u['since'] ) && ! $any ) || $u['last'] <= $now - self::GAP * DAY_IN_SECONDS || ( empty( $u['on'] ) && ! $any && self::on( $u['files'] ) ) ) {
+				return false; // Nobody knows it, or somebody switched it on again.
+			}
+			$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+			if ( '' !== self::why( $u ) || ( $off && 'failed' === $off['why'] && empty( $off['first'] ) ) ) {
+				return false; // As in plan(): it stays.
+			}
+			return empty( $u['due'] ) ? self::night( $u, $now ) <= $now + $days * DAY_IN_SECONDS : $u['due'] > $now - $days * DAY_IN_SECONDS;
+		}
+		return 'done' === $move; // The next check puts it into the list.
+	}
+
+	/**
+	 * join holes: is GuardNgin at work on an update? Both at once, and nobody would know which of them was the reason when a page is not as
+	 * before. And the hour after WooCommerce or WP Rocket belongs to them.
+	 *
+	 * @param bool $auto By itself. A person who presses a button does not wait for that hour.
+	 * @return string Empty = no. Else what it is, to stand behind "because".
+	 */
+	public static function busy( $auto ) {
+		if ( ! class_exists( 'GuardNgin_Way_Home' ) ) {
+			return '';
+		}
+		GuardNgin_Way_Home::load();
+		$job = GuardNgin_Update::job();
+		if ( $job && $job['begun'] > time() - GuardNgin_Update::OLD ) {
+			return 'the update of ' . $job['title'] . ' is not finished';
+		}
+		foreach ( $auto ? GuardNgin_Window::log() : array() as $l ) {
+			if ( in_array( $l['name'], GuardNgin_Update_Holes::ALONE, true ) && 'failed' !== $l['result'] && $l['end'] > time() - HOUR_IN_SECONDS ) {
+				return $l['title'] . ' was updated less than an hour ago';
+			}
+		}
+		return '';
 	}
 
 	// ---------------------------------------------------------------- What stops it?
@@ -741,14 +814,18 @@ class GuardNgin_Goes {
 		if ( '' !== $why ) {
 			return self::NO . $why . '.';
 		}
+		$why = self::busy( $auto ); // join holes
+		if ( '' !== $why ) {
+			return self::NO . $why . '.';
+		}
 		if ( $auto ) {
-			$left = $job ? 1 : self::left();
-			if ( ! $left ) {
-				return self::NO . ( null === $left ? 'the database did not say what went today already.' : self::FEW . ' went in the last 12 hours already. The next ones go after that.' );
+			$why = self::halt(); // join holes: also for one that waited behind the one that was put back.
+			if ( '' !== $why ) {
+				return self::NO . $why . '.';
 			}
 			$same = $seen && $seen['what'] === $u['what'] && $seen['dirs'] === $u['dirs'];
 			if ( $same && ! $u['on'] && ! $job && ! self::is_fast( array( 'since' => $seen['since'] ) + $u ) ) {
-				$seen['since'] = $seen['since'] ? max( $seen['since'], self::put_off( $u['files'], self::watch()['from'] ) ) : 0;
+				$seen['since'] = $seen['since'] ? max( $seen['since'], self::put_off( $u, self::watch()['from'] ) ) : 0;
 			}
 			if ( ! $same || ! self::is_due( $seen, $now ) ) {
 				return self::NO . ( $same ? self::early( $seen, $now ) : 'GuardNgin has not looked at it yet' ) . '.';
@@ -831,11 +908,15 @@ class GuardNgin_Goes {
 	public static function again( $slug, $ok ) {
 		$is = self::watch();
 		if ( $ok ) {
-			if ( isset( $is['bad'][ $slug ] ) ) {
+			if ( isset( $is['bad'][ $slug ] ) || ( $is['halt'] && $slug === $is['halt']['slug'] ) ) {
 				unset( $is['bad'][ $slug ] );
+				$is['halt'] = $is['halt'] && $slug === $is['halt']['slug'] ? array() : $is['halt'];
 				self::save( $is );
 			}
 			return false;
+		}
+		if ( $is['halt'] && $slug !== $is['halt']['slug'] && '' !== self::halt() ) {
+			return true; // join holes: this one only waited behind it, and nothing is wrong with it.
 		}
 		if ( ! isset( $is['bad'][ $slug ] ) || $is['bad'][ $slug ] > time() ) {
 			$is['bad'][ $slug ] = time();
@@ -991,19 +1072,34 @@ class GuardNgin_Goes {
 		GuardNgin_Goes_Backup::settle();
 		$plan = self::plan( $now );
 		if ( null === $plan ) {
-			return array(); // The check before this one says that nobody can look.
+			// The check before this one says that nobody can look. join holes: a known hole can need a backup all the same.
+			$need = self::hole_needs();
+			$out  = '' === $need ? array() : array_filter(
+				GuardNgin_Goes_Backup::items( $need ),
+				static function ( $i ) {
+					return self::ID . 'backup' === $i['id'];
+				}
+			);
+			self::waits_for_backup( $out && '' === GuardNgin_Clean_Proof::alarm() );
+			return array_values( $out );
 		}
 		$timer = GuardNgin_Runner::$timed && ! GuardNgin_Runner::readonly();
+		$asked = GuardNgin_Runner::$asked && ! GuardNgin_Runner::$timed && ! GuardNgin_Runner::readonly(); // join holes
 		$alarm = GuardNgin_Clean_Proof::alarm();
 		$out   = array();
-		$left  = (int) self::left();
+		$halt  = self::halt(); // join holes
+		$seen  = self::watch();
 		$wait  = array(); // Group => name => unit.
 		$need  = '';      // Why a backup is needed now.
 		$order = array_flip( array( 'manager', 'own', 'redirection', 'off', 'unneeded', 'theme' ) );
 		uasort(
 			$plan,
-			static function ( $a, $b ) use ( $order ) {
-				return array( $order[ $a['what'] ], $a['since'], $a['slug'] ) <=> array( $order[ $b['what'] ], $b['since'], $b['slug'] );
+			static function ( $a, $b ) use ( $order, $seen ) {
+				$late = static function ( $u ) use ( $seen ) {
+					// join holes: what did not work comes after the others, and the one of the last time at the very end. Else it would stop them in each night again.
+					return $seen['halt'] && $u['slug'] === $seen['halt']['slug'] ? 2 : ( isset( $seen['bad'][ $u['slug'] ] ) ? 1 : 0 );
+				};
+				return array( $late( $a ), $order[ $a['what'] ], $a['since'], $a['slug'] ) <=> array( $late( $b ), $order[ $b['what'] ], $b['since'], $b['slug'] );
 			}
 		);
 		$out[] = GuardNgin_Redirect_Auto::point( $timer, $alarm );
@@ -1020,12 +1116,13 @@ class GuardNgin_Goes {
 			}
 			$why = self::is_due( $u, $now ) ? self::backup( self::paths( $u ) ) : '';
 			if ( '' !== $why ) {
-				$need = '' === $need ? $why : $need;
+				$need = '' === $need && '' === $halt ? $why : $need; // join holes: what was just put back is newer than every backup. That has time.
 				$u   += array( 'waits' => $why );
-			} elseif ( $timer && $left && '' === $alarm && self::is_due( $u, $now ) && '' === self::stops( $slug, true ) ) {
-				--$left;
+			} elseif ( $timer && '' === $halt && '' === $alarm && self::is_due( $u, $now ) && '' === self::stops( $slug, true ) ) {
 				$out[] = self::goes_now( $u );
 				continue;
+			} elseif ( $asked && '' === $halt && '' === $alarm && self::is_ready( $u, $now ) ) {
+				$u['soon'] = true; // join holes: see after_check().
 			}
 			if ( 'own' === $u['what'] ) {
 				$out[] = GuardNgin_Goes_Own::point( $u, $alarm );
@@ -1034,12 +1131,54 @@ class GuardNgin_Goes {
 			$wait[ $u['what'] ][ $slug ] = $u;
 		}
 		foreach ( $wait as $what => $units ) {
-			$out[] = 'redirection' === $what ? self::redirection( reset( $units ), $alarm ) : self::group( $what, $units, $alarm, $now, $left );
+			$out[] = 'redirection' === $what ? self::redirection( reset( $units ), $alarm ) : self::group( $what, $units, $alarm, $now, $halt );
 		}
+		$need   = '' === $need ? self::hole_needs() : $need; // join holes: one backup for both, so it is asked for in one place.
 		$backup = GuardNgin_Goes_Backup::items( $need );
 		// With an open sign of a break-in nothing goes, so a backup for it has time until the night.
 		self::waits_for_backup( '' === $alarm && in_array( self::ID . 'backup', array_column( $backup, 'id' ), true ) );
 		return array_values( array_filter( array_merge( $out, $backup ) ) );
+	}
+
+	/**
+	 * join holes: can this one go at this moment? Not when the last try has not been long ago: the next night does it.
+	 *
+	 * @param array $u   Unit of plan().
+	 * @param int   $now Time.
+	 * @return bool
+	 */
+	private static function is_ready( $u, $now ) {
+		return '' === $u['stays'] && self::is_due( $u, $now ) && ! GuardNgin_Clean::runs( $u['slug'] ) && ! GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $u['slug'] ) && '' === self::stops( $u['slug'], true );
+	}
+
+	/**
+	 * join holes: a check that a person asked for is over, and it deletes nothing itself. When something can go, the automatic round comes at
+	 * once, and not some hours later. Pressed twice, it is still one round. A round that is at work comes to its end first.
+	 */
+	public static function after_check() {
+		if ( GuardNgin_Runner::readonly() || GuardNgin_Runner::$timed || '' !== GuardNgin_Clean_Proof::alarm() || '' !== self::halt() ) {
+			return;
+		}
+		$now = time();
+		foreach ( (array) self::plan( $now ) as $u ) {
+			if ( self::is_ready( $u, $now ) ) {
+				GuardNgin_Schedule::early( GuardNgin_Schedule::is_at_work() ? 30 : 1 );
+				return;
+			}
+		}
+	}
+
+	/**
+	 * join holes: does a known hole wait for a new backup?
+	 *
+	 * @return string Why, to stand behind "because". Empty = no.
+	 */
+	private static function hole_needs() {
+		if ( ! class_exists( 'GuardNgin_Way_Home' ) ) {
+			return '';
+		}
+		GuardNgin_Way_Home::load();
+		return GuardNgin_Update_Holes::needs_backup();
 	}
 
 	/**
@@ -1098,10 +1237,10 @@ class GuardNgin_Goes {
 	 * @param array  $units Units of plan().
 	 * @param string $alarm What stops every clean-up now.
 	 * @param int    $now   Time.
-	 * @param int    $left  So many more may go now.
+	 * @param string $halt  What stops all of them until the next night.
 	 * @return array Item.
 	 */
-	private static function group( $what, $units, $alarm, $now, $left ) {
+	private static function group( $what, $units, $alarm, $now, $halt ) {
 		$days  = array();
 		$list  = array();
 		$waits = '';
@@ -1124,8 +1263,8 @@ class GuardNgin_Goes {
 				$first = $u['night'];
 			}
 		}
-		$due   = array_keys( $days, '', true );
-		$soon  = '' !== $waits ? 'after the next backup' : ( count( $due ) > $left ? 'in the next days' : 'with the next check' );
+		$halt  = in_array( '', $days, true ) ? $halt : ''; // join holes: the others wait for their own day.
+		$soon  = '' !== $waits ? 'after the next backup' : ( '' !== $halt ? 'in the next night' : ( array_filter( array_column( $units, 'soon' ) ) ? 'in the next minutes' : 'with the next check' ) );
 		$soon  = '' === $alarm ? $soon : 'when the break-in check is all right';
 		$when  = '' === $first || '' !== $alarm ? $soon : ( $same ? 'on ' : 'from ' ) . wp_date( 'j F Y', $first ) . ( $same ? '' : ' on' );
 		$title = array(
@@ -1146,7 +1285,7 @@ class GuardNgin_Goes {
 			$fixes[] = self::FIX . $slug;
 		}
 		$detail = $say[ $what ] . ' ' . GuardNgin_Tools::join( $list, 12 ) . '. GuardNgin makes a copy first and tests the website. Undo works for ' . GuardNgin_Clean::DAYS . ' days.'
-			. ( '' === $alarm ? ( '' === $waits ? '' : ' It waits, because ' . $waits . '.' ) : ' It waits: ' . $alarm );
+			. ( '' === $alarm ? ( '' === $waits . $halt ? '' : ' It waits, because ' . ( '' === $waits ? $halt : $waits ) . '.' ) : ' It waits: ' . $alarm );
 		return GuardNgin_Tools::item( self::ID . self::GROUPS[ $what ], 'ask', $title[ $what ] . $when . ': ' . count( $units ), $detail ) + array( 'who' => 'team', 'fixes' => $fixes );
 	}
 
@@ -1165,11 +1304,12 @@ class GuardNgin_Goes {
 		if ( '' !== $why ) {
 			return GuardNgin_Tools::item( self::ID . 'redirection', isset( $u['waits'] ) ? 'ok' : 'ask', $u['name'] . ' is switched off, and it stays for now', 'It stays, because ' . $why . '.' . ( GuardNgin_Redirect_Move::waits() ? ' GuardNgin asks again in a week, or when somebody changes one of these redirects.' : '' ) ) + array( 'who' => 'team' );
 		}
-		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes by itself' . ( self::is_fast( $u ) ? '' : ' on ' . wp_date( 'j F Y', $u['night'] ) ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. ' . ( '' === $alarm ? 'The button does the same now.' : 'It waits: ' . $alarm ), '' === $alarm ? GuardNgin_Clean_List::FIX . 'redirection' : '' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
+		return GuardNgin_Tools::item( self::ID . 'redirection', 'ok', $u['name'] . ' is switched off and goes ' . ( ! empty( $u['soon'] ) ? 'in the next minutes' : 'by itself' . ( self::is_fast( $u ) ? '' : ' on ' . wp_date( 'j F Y', $u['night'] ) ) ), 'GuardNgin has its redirects since ' . wp_date( 'j F Y', GuardNgin_Redirect_Move::since() ) . '. Before it goes, GuardNgin makes a copy of its list and tests the addresses. ' . ( '' === $alarm ? 'The button does the same now.' : 'It waits: ' . $alarm ), '' === $alarm ? GuardNgin_Clean_List::FIX . 'redirection' : '' ) + array( 'fixes' => array( self::FIX . 'redirection' ) );
 	}
 
 	/**
-	 * After a job: the points say at once how it is now. Only points that are there are changed, a new one comes with the next check.
+	 * After a job: the points say at once how it is now. Only points that are there are changed, a new one comes with the next check. But one
+	 * that did not go has no point of its own any more: then the point about all of its kind is there at once, with the reason. // join holes
 	 *
 	 * @param string $slug Name.
 	 */
@@ -1187,17 +1327,27 @@ class GuardNgin_Goes {
 		$mine  = preg_grep( '~^' . self::ID . '~', $has );
 		$mine  = array_merge( $mine, array_intersect( array( 'updates-inactive', 'updates-not-needed', 'updates-extra-themes' ), $has ) );
 		$name  = GuardNgin_Clean_List::one( $slug )['name'];
+		$here  = self::units(); // join holes
+		$halt  = self::halt();
 		foreach ( $mine as $id ) {
+			$unit = (string) substr( $id, strlen( self::ID ) );
 			if ( isset( $now[ $id ] ) ) {
 				GuardNgin_Runner::replace( 'updates', $now[ $id ] );
+			} elseif ( 0 === strpos( $id, self::ID ) && ( isset( $here[ $unit ] ) || ( null === $here && $unit === $slug ) ) ) {
+				$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $unit );
+				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' is still on this website', '' !== $halt ? ucfirst( $halt ) . '.' : ( $off && 'failed' === $off['why'] ? $off['message'] : 'The reason is in History. GuardNgin looks at it again with the next check.' ) ) );
 			} else {
-				$say = array(
-					self::ID . $slug    => $name . ' is not on this website any more',
+				$gone = self::is( $unit ) ? GuardNgin_Clean_List::one( $unit )['name'] : $name; // join holes: also what went before this one.
+				$say  = array(
+					self::ID . ( self::is( $unit ) ? $unit : $slug ) => $gone . ' is not on this website any more',
 					self::ID . 'weekly' => 'UpdraftPlus makes a backup every week',
-					self::ID . 'backup' => 'No new backup is needed before something is deleted',
+					self::ID . 'backup' => 'No new backup is needed before something is deleted or updated',
 				);
 				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'ok', isset( $say[ $id ] ) ? $say[ $id ] : 'Nothing is left here that goes by itself' ) );
 			}
+		}
+		foreach ( self::GROUPS as $group ) {
+			isset( $now[ self::ID . $group ] ) && GuardNgin_Runner::replace( 'updates', $now[ self::ID . $group ], true );
 		}
 	}
 }

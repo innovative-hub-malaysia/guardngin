@@ -51,7 +51,8 @@ class GuardNgin_Check_Updates {
 	 * @return array
 	 */
 	public static function steps() {
-		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'compare', /* lane 156 */ 'goes', 'ask_org', 'ask_list', 'holes', 'record' );
+		// lane 157: first the holes are asked for, then the list of new versions leaves out what GuardNgin does itself, and "goes" knows what needs a backup.
+		return array( 'ask_core', 'ask_plugins', 'ask_themes', 'ask_org', 'ask_list', 'compare', /* lane 156 */ 'goes', 'holes', 'record' );
 	}
 
 	/**
@@ -135,6 +136,10 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function record() {
 		GuardNgin_Record::look();
+		if ( ! GuardNgin_Runner::readonly() ) { // lane 157
+			GuardNgin_Way_Home::load();
+			GuardNgin_Sight::aside( array( 'GuardNgin_Update_Night', 'plan' ) ); // What it cannot read is no gap in this check.
+		}
 		return array();
 	}
 
@@ -156,6 +161,10 @@ class GuardNgin_Check_Updates {
 	public static function compare() {
 		$t = 'GuardNgin_Tools';
 		require_once ABSPATH . 'wp-admin/includes/update.php';
+		// lane 157
+		GuardNgin_Way_Home::load();
+		GuardNgin_Runner::readonly() || GuardNgin_Sight::aside( array( 'GuardNgin_Update_Same', 'again' ) ); // Without an answer the plan says so.
+		GuardNgin_Update_Points::forget();
 		$all    = GuardNgin_Sight::plugins();
 		$offers = get_site_transient( 'update_plugins' );
 		$new    = isset( $offers->response ) ? (array) $offers->response : array();
@@ -174,7 +183,9 @@ class GuardNgin_Check_Updates {
 		$late = false; // There is an update that does not fit.
 		// Its own update was refused: the point about that says not to install it by hand.
 		$own = GuardNgin_Updates::failure() ? array( GUARDNGIN_BASENAME => 1 ) : array();
-		foreach ( array_diff_key( array_intersect_key( $new, $all ), $own ) as $file => $u ) {
+		// lane 157: GuardNgin closes the known hole in these by itself, so they are no work for a person. What it reads for that is no part of this check.
+		$mine = GuardNgin_Sight::aside( array( 'GuardNgin_Update_Points', 'mine' ) );
+		foreach ( array_diff_key( array_intersect_key( $new, $all ), $own, $mine ) as $file => $u ) {
 			$to = isset( $u->new_version ) ? $u->new_version : '?';
 			if ( self::fits( $all[ $file ]['Name'] . ' ' . $to, $u, $wait ) ) {
 				$list[] = $all[ $file ]['Name'] . ' ' . $all[ $file ]['Version'] . ' > ' . $to;
@@ -183,7 +194,7 @@ class GuardNgin_Check_Updates {
 			}
 		}
 		// Without a list of the plugins there is nothing to say about them. The runner says so.
-		$out[] = ! $all ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
+		$out[] = ! $all || ( $mine && ! $list && ! $late ) ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
 
 		$silent = array();
 		$known  = 0;
@@ -362,6 +373,12 @@ class GuardNgin_Check_Updates {
 	 * @return array
 	 */
 	public static function holes() {
+		// lane 157: which version closes each hole? When there is more to ask than fits into one request, this step comes again.
+		GuardNgin_Way_Home::load();
+		if ( null === GuardNgin_Sight::aside( array( 'GuardNgin_Update_Holes', 'look' ) ) ) {
+			return null;
+		}
+		GuardNgin_Update_Points::forget();
 		$t    = 'GuardNgin_Tools';
 		$next = self::next_core();
 		$by   = array( 'hit' => array(), 'ok' => array(), 'unlisted' => array(), 'private' => array(), 'child' => array(), 'numbers' => array(), 'unclear' => array(), 'unasked' => array() );
@@ -385,7 +402,13 @@ class GuardNgin_Check_Updates {
 				$get = $x['new'] && GuardNgin_Holes::cmp( $x['new'], $fix, $x['after'] ? 'gt' : 'ge' );
 				$say = ( $x['after'] ? 'It needs a version newer than ' . $fix : 'Solved in version ' . $fix ) . '. ' . ( $get ? 'Version ' . $x['new'] . ' is ready: Dashboard > Updates. Backup first.' . $fit : 'WordPress does not offer it here. Get it from the maker, or switch this off.' );
 			}
-			$out[] = $t::item( 'updates-hole-' . sanitize_key( str_replace( '.', '-', $x['kind'] . '-' . ( 'core' === $x['kind'] ? '' : $x['slug'] . '-' ) . ( $fix ? $fix : 'no-fix' ) ) ), 'ask', 'Known security hole: ' . $x['name'] . ' ' . $x['version'], $say . $ids ) + GuardNgin_Ignored::exact( array( $x['ids'] ) );
+			$one   = $t::item( 'updates-hole-' . sanitize_key( str_replace( '.', '-', $x['kind'] . '-' . ( 'core' === $x['kind'] ? '' : $x['slug'] . '-' ) . ( $fix ? $fix : 'no-fix' ) ) ), 'ask', 'Known security hole: ' . $x['name'] . ' ' . $x['version'], $say . $ids ) + GuardNgin_Ignored::exact( array( $x['ids'] ) );
+			// lane 157: what it reads for that is no part of this check.
+			$out[] = GuardNgin_Sight::aside(
+				static function () use ( $one, $x, $fit ) {
+					return GuardNgin_Update_Points::hole( $one, $x + array( 'fit' => $fit ) );
+				}
+			);
 		}
 		if ( ! $by['hit'] && $by['ok'] ) {
 			$out[] = $t::item( 'updates-holes', 'ok', 'No known security holes in ' . count( $by['ok'] ) . ' that could be compared', 'WordPress, plugins and themes, also switched-off ones. Public list: wpvulnerability.net.' );
@@ -408,7 +431,7 @@ class GuardNgin_Check_Updates {
 		if ( $by['unasked'] ) {
 			$out[] = self::silent( $t::item( 'updates-holes-unasked', 'ask', 'Not checked for known holes: ' . count( $by['unasked'] ), $t::join( $by['unasked'], 12 ) . '. ' ) + array( 'unknown' => 'try' ), 'list', 'The public list (wpvulnerability.net) or wordpress.org' );
 		}
-		return array_merge( $out, self::alone() );
+		return array_merge( $out, GuardNgin_Sight::aside( array( 'GuardNgin_Update_Points', 'holes' ) ) /* lane 157 */, self::alone() );
 	}
 
 	/**

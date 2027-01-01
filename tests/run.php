@@ -1,8 +1,8 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost goes address]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image lost goes address update closing both saved]
  *
- * A few need another one before them: watch ignored signs, headers house leftovers logs.
+ * A few need another one before them: watch ignored signs, headers house leftovers logs, holes goes both.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
  *
@@ -82,6 +82,11 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 	if ( is_file( GUARDNGIN_DIR . "includes/class-guardngin-$f.php" ) ) {
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
+}
+// lane 157: the engine for updates. A request of a visitor has only the first file.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
+foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'plugin-list', 'pack', 'update-data', 'update-parts', 'update-pages', 'window', 'update-same', 'update-plan', 'update', 'update-undo', 'update-steps', 'update-calm', 'update-night', 'update-points', 'update-holes', 'update-rocket' ) as $f ) {
+	require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 }
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php'; // lane 153
@@ -285,10 +290,14 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'lost',
 	// lane sender
 	'sender',
+	// lane 157
+	'update', 'closing', 'both',
 	// lane rocket-own
 	'rocket-own',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
+	// lane 157: after it, for the same reason.
+	'saved',
 ) as $f ) {
 	GN_Share::part( $f );
 	require_once __DIR__ . "/test-$f.php"; // lane zoom: "fresh" has brought some of them along.

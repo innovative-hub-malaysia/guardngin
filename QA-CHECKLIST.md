@@ -334,6 +334,39 @@
 - [ ] The same website, its theme keeps letters small on a phone and a page loads an image with http: after one night both are repaired. Stop the web server in the middle of the test (between "half" in the log and its end), and start it again after 6 minutes: the change is tested and stays, or the old value is back
 - [ ] A home page that answers with an error once: no point "The website cannot open its own home page". With an error every time: the point is there
 
+## Known security holes
+
+On a trial website, with an old version of a plugin that has a known hole, a complete backup, and enough memory.
+
+- [ ] Update GuardNgin from the version before: the point says from when on it closes holes. The night before that time installs nothing. The button on the point of the hole works at once
+- [ ] The night after it: the smallest version without a hole is there, not the newest, one line in History, and a button puts the version before back
+- [ ] `wp guardngin updates holes off`, then a night: nothing happens. Update GuardNgin once more: it is still off
+- [ ] Two plugins with a hole and one without: both are updated one after the other, the third one not. A third one with a hole that writes a PHP error on a page that nobody tested: the night ends there
+- [ ] A new website with 15 plugins that are switched off and 8 themes: all of them go, one after the other, with one backup before the first one and none in between. Kill PHP in the middle: it goes on. One of them is needed by a page (stand-in): it comes back, the others wait, and the point names it. The next night they go, and that one is tried last
+- [ ] A plugin that has been off for two days, and a fresh backup: press "Check and fix" twice. The point says "in the next minutes", one round comes, and the plugin is gone some minutes later
+- [ ] Five plugins with a hole, WooCommerce and WP Rocket (the stand-in): three in the first night, two in the next, then WooCommerce alone, then WP Rocket alone. Each morning the overview says how many there are and the last night, a click on it opens "Updates", and there each one has its night. None of them is in "plugins have a new version". The button "Update now" of one that waits installs it at once, and so does `wp guardngin updates install plugin:...`. The night still does three. With too little memory the button is not there. Delete the backup history while the page is open, then press it: nothing is installed, and the answer says what to do
+- [ ] `wp guardngin updates days --add=` with the date of this night, then a night: nothing is installed, and the point names the day. Take the day out: the next night installs it
+- [ ] WooCommerce with more than 64 MB in its tables and a backup of two days ago: nothing is installed, no line in History, and the point says that a backup is missing. Make a backup: the next night installs it
+- [ ] The stand-in for WP Rocket needs more than a minute in `rocket_upgrader()`: the version before is back. The same a week later: now the point has a button, and no night tries it again
+- [ ] Undo of the stand-in for WP Rocket: the older version is there, the saved pages stay and are made new one by one
+- [ ] A theme with a hole: no button, and the point says where to update it
+- [ ] Change a file of a plugin with a hole after the last backup: one new backup is made, and the plugin is updated in the night after it. Change the file again every day, or let the backup fail: after two days at the latest it is updated all the same
+- [ ] GuardNgin is new, a plugin has a hole and there is no backup: the first check makes the backup, and the first night closes the hole
+- [ ] An old file manager and two other plugins with a hole, no backup: one backup is made, also by day, never two. The file manager is deleted and not updated, and its point says so. The other two are updated in the night
+- [ ] Undo of that file manager: it is back with its old version, and the next night updates it. GuardNgin does not delete it again
+- [ ] Something to delete and WooCommerce with a hole in the same night: an hour lies between them, whichever comes first
+- [ ] `kill -9` in the middle of a deletion: two minutes later it is finished or everything is back, and only then the next update begins
+- [ ] A test plugin whose new version has a fatal error, a white page or an endless loop: the version before is back within a minute, no red point, one line for the team
+- [ ] Kill PHP (`kill -9`) at every step of an update: the next visitor opens the website, with the old or the new version complete. Nothing stays in `wp-content/guardngin/update`, and `wp-content/fatal-error-handler.php` is gone
+- [ ] The same with two updates at once, one in wp-admin and one on the command line: one of them waits or says why not
+- [ ] PHP with too little memory, no backup, a backup of 9 days ago, a plugin with one changed line, a plugin in a network of websites: nothing is installed by itself, and the point says the reason
+- [ ] A new version that needs a newer PHP than there is: nothing changes, and the point says to ask the hosting company
+- [ ] WooCommerce with a hole, on a website with a product: cart and checkout are looked at, the new version is there, and its database step has not begun, also not after some pages in wp-admin. The button does it
+- [ ] A plugin whose hole has no new version: "Switch off" with a form of it on the home page: it is on again, and the text names the form. Without the form: it stays off. Kill PHP in between: it is on again two minutes later
+- [ ] A stand-in for WP Rocket that empties its folder in `rocket_upgrader()`: after the update the saved pages are there, their styles load, and they get new one by one. Stop the web server in the middle: the old copies stay, and it goes on later. Kill PHP inside the window: `advanced-cache.php`, `.htaccess` and the config file are the ones of before
+- [ ] The real WP Rocket, on a website of our own with its own licence, with a person watching: the saved pages stay, no page answers with an error after the window, and no line in History or in the log has the address of the package
+- [ ] WP Rocket without a valid licence: under "Needs you now", with one next step (the licence) and "Check again", no button that switches it off. A hole in WP Rocket that no version closes: a notice, and after a night with a new version it is a point again
+
 ## The page during an update
 
 - [ ] Press "Use the GuardNgin page", put a file `.maintenance` with `<?php $upgrading = time();` into the public folder, and open the website in a private window, on a desktop and on a phone: the page with the logo, both buttons open the right number. `curl -I`: 503, `Retry-After`, `no-store`

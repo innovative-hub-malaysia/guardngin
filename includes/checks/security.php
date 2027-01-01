@@ -630,6 +630,16 @@ class GuardNgin_Check_Security {
 	}
 
 	/**
+	 * join holes: is this all code of the file that ManageWP writes into mu-plugins? Wherever it lies now.
+	 *
+	 * @param string $file Path of the file.
+	 * @return bool
+	 */
+	public static function is_worker( $file ) {
+		return GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::ask( 'filesize', $file ) < 20000 && self::WRITTEN['0-worker.php'][2] === self::code( GuardNgin_Sight::text( $file ) );
+	}
+
+	/**
 	 * The firewall that a loader file belongs to. Every line of code must be one that this firewall writes: a name or
 	 * a comment proves nothing, and one line more is enough to hide a hack.
 	 *

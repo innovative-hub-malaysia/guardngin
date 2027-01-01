@@ -1522,6 +1522,30 @@ group( 'redirect: after the move', static function () {
 		} while ( 'test' === $m::state()['phase'] );
 		return $r;
 	};
+	// join holes: every piece of the test writes a new time, so the day in moves() counts from the beginning.
+	$old = time() - 25 * HOUR_IN_SECONDS;
+	$set = static function ( $begun ) use ( $m ) {
+		update_option( $m::STATE, array( 'begun' => $begun ) + $m::state() );
+	};
+	$run( array( array() ) );
+	delete_option( $m::STATE );
+	$m::start( array() );
+	same( 'begun: now', array( 'now', true ), array( $m::moves(), abs( $m::state()['begun'] - time() ) < 5 ) );
+	$set( $old );
+	$m::part();
+	$is = $m::state();
+	same( 'begun: a piece of the test keeps it, and after a day it does not count', array( $old, true, '' ), array( $is['begun'], $is['time'] > $old, 'done' === $is['phase'] ? '' : $m::moves() ) );
+	foreach ( array( 'the day before' => array( $old, true ), 'two weeks before' => array( time() - 2 * WEEK_IN_SECONDS, false ), 'a clock that was wrong' => array( time() + DAY_IN_SECONDS, false ) ) as $name => $x ) {
+		$run( array( array() ) );
+		$set( $x[0] );
+		$m::start( array() );
+		same( "begun: it begins again, $name", $x[1], $x[0] === $m::state()['begun'] );
+	}
+	$GLOBALS['options']['active_plugins'] = array();
+	$m::part();
+	same( 'begun: broken off, and the next try knows it', 'stuck', $m::state()['phase'] );
+	same( 'begun: still there', true, $m::state()['begun'] > 0 );
+	delete_option( $m::STATE );
 	// Two in the list, and the second one never had any work.
 	$list = $run( array( array(), array( 'action_data' => '/n2/' ) ) );
 	same( 'one of two: counted', array( 2, 1, 0 ), array( count( $list['rows'] ), $list['never'], $list['off'] ) );

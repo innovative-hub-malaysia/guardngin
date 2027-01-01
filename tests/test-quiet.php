@@ -25,6 +25,8 @@ function quiet_request() {
 	GuardNgin_Rules::init();
 	GuardNgin_Record::init();
 	GuardNgin_Watch::init();
+	defined( 'GUARDNGIN_FILE' ) || define( 'GUARDNGIN_FILE', dirname( __DIR__ ) . '/guardngin.php' );
+	GuardNgin_Way_Home::init(); // lane 157
 }
 
 /**

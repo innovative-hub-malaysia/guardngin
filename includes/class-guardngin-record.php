@@ -222,6 +222,9 @@ class GuardNgin_Record {
 		if ( '' === $from || self::readonly() ) {
 			return;
 		}
+		if ( class_exists( 'GuardNgin_Update', false ) && $key === GuardNgin_Update::$now ) {
+			return; // lane 157: an update with a way back writes its own line, with its end.
+		}
 		if ( ! self::$mine ) {
 			// After WordPress has put a broken plugin back (10), before it throws the copy away (100).
 			add_action( 'shutdown', GuardNgin_Quiet::hook( array( __CLASS__, 'shutdown' ) ), 50 );

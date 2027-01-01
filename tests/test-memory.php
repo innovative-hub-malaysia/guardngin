@@ -29,7 +29,6 @@ function memory_seen( $set, $before = '', $after = '', $own = '', $see = 'guardn
 		function plugin_dir_url( $f ) { return "https://www.example.com/wp-content/plugins/guardngin/"; }
 		function plugin_basename( $f ) { return "guardngin/guardngin.php"; }
 		function register_activation_hook() {}
-		function register_deactivation_hook() {}
 		require __DIR__ . "/stubs.php";
 		' . $before . '
 		require ' . var_export( GUARDNGIN_DIR . 'guardngin.php', true ) . ';

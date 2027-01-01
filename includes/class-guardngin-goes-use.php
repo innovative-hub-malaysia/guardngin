@@ -32,6 +32,9 @@ class GuardNgin_Goes_Use {
 	/** Pictures and the like, which a file manager makes by itself in its own folder. */
 	const SMALL = '~\.(?:png|jpe?g|gif|webp|svg|ico|tmb|tmp)$|(?:^|/)\.(?:tmb|tmp|trash|quarantine|gitignore|htaccess)(?:/|$)~i';
 
+	/** join holes: the log that PHP itself writes into the folder in which it runs. */
+	const LOGS = array( 'error_log', 'php_errorlog', 'debug.log' );
+
 	// ---------------------------------------------------------------- The folder.
 
 	/**
@@ -66,12 +69,38 @@ class GuardNgin_Goes_Use {
 				if ( $is_dir || '' === $name || preg_match( self::TEXTS, $name ) || ( 'manager' === $u['what'] && preg_match( self::SMALL, $name ) ) ) {
 					continue;
 				}
-				if ( filemtime( $path . '/' . $name ) > $from + DAY_IN_SECONDS ) {
+				if ( filemtime( $path . '/' . $name ) > $from + DAY_IN_SECONDS && ! self::is_log( $path . '/' . $name ) ) {
 					$late[] = $name;
 				}
 			}
 		}
 		return $late ? 'somebody wrote into its folder later, and nobody knows what that is: ' . GuardNgin_Tools::join( $late, 3 ) : '';
+	}
+
+	/**
+	 * join holes: is this only the log of PHP? It goes into the copy with the folder. With code of PHP in it, it can be something else that
+	 * has this name, so it counts like every other file.
+	 *
+	 * @param string $file Path. No link: GuardNgin_Clean_Files::paths() has looked.
+	 * @return bool
+	 */
+	private static function is_log( $file ) {
+		if ( ! in_array( basename( $file ), self::LOGS, true ) ) {
+			return false;
+		}
+		$size = GuardNgin_Sight::ask( 'filesize', $file );
+		$end  = '';
+		if ( ! is_int( $size ) || $size > GuardNgin_Clean_Files::SIZE ) {
+			return false; // Too large for a copy, so nobody has to read it.
+		}
+		for ( $at = 0; $at < $size; $at += MB_IN_BYTES ) { // In parts, because it can be larger than the memory of PHP.
+			$part = GuardNgin_Sight::ask( 'file_get_contents', $file, false, null, $at, MB_IN_BYTES );
+			if ( ! is_string( $part ) || false !== strpos( $end . $part, '<?' ) ) {
+				return false;
+			}
+			$end = substr( $part, -1 );
+		}
+		return true;
 	}
 
 	/**

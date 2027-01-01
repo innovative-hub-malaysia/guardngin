@@ -171,6 +171,8 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Output::GONE ); // lane zoom
 					wp_clear_scheduled_hook( GuardNgin_Output::DUE ); // lane 155
 					wp_clear_scheduled_hook( GuardNgin_Bar::COMMENTS ); // lane 153
+					wp_clear_scheduled_hook( 'guardngin_update_night' ); // lane 157
+					wp_clear_scheduled_hook( 'guardngin_update_pages' ); // lane 157
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -540,6 +542,8 @@ class GuardNgin_Schedule {
 			GuardNgin_Watch::sign_again();
 			$was = isset( $all[ self::VERSION ] ) ? $all[ self::VERSION ] : '0';
 			self::forget_leftovers();
+			// lane 157: known holes are closed by itself, and this is when that came to the website, see GuardNgin_Update_Holes. Written once.
+			get_option( 'guardngin_update_holes' ) || update_option( 'guardngin_update_holes', array( 'start' => time() ), true );
 			if ( version_compare( $was, '1.3.8', '<' ) ) {
 				guardngin_load_checks();
 				GuardNgin_Cache_Rule::forget_refusals();
@@ -670,7 +674,7 @@ class GuardNgin_Schedule {
 	 *
 	 * @return DateTimeZone The one of WordPress when nobody knows a better one.
 	 */
-	private static function here() {
+	public static function here() { // lane 157: public, for the days without updates.
 		$zone = self::zone();
 		return $zone ? $zone : wp_timezone();
 	}
@@ -1300,6 +1304,17 @@ class GuardNgin_Schedule {
 	private static function round() {
 		$round = get_option( 'guardngin_round' );
 		return is_array( $round ) && ! empty( $round['started'] ) && ( ! isset( $round['kind'] ) || $round['kind'] ) ? $round : null;
+	}
+
+	/**
+	 * join holes: is a round of the timer at work? Its timer alone says nothing: a repair of a person's check uses it too, see go_on().
+	 *
+	 * @return bool
+	 */
+	public static function is_at_work() {
+		GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		self::read_timers();
+		return self::round() && wp_next_scheduled( self::PART );
 	}
 
 	/**

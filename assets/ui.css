@@ -133,6 +133,10 @@
 /* An open row and what is under it are one surface. */
 .gn details:not([open]) > summary.gn-row:hover { background: #F6F7FA; }
 .gn summary.gn-row:focus-visible { outline-offset: -3px; border-radius: var(--gn-radius-card); }
+/* lane 157: a row that leads to an area. */
+.gn a.gn-row { text-decoration: none; }
+.gn a.gn-row:hover { background: #F6F7FA; }
+.gn a.gn-row:focus-visible { outline-offset: -3px; border-radius: var(--gn-radius-card); }
 .gn-nosign, .gn-pic { width: 24px; flex: none; }
 .gn-pic { display: grid; place-items: center; }
 .gn-ic { color: var(--gn-text-2); }

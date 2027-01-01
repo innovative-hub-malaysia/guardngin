@@ -21,7 +21,7 @@ const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_
 const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
-const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
+const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'updates-hole-* (licence of WP Rocket)', 'updates-hole-* (not offered)', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
 	// lane quiet
 	'errors-php-now', 'errors-php-now (forms)', 'errors-php-now (saved)', 'errors-php-now (again and again)', 'forms-config-* (address)', 'pictures-space (used up)',
 	// lane memory
@@ -115,6 +115,11 @@ const GN_TITLES = array(
 	'settings-address (no https)' => array( 'Site address: {url} | Both addresses are the same, but they do not start with https.' ),
 	'security-ssl (bad and not used)' => array( 'The SSL certificate is not valid | {why} After that GuardNgin changes the website to https.' ),
 	'security-https-redirect (elsewhere)' => array( 'http does not lead to https | It leads to another address: {url}. {more}' ),
+	// lane 157: they stand before the row for all other holes. Nobody can do anything about the last one, so it is not "now".
+	'updates-hole-* (licence of WP Rocket)' => array( 'Known security hole: {name} {version} | {more} Next step: open Settings > WP Rocket, {rest}' ),
+	'updates-hole-* (not offered)' => array( 'Known security hole: {name} {version} | {more} Get it from the maker, and install it under {rest}' ),
+	'updates-hole-* (page cache)' => array( 'Known security hole: {name} {version} | {more} GuardNgin looks again every night, {rest}' ),
+	'updates-hole-* (goes)' => array( 'Known security hole: {name} {version} | GuardNgin deletes this plugin by itself, {rest}' ), // join holes
 );
 
 /** Ids of the plugin with a part that the list does not show. Id in the list => more ids. */

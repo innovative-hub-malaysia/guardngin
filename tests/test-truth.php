@@ -56,6 +56,8 @@ const GN_UNKNOWN = '~could not|cannot|not checked|not read\b|not tested|not know
 
 /** These say that something is wrong here. They were found, so they are no gap in what GuardNgin knows. Beginnings of titles. */
 const GN_FOUND = array(
+	'GuardNgin cannot install updates here', // lane 157
+	'GuardNgin cannot close known security holes by itself here', // lane 157
 	'GuardNgin could not update itself',
 	'GuardNgin cannot update itself',
 	'GuardNgin cannot look for new versions',

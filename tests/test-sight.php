@@ -500,6 +500,9 @@ function sight_direct() {
 		// lane redirect
 		'GuardNgin_Quiet catches it. Then the page comes as it does without GuardNgin' => 'redirects.init:define redirects.send:define redirects.say_page:headers_sent redirects.say_page:header',
 		'Right before PHP reads the same file. The names are in this function'      => 'redirects.load:is_file redirects.is_guard:is_file redirects.load:ucwords',
+		// lane 157
+		'WordPress does not start without them, and this runs while it starts'      => 'way-home.init:is_dir way-home.half:is_file',
+		'Only the own update of GuardNgin waits here, and begin() has asked before' => 'way-home.before:sleep',
 		'Only text. The line before asks whether PHP has it'                       => 'redirects.small:mb_convert_case',
 		'What it cannot open stops it, and then the careful answer counts'          => 'forms.timer_and_mail:new RecursiveIteratorIterator|forms.timer_and_mail:new RecursiveDirectoryIterator',
 	);

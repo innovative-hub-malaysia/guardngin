@@ -358,7 +358,7 @@ group( 'goes: what can go, and what never', static function () {
 	goes_end();
 } );
 
-group( 'goes: what was off before goes at once, the rest after 24 hours', static function () {
+group( 'goes: what was not in use before goes at once, the rest after 24 hours', static function () {
 	goes_ready();
 	$file = 'old-slider/old-slider.php';
 	$may  = static function () {
@@ -394,15 +394,42 @@ group( 'goes: what was off before goes at once, the rest after 24 hours', static
 	};
 	delete_option( GuardNgin_Goes::WATCH );
 	same( 'first: nobody has looked yet', GuardNgin_Goes::NO . 'GuardNgin has not looked at it yet.', $say() );
-	same( 'first: the first look is enough for a plugin that was off before. Nobody knows when the theme was changed', array( true, false ), $look( 0 ) );
+	same( 'first: the first look is enough for what was not in use before, the theme too', $yes, $look( 0 ) );
 	goes_hour( false );
-	same( 'first: by day too', array( true, false ), $may() );
+	same( 'first: by day too', $yes, $may() );
 	goes_hour( true );
-	same( 'first: the themes wait, and GuardNgin says why and until when', 1, preg_match( '~^It does not go by itself yet: GuardNgin waits 24 hours, in case somebody changed the theme of this website only for a moment\. It goes by itself on \d+ \w+ 20\d\d\.$~D', GuardNgin_Goes::asks( 'theme-old-look' ) ) );
-	delete_option( GuardNgin_Goes::WATCH );
-	same( 'first: 23 hours later the themes still wait', array( true, false ), $look( 23, 0 ) );
-	delete_option( GuardNgin_Goes::WATCH );
-	same( 'first: 24 hours later they go', $yes, $look( 24, 0 ) );
+
+	// Themes at the first look.
+	$mods  = 'theme_mods_old-look';
+	$theme = static function () use ( $look ) {
+		delete_option( GuardNgin_Goes::WATCH );
+		return $look( 0 )[1];
+	};
+	foreach ( array( 'an hour' => array( 1, false ), '23 hours' => array( 23, false ), '25 hours' => array( 25, true ) ) as $name => $one ) {
+		$files( $one[0] );
+		same( 'theme, first look: it came ' . $name . ' before', $one[1], $theme() );
+		$files( 48 );
+		$GLOBALS['options'][ $mods ] = array( 'sidebars_widgets' => array( 'time' => time() - $one[0] * HOUR_IN_SECONDS, 'data' => array() ) );
+		same( 'theme, first look: it was the active one until ' . $name . ' before', $one[1], $theme() );
+		if ( 1 === $one[0] ) {
+			same( 'theme, first look: and GuardNgin says why, and until when', 1, preg_match( '~^It does not go by itself yet: somebody put it here, updated it or used it as the theme of this website less than 24 hours ago\. It goes by itself on \d+ \w+ 20\d\d\.$~D', GuardNgin_Goes::asks( 'theme-old-look' ) ) );
+			$look( 0 );
+			same( 'theme, first look: the 24 hours begin with the change, also at the next look', time() - HOUR_IN_SECONDS, GuardNgin_Goes::watch()['units']['theme-old-look']['since'] );
+		}
+		unset( $GLOBALS['options'][ $mods ] );
+	}
+	foreach ( array( 'no time' => array( 'sidebars_widgets' => array( 'data' => array() ) ), 'a time of next week' => array( 'sidebars_widgets' => array( 'time' => time() + WEEK_IN_SECONDS ) ), 'no list' => 'x' ) as $name => $value ) {
+		$GLOBALS['options'][ $mods ] = $value;
+		same( 'theme, first look: nobody knows its time (' . $name . '), so it goes', true, $theme() );
+	}
+	unset( $GLOBALS['options'][ $mods ] );
+	$dir = WP_CONTENT_DIR . '/themes/old-look';
+	rename( $dir, $dir . '-away' );
+	clearstatcache();
+	$theme();
+	same( 'theme, first look: nobody can read how old its files are, so it waits', true, abs( GuardNgin_Goes::watch()['units']['theme-old-look']['since'] - time() ) < 5 );
+	rename( $dir . '-away', $dir );
+	clearstatcache();
 
 	// Files that are new here at the first look.
 	foreach ( array( 'an hour' => array( 1, false ), '23 hours' => array( 23, false ), '25 hours' => array( 25, true ) ) as $name => $one ) {
@@ -435,7 +462,7 @@ group( 'goes: what was off before goes at once, the rest after 24 hours', static
 	$before();
 	same( 'later: off or here since the last look, so it waits', $no, $look( 0 ) );
 	same( 'later: and the command line says until when', 1, preg_match( '~^It does not go by itself yet: somebody switched it on or off, put it here or updated it less than 24 hours ago\. It goes by itself on \d+ \w+ 20\d\d\.$~D', GuardNgin_Goes::asks( GOES_OFF ) ) );
-	same( 'later: the same for a theme', 1, preg_match( '~: GuardNgin waits 24 hours, in case somebody changed the theme of this website only for a moment\. It goes ~', GuardNgin_Goes::asks( 'theme-old-look' ) ) );
+	same( 'later: the same for a theme', 1, preg_match( '~: somebody put it here, updated it or used it as the theme of this website less than 24 hours ago\. It goes ~', GuardNgin_Goes::asks( 'theme-old-look' ) ) );
 	same( 'later: a click does not wait', '', GuardNgin_Goes::stops( GOES_OFF, false ) );
 	$before();
 	same( 'later: 23 hours', $no, $look( 23, 0 ) );
@@ -459,20 +486,32 @@ group( 'goes: what was off before goes at once, the rest after 24 hours', static
 	// The first look of this version, and GuardNgin itself was here before.
 	$GLOBALS['options'][ GuardNgin_Schedule::LAST ] = array( 'weekly' => time() - DAY_IN_SECONDS );
 	delete_option( GuardNgin_Goes::WATCH );
-	same( 'known: also at the first look of this version', $no, $look( 0 ) );
+	same( 'known: also at the first look of this version', array( false, true ), $look( 0 ) );
 	delete_option( GuardNgin_Events::OPTION );
 	delete_option( GuardNgin_Goes::WATCH );
 	$GLOBALS['options']['recently_activated'] = array( $file => time() - HOUR_IN_SECONDS );
-	same( 'known: only WordPress remembers the click', $no, $look( 0 ) );
+	same( 'known: only WordPress remembers the click', array( false, true ), $look( 0 ) );
 	// GuardNgin has just come.
 	delete_option( GuardNgin_Goes::WATCH );
 	unset( $GLOBALS['options'][ GuardNgin_Schedule::LAST ] );
-	same( 'new here: switched off an hour before GuardNgin came, so it waits', array( false, time() - HOUR_IN_SECONDS ), array( $look( 0 )[0], GuardNgin_Goes::watch()['units'][ GOES_OFF ]['since'] ) );
+	same( 'new here: switched off an hour before GuardNgin came, so it waits', array( false, $GLOBALS['options']['recently_activated'][ $file ] ), array( $look( 0 )[0], GuardNgin_Goes::watch()['units'][ GOES_OFF ]['since'] ) );
 	delete_option( GuardNgin_Goes::WATCH );
 	$GLOBALS['options']['recently_activated'] = array( $file => time() - 25 * HOUR_IN_SECONDS );
 	same( 'new here: switched off 25 hours before GuardNgin came', array( true, 1 ), array( $look( 0 )[0], GuardNgin_Goes::watch()['units'][ GOES_OFF ]['since'] ) );
 	$GLOBALS['options'][ GuardNgin_Schedule::LAST ] = array( 'weekly' => time() );
-	same( 'new here: and it stays so after the first round', array( true, false ), $look( 0 ) );
+	same( 'new here: and it stays so after the first round', $yes, $look( 0 ) );
+	// A theme that came back today, with the word of last year that it was replaced.
+	$old = $GLOBALS['themes']['old-look'];
+	unset( $GLOBALS['themes']['old-look'] );
+	$look( 0 );
+	$GLOBALS['themes']['old-look'] = $old;
+	$GLOBALS['options'][ $mods ]   = array( 'sidebars_widgets' => array( 'time' => time() - 20 * HOUR_IN_SECONDS ) );
+	$GLOBALS['options'][ GuardNgin_Goes::WATCH ]['from'] = 1;
+	same( 'later: a theme that was the active one until 20 hours ago', array( false, time() - 20 * HOUR_IN_SECONDS ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['since'] ) );
+	unset( $GLOBALS['options'][ GuardNgin_Goes::WATCH ]['units']['theme-old-look'] );
+	$GLOBALS['options'][ $mods ]['sidebars_widgets']['time'] = time() - 365 * DAY_IN_SECONDS;
+	same( 'later: put here now, and replaced a year ago, so it waits', array( false, time() ), array( $look( 0 )[1], GuardNgin_Goes::watch()['units']['theme-old-look']['since'] ) );
+	unset( $GLOBALS['options'][ $mods ] );
 
 	// On and off between two looks.
 	delete_option( GuardNgin_Goes::WATCH );
@@ -497,8 +536,14 @@ group( 'goes: what was off before goes at once, the rest after 24 hours', static
 	delete_option( GuardNgin_Goes::WATCH );
 	$look( 0 );
 	GuardNgin_Goes::switched();
-	same( 'switched: another theme, so all of them wait', array( true, false ), $may() );
+	same( 'switched: another theme, and nobody knows which one it was, so all of them wait', array( true, false ), $may() );
 	same( 'switched: also after the next look', array( true, false ), $look( 0 ) );
+	delete_option( GuardNgin_Goes::WATCH );
+	$look( 0 );
+	GuardNgin_Goes::switched( '', array( 'new-look', 'new-look' ) );
+	same( 'switched: another theme was the active one, so this one does not wait', $yes, $may() );
+	GuardNgin_Goes::switched( '', array( 'kid', 'old-look' ) );
+	same( 'switched: its child was the active one', array( true, false ), $may() );
 
 	// Nobody looked for some days, or the clock is wrong.
 	delete_option( GuardNgin_Goes::WATCH );
@@ -698,6 +743,42 @@ group( 'goes: the folder itself', static function () {
 	};
 	same( 'folder: a file that came days later can be from a visitor, or from a break-in', array( true, true ), array( false !== strpos( $late( 'inc/new.php' ), 'inc/new.php' ), false !== strpos( $late( 'cv.pdf' ), 'somebody wrote into its folder later' ) ) );
 	same( 'folder: a translation, a text about it, and a file of the same day', array( '', '', '' ), array( $late( 'languages/old-slider-ms.mo' ), $late( 'readme.txt' ), $late( 'inc/new.php', HOUR_IN_SECONDS ) ) );
+	// The log of PHP itself.
+	$log = static function ( $file, $text, $path = 'plugins/old-slider', $slug = GOES_OFF ) {
+		goes_site( array(), array( "$path/$file" => $text ) );
+		touch( WP_CONTENT_DIR . "/$path/$file", time() + 3 * DAY_IN_SECONDS );
+		clearstatcache();
+		return GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( $slug ) );
+	};
+	$line = "[01-Jan-2027 10:00:00 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function add_action() in /home/x/functions.php:12\n";
+	foreach ( array( 'error_log', 'php_errorlog', 'debug.log', 'inc/error_log' ) as $file ) {
+		same( "folder: $file is only the log of PHP", '', $log( $file, $line ) );
+		same( "folder: $file with code in it can be anything", true, false !== strpos( $log( $file, $line . '<?php eval( $_POST[1] );' ), basename( $file ) ) );
+	}
+	same( 'folder: the log in a theme', '', $log( 'error_log', $line, 'themes/old-look', 'theme-old-look' ) );
+	same( 'folder: an empty log', '', $log( 'error_log', '' ) );
+	same( 'folder: a log of 3 MB', '', $log( 'error_log', str_repeat( $line, 25000 ) ) );
+	same( 'folder: code at its very end, and where two parts of it meet', array( true, true ), array( '' !== $log( 'error_log', str_repeat( $line, 25000 ) . '<?' ), '' !== $log( 'error_log', str_repeat( 'x', MB_IN_BYTES - 1 ) . '<?' . $line ) ) );
+	same( 'folder: short code', true, '' !== $log( 'error_log', $line . '<?=`$_GET[1]`?>' ) );
+	same( 'folder: other names are no log', array( true, true, true, true ), array( '' !== $log( 'error_log.php', $line ), '' !== $log( 'my-error_log', $line ), '' !== $log( 'error_log/x.txt', $line ), '' !== $log( 'access.log', $line ) ) );
+	$log( 'error_log', $line );
+	file_put_contents( WP_PLUGIN_DIR . '/old-slider/cv.pdf', 'x' );
+	touch( WP_PLUGIN_DIR . '/old-slider/cv.pdf', time() + 3 * DAY_IN_SECONDS );
+	clearstatcache();
+	same( 'folder: a log and a file of somebody, so it stays for that one', 'somebody wrote into its folder later, and nobody knows what that is: cv.pdf', GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ) );
+	rename( WP_PLUGIN_DIR . '/old-slider/error_log', WP_PLUGIN_DIR . '/old-slider/away' );
+	unlink( WP_PLUGIN_DIR . '/old-slider/cv.pdf' );
+	symlink( WP_PLUGIN_DIR . '/old-slider/away', WP_PLUGIN_DIR . '/old-slider/error_log' );
+	same( 'folder: a link with this name', 0, strpos( GuardNgin_Goes_Use::folder( GuardNgin_Goes::unit( GOES_OFF ) ), 'GuardNgin cannot copy it' ) );
+	$log( 'error_log', $line );
+	goes_days();
+	goes_backup();
+	GuardNgin_Goes::$older = 4 * DAY_IN_SECONDS;
+	$r = GuardNgin_Clean::start( GOES_OFF, true );
+	same( 'folder: with a log it goes', array( true, GOES_GONE ), array( $r['ok'], goes_is( 'plugins/old-slider' ) ) );
+	goes_undo( GOES_OFF );
+	same( 'folder: and the log was in the copy', $line, file_get_contents( WP_PLUGIN_DIR . '/old-slider/error_log' ) );
+
 	$late( 'inc/new.php' );
 	goes_days();
 	goes_backup();
@@ -1122,6 +1203,14 @@ group( 'goes: the old plugin Redirection', static function () {
 	same( 'redirection: on the same day, when its addresses are tested', array( '', '' ), array( GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
 	$item = goes_point( 'updates-goes-redirection' );
 	same( 'redirection: and the timer does it', array( 'fix', 'clean-redirection', 'The old plugin Redirection goes now: its redirects are in GuardNgin' ), array( $item['status'], $item['fix'], $item['title'] ) );
+	GuardNgin_Runner::$timed = false;
+	GuardNgin_Runner::$asked = true;
+	$GLOBALS['cron']         = array( GuardNgin_Schedule::HOOK => time() + 9 * HOUR_IN_SECONDS );
+	$item                    = goes_point( 'updates-goes-redirection' );
+	GuardNgin_Goes::after_check();
+	same( 'redirection: a person checks, and it goes right after that', array( 'Redirection is switched off and goes in the next minutes', 'The old plugin Redirection goes in the next minutes', true ), array( $item['title'], GuardNgin_Words::look( 'updates-goes-redirection', $item['title'] )['text'], $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] <= time() + MINUTE_IN_SECONDS ) );
+	GuardNgin_Runner::$asked = false;
+	GuardNgin_Runner::$timed = true;
 	$GLOBALS['options'][ GuardNgin_Redirect_Move::STATE ]['proved'] = 0;
 	$no = 'Nothing was deleted, because GuardNgin still tests its addresses.';
 	same( 'redirection: not before they are tested, also not with the button', array( $no, $no ), array( GuardNgin_Goes::stops( 'redirection', true ), GuardNgin_Goes::stops( 'redirection', false ) ) );
@@ -1279,45 +1368,151 @@ function goes_night( $kill = '' ) {
 	return array_values( array_diff( $was, $all() ) );
 }
 
-group( 'goes: at most 4 in one night', static function () {
-	$many = array();
-	foreach ( range( 1, 11 ) as $n ) {
+group( 'goes: all of them in one night', static function () {
+	$many   = array();
+	$themes = array();
+	foreach ( range( 1, 14 ) as $n ) {
 		$many[ "old-$n/old-$n.php" ] = "Old $n";
 	}
-	foreach ( array( '', 'copied', 'folder moved', 'drop' ) as $kill ) {
-		$say = '' === $kill ? '' : ", and PHP is killed at '$kill'";
-		goes_ready( $many );
-		$n = array();
-		for ( $night = 1; $night <= 4; $night++ ) {
-			$n[] = count( goes_night( $kill ) );
-			$n[] = count( goes_night( $kill ) ); // The same night once more: a second round, or a person who checks.
-			foreach ( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] as $key => $job ) {
-				$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['made'] -= DAY_IN_SECONDS;
-			}
-			$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array_map( static function ( $l ) {
-				return array( 'time' => $l['time'] - DAY_IN_SECONDS ) + $l;
-			}, $GLOBALS['options'][ GuardNgin_Fixes::LOG ] );
+	foreach ( range( 1, 7 ) as $n ) {
+		$themes[ "themes/old-look-$n/style.css" ]  = "/*\nTheme Name: Old Look $n\n*/";
+		$themes[ "themes/old-look-$n/index.php" ] = '<?php';
+	}
+	$site = static function () use ( $many, $themes ) {
+		goes_site( $many, $themes );
+		foreach ( range( 1, 7 ) as $n ) {
+			$GLOBALS['themes'][ "old-look-$n" ] = new Goes_Theme( "old-look-$n", "Old Look $n" );
 		}
-		same( "a night: 12 plugins and a theme$say", array( 4, 0, 4, 0, 4, 0, 1, 0 ), $n );
+		goes_days();
+		goes_backup();
+		$GLOBALS['hooks'] = array();
+	};
+	// A day later: what was tried is not of this night any more.
+	$later = static function () {
+		$log = GuardNgin_Fixes::log();
+		update_option( GuardNgin_Runner::HISTORY, array( array( 'time' => time(), 'kind' => 'daily', 'log' => $log ? end( $log )['key'] : '', 'problems' => array() ) ) );
+		if ( ! empty( $GLOBALS['options'][ GuardNgin_Goes::WATCH ]['halt'] ) ) {
+			$GLOBALS['options'][ GuardNgin_Goes::WATCH ]['halt']['time'] -= DAY_IN_SECONDS;
+		}
+		foreach ( isset( $GLOBALS['options'][ GuardNgin_Fixes::OFF ] ) ? $GLOBALS['options'][ GuardNgin_Fixes::OFF ] : array() as $id => $off ) {
+			$GLOBALS['options'][ GuardNgin_Fixes::OFF ][ $id ]['until'] -= DAY_IN_SECONDS;
+			$GLOBALS['options'][ GuardNgin_Fixes::OFF ][ $id ]['time']  -= DAY_IN_SECONDS;
+		}
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array_map( static function ( $l ) {
+			return array( 'time' => $l['time'] - DAY_IN_SECONDS ) + $l;
+		}, $GLOBALS['options'][ GuardNgin_Fixes::LOG ] );
+	};
+	foreach ( array( '', 'copied', 'folder moved', 'drop' ) as $kill ) {
+		$say = '' === $kill ? '' : ", and PHP is killed at '$kill' in each of them";
+		$site();
+		$asked = 0;
+		add_action( GuardNgin_Backup_New::CALL, static function () use ( &$asked ) {
+			++$asked;
+		} );
+		$has = count( get_option( 'updraft_backup_history' ) );
+		$n   = array( count( goes_night( $kill ) ), count( goes_night( $kill ) ) );
+		same( "night: 15 plugins and 8 themes$say", array( 23, 0 ), $n );
+		same( "night: and no new backup in between$say", array( 0, false, $has, array() ), array( $asked, isset( $GLOBALS['options'][ GuardNgin_Backup_New::STATE ] ), count( get_option( 'updraft_backup_history' ) ), preg_grep( '~backup$~', array_keys( goes_points() ) ) ) );
+		same( "night: each one has its copy and its line$say", array( 23, 23 ), array( count( GuardNgin_Clean::jobs() ), count( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+			return $l['ok'] && 0 === strpos( $l['fix'], 'clean-' );
+		} ) ) ) );
 	}
-	goes_ready( $many );
-	foreach ( range( 1, 4 ) as $n ) {
-		GuardNgin_Clean::start( "plugin-old-$n", true );
+
+	// Without one of them a page does not open.
+	$server = $GLOBALS['server'];
+	$needs  = static function ( $folders ) use ( $server ) {
+		$GLOBALS['server'] = static function ( ...$with ) use ( $server, $folders ) {
+			clearstatcache();
+			foreach ( $folders as $folder ) {
+				if ( ! is_dir( WP_PLUGIN_DIR . '/' . $folder ) ) {
+					return array( 'code' => 404, 'headers' => array(), 'body' => '' );
+				}
+			}
+			return $server( ...$with );
+		};
+	};
+	$site();
+	goes_backup( true );
+	$needs( array( 'old-12' ) );
+	$went = goes_night();
+	$rest = 23 - count( $went );
+	$halt = 'GuardNgin put Old 12 back: without it a page was not as before. The others go in the next night';
+	same( 'halt: it is back, and the others wait', array( true, true, $halt ), array( is_dir( WP_PLUGIN_DIR . '/old-12' ), $rest > 1, GuardNgin_Goes::halt() ) );
+	same( 'halt: what was put back is newer than the backup, and no other one is made for that in this night', array( array(), true ), array( preg_grep( '~backup$~', array_keys( goes_points() ) ), '' !== GuardNgin_Goes::backup( array( WP_PLUGIN_DIR . '/old-12' ) ) ) );
+	same( 'halt: also when they are asked for once more in this night', array(), goes_night() );
+	$i = goes_point( 'updates-goes-themes' );
+	same( 'halt: the point says it', array( 'Themes that nobody uses, and that GuardNgin deletes in the next night: 8', true ), array( $i['title'], false !== strpos( $i['detail'], " It waits, because $halt." ) ) );
+	same( 'halt: whoever asks for it by itself', array( false, GuardNgin_Goes::NO . $halt . '.' ), array_slice( array_values( GuardNgin_Clean::start( 'theme-old-look-1', true ) ), 0, 2 ) );
+	same( 'halt: a click of a person is not stopped', array( true, false ), array( GuardNgin_Clean::start( 'theme-old-look-1', false )['ok'], is_dir( WP_CONTENT_DIR . '/themes/old-look-1' ) ) );
+	$later();
+	same( 'halt: the next night all the others go, and this one comes last', array( $rest - 2, true ), array( count( goes_night() ), is_dir( WP_PLUGIN_DIR . '/old-12' ) ) );
+	$GLOBALS['server'] = $server;
+	$later();
+	same( 'halt: then it needs a new backup', true, isset( goes_points()['updates-goes-backup'] ) );
+	goes_backup( true );
+	same( 'halt: the page is all right without it now, so it goes', array( array( 'old-12' ), array(), '' ), array( goes_night(), GuardNgin_Goes::watch()['halt'], GuardNgin_Goes::halt() ) );
+
+	// The points are made once, at the begin of a round, and say that each one goes now. They say at once what came of it.
+	$site();
+	goes_backup( true );
+	$needs( array( 'old-12' ) );
+	$GLOBALS['options']['guardngin_results']['updates'] = array( 'time' => time(), 'items' => GuardNgin_Goes::items() );
+	for ( $n = 0; $n < 40 && null !== GuardNgin_Fixes::next(); $n++ ) {
+		goes_on();
+		foreach ( array_keys( $GLOBALS['plugins'] ) as $file ) {
+			if ( ! file_exists( WP_PLUGIN_DIR . '/' . $file ) ) {
+				unset( $GLOBALS['plugins'][ $file ] ); // WordPress reads the folder again.
+			}
+		}
 	}
-	$r = GuardNgin_Clean::start( 'plugin-old-5', true );
-	same( 'a night: the fifth one is refused, whoever asks for it by itself', array( false, true, true ), array( $r['ok'], false !== strpos( $r['message'], '4 went in the last 12 hours already' ), is_dir( WP_PLUGIN_DIR . '/old-5' ) ) );
-	$r = GuardNgin_Clean::start( 'plugin-old-5', false );
-	same( 'a night: a click of a person is not stopped', array( true, false ), array( $r['ok'], is_dir( WP_PLUGIN_DIR . '/old-5' ) ) );
-	goes_ready( $many );
-	GuardNgin_Clean::start( 'plugin-old-1', false );
-	GuardNgin_Clean::start( 'plugin-old-2', false );
-	same( 'a night: and it does not count', 4, count( goes_night() ) );
-	goes_ready( $many );
+	$is = array();
+	foreach ( GuardNgin_Runner::results()['updates']['items'] as $i ) {
+		$is[ $i['id'] ] = array( $i['status'], $i['title'], $i['detail'] );
+	}
+	$say = static function ( $slug, $why = '' ) use ( $is ) {
+		$i = isset( $is[ "updates-goes-$slug" ] ) ? $is[ "updates-goes-$slug" ] : array( '', '', '' );
+		return array( $i[0], $i[1], '' === $why || false !== strpos( $i[2], $why ) ? true : $i[2] );
+	};
+	same( 'halt: the point of the one that was put back says so', array( 'info', 'Old 12 is still on this website', true ), $say( 'plugin-old-12', 'without it a page was not as before' ) );
+	same( 'halt: the point of one that waits too', array( 'info', 'Old Look 3 is still on this website', true ), $say( 'theme-old-look-3', $halt ) );
+	same( 'halt: one that went is gone', array( 'ok', 'Old 1 is not on this website any more', true ), $say( 'plugin-old-1' ) );
+	same( 'halt: and the point about all of a kind is there without a new check', array( 'ask', 'Themes that nobody uses, and that GuardNgin deletes in the next night: 8', true ), $say( 'themes', $halt ) );
+	$GLOBALS['server'] = $server;
+
+	// Two of them.
+	$site();
+	$needs( array( 'old-12', 'old-3' ) );
+	$n = array();
+	for ( $night = 1; $night <= 4; $night++ ) {
+		goes_night();
+		$n[] = count( glob( WP_PLUGIN_DIR . '/old-*' ) ) + count( glob( WP_CONTENT_DIR . '/themes/old-*' ) );
+		$later();
+	}
+	same( 'halt: two that stay do not keep the others for more than two nights', array( 2, 2 ), array( $n[2], $n[3] ) );
+	$GLOBALS['server'] = $server;
+
+	// Killed right after it was put back: the word stays.
+	$site();
+	$needs( array( 'old-12' ) );
+	goes_night( 'light back' );
+	same( 'halt: PHP is killed while it is put back', array( true, $halt ), array( is_dir( WP_PLUGIN_DIR . '/old-12' ), GuardNgin_Goes::halt() ) );
+	$GLOBALS['server'] = $server;
+
+	// One that waits in the row behind it.
+	$site();
+	GuardNgin_Goes::halted( 'plugin-old-12' );
+	$unit = GuardNgin_Goes::unit( 'plugin-old-1' );
+	same( 'halt: also one that waited in the row', GuardNgin_Goes::NO . $halt . '.', GuardNgin_Goes::stops( 'plugin-old-1', true, array( 'whole' => $unit ) ) );
+	same( 'halt: and nothing is wrong with that one', array( true, array() ), array( GuardNgin_Goes::again( 'plugin-old-1', false ), GuardNgin_Goes::watch()['bad'] ) );
+	$GLOBALS['options'][ GuardNgin_Goes::WATCH ]['halt']['time'] = time() + WEEK_IN_SECONDS;
+	same( 'halt: a clock that was wrong', '', GuardNgin_Goes::halt() );
+
+	$site();
 	$GLOBALS['wpdb']->mute = "'" . GuardNgin_Clean::JOBS . "'";
 	$is                    = array( GuardNgin_Clean::sure(), GuardNgin_Goes::stops( 'plugin-old-1', true ), isset( goes_points( null, true )['updates-goes-plugin-old-1'] ) );
 	$GLOBALS['wpdb']->mute = '';
-	same( 'a night: the database does not say what went already, so nothing goes', array( null, GuardNgin_Goes::NO . 'the database did not say what went today already.', false ), $is );
-	same( 'a night: and with an answer it goes', true, isset( goes_points( null, true )['updates-goes-plugin-old-1'] ) );
+	same( 'night: the database does not say what went already, so nothing goes', array( null, GuardNgin_Goes::NO . 'the database did not say what went already.', false ), $is );
+	same( 'night: and with an answer it goes', true, isset( goes_points( null, true )['updates-goes-plugin-old-1'] ) );
 	goes_end();
 } );
 
@@ -1677,6 +1872,78 @@ group( 'goes: the backup is made at once, and the check comes right after it', s
 	goes_end();
 } );
 
+group( 'goes: a person checks, and what can go goes right after it', static function () {
+	$S     = 'GuardNgin_Schedule';
+	$R     = 'GuardNgin_Runner';
+	$check = static function () use ( $S ) {
+		return isset( $GLOBALS['cron'][ $S::HOOK ] ) ? (int) round( ( $GLOBALS['cron'][ $S::HOOK ] - time() ) / MINUTE_IN_SECONDS ) : null;
+	};
+	// A check by hand, from its first step to its end. What does the point say, and in how many minutes does the round come?
+	$press = static function ( $cron = array() ) use ( $S, $R, $check ) {
+		$R::$timed       = false;
+		$R::$asked       = true;
+		$GLOBALS['cron'] = $cron + array( $S::HOOK => time() + 9 * HOUR_IN_SECONDS );
+		delete_option( $S::LAST );
+		$i = goes_point( 'updates-goes-plugins' );
+		$R::finish();
+		$R::$asked = false;
+		return array( $i ? preg_replace( '~^.*GuardNgin deletes (.*): \d+$~', '$1', $i['title'] ) : '', $check() );
+	};
+	$night = array( 'with the next check', 540 );
+	goes_ready();
+	goes_hour( false );
+	same( 'asked: by day, it goes in the next minutes', array( 'in the next minutes', 1 ), $press() );
+	same( 'asked: the check itself deletes nothing', array( GOES_STAYS, array() ), array( goes_is( 'plugins/old-slider' ), GuardNgin_Clean::jobs() ) );
+	same( 'asked: pressed twice, it is the same round', array( 'in the next minutes', 1 ), $press( array( $S::HOOK => time() + 30 ) ) );
+	same( 'asked: a repair of this check goes on in the next request, and that is no round', array( 'in the next minutes', 1 ), $press( array( $S::PART => time() + 30 ) ) );
+	$GLOBALS['options'][ $R::ROUND ] = array( 'started' => time() - 60, 'kind' => 'night', 'stage' => 'check', 'done' => array(), 'again' => array() );
+	$GLOBALS['cron']                 = array( $S::HOOK => time() + 9 * HOUR_IN_SECONDS, $S::PART => time() + 30 );
+	GuardNgin_Goes::after_check();
+	same( 'asked: a round is at work, so it can come to its end first', 30, $check() );
+	delete_option( $R::ROUND );
+	$R::$timed = true;
+	same( 'asked: and then it goes', array( 'old-slider', 'old-look' ), goes_night() );
+	same( 'asked: nothing is left, so nobody hurries', array( '', 540 ), $press() );
+
+	$cases = array(
+		'no backup'                    => array( 'after the next backup', static function () {
+			$GLOBALS['options']['updraft_backup_history'] = array();
+		} ),
+		'an open sign of a break-in'   => array( 'when the break-in check is all right', static function () {
+			$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
+		} ),
+		'one was put back'             => array( 'in the next night', static function () {
+			GuardNgin_Goes::halted( GOES_OFF );
+		} ),
+		'the last try was an hour ago' => array( 'with the next check', static function () {
+			foreach ( array( GOES_OFF, 'theme-old-look' ) as $slug ) {
+				$GLOBALS['options'][ GuardNgin_Fixes::OFF ][ 'clean-' . $slug ] = array( 'why' => 'failed', 'time' => time() - HOUR_IN_SECONDS, 'message' => 'x', 'until' => time() + 5 * HOUR_IN_SECONDS, 'first' => time() - HOUR_IN_SECONDS );
+			}
+		} ),
+	);
+	foreach ( $cases as $name => $case ) {
+		goes_ready();
+		$case[1]();
+		same( "asked: $name, so no round comes", array( $case[0], 540 ), $press() );
+	}
+	goes_ready();
+	GuardNgin_Goes::switched( 'old-slider/old-slider.php' );
+	unset( $GLOBALS['themes']['old-look'] );
+	same( 'asked: switched off just now, so it waits for its day', 540, $press()[1] );
+
+	goes_ready();
+	$R::$timed = false;
+	same( 'asked: a check that only looks says and plans nothing', 'Plugins that are switched off, and that GuardNgin deletes with the next check: 1', goes_point( 'updates-goes-plugins' )['title'] );
+	$R::$timed       = true;
+	$GLOBALS['cron'] = array( $S::HOOK => time() + 9 * HOUR_IN_SECONDS );
+	GuardNgin_Goes::after_check();
+	same( 'asked: the round itself plans no other one', 540, $check() );
+	$R::$timed = false;
+	$code      = file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-cli.php' );
+	same( 'asked: the command only with --finish', 1, substr_count( $code, "GuardNgin_Runner::\$asked = ! empty( $" . "assoc['finish'] );" ) );
+	goes_end();
+} );
+
 group( 'goes: the points', static function () {
 	GuardNgin_Runner::load( 'updates' );
 	is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
@@ -1709,16 +1976,15 @@ group( 'goes: the points', static function () {
 	}
 	goes_ready( $many );
 	$go = preg_grep( '~^fix$~', goes_points() );
-	same( 'point: not all of them at once', array( GuardNgin_Goes::FEW, 'ask' ), array( count( $go ), goes_points()['updates-goes-plugins'] ) );
-	same( 'point: 4 begin now, so the theme needs a later check', 'Themes that nobody uses, and that GuardNgin deletes in the next days: 1', goes_point( 'updates-goes-themes' )['title'] );
+	same( 'point: all of them at once, the theme too', array( 7, false, false ), array( count( $go ), isset( goes_points()['updates-goes-plugins'] ), isset( goes_points()['updates-goes-themes'] ) ) );
 	$item = goes_point( key( $go ) );
 	same( 'point: what goes now', 1, preg_match( '~^Old (?:Slider|\d) goes now: it is switched off$~D', $item['title'] ) );
 	GuardNgin_Runner::$timed = false;
 	same( 'point: a person looks at the page, so nothing begins by itself', array(), preg_grep( '~^fix$~', goes_points() ) );
-	same( 'point: and it says that more than one check is needed', 'Plugins that are switched off, and that GuardNgin deletes in the next days: 6', goes_point( 'updates-goes-plugins' )['title'] );
+	same( 'point: one check is enough', 'Plugins that are switched off, and that GuardNgin deletes with the next check: 6', goes_point( 'updates-goes-plugins' )['title'] );
 	same( 'point: a theme alone goes with the next check', 'Themes that nobody uses, and that GuardNgin deletes with the next check: 1', goes_point( 'updates-goes-themes' )['title'] );
 	goes_hour( false );
-	same( 'point: by day it goes too', array( 'updates-goes-plugin-old-1', 4 ), array( key( preg_grep( '~^fix$~', goes_points() ) ), count( preg_grep( '~^fix$~', goes_points() ) ) ) );
+	same( 'point: by day it goes too', array( 'updates-goes-plugin-old-1', 7 ), array( key( preg_grep( '~^fix$~', goes_points() ) ), count( preg_grep( '~^fix$~', goes_points() ) ) ) );
 	goes_hour( true );
 	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
 	same( 'point: an open sign of a break-in, so no day is said', 'Plugins that are switched off, and that GuardNgin deletes when the break-in check is all right: 6', goes_point( 'updates-goes-plugins' )['title'] );
@@ -2146,8 +2412,12 @@ group( 'goes: the watch knows what comes back', static function () {
 		return $job;
 	};
 	$worker = array( 'watch-plugin-installed worker', 'watch-plugin-on worker/init.php' );
+	// What ManageWP really writes there.
+	preg_match( "~<<<'PHP'\n(.*?)\nPHP;~s", file_get_contents( __DIR__ . '/test-gaps.php' ), $real );
 	foreach ( array( '' => $worker, ' And evil.' => array_merge( array( 'watch-file-mu 0-worker.php' ), $worker ) ) as $more => $says ) {
 		$slug = $site( 'managewp' );
+		file_put_contents( $loader, $real[1] );
+		goes_watch( true );
 		GuardNgin_Clean::start( $slug, true );
 		goes_on();
 		goes_watch();
@@ -2156,6 +2426,22 @@ group( 'goes: the watch knows what comes back', static function () {
 		'' === $more || file_put_contents( $loader, $more, FILE_APPEND );
 		same( 'watch: a job of 1.5.11, Undo' . ( '' === $more ? ': only the loader has no seal and is known' : ', and then somebody changes the loader' ), array( true, true, $says ), array( $r['ok'], is_file( $loader ), goes_watch() ) );
 	}
+	$slug = $site( 'managewp' );
+	file_put_contents( $loader, $real[1] . '@include "x";' );
+	goes_watch( true );
+	GuardNgin_Clean::start( $slug, true );
+	goes_on();
+	goes_watch();
+	$change( $old );
+	goes_undo( $slug );
+	same( 'watch: a job of 1.5.11, and the loader in the copy has one line more', array_merge( array( 'watch-file-mu 0-worker.php' ), $worker ), goes_watch() );
+	file_put_contents( $loader, $real[1] );
+	$is  = new ReflectionMethod( 'GuardNgin_Clean', 'is_known' );
+	PHP_VERSION_ID < 80100 && $is->setAccessible( true );
+	$end = static function ( $now ) use ( $is, $loader ) {
+		return $is->invoke( null, array( 'key' => 'c1', 'worker' => true ), array( 'name' => $loader ), $loader, $now );
+	};
+	same( 'watch: a job of 1.5.11, until its copies are gone', array( true, false ), array( $end( gmmktime( 0, 0, 0, 2, 14, 2027 ) ), $end( gmmktime( 0, 0, 0, 2, 15, 2027 ) ) ) );
 	$slug = $site( 'off' );
 	GuardNgin_Clean::start( $slug, true );
 	goes_watch();
@@ -2240,7 +2526,7 @@ group( 'goes: the watch knows what comes back', static function () {
 	$is = new ReflectionMethod( 'GuardNgin_Clean', 'is_known' );
 	PHP_VERSION_ID < 80100 && $is->setAccessible( true );
 	$job = reset( $GLOBALS['options'][ GuardNgin_Clean::JOBS ] );
-	same( 'watch: a seal of one job does not fit another one', false, $is->invoke( null, array( 'key' => 'c7654321' ) + $job, $job['things'][0] ) );
+	same( 'watch: a seal of one job does not fit another one', false, $is->invoke( null, array( 'key' => 'c7654321' ) + $job, $job['things'][0], '' ) );
 
 	// PHP is killed after the watch has heard of it, and before it is there.
 	foreach ( array( 'off' => 'old-slider', 'on' => 'wp-file-manager' ) as $name => $dir ) {

@@ -378,9 +378,10 @@ class GuardNgin_Board {
 	 */
 	private static function steps( $thing ) {
 		$fix = (bool) self::fixes( $thing['parts'] );
+		$any = $fix || array_filter( array_column( $thing['parts'], 'update' ) ); // lane 157: the buttons for updates count too.
 		$out = array();
 		foreach ( $thing['words']['steps'] as $step ) {
-			if ( $fix ? empty( $step['free'] ) : ! isset( $step['do'] ) || 'fix' !== $step['do'] ) {
+			if ( ( ! $any || empty( $step['free'] ) ) && ( $fix || ! isset( $step['do'] ) || 'fix' !== $step['do'] ) ) {
 				$out[] = $step;
 			}
 		}
@@ -436,7 +437,8 @@ class GuardNgin_Board {
 	/**
 	 * Title, line and ring at the top. "All caught up!" stands there only when nothing is to do and every check could look. When one could
 	 * not, or when the check after an update is still to come, it is "Nothing to do", and the line says why. Recommendations and notices stand
-	 * below: they are nothing to do, and this line does not speak about them.
+	 * below: they are nothing to do, and this line does not speak about them. As long as a known hole is open it is "Nothing to do" too,
+	 * also when GuardNgin closes it by itself: a row under "Notice" says more.
 	 *
 	 * @param array $all    Results.
 	 * @param array $things Things.
@@ -472,7 +474,8 @@ class GuardNgin_Board {
 			return array( self::n( $urgent, 'urgent point was ignored', 'urgent points were ignored' ), $last, $urgent );
 		}
 		$last .= self::left_out( $skip );
-		return $why || ! $time || array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'Nothing to do', $last, '0' ) : array( self::count( 0 ), $last, '' );
+		$hole  = isset( $all['updates']['items'] ) && preg_grep( '~^updates-hole-~', array_column( $all['updates']['items'], 'id' ) ); // lane 157
+		return $why || $hole || ! $time || array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'Nothing to do', $last, '0' ) : array( self::count( 0 ), $last, '' );
 	}
 
 	/**
@@ -630,7 +633,7 @@ class GuardNgin_Board {
 				$html .= '</div></section>';
 			}
 		}
-		return $all ? $html . self::notices( $things['note'], $things['own'] ) . self::areas( $all, $things, $run ? $run['states'] : array() ) : $html;
+		return $all ? $html . self::notices( $things['note'], $things['own'], self::closes( $all ) ) . self::areas( $all, $things, $run ? $run['states'] : array() ) : $html;
 	}
 
 	/**
@@ -777,6 +780,10 @@ class GuardNgin_Board {
 		foreach ( isset( $used['fix'] ) ? array() : $fixes as $fix => $i ) {
 			$more .= self::fix_button( $fix, $i, 1 === count( $fixes ) ? 'gn-main' : '' );
 		}
+		foreach ( $thing['parts'] as $i ) { // lane 157
+			$more .= self::updates( $i, 'gn-main' );
+		}
+		$used['update'] = true;
 		// Lane clean.
 		$meant = implode( '', array_map( array( __CLASS__, 'meant' ), $thing['parts'] ) );
 		if ( $meant ) {
@@ -921,6 +928,11 @@ class GuardNgin_Board {
 		$say   = GuardNgin_Facts::split( $title, GuardNgin_Words::plain( $i['detail'] ) );
 		$why   = (array) GuardNgin_Settings::get( 'reasons' );
 		$needs = array( 'hosting' => 'Access to the hosting', 'dns' => 'Access to the domain' );
+		if ( isset( $i['soon'] ) ) { // lane 157: a hole that GuardNgin closes by itself says only when. Its number stays in the report.
+			$say['facts'] = array_filter( $say['facts'], static function ( $fact ) {
+				return 'Number of the hole' !== $fact[0];
+			} );
+		}
 		if ( in_array( $i['id'], self::OPEN, true ) && $say['facts'] ) {
 			$say['facts'][0] = array( 'Found', $say['facts'][0][1], true, true );
 		} elseif ( '' !== $plain && $plain !== $title && ! GuardNgin_Goes::is_list( $i['id'] ) ) {
@@ -993,10 +1005,27 @@ class GuardNgin_Board {
 			$buttons .= self::changed( $i );
 		}
 		$buttons .= $skip || isset( $used['meant'] ) ? '' : self::meant( $i ); // Lane clean.
+		$buttons .= $skip || isset( $used['update'] ) ? '' : self::updates( $i ); // lane 157
 		$buttons .= isset( $used['repaired'] ) ? '' : self::repaired( $i );
 		$buttons .= isset( $used['ignore'] ) ? '' : self::ignore( $i, $skip );
 		$html    .= $buttons ? '<div class="gn-btns">' . $buttons . '</div>' : '';
 		return $html ? '<div class="gn-item" data-module="' . esc_attr( $i['module'] ) . '">' . $html . '</div>' : '';
+	}
+
+	/**
+	 * Buttons for updates, see GuardNgin_Update_Points. // lane 157
+	 *
+	 * @param array  $i     Item.
+	 * @param string $class Class.
+	 * @return string HTML, escaped.
+	 */
+	private static function updates( $i, $class = '' ) {
+		$html = '';
+		foreach ( isset( $i['update'] ) && is_array( $i['update'] ) ? $i['update'] : array() as $b ) {
+			// The keyboard begins at Cancel: an update is never the answer of somebody who only presses Enter.
+			$html .= self::button( 'update', $b['text'], array( 'item' => $b['item'], 'confirm' => $b['confirm'], 'care' => 1, 'module' => 'updates' ), $class, isset( $b['about'] ) ? $b['about'] : '' );
+		}
+		return $html;
 	}
 
 	/**
@@ -1141,6 +1170,28 @@ class GuardNgin_Board {
 	}
 
 	/**
+	 * Known holes that GuardNgin closes by itself. They are still open, so the first page says it. // lane 157
+	 *
+	 * @param array $results Results.
+	 * @return array Title and second line. Empty = there are none.
+	 */
+	private static function closes( $results ) {
+		$all = array();
+		foreach ( isset( $results['updates']['items'] ) ? $results['updates']['items'] : array() as $i ) {
+			isset( $i['soon'] ) && $all[] = (int) $i['soon'];
+		}
+		if ( ! $all ) {
+			return array();
+		}
+		GuardNgin_Way_Home::load();
+		$n    = count( $all );
+		$last = GuardNgin_Update_Points::night( max( $all ) );
+		$wait = count( array_keys( $all, 0, true ) );
+		$when = $wait ? '' : ( 1 === $n || 'tonight' === $last ? ' ' : ', the last one ' ) . $last;
+		return array( 'GuardNgin closes ' . self::n( $n, 'known security hole', 'known security holes' ) . ' by itself' . $when, $wait ? ( $wait < $n ? 'Some of them wait' : ( 1 === $n ? 'It waits' : 'They wait' ) ) . ' at this moment, and the area "Updates" says why.' : '' );
+	}
+
+	/**
 	 * What GuardNgin does by itself, in one row.
 	 *
 	 * @param array $items Items.
@@ -1243,10 +1294,11 @@ class GuardNgin_Board {
 	 *
 	 * @param array $notes Things of the group "note".
 	 * @param array $own   Points that GuardNgin does by itself.
+	 * @param array $holes From closes(). // lane 157
 	 * @return string HTML, escaped.
 	 */
-	private static function notices( $notes, $own ) {
-		$rows = array();
+	private static function notices( $notes, $own, $holes ) {
+		$rows = $holes ? array( '<a class="gn-row" href="#area-updates">' . GuardNgin_UI::who( 'updates', $holes[0], $holes[1] ) . GuardNgin_UI::arrow() . '</a>' ) : array();
 		foreach ( $notes as $thing ) {
 			$rows[] = self::fold( $thing, 'note', self::quiet( $thing ) );
 		}
@@ -1386,7 +1438,7 @@ class GuardNgin_Board {
 		if ( $skip ) {
 			return array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'open', ucfirst( $left ) ) : array( 'good', 'Good, ' . $left );
 		}
-		if ( $things['own'] ) {
+		if ( $things['own'] || self::closes( $mine ) ) { // lane 157: closes().
 			return self::all_wait( $things['own'] ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // lane 155
 		}
 		// What nobody can check on this website is no work, but it is said.

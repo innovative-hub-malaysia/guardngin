@@ -375,11 +375,24 @@ class GuardNgin_Goes_Backup {
 	 * @return array Item.
 	 */
 	private static function newer( $need ) {
-		$item = GuardNgin_Tools::item( 'updates-goes-backup', 'ask', 'GuardNgin needs a new backup before it deletes something', 'It waits, because ' . $need . '. Without a complete backup nothing goes.' ) + array( 'who' => 'team' );
+		$item = GuardNgin_Tools::item( 'updates-goes-backup', 'ask', 'GuardNgin needs a new backup before it deletes or updates something', 'It waits, because ' . $need . '. Without a complete backup it deletes nothing and closes no known security hole.' ) + array( 'who' => 'team' );
 		if ( GuardNgin_Runner::readonly() || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return array( 'status' => 'info' ) + $item; // The check of the backup says what is to do.
 		}
 		return self::rest( GuardNgin_Backup_New::judge( $item, '' === GuardNgin_Clean_Proof::alarm() ), $item );
+	}
+
+	/**
+	 * join holes: does a new backup come without a person? The same question as in newer(), for what waits for it.
+	 *
+	 * @return bool
+	 */
+	public static function comes() {
+		$class = GuardNgin_Runner::load( 'backup' );
+		if ( ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) || array_filter( wp_list_pluck( $class::sets(), 'dark' ) ) ) {
+			return false;
+		}
+		return GuardNgin_Runner::readonly() || 'ask' !== self::newer( '' )['status'];
 	}
 
 	/**

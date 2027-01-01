@@ -35,6 +35,13 @@ class GuardNgin_Lock {
 	private static $mine = false;
 
 	/**
+	 * The lock of take() in this request. Not $mine: that one belongs to pool(). // lane 157
+	 *
+	 * @var string
+	 */
+	private static $held = '';
+
+	/**
 	 * Folder for this file. Only the tests change it. Null = the one for temporary files of the server.
 	 *
 	 * @var string|null
@@ -63,14 +70,62 @@ class GuardNgin_Lock {
 		global $wpdb;
 		$mine = ( time() + self::SECONDS ) . '|' . wp_generate_password( 20, false );
 		if ( 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::NAME, $mine ) ) ) {
-			return self::shutdown( $mine );
+			return self::got( $mine ); // lane 157
 		}
 		$old = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", self::NAME ) );
 		if ( (int) $old >= time() ) {
 			return '';
 		}
 		// Expired. The old value in the condition lets only one process take it over.
-		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, self::NAME, $old ) ) ? self::shutdown( $mine ) : '';
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, self::NAME, $old ) ) ? self::got( $mine ) : ''; // lane 157
+	}
+
+	/**
+	 * The row is ours. But while an update is open, nobody else works, also when it needs longer than SECONDS: when it is taken back, its
+	 * copy of the database comes back. // lane 157, as in 1.7.0
+	 *
+	 * The row first, then the look. The update does it the other way round, see GuardNgin_Window::open(). So one of the two always
+	 * sees the other one.
+	 *
+	 * @param string $mine Value.
+	 * @return string See take().
+	 */
+	private static function got( $mine ) {
+		if ( self::updating() ) {
+			self::give( $mine );
+			return '';
+		}
+		self::$held = $mine;
+		return self::shutdown( $mine );
+	}
+
+	/**
+	 * Is an update open in another request? That one holds a file as long as it lives, see guard.php. // lane 157
+	 *
+	 * @return bool
+	 */
+	private static function updating() {
+		$file = WP_CONTENT_DIR . '/guardngin/update/lock';
+		$h    = function_exists( 'flock' ) && is_file( $file ) ? @fopen( $file, 'r+' ) : false; // phpcs:ignore WordPress
+		if ( ! $h ) {
+			return false;
+		}
+		$free = flock( $h, LOCK_EX | LOCK_NB );
+		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		// This request can hold it itself: it has brought the old version back after a kill.
+		return ! $free && ! ( class_exists( 'GuardNgin_Guard', false ) && GuardNgin_Guard::hold( 'lock' ) );
+	}
+
+	/**
+	 * Has another request the lock now? An update can prepare for longer than SECONDS, and then the lock is not its own any more.
+	 * // lane 157
+	 *
+	 * @return bool
+	 */
+	public static function other() {
+		global $wpdb;
+		$now = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", self::NAME ) );
+		return (int) $now >= time() && $now !== self::$held;
 	}
 
 	/**

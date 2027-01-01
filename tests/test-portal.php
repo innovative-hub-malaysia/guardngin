@@ -607,6 +607,7 @@ group( 'portal: no title with text of the website', static function () {
 		'php-memory', // lane memory: a number.
 		'content-images-many', 'errors-sent-forms', // lane lost: a number.
 		'backup-account', // lane 156, from lane backup: numbers.
+		'updates-slow', 'updates:holes', 'updates:switch', 'updates:alone', 'updates:off', "step:' . \$line['name']", // lane 157: names of plugins, versions, numbers.
 		'GuardNgin_Redirect_Auto::ID', // lane 156: one title has a number, the others nothing.
 	);
 	// Updates: name of the plugin and versions. Clean-up: names of plugins out of its own list, and numbers. The others only pass on a title that is in this list already.

@@ -61,11 +61,16 @@
 			body.append( key, data[ key ] );
 		} );
 		return fetch( gn.url, { method: 'POST', body: body, credentials: 'same-origin' } ).then( function ( r ) {
-			return r.json().then( function ( say ) {
+			return r.text().then( function ( text ) {
+				var say;
+				try {
+					say = JSON.parse( text );
+				} catch ( e ) {
+					// lane 157: the page of guard.php. It answers before WordPress is loaded, so nothing of this click was done.
+					return 503 === r.status && -1 !== text.indexOf( 'This website gets an update.' ) ? { success: false, data: 'The website gets an update at this moment. Try again in a few minutes.', code: 503, closed: true } : { success: false, data: 'The server stopped (' + r.status + ').', code: r.status };
+				}
 				// WordPress answers "0" when nobody is logged in any more.
 				return say && 'object' === typeof say ? say : { success: false, data: 'The server did not take this (' + r.status + '). Load the page again.' };
-			}, function () {
-				return { success: false, data: 'The server stopped (' + r.status + ').' };
 			} );
 		} ).catch( function () {
 			return { success: false, data: 'No connection to the server.' };
@@ -86,6 +91,19 @@
 				return left ? wait( 3 ).then( function () {
 					return ask( name, data, left - 1 );
 				} ) : { success: false, data: 'Another check is running. Try again in a few minutes.' };
+			}
+			// lane 157: every other button waits until the update is over.
+			if ( r.closed && 'update' !== name && left ) {
+				return wait( 5 ).then( function () {
+					return ask( name, data, left - 1 );
+				} );
+			}
+			// lane 157: the web server gave up waiting, or the website is closed. The update goes on without this page: ask for its end.
+			if ( 'update' === name && r.code >= 500 && left ) {
+				data.after = '1';
+				return wait( 5 ).then( function () {
+					return ask( name, data, left - 1 );
+				} );
 			}
 			return r;
 		} );
@@ -381,7 +399,7 @@
 		if ( busy || ! left ) {
 			return;
 		}
-		send( 'check', { module: module, start: more ? '' : 1 } ).then( function ( r ) {
+		send( 'check', { module: module, start: more ? '' : 1, behind: 1 } ).then( function ( r ) {
 			if ( busy || ! r.success ) {
 				return;
 			}
@@ -633,7 +651,13 @@
 	root.addEventListener( 'click', function ( e ) {
 		var button = e.target.closest( '[data-do]' );
 		var row = e.target.closest( '.gn-area > summary' );
+		var link = e.target.closest( 'a[href^="#area-"]' );
 		var card, module, what, key, later;
+		if ( link && area( link.hash.slice( 1 ) ) ) { // lane 157: a second click on it changes no address, so named() does not hear it.
+			e.preventDefault();
+			show( area( link.hash.slice( 1 ) ) );
+			return;
+		}
 		if ( row ) {
 			e.preventDefault();
 			show( row.parentNode );

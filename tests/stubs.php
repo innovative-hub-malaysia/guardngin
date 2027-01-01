@@ -22,7 +22,12 @@ function update_option( $k, $v, $a = null ) {
 	if ( ! empty( $GLOBALS['throw_on'] ) && $k === $GLOBALS['throw_on'] ) {
 		throw new RuntimeException( 'another plugin stopped' );
 	}
-	$v = apply_filters( 'pre_update_option_' . $k, $v, get_option( $k ), $k );
+	$new = $v;
+	$old = get_option( $k );
+	$v   = apply_filters( 'pre_update_option_' . $k, $v, $old, $k );
+	if ( $v !== $new && $v === $old ) {
+		return false; // A filter wants the old value: WordPress writes nothing.
+	}
 	if ( ( isset( $GLOBALS['refuse'] ) && $k === $GLOBALS['refuse'] ) || db_fails( "UPDATE wp_options $k" ) ) {
 		return false;
 	}
@@ -304,7 +309,7 @@ class Loud_Validator {
 function wpcf7_contact_form( $id ) {
 	return isset( WPCF7_ContactForm::$all[ $id ] ) ? WPCF7_ContactForm::$all[ $id ] : null;
 }
-function rest_url( $p ) {
+function rest_url( $p = '' ) {
 	return 'https://www.example.com/wp-json/' . $p;
 }
 function get_permalink( $id ) {
@@ -754,6 +759,7 @@ class Fake_Db {
 		return false;
 	}
 	public $options = 'wp_options';
+	public $sitemeta = 'wp_sitemeta';
 	public $posts   = 'wp_posts';
 	public $users    = 'wp_users';
 	public $usermeta = 'wp_usermeta';
@@ -822,6 +828,14 @@ class Fake_Db {
 			$this->rows[ $a[0] ] = $a[1];
 			return 1;
 		}
+		if ( 0 === strpos( $sql, 'UPDATE' ) && in_array( $a[1], array( 'active_plugins', 'active_sitewide_plugins' ), true ) ) {
+			$in = 'active_plugins' === $a[1] ? 'options' : 'site_options';
+			if ( ! isset( $GLOBALS[ $in ][ $a[1] ] ) || $GLOBALS[ $in ][ $a[1] ] !== $a[2] ) {
+				return 0;
+			}
+			$GLOBALS[ $in ][ $a[1] ] = $a[0];
+			return 1;
+		}
 		if ( 0 === strpos( $sql, 'UPDATE' ) ) {
 			if ( ! isset( $this->rows[ $a[1] ] ) || $this->rows[ $a[1] ] !== $a[2] ) {
 				return 0;
@@ -856,6 +870,10 @@ class Fake_Db {
 		}
 		if ( in_array( $q[1][0], array( 'guardngin_rules_open', 'guardngin_htaccess_open' ), true ) ) {
 			return get_option( $q[1][0], null );
+		}
+		if ( in_array( $q[1][0], array( 'active_plugins', 'active_sitewide_plugins' ), true ) ) {
+			$in = 'active_plugins' === $q[1][0] ? 'options' : 'site_options'; // Past everything that a request remembers.
+			return isset( $GLOBALS[ $in ][ $q[1][0] ] ) ? $GLOBALS[ $in ][ $q[1][0] ] : null;
 		}
 		if ( false !== strpos( $q[0], 'post_content LIKE' ) ) {
 			foreach ( $this->others as $code => $n ) {
@@ -915,8 +933,23 @@ function get_file_data( $file, $want ) {
 	return $want;
 }
 
+function register_deactivation_hook() {} // lane update
+function __return_false() { // lane update
+	return false;
+}
+function __return_true() { // lane update
+	return true;
+}
+/** Can WordPress write files without a password? The tests of Form Vault set the answer. */
+function get_filesystem_method() { // lane update
+	return isset( $GLOBALS['method'] ) ? $GLOBALS['method'] : 'direct';
+}
+
 /** The end of the automatic updates, as in WordPress 6.2 to 7.2: who is in the email to the administrator, and which email it is. */
 class WP_Automatic_Updater {
+	public function is_disabled() { // lane update
+		return ! isset( $GLOBALS['wp_auto'] );
+	}
 	protected $update_results = array();
 	public function finish( $results ) {
 		$this->update_results = $results;
@@ -1072,6 +1105,9 @@ class WP_CLI {
 	}
 	public static function success( $t ) {
 		self::$out .= $t;
+	}
+	public static function warning( $t ) { // lane 157
+		self::$out .= "Warning: $t\n";
 	}
 	public static function error( $t ) {
 		throw new Exception( $t );

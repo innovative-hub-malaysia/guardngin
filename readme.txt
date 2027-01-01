@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.15.1
+Stable tag: 1.5.16
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,13 +29,14 @@ The dashboard says how many things there are to do: first what needs you now, th
 * A check every night, everything once a week, and open points every hour. What was repaired goes away by itself. No emails: the dashboard shows what is wrong, and History what happened.
 * What a removed plugin left behind goes with one button, after a copy and a test. Its settings and timed jobs go by themselves after 30 days. Undo works for 30 days.
 * It updates itself, only with the right signature.
+* A plugin with a known security hole gets the version that closes it, at night, with a way back. There is a button to switch this off.
 * The email log keeps time, result and a masked address. The subject only for form tests.
 
 It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact Form 7 and Divi. Other sites work too, with fewer checks.
 
 = Services it talks to =
 
-* wordpress.org: official file lists, to find changed files, and which plugins were closed there or get no updates any more.
+* wordpress.org: official file lists, to find changed files, which plugins were closed there or get no updates any more, and the new version of a plugin with a known security hole.
 * wpvulnerability.net: known security holes. It gets the short names of the plugins and themes, and the version of WordPress, never the address of the website. Names that look made for this website are not sent.
 * github.com: new versions of GuardNgin, and Form Vault. Only a version with the right signature is installed.
 * The website itself: to look at the pages like a visitor, and like a visitor from Google.
@@ -50,6 +51,20 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.5.16 =
+
+* GuardNgin closes known security holes in plugins by itself, at night. It installs the smallest version that closes them, from wordpress.org, or from the maker for WP Rocket. The first night after this version may do it already.
+* At most 3 in one night, the most dangerous first. WooCommerce and WP Rocket each get a night of their own.
+* GuardNgin looks at the pages before and after. When something is missing, or PHP stops in the middle, the version before comes back by itself. For 14 days a button under Updates brings it back too.
+* No update without a complete backup of the last 8 days. When there is none, or somebody changed the plugin after it, GuardNgin lets UpdraftPlus make a new one first. For a plugin that was changed it waits two days at most: then it updates with its own copy of the old version.
+* A plugin that GuardNgin is going to delete is not updated first. When it does not go within a day, its hole is closed.
+* "Update now" closes a hole at once. "Switch this off" leaves the updates to you.
+* No limit any more for how many unneeded plugins and themes go in one day. When one is put back, because a page was not as before, the others wait until the next night.
+* "Check and fix" does it too: when an unneeded plugin or theme can go, GuardNgin begins with that in the next minutes, and not with the next automatic check.
+* When GuardNgin put a plugin or theme back, its point says so at once. Before, it said that nothing is left.
+* Themes that nobody uses go the same day too, after the complete backup, one after the other. One that was put here, updated or used as the theme of this website in the last 24 hours waits until they are over. The active theme, its parent and the newest default theme never go.
+* The log that PHP writes into a folder (error_log) is no reason any more to keep an unneeded plugin or theme. It goes into the copy. With code in it, the folder stays.
 
 = 1.5.15.1 =
 

@@ -64,6 +64,8 @@ group( 'words: every point', static function () {
 			return GuardNgin_Words::look( $id, preg_replace( '~\{\w+\}~', '3', explode( ' | ', $title )[0] ) )['dark'];
 		} );
 	} );
+	// lane 157: these two come with the normal updates of 1.7.0, and their words too.
+	$none = array_diff( $none, array( 'updates-paid', 'updates-others' ) );
 	// A new one is shown with its own title until the list has words for it.
 	same( 'words: without words', array(), array_values( $none ) );
 	// Work that goes on at night is not "nobody could look".

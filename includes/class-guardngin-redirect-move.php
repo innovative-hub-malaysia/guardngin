@@ -554,7 +554,7 @@ class GuardNgin_Redirect_Move {
 	 */
 	public static function state() {
 		$is = get_option( self::STATE );
-		return ( is_array( $is ) ? $is : array() ) + array( 'phase' => '', 'time' => 0, 'sum' => '', 'by' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '', 'rest' => '', 'undoing' => 0, 'tries' => 0, 'dead' => '' );
+		return ( is_array( $is ) ? $is : array() ) + array( 'phase' => '', 'time' => 0, 'begun' => 0, 'sum' => '', 'by' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '', 'rest' => '', 'undoing' => 0, 'tries' => 0, 'dead' => '' );
 	}
 
 	/**
@@ -574,6 +574,29 @@ class GuardNgin_Redirect_Move {
 	public static function since() {
 		$is = self::state();
 		return 'done' === $is['phase'] ? (int) $is['time'] : 0;
+	}
+
+	/**
+	 * join holes: is GuardNgin replacing Redirection? Then no new version of it comes in between. It counts for a day: a test that does not come
+	 * to its end must not hide a known security hole. "time" is new after every piece of the test, so the day counts from "begun", and that one
+	 * stays for a week also when the takeover begins again.
+	 *
+	 * @return string now = addresses are being tested. done = taken over, and the plugin goes soon. Empty = no.
+	 */
+	public static function moves() {
+		$is = self::state();
+		$test = in_array( $is['phase'], array( 'copy', 'test', 'ready' ), true );
+		$from = $test ? $is['begun'] : $is['time'];
+		if ( $from <= time() - DAY_IN_SECONDS || $from > time() || $is['undoing'] ) {
+			return '';
+		}
+		if ( $test || '' !== $is['wrong'] ) {
+			return 'now';
+		}
+		if ( 'done' !== $is['phase'] || '' !== self::here() || '' !== $is['why'] . $is['dead'] ) {
+			return ''; // The test found something, or an Undo did not work, so the plugin stays for now.
+		}
+		return $is['proved'] ? 'done' : 'now';
 	}
 
 	/**
@@ -907,7 +930,7 @@ class GuardNgin_Redirect_Move {
 	 * @param array $new Values.
 	 */
 	private static function fresh( $new ) {
-		update_option( self::STATE, $new + array( 'time' => time() ), false );
+		update_option( self::STATE, $new + array( 'time' => time(), 'begun' => self::state()['begun'] /* join holes: see moves() */ ), false );
 	}
 
 	/**
@@ -937,8 +960,9 @@ class GuardNgin_Redirect_Move {
 		if ( $twin ) {
 			return array( 'ok' => false, 'message' => 'These addresses have a redirect in GuardNgin already. Delete it there first: ' . GuardNgin_Tools::join( $twin, 5 ) . '.' );
 		}
+		$begun = self::state()['begun']; // join holes: see moves().
 		self::clear();
-		self::fresh( array( 'phase' => 'copy', 'sum' => $sum, 'by' => '' !== $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ), 'proved' => 0, 'at' => 0, 'wrong' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '' ) );
+		self::fresh( array( 'phase' => 'copy', 'begun' => $begun > time() - WEEK_IN_SECONDS && $begun <= time() ? $begun : time(), 'sum' => $sum, 'by' => '' !== $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ), 'proved' => 0, 'at' => 0, 'wrong' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '' ) );
 		$n = 0;
 		foreach ( array_chunk( $list['rows'], 200 ) as $part ) {
 			$n += self::copy( $part );

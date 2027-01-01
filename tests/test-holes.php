@@ -71,7 +71,8 @@ class Fake_Theme {
 /**
  * A website with these plugins, and the two servers with the samples.
  *
- * @param array $plugins File => name, version, and what WordPress says: org, own, or nothing.
+ * @param array $plugins File => name, version, and what WordPress says: org, own, or nothing. Then the new version, and the address of its
+ *                       package. Without one only wordpress.org has a package, as in real life. // lane 157
  * @param array $down    Parts of addresses that do not answer.
  */
 function holes_site( $plugins, $down = array() ) {
@@ -83,12 +84,13 @@ function holes_site( $plugins, $down = array() ) {
 	$GLOBALS['site_options'] = array();
 	$GLOBALS['plugins']      = array( GUARDNGIN_BASENAME => array( 'Name' => 'GuardNgin', 'Version' => '9.0.0', 'UpdateURI' => '' ) );
 	$GLOBALS['down']         = $down;
+	GuardNgin_Update_Holes::forget(); // lane 157
 	$t                       = (object) array( 'response' => array(), 'no_update' => array() );
 	foreach ( $plugins as $file => $p ) {
 		$GLOBALS['plugins'][ $file ] = array( 'Name' => $p[0], 'Version' => $p[1], 'UpdateURI' => '', 'PluginURI' => 'https://maker.example.org/' );
 		if ( isset( $p[2] ) ) {
 			$new                                                   = isset( $p[3] ) ? $p[3] : $p[1];
-			$t->{$new === $p[1] ? 'no_update' : 'response'}[ $file ] = (object) array( 'id' => 'org' === $p[2] ? 'w.org/plugins/' . dirname( $file ) : $file, 'slug' => dirname( $file ), 'new_version' => $new );
+			$t->{$new === $p[1] ? 'no_update' : 'response'}[ $file ] = (object) array( 'id' => 'org' === $p[2] ? 'w.org/plugins/' . dirname( $file ) : $file, 'slug' => dirname( $file ), 'new_version' => $new, 'package' => isset( $p[4] ) ? $p[4] : ( 'org' === $p[2] ? 'https://downloads.wordpress.org/plugin/' . dirname( $file ) . ".$new.zip" : '' ) );
 		}
 	}
 	$GLOBALS['site_options']['_site_transient_update_plugins'] = $t;
@@ -112,6 +114,11 @@ function holes_site( $plugins, $down = array() ) {
 			return array( 'code' => 200, 'headers' => array(), 'body' => $body );
 		}
 		if ( preg_match( '~^https://api\.wordpress\.org/plugins/info/1\.2/\?action=plugin_information&request%5Bslug%5D=([^&]+)&~', $url, $m ) ) {
+			// lane 157: which versions are there? Only asked when there is a known hole.
+			if ( strpos( $url, '%5Bversions%5D=1' ) ) {
+				$all = isset( $GLOBALS['versions'][ $m[1] ] ) ? $GLOBALS['versions'][ $m[1] ] : null;
+				return array( 'code' => null === $all ? 404 : 200, 'headers' => array(), 'body' => json_encode( null === $all ? array( 'error' => 'Plugin not found.' ) : array( 'slug' => $m[1], 'versions' => $all ) ) );
+			}
 			if ( isset( $GLOBALS['org'][ $m[1] ] ) ) {
 				return array( 'code' => 200, 'headers' => array(), 'body' => json_encode( $GLOBALS['org'][ $m[1] ] + array( 'slug' => $m[1] ) ) );
 			}
@@ -138,8 +145,35 @@ function holes_round() {
 		} while ( null === $items );
 		$out = array_merge( $out, $items );
 	}
-	return array_column( $out, null, 'id' );
+	$out = array_column( $out, null, 'id' );
+	unset( $out['updates-close-holes'] ); // lane 157: it is there on every website, and has its own tests in test-closing.php.
+	return $out;
 }
+
+/**
+ * How many addresses were asked, without the questions for the versions of a plugin with a known hole? // lane 157
+ *
+ * @return int
+ */
+function holes_asked() {
+	return count( preg_grep( '~%5Bversions%5D=1~', $GLOBALS['asked'], PREG_GREP_INVERT ) );
+}
+
+/**
+ * All versions of a plugin, as wordpress.org says it: version => package. // lane 157
+ *
+ * @param string $slug     Plugin.
+ * @param array  $versions Versions.
+ * @return array
+ */
+function holes_versions( $slug, $versions ) {
+	$out = array();
+	foreach ( $versions as $v ) {
+		$out[ $v ] = "https://downloads.wordpress.org/plugin/$slug.$v.zip";
+	}
+	return $out + array( 'trunk' => "https://downloads.wordpress.org/plugin/$slug.zip" );
+}
+$GLOBALS['versions'] = array( 'contact-form-7' => holes_versions( 'contact-form-7', array( '6.2.4', '6.2.7' ) ) );
 $GLOBALS['lists'] = array();
 $GLOBALS['org']   = array(
 	'contact-form-7-datepicker' => array( 'name' => 'Contact Form 7 Datepicker', 'version' => '2.6.0', 'last_updated' => '2013-09-09 7:39am GMT' ),
@@ -162,13 +196,13 @@ group( 'holes: a real list', static function () {
 		$ids = array_keys( array_column( GuardNgin_Check_Updates::holes(), null, 'id' ) );
 		return implode( ' ', preg_grep( '~^updates-holes?~', $ids ) );
 	};
-	$n = count( $GLOBALS['asked'] );
+	$n = holes_asked();
 	foreach ( array( '6.2.5' => 'updates-holes', '6.2.5.0' => 'updates-holes', '6.2' => 'updates-hole-plugin-contact-form-7-6-2-5', '5.3.1' => 'updates-hole-plugin-contact-form-7-6-2-5', '6.2.7' => 'updates-holes', '' => 'updates-holes updates-holes-numbers', '7.0' => 'updates-holes updates-holes-numbers' ) as $version => $want ) {
 		same( "holes version '$version'", $want, $at( (string) $version ) );
 	}
-	same( 'holes: comparing asks nobody', $n, count( $GLOBALS['asked'] ) );
+	same( 'holes: comparing asks nobody', $n, holes_asked() );
 	holes_round();
-	same( 'holes: answers are kept', $n, count( $GLOBALS['asked'] ) );
+	same( 'holes: answers are kept', $n, holes_asked() );
 } );
 
 group( 'holes: no fix, not in the list, paid', static function () {
@@ -181,7 +215,8 @@ group( 'holes: no fix, not in the list, paid', static function () {
 		)
 	);
 	$all = holes_round();
-	same( 'holes no fix', 'No version that solves this is known yet. Switch it off or replace it. Number of the hole: CVE-2020-11516.', $all['updates-hole-plugin-contact-form-7-datepicker-no-fix']['detail'] );
+	// lane 157: one clear next step. This plugin is switched off already.
+	same( 'holes no fix', 'Next step: look for another plugin that does the same. It is switched off, but its files can still be attacked. When nobody needs it, delete it under Plugins. No version that solves this is known yet. Number of the hole: CVE-2020-11516.', $all['updates-hole-plugin-contact-form-7-datepicker-no-fix']['detail'] );
 	same( 'holes unlisted', array( 'info', 'Not in the list of known holes: 1', 0 ), array( $all['updates-holes-unlisted']['status'], $all['updates-holes-unlisted']['title'], strpos( $all['updates-holes-unlisted']['detail'], 'Made For Us 1.0.' ) ) );
 	same( 'holes: a plugin that is only sold is compared', 0, strpos( $all['updates-hole-plugin-wp-rocket-3-24-4']['detail'], 'Solved in version 3.24.4. Version 3.24.4 is ready' ) );
 	unset( $GLOBALS['plugins']['contact-form-7-datepicker/x.php'], $GLOBALS['plugins']['wp-rocket/wp-rocket.php'] );
@@ -219,7 +254,7 @@ group( 'holes: WordPress and themes', static function () {
 	$GLOBALS['site_options']['_site_transient_update_core'] = (object) array( 'updates' => array( (object) array( 'response' => 'upgrade', 'current' => '7.2' ) ) );
 	$all = holes_round();
 	same( 'core hit', array( 'Known security hole: WordPress 6.4.1', 0 ), array( $all['updates-hole-core-7-2']['title'], strpos( $all['updates-hole-core-7-2']['detail'], 'Update to 7.2: Dashboard > Updates.' ) ) );
-	same( 'theme hit', 0, strpos( $all['updates-hole-theme-divi-5-12-0']['detail'], 'Solved in version 5.12.0. WordPress does not offer it here.' ) );
+	same( 'theme hit', array( 0, 1 ), array( strpos( $all['updates-hole-theme-divi-5-12-0']['detail'], 'WordPress does not offer it here. Get it from the maker, and install it under Appearance > Themes after a backup.' ), substr_count( $all['updates-hole-theme-divi-5-12-0']['detail'], 'Solved in version 5.12.0.' ) ) ); // lane 157
 	same( 'child theme: its name goes nowhere', array( false, 0 ), array( strpos( implode( ' ', $GLOBALS['asked'] ), 'client' ), strpos( $all['updates-holes-private']['detail'], 'Child theme: Client Child 1.0. That is normal' ) ) );
 	same( 'child theme: nothing is said about plugins', 0, preg_match( '~[Pp]lugin|Look who~', $all['updates-holes-private']['detail'] ) );
 	// After the update the old answer does not count: it was about another version.
@@ -295,10 +330,10 @@ group( 'holes: ranges', static function () {
 		$GLOBALS['lists'] = array( $slug => $ranges );
 		holes_site( array( "$slug/p.php" => array( $name, $version, 'updraftplus' === $slug ? 'own' : null ) ) );
 		$all = holes_round();
-		return implode( ' ', preg_grep( '~^updates-hole~', array_keys( $all ) ) ) . ( isset( $all['updates-hole-plugin-p-1-5'] ) ? ': ' . strtok( $all['updates-hole-plugin-p-1-5']['detail'], '.' ) : '' );
+		return implode( ' ', preg_grep( '~^updates-hole~', array_keys( $all ) ) ) . ( isset( $all['updates-hole-plugin-p-1-5'] ) ? ( strpos( $all['updates-hole-plugin-p-1-5']['detail'], ' It needs a version newer than 1.5.' ) ? ': newer' : ': this one' ) : '' ); // lane 157: the next step comes first.
 	};
-	same( 'range: up to and with 1.5', 'updates-hole-plugin-p-1-5: It needs a version newer than 1', $ids( '1.5', array( array( null, null, '1.5', 'le', '0' ) ) ) );
-	same( 'range: the stricter end wins', 'updates-hole-plugin-p-1-5: It needs a version newer than 1', $ids( '1.2', array( array( null, null, '1.5', 'lt', '0' ), array( null, null, '1.5', 'le', '0' ) ) ) );
+	same( 'range: up to and with 1.5', 'updates-hole-plugin-p-1-5: newer', $ids( '1.5', array( array( null, null, '1.5', 'le', '0' ) ) ) );
+	same( 'range: the stricter end wins', 'updates-hole-plugin-p-1-5: newer', $ids( '1.2', array( array( null, null, '1.5', 'lt', '0' ), array( null, null, '1.5', 'le', '0' ) ) ) );
 	same( 'range: not yet', 'updates-holes', $ids( '1.2', array( array( '1.3', 'ge', '1.5', 'lt', '0' ) ) ) );
 	same( 'range: all versions, no fix', 'updates-hole-plugin-p-no-fix', $ids( '1.2', array( array( null, null, null, null, '1' ) ) ) );
 	same( 'range: an end nobody knows', 'updates-hole-plugin-p-no-fix', $ids( '1.2', array( array( '1.0', 'ge', null, null, '0' ) ) ) );

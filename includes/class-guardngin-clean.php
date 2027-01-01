@@ -70,6 +70,9 @@ class GuardNgin_Clean {
 	/** lane slow: so many requests ask a page that gives no answer. */
 	const SILENT = 3;
 
+	/** join holes: every reason that a page gave after the clean-up begins with this. */
+	const PAGE = 'After the clean-up ';
+
 	/** Why the last step goes back after it began. */
 	const LESS = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there.';
 
@@ -574,6 +577,42 @@ class GuardNgin_Clean {
 	}
 
 	/**
+	 * join holes: which plugin or theme is being deleted or brought back at this moment? No update begins meanwhile. One that has not come to
+	 * its end for a day holds no update back any more.
+	 *
+	 * @param string $slug Ask only for this one. Empty = all.
+	 * @return string Its name. Empty = none.
+	 */
+	public static function busy( $slug = '' ) {
+		$at   = self::at();
+		$jobs = GuardNgin_Lock::fresh( self::JOBS, array() );
+		foreach ( is_array( $jobs ) ? $jobs : array() as $key => $job ) {
+			$here = $at && (string) $key === (string) $at['key'];
+			if ( ( empty( $job['whole'] ) && empty( $job['worker'] ) ) || ( ! $here && 'done' === $job['state'] ) || ( '' !== $slug && $job['slug'] !== $slug ) ) {
+				continue;
+			}
+			if ( max( isset( $job['made'] ) ? $job['made'] : 0, $here && isset( $at['time'] ) ? $at['time'] : 0 ) > time() - DAY_IN_SECONDS ) {
+				return GuardNgin_Clean_List::one( $job['slug'] )['name'];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * join holes: when was the last plugin or theme deleted?
+	 *
+	 * @return int 0 = none, as far as the jobs say.
+	 */
+	public static function ended() {
+		$jobs = GuardNgin_Lock::fresh( self::JOBS, array() );
+		$last = 0;
+		foreach ( is_array( $jobs ) ? $jobs : array() as $job ) {
+			$last = ( ! empty( $job['whole'] ) || ! empty( $job['worker'] ) ) && isset( $job['done'] ) ? max( $last, (int) $job['done'] ) : $last;
+		}
+		return $last;
+	}
+
+	/**
 	 * Clean up after one plugin. The caller has the lock.
 	 *
 	 * @param string $slug Name in the list.
@@ -598,6 +637,11 @@ class GuardNgin_Clean {
 		}
 		if ( $moved && ( $auto || 'go' !== GuardNgin_Clean_Moved::ready( $slug ) ) ) {
 			return $no( 'Nothing was deleted. The old enquiries can go when all of them have been in Form Vault for ' . GuardNgin_Clean_Moved::DAYS . ' days and a complete backup is newer than that.' );
+		}
+		$why = $goes ? '' : GuardNgin_Goes::busy( $auto && $worker ); // join holes: stops() asks it too.
+		$why = '' === $why && $auto && $worker ? GuardNgin_Goes::halt() : $why;
+		if ( '' !== $why ) {
+			return $no( GuardNgin_Goes::NO . $why . '.' );
 		}
 		$why = $goes ? GuardNgin_Goes::stops( $slug, $auto ) : ( $worker ? GuardNgin_Goes_Backup::worker() : '' ); // lane 156
 		if ( '' !== $why ) {
@@ -885,6 +929,9 @@ class GuardNgin_Clean {
 		// lane 156: it can have waited behind another clean-up, or the search began again in another request.
 		$whole = empty( $job['whole'] ) ? null : $job['whole'];
 		$why   = $whole ? GuardNgin_Goes::stops( $slug, $job['auto'], $job ) : ( $job['worker'] ? GuardNgin_Goes_Backup::worker() : '' );
+		if ( '' === $why && $job['worker'] && ! empty( $job['auto'] ) && '' !== GuardNgin_Goes::halt() ) {
+			$why = GuardNgin_Goes::NO . GuardNgin_Goes::halt() . '.'; // join holes
+		}
 		if ( '' !== $why ) {
 			return self::ends( $at, $job, false, $why );
 		}
@@ -1558,7 +1605,7 @@ class GuardNgin_Clean {
 			$bad = 'table' === $t['kind'] && ( self::is_table( $t['name'] ) || ! self::is_table( self::table( 'old', $at['key'], $n ) ) );
 			if ( 'folder' === $t['kind'] ) {
 				$old = self::folder( 'old', $at['key'], $n );
-				self::is_known( $job, $t ) && GuardNgin_Watch::moves( $t['name'], false ); // fix undo-watch
+				self::is_known( $job, $t, $t['name'] ) && GuardNgin_Watch::moves( $t['name'], false ); // fix undo-watch
 				$bad = ! GuardNgin_Clean_Files::place() || ! GuardNgin_Clean_Files::move( $t['name'], $old );
 				self::here( 'folder moved' );
 				$shut = $bad ? false : GuardNgin_Clean_Files::shut( $old ); // lane 156: nobody can call a file in it, whatever server this is.
@@ -1695,7 +1742,7 @@ class GuardNgin_Clean {
 			// lane 156: and the addresses that came from Redirection, one in each step.
 			$bad = self::address( $job, $at['part'], true );
 			if ( $bad ) {
-				self::go_to( $at, 'back', 0, 0, array( 'why' => 'After the clean-up ' . $bad . ', so everything was put back.' ) );
+				self::go_to( $at, 'back', 0, 0, array( 'why' => self::PAGE . $bad . ', so everything was put back.' ) );
 				return true;
 			}
 			null === $bad ? self::go_to( $at, $job['moved'] ? 'sure' : 'drop' ) : self::go_to( $at, 'test', $n, $at['part'] + 1 );
@@ -1710,7 +1757,7 @@ class GuardNgin_Clean {
 				return false; // lane slow: once more in a request of its own, with all its time.
 			}
 			if ( ! $is && ! self::opens( $url ) ) {
-				self::go_to( $at, 'back', 0, 0, array( 'why' => null === $is ? 'After the clean-up a page of the website gave no answer, so everything was put back.' : 'After the clean-up a page of the website did not open as before, so everything was put back.' ) );
+				self::go_to( $at, 'back', 0, 0, array( 'why' => self::PAGE . ( null === $is ? 'a page of the website gave no answer, so everything was put back.' : 'a page of the website did not open as before, so everything was put back.' ) ) );
 				return true;
 			}
 			$job['pages'][ $n ]['again'] = true;
@@ -2086,6 +2133,9 @@ class GuardNgin_Clean {
 		$social      = empty( $job['carries'] ) ? '' : GuardNgin_Goes_Own::social_out( $job ); // lane resmush: a part of the copy was gone in the last step.
 		$say         = ( isset( $at['why'] ) ? $at['why'] : 'Everything is as before.' ) . self::plugins_on( $job, true ) . $social;
 		self::fresh_pages( $job ); // lane 156
+		if ( ( ! empty( $job['whole'] ) || ! empty( $job['worker'] ) ) && isset( $at['why'] ) && 0 === strpos( $at['why'], self::PAGE ) ) {
+			GuardNgin_Goes::halted( $job['slug'] ); // join holes
+		}
 		$job['done'] = time();
 		foreach ( $taken as $n => $old ) {
 			$say .= ' Except ' . self::what( $job['things'][ $n ] ) . ': somebody made it again meanwhile, and the one from before stays as ' . $old . ' until ' . self::until( $job ) . '.';
@@ -2199,7 +2249,7 @@ class GuardNgin_Clean {
 		if ( file_exists( $t['name'] ) ) {
 			return false; // Somebody else has put something there in this moment. The watch has to report that one.
 		}
-		self::is_known( $job, $t ) && GuardNgin_Watch::moves( $t['name'], true, isset( $t['seal'], $t['sum'] ) ? $t['sum'] : null, $from );
+		self::is_known( $job, $t, $from ) && GuardNgin_Watch::moves( $t['name'], true, isset( $t['seal'], $t['sum'] ) ? $t['sum'] : null, $from );
 		self::here( 'said' );
 		if ( GuardNgin_Clean_Files::move( $from, $t['name'] ) ) {
 			return true;
@@ -2271,18 +2321,28 @@ class GuardNgin_Clean {
 		return self::place_of( $t['name'] ) . '|' . ( isset( $t['sum'] ) && is_string( $t['sum'] ) ? $t['sum'] : 'none' );
 	}
 
+	/** Until then there can be copies of a version before 1.5.12, and their jobs have no seals: 2027-02-15. */
+	const NO_SEALS = 1802649600;
+
 	/**
-	 * May the watch hear that this thing goes or comes? A job of an older version has no seals: then only the loader of ManageWP.
+	 * May the watch hear that this thing goes or comes? A job of an older version has no seals: then only the loader of ManageWP, with
+	 * exactly the code that ManageWP writes.
 	 *
-	 * @param array $job Job, with its key.
-	 * @param array $t   Thing.
+	 * @param array    $job  Job, with its key.
+	 * @param array    $t    Thing.
+	 * @param string   $file Where it is now.
+	 * @param int|null $now  Time.
 	 * @return bool
 	 */
-	private static function is_known( $job, $t ) {
+	private static function is_known( $job, $t, $file, $now = null ) {
 		if ( isset( $job['seals'] ) || isset( $t['seal'] ) ) {
 			return isset( $t['seal'] ) && is_string( $t['seal'] ) && hash_equals( self::seal( $job['key'], 'thing', self::thing( $t ) ), $t['seal'] );
 		}
-		return ! empty( $job['worker'] ) && WPMU_PLUGIN_DIR . '/' . GuardNgin_Clean_Proof::LOADER === $t['name'];
+		if ( empty( $job['worker'] ) || WPMU_PLUGIN_DIR . '/' . GuardNgin_Clean_Proof::LOADER !== $t['name'] || ( null === $now ? time() : $now ) >= self::NO_SEALS ) {
+			return false;
+		}
+		$class = GuardNgin_Runner::load( 'security' );
+		return $class::is_worker( $file );
 	}
 
 	/**
