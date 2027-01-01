@@ -119,12 +119,14 @@ class GuardNgin_Pictures {
 
 	/**
 	 * The timed job for old pictures: one part after the other, until all is done or the night is over. By day
-	 * the pause is five minutes, and it works only when nobody opens the website at night.
+	 * the pause is five minutes, and it works only when nobody opens the website at night. A person can want it at once: then the
+	 * day is like the night, see GuardNgin_Pictures_Now.
 	 */
 	public static function night() {
 		guardngin_load_checks();
 		GuardNgin_Schedule::at( self::NIGHT, 0 );
-		$day = ! GuardNgin_Schedule::is_night();
+		$hand = GuardNgin_Pictures_Now::is_on();
+		$day  = ! $hand && ! GuardNgin_Schedule::is_night();
 		if ( $day && ! GuardNgin_Old_Pictures::by_day() ) {
 			// PHP can be killed while the file is there. With the lock: nobody else is testing the disk now.
 			$lock = GuardNgin_Lock::take();
@@ -150,6 +152,14 @@ class GuardNgin_Pictures {
 			return;
 		}
 		wp_clear_scheduled_hook( self::NIGHT );
+		if ( $hand && ! GuardNgin_Pictures_Now::is_on() ) {
+			// Somebody pressed "Stop" while this part worked.
+			return;
+		}
+		if ( $hand && ! $more ) {
+			$stop = GuardNgin_Old_Pictures::state()['stop'];
+			GuardNgin_Pictures_Now::over( GuardNgin_Old_Pictures::may() ? $stop : 'off' );
+		}
 		if ( $more ) {
 			$pause = $day ? 5 * MINUTE_IN_SECONDS : ( GuardNgin_Lock::pooled() ? GuardNgin_Schedule::BREATH : self::PAUSE );
 			wp_schedule_single_event( max( time() + $pause, GuardNgin_Old_Pictures::state()['again'] ), self::NIGHT );
@@ -185,7 +195,7 @@ class GuardNgin_Pictures {
 	/**
 	 * What the copies save for visitors. Never disk space: the copies need extra space.
 	 *
-	 * @return array done, all (pictures that can get a copy), left (left out: no author, or one who may not upload any
+	 * @return array done, all (pictures that can get a copy), left (left out: their author may not upload any
 	 *               more), these three are null when the database gave no answer; before, after (bytes that visitors
 	 *               get, all sizes), copies (pictures with a copy), disk (bytes of the copies), sent (do browsers get them?).
 	 */
@@ -345,15 +355,18 @@ class GuardNgin_Pictures {
 	}
 
 	/**
-	 * Does this picture belong to somebody who may upload? A file that a visitor sent through a form has no author, or
-	 * a customer as its author. Those are never touched.
+	 * Does this picture belong to the website? Not when its author is somebody who may not upload, such as a customer.
+	 *
+	 * One without an author does. Most of them come from an import: "wp media import" and many importers write no author. A few can
+	 * come from a visitor, through a form that puts them into the media library. A copy changes nothing there either: it is the same
+	 * picture at the same place, and it goes when the picture goes. The folders of form plugins are never touched, see VISITORS.
 	 *
 	 * @param int $id Attachment.
 	 * @return bool
 	 */
 	public static function from_staff( $id ) {
 		$author = (int) get_post_field( 'post_author', $id );
-		return $author > 0 && user_can( $author, 'upload_files' );
+		return ! $author || user_can( $author, 'upload_files' );
 	}
 
 	/**
@@ -977,7 +990,7 @@ class GuardNgin_Pictures {
 			$size = $i ? array( imagesx( $i ), imagesy( $i ) ) : array();
 		}
 		if ( array( $a[0], $a[1] ) !== $size ) {
-			throw new RuntimeException( 'the new picture is not right' );
+			throw new RuntimeException( 'the new image is not right' );
 		}
 	}
 
@@ -1027,7 +1040,7 @@ class GuardNgin_Pictures {
 			return $data;
 		}
 		if ( 'gd' !== $engine ) {
-			throw new RuntimeException( 'no picture library' );
+			throw new RuntimeException( 'no image library' );
 		}
 		// A damaged JPEG only gives a warning and a grey area. That must count as broken.
 		$broken = false;
@@ -1043,7 +1056,7 @@ class GuardNgin_Pictures {
 			restore_error_handler();
 		}
 		if ( ! $i || $broken ) {
-			throw new RuntimeException( 'broken picture' );
+			throw new RuntimeException( 'broken image' );
 		}
 		imagepalettetotruecolor( $i );
 		imagealphablending( $i, false );

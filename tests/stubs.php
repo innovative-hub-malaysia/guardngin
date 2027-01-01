@@ -438,7 +438,7 @@ function get_role( $r ) {
 	return isset( $caps[ $r ] ) ? (object) array( 'name' => $r, 'capabilities' => array_fill_keys( $caps[ $r ], true ) ) : null;
 }
 function wp_date( $f, $t = null ) {
-	return gmdate( $f, $t ? $t : time() );
+	return ( new DateTimeImmutable( '@' . ( $t ? (int) $t : time() ) ) )->setTimezone( wp_timezone() )->format( $f ); // As the real one: in the zone of the website.
 }
 function trailingslashit( $p ) {
 	return rtrim( $p, '/' ) . '/';
@@ -994,6 +994,175 @@ function redirection_is_on() {
 	is_dir( dirname( $file ) ) || mkdir( dirname( $file ), 0777, true );
 	is_file( $file ) || file_put_contents( $file, '<?php' );
 	$GLOBALS['options']['active_plugins'] = array( 'redirection/redirection.php' );
+}
+
+// What the pages need. It stands here, so that every part can run alone.
+function esc_url( $url ) {
+	return esc_html( $url );
+}
+function number_format_i18n( $n ) {
+	return number_format( $n );
+}
+function network_admin_url( $p = '' ) {
+	return 'https://www.example.com/wp-admin/network/' . $p;
+}
+function esc_textarea( $u ) {
+	return $u;
+}
+function wp_nonce_field() {}
+function selected() {}
+function checked() {}
+function submit_button() {}
+/** lane quiet: see gn_cron_list(). The sweep has the real list of a website. */
+function _get_cron_array() {
+	if ( in_array( 'sweep', $GLOBALS['argv'], true ) ) {
+		$all = get_option( 'cron' );
+		return is_array( $all ) ? array_diff_key( $all, array( 'version' => 1 ) ) : array();
+	}
+	return gn_cron_list();
+}
+$GLOBALS['spawned'] = 0;
+function spawn_cron() {
+	$GLOBALS['spawned']++;
+}
+
+/** Remembers what goes into the menu, and gives a name for the screen as WordPress does. */
+function add_submenu_page( ...$all ) {
+	$GLOBALS['subs'][] = $all;
+	return $all[0] . '_page_' . $all[4];
+}
+
+/** What the command line prints. */
+class WP_CLI {
+	public static $out = '';
+	public static function line( $t ) {
+		self::$out .= $t;
+	}
+	public static function success( $t ) {
+		self::$out .= $t;
+	}
+	public static function error( $t ) {
+		throw new Exception( $t );
+	}
+}
+
+/** The key of a page. Every action has its own, as in WordPress. */
+function wp_create_nonce( $action = -1 ) {
+	return substr( md5( "the key for $action" ), 0, 10 );
+}
+/** As in WordPress: only the key of this action is right, and the request ends when nobody asks for the answer. */
+function check_ajax_referer( $action = -1, $name = false, $stop = true ) {
+	$sent = $_POST + $_GET;
+	$key  = $name && isset( $sent[ $name ] ) ? $sent[ $name ] : ( isset( $sent['_ajax_nonce'] ) ? $sent['_ajax_nonce'] : ( isset( $sent['_wpnonce'] ) ? $sent['_wpnonce'] : '' ) );
+	if ( wp_create_nonce( $action ) === $key ) {
+		return 1;
+	}
+	if ( $stop ) {
+		throw new Exception( 'died -1' );
+	}
+	return false;
+}
+/** The end of an answer to the page. */
+class Answer extends Exception {
+	public $data;
+	public $ok;
+	public $status;
+	public function __construct( $ok, $data, $status = 200 ) {
+		parent::__construct( 'answer' );
+		$this->ok     = $ok;
+		$this->data   = $data;
+		$this->status = $status;
+	}
+}
+function wp_send_json_success( $data = null, $code = 200 ) {
+	throw new Answer( true, $data, $code );
+}
+function wp_send_json_error( $data = null, $code = 200 ) {
+	throw new Answer( false, $data, $code );
+}
+/**
+ * Press a button as the page does, or as somebody does who may not.
+ *
+ * @param callable $action What answers the page.
+ * @param string   $name   Name of its key.
+ * @param array    $post   Fields.
+ * @param string   $how    Empty = all right. key = without the key, wrong = with the key of another page, right = a person without the
+ *                         right, get = all of it in an address.
+ * @return array ok, data, status.
+ */
+function gn_press( $action, $name, $post = array(), $how = '' ) {
+	$keep                      = array( $_POST, $_GET, $_SERVER, $GLOBALS['stub_user'] );
+	$GLOBALS['stub_user']      = array( 'id' => 1, 'caps' => 'right' === $how ? array( 'edit_posts' ) : array( 'manage_options' ) );
+	$post                     += 'key' === $how ? array() : array( 'nonce' => wp_create_nonce( 'wrong' === $how ? 'another page' : $name ) );
+	$_POST                     = 'get' === $how ? array() : $post;
+	$_GET                      = 'get' === $how ? $post : array();
+	$_SERVER['REQUEST_METHOD'] = 'get' === $how ? 'GET' : 'POST';
+	try {
+		call_user_func( $action );
+		$is = array( null, null, 0 );
+	} catch ( Answer $a ) {
+		$is = array( $a->ok, $a->data, $a->status );
+	}
+	list( $_POST, $_GET, $_SERVER, $GLOBALS['stub_user'] ) = $keep;
+	return $is;
+}
+
+/**
+ * The dashboard with these points, everything else checked and fine.
+ *
+ * @param array ...$items Items, each in the part of the website that its id begins with.
+ * @return string HTML.
+ */
+function gn_board( ...$items ) {
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
+	$all = array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
+	foreach ( $items as $i ) {
+		$part                    = explode( '-', $i['id'] )[0];
+		$all[ isset( $all[ $part ] ) ? $part : 'housekeeping' ]['items'][] = $i;
+	}
+	update_option( GuardNgin_Runner::RESULTS, $all );
+	return GuardNgin_Board::board();
+}
+
+/**
+ * Another place of the dashboard with these points.
+ *
+ * @param string $place    recommendations or pictures.
+ * @param array  ...$items Items.
+ * @return string HTML.
+ */
+function gn_place( $place, ...$items ) {
+	gn_board( ...$items );
+	return GuardNgin_Board::board( $place );
+}
+
+/**
+ * How many areas have the word "Good" alone?
+ *
+ * @param string $html Dashboard.
+ * @return int
+ */
+function gn_good( $html ) {
+	return preg_match_all( '~</b><span class="gn-is gn-is-good"><svg.*?</svg><span>Good</span></span></summary>~', $html );
+}
+
+/**
+ * Titles of the rows of a group.
+ *
+ * @param string $html  Dashboard.
+ * @param string $group Name of the group, or note.
+ * @return array
+ */
+function gn_titles( $html, $group ) {
+	$html = explode( '<h2>All areas</h2>', $html )[0]; // See gn_above().
+	if ( in_array( $group, array( 'note', 'idea' ), true ) ) {
+		// The notices, and the recommendations: what a person in wp-admin cannot solve.
+		preg_match_all( '~data-key="' . $group . '-[^"]*"><summary class="gn-row"><span class="gn-pic">.*?</span><span class="gn-who"><b>(.*?)</b>~', $html, $m );
+		return array_map( 'html_entity_decode', $m[1] );
+	}
+	preg_match_all( '~<span class="screen-reader-text">' . $group . ': </span>(.*?)</b>~', $html, $m );
+	return array_map( 'html_entity_decode', $m[1] );
 }
 
 /**

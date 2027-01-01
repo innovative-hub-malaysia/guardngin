@@ -48,6 +48,9 @@ class GuardNgin_Fixes {
 		'https-files'   => array( 'GuardNgin_Output_Fix', 'finish' ),
 		'still-start'   => array( 'GuardNgin_Output_Fix', 'finish' ),
 		'videos-later'  => array( 'GuardNgin_Output_Fix', 'finish' ),
+		// lane zoom.
+		'access-help'   => array( 'GuardNgin_Output_Fix', 'finish' ),
+		'robot-off'     => array( 'GuardNgin_Output_Fix', 'finish' ),
 		// lane redirect.
 		'redirect-found' => array( 'GuardNgin_Redirect_Care', 'finish_found' ),
 		'redirect-tidy'  => array( 'GuardNgin_Redirect_Care', 'finish_tidy' ),
@@ -66,9 +69,12 @@ class GuardNgin_Fixes {
 		'rocket-cdn-off' => 'the CDN in WP Rocket: Settings > WP Rocket > CDN',
 		'gallery-defer'  => 'the box "Load JavaScript deferred" in the editor of the pages with a gallery',
 		// lane quiet
-		'https-files'   => 'a page with pictures',
+		'https-files'   => 'a page with images',
 		'still-start'   => 'the first part of the home page',
 		'videos-later'  => 'a page with a video',
+		// lane zoom.
+		'access-help'   => 'the home page on a phone',
+		'robot-off'     => 'a page with a form',
 		// lane redirect.
 		'redirect-found' => 'the list in GuardNgin > Redirects',
 		'redirect-tidy'  => 'the list in GuardNgin > Redirects',
@@ -174,7 +180,10 @@ class GuardNgin_Fixes {
 			// lane quiet
 			'https-files'        => array( 'title' => 'Load the files of this website over https', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'still-start'        => array( 'title' => 'Show the first part of the home page at once, without its animation', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? The first part of the home page appears at once then, without fading or sliding in. The page itself is not changed, and you can take it back with Undo.' ),
-			'videos-later'       => array( 'title' => 'Load videos when somebody plays them', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? A video without a picture of its own shows an empty box until somebody plays it. The pages themselves are not changed, and you can take it back with Undo.' ),
+			'videos-later'       => array( 'title' => 'Load videos when somebody plays them', 'auto' => false, 'undo' => true, 'careful' => 'Did the client say yes? A video without a cover image shows an empty box until somebody plays it. The pages themselves are not changed, and you can take it back with Undo.' ),
+			// lane zoom.
+			'access-help'        => array( 'title' => 'Help people who need larger letters or a screen reader', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'robot-off'          => array( 'title' => 'Stop the spam check of Google that no form uses', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'search-on'          => array( 'title' => 'Let Google show this website', 'auto' => false, 'undo' => true, 'careful' => 'Is the website ready for visitors? After this Google may show it. You can take it back with Undo, but Google can need days to forget a page.' ),
 			'privacy-page'       => array( 'title' => 'Choose the privacy policy page in the settings', 'auto' => true, 'undo' => true ),
 			// Has its own buttons and functions: know(), know_all().
@@ -1597,6 +1606,16 @@ class GuardNgin_Fixes {
 	/** Own files over https, see GuardNgin_Output_Fix. @return array */
 	private static function do_https_files() {
 		return GuardNgin_Output_Fix::https();
+	}
+
+	/** Larger letters and names for screen readers, see GuardNgin_Output_Fix. @return array */
+	private static function do_access_help() { // lane zoom.
+		return GuardNgin_Output_Fix::access();
+	}
+
+	/** The spam check that no form uses, see GuardNgin_Output_Fix. @return array */
+	private static function do_robot_off() { // lane zoom.
+		return GuardNgin_Output_Fix::robot();
 	}
 
 	/** The first part of the home page, see GuardNgin_Output_Fix. @return array */

@@ -1,6 +1,6 @@
 <?php
 /**
- * Command line: wp guardngin check | fix | undo | keep | formtest | formauto | log | pictures | set
+ * Command line: wp guardngin check | fix | undo | keep | formtest | formauto | log | pictures | redirects | set
  *
  * @package GuardNgin
  */
@@ -73,7 +73,7 @@ class GuardNgin_CLI {
 				}
 				// What only the dashboard needs. The output for scripts stays as it is.
 				$out[ $id ]['items'][ $n ] = array_diff_key( $i, array( 'unknown' => 1, 'since' => 1, 'unseen' => 1, 'other' => 1, 'sum' => 1, 'seen' => 1 ) );
-				$rows[] = array( 'module' => $id, 'status' => strtoupper( $i['status'] ), 'title' => $i['title'], 'detail' => trim( $i['detail'] . ( isset( $i['team'] ) ? ' ' . $i['team'] : '' ) ), 'id' => $i['id'], 'fix' => $i['fix'] );
+				$rows[] = array( 'module' => $id, 'status' => strtoupper( $i['status'] ), 'title' => GuardNgin_Words::image( $i['title'] ), 'detail' => GuardNgin_Words::image( trim( $i['detail'] . ( isset( $i['team'] ) ? ' ' . $i['team'] : '' ) ) ), 'id' => $i['id'], 'fix' => $i['fix'] );
 			}
 			$out[ $id ]['items'] = array_values( $out[ $id ]['items'] );
 			unset( $out[ $id ]['lost'], $out[ $id ]['closed'], $out[ $id ]['version'] );
@@ -157,7 +157,7 @@ class GuardNgin_CLI {
 			)
 		);
 		GuardNgin_Events::add( 'guard', 'point-kept', 'info', 'A point is ignored from now on, with a reason', array( 'what' => $is['title'] . '. Why: ' . $why ) );
-		WP_CLI::success( 'GuardNgin does not ask about this any more: ' . $is['title'] );
+		WP_CLI::success( 'GuardNgin does not ask about this any more: ' . GuardNgin_Words::image( $is['title'] ) );
 	}
 
 	/**
@@ -303,16 +303,55 @@ class GuardNgin_CLI {
 	}
 
 	/**
-	 * Show how many pictures have a WebP copy, and what the copies save for visitors, in bytes. As JSON.
+	 * Show how many images have a WebP copy, and what the copies save for visitors, in bytes. As JSON.
 	 *
-	 * done, all, left: pictures with numbers, that can get a copy, and left out because nobody knows who sent them. null =
+	 * done, all, left: images with numbers, that can get a copy, and left out because their author may not upload. null =
 	 * not known. before, after: what visitors get, all sizes. disk: extra space that the copies use.
-	 * wait, nights: pictures that wait, and about how many nights they need. night: what the last night did, and all that it
+	 * wait, nights: images that wait, and about how many nights they need. night: what the last night did, and all that it
 	 * wrote on the disk.
 	 */
 	public function pictures() {
 		$n = GuardNgin_Pictures::saved();
 		WP_CLI::line( wp_json_encode( array( 'site' => home_url( '/' ), 'time' => time() ) + $n + GuardNgin_Old_Pictures::numbers( $n ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+	}
+
+	/**
+	 * Write the whole list of redirects to the screen, for the day when the website moves away or GuardNgin goes.
+	 *
+	 * ## OPTIONS
+	 *
+	 * --export=<format>
+	 * : csv: a table, GuardNgin can read it again. htaccess: lines for Apache and LiteSpeed. redirection: a file that the
+	 * plugin Redirection can import.
+	 * ---
+	 * options:
+	 *   - csv
+	 *   - htaccess
+	 *   - redirection
+	 * ---
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp guardngin redirects --export=csv > redirects.csv
+	 *
+	 * @param array $args  Arguments.
+	 * @param array $assoc Options.
+	 */
+	public function redirects( $args, $assoc ) {
+		$as = isset( $assoc['export'] ) ? $assoc['export'] : '';
+		if ( ! in_array( $as, array( 'csv', 'htaccess', 'redirection' ), true ) ) {
+			WP_CLI::error( 'Say which one: --export=csv, --export=htaccess or --export=redirection.' );
+		}
+		guardngin_load_checks();
+		if ( ! GuardNgin_Redirects::load() || ! GuardNgin_Redirect_List::ready() ) {
+			WP_CLI::error( 'The database did not take the table for the redirects.' );
+		}
+		try {
+			$text = call_user_func( array( 'GuardNgin_Redirect_Out', $as ) );
+		} catch ( RuntimeException $e ) {
+			WP_CLI::error( 'The database gave no answer, so the list would not be complete. Try it again.' );
+		}
+		WP_CLI::line( rtrim( $text, "\n" ) );
 	}
 
 	/**

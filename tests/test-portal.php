@@ -34,15 +34,7 @@ if ( ! function_exists( 'get_plugins' ) ) {
 		return array();
 	}
 }
-foreach ( array(
-	'get_users'       => 'return array_values( $GLOBALS["people"] );',
-	'wp_create_nonce' => 'return "nonce";',
-	'spawn_cron'      => '$GLOBALS["spawned"]++;',
-) as $name => $code ) {
-	if ( ! function_exists( $name ) ) {
-		eval( 'function ' . $name . '() { ' . $code . ' }' ); // phpcs:ignore Squiz.PHP.Eval -- a stub.
-	}
-}
+require_once __DIR__ . '/stub-people.php'; // lane zoom
 
 /** The options table for direct SQL. The row with the key is only here: get_option() must never see it. */
 class Portal_Db extends Fake_Db {
@@ -609,7 +601,7 @@ group( 'portal: no title with text of the website', static function () {
 		'content-404-page', 'content-idle', 'cache-gallery', 'cache-rocket-cdn', 'security-https-old', 'security-https-address', 'self::FIX', "\$line['fix']",
 		'content-404-over', 'content-videos', 'forms-other-robots', 'settings-admin-email-waiting',
 		// lane redirect: numbers and words of ours.
-		'redirect-list', 'redirect-slug',
+		'redirect-list', 'redirect-slug', "redirect-' . \$what",
 		// 1.5.0: three numbers added up.
 		'files-core-extra',
 	);
@@ -669,7 +661,7 @@ group( 'portal: no title with text of the website', static function () {
 	preg_match_all( "~(?:item|tip)\( '([a-z0-9-]+)'|Events::add\( '[a-z]+', '([a-z0-9-]+)'~", $code, $m );
 	$ids = array_filter( array_unique( array_merge( $m[1], $m[2] ) ) );
 	same( 'about: all ids of ours', array( array(), true ), array( array_values( array_filter( $ids, static function ( $id ) use ( $T ) {
-		return $id !== $T::about( 'problem', $id ) && 'forms-other-' !== $id;
+		return $id !== $T::about( 'problem', $id ) && ! in_array( $id, array( 'forms-other-', 'redirect-' ), true );
 	} ) ), count( $ids ) > 60 ) );
 	foreach ( array( array( 'login', 'security-anna', '' ), array( 'user', 'anna', '' ), array( 'user', 'known-admin', 'known-admin' ), array( 'guard', 'anna', '' ), array( 'update', 'core:', 'wordpress' ), array( 'update', 'theme:my-theme', 'my-theme' ), array( 'update', 'plugin:hello.php', 'hello' ), array( 'login', 'plugin:anna/x.php', '' ), array( 'solved', 'forms-other-anna', '' ), array( 'guard', 'ignored-back', 'ignored-back' ), array( 'guard', 'ignored-gone', 'ignored-gone' ), array( 'guard', 'others', 'others' ) ) as $x ) {
 		same( "about: $x[0] $x[1]", $x[2], $T::about( $x[0], $x[1] ) );

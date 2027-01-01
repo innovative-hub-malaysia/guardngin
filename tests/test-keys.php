@@ -386,9 +386,12 @@ group( 'keys: PHP is killed after the change', static function () {
 		'copies-close'  => array( array(), array( 'folders' => array( 'aiowps_backups' ) ), 'the file .htaccess in these folders of wp-content: aiowps_backups, uploads/aios' ),
 		'rocket-cdn-off' => array( array( 'cdn' => 1 ), array( 'cdn' => 0 ), 'the CDN in WP Rocket: Settings > WP Rocket > CDN' ),
 		'gallery-defer' => array( array( 'pages' => array( 4 => null ) ), array( 'pages' => array( 4 ), 'see' => array( 4 ) ), 'the box "Load JavaScript deferred" in the editor of the pages with a gallery' ),
-		'https-files'   => array( array( 'guardngin_out_https' => false ), array( 'guardngin_out_https' => '1' ), 'a page with pictures' ),
+		'https-files'   => array( array( 'guardngin_out_https' => false ), array( 'guardngin_out_https' => '1' ), 'a page with images' ),
 		'still-start'   => array( array( 'guardngin_out_still' => false ), array( 'guardngin_out_still' => '7' ), 'the first part of the home page' ),
 		'videos-later'  => array( array( 'guardngin_out_videos' => false ), array( 'guardngin_out_videos' => '1' ), 'a page with a video' ),
+		// lane zoom.
+		'access-help'   => array( array( 'guardngin_out_access' => false ), array( 'guardngin_out_access' => '1' ), 'the home page on a phone' ),
+		'robot-off'     => array( array( 'guardngin_out_robot' => false ), array( 'guardngin_out_robot' => '1' ), 'a page with a form' ),
 	) as $id => list( $old, $new, $say ) ) {
 		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( array( 'key' => 'k', 'time' => time(), 'fix' => $id, 'by' => 'automatic', 'ok' => false, 'message' => 'x', 'old' => $old, 'new' => $new, 'undone' => 0, 'open' => 2 * GuardNgin_Fixes::TRIES ) );
 		GuardNgin_Fixes::finish_open();

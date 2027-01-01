@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 address]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud redirect missing late stays look2 image address]
  *
  * A few need another one before them: watch ignored signs.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -103,6 +103,12 @@ if ( class_exists( 'GuardNgin_Lock', false ) ) {
 if ( getenv( 'GN_CHAIN' ) ) {
 	foreach ( array_filter( explode( ',', getenv( 'GN_CHAIN' ) ) ) as $name ) {
 		define( $name, true );
+	}
+	if ( getenv( 'GN_MAY' ) ) {
+		// test-oldpics.php: may a person start the work with such a constant?
+		GuardNgin_Rules::set_sending( 'yes' );
+		echo 'MAY:' . ( GuardNgin_Pictures_Now::may() ? 'yes' : 'no' ) . "\n";
+		exit;
 	}
 	$GLOBALS['stub_timer']  = true;
 	$GLOBALS['cron']        = array( 'guardngin_round_part' => time() + (int) getenv( 'GN_NEXT' ) );
@@ -212,7 +218,7 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
+foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
 	'notice', 'over', 'again', 'named', 'divi', 'loud',
 	// lane redirect.
@@ -223,10 +229,11 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'late', 'stays',
 	// lane look2
 	'look2',
+	'image',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 ) as $f ) {
-	require __DIR__ . "/test-$f.php";
+	require_once __DIR__ . "/test-$f.php"; // lane zoom: "fresh" has brought some of them along.
 }
 echo "$passed passed, $failed failed\n";
 exit( $failed ? 1 : 0 );

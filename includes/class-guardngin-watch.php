@@ -928,6 +928,7 @@ class GuardNgin_Watch {
 			self::note( 'settings', 'editor', 1 );
 		}
 		self::event( self::SECURITY === $file ? 'watch-security-off' : 'watch-plugin-off', self::plugin( $file ), $file );
+		GuardNgin_Output::gone( $file ); // lane zoom
 	}
 
 	/**
@@ -954,6 +955,7 @@ class GuardNgin_Watch {
 			self::note( 'plugins', self::folder( $file ), null );
 			self::note( 'active', $file, null );
 			self::event( 'watch-plugin-deleted', array( 'plugin' => $file, 'name' => isset( self::$going[ $file ] ) ? self::$going[ $file ] : '' ), $file );
+			GuardNgin_Output::gone( $file ); // lane zoom
 		}
 	}
 
@@ -1635,7 +1637,7 @@ class GuardNgin_Watch {
 			return isset( $now['admins'][ $key ]['login'] ) ? $now['admins'][ $key ]['login'] : 'user ' . $key;
 		}
 		if ( 'picture' === $part ) {
-			$words = array( 'changed' => 'the picture of the website was changed', 'deleted' => 'the picture of the website was deleted', 'older' => 'an old picture of the website was put back', 'notes' => 'the notes about changes in WordPress were changed or deleted' );
+			$words = array( 'changed' => 'the saved state of the website was changed', 'deleted' => 'the saved state of the website was deleted', 'older' => 'an old state of the website was put back', 'notes' => 'the notes about changes in WordPress were changed or deleted' );
 			return isset( $words[ $key ] ) ? $words[ $key ] : (string) $key;
 		}
 		$words = array( 'siteurl' => 'WordPress address', 'home' => 'site address', 'admin_email' => 'administration email', 'register' => 'registration', 'editor' => 'file editor' );

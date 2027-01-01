@@ -4,25 +4,26 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.1
+Stable tag: 1.5.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Checks a WordPress website against one maintenance standard, fixes the safe things by itself, and reports the rest.
+Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
 
 == Description ==
 
-GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, pictures, settings, clean-up, email records, contact forms, content, errors, the email log, and enquiries with the website's email.
+GuardNgin looks at 17 parts of a website: backup, PHP, cache, updates, security, signs of a hack, files, speed, images, settings, clean-up, email records, contact forms, content, errors, the email log, and enquiries with the website's email.
 
-The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation: a list with a sentence to send to the owner. GuardNgin never does those.
+The dashboard says how many things there are to do: first what needs you now, then the rest, and what works well is one line. Each point says what is wrong for the visitors, what to do, and whom to ask. What GuardNgin does by itself is no work for you. What would change the look or the text of a page is a recommendation, with a sentence to send to the owner. GuardNgin never does those.
 
 * Automatic fixes are few and safe, they are always on, and each one is written down. Changed settings can be put back.
 * Nothing of the client is ever deleted by itself. Two kinds of files that the server left in the folders of WordPress are, when the backup holds them.
 * Forms are tested once a month, Contact Form 7 and Divi 4 only, Divi after one click on each website. The email of a test goes to your own test address, not to the client, and an email that cannot be redirected is not sent. A form with an add-on waits for a click. After that worked, it can be switched to automatic, but only when the add-on is known to be quiet, such as a redirect to a thank-you page. Other form plugins are only listed.
 * A website with Contact Form 7 or Divi forms gets our plugin Form Vault, which keeps a copy of every enquiry on the website. Only a version with the right signature is installed. Switch it off, and it stays off. GuardNgin says how many enquiries were saved while their email failed, never from whom.
 * It says how the website sends its email, and whether an SMTP plugin is needed.
-* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded picture itself is never changed. Old pictures get their copies slowly, at night, and the dashboard shows how much smaller the pictures are for visitors. Quiet while another picture plugin is active.
-* Redirects from old addresses to new ones, in an own list. When the address of a page changes, the redirect is made by itself. Every one is tested before it is saved. The plugin Redirection is not needed any more: GuardNgin can take its list over. When GuardNgin is deleted, the redirects end, so save the list first (GuardNgin > Redirects).
+* New JPG and PNG uploads of your team get a WebP copy, files from visitors never. GuardNgin writes the rule that sends the copies to browsers in uploads/.htaccess, tests it, and takes it out again when the server does not follow it. Then no copies are made. The uploaded image itself is never changed. Old images get their copies slowly, at night, or at once with a button, and the dashboard shows how much smaller the images are for visitors. Quiet while another image plugin is active.
+* Redirects from old addresses to new ones, in an own list. When the address of a page changes, the redirect is made by itself. Every one is tested before it is saved. The plugin Redirection is not needed any more: GuardNgin can take its list over. When GuardNgin is deleted, the redirects end, so save the list first: `wp guardngin redirects --export=csv`, `htaccess` or `redirection`.
+* GuardNgin > Redirects also says which pages visitors did not find. An address is worth a look from 10 visits by real browsers on 3 days of the last 30. GuardNgin keeps the address, the day, and whether somebody came from another website, for 30 days. Nothing about the visitor.
 * What cannot be solved inside WordPress (PHP, server files, database tables, DNS) has its own label, and the text says what to ask the hosting company for.
 * A check every night, everything once a week, and open points every hour. What was repaired goes away by itself. No emails: the dashboard shows what is wrong, and History what happened.
 * What a removed plugin left behind goes with one button, after a copy and a test. Its settings and timed jobs go by themselves after 30 days. Undo works for 30 days.
@@ -48,18 +49,36 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 
 == Changelog ==
 
+= 1.5.2 =
+
+**For the owner of the website**
+
+* The page "Redirects" is calmer: the list comes first, "New redirect" opens in a window of its own, and pages that were not found are one short part.
+* The menu has the order Dashboard, Redirects, History.
+* The dashboard has three places: Overview, Recommendations, and Images. When the next check comes stands beside the last one.
+* Images: a button makes the remaining small copies at once. Without it they come at night, as before.
+* Visitors can make pages larger with two fingers on a phone. Screen readers find the main part of a page and say the names of buttons and links that show only an image.
+* Pages with a form open faster: the spam check of Google that is saved in Divi is not loaded any more when no form uses it.
+
+**For the team**
+
+* Who deletes, switches off or changes a redirect is in History, with both addresses.
+* After a plugin was switched off or deleted, the saved pages of WP Rocket are emptied by themselves, at most 3 times a day.
+* Small copies that are still to come do not make an area "Partly checked" any more. Images without an author, from an import, get their copies too.
+* The list of redirects as a file comes from the command line: `wp guardngin redirects --export=csv`, `htaccess` or `redirection`. The list stays in the database when GuardNgin is deleted. Where somebody ticked the box of before to delete it too, that still counts.
+
 = 1.5.1 =
 
 **For the owner of the website**
 
-* The dashboard is calmer. When everything was looked at and nothing is to do, it says "All caught up!". What nobody here has to solve is one group, "Notice". All areas are in one table, and the pictures have a card of their own.
+* The dashboard is calmer. When everything was looked at and nothing is to do, it says "All caught up!". What nobody here has to solve is one group, "Notice". All areas are in one table, and the images have a card of their own.
 * A point that is opened says what was found, line by line. Ignore is a button, and it asks first.
 * A window of GuardNgin, not of the browser, asks before a button does something, and says what happens.
 * History is in four places now: fixes, changes, checks and emails, with filters and days.
 * Addresses that are not found: only what enough real visitors ask for is a point. Robots, programs and tests are ignored, and a list on GuardNgin > Redirects says why.
 * After a change of the website address GuardNgin makes the sitemap new and does what the button "Regenerate WP Rocket configuration files now" does, by itself and once.
-* New pictures get their small copies also when WordPress loses the timer for them.
-* A picture that is replaced under the same name can show its old copy for a minute or two.
+* New images get their small copies also when WordPress loses the timer for them.
+* An image that is replaced under the same name can show its old copy for a minute or two.
 * When GuardNgin could not repair something in two rounds, it does not promise it any longer. The button is there, and the team is asked.
 
 **For the team**
@@ -69,14 +88,14 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * The tables of GuardNgin are InnoDB, also on a server that makes MyISAM tables when nobody says which.
 * The messages for the hosting company are not in the plugin any more.
 * A plugin that is deleted keeps its name in History.
-* Timers: WordPress keeps all of them in one list, and two requests at the same moment can lose one. GuardNgin reads the list again before it writes, and plans a lost timer for pictures again in the next hour. "Pictures wait" counts from the day when the first one began to wait.
-* A plugin that makes the sizes of a picture again in every page: the same bytes change nothing any more, no copy is made again, and a notice names the plugin.
-* Saved parts and templates of Divi, Elementor and other page builders are no pages: their address is "not found" for a visitor. GuardNgin does not open them, makes no redirects for them and counts no gallery in them. A form or a missing picture in such a part belongs to the page that shows it. For headers, footers and templates that are shown by conditions GuardNgin opens the home page and some others until it sees the part. When it does not, the point says that the page is not known.
+* Timers: WordPress keeps all of them in one list, and two requests at the same moment can lose one. GuardNgin reads the list again before it writes, and plans a lost timer for images again in the next hour. "Images wait" counts from the day when the first one began to wait.
+* A plugin that makes the sizes of an image again in every page: the same bytes change nothing any more, no copy is made again, and a notice names the plugin.
+* Saved parts and templates of Divi, Elementor and other page builders are no pages: their address is "not found" for a visitor. GuardNgin does not open them, makes no redirects for them and counts no gallery in them. A form or a missing image in such a part belongs to the page that shows it. For headers, footers and templates that are shown by conditions GuardNgin opens the home page and some others until it sees the part. When it does not, the point says that the page is not known.
 * That search is made once for all parts together, with 10 pages and one minute for each round. What the limit leaves open goes on in the next round, and no other result waits for it. Missing files in headers, footers and saved parts are a point of their own.
 * A form in a synced pattern or in a widget, or in a saved part that a page shows with a shortcode, counts as a form on a page.
-* Several visitors at once: a picture file that another visitor is writing at this moment looked like a new picture, and its copy was deleted and made again. Now the timer compares it a minute later.
+* Several visitors at once: an image file that another visitor is writing at this moment looked like a new image, and its copy was deleted and made again. Now the timer compares it a minute later.
 * WP Rocket: after GuardNgin empties the folder with the minified files it looks at the home page once. When that names a file that is not there, the saved pages are cleared once more.
-* The nightly check also says when the timer for new pictures does not run, or when WordPress does not take it.
+* The nightly check also says when the timer for new images does not run, or when WordPress does not take it.
 * `wp guardngin log --since=` takes a date, a date with a time, or seconds. Anything else is an error, before it showed everything.
 
 = 1.5.0 =
@@ -109,8 +128,8 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * What only we or the hosting company can do is no work for you any more. It stands in a calm block of its own.
 * No text and no design is changed without a yes. After a yes, one click: the first part of the home page appears at once, videos load when somebody plays them, Google may show a website that was hidden. Each with Undo.
 * Contact forms made with Divi are tested once a month too, after one click by our team on each website. The email of a test comes to us only.
-* Pictures and styles that a page still asks for without https are loaded with https, and pictures lead to https like the pages do.
-* The check of the night and the smaller pictures go on by themselves, also when nobody visits the website. They work in short parts, for one website of a server at a time, and make a pause when the website is slower than usual.
+* Images and styles that a page still asks for without https are loaded with https, and images lead to https like the pages do.
+* The check of the night and the smaller images go on by themselves, also when nobody visits the website. They work in short parts, for one website of a server at a time, and make a pause when the website is slower than usual.
 * Comments and pingbacks for new posts go off when nobody uses comments here. With reviews of a shop, or lessons of a course, they stay on. With Undo.
 * The privacy page is chosen in the settings when there is exactly one.
 
@@ -162,23 +181,23 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 = 1.3.8 =
 * PHP files in the cache folders: on some websites the rule was taken out again although it worked, because the first page came slowly and the next one from the page cache. GuardNgin compares the right pages now, and tries it once more on these websites. After a real failure it tries again a week later, and not only after 90 days.
 * "Already in order" is only said after GuardNgin has looked at that moment. Before that a fix could say it on a website that nobody had checked yet.
-* The rule against PHP files in uploads and the smaller pictures: well-known rules for the folders of WordPress itself do not stop them any more.
-* A picture, a file or a link that is missing on a page of the website is a point of its own now, and it names the page. Before that it was only one of the "addresses that visitors do not find". Addresses that are only signs are robots.
-* Pictures in a layout of the Divi library count only when a page uses the layout.
+* The rule against PHP files in uploads and the smaller images: well-known rules for the folders of WordPress itself do not stop them any more.
+* An image, a file or a link that is missing on a page of the website is a point of its own now, and it names the page. Before that it was only one of the "addresses that visitors do not find". Addresses that are only signs are robots.
+* Images in a layout of the Divi library count only when a page uses the layout.
 * Serious PHP errors: errors of commands that somebody typed on the server do not count, also with the tools of cPanel.
 * The mail server of the domain: GuardNgin compares it itself, and asks only when it has changed, with the old one, the new one and the dates.
 * The size of the database is compared from the beginning again after tables were changed to InnoDB, because they need more space then.
 * Known PHP files in uploads: GuardNgin knows them and says so.
 * Template files of Smarty, Twig and Blade in the cache folders are a calm point of their own with the names of the folders. GuardNgin cannot prove that such a file is what it looks like. With commands in it, it stays a question.
 * A point about PHP files in the cache folders ends with the next check after the files are gone.
-* Clearer words: on how many pages a form is that nobody has tested, and what counts as one picture.
+* Clearer words: on how many pages a form is that nobody has tested, and what counts as one image.
 * A point can be ignored with a reason from the command line. The dashboard shows the reason.
 * Rights of files: folders that hand on their group to new files stay as they are when the server would take that away. When wp-config.php is a link, the point says so.
 * When PHP is stopped in the middle of a test, the test files go some minutes later, and what was finished before has its Undo.
 
 = 1.3.7 =
 * https for the whole website. When the certificate is there and the website still uses http, GuardNgin changes both addresses of WordPress to https at night. The next night every visit with http leads to https. Everybody logs in once more.
-* Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, a picture and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
+* Before that it looks at the certificate (name, date, signature, also for www), at the website with https, and at a proxy such as Cloudflare. Then it tests the home page, two more pages, an image and the login, and what the pages tell search engines. When something is not right, the old addresses come back at once. With Undo.
 * When GuardNgin may not change it, the point says why.
 * A slow website works too, up to 8 seconds for a page without a cache: https, HSTS, the version of PHP and the PHP files in wp-includes are tested in as many short steps as needed. When a step is missing, everything is as before after five minutes.
 * Lines of GuardNgin in the file .htaccess that lost their first or last marker: the points, Undo and History say so now, and nobody else is blamed for them.
@@ -198,7 +217,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * The rule against PHP files in uploads is written by GuardNgin itself, when nobody has to decide anything. It is tested as before. After Undo it stays out.
 * Websites without security keys in wp-config.php: no false alarm "Changes made outside WordPress" any more when All-In-One Security changes the login keys.
 * robots.txt and the sitemap are two points now. The sitemap is opened, its addresses are counted, and a few of them are tried.
-* New point: picture files that are no pictures, such as a saved error page with the name logo.png. Nothing is changed or deleted.
+* New point: image files that are no images, such as a saved error page with the name logo.png. Nothing is changed or deleted.
 * Addresses that visitors do not find: what robots guess does not count any more. A broken link on the website always counts.
 * Serious PHP errors: errors of other programs on the server, and of commands that somebody typed there, do not count any more. The point says when the last one on the website was, and when all of them are from the time of an update.
 * Emails that could not be sent: a refused login is only an information as soon as emails go out again. When enquiries came in that time, it is a question with their number. Every other failure stays a question.
@@ -243,13 +262,13 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * The page cache is cleared once by itself when the login keys of WordPress change, because every saved page then has an old form key and its form does not work.
 * All-In-One Security: "salt postfix" must be off together with a page cache. It makes new login keys every week.
 * A mailbox that refuses the login is urgent, and the point says what to do: the website then sends no email at all.
-* No false alarm any more for the update cache of paid plugins, and for missing pictures in posts of a plugin that is gone.
+* No false alarm any more for the update cache of paid plugins, and for missing images in posts of a plugin that is gone.
 * When the database cannot be written and errors are shown, GuardNgin prints nothing into the answer of a form any more. The error is in the log of the server.
 * The form of a visitor never starts the question to GitHub for a new version.
-* The points about pictures are counted again when the old pictures stop for the night.
+* The points about images are counted again when the old images stop for the night.
 
 = 1.2.1 =
-* Old pictures get a WebP copy too, a few at a time every night. The dashboard shows how far it is, and how much smaller the pictures are for visitors.
+* Old images get a WebP copy too, a few at a time every night. The dashboard shows how far it is, and how much smaller the images are for visitors.
 * Before a night of copies it proves that at least 50 MB stay free for emails and orders. Not enough space, or a server that is too slow: no copies, and the dashboard says why.
 
 = 1.2.0 =
@@ -262,10 +281,10 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * A red point when GuardNgin cannot update itself, with the reason.
 * WordPress sends no email any more about automatic updates that went well. One about a failed update stays.
 * The files of the firewall of All-In-One Security and Wordfence are known by their code, and no longer reported.
-* The option to make an uploaded JPG smaller is gone. The uploaded picture is never changed.
+* The option to make an uploaded JPG smaller is gone. The uploaded image is never changed.
 
 = 1.1.0 =
-* WebP works by itself: GuardNgin writes the rule that sends the copies to browsers, tests it with a real picture, and takes it out again when the server does not follow it. Then it makes no copies either.
+* WebP works by itself: GuardNgin writes the rule that sends the copies to browsers, tests it with a real image, and takes it out again when the server does not follow it. Then it makes no copies either.
 * It asks a person first when other rules in a folder above uploads, such as one against hotlinks, would not work there any more. Behind a CDN it writes no rule for WebP.
 * New button: refuse PHP files in uploads. Tested on the website, with Undo.
 * Points that cannot be solved inside WordPress have a label, and say what to ask the hosting company for.
@@ -279,7 +298,7 @@ For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@examp
 * Clearer: names of add-ons, email addresses without a domain, a card where a problem is ignored, and a refused update of GuardNgin.
 
 = 1.0.1 =
-* A picture of which only the WebP copy is left is no longer called missing, when visitors still see it. It says to keep the copy.
+* An image of which only the WebP copy is left is no longer called missing, when visitors still see it. It says to keep the copy.
 
 = 1.0.0 =
 * First version.

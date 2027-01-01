@@ -146,6 +146,7 @@ class GuardNgin_Schedule {
 					// lane redirect.
 					wp_clear_scheduled_hook( GuardNgin_Redirects::MOVE );
 					wp_clear_scheduled_hook( GuardNgin_New_Address::HOOK ); // lane missing
+					wp_clear_scheduled_hook( GuardNgin_Output::GONE ); // lane zoom
 				};
 				$timers();
 				// Nobody looks after these any more.
@@ -159,6 +160,7 @@ class GuardNgin_Schedule {
 				// Else another request is in the middle of it. Its note stays, for the case that it does not come to an end.
 				GuardNgin_Clean::leave(); // lane clean: it takes the lock itself.
 				GuardNgin_Old_Pictures::release();
+				delete_option( GuardNgin_Pictures_Now::OPTION );
 				GuardNgin_Rules::back();
 				GuardNgin_Cache_Rule::finish( true );
 				self::leave();
@@ -657,26 +659,34 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * When is the next check, in a word that ends a sentence?
+	 * When is the next check, in a word that ends a sentence? It goes by the days of the website: what comes after midnight is "tonight"
+	 * during the day before, and "tomorrow" for somebody who looks in the small hours, after the check of this night.
 	 *
+	 * @param int|null $now Time.
 	 * @return string now, in some minutes, tonight, today, tomorrow, on Friday, on 3 Jan, or "with the next check" when none is planned.
 	 */
-	public static function day() {
+	public static function day( $now = null ) {
+		$now  = null === $now ? time() : $now;
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! $next ) {
 			return 'with the next check';
 		}
-		if ( $next <= time() + MINUTE_IN_SECONDS ) {
+		if ( $next <= $now + MINUTE_IN_SECONDS ) {
 			return 'now';
 		}
-		if ( $next <= time() + self::SOON ) {
+		if ( $next <= $now + self::SOON ) {
 			return 'in some minutes';
 		}
 		$hour = (int) wp_date( 'G', $next );
-		if ( $next >= time() + DAY_IN_SECONDS ) {
-			return 'on ' . wp_date( $next < time() + 6 * DAY_IN_SECONDS ? 'l' : 'j M', $next );
+		// Dates, not hours: a day can have 23 or 25 of them.
+		$days = (int) round( ( strtotime( wp_date( 'Y-m-d', $next ) . ' UTC' ) - strtotime( wp_date( 'Y-m-d', $now ) . ' UTC' ) ) / DAY_IN_SECONDS );
+		if ( $days > 1 ) {
+			return 'on ' . wp_date( $days < 7 ? 'l' : 'j M', $next );
 		}
-		return $hour < 6 || $hour > 17 ? 'tonight' : ( wp_date( 'Y-m-d', $next ) === wp_date( 'Y-m-d' ) ? 'today' : 'tomorrow' );
+		if ( $days ) {
+			return $hour < 6 && (int) wp_date( 'G', $now ) >= 6 ? 'tonight' : 'tomorrow';
+		}
+		return $hour < 6 || $hour > 17 ? 'tonight' : 'today';
 	}
 
 	/**
@@ -696,23 +706,25 @@ class GuardNgin_Schedule {
 	}
 
 	/**
-	 * The rhythm in words, for the dashboard.
+	 * When the next check is, for the dashboard. And that the last one stayed half done.
 	 *
+	 * @param int|null $now Time.
 	 * @return string
 	 */
-	public static function words() {
-		$text = 'GuardNgin checks by itself every night, and everything once a week. ' . self::halted();
+	public static function words( $now = null ) {
+		$now  = null === $now ? time() : $now;
+		$text = self::halted();
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! $next ) {
 			return $text . 'The next check is not planned. Load this page again.';
 		}
-		if ( $next <= time() + MINUTE_IN_SECONDS ) {
+		if ( $next <= $now + MINUTE_IN_SECONDS ) {
 			return $text . 'The next check starts now.';
 		}
-		if ( $next <= time() + self::SOON ) {
+		if ( $next <= $now + self::SOON ) {
 			return $text . 'The next check starts in some minutes.';
 		}
-		return $text . 'Next check: ' . self::day() . ' at ' . wp_date( 'H:i', $next ) . '.';
+		return $text . 'Next check: ' . self::day( $now ) . ' at ' . wp_date( 'H:i', $next ) . '.';
 	}
 
 	/**
@@ -820,7 +832,7 @@ class GuardNgin_Schedule {
 			// WordPress started this for a visitor, while the request before breathes or still works. The part stays due, and
 			// one of the two calls the next request: the other one, or this one when the other one is gone at the end.
 			self::at( $hook, time() + self::BREATH );
-			if ( self::is_night() || self::HOOK === $hook || self::PART === $hook ) {
+			if ( self::HOOK === $hook || self::PART === $hook || self::is_busy_time() ) {
 				self::follow();
 			}
 			return false;
@@ -842,7 +854,7 @@ class GuardNgin_Schedule {
 	 */
 	private static function alone( $last ) {
 		if ( $last < time() - 12 * HOUR_IN_SECONDS && self::keep( array( 'alone' => time() ) ) ) {
-			GuardNgin_Events::add( 'guard', 'old-pictures', 'info', 'The old pictures did not wait any longer for another website', array( 'what' => 'For more than a day something else on this server was always at work, normally another website of the same hosting account. So tonight the old pictures of this website go on beside it, a little with each visitor. Does this line come every night? Then look at the other websites of this account.' ) );
+			GuardNgin_Events::add( 'guard', 'old-pictures', 'info', 'The old pictures did not wait any longer for another website', array( 'what' => 'For more than a day something else on this server was always at work, normally another website of the same hosting account. So tonight the old images of this website go on beside it, a little with each visitor. Does this line come every night? Then look at the other websites of this account.' ) );
 		}
 	}
 
@@ -875,7 +887,7 @@ class GuardNgin_Schedule {
 	 * @return int Seconds. A file that has begun is always finished.
 	 */
 	public static function seconds() {
-		return self::can_follow() && self::is_night() && GuardNgin_Lock::pooled() ? self::BREATH : GuardNgin_Pictures::SECONDS;
+		return self::can_follow() && self::is_busy_time() && GuardNgin_Lock::pooled() ? self::BREATH : GuardNgin_Pictures::SECONDS;
 	}
 
 	/**
@@ -1079,6 +1091,34 @@ class GuardNgin_Schedule {
 	public static function halted() {
 		$round = self::round();
 		return $round && $round['started'] < time() - self::HALTED ? 'The check of ' . wp_date( 'j M, H:i', $round['started'] ) . ' did not finish. The next one does what was left. ' : '';
+	}
+
+	/**
+	 * Is the timer in the middle of a round?
+	 *
+	 * @return bool
+	 */
+	public static function is_round() {
+		$round = self::round();
+		return $round && $round['started'] >= time() - self::HALTED;
+	}
+
+	/**
+	 * Does this website wait for another one on the same server? See may().
+	 *
+	 * @return bool
+	 */
+	public static function is_waiting() {
+		return (bool) self::chain()['since'];
+	}
+
+	/**
+	 * May one part call the next one at once? At night, and when a person wants the pictures now.
+	 *
+	 * @return bool
+	 */
+	private static function is_busy_time() {
+		return self::is_night() || ( class_exists( 'GuardNgin_Pictures_Now', false ) && GuardNgin_Pictures_Now::is_on() );
 	}
 
 	/**

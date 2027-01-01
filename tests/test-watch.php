@@ -248,15 +248,14 @@ if ( ! class_exists( 'GuardNgin_Events', false ) ) {
 		}
 	}
 }
+require_once __DIR__ . '/stub-people.php'; // lane zoom
 $GLOBALS['people'] = array();
 $GLOBALS['menu']   = array();
 defined( 'AUTH_KEY' ) || define( 'AUTH_KEY', 'only for the tests, long enough' );
 foreach ( array(
 	'get_userdata'    => 'return isset( $GLOBALS["people"][ $a ] ) ? clone $GLOBALS["people"][ $a ] : false;',
-	'get_user_meta'   => 'return isset( $GLOBALS["people"][ $a ] ) ? array_fill_keys( $GLOBALS["people"][ $a ]->roles, true ) : "";',
 	'wp_check_password' => 'return $b === "hash of " . $a;',
 	'doing_filter'    => 'return ! empty( $GLOBALS["doing"] ) && $GLOBALS["doing"] === $a;',
-	'get_users'       => 'return array_values( array_filter( $GLOBALS["people"], static function ( $u ) { return in_array( "administrator", $u->roles, true ); } ) );',
 	'is_super_admin'  => 'return in_array( $a, $GLOBALS["supers"], true );',
 	'wp_mkdir_p'             => 'return is_dir( $a ) || @mkdir( $a, 0777, true );',
 	'get_current_network_id' => 'return 1;',
@@ -764,7 +763,7 @@ group( 'watch: somebody who can write into the database', static function () {
 	$u = $note()['admins:8']['value'];
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ]['parts']['admins'][8] = $u;
 	$p = daily();
-	same( 'picture changed', array( 'ask', array( 'the picture of the website was changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[1]['data']['what'] ) );
+	same( 'picture changed', array( 'ask', array( 'the saved state of the website was changed', 'anna', 'evil' ) ), array( $p['status'], GuardNgin_Events::all()[1]['data']['what'] ) );
 	same( 'picture changed: event', array( 'watch-picture urgent', 'watch-confirm todo' ), news() );
 	$GLOBALS['options'][ GuardNgin_Watch::OPTION ] = array( 'parts' => array( 'admins' => 'x', 'mu' => 5 ), 'open' => array( array( 'id' => 'no' ) ), 'sig' => 'x' );
 	daily();
@@ -1488,3 +1487,9 @@ group( 'watch: uninstall', static function () {
 	unlink( $child );
 	same( 'nothing of the watch is left', 'LEFT:blogname', substr( $out, (int) strrpos( $out, 'LEFT:' ) ) );
 } );
+
+// lane zoom: the next part finds no accounts of this one.
+$GLOBALS['people'] = array();
+$GLOBALS['supers'] = array();
+$GLOBALS['menu']   = array();
+unset( $GLOBALS['doing'] );

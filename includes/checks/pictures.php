@@ -38,8 +38,8 @@ class GuardNgin_Check_Pictures {
 			$out[] = $t::tip(
 				'pictures-plugin',
 				'GuardNgin can replace this: ' . implode( ', ', $list ),
-				'While it is active, GuardNgin leaves new pictures alone, so that no picture is compressed twice. First make sure that the WebP copies and the rule for them are there. A plugin that also sends the pictures from its own servers does more than GuardNgin.',
-				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make pictures smaller. The maintenance of the website can do this now. May we switch that plugin off? The pictures stay as they are.'
+				'While it is active, GuardNgin leaves new images alone, so that no image is compressed twice. First make sure that the WebP copies and the rule for them are there. A plugin that also sends the images from its own servers does more than GuardNgin.',
+				'Your website uses the plugin ' . implode( ' and ', $list ) . ' to make images smaller. The maintenance of the website can do this now. May we switch that plugin off? The images stay as they are.'
 			);
 		} elseif ( ! GuardNgin_Pictures::engine() ) {
 			// With an engine, the walk through uploads says it: there it is known whether browsers get the copies.
@@ -104,7 +104,7 @@ class GuardNgin_Check_Pictures {
 		}
 		$rule = array();
 		if ( GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ) {
-			$rule = $d['pair'] && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] ) ? $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the pictures and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' ) : self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
+			$rule = $d['pair'] && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] ) ? $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the images and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' ) : self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
 		}
 		$out  = array();
 		// After the test: now it is known whether browsers get the copies. When they do, progress() says how far it is.
@@ -171,14 +171,14 @@ class GuardNgin_Check_Pictures {
 		$none  = $n['done'] - $n['copies'];
 		$s    += array( 'last' => 0, 'seen' => 0, 'wait' => 0, 'used' => false );
 		$again = $s['wait'] > time();
-		$text  = $wait ? $wait . ' of ' . $n['all'] . ' pictures ' . ( 1 === $wait ? 'waits' : 'wait' ) . '. ' . self::progress_words( $s, $again, $wait ) : '';
-		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the picture was left out.' : '';
+		$text  = $wait ? $wait . ' of ' . $n['all'] . ' images ' . ( 1 === $wait ? 'waits' : 'wait' ) . '. ' . self::progress_words( $s, $again, $wait ) : '';
+		$text .= $none ? ' ' . $none . ' are done but have no copy: it would save less than 10%, or the image was left out.' : '';
 		$out   = array();
 		if ( $n['all'] || ! $n['left'] ) {
-			$out[] = $t::item( 'pictures-webp', $wait ? 'info' : 'ok', $n['copies'] . ' of ' . $n['all'] . ' pictures in the media library have a WebP copy', trim( 'Each picture counts once, with all its sizes. ' . $text ) );
+			$out[] = $t::item( 'pictures-webp', $wait ? 'info' : 'ok', $n['copies'] . ' of ' . $n['all'] . ' pictures in the media library have a WebP copy', trim( 'Each image counts once, with all its sizes. ' . $text ) );
 		}
 		if ( $n['left'] ) {
-			$out[] = $t::item( 'pictures-nobody', 'info', $n['left'] . ( 1 === $n['left'] ? ' picture is' : ' pictures are' ) . ' left out: nobody knows who sent them', 'They have no author, or one who may not upload files any more. That can be a visitor, so GuardNgin does not touch them. Pictures from an import often have no author either.' );
+			$out[] = $t::item( 'pictures-nobody', 'info', $n['left'] . ( 1 === $n['left'] ? ' picture is' : ' pictures are' ) . ' left out: their author may not upload files', 'That can be a customer, or an account from before. So GuardNgin does not touch them. To take them in, give them another author in the media library.' );
 		}
 		if ( $wait && 'folder' === $s['stop'] ) {
 			$out[] = $t::item( 'pictures-space', 'ask', 'Copies of pictures wait: PHP may not write in the uploads folder', 'New uploads may not work either. Ask the hosting company to correct the rights of that folder.' );
@@ -189,7 +189,7 @@ class GuardNgin_Check_Pictures {
 		}
 		$less = $n['before'] ? (int) round( 100 * ( 1 - $n['after'] / $n['before'] ) ) : 0;
 		if ( $less > 0 ) {
-			$out[] = $t::item( 'pictures-saved', 'ok', 'Pictures are ' . $less . '% smaller for visitors', 'All sizes of ' . $n['done'] . ' pictures together: ' . $t::mb( $n['before'] ) . ' before, ' . $t::mb( $n['after'] ) . ' now. The original pictures stay, so the copies use ' . $t::mb( $n['disk'] ) . ' more space on the server.' );
+			$out[] = $t::item( 'pictures-saved', 'ok', 'Pictures are ' . $less . '% smaller for visitors', 'All sizes of ' . $n['done'] . ' images together: ' . $t::mb( $n['before'] ) . ' before, ' . $t::mb( $n['after'] ) . ' now. The original images stay, so the copies use ' . $t::mb( $n['disk'] ) . ' more space on the server.' );
 		}
 		return $out;
 	}
@@ -209,17 +209,11 @@ class GuardNgin_Check_Pictures {
 		if ( $s['last'] && $s['last'] < time() - GuardNgin_Old_Pictures::NIGHTS * DAY_IN_SECONDS ) {
 			return 'The job for them did not run since ' . wp_date( 'Y-m-d', $s['last'] ) . '. WordPress starts it when somebody opens the website. A real cron job of the hosting company helps.';
 		}
-		$day  = $s['last'] > $s['seen'] && $s['seen'];
+		$day  = $s['last'] > $s['seen'] && $s['seen'] && empty( $s['hand'] );
 		$n    = GuardNgin_Old_Pictures::nights( $wait, $s );
 		$text = $n ? 'About ' . $n . ' more ' . ( $day ? 'day' : 'night' ) . ( 1 === $n ? '' : 's' ) . '. ' : '';
 		$text .= $day ? 'Nobody opened the website in the last nights, so GuardNgin works by day, a few at a time.' : 'GuardNgin makes their copies at night, a few at a time.';
-		$why  = array(
-			'site'   => 'the website was slower than usual',
-			'down'   => 'the website did not answer',
-			'slow'   => 'the server was slower than usual',
-			'disk'   => 'the server is too slow to make sure that enough space stays free',
-			'killed' => 'the server stopped PHP while it looked for free space',
-		);
+		$why  = GuardNgin_Pictures_Now::WHY;
 		return $text . ( isset( $why[ $s['stop'] ] ) ? ' The last time it stopped early, because ' . $why[ $s['stop'] ] . '.' : '' );
 	}
 
@@ -248,7 +242,7 @@ class GuardNgin_Check_Pictures {
 			return $served;
 		}
 		if ( in_array( $why, array( 'cdn', 'cache' ), true ) ) {
-			return $t::item( 'pictures-cdn', 'ask', 'cache' === $why ? 'GuardNgin took its rule for WebP out: browsers that cannot show WebP got it too' : 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', ( 'cache' === $why ? GuardNgin_Rules::MIXED . ' Clear that cache once. ' : '' ) . 'The pictures work as before. Ask the hosting company, or whoever looks after the CDN, whether it keeps two versions of one address (Vary: Accept), or let the CDN make WebP itself.' );
+			return $t::item( 'pictures-cdn', 'ask', 'cache' === $why ? 'GuardNgin took its rule for WebP out: browsers that cannot show WebP got it too' : 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', ( 'cache' === $why ? GuardNgin_Rules::MIXED . ' Clear that cache once. ' : '' ) . 'The images work as before. Ask the hosting company, or whoever looks after the CDN, whether it keeps two versions of one address (Vary: Accept), or let the CDN make WebP itself.' );
 		}
 		if ( GuardNgin_Rules::stuck() ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies waits: uploads/.htaccess is not in order yet', 'See the part Files.' );
@@ -263,7 +257,7 @@ class GuardNgin_Check_Pictures {
 				return $t::item( 'pictures-rule', 'info', 'New pictures get no WebP copy until the main site of this network has the rule for it' );
 			}
 			return array_merge(
-				$t::item( 'pictures-not-sent', 'info', 'New pictures get no WebP copy here, because this server does not send them', trim( GuardNgin_Rules::blocked() . ' The pictures work as before. For smaller pictures ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' ) ),
+				$t::item( 'pictures-not-sent', 'info', 'New pictures get no WebP copy here, because this server does not send them', trim( GuardNgin_Rules::blocked() . ' The images work as before. For smaller images ask the hosting company for a rule in uploads: when a browser accepts WebP and photo.jpg.webp exists, send that file for photo.jpg, with Vary: Accept.' ) ),
 				array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'webp' ) ) ) )
 			);
 		}
@@ -277,7 +271,7 @@ class GuardNgin_Check_Pictures {
 			GuardNgin_Rules::set_sending( 'no' );
 			return $look + $t::item( 'pictures-rule', 'ask', 'New pictures get no WebP copy yet: a person must look at the rules above uploads', 'GuardNgin can write a rule in uploads/.htaccess that sends the copies. ' . GuardNgin_Parents::warning( $lost ), 'webp-rule' );
 		}
-		return $t::item( 'pictures-rule', 'fix', 'Browsers do not get WebP copies of the pictures yet', 'GuardNgin writes a rule in uploads/.htaccess, tests it on the website with one picture, and takes it out again when it does not work.', 'webp-rule' );
+		return $t::item( 'pictures-rule', 'fix', 'Browsers do not get WebP copies of the pictures yet', 'GuardNgin writes a rule in uploads/.htaccess, tests it on the website with one image, and takes it out again when it does not work.', 'webp-rule' );
 	}
 
 	/**
@@ -360,7 +354,7 @@ class GuardNgin_Check_Pictures {
 		global $wpdb;
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		foreach ( array( GuardNgin_Pictures::FAILED => array( 'pictures-failed', 'ask', 'Pictures that failed', 'A picture that cannot be read is broken: upload it again.' ), GuardNgin_Pictures::LEFT => array( 'pictures-left', 'info', 'Pictures that were left out', 'They work, but have no copy.' ) ) as $key => $say ) {
+		foreach ( array( GuardNgin_Pictures::FAILED => array( 'pictures-failed', 'ask', 'Pictures that failed', 'An image that cannot be read is broken: upload it again.' ), GuardNgin_Pictures::LEFT => array( 'pictures-left', 'info', 'Pictures that were left out', 'They work, but have no copy.' ) ) as $key => $say ) {
 			$list = array();
 			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM $wpdb->postmeta WHERE meta_key = %s ORDER BY meta_id DESC LIMIT 100", $key ) ) as $value ) {
 				$list = array_merge( $list, (array) maybe_unserialize( $value ) );
@@ -372,7 +366,7 @@ class GuardNgin_Check_Pictures {
 		$out = array_merge( $out, self::remade() );
 		// A timer that was lost is planned again here.
 		if ( ! GuardNgin_Pictures::mend() ) {
-			$out[] = $t::item( 'pictures-timer', 'ask', 'WordPress does not take the timer of GuardNgin for new pictures', 'New pictures get no WebP copy, and work all the same. Something on this website refuses this timer. Look for a plugin that changes the timers of WordPress.' );
+			$out[] = $t::item( 'pictures-timer', 'ask', 'WordPress does not take the timer of GuardNgin for new pictures', 'New images get no WebP copy, and work all the same. Something on this website refuses this timer. Look for a plugin that changes the timers of WordPress.' );
 			return $out;
 		}
 		$next = wp_next_scheduled( GuardNgin_Pictures::HOOK );
@@ -393,7 +387,7 @@ class GuardNgin_Check_Pictures {
 		if ( $late && self::others_late( $day ) ) {
 			$out[] = $t::item( 'pictures-late', 'ask', 'New pictures that wait for more than a day: ' . $late, 'The timer of WordPress may not work. Ask the hosting company whether wp-cron.php of this website runs.' );
 		} elseif ( $late ) {
-			$out[] = $t::item( 'pictures-timer', 'ask', 'The timer of GuardNgin for new pictures did not run for a day', 'Pictures that wait: ' . $late . '. The other timers of WordPress run, so the hosting company has nothing to do here. Look for a plugin that stops this one.' );
+			$out[] = $t::item( 'pictures-timer', 'ask', 'The timer of GuardNgin for new pictures did not run for a day', 'Images that wait: ' . $late . '. The other timers of WordPress run, so the hosting company has nothing to do here. Look for a plugin that stops this one.' );
 		}
 		return $out;
 	}

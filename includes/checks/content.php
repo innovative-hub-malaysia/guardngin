@@ -95,7 +95,7 @@ class GuardNgin_Check_Content {
 				$n      = $job->data['bad_n'];
 				$closed = $job->data['closed'] ? 'Files that could not be read: ' . $job->data['closed'] . '.' : '';
 				if ( $n ) {
-					return array( $t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: ' . $n, implode( ', ', $job->data['bad'] ) . ( $n > 5 ? ' and ' . ( $n - 5 ) . ' more' : '' ) . '. Something else is in them, such as a saved error page, so browsers and Google show nothing there. Look for each name in the media library and upload the right picture. GuardNgin changes nothing here. ' . $closed ) + array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) );
+					return array( $t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: ' . $n, implode( ', ', $job->data['bad'] ) . ( $n > 5 ? ' and ' . ( $n - 5 ) . ' more' : '' ) . '. Something else is in them, such as a saved error page, so browsers and Google show nothing there. Look for each name in the media library and upload the right image. GuardNgin changes nothing here. ' . $closed ) + array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) );
 				}
 				return $job->data['n'] ? array( $t::item( 'content-no-picture', 'ok', 'The pictures in the media library are pictures', $closed ) ) : array();
 			}
@@ -571,7 +571,7 @@ class GuardNgin_Check_Content {
 		}
 		if ( $broken ) {
 			$n     = count( $broken );
-			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $broken, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right picture or link there. A redirect does not help a missing picture. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
+			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $broken, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. A redirect does not help a missing image. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
 		}
 		return $out;
 	}
@@ -591,12 +591,12 @@ class GuardNgin_Check_Content {
 		$url  = $read( $url );
 		$page = $read( $page );
 		$name = preg_replace( '~^.*/~s', '', $url );
-		$what = preg_match( '~\.(?:jpe?g|png|gif|webp|svg|avif|bmp|ico)$~i', $name ) ? 'picture' : ( preg_match( '~\.(?:pdf|mp[34]|webm|mov|css|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|txt|xml)$~i', $name ) ? 'file' : '' );
+		$what = preg_match( '~\.(?:jpe?g|png|gif|webp|svg|avif|bmp|ico)$~i', $name ) ? 'an image' : ( preg_match( '~\.(?:pdf|mp[34]|webm|mov|css|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|txt|xml)$~i', $name ) ? 'a file' : '' );
 		if ( $what && preg_match( '~([^/]+\.css)$~i', $page, $m ) ) {
-			return 'The styles of the website (' . $m[1] . ') ask for a ' . $what . ' that is missing: ' . $name;
+			return 'The styles of the website (' . $m[1] . ') ask for ' . $what . ' that is missing: ' . $name;
 		}
 		$page = '' === trim( $page, '/' ) ? 'the home page' : 'the page ' . $page;
-		return $what ? 'A ' . $what . ' on ' . $page . ' is missing: ' . $name : 'Visitors came from ' . $page . ' to ' . $url . ', and nothing is there';
+		return $what ? ucfirst( $what ) . ' on ' . $page . ' is missing: ' . $name : 'Visitors came from ' . $page . ' to ' . $url . ', and nothing is there';
 	}
 
 	/**
@@ -921,7 +921,7 @@ class GuardNgin_Check_Content {
 			$wait       += 200 === $r['code'] ? GuardNgin_Output::waiting( $r['body'] ) : 0;
 		}
 		if ( $wait ) {
-			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. After a yes: press the button. The page itself stays as it is. Or upload it to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. May we load it only when somebody presses play? A video without a picture of its own shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) );
+			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. After a yes: press the button. The page itself stays as it is. Or upload it to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. May we load it only when somebody presses play? A video without a cover image shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) );
 		}
 		if ( $seen && GuardNgin_Output::on( 'videos' ) ) {
 			return array( $t::item( 'content-videos', 'info', $title, $t::join( $list ) . '. GuardNgin loads a video that waits for a click only when somebody plays it.' ) );

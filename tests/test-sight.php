@@ -592,6 +592,7 @@ function sight_allowed() {
 	return array(
 		'net'   => array(
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It reads only files and folders of this website'                           => 'housekeeping.removed housekeeping.managewp backup.run cache.plugin cache.rocket cache.divi security.loaders security.config_copy security.copies security.firewall hacked.uploads files.uploads files.plugin_folders files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs vault.here',
 			'It reads only settings and tables of this website'                         => 'security.settings security.aios security.users security.logins security.old_addresses security.hidden hacked.picture hacked.changed hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload pictures.plugins pictures.progress pictures.problems housekeeping.database housekeeping.gone_tables forms.cf7 forms.divi forms.others content.no_pictures content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record cache.rocket_cdn cache.rocket_real cache.gallery content.idle',
 			'It asks the website only about a file that is missing'                     => 'content.pictures content.in_pages content.in_parts',
@@ -602,6 +603,7 @@ function sight_allowed() {
 		),
 		'files' => array(
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It asks the website or another server, as a visitor does'                  => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org',
 			'updates.compare and updates.holes say that the folders of the plugins could not be read' => 'updates.ask_plugins updates.ask_list',
 			'It reads only settings and tables. Of wp-config.php it needs only the rights, and everybody may see those' => 'security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record cache.rocket_cdn cache.gallery content.idle',
@@ -609,6 +611,7 @@ function sight_allowed() {
 		),
 		'inner' => array(
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It reads code only when a removed plugin left something, and then its point says which file could not be read' => 'housekeeping.removed',
 			'As in the sweep of all files'                                              => 'security.home_page hacked.google hacked.sitemap files.uploads_rule speed.home email.run forms.whatsapp content.links content.robots content.sitemap vault.way updates.ask_core updates.ask_themes updates.ask_org updates.ask_plugins updates.ask_list security.settings security.users security.logins security.old_addresses security.hidden hacked.database hacked.timers speed.rocket speed.unused_css speed.divi speed.animation speed.autoload settings.run pictures.plugins pictures.progress pictures.problems housekeeping.database forms.cf7 forms.divi forms.others content.not_found content.tests content.videos errors.timer maillog.run vault.past vault.unsent vault.old updates.record housekeeping.home cache.rocket_cdn cache.gallery content.idle',
 			'It needs only the names in folders that are open, and the size of files there' => 'housekeeping.managewp backup.run security.config_copy security.copies files.open_files housekeeping.leftovers_left housekeeping.visitor_files housekeeping.temp_files housekeeping.gone_tables vault.here',
@@ -616,6 +619,7 @@ function sight_allowed() {
 		),
 		'db'    => array(
 			'Form Vault is not on this website, so there is nothing to compare with'      => 'housekeeping.moved',
+			'It says nothing about the website, it only turns on what GuardNgin repairs in a finished page' => 'content.help', // lane zoom
 			'It reads only files and folders, and the names of the plugins'             => 'housekeeping.managewp cache.plugin cache.rocket security.loaders security.config_copy security.copies security.firewall files.core files.plugins files.plugin_folders files.uploads files.open_files files.owners housekeeping.leftovers_left housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home errors.logs errors.lost_jobs',
 			'It reads files, and asks the website. What it remembers is an option'      => 'files.cache_rule files.rights security.includes',
 			'It asks the website or another server, as a visitor does'                  => 'security.home_page speed.home pictures.uploads email.run forms.whatsapp content.robots content.sitemap updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list',
@@ -671,7 +675,7 @@ group( 'sight: the sweep', static function () use ( $sight_root ) {
 		);
 	};
 	// A step that has nothing good to say in the light proves nothing in the dark. These say something only when they find it.
-	$quiet = 'php.run cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
+	$quiet = 'php.run cache.rocket_real cache.gallery updates.ask_core updates.ask_plugins updates.ask_themes updates.ask_org updates.ask_list updates.record security.users security.firewall security.config_copy security.website security.hidden security.copies hacked.picture hacked.uploads files.plugin_folders speed.unused_css speed.divi speed.animation pictures.plugins pictures.problems housekeeping.old_copies housekeeping.visitor_files housekeeping.temp_files housekeeping.known_files housekeeping.home housekeeping.gone_tables housekeeping.removed housekeeping.moved housekeeping.managewp forms.cf7 forms.divi forms.others content.redirects content.videos content.in_parts content.idle content.help errors.lost_jobs maillog.run vault.here vault.past vault.unsent vault.old vault.way';
 	same( 'in the light all others are fine', $quiet, implode( ' ', array_keys( array_filter( $light, static function ( $items ) use ( $good ) {
 		return ! $good( $items );
 	} ) ) ) );

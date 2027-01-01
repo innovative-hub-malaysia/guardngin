@@ -728,7 +728,9 @@ group( 'truth: the next night tries again', static function () {
  * @return array
  */
 function gn_top( $html ) {
-	preg_match( '~</svg><span>(.*?)</span></div>.*?<h1[^>]*>(.*?)</h1><p>(.*?)</p>~s', $html, $m );
+	preg_match( '~<div class="gn-ring".*?</svg><span>(.*?)</span></div>.*?<h1[^>]*>(.*?)</h1><p>(.*?)</p>~s', $html, $m );
+	// When the next check is, depends on the timer of the test. test-look.php looks at that.
+	$m[3] = preg_replace( '~ (?:Next check: [^.]*|The next check [^.]*?(?:\. Load this page again)?)\.(?= |$)~', '', $m[3] );
 	$good = preg_match_all( '~<span>Good</span></span></summary>~', $html );
 	$was  = preg_match_all( '~<span>Was good</span></span></summary>~', $html );
 	$note = preg_match( '~<h2>All areas</h2><p class="gn-note">(.*?)</p>~', $html, $a ) ? $a[1] : '';
@@ -768,7 +770,7 @@ group( 'truth: a part could not be checked', static function () {
 	same( 'gap: nothing to do is not "All caught up!"', array( 'title' => 'Nothing to do', 'line' => '1 part could not be checked. GuardNgin tries again with the next check. Last check today.', 'ring' => 'ic', 'areas' => '16 of 17' ), array_diff_key( gn_top( $html ), array( 'note' => 1 ) ) );
 	same( 'gap: the part says why', array( array( 'open', 'Partly checked' ), 1, 0 ), array( gn_area( $html, 'files' ), substr_count( $html, '<span>Not checked</span>' ), substr_count( $html, 'All caught up!' ) ) );
 	$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = strtotime( gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS ) . ' 04:00 UTC' );
-	same( 'gap: when it tries again', '1 part could not be checked. GuardNgin tries again on ' . gmdate( 'l', $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] ) . '. Last check today.', gn_top( gn_board( $core ) )['line'] );
+	same( 'gap: when it tries again', 1, preg_match( '~<p>1 part could not be checked\. GuardNgin tries again with the next check\. Last check today at \d\d:\d\d\. Next check: on ' . gmdate( 'l', $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] ) . ' at 04:00\.</p>~', gn_board( $core ) ) );
 	unset( $GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] );
 	same( 'gap: two points in one part are one part', 0, strpos( gn_top( gn_board( gn_gap( 'email-spf', 'SPF could not be read' ), gn_gap( 'email-dkim', 'DKIM could not be read' ) ) )['line'], '1 part could not' ) );
 	same( 'gap: two parts', 0, strpos( gn_top( gn_board( $core, gn_gap( 'email-dkim', 'DKIM could not be read' ) ) )['line'], '2 parts could not be checked.' ) );
@@ -1080,7 +1082,7 @@ group( 'truth: words that say no more than the check', static function () {
 		array( 'cache-works', 'WP Rocket is not active', '', 'GuardNgin does not see a cache on this website', false ),
 		array( 'cache-works', 'WP Rocket is active, but its cache does not work', '', 'The website is slower than it should be', false ),
 		array( 'security-plugin', 'All-In-One Security is not active', '', 'GuardNgin does not see a security plugin on this website', false, 'To do' ),
-		array( 'pictures-rule', 'The rule for WebP copies needs its newer lines', '', 'The rule for the small pictures can be better', false ),
+		array( 'pictures-rule', 'The rule for WebP copies needs its newer lines', '', 'The rule for the small images can be better', false ),
 		array( 'forms-page-9', 'Form "Contact": the form is not on the page', '', 'A contact form is not on its page', false, 'To do' ),
 		array( 'forms-page-9', 'Form "Contact": the page answers 500', '', 'The page with a contact form does not open', false, 'To do' ),
 		array( 'forms-page-9', 'Form "Contact": its script is missing on the page', '', 'A contact form may not work on its page', false, 'To do' ),
@@ -1089,7 +1091,7 @@ group( 'truth: words that say no more than the check', static function () {
 		array( 'email-dkim', 'DKIM: no key found', '', 'GuardNgin does not see a signature for the emails of this company', false ),
 		array( 'email-dmarc', 'DMARC: no record', '', 'The domain does not say what to do with false emails', false ),
 		array( 'settings-admin-email', 'The administration email has the domain of this website, and the address for the form tests too', '', 'Nobody has checked who gets the messages of WordPress', false, 'To do' ),
-		array( 'pictures-cdn', 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', '', 'New pictures get no small copy', false ),
+		array( 'pictures-cdn', 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', '', 'New images get no small copy', false ),
 		array( 'security-ssl', 'SSL is valid for -3 days', '', 'The certificate of the website has ended', true ),
 		array( 'security-ssl', 'SSL is valid for 0 days', '', 'The certificate of the website ends today', true ),
 		array( 'security-ssl', 'SSL is valid for 9 days', '', 'The lock in the browser ends in 9 days', false ),
@@ -1157,8 +1159,8 @@ group( 'truth: the page tells what did not finish, and only a click counts', sta
 	same( 'page: in short words, without the answer of the server', array( 1, 0 ), array( substr_count( $js, "say( 'The last check stopped early. What you see is from the check before.' )" ), preg_match( '~remember\( text|did not come to its end\. ~', $js ) ) );
 	same( 'page: nothing to do: the areas are still there, as they were', array( 1, 0, 1 ), array( substr_count( gn_board(), '<section class="gn-part' ), substr_count( gn_board(), '<section class="gn-part gn-well"' ), preg_match( "~/\^Good/\.test\( state\.textContent \) \) \{\s+state\.outerHTML = gn\.was;~", $js ) ) );
 	same( 'page: something to do: this part stays', 2, substr_count( gn_board( GuardNgin_Tools::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), '<section class="gn-part' ) );
-	$saved = GuardNgin_Tools::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' );
-	same( 'page: and no good news stands beside it', array( 1, 1 ), array( substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ), '.gn-doubt .gn-well { display: none; }' ), preg_match( '~<section class="gn-part[^"]* gn-well"><h2>Pictures</h2>~', gn_board( $saved ) ) ) );
+	$own = GuardNgin_Tools::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' );
+	same( 'page: and no good news stands beside it', array( 1, 1 ), array( substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ), '.gn-doubt .gn-well { display: none; }' ), preg_match( '~<section class="gn-part[^"]* gn-well"><div class="gn-part-head"><h2>Notice</h2></div><div class="gn-card gn-list"><div class="gn-well">~', gn_board( $own ) ) ) );
 	update_option( $R::HISTORY, array() );
 	delete_option( $R::RESULTS );
 } );

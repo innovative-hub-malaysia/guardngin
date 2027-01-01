@@ -46,7 +46,7 @@ group( 'named: the page is right again', static function () {
 	$is = named_points( $row );
 	same( 'named: over at once, and only the wrong address stays', array( 'content-404-over' ), array_keys( $is ) );
 	$i = $is['content-404-over'];
-	same( 'named: in words', array( 'info', 'Not missing any more on pages of this website: 1', 'A picture on the page /our-team/ is missing: team photo.jpg (22 times, last on ' . substr( named_time( DAY_IN_SECONDS ), 0, 10 ) . '). No page names it any more. GuardNgin has opened the pages and looked. There is nothing to do.' ), array( $i['status'], $i['title'], $i['detail'] ) );
+	same( 'named: in words', array( 'info', 'Not missing any more on pages of this website: 1', 'An image on the page /our-team/ is missing: team photo.jpg (22 times, last on ' . substr( named_time( DAY_IN_SECONDS ), 0, 10 ) . '). No page names it any more. GuardNgin has opened the pages and looked. There is nothing to do.' ), array( $i['status'], $i['title'], $i['detail'] ) );
 	same( 'named: it knows since when', 1, preg_match( '~^\d{10}$~', (string) $i['over']['/files/team photo.jpg'] ) );
 	same( 'named: a week later nobody speaks about it', array( 'content-404' ), array_keys( named_points( $row + array( 3 => named_time( 8 * DAY_IN_SECONDS ) ) ) ) );
 	// Still there, in every way a page can write it.

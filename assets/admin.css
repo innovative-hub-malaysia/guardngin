@@ -31,7 +31,7 @@
 .gn-facts + p { padding-top: 10px; border-top: 1px solid var(--gn-line); }
 @media (min-width: 641px) {
 	/* A row with one line has air enough above its text. */
-	.gn-notice .gn-fold > .gn-in { margin-top: -8px; }
+	.gn-ideas .gn-fold > .gn-in, .gn-notice .gn-fold > .gn-in { margin-top: -8px; }
 }
 @media (max-width: 640px) {
 	/* A long name of a file needs the whole width. */
@@ -76,8 +76,9 @@
 .gn-big span { display: block; margin-top: 6px; font-size: 16px; font-weight: 600; }
 .gn-much { flex: 2 1 260px; }
 .gn .gn-much p { display: flex; justify-content: space-between; margin-top: 8px; color: var(--gn-text-2); font-size: 14px; }
-.gn .gn-pics > p { color: var(--gn-text-2); font-size: 14px; }
-.gn .gn-pics > div + p { padding-top: 14px; border-top: 1px solid var(--gn-line); }
+.gn .gn-go { align-items: center; justify-content: space-between; gap: 12px 24px; }
+.gn .gn-go p { flex: 1 1 260px; color: var(--gn-text-2); font-size: 14px; text-wrap: pretty; }
+.gn .gn-pics > div + .gn-go { padding-top: 14px; border-top: 1px solid var(--gn-line); }
 .gn-pics p b { color: var(--gn-text); font-weight: 600; }
 
 .gn-lines { gap: 0; }
@@ -92,16 +93,20 @@
 .gn-line-ok > .gn-is > span, .gn-line-info > .gn-is:not([class*="gn-is-"]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gn-line-ok .gn-item > p b { font-weight: 400; }
 
-/* History: places at the left, filters on top, lines under days */
+/* The dashboard and History: their places at the left */
 .gn-wide { --gn-page: 1040px; }
-.gn-hist { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 28px; align-items: start; }
-.gn-hist > div { min-width: 0; }
+.gn-places { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 28px; align-items: start; }
+.gn-places > div { min-width: 0; }
+#gn-portal { margin-inline-start: 252px; }
 .gn-side { position: sticky; top: 44px; display: flex; flex-direction: column; gap: 4px; }
 .gn .gn-side a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 14px; color: var(--gn-text-2); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .gn .gn-side a:hover { background: var(--gn-soft); }
 .gn .gn-side a[aria-current] { background: var(--gn-soft); color: var(--gn-text); }
 .gn-side span { flex: 1; }
+.gn-side .gn-short { display: none; }
 .gn-side em { font-size: 14px; font-style: normal; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gn-side .gn-new { margin: 0; background: var(--gn-accent); color: var(--gn-on-accent); font-weight: 600; }
+/* History: filters on top, lines under days */
 .gn-top-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 38px; margin-bottom: 20px; }
 .gn .gn-chip { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: 19px; box-shadow: inset 0 0 0 1px var(--gn-line); color: var(--gn-text-2); font-size: 14px; font-weight: 600; text-decoration: none; }
 .gn .gn-chip:hover { color: var(--gn-text); background: var(--gn-surface); }
@@ -126,10 +131,14 @@
 #gn-progress:empty { margin-top: -8px; }
 
 @media (max-width: 782px) {
-	.gn-hist { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-	.gn-side { position: relative; top: 0; flex-direction: row; margin: 0 -6px; padding: 0 6px 4px; overflow-x: auto; }
-	.gn .gn-side a { flex: none; gap: 8px; }
-	.gn-side em { display: none; }
+	.gn-places { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+	#gn-portal { margin-inline-start: 0; }
+	/* All places in one line, so that nobody has to look for the last one: no drawings, and little room in the buttons. */
+	.gn-side { position: relative; top: 0; flex-direction: row; gap: 2px; margin: 0 -6px; padding: 0 0 4px; overflow-x: auto; }
+	.gn .gn-side a { flex: none; gap: 5px; padding: 0 8px; font-size: 15px; letter-spacing: -.01em; }
+	.gn-side .gn-ic, .gn-side em:not(.gn-new), .gn-side .gn-long { display: none; }
+	.gn-side .gn-short { display: inline; }
+	.gn-side .gn-new { padding: 1px 6px; font-size: 13px; }
 	.gn .gn-chip, .gn .gn-when select, .gn .gn-btn.gn-small { min-height: 44px; border-radius: 22px; }
 }
 @media (max-width: 640px) {

@@ -189,6 +189,7 @@ class GuardNgin_Events {
 	 */
 	public static function more( $event ) {
 		$d   = is_array( $event['data'] ) ? $event['data'] : array();
+		$d  += isset( $d['old'], $d['new'] ) ? array( 'from' => $d['old'], 'to' => $d['new'] ) : array(); // An address that was changed in the editor.
 		$get = static function ( $key ) use ( $d ) {
 			return isset( $d[ $key ] ) && is_scalar( $d[ $key ] ) ? (string) $d[ $key ] : '';
 		};

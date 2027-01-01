@@ -232,7 +232,7 @@ class GuardNgin_Redirect_Rest {
 	 * @return array|WP_Error
 	 */
 	private static function delete( $q ) {
-		$n = GuardNgin_Redirect_List::remove( array( (int) $q['id'] ) );
+		$n = GuardNgin_Redirect_Test::remove( array( (int) $q['id'] ) );
 		return self::result( $n ? array( 'ok' => true, 'code' => 'deleted', 'message' => 'Deleted.', 'id' => (int) $q['id'] ) : array( 'ok' => false, 'code' => 'missing', 'message' => 'This redirect does not exist.' ) );
 	}
 
@@ -247,7 +247,7 @@ class GuardNgin_Redirect_Rest {
 		$yes   = self::yes( $q );
 		$out   = array( 'add' => array(), 'change' => array(), 'deleted' => 0 );
 		if ( $q['delete'] ) {
-			$out['deleted'] = GuardNgin_Redirect_List::remove( $q['delete'] );
+			$out['deleted'] = GuardNgin_Redirect_Test::remove( $q['delete'] );
 		}
 		foreach ( (array) $q['change'] as $in ) {
 			$out['change'][] = time() >= $until ? array( 'ok' => false, 'code' => 'later', 'message' => 'There was no time left for this one. Send it again.' ) : GuardNgin_Redirect_Test::change( isset( $in['id'] ) ? (int) $in['id'] : 0, $in, $yes );

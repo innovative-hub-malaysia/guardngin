@@ -55,8 +55,20 @@ group( 'words: every point', static function () {
 		}
 	}
 	sort( $none );
+	// "Nobody could look" is said for its own titles only, see GuardNgin_Words::look().
+	$dark = array_merge( ...array_column( array_filter( json_decode( file_get_contents( GUARDNGIN_DIR . 'includes/words.json' ), true )['rows'], static function ( $row ) {
+		return ! empty( $row['dark'] );
+	} ), 'titles' ) );
+	$none = array_filter( $none, static function ( $id ) use ( $dark ) {
+		return ! array_filter( $dark, static function ( $title ) use ( $id ) {
+			return GuardNgin_Words::look( $id, preg_replace( '~\{\w+\}~', '3', explode( ' | ', $title )[0] ) )['dark'];
+		} );
+	} );
 	// A new one is shown with its own title until the list has words for it.
-	same( 'words: without words', array(), $none );
+	same( 'words: without words', array(), array_values( $none ) );
+	// Work that goes on at night is not "nobody could look".
+	$say = GuardNgin_Words::look( 'pictures-webp', '13 of 129 pictures in the media library have a WebP copy' );
+	same( 'words: a number is no gap', array( false, '13 of 129 images in the media library have a WebP copy', true ), array( $say['dark'], $say['text'], GuardNgin_Words::look( 'pictures-webp', 'The pictures could not be counted' )['dark'] ) );
 	$none = array();
 	foreach ( array_merge( array_keys( GuardNgin_Watch::EVENTS ), array( 'known-admin' ) ) as $id ) {
 		if ( ! GuardNgin_Words::look( $id, 'x' )['known'] ) {
@@ -81,8 +93,8 @@ group( 'words: title and number', static function () {
 		array( 'security-admins', 'Unknown administrators: 1', '', 'Somebody we do not know can manage this website' ),
 		array( 'security-admins', 'Administrators: 2, not confirmed yet', '', 'Say which administrators you know' ),
 		array( 'security-admins', 'Confirm every administrator again: 2', '', 'Say again who may manage this website' ),
-		array( 'files-uploads-php', 'PHP files in uploads: 2', '', '2 files that do not belong in the picture folder' ),
-		array( 'files-uploads-php', 'PHP files in uploads: 1', '', '1 file that does not belong in the picture folder' ),
+		array( 'files-uploads-php', 'PHP files in uploads: 2', '', '2 files that do not belong in the image folder' ),
+		array( 'files-uploads-php', 'PHP files in uploads: 1', '', '1 file that does not belong in the image folder' ),
 		array( 'content-links', 'Broken pages or links: 11', '', '11 links lead nowhere' ),
 		array( 'backup-complete', 'Last complete backup: 2026-11-20 10:00', '41 days old. Make a new one.', 'The last backup is 41 days old' ),
 		array( 'backup-complete', 'No complete backup', 'No set has all parts.', 'There is no backup of this website' ),
@@ -185,10 +197,10 @@ group( 'words: two meanings of one id', static function () {
 		array( 'updates-not-needed', 'Plugins that are better removed: 2', '2 plugins can be removed', 'The website works without them.' ),
 		array( 'security-config-copy', 'Is the copy of wp-config.php protected? It could not be checked', 'GuardNgin does not know if a copy of the password file is safe', '' ),
 		array( 'security-config-copy', 'A copy of wp-config.php is not protected well enough', 'A copy of the password file is not safe', '' ),
-		array( 'files-uploads-rule', 'The rule that stops PHP in uploads also refuses the pictures in some folders', 'Some pictures do not show', '' ),
-		array( 'files-uploads-rule', 'PHP can run in uploads', 'The picture folder could run programs', '' ),
+		array( 'files-uploads-rule', 'The rule that stops PHP in uploads also refuses the pictures in some folders', 'Some images do not show', '' ),
+		array( 'files-uploads-rule', 'PHP can run in uploads', 'The image folder could run programs', '' ),
 		array( 'php-prepend-missing', 'PHP must load a file that does not exist', 'The server looks for a file that is gone', '' ),
-		array( 'pictures-space', 'Copies of pictures wait: PHP may not write in the uploads folder', 'The website cannot save new pictures', '' ),
+		array( 'pictures-space', 'Copies of pictures wait: PHP may not write in the uploads folder', 'The website cannot save new images', '' ),
 		array( 'pictures-space', 'The space of this website is nearly full, so copies of pictures wait', 'The space of this website is nearly full', '' ),
 		array( 'email-way', 'The website cannot send email. The test of 1 Dec 2026 was refused', 'This website cannot send emails', '' ),
 		array( 'email-way', 'The test email of 1 Dec 2026 did not arrive', 'Emails from this website get lost', '' ),
@@ -263,8 +275,8 @@ group( 'words: points of 1.3.3, 1.3.4 and 1.3.6', static function () {
 		array( 'content-sitemap', 'Addresses in the sitemap that do not open: 4', '4 addresses in the page list for Google do not open', array() ),
 		array( 'content-sitemap', 'Addresses in the sitemap that do not open: 1', '1 address in the page list for Google does not open', array() ),
 		array( 'content-sitemap', 'robots.txt names the sitemap with another address', 'Google gets an old address of the page list', array() ),
-		array( 'content-no-picture', 'Picture files that are no pictures: 7', '7 files in the media library are no real pictures', array( '', '', '', '' ) ),
-		array( 'content-no-picture', 'Picture files that are no pictures: 1', '1 file in the media library is no real picture', array( '', '', '', '' ) ),
+		array( 'content-no-picture', 'Picture files that are no pictures: 7', '7 files in the media library are no real images', array( '', '', '', '' ) ),
+		array( 'content-no-picture', 'Picture files that are no pictures: 1', '1 file in the media library is no real image', array( '', '', '', '' ) ),
 		array( 'files-cache-rule', 'PHP files can open in the cache folders', 'The folder for saved pages could run programs', array( 'fix', '' ) ),
 		array( 'files-rights', 'Others on the server may change files of this website', 'Others on the server can change files of this website', array( 'fix', '' ) ),
 		array( 'security-config-mode', 'wp-config.php rights: 644', 'The file with the password is open too wide', array( 'fix', '' ) ),
@@ -328,7 +340,7 @@ group( 'words: points of 1.3.3, 1.3.4 and 1.3.6', static function () {
 		$t::item( 'maillog-enquiries', 'ask', 'Enquiries that did not arrive by email: 2' ),
 		$t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: 7' )
 	);
-	same( 'new: enquiries that nobody got need you now', array( array( '2 enquiries did not arrive by email' ), array( '7 files in the media library are no real pictures' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
+	same( 'new: enquiries that nobody got need you now', array( array( '2 enquiries did not arrive by email' ), array( '7 files in the media library are no real images' ) ), array( gn_titles( $html, 'Needs you now' ), gn_titles( $html, 'To do' ) ) );
 	same( 'new: it is urgent, but no sign of a break-in', array( true, false ), array( GuardNgin_Words::look( 'maillog-enquiries', 'Enquiries that did not arrive by email: 1' )['now'], GuardNgin_Words::look( 'maillog-enquiries', 'Enquiries that did not arrive by email: 1' )['sign'] ) );
 	same( 'new: emails go out again is not urgent', false, GuardNgin_Words::look( 'maillog-login', 'The mailbox refused the login for some time. Emails go out again' )['now'] );
 	// An ending that nobody knows is not called a success.
@@ -372,63 +384,6 @@ group( 'words: rules of the list', static function () {
 
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
-/** Remembers what goes into the menu, and gives a name for the screen as WordPress does. */
-function add_submenu_page( ...$all ) {
-	$GLOBALS['subs'][] = $all;
-	return $all[0] . '_page_' . $all[4];
-}
-function number_format_i18n( $n ) {
-	return number_format( $n );
-}
-if ( ! function_exists( 'esc_url' ) ) {
-	function esc_url( $url ) {
-		return esc_html( $url );
-	}
-}
-
-/**
- * The dashboard with these points, everything else checked and fine.
- *
- * @param array ...$items Items, each in the part of the website that its id begins with.
- * @return string HTML.
- */
-function gn_board( ...$items ) {
-	$all = array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
-	foreach ( $items as $i ) {
-		$part                    = explode( '-', $i['id'] )[0];
-		$all[ isset( $all[ $part ] ) ? $part : 'housekeeping' ]['items'][] = $i;
-	}
-	update_option( GuardNgin_Runner::RESULTS, $all );
-	return GuardNgin_Board::board();
-}
-
-/**
- * How many areas have the word "Good" alone?
- *
- * @param string $html Dashboard.
- * @return int
- */
-function gn_good( $html ) {
-	return preg_match_all( '~</b><span class="gn-is gn-is-good"><svg.*?</svg><span>Good</span></span></summary>~', $html );
-}
-
-/**
- * Titles of the rows of a group.
- *
- * @param string $html  Dashboard.
- * @param string $group Name of the group, or note.
- * @return array
- */
-function gn_titles( $html, $group ) {
-	$html = explode( '<h2>All areas</h2>', $html )[0]; // See gn_above().
-	if ( 'note' === $group ) {
-		// The notices: what a person in wp-admin cannot solve.
-		preg_match_all( '~data-key="note-[^"]*"><summary class="gn-row"><span class="gn-pic">.*?</span><span class="gn-who"><b>(.*?)</b>~', $html, $m );
-		return array_map( 'html_entity_decode', $m[1] );
-	}
-	preg_match_all( '~<span class="screen-reader-text">' . $group . ': </span>(.*?)</b>~', $html, $m );
-	return array_map( 'html_entity_decode', $m[1] );
-}
 
 group( 'look: what comes first', static function () {
 	$t    = 'GuardNgin_Tools';
@@ -442,7 +397,7 @@ group( 'look: what comes first', static function () {
 		$t::item( 'security-old-backup', 'ask', 'Old backups that anybody can download: 1' )
 	);
 	$now = gn_titles( $html, 'Needs you now' );
-	same( 'look: a sign of a break-in is first', '2 files that do not belong in the picture folder', $now[0] );
+	same( 'look: a sign of a break-in is first', '2 files that do not belong in the image folder', $now[0] );
 	same( 'look: a form, a hole and an old backup need you now', array(), array_diff( array( 'A contact form does not send its messages', 'Some Gallery has a known hole' ), $now ) );
 	same( 'look: links are not urgent', array( '11 links lead nowhere' ), array_values( array_intersect( gn_titles( $html, 'To do' ), array( '11 links lead nowhere' ) ) ) );
 	same( 'look: only the first is open', 1, preg_match_all( '~<details class="gn-fold"[^>]* open>~', $html ) );
@@ -664,12 +619,12 @@ group( 'look: steps and buttons', static function () {
 	// Nobody can hide these two.
 	$html = gn_board( $t::item( 'security-admins', 'ask', 'Unknown administrators: 1' ), $t::item( 'hacked-changed', 'ask', 'Changes from outside WordPress: 1' ) );
 	same( 'look: no "Ignore" for these', 0, preg_match( '~data-item="(security-admins|hacked-changed)"~', $html ) );
-	$html = gn_board( $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) );
-	same( 'look: an idea', array( 1, 1, 0 ), array( substr_count( $html, '1 idea for the client' ), substr_count( $html, 'May we turn it off?' ), substr_count( $html, 'data-do="fix"' ) ) );
-	$html = gn_board( $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
+	$html = gn_place( 'recommendations', $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) );
+	same( 'look: an idea', array( array( 'Animation' ), 1, 0 ), array( gn_titles( $html, 'idea' ), substr_count( gn_above( $html ), 'May we turn it off?' ), substr_count( $html, 'data-do="fix"' ) ) );
+	$html = gn_place( 'pictures', $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
 	same( 'look: the pictures have a bar', array( 1, 1 ), array( substr_count( $html, '<div class="gn-card gn-pics">' ), substr_count( $html, 'style="width:33%"' ) ) );
-	$html = gn_board( $t::item( 'pictures-webp', 'info', '13 of 128 pictures have a WebP copy', '115 of 128 pictures wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.' ), $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
-	same( 'look: and how many wait', array( 1, 1 ), array( substr_count( $html, '<b>4.0 MB</b> now</span><span>12.0 MB before</span>' ), substr_count( $html, '<p><b>13 of 128 pictures</b> have a small copy. Goes on by itself every night.</p>' ) ) );
+	$html = gn_place( 'pictures', $t::item( 'pictures-webp', 'info', '13 of 128 pictures have a WebP copy', '115 of 128 pictures wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.' ), $t::item( 'pictures-saved', 'ok', 'Pictures are 67% smaller for visitors', '12.0 MB before, 4.0 MB now.' ) );
+	same( 'look: and how many wait', array( 1, 1 ), array( substr_count( $html, '<b>4.0 MB</b> now</span><span>12.0 MB before</span>' ), substr_count( $html, '<p><b>13 of 128 images</b> have a small copy. Goes on by itself every night.</p>' ) ) );
 } );
 
 group( 'look: pages from other code', static function () {
@@ -797,24 +752,66 @@ group( 'look: when a part is fine', static function () {
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 
-group( 'look: the line at the bottom', static function () {
+group( 'look: when the next check is', static function () {
 	$keep = isset( $GLOBALS['cron'] ) ? $GLOBALS['cron'] : array();
-	$day  = strtotime( gmdate( 'Y-m-d', time() ) . ' 00:00 UTC' );
-	$say  = static function ( $time ) {
-		$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = $time;
-		return explode( 'once a week. ', GuardNgin_Schedule::words() )[1];
+	$zone = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : null;
+	$at   = static function ( $time ) {
+		return ( new DateTimeImmutable( $time, wp_timezone() ) )->getTimestamp();
 	};
-	$at   = static function ( $hour ) use ( $day ) {
-		$time = $day + $hour * HOUR_IN_SECONDS + 29 * MINUTE_IN_SECONDS;
-		return $time > time() + 21 * MINUTE_IN_SECONDS ? $time : $time + DAY_IN_SECONDS;
+	// Every time is fixed, the one that it is now too: these words must not depend on the hour at which the tests run.
+	$say = static function ( $now, $next ) use ( $at ) {
+		$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = $at( $next );
+		return GuardNgin_Schedule::words( $at( $now ) );
 	};
-	same( 'bottom: tonight', 'Next check: tonight at 04:29.', $say( $at( 4 ) ) );
-	$noon = $at( 12 );
-	same( 'bottom: by day', 'Next check: ' . ( gmdate( 'j', $noon ) === gmdate( 'j' ) ? 'today' : 'tomorrow' ) . ' at 12:29.', $say( $noon ) );
-	$far = $at( 4 ) + 2 * DAY_IN_SECONDS;
-	same( 'bottom: another day', 'Next check: on ' . gmdate( 'l', $far ) . ' at 04:29.', $say( $far ) );
-	same( 'bottom: late', 'The next check starts now.', $say( time() - 60 ) );
-	same( 'bottom: soon', array( 'The next check starts in some minutes.', 'in some minutes' ), array( $say( time() + 9 * MINUTE_IN_SECONDS ), GuardNgin_Schedule::day() ) );
-	same( 'bottom: more than some minutes', false, strpos( $say( time() + 25 * MINUTE_IN_SECONDS ), 'some' ) );
+	foreach ( array( 'UTC', 'Asia/Kuala_Lumpur', 'America/New_York', '+05:30' ) as $name ) {
+		$GLOBALS['zone'] = $name;
+		foreach ( array(
+			// The normal day of a website: the check is at 02:23.
+			array( '2027-01-06 06:00', '2027-01-07 02:23', 'tonight' ),
+			array( '2027-01-06 12:00', '2027-01-07 02:23', 'tonight' ),
+			array( '2027-01-06 23:59', '2027-01-07 02:23', 'tonight' ),
+			array( '2027-01-07 00:00', '2027-01-07 02:23', 'tonight' ),
+			array( '2027-01-07 02:02', '2027-01-07 02:23', 'tonight' ),
+			// Just after it, in the same night: "tonight at 02:23" would be over.
+			array( '2027-01-07 02:24', '2027-01-08 02:23', 'tomorrow' ),
+			array( '2027-01-07 05:59', '2027-01-08 02:23', 'tomorrow' ),
+			array( '2027-01-07 06:00', '2027-01-08 02:23', 'tonight' ),
+			// In the evening.
+			array( '2027-01-06 17:00', '2027-01-06 18:00', 'tonight' ),
+			array( '2027-01-06 01:00', '2027-01-06 23:30', 'tonight' ),
+			array( '2027-01-06 23:31', '2027-01-07 23:30', 'tomorrow' ),
+			array( '2027-01-06 23:30', '2027-01-07 00:00', 'tonight' ),
+			// By day.
+			array( '2027-01-06 01:00', '2027-01-06 12:29', 'today' ),
+			array( '2027-01-06 00:00', '2027-01-06 17:59', 'today' ),
+			array( '2027-01-06 12:30', '2027-01-07 12:29', 'tomorrow' ),
+			array( '2027-01-06 23:59', '2027-01-07 06:00', 'tomorrow' ),
+			// More than one day.
+			array( '2027-01-07 00:00', '2027-01-08 02:23', 'tomorrow' ),
+			array( '2027-01-06 23:59', '2027-01-08 02:23', 'on Friday' ),
+			array( '2027-01-06 12:00', '2027-01-12 02:23', 'on Tuesday' ),
+			array( '2027-01-06 12:00', '2027-01-13 02:23', 'on 13 Jan' ),
+			// At the end of a year, and when the clock is changed in New York.
+			array( '2026-12-31 12:00', '2027-01-01 02:23', 'tonight' ),
+			array( '2027-03-13 12:00', '2027-03-14 04:23', 'tonight' ),
+			array( '2027-11-07 00:10', '2027-11-08 00:09', 'tomorrow' ),
+		) as $one ) {
+			same( 'next: at ' . $one[0] . ' in ' . $name, 'Next check: ' . $one[2] . ' at ' . substr( $one[1], 11 ) . '.', $say( $one[0], $one[1] ) );
+		}
+	}
+	same( 'next: late', 'The next check starts now.', $say( '2027-01-07 02:24', '2027-01-07 02:23' ) );
+	same( 'next: in a minute', 'The next check starts now.', $say( '2027-01-07 02:22', '2027-01-07 02:23' ) );
+	same( 'next: soon', array( 'The next check starts in some minutes.', 'in some minutes' ), array( $say( '2027-01-07 02:03', '2027-01-07 02:23' ), GuardNgin_Schedule::day( $at( '2027-01-07 02:03' ) ) ) );
+	same( 'next: soon, over midnight', 'The next check starts in some minutes.', $say( '2027-01-06 23:50', '2027-01-07 00:05' ) );
+	$GLOBALS['zone'] = $zone;
+	if ( null === $zone ) {
+		unset( $GLOBALS['zone'] );
+	}
+	// The dashboard itself goes by the clock: two days and more away, so that the day has its name at every hour.
+	$far = time() + 3 * DAY_IN_SECONDS;
+	$GLOBALS['cron'][ GuardNgin_Schedule::HOOK ] = $far;
+	$html = gn_board();
+	same( 'next: it stands at the top, beside the last check, and nowhere else', array( 1, 1, 0 ), array( preg_match( '~<h1[^>]*>All caught up!</h1><p>Last check today at \d\d:\d\d\. Next check: on ' . gmdate( 'l \a\t H:i', $far ) . '\.</p>~', $html ), substr_count( $html, 'Next check' ), substr_count( $html, 'by itself every night' ) ) );
+	delete_option( GuardNgin_Runner::RESULTS );
 	$GLOBALS['cron'] = $keep;
 } );

@@ -569,7 +569,7 @@ web( 'the home page alone says nothing', static function () {
 	// A server that sends files by itself.
 	half_way( array( 'bare' => true ) );
 	$r = run_https( 'force-https' );
-	same( 'files: the rule stays, and it is said', array( true, 1, true ), array( $r[0], preg_match( '~Tested on the website\. Only files such as pictures still open with http too~', $r[1] ), GuardNgin_Https::has_rule() ) );
+	same( 'files: the rule stays, and it is said', array( true, 1, true ), array( $r[0], preg_match( '~Tested on the website\. Only files such as images still open with http too~', $r[1] ), GuardNgin_Https::has_rule() ) );
 	same( 'files: no work for anybody', 1, preg_match( '~^http leads to https \| GuardNgin does it .* Only files~', $say() ) );
 	$edge( 301, 'pages', array( 'bare' => true ) );
 	same( 'files: the host does the pages', array( 'fix force-https', 1 ), array( look_https()['https-redirect'], preg_match( '~everywhere \| Files do not\.~', $say() ) ) );
@@ -880,7 +880,7 @@ web( 'the addresses come back', static function () {
 	$back( 'a script of the own website that is fixed to http', 'refuse a file.*http://www\.example\.com/x\.js', array( 'more' => '<script src="http://www.example.com/x.js"></script>' ) );
 	$back( 'the SEO plugin still says http', 'tells search engines the address with http: canonical', array( 'yoast_keeps' => true ) );
 	$back( 'a font in a style', 'refuse a font', array( 'files' => array( '/logo.png' => 'png', '/wp-content/cache/style.css' => '@font-face{src:url(http://www.example.com/a.woff2)}' ) ) );
-	$back( 'the picture is gone', 'picture does not open', array( 'files' => array( '/wp-content/cache/style.css' => 'a{}' ), 'during' => static function ( $url ) {
+	$back( 'the picture is gone', 'image does not open', array( 'files' => array( '/wp-content/cache/style.css' => 'a{}' ), 'during' => static function ( $url ) {
 		if ( strpos( get_option( 'home' ), 'https' ) === 0 ) {
 			$GLOBALS['N']['codes']['https Lost'] = 404;
 		}

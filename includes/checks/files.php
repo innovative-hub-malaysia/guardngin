@@ -468,7 +468,7 @@ class GuardNgin_Check_Files {
 	private static function php_rule() {
 		$t = 'GuardNgin_Tools';
 		if ( GuardNgin_Rules::stuck() ) {
-			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When pictures do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
+			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When images do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
 		}
 		$works = GuardNgin_Rules::stops_php( $half );
 		// Tested on the website: then the text of the file does not matter.
@@ -492,15 +492,15 @@ class GuardNgin_Check_Files {
 		$no    = GuardNgin_Rules::blocked();
 		if ( ! $no && 'server' !== GuardNgin_Rules::why_not( 'php' ) ) {
 			$lost = GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
-			$many = 'Uploads has too many folders to look at all of them. When the name of one ends in .php, the pictures in it will be refused.';
-			$ask  = $dirs ? 'Everything in these folders will be refused, pictures too: ' . $t::join( $dirs, 5 ) . '. ' : ( null === $dirs ? $many . ' ' : '' );
+			$many = 'Uploads has too many folders to look at all of them. When the name of one ends in .php, the images in it will be refused.';
+			$ask  = $dirs ? 'Everything in these folders will be refused, images too: ' . $t::join( $dirs, 5 ) . '. ' : ( null === $dirs ? $many . ' ' : '' );
 			$ask .= $lost ? GuardNgin_Parents::CONFIRM : ( $ask ? 'Go on?' : '' );
 			// By itself only when there is no question for a person, and nobody took the rule out.
 			$out  = 'undone' === GuardNgin_Rules::why_not( 'php' );
 			$auto = ! $ask && ! $out;
 			return array(
 				( $ask ? array( 'confirm' => $ask ) : array() ) +
-				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. ' . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the pictures in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
+				$t::item( 'files-uploads-rule', $auto ? 'fix' : 'ask', $title, 'A PHP file that somebody gets into uploads could run. ' . ( $out ? 'Somebody took the rule of GuardNgin out with Undo, so it does not come back by itself. ' : '' ) . ( $auto ? 'GuardNgin' : 'The button' ) . ' writes the rule in uploads/.htaccess, tests it on the website, and takes it out again when it does not work.' . ( $lost ? ' ' . GuardNgin_Parents::warning( $lost ) : '' ) . ( $dirs ? ' Read this first: uploads has folders with a name that ends like a PHP file: ' . $t::join( $dirs, 5 ) . '. The rule would refuse the images in them too.' : ( null === $dirs ? ' ' . $many : '' ) ), 'uploads-no-php' ),
 			);
 		}
 		$rule = array( 'rule' => implode( "\n", GuardNgin_Rules::lines( array( 'php' ) ) ) );
@@ -523,7 +523,7 @@ class GuardNgin_Check_Files {
 		if ( null === $sum ) {
 			return null;
 		}
-		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and pictures, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) + $sum + array( 'seen' => GuardNgin_Again::seen( $k['php'] ) ) ) : array();
+		$out   = $k['php'] ? array( $t::item( 'files-cache-php', 'ask', 'PHP files in the cache folders that nobody knows: ' . count( $k['php'] ), $t::join( $k['php'], 5 ) . '. A cache holds saved pages, CSS and images, so this can be a hack. Ask the hosting company for a copy, and when each file was made. Only then let them delete it.' ) + $sum + array( 'seen' => GuardNgin_Again::seen( $k['php'] ) ) ) : array();
 		if ( $k['tpl'] ) {
 			$out[] = $t::item( 'files-cache-templates', 'info', 'Template files in the folder for saved pages: ' . array_sum( array_column( $k['tpl'], 1 ) ), 'They look like files of Smarty, Twig or Blade. GuardNgin cannot prove it. They are in ' . $t::join( array_keys( $k['tpl'] ), 5 ) . '. Usually a theme or a plugin makes them, and only that one opens them.' );
 		}

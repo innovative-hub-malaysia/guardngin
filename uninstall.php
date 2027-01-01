@@ -21,7 +21,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		foreach ( array_keys( (array) get_option( 'guardngin_copies', array() ) ) as $key ) {
 			delete_option( 'guardngin_copy_' . $key );
 		}
-		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email', 'chain' ) as $name ) {
+		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'pictures_now', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email', 'chain' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		// lane connect
@@ -33,11 +33,13 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_again' );
 		delete_option( 'guardngin_stops' );
 		delete_option( 'guardngin_waiting' );
-		foreach ( array( 'https', 'still', 'videos' ) as $name ) {
+		foreach ( array( 'https', 'still', 'videos', /* lane zoom */ 'access', 'robot' ) as $name ) {
 			delete_option( 'guardngin_out_' . $name );
 		}
+		delete_option( 'guardngin_gone_at' ); // lane zoom
+		wp_clear_scheduled_hook( 'guardngin_plugin_gone' ); // lane zoom
 		wp_clear_scheduled_hook( 'guardngin_again' );
-		// lane redirect: the list of redirects is work of people. It stays, unless a person ticked the box for it, or the constant says that
+		// lane redirect: the list of redirects is work of people. It stays, unless a person ticked the box for it (until 1.5.1), or the constant says that
 		// everything goes. What visitors did not find, and the rest, always goes.
 		$leave = get_option( 'guardngin_redirect_leave' ) || ( defined( 'GUARDNGIN_REMOVE_ALL' ) && GUARDNGIN_REMOVE_ALL );
 		foreach ( $leave ? array( 'missed', 'redirects' ) : array( 'missed' ) as $name ) {

@@ -206,7 +206,7 @@ group( 'schedule: timers', static function () {
 	same( 'timers: first round after five minutes', true, abs( wp_next_scheduled( $S::HOOK ) - time() - 300 ) < 5 );
 	$GLOBALS['cron']    = array();
 	update_option( $S::LAST, array( 'daily' => 1767225600 ) );
-	same( 'timers: words', 'GuardNgin checks by itself every night, and everything once a week. The next check is not planned. Load this page again.', $S::words() );
+	same( 'timers: words', 'The next check is not planned. Load this page again.', $S::words() );
 } );
 
 /** A round in one go. Every step gives one point with its name, unless $GLOBALS['points'] says something else. */

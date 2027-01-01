@@ -14,11 +14,6 @@ if ( ! $P::engine() ) {
 	return;
 }
 
-if ( ! function_exists( '_get_cron_array' ) ) {
-	function _get_cron_array() {
-		return gn_cron_list();
-	}
-}
 if ( ! function_exists( 'get_plugins' ) ) {
 	function get_plugins() {
 		return $GLOBALS['plugins'];

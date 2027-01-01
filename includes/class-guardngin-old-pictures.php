@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-pictures-now.php';
+
 /**
  * Class GuardNgin_Old_Pictures
  */
@@ -184,6 +186,8 @@ class GuardNgin_Old_Pictures {
 			'need'    => 0,  // A copy was larger than its part had proved: the next one proves this much.
 			'stop'    => '', // Why it stopped for this night: space, folder, limit, disk, killed, slow, site, down. Empty = not stopped. limit = PROOFS or WRITE.
 			'wait'    => 0,  // The disk was full: nothing is written before this time.
+			'hand'    => 0,  // 1 = this "night" was started by a person, see GuardNgin_Pictures_Now.
+			'from'    => 0,  // Since when "wrote" counts, when a person started a run in between.
 			'pace'    => 0,  // Usual seconds for a million pixels.
 			'counted' => 0,  // End of the last weekly count.
 			'place'   => 0,  // Place in the weekly count.
@@ -200,8 +204,9 @@ class GuardNgin_Old_Pictures {
 	private static function part( &$s, $until ) {
 		// Space that was proved and not used yet is good until the next night, also when nobody comes for some hours.
 		$ready = $s['limit'] && ! $s['bytes'] && ! $s['stop'];
-		if ( ( $s['last'] < time() - self::PAUSE && ! $ready ) || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
-			$s = array( 'night' => time(), 'limit' => 0, 'tries' => 0, 'bytes' => 0, 'proofs' => 0, 'room' => 0, 'again' => 0, 'late' => 0, 'speed' => 0, 'total' => 0, 'wrote' => 0, 'done' => 0, 'end' => 0, 'skim' => 0, 'stop' => '', 'nights' => self::finished( $s ) ) + $s;
+		$on    = GuardNgin_Pictures_Now::is_on();
+		if ( ( $s['hand'] && ! $on ) || ( $s['last'] < time() - self::PAUSE && ! $ready ) || $s['night'] < time() - 20 * HOUR_IN_SECONDS ) {
+			$s = self::another( $s, $on );
 		}
 		if ( $s['stop'] ) {
 			return false;
@@ -212,6 +217,10 @@ class GuardNgin_Old_Pictures {
 			return false;
 		}
 		if ( $until - time() < GuardNgin_Pictures::SECONDS || $s['again'] > time() ) {
+			return true;
+		}
+		if ( $s['hand'] && '' !== GuardNgin_Pictures_Now::busy() ) {
+			$s['again'] = time() + MINUTE_IN_SECONDS;
 			return true;
 		}
 		$feels = GuardNgin_Schedule::feels();
@@ -305,7 +314,7 @@ class GuardNgin_Old_Pictures {
 		$s['each']   = $s['done'] > 2 ? (int) ( $s['total'] / $s['done'] ) : $s['each'];
 		$s['stop']   = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
 		if ( $next && ! $s['stop'] && ( $s['bytes'] >= $s['limit'] || $s['need'] / 2 > $s['limit'] - $s['bytes'] ) ) {
-			if ( GuardNgin_Schedule::is_night() && $s['proofs'] < self::PROOFS ) {
+			if ( $s['hand'] || ( GuardNgin_Schedule::is_night() && $s['proofs'] < self::PROOFS ) ) {
 				$s['limit'] = 0;
 				$s['bytes'] = 0;
 			} else {
@@ -313,6 +322,36 @@ class GuardNgin_Old_Pictures {
 			}
 		}
 		return $next && ! $s['stop'];
+	}
+
+	/**
+	 * The state at the beginning of a night, or of a run that a person starts. What was written on the disk is one number for the day
+	 * when a run by hand is before it or after it.
+	 *
+	 * @param array $s    State.
+	 * @param bool  $hand A person started it.
+	 * @return array
+	 */
+	private static function another( $s, $hand ) {
+		$from = $s['from'] ? $s['from'] : $s['night'];
+		$same = ( $hand || $s['hand'] ) && $from > time() - 20 * HOUR_IN_SECONDS;
+		return array( 'night' => time(), 'limit' => 0, 'tries' => 0, 'bytes' => 0, 'proofs' => 0, 'room' => 0, 'again' => 0, 'late' => 0, 'speed' => 0, 'total' => 0, 'wrote' => $same ? $s['wrote'] : 0, 'from' => $same ? $from : time(), 'hand' => $hand ? 1 : 0, 'done' => 0, 'end' => 0, 'skim' => 0, 'stop' => '', 'nights' => self::finished( $s ) ) + $s;
+	}
+
+	/**
+	 * Was so much written in the last day that another run would end at once?
+	 *
+	 * @return bool
+	 */
+	public static function had_enough() {
+		$s = self::state();
+		return $s['wrote'] >= self::WRITE && ( $s['from'] ? $s['from'] : $s['night'] ) > time() - 20 * HOUR_IN_SECONDS;
+	}
+
+	/** A person wants the rest now. The caller has the lock. */
+	public static function by_hand() {
+		$s = self::another( self::state(), true );
+		update_option( self::STATE, array( 'last' => time() ) + $s, false );
 	}
 
 	/**
@@ -357,6 +396,9 @@ class GuardNgin_Old_Pictures {
 	 */
 	private static function finished( $s ) {
 		$all = (array) $s['nights'];
+		if ( ! empty( $s['hand'] ) ) {
+			return $all; // It says nothing about what a night can do.
+		}
 		if ( $s['end'] ) {
 			$all[] = array( $s['done'], max( 1, $s['end'] - $s['night'] ) );
 		} elseif ( in_array( $s['stop'], array( 'site', 'down', 'slow', 'disk', 'killed' ), true ) ) {
@@ -420,7 +462,7 @@ class GuardNgin_Old_Pictures {
 			$s['stop'] = 'killed';
 			return false;
 		}
-		if ( $s['proofs'] >= self::PROOFS ) {
+		if ( $s['proofs'] >= self::PROOFS && ! $s['hand'] ) {
 			$s['stop'] = 'limit';
 			return false;
 		}
@@ -662,14 +704,13 @@ class GuardNgin_Old_Pictures {
 	}
 
 	/**
-	 * Who may upload, among the authors of the pictures. Files that visitors sent have no author, or a customer: those
-	 * are never touched, as with new uploads.
+	 * Whose pictures get copies: 0 = no author, and everybody who may upload. See GuardNgin_Pictures::from_staff().
 	 *
-	 * @return string Numbers for a list in SQL. "-1" = nobody.
+	 * @return string Numbers for a list in SQL.
 	 */
 	private static function staff() {
 		global $wpdb;
-		$out = array( -1 );
+		$out = array( 0 );
 		foreach ( $wpdb->get_col( "SELECT DISTINCT post_author FROM $wpdb->posts WHERE post_type = 'attachment' AND post_author > 0" ) as $id ) {
 			if ( user_can( (int) $id, 'upload_files' ) ) {
 				$out[] = (int) $id;

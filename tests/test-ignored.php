@@ -368,7 +368,7 @@ group( 'ignored: the page', static function () {
 	ignored_keep( 'hacked', array( $t::item( 'hacked-spam', 'ask', 'Spam links on this website: 2', 'a, b' ) + array( 'sum' => 'x' ), array( 'time' => time() - 9 * DAY_IN_SECONDS ) + $t::item( 'hacked-google', 'ask', 'Google sees another page than you' ) + array( 'unseen' => time() - DAY_IN_SECONDS ), $t::item( 'hacked-not-compared', 'info', 'Could not be read' ) + array( 'unknown' => 'try', 'since' => time() - 9 * DAY_IN_SECONDS ) ) );
 	ignored_keep( 'content', array( $t::item( 'content-links', 'ask', 'Broken pages or links: 11', 'x' ), $t::tip( 'content-videos', 'Videos over 10 MB: 2', 'x', 'May we?' ) ) );
 	ignored_keep( 'php', array( $t::item( 'php-version', 'ask', 'PHP 8.1 is old' ), $t::item( 'php-values', 'fix', 'PHP values' ) ) );
-	preg_match_all( '~data-do="ignore" data-item="([^"]*)" data-module="([^"]*)" data-key="([^"]*)" data-to="([^"]*)"~', GuardNgin_Board::board(), $all, PREG_SET_ORDER );
+	preg_match_all( '~data-do="ignore" data-item="([^"]*)" data-module="([^"]*)" data-key="([^"]*)" data-to="([^"]*)"~', GuardNgin_Board::board() . GuardNgin_Board::board( 'recommendations' ), $all, PREG_SET_ORDER );
 	$did = array();
 	foreach ( $all as $one ) {
 		$did[ $one[1] ] = array( $one[4], GuardNgin_Ignored::press( $one[2], $one[1], $one[3], $one[4] )['ok'] );

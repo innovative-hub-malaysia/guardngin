@@ -11,9 +11,9 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs' ) as $fresh_name => $fresh_file ) {
+foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom' ) as $fresh_name => $fresh_file ) {
 	if ( ! function_exists( $fresh_name ) ) {
-		require __DIR__ . "/test-$fresh_file.php";
+		require_once __DIR__ . "/test-$fresh_file.php"; // lane zoom: once, also when run.php asks for it after this.
 	}
 }
 
@@ -582,6 +582,33 @@ group( 'fresh: the finished page', static function () {
 		}
 	}
 	$GLOBALS['server'] = null;
+} );
+
+// lane zoom.
+group( 'fresh: larger letters, names, and the spam check that no form uses', static function () {
+	$keep  = $GLOBALS['wpdb'];
+	$main  = str_repeat( '<p>text</p>', 500 );
+	$pages = array(
+		'/' => '<html><head><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"></head><body><div id="main-content">' . $main . '</div></body></html>',
+		'7' => '<html><body><main>' . $main . '</main><form class="et_pb_contact_form"></form>' . ZOOM_ROBOT . '</body></html>',
+	);
+	$shown = static function ( $url ) {
+		return GuardNgin_Tools::get( $url . ( strpos( $url, '?' ) ? '&' : '?' ) . 'guardngin-look=x' )['body'];
+	};
+	foreach ( array( 'access-help' => 'access', 'robot-off' => 'robot' ) as $id => $what ) {
+		$is = static function () use ( $what, $shown ) {
+			return ! GuardNgin_Output_Fix::left( $what, $shown( 'access' === $what ? home_url( '/' ) : get_permalink( 7 ) ) );
+		};
+		foreach ( array( 'never checked' => '', 'remembered as done, but the page still shows it' => '1' ) as $name => $value ) {
+			$GLOBALS['wpdb']        = new Zoom_Db();
+			$GLOBALS['wpdb']->texts = array( 7 => array( '[et_pb_contact_form]', 'page', 'publish' ) );
+			$GLOBALS['options']     = $value ? array( GuardNgin_Output::SWITCHES[ $what ] => '1' ) : array();
+			zoom_site( $pages, $value ? 'same' : '' );
+			fresh_try( $id, $name, $is );
+		}
+	}
+	$GLOBALS['server'] = null;
+	$GLOBALS['wpdb']   = $keep;
 } );
 
 group( 'fresh: the privacy page', static function () {

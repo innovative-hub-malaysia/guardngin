@@ -102,7 +102,7 @@ group( 'third 2: the question', static function () {
 	same( '2 also after the test', true, isset( GuardNgin_Check_Forms::send( 9 )['form'] ) );
 	$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'forms' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'forms-test-9', 'ok', 'x' ) + array( 'form' => 9 ) ) ), 'pictures' => array( 'time' => time(), 'seconds' => 1, 'items' => array( GuardNgin_Tools::item( 'pictures-rule', 'ask', 'x', '', 'webp-rule' ) + array( 'confirm' => 'Really "this". Go on?' ) ) ) );
 	same( '2 the button keeps no question of an old check', 1, preg_match( '~data-do="formtest" data-form="9">Send test~', GuardNgin_Admin::card( 'forms' ) ) );
-	same( '2 the button of a fix has its question', 1, preg_match( '~data-fix="webp-rule"[^>]* data-ask="Send the small pictures to visitors\?" data-text="Really &quot;this&quot;\. ~', GuardNgin_Admin::card( 'pictures' ) ) );
+	same( '2 the button of a fix has its question', 1, preg_match( '~data-fix="webp-rule"[^>]* data-ask="Send the small images to visitors\?" data-text="Really &quot;this&quot;\. ~', GuardNgin_Admin::card( 'pictures' ) ) );
 	// The add-on goes off after the check.
 	$GLOBALS['options']['active_plugins'] = array_values( array_diff( $GLOBALS['options']['active_plugins'], array( 'wpcf7-redirect/wpcf7-redirect.php' ) ) );
 	$GLOBALS['wp_filter']                 = array();

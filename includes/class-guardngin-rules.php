@@ -36,7 +36,7 @@ class GuardNgin_Rules {
 	/** Seconds until a web server follows a changed .htaccess at the latest. LiteSpeed looks at the file every few seconds. */
 	const SLOW = 12;
 
-	const MIXED = 'Browsers that cannot show WebP got a WebP picture: a cache or CDN in front of the website mixes them up.';
+	const MIXED = 'Browsers that cannot show WebP got a WebP image: a cache or CDN in front of the website mixes them up.';
 	const STUCK = 'An earlier change of uploads/.htaccess is not finished yet. Nothing was changed.';
 
 	/** After this time a rule that did not work is tried again: the website may have moved. */
@@ -1063,7 +1063,7 @@ class GuardNgin_Rules {
 				return false === $ok ? 'wait' : $ok;
 			}
 		);
-		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now, and pictures still open. Tested on the website.' : '', $had );
+		return self::answer( 'php', $ok, $ok ? 'PHP files in uploads are refused now, and images still open. Tested on the website.' : '', $had );
 	}
 
 	/**
@@ -1130,7 +1130,7 @@ class GuardNgin_Rules {
 				return $now === $was ? true : ( array_intersect( array( 'none', 0 ), $now ) ? null : false );
 			}
 		);
-		return self::answer( 'https', $ok, $ok ? 'Pictures and other files in uploads lead from http to https now, as the rest of the website. Tested on the website.' : '' );
+		return self::answer( 'https', $ok, $ok ? 'Images and other files in uploads lead from http to https now, as the rest of the website. Tested on the website.' : '' );
 	}
 
 	/**
@@ -1182,12 +1182,12 @@ class GuardNgin_Rules {
 	/** The work of add_webp(). @return array */
 	private static function try_webp() {
 		if ( GuardNgin_Pictures::others() ) {
-			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: another plugin works on the pictures.' );
+			return array( 'ok' => false, 'message' => 'GuardNgin makes no WebP copies here: another plugin works on the images.' );
 		}
 		list( $file, $copy ) = self::pair();
 		if ( ! $file ) {
 			self::remember( 'webp', array( 'why' => 'picture', 'time' => time() ) );
-			return array( 'ok' => false, 'message' => 'There is no picture yet that can be used for a test. Nothing was changed.' );
+			return array( 'ok' => false, 'message' => 'There is no image yet that can be used for a test. Nothing was changed.' );
 		}
 		$ok   = null;
 		$say  = '';
@@ -1218,7 +1218,7 @@ class GuardNgin_Rules {
 			$say = '';
 		} elseif ( array( 'picture', 'picture' ) !== $now && ! $old ) {
 			$ok  = false;
-			$say = 'The website does not send the pictures as they are on the server, so the rule cannot be tested.';
+			$say = 'The website does not send the images as they are on the server, so the rule cannot be tested.';
 		} elseif ( self::$cdn && ! $old ) {
 			$ok        = false;
 			self::$why = 'cdn';
@@ -1260,11 +1260,11 @@ class GuardNgin_Rules {
 			if ( $old ) {
 				self::set_sending( 'yes' );
 				self::remember( 'newer', null );
-				return array( 'ok' => true, 'message' => 'The rule for WebP copies has its newer lines now. Tested on the website with one picture.' );
+				return array( 'ok' => true, 'message' => 'The rule for WebP copies has its newer lines now. Tested on the website with one image.' );
 			}
 		}
 		self::set_sending( $ok ? 'yes' : ( false === $ok ? 'no' : null ) );
-		return self::answer( 'webp', $ok, $ok ? 'Browsers that can read WebP get the smaller copies now. Tested on the website with one picture.' : $say, $had );
+		return self::answer( 'webp', $ok, $ok ? 'Browsers that can read WebP get the smaller copies now. Tested on the website with one image.' : $say, $had );
 	}
 
 	/**

@@ -231,10 +231,6 @@ function has_site_icon() {
 function wp_timezone_string() {
 	return 'Asia/Kuala_Lumpur';
 }
-function _get_cron_array() {
-	$all = get_option( 'cron' );
-	return is_array( $all ) ? array_diff_key( $all, array( 'version' => 1 ) ) : array();
-}
 require_once __DIR__ . '/rocket.php'; // get_rocket_option().
 function get_gmt_from_date( $t ) {
 	return $t;
@@ -250,9 +246,6 @@ function get_filesystem_method() {
 }
 function wp_mkdir_p( $dir ) {
 	return is_dir( $dir ) || @mkdir( $dir, 0777, true );
-}
-function esc_url( $u ) {
-	return esc_html( $u );
 }
 
 /**

@@ -9,7 +9,7 @@ require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
 
 // This part alone: only the helpers of the other parts, not their tests. With other parts it comes last.
-foreach ( array( 'look' => array( 'gn_board', 'gn_titles' ), 'truth' => array( 'gn_top', 'gn_area', 'gn_gap' ), 'where' => array( 'points', 'placed' ) ) as $guardngin_part => $guardngin_names ) {
+foreach ( array( 'look' => array( 'gn_board', 'gn_place', 'gn_titles' ), 'truth' => array( 'gn_top', 'gn_area', 'gn_gap' ), 'where' => array( 'points', 'placed' ) ) as $guardngin_part => $guardngin_names ) {
 	foreach ( $guardngin_names as $guardngin_name ) {
 		if ( ! function_exists( $guardngin_name ) && preg_match( '~^function ' . $guardngin_name . '\(.*?^}~ms', file_get_contents( __DIR__ . "/test-$guardngin_part.php" ), $guardngin_m ) ) {
 			eval( $guardngin_m[0] ); // phpcs:ignore Squiz.PHP.Eval -- a function of our own tests.
@@ -98,7 +98,7 @@ group( 'who: the dashboard', static function () {
 	$html = gn_board( $t::item( 'php-version', 'ask', 'PHP 7.4 is too old', 'Ask the hosting company.' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ), $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) );
 	same( 'board: only what a person can do is counted', array( '1 thing to do', array( '11 links lead nowhere' ), array( 'The server version is too old', '3 plugins are very old' ) ), array( gn_top( $html )['title'], gn_titles( $html, 'To do' ), gn_titles( $html, 'note' ) ) );
 	$note = strpos( $html, '<section class="gn-part gn-notice">' );
-	same( 'board: one calm group below the things to do', array( 1, 1, true ), array( substr_count( $html, '<h2>Notice</h2><p class="gn-note">Good to know. You do not have to do anything.</p>' ), substr_count( $html, 'gn-part gn-notice' ), strpos( $html, '>To do</h2>' ) < $note && $note < strpos( $html, '<h2>All areas</h2>' ) ) );
+	same( 'board: one calm group below the things to do', array( 1, 1, true ), array( substr_count( $html, '<div class="gn-part-head"><h2>Notice</h2></div>' ), substr_count( $html, 'gn-part gn-notice' ), strpos( $html, '>To do</h2>' ) < $note && $note < strpos( $html, '<h2>All areas</h2>' ) ) );
 	same( 'board: no sign, and nobody is told to ask', array( 0, 0, 0 ), array( preg_match( '~<svg[^>]*gn-sign~', gn_notice( $html ) ), substr_count( gn_notice( $html ), 'Innovative Hub' ), substr_count( gn_notice( $html ), 'screen-reader-text">To do' ) ) );
 	same( 'board: closed', array( 2, 0 ), array( substr_count( gn_notice( $html ), '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', gn_notice( $html ) ) ) );
 	same( 'board: the part has no sign for something to do', array( array( 'note', 'Notice' ), 1, 'good' ), array( gn_area( $html, 'php' ), preg_match( '~data-key="area-php".*?<p class="gn-about-area">1 notice\. ~s', $html ), gn_area( $html, 'backup' )[0] ) );
@@ -108,9 +108,9 @@ group( 'who: the dashboard', static function () {
 		return placed( $t::item( $id, 'ask', 'x' ) )['who'];
 	}, array( 'php-version', 'updates-old', 'content-links' ) ) );
 	$html = gn_board( $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ) );
-	same( 'board: only the owner can say it', array( 'All caught up!', 'Last check today.', 1 ), array( gn_top( $html )['title'], gn_top( $html )['line'], substr_count( $html, 'Only the owner of the website can say what is right here.' ) ) );
+	same( 'board: only the owner can say it', array( 'All caught up!', 'Last check today.', 1 ), array( gn_top( $html )['title'], gn_top( $html )['line'], substr_count( $html, '<em class="gn-new">1</em>' ) ) );
 	$html = gn_board( $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ), $t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 3' ) );
-	same( 'board: both are in one group', array( 1, 2, 1 ), array( substr_count( $html, '<h2>Notice</h2>' ), count( gn_titles( $html, 'note' ) ), substr_count( gn_notice( $html ), 'Only the owner of the website' ) ) );
+	same( 'board: each in its own group', array( array( 'Comments that wait for a yes: 3' ), array( '3 plugins are very old' ), array() ), array( gn_titles( GuardNgin_Board::board( 'recommendations' ), 'idea' ), gn_titles( $html, 'note' ), gn_titles( $html, 'idea' ) ) );
 	same( 'board: nothing for a person here, so it is a happy face and no number', array( 'All caught up!', 'Last check today.', 'face' ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'] ) );
 
 	// These keep their group, whoever solves them.
@@ -165,6 +165,68 @@ group( 'who: the group of the notices', static function () {
 	same( 'team: six, and the others in a row that opens', array( 1, 1, 'All caught up!' ), array( substr_count( gn_notice( $html ), '<b>3 more</b>' ), substr_count( $html, '<h2>Notice</h2>' ), gn_top( $html )['title'] ) );
 	same( 'team: no message for the hosting company', 0, preg_match( '~Message for the hosting|data-do="copy"~', $html ) );
 	same( 'team: nothing for them, no group', 0, substr_count( gn_board( $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), 'gn-notice' ) );
+} );
+
+group( 'who: the group of the recommendations', static function () {
+	$t     = 'GuardNgin_Tools';
+	$tip   = $t::tip( 'speed-animation', 'The top of the home page moves in', 'After a yes: press the button.', 'May we show it at once?', 'still-start' );
+	$video = $t::tip( 'content-videos', 'A large video: 48 MB', 'After a yes: upload it to YouTube.', 'May we move it?' );
+	$ask   = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: 3' );
+	$old   = $t::item( 'php-version', 'ask', 'PHP 7.4 is too old' );
+	// Title, line and rows of the place, without the menu.
+	$part  = static function ( ...$items ) {
+		return explode( '<div class="gn-parts">', gn_place( 'recommendations', ...$items ) )[1];
+	};
+	$heads = static function ( $html ) {
+		preg_match_all( '~<h2>(.*?)</h2>~', $html, $m );
+		return $m[1];
+	};
+	// The number in the menu, on every place.
+	$label = static function ( $html ) {
+		return preg_match( '~<span>Recommendations</span>(?:<em class="gn-new">(\d+)</em>)?</a>~', $html, $m ) ? ( isset( $m[1] ) ? $m[1] : '' ) : 'no entry';
+	};
+	$ask_first = 'Ask the client first: this changes how the website looks or what it says.';
+	same( 'idea: none, one calm line and no number', array( 1, 0, '', '' ), array( substr_count( $part(), '>Nothing to recommend at the moment.</p>' ), substr_count( $part(), $ask_first ), $label( gn_place( 'recommendations' ) ), $label( gn_board() ) ) );
+	$html = gn_board( $tip );
+	same( 'idea: one is not on the overview, only its number', array( array( 'All areas' ), array(), '1', '1' ), array( $heads( $html ), gn_titles( $html, 'idea' ), $label( $html ), $label( GuardNgin_Board::board( 'recommendations' ) ) ) );
+	same( 'idea: nothing is open, so it is a happy face', array( 'All caught up!', 'Last check today.', 'face' ), array( gn_top( $html )['title'], gn_top( $html )['line'], gn_top( $html )['ring'] ) );
+	$html = $part( $tip );
+	same( 'idea: one, and what it means stands once', array( array( 'The top of the home page moves in' ), 1 ), array( gn_titles( $html, 'idea' ), substr_count( $html, $ask_first ) ) );
+	same( 'idea: closed, with its message, what comes after a yes, and three buttons', array( 1, 0, 1, 1, array( 'copy', 'fix', 'ignore' ) ), array( substr_count( $html, '<details class="gn-fold"' ), preg_match( '~<details[^>]* open~', $html ), substr_count( $html, '<div class="gn-letter">May we show it at once?</div>' ), substr_count( $html, '<p>After a yes: press the button.</p>' ), preg_match_all( '~data-do="(\w+)"~', $html, $m ) ? $m[1] : array() ) );
+	// A message can have the name of a page or of a file in it.
+	$html = $part( $t::tip( 'content-videos', 'A video: <i>a</i>', 'After a yes: <i>b</i>', 'May we move "<img src=x onerror=alert(1)>"?' ) );
+	same( 'idea: the message, the title and the rest are text', array( 1, 0, 0 ), array( substr_count( $html, '<div class="gn-letter">May we move &quot;&lt;img src=x onerror=alert(1)&gt;&quot;?</div>' ), substr_count( $html, '<img' ), substr_count( $html, '<i>' ) ) );
+	same( 'idea: the button to copy finds its message, in the row and in the panel', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' ), "button.closest( 'li, .gn-in' ).querySelector( '.gn-letter' )" ) );
+
+	$all  = array( $old, $ask, $tip, $video, $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ), $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) );
+	$html = gn_board( ...$all );
+	same( 'idea: three, and the overview has the other groups', array( array( 'Needs you now', 'To do', 'Notice', 'All areas' ), '3', array( 'The server version is too old' ), 2 ), array( $heads( $html ), $label( $html ), gn_titles( $html, 'note' ), (int) gn_top( $html )['title'] ) );
+	same( 'idea: three rows', 3, count( gn_titles( $part( ...$all ), 'idea' ) ) );
+	same( 'idea: nothing of it is in the group of the notices', 0, preg_match( '~data-key="(?:idea-|tips)|the client~', gn_notice( $html ) ) );
+	$html = $part( $ask, $old );
+	same( 'idea: what only the owner can say is there too, with its button', array( array( '3 comments wait for a yes' ), array( 'ignore' ) ), array( gn_titles( $html, 'idea' ), preg_match_all( '~data-do="(\w+)"~', $html, $m ) ? $m[1] : array() ) );
+
+	// An area with both of them.
+	$html = gn_board( $tip, $t::item( 'speed-answer', 'ask', 'The home page answers in 4 seconds' ) );
+	same( 'idea: the word of an area, before Notice', array( array( 'idea', 'Recommendation' ), 1, 'good' ), array( gn_area( $html, 'speed' ), preg_match( '~data-key="area-speed".*?<p class="gn-about-area">1 recommendation, 1 notice\. ~s', $html ), gn_area( $html, 'backup' )[0] ) );
+	$panel = GuardNgin_Admin::card( 'speed' );
+	same( 'idea: its area has one line with the way to it, and the message is not there twice', array( 1, 0, array( 'ignore', 'check' ) ), array( preg_match( '~<li class="gn-line-tip"><span class="gn-is gn-is-idea">.*?<span>Recommendation</span></span><p class="gn-strong">The top of the home page moves in</p><p><a href="[^"]*page=guardngin(?:&|&amp;|&#038;)place=recommendations\#idea-speed-animation">Open<span class="screen-reader-text">: The top of the home page moves in</span></a></p>~', $panel ), substr_count( $panel, 'gn-letter' ), preg_match_all( '~data-do="(\w+)"~', $panel, $m ) ? $m[1] : array() ) );
+	same( 'idea: and the row has that name', 1, substr_count( $part( $tip ), 'data-key="idea-speed-animation"' ) );
+	same( 'idea: a thing to do in the same area comes first', array( 'todo', 'To do' ), gn_area( gn_board( $video, $t::item( 'content-links', 'ask', 'Broken pages or links: 11' ) ), 'content' ) );
+
+	// Ignored: gone from its place, and no area speaks about it.
+	GuardNgin_Settings::save( array( 'ignored' => array( 'speed-animation' ) ) );
+	$html = gn_board( $tip );
+	same( 'idea: ignored', array( '', array( 'good', 'Good' ), 1, 1 ), array( $label( $html ), gn_area( $html, 'speed' ), substr_count( GuardNgin_Admin::card( 'speed' ), 'Look at this again' ), substr_count( $part( $tip ), 'Nothing to recommend' ) ) );
+	GuardNgin_Settings::save( array( 'ignored' => array() ) );
+	// Urgent keeps its group, and two that say the same are two rows, each with its own message.
+	$now = array( 'who' => 'client', 'now' => true ) + $ask;
+	same( 'idea: not when it is urgent', array( 1, '', array() ), array( count( gn_titles( gn_board( $now ), 'Needs you now' ) ), $label( gn_board( $now ) ), gn_titles( $part( $now ), 'idea' ) ) );
+	$html = $part( $video, $t::tip( 'content-tests', 'A large video: 48 MB', 'x', 'Another question?' ) );
+	same( 'idea: never one cover for more of them', array( 2, 2 ), array( count( gn_titles( $html, 'idea' ) ), substr_count( $html, '<div class="gn-letter">' ) ) );
+	// The data and the command line stay as they are.
+	same( 'idea: the data', array( 'tip', array( 'content-videos', 'content-tests' ), array() ), array( $video['status'], array_keys( GuardNgin_Runner::tips( GuardNgin_Runner::results() ) ), GuardNgin_Runner::problems( GuardNgin_Runner::results() ) ) );
+	delete_option( GuardNgin_Runner::RESULTS );
 } );
 
 group( 'who: the command line says everything', static function () {

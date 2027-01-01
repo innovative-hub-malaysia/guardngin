@@ -1447,7 +1447,7 @@ group( 'vault: the past, and somebody changed the time zone', static function ()
 			$look( $table, $zones, array() );
 			vault_enquiry( 'divi', $t + 30 * $d + 3600, 'Without a line' );
 			GuardNgin_Vault::again();
-			same( "$table: changed $name: the point says from when on", 'No failed email found from 22 March 2025 to 9 April 2025', vault_points( 'past' )['vault-past']['title'] );
+			same( "$table: changed $name: the point says from when on", 'No failed email found from 22 March 2025 to ' . ( 'to the east' === $name ? 10 : 9 ) . ' April 2025', vault_points( 'past' )['vault-past']['title'] ); // A day of the website: in the east the next one has begun.
 			$r = $look( $table, $zones, array_merge( $few, array( 30, 33, 36 ) ) );
 			same( "$table: changed $name: the ones since then are found", array( array( 0, 0, 0 ), 3 ), array( $safe( $r ), $r['found'] ) );
 		}

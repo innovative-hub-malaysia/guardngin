@@ -32,25 +32,6 @@ if ( ! function_exists( 'delete_expired_transients' ) ) {
 		}
 		$GLOBALS['wpdb']->expired = 0;
 	}
-	function check_ajax_referer() {
-		return true;
-	}
-	/** The end of an answer to the page. */
-	class Answer extends Exception {
-		public $data;
-		public $ok;
-		public function __construct( $ok, $data ) {
-			parent::__construct( 'answer' );
-			$this->ok   = $ok;
-			$this->data = $data;
-		}
-	}
-	function wp_send_json_success( $data = null ) {
-		throw new Answer( true, $data );
-	}
-	function wp_send_json_error( $data = null, $code = 0 ) {
-		throw new Answer( false, $data );
-	}
 }
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 
@@ -298,7 +279,7 @@ group( 'tables: the wrong point of 1.2 goes at the update', static function () {
  */
 function page_asks( $name, $post = array() ) {
 	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
-	$_POST                = $post;
+	$_POST                = $post + array( 'nonce' => wp_create_nonce( GuardNgin_Admin::NONCE ) );
 	try {
 		call_user_func( array( 'GuardNgin_Admin', 'ajax_' . $name ) );
 	} catch ( Answer $a ) {

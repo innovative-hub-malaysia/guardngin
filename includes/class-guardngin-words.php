@@ -36,6 +36,50 @@ class GuardNgin_Words {
 	);
 
 	/**
+	 * The page says "image". The titles of the checks say "picture" as before: an ignored point is known by its title, and so are its words
+	 * in the table and on the other side of a report. So they are not changed, and only said in another way where a person reads them. Whole
+	 * parts of our own sentences, never the single word: a page, a file or a plugin of the website can have it in its name. Below them
+	 * the sentences that older versions have saved in History. tests/test-image.php goes through the whole code.
+	 */
+	const IMAGE = array(
+		'Picture files that are no pictures: '     => 'Image files that are no images: ',
+		'The pictures in the media library are pictures' => 'The images in the media library are images',
+		'No missing pictures in the pages'         => 'No missing images in the pages',
+		'Pictures of which only the WebP copy is left: ' => 'Images of which only the WebP copy is left: ',
+		'Old picture copies of LiteSpeed Cache: '  => 'Old image copies of LiteSpeed Cache: ',
+		'also refuses the pictures in some folders' => 'also refuses the images in some folders',
+		'http does not lead to https for pictures' => 'http does not lead to https for images',
+		'The old pictures did not wait any longer' => 'The old images did not wait any longer',
+		'New pictures are made smaller by '        => 'New images are made smaller by ',
+		'New pictures get '                        => 'New images get ',
+		'New pictures that '                       => 'New images that ',
+		'Pictures without a WebP copy: '           => 'Images without a WebP copy: ',
+		'Biggest picture: '                        => 'Biggest image: ',
+		'The pictures could not be counted'        => 'The images could not be counted',
+		' pictures in the media library have a WebP copy' => ' images in the media library have a WebP copy',
+		' picture is left out: their author'       => ' image is left out: its author',
+		' pictures are left out: their author'     => ' images are left out: their author',
+		'opies of pictures wait'                   => 'opies of images wait',
+		'Pictures are '                            => 'Images are ',
+		'Pictures that '                           => 'Images that ',
+		'with the first picture that can be used for a test' => 'with the first image that can be used for a test',
+		'Browsers do not get WebP copies of the pictures yet' => 'Browsers do not get WebP copies of the images yet',
+		'Old browsers get a WebP picture too'      => 'Old browsers get a WebP image too',
+		'the timer of GuardNgin for new pictures'  => 'the timer of GuardNgin for new images',
+		'The timer of GuardNgin for new pictures'  => 'The timer of GuardNgin for new images',
+		'he sizes of one picture '                 => 'he sizes of one image ',
+		// Saved by versions before 1.5.2.
+		'Tested on the website with one picture.'  => 'Tested on the website with one image.',
+		'are refused now, and pictures still open.' => 'are refused now, and images still open.',
+		'Pictures and other files in uploads lead ' => 'Images and other files in uploads lead ',
+		'Pictures and files of this website that a page asked for ' => 'Images and files of this website that a page asked for ',
+		'another plugin works on the pictures.'    => 'another plugin works on the images.',
+		'the old pictures of this website go on beside it' => 'the old images of this website go on beside it',
+		'the picture of the website was '          => 'the saved state of the website was ',
+		'an old picture of the website was '       => 'an old state of the website was ',
+	);
+
+	/**
 	 * The table. Without its file (an update is half done) every point is shown with its own title.
 	 *
 	 * @var array|null
@@ -138,8 +182,11 @@ class GuardNgin_Words {
 			}
 		}
 		if ( ! $row ) {
-			// Another title. A row for a special case is never guessed.
-			$row = current( wp_list_filter( $rows, array( 'special' => false ) ) );
+			// Another title. A row for a special case is never guessed, and neither is one that says that nobody could look: the same point
+			// has good news or a number at other times.
+			$row = current( array_filter( $rows, static function ( $r ) {
+				return ! $r['special'] && empty( $r['dark'] );
+			} ) );
 		}
 		if ( ! $row ) {
 			return array( 'known' => false, 'text' => self::plain( $title ), 'means' => self::first( $detail ), 'steps' => array( array( 'text' => 'Ask ' . self::WHO . '.' ) ), 'sign' => false, 'now' => false, 'dark' => false, 'line' => '' );
@@ -184,7 +231,17 @@ class GuardNgin_Words {
 	 * @return string
 	 */
 	public static function plain( $text ) {
-		return strtr( $text, self::PLAIN );
+		return self::image( strtr( $text, self::PLAIN ) );
+	}
+
+	/**
+	 * Only "image" for "picture", see IMAGE. For the command line, where the titles are the ones of the checks.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function image( $text ) {
+		return false === stripos( $text, 'picture' ) ? $text : preg_replace( '~(he sizes of \d+) pictures( are made| again and again)~', '$1 images$2', strtr( $text, self::IMAGE ) );
 	}
 
 	/**

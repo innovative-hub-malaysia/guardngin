@@ -54,12 +54,12 @@ group( 'pop-up: every fix says what happens', static function () {
 	// What the point says about this website stands in the text, without what the title asks already.
 	same( 'asks: with the number', array( 'Fix the gallery on 1 page?', 'Fix the gallery on 12 pages?', 'Fix the gallery?' ), array( $W::ask( 'gallery-defer', '', 'Pages with a gallery that can stand still: 1' )['ask'], $W::ask( 'gallery-defer', '', 'Pages with a gallery that can stand still: 12' )['ask'], $W::ask( 'gallery-defer' )['ask'] ) );
 	same( 'asks: as the owner saw it', 'The page loads its gallery at once, so that it always moves. Nothing else changes. Undo is in History.', $W::ask( 'gallery-defer', '', 'x: 1' )['text'] );
-	same( 'asks: what the point knows', array( 'Send the small pictures to visitors?', str_replace( ' Go on?', '', GuardNgin_Parents::CONFIRM ) . ' Undo is in History.' ), array_values( array_slice( $W::ask( 'webp-rule', GuardNgin_Parents::CONFIRM ), 0, 2 ) ) );
+	same( 'asks: what the point knows', array( 'Send the small images to visitors?', str_replace( ' Go on?', '', GuardNgin_Parents::CONFIRM ) . ' Undo is in History.' ), array_values( array_slice( $W::ask( 'webp-rule', GuardNgin_Parents::CONFIRM ), 0, 2 ) ) );
 	$old = 'Delete the old enquiries of ' . GuardNgin_Clean_Moved::all()[ GuardNgin_Clean_Moved::CF7 ]['name'] . '?';
 	$own = ' They stay in Form Vault. A person confirmed 2. A copy stays for 30 days.';
 	same( 'asks: old enquiries', array( 'ask' => $old, 'text' => trim( $own ) . ' Undo is in History.', 'yes' => 'Delete them', 'care' => 1 ), $W::ask( 'clean-' . GuardNgin_Clean_Moved::CF7, $old . $own ) );
 	same( 'asks: a plugin by its name', 'Delete what Wordfence left behind?', $W::ask( 'clean-wordfence', 'Delete what Wordfence left behind? A copy stays for 30 days.' )['ask'] );
-	same( 'asks: only a question, so the table says it', 1, preg_match( '~^The pictures themselves~', $W::ask( 'webp-rule', 'Really?' )['text'] ) );
+	same( 'asks: only a question, so the table says it', 1, preg_match( '~^The images themselves~', $W::ask( 'webp-rule', 'Really?' )['text'] ) );
 	same( 'asks: a fix that nobody knows', array( 'Do this now?', 'Yes' ), array( $W::ask( 'no-such-fix' )['ask'], $W::ask( 'no-such-fix' )['yes'] ) );
 } );
 
@@ -101,7 +101,8 @@ group( 'areas: each one has its state', static function () {
 		'todo: To do'               => array( 'content', $links ),
 		'now: Urgent'               => array( 'files', $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ) ),
 		'note: Notice'              => array( 'php', $old ),
-		'note: Notice '             => array( 'settings', $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ) ),
+		'idea: Recommendation'      => array( 'settings', $t::item( 'settings-waiting-comments', 'ask', 'Comments that wait for a yes: 3' ) ),
+		'idea: Recommendation '     => array( 'speed', $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) ),
 		'open: Partly checked'      => array( 'php', $gap ),
 		'good: GuardNgin is on it'  => array( 'housekeeping', $t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' ) ),
 		'good: Good, 1 not checked' => array( 'files', array( 'unknown' => 'never' ) + $t::item( 'files-plugins-unknown', 'info', 'Plugins that cannot be compared: 4' ) ),
@@ -117,7 +118,7 @@ group( 'areas: each one has its state', static function () {
 	same( 'areas: the panel has the words and the button too', 1, preg_match( '~data-key="area-security".*?<li class="gn-line-fix"><span class="gn-is gn-is-todo">.*?<p class="gn-strong">Strangers can make an account here</p>.*?<dt>Found</dt><dd><span>Anyone can register</span></dd>.*?data-fix="registration-off".*?data-do="check"~s', $html ) );
 	// The drawing of the area where the row had an empty place.
 	$html = gn_board( $old, $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) );
-	same( 'areas: rows about one area have its drawing', array( 1, 1 ), array( substr_count( $html, '<span class="gn-pic">' . GuardNgin_UI::ic( 'php' ) . '</span><span class="gn-who"><b>The server version is too old</b>' ), substr_count( $html, '<span class="gn-pic">' . GuardNgin_UI::ic( 'speed' ) . '</span><span class="gn-who"><b>1 idea for the client</b>' ) ) );
+	same( 'areas: rows about one area have its drawing', array( 1, 1 ), array( substr_count( $html, '<span class="gn-pic">' . GuardNgin_UI::ic( 'php' ) . '</span><span class="gn-who"><b>The server version is too old</b>' ), substr_count( GuardNgin_Board::board( 'recommendations' ), '<span class="gn-pic">' . GuardNgin_UI::ic( 'speed' ) . '</span><span class="gn-who"><b>Animation</b>' ) ) );
 	same( 'areas: no section without rows', 0, substr_count( gn_board(), '<h2>Notice</h2>' ) );
 	// The page shows a copy on top, and renews it. Without JavaScript the row opens in the whole width.
 	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
@@ -146,7 +147,7 @@ group( 'notice: no screen says that work is open at our team', static function (
 	}
 	ksort( $who );
 	same( 'notice: the data keep who can solve it', array( 'errors-php' => 'team', 'php-version' => 'team', 'settings-waiting-comments' => 'client', 'updates-old' => 'team' ), array_diff_key( $who, array( 'house-transients' => 1 ) ) );
-	same( 'notice: one group for all of them', array( 1, 4, 1 ), array( substr_count( $html, '<h2>Notice</h2>' ), count( gn_titles( $html, 'note' ) ), substr_count( $html, 'GuardNgin is on it</b>' ) ) );
+	same( 'notice: one group for all of them, and one for what only the client can say', array( 1, 3, 1, 1 ), array( substr_count( $html, '<h2>Notice</h2>' ), count( gn_titles( $html, 'note' ) ), count( gn_titles( GuardNgin_Board::board( 'recommendations' ), 'idea' ) ), substr_count( $html, 'GuardNgin is on it</b>' ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 
@@ -252,34 +253,171 @@ group( 'pictures: each state says what is true', static function () {
 	$late = time() - 12 * DAY_IN_SECONDS;
 	$ok   = $t::item( 'pictures-rule', 'ok', 'Browsers get the WebP copies' );
 	$say  = static function ( ...$items ) {
-		return preg_match( '~<h2>Pictures</h2>(.*?)</section>~s', gn_board( ...$items ), $m ) ? trim( preg_replace( '~\s+~', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $m[1] ) ) ) ) ) : '';
+		return preg_match( '~<div class="gn-card gn-pics"[^>]*>(.*)$~s', gn_place( 'pictures', ...$items ), $m ) ? trim( preg_replace( '~\s+~', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $m[1] ) ) ) ) ) : '';
 	};
 	$job  = static function ( $n, $s ) {
 		return GuardNgin_Check_Pictures::judge_progress( $n, $s );
 	};
-	$big  = '87% smaller pictures for visitors 31 MB now 233 MB before ';
-	$half = '13 of 128 pictures have a small copy.';
-	same( 'pictures: not started', '0 of 128 pictures have a small copy Starts by itself at night.', $say( $ok, ...$job( $none + $n, $s ) ) );
+	$big  = '87% smaller images for visitors 31 MB now 233 MB before ';
+	$half = '13 of 128 images have a small copy.';
+	same( 'pictures: not started', '0 of 128 images have a small copy Starts by itself at night.', $say( $ok, ...$job( $none + $n, $s ) ) );
 	same( 'pictures: half way', $big . $half . ' Goes on by itself every night.', $say( $ok, ...$job( $n, $s ) ) );
 	same( 'pictures: nobody came at night', $big . $half . ' Goes on by itself, a few at a time.', $say( $ok, ...$job( $n, array( 'last' => time() - 60 ) + $s ) ) );
-	same( 'pictures: all done', $big . 'All 128 pictures are done.', $say( $ok, ...$job( array( 'done' => 128, 'copies' => 128 ) + $n, $s ) ) );
-	same( 'pictures: all done, some without a copy', $big . 'All 128 pictures are done. 121 have a small copy, the others stay as they are.', $say( $ok, ...$job( array( 'done' => 128, 'copies' => 121 ) + $n, $s ) ) );
+	same( 'pictures: all done', $big . 'All 128 images are done.', $say( $ok, ...$job( array( 'done' => 128, 'copies' => 128 ) + $n, $s ) ) );
+	same( 'pictures: all done, some without a copy', $big . 'All 128 images are done. 121 have a small copy, the others stay as they are.', $say( $ok, ...$job( array( 'done' => 128, 'copies' => 121 ) + $n, $s ) ) );
 	same( 'pictures: no space', $big . $half . ' Stopped: The space of this website is nearly full.', $say( $ok, ...$job( $n, array( 'stop' => 'space', 'wait' => time() + DAY_IN_SECONDS ) + $s ) ) );
 	same( 'pictures: the job did not run', $big . $half . ' Stopped: the job did not run since ' . wp_date( 'j M Y', $late ) . '.', $say( $ok, ...$job( $n, array( 'last' => $late, 'seen' => $late ) + $s ) ) );
-	same( 'pictures: nothing sends them', '87% smaller pictures 31 MB now 233 MB before ' . $half . ' Visitors still get the big pictures.', $say( $t::item( 'pictures-rule', 'ask', 'WebP copies exist, but nothing sends them to browsers' ), ...$job( $n, $s ) ) );
-	same( 'pictures: no pictures', 'No pictures yet. GuardNgin looks at them when there are some.', $say( ...$job( $none + array( 'all' => 0 ) + $n, $s ) ) );
-	same( 'pictures: the database gave no answer', 'The pictures could not be counted. GuardNgin tries again.', $say( ...$job( array( 'all' => null ) + $n, $s ) ) );
-	same( 'pictures: the server cannot make them', 'No small copies are made here now. New pictures cannot be made smaller.', $say( $t::item( 'pictures-new', 'ask', 'This server cannot make WebP copies' ) ) );
-	same( 'pictures: another plugin does it', 'GuardNgin makes no small copies here. New pictures are made smaller by Some Press.', $say( $t::item( 'pictures-new', 'info', 'New pictures are made smaller by Some Press' ) ) );
-	same( 'pictures: the check says nothing', '', $say() );
+	same( 'pictures: nothing sends them', '87% smaller images 31 MB now 233 MB before ' . $half . ' Visitors still get the big images.', $say( $t::item( 'pictures-rule', 'ask', 'WebP copies exist, but nothing sends them to browsers' ), ...$job( $n, $s ) ) );
+	same( 'pictures: no pictures', 'No images yet. GuardNgin looks at them when there are some.', $say( ...$job( $none + array( 'all' => 0 ) + $n, $s ) ) );
+	same( 'pictures: the database gave no answer', 'The images could not be counted. GuardNgin tries again.', $say( ...$job( array( 'all' => null ) + $n, $s ) ) );
+	same( 'pictures: the server cannot make them', 'No small copies are made here now. New images cannot be made smaller.', $say( $t::item( 'pictures-new', 'ask', 'This server cannot make WebP copies' ) ) );
+	same( 'pictures: another plugin does it', 'GuardNgin makes no small copies here. New images are made smaller by Some Press.', $say( $t::item( 'pictures-new', 'info', 'New pictures are made smaller by Some Press' ) ) );
+	same( 'pictures: the check says nothing', array( '', 1 ), array( $say(), substr_count( gn_place( 'pictures' ), '>No numbers yet. They come with the next check.</p>' ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 
-foreach ( array( 'esc_url' ) as $guardngin_f ) {
-	if ( ! function_exists( $guardngin_f ) ) {
-		eval( "function $guardngin_f( \$u ) { return esc_html( \$u ); }" ); // phpcs:ignore Squiz.PHP.Eval -- only for the tests.
+group( 'places: the menu at the side', static function () {
+	$t    = 'GuardNgin_Tools';
+	$tip  = $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' );
+	$menu = static function ( $html ) {
+		preg_match_all( '~<a href="([^"]*)"( aria-current="(?:page|true)")?>(?:(?!</a>).)*?<span>(.*?)</span>(?:<em class="gn-new">(.*?)</em>)?</a>~s', explode( '<div class="gn-parts">', $html )[0], $m, PREG_SET_ORDER );
+		return array_map( static function ( $x ) {
+			return array( $x[3], preg_replace( '~^.*admin\.php~', '', html_entity_decode( $x[1] ) ), '' !== $x[2], isset( $x[4] ) ? $x[4] : '' );
+		}, $m );
+	};
+	$want = static function ( $on, $n = '' ) {
+		return array( array( 'Overview', '?page=guardngin', 'overview' === $on, '' ), array( 'Recommendations', '?page=guardngin&place=recommendations', 'recommendations' === $on, $n ), array( 'Images', '?page=guardngin&place=pictures', 'pictures' === $on, '' ) );
+	};
+	foreach ( array( 'overview', 'recommendations', 'pictures' ) as $place ) {
+		same( "places: $place", $want( $place ), $menu( gn_place( $place ) ) );
+		same( "places: $place has one title, and a line for the progress", array( 1, 1, 1 ), array( substr_count( gn_place( $place ), '<h1' ), substr_count( gn_place( $place ), 'id="gn-progress"' ), substr_count( gn_place( $place ), 'data-place="' . $place . '"' ) ) );
+	}
+	same( 'places: the number of the recommendations', $want( 'pictures', '1' ), $menu( gn_place( 'pictures', $tip ) ) );
+	same( 'places: an address that nobody knows is the overview', array( $want( 'overview' ), 0 ), array( $menu( gn_place( '"><script>' ) ), substr_count( gn_place( '"><script>' ), '<script' ) ) );
+	// What is urgent or to do about pictures is never only in their place.
+	$full = $t::item( 'pictures-space', 'ask', 'The space of this website is nearly full, so copies of pictures wait' );
+	same( 'places: a point about pictures stays in the overview', array( 1, 0 ), array( count( gn_titles( gn_board( $full ), 'To do' ) ) + count( gn_titles( gn_board( $full ), 'note' ) ) + count( gn_titles( gn_board( $full ), 'Needs you now' ) ), substr_count( gn_board( $full ), 'gn-pics' ) ) );
+	same( 'places: the area leads to them', 1, preg_match( '~data-key="area-pictures".*?<a class="gn-btn" href="[^"]*place=pictures">See all numbers</a>~s', gn_board() ) );
+	// The page and the script.
+	$tab = static function ( $place ) {
+		$_GET['place'] = $place;
+		ob_start();
+		include GUARDNGIN_DIR . 'admin/tab-dashboard.php';
+		unset( $_GET['place'] );
+		return ob_get_clean();
+	};
+	same( 'places: the address keeps the place', array( $want( 'pictures' ), $want( 'overview' ) ), array( $menu( $tab( 'pictures' ) ), $menu( $tab( array( 'pictures' ) ) ) ) );
+	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
+	same( 'places: an answer is for the place where somebody is', array( 1, 1 ), array( substr_count( $js, "body.append( 'place', board.querySelector( '[data-place]' ).getAttribute( 'data-place' ) )" ), substr_count( file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ), "GuardNgin_Board::board( sanitize_key( self::post( 'place' ) ) )" ) ) );
+	// Lines that said nothing new.
+	$html = gn_board( $tip, $t::item( 'php-version', 'ask', 'PHP 7.4 is too old' ), $t::item( 'house-transients', 'fix', 'Expired temporary data: 30', '', 'expired-transients' ) );
+	same( 'places: fewer words', 0, preg_match( '~Good to know|do not have to do anything|by itself every night|Nothing for you to do~', $html ) );
+	// Nothing was checked yet.
+	delete_option( GuardNgin_Runner::RESULTS );
+	same( 'places: before the first check', array( 1, 1 ), array( substr_count( GuardNgin_Board::board( 'recommendations' ), 'Not checked yet.' ), substr_count( GuardNgin_Board::board( 'pictures' ), 'Not checked yet.' ) ) );
+} );
+
+group( 'places: "Make the rest now"', static function () {
+	$t     = 'GuardNgin_Tools';
+	$N     = 'GuardNgin_Pictures_Now';
+	$card  = static function () {
+		$html = gn_place( 'pictures', ...GuardNgin_Check_Pictures::judge_progress( array( 'all' => 128, 'done' => 13, 'copies' => 13, 'left' => 0, 'before' => 0, 'after' => 0, 'disk' => 0 ), GuardNgin_Old_Pictures::state() ) );
+		return array( preg_match( '~data-do="pictures"[^>]*>(.*?)<~', $html, $m ) ? $m[1] : '', preg_match( '~data-do="pictures" data-to="(\w+)"~', $html, $m ) ? $m[1] : '', substr_count( $html, 'data-live="1"' ), preg_match( '~<div class="gn-go"><p>(.*?)</p>~', $html, $m ) ? strip_tags( $m[1] ) : '' );
+	};
+	$can = (bool) GuardNgin_Pictures::engine();
+	GuardNgin_Rules::set_sending( 'yes' );
+	unset( $GLOBALS['options'][ $N::OPTION ], $GLOBALS['options'][ GuardNgin_Old_Pictures::STATE ] );
+	same( 'now: a button while pictures wait', $can ? array( 'Make the rest now', 'start', 0 ) : array( '', '', 0 ), array_slice( $card(), 0, 3 ) );
+	GuardNgin_Rules::set_sending( 'no' );
+	same( 'now: no button when browsers do not get them', array( '', '', 0 ), array_slice( $card(), 0, 3 ) );
+	GuardNgin_Rules::set_sending( 'yes' );
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => 0, 'end' => time() - 2 * DAY_IN_SECONDS, 'why' => 'site' );
+	same( 'now: the reason of two days ago is not said', false, strpos( $card()[3], 'Stopped' ) );
+	same( 'now: nobody else may press it, and only with POST and the key', 2, preg_match_all( '~public static function ajax_(?:pictures|progress)\(\) \{\s+self::allowed\(\);~', file_get_contents( GUARDNGIN_DIR . 'admin/class-guardngin-admin.php' ) ) );
+	unset( $GLOBALS['options'][ $N::OPTION ] );
+	delete_option( GuardNgin_Runner::RESULTS );
+} );
+
+/** A database that gives no answer at this moment. */
+class Look2_Db extends Fake_Db {
+	public function get_results( $q = null ) {
+		$this->last_error = 'gone away';
+		return array();
 	}
 }
+
+group( 'places: who may press "Make the rest now", and "Stop"', static function () {
+	$N                        = 'GuardNgin_Pictures_Now';
+	$night                    = GuardNgin_Pictures::NIGHT;
+	$keep                     = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null;
+	$GLOBALS['wpdb']          = new Look2_Db();
+	$GLOBALS['cron']          = array();
+	gn_board(); // Everything was checked once.
+	GuardNgin_Rules::set_sending( 'yes' );
+	$press = static function ( $action, $post = array(), $how = '' ) {
+		return gn_press( array( 'GuardNgin_Admin', $action ), GuardNgin_Admin::NONCE, $post, $how );
+	};
+	$no    = array( false, 'Not allowed. Load the page again.', 403 );
+	$start = array( 'to' => 'start', 'place' => 'pictures' );
+	$stop  = array( 'to' => 'stop', 'place' => 'pictures' );
+	foreach ( array( 'key' => 'without the key', 'wrong' => 'the key of another page', 'right' => 'without the right', 'get' => 'an address' ) as $how => $say ) {
+		unset( $GLOBALS['options'][ $N::OPTION ] );
+		same( "press: $say starts nothing", array( $no, false, false ), array( $press( 'ajax_pictures', $start, $how ), $N::is_on(), wp_next_scheduled( $night ) ) );
+		$GLOBALS['options'][ $N::OPTION ] = array( 'on' => time() - 5 );
+		$GLOBALS['spawned']               = 0;
+		same( "press: $say stops nothing, and learns nothing", array( $no, true, $no, 0 ), array( $press( 'ajax_pictures', $stop, $how ), $N::is_on(), $press( 'ajax_progress', array(), $how ), $GLOBALS['spawned'] ) );
+	}
+	unset( $GLOBALS['options'][ $N::OPTION ] );
+
+	// Nobody can count them, but the work is on: the button is there, and the page asks again.
+	$card = static function ( $html ) {
+		return array( substr_count( $html, 'data-live="1"' ), substr_count( $html, 'data-do="pictures" data-to="stop"' ), substr_count( $html, 'The images could not be counted.' ) );
+	};
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => time() - 5 );
+	same( 'press: the numbers are not there, and it can be stopped', array( 1, 1, 1 ), $card( GuardNgin_Board::pictures( array() ) ) );
+	$r = $press( 'ajax_progress' );
+	same( 'press: how far it is, and the next part begins when nobody has started it', array( true, array( 1, 1, 1 ), true, true ), array( $r[0], $card( $r[1]['card'] ), wp_next_scheduled( $night ) <= time(), $GLOBALS['spawned'] > 0 ) );
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => 0, 'end' => time() - 5, 'why' => 'hand' );
+	$GLOBALS['cron']                  = array();
+	$r                                = $press( 'ajax_progress' );
+	same( 'press: how far it is, when it is over', array( true, array( 0, 0, 1 ), false ), array( $r[0], $card( $r[1]['card'] ), wp_next_scheduled( $night ) ) );
+
+	// "Stop" waits for nobody.
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => time() - 5 );
+	$GLOBALS['cron']                  = array( $night => time() + 5 );
+	$lock                             = GuardNgin_Lock::take();
+	$r                                = $press( 'ajax_pictures', $stop );
+	same( 'press: stop, also while something works', array( true, 'Stopped. The rest comes by itself at night.', false, 'hand', false ), array( $r[0], $r[1]['message'], $N::is_on(), $GLOBALS['options'][ $N::OPTION ]['why'], wp_next_scheduled( $night ) ) );
+	if ( GuardNgin_Pictures::engine() ) {
+		unset( $GLOBALS['options'][ $N::OPTION ] );
+		same( 'press: start, while something works: the page tries again', array( array( true, array( 'busy' => true ), 200 ), false, false ), array( $press( 'ajax_pictures', $start ), $N::is_on(), wp_next_scheduled( $night ) ) );
+		GuardNgin_Lock::give( $lock );
+		$GLOBALS['spawned'] = 0;
+		$r                  = $press( 'ajax_pictures', $start );
+		same( 'press: start', array( true, true, true, 1, array( 1, 1, 1 ) ), array( $r[0], $N::is_on(), wp_next_scheduled( $night ) <= time(), $GLOBALS['spawned'], $card( $r[1]['html'] ) ) );
+		$began                                  = time() - 100;
+		$GLOBALS['options'][ $N::OPTION ]['on'] = $began;
+		$press( 'ajax_pictures', $start );
+		same( 'press: two times is one time', $began, $GLOBALS['options'][ $N::OPTION ]['on'] );
+		unset( $GLOBALS['options'][ $N::OPTION ] );
+		GuardNgin_Rules::set_sending( 'no' );
+		same( 'press: not where nobody gets the copies', array( array( false, 'Not possible here at the moment. Check the area Images again.', 200 ), false ), array( $press( 'ajax_pictures', $start ), $N::is_on() ) );
+		GuardNgin_Rules::set_sending( 'yes' );
+		$lock = GuardNgin_Lock::take();
+		same( 'press: every answer gives the lock back', true, (bool) $lock );
+	}
+	GuardNgin_Lock::give( $lock );
+	unset( $GLOBALS['options'][ $N::OPTION ] );
+	delete_option( GuardNgin_Runner::RESULTS );
+	$GLOBALS['cron'] = array();
+	$GLOBALS['wpdb'] = $keep;
+} );
+
+group( 'places: an odd name in the address stops nothing', static function () {
+	$js = file_get_contents( GUARDNGIN_DIR . 'assets/admin.js' );
+	same( 'name: what cannot be read is no name, and the page still starts', array( 1, 1, 1 ), array( substr_count( $js, 'decodeURIComponent(' ), preg_match( '~try \{\s+key = decodeURIComponent\( window\.location\.hash\.slice\( 1 \) \);\s+\} catch \( e \) \{\s+key = \'\';~', $js ), preg_match( '~\n\tnamed\(\);\n\tlive\(\);~', $js ) ) );
+} );
+
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-history.php';
 
 /** An empty History, and the noon of yesterday: everything there is on one day, whenever the test runs. */
@@ -313,7 +451,7 @@ function look2_page( $get = array() ) {
 	GuardNgin_History::show();
 	$html = ob_get_clean();
 	$_GET = $keep;
-	return str_replace( '&amp;tab=', '&tab=', preg_replace( '~&(?:amp;)?(place|kind|time|show)=~', '&$1=', $html ) ); // esc_url() is not the same in all parts.
+	return str_replace( '&amp;tab=', '&tab=', preg_replace( '~&(?:amp;)?(place|kind|time|show)=~', '&$1=', $html ) );
 }
 
 /** What a person reads in the lines: "12:00 title | note | line | line". */
@@ -331,7 +469,10 @@ group( 'History: places, filters and time are in the address', static function (
 	$noon = look2_empty();
 	$url  = 'https://www.example.com/wp-admin/admin.php?page=guardngin&tab=history';
 	$html = look2_page();
-	same( 'places: all five, with their number', array( 'Everything' => '0', 'Fixes' => '0', 'Website changes' => '0', 'Checks' => '0', 'Emails' => '0' ), preg_match_all( '~<a href="[^"]*"[^>]*><svg.*?</svg><span>(.*?)</span><em>(\d+)</em></a>~s', $html, $m ) ? array_combine( $m[1], $m[2] ) : 0 );
+	same( 'places: all five, with their number', array( 'Everything' => '0', 'Fixes' => '0', 'Website changes' => '0', 'Checks' => '0', 'Emails' => '0' ), preg_match_all( '~<a href="[^"]*"[^>]*><svg.*?</svg><span(?: class="gn-long")?>(.*?)</span>(?:<span class="gn-short">[^<]*</span>)?<em>(\d+)</em></a>~s', $html, $m ) ? array_combine( $m[1], $m[2] ) : 0 );
+	same( 'places: on a phone only the long name is a short one', array( 1, 1, 1 ), array( substr_count( $html, 'class="gn-short"' ), substr_count( $html, 'class="gn-long"' ), preg_match( '~<a href="[^"]*place=changes[^"]*"[^>]*><svg.*?</svg><span class="gn-long">Website changes</span><span class="gn-short">Changes</span>~s', $html ) ) );
+	$css = file_get_contents( GUARDNGIN_DIR . 'assets/admin.css' );
+	same( 'places: one of the two names is never there, also not for a screen reader', array( 1, 1, 1 ), array( substr_count( $css, '.gn-side .gn-short { display: none; }' ), substr_count( $css, '.gn-side .gn-long { display: none; }' ), substr_count( $css, '.gn-side .gn-short { display: inline; }' ) ) );
 	same( 'places: plain links, so the back button works and no script is needed', array( $url, "$url&place=fixes", "$url&place=changes", "$url&place=checks", "$url&place=emails" ), preg_match_all( '~<a href="([^"]*)"[^>]*><svg~', $html, $m ) ? $m[1] : 0 );
 	same( 'places: one of them is where we are', array( 1, 1 ), array( substr_count( $html, ' aria-current="page"' ), substr_count( $html, $url . '" aria-current="page"' ) ) );
 	$chips = static function ( $get ) {
@@ -371,7 +512,7 @@ group( 'History: 20 lines, and no work for the others', static function () {
 		look2_event( $noon - 60 * $i, 'update', "plugin:p$i/p.php", "Updated: P$i 1 > 2", array( 'name' => "P$i", 'from' => '1', 'to' => '2', 'now' => '2', 'ok' => true, 'how' => 'auto' ) );
 	}
 	$html = look2_page();
-	same( 'long: 20 lines, and the number of all', array( 20, 1, 1 ), array( count( look2_lines( $html ) ), substr_count( $html, '<span>Website changes</span><em>300</em>' ), substr_count( $html, 'history&show=40#gn-older">Show older</a>' ) ) );
+	same( 'long: 20 lines, and the number of all', array( 20, 1, 1 ), array( count( look2_lines( $html ) ), substr_count( $html, '<span class="gn-long">Website changes</span><span class="gn-short">Changes</span><em>300</em>' ), substr_count( $html, 'history&show=40#gn-older">Show older</a>' ) ) );
 	same( 'long: the first of the new ones can be jumped to', array( array(), '<time id="gn-older" datetime="' . gmdate( 'c', $noon - 1200 ) . '">' ), array( preg_match( '~id="gn-older"~', $html ) ? 1 : array(), preg_match( '~<time id="gn-older"[^>]*>~', look2_page( array( 'show' => '40' ) ), $m ) ? $m[0] : 0 ) );
 	same( 'long: all of them, and never more than the most', array( 300, 1000 ), array( count( look2_lines( look2_page( array( 'show' => '99999' ) ) ) ), GuardNgin_History::MOST ) );
 	same( 'long: a page of 20 is small', true, strlen( $html ) < 20000 );
@@ -445,7 +586,7 @@ group( 'History: each point of a check is there once', static function () {
 	};
 	$p    = array( 'content-links' => 'Broken pages or links: 11', 'house-tomorrow' => 'Old downloads: 4', 'files-uploads-php' => 'PHP files in uploads: 2' );
 	look2_round( $noon - 10800, $p, array_keys( $p ) );
-	same( 'check: the very first one', array( '09:00 First check: 3 new | New: 11 links lead nowhere | New: Old downloads: 4 | New: 2 files that do not belong in the picture folder' ), $see() );
+	same( 'check: the very first one', array( '09:00 First check: 3 new | New: 11 links lead nowhere | New: Old downloads: 4 | New: 2 files that do not belong in the image folder' ), $see() );
 	// The events say the same, and one more that is between two rounds.
 	$GLOBALS['options'][ GuardNgin_Runner::HISTORY ] = array();
 	look2_round( $noon - 10800 );
@@ -454,7 +595,7 @@ group( 'History: each point of a check is there once', static function () {
 	look2_event( $noon + 2, 'solved', 'email-odd', 'Something with emails' );
 	look2_event( $noon - 3600, 'problem', 'house-tomorrow', $p['house-tomorrow'], array(), '', 'todo' );
 	look2_round( $noon, $p, array_keys( $p ), array( 'Something with emails' ) );
-	same( 'check: once, the urgent one first', array( '12:00 Check: 2 new, 1 solved | New: 2 files that do not belong in the picture folder Urgent | New: 11 links lead nowhere | Solved: Something with emails', '11:00 Check: 1 new | New: Old downloads: 4', '09:00 First check: nothing found' ), $see() );
+	same( 'check: once, the urgent one first', array( '12:00 Check: 2 new, 1 solved | New: 2 files that do not belong in the image folder Urgent | New: 11 links lead nowhere | Solved: Something with emails', '11:00 Check: 1 new | New: Old downloads: 4', '09:00 First check: nothing found' ), $see() );
 	look2_round( $noon + 3600, $p );
 	look2_round( $noon + 7200, $p );
 	look2_round( $noon + 7300, $p, array(), array(), array( 'forms', 'email' ) );
@@ -645,7 +786,7 @@ group( 'the reader may be the client', static function () {
 	$html = gn_board( $t::item( 'forms-test-1', 'ask', 'Contact: the test failed', 'The client is losing enquiries. Nobody got the email.' ) + array( 'who' => 'you' ) );
 	same( 'reader: also not in what a check says itself', array( 0, true ), array( preg_match_all( '~\bthe client\b~i', $html ), false !== strpos( $html, 'This company is losing enquiries.' ) ) );
 	same( 'reader: the data stay', 'The client is losing enquiries. Nobody got the email.', GuardNgin_Runner::results()['forms']['items'][0]['detail'] );
-	same( 'reader: an idea is still for the client', 1, substr_count( gn_board( $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) ), '1 idea for the client' ) );
+	same( 'reader: only the line of the recommendations does', 1, preg_match_all( '~\bthe client\b~i', gn_place( 'recommendations', $t::tip( 'speed-animation', 'Animation', 'why', 'May we turn it off?' ) ) ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
 

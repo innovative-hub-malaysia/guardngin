@@ -12,10 +12,10 @@ class Oldpics_Db extends Fake_Db {
 	public $twice = 0;
 	public $slow  = 0;
 	public $asked = 0;
-	/** Pictures of staff. @return array */
+	/** Pictures of staff, and those without an author. @return array */
 	private function pictures() {
 		$out = array_filter( array_keys( $GLOBALS['posts'] ), static function ( $id ) {
-			return user_can( (int) get_post_field( 'post_author', $id ), 'upload_files' );
+			return ! (int) get_post_field( 'post_author', $id ) || user_can( (int) get_post_field( 'post_author', $id ), 'upload_files' );
 		} );
 		rsort( $out );
 		return $out;
@@ -254,7 +254,7 @@ function small_files( $bytes, $run ) {
 /** Another night, some days later. */
 function later( $days ) {
 	$s = GuardNgin_Old_Pictures::state();
-	foreach ( array( 'night', 'last', 'counted', 'wait', 'seen', 'again', 'end' ) as $k ) {
+	foreach ( array( 'night', 'last', 'counted', 'wait', 'seen', 'again', 'end', 'from' ) as $k ) {
 		$s[ $k ] = empty( $s[ $k ] ) ? 0 : $s[ $k ] - $days * DAY_IN_SECONDS;
 	}
 	old_state( $s );
@@ -314,16 +314,16 @@ group( 'old totals', static function () use ( $P ) {
 		$s = $P::saved();
 		return array( $s['done'], $s['all'], $s['left'], $s['before'], $s['after'], $s['disk'], $s['copies'] );
 	};
-	same( 'totals: nothing done, one file with two entries is one', array( 0, 3, 2, 0, 0, 0, 0 ), $n() );
+	same( 'totals: nothing done, one file with two entries is one, and one without an author counts', array( 0, 4, 1, 0, 0, 0, 0 ), $n() );
 	update_post_meta( 1, $P::SAVED, '100|40|50|2' );
 	$GLOBALS['posts'][1]['post_author'] = '77';
-	same( 'totals: done, then its author may not upload any more', array( 1, 3, 2, 100, 40, 50, 1 ), $n() );
+	same( 'totals: done, then its author may not upload any more', array( 1, 4, 1, 100, 40, 50, 1 ), $n() );
 	update_post_meta( 2, $P::SAVED, '10|10|0|0' );
 	update_post_meta( 6, $P::SAVED, '-' );
-	same( 'totals: one still waits', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
-	same( 'totals: and the line says so', array( 'info', '1 of 3 pictures in the media library have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
+	same( 'totals: two still wait', array( 2, 4, 1, 110, 50, 50, 1 ), $n() );
+	same( 'totals: and the line says so', array( 'info', '1 of 4 pictures in the media library have a WebP copy' ), array_values( array_intersect_key( GuardNgin_Check_Pictures::judge_progress( $P::saved(), array( 'stop' => '' ) )[0], array( 'status' => 1, 'title' => 1 ) ) ) );
 	$GLOBALS['wpdb']->twice = 1;
-	same( 'totals: a file name that is stored twice', array( 2, 3, 2, 110, 50, 50, 1 ), $n() );
+	same( 'totals: a file name that is stored twice', array( 2, 4, 1, 110, 50, 50, 1 ), $n() );
 	$GLOBALS['wpdb']->last_error = 'gone away';
 	same( 'totals: no answer of the database is not "all done"', array( null, null, null ), array_slice( $n(), 0, 3 ) );
 	$GLOBALS['wpdb'] = $db;
@@ -333,9 +333,9 @@ same( 'old: dashboard', array( array( 'pictures-webp', 'info', '1 of 4 pictures 
 	return array( $i['id'], $i['status'], $i['title'] );
 }, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 1, 'before' => 1000, 'after' => 400, 'disk' => 500 ), array( 'stop' => 'space' ) ) ) );
 same( 'old: dashboard, all done, nothing smaller', array( 'ok' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 1, 'before' => 1000, 'after' => 1000, 'disk' => 500 ), array( 'stop' => 'space' ) ), 'status' ) );
-same( 'old: dashboard, what one picture is', array( 1, 1 ), array( preg_match( '~^Each picture counts once, with all its sizes\. 2 of 4 pictures wait\. ~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ), preg_match( '~^Each picture counts once, with all its sizes\.$~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ) ) );
+same( 'old: dashboard, what one picture is', array( 1, 1 ), array( preg_match( '~^Each image counts once, with all its sizes\. 2 of 4 images wait\. ~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 4, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ), preg_match( '~^Each image counts once, with all its sizes\.$~', GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => 2, 'all' => 2, 'copies' => 2, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) )[0]['detail'] ) ) );
 same( 'old: dashboard, no answer', array( 'ask' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'all' => null ), array() ), 'status' ) );
-same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures in the media library have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: nobody knows who sent them' ) ), array_map( static function ( $i ) {
+same( 'old: dashboard, pictures of nobody', array( array( 'pictures-webp', '3 of 3 pictures in the media library have a WebP copy' ), array( 'pictures-nobody', '7 pictures are left out: their author may not upload files' ) ), array_map( static function ( $i ) {
 	return array( $i['id'], $i['title'] );
 }, GuardNgin_Check_Pictures::judge_progress( array( 'left' => 7, 'done' => 3, 'all' => 3, 'copies' => 3, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ) ) );
 same( 'old: dashboard, only pictures of nobody', array( 'pictures-nobody' ), array_column( GuardNgin_Check_Pictures::judge_progress( array( 'left' => 1, 'done' => 0, 'all' => 0, 'copies' => 0, 'before' => 0, 'after' => 0, 'disk' => 0 ), array( 'stop' => '' ) ), 'id' ) );
@@ -401,7 +401,7 @@ oldpics( 'who may not', static function () use ( $P ) {
 	$GLOBALS['posts'][12]['post_author'] = 0;
 	$GLOBALS['posts'][13]['post_author'] = 77;
 	night();
-	same( 'old: files of visitors and customers are left alone', array( 2, 1, 1 ), array( copies_made(), $P::saved()['done'], $P::saved()['all'] ) );
+	same( 'old: files of customers are left alone, and one without an author gets its copies', array( 4, 0, 2, 2, 1 ), array( copies_made(), count( glob( $GLOBALS['uploads'] . '/2020/13*.webp' ) ), $P::saved()['done'], $P::saved()['all'], $P::saved()['left'] ) );
 } );
 
 oldpics( 'space', static function () use ( $P ) {
@@ -983,10 +983,10 @@ group( 'old nights', static function () {
 	$say = static function ( $s, $done = 13 ) use ( $now ) {
 		return GuardNgin_Check_Pictures::judge_progress( array( 'left' => 0, 'done' => $done, 'all' => 128, 'copies' => $done, 'before' => 0, 'after' => 0, 'disk' => 0 ), $s + array( 'stop' => '', 'last' => $now, 'seen' => $now, 'nights' => array( array( 60, 14400 ) ) ) )[0]['detail'];
 	};
-	same( 'nights: the sentence', 'Each picture counts once, with all its sizes. 115 of 128 pictures wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.', $say( array() ) );
-	same( 'nights: one picture, one night', 46, strpos( $say( array(), 127 ), '1 of 128 pictures waits. About 1 more night. ' ) );
-	same( 'nights: no number yet', 'Each picture counts once, with all its sizes. 115 of 128 pictures wait. GuardNgin makes their copies at night, a few at a time.', $say( array( 'nights' => array() ) ) );
-	same( 'nights: by day', 46, strpos( $say( array( 'seen' => $now - 5 * DAY_IN_SECONDS ) ), '115 of 128 pictures wait. About 2 more days. Nobody opened' ) );
+	same( 'nights: the sentence', 'Each image counts once, with all its sizes. 115 of 128 images wait. About 2 more nights. GuardNgin makes their copies at night, a few at a time.', $say( array() ) );
+	same( 'nights: one picture, one night', 44, strpos( $say( array(), 127 ), '1 of 128 images waits. About 1 more night. ' ) );
+	same( 'nights: no number yet', 'Each image counts once, with all its sizes. 115 of 128 images wait. GuardNgin makes their copies at night, a few at a time.', $say( array( 'nights' => array() ) ) );
+	same( 'nights: by day', 44, strpos( $say( array( 'seen' => $now - 5 * DAY_IN_SECONDS ) ), '115 of 128 images wait. About 2 more days. Nobody opened' ) );
 	foreach ( array( 'full' => array( 'stop' => 'space', 'wait' => $now + DAY_IN_SECONDS ), 'folder' => array( 'stop' => 'folder' ), 'it did not run' => array( 'last' => $now - 5 * DAY_IN_SECONDS, 'seen' => $now - 5 * DAY_IN_SECONDS ) ) as $what => $s ) {
 		same( "nights: no promise, $what", 0, preg_match( '~About~', $say( $s ) ) );
 	}
@@ -1217,6 +1217,184 @@ oldpics( 'by day', static function () use ( $P ) {
 	same( 'day: a night with work ends it', array( 6, false ), $go() );
 	later( 4 );
 	same( 'day: and four days later it works by day again', array( array( 6, true ), array( 7, false ) ), array( $go(), $go() ) );
+} );
+
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-ui.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
+
+// "Make the rest now": a person does not want to wait for the night.
+oldpics( 'by hand', static function () use ( $P ) {
+	$O = 'GuardNgin_Old_Pictures';
+	$N = 'GuardNgin_Pictures_Now';
+	at_hour( 13 );
+	$GLOBALS['cron'] = array();
+	unset( $GLOBALS['options'][ $N::OPTION ] );
+	$press = static function () use ( $N ) {
+		$lock = GuardNgin_Lock::take();
+		$N::start();
+		GuardNgin_Lock::give( $lock );
+	};
+	// What the timer does, until nothing is planned or it has to wait.
+	$go = static function ( $parts = 9 ) use ( $P, $O ) {
+		while ( $parts-- && wp_next_scheduled( $P::NIGHT ) && wp_next_scheduled( $P::NIGHT ) <= time() + 30 ) {
+			$O::$disk->late = 0;
+			$O::$disk->from = time();
+			$P::night();
+		}
+		return array( copies_made(), (bool) wp_next_scheduled( $P::NIGHT ), GuardNgin_Pictures_Now::is_on() );
+	};
+	same( 'hand: nobody pressed it, so nothing by day', array( 0, false, false ), $go() );
+	same( 'hand: it can be started', true, $N::may() );
+	$press();
+	same( 'hand: begins at once, and says so', array( true, true, 'GuardNgin makes the rest now. You can close this page.' ), array( wp_next_scheduled( $P::NIGHT ) <= time(), $N::is_on(), $N::say() ) );
+	$go( 1 );
+	same( 'hand: by day the next part comes after seconds, not after minutes', true, wp_next_scheduled( $P::NIGHT ) <= time() + max( GuardNgin_Schedule::BREATH, $P::PAUSE ) );
+	// The page: the numbers of this moment, not those of the last check.
+	$card = static function () {
+		return trim( preg_replace( '~\s+~', ' ', strip_tags( str_replace( '<', ' <', GuardNgin_Board::pictures( array() ) ) ) ) ) . ( strpos( GuardNgin_Board::pictures( array() ), 'data-live="1"' ) ? ' (live)' : '' );
+	};
+	same( 'hand: the page while it works', '0 of 3 images are done GuardNgin makes the rest now. You can close this page. Stop (live)', $card() );
+	same( 'hand: all done, and it ends by itself', array( 6, false, false ), $go() );
+	same( 'hand: the page after it', 1, preg_match( '~ smaller images for visitors .* before All 3 images are done\.$~', $card() ) );
+	same( 'hand: with nothing more to say', array( '', true ), array( $N::why(), $N::was_on() ) );
+	same( 'hand: it says nothing about what a night can do', array(), $O::state()['nights'] );
+
+	// "Stop", by day and at night.
+	$again = static function () use ( $P, $O ) {
+		array_map( 'unlink', glob( $GLOBALS['uploads'] . '/2020/*.webp' ) );
+		foreach ( array( 11, 12, 13 ) as $id ) {
+			delete_post_meta( $id, $P::SAVED );
+		}
+		$GLOBALS['cron'] = array();
+		unset( $GLOBALS['options'][ GuardNgin_Pictures_Now::OPTION ], $GLOBALS['options'][ $O::STATE ], $GLOBALS['options'][ GuardNgin_Schedule::CHAIN ] );
+	};
+	foreach ( array( 'by day' => 13, 'at night' => 3 ) as $when => $hour ) {
+		at_hour( $hour );
+		$again();
+		$press();
+		$N::stop();
+		same( "stop $when: nothing goes on", array( 0, false, false, '' ), array_merge( $go(), array( $N::why() ) ) );
+		// In the middle of a part: the home page is asked, and the answer takes so long that somebody presses the button.
+		$press();
+		$GLOBALS['server'] = static function () use ( $N ) {
+			$N::stop();
+			return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
+		};
+		$P::night();
+		$GLOBALS['server'] = static function () {
+			return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
+		};
+		same( "stop $when: also while a part works", array( false, false ), array( (bool) wp_next_scheduled( $P::NIGHT ), $N::is_on() ) );
+	}
+	at_hour( 3 );
+	$GLOBALS['cron'] = array( $P::NIGHT => time() );
+	same( 'stop: the work after the next round goes on', array( 6, false, false ), $go() );
+	same( 'stop: and that is a night again', 0, $O::state()['hand'] );
+
+	// What it waits for. It looks again after a minute, and loses nothing.
+	at_hour( 13 );
+	$cases = array(
+		'backup' => static function ( $is ) {
+			$GLOBALS['cron'] = $is ? array( time() + 300 => array( 'updraft_backup_resume' => array( 'x' => array( 'args' => array( 1, 'ab' ) ) ) ) ) + $GLOBALS['cron'] : array_filter( $GLOBALS['cron'], 'is_string', ARRAY_FILTER_USE_KEY );
+		},
+		'update' => static function ( $is ) {
+			$GLOBALS['options']['core_updater.lock'] = $is ? time() - 30 : 0;
+		},
+		'check'  => static function ( $is ) {
+			$GLOBALS['options'][ GuardNgin_Runner::ROUND ] = $is ? array( 'started' => time() - 30, 'done' => array(), 'kind' => 'night' ) : array();
+		},
+	);
+	foreach ( $cases as $name => $set ) {
+		$again();
+		$press();
+		$set( true );
+		same( "waits: $name", array( $name, 'Waits until the ' . $name . ' is done.' ), array( $N::busy(), $N::say() ) );
+		$GLOBALS['cron'][ $P::NIGHT ] = time();
+		$is                           = $go( 1 );
+		same( "waits: $name, and looks again after a minute", array( array( 0, true, true ), true ), array( $is, abs( $O::state()['again'] - time() - 60 ) < 5 ) );
+		$set( false );
+		same( "waits: $name, over", '', $N::busy() );
+		old_state( array( 'again' => 0 ) );
+		$GLOBALS['cron'][ $P::NIGHT ] = time();
+		same( "waits: $name, and then it makes them", array( 6, false, false ), $go() );
+	}
+	// An update that stopped half-way is no reason to wait for ever.
+	$GLOBALS['options']['core_updater.lock'] = time() - HOUR_IN_SECONDS;
+	file_put_contents( ABSPATH . '.maintenance', '<?php $upgrading = ' . time() . ';' );
+	same( 'waits: WordPress is being updated', 'update', $N::busy() );
+	touch( ABSPATH . '.maintenance', time() - HOUR_IN_SECONDS );
+	clearstatcache();
+	same( 'waits: not for an update of an hour ago', '', $N::busy() );
+	unlink( ABSPATH . '.maintenance' );
+	unset( $GLOBALS['options']['core_updater.lock'] );
+
+	// The end before everything is done, with its reason.
+	$why = static function ( $stop ) use ( $N ) {
+		$N::over( $stop );
+		return $N::why();
+	};
+	same( 'end: the website does not answer', 'Stopped, because the website did not answer. It goes on by itself at night.', $why( 'down' ) );
+	same( 'end: enough for one day', 'That is enough for one day. The rest comes by itself at night.', $why( 'limit' ) );
+	same( 'end: nobody would see the copies', 'Stopped, because browsers do not get small copies here at the moment.', $why( 'off' ) );
+	same( 'end: a point says it, or a person did it', array( '', '', '', '' ), array_map( $why, array( 'space', 'folder', 'hand', '' ) ) );
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => 0, 'end' => time() - 2 * DAY_IN_SECONDS, 'why' => 'down' );
+	same( 'end: not for ever', array( '', false ), array( $N::why(), $N::was_on() ) );
+	$again();
+	$press();
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 500, 'headers' => array(), 'body' => '' );
+	};
+	same( 'end: the website is broken, so it ends', array( array( 0, false, false ), 'Stopped, because the website did not answer. It goes on by itself at night.' ), array( $go(), $N::why() ) );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 200, 'headers' => array(), 'body' => 'x' );
+	};
+
+	// A night proves the space a few times only, and then it is enough. A person who waits gets all of them.
+	$again();
+	$press();
+	old_state( array( 'proofs' => $O::PROOFS ) );
+	same( 'proofs: by hand it goes on after the last one of a night', array( array( 6, false, false ), '' ), array( $go(), $GLOBALS['options'][ $N::OPTION ]['why'] ) );
+
+	// What may be written in one day is one number, for the night and for a person.
+	foreach ( array( 19 => true, 21 => false ) as $hours => $same ) {
+		$from = time() - $hours * HOUR_IN_SECONDS;
+		$again();
+		old_state( array( 'last' => $from, 'night' => $from, 'from' => $from, 'wrote' => 700 * MB_IN_BYTES ) );
+		$press();
+		$s = $O::state();
+		same( "limit: $hours hours later it is " . ( $same ? 'the same day' : 'another day' ), array( $same ? 700 * MB_IN_BYTES : 0, true, 1 ), array( $s['wrote'], $same ? $from === $s['from'] : $s['from'] >= time() - MINUTE_IN_SECONDS, $s['hand'] ) );
+	}
+	$again();
+	old_state( array( 'last' => time(), 'night' => time() - 3 * HOUR_IN_SECONDS, 'wrote' => 700 * MB_IN_BYTES ) );
+	$press();
+	same( 'limit: what the night wrote counts', array( 700 * MB_IN_BYTES, 1 ), array( $O::state()['wrote'], $O::state()['hand'] ) );
+	old_state( array( 'wrote' => $O::WRITE ) );
+	same( 'limit: the page before it ends', '0 of 3 images are done GuardNgin makes the rest now. You can close this page. Stop (live)', $card() );
+	same( 'limit: so it ends, and cannot be started again on this day', array( array( 0, false, false ), 'limit', false ), array( $go(), $GLOBALS['options'][ $N::OPTION ]['why'], $N::may() ) );
+	same( 'limit: the page says why, and has no button', '0 of 3 images have a small copy That is enough for one day. The rest comes by itself at night.', $card() );
+	at_hour( 3 );
+	$GLOBALS['cron'] = array( $P::NIGHT => time() );
+	same( 'limit: the night of this day writes nothing more', array( 0, false, false ), $go() );
+	later( 1 );
+	$GLOBALS['cron'] = array( $P::NIGHT => time() );
+	same( 'limit: the next day it is open again', array( true, array( 6, false, false ) ), array( $N::may(), $go() ) );
+	// Nobody forgets it: after 20 hours it is a night like all others.
+	$GLOBALS['options'][ $N::OPTION ] = array( 'on' => time() - 21 * HOUR_IN_SECONDS );
+	same( 'hand: not for ever', false, $N::is_on() );
+	// A website where it cannot work has no button.
+	unset( $GLOBALS['options'][ $N::OPTION ] );
+	GuardNgin_Rules::set_sending( 'no' );
+	same( 'hand: not when nobody gets the copies', false, $N::may() );
+	GuardNgin_Rules::set_sending( 'yes' );
+	// With a constant: in a PHP of its own.
+	if ( function_exists( 'shell_exec' ) ) {
+		$in = static function ( $name ) {
+			$out = (string) shell_exec( 'GN_MAY=1 GN_CHAIN=' . escapeshellarg( "$name," ) . ' ' . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' oldpics 2>/dev/null' );
+			return preg_match( '~MAY:(\w+)~', $out, $m ) ? $m[1] : $out;
+		};
+		same( 'hand: not where the timed jobs run in the request of a visitor', array( 'yes', 'yes', 'no' ), array( $in( '' ), $in( 'DISABLE_WP_CRON' ), $in( 'ALTERNATE_WP_CRON' ) ) );
+	}
+	$GLOBALS['cron'] = array();
 } );
 
 // What a person reads must be true in every state.

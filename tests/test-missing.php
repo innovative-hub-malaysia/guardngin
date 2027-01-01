@@ -69,7 +69,7 @@ group( 'missing: real numbers of two websites', static function () {
 		}
 		return $db;
 	};
-	$ours = 'for Innovative Hub';
+	$ours = 'worth a look';
 	same( 'numbers: what GuardNgin thinks', array(
 		'/contact-us'                     => $ours,
 		'/images/banner4.jpg'             => $ours,
@@ -96,12 +96,12 @@ group( 'missing: each of the three numbers counts', static function () {
 		missing_add( $db, '/old-page/', $n, $is );
 		return array( current( missing_say( $db ) ), count( array_diff( array( 'ok' ), array( current( missing_points( $db ) )['status'] ) ) ) );
 	};
-	same( 'three: exactly enough', array( 'for Innovative Hub', 1 ), $say( 10, array( 'who' => 3, 'days' => 3 ) ) );
+	same( 'three: exactly enough', array( 'worth a look', 1 ), $say( 10, array( 'who' => 3, 'days' => 3 ) ) );
 	same( 'three: a visit less', array( 'ignored: only 9 visits', 0 ), $say( 9, array( 'who' => 3, 'days' => 3 ) ) );
 	same( 'three: a day less', array( 'ignored: only 2 days', 0 ), $say( 50, array( 'who' => 9, 'days' => 2 ) ) );
 	same( 'three: a visitor less', array( 'ignored: only 2 visitors', 0 ), $say( 50, array( 'who' => 2, 'days' => 9 ) ) );
-	same( 'three: Redirection keeps no address of a visitor', array( 'for Innovative Hub', 1 ), $say( 10, array( 'ip' => '', 'days' => 3 ) ) );
-	same( 'three: nor of this kind', array( 'for Innovative Hub', 1 ), $say( 10, array( 'ip' => null, 'days' => 3 ) ) );
+	same( 'three: Redirection keeps no address of a visitor', array( 'worth a look', 1 ), $say( 10, array( 'ip' => '', 'days' => 3 ) ) );
+	same( 'three: nor of this kind', array( 'worth a look', 1 ), $say( 10, array( 'ip' => null, 'days' => 3 ) ) );
 	same( 'three: older than 30 days', array( false, 0 ), $say( 50, array( 'last' => gmdate( 'Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS ) ) ) );
 } );
 
@@ -139,21 +139,21 @@ group( 'missing: who asks', static function () {
 	) as $agent => $want ) {
 		$agent = (string) $agent;
 		same( "who: $agent", $want, $g::who( $agent ) );
-		same( "who: in the database, $agent", $want ? "ignored: a $want" : 'for Innovative Hub', $say( array( 'agent' => $agent ) ) );
+		same( "who: in the database, $agent", $want ? "ignored: a $want" : 'worth a look', $say( array( 'agent' => $agent ) ) );
 	}
 	same( 'who: nothing at all', array( 'program', 'ignored: a program' ), array( $g::who( null ), $say( array( 'agent' => null ) ) ) );
-	same( 'who: a robot and 30 browsers', 'for Innovative Hub', $say( array( 'agent' => 'curl/8.7.1' ), array() ) );
+	same( 'who: a robot and 30 browsers', 'worth a look', $say( array( 'agent' => 'curl/8.7.1' ), array() ) );
 	same( 'who: it names itself as the page before', 'ignored: no real visit', $say( array( 'referrer' => home_url( '/old-page/' ) ) ) );
 	same( 'who: also in another way of writing', 'ignored: no real visit', $say( array( 'referrer' => 'http://example.com/old-page?x=1' ) ) );
-	same( 'who: another website with the same name of a page', 'for Innovative Hub', $say( array( 'referrer' => 'https://www.example.net/old-page/' ) ) );
+	same( 'who: another website with the same name of a page', 'worth a look', $say( array( 'referrer' => 'https://www.example.net/old-page/' ) ) );
 	same( 'who: from the dashboard', 'ignored: no real visit', $say( array( 'referrer' => home_url( '/wp-admin/post.php?post=1' ) ) ) );
-	same( 'who: an own page has the link', 'for Innovative Hub', $say( array( 'referrer' => home_url( '/blog/' ) ) ) );
+	same( 'who: an own page has the link', 'worth a look', $say( array( 'referrer' => home_url( '/blog/' ) ) ) );
 	// Our own testing is nowhere. Programs of others are in the list.
 	same( 'ours: the word', array( 'not in the list', 'not in the list' ), array( $say( array( 'agent' => 'GuardNgin/test' ) ), $say( array( 'agent' => 'Mozilla/5.0 (compatible; guardngin/1.5.1)' ) ) ) );
 	$was     = $_SERVER;
 	$_SERVER = array( 'SERVER_ADDR' => '198.51.100.7' );
 	same( 'ours: from the server itself', array( 'not in the list', 'not in the list' ), array( $say( array( 'ip' => '198.51.100.7' ), array( 'agent' => 'GuardNgin/test' ) ), missing_ours_and_one() ) );
-	same( 'ours: every visitor has the address of the server, because a program stands in front of it', 'for Innovative Hub', $say( array( 'ip' => '198.51.100.7' ) ) );
+	same( 'ours: every visitor has the address of the server, because a program stands in front of it', 'worth a look', $say( array( 'ip' => '198.51.100.7' ) ) );
 	$_SERVER = $was;
 } );
 
@@ -199,7 +199,7 @@ group( 'missing: the list with the plugin Redirection', static function () {
 		missing_say( $db );
 		return GuardNgin_Missing::all();
 	} )();
-	same( 'list: the newest first, and one that leads on', array( '/off/ for Innovative Hub', '/old-shop/ has a redirect now' ), array_map( static function ( $row ) {
+	same( 'list: the newest first, and one that leads on', array( '/off/ worth a look', '/old-shop/ has a redirect now' ), array_map( static function ( $row ) {
 		return $row->old . ' ' . $row->say;
 	}, $rows ) );
 	// Without these settings Redirection is exact: a visitor of /old-shop/ does not get on, and the list does not say that he does.
@@ -275,7 +275,7 @@ group( 'missing: the own list', static function () {
 		'/again/'   => 'ignored: only 2 days',
 		'/new/'     => 'ignored: a guessed name',
 		'/one-day/' => 'ignored: nearly all on one day',
-		'/real/'    => 'for Innovative Hub',
+		'/real/'    => 'worth a look',
 		'/robot/'   => 'ignored: a robot',
 		'/tool/'    => 'ignored: a program',
 	), $is );
@@ -293,7 +293,7 @@ group( 'missing: the own list', static function () {
 		$day( "/x$i/", 1, 0 );
 	}
 	$is = $say();
-	same( 'own: 200 lines, and the old ones with enough visits are the last of them', array( GuardNgin_Missing::ROWS, array( '/some-days-ago/' => 'for Innovative Hub', '/long-ago/' => 'ignored: nobody asked for a week' ) ), array( count( $is ), array_slice( $is, -2 ) ) );
+	same( 'own: 200 lines, and the old ones with enough visits are the last of them', array( GuardNgin_Missing::ROWS, array( '/some-days-ago/' => 'worth a look', '/long-ago/' => 'ignored: nobody asked for a week' ) ), array( count( $is ), array_slice( $is, -2 ) ) );
 	same( 'own: the point and the list say the same', 'Addresses that visitors do not find: 1', array_column( redirect_missed(), 'title', 'id' )['content-404'] );
 	$db->refuse = 'SUM(visits)';
 	$r          = array_column( redirect_missed(), null, 'id' );
@@ -307,6 +307,75 @@ group( 'missing: the own list', static function () {
 	}
 	same( 'own: so many of them, and the visitor stays', array( (string) GuardNgin_Missing::ROWS, '1' ), array( $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE k > 'g'" ), $db->get_var( "SELECT COUNT(*) FROM wp_guardngin_missed WHERE k < 'g'" ) ) );
 	same( 'own: nothing about the visitor in the table', array( 'k', 'day', 'old', 'visits', 'outside' ), array_keys( (array) $db->get_row( 'SELECT * FROM wp_guardngin_missed' ) ) );
+} );
+
+group( 'missing: on the page', static function () {
+	$day = static function ( $url, $n, $ago, $who = '' ) {
+		$GLOBALS['wpdb']->insert( 'wp_guardngin_missed', array( 'k' => substr( $who . GuardNgin_Redirects::key( rtrim( $url, '/' ) ), 0, 20 ), 'day' => gmdate( 'Y-m-d', time() - $ago * DAY_IN_SECONDS ), 'old' => $url, 'visits' => $n ) );
+	};
+	$new = static function () {
+		redirect_new( array( '/' => 200, '/company/about/' => 200 ) );
+		$GLOBALS['options']['active_plugins'] = array();
+	};
+	$see = static function () {
+		return trim( preg_replace( '~\s+~', ' ', wp_strip_all_tags( preg_replace( '~</(b|span|summary|button)>~', ' ', redirect_page( 'missed' ) ) ) ) );
+	};
+	$new();
+	same( 'on the page: none', 'Working well: Nothing to do Nobody asked for a page that is not here.', $see() );
+	// Only what is ignored: one line, closed.
+	$day( '/robot/', 50, 0, 'r' );
+	$day( '/tool/', 50, 0, 'p' );
+	$day( '/one/', 1, 0 );
+	$day( '/few/', 1, 0 );
+	$day( '/few/', 1, 1 );
+	$day( '/few/', 1, 2 );
+	$day( '/new/', 9, 0 );
+	$is = $see();
+	same( 'on the page: only ignored', 0, strpos( $is, 'Working well: Nothing to do 5 addresses were ignored. ' ) );
+	foreach ( array( '/robot/ Robots only', '/tool/ Programs only', '/one/ On 1 day', '/few/ 3 visits', '/new/ A guessed name' ) as $text ) {
+		same( "on the page: $text", true, false !== strpos( $is . ' ', "$text " ) );
+	}
+	same( 'on the page: it is closed, and nothing in it has a button', array( 0, 0 ), array( substr_count( redirect_page( 'missed' ), '<details class="gn-fold" data-key="missed" open' ), substr_count( redirect_page( 'missed' ), '<button' ) ) );
+	// One of them has a redirect now.
+	redirect_add( '/one/', '/company/about/' );
+	same( 'on the page: one works again', 0, strpos( $see(), 'Working well: Nothing to do 4 addresses were ignored, 1 works again. ' ) );
+	// Worth a look: first, with a button that knows both addresses.
+	foreach ( array( 0, 1, 2 ) as $ago ) {
+		$day( '/old/about/', 4, $ago );
+		$day( '/nobody-knows/', 4, $ago );
+	}
+	$GLOBALS['wpdb']->query( "INSERT INTO wp_posts (ID, post_name, post_title, post_content, post_status, post_type) VALUES (7, 'about', 'About', '', 'publish', 'page')" );
+	$GLOBALS['links'] = array( 7 => 'https://www.example.com/company/about/' );
+	$html             = redirect_page( 'missed' );
+	$is               = $see();
+	same( 'on the page: worth a look', array( true, true, true ), array( false !== strpos( $is, '/old/about/ 12 visits. Could lead to /company/about/ Redirect ' ), false !== strpos( $is, '/nobody-knows/ 12 visits Redirect ' ), strpos( $is, '/old/about/' ) < strpos( $is, '4 more addresses were ignored, 1 works again.' ) ) );
+	same( 'on the page: one button for each', array( 2, 1, 1 ), array( substr_count( $html, '<button' ), substr_count( $html, 'data-old="/old/about/" data-to="' . esc_attr( '["\/company\/about\/"]' ) . '"' ), substr_count( $html, 'data-to="[]"' ) ) );
+	// Anybody can ask for any address, and it stands on this page then.
+	$bad = '/<img src=x onerror=alert(1)>/';
+	$day( $bad, 50, 0, 'r' );
+	same( 'on the page: an ignored address is text', array( 0, 1 ), array( substr_count( redirect_page( 'missed' ), '<img' ), substr_count( redirect_page( 'missed' ), '<span>' . esc_html( $bad ) . '</span></span><span class="gn-state">Robots only</span>' ) ) );
+	foreach ( array( 0, 1, 2 ) as $ago ) {
+		$day( '/"><script>alert(2)</script>-since-1984/', 4, $ago );
+	}
+	same( 'on the page: one that is worth a look is text too, also in its button', array( 0, 1, 1, 1 ), array( substr_count( redirect_page( 'missed' ), '<script' ), substr_count( redirect_page( 'missed' ), '<b>/&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;-since-1984/</b>' ), substr_count( redirect_page( 'missed' ), 'data-old="/&quot;&gt;&lt;script' ), substr_count( redirect_page( 'missed' ), 'aria-label="Redirect /&quot;&gt;&lt;script' ) ) );
+	same( 'on the page: nobody who has to do it', 0, preg_match( '~Innovative Hub|our team~', $html ) );
+	$GLOBALS['wpdb']->refuse = 'SUM(visits)';
+	same( 'on the page: no answer is not "nothing to do"', array( 0, 1 ), array( substr_count( $see(), 'Nothing to do' ), substr_count( $see(), 'The list could not be read' ) ) );
+	$GLOBALS['wpdb']->refuse = '';
+	$GLOBALS['links']        = array();
+	// Since when.
+	$new();
+	$GLOBALS['options'][ GuardNgin_Redirects::OPTION ]['since'] = time() - 3 * DAY_IN_SECONDS;
+	same( 'on the page: it does not say 30 days when it counts for 3', 'since ' . wp_date( 'j M Y', time() - 3 * DAY_IN_SECONDS ), redirect_page( 'since' ) );
+	$GLOBALS['options'][ GuardNgin_Redirects::OPTION ]['since'] = time() - 90 * DAY_IN_SECONDS;
+	same( 'on the page: 30 days', 'in the last 30 days', redirect_page( 'since' ) );
+	// With the plugin Redirection: it answers first, so there is no button here.
+	$db = new Redirect_Db();
+	missing_table( $db );
+	missing_add( $db, '/old-page/', 30, array( 'who' => 5, 'days' => 5 ) );
+	$GLOBALS['wpdb'] = $db;
+	redirection_is_on();
+	same( 'on the page: Redirection is on', array( '/old-page/ 30 visits. Make the redirect in the plugin Redirection', 0 ), array( $see(), substr_count( redirect_page( 'missed' ), '<button' ) ) );
 } );
 
 group( 'missing: is this request our own?', static function () {

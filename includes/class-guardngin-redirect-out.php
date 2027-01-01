@@ -125,6 +125,7 @@ class GuardNgin_Redirect_Out {
 	 * Every redirect of the list, in pieces.
 	 *
 	 * @param callable $each Gets a row.
+	 * @throws RuntimeException When the database gives no answer: half a list would look like the whole one.
 	 */
 	private static function each( $each ) {
 		global $wpdb;
@@ -132,6 +133,9 @@ class GuardNgin_Redirect_Out {
 		$last  = 0;
 		do {
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `$table` WHERE id > %d AND active < 2 ORDER BY id LIMIT 500", $last ) ); // phpcs:ignore WordPress.DB
+			if ( ! empty( $wpdb->last_error ) ) {
+				throw new RuntimeException( 'No answer of the database.' );
+			}
 			foreach ( $rows as $row ) {
 				$last = (int) $row->id;
 				$each( $row );

@@ -5,37 +5,6 @@
  * @package GuardNgin
  */
 
-if ( ! class_exists( 'WP_CLI' ) ) {
-	/** What the command line prints. */
-	class WP_CLI {
-		public static $out = '';
-		public static function line( $t ) {
-			self::$out .= $t;
-		}
-		public static function success( $t ) {
-			self::$out .= $t;
-		}
-		public static function error( $t ) {
-			throw new Exception( $t );
-		}
-	}
-	function _get_cron_array() {
-		return gn_cron_list(); // lane quiet
-	}
-	function network_admin_url( $p = '' ) {
-		return 'https://www.example.com/wp-admin/network/' . $p;
-	}
-	function esc_url( $u ) {
-		return $u;
-	}
-	function esc_textarea( $u ) {
-		return $u;
-	}
-	function wp_nonce_field() {}
-	function selected() {}
-	function checked() {}
-	function submit_button() {}
-}
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 
 /**
@@ -278,6 +247,9 @@ group( 'where: command line and page', static function () {
 	$has  = array_map( static function ( $m ) {
 		return $m->getName();
 	}, ( new ReflectionClass( 'GuardNgin_CLI' ) )->getMethods( ReflectionMethod::IS_PUBLIC ) );
+	// The only one that is not: the list of redirects as a file. Its place is the page where everything is exported together, and that comes later.
+	same( 'one command is not on the page yet', true, in_array( 'redirects', $has, true ) );
+	$has = array_values( array_diff( $has, array( 'redirects' ) ) );
 	sort( $has );
 	$want = array_keys( $page );
 	sort( $want );

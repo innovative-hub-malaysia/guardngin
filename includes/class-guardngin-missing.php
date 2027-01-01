@@ -33,7 +33,7 @@ class GuardNgin_Missing {
 	const ROWS = 200;
 
 	/** What GuardNgin thinks of an address. */
-	const OURS    = 'for Innovative Hub';
+	const OURS    = 'worth a look';
 	const DONE    = 'has a redirect now';
 	const BACK    = 'is there again';
 	const REFUSED = 'ignored: a person said no';

@@ -49,12 +49,14 @@ class GuardNgin_UI {
 		'errors'       => 'M4 5h16v14H4V5zM7.500 9l3 3-3 3M12.500 15h4',
 		'maillog'      => 'M3 6h18v12H3V6zM3 7l9 7 9-7',
 		'vault'        => 'M4 4h16v5H4V4zM5.500 9v11h13V9M10 13h4',
+		'overview'     => 'M4 4h6.500v6.500H4V4zM13.500 4H20v6.500h-6.500V4zM4 13.500h6.500V20H4v-6.500zM13.500 13.500H20V20h-6.500v-6.500z',
 		'all'          => 'M4 6h16M4 12h16M4 18h16',
 		'fixes'        => 'M5 12.500l4.500 4.500L19 7.500',
 		'changes'      => 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4',
 		'checks'       => 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2',
 		'person'       => 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c.6-3.4 3.6-5.5 7.5-5.5s6.9 2.1 7.5 5.5',
 		'note'         => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.500M12 7.500h.01',
+		'idea'         => 'M9.500 18h5M10.500 21h3M12 3a6 6 0 0 0-3.800 10.600c.8.700 1.300 1.500 1.300 2.400h5c0-.9.500-1.700 1.300-2.400A6 6 0 0 0 12 3z',
 		'close'        => 'M6 6l12 12M18 6L6 18',
 		'arrow'        => 'M9 5l7 7-7 7',
 	);
@@ -78,14 +80,19 @@ class GuardNgin_UI {
 	 * @param string $id   Name of the page.
 	 * @param array  $page title: name in the menu and in the tab. cap: who may see it. show: function that writes the page.
 	 *                     count: function that gives a number for the badge, may be left out. slug: a screen of its own in the
-	 *                     menu; without it, it is a tab of the first screen. wide: it needs more room than a text.
+	 *                     menu; without it, it is a tab of the first screen. wide: it needs more room than a text. after: the
+	 *                     page that it comes after; without it, it is the last one.
 	 */
 	public static function add( $id, $page ) {
-		self::$pages[ $id ] = $page + array( 'count' => null, 'slug' => '', 'hook' => '', 'wide' => false );
+		self::$pages[ $id ] = $page + array( 'count' => null, 'slug' => '', 'hook' => '', 'wide' => false, 'after' => '' );
+		$at                 = array_search( self::$pages[ $id ]['after'], array_keys( self::$pages ), true );
+		if ( false !== $at ) {
+			self::$pages = array_slice( self::$pages, 0, $at + 1, true ) + array( $id => self::$pages[ $id ] ) + self::$pages;
+		}
 	}
 
 	/**
-	 * The pages that this person may see, in the order in which they came.
+	 * The pages that this person may see, in their order.
 	 *
 	 * @return array
 	 */
@@ -197,6 +204,23 @@ class GuardNgin_UI {
 		echo '</nav></header><div id="gn-message" class="gn-toast" role="status" aria-live="polite"></div>';
 	}
 
+	/**
+	 * The places of a page, as a menu at its left. On a phone they are one line above it. What comes after it stands in a <div>, and
+	 * <div class="gn-places"> is around both.
+	 *
+	 * @param string $label  Name of the menu, for a screen reader.
+	 * @param array  $places Each with url, icon (HTML of ic()), name, short = the name on a phone when it is too long there, on = the person is there, count = a number or empty, new = the number is a label
+	 *                       that somebody should see, also on a phone.
+	 * @return string HTML, escaped.
+	 */
+	public static function side( $label, $places ) {
+		$html = '';
+		foreach ( $places as $p ) {
+			$html .= '<a href="' . esc_url( $p['url'] ) . '"' . ( $p['on'] ? ' aria-current="page"' : '' ) . '>' . $p['icon'] . '<span' . ( empty( $p['short'] ) ? '>' : ' class="gn-long">' ) . esc_html( $p['name'] ) . '</span>' . ( empty( $p['short'] ) ? '' : '<span class="gn-short">' . esc_html( $p['short'] ) . '</span>' ) . ( '' === $p['count'] ? '' : '<em' . ( empty( $p['new'] ) ? '' : ' class="gn-new"' ) . '>' . esc_html( $p['count'] ) . '</em>' ) . '</a>';
+		}
+		return '<nav class="gn-side" aria-label="' . esc_attr( $label ) . '">' . $html . '</nav>';
+	}
+
 	/** End of a page. */
 	public static function close() {
 		echo '</div></div>';
@@ -259,6 +283,7 @@ class GuardNgin_UI {
 			'good' => self::sign( 'fine', 17 ),
 			'todo' => self::sign( 'wait', 17 ),
 			'now'  => self::sign( 'now', 17 ),
+			'idea' => self::ic( 'idea', 17 ),
 			'note' => self::ic( 'note', 17 ),
 			'open' => '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="5.5" stroke="currentColor" stroke-width="2"/></svg>',
 		);

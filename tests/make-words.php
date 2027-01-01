@@ -67,7 +67,7 @@ const GN_HERE = array(
 const GN_MEANS = array(
 	'watch-admin-new'     => 'This account was made just now. An administrator can change and delete everything. It may be a colleague, or a stranger who broke in.',
 	'watch-confirm'       => 'GuardNgin asks once. After that it warns only about new people.',
-	'watch-file-uploads'  => 'It was found just now. This folder is for pictures. A file like this can run a program, and that is how many break-ins work.',
+	'watch-file-uploads'  => 'It was found just now. This folder is for images. A file like this can run a program, and that is how many break-ins work.',
 	'updates-themes'      => 'Old designs are a way in for strangers. A new version can change how the website looks.',
 	'backup-complete'     => 'If something breaks, everything since then is lost.',
 	'house-old-enquiries' => 'Nothing is lost. They stay here until they are in Form Vault.',
@@ -153,6 +153,9 @@ const GN_BUTTONS = array(
 	'https-files'        => 'Fix',
 	'still-start'        => 'Turn the animation off',
 	'videos-later'       => 'Load videos later',
+	// lane zoom.
+	'access-help'        => 'Fix',
+	'robot-off'          => 'Turn off',
 );
 
 /**
@@ -180,13 +183,13 @@ const GN_ASKS = array(
 	'hsts-end'           => array( 'ask' => 'Take out the old line about the safe address?', 'text' => 'It is not needed any more. Visitors notice nothing.', 'yes' => 'Take it out' ),
 	'close-includes'     => array( 'ask' => 'Close the inner files of WordPress?', 'text' => 'Strangers cannot open them directly any more. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Close them', 'back' => 'Strangers can open the inner files of WordPress again.' ),
 	'end-old-logins'     => array( 'ask' => 'End the old logins of administrators?', 'text' => 'These people have to log in again. Nothing else changes.', 'yes' => 'End them' ),
-	'webp-rule'          => array( 'ask' => 'Send the small pictures to visitors?', 'text' => 'The pictures themselves stay as they are. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'Visitors get the big pictures again. All small copies stay on the server.' ),
-	'webp-out'           => array( 'ask' => 'Stop sending the small pictures?', 'text' => 'Visitors get the big pictures again. All small copies stay on the server.', 'yes' => 'Stop it' ),
+	'webp-rule'          => array( 'ask' => 'Send the small images to visitors?', 'text' => 'The images themselves stay as they are. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'Visitors get the big images again. All small copies stay on the server.' ),
+	'webp-out'           => array( 'ask' => 'Stop sending the small images?', 'text' => 'Visitors get the big images again. All small copies stay on the server.', 'yes' => 'Stop it' ),
 	'comments-off'       => array( 'ask' => 'Turn off comments for new posts?', 'text' => 'Posts that are here already stay as they are, with their comments.', 'yes' => 'Turn them off', 'back' => 'The setting for new posts is as it was before.' ),
-	'resmushit-off'      => array( 'ask' => 'Turn off the plugin reSmush.it?', 'text' => 'It is not deleted, and no picture changes. You can turn it on again under Plugins.', 'yes' => 'Turn it off' ),
+	'resmushit-off'      => array( 'ask' => 'Turn off the plugin reSmush.it?', 'text' => 'It is not deleted, and no image changes. You can turn it on again under Plugins.', 'yes' => 'Turn it off' ),
 	'registration-off'   => array( 'ask' => 'Turn off new accounts?', 'text' => 'Strangers cannot make an account here any more. Accounts that are here already stay.', 'yes' => 'Turn them off', 'back' => 'Everybody can make an account on this website again.' ),
-	'uploads-no-php'     => array( 'ask' => 'Stop programs in the picture folder?', 'text' => 'Pictures and other files open as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'A program in the picture folder can run again.' ),
-	'uploads-https'      => array( 'ask' => 'Use the safe address for pictures too?', 'text' => 'Who comes with http gets the same picture with https. Visitors notice nothing.', 'yes' => 'Use it', 'back' => 'Pictures open without the lock again too.' ),
+	'uploads-no-php'     => array( 'ask' => 'Stop programs in the image folder?', 'text' => 'Images and other files open as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'A program in the image folder can run again.' ),
+	'uploads-https'      => array( 'ask' => 'Use the safe address for images too?', 'text' => 'Who comes with http gets the same image with https. Visitors notice nothing.', 'yes' => 'Use it', 'back' => 'Images open without the lock again too.' ),
 	'cache-no-php'       => array( 'ask' => 'Stop programs in the folder for saved pages?', 'text' => 'Saved pages and all other files open as before. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Stop them', 'back' => 'A program in the folder for saved pages can run again.' ),
 	'aios-keys'          => array( 'ask' => 'Stop the change of the login keys?', 'text' => 'The forms go on working then. Everybody has to log in again, you too.', 'yes' => 'Stop it', 'back' => 'All-In-One Security changes the login keys again. Everybody has to log in again, you too.' ),
 	'config-rights'      => array( 'ask' => 'Protect the file with the password?', 'text' => 'Others on the server cannot read it any more. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Protect it', 'back' => 'The file with the password gets its old rights again.' ),
@@ -204,12 +207,15 @@ const GN_ASKS = array(
 	'rocket-cdn-off'     => array( 'ask' => 'Turn off the service that nobody ordered?', 'text' => 'WP Rocket turned it on by itself, and it does nothing for this website. Visitors notice nothing.', 'yes' => 'Turn it off', 'back' => 'The CDN of WP Rocket is on again.' ),
 	'gallery-defer'      => array( 'ask' => 'Fix the gallery?', 'one' => 'Fix the gallery on 1 page?', 'some' => 'Fix the gallery on {n} pages?', 'text' => 'The page loads its gallery at once, so that it always moves. Nothing else changes.', 'texts' => 'The pages load their gallery at once, so that it always moves. Nothing else changes.', 'yes' => 'Fix it', 'back' => 'The gallery loads later again, and it can stand still.' ),
 	// lane quiet
-	'https-files'        => array( 'ask' => 'Load pictures and files with the safe address?', 'text' => 'Browsers do not block them any more. The pages themselves are not changed.', 'yes' => 'Load them', 'back' => 'These pictures and files come over the old address again. Browsers may block some.' ),
+	'https-files'        => array( 'ask' => 'Load images and files with the safe address?', 'text' => 'Browsers do not block them any more. The pages themselves are not changed.', 'yes' => 'Load them', 'back' => 'These images and files come over the old address again. Browsers may block some.' ),
 	'still-start'        => array( 'ask' => 'Turn off the animation at the start of the home page?', 'text' => 'Did the client say yes? The first part appears at once then, without fading or sliding in. The page itself is not changed.', 'yes' => 'Turn it off', 'back' => 'The animation at the start of the home page is back.' ),
-	'videos-later'       => array( 'ask' => 'Load videos only when somebody plays them?', 'text' => 'Did the client say yes? A video without a picture of its own shows an empty box until then. The pages themselves are not changed.', 'yes' => 'Load them later', 'back' => 'Videos load together with the page again.' ),
+	'videos-later'       => array( 'ask' => 'Load videos only when somebody plays them?', 'text' => 'Did the client say yes? A video without a cover image shows an empty box until then. The pages themselves are not changed.', 'yes' => 'Load them later', 'back' => 'Videos load together with the page again.' ),
 	'search-on'          => array( 'ask' => 'Let Google show this website?', 'text' => 'Is the website ready for visitors? Google can need days to forget a page again.', 'yes' => 'Let Google show it', 'back' => 'Google may not show this website any more. It can need days to forget a page.' ),
 	'privacy-page'       => array( 'ask' => 'Choose the privacy policy page?', 'text' => 'WordPress and the forms can link to it then. The page itself is not changed.', 'yes' => 'Choose it', 'back' => 'The setting is as it was before. The page itself stays.' ),
 	'known-admin'        => array( 'ask' => 'Do you know this person?', 'text' => 'Say yes only when you know who uses the account, and when it must be an administrator.', 'yes' => 'Yes, I do', 'back' => 'GuardNgin asks about this person again.' ),
+	// lane zoom.
+	'access-help'        => array( 'ask' => 'Help people who need larger letters or a screen reader?', 'text' => 'They can make pages larger on a phone, and hear the names of buttons. Nobody else sees a difference.', 'yes' => 'Help them', 'back' => 'People cannot make the pages larger with two fingers any more, and the names of buttons go.' ),
+	'robot-off'          => array( 'ask' => 'Turn off the spam check that no form uses?', 'text' => 'Pages with a form open faster. Every form keeps the check that it has now.', 'yes' => 'Turn it off', 'back' => 'Pages with a form load the spam check of Google again.' ),
 	// lane redirect.
 	'redirect-found'     => array( 'ask' => 'Lead the old addresses to the right page?', 'text' => 'Visitors of an old address come to the page with the same name.', 'yes' => 'Lead them', 'back' => 'Visitors of these old addresses see "not found" again. GuardNgin does not lead them by itself any more.' ),
 	'redirect-tidy'      => array( 'ask' => 'Put the list of redirects in order?', 'text' => 'Old addresses lead straight to the last page then, and none goes in a circle.', 'yes' => 'Put it in order', 'back' => 'The list of redirects is as it was before.' ),
@@ -232,7 +238,7 @@ const GN_AREAS = array(
 	'hacked'       => 'Break-in check',
 	'files'        => 'Files',
 	'speed'        => 'Speed',
-	'pictures'     => 'Pictures',
+	'pictures'     => 'Images',
 	'settings'     => 'Settings',
 	'housekeeping' => 'Cleaning up',
 	'email'        => 'Email records',
@@ -383,6 +389,17 @@ function gn_ask_once( $steps ) {
 }
 
 /**
+ * The plugin says "image". The list may still say "picture": only the titles of the checks must, see GuardNgin_Words::IMAGE. All of these
+ * are our own sentences, so the word itself can be changed here.
+ *
+ * @param string $text New text, meaning or step.
+ * @return string
+ */
+function gn_image( $text ) {
+	return preg_replace( array( '~\bA picture\b~', '~\ba picture\b~', '~\bPicture(s?)\b~', '~\bpicture(s?)\b~' ), array( 'An image', 'an image', 'Image$1', 'image$1' ), $text );
+}
+
+/**
  * The table.
  *
  * @param string $text words.md.
@@ -435,6 +452,12 @@ function gn_make( $text ) {
 		foreach ( $ids as $id ) {
 			$row['ids']    = array_merge( $row['ids'], isset( GN_IDS[ $id ] ) ? GN_IDS[ $id ] : array() );
 			$row['titles'] = array_merge( $row['titles'], isset( GN_TITLES[ $id ] ) ? GN_TITLES[ $id ] : array() );
+		}
+		foreach ( array_intersect( array( 'text', 'one', 'means', 'line' ), array_keys( $row ) ) as $cell ) {
+			$row[ $cell ] = gn_image( $row[ $cell ] );
+		}
+		foreach ( $steps as $n => $step ) {
+			$row['steps'][ $n ]['text'] = gn_image( $step['text'] );
 		}
 		$all = gn_text( $row );
 		if ( preg_match( '~\bsame (?:as above|steps)|the point with the same name|Hand it over|Copy message|Open GuardNgin|\*\* in GuardNgin~i', $all ) ) {

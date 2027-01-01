@@ -14,11 +14,6 @@ if ( ! function_exists( 'wp_mkdir_p' ) ) {
 		return is_dir( $dir ) || mkdir( $dir, 0755, true );
 	}
 }
-if ( ! function_exists( '_get_cron_array' ) ) {
-	function _get_cron_array() {
-		return isset( $GLOBALS['options']['cron'] ) ? $GLOBALS['options']['cron'] : array();
-	}
-}
 if ( ! function_exists( 'get_template' ) ) {
 	function get_template() {
 		return 'theme';

@@ -113,7 +113,7 @@
 .gn-is-good { color: var(--gn-good); }
 .gn-is-todo { color: var(--gn-todo); }
 .gn-is-now { color: var(--gn-urgent); }
-.gn-is-note, .gn-is-note .gn-ic { color: var(--gn-data); }
+.gn-is-idea, .gn-is-idea .gn-ic, .gn-is-note, .gn-is-note .gn-ic { color: var(--gn-data); }
 .gn-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .gn-who b { font-size: var(--gn-size-row); line-height: 1.4; font-weight: 600; }
 .gn-who > span { color: var(--gn-text-2); text-wrap: pretty; }

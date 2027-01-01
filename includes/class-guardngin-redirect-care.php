@@ -1135,7 +1135,7 @@ class GuardNgin_Redirect_Care {
 		if ( $link ) {
 			// The same point as with the plugin Redirection, see GuardNgin_Check_Content::not_found().
 			$n     = count( $link );
-			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $link, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right picture or link there. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
+			$out[] = $t::item( 'content-404-page', 'ask', 'Missing on pages of this website: ' . $n, implode( '. ', array_slice( $link, 0, 6 ) ) . ( $n > 6 ? '. And ' . ( $n - 6 ) . ' more' : '' ) . '. Open the page, and put the right image or link there. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.' );
 		}
 		if ( $rest ) {
 			$out[] = $t::item( 'content-404', 'ask', 'Addresses that visitors do not find: ' . count( $rest ), $t::join( $rest, 8 ) . '. Add a redirect only for a real old page, in GuardNgin > Redirects. ' . $when . $d['made'] );

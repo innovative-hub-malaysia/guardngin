@@ -26,9 +26,9 @@ class GuardNgin_Check_Speed {
 			'minify_concatenate_js'      => array( 0, 'combine JavaScript', 'fills the disk and can break the contact form' ),
 			'remove_unused_css'          => array( 1, 'remove unused CSS', '' ),
 			'defer_all_js'               => array( 1, 'load JavaScript deferred', '' ),
-			'lazyload'                   => array( 1, 'lazy load pictures', '' ),
+			'lazyload'                   => array( 1, 'lazy load images', '' ),
 			'lazyload_iframes'           => array( 1, 'lazy load iframes and videos', '' ),
-			'image_dimensions'           => array( 1, 'add missing picture sizes', '' ),
+			'image_dimensions'           => array( 1, 'add missing image sizes', '' ),
 			'manual_preload'             => array( 1, 'preload the cache', '' ),
 			'preload_links'              => array( 1, 'preload links', '' ),
 			'control_heartbeat'          => array( 1, 'reduce heartbeat', '' ),
@@ -118,7 +118,7 @@ class GuardNgin_Check_Speed {
 				'speed-animation',
 				'The first part of the home page appears with an animation',
 				'After a yes: press the button. The page itself stays as it is. By hand: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
-				'The first picture on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.',
+				'The first image on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. May we show it at once, without the animation? The rest of the page stays as it is.',
 				'still-start'
 			),
 		);

@@ -563,14 +563,14 @@ group( 'not found: something is broken on a page of this website', static functi
 		return array( 'code' => $gone ? 404 : 200, 'headers' => array(), 'body' => $gone ? '' : '"' . implode( '" "', $rows ) . '"' );
 	};
 	$say = $look( array( '/wp-content/uploads/2026/team photo.jpg', "$h/our-team/", 22, gmdate( 'Y-m-d', time() - 3 * DAY_IN_SECONDS ) . ' 09:30:00' ), array( '/wp-content/uploads/2026/team photo.jpg', '', 2 ) );
-	same( 'broken: a picture, with the page and the date', 'ask Missing on pages of this website: 1 | A picture on the page /our-team/ is missing: team photo.jpg (24 times, last on ' . gmdate( 'Y-m-d', time() - 3 * DAY_IN_SECONDS ) . '). Open the page, and put the right picture or link there. A redirect does not help a missing picture. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.', $say );
+	same( 'broken: a picture, with the page and the date', 'ask Missing on pages of this website: 1 | An image on the page /our-team/ is missing: team photo.jpg (24 times, last on ' . gmdate( 'Y-m-d', time() - 3 * DAY_IN_SECONDS ) . '). Open the page, and put the right image or link there. A redirect does not help a missing image. GuardNgin looks at the page again every hour, and also when you open this page here. When it is right, this point goes away.', $say );
 	same( 'broken: no word about an old address', array( 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 13 ) ) ) );
 	same( 'broken: both kinds', array( 'content-404', 'content-404-page' ), array_keys( $all( array( '/a.png', "$h/our-team/", 13 ), array( '/promo/', '', 17 ) ) ) );
 	foreach ( array(
-		'the home page'        => array( '/x/a.webp', "$h/", '~A picture on the home page is missing: a\.webp~' ),
+		'the home page'        => array( '/x/a.webp', "$h/", '~An image on the home page is missing: a\.webp~' ),
 		'the page with most'   => array( '/x/a.webp', "$h/b/", '~on the page /a/ is missing~', array( '/x/a.webp', "$h/a/", 19 ), array( '/x/a.webp', "$h/c/", 14 ) ),
 		'old letters'          => array( '/caf%E9.jpg', "$h/men%FC/", '~on the page /men%FC/ is missing: caf%E9\.jpg \(~u' ),
-		'a style sheet'        => array( '/x/a.svg', "$h/wp-content/themes/club/style.css", '~The styles of the website \(style\.css\) ask for a picture that is missing: a\.svg~' ),
+		'a style sheet'        => array( '/x/a.svg', "$h/wp-content/themes/club/style.css", '~The styles of the website \(style\.css\) ask for an image that is missing: a\.svg~' ),
 		'another file'         => array( '/x/price list.pdf', "$h/prices/", '~A file on the page /prices/ is missing: price list\.pdf~' ),
 		'a link'               => array( '/old-page/', "$h/blog/", '~Visitors came from the page /blog/ to /old-page/, and nothing is there \(13 times~' ),
 		'an email address'     => array( '/gone/', "$h/u/anna%40example.com/", '~from the page /u/\(address\)/ to /gone/~' ),
@@ -592,7 +592,7 @@ group( 'not found: something is broken on a page of this website', static functi
 	same( 'broken: uploaded again', 'none: content-404', $look( array( '/wp-content/uploads/2026/new%20name.jpg', "$h/our-team/", 22 ) ) );
 	same( 'broken: uploaded again, without a page before', 'ok', strtok( $all( array( '/wp-content/uploads/2026/new%20name.jpg', '', 22 ) )['content-404'], ' ' ) );
 	unlink( $up['basedir'] . '/2026/new name.jpg' );
-	same( 'broken: many', 1, preg_match( '~^ask Missing on pages of this website: 9 \| (?:A picture on the page /our-team/ is missing: \d\.png \(15 times, last on [\d-]+\)\. ){6}And 3 more\. Open~', $look( ...array_map( static function ( $n ) use ( $h ) {
+	same( 'broken: many', 1, preg_match( '~^ask Missing on pages of this website: 9 \| (?:An image on the page /our-team/ is missing: \d\.png \(15 times, last on [\d-]+\)\. ){6}And 3 more\. Open~', $look( ...array_map( static function ( $n ) use ( $h ) {
 		return array( "/x/$n.png", "$h/our-team/", 15 );
 	}, range( 1, 9 ) ) ) ) );
 	$GLOBALS['server'] = null;

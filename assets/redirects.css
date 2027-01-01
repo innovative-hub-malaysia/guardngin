@@ -1,29 +1,67 @@
 /* Only for the page "Redirects" of GuardNgin. Colours and parts are in ui.css. */
 .gr-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.gn .gr-fields label, .gn .gr-find label, .gn .gr-many label, .gn .gr-take label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gn .gr-fields label, .gn .gr-many label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gn .gr-fields .gr-wide { grid-column: 1 / -1; }
-.gn label > span { color: var(--gn-text-2); font-size: var(--gn-size-small); font-weight: 600; }
-.gn .gr-fields input, .gn .gr-fields select, .gn .gr-find input, .gn .gr-find select, .gn .gr-many textarea, .gn .gr-take input { width: 100%; max-width: none; min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid var(--gn-good); border-radius: var(--gn-radius-small); background-color: var(--gn-surface); color: var(--gn-text); font-size: 16px; }
-.gn .gr-fields select, .gn .gr-find select { padding-right: 32px; }
-#gr-new, #gr-many { display: flex; flex-direction: column; gap: 16px; width: 100%; }
-.gn .gr-many { width: 100%; align-items: stretch; }
-.gr-find { display: flex; flex-wrap: wrap; gap: 16px; }
+.gn label > span:not(.screen-reader-text) { color: var(--gn-text-2); font-size: var(--gn-size-small); font-weight: 600; }
+.gn .gr-fields input, .gn .gr-fields select, .gn .gr-find input, .gn .gr-find select, .gn .gr-many textarea { width: 100%; max-width: none; min-height: 44px; margin: 0; padding: 8px 14px; border: 1px solid var(--gn-good); border-radius: var(--gn-radius-small); background-color: var(--gn-surface); color: var(--gn-text); font-size: 16px; }
+.gn .gr-fields select, .gn .gr-find select { padding-inline-end: 32px; }
+/* wp-admin has a ring of its own for some of them. */
+.gn .gr-fields input:focus, .gn .gr-fields select:focus, .gn .gr-find input:focus, .gn .gr-find select:focus, .gn .gr-many textarea:focus { border-color: var(--gn-good); outline: var(--gn-focus); outline-offset: var(--gn-focus-gap); box-shadow: none; }
+.gn .gr-find ::placeholder { color: var(--gn-good); opacity: 1; }
+.gr-find { display: flex; flex-wrap: wrap; gap: 12px; }
 .gr-find label:first-child { flex: 1 1 260px; }
 .gr-find label { flex: 0 1 260px; }
-.gn .gr-edit, .gn .gr-take { padding-left: 20px; }
+.gn .gr-more > .gr-fields { display: grid; align-items: stretch; gap: 16px; width: 100%; padding-top: 4px; font-size: inherit; }
+
+/* The list */
 .gn .gn-who > .gr-to { color: var(--gn-text); }
-.gr-pages { justify-content: flex-end; margin-top: 12px !important; }
-.gr-pages .gn-state { margin-right: auto; }
-.gr-hosts { padding-left: 18px !important; list-style: disc !important; }
+#gr-list .gn-in { padding-inline-start: 20px; }
+.gr-edit { display: flex; flex-direction: column; gap: 12px; }
+.gr-fresh > summary { background: var(--gn-soft); }
+#gr-list summary { transition: background var(--gn-base); }
+.gr-pages { justify-content: flex-end; }
+.gr-pages .gn-state { margin-inline-end: auto; }
+.gn .gr-small { min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
+
+/* What is in the pop-up */
+.gr-one, .gr-many { display: flex; flex-direction: column; gap: 16px; }
+.gr-pop .gr-fields { grid-template-columns: minmax(0, 1fr); }
+.gr-pop .gn-btns:last-child { justify-content: space-between; margin-top: 8px; }
+.gr-pop .gn-plain { margin-inline-start: -10px; }
+.gn .gr-many input[type="file"] { min-height: 44px; color: var(--gn-text-2); font-size: var(--gn-size-small); }
+.gn .gr-many ::file-selector-button { min-height: 44px; margin-inline-end: 12px; padding: 8px 20px; border: 0; border-radius: 22px; background: var(--gn-soft); color: var(--gn-text); font: inherit; font-weight: 600; cursor: pointer; }
+.gn .gr-say, .gr-result { color: var(--gn-text-2); }
+/* They stay where a screen reader knows them, but take no room. */
+.gr-say:empty, .gr-result:empty { margin-top: -16px; }
+.gr-to-one:empty { display: none; }
+.gr-result { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.gr-result ul { max-height: 220px; overflow: auto; }
+.gr-result li + li { padding-top: 8px; }
+.gr-result b { color: var(--gn-text); }
+
+/* The plugin Redirection */
+.gr-hosts { padding-inline-start: 18px !important; list-style: disc !important; }
 .gn .gr-check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .gn .gr-check input { appearance: auto; flex: none; width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--gn-accent); }
 .gn .gr-check input::before { content: none; }
 .gn .gr-check > span { color: var(--gn-text); font-size: inherit; font-weight: 400; }
 .gr-lines { border-radius: var(--gn-radius-small); box-shadow: var(--gn-edge); overflow: hidden; }
+.gn .gn-more > .gr-lines { gap: 0; align-items: stretch; }
 .gr-lines .gn-row { min-height: 0; }
 #gr-other:empty { display: none; }
-#gr-missed, #gr-list, #gr-result { display: flex; flex-direction: column; gap: 12px; }
+#gr-list { display: flex; flex-direction: column; gap: 12px; }
+
+/* Without JavaScript nothing behind these would happen. */
+@media (scripting: none) { .gn .gr-js { display: none; } }
 @media (max-width: 640px) {
 	.gr-fields { grid-template-columns: minmax(0, 1fr); }
-	.gn .gr-edit, .gn .gr-take { padding-left: 16px; }
+	#gr-list .gn-in { padding-inline-start: 16px; }
+	/* The addresses get the whole width, and the visits are below them. */
+	#gr-list summary.gn-row { flex-wrap: wrap; gap: 2px 13px; }
+	#gr-list summary .gn-who { flex: 1 1 calc(100% - 40px); }
+	.gr-n { order: 1; flex-basis: 100%; }
+	.gr-miss { flex-wrap: wrap; }
+	.gr-miss .gn-who { flex-basis: 100%; }
+	.gr-pop .gn-btns:last-child { flex-direction: column-reverse; align-items: stretch; }
+	.gr-pop .gn-plain { margin-inline-start: 0; }
 }

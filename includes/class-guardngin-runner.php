@@ -154,7 +154,7 @@ class GuardNgin_Runner {
 			'rocket_real' => 'GuardNgin_Rocket_Look',
 			'gallery'     => 'GuardNgin_Rocket_Look',
 		),
-		'content'  => array( 'idle' => 'GuardNgin_Idle' ),
+		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look' ),
 		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
 	);
 
@@ -173,7 +173,7 @@ class GuardNgin_Runner {
 			'hacked'       => 'Signs of a hack',
 			'files'        => 'Files',
 			'speed'        => 'Speed',
-			'pictures'     => 'Pictures',
+			'pictures'     => 'Images',
 			'settings'     => 'WordPress settings',
 			'housekeeping' => 'Housekeeping',
 			'email'        => 'Email records',

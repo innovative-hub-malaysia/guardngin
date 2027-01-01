@@ -220,12 +220,14 @@ pictures( 'B4 visitors', static function () use ( $P ) {
 	$file = picture( 'a.jpg', 900, 700, 97 );
 	$was  = md5_file( $file );
 	foreach ( array( 'a visitor' => array( 0, array(), '0' ), 'a customer' => array( 20, array( 'read' ), '20' ), 'the picture of a visitor, sizes made again by staff' => array( 1, array( 'upload_files' ), '0' ), 'of a customer' => array( 1, array( 'upload_files' ), '20' ), 'a form that writes under the name of staff' => array( 0, array(), '1' ) ) as $name => $x ) {
+		is_file( "$file.webp" ) && unlink( "$file.webp" );
 		attachment( 5, 'a.jpg' );
 		$GLOBALS['posts'][5]['post_author'] = $x[2];
 		$GLOBALS['stub_user']               = array( 'id' => $x[0], 'caps' => $x[1] );
 		$P::uploaded( array(), 5 );
 		$P::run();
-		same( "pictures B4 $name", array( $was, false, '' ), array( md5_file( $file ), is_file( "$file.webp" ), get_post_meta( 5, $P::QUEUE ) ) );
+		// A picture without an author: no copy for a visitor who sends it, and one when somebody of the website works with it.
+		same( "pictures B4 $name", array( $was, 1 === $x[0] && '0' === $x[2], '' ), array( md5_file( $file ), is_file( "$file.webp" ), get_post_meta( 5, $P::QUEUE ) ) );
 	}
 	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'upload_files' ) );
 	$P::uploaded( array(), 5 );

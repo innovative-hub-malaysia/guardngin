@@ -114,10 +114,10 @@ group( 'output: only whole pages for visitors', static function () {
 	$GLOBALS['options'] = array( 'guardngin_out_https' => '1' );
 	$O::init();
 	same( 'init: on', array( true, false ), array( isset( $GLOBALS['hooks']['template_redirect'] ), isset( $GLOBALS['hooks']['the_content'] ) ) );
-	$html = '<img src="http://www.example.com/a.jpg">';
-	same( 'page: changed', '<img src="https://www.example.com/a.jpg">', $O::page( $html, $whole ) );
+	$html = '<!DOCTYPE html><img src="http://www.example.com/a.jpg">'; // lane zoom: only a whole page.
+	same( 'page: changed', '<!DOCTYPE html><img src="https://www.example.com/a.jpg">', $O::page( $html, $whole ) );
 	same( 'page: in pieces, not touched', array( $html, $html, $html ), array( $O::page( $html, PHP_OUTPUT_HANDLER_START ), $O::page( $html, 0 ), $O::page( $html, PHP_OUTPUT_HANDLER_FINAL ) ) );
-	same( 'page: very large, not touched', 'http', substr( $O::page( str_repeat( ' ', $O::LARGEST ) . $html, $whole ), $O::LARGEST + 10, 4 ) );
+	same( 'page: very large, not touched', 'http', substr( $O::page( str_repeat( ' ', $O::LARGEST ) . $html, $whole ), $O::LARGEST + 25, 4 ) );
 	$level = ob_get_level();
 	foreach ( array( 'is_admin', 'is_feed', 'is_robots', 'is_trackback', 'is_preview', 'is_customize_preview' ) as $what ) {
 		$GLOBALS['now_is'] = array( $what => true );
@@ -137,7 +137,7 @@ group( 'output: only whole pages for visitors', static function () {
 	$O::start();
 	echo $html;
 	ob_end_flush();
-	same( 'start: a page', '<img src="https://www.example.com/a.jpg">', ob_get_clean() );
+	same( 'start: a page', '<!DOCTYPE html><img src="https://www.example.com/a.jpg">', ob_get_clean() );
 	$on->setValue( null, array() );
 	$GLOBALS['options'] = $old;
 	$GLOBALS['hooks']   = $hooks;

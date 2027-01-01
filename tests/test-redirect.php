@@ -174,6 +174,21 @@ function redirect_row( $more = array() ) {
 	return (object) ( $more + array( 'id' => 1, 'old' => '/a/', 'new' => '/b/', 'kind' => 'one', 'code' => 301, 'query' => 'any', 'strict' => 0, 'early' => 0, 'place' => 0, 'active' => 1, 'okay' => '' ) );
 }
 
+/**
+ * A part of the page in wp-admin.
+ *
+ * @param string $part Name of the function.
+ * @param mixed  ...$with What it gets.
+ * @return string HTML.
+ */
+function redirect_page( $part, ...$with ) {
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
+	$f = new ReflectionMethod( 'GuardNgin_Redirect_Page', $part );
+	PHP_VERSION_ID < 80100 && $f->setAccessible( true );
+	return $f->invoke( null, ...$with );
+}
+
 $gn_db = $GLOBALS['wpdb'];
 isset( $GLOBALS['uploads'] ) || $GLOBALS['uploads'] = ABSPATH . 'uploads';
 foreach ( array( ABSPATH . 'wp-admin/includes/plugin.php', WP_PLUGIN_DIR . '/redirection/redirection.php' ) as $gn_file ) {
@@ -401,6 +416,50 @@ group( 'redirect: change and delete', static function () {
 	}
 	redirect_add( '/über/', '/n1/' );
 	same( 'search', array( 1, 1, 1 ), array( $l::find( array( 'search' => 'über' ) )['total'], $l::find( array( 'search' => 'https://www.example.com/n1/' ) )['total'], $l::find( array( 'only' => 'on', 'search' => 'ber' ) )['total'] ) );
+} );
+
+group( 'redirect: what a person does stands in History', static function () {
+	redirect_new( array( '/n1/' => 200, '/n2/' => 200 ) );
+	$T = 'GuardNgin_Redirect_Test';
+	$E = 'GuardNgin_Events';
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
+	$new = static function () use ( $E ) {
+		static $at = 0;
+		$all = array_slice( get_option( $E::OPTION, array() ), $at );
+		$at += count( $all );
+		return array_map( static function ( $e ) use ( $E ) {
+			return array( $e['type'], $e['id'], $e['title'], $E::more( $e ) );
+		}, $all );
+	};
+	$GLOBALS['options'][ $E::OPTION ] = array();
+	foreach ( array( 'a', 'b', 'c' ) as $n ) {
+		redirect_add( "/$n/", '/n1/' );
+	}
+	$new();
+	$T::change( 1, array( 'new' => '/n2/' ) );
+	same( 'history: changed, with the addresses of before', array( array( 'guard', 'redirect-changed', 'A redirect was changed', '/a/ > /n2/, before: /a/ > /n1/' ) ), $new() );
+	$T::change( 1, array( 'new' => '/nowhere/' ) );
+	$T::change( 1, array( 'note' => 'Only a note' ) );
+	same( 'history: nothing for one that was not saved, and nothing for a note', array(), $new() );
+	$T::change( 1, array( 'active' => false ) );
+	$T::change( 1, array( 'active' => false ) );
+	$T::change( 1, array( 'active' => true ) );
+	same( 'history: off once, and on', array( array( 'guard', 'redirect-off', 'A redirect was switched off', '/a/ > /n2/' ), array( 'guard', 'redirect-on', 'A redirect was switched on', '/a/ > /n2/' ) ), $new() );
+	same( 'history: deleted', array( 1, 0, array( array( 'guard', 'redirect-gone', 'A redirect was deleted', '/a/ > /n2/' ) ) ), array( $T::remove( array( 1 ) ), $T::remove( array( 1 ) ), $new() ) );
+	same( 'history: many are one line', array( 2, array( array( 'guard', 'redirect-gone', 'Redirects were deleted: 2', '/b/ > /n1/, /c/ > /n1/' ) ) ), array( $T::remove( array( 2, 3, 99 ) ), $new() ) );
+	for ( $i = 1; $i < 11; $i++ ) {
+		redirect_add( "/m$i/", '/n1/' );
+	}
+	$new();
+	$T::remove( array_column( GuardNgin_Redirect_List::find()['rows'], 'id' ) );
+	same( 'history: very many are not a long line', array( 'Redirects were deleted: 10', 1 ), array( ( $all = $new() )[0][2], preg_match( '~^(?:/m\d+/ > /n1/, ){8}and 2 more$~', $all[0][3] ) ) );
+	$e = get_option( $E::OPTION );
+	same( 'history: who did it', 'user1', end( $e )['user'] );
+	// The same way for the page and for the command interface, so neither forgets it.
+	foreach ( array( 'admin/class-guardngin-redirect-page.php', 'includes/class-guardngin-redirect-rest.php' ) as $f ) {
+		same( "history: $f", array( 0, true ), array( substr_count( file_get_contents( GUARDNGIN_DIR . $f ), 'Redirect_List::remove(' ), 0 < substr_count( file_get_contents( GUARDNGIN_DIR . $f ), 'GuardNgin_Redirect_Test::remove(' ) ) );
+	}
+	same( 'history: deleting asks first, in our own pop-up', 1, preg_match( "~guardnginPop\.\w+\([^;]*Delete this redirect~s", file_get_contents( GUARDNGIN_DIR . 'assets/redirects.js' ) ) );
 } );
 
 group( 'redirect: PHP is killed in the middle', static function () {
@@ -794,7 +853,7 @@ group( 'redirect: the points about addresses that are not found', static functio
 	$r = $is();
 	same( 'the ids', array( 'content-404-page', 'content-404', 'redirect-suggest' ), array_keys( $r ) );
 	$last = gmdate( 'Y-m-d', time() - 20 * DAY_IN_SECONDS );
-	$want = "ask Missing on pages of this website: 1 | Nothing is at /old-price/, and the page \"Prices\" names it (15 times, last on $last). Open the page, and put the right picture or link there.";
+	$want = "ask Missing on pages of this website: 1 | Nothing is at /old-price/, and the page \"Prices\" names it (15 times, last on $last). Open the page, and put the right image or link there.";
 	same( 'a link on an own page: the same point as with the plugin Redirection', $want, $say( $r['content-404-page'], $want ) );
 	same( 'a suggestion', 'ask Addresses for which GuardNgin has a suggestion: 1 | /about.html (14).', $r['redirect-suggest'] );
 	same( 'what is over is not in it, and what was asked for only some times', 'ask Addresses that visitors do not find: 1 | /nobody-knows/ (16).', $say( $r['content-404'], 'ask Addresses that visitors do not find: 1 | /nobody-knows/ (16).' ) );
@@ -1278,15 +1337,7 @@ group( 'redirect: what Redirection has', static function () {
 group( 'redirect: after the move', static function () {
 	$m    = 'GuardNgin_Redirect_Move';
 	$page = static function () {
-		require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
-		if ( ! function_exists( 'number_format_i18n' ) ) {
-			function number_format_i18n( $n ) {
-				return number_format( $n );
-			}
-		}
-		$f = new ReflectionMethod( 'GuardNgin_Redirect_Page', 'other' );
-		PHP_VERSION_ID < 80100 && $f->setAccessible( true );
-		return wp_strip_all_tags( str_replace( '</p>', ' ', $f->invoke( null ) ) );
+		return wp_strip_all_tags( str_replace( '</p>', ' ', redirect_page( 'other' ) ) );
 	};
 	$has  = static function ( $text, $part ) {
 		return false !== strpos( $text, $part ) ? $part : $text;
@@ -1930,6 +1981,130 @@ group( 'redirect: the move', static function () {
 	$r                       = $run();
 	$GLOBALS['server']       = $old;
 	same( 'back', array( false, 'one', 0, 'stuck', '301 https://www.example.com/n1/' ), array( $r['ok'], $m::here(), GuardNgin_Redirects::state()['n'], $m::state()['phase'], redirect_to( '/a/' ) ) );
+} );
+
+group( 'redirect: the page', static function () {
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
+	$open                 = static function () {
+		ob_start();
+		redirect_page( 'page' );
+		return ob_get_clean();
+	};
+	$rows = static function ( $html ) {
+		preg_match_all( '~<summary class="gn-row">(.*?)</summary>~s', $html, $m );
+		return array_map( static function ( $row ) {
+			return trim( preg_replace( '~\s+~', ' ', wp_strip_all_tags( str_replace( '</span>', ' ', $row ) ) ) );
+		}, $m[1] );
+	};
+	// Empty.
+	redirect_new( array( '/n1/' => 200, '/n2/' => 200 ) );
+	$html = $open();
+	same( 'page: empty', array( 1, 1, 1 ), array( substr_count( $html, 'No redirects yet. When you change the address of a page, GuardNgin makes one by itself.' ), substr_count( $html, '<form id="gr-find" class="gr-find gr-js" role="search" hidden>' ), substr_count( $html, 'class="gn-btn gn-main gr-js" data-gr="new" aria-haspopup="dialog">New redirect</button>' ) ) );
+	same( 'page: the list comes before the missing pages', true, strpos( $html, 'id="gr-list"' ) < strpos( $html, 'Pages not found' ) );
+	$seen = explode( '<template', $html );
+	same( 'page: the form is not on it, only in the pop-up', array( 0, 1, 1 ), array( substr_count( $seen[0], 'name="old"' ), substr_count( $seen[1], 'name="old"' ), substr_count( $seen[1], '<textarea name="text"' ) ) );
+	same( 'page: what is not there any more', 0, preg_match( '~Innovative Hub|When GuardNgin goes|Delete the list|admin-post\.php~', $html ) );
+	same( 'page: old and new address, the rest is folded', array( array( 'old', 'new' ), array( 'kind', 'code', 'note' ) ), array_map( static function ( $part ) {
+		preg_match_all( '~ name="(\w+)"~', $part, $m );
+		return $m[1];
+	}, explode( 'More options', explode( '</form>', $seen[1] )[0] ) ) );
+	// Three.
+	redirect_add( '/a/', '/n1/', array( 'note' => 'Flyer & "menu"' ) );
+	redirect_add( '/b/', '/n2/', array( 'kind' => 'all', 'code' => 302, 'made' => 'slug' ) );
+	redirect_add( '/c/', 'https://other.test/x/', array(), array( 'other' ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET visits = 1, last = '2026-12-03 10:00:00' WHERE old = '/a/'" );
+	$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET visits = 1200, active = 0 WHERE old = '/b/'" );
+	$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET fault = 'dead' WHERE old = '/c/'" );
+	$html = redirect_page( 'table', '', '', 1 );
+	same( 'page: a row has the two addresses and the visits', array( '/c/ Does not open to https://other.test/x/ No visit yet', '/b/ Off to /n2/ 1,200 visits', '/a/ to /n1/ 1 visit' ), $rows( $html ) );
+	same( 'page: the rest is under it', array( 1, 1, 1, 1 ), array( substr_count( $html, '<p>For good. The last visit was on 3 Dec 2026.</p><p>Note: Flyer &amp; &quot;menu&quot;</p>' ), substr_count( $html, '<p>For some time. Everything below it too. Made when an address was changed.</p>' ), substr_count( $html, '<p><b>The new address does not open.</b></p>' ), substr_count( $html, 'selected>For some time (302)' ) ) );
+	same( 'page: three need no number and no search', array( 0, false ), array( substr_count( $html, 'gr-pages' ), redirect_page( 'many' ) ) );
+	same( 'page: nothing found is not "none"', array( 1, 1 ), array( substr_count( redirect_page( 'table', 'zzz', '', 1 ), 'Nothing found.' ), substr_count( redirect_page( 'table', '', 'fault', 1 ), '1 redirect<' ) ) );
+	// From 10 on.
+	$GLOBALS['wpdb']->query( "UPDATE wp_guardngin_redirects SET code = 410, new = '' WHERE old = '/c/'" );
+	same( 'page: one that answers', '/c/ Does not open Answers 410 No visit yet', $rows( redirect_page( 'table', '', '', 1 ) )[0] );
+	same( 'page: and cannot be changed', array( 0, 1 ), ( static function ( $one ) {
+		return array( substr_count( $one, 'name="old"' ), substr_count( $one, 'It can be switched off or deleted here, but not changed.' ) );
+	} )( explode( '</details>', redirect_page( 'table', '/c/', '', 1 ) )[0] ) );
+	for ( $i = 4; $i < 10; $i++ ) {
+		redirect_add( "/x$i/", '/n1/' );
+	}
+	same( 'page: nine, no search', array( 1, 9 ), array( substr_count( $open(), 'role="search" hidden>' ), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_guardngin_redirects' ) ) );
+	redirect_add( '/x10/', '/n1/' );
+	same( 'page: ten, with search', array( 0, 1 ), array( substr_count( $open(), 'role="search" hidden>' ), substr_count( redirect_page( 'table', '', '', 1 ), '10 redirects<' ) ) );
+	// The places of the pages.
+	$pages = new ReflectionProperty( 'GuardNgin_UI', 'pages' );
+	PHP_VERSION_ID < 80100 && $pages->setAccessible( true );
+	$keep = $pages->getValue();
+	$pages->setValue( null, array() );
+	GuardNgin_Admin::init();
+	GuardNgin_Redirect_Page::init();
+	GuardNgin_UI::add( 'last', array( 'title' => 'Last', 'cap' => 'manage_options', 'show' => '__return_true', 'after' => 'nowhere' ) );
+	$GLOBALS['subs'] = array();
+	GuardNgin_UI::menu();
+	same( 'page: the order of the tabs and of the menu', array( array( 'dashboard', 'redirects', 'history', 'last' ), array( 'Dashboard', 'Redirects', 'History', 'Last' ) ), array( array_keys( GuardNgin_UI::pages() ), array_column( $GLOBALS['subs'], 2 ) ) );
+	same( 'page: no door for a file any more', false, isset( $GLOBALS['hooks']['admin_post_guardngin_redirects'] ) );
+	$pages->setValue( null, $keep );
+} );
+
+group( 'redirect: who may press a button', static function () {
+	require_once GUARDNGIN_DIR . 'admin/class-guardngin-redirect-page.php';
+	$P     = 'GuardNgin_Redirect_Page';
+	$press = static function ( $post, $how = '' ) use ( $P ) {
+		return gn_press( array( $P, 'ajax' ), $P::SLUG, $post, $how );
+	};
+	redirect_new( array( '/n1/' => 200, '/n2/' => 200 ) );
+	redirect_add( '/a/', '/n1/' );
+	$id   = (int) $GLOBALS['wpdb']->get_var( 'SELECT id FROM wp_guardngin_redirects' );
+	$is   = static function () {
+		return array_column( GuardNgin_Redirect_Out::lines( GuardNgin_Redirect_Out::csv() ), 'new', 'old' );
+	};
+	$was  = $is();
+	$more = wp_json_encode( array( array( 'old' => '/b/', 'new' => '/n2/' ) ) );
+	$all  = array(
+		'list'   => array( 'what' => 'list' ),
+		'add'    => array( 'what' => 'add', 'list' => $more ),
+		'change' => array( 'what' => 'change', 'id' => (string) $id, 'list' => wp_json_encode( array( 'new' => '/n2/' ) ) ),
+		'remove' => array( 'what' => 'remove', 'id' => (string) $id ),
+	);
+	same( 'may: one redirect is there', 1, count( $was ) );
+	foreach ( array( 'key' => 'without the key', 'wrong' => 'the key of another page', 'right' => 'without the right', 'get' => 'an address' ) as $how => $say ) {
+		foreach ( $all as $name => $post ) {
+			same( "may: $name, $say", array( array( false, 'Not allowed. Load the page again.', 403 ), $was ), array( $press( $post, $how ), $is() ) );
+		}
+	}
+	$r = $press( $all['list'] );
+	same( 'may: all right, the list', array( true, 1 ), array( $r[0], substr_count( $r[1]['html'], '<b>/a/</b>' ) ) );
+	same( 'may: all right, one more', array( true, 2 ), array( $press( $all['add'] )[0], count( $is() ) ) );
+	same( 'may: all right, changed', true, $press( $all['change'] )[0] );
+	same( 'may: all right, deleted', array( array( true, array( 'message' => 'Deleted.' ), 200 ), 1 ), array( $press( $all['remove'] ), count( $is() ) ) );
+} );
+
+group( 'redirect: the list on the command line', static function () {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	$say = static function ( $assoc ) {
+		WP_CLI::$out = '';
+		try {
+			( new GuardNgin_CLI() )->redirects( array(), $assoc );
+		} catch ( Exception $e ) {
+			return 'no: ' . $e->getMessage();
+		}
+		return WP_CLI::$out;
+	};
+	redirect_new( array( '/n1/' => 200 ) );
+	same( 'command: an empty list', 'old,new,code,kind,on,visits,last visit,note', $say( array( 'export' => 'csv' ) ) );
+	redirect_add( '/a/', '/n1/', array( 'note' => 'x' ) );
+	redirect_add( '/b/', '/n1/' );
+	foreach ( array( 'csv', 'htaccess', 'redirection' ) as $as ) {
+		same( "command: $as", rtrim( GuardNgin_Redirect_Out::$as() ), $say( array( 'export' => $as ) ) );
+	}
+	same( 'command: both are in it', array( 2, 2, 2 ), array( count( GuardNgin_Redirect_Out::lines( $say( array( 'export' => 'csv' ) ) ) ), substr_count( $say( array( 'export' => 'htaccess' ) ), 'RewriteRule' ), count( json_decode( $say( array( 'export' => 'redirection' ) ), true )['redirects'] ) ) );
+	foreach ( array( array(), array( 'export' => 'lines' ), array( 'export' => true ) ) as $assoc ) {
+		same( 'command: not without a name that it knows, ' . wp_json_encode( $assoc ), 0, strpos( $say( $assoc ), 'no: Say which one: --export=csv' ) );
+	}
+	$GLOBALS['wpdb']->refuse = 'ORDER BY id LIMIT 500';
+	same( 'command: no answer of the database is no empty list', 0, strpos( $say( array( 'export' => 'csv' ) ), 'no: The database gave no answer' ) );
+	$GLOBALS['wpdb']->refuse = '';
 } );
 
 unset( $GLOBALS['server'], $GLOBALS['links'], $GLOBALS['term_links'], $GLOBALS['site'] );

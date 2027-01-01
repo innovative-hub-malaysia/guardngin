@@ -2,10 +2,13 @@
 /**
  * Small repairs in the finished page: what a visitor gets is changed, the pages, settings and files of the website stay as they are.
  *
- * Three switches, each an option of its own, so that "Undo" of a fix takes back exactly one of them:
+ * Five switches, each an option of its own, so that "Undo" of a fix takes back exactly one of them:
  * https  = files of this website that a page loads with http:// are loaded with https://
  * still  = the first section of the home page appears without its animation (Divi), the number of that page is the value
  * videos = a video that does not play by itself is loaded when somebody plays it
+ * access = two fingers can make the page larger, and screen readers find the content and the names of buttons, see GuardNgin_Output_Access.
+ *          2 = without the first one
+ * robot  = Divi does not load the spam check of Google that no form uses, see GuardNgin_Output_Robot
  *
  * The change happens before a page cache saves the page, so it costs nothing for the next visitor. When something is not clear,
  * the page goes out as it came. Without a switch nothing of this runs. GuardNgin_Output_Fix turns the switches on and tests them.
@@ -20,13 +23,16 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Output {
 
-	const SWITCHES = array( 'https' => 'guardngin_out_https', 'still' => 'guardngin_out_still', 'videos' => 'guardngin_out_videos' );
+	const SWITCHES = array( 'https' => 'guardngin_out_https', 'still' => 'guardngin_out_still', 'videos' => 'guardngin_out_videos', /* lane zoom */ 'access' => 'guardngin_out_access', 'robot' => 'guardngin_out_robot' );
 
 	/** Files that a page loads. */
 	const FILES = 'jpe?g|png|gif|webp|avif|svg|ico|bmp|css|js|woff2?|ttf|otf|eot|mp4|m4v|webm|ogv|mov|mp3|m4a|ogg|wav|vtt|pdf';
 
 	/** A page larger than this goes out as it came. */
 	const LARGEST = 5000000;
+
+	/** Timer: a plugin was switched off or deleted some minutes ago, see GuardNgin_Output_Gone. */
+	const GONE = 'guardngin_plugin_gone'; // lane zoom
 
 	/** What is on in this request: name => value. @var array */
 	private static $on = array();
@@ -50,7 +56,25 @@ class GuardNgin_Output {
 		}
 		// Every saved page says if Google may show it.
 		add_action( 'update_option_blog_public', GuardNgin_Quiet::hook( array( __CLASS__, 'fresh' ) ), 10, 0 );
-		if ( isset( self::$on['https'] ) || isset( self::$on['videos'] ) ) {
+		// lane zoom.
+		add_action( self::GONE, GuardNgin_Quiet::hook( array( __CLASS__, 'clear' ) ) );
+		add_action( 'activated_plugin', GuardNgin_Quiet::hook( array( __CLASS__, 'came' ) ) );
+		add_action( 'rocket_after_clean_domain', GuardNgin_Quiet::hook( array( __CLASS__, 'emptied' ) ) );
+		if ( isset( self::$on['robot'] ) && GuardNgin_Quiet::load( 'output-robot' ) ) {
+			GuardNgin_Output_Robot::init();
+		}
+		if ( isset( self::$on['access'] ) ) {
+			// WP Rocket leaves the small script behind the line "viewport" where it is: the first one is for the delay, the other for one file of all.
+			foreach ( array( 'rocket_delay_js_exclusions' => 'guardngin-zoom', 'rocket_excluded_inline_js_content' => 'guardngin_zoom' ) as $filter => $word ) {
+				add_filter(
+					$filter,
+					static function ( $list ) use ( $word ) {
+						return is_array( $list ) ? array_merge( $list, array( $word ) ) : $list;
+					}
+				);
+			}
+		}
+		if ( isset( self::$on['https'] ) || isset( self::$on['videos'] ) || isset( self::$on['access'] ) ) {
 			add_action( 'template_redirect', GuardNgin_Quiet::hook( array( __CLASS__, 'start' ) ), -1000 );
 		}
 		if ( isset( self::$on['still'] ) ) {
@@ -96,19 +120,85 @@ class GuardNgin_Output {
 	public static function page( $html, $phase ) {
 		// Something sends the page in pieces: a piece can end in the middle of a script.
 		$whole = PHP_OUTPUT_HANDLER_START | PHP_OUTPUT_HANDLER_FINAL;
-		if ( ( $phase & $whole ) !== $whole || strlen( $html ) > self::LARGEST ) {
-			return $html;
-		}
-		foreach ( headers_list() as $line ) {
+		return ( $phase & $whole ) === $whole && strlen( $html ) <= self::LARGEST && self::is_page( $html ) ? self::repaired( $html, headers_list() ) : $html;
+	}
+
+	/**
+	 * Is this a whole page? Data, a list for other programs and a part of a page can hold HTML too, and some plugins send them as "text/html".
+	 *
+	 * @param string $html What goes out.
+	 * @return bool
+	 */
+	public static function is_page( $html ) { // lane zoom
+		return 1 === preg_match( '~^(?:\xEF\xBB\xBF|\s++|<!--(?:[^-]++|-(?!->))*+-->)*+<(?:!doctype\s++html|html)(?=[\s>])~i', $html );
+	}
+
+	/**
+	 * A whole page, with what is switched on.
+	 *
+	 * @param string $html  Page.
+	 * @param array  $lines Headers of the answer.
+	 * @return string
+	 */
+	public static function repaired( $html, $lines ) { // lane zoom
+		$rule = '';
+		foreach ( $lines as $line ) {
 			if ( preg_match( '~^content-length:|^content-encoding:|^content-type:(?!\s*text/html)~i', $line ) ) {
 				return $html;
 			}
+			$rule .= 0 === stripos( $line, 'content-security-policy:' ) ? substr( $line, 24 ) . ',' : ''; // lane zoom
 		}
 		try {
-			return self::change( $html, isset( self::$on['https'] ), isset( self::$on['videos'] ) );
+			$html = self::change( $html, isset( self::$on['https'] ), isset( self::$on['videos'] ) );
+			// lane zoom.
+			if ( isset( self::$on['access'] ) && GuardNgin_Quiet::load( 'output-access' ) ) {
+				$html = GuardNgin_Output_Access::change( $html, '2' !== (string) self::$on['access'] && GuardNgin_Output_Access::may( $rule ) );
+			}
 		} catch ( Throwable $e ) {
 			return $html;
 		}
+		return $html;
+	}
+
+	/**
+	 * May something be saved? Not when GuardNgin only looks, and not when it was switched off or deleted in this request.
+	 *
+	 * @return bool
+	 */
+	public static function may_save() { // lane zoom
+		return ! ( defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ) && ! GuardNgin_Quiet::over();
+	}
+
+	/**
+	 * A plugin was switched off or deleted.
+	 *
+	 * @param string $file Plugin.
+	 */
+	public static function gone( $file ) {
+		self::may_save() && GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::plugin( $file );
+	}
+
+	/**
+	 * A plugin is on again.
+	 *
+	 * @param string $file Plugin.
+	 */
+	public static function came( $file ) {
+		self::may_save() && GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::on( $file );
+	}
+
+	/** Some minutes after one has gone. */
+	public static function clear() {
+		self::may_save() && GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::clear();
+	}
+
+	/**
+	 * WP Rocket has emptied its saved pages.
+	 *
+	 * @param string $lang Only the pages of this language.
+	 */
+	public static function emptied( $lang = '' ) {
+		self::may_save() && GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::emptied( $lang );
 	}
 
 	/**

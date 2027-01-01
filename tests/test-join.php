@@ -352,7 +352,7 @@ group( 'join: other ways in the database', static function () {
 	} );
 	same( 'old copy: nobody is known', array( true, array() ), array( $W::alarm(), $W::approved() ) );
 	list( , $news, $h ) = round_of_night();
-	same( 'old copy: an alarm', array( 1, 1 ), array( substr_count( implode( ' ', $news ), 'watch-picture urgent' ), substr_count( $h['detail'], 'an old picture of the website was put back' ) ) );
+	same( 'old copy: an alarm', array( 1, 1 ), array( substr_count( implode( ' ', $news ), 'watch-picture urgent' ), substr_count( $h['detail'], 'an old state of the website was put back' ) ) );
 
 	// Taken back today, and the name put into the list again before the night.
 	old_site( array( 1 => 'anna', 2 => 'ben' ), array( 'anna', 'ben' ) );
@@ -623,7 +623,8 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 		}
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
-	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
+	same( 'kept: found', array( true, 12 + 1 /* lane redirect: MOVE */ + 1 /* lane zoom: GONE */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );
@@ -707,6 +708,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	$may = array(
 		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.mend: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
 		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
+		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Https|schedule.leave: Includes',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.feels: Tools|schedule.may: Lock|schedule.may: Steps|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane redirect
@@ -721,7 +723,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'admin/class-guardngin-ui.php' ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	$never = array();

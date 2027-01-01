@@ -13,13 +13,15 @@
 - [ ] With the keyboard only: every row opens, the focus can be seen, and after a click it does not jump to the top
 - [ ] "Copy message" on a website with https, and on one without: the text is in the clipboard, or it is marked
 - [ ] Every button that does something asks in our own pop-up, never in a window of the browser. Escape closes it and nothing happens. The keyboard is at the button for "Turn off" and "Ignore", and at "Cancel" for everything that deletes or has no Undo. On a phone both buttons can be reached
+- [ ] Overview, Recommendations and Images: reload, the back button and a copied address stay at the place. The menu has the number of recommendations, and nothing when there are none. At 390 and 360 px all three are in one line without scrolling
+- [ ] "Make the rest now": the number goes up without loading the page again, also after the page was closed. "Stop" stops it, and nothing goes on before the next night. Start a backup of UpdraftPlus meanwhile: it waits and says so. Everything done: no button
 - [ ] "All areas": one row for each of the 17 areas with its drawing and its word. A row opens a panel, Escape and the cross close it, and the keyboard is back at the row. Without JavaScript the row opens in its place
-- [ ] Only notices: the face and "All caught up!", and nothing under "Notice" asks the reader to do something: open each row, and its area too. `wp guardngin check` still has "Ask the hosting company"
+- [ ] Only notices and recommendations: the face and "All caught up!", and nothing under "Notice" asks the reader to do something: open each row, and its area too. `wp guardngin check` still has "Ask the hosting company"
 - [ ] Write a point `files-not-finished-1` with status `ask` into the results: "Nothing to do" with the clock, "Not everything is checked in Files.", the area says "Not finished". Ignore it: still no face
-- [ ] "the client" stands nowhere on the page, only in the row with the ideas
+- [ ] "the client" stands nowhere on the page, only in the place Recommendations
 - [ ] Start a check and cut the connection: "Please check again" with the button in dark blue, every good area says "Was good". After the next check all is as before
 - [ ] History: each place, each filter and each time, also with the back button, with a copied address and without JavaScript. Under "Website changes" a person, a file, an address and a plugin have their own drawing
-- [ ] The menu of WordPress has Dashboard, History and Redirects under GuardNgin, and marks the one that is open
+- [ ] The menu of WordPress has Dashboard, Redirects and History under GuardNgin, in this order as the tabs, and marks the one that is open
 - [ ] Another colour scheme in the profile of the user: only the menu of WordPress changes
 - [ ] The words of the points are those of the word list: `php tests/make-words.php <words.md>` changes nothing
 - [ ] The tests with the word list and with the list of private words, `GUARDNGIN_WORDS=<file> GUARDNGIN_PRIVATE_WORDS=<file> php tests/run.php`: 0 failed and no line with SKIPPED. Neither list is in this repository
@@ -112,18 +114,18 @@
 - [ ] An editor cannot open the page, a visitor cannot use the AJAX actions
 - [ ] Deactivate: no timer stays. Delete: no `guardngin` option stays, on every site of a network
 - [ ] `wp plugin uninstall guardngin --deactivate`: no `guardngin` option stays, nothing new in `debug.log`
-- [ ] The morning after a night with old pictures: the dashboard has the number of that night, and "About N more nights" when some wait
+- [ ] The morning after a night with old images: the dashboard has the number of that night, and "About N more nights" when some wait
 - [ ] More than 25 MB of copies in one night: 2 to 4 large proofs, about 100 MB of copies at most, never less than 50 MB free. `wp guardngin pictures` says what was written
-- [ ] Page cache on, nobody visits the website, one uncached request at night: the round ends within minutes and the old pictures work until they are done or the night is over. `wp guardngin log` has no "did not finish"
+- [ ] Page cache on, nobody visits the website, one uncached request at night: the round ends within minutes and the old images work until they are done or the night is over. `wp guardngin log` has no "did not finish"
 - [ ] An update of GuardNgin in the middle of a round at night: the round comes again with the first visitor after 1 to 3 minutes
-- [ ] Three websites of one hosting account, updated at the same time at night, old pictures wait on all: only one of them works at a time, and no page is more than a second slower than without GuardNgin
+- [ ] Three websites of one hosting account, updated at the same time at night, old images wait on all: only one of them works at a time, and no page is more than a second slower than without GuardNgin
 - [ ] New login keys with WP Rocket: opening a page clears nothing, the timer does it once
 - [ ] Upload a large JPG and a transparent PNG, run the timer: copies are there, the original is the same. Second run: nothing changes
-- [ ] Replace a picture under the same name: the website shows the new one. Send a picture through a form as a visitor: it gets no copy
-- [ ] Delete the picture: its copies are gone
-- [ ] Full disk, broken picture: the original is the same, the check reports it
+- [ ] Replace an image under the same name: the website shows the new one. Send an image through a form as a visitor: it gets no copy
+- [ ] Delete the image: its copies are gone
+- [ ] Full disk, broken image: the original is the same, the check reports it
 - [ ] Apache or LiteSpeed: after the first round browsers get `.webp` for a JPG, an old browser (`Accept: image/jpeg`) gets the JPG, both 200. A name with a space too
-- [ ] "Refuse PHP files in uploads" runs by itself in the round: a `.php` name in uploads answers 403, a picture 200. Undo of one rule keeps the other, and the next round does not write it again: the point has a button and says why
+- [ ] "Refuse PHP files in uploads" runs by itself in the round: a `.php` name in uploads answers 403, an image 200. Undo of one rule keeps the other, and the next round does not write it again: the point has a button and says why
 - [ ] A server that ignores `.htaccess` (`php -S`, nginx), and one that answers 500 (`AllowOverride AuthConfig`): the file is as before, no copies are made, one calm Info line
 - [ ] Kill PHP during the test: a minute later the first visitor brings the old file back
 - [ ] A rule against hotlinks in the main `.htaccess`: the first round writes nothing, the point names the lines, the button asks first
@@ -144,17 +146,17 @@
 - [ ] `wp guardngin keep <id> "<reason>"` for a yellow point: "Ignored" and the reason on the dashboard. For `security-admins`: refused
 - [ ] Email: "No change since", no question. Change a letter in the option `guardngin_mail_servers`: a question with the old and the new mail server and both dates
 - [ ] All-In-One Security with its firewall: "Only known PHP files in uploads: 2 (All-In-One Security)", no question
-- [ ] Redirection plugin, a picture taken out of uploads, its page opened four times: the point names the page and the picture, and there is no word about a redirect for it. Picture back: gone after "Check again"
+- [ ] Redirection plugin, an image taken out of uploads, its page opened four times: the point names the page and the image, and there is no word about a redirect for it. Image back: gone after "Check again"
 - [ ] robots.txt and sitemap are two points in Content. A sitemap with an address that answers 404: the point names it. "Discourage search engines" is on: calm words
-- [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not in "Addresses that visitors do not find". A broken link on a page of the website is
-- [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP picture with the name `.jpg`: no point
+- [ ] Open `/news-sitemap.xml` and `/tel:123` as a visitor: they are not under "Pages not found" in GuardNgin > Redirects. A broken link on a page of the website is
+- [ ] A text file with the name `logo.png` in the media library: a point with its name. A WebP image with the name `.jpg`: no point
 - [ ] A PHP error of a command on the server: "Serious PHP errors" does not count it, the text says how many of them there are. An error in a plugin whose name has "wp-cli" in it counts, and one in a timed job that `wp cron event run` started. The same with WP-CLI as plain files (WP Toolkit of cPanel)
 - [ ] Mail login refused, then an email that goes out: the refused ones are an Info line, and one line in History. An address that was refused after that is still a question. A form was sent while it was refused: a question with the number of enquiries, and Form Vault or Flamingo has them
 - [ ] Wrong password in the mail plugin, one email: after the check "This website sends no email at all", urgent, with the name of the mail plugin. After the right password and one email it is solved
-- [ ] Another picture plugin active: no copy is made. "Switch reSmush.it off" deletes no file
+- [ ] Another image plugin active: no copy is made. "Switch reSmush.it off" deletes no file
 - [ ] Unit tests with GD and with Imagick
 - [ ] Read-only run: the database is the same before and after
-- [ ] Apache: "Check now" writes the lines for the PHP version and HSTS, `curl -I` shows them on a page from PHP, a page from the cache and a picture. Undo of the PHP lines gives the same bytes (`shasum`)
+- [ ] Apache: "Check now" writes the lines for the PHP version and HSTS, `curl -I` shows them on a page from PHP, a page from the cache and an image. Undo of the PHP lines gives the same bytes (`shasum`)
 - [ ] Apache with `AllowOverride None`, and one without `FileInfo`: the main `.htaccess` keeps its bytes and its inode, the point asks for the hosting company
 - [ ] Kill PHP (`kill -9`) right after the main `.htaccess` was written: a minute later the first visitor brings the old one back
 - [ ] HSTS on, then a second `Strict-Transport-Security` in the main `.htaccess`, in the server and in a plugin: `curl -I` never shows two, never the short one, and after "Check now" our line is out. Undo with the other one there: no `max-age=0`
@@ -178,9 +180,9 @@
 - [ ] 501 files with 664: a question first, 500 for one click, the last one with the next click, also without a new check
 - [ ] GuardNgin new on a website, no check yet: `wp guardngin fix cache-no-php` and `wp guardngin fix file-rights` do the work or say why not. "already" only when `wp-content/cache/x.php` really answers 403 and the rights are right
 - [ ] Kill PHP during the test of the rights: two minutes later it is tested again, one line with Undo
-- [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, a picture, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
+- [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, an image, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
 - [ ] The same with a page as front page and no rule for https: after the first night `curl -I` leads only the home page to https (`X-Redirect-By: WordPress`), and the point says "only on the home page". After the second night a page, a file and www too
-- [ ] The night after `force-https`, with our rules in uploads: `curl -I` with http for a picture leads to https, over https a browser that accepts WebP still gets the copy. Undo of `force-https`: `uploads/.htaccess` is as before it
+- [ ] The night after `force-https`, with our rules in uploads: `curl -I` with http for an image leads to https, over https a browser that accepts WebP still gets the copy. Undo of `force-https`: `uploads/.htaccess` is as before it
 - [ ] A host that leads http to https itself with 302 or `X-Powered-By: PHP`: the point is fine, and GuardNgin writes nothing
 - [ ] With Yoast SEO or Rank Math: the first `<loc>` of `/sitemap_index.xml` has https after the first night, and http again after Undo
 - [ ] The same with a hand-written HSTS and a www rule in the `.htaccess`: both keep their bytes, only one `Strict-Transport-Security`
@@ -209,7 +211,7 @@
 - [ ] A form of Contact Form 7 with an empty receiver: "Needs you now". A form with an empty subject: "To do"
 - [ ] Uploads on a disk with less than 100 MB: "The space of this website is almost used up" under "Needs you now", gone when there is space again
 - [ ] The home page itself answers 500: "Needs you now". Repaired: gone within the hour, also with nobody on the dashboard
-- [ ] Redirection, a page with a picture that is not there, three visits: `content-404-page`. Take the picture out and clear the page cache: `content-404-over` with the next look
+- [ ] Redirection, a page with an image that is not there, three visits: `content-404-page`. Take the image out and clear the page cache: `content-404-over` with the next look
 - [ ] An open point for our team: not under "To do" and not counted, but under "Notice" without a name of a company, in `wp guardngin check` with its status and its whole text, and in the data for reports with `who`. The same with and without a connection
 - [ ] Website on https with WP Rocket, a logo with `http://` in the settings of Divi: after the night no `http://` in `src` of the saved page, the text of the page is as before. Undo: as before, also the saved page
 - [ ] `still-start` and `videos-later`: only the first section, only videos without autoplay. Undo of both
@@ -252,21 +254,27 @@
 ## Redirects
 
 - [ ] Change the address of a page with pages below it, and open the old addresses: each one leads to its new one. Change it back: the redirect is gone
-- [ ] GuardNgin > Redirects: an old address that is a page, a new one that does not open, a circle, another website without the yes: none is saved, and the reason is there
+- [ ] GuardNgin > Redirects, "New redirect": an old address that is a page, a new one that does not open, a circle, another website without the yes: none is saved, the reason is in the window, and what was typed is still there
+- [ ] The same window only with the keyboard: Tab stays in it, Esc closes it, and the keyboard is at the button again. After "Test and save" it is gone, and the new row is marked for a moment
+- [ ] "Many at once" with one good and one bad line: the window stays and names the bad one
+- [ ] 9 redirects: no search. 10: search and filter
+- [ ] A missing address with a suggestion: its button opens the window with both addresses in it
+- [ ] `wp guardngin redirects --export=csv`, `htaccess`, `redirection`: the complete list each time
 - [ ] With a page cache: open the old address before and after a redirect is saved. The second time it leads to the new one
 - [ ] Write another website into `guardngin_redirects` with a database tool: nobody is sent there, and "Needs you now" says it after the next check. "It is all right", then another address in that row: it is there again
 - [ ] A copy of a website with Redirection: "Take over", then the same addresses give the same answers, and Redirection is off. Undo in History: it is on
 - [ ] The same, and close the page in the middle: the timer brings it to its end
+- [ ] Change a redirect, switch it off and delete it: three lines in History with both addresses and the name of who did it. Cancel in the question before deleting: it is still there
 - [ ] After the change delete Redirection by FTP: the point "Redirection is gone, but it left something behind" with one button. Without the change its tables have no button, and the point says how to keep the redirects
 - [ ] After the change delete Redirection in WordPress, install it again, and press Undo: refused, and every redirect works
-- [ ] Delete GuardNgin and install it again: the redirects are there. The same with the box ticked: they are not
+- [ ] Delete GuardNgin and install it again: the redirects are there. The same with `GUARDNGIN_REMOVE_ALL` in wp-config.php: they are not
 
-## New pictures and promises (1.5.1)
+## New images and promises (1.5.1)
 
 - [ ] A plugin that calls `wp_generate_attachment_metadata()` in every page: open 20 pages, 5 at a time, no copy is away or made again, and after some days a notice names the plugin
-- [ ] Replace a picture under the same name: after the next run of the timer browsers get the new one
-- [ ] A contact form and a missing picture in a footer of Elementor or Divi that only one kind of page shows: both points name such a page
-- [ ] Delete the timer `guardngin_pictures` while pictures wait: it is there again after the next hour, and the pictures get their copies
+- [ ] Replace an image under the same name: after the next run of the timer browsers get the new one
+- [ ] A contact form and a missing image in a footer of Elementor or Divi that only one kind of page shows: both points name such a page
+- [ ] Delete the timer `guardngin_pictures` while images wait: it is there again after the next hour, and the images get their copies
 - [ ] A form in a layout of Divi that a page shows with a shortcode, and one in a synced pattern: both are tested, none is "on no page"
 - [ ] A website with 30,000 products, and one that needs 6 seconds for a page, with 15 footers: the check of the content comes to its end, and no point says "It takes too long"
 - [ ] A gallery in the library of Divi that no page shows: no point. The same gallery in a page: a point

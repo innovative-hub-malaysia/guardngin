@@ -13,14 +13,21 @@
 		return;
 	}
 
-	// History: another time needs no button, and on a phone the place where you are can be seen.
+	// History: another time needs no button.
 	var when = root.querySelector( '.gn-when' );
 	if ( when ) {
 		when.addEventListener( 'change', function () {
 			when.submit();
 		} );
-		root.querySelector( '.gn-side' ).scrollLeft = root.querySelector( '.gn-side [aria-current]' ).offsetLeft - 60;
 	}
+	// On a phone the place where you are can be seen in the menu of the places.
+	function here() {
+		var side = root.querySelector( '.gn-side' );
+		if ( side ) {
+			side.scrollLeft = side.querySelector( '[aria-current]' ).offsetLeft - 60;
+		}
+	}
+	here();
 
 	// A short message at the bottom. It goes away by itself, but not while somebody is on it. What it says is in History too.
 	function message( text, error, key, module ) {
@@ -55,6 +62,9 @@
 		var body = new FormData();
 		body.append( 'action', 'guardngin_' + name );
 		body.append( 'nonce', gn.nonce );
+		if ( board ) {
+			body.append( 'place', board.querySelector( '[data-place]' ).getAttribute( 'data-place' ) );
+		}
 		Object.keys( data || {} ).forEach( function ( key ) {
 			body.append( key, data[ key ] );
 		} );
@@ -142,8 +152,10 @@
 		}
 		renew( board, function () {
 			board.innerHTML = data.html;
+			here();
 			recall();
 		} );
+		live();
 		if ( panel ) {
 			renew( panel.place, function () {
 				var now = area( panel.key );
@@ -152,6 +164,39 @@
 				}
 			} );
 		}
+	}
+
+	// The small copies of pictures are made now: how far they are, every few seconds, while somebody looks at the page.
+	var watch = 0;
+	function live( bad ) {
+		clearTimeout( watch );
+		if ( ! board || ! board.querySelector( '[data-live]' ) ) {
+			return;
+		}
+		watch = setTimeout( function () {
+			if ( document.hidden || busy ) {
+				live( bad );
+				return;
+			}
+			send( 'progress' ).then( function ( r ) {
+				var card = board.querySelector( '[data-live]' );
+				if ( ! card || busy ) {
+					live();
+				} else if ( r.success && r.data.card ) {
+					renew( board, function () {
+						card.outerHTML = r.data.card;
+					} );
+					card = board.querySelector( '.gn-pics' );
+					if ( card && ! card.hasAttribute( 'data-live' ) ) {
+						say( card.querySelector( '.gn-go' ) ? card.querySelector( '.gn-go p' ).textContent : '' );
+						board.querySelector( '#gn-progress' ).classList.add( 'screen-reader-text' );
+					}
+					live();
+				} else if ( ( bad || 0 ) < 5 ) {
+					live( ( bad || 0 ) + 1 );
+				}
+			} );
+		}, 4000 );
 	}
 
 	// An area opens on top of the page. The page keeps its own copy: that is what stands there without JavaScript.
@@ -347,7 +392,7 @@
 
 	// Without https a browser gives no clipboard: then the old way.
 	function copy( button ) {
-		var letter = button.closest( 'li' ).querySelector( '.gn-letter' );
+		var letter = button.closest( 'li, .gn-in' ).querySelector( '.gn-letter' );
 		var range = document.createRange();
 		function old() {
 			range.selectNodeContents( letter );
@@ -406,7 +451,38 @@
 		} );
 	}
 
+	// An address can name a row: then it is open, and on the screen.
+	function named() {
+		var key = '';
+		var row, up;
+		try {
+			key = decodeURIComponent( window.location.hash.slice( 1 ) );
+		} catch ( e ) {
+			key = ''; // Such as "#%": no name, and the rest of the page must still start.
+		}
+		row = key && board ? Array.prototype.filter.call( board.querySelectorAll( 'details[data-key]' ), function ( el ) {
+			return el.getAttribute( 'data-key' ) === key;
+		} )[ 0 ] : null;
+		up = row;
+		if ( ! row ) {
+			return;
+		}
+		if ( row.matches( '.gn-area' ) ) {
+			show( row );
+			return;
+		}
+		while ( up && board.contains( up ) ) {
+			up.open = true;
+			up = up.parentNode.closest( 'details' );
+		}
+		row.querySelector( 'summary' ).focus( { preventScroll: true } );
+		row.scrollIntoView( { block: 'center' } );
+	}
+
 	recall();
+	named();
+	live();
+	window.addEventListener( 'hashchange', named );
 	if ( board && gn.again ) {
 		again( 12 );
 	}

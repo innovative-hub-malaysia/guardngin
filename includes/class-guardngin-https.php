@@ -35,7 +35,7 @@ class GuardNgin_Https {
 	 */
 	const SITEMAPS = array( 'WPSEO_Sitemaps_Cache_Validator', 'RankMath\\Sitemap\\Cache' );
 
-	const FILES = 'Only files such as pictures still open with http too, because the server sends them before it reads a rule. The pages ask for them with https.';
+	const FILES = 'Only files such as images still open with http too, because the server sends them before it reads a rule. The pages ask for them with https.';
 
 	/** Days that the certificate must be valid. Many hosts renew one of 90 days late, but none in the last week. */
 	const DAYS = 8;
@@ -839,7 +839,7 @@ class GuardNgin_Https {
 			}
 		}
 		if ( $was['picture'] && 200 !== GuardNgin_Htaccess::page( $was['picture'] )['code'] ) {
-			return 'A picture does not open: ' . $was['picture'] . '.';
+			return 'An image does not open: ' . $was['picture'] . '.';
 		}
 		$login = GuardNgin_Htaccess::page( self::with_scheme( wp_login_url() ) );
 		if ( $login['code'] >= 500 ) {
@@ -1641,6 +1641,6 @@ class GuardNgin_Https {
 		if ( ! (int) $posts && ! $options && ! $seo ) {
 			return array( $t::item( 'security-https-old', 'ok', 'No old addresses with http in pages and settings' ) );
 		}
-		return array( $t::item( 'security-https-old', 'info', 'Old addresses with http: ' . (int) $posts . ' pages, ' . count( $options ) . ' settings' . ( $seo ? ', ' . $seo . ' of Yoast SEO' : '' ), ( $seo ? 'Yoast SEO tells its addresses to search engines. It makes one new when that page is saved again. ' : '' ) . ( (int) $posts ? 'WordPress changes them to https when a page is opened, but an SEO plugin can still tell search engines the old address of a picture. ' : '' ) . ( $options ? 'In settings nobody changes them: ' . $t::join( $options ) . '. Look there when a picture or a font is missing. ' : '' ) . 'GuardNgin does not change them by itself.' ) );
+		return array( $t::item( 'security-https-old', 'info', 'Old addresses with http: ' . (int) $posts . ' pages, ' . count( $options ) . ' settings' . ( $seo ? ', ' . $seo . ' of Yoast SEO' : '' ), ( $seo ? 'Yoast SEO tells its addresses to search engines. It makes one new when that page is saved again. ' : '' ) . ( (int) $posts ? 'WordPress changes them to https when a page is opened, but an SEO plugin can still tell search engines the old address of an image. ' : '' ) . ( $options ? 'In settings nobody changes them: ' . $t::join( $options ) . '. Look there when an image or a font is missing. ' : '' ) . 'GuardNgin does not change them by itself.' ) );
 	}
 }

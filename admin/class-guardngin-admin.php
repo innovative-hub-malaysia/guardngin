@@ -22,14 +22,14 @@ class GuardNgin_Admin {
 	 */
 	public static function init() {
 		foreach ( array( 'dashboard' => 'Dashboard', 'history' => 'History' ) as $tab => $title ) {
-			GuardNgin_UI::add( $tab, array( 'title' => $title, 'wide' => 'history' === $tab, 'cap' => GuardNgin_Settings::cap(), 'show' => static function () use ( $tab ) {
+			GuardNgin_UI::add( $tab, array( 'title' => $title, 'wide' => true, 'cap' => GuardNgin_Settings::cap(), 'show' => static function () use ( $tab ) {
 				require GUARDNGIN_DIR . 'admin/tab-' . $tab . '.php';
 			} ) );
 		}
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . GUARDNGIN_BASENAME, array( __CLASS__, 'link' ) );
-		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant' ) as $name ) {
+		foreach ( array( 'check', 'fixes', 'finish', 'fix', 'undo', 'ignore', 'know', 'knowall', 'known', 'dropnames', 'repaired', 'formask', 'formtest', 'formauto', 'meant', 'pictures', 'progress' ) as $name ) {
 			add_action( 'wp_ajax_guardngin_' . $name, array( __CLASS__, 'ajax_' . $name ) );
 		}
 		// lane quiet
@@ -148,7 +148,7 @@ class GuardNgin_Admin {
 		if ( isset( $data['message'] ) ) {
 			$data['message'] = GuardNgin_Words::plain( $data['message'] );
 		}
-		wp_send_json_success( $data + array( 'html' => GuardNgin_Board::board() ) );
+		wp_send_json_success( $data + array( 'html' => GuardNgin_Board::board( sanitize_key( self::post( 'place' ) ) ) ) );
 	}
 
 	/** A piece of one module. The page asks again until it is done. */
@@ -297,6 +297,32 @@ class GuardNgin_Admin {
 		}
 		GuardNgin_Lock::give( $lock );
 		wp_send_json_error( 'Not possible for this form as it is now. Send a test first, then check again.' );
+	}
+
+	/** The rest of the small copies of pictures now, or not any more. The work itself is done by the timer, also when the page is closed. */
+	public static function ajax_pictures() {
+		self::allowed();
+		if ( 'start' !== self::post( 'to' ) ) {
+			// Without the lock: the part that works now must not make a person wait.
+			GuardNgin_Pictures_Now::stop();
+			self::done( '', array( 'message' => 'Stopped. The rest comes by itself at night.' ) );
+		}
+		$lock = self::begin();
+		if ( ! GuardNgin_Pictures_Now::may() ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_error( 'Not possible here at the moment. Check the area Images again.' );
+		}
+		GuardNgin_Pictures_Now::is_on() || GuardNgin_Pictures_Now::start();
+		GuardNgin_Lock::give( $lock );
+		GuardNgin_Pictures_Now::push();
+		self::done( '', array() );
+	}
+
+	/** How far the pictures are, while the page is open and the work goes on. It changes nothing. */
+	public static function ajax_progress() {
+		self::allowed();
+		GuardNgin_Pictures_Now::is_on() && GuardNgin_Pictures_Now::push();
+		wp_send_json_success( array( 'card' => GuardNgin_Board::pictures() ) );
 	}
 
 	/** Ignore a point, or look at it again. */

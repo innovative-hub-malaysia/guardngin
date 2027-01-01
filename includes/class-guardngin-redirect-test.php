@@ -147,6 +147,7 @@ class GuardNgin_Redirect_Test {
 				$new['active'] = $in['active'] ? 1 : 0;
 			}
 			$new && GuardNgin_Redirect_List::set( array( $id ), $new );
+			$was->active && isset( $new['active'] ) && ! $new['active'] && self::told( 'off', array( $was ) );
 			return self::say( true, 'saved', isset( $new['active'] ) && ! $new['active'] ? 'It is off now.' : 'Saved.' ) + array( 'id' => (int) $id );
 		}
 		if ( 'regex' === $was->kind || ! in_array( (int) $was->code, GuardNgin_Redirect_List::CODES, true ) ) {
@@ -154,6 +155,7 @@ class GuardNgin_Redirect_Test {
 				return self::say( false, 'kind', 'This one came from the Redirection plugin and cannot be changed here. Make a new one, and delete this one.' );
 			}
 			GuardNgin_Redirect_List::set( array( $id ), array( 'active' => 1 ) );
+			self::told( 'on', array( $was ) );
 			return self::say( true, 'saved', 'It is on again.' ) + array( 'id' => (int) $id );
 		}
 		$row = GuardNgin_Redirect_List::clean( $in + array( 'old' => $was->old, 'new' => $was->new, 'kind' => $was->kind, 'code' => $was->code, 'note' => $was->note, 'active' => 1, 'made' => 'hand', 'part' => $was->part ) );
@@ -180,8 +182,46 @@ class GuardNgin_Redirect_Test {
 			return self::say( false, 'database', 'The database did not take it.' );
 		}
 		GuardNgin_Redirect_List::forget( array( $was->old ) );
+		$move ? self::told( 'changed', array( $row ), $was ) : self::told( 'on', array( $row ) );
 		$text = self::prove( array( $row ) )[0];
 		return array( 'ok' => true, 'code' => $text ? 'hidden' : 'saved', 'message' => $text ? $text : $r['message'], 'id' => (int) $id, 'old' => $row->old, 'new' => $row->new );
+	}
+
+	/**
+	 * Delete redirects because a person wants it, and write it down.
+	 *
+	 * @param array $ids Ids.
+	 * @return int How many.
+	 */
+	public static function remove( $ids ) {
+		$rows = array_values( array_filter( array_map( array( 'GuardNgin_Redirect_List', 'get' ), array_unique( array_map( 'intval', (array) $ids ) ) ) ) );
+		$n    = GuardNgin_Redirect_List::remove( $ids );
+		$n && $rows && self::told( 'gone', $rows );
+		return $n;
+	}
+
+	/**
+	 * A line for History: who did it stands in every event. Many that are deleted at once are one line.
+	 *
+	 * @param string      $what gone, off, on or changed.
+	 * @param array       $rows Redirects as they are now, or as they were when they are gone.
+	 * @param object|null $was  Before the change.
+	 */
+	private static function told( $what, $rows, $was = null ) {
+		$words = array( 'gone' => 'deleted', 'off' => 'switched off', 'on' => 'switched on', 'changed' => 'changed' );
+		$pair  = static function ( $row ) {
+			return array( 'from' => self::read( $row->old ), 'to' => self::read( $row->new ) );
+		};
+		$data  = $pair( $rows[0] );
+		if ( 1 < count( $rows ) ) {
+			$list = array_map( static function ( $row ) use ( $pair ) {
+				return implode( ' > ', $pair( $row ) );
+			}, array_slice( $rows, 0, 8 ) );
+			$data = array( 'what' => array_merge( $list, count( $rows ) > 8 ? array( 'and ' . ( count( $rows ) - 8 ) . ' more' ) : array() ) );
+		} elseif ( $was && $pair( $was ) !== $data ) {
+			$data['what'] = 'before: ' . implode( ' > ', $pair( $was ) );
+		}
+		GuardNgin_Events::add( 'guard', 'redirect-' . $what, 'info', ( 1 < count( $rows ) ? 'Redirects were ' . $words[ $what ] . ': ' . count( $rows ) : 'A redirect was ' . $words[ $what ] ), $data );
 	}
 
 	/**

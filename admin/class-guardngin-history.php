@@ -19,6 +19,9 @@ class GuardNgin_History {
 	/** First layer, at the left. "Everything" is without the emails. */
 	const PLACES = array( 'all' => 'Everything', 'fixes' => 'Fixes', 'changes' => 'Website changes', 'checks' => 'Checks', 'emails' => 'Emails' );
 
+	/** The same on a phone, where all places stand in one line. */
+	const SHORT = array( 'changes' => 'Changes' );
+
 	/** Second layer, on top. */
 	const KINDS = array(
 		'all'     => array(),
@@ -42,7 +45,7 @@ class GuardNgin_History {
 	const CHANGES = array( 'update' => 'updates', 'plugin' => 'plugins', 'user' => 'people', 'login' => 'people', 'file' => 'files' );
 
 	/** What a change is about: its id or its kind => drawing. The plug is only for plugins and designs. */
-	const DRAWINGS = array( 'watch-address' => 'content', 'redirect-slug' => 'content', 'watch-site-email' => 'maillog', 'core' => 'updates', 'update' => 'changes', 'plugin' => 'changes', 'user' => 'person', 'login' => 'person', 'file' => 'files', 'guard' => 'security' );
+	const DRAWINGS = array( 'watch-address' => 'content', 'redirect-slug' => 'content', 'redirect-gone' => 'content', 'redirect-off' => 'content', 'redirect-on' => 'content', 'redirect-changed' => 'content', 'watch-site-email' => 'maillog', 'core' => 'updates', 'update' => 'changes', 'plugin' => 'changes', 'user' => 'person', 'login' => 'person', 'file' => 'files', 'guard' => 'security' );
 
 	/** What happened to a plugin. */
 	const PLUGINS = array( 'watch-plugin-installed' => 'installed', 'watch-plugin-on' => 'switched on', 'watch-plugin-off' => 'switched off', 'watch-plugin-deleted' => 'deleted' );
@@ -63,11 +66,11 @@ class GuardNgin_History {
 		if ( '' !== $at['kind'] ) {
 			$lines = array_values( wp_list_filter( $lines, array( 'kind' => $at['kind'] ) ) );
 		}
-		echo '<h1 class="screen-reader-text">History</h1><div class="gn-hist"><nav class="gn-side" aria-label="History">';
+		$side  = array();
 		foreach ( self::PLACES as $place => $name ) {
-			echo '<a href="' . esc_url( self::url( array( 'place' => $place, 'time' => $at['time'] ) ) ) . '"' . ( $place === $at['place'] ? ' aria-current="page"' : '' ) . '>' . self::icon( $place ) . '<span>' . esc_html( $name ) . '</span><em>' . count( $lists[ $place ] ) . '</em></a>'; // phpcs:ignore WordPress.Security.EscapeOutput -- fixed drawing.
+			$side[] = array( 'url' => self::url( array( 'place' => $place, 'time' => $at['time'] ) ), 'icon' => self::icon( $place ), 'name' => $name, 'short' => isset( self::SHORT[ $place ] ) ? self::SHORT[ $place ] : '', 'on' => $place === $at['place'], 'count' => count( $lists[ $place ] ) );
 		}
-		echo '</nav><div>' . self::top( $at ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped there.
+		echo '<h1 class="screen-reader-text">History</h1><div class="gn-places gn-hist">' . GuardNgin_UI::side( 'History', $side ) . '<div>' . self::top( $at ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped there.
 		$day = '';
 		foreach ( array_slice( $lines, 0, $at['show'] ) as $n => $line ) {
 			if ( self::day( $line['time'] ) !== $day ) {
@@ -512,7 +515,7 @@ class GuardNgin_History {
 		$e = $events[0];
 		$d = is_array( $e['data'] ) ? $e['data'] : array();
 		if ( empty( $d['name'] ) || empty( $d['now'] ) ) {
-			return array( 'title' => GuardNgin_Words::plain( $e['title'] ), 'flag' => 'todo' === $e['status'] ? 'Did not work' : '', 'note' => trim( GuardNgin_Events::more( $e ) ) );
+			return array( 'title' => GuardNgin_Words::plain( $e['title'] ), 'flag' => 'todo' === $e['status'] ? 'Did not work' : '', 'note' => trim( GuardNgin_Words::plain( GuardNgin_Events::more( $e ) ) ) );
 		}
 		$from = isset( $d['from'] ) ? (string) $d['from'] : '';
 		if ( empty( $d['ok'] ) ) {
