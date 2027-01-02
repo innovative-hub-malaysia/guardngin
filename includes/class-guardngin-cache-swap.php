@@ -1253,7 +1253,7 @@ class GuardNgin_Cache_Swap {
 			$say .= ' Its object cache is off too.';
 		}
 		$say .= " The files and the data of $name go next, with a copy. Undo works for " . self::DAYS . ' days.';
-		if ( $s['new'] && is_callable( array( 'GuardNgin_Standard', 'agree' ) ) ) {
+		if ( $s['new'] && class_exists( 'GuardNgin_Standard', false ) && is_callable( array( 'GuardNgin_Standard', 'agree' ) ) ) {
 			// Nobody has ever set anything in this WP Rocket: the standard of GuardNgin holds from the start.
 			GuardNgin_Standard::agree( 'rocket' );
 		}

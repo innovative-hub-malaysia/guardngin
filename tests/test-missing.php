@@ -6,8 +6,8 @@
  */
 
 require_once __DIR__ . '/redirect-db.php';
-if ( ! function_exists( 'redirect_new' ) ) {
-	require __DIR__ . '/test-redirect.php';
+foreach ( GN_Share::brings( 'redirect' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 $missing_db = isset( $GLOBALS['wpdb'] ) ? $GLOBALS['wpdb'] : null; // The tests after these have the one of before.
@@ -174,7 +174,7 @@ group( 'missing: names that nobody types', static function () {
 	}
 	foreach ( array( '/wp', '/wp/', '/bk', '/bc', '/new', '/new/', '/wordpress', '/old/', '/backup/', '/blog/wp/' ) as $url ) {
 		// They are kept, so that a person sees it when GuardNgin is wrong. But nobody is asked to look.
-		same( "guess: $url", array( false, true, true, true ), array( $g::is_scan( $url ), $g::is_guess( $url ), $g::counts( $url ), GuardNgin_Check_Content::is_scan( $url ) ) );
+		same( "guess: $url", array( false, true, true ), array( $g::is_scan( $url ), $g::is_guess( $url ), $g::counts( $url ) ) );
 	}
 	foreach ( array( '/new-sofa/', '/new/blue-sofa/', '/wordpress/about/', '/shop/new/', '/index.php/about/', '/sitemap/', '/site-map/', '/newsletter/', '/telephone/', '/product/json-lamp/', '/map/' ) as $url ) {
 		same( "a page: $url", array( false, false, true ), array( $g::is_scan( $url ), $g::is_guess( $url ), $g::counts( $url ) ) );

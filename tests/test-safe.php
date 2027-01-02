@@ -1,9 +1,13 @@
 <?php
 /**
- * Folders of removed plugins that go by themselves, and the list of folders that never go. Needs the part clean before it.
+ * Folders of removed plugins that go by themselves, and the list of folders that never go.
  *
  * @package GuardNgin
  */
+
+foreach ( GN_Share::brings( 'clean' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 GuardNgin_Clean_List::$points = true;
 $GLOBALS['main_site']         = true;

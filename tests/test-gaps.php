@@ -5,11 +5,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'as_google' ) || require_once __DIR__ . '/test-watch.php';
-function_exists( 'divi_site' ) || require_once __DIR__ . '/test-divi.php';
-function_exists( 'clean_site' ) || require_once __DIR__ . '/test-clean.php';
-function_exists( 'over_look' ) || require_once __DIR__ . '/test-over.php';
-function_exists( 'memory_line' ) || require_once __DIR__ . '/test-memory.php';
+foreach ( GN_Share::brings( 'watch', 'divi', 'clean', 'over', 'memory' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 /** A website that gives this answer everywhere. */
 function gaps_answers( $code ) {

@@ -402,17 +402,25 @@ group( 'events of a round', static function () {
 	same( 'round: comes back', array( 'problem security-admins urgent' ), $news( $adm ) );
 } );
 
+/** Why GuardNgin is at work at this moment: the innermost name. @return string Empty when it is not. */
+function auto_why() {
+	$own = new ReflectionProperty( 'GuardNgin_Events', 'own' );
+	PHP_VERSION_ID < 80100 && $own->setAccessible( true );
+	$all = $own->getValue();
+	return $all ? (string) end( $all ) : '';
+}
+
 group( 'own work', static function () {
 	$E = 'GuardNgin_Events';
-	same( 'own: not at first', array( false, '' ), array( $E::is_own(), $E::own_reason() ) );
+	same( 'own: not at first', array( false, '' ), array( $E::is_own(), auto_why() ) );
 	$in = $E::own( static function () use ( $E ) {
 		$inner = $E::own( static function () use ( $E ) {
-			return array( $E::is_own(), $E::own_reason() );
+			return array( $E::is_own(), auto_why() );
 		}, 'inner' );
-		return array( $inner, $E::is_own(), $E::own_reason() );
+		return array( $inner, $E::is_own(), auto_why() );
 	}, 'outer' );
 	same( 'own: inside, also after an inner call', array( array( true, 'inner' ), true, 'outer' ), $in );
-	same( 'own: off afterwards', array( false, '' ), array( $E::is_own(), $E::own_reason() ) );
+	same( 'own: off afterwards', array( false, '' ), array( $E::is_own(), auto_why() ) );
 	$said = '';
 	$mid  = null;
 	try {
@@ -422,7 +430,7 @@ group( 'own work', static function () {
 					throw new Error( 'inner' );
 				}, 'b' );
 			} catch ( Error $e ) {
-				$mid = $E::own_reason();
+				$mid = auto_why();
 			}
 			throw new RuntimeException( 'outer' );
 		}, 'a' );
@@ -546,7 +554,7 @@ group( 'fixes are always on', static function () {
 group( 'own work in fixes', static function () {
 	$seen = array();
 	add_action( 'update_option_users_can_register', static function () use ( &$seen ) {
-		$seen[] = GuardNgin_Events::own_reason();
+		$seen[] = auto_why();
 	} );
 	$GLOBALS['options']['users_can_register'] = '1';
 	GuardNgin_Fixes::apply( 'registration-off' );

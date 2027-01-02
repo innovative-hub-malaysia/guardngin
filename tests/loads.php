@@ -6,6 +6,7 @@
  * same while an update is open), work:<id> (a round from its begin), module:<id>, hook:<name>, ajax:<name>, off: (GuardNgin is switched off).
  * list = a file that this script writes with "list": the functions of WordPress that the stubs do not have.
  * It prints one line of JSON: missing = classes that were asked for and not loaded, each with the place. It loads them then and goes on.
+ * Its autoloader comes before the one of guardngin.php, so it sees what that one would load in silence.
  *
  * @package GuardNgin
  */
@@ -97,7 +98,10 @@ spl_autoload_register( static function ( $class ) use ( &$missing, $root ) {
 	$by = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 4 );
 	foreach ( $by as $one ) {
 		if ( in_array( $one['function'], array( 'class_exists', 'method_exists', 'is_callable', 'is_subclass_of', 'is_a', 'function_exists', 'defined' ), true ) ) {
-			return; // It only asks whether it is there.
+			// It only asks whether it is there. Without "false" that question can load it, and then the answer is always yes.
+			$at = isset( $one['file'] ) ? basename( $one['file'] ) . ':' . $one['line'] : '?';
+			$missing[ "$class in $at, only asked, but without class_exists( ..., false ) before it" ] = 1;
+			return;
 		}
 	}
 	$from = array( 'file' => '?', 'line' => 0 );

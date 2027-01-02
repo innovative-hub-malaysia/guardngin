@@ -8,8 +8,8 @@
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'raise_site' ) ) {
-	require __DIR__ . '/test-raise.php';
+foreach ( GN_Share::brings( 'raise' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 unset( $GLOBALS['post_server'] ); // The website of the Divi tests answers no longer.

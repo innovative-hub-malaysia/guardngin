@@ -161,8 +161,8 @@ group( 'calm: comments, a shop', static function () {
 
 // --- The copies of All-In-One Security ----------------------------------------------------------------------------------------
 
-if ( ! function_exists( 'cache_site' ) ) {
-	require __DIR__ . '/test-cacherule.php';
+foreach ( GN_Share::brings( 'cacherule' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /** A website with these files in wp-content/aiowps_backups. */
@@ -368,7 +368,7 @@ group( 'calm: RocketCDN off', static function () {
 	same( 'the test breaks off every time: the old value', array( false, 1 ), array( GuardNgin_Rocket_Look::cdn_finish( array( 'cdn' => 1 ), array( 'cdn' => 0 ), true )['ok'], get_option( 'wp_rocket_settings' )['cdn'] ) );
 } );
 
-// join 160: another part can come before the group that sets them, when the complete run is shared.
+// Also for a part that only brings this one, see share.php.
 $GLOBALS['calm_key']   = true;
 $GLOBALS['calm_asked'] = 0;
 /** The pretend answer of WP Rocket about its licence. With "no" it leaves an error, as the real one does. */

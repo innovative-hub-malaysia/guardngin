@@ -695,7 +695,7 @@ class GuardNgin_Watch {
 	 * @param string $key  What was changed, for "once".
 	 */
 	private static function event( $id, $data, $key = '' ) {
-		if ( isset( self::$done[ $id . '|' . $key ] ) || ! class_exists( 'GuardNgin_Events' ) ) {
+		if ( isset( self::$done[ $id . '|' . $key ] ) || ! class_exists( 'GuardNgin_Events', false ) ) {
 			return;
 		}
 		self::$done[ $id . '|' . $key ] = true;
@@ -719,7 +719,7 @@ class GuardNgin_Watch {
 	 * @return bool
 	 */
 	private static function is_own() {
-		return is_callable( array( 'GuardNgin_Events', 'is_own' ) ) && GuardNgin_Events::is_own();
+		return class_exists( 'GuardNgin_Events', false ) && is_callable( array( 'GuardNgin_Events', 'is_own' ) ) && GuardNgin_Events::is_own();
 	}
 
 	/**
@@ -832,7 +832,7 @@ class GuardNgin_Watch {
 	 */
 	public static function role_set( $user, $role ) {
 		$gone = GuardNgin_Quiet::load( 'strong' ) ? GuardNgin_Strong::role_set( $user, $role ) : array();
-		if ( $gone && class_exists( 'GuardNgin_Events' ) ) {
+		if ( $gone && class_exists( 'GuardNgin_Events', false ) ) {
 			GuardNgin_Events::add( 'user', 'watch-rights-gone', 'info', 'Rights of an administrator were taken away together with the role', array( 'user_id' => (int) $user, 'what' => $gone ) );
 		}
 	}

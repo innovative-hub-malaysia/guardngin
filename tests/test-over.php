@@ -12,6 +12,12 @@ if ( ! function_exists( 'get_posts' ) ) {
 	}
 }
 
+if ( ! function_exists( 'get_plugins' ) ) {
+	function get_plugins() {
+		return $GLOBALS['plugins'];
+	}
+}
+
 if ( ! function_exists( 'site_url' ) ) {
 	/** WordPress in the same folder. */
 	function site_url( $p = '' ) {
@@ -134,13 +140,15 @@ group( 'over: one error', static function () {
 	$is = over_look( over_error( 90 * HOUR_IN_SECONDS ) . over_error( 66 * HOUR_IN_SECONDS ) . over_error( 40 * HOUR_IN_SECONDS ) );
 	same( 'over: it came every day, and then not for a day and a half', array( $no, 'info', 1 ), $over( $is ) );
 	// Many in a few minutes, hours ago: the real case of maintenance work.
-	$many = '';
-	for ( $n = 17; $n; $n-- ) {
-		$many .= over_error( 4 * HOUR_IN_SECONDS + $n * 20 );
-	}
-	same( 'maintenance: 17 in some minutes, hours ago: calm, and only for our team', array( 1, 'team' ), array( preg_match( '~^ask The website stopped 17 times, last on ~', over_look( $many )['errors-php'] ), $GLOBALS['over_who']['errors-php'] ) );
-	$many = str_replace( array( gmdate( 'd-M-Y', time() - 4 * HOUR_IN_SECONDS ) ), gmdate( 'd-M-Y', time() - 52 * HOUR_IN_SECONDS ), $many );
-	same( 'maintenance: over on the day after the next one', array( $no, 'info', 1 ), $over( over_look( $many ) ) );
+	$many = static function ( $hours ) {
+		$all = '';
+		for ( $n = 17; $n; $n-- ) {
+			$all .= over_error( $hours * HOUR_IN_SECONDS + $n * 20 );
+		}
+		return $all;
+	};
+	same( 'maintenance: 17 in some minutes, hours ago: calm, and only for our team', array( 1, 'team' ), array( preg_match( '~^ask The website stopped 17 times, last on ~', over_look( $many( 4 ) )['errors-php'] ), $GLOBALS['over_who']['errors-php'] ) );
+	same( 'maintenance: over on the day after the next one', array( $no, 'info', 1 ), $over( over_look( $many( 52 ) ) ) );
 
 	// One is over and one is not.
 	$is = over_look( over_error( 30 * HOUR_IN_SECONDS, '/srv/site/wp-content/x.php' ) . over_error( 60 ) );

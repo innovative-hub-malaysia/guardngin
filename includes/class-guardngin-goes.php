@@ -729,7 +729,7 @@ class GuardNgin_Goes {
 	 * @return string Empty = no. Else what it is, to stand behind "because".
 	 */
 	public static function busy( $auto ) {
-		if ( ! class_exists( 'GuardNgin_Way_Home' ) ) {
+		if ( ! class_exists( 'GuardNgin_Way_Home', false ) ) {
 			return '';
 		}
 		GuardNgin_Way_Home::load();
@@ -1304,7 +1304,7 @@ class GuardNgin_Goes {
 	 * @return string Why, to stand behind "because". Empty = no.
 	 */
 	private static function hole_needs() {
-		if ( ! class_exists( 'GuardNgin_Way_Home' ) ) {
+		if ( ! class_exists( 'GuardNgin_Way_Home', false ) ) {
 			return '';
 		}
 		GuardNgin_Way_Home::load();

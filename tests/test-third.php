@@ -5,9 +5,8 @@
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'forms_site' ) ) {
-	echo "The part \"third\" needs the part \"second\" before it.\n";
-	exit( 1 );
+foreach ( GN_Share::brings( 'second' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /**

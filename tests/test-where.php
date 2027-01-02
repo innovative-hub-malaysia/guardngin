@@ -222,7 +222,7 @@ group( 'where: dashboard', static function () {
 	$dns  = '<dt>Needs</dt><dd><span>Access to the domain</span></dd>';
 	$show = static function ( ...$items ) {
 		$GLOBALS['options'][ GuardNgin_Runner::RESULTS ] = array( 'php' => array( 'time' => time(), 'seconds' => 1, 'items' => $items, 'version' => GUARDNGIN_VERSION ) ) + array_fill_keys( array_keys( GuardNgin_Runner::modules() ), array( 'time' => time(), 'seconds' => 1, 'items' => array(), 'version' => GUARDNGIN_VERSION ) );
-		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Admin::summary(), GuardNgin_Board::board() );
+		return array( GuardNgin_Admin::card( 'php' ), GuardNgin_Board::board(), GuardNgin_Board::board() );
 	};
 	list( $card, $top, $page ) = $show( $t::item( 'php-version', 'ask', 'old' ), $t::item( 'email-spf', 'ask', 'spf' ), $t::item( 'updates-core', 'ask', 'core' ), $t::item( 'php-zlib', 'info', 'isam' ) );
 	// Where nobody has to do anything, nothing says what somebody needs for it. The data know it.

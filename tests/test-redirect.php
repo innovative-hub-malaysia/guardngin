@@ -1439,7 +1439,7 @@ function redirect_other( $items, $set = array() ) {
 	}
 	$GLOBALS['options']['redirection_options'] = $set + array( 'flag_query' => 'pass', 'flag_case' => true, 'flag_trailing' => true, 'https' => false, 'headers' => array(), 'aliases' => array(), 'permalinks' => array(), 'relocate' => '', 'preferred_domain' => '' );
 	$GLOBALS['options']['active_plugins']      = array( 'redirection/redirection.php' );
-	$GLOBALS['on_activate']                    = null; // In the complete run activate_plugin() is the one of vault-stubs.php.
+	$GLOBALS['on_activate']                    = null; // For activate_plugin() of vault-stubs.php.
 	GuardNgin_Plugin_List::begin();
 }
 
@@ -2641,7 +2641,7 @@ group( 'redirect: taken over without a click', static function () {
 	} );
 	$m::undo();
 	remove_filter( 'pre_update_option_active_plugins', $see );
-	same( 'auto: Undo is written down first', array( strpos( ( new ReflectionFunction( 'activate_plugin' ) )->getFileName(), 'vault-stubs' ) ? 1 : null, 'undone', 0 ), array( $is, $m::state()['phase'], $m::state()['undoing'] ) );
+	same( 'auto: Undo is written down first', array( 1, 'undone', 0 ), array( $is, $m::state()['phase'], $m::state()['undoing'] ) );
 	// PHP ends right before a note is written: with the old note, and never without any.
 	$kill = static function ( $phase, $do ) use ( $m ) {
 		$f = static function ( $v ) use ( $phase ) {

@@ -7,10 +7,14 @@
  * @package GuardNgin
  */
 
-class_exists( 'Fake_Theme', false ) || require __DIR__ . '/test-holes.php';
+foreach ( GN_Share::brings( 'holes' ) as $gn_file ) {
+	require_once $gn_file;
+}
 require_once GUARDNGIN_DIR . 'includes/guard.php';
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
+is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0755, true );
+is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 if ( ! function_exists( 'wp_cache_flush' ) ) {
 	function wp_cache_flush() {
 		return true;
@@ -489,6 +493,7 @@ echo null === GuardNgin_Guard::$data ? 'somebody else' : 'this request';
 RUN;
 	$web = WP_CONTENT_DIR . '/web/fatal-error-handler.php';
 	wp_mkdir_p( dirname( $web ) );
+	file_put_contents( dirname( $web ) . '/run.php', "<?php\n" . $run );
 	foreach (
 		array(
 			'a visitor'                              => array( "'fpm-fcgi'", false, 0, 'this request', true ),
@@ -503,7 +508,7 @@ RUN;
 		touch( GuardNgin_Guard::file( 'back' ), time() - $age );
 		$fresh && touch( GuardNgin_Guard::folder() . '/fresh', 1000000000 );
 		file_put_contents( $web, str_replace( 'PHP_SAPI', $who, file_get_contents( GUARDNGIN_DIR . 'includes/guard.php' ) ) );
-		$say = shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $run ) . ' ' . escapeshellarg( WP_CONTENT_DIR ) . ' ' . escapeshellarg( $web ) );
+		$say = shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( dirname( $web ) . '/run.php' ) . ' ' . escapeshellarg( WP_CONTENT_DIR ) . ' ' . escapeshellarg( $web ) );
 		clearstatcache();
 		$is = is_file( GuardNgin_Guard::folder() . '/fresh' );
 		same( "guard: the old files are back, $name: PHP reads them again", array( $does, $want ), array( $say, $is && 1000000000 === filemtime( GuardNgin_Guard::folder() . '/fresh' ) ? 'as before' : $is ) );

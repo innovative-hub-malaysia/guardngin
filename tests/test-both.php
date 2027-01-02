@@ -8,8 +8,9 @@
  * @package GuardNgin
  */
 
-defined( 'GOES_OFF' ) || require __DIR__ . '/test-goes.php'; // First: its stubs are the better ones.
-defined( 'CLOSING_CF7' ) || require __DIR__ . '/test-closing.php';
+foreach ( GN_Share::brings( 'goes', 'closing' ) as $gn_file ) { // goes first: its stubs are the better ones.
+	require_once $gn_file;
+}
 if ( ! class_exists( 'UpdraftPlus_Backup_History', false ) ) {
 	/** UpdraftPlus is loaded. */
 	class UpdraftPlus_Backup_History {

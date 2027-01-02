@@ -163,7 +163,7 @@ foreach ( array( 'http://www.example.com/?p=1' => 'http://www.example.com', 'htt
 	same( "links on $from", array( "$root/a/" ), GuardNgin_Check_Content::links_in( '<a href="/a/#respond"></a><a href="http://www.example.com:2083/panel"></a>', 'www.example.com', $from ) );
 }
 foreach ( array( '/wp-login.php' => true, '/.env' => true, '/old-product/' => false, '/about-us' => false, '/backup/' => true, '/403.shtml' => true, '/config.js' => true, '/apple-touch-icon.png' => true, '/images/banner4.jpg' => false, '/services/new-roof/' => false, '/wp-content/uploads/2026/a.jpg' => false, '/-/-/-/' => true, '/%20-%20/' => true, '//' => true, '/...' => true, '/' => false, '/2024/' => false, '/%E8%81%94/' => false, '/联/' => false ) as $u => $want ) {
-	same( "scan $u", $want, GuardNgin_Check_Content::is_scan( $u ) );
+	same( "scan $u", $want, GuardNgin_Redirects::is_scan( $u ) || GuardNgin_Redirects::is_guess( $u ) );
 }
 foreach ( array( 'Hello world!' => true, 'Test' => true, 'Test page 2' => true, 'Test for form' => true, 'Water Testing Services' => false, 'Latest news' => false, 'Test Equipment' => false ) as $title => $want ) {
 	same( "test page $title", $want, GuardNgin_Check_Content::is_test( $title ) );

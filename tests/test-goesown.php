@@ -6,8 +6,8 @@
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'goes_site' ) ) {
-	require __DIR__ . '/test-goes.php';
+foreach ( GN_Share::brings( 'goes' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /** A database that knows the schemas of Schema Pro and nothing else. */

@@ -11,10 +11,8 @@
  * @package GuardNgin
  */
 
-foreach ( array( 'keys_site' => 'keys', 'picture' => 'pictures', 'webp_rules' => 'rules', 'isam' => 'tidy', 'cache_site' => 'cacherule', 'rights_site' => 'rights', 'tokens' => 'headers', 'web' => 'https', 'leftover_group' => 'leftovers', 'calm_db' => 'calm', 'output_site' => 'output', 'proofs_site' => 'proofs', /* lane zoom */ 'zoom_site' => 'zoom', /* lane memory */ 'raise_site' => 'raise', /* lane names */ 'names_site' => 'names', /* lane copyright-year */ 'year_site' => 'year' ) as $fresh_name => $fresh_file ) {
-	if ( ! function_exists( $fresh_name ) ) {
-		require_once __DIR__ . "/test-$fresh_file.php"; // lane zoom: once, also when run.php asks for it after this.
-	}
+foreach ( GN_Share::brings( 'keys', 'pictures', 'rules', 'tidy', 'cacherule', 'rights', 'headers', 'https', 'leftovers', 'calm', 'output', 'proofs', 'zoom', 'raise', 'names', 'year' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /** Sentences that say: there is nothing to do. */

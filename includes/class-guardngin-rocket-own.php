@@ -468,7 +468,7 @@ class GuardNgin_Rocket_Own {
 		}
 		GuardNgin_Fixes::rocket_pages();
 		delete_option( GuardNgin_Schedule::CLEARING );
-		if ( isset( $values['async_css'] ) && class_exists( 'GuardNgin_Standard' ) ) {
+		if ( isset( $values['async_css'] ) && class_exists( 'GuardNgin_Standard', false ) ) {
 			GuardNgin_Standard::saw( 'rocket', array( 'async_css' => $values['async_css'] ) ); // join 160: else it says that somebody has changed it.
 		}
 		do_action( 'rocket_options_changed', $s ); // As WP Rocket does it. It begins with its new pages then.

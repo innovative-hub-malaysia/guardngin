@@ -1,10 +1,14 @@
 <?php
 /**
  * Tests of the settings of All-In-One Security that fit only while something is true: nobody can register, nobody comments, there are no
- * posts. And of what the login page says while it is locked. It needs test-standard-aios.php before it.
+ * posts. And of what the login page says while it is locked.
  *
  * @package GuardNgin
  */
+
+foreach ( GN_Share::brings( 'standard-aios' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-note.php';
 

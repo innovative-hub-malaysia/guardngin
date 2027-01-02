@@ -138,7 +138,7 @@ class GuardNgin_Editor_Off {
 			$on ? update_option( GuardNgin_Editor::OPTION, '1', true ) : delete_option( GuardNgin_Editor::OPTION );
 		}
 		// In the request that updates GuardNgin this can still be the class of the version before.
-		is_callable( array( 'GuardNgin_Watch', 'editor_is' ) ) && GuardNgin_Watch::editor_is( GuardNgin_Editor::is_closed() );
+		class_exists( 'GuardNgin_Watch', false ) && is_callable( array( 'GuardNgin_Watch', 'editor_is' ) ) && GuardNgin_Watch::editor_is( GuardNgin_Editor::is_closed() );
 	}
 
 	/**

@@ -104,15 +104,6 @@ class GuardNgin_Events {
 	}
 
 	/**
-	 * Why is it at work?
-	 *
-	 * @return string Empty when it is not.
-	 */
-	public static function own_reason(): string {
-		return self::$own ? (string) end( self::$own ) : '';
-	}
-
-	/**
 	 * Write one event down.
 	 *
 	 * @param string $type   One of TYPES.

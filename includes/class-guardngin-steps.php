@@ -327,7 +327,7 @@ class GuardNgin_Steps {
 		if ( $work && $work['open'] ) {
 			GuardNgin_Htaccess::drop( $work['open'] );
 			GuardNgin_Https::drop( $work['open'] );
-			class_exists( 'GuardNgin_Leftovers' ) && GuardNgin_Leftovers::NOTE === $work['open'] && GuardNgin_Leftovers::cancel();
+			class_exists( 'GuardNgin_Leftovers', false ) && GuardNgin_Leftovers::NOTE === $work['open'] && GuardNgin_Leftovers::cancel();
 			self::NOTE === $work['open'] && GuardNgin_Fixes::take_back( $work['fix'] ); // lane slow
 		}
 		$work && $why && GuardNgin_Fixes::broke_off( $work['fix'], $why );

@@ -19,9 +19,8 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Output_Access {
 
-	/** The id of the small script, and a word in it. WP Rocket finds the script by them, see GuardNgin_Output::init(). */
-	const ID   = 'guardngin-zoom';
-	const WORD = 'guardngin_zoom';
+	/** The id of the small script. WP Rocket finds the script by it, and by the word guardngin_zoom in it, see GuardNgin_Output::init(). */
+	const ID = 'guardngin-zoom';
 
 	/**
 	 * An iPhone makes the page larger by itself when somebody taps a field with small letters, unless the line "viewport" forbids it.

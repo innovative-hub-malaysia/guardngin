@@ -9,6 +9,8 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/code.php';
+
 /** A list that this run has made once: what there is, and the functions that the stubs do not have. */
 function loads_list() {
 	static $out = null;
@@ -148,6 +150,32 @@ group( 'loads: the code', static function () {
 	} );
 	same( 'a class that nobody has loaded there. Load it in the method, or when it is there for sure, write the pair into loads-known.txt', array(), array_diff_key( $is, array_flip( $known ) ) );
 	same( 'the list has no pair that is gone', array(), array_values( array_diff( $known, array_keys( $is ) ) ) );
+
+	// Whoever asks whether a class is there wants to know whether it is loaded, or there at all in a half copied plugin. An autoloader must not load it for the question.
+	ini_set( 'memory_limit', '512M' );
+	$code = new GN_Code( GUARDNGIN_DIR );
+	same( 'every question is safe: class_exists( \'GuardNgin_X\', false ), and that also before method_exists(), is_callable() and defined() with the name of a class', array(), array_map( static function ( $a ) {
+		return "$a[0]:$a[2] $a[3]";
+	}, $code->asks ) );
+	foreach ( array(
+		"class_exists( 'GuardNgin_B' )"                                                      => 1,
+		"class_exists( 'GuardNgin_B', true )"                                                => 1,
+		"class_exists( 'GuardNgin_B', false )"                                               => 0,
+		"method_exists( 'GuardNgin_B', 'x' )"                                                => 1,
+		"class_exists( 'GuardNgin_B', false ) && method_exists( 'GuardNgin_B', 'x' )"        => 0,
+		"class_exists( 'GuardNgin_C', false ) && method_exists( 'GuardNgin_B', 'x' )"        => 1,
+		"! class_exists( 'GuardNgin_B', false ) || ! method_exists( 'GuardNgin_B', 'x' )"    => 0,
+		"class_exists( 'GuardNgin_B', false ) || method_exists( 'GuardNgin_B', 'x' )"        => 1,
+		"! class_exists( 'GuardNgin_B', false ) && ! method_exists( 'GuardNgin_B', 'x' )"    => 1,
+		"is_callable( array( 'GuardNgin_B', 'x' ) )"                                         => 1,
+		"class_exists( 'GuardNgin_B', false ) && is_callable( array( 'GuardNgin_B', 'x' ) )" => 0,
+		"defined( 'GuardNgin_B::X' )"                                                        => 1,
+		"defined( 'GUARDNGIN_X' )"                                                           => 0,
+		"class_exists( 'WooCommerce' )"                                                      => 0,
+	) as $ask => $n ) {
+		$code = new GN_Code( '/nowhere/', array( 'a.php' => "<?php\nclass GuardNgin_A {\n\tpublic static function x() {\n\t\treturn $ask;\n\t}\n}\nclass GuardNgin_B {\n}\nclass GuardNgin_C {\n}\n" ) );
+		same( "safe or not: $ask", $n, count( $code->asks ) );
+	}
 
 	// It sees the one of 1.6.0 that stopped every round.
 	$dir = sys_get_temp_dir() . '/loads-' . getmypid();

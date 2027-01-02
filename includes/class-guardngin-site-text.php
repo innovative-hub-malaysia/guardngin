@@ -347,7 +347,7 @@ class GuardNgin_Site_Text {
 		} elseif ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'do_remove_static_resources' ) ) {
 			ET_Core_PageResource::do_remove_static_resources( 'all', 'all' );
 		}
-		if ( class_exists( 'GuardNgin_Redirects' ) && GuardNgin_Redirects::load() ) {
+		if ( class_exists( 'GuardNgin_Redirects', false ) && GuardNgin_Redirects::load() ) {
 			GuardNgin_Redirect_List::forget( array(), 2 ); // Every other page cache, also the ones of a host.
 		}
 	}

@@ -347,6 +347,17 @@ group( 'aios: behind a proxy', static function () {
 	$GLOBALS['sai_logins'] = array();
 	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array( 'private' ), 'time' => time() - 60, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0 );
 	same( 'the wrong note of 1.6.0 counts no more', array(), GuardNgin_Standard_Proxy::signs( '' ) );
+	$old = array( 'names' => array( 'private' ), 'time' => time() - 60, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => time() - 60, 'v' => 1 );
+	$GLOBALS['options']['guardngin_standard_proxy'] = $old;
+	same( 'nor the one that 1.7.1 made of its own look', array( array(), false, null ), array( GuardNgin_Standard_Proxy::signs( '' ), GuardNgin_Standard_Proxy::clear( '' ), GuardNgin_Standard_Proxy::comments() ) );
+	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array(), 'time' => 0, 'clear' => time() - 60 ) + $old;
+	same( 'nor that 1.7.1 itself came without a sign', array( false, null ), array( GuardNgin_Standard_Proxy::clear( '' ), GuardNgin_Standard_Proxy::comments() ) );
+	sai_visit( array( 'REMOTE_ADDR' => '198.51.100.7' ) );
+	same( '... the next person shows it', array( true, true ), array( GuardNgin_Standard_Proxy::clear( '' ), GuardNgin_Standard_Proxy::comments() ) );
+	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array( 'HTTP_X_REAL_IP' ), 'head' => time() - 60 ) + $old;
+	same( 'a header that 1.7.1 saw counts', array( array( 'HTTP_X_REAL_IP' ), false ), array( GuardNgin_Standard_Proxy::signs( '' ), GuardNgin_Standard_Proxy::comments() ) );
+	sai_visit( array( 'REMOTE_ADDR' => '10.0.0.5' ) );
+	same( 'a person with an address from inside is still a sign', array( 'private' ), GuardNgin_Standard_Proxy::signs( '' ) );
 	$GLOBALS['options']['guardngin_standard_proxy'] = array( 'names' => array( 'HTTP_X_REAL_IP' ), 'time' => time() - 60, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0 );
 	same( 'a header that 1.6.0 saw counts', array( 'HTTP_X_REAL_IP' ), GuardNgin_Standard_Proxy::signs( '' ) );
 	GuardNgin_Standard_Proxy::keep( array( 'private' ) );
@@ -398,6 +409,14 @@ group( 'aios: no sign is not no proxy', static function () {
 	sai_visit( array( 'REMOTE_ADDR' => '198.51.100.7', 'HTTP_USER_AGENT' => 'WordPress/7.2; https://www.example.com' ) );
 	sai_do();
 	same( 'the website asks itself with the login of a person', $once, $lock() );
+	$GLOBALS['options'][ GuardNgin_Standard_Proxy::OPTION ] = $note = get_option( GuardNgin_Standard_Proxy::OPTION );
+	foreach ( array( '10.0.0.5', '198.51.100.7' ) as $from ) {
+		sai_visit( array( 'REMOTE_ADDR' => $from, 'HTTP_USER_AGENT' => 'Mozilla/5.0 (compatible; GuardNgin/1.7.0)' ) );
+		sai_visit( array( 'REMOTE_ADDR' => $from, 'HTTP_X_GUARDNGIN_LOOK' => '1' ) );
+		same( "GuardNgin looks at wp-admin from $from: no person, and no note", $note, get_option( GuardNgin_Standard_Proxy::OPTION ) );
+	}
+	sai_do();
+	same( '... and no lock because of that', $once, $lock() );
 	sai_visit( array() );
 	sai_do();
 	same( 'no address', $once, $lock() );
@@ -701,6 +720,9 @@ group( 'advertisement links', static function () {
 	$GLOBALS['sai_refuses'] = array( '|' );
 	$rules( '{"aiowps_6g_block_query":false}' );
 	same( 'log: it does not work, or another firewall was first', array( $refused, true ), array( $is(), $say( 'cannot see here whether it refused a visitor' ) ) );
+	$GLOBALS['sai_log'] = array( time() - 2 * DAY_IN_SECONDS );
+	same( 'log: old lines, but not the question of just now', true, $say( 'cannot see here whether it refused a visitor' ) );
+	$GLOBALS['sai_log'] = array();
 	for ( $n = 0; $n < 120; $n++ ) {
 		GuardNgin_Ad_Links::own( time() );
 	}

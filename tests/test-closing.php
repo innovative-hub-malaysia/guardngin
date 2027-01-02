@@ -8,7 +8,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'update_website' ) || require __DIR__ . '/test-update.php';
+foreach ( GN_Share::brings( 'holes', 'goes', 'update' ) as $gn_file ) {
+	require_once $gn_file;
+}
 require_once __DIR__ . '/stub-people.php';
 defined( 'GUARDNGIN_FILE' ) || define( 'GUARDNGIN_FILE', GUARDNGIN_DIR . 'guardngin.php' );
 defined( 'WC_VERSION' ) || define( 'WC_VERSION', '11.4.2' );
@@ -849,7 +851,7 @@ group( 'closing: a day without updates', static function () {
 		GuardNgin_Update_Points::forget();
 		return closing_row()[0];
 	};
-	$here  = ( new DateTimeImmutable( 'now' ) )->setTimezone( GuardNgin_Schedule::here() );
+	$here  = ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Schedule::here() );
 	$later = $here->modify( '+40 days' )->format( 'm-d' );
 	same( 'day: none', 'auto', $day( array() ) );
 	same( 'day: another one', 'auto', $day( array( $later => 'Sale' ) ) );

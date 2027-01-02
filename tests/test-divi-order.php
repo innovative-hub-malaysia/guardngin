@@ -107,7 +107,7 @@ group( 'divi-order: the libraries come before the main script', static function 
 
 group( 'divi-order: the saved pages go once after the update', static function () {
 	$S    = 'GuardNgin_Schedule';
-	isset( $GLOBALS['uploads'] ) || $GLOBALS['uploads'] = ABSPATH . 'uploads'; // When this part runs alone.
+	isset( $GLOBALS['uploads'] ) || $GLOBALS['uploads'] = ABSPATH . 'uploads';
 	$kept = array( $GLOBALS['options'], $GLOBALS['cron'], isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : null );
 	$in   = static function ( $was, $template, $cron = array() ) use ( $S ) {
 		$GLOBALS['options']    = array( GuardNgin_Watch::OPTION => array() ) + ( $was ? array( $S::VERSION => $was ) : array() );

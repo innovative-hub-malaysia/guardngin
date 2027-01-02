@@ -129,7 +129,7 @@ class GuardNgin_Clean_Moved {
 			return 'no';
 		}
 		// In the request that updates GuardNgin, the class for Form Vault can be the one of the version before.
-		if ( is_multisite() || ! method_exists( 'GuardNgin_Vault_Link', 'ended' ) || ! GuardNgin_Vault_Link::loaded() || true !== GuardNgin_Vault_Link::took( self::all()[ $slug ]['name'] ) ) {
+		if ( is_multisite() || ! ( class_exists( 'GuardNgin_Vault_Link', false ) && method_exists( 'GuardNgin_Vault_Link', 'ended' ) ) || ! GuardNgin_Vault_Link::loaded() || true !== GuardNgin_Vault_Link::took( self::all()[ $slug ]['name'] ) ) {
 			return 'no';
 		}
 		$s   = GuardNgin_Vault_Link::status();

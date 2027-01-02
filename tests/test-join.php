@@ -1,12 +1,18 @@
 <?php
 /**
  * Tests: the parts of 1.3 together. A website that comes from an older version, buttons, History, the new version on the
- * dashboard. Needs test-watch.php before it.
+ * dashboard.
  *
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'watch' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 require_once __DIR__ . '/rocket.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-ui.php';
 
 /**
  * A website with a list of known administrators from version 1.1 or 1.2, never compared before.

@@ -5,7 +5,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'watched_site' ) || require_once __DIR__ . '/test-watch.php';
+foreach ( GN_Share::brings( 'watch' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 /** The accounts with what is saved for each of them, and the option with the roles. */
 class Strong_Db extends Watch_Db {

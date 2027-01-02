@@ -99,12 +99,12 @@ class GuardNgin_Check_Pictures {
 			}
 		}
 		// In the request that updates GuardNgin the class of the version before is still in memory.
-		if ( $d['pair'] && method_exists( 'GuardNgin_Rules', 'settling' ) && GuardNgin_Rules::settling() ) {
+		if ( $d['pair'] && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && GuardNgin_Rules::settling() ) {
 			return null;
 		}
 		$rule = array();
 		if ( GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ) {
-			$rule = $d['pair'] && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] ) ? $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the images and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' ) : self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
+			$rule = $d['pair'] && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] ) ? $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the images and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' ) : self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
 		}
 		$out  = array();
 		// After the test: now it is known whether browsers get the copies. When they do, progress() says how far it is.
@@ -235,7 +235,7 @@ class GuardNgin_Check_Pictures {
 		}
 		$dark = isset( $served['unknown'] );
 		if ( $ok || ( ! $bad && ! $dark && 'yes' === GuardNgin_Rules::sending() ) ) {
-			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : ( method_exists( 'GuardNgin_Rules', 'is_kept' ) && GuardNgin_Rules::is_kept() ? 'The server may call a copy jpeg. Browsers show it all the same. The newer lines against that do not work here.' : '' ) );
+			return $t::item( 'pictures-rule', 'ok', 'New pictures get a WebP copy, and browsers get it', $served && ! $ok ? $served['title'] . '.' : ( class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'is_kept' ) && GuardNgin_Rules::is_kept() ? 'The server may call a copy jpeg. Browsers show it all the same. The newer lines against that do not work here.' : '' ) );
 		}
 		$why = GuardNgin_Rules::why_not( 'webp' );
 		if ( $bad && ! empty( $served['old'] ) && 'cache' !== $why ) {
@@ -289,7 +289,7 @@ class GuardNgin_Check_Pictures {
 		$is  = array();
 		$old = 'image/png,image/jpeg';
 		// The newer lines do not work here, and with the older ones the server may call a copy jpeg.
-		$kept = method_exists( 'GuardNgin_Rules', 'is_kept' ) && GuardNgin_Rules::is_kept();
+		$kept = class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'is_kept' ) && GuardNgin_Rules::is_kept();
 		foreach ( array( 'image/webp,*/*', $old, $old ) as $n => $accept ) {
 			if ( 2 === $n && 'webp' !== $is[1] ) {
 				break; // Asked twice only when the answer is bad.

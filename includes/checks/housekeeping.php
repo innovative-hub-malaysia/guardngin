@@ -539,7 +539,7 @@ class GuardNgin_Check_Housekeeping {
 		foreach ( $rows as $r ) {
 			$s = (int) $r->Data_length + (int) $r->Index_length;
 			// lane mailbox-again: its own tables are no work for a person. In the request that updates GuardNgin the other class can be the old one.
-			if ( is_callable( array( 'GuardNgin_Tidy', 'is_own' ) ) && GuardNgin_Tidy::is_own( $r->Name ) ) {
+			if ( class_exists( 'GuardNgin_Tidy', false ) && is_callable( array( 'GuardNgin_Tidy', 'is_own' ) ) && GuardNgin_Tidy::is_own( $r->Name ) ) {
 				$own  += $s;
 				$undo += preg_match( '~guardngin_copy$~i', $r->Name ) ? $s : 0;
 				continue;

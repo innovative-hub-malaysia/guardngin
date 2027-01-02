@@ -15,6 +15,7 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-standard-rocket.php';
 defined( 'WP_ROCKET_VERSION' ) || define( 'WP_ROCKET_VERSION', '3.18' );
 foreach ( array(
 	'wp_login_url'          => 'return "https://www.example.com/wp-login.php";',
+	'wp_mkdir_p'            => 'return is_dir( $a ) || mkdir( $a, 0777, true );',
 	'get_posts'             => 'return isset( $GLOBALS["pages"] ) ? $GLOBALS["pages"] : array();',
 	'get_template'          => 'return isset( $GLOBALS["template"] ) ? $GLOBALS["template"] : "x";',
 	'__return_true'         => 'return true;',
@@ -91,7 +92,7 @@ function srk_new() {
 function srk_site( $set = array(), $s = array() ) {
 	$GLOBALS['options'] = array( 'active_plugins' => array( 'wp-rocket/wp-rocket.php' ), 'wp_rocket_settings' => $set + srk_new(), 'timezone_string' => 'UTC', 'home' => 'https://www.example.com', 'siteurl' => 'https://www.example.com', 'et_divi' => array( 'divi_logo' => 'x' ) );
 	$GLOBALS['srk']      = $s + array( 'key' => true, 'did' => array(), 'galleries' => array(), 'template' => 0, 'asked' => array(), 'slow' => 0, 'answer' => null );
-	$GLOBALS['calm_key']   = (bool) $GLOBALS['srk']['key']; // In the complete run rocket_valid_key() is the one of test-calm.php.
+	$GLOBALS['calm_key']   = (bool) $GLOBALS['srk']['key']; // For rocket_valid_key() of test-calm.php.
 	$GLOBALS['calm_asked'] = 0;
 	$GLOBALS['wpdb']     = new Srk_Db();
 	$GLOBALS['steps']    = array();
@@ -210,7 +211,7 @@ group( 'rocket: a new one gets the standard at night', static function () {
 	$l = srk_do( 'standard-rocket' );
 	same( 'done', true, $l['ok'] );
 	same( 'set', array( 'lazyload' => 1, 'lazyload_iframes' => 1, 'host_fonts_locally' => 1 ), srk_is() );
-	// In a complete run the stand-in of tests/rocket.php is there first, and it counts in its own list.
+	// When the stand-in of tests/rocket.php is there, it counts in its own list.
 	$did = array_merge( $GLOBALS['srk']['did'], in_array( 'pages', (array) $GLOBALS['steps'], true ) ? array( 'domain' ) : array() );
 	same( 'the pages were cleared, no file was rebuilt for nothing', array( 'config', 'domain' ), array_values( array_unique( $did ) ) );
 	same( 'tested with the address of visitors and with the page without WP Rocket', array( true, true ), array( in_array( 'https://www.example.com/', $GLOBALS['srk']['asked'], true ), in_array( 'https://www.example.com/?nowprocket=1', $GLOBALS['srk']['asked'], true ) ) );

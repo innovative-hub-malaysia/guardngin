@@ -277,7 +277,7 @@ class GuardNgin_Goes_Backup {
 	 * @param bool  $person A person has put these back, so they are the ones that this person wants.
 	 */
 	private static function remember( $values, $person ) {
-		if ( ! is_callable( array( 'GuardNgin_Standard', 'save' ) ) ) {
+		if ( ! ( class_exists( 'GuardNgin_Standard', false ) && is_callable( array( 'GuardNgin_Standard', 'save' ) ) ) ) {
 			return; // The real frame looks itself.
 		}
 		$is = GuardNgin_Standard::state( self::ID );
@@ -299,7 +299,7 @@ class GuardNgin_Goes_Backup {
 	 */
 	public static function settle() {
 		// From 1.6.0 on the check of the backup does this itself, after it has opened the files.
-		if ( GuardNgin_Runner::readonly() || method_exists( 'GuardNgin_Backup_Look', 'run' ) || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
+		if ( GuardNgin_Runner::readonly() || ( class_exists( 'GuardNgin_Backup_Look', false ) && method_exists( 'GuardNgin_Backup_Look', 'run' ) ) || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return;
 		}
 		$class = GuardNgin_Runner::load( 'backup' );

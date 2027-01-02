@@ -173,7 +173,9 @@ group( 'opens: a whole backup', static function () {
 		$z->open( ABSPATH . 'real.zip', ZipArchive::CREATE );
 		$z->addEmptyDir( 'uploads' );
 		$z->addFromString( 'uploads/a.txt', str_repeat( 'abc', 9000 ) );
-		$z->addFromString( 'uploads/b.jpg', random_bytes( 30000 ) );
+		$z->addFromString( 'uploads/b.jpg', implode( '', array_map( static function ( $n ) {
+			return md5( (string) $n, true );
+		}, range( 1, 1875 ) ) ) );
 		$z->setCompressionName( 'uploads/b.jpg', ZipArchive::CM_STORE );
 		$z->close();
 		opens_site( array( 1 => array( 'db' => opens_db(), 'uploads' => file_get_contents( ABSPATH . 'real.zip' ) ) ) );

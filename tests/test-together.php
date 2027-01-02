@@ -10,7 +10,9 @@
  */
 
 require_once GUARDNGIN_DIR . 'includes/guard.php';
-class_exists( 'Fake_Theme', false ) || require __DIR__ . '/test-holes.php'; // Its stubs, as in test-update.php.
+foreach ( GN_Share::brings( 'holes' ) as $gn_file ) { // Its stubs, as in test-update.php.
+	require_once $gn_file;
+}
 defined( 'ARRAY_A' ) || define( 'ARRAY_A', 'ARRAY_A' );
 defined( 'ARRAY_N' ) || define( 'ARRAY_N', 'ARRAY_N' );
 defined( 'GUARDNGIN_FILE' ) || define( 'GUARDNGIN_FILE', dirname( __DIR__ ) . '/guardngin.php' );

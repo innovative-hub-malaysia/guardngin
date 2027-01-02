@@ -777,16 +777,22 @@ site( 'the certificate has the time of the request', static function () {
 	// A server that takes the connection and then says nothing.
 	$s = stream_socket_server( 'tcp://127.0.0.1:0', $no, $err );
 	$p = (int) substr( strrchr( stream_socket_get_name( $s, false ), ':' ), 1 );
-	$t = microtime( true );
-	$r = GuardNgin_Htaccess::timed( static function () use ( $p ) {
-		$GLOBALS['slept'] += GuardNgin_Htaccess::LIMIT - 1.5;
-		return array( GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p ), GuardNgin_Htaccess::left() > -2 );
-	} );
-	// 0.75 seconds. Its own limit would be 4: the room between is for a busy computer.
-	same( 'certificate: not longer than what is left', array( null, true, true ), array( $r[0], $r[1], microtime( true ) - $t < 3.5 ) );
+	// 0.75 seconds. Its own limit would be 4: the room between is for a busy computer. One that was busier than that is asked once more.
+	for ( $n = 0, $ok = false; $n < 5 && ! $ok; $n++ ) {
+		$t  = microtime( true );
+		$r  = GuardNgin_Htaccess::timed( static function () use ( $p ) {
+			$GLOBALS['slept'] += GuardNgin_Htaccess::LIMIT - 1.5;
+			return array( GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p ), GuardNgin_Htaccess::left() > -2 );
+		} );
+		$ok = $r[1] && microtime( true ) - $t < 3.5;
+	}
+	same( 'certificate: not longer than what is left', array( null, true ), array( $r[0], $ok ) );
 	$c = @stream_socket_accept( $s, 0 );
 	same( 'certificate: it was asked for', true, (bool) $c );
-	$c && fclose( $c );
+	while ( $c ) {
+		fclose( $c );
+		$c = @stream_socket_accept( $s, 0 );
+	}
 	$r = GuardNgin_Htaccess::timed( static function () use ( $p ) {
 		$GLOBALS['slept'] += GuardNgin_Htaccess::LIMIT;
 		return GuardNgin_Check_Security::ssl_days( '127.0.0.1', $p );

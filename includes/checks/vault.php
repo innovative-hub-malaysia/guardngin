@@ -29,7 +29,7 @@ class GuardNgin_Check_Vault {
 	 */
 	public static function sender( $job ) {
 		// The request that updates GuardNgin can have the class of an older version, or none at all.
-		return ! is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) || GuardNgin_Sender::asleep() ? array() : GuardNgin_Sender_Look::step( $job );
+		return ! ( class_exists( 'GuardNgin_Sender', false ) && is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) ) || GuardNgin_Sender::asleep() ? array() : GuardNgin_Sender_Look::step( $job );
 	}
 
 	/**
@@ -48,7 +48,7 @@ class GuardNgin_Check_Vault {
 	 */
 	public static function here() {
 		$t     = 'GuardNgin_Tools';
-		if ( class_exists( 'GuardNgin_Vault_Install' ) && ! GuardNgin_Runner::readonly() ) {
+		if ( class_exists( 'GuardNgin_Vault_Install', false ) && ! GuardNgin_Runner::readonly() ) {
 			GuardNgin_Vault_Install::sweep();
 		}
 		$forms = GuardNgin_Vault_Work::forms();

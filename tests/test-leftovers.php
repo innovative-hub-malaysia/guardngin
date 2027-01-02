@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'house' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 if ( ! class_exists( 'ZipArchive' ) ) {
 	return;
 }
@@ -716,9 +720,11 @@ leftover_group( 'leftovers: ordinary logs alarm nobody, and nothing private is s
 	}
 	// The last error is one of PHP. What a plugin wrote after it is not shown.
 	$key = '[' . gmdate( 'd-M-Y H:i:s', time() - 3600 ) . ' UTC] UDRPC (key.of.somebody, notice): Unencrypted symmetric key (hex): abcdef0123456789' . "\n";
+	preg_match( '~\n\[([^ ]+)~', a_log( 5 ), $m );
+	$day = gmdate( 'Y-m-d', strtotime( $m[1] . ' UTC' ) ); // As it stands there: midnight can have been meanwhile.
 	lay( $log, a_log( 5 ) . $key, 0 );
 	$say = left_points()['house-files-log'];
-	same( 'private: the last error of PHP, with its day', array( 1, 0 ), array( preg_match( '~The last one: Uncaught Error: Call to undefined function shop_a\(\) in wp-content/plugins/shop/shop\.php:7 \(' . wp_date( 'Y-m-d', time() - 5 * 86400 ) . '\)\. Update~', $say ), preg_match( '~somebody|abcdef|symmetric~', $say ) ) );
+	same( 'private: the last error of PHP, with its day', array( 1, 0 ), array( preg_match( '~The last one: Uncaught Error: Call to undefined function shop_a\(\) in wp-content/plugins/shop/shop\.php:7 \(' . $day . '\)\. Update~', $say ), preg_match( '~somebody|abcdef|symmetric~', $say ) ) );
 	lay( $log, $key, 0 );
 	$say = left_points()['house-files-log'];
 	same( 'private: no error of PHP', array( 1, 0 ), array( preg_match( '~The last one: other messages \(their text is left out\)\. ~', $say ), preg_match( '~somebody|abcdef|symmetric~', $say ) ) );

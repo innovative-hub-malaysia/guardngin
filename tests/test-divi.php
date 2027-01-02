@@ -8,11 +8,8 @@
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'forms_site' ) ) {
-	require __DIR__ . '/test-second.php';
-}
-if ( ! class_exists( 'Answered', false ) ) {
-	require __DIR__ . '/test-keys.php';
+foreach ( GN_Share::brings( 'second', 'keys', 'house' ) as $gn_file ) {
+	require_once $gn_file;
 }
 if ( ! function_exists( 'nocache_headers' ) ) {
 	function nocache_headers() {}

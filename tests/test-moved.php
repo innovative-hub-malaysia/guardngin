@@ -13,6 +13,11 @@ if ( ! function_exists( 'is_serialized' ) ) {
 		return is_string( $v ) && 1 === preg_match( '~^(?:[abisdO]:|N;)~', $v );
 	}
 }
+if ( ! function_exists( 'get_current_network_id' ) ) {
+	function get_current_network_id() {
+		return 1;
+	}
+}
 if ( ! function_exists( 'get_plugins' ) ) {
 	function get_plugins() {
 		return $GLOBALS['plugins'];

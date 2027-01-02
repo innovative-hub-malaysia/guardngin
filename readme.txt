@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.7.1
+Stable tag: 1.7.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,11 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.2 =
+
+* Tidied up inside, for faster and safer work on later versions. Nothing changes on your website or on the pages of GuardNgin.
+* Login lock: GuardNgin no longer takes its own look at wp-admin for a visitor behind a proxy. The message "One robot can lock everybody out of the login page" goes away where that was the reason.
 
 = 1.7.1 =
 

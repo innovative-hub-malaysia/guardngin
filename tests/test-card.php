@@ -19,9 +19,6 @@ if ( ! function_exists( 'get_plugins' ) ) {
 	function is_plugin_active_for_network() {
 		return false;
 	}
-	function get_template() {
-		return 'x';
-	}
 	function get_stylesheet() {
 		return 'x';
 	}

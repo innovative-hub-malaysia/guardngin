@@ -135,7 +135,7 @@ function swap_site( $on = array( SWAP_WPSC ), $s = array() ) {
 	$GLOBALS['pages']           = array();
 	unset( $GLOBALS['cache_enabled'], $GLOBALS['cache_rejected_uri'] );
 	$GLOBALS['on_activate']     = 'swap_on';
-	$GLOBALS['calm_key']        = true; // In the complete run rocket_valid_key() is the one of test-calm.php.
+	$GLOBALS['calm_key']        = true; // For rocket_valid_key() of test-calm.php.
 	$GLOBALS['calm_asked']      = 0;
 	$GLOBALS['options']         = array( 'active_plugins' => array(), 'wp_rocket_settings' => array( 'version' => '3.18', 'consumer_key' => 'x', 'cache_reject_uri' => array( '/own/(.*)' ) ) );
 	swap_hooks();

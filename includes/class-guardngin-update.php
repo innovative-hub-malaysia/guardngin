@@ -178,7 +178,7 @@ class GuardNgin_Update {
 			return rtrim( $busy, '.' ) . '. Try it again in some minutes';
 		}
 		// The same for a fix that needs several requests, and for redirects that are being tested.
-		if ( '' !== GuardNgin_Steps::going() || ( class_exists( 'GuardNgin_Redirects' ) && GuardNgin_Redirects::load() && 'now' === GuardNgin_Redirect_Move::moves() ) ) {
+		if ( '' !== GuardNgin_Steps::going() || ( class_exists( 'GuardNgin_Redirects', false ) && GuardNgin_Redirects::load() && 'now' === GuardNgin_Redirect_Move::moves() ) ) {
 			return 'GuardNgin is still testing another change. Try it again in some minutes';
 		}
 		return '';

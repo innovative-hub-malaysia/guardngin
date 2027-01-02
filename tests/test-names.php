@@ -6,7 +6,9 @@
  */
 
 require_once __DIR__ . '/stub-people.php';
-function_exists( 'memory_seen' ) || require_once __DIR__ . '/test-memory.php';
+foreach ( GN_Share::brings( 'memory' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 if ( ! function_exists( 'get_author_posts_url' ) ) {
 	function get_author_posts_url( $id ) {

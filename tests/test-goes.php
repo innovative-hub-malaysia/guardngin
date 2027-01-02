@@ -45,7 +45,11 @@ if ( ! class_exists( 'WP_Theme' ) ) {
 		}
 	}
 }
-require_once __DIR__ . '/test-clean.php'; // Its database and its website.
+is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0755, true );
+is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
+foreach ( GN_Share::brings( 'clean' ) as $gn_file ) { // Its database and its website.
+	require_once $gn_file;
+}
 
 /** A theme in wp-content/themes. */
 class Goes_Theme {
@@ -258,7 +262,7 @@ function goes_files( $path ) {
 	$dir = WP_CONTENT_DIR . '/' . $path;
 	clearstatcache();
 	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST ) as $file ) {
-		$out[ substr( $file->getPathname(), strlen( $dir ) ) ] = ( $file->isDir() ? 'folder' : md5_file( $file->getPathname() ) . ' ' . $file->getMTime() ) . ' ' . decoct( $file->getPerms() & 0777 );
+		$out[ substr( $file->getPathname(), strlen( $dir ) ) ] = ( $file->isDir() ? 'folder' : md5_file( $file->getPathname() ) . ' ' . filemtime( $file->getPathname() ) ) . ' ' . decoct( $file->getPerms() & 0777 );
 	}
 	ksort( $out );
 	return $out;
@@ -2598,7 +2602,8 @@ group( 'goes: the watch knows what comes back', static function () {
 	$worker = array( 'watch-plugin-installed worker', 'watch-plugin-on worker/init.php' );
 	// What ManageWP really writes there.
 	preg_match( "~<<<'PHP'\n(.*?)\nPHP;~s", file_get_contents( __DIR__ . '/test-gaps.php' ), $real );
-	foreach ( array( '' => $worker, ' And evil.' => array_merge( array( 'watch-file-mu 0-worker.php' ), $worker ) ) as $more => $says ) {
+	$all = array_merge( array( 'watch-file-mu 0-worker.php' ), $worker );
+	foreach ( array( '' => time() < gmmktime( 0, 0, 0, 2, 15, 2027 ) ? $worker : $all /* No such copies any more, see NO_SEALS. */, ' And evil.' => $all ) as $more => $says ) {
 		$slug = $site( 'managewp' );
 		file_put_contents( $loader, $real[1] );
 		goes_watch( true );

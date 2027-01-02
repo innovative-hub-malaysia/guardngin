@@ -30,7 +30,9 @@ foreach ( array(
 	}
 }
 
-require_once __DIR__ . '/test-sitetext.php';
+foreach ( GN_Share::brings( 'sitetext' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 /** The files of the theme. */
 class Year_Theme {

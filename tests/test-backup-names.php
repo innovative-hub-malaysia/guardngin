@@ -6,9 +6,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'bsp_site' ) || require_once __DIR__ . '/test-backup-space.php';
-
-function_exists( 'opens_db' ) || require_once __DIR__ . '/test-opens.php'; // UpdraftPlus is loaded there.
+foreach ( GN_Share::brings( 'backup-space', 'opens' ) as $gn_file ) { // UpdraftPlus is loaded there.
+	require_once $gn_file;
+}
 
 const BNM = 'GuardNgin_Backup_Names';
 $bnm_uploads = $GLOBALS['uploads'] ?? null;

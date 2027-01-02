@@ -21,7 +21,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 
 | Path | What |
 |---|---|
-| `guardngin.php` | Start. Loads twenty small files on every request, the checks only when needed. |
+| `guardngin.php` | Start. Loads twenty small files on every request, the checks only when needed. Its autoloader finds every other class by its name, so whoever asks whether a class is loaded asks with `class_exists( 'GuardNgin_X', false )`, also before `method_exists()` and `is_callable()`. |
 | `includes/class-guardngin-runner.php` | Rounds, results, history (30 rounds). Its table `RHYTHM` says what runs daily and what weekly. |
 | `includes/class-guardngin-schedule.php` | The timers: every night a daily round, once a week the full one. |
 | `includes/class-guardngin-quiet.php` | Work in the request of a visitor: prints nothing, throws nothing, errors go into the log of the server, also a warning in a file of WordPress that GuardNgin has called. New hooks go through `GuardNgin_Quiet::hook()`. After GuardNgin was switched off or deleted, `GuardNgin_Quiet::over()` keeps the rest of the same process quiet: no option comes back. |
@@ -101,6 +101,7 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `assets/pop.js` | The pop-up that asks before a button does something, and the panel of an area. No page uses a window of the browser for that. |
 | `assets/ui.css` | Colours, sizes and parts for every page, all under the class `.gn`. `assets/admin.css` has only what the dashboard and History need. |
 | `bin/` | Build, sign and publish a release. Not in the zip. |
+| `tests/parts.txt`, `tests/known-*.txt` | The order of the code: its floors, and what breaks the four rules today (`test-arrows.php`, `test-doors.php`, `test-looks.php`). These lists may only get shorter. |
 | `tests/` | `php tests/run.php`, or parts of it at the same time: `php tests/run.php pictures` (`third` and `fourth` need `second` before them). The part `loads` starts a fresh PHP with `guardngin.php` alone for each repair, timer and button: a class that nobody has loaded stops a website, and the other parts cannot see it. And the read-only run for a site without the plugin. |
 
 A check returns items: `GuardNgin_Tools::item( id, status, title, detail, fix )`. The key `where` is added when the results are read.

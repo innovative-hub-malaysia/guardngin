@@ -7,7 +7,6 @@ GuardNgin_Admin::ajax_undo GuardNgin_Works
 GuardNgin_Admin::assets GuardNgin_Board
 GuardNgin_Admin::card GuardNgin_Board
 GuardNgin_Admin::done GuardNgin_Board
-GuardNgin_Admin::summary GuardNgin_Board
 GuardNgin_Backup_Look::open GuardNgin_Check_Backup
 GuardNgin_Backup_Look::run GuardNgin_Check_Backup
 GuardNgin_Backup_New::hold GuardNgin_Check_Backup

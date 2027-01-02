@@ -585,16 +585,6 @@ class GuardNgin_Admin {
 	}
 
 	/**
-	 * Sentence at the top.
-	 *
-	 * @return string HTML, escaped.
-	 */
-	public static function summary() {
-		self::load();
-		return GuardNgin_Board::summary();
-	}
-
-	/**
 	 * One part of the website, with all its points.
 	 *
 	 * @param string $id Module.

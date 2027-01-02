@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'watch' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 $GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads';
 
 /**

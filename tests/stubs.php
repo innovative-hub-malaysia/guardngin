@@ -8,6 +8,9 @@
 $GLOBALS['options'] = array();
 $GLOBALS['mails']   = array();
 $GLOBALS['mail_ok'] = true;
+$GLOBALS['uploads'] = WP_CONTENT_DIR . '/uploads'; // A part that needs a folder of its own says so.
+$GLOBALS['plugins'] = array();
+$GLOBALS['themes']  = array();
 
 function get_template() { // lane sells: one for all parts. $GLOBALS['template'] = the theme that is on.
 	return isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : 'x';
@@ -411,7 +414,8 @@ class WPCF7_Submission {
 	}
 }
 function wp_generate_password( $n = 12, $s = true ) {
-	return substr( bin2hex( random_bytes( $n ) ), 0, $n );
+	static $all = 0; // No chance in a test: the same ones in every run, and each of them only once. See group() in run.php.
+	return substr( hash( 'sha512', getenv( 'GN_SEED' ) . ' ' . ++$all ), 0, $n );
 }
 $GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
 function is_user_logged_in() {

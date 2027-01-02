@@ -98,7 +98,7 @@ class GuardNgin_Check_Speed {
 	 * @return bool
 	 */
 	private static function standard() {
-		return class_exists( 'GuardNgin_Standard' ) && null !== GuardNgin_Standard::profile( 'rocket' );
+		return class_exists( 'GuardNgin_Standard', false ) && null !== GuardNgin_Standard::profile( 'rocket' );
 	}
 
 	/**

@@ -6,6 +6,18 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/vault-stubs.php'; // First: the others have simpler ones.
+foreach ( GN_Share::brings( 'house', 'standard', 'standard-login', 'pluginlist', 'swap' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
+defined( 'ARRAY_A' ) || define( 'ARRAY_A', 'ARRAY_A' );
+if ( ! function_exists( 'get_bloginfo' ) ) {
+	function get_bloginfo() {
+		return '7.2';
+	}
+}
+
 group( 'three: only one work over several requests', static function () {
 	// The cache plugin changes: nothing else may begin.
 	std_site( array( 'lock' => '', 'tries' => '20' ), true );

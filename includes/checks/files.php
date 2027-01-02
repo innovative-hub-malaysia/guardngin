@@ -487,7 +487,7 @@ class GuardNgin_Check_Files {
 	 */
 	public static function uploads_rule() {
 		// In the request that updates GuardNgin the class of the version before is still in memory.
-		if ( method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
+		if ( class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
 			return null;
 		}
 		class_exists( 'GuardNgin_Below', false ) && GuardNgin_Below::mend(); // lane look156
@@ -524,7 +524,7 @@ class GuardNgin_Check_Files {
 		}
 		// lane 155: a folder with rules of its own does not look at the rule above it. In the request that updates GuardNgin the class of the
 		// version before is still in memory.
-		$newer = method_exists( 'GuardNgin_Rules', 'open_folders' );
+		$newer = class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'open_folders' );
 		$open  = $works && $newer ? GuardNgin_Rules::open_folders( $own, $all ) : array();
 		$below = $works && $newer && GuardNgin_Rules::wants_below( $open );
 		if ( ( $works && ! $below && ! $open ) || ( null === $works && $rule ) ) {
@@ -614,7 +614,7 @@ class GuardNgin_Check_Files {
 	 */
 	public static function tests( $path ) {
 		// In the request that updates GuardNgin the class of the version before is still in memory.
-		return is_callable( array( 'GuardNgin_Below', 'is_own' ) ) && GuardNgin_Below::is_own( $path );
+		return class_exists( 'GuardNgin_Below', false ) && is_callable( array( 'GuardNgin_Below', 'is_own' ) ) && GuardNgin_Below::is_own( $path );
 	}
 
 	/**

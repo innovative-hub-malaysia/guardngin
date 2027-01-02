@@ -5,7 +5,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'page_asks' ) || require_once __DIR__ . '/test-house.php';
+foreach ( GN_Share::brings( 'house' ) as $gn_file ) {
+	require_once $gn_file;
+}
 defined( 'GN_CHECK' ) || require_once __DIR__ . '/make-words.php';
 
 /** The sentence of the card about repairs, and where its link leads. Empty = there is none. */

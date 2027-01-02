@@ -5,8 +5,8 @@
  * @package GuardNgin
  */
 
-if ( ! class_exists( 'Small_404', false ) ) {
-	require __DIR__ . '/test-small.php';
+foreach ( GN_Share::brings( 'small' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /** The website: path => array( code, text, type ). Everything else is not there. */

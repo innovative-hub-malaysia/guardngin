@@ -5,15 +5,6 @@
  * @package GuardNgin
  */
 
-// The accounts, the roles and the kinds of pages are its own, and other parts have stand-ins with the same names. So together with them it runs in a PHP of its own.
-if ( array( 'activity' ) !== $parts ) {
-	group( 'activity: in a PHP of its own', static function () {
-		$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' activity 2>&1' );
-		same( 'activity: all of it', 1, preg_match( '~^[1-9]\d+ passed, 0 failed\s*$~', $out ) ? 1 : $out );
-	} );
-	return;
-}
-
 require_once __DIR__ . '/redirect-db.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-activity.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-noted.php';

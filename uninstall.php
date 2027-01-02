@@ -8,7 +8,7 @@
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 // WP-CLI can switch it off, call this and delete the files in one process: then its hooks are still there.
-if ( is_callable( array( 'GuardNgin_Quiet', 'over' ) ) ) {
+if ( class_exists( 'GuardNgin_Quiet', false ) && is_callable( array( 'GuardNgin_Quiet', 'over' ) ) ) {
 	GuardNgin_Quiet::over( true );
 }
 
@@ -245,7 +245,7 @@ if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {
 if ( ! class_exists( 'GuardNgin_Lock', false ) && is_file( __DIR__ . '/includes/class-guardngin-lock.php' ) ) {
 	require_once __DIR__ . '/includes/class-guardngin-lock.php';
 }
-method_exists( 'GuardNgin_Lock', 'remove' ) && GuardNgin_Lock::remove();
+class_exists( 'GuardNgin_Lock', false ) && method_exists( 'GuardNgin_Lock', 'remove' ) && GuardNgin_Lock::remove();
 delete_site_option( 'external_updates-guardngin' );
 delete_site_option( 'guardngin_vault_files' );
 delete_site_option( 'guardngin_standard_files' ); // lane standard.

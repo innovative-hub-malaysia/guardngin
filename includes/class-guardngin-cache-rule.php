@@ -1215,7 +1215,7 @@ class GuardNgin_Cache_Rule {
 	 * @return bool
 	 */
 	private static function is_ours( $path ) {
-		return is_callable( array( 'GuardNgin_Below', 'is_program' ) ) && GuardNgin_Below::is_program( $path );
+		return class_exists( 'GuardNgin_Below', false ) && is_callable( array( 'GuardNgin_Below', 'is_program' ) ) && GuardNgin_Below::is_program( $path );
 	}
 
 	/**

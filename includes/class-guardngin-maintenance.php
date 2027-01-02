@@ -423,7 +423,7 @@ PHP;
 	 * @param string|null $text Text of the file.
 	 */
 	private static function known( $text ) {
-		is_callable( array( 'GuardNgin_Watch', 'loader_is' ) ) && GuardNgin_Watch::loader_is( self::NAME, $text );
+		class_exists( 'GuardNgin_Watch', false ) && is_callable( array( 'GuardNgin_Watch', 'loader_is' ) ) && GuardNgin_Watch::loader_is( self::NAME, $text );
 	}
 
 	/**
@@ -1096,7 +1096,7 @@ PHP;
 	 * @return string Empty = it is not good, and must not be written.
 	 */
 	public static function text( $until = '' ) {
-		if ( ! defined( 'GuardNgin_Badge::NAME' ) ) {
+		if ( ! ( class_exists( 'GuardNgin_Badge', false ) && defined( 'GuardNgin_Badge::NAME' ) ) ) {
 			return ''; // In the request that updates GuardNgin it is still the class of the version before.
 		}
 		// As it is stored: a plugin for languages gives another name to the timer than to a person, and the page would be written again and again.

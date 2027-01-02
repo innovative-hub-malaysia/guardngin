@@ -9,10 +9,9 @@
  * @package GuardNgin
  */
 
-require_once __DIR__ . '/test-standard-install.php'; // wordpress.org.
-require_once __DIR__ . '/test-standard-firewall.php'; // The files of All-In-One Security.
-require_once __DIR__ . '/test-standard-aios.php'; // Its settings.
-require_once __DIR__ . '/test-goes.php'; // A backup, and the night.
+foreach ( GN_Share::brings( 'standard-install', 'standard-firewall', 'standard-aios', 'goes' ) as $gn_file ) { // wordpress.org. The files of All-In-One Security. Its settings. A backup, and the night.
+	require_once $gn_file;
+}
 
 const SSW_WF   = 'wordfence/wordfence.php';
 const SSW_AIOS = 'all-in-one-wp-security-and-firewall/wp-security.php';

@@ -1832,7 +1832,7 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	private static function sleeps( $id ) {
-		return 'sender-own' === $id && ( ! is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) || GuardNgin_Sender::asleep() );
+		return 'sender-own' === $id && ( ! ( class_exists( 'GuardNgin_Sender', false ) && is_callable( array( 'GuardNgin_Sender', 'asleep' ) ) ) || GuardNgin_Sender::asleep() );
 	}
 
 	/**
@@ -2805,7 +2805,7 @@ class GuardNgin_Fixes {
 
 	/** A person has looked at what GuardNgin set by itself. @return array */
 	private static function do_rocket_looked() {
-		$is = class_exists( 'GuardNgin_Standard' ) && null !== GuardNgin_Standard::profile( 'rocket' );
+		$is = class_exists( 'GuardNgin_Standard', false ) && null !== GuardNgin_Standard::profile( 'rocket' );
 		return $is ? GuardNgin_Standard_Rocket::looked() : array( 'ok' => false, 'message' => 'This point is not there any more. Load the page again.' );
 	}
 

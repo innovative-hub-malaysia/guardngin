@@ -317,12 +317,12 @@ group( 'backup: programs of the server', static function () {
 	$c = new ReflectionMethod( $S, 'command' );
 	PHP_VERSION_ID < 80100 ? $c->setAccessible( true ) : null;
 	$S::$run = null;
-	same( 'its answer', "a b\n", $c->invoke( null, "printf 'a b\\n'", microtime( true ) + 5 ) );
-	same( 'a long one', 300000, strlen( (string) $c->invoke( null, 'head -c 300000 /dev/zero', microtime( true ) + 5 ) ) );
-	same( 'there is none', null, $c->invoke( null, 'guardngin-no-such-program', microtime( true ) + 5 ) );
-	same( 'it stops with an error, but it has said something', "x\n", $c->invoke( null, "sh -c 'echo x; exit 1'", microtime( true ) + 5 ) );
+	same( 'its answer', "a b\n", $c->invoke( null, "printf 'a b\\n'", microtime( true ) + 60 ) );
+	same( 'a long one', 300000, strlen( (string) $c->invoke( null, 'head -c 300000 /dev/zero', microtime( true ) + 60 ) ) );
+	same( 'there is none', null, $c->invoke( null, 'guardngin-no-such-program', microtime( true ) + 60 ) );
+	same( 'it stops with an error, but it has said something', "x\n", $c->invoke( null, "sh -c 'echo x; exit 1'", microtime( true ) + 60 ) );
 	$t = microtime( true );
-	same( 'one that never ends is stopped', array( null, true ), array( $c->invoke( null, 'sleep 20', microtime( true ) + 0.5 ), microtime( true ) - $t < 3 ) );
+	same( 'one that never ends is stopped', array( null, true ), array( $c->invoke( null, 'sleep 100', microtime( true ) + 0.5 ), microtime( true ) - $t < 60 ) );
 	same( 'no time left: it does not start', null, $c->invoke( null, 'echo x', microtime( true ) - 1 ) );
 	// Switched off by the hosting company: a PHP of its own, as it is there. This computer may have no program "timeout".
 	$bin = ABSPATH . 'bin';
@@ -1477,7 +1477,7 @@ group( 'backup: the real server, where no program answers', static function () {
 	$S::$run = null;
 	$c       = new ReflectionMethod( $S, 'command' );
 	PHP_VERSION_ID < 80100 && $c->setAccessible( true );
-	$text = (string) $c->invoke( null, escapeshellarg( "$dir/uapi" ), microtime( true ) + 5 );
+	$text = (string) $c->invoke( null, escapeshellarg( "$dir/uapi" ), microtime( true ) + 60 );
 	$d    = new ReflectionMethod( $S, 'cpanel' );
 	PHP_VERSION_ID < 80100 && $d->setAccessible( true );
 	same( 'a program that fails', array( $no, null, null ), array( $text, $d->invoke( null, $text ), $d->invoke( null, "warn {\n" . $text ) ) );

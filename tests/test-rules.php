@@ -5,9 +5,11 @@
  * @package GuardNgin
  */
 
+require_once __DIR__ . '/tools-pictures.php';
+
 // Inside the website: these tests also write in the folders above uploads.
 $GLOBALS['uploads'] = ABSPATH . 'wp-content/uploads-rules';
-is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR );
+is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR, 0777, true );
 
 /**
  * The rules that the server follows now. $GLOBALS['slow'] = it reads the file again only after so many seconds.
@@ -112,7 +114,7 @@ function server( $how ) {
  */
 function rules( $name, $run ) {
 	wipe( $GLOBALS['uploads'] );
-	mkdir( $GLOBALS['uploads'] );
+	mkdir( $GLOBALS['uploads'], 0777, true );
 	file_put_contents( $GLOBALS['uploads'] . '/a b.jpg', 'the picture' );
 	$GLOBALS['postmeta'] = array();
 	$GLOBALS['posts']    = array();

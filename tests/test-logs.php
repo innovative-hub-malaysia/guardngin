@@ -1,10 +1,14 @@
 <?php
 /**
  * Logs of the whole website: error_log in the public folder and wp-content/debug.log. They go after 30 quiet days, and until then no
- * visitor can open them. Needs the parts headers (the small server), house and leftovers before it.
+ * visitor can open them. The small server is the one of the part headers.
  *
  * @package GuardNgin
  */
+
+foreach ( GN_Share::brings( 'headers', 'leftovers' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 const LOGS = "# BEGIN GuardNgin logs\n<FilesMatch \"^(error_log|debug\\.log)$\">\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n</FilesMatch>\n# END GuardNgin logs\n";
 

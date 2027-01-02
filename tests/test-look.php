@@ -517,7 +517,7 @@ function gn_read( $all ) {
 	update_option( GuardNgin_Runner::RESULTS, $all );
 	GuardNgin_Ignored::report(); // It reads the same option by itself.
 	GuardNgin_Again::open(); // And what the hourly look asks: `seen` of each open point.
-	return GuardNgin_Board::summary() . GuardNgin_Board::board() . implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array_keys( GuardNgin_Runner::modules() ) ) );
+	return GuardNgin_Board::board() . implode( '', array_map( array( 'GuardNgin_Admin', 'card' ), array_keys( GuardNgin_Runner::modules() ) ) );
 }
 
 // Each version, and each kind of odd data, is a group of its own: half of the time of all tests is here, and several PHPs share it.

@@ -300,9 +300,9 @@ group( 'zoom: a page that is not understood goes out as it came', static functio
 	$html = zoom_page( '<div id="main-content">' . str_repeat( $row, (int) ceil( 470000 / strlen( $row ) ) ) . '</div>', '<style>' . str_repeat( '.a{color:red}', 2400 ) . '</style>' . substr( $good, 0, strpos( $good, '<div' ) ) );
 	$best = 9;
 	for ( $i = 0; $i < 5; $i++ ) {
-		$t    = microtime( true );
+		$t    = worked();
 		$is   = $A::change( $html );
-		$best = min( $best, microtime( true ) - $t );
+		$best = min( $best, worked() - $t );
 	}
 	same( 'a page of 500 KB', array( true, true ), array( strlen( $html ) > 490000, substr_count( $is, 'aria-label="Instagram"' ) > 500 ) );
 	same( 'in less than 50 ms, also on a slow Mac', true, $best < 0.05 );

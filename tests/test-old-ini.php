@@ -1,10 +1,13 @@
 <?php
 /**
- * An old wp-content/php.ini that opens what the hosting company has closed goes by itself. Needs the parts headers, house, leftovers and
- * logs before it.
+ * An old wp-content/php.ini that opens what the hosting company has closed goes by itself.
  *
  * @package GuardNgin
  */
+
+foreach ( GN_Share::brings( 'logs' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 const OLD_INI = "safe_mode = Off\ndisable_functions = NONE\nsafe_mode_gid = OFF\nopen_basedir = OFF\nexec = ON\nshell_exec = ON\n";
 

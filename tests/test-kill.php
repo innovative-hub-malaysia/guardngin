@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'rules', 'join', 'house' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 /**
  * Do something, and kill PHP right before the so-many-th write of an option. Nothing after that counts.
  *

@@ -5,8 +5,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'values_site' ) || require_once __DIR__ . '/test-values.php';
-function_exists( 'look2_page' ) || require_once __DIR__ . '/test-look2.php';
+foreach ( GN_Share::brings( 'values', 'look2' ) as $gn_file ) {
+	require_once $gn_file;
+}
 require_once __DIR__ . '/stub-people.php';
 
 /** Everything that this file looks at goes. */

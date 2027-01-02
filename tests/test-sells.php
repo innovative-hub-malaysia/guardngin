@@ -10,6 +10,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'law' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-law-page.php';
 
 if ( ! function_exists( 'get_post_status' ) ) { // Or the one of test-proofs.php, with the same list.

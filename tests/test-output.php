@@ -72,9 +72,9 @@ group( 'output: own files over https', static function () {
 	$same( 'a website without https', '<img src="http://www.example.com/a.jpg">' );
 	unset( $GLOBALS['home'] );
 	$html = str_repeat( '<div class="a" data-x=\'{"a":"b>c"}\'>text</div><script>' . str_repeat( 'x<y;', 500 ) . '</script>', 300 ) . '<img src="http://www.example.com/a.jpg"></html>';
-	$t    = microtime( true );
+	$t    = worked();
 	$is   = $to( $html );
-	same( 'https: a large page', array( strlen( $html ) + 1, true ), array( strlen( $is ), microtime( true ) - $t < 1 ) );
+	same( 'https: a large page', array( strlen( $html ) + 1, true ), array( strlen( $is ), worked() - $t < 1 ) );
 	same( 'https: with an open quote', 'https://www.example.com/b.jpg', preg_match( '~https://[^"]+~', $to( '<p class="x>broken</p> <b title=">"> <img src="http://www.example.com/b.jpg">' ), $m ) ? $m[0] : '' );
 
 	$p = $O::plain( '<img src="http://www.example.com/a.jpg"><img src="http://www.example.com/a.jpg"><img src="http://other.com/b.jpg"><a href="http://www.example.com/c.jpg"></a><a href="http://other.com/c.jpg"></a><iframe src="http://other.com/map"></iframe><script src="http://other.com/x"></script><link rel="profile" href="http://gmpg.org/xfn/11"><script>"http://www.example.com/d.jpg"</script>' );

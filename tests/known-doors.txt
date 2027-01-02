@@ -1,0 +1,354 @@
+# Exceptions of test-doors.php: what changes something past the doors today, as "file method: kind".
+# A number behind it, such as (2), is the second place of that kind in the same method.
+# This list may only get shorter. Nobody adds a line for new code: it uses a door.
+# Some of them will stay, such as the work of a future door itself. Then the method comes into doors_all() in test-doors.php, and its lines go.
+
+includes/class-guardngin-activities.php erase: table
+includes/class-guardngin-activities.php erase: table (2)
+includes/class-guardngin-activities.php insert: table
+includes/class-guardngin-activities.php put: table
+includes/class-guardngin-activities.php tidy: table
+includes/class-guardngin-activities.php tidy: table (2)
+includes/class-guardngin-aios-copies.php open: delete file
+includes/class-guardngin-aios-copies.php write: delete file
+includes/class-guardngin-aios-copies.php write: move file
+includes/class-guardngin-backup-new.php nameless: delete file
+includes/class-guardngin-backup-new.php nameless: delete file (2)
+includes/class-guardngin-backup-new.php nameless: delete file (3)
+includes/class-guardngin-backup-new.php nameless: write file
+includes/class-guardngin-backup-new.php nameless: write file (2)
+includes/class-guardngin-backup-new.php nameless: write file (3)
+includes/class-guardngin-backup-new.php prove: write file
+includes/class-guardngin-backup-new.php release: timer
+includes/class-guardngin-backup-new.php smaller: setting
+includes/class-guardngin-backup-new.php start: timer
+includes/class-guardngin-backup-old.php delete: delete file
+includes/class-guardngin-below.php put: delete file
+includes/class-guardngin-below.php put: move file
+includes/class-guardngin-below.php put: rights
+includes/class-guardngin-below.php put: write file
+includes/class-guardngin-cache-only.php sweep: delete file
+includes/class-guardngin-cache-only.php sweep: delete file (2)
+includes/class-guardngin-cache-others.php off: install
+includes/class-guardngin-cache-others.php off: timer
+includes/class-guardngin-cache-rule.php put: delete file
+includes/class-guardngin-cache-rule.php put: delete file (2)
+includes/class-guardngin-cache-rule.php put: move file
+includes/class-guardngin-cache-rule.php put: rights
+includes/class-guardngin-cache-rule.php put: write file
+includes/class-guardngin-cache-swap.php do_back_on: delete file
+includes/class-guardngin-cache-swap.php do_back_set: delete file
+includes/class-guardngin-cache-swap.php rights: rights
+includes/class-guardngin-cache-swap.php rules: setting
+includes/class-guardngin-calm.php forget: table
+includes/class-guardngin-calm.php forget: table (2)
+includes/class-guardngin-clean-copy.php fill: table
+includes/class-guardngin-clean-copy.php fill: table (2)
+includes/class-guardngin-clean-copy.php forget: table
+includes/class-guardngin-clean-copy.php make: table
+includes/class-guardngin-clean-copy.php make: table (2)
+includes/class-guardngin-clean-copy.php same: table
+includes/class-guardngin-clean-files.php delete: delete file
+includes/class-guardngin-clean-files.php delete: delete file (2)
+includes/class-guardngin-clean-files.php delete: delete file (3)
+includes/class-guardngin-clean-files.php delete: rights
+includes/class-guardngin-clean-files.php fill: folder
+includes/class-guardngin-clean-files.php fill: rights
+includes/class-guardngin-clean-files.php fill: rights (2)
+includes/class-guardngin-clean-files.php fill: write file
+includes/class-guardngin-clean-files.php fill: write file (2)
+includes/class-guardngin-clean-files.php fill: write file (3)
+includes/class-guardngin-clean-files.php fill: write file (4)
+includes/class-guardngin-clean-files.php leave: delete file
+includes/class-guardngin-clean-files.php leave: delete file (2)
+includes/class-guardngin-clean-files.php move: move file
+includes/class-guardngin-clean-files.php names: move file
+includes/class-guardngin-clean-files.php place: folder
+includes/class-guardngin-clean-files.php place: folder (2)
+includes/class-guardngin-clean-files.php place: write file
+includes/class-guardngin-clean-moved.php rows_in: table
+includes/class-guardngin-clean-moved.php rows_in: table (2)
+includes/class-guardngin-clean-moved.php rows_out: table
+includes/class-guardngin-clean.php options_in: table
+includes/class-guardngin-clean.php options_out: table
+includes/class-guardngin-clean.php step_away: table
+includes/class-guardngin-clean.php step_back: table
+includes/class-guardngin-clean.php step_copy: table
+includes/class-guardngin-clean.php step_copy: table (2)
+includes/class-guardngin-clean.php step_drop: table
+includes/class-guardngin-clean.php step_drop: table (2)
+includes/class-guardngin-clean.php step_swap: table
+includes/class-guardngin-clean.php timers_out: timer
+includes/class-guardngin-fixes.php do_empty_temp_files: delete file
+includes/class-guardngin-fixes.php options: setting
+includes/class-guardngin-fixes.php options: setting (2)
+includes/class-guardngin-fixes.php put_back: setting
+includes/class-guardngin-found-image.php finish: delete file
+includes/class-guardngin-found-image.php out: delete file
+includes/class-guardngin-found-image.php take: delete file
+includes/class-guardngin-found-image.php write: folder
+includes/class-guardngin-found-image.php write: move file
+includes/class-guardngin-found-image.php write: rights
+includes/class-guardngin-found-image.php write: write file
+includes/class-guardngin-goes-own.php blocks_out: table
+includes/class-guardngin-goes-own.php social_in: setting
+includes/class-guardngin-goes-own.php social_out: setting
+includes/class-guardngin-goes-page.php change: content
+includes/class-guardngin-goes-page.php menu_in: content
+includes/class-guardngin-goes-page.php menu_in: content (2)
+includes/class-guardngin-goes-page.php menu_in: content (3)
+includes/class-guardngin-goes-page.php menu_in: content (4)
+includes/class-guardngin-goes-page.php menu_in: content (5)
+includes/class-guardngin-htaccess.php forget: delete file
+includes/class-guardngin-htaccess.php try_lines: folder
+includes/class-guardngin-htaccess.php try_lines: write file
+includes/class-guardngin-https.php restore: setting
+includes/class-guardngin-ini-rule.php rights: rights
+includes/class-guardngin-ini-rule.php rights: rights (2)
+includes/class-guardngin-leftovers.php back: delete file
+includes/class-guardngin-leftovers.php back: rights
+includes/class-guardngin-leftovers.php back: write file
+includes/class-guardngin-leftovers.php back: write file (2)
+includes/class-guardngin-leftovers.php back: write file (3)
+includes/class-guardngin-leftovers.php drop: delete file
+includes/class-guardngin-lock.php remove: delete file
+includes/class-guardngin-lock.php updating: write file
+includes/class-guardngin-login-keys.php back: timer
+includes/class-guardngin-login-keys.php look_again: timer
+includes/class-guardngin-login-keys.php set: setting
+includes/class-guardngin-login-keys.php settle: timer
+includes/class-guardngin-logins.php end: table
+includes/class-guardngin-maintenance.php init: timer
+includes/class-guardngin-maintenance.php on: setting
+includes/class-guardngin-maintenance.php over: setting
+includes/class-guardngin-memory.php first: folder
+includes/class-guardngin-names.php write: table
+includes/class-guardngin-new-address.php rocket: setting
+includes/class-guardngin-new-address.php rocket: setting (2)
+includes/class-guardngin-new-address.php rocket: write file
+includes/class-guardngin-new-address.php told: setting
+includes/class-guardngin-output-fix.php finish: setting
+includes/class-guardngin-output-fix.php finish: setting (2)
+includes/class-guardngin-output-fix.php proven: setting
+includes/class-guardngin-output-fix.php turn_on: setting
+includes/class-guardngin-output-gone.php notice: content
+includes/class-guardngin-output-robot.php back: setting
+includes/class-guardngin-pack.php clear: delete file
+includes/class-guardngin-pack.php clear: delete file (2)
+includes/class-guardngin-pack.php folder: folder
+includes/class-guardngin-pack.php make: delete file
+includes/class-guardngin-pack.php one: write file
+includes/class-guardngin-pack.php one: write file (2)
+includes/class-guardngin-pack.php open: folder
+includes/class-guardngin-pack.php set: rights
+includes/class-guardngin-pack.php set: write file
+includes/class-guardngin-pictures.php deleted: delete file
+includes/class-guardngin-pictures.php drop_old_copies: delete file
+includes/class-guardngin-pictures.php encode: write file
+includes/class-guardngin-pictures.php notes: content
+includes/class-guardngin-pictures.php notes: content (2)
+includes/class-guardngin-pictures.php save: delete file
+includes/class-guardngin-pictures.php save: move file
+includes/class-guardngin-pictures.php save: rights
+includes/class-guardngin-pictures.php save: write file
+includes/class-guardngin-pictures.php webp: delete file
+includes/class-guardngin-pictures.php work: content
+includes/class-guardngin-pictures.php work: content (2)
+includes/class-guardngin-pictures.php work: content (3)
+includes/class-guardngin-pictures.php work: content (4)
+includes/class-guardngin-pictures.php work: content (5)
+includes/class-guardngin-pictures.php work: content (6)
+includes/class-guardngin-pictures.php work: content (7)
+includes/class-guardngin-pictures.php work: delete file
+includes/class-guardngin-portal.php quietly: table
+includes/class-guardngin-redirect-care.php count: table
+includes/class-guardngin-redirect-care.php count: table (2)
+includes/class-guardngin-redirect-care.php prune: table
+includes/class-guardngin-redirect-list.php insert: table
+includes/class-guardngin-redirect-list.php remove: table
+includes/class-guardngin-redirect-list.php seal_again: table
+includes/class-guardngin-redirect-list.php set: table
+includes/class-guardngin-redirect-list.php shorten: table
+includes/class-guardngin-redirect-list.php update: table
+includes/class-guardngin-redirect-move.php clear: table
+includes/class-guardngin-redirect-move.php copy: table
+includes/class-guardngin-redirect-move.php let_in: table
+includes/class-guardngin-redirect-move.php part: table
+includes/class-guardngin-redirect-move.php turn: table
+includes/class-guardngin-redirect-move.php undo: table
+includes/class-guardngin-redirect-slugs.php free: table
+includes/class-guardngin-redirects.php visit: table
+includes/class-guardngin-rights.php me: delete file
+includes/class-guardngin-rights.php me: write file
+includes/class-guardngin-rights.php set: rights
+includes/class-guardngin-rocket-fonts.php fetch: delete file
+includes/class-guardngin-rocket-fonts.php keep: delete file
+includes/class-guardngin-rocket-fonts.php keep: folder
+includes/class-guardngin-rocket-fonts.php keep: move file
+includes/class-guardngin-rocket-fonts.php keep: write file
+includes/class-guardngin-rocket-fonts.php sweep: delete file
+includes/class-guardngin-rocket-look.php gallery_set: content
+includes/class-guardngin-rocket-look.php licence: setting
+includes/class-guardngin-rocket-look.php restore: content
+includes/class-guardngin-rocket-look.php restore: content (2)
+includes/class-guardngin-rocket-own.php write: setting
+includes/class-guardngin-rules.php back: delete file
+includes/class-guardngin-rules.php put: delete file
+includes/class-guardngin-rules.php put: delete file (2)
+includes/class-guardngin-rules.php put: delete file (3)
+includes/class-guardngin-rules.php put: move file
+includes/class-guardngin-rules.php put: rights
+includes/class-guardngin-rules.php put: write file
+includes/class-guardngin-schedule.php deactivate: setting
+includes/class-guardngin-schedule.php deactivate: timer
+includes/class-guardngin-schedule.php timer_is_busy: setting
+includes/class-guardngin-schedule.php upgrade: setting
+includes/class-guardngin-site-text.php save: content
+includes/class-guardngin-site-text.php turn: table
+includes/class-guardngin-site-text.php write: table
+includes/class-guardngin-standard-aios.php arrive: setting
+includes/class-guardngin-standard-aios.php leave: timer
+includes/class-guardngin-standard-aios.php no_welcome: setting
+includes/class-guardngin-standard-aios.php no_welcome: setting (2)
+includes/class-guardngin-standard-aios.php open_login: table
+includes/class-guardngin-standard-aios.php write: setting
+includes/class-guardngin-standard-firewall.php sweep: delete file
+includes/class-guardngin-standard-firewall.php sweep: delete file (2)
+includes/class-guardngin-standard-firewall.php trial: folder
+includes/class-guardngin-standard-firewall.php trial: write file
+includes/class-guardngin-standard-firewall.php write: folder
+includes/class-guardngin-standard-install.php download: delete file
+includes/class-guardngin-standard-install.php download: write file
+includes/class-guardngin-standard-install.php put: delete file
+includes/class-guardngin-standard-install.php put: delete file (2)
+includes/class-guardngin-standard-install.php put: install
+includes/class-guardngin-standard-login.php write: table
+includes/class-guardngin-standard-rocket.php put: delete file
+includes/class-guardngin-standard-rocket.php put: move file
+includes/class-guardngin-standard-rocket.php put: rights
+includes/class-guardngin-standard-rocket.php put: write file
+includes/class-guardngin-standard-rocket.php save: setting
+includes/class-guardngin-standard-rocket.php write: content
+includes/class-guardngin-standard-rocket.php write: setting
+includes/class-guardngin-standard-timer.php broken_off: setting
+includes/class-guardngin-standard-updraft.php arrive: setting
+includes/class-guardngin-standard-updraft.php leave: timer
+includes/class-guardngin-standard-updraft.php write: setting
+includes/class-guardngin-standard-updraft.php write: setting (2)
+includes/class-guardngin-standard-updraft.php write: setting (3)
+includes/class-guardngin-standard-updraft.php write: timer
+includes/class-guardngin-suspect.php door: setting
+includes/class-guardngin-suspect.php door: setting (2)
+includes/class-guardngin-suspect.php end_logins: table
+includes/class-guardngin-suspect.php finish: table
+includes/class-guardngin-tidy.php close_one: write file
+includes/class-guardngin-tidy.php drop_downloads: delete file
+includes/class-guardngin-tidy.php open: delete file
+includes/class-guardngin-tidy.php turn: table
+includes/class-guardngin-update-data.php clean: table
+includes/class-guardngin-update-data.php copy: table
+includes/class-guardngin-update-data.php copy: table (2)
+includes/class-guardngin-update-data.php restore: table
+includes/class-guardngin-update-data.php restore: table (10)
+includes/class-guardngin-update-data.php restore: table (2)
+includes/class-guardngin-update-data.php restore: table (3)
+includes/class-guardngin-update-data.php restore: table (4)
+includes/class-guardngin-update-data.php restore: table (5)
+includes/class-guardngin-update-data.php restore: table (6)
+includes/class-guardngin-update-data.php restore: table (7)
+includes/class-guardngin-update-data.php restore: table (8)
+includes/class-guardngin-update-data.php restore: table (9)
+includes/class-guardngin-update-pages.php logout_killed: content
+includes/class-guardngin-update-pages.php logout_killed: content (2)
+includes/class-guardngin-update-plan.php alone: setting
+includes/class-guardngin-update-rocket.php aside: move file
+includes/class-guardngin-update-rocket.php back: delete file
+includes/class-guardngin-update-rocket.php back: move file
+includes/class-guardngin-update-rocket.php back: rights
+includes/class-guardngin-update-rocket.php back: write file
+includes/class-guardngin-update-rocket.php folders: move file
+includes/class-guardngin-update-rocket.php heal: delete file
+includes/class-guardngin-update-rocket.php heal: move file
+includes/class-guardngin-update-rocket.php keep: folder
+includes/class-guardngin-update-rocket.php keep: move file
+includes/class-guardngin-update-rocket.php keep: write file
+includes/class-guardngin-update-rocket.php keep: write file (2)
+includes/class-guardngin-update-rocket.php renew: delete file
+includes/class-guardngin-update-rocket.php renew: move file
+includes/class-guardngin-update-rocket.php renew: move file (2)
+includes/class-guardngin-update-undo.php swap: move file
+includes/class-guardngin-update-undo.php swap: rights
+includes/class-guardngin-update.php drop: delete file
+includes/class-guardngin-update.php drop: delete file (2)
+includes/class-guardngin-update.php install: install
+includes/class-guardngin-update.php install: install (2)
+includes/class-guardngin-update.php install: install (3)
+includes/class-guardngin-update.php old: delete file
+includes/class-guardngin-update.php step_fetch: delete file
+includes/class-guardngin-update.php step_fetch: write file
+includes/class-guardngin-updates.php answered: install
+includes/class-guardngin-updates.php answered: install (2)
+includes/class-guardngin-updates.php download: delete file
+includes/class-guardngin-updates.php download: install
+includes/class-guardngin-used-css.php again: table
+includes/class-guardngin-values.php is_open: rights
+includes/class-guardngin-values.php out: rights
+includes/class-guardngin-vault-install.php broken_off: setting
+includes/class-guardngin-vault-install.php download: delete file
+includes/class-guardngin-vault-install.php download: delete file (2)
+includes/class-guardngin-vault-install.php download: write file
+includes/class-guardngin-vault-install.php put: delete file
+includes/class-guardngin-vault-install.php put: delete file (2)
+includes/class-guardngin-vault-install.php put: install
+includes/class-guardngin-vault-install.php sweep: delete file
+includes/class-guardngin-way-home.php half: setting
+includes/class-guardngin-window.php away: delete file
+includes/class-guardngin-window.php away: delete file (2)
+includes/class-guardngin-window.php away: setting
+includes/class-guardngin-window.php copy: folder
+includes/class-guardngin-window.php copy: move file
+includes/class-guardngin-window.php copy: move file (2)
+includes/class-guardngin-window.php data: move file
+includes/class-guardngin-window.php data: write file
+includes/class-guardngin-window.php folder: folder
+includes/class-guardngin-window.php folder: write file
+includes/class-guardngin-window.php folder: write file (2)
+includes/class-guardngin-window.php move: move file
+includes/class-guardngin-window.php note: write file
+includes/class-guardngin-window.php open: delete file
+includes/class-guardngin-window.php open: folder
+includes/class-guardngin-window.php open: write file
+includes/class-guardngin-window.php open: write file (2)
+includes/class-guardngin-window.php open: write file (3)
+includes/class-guardngin-window.php put_guard: delete file
+includes/class-guardngin-window.php put_guard: move file
+includes/class-guardngin-window.php put_guard: write file
+includes/class-guardngin-window.php settle: setting
+includes/class-guardngin-window.php sweep: delete file
+includes/class-guardngin-window.php write: move file
+includes/class-guardngin-window.php write: write file
+includes/guard.php forget: delete file
+includes/guard.php forget: write file
+includes/guard.php handle: write file
+includes/guard.php hold: write file
+includes/guard.php keep: move file
+includes/guard.php leave: delete file
+includes/guard.php look: move file
+includes/guard.php open_page: delete file
+includes/guard.php room: delete file
+includes/guard.php swap: move file
+includes/guard.php swap: move file (2)
+includes/guard.php undo: move file
+includes/guard.php undo: write file
+uninstall.php (outside of a method): delete file
+uninstall.php (outside of a method): delete file (2)
+uninstall.php (outside of a method): delete file (3)
+uninstall.php guardngin_uninstall_site: content
+uninstall.php guardngin_uninstall_site: delete file
+uninstall.php guardngin_uninstall_site: delete file (2)
+uninstall.php guardngin_uninstall_site: delete file (3)
+uninstall.php guardngin_uninstall_site: setting
+uninstall.php guardngin_uninstall_site: setting (2)
+uninstall.php guardngin_uninstall_site: setting (3)
+uninstall.php guardngin_uninstall_site: timer
+uninstall.php guardngin_uninstall_site: timer (2)

@@ -7,8 +7,9 @@
  * @package GuardNgin
  */
 
-require_once __DIR__ . '/test-goes.php'; // Its website for deleting.
-require_once __DIR__ . '/test-swap.php';
+foreach ( GN_Share::brings( 'goes', 'swap' ) as $gn_file ) { // Its website for deleting.
+	require_once $gn_file;
+}
 
 const ONLY_AO = 'autoptimize/autoptimize.php';
 const ONLY_SG = 'sg-cachepress/sg-cachepress.php';

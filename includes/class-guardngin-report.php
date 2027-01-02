@@ -287,7 +287,7 @@ class GuardNgin_Report {
 	 */
 	private static function holes() {
 		$out = array();
-		foreach ( class_exists( 'GuardNgin_Holes' ) ? GuardNgin_Holes::compare() : array() as $x ) {
+		foreach ( class_exists( 'GuardNgin_Holes', false ) ? GuardNgin_Holes::compare() : array() as $x ) {
 			$words = array( 'hit' => 'yes', 'ok' => 'no' );
 			if ( isset( $words[ $x['state'] ] ) ) {
 				$out[ 'core' === $x['kind'] ? 'core' : $x['key'] ] = $words[ $x['state'] ];

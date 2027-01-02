@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'calm' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 group( 'library: saved parts of a page builder are no pages', static function () {
 	$t = 'GuardNgin_Tools';
 	// Divi and Elementor say that visitors can open them.
@@ -371,6 +375,7 @@ group( 'stays: a promise has an end', static function () {
 	}
 	card_checked( 'cache', array( $t::item( 'x-careful', 'fix', 'Careful', '', $careful ) ) );
 	$GLOBALS['options']['timezone_string'] = 'x';
+	$GLOBALS['zone'] = 'UTC';
 	foreach ( array( 'UTC', 'Etc/GMT+12' ) as $zone ) {
 		$GLOBALS['zone'] = $S::is_night() ? $zone : $GLOBALS['zone'];
 	}

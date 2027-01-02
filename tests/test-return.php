@@ -1,10 +1,16 @@
 <?php
 /**
  * Lane back: a standard plugin that somebody deleted or switched off comes back by itself. The websites here are the ones of
- * test-standard-install.php, test-standard-aios.php, help-updraft.php and vault-stubs.php, so these parts run before this one.
+ * test-standard-install.php, test-standard-aios.php, help-updraft.php and vault-stubs.php.
  *
  * @package GuardNgin
  */
+
+require_once __DIR__ . '/vault-stubs.php'; // First: the others have simpler ones.
+foreach ( GN_Share::brings( 'standard', 'standard-install', 'standard-aios', 'swap', 'standard-rocket' ) as $gn_file ) {
+	require_once $gn_file;
+}
+require_once __DIR__ . '/help-updraft.php';
 
 if ( ! function_exists( 'get_current_user_id' ) ) {
 	function get_current_user_id() {
@@ -833,6 +839,7 @@ function rtn_rocket( $s = array() ) {
 	$GLOBALS['steps']          = array();
 	GuardNgin_Standard::$more  = array();
 	swap_site( array( SWAP_ROCKET ), $s );
+	$GLOBALS['srk']['key'] = true; // Its licence is good, see test-standard-rocket.php.
 	rtn_new();
 	swap_hooks();
 	GuardNgin_Return_Work::seen( 'rocket' );

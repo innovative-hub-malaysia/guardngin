@@ -5,9 +5,10 @@
  * @package GuardNgin
  */
 
-function_exists( 'heads' ) || require_once __DIR__ . '/test-headers.php';
-function_exists( 'memory_line' ) || require_once __DIR__ . '/test-memory.php';
-if ( ! function_exists( 'delete_expired_transients' ) ) { // When this part runs alone.
+foreach ( GN_Share::brings( 'headers', 'memory' ) as $gn_file ) {
+	require_once $gn_file;
+}
+if ( ! function_exists( 'delete_expired_transients' ) ) {
 	function delete_expired_transients() {}
 }
 

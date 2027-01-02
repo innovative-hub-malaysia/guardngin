@@ -8,12 +8,10 @@
  * @package GuardNgin
  */
 
-unset( $GLOBALS['post_server'] ); // The website of the Divi tests answers no longer.
-GuardNgin_Job::clock( null ); // join 1517: a click in a part before this one ends with its request, and here that is the same process.
-
-function_exists( 'rules' ) || require_once __DIR__ . '/test-rules.php';
-function_exists( 'rights_site' ) || require_once __DIR__ . '/test-rights.php';
-function_exists( 'over_look' ) || require_once __DIR__ . '/test-over.php';
+require_once __DIR__ . '/vault-stubs.php';
+foreach ( GN_Share::brings( 'keys', 'rules', 'rights', 'headers', 'calm', 'proofs', 'output', 'zoom', 'clean', 'over', 'memory' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 /**
  * From now on the website is slow. What answers is the server that is there already, or a good page.

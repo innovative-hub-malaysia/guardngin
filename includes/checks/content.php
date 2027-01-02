@@ -672,16 +672,6 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * Is this address asked for by a robot that looks for holes?
-	 *
-	 * @param string $url Address.
-	 * @return bool
-	 */
-	public static function is_scan( $url ) {
-		return GuardNgin_Redirects::is_scan( $url ) || GuardNgin_Redirects::is_guess( $url );
-	}
-
-	/**
 	 * Robots.txt: is it there, and does it keep search engines away? The sitemap has a point of its own.
 	 *
 	 * @return array

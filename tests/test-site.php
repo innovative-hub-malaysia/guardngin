@@ -254,6 +254,7 @@ group( 'site: All-In-One Security changes the login keys', static function () {
 	$GLOBALS['main_site']                   = true;
 	$GLOBALS['zone']                        = '+08:00';
 	defined( 'WP_CACHE' ) || define( 'WP_CACHE', true );
+	is_dir( WP_CONTENT_DIR ) || mkdir( WP_CONTENT_DIR, 0777, true );
 	file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', "<?php // WP Rocket.\n" );
 	$item                                   = array_column( $c::aios(), null, 'id' );
 	same( 'keys: with one it is a point', 'fix', isset( $item['security-aios-keys'] ) ? $item['security-aios-keys']['status'] : '' );

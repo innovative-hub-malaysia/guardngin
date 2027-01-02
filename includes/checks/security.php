@@ -624,7 +624,7 @@ class GuardNgin_Check_Security {
 	 * @return string|null Whose it is, in words, or empty. Null = nobody knows, a function of PHP is switched off.
 	 */
 	public static function written( $file ) {
-		if ( class_exists( 'GuardNgin_Memory' ) && GuardNgin_Memory::is_ours( $file ) ) {
+		if ( class_exists( 'GuardNgin_Memory', false ) && GuardNgin_Memory::is_ours( $file ) ) {
 			return 'GuardNgin';
 		}
 		$name = basename( $file );

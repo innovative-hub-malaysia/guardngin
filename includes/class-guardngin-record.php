@@ -249,7 +249,7 @@ class GuardNgin_Record {
 	 * @return bool
 	 */
 	private static function ours() {
-		return method_exists( 'GuardNgin_Events', 'is_own' ) && GuardNgin_Events::is_own();
+		return class_exists( 'GuardNgin_Events', false ) && method_exists( 'GuardNgin_Events', 'is_own' ) && GuardNgin_Events::is_own();
 	}
 
 	/**
@@ -319,7 +319,7 @@ class GuardNgin_Record {
 	 * @param string $why Reason when not.
 	 */
 	private static function event( $key, $x, $now, $ok, $why ) {
-		if ( ! class_exists( 'GuardNgin_Events' ) ) {
+		if ( ! class_exists( 'GuardNgin_Events', false ) ) {
 			return;
 		}
 		if ( ! $ok && '' !== $now && 'auto' === $x['how'] && 'plugin:' . GUARDNGIN_BASENAME === $key ) {

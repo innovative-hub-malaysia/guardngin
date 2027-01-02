@@ -325,7 +325,7 @@ class GuardNgin_Backup_New {
 			return $no( $no_space );
 		}
 		// Its own one was tried already and did not help: then not that one again.
-		$fast = class_exists( 'GuardNgin_Goes' ) && GuardNgin_Goes::waits_for_backup(); // lane 156
+		$fast = class_exists( 'GuardNgin_Goes', false ) && GuardNgin_Goes::waits_for_backup(); // lane 156
 		$then = $fast ? '. GuardNgin looks at it right after that.' : '. GuardNgin looks at it in the night after that.';
 		$at   = $s && ! $s['own'] ? 0 : self::planned( $fast ? self::HURRY : self::SOON );
 		$room = $at ? true : ( GuardNgin_Backup_Space::lack() ? false : self::room() ); // UpdraftPlus makes its own one anyway. lane backup: lack().

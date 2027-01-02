@@ -9,6 +9,8 @@
  */
 
 defined( 'ARRAY_A' ) || define( 'ARRAY_A', 'ARRAY_A' );
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
 if ( ! function_exists( 'wp_mkdir_p' ) ) {
 	function wp_mkdir_p( $dir ) {
 		return is_dir( $dir ) || mkdir( $dir, 0755, true );

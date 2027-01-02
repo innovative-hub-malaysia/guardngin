@@ -5,8 +5,8 @@
  * @package GuardNgin
  */
 
-if ( ! class_exists( 'House_Db' ) ) {
-	require __DIR__ . '/test-house.php';
+foreach ( GN_Share::brings( 'house' ) as $gn_file ) {
+	require_once $gn_file;
 }
 if ( ! function_exists( 'content_url' ) ) {
 	function content_url( $p = '' ) {
@@ -318,6 +318,7 @@ group( 'downloads in the home folder', static function () {
 	foreach ( array( '.wp-cli/cache/plugin/a.zip', '.wp-cli/cache/core/b.zip', '.wp-cli/cache/new.zip', '.wp-cli/config.yml', 'outside.zip', 'public_html/x' ) as $f ) {
 		is_dir( dirname( "$home/$f" ) ) || mkdir( dirname( "$home/$f" ), 0777, true );
 		file_put_contents( "$home/$f", 'x' );
+		touch( "$home/$f", time() ); // At the hour of the tests, see clock/clock.php.
 	}
 	symlink( "$home/outside.zip", "$home/.wp-cli/cache/link.zip" );
 	// The time of the last change of a file cannot be set back in a test, so the clock of the list is asked with a fake one.

@@ -5,8 +5,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'output_site' ) || require_once __DIR__ . '/test-output.php';
-function_exists( 'calm_rocket' ) || require_once __DIR__ . '/test-calm.php';
+foreach ( GN_Share::brings( 'output', 'calm' ) as $gn_file ) {
+	require_once $gn_file;
+}
 require_once __DIR__ . '/rocket.php';
 
 /** A website with WP Rocket and two saved pages, in a new request. */

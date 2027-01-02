@@ -6,6 +6,11 @@
  */
 
 require_once GUARDNGIN_DIR . 'includes/checks/errors.php';
+if ( ! function_exists( 'get_posts' ) ) {
+	function get_posts() {
+		return array();
+	}
+}
 
 /**
  * Results with these points, as a round has kept them.

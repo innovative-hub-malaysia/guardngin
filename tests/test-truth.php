@@ -1,10 +1,13 @@
 <?php
 /**
  * Tests of what GuardNgin says when it does not know something: a check that could not look is never "All caught up!".
- * Alone: php tests/run.php holes house look truth
  *
  * @package GuardNgin
  */
+
+foreach ( GN_Share::brings( 'holes', 'join', 'house', 'look' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-board.php';
@@ -1171,7 +1174,7 @@ group( 'truth: the page tells what did not finish, and only a click counts', sta
 	same( 'post: not without a method', false, page_asks( 'finish' )[0] );
 	$_SERVER['REQUEST_METHOD'] = $was;
 	same( 'post: works', array( true, 3 ), array( page_asks( 'finish' )[0], count( $R::history() ) ) );
-	isset( GuardNgin_UI::pages()['dashboard'] ) || GuardNgin_Admin::init(); // "look" has done it in the complete run.
+	isset( GuardNgin_UI::pages()['dashboard'] ) || GuardNgin_Admin::init();
 	ob_start();
 	GuardNgin_Admin::page();
 	same( 'page: a sentence without JavaScript', 1, preg_match( '~<noscript><div class="gn-card gn-empty"><p>The buttons on this page need JavaScript\.~', ob_get_clean() ) );

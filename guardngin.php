@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.7.1
+ * Version:           1.7.2
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.7.1' );
+define( 'GUARDNGIN_VERSION', '1.7.2' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -31,6 +31,32 @@ define( 'GUARDNGIN_BASENAME', plugin_basename( __FILE__ ) );
 define( 'GUARDNGIN_MEMORY', function_exists( 'ini_get' ) ? (string) ini_get( 'memory_limit' ) : null );
 // lane values: how long a page may work. Later some code changes that while it runs.
 define( 'GUARDNGIN_TIME', function_exists( 'ini_get' ) ? (string) ini_get( 'max_execution_time' ) : null );
+
+// Whoever names a class of GuardNgin gets its file, in which of these folders it ever lies. It comes last: the files below are loaded by their own line, and a visitor
+// needs no other. It is silent when a file is missing or cut off, as in a half copied update. Whoever asks whether a class is there asks with class_exists( ..., false ).
+spl_autoload_register( static function ( $class ) {
+	if ( ! preg_match( '~^GuardNgin_[A-Za-z0-9_]+$~D', $class ) ) {
+		return;
+	}
+	$name  = strtolower( str_replace( '_', '-', substr( $class, 10 ) ) );
+	$other = array( 'later' => 'steps', 'write-error' => 'pictures', 'no-room' => 'pictures', 'changed' => 'pictures' ); // Small classes in the file of another one.
+	$file  = '/class-guardngin-' . ( isset( $other[ $name ] ) ? $other[ $name ] : $name ) . '.php';
+	$files = 0 === strpos( $name, 'check-' ) || 'law-my' === $name ? array( 'includes/checks/' . str_replace( 'check-', '', $name ) . '.php' ) : array(); // The checks have short names.
+	// "includes" stays in this list for good: the version before has all its files there, and it can come back while this code still runs.
+	foreach ( array( 'includes', 'admin', 'includes/core', 'includes/checks', 'includes/connections', 'includes/repairs/cleaning', 'includes/repairs/server', 'includes/repairs/standards', 'includes/repairs/updates', 'includes/repairs/redirects', 'includes/repairs/pages', 'includes/repairs/cache', 'includes/repairs/vault', 'includes/repairs/backup' ) as $folder ) {
+		$files[] = $folder . $file;
+	}
+	foreach ( $files as $one ) {
+		if ( is_file( GUARDNGIN_DIR . $one ) ) {
+			try {
+				include_once GUARDNGIN_DIR . $one;
+			} catch ( ParseError $e ) { // Only this: the file is cut off, so PHP cannot read it. An error that happens in a whole file still comes out.
+				unset( $e );
+			}
+			return;
+		}
+	}
+} );
 
 // Loaded on every request, so kept small: no errors for visitors, texts, what could not be read, settings, events, self-update, form test,
 // email log, schedule, new pictures, the record of updates, the watch over important changes and the enquiries whose email failed.

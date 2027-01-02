@@ -89,7 +89,7 @@ class GuardNgin_Check_Php {
 		}
 		$need = GuardNgin_Tools::bytes( self::MEMORY );
 		// In the request of an update the timer for it is not there yet.
-		$help = defined( 'GuardNgin_Schedule::MEMORY' ) ? GuardNgin_Memory::help( $locked ) : '';
+		$help = class_exists( 'GuardNgin_Schedule', false ) && defined( 'GuardNgin_Schedule::MEMORY' ) ? GuardNgin_Memory::help( $locked ) : '';
 		$out  = self::room( false === $has ? null : $has, $errors::full( $need ) + ( 'in' === $help ? array( 'over' => $errors::full( $need, true ) ) : array() ), isset( $was['fine'] ) ? (int) $was['fine'] : 0, $help );
 		if ( 'fix' === $help && $out && 'fix' === $out[0]['status'] ) {
 			GuardNgin_Memory::plan();

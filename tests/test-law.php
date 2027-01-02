@@ -85,7 +85,7 @@ if ( ! function_exists( 'url_to_postid' ) ) {
 	/** As WordPress: 0 for an address that is no post, page or product. $GLOBALS['law']['ids'] = path => number, $GLOBALS['posts'] has the type. */
 	function url_to_postid( $url ) {
 		if ( isset( $GLOBALS['links'] ) ) {
-			return (int) array_search( $url, $GLOBALS['links'], true ); // In the complete run this one is for test-redirect.php too.
+			return (int) array_search( $url, $GLOBALS['links'], true ); // test-redirect.php.
 		}
 		$path = preg_replace( '~^https?://[^/]+~', '', $url );
 		return isset( $GLOBALS['law']['ids'][ $path ] ) ? $GLOBALS['law']['ids'][ $path ] : 0;
@@ -117,7 +117,7 @@ function law_look( $pages, $more = array() ) {
 	$GLOBALS['home']    = $more['home'];
 	$GLOBALS['wpdb']    = new Law_Db();
 	$was                = isset( $GLOBALS['pages'] ) ? $GLOBALS['pages'] : null;
-	$GLOBALS['pages']   = isset( $more['law']['get_posts'] ) ? $more['law']['get_posts'] : array(); // In the complete run get_posts() is the one of test-headers.php.
+	$GLOBALS['pages']   = isset( $more['law']['get_posts'] ) ? $more['law']['get_posts'] : array();
 	$links              = isset( $GLOBALS['links'] ) ? $GLOBALS['links'] : null;
 	$GLOBALS['links']   = null; // See url_to_postid() above.
 	$GLOBALS['asked']   = array();
@@ -224,11 +224,11 @@ group( 'law: reading a page', static function () {
 	$max = ini_get( 'pcre.backtrack_limit' );
 	ini_set( 'pcre.jit', '0' );
 	$long = law_page( law_foot(), str_repeat( '<div class="et_pb_module x"><p>Some words about tea, coffee and more. <a href="/x/">Read more</a></p></div>', 9000 ) . '<script>' . str_repeat( 'var x = 1; ', 60000 ) . '</script>' );
-	$t    = microtime( true );
+	$t    = worked();
 	$p    = $read( $long );
 	$c    = GuardNgin_Law_My::facts( $p, array( 'home', 'policy' ) );
 	same( 'long page: company', array( array( 'Kedai Teh Sdn Bhd' ), 'ok' ), array( $c['company']['names'], $c['company']['number'] ) );
-	same( 'long page: less than 6 seconds', true, microtime( true ) - $t < 6 ); // 0.2 on a Mac. It was 15 with PHP 7.4.
+	same( 'long page: less than 6 seconds', true, worked() - $t < 6 ); // 0.2 on a Mac. It was 15 with PHP 7.4.
 	ini_set( 'pcre.backtrack_limit', '1000' );
 	$c = GuardNgin_Law_My::policy( law_policy() );
 	same( 'patterns stopped: no part is called missing', array(), $c['missing'] );
@@ -677,7 +677,7 @@ group( 'law: "not found" is not "not there", and "not read" is not "not found"',
 	$at = array( 'home' => 'https://www.example.com', 'law' => array( 'get_posts' => array( 5, 6 ) ) );
 	$i  = law_look( array( '/' => law_page( '© 2026 Kedai Teh Sdn Bhd 202301012345' ), '/?p=5' => law_page( 'x', law_policy() ), '/?p=6' => law_page( 'x', '<a href="/?p=5">Privacy Policy</a>' ) ), $at );
 	same( 'policy: opened as something else first', array( 'ok', 4 ), array( $i['law-policy']['status'], count( $GLOBALS['asked'] ) ) );
-	$GLOBALS['proofs_pages'] = array( 5 => 1 ); // In the complete run get_post_status() is the one of test-proofs.php.
+	$GLOBALS['proofs_pages'] = array( 5 => 1 ); // For get_post_status() of test-proofs.php.
 	law_look( array( '/' => law_page( '© 2026 Kedai Teh Sdn Bhd <a href="/?p=6">Contact</a>' ), '/?p=5' => law_page( 'x', law_policy() ), '/?p=6' => law_page( 'x' ) ), array( 'options' => array( 'wp_page_for_privacy_policy' => 5 ) ) + $at );
 	same( 'policy: it is opened before the others', array( 'https://www.example.com/?p=5', 'https://www.example.com/?p=6' ), array_slice( $GLOBALS['asked'], 1 ) );
 	unset( $GLOBALS['options']['wp_page_for_privacy_policy'] );
@@ -820,10 +820,10 @@ group( 'law: a broken page costs no minutes', static function () {
 		'one long word'              => 'ship',
 	) as $name => $piece ) {
 		$html = law_page( law_foot(), '<p>' . str_repeat( $piece, (int) ( 1500000 / strlen( $piece ) ) ) . '@ x</p>' );
-		$t    = microtime( true );
+		$t    = worked();
 		$page = GuardNgin_Law_Page::read( $html );
 		$f    = GuardNgin_Law_My::facts( $page, array( 'home', 'policy', 'terms' ) );
-		$t    = microtime( true ) - $t;
+		$t    = worked() - $t;
 		same( "broken: $name, less than 8 seconds", true, $t < 8 ? true : $t ); // Less than 0.5 on a Mac, 3 with PHP 7.4 without the fast way of patterns.
 		same( "broken: $name, the footer is still read", array( array( 'Kedai Teh Sdn Bhd' ), 'ok', true ), array( $f['company']['names'], $f['company']['number'], $f['linked'] ) );
 	}

@@ -21,7 +21,7 @@ class GuardNgin_Standard_Proxy {
 	/**
 	 * Option. names = signs that were seen, see read(). time = when that was. clear = when a person who manages the website came without a
 	 * sign. wait = since when the lock waits for such a person. head, bare = when somebody who works on the website came with a header of
-	 * PASSED, and when such a person who manages it came without one. v = the note is from 1.6.0.1 or later, see kept().
+	 * PASSED, and when such a person who manages it came without one. v = 2: the note is from 1.7.1.1 or later, see kept().
 	 */
 	const OPTION = 'guardngin_standard_proxy';
 
@@ -29,7 +29,7 @@ class GuardNgin_Standard_Proxy {
 	const DAYS = 7;
 
 	/** Nothing was seen. */
-	const NONE = array( 'names' => array(), 'time' => 0, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0, 'v' => 1 );
+	const NONE = array( 'names' => array(), 'time' => 0, 'clear' => 0, 'wait' => 0, 'head' => 0, 'bare' => 0, 'v' => 2 );
 
 	/** So many days "clear" counts. A website can move behind a proxy, and nobody opens wp-admin for months. */
 	const CLEAR = 30;
@@ -109,8 +109,9 @@ class GuardNgin_Standard_Proxy {
 	 * @param bool  $manager This person may manage the website.
 	 */
 	public static function person( $server, $manager ) {
-		// WordPress itself asks wp-admin with the login of a person, for example after a change in the plugin editor. No visitor comes like that.
-		$self = isset( $server['HTTP_USER_AGENT'] ) && 0 === strpos( (string) $server['HTTP_USER_AGENT'], 'WordPress/' );
+		// WordPress itself asks wp-admin with the login of a person, for example after a change in the plugin editor. GuardNgin does it too, before
+		// and after an update. Both come from the address of the server, and no visitor does.
+		$self = isset( $server['HTTP_X_GUARDNGIN_LOOK'] ) || self::is_program( isset( $server['HTTP_USER_AGENT'] ) ? $server['HTTP_USER_AGENT'] : '' );
 		if ( ! $self && '' !== self::from( $server ) ) {
 			self::keep( self::read( $server ), $manager );
 			$head = (bool) array_filter( array_intersect_key( $server, array_flip( self::PASSED ) ) );
@@ -238,8 +239,22 @@ class GuardNgin_Standard_Proxy {
 		foreach ( $out as $key => $none ) {
 			$out[ $key ] = isset( $is[ $key ] ) && gettype( $is[ $key ] ) === gettype( $none ) ? $is[ $key ] : $none;
 		}
-		// 1.6.0 took a login of a command on the server for one of a person. When there is a proxy, the next look sees it again.
-		return isset( $is['v'] ) || array( 'private' ) !== $out['names'] ? $out : array( 'names' => array(), 'time' => 0 ) + $out;
+		if ( isset( $is['v'] ) && 2 <= $is['v'] ) {
+			return $out;
+		}
+		// 1.6.0 took a login of a command on the server for one of a person, and until 1.7.1 GuardNgin's own look at wp-admin counted as a person.
+		// So "private" alone, and that somebody came without a sign, prove nothing in such a note. The next person in wp-admin shows it again.
+		return array( 'clear' => 0, 'bare' => 0, 'v' => 2 ) + ( array( 'private' ) === $out['names'] ? array( 'names' => array(), 'time' => 0 ) : array() ) + $out;
+	}
+
+	/**
+	 * Is it a program on the server, and no person with a browser?
+	 *
+	 * @param mixed $agent What it says about itself.
+	 * @return bool
+	 */
+	private static function is_program( $agent ) {
+		return is_string( $agent ) && preg_match( '~^(?:WP[ -]CLI|WordPress/|PHP\b)|\bGuardNgin/~i', trim( $agent ) );
 	}
 
 	/**
@@ -256,7 +271,7 @@ class GuardNgin_Standard_Proxy {
 			$tokens = isset( $row->user_id ) ? maybe_unserialize( $row->meta_value ) : array();
 			foreach ( is_array( $tokens ) ? $tokens : array() as $one ) {
 				$who = isset( $one['ua'] ) && is_string( $one['ua'] ) ? trim( $one['ua'] ) : '';
-				if ( '' === $who || preg_match( '~^(?:WP[ -]CLI|WordPress/|PHP\b)~i', $who ) ) {
+				if ( '' === $who || self::is_program( $who ) ) {
 					continue;
 				}
 				$ip = isset( $one['ip'], $one['login'] ) ? self::addresses( $one['ip'] ) : array();

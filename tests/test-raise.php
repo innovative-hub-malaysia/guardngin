@@ -9,11 +9,8 @@
  */
 
 raise_base(); // The parts that come first need it too.
-if ( ! function_exists( 'cache_site' ) ) {
-	require __DIR__ . '/test-cacherule.php';
-}
-if ( ! function_exists( 'memory_line' ) ) {
-	require __DIR__ . '/test-memory.php';
+foreach ( GN_Share::brings( 'cacherule', 'memory' ) as $gn_file ) {
+	require_once $gn_file;
 }
 if ( ! function_exists( 'wp_login_url' ) ) {
 	function wp_login_url() {
@@ -642,7 +639,6 @@ group( 'raise: a website that breaks off in some requests and not in others', st
 		raise_timer();
 		$is() === $ok || $bad[] = $seed;
 	}
-	mt_srand();
 	same( 'by chance: raised with the first try, 40 times out of 40', array(), $bad );
 	// One page needs more than it has every time, and the others do not.
 	raise_site();

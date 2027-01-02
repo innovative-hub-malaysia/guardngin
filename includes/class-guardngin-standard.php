@@ -771,7 +771,7 @@ class GuardNgin_Standard {
 		if ( GuardNgin_Way_Home::is_updating() ) {
 			return 'GuardNgin is still at work on an update.';
 		}
-		return class_exists( 'GuardNgin_Redirects' ) && GuardNgin_Redirects::load() && 'now' === GuardNgin_Redirect_Move::moves() ? 'GuardNgin is still testing the redirects of Redirection.' : '';
+		return class_exists( 'GuardNgin_Redirects', false ) && GuardNgin_Redirects::load() && 'now' === GuardNgin_Redirect_Move::moves() ? 'GuardNgin is still testing the redirects of Redirection.' : '';
 	}
 
 	/**

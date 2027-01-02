@@ -1,12 +1,12 @@
 <?php
 /**
- * No visitor can open .user.ini before GuardNgin raises PHP values with it. Needs the part headers before it, and brings values along.
+ * No visitor can open .user.ini before GuardNgin raises PHP values with it.
  *
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'values_site' ) ) {
-	require __DIR__ . '/test-values.php';
+foreach ( GN_Share::brings( 'headers', 'values' ) as $gn_file ) {
+	require_once $gn_file;
 }
 
 /** What a way of GuardNgin_Ini_Rule looks like in a .htaccess. */

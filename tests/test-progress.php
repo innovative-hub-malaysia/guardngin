@@ -6,8 +6,8 @@
  * @package GuardNgin
  */
 
-if ( ! function_exists( 'goes_site' ) ) {
-	require __DIR__ . '/test-goes.php';
+foreach ( GN_Share::brings( 'goes' ) as $gn_file ) {
+	require_once $gn_file;
 }
 require_once GUARDNGIN_DIR . 'admin/class-guardngin-history.php';
 

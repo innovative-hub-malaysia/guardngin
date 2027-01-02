@@ -5,6 +5,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'cacherule', 'watch', 'own' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 const LOADER_WPSC = 'wp-super-cache/wp-cache.php';
 const LOADER_W3   = 'w3-total-cache/w3-total-cache.php';
 

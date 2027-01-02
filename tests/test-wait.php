@@ -6,7 +6,9 @@
  * @package GuardNgin
  */
 
-function_exists( 'chain' ) || require_once __DIR__ . '/test-chain.php';
+foreach ( GN_Share::brings( 'chain' ) as $gn_file ) {
+	require_once $gn_file;
+}
 
 /** Time goes by, also for the round and for the marks of the slow chain. */
 function wait_pass( $seconds ) {

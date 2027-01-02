@@ -5,6 +5,12 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'second', 'holes' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
+require_once GUARDNGIN_DIR . 'admin/class-guardngin-admin.php';
+
 group( '4 the round only asks for versions', static function () {
 	require_once GUARDNGIN_DIR . 'includes/checks/updates.php';
 	if ( ! function_exists( 'wp_version_check' ) ) {

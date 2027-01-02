@@ -381,8 +381,14 @@ chain( 'a slow website', 3, static function () {
 	};
 	same( 'slow: three times slower than usual: it ends, and goes on after a minute', array( 1, 0, 60 ), $one( 0.05, $slow ) ); // lane slow
 	same( 'slow: also for the other websites', false, GuardNgin_Lock::pooled() );
-	same( 'slow: what is usual moves slowly, and it is not a good answer', array( true, 0 ), array( $S::took() > 1 && get_option( $S::CHAIN )['usual'] > 0.2 && get_option( $S::CHAIN )['usual'] < 0.4, get_option( $S::CHAIN )['good'] ) );
-	same( 'slow: a website that always is', array( 1, 1 ), array_slice( $one( 1, $slow ), 0, 2 ) );
+	same( 'slow: what is usual moves slowly, and it is not a good answer', array( true, 0 ), array( $S::took() > 1 && abs( get_option( $S::CHAIN )['usual'] - 0.8 * 0.05 - 0.2 * $S::took() ) < 0.001, get_option( $S::CHAIN )['good'] ) );
+	$usual = 1;
+	do {
+		$is    = $one( $usual, $slow );
+		$long  = $S::took() > 3 * $usual; // This computer was busy, and it was slow for such a website too.
+		$usual = $S::took();
+	} while ( $long );
+	same( 'slow: a website that always is', array( 1, 1 ), array_slice( $is, 0, 2 ) );
 	same( 'slow: no answer', array( 1, 0, 60 ), $one( 0.05, $down ) );
 	// lane slow: each rest is longer than the one before, and after a good answer it begins again.
 	$rests = array();

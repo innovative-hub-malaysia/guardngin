@@ -515,16 +515,6 @@ class GuardNgin_Board {
 	/**
 	 * The sentence at the top.
 	 *
-	 * @return string HTML, escaped.
-	 */
-	public static function summary() {
-		$all = self::results();
-		return self::say( $all, $all ? self::top( $all, self::things( $all ) ) : array() );
-	}
-
-	/**
-	 * The same, when it is known already.
-	 *
 	 * @param array $all Results.
 	 * @param array $top From top().
 	 * @return string HTML, escaped.

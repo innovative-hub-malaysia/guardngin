@@ -8,6 +8,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'holes', 'watch', 'ignored' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 if ( ! function_exists( 'get_core_checksums' ) ) {
 	/** The official files of WordPress. The check asks once. */
 	function get_core_checksums() {
@@ -19,6 +23,16 @@ if ( ! function_exists( 'get_core_checksums' ) ) {
 	}
 	function get_locale() {
 		return 'en_US';
+	}
+}
+if ( ! function_exists( 'get_template_directory' ) ) {
+	function get_template_directory() {
+		return WP_CONTENT_DIR . '/themes/parent';
+	}
+}
+if ( ! function_exists( 'get_stylesheet_directory' ) ) {
+	function get_stylesheet_directory() {
+		return WP_CONTENT_DIR . '/themes/child';
 	}
 }
 if ( ! function_exists( 'get_posts' ) ) {
@@ -874,7 +888,8 @@ group( 'signs: more files than a check names', static function () {
 	same( 'more: 2010 beside WordPress, the last one has changed', array( $was['title'], false ), array( $now['title'], $was['sum'] === $now['sum'] ) );
 	signs_site();
 
-	// Files that are only counted, because nothing in them can run. The website of this test has some already.
+	// Files that are only counted, because nothing in them can run. There is one already.
+	put( ABSPATH . WPINC . '/more/first.txt', 'x' );
 	$n = GuardNgin_Ignored::count( signs_look( 'files-core-extra', $core )['title'] );
 	for ( $i = 100; $i < 120; $i++ ) {
 		put( ABSPATH . WPINC . "/more/f$i.txt", 'x' );

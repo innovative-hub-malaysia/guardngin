@@ -630,7 +630,7 @@ if ( ! is_dir( GUARDNGIN_DIR . 'bin' ) || ! class_exists( 'ZipArchive' ) || ! fu
 }
 group( 'A1 scripts', static function () {
 	$run = static function ( $args, $key = null ) {
-		$env = array( 'PATH' => (string) getenv( 'PATH' ) ) + ( null === $key ? array() : array( 'GUARDNGIN_SIGNING_KEY' => $key ) );
+		$env = array_intersect_key( getenv(), array_flip( array( 'PATH', 'PHP_INI_SCAN_DIR', 'GN_CLOCK', 'GN_CLOCK_FROM' ) ) ) + ( null === $key ? array() : array( 'GUARDNGIN_SIGNING_KEY' => $key ) );
 		$p   = proc_open( escapeshellarg( PHP_BINARY ) . ' ' . $args, array( 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $io, null, $env );
 		$out = array( stream_get_contents( $io[1] ), stream_get_contents( $io[2] ) );
 		return array( proc_close( $p ), $out[0], $out[1] );

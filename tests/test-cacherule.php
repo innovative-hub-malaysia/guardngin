@@ -8,8 +8,8 @@
  * @package GuardNgin
  */
 
-if ( ! class_exists( 'House_Db' ) ) {
-	require __DIR__ . '/test-house.php';
+foreach ( GN_Share::brings( 'house' ) as $gn_file ) {
+	require_once $gn_file;
 }
 foreach ( array(
 	'content_url'              => 'return "https://www.example.com/wp-content/" . ltrim( $a, "/" );',
@@ -23,7 +23,7 @@ foreach ( array(
 	}
 }
 GuardNgin_Cache_Rule::$logs = array();
-// The checks load it. In the complete run an earlier part has made it.
+// The checks load it.
 is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 
 const CACHE_FILES = array(

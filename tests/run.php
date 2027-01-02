@@ -2,8 +2,8 @@
 /**
  * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi divi-order loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
  *
- * A few need another one before them: watch ignored signs, headers house leftovers logs, holes goes both.
- * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
+ * Without names: all of them. Each part runs in a PHP of its own, so none needs another one before it, see share.php.
+ * SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
  * With names they can run at the same time, each with its own temporary folder.
  *
  * @package GuardNgin
@@ -54,7 +54,7 @@ define( 'GUARDNGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'GUARDNGIN_URL', 'http://www.example.com/wp-content/plugins/guardngin/' );
 define( 'GUARDNGIN_BASENAME', 'guardngin/guardngin.php' );
 define( 'GUARDNGIN_VERSION', '9.0.0' );
-require __DIR__ . '/share.php'; // The complete run in several PHPs at once.
+require __DIR__ . '/share.php'; // Each part in a PHP of its own.
 GN_Share::start( $first );
 set_error_handler(
 	static function ( $no, $text, $file, $line ) {
@@ -255,6 +255,7 @@ function group( $name, $run ) {
 	$GLOBALS['mail_ok']        = true;
 	$GLOBALS['slept']          = 0;
 	WPCF7_Submission::$data    = null;
+	mt_srand( crc32( getenv( 'GN_SEED' ) . $name ) ); // No chance in a test. GN_SEED=<number> tries other values.
 	request();
 	rested(); // lane gentle
 	if ( class_exists( 'GuardNgin_Runner', false ) ) {
@@ -268,6 +269,12 @@ function group( $name, $run ) {
 			echo "FAILED $name stopped: " . $e->getMessage() . ' (' . basename( $e->getFile() ) . ':' . $e->getLine() . ")\n";
 		}
 	} );
+}
+
+/** Seconds that the processor has worked for this PHP. A busy computer lets it wait, and that does not count. */
+function worked() {
+	$r = getrusage();
+	return $r['ru_utime.tv_sec'] + $r['ru_stime.tv_sec'] + ( $r['ru_utime.tv_usec'] + $r['ru_stime.tv_usec'] ) / 1e6;
 }
 
 /** lane gentle: a new request, and the website has rested from the last question of the one before. */
@@ -314,7 +321,7 @@ function request( $post = array(), $fields = null ) {
 	GuardNgin_Formtest::init();
 }
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
+foreach ( GN_Share::here( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
 	'notice', 'over', 'again', 'named', 'divi', /* lane divi-order */ 'divi-order', 'loud',
 	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane aios-list */ 'aios-list', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane quiet-wait */ 'wait', /* lane back */ 'return', /* lane score */ 'score',
@@ -343,7 +350,7 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'goesown',
 	// lane sitemap-page
 	'sitetext', 'goespage',
-	// lane copyright-year: needs sitetext before it.
+	// lane copyright-year.
 	'year',
 	// lane clean-progress
 	'progress',
@@ -358,11 +365,11 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'card', 'owner',
 	// lane values
 	'values',
-	// lane kill: needs rules, join and house before it.
+	// lane kill.
 	'kill',
-	// lane cache-php: needs cacherule, watch and join before it.
+	// lane cache-php.
 	'own',
-	// lane loader: needs own, cacherule and watch before it.
+	// lane loader.
 	'loader',
 	// lane maintenance
 	'maintenance',
@@ -370,12 +377,11 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'slow',
 	// lane names
 	'names',
-	// lane log: needs headers, house and leftovers before it.
+	// lane log.
 	'logs',
 	'old-ini',
-	// lane log: needs clean before it.
+	// lane log
 	'safe',
-	// needs headers before it.
 	'ini-rule',
 	// lane lost
 	'lost',
@@ -385,20 +391,22 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'update', 'closing', 'both',
 	// lane rocket-own
 	'rocket-own',
+	'arrows', 'doors', 'looks', // The three guards of the order of the code, see code.php.
+	'autoload',
 	// lane solved: brings raise, values and look2 along.
 	'solved',
 	// lane activity
 	'activity',
 	// join 1.7.0
 	'one',
-	// lane missing: the last one, because WP Rocket is there from then on.
+	// lane missing.
 	'address',
-	// lane 157: after it, for the same reason.
+	// lane 157
 	'saved', /* join 160: a fresh PHP for each thing */ 'loads',
-) as $f ) {
-	GN_Share::part( $f );
-	require_once __DIR__ . "/test-$f.php"; // lane zoom: "fresh" has brought some of them along.
+) ) as $f ) {
+	require_once __DIR__ . "/test-$f.php";
 }
-GN_Share::done();
-echo "$passed passed, $failed failed\n";
+if ( GN_Share::done() ) {
+	echo "$passed passed, $failed failed\n";
+}
 exit( $failed ? 1 : 0 );

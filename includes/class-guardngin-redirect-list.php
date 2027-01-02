@@ -21,9 +21,6 @@ class GuardNgin_Redirect_List {
 	/** Option: addresses of which a person does not want a redirect that GuardNgin made by itself. Keys. */
 	const REFUSED = 'guardngin_redirect_no';
 
-	/** Option: a person wants that the list goes too when GuardNgin is deleted. */
-	const LEAVE = 'guardngin_redirect_leave';
-
 	/** What can be asked for and changed from outside. */
 	const CODES = array( 301, 302 );
 

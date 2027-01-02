@@ -7,6 +7,10 @@
  * @package GuardNgin
  */
 
+foreach ( GN_Share::brings( 'cacherule', 'join' ) as $gn_file ) {
+	require_once $gn_file;
+}
+
 /** What a plugin writes. */
 function own_sample( $name ) {
 	return file_get_contents( __DIR__ . "/samples/cache/$name.txt" );

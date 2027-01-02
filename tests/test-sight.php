@@ -411,7 +411,7 @@ function sight_calls( $file ) {
 	$takes = array( 'array_map', 'array_filter', 'array_walk', 'array_reduce', 'usort', 'uasort', 'uksort', 'call_user_func', 'call_user_func_array', 'preg_replace_callback', 'register_shutdown_function' );
 	// Also when this PHP comes without them.
 	$is_php = static function ( $name ) {
-		return function_exists( $name ) ? ( new ReflectionFunction( $name ) )->isInternal() : (bool) preg_match( '~^(?:apcu|curl|exif|finfo|ftp|iconv|image|mb|mysqli|opcache|openssl|pcntl|posix|sem|shm|socket|sodium|ssh2|xdebug|zip|zlib)_|^gz~', $name );
+		return function_exists( $name ) ? ( new ReflectionFunction( $name ) )->isInternal() || __DIR__ . '/clock/clock.php' === ( new ReflectionFunction( $name ) )->getFileName() : (bool) preg_match( '~^(?:apcu|curl|exif|finfo|ftp|iconv|image|mb|mysqli|opcache|openssl|pcntl|posix|sem|shm|socket|sodium|ssh2|xdebug|zip|zlib)_|^gz~', $name );
 	};
 	$all   = array_values( array_filter( token_get_all( file_get_contents( $file ) ), static function ( $t ) {
 		return ! is_array( $t ) || ! in_array( $t[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true );

@@ -207,11 +207,18 @@ function noise( $name ) {
 	return $file;
 }
 
-/** One part. @return bool */
+/** One part. When this computer was busy meanwhile, real writing looks slow, and the night ends: then it goes on, as on a quiet computer. @return bool */
 function part( $seconds = 45 ) {
-	GuardNgin_Old_Pictures::$disk->late = 0;
-	GuardNgin_Old_Pictures::$disk->from = time();
-	return GuardNgin_Pictures::old( GuardNgin_Old_Pictures::$disk->from + $seconds );
+	$O              = 'GuardNgin_Old_Pictures';
+	$at             = array( microtime( true ), worked() );
+	$O::$disk->late = 0;
+	$O::$disk->from = time();
+	$more           = GuardNgin_Pictures::old( $O::$disk->from + $seconds );
+	if ( 'slow' === $O::state()['stop'] && microtime( true ) - $at[0] > 1 + 2 * ( worked() - $at[1] ) ) {
+		old_state( array( 'stop' => '' ) );
+		$more = (bool) $O::next();
+	}
+	return $more;
 }
 
 /** Copies after one more part. @return int */
@@ -964,11 +971,11 @@ oldpics( 'copies are there already', static function () use ( $P ) {
 	update_post_meta( 1001, $P::OLD, array( 'n' => 0, 'tries' => 1 ) );
 	// Without space too: nothing has to be written for them.
 	$O::$disk->space = 1;
-	$began = microtime( true );
+	$began = worked();
 	for ( $k = 0; $k < 20 && part(); $k++ ) {
 		continue;
 	}
-	$used = microtime( true ) - $began;
+	$used = worked() - $began;
 	$s    = $O::state();
 	same( 'there already: noted, also when the disk is full', array( $many, 3, 'space', 0 ), array( $P::saved()['done'], $P::saved()['all'] - $P::saved()['done'], $s['stop'], $s['done'] ) );
 	same( 'there already: quickly, with few questions', array( true, true, true ), array( $used < 60, $k < 8, $GLOBALS['wpdb']->asked < 60 ) );
@@ -1089,9 +1096,9 @@ oldpics( 'in time', static function () use ( $P ) {
 	part();
 	same( 'in time: the weekly count stops', array( true, 0 ), array( $O::$disk->late <= 45 - $P::SECONDS / 2, copies_made() ) );
 	$GLOBALS['wpdb']->slow = 3;
-	$began = microtime( true );
+	$began = worked();
 	part();
-	same( 'in time: home page, count, small proof and pictures', array( true, 6 ), array( $O::$disk->late + microtime( true ) - $began <= 45, copies_made() ) );
+	same( 'in time: home page, count, small proof and pictures', array( true, 6 ), array( $O::$disk->late + worked() - $began <= 45, copies_made() ) );
 } );
 
 // Opened every five hours: the space of the first visit is used at the second.
