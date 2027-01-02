@@ -62,7 +62,7 @@ GuardNgin_Way_Home::$all = true;
  * @return array
  */
 function update_x( $x = array() ) {
-	return $x + array( 'own' => false, 'alone' => false, 'unfit' => '', 'source' => 'home', 'refused' => '', 'paid' => false, 'bad' => '', 'tried' => '', 'folder' => 'contact-form-7', 'title' => 'X', 'from' => '6.2.5', 'to' => '6.2.7', 'hole' => false, 'since' => time() - 10 * DAY_IN_SECONDS, 'behind' => time() - 10 * DAY_IN_SECONDS );
+	return $x + array( 'own' => false, 'alone' => false, 'unfit' => '', 'source' => 'home', 'refused' => '', 'paid' => false, 'bad' => '', 'tried' => '', 'folder' => 'contact-form-7', 'title' => 'X', 'from' => '6.2.5', 'to' => '6.2.7', 'hole' => false, 'since' => time() - 10 * DAY_IN_SECONDS );
 }
 
 /**
@@ -90,10 +90,9 @@ group( 'update: who makes which update', static function () {
 			'switch off, known hole'           => array( 'click', $hole, array( 'on' => false ) ),
 			'six days old'                     => array( 'wait', $new, array() ),
 			'six days old, known hole'         => array( 'auto', $hole + $new, array() ),
-			'four days old, 31 days behind'    => array( 'auto', array( 'since' => time() - 4 * DAY_IN_SECONDS, 'behind' => time() - 31 * DAY_IN_SECONDS ), array() ),
-			'two days old, 31 days behind'     => array( 'wait', array( 'since' => time() - 2 * DAY_IN_SECONDS, 'behind' => time() - 31 * DAY_IN_SECONDS ), array() ),
-			'four days old, 29 days behind'    => array( 'wait', array( 'since' => time() - 4 * DAY_IN_SECONDS, 'behind' => time() - 29 * DAY_IN_SECONDS ), array() ),
-			'four days old, 31 behind, shop'   => array( 'click', array( 'since' => time() - 4 * DAY_IN_SECONDS, 'behind' => time() - 31 * DAY_IN_SECONDS ), $shop ),
+			'almost seven days old'            => array( 'wait', array( 'since' => time() - 7 * DAY_IN_SECONDS + 60 ), array() ),
+			'seven days old'                   => array( 'auto', array( 'since' => time() - 7 * DAY_IN_SECONDS - 1 ), array() ),
+			'seven days old, shop'             => array( 'click', array( 'since' => time() - 7 * DAY_IN_SECONDS - 1 ), $shop ),
 			'three in this night'              => array( 'wait', array(), array( 'made' => 3 ) ),
 			'three in this night, known hole'  => array( 'auto', $hole, array( 'made' => 3 ) ),
 			'day without updates'              => array( 'wait', array(), array( 'day' => 'Christmas' ) ),
@@ -166,9 +165,6 @@ group( 'update: who makes which update', static function () {
 	// lane 157
 	$d = GuardNgin_Update_Plan::decide( update_x( $hole ), update_site( array( 'holes' => array( 'click' => '', 'wait' => 'it waits' ) ) ) );
 	same( 'decide: a hole waits for its own reason', array( 'wait', 'it waits' ), array( $d['how'], $d['why'] ) );
-	$old = array( 'since' => time() - DAY_IN_SECONDS, 'behind' => time() - 27 * DAY_IN_SECONDS );
-	$d   = GuardNgin_Update_Plan::decide( update_x( $old ), update_site() );
-	same( 'decide: 30 days without an update come before the seven days', array( $old['behind'] + 30 * DAY_IN_SECONDS, 'there was no update for 30 days, and then a new version waits only until it is 3 days old' ), array( $d['from'], $d['why'] ) );
 } );
 
 group( 'update: big versions, and days without updates', static function () {
@@ -793,22 +789,16 @@ group( 'update: a database step that did not work is not tried every night', sta
 
 group( 'update: a new version every week', static function () {
 	update_website( array( 'up-week' => array( 'Weekly', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
 	$key  = 'plugin:up-week/up-week.php';
 	$how  = static function () {
 		return array_column( GuardNgin_Update_Plan::all(), 'how', 'folder' )['up-week'];
 	};
 	$days = static function ( $n ) use ( $key ) {
 		// So many days go by.
-		$seen                    = get_option( GuardNgin_Update_Plan::SEEN );
-		$seen[ $key ]['time']   -= $n * DAY_IN_SECONDS;
-		$seen[ $key ]['behind'] -= $n * DAY_IN_SECONDS;
+		$seen                  = get_option( GuardNgin_Update_Plan::SEEN );
+		$seen[ $key ]['time'] -= $n * DAY_IN_SECONDS;
 		update_option( GuardNgin_Update_Plan::SEEN, $seen );
-		GuardNgin_Update_Plan::look();
-	};
-	$is   = static function ( $version ) {
-		file_put_contents( WP_PLUGIN_DIR . '/up-week/up-week.php', "<?php\n/*\nPlugin Name: Weekly\nVersion: $version\n*/\n" );
-		$GLOBALS['options']['guardngin_update_same']['plugin:up-week/up-week.php']['version'] = $version;
 		GuardNgin_Update_Plan::look();
 	};
 	GuardNgin_Update_Plan::look();
@@ -820,22 +810,18 @@ group( 'update: a new version every week', static function () {
 		GuardNgin_Update_Plan::look();
 	}
 	same( 'weekly: never seven days old', array( 'wait', 'wait', 'wait', 'wait' ), $got );
-	$days( 2 );
+	$days( 6 );
 	$got = array( $how() );
-	$days( 2 );
-	$got[] = $how();
-	$days( 2 );
-	same( 'weekly: after 30 days the newest one, when it is 3 days old', array( 'wait', 'wait', 'auto' ), array( $got[0], $got[1], $how() ) );
-	same( 'weekly: it is the newest one', '1.5', GuardNgin_Update_Plan::next()['to'] );
-	$is( '1.4' );
-	same( 'weekly: another version was installed, the 30 days begin again', 'wait', $how() );
 	$days( 1 );
-	same( 'weekly: seven days still count', 'auto', $how() );
-	// Written by GuardNgin before it knew the 30 days.
-	$then = time() - 5 * DAY_IN_SECONDS;
-	update_option( GuardNgin_Update_Plan::SEEN, array( $key => array( 'version' => '1.5', 'time' => $then ) ) );
-	GuardNgin_Update_Plan::look();
-	same( 'weekly: an old note is read', array( '1.4', $then ), array( get_option( GuardNgin_Update_Plan::SEEN )[ $key ]['is'], get_option( GuardNgin_Update_Plan::SEEN )[ $key ]['behind'] ) );
+	same( 'weekly: also after a month the newest one waits for seven days', array( 'wait', 'auto' ), array( $got[0], $how() ) );
+	same( 'weekly: it is the newest one', '1.5', GuardNgin_Update_Plan::next()['to'] );
+	// A switch of a trial, from a version before 1.7.0.
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
+	same( 'switch: an old one counts no more', array( false, 'click' ), array( GuardNgin_Update_Plan::is_on(), $how() ) );
+	GuardNgin_Update_Plan::turn( true );
+	$got = array( GuardNgin_Update_Plan::is_on(), isset( get_option( GuardNgin_Update_Plan::OPTION )['on'] ), get_option( GuardNgin_Update_Plan::OPTION )['common'] );
+	GuardNgin_Update_Plan::turn( false );
+	same( 'switch: on and off', array( true, false, 0, false ), array_merge( $got, array( GuardNgin_Update_Plan::is_on() ) ) );
 } );
 
 group( 'update: where it comes from, the same number again, and the plugins around it', static function () {
@@ -843,9 +829,9 @@ group( 'update: where it comes from, the same number again, and the plugins arou
 		return array_column( GuardNgin_Update_Plan::all(), $what, 'folder' )[ $folder ];
 	};
 	$on  = static function () {
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
 		foreach ( array( 'plugin:up-a/up-a.php' => '1.1', 'plugin:up-b/up-b.php' => '1.1', 'plugin:up-c/up-c.php' => '1.1' ) as $key => $to ) {
-			$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ][ $key ] = array( 'version' => $to, 'time' => time() - 10 * DAY_IN_SECONDS, 'is' => '1.0', 'behind' => time() - 10 * DAY_IN_SECONDS );
+			$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ][ $key ] = array( 'version' => $to, 'time' => time() - 10 * DAY_IN_SECONDS );
 		}
 	};
 	$box = static function ( $slug, $more = array() ) {
@@ -966,7 +952,7 @@ function update_list( $slug, $version, $files ) {
 
 group( 'update: are the installed files the ones of wordpress.org?', static function () {
 	$keep             = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
-	$http             = $GLOBALS['http'];
+	$http             = isset( $GLOBALS['http'] ) ? $GLOBALS['http'] : array();
 	$file             = 'up-gal/up-gal.php';
 	$dir              = WP_PLUGIN_DIR . '/up-gal';
 	$on               = static function ( $files ) use ( $dir ) {
@@ -978,8 +964,8 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 			file_put_contents( "$dir/$name", $text );
 		}
 		unset( $GLOBALS['options']['guardngin_update_same'], $GLOBALS['options'][ GuardNgin_Update::BAD ] );
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
-		$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ]["plugin:up-gal/up-gal.php"] = array( 'version' => '1.0.1', 'time' => time() - 10 * DAY_IN_SECONDS, 'is' => '1.0', 'behind' => time() - 10 * DAY_IN_SECONDS );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ]["plugin:up-gal/up-gal.php"] = array( 'version' => '1.0.1', 'time' => time() - 10 * DAY_IN_SECONDS );
 	};
 	$row              = static function () {
 		$x = GuardNgin_Update_Plan::all()[0];
@@ -1084,8 +1070,8 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 	update_list( 'up-gal', '1.0', $real );
 	GuardNgin_Update_Same::round();
 	$one = update_points()['updates-plugins'];
-	same( 'click: the reason, the question and its mark', array( true, true, 1 ), array( (bool) strpos( $one['detail'], 'Why not by itself: this plugin was changed, or it is not the one of wordpress.org. An update would delete the changes.' ), 0 === strpos( $one['update'][0]['confirm'], 'Install Gallery 1.0.1 now? Look first: this plugin was changed, or it is not the one of wordpress.org. An update would delete the changes: x.css. ' ), preg_match( '~^install\|plugin:up-gal/up-gal\.php\|seen-[0-9a-f]{8}$~D', $one['update'][0]['item'] ) ) );
-	same( 'click: the question says what an update does with the folder', true, (bool) strpos( $one['update'][0]['confirm'], 'An update replaces the whole folder of the plugin: every other file that somebody put into it goes too, such as a note. GuardNgin keeps the old folder, with all of its files, for 14 days, or until the next update of this plugin.' ) );
+	same( 'click: the reason, the question and its mark', array( true, true, 1 ), array( (bool) strpos( $one['detail'], 'Why not by itself: this plugin was changed, or it is not the one of wordpress.org. An update would delete the changes.' ), 0 === strpos( $one['update'][0]['confirm'], 'Gallery 1.0.1 comes in place of 1.0. Look first: this plugin was changed, or it is not the one of wordpress.org. An update would delete the changes: x.css. ' ), preg_match( '~^install\|plugin:up-gal/up-gal\.php\|seen-[0-9a-f]{8}$~D', $one['update'][0]['item'] ) ) );
+	same( 'click: the question says how long the old folder is kept', true, (bool) strpos( $one['update'][0]['confirm'], ' GuardNgin keeps the old folder, with all of its files, for 14 days, or until the next update of this plugin. Visitors see ' ) );
 	$told = $one['update'][0]['item'];
 	same( 'click: the question has said it', 'goes on', $press( $told )[1] );
 	file_put_contents( "$dir/inc/a.php", '<?php // b' );
@@ -1099,7 +1085,7 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 	file_put_contents( "$dir/x.css", 'b{}' );
 	update_list( 'up-gal', '1.0', $real );
 	unset( $GLOBALS['options']['guardngin_update_same'] );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['on'] = 0;
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['auto'] = 0;
 	$one = update_points()['updates-plugins']['update'][0];
 	same( 'click: nobody has compared it, so the question cannot say it', array( false, "install|plugin:$file" ), array( strpos( $one['confirm'], 'Look first' ), $one['item'] ) );
 	same( 'click: then the first click says it, and changes nothing', array( 'Gallery was not updated: this plugin was changed, or it is not the one of wordpress.org. An update would delete the changes: x.css. Press the button again to install it all the same. Nothing has changed.', 'stopped' ), $press( $one['item'] ) );
@@ -1113,8 +1099,38 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 	same( 'click: wordpress.org does not answer, and that is said too', array( true, 'stopped' ), array( 0 === strpos( ( $r = $press( $one['item'] ) )[0], 'Gallery was not updated: wordpress.org did not answer, so GuardNgin cannot see whether somebody changed the files of this plugin.' ), $r[1] ) );
 	$on( $real );
 	update_list( 'up-gal', '1.0', $real );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['on'] = 0;
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['auto'] = 0;
 	same( 'click: the real one goes on at once', 'goes on', $press( $one['item'] )[1] );
+
+	// join 1.7.0: other files in the folder, such as a note. The question names them when they are known, and else the first click does.
+	$on( $real );
+	update_list( 'up-gal', '1.0', $real );
+	GuardNgin_Update_Same::round();
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['auto'] = 0;
+	$short = 'Gallery 1.0.1 comes in place of 1.0. Visitors see your page for updates for about half a minute. GuardNgin tests the website after it and brings 1.0 back when something is missing. Look at the website afterwards, also on a phone.';
+	$one   = update_points()['updates-plugins'];
+	same( 'others: there are none, so the question is short', array( $short, "install|plugin:$file" ), array( $one['update'][0]['confirm'], $one['update'][0]['item'] ) );
+	same( 'others: the point has the list, and why once in another point', array( 0, false ), array( strpos( $one['detail'], 'Gallery 1.0 > 1.0.1. GuardNgin tests the website after each update and takes it back when something is missing.' ), strpos( $one['detail'], 'Why not by itself' ) ) );
+	file_put_contents( "$dir/note.txt", 'x' );
+	file_put_contents( "$dir/error_log", 'x' );
+	$r = $press( $one['update'][0]['item'] );
+	same( 'others: the first click names them, and changes nothing', array( 'Gallery was not updated: other files in its folder go too: note.txt. Press the button again to install it all the same. Nothing has changed.', 'stopped' ), $r );
+	file_put_contents( "$dir/note2.txt", 'x' );
+	same( 'others: the second one does it, also with one more', 'goes on', $press( $one['update'][0]['item'] )[1] );
+	$GLOBALS['options']['guardngin_update_same']["plugin:$file"]['when'] = 0;
+	$one = update_points()['updates-plugins']['update'][0];
+	same( 'others: now the question has it', array( true, 1 ), array( 0 === strpos( $one['confirm'], 'Gallery 1.0.1 comes in place of 1.0. Look first: other files in its folder go too: note.txt, note2.txt. GuardNgin keeps the old folder, with all of its files, for 14 days' ), preg_match( '~\|seen-[0-9a-f]{8}$~D', $one['item'] ) ) );
+	unlink( "$dir/note2.txt" );
+	same( 'others: so one click is enough', 'goes on', $press( $one['item'] )[1] );
+	unset( $GLOBALS['http'][ $list ] );
+	$r = $press( $one['item'] );
+	same( 'others: wordpress.org says nothing, and the question has said nothing about changes', array( true, 'stopped' ), array( (bool) strpos( $r[0], 'wordpress.org did not answer' ), $r[1] ) );
+	update_list( 'up-gal', '1.0', $real );
+	file_put_contents( "$dir/x.css", 'b{}' );
+	$r = $press( $one['item'] );
+	same( 'others: a changed file is another thing, and is asked for', array( true, 'stopped' ), array( (bool) strpos( $r[0], 'would delete the changes: x.css. Other files in its folder go too: note.txt. Press' ), $r[1] ) );
+	unlink( "$dir/note.txt" );
+	unlink( "$dir/error_log" );
 
 	// The night looks again right before the update.
 	$go = static function () use ( $file ) {
@@ -1184,7 +1200,7 @@ group( 'update: what is a shop?', static function () {
 		same( "shop: $name", array( $want, '' !== $want, $want ), array( GuardNgin_Update_Plan::shop(), GuardNgin_Update_Plan::is_shop(), GuardNgin_Update_Plan::site()['shop'] ) );
 	}
 	update_website( array( 'easy-digital-downloads' => array( 'EDD', '3.0', '3.0' ), 'up-two' => array( 'Second', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
 	$all = update_points();
 	same( 'shop: without WooCommerce, nothing by itself', array( null, 'click', 'A person installs the updates of this website', true ), array( GuardNgin_Update_Plan::next(), GuardNgin_Update_Plan::all()[0]['how'], $all['updates-auto']['title'], (bool) strpos( $all['updates-auto']['detail'], '(Easy Digital Downloads)' ) ) );
 	GuardNgin_Pack::clear( WP_PLUGIN_DIR . '/easy-digital-downloads' );
@@ -1247,11 +1263,19 @@ group( 'update: the points', static function () {
 	})( array_column( GuardNgin_Update_Plan::all(), 'how' ) ) ) );
 	GuardNgin_Update_Plan::turn( true );
 	$all = update_points();
-	same( 'on: only the big version is for a person', array( 'Plugin updates: 1', 'Update Elementor now, with a way back' ), array( $all['updates-plugins']['title'], $all['updates-plugins']['update'][0]['text'] ) );
+	same( 'on: only the big version is for a person', array( 'Plugin updates: 1', 'Update Elementor now' ), array( $all['updates-plugins']['title'], $all['updates-plugins']['update'][0]['text'] ) );
 	same( 'on: the button says what comes after the click', array( 1, 1, 1 ), array( substr_count( $all['updates-plugins']['update'][0]['confirm'], 'one or two minutes, at most four' ), substr_count( $all['updates-plugins']['update'][0]['confirm'], 'some minutes later' ), substr_count( $all['updates-plugins']['update'][0]['confirm'], 'nobody can go back to version 4.4.0 any more, except with a backup' ) ) );
 	same( 'on: the others come by themselves', array( 'info', 'Updates that GuardNgin installs by itself: 2' ), array( $all['updates-auto']['status'], $all['updates-auto']['title'] ) );
 	same( 'on: the known hole is no work for a person', array( 'info', true, false ), array( $all['updates-hole-plugin-contact-form-7-6-2-5']['status'], 0 === strpos( $all['updates-hole-plugin-contact-form-7-6-2-5']['detail'], 'GuardNgin updates it to 6.2.7 tonight. ' ), (bool) strpos( $all['updates-hole-plugin-contact-form-7-6-2-5']['detail'], 'Dashboard' ) ) );
 	same( 'on: the hole is first', 'contact-form-7/contact-form-7.php', GuardNgin_Update_Plan::next()['name'] );
+	// join 1.7.0: two short lines, and the page shows them with a name.
+	$keep = $GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ];
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['common'] = 0; // The test runs on every day of the year.
+	$auto = update_points()['updates-auto'];
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $keep;
+	$say = GuardNgin_Facts::split( $auto['title'], $auto['detail'] );
+	same( 'on: when they come, in short lines', array( array( 'In the next night', 'After 7 days' ), array() ), array( array_column( $say['facts'], 0 ), $say['more'] ) );
+	same( 'on: with the day', 1, preg_match( '~ After 7 days: Second 1\.0 > 1\.1 \(from \d{4}-\d\d-\d\d\)\.$~D', $auto['detail'] ) );
 	// Three days later it is still there: then a person has to look.
 	$seen = get_option( GuardNgin_Update_Holes::OPTION );
 	$seen['start'] -= 4 * DAY_IN_SECONDS;
@@ -1283,7 +1307,7 @@ group( 'update: the points', static function () {
 	GuardNgin_Update_Holes::waits();
 	same( 'big version with a hole: by itself, with a button for who does not want to wait', array( 'info', 'Update now', 'elementor/elementor.php' ), array( $one['status'], $one['update'][0]['text'], GuardNgin_Update_Plan::next()['name'] ) );
 	// A person has to do it when somebody has switched that off.
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'holes' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'holes' => 0 );
 	GuardNgin_Update_Holes::forget();
 	$all = update_points();
 	$one = isset( $all['updates-hole-plugin-elementor-4-5-0'] ) ? $all['updates-hole-plugin-elementor-4-5-0'] : array( 'status' => '', 'detail' => '' );
@@ -1296,7 +1320,7 @@ group( 'update: the points', static function () {
 	// WordPress does the same.
 	unset( $GLOBALS['versions']['elementor'] );
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.8' ), 'up-two' => array( 'Second', '1.0', '1.1' ), 'up-paid' => array( 'Paid', '1.0', '2.0', '' ), 'elementor' => array( 'Elementor', '4.4.0', '4.5.0' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time() );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time() );
 	$GLOBALS['wp_auto'] = 1;
 	update_site_option( 'auto_update_plugins', array( 'up-two/up-two.php' ) );
 	$all = update_points();
@@ -1341,7 +1365,7 @@ group( 'update: a night with both switches off', static function () {
 		holes_round();
 		$GLOBALS['cron'] = array();
 		update_night();
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'on' => 1, 'since' => time(), 'common' => 0 ) : array( 'holes' => 0 ); // lane 157
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'auto' => 1, 'since' => time(), 'common' => 0 ) : array( 'holes' => 0 ); // lane 157
 		GuardNgin_Update_Holes::forget();
 	};
 	$all   = static function () {
@@ -1425,7 +1449,7 @@ group( 'update: the night waits while somebody uses the website', static functio
 		return gmdate( 'Y-m-d H:i:s', time() - $seconds );
 	};
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.7' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
 	$GLOBALS['wpdb'] = $fake;
 	foreach (
 		array(
@@ -1511,7 +1535,7 @@ group( 'update: the night waits while somebody uses the website', static functio
 	$_SERVER['HTTP_X_GUARDNGIN_LOOK'] = '1';
 	same( 'at work: not GuardNgin itself', false, $seen( $can ) );
 	unset( $_SERVER['HTTP_X_GUARDNGIN_LOOK'] );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['on'] = 0;
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['auto'] = 0;
 	same( 'at work: nothing is written while the switch is off', false, $seen( $can ) );
 	$GLOBALS['stub_user'] = $user;
 	unset( $GLOBALS['options'][ GuardNgin_Way_Home::ACTIVE ] );
@@ -1573,3 +1597,14 @@ group( 'update: how often it is tried', static function () {
 	}
 } );
 GuardNgin_Way_Home::$all = false; // lane 157, see the beginning.
+
+group( 'update: the message when a new version came back', static function () {
+	$say = static function ( $why ) {
+		return GuardNgin_Update::told( array( 'kind' => 'plugin', 'name' => 'x/x.php', 'title' => 'Form', 'from' => '1.0', 'to' => '1.1', 'result' => 'back', 'why' => $why, 'active' => true, 'data' => '' ) )['message'];
+	};
+	same( 'came back: what it means, without the text of the error', 'Form is back on 1.0. The new version 1.1 gave an error on the home page.', $say( 'the home page ends with a PHP error: Uncaught Error: a: b in plugins/x/x.php:2' ) );
+	same( 'came back: shown in a page', 'Form is back on 1.0. The new version 1.1 gave an error on the login page.', $say( 'the login page shows a PHP error' ) );
+	same( 'came back: in its own work', 'Form is back on 1.0. The new version 1.1 gave an error.', $say( 'it ended with a PHP error: Uncaught Error: a' ) );
+	same( 'came back: without the error behind it', 'Form is back on 1.0. The new version 1.1 did not work here: the home page is white.', $say( 'the home page is white: Uncaught Error: a' ) );
+	same( 'came back: another reason stays', 'Form is back on 1.0. The new version 1.1 did not work here: the page with a form lost its form "A: b".', $say( 'the page with a form lost its form "A: b"' ) );
+} );

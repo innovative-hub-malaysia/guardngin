@@ -437,6 +437,28 @@ On a trial website, with an old version of a plugin that has a known hole, a com
 - [ ] The real WP Rocket, on a website of our own with its own licence, with a person watching: the saved pages stay, no page answers with an error after the window, and no line in History or in the log has the address of the package
 - [ ] WP Rocket without a valid licence: under "Needs you now", with one next step (the licence) and "Check again", no button that switches it off. A hole in WP Rocket that no version closes: a notice, and after a night with a new version it is a point again
 
+## Normal updates, and GuardNgin itself (1.7.0)
+
+- [ ] The switch is off, as on every website after the update to 1.7.0, also on one where `updates on` was used in a trial before: a night installs only what closes a known hole
+- [ ] `wp guardngin updates on`, then a night: a version that is 6 days old waits, one that is 7 days old is installed, not more than 3, none on a day without updates. `off`: nothing happens
+- [ ] A shop with the switch on: every normal update has a button, and a known hole is closed at night
+- [ ] A new version with another first number (TablePress 2 to 3): only with a button. Yoast SEO 28.9 to 29.0: by itself
+- [ ] Update a plugin while the whole website is slow (25 seconds a page): the old version is back, the text says "the website was slow, not the new version", and the version is offered again after 7 days. A new version that is slow by itself is not installed again
+- [ ] Kill PHP while WordPress installs a new version of GuardNgin, at every step: the next request opens the website, `.maintenance` and `wp-content/guardngin/update` are gone
+- [ ] The same kill three times with the same version of GuardNgin: WordPress does not try it again for a week, and a newer version at once
+- [ ] A new version of GuardNgin with a fatal error in it: WordPress installs it, the website opens, and the version before is there
+- [ ] Update Elementor or WooCommerce with old data (`elementor_version`, `woocommerce_db_version`): the step is done inside, the message says so. With a page that breaks on the new data: files and tables are the old ones. Kill either of the two requests: the same
+
+## Emergency (1.7.0)
+
+- [ ] "I think this website was hacked", with the second code and the hidden login address of All-In-One Security on: the old cookie of another browser does not open wp-admin any more, and the login works with a new code. The same with https and a plugin that asks who is logged in while the plugins load
+- [ ] Press "Log everybody out again" two times in ten minutes: the second time the page says in how many minutes it can be done again, and nobody is logged out
+- [ ] Maintenance page for 1 hour, with a page that WP Rocket has saved before: 503 at the plain address, an administrator sees the website and the bar, and after "Open the website now" everybody does
+- [ ] Maintenance page on, then update a plugin: "Back in a minute" for some seconds, then the maintenance page again with the same end. The same with a version that is taken back, and with `kill -9` in the middle
+- [ ] Switch the maintenance page on while `wp guardngin updates install` prepares an update: the new version stays, nothing says that a page does not work
+- [ ] "I think this website was hacked" in wp-admin while an update is open: the button waits and then does it, and so does `wp guardngin fix suspect`. Afterwards the old cookie is refused, also when the update went back with its database
+- [ ] All-In-One Security on a server that calls itself as 127.0.0.1: the point for the team has the line for wp-config.php. With the line in it the point is gone after "Check again"
+
 ## The page during an update
 
 - [ ] Press "Use the GuardNgin page", put a file `.maintenance` with `<?php $upgrading = time();` into the public folder, and open the website in a private window, on a desktop and on a phone: the page with the logo, both buttons open the right number. `curl -I`: 503, `Retry-After`, `no-store`

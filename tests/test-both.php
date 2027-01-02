@@ -510,6 +510,10 @@ group( 'both: never at the same time', static function () {
 	$try = static function () {
 		return isset( GuardNgin_Update::bads()['plugin:woocommerce/woocommerce.php'] );
 	};
+	// join 1.7.0: a fix in several requests is in the middle of its test. start() would refuse that, and the hole would stay open for a week.
+	$GLOBALS['options'][ GuardNgin_Steps::OPTION ] = array( 'fix' => 'x', 'sum' => 'x', 'steps' => array(), 'open' => '', 'last' => GuardNgin_Htaccess::now() );
+	same( 'steps: the night waits some minutes, and it does not count as a try', array( array( GuardNgin_Update_Calm::AGAIN, false ), false ), array( $work(), $try() ) );
+	unset( $GLOBALS['options'][ GuardNgin_Steps::OPTION ] );
 	$was = $try();
 	$work();
 	same( 'hour: now it begins. There are no real files here, so it does not come far', array( false, true ), array( $was, $try() ) );

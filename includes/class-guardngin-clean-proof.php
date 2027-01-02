@@ -152,6 +152,9 @@ class GuardNgin_Clean_Proof {
 	 * @return string What stops it. Empty = nothing.
 	 */
 	public static function alarm( $all_of_them = false ) {
+		if ( GuardNgin_Calm::value( GuardNgin_Calm::APPS ) ) { // join 1.7.0
+			return 'Somebody pressed "I think this website was hacked" under GuardNgin > Emergency. Until registration and application passwords are open again there, GuardNgin deletes nothing, because it can be a proof.';
+		}
 		$all = GuardNgin_Runner::results();
 		if ( empty( $all['hacked']['items'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
 			return self::UNKNOWN;

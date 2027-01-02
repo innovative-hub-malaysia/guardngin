@@ -830,6 +830,7 @@ class GuardNgin_Window {
 			'start'  => $x['time'],
 			'end'    => time(),
 			'by'     => $x['by'],
+			'user'   => isset( $x['user'] ) ? (int) $x['user'] : 0, // join 1.7.0.
 			'result' => $done ? 'updated' : ( $moved ? 'back' : 'failed' ),
 			'why'    => null === $why ? 'PHP was stopped in the middle' : $why,
 			'killed' => null === $why,

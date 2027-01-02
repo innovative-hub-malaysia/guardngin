@@ -54,14 +54,19 @@ class GuardNgin_Update_Points {
 	private static function plan( $rows ) {
 		$by = array();
 		foreach ( $rows as $x ) {
-			$day        = $x['start'] > time() + 2 * DAY_IN_SECONDS ? wp_date( 'Y-m-d', $x['start'] ) : '';
-			$why        = 'auto' === $x['how'] ? 'In the next night' : 'Later, because ' . $x['why'];
+			$day        = 'wait' === $x['how'] && GuardNgin_Update_Plan::YOUNG === $x['why'] || $x['start'] > time() + 2 * DAY_IN_SECONDS ? wp_date( 'Y-m-d', $x['start'] ) : '';
+			$why        = 'auto' === $x['how'] ? 'In the next night' : ( GuardNgin_Update_Plan::YOUNG === $x['why'] ? 'After ' . GuardNgin_Update_Plan::AGE . ' days' : 'Later, because ' . $x['why'] ); // join 1.7.0: short. GuardNgin_Facts::LABELS has the first two.
 			$by[ $why ][] = self::line( $x ) . ( $day ? ' (from ' . $day . ')' : '' ) . ( $x['hole'] ? ' (closes a known hole)' : '' );
 		}
 		$say = array();
 		foreach ( $by as $why => $names ) {
 			$say[] = $why . ': ' . GuardNgin_Tools::join( $names, 12 ) . '.';
 		}
+		$others = array_filter( array_column( $rows, 'others', 'title' ) );
+		foreach ( $others as $title => $names ) {
+			$say[] = 'With ' . $title . ', ' . GuardNgin_Update_Same::others( $names ) . '.';
+		}
+		$others && $say[] = 'The old folder is kept for ' . GuardNgin_Update::DAYS . ' days.';
 		return implode( ' ', $say );
 	}
 
@@ -73,12 +78,15 @@ class GuardNgin_Update_Points {
 	 */
 	public static function lost( $x ) {
 		if ( isset( GuardNgin_Update_Same::WHY[ $x['source'] ] ) ) {
-			return GuardNgin_Update_Same::why( $x['source'], $x['what'] );
+			return GuardNgin_Update_Same::full( $x['source'], $x['what'], empty( $x['others'] ) ? '' : $x['others'] ); // join 1.7.0: with the other files.
 		}
 		if ( 'maker' === $x['source'] ) { // lane 157.
-			return 'it comes from the server of its maker, so GuardNgin cannot compare its files with an original. An update would delete changes that somebody made in them';
+			return 'it comes from the server of its maker, so GuardNgin cannot compare its files with an original. An update would delete changes that somebody made in them, and other files in its folder';
 		}
-		return 'other' === $x['source'] ? 'it does not come from wordpress.org, so GuardNgin cannot see whether somebody changed its files. An update would delete such changes' : '';
+		if ( 'other' === $x['source'] ) {
+			return 'it does not come from wordpress.org, so GuardNgin cannot see whether somebody changed its files. An update would delete such changes, and other files in its folder';
+		}
+		return GuardNgin_Update_Same::others( empty( $x['others'] ) ? '' : $x['others'] ); // join 1.7.0.
 	}
 
 	/**
@@ -124,22 +132,22 @@ class GuardNgin_Update_Points {
 	 * @return array
 	 */
 	private static function button( $x, $small = false ) {
-		$ask  = 'Install ' . $x['title'] . ' ' . $x['to'] . ' now? ';
+		$ask  = $x['title'] . ' ' . $x['to'] . ' comes in place of ' . $x['from'] . '. ';
 		$lost = self::lost( $x );
-		$ask .= '' === $lost ? '' : 'Look first: ' . $lost . '. ';
+		$ask .= '' === $lost ? '' : 'Look first: ' . $lost . '. GuardNgin keeps the old folder, with all of its files, for ' . GuardNgin_Update::DAYS . ' days, or until the next update of this ' . $x['kind'] . '. ';
 		$woo  = $x['hole'] && GuardNgin_Update_Steps::WOO === $x['name']; // lane 157: then the change of the database has its own button.
 		if ( $woo ) {
 			$ask .= 'The shop is closed for about half a minute, and nobody can buy then. When WooCommerce has to change its database after it, GuardNgin shows a button for that: it has no way back, except with a backup.';
 		} elseif ( GuardNgin_Update_Rocket::is( $x ) ) {
-			$ask .= 'Visitors read "Back in a minute" for about half a minute. After that GuardNgin makes the saved pages new, one by one, so that the server does not have to make all of them at once.';
+			$ask .= 'Visitors see your page for updates for about half a minute. After that GuardNgin makes the saved pages new, one by one, so that the server does not have to make all of them at once.';
 		} elseif ( ! GuardNgin_Update_Steps::has( $x ) ) {
-			$ask .= 'Visitors read "Back in a minute" for about half a minute.';
+			$ask .= 'Visitors see your page for updates for about half a minute.';
 		} elseif ( 'woocommerce' === $x['folder'] ) {
 			$ask .= 'It changes the database too. The shop is closed for one or two minutes, at most four, and nobody can buy then: do it when few people buy. When the change of the database needs more than a minute, the shop opens again and WooCommerce does that part by itself some minutes later.';
 		} else {
-			$ask .= 'It changes the database too. Visitors read "Back in a minute" for one or two minutes, at most four. When the change of the database needs more than a minute, the website opens again and ' . $x['title'] . ' does that part by itself some minutes later.';
+			$ask .= 'It changes the database too. Visitors see your page for updates for one or two minutes, at most four. When the change of the database needs more than a minute, the website opens again and ' . $x['title'] . ' does that part by itself some minutes later.';
 		}
-		$ask .= ' GuardNgin looks before and after whether the pages, the menu, the forms and the styles are there, and brings version ' . $x['from'] . ' back when something is missing. It does not send a form or try an order, and it cannot see a broken layout: have a look at the website after it, also on a phone.';
+		$ask .= ' GuardNgin tests the website after it and brings ' . $x['from'] . ' back when something is missing. Look at the website afterwards, also on a phone.'; // join 1.7.0: short.
 		if ( ! $woo && GuardNgin_Update_Steps::has( $x ) ) {
 			$ask .= ' Later than that, when the data are changed, nobody can go back to version ' . $x['from'] . ' any more, except with a backup.';
 		}
@@ -147,14 +155,15 @@ class GuardNgin_Update_Points {
 			$ask .= ' Look first: ' . $x['unfit'] . '.';
 		}
 		if ( ( isset( GuardNgin_Update_Plan::CAREFUL[ $x['folder'] ] ) && GuardNgin_Update_Plan::is_big( $x['from'], $x['to'] ) ) || GuardNgin_Update_Plan::is_first( $x['folder'], $x['from'], $x['to'] ) ) {
-			$ask .= ' This is a big new version: look at the website yourself afterwards' . ( 'woocommerce' === $x['folder'] ? ', and buy something as a test.' : '.' );
+			$ask .= ' This is a big new version' . ( 'woocommerce' === $x['folder'] ? ', so buy something as a test too.' : ', so look at more than the home page.' );
 		}
-		$ask .= ' An update replaces the whole folder of the ' . $x['kind'] . ': every other file that somebody put into it goes too, such as a note. GuardNgin keeps the old folder, with all of its files, for ' . GuardNgin_Update::DAYS . ' days, or until the next update of this ' . $x['kind'] . '.';
 		// The click knows from the last word what this question has said. Is something else true now, GuardNgin says it, and wants a second click.
-		$seen = isset( GuardNgin_Update_Same::WHY[ $x['source'] ] ) && 'plugin' === $x['kind'] ? '|seen-' . GuardNgin_Update_Same::mark( $lost ) : '';
+		$how  = isset( GuardNgin_Update_Same::WHY[ $x['source'] ] ) ? $x['source'] : 'same';
+		$sign = GuardNgin_Update_Same::sign( $how, $x['what'], empty( $x['others'] ) ? '' : $x['others'] );
+		$seen = '' === $sign || 'plugin' !== $x['kind'] ? '' : '|seen-' . GuardNgin_Update_Same::mark( $sign );
 		// lane 157: the reasons that stand beside the big button. The small one is only there without any. Something else than these, and the click installs nothing, see refused().
 		$told = $x['hole'] && 'plugin' === $x['kind'] ? implode( '-', array_keys( GuardNgin_Update_Holes::stops() ) ) : '';
-		return array( 'item' => 'install|' . $x['kind'] . ':' . $x['name'] . $seen . ( '' === $told ? '' : '|told-' . $told ), 'text' => $small ? 'Update now' : 'Update ' . $x['title'] . ' now, with a way back', 'confirm' => $ask ) + ( $small ? array( 'about' => $x['title'] . ' ' . $x['to'] ) : array() );
+		return array( 'item' => 'install|' . $x['kind'] . ':' . $x['name'] . $seen . ( '' === $told ? '' : '|told-' . $told ), 'text' => $small ? 'Update now' : 'Update ' . $x['title'] . ' now' /* join 1.7.0: on a phone in one line */, 'confirm' => $ask ) + ( $small ? array( 'about' => $x['title'] . ' ' . $x['to'] ) : array() );
 	}
 
 	/**
@@ -198,9 +207,9 @@ class GuardNgin_Update_Points {
 		}
 		$say = array();
 		foreach ( $why as $reason => $names ) {
-			$say[] = $t::join( $names, 12 ) . '. Why not by itself: ' . $reason . '.';
+			$say[] = $t::join( $names, 12 ) . '.' . ( GuardNgin_Update_Plan::OFF === $reason ? '' : ' Why not by itself: ' . $reason . '.' ); // join 1.7.0: updates-auto says it once.
 		}
-		$say[] = $more ? 'Press a button: GuardNgin installs it, looks whether the pages, the menu, the forms and the styles are still there, and takes it back when something is missing.' : 'Update one at a time and look at the site after each one.';
+		$say[] = $more ? 'GuardNgin tests the website after each update and takes it back when something is missing.' : 'Update one at a time and look at the site after each one.';
 		// The makers that do not say what they need are named by the check itself.
 		$note = strpos( $item['detail'], ' Not known which PHP' );
 		return array( array( 'title' => ucfirst( $name ) . ' updates: ' . $left, 'detail' => implode( ' ', $say ) . ( false === $note ? '' : substr( $item['detail'], $note ) ), 'update' => array_slice( $more, 0, self::BUTTONS ) ) + ( $more ? array( 'who' => 'you' ) : array() ) + $item );
@@ -416,13 +425,13 @@ class GuardNgin_Update_Points {
 			$out[] = $t::item( 'updates-way-back', 'info', 'GuardNgin cannot install updates here', 'The reason: ' . $block . '. Updates are installed under Plugins, one by one, after a backup.' ) + $team;
 		} elseif ( ! $on ) {
 			$wp    = array_merge( $others['list'], $others['forced'] );
-			$out[] = $t::item( 'updates-auto', 'info', 'GuardNgin does not install updates by itself on this website', 'The switch for it is off. ' . ( $wp ? 'WordPress installs these by itself, without a way back: ' . $t::join( array_values( $wp ), 12 ) . '.' : 'A person installs them with a button of GuardNgin.' ) ) + $back + $team;
+			$out[] = $t::item( 'updates-auto', 'info', GuardNgin_Update_Plan::OFF, 'The switch for it is off. ' . ( $wp ? 'WordPress installs these by itself, without a way back: ' . $t::join( array_values( $wp ), 12 ) . '.' : 'A person installs them with a button of GuardNgin.' ) ) + $back + $team;
 		} elseif ( ! GuardNgin_Update_Plan::knows_night() ) {
 			$out[] = $t::item( 'updates-auto', 'info', 'Nobody knows when it is night at this website', 'So GuardNgin installs no updates by itself. Choose the city: Settings > General > Timezone.' ) + $team;
 		} elseif ( $soon ) {
-			$out[] = $t::item( 'updates-auto', 'info', 'Updates that GuardNgin installs by itself: ' . count( $soon ), self::plan( $soon ) . ' One after the other. An update replaces the whole folder of a plugin, so other files in it go too. The old folder is kept for ' . GuardNgin_Update::DAYS . ' days, or until the next update of the same plugin.' . GuardNgin_Update_Calm::said() ) + $back;
+			$out[] = $t::item( 'updates-auto', 'info', 'Updates that GuardNgin installs by itself: ' . count( $soon ), self::plan( $soon ) . GuardNgin_Update_Calm::said() ) + $back;
 		} elseif ( GuardNgin_Update_Plan::is_shop() ) {
-			$out[] = $t::item( 'updates-auto', 'info', 'A person installs the updates of this website', 'People buy, book, pay or have a membership here (' . GuardNgin_Update_Plan::shop() . '), and nobody can try that at night. So GuardNgin installs nothing by itself' . ( GuardNgin_Update_Holes::is_on() ? ', except a version that closes a known hole' : ', also no version that closes a known hole' ) . '. Each update has a button: GuardNgin looks at the pages after it, and takes the update back when something is missing.' ) + $back + $team;
+			$out[] = $t::item( 'updates-auto', 'info', 'A person installs the updates of this website', ( 'WooCommerce' === GuardNgin_Update_Plan::shop() && 'unknown' === GuardNgin_Sells::kind() ? 'GuardNgin does not know yet whether people can buy here, so this website counts as a shop (WooCommerce)' : 'People buy, book, pay or have a membership here (' . GuardNgin_Update_Plan::shop() . ')' ) . ', and nobody can try that at night. So GuardNgin installs nothing by itself' . ( GuardNgin_Update_Holes::is_on() ? ', except a version that closes a known hole' : ', also no version that closes a known hole' ) . '. Each update has a button: GuardNgin looks at the pages after it, and takes the update back when something is missing.' ) + $back + $team;
 		} else {
 			$out[] = $t::item( 'updates-auto', 'ok', 'GuardNgin installs new versions by itself', ( 'At night, when they are ' . GuardNgin_Update_Plan::AGE . ' days old. A version that closes a known hole comes in the next night.' ) . ' Nothing is waiting.' ) + $back;
 		}
@@ -500,7 +509,7 @@ class GuardNgin_Update_Points {
 			} elseif ( $self ) {
 				$out[] = $t::item( $id, 'info', 'The database step of ' . $x['title'] . ' is not done yet', $say . ' GuardNgin does it by itself in the next night, with a copy of the tables.' . GuardNgin_Update_Calm::said() );
 			} else {
-				$out[] = $t::item( $id, 'ask', 'The database step of ' . $x['title'] . ' is not done', $say . ' Press the button when few people ' . ( $shop ? 'buy' : 'visit' ) . ': the website is closed for one or two minutes.' ) + array( 'update' => array( array( 'item' => 'step|' . $file, 'text' => 'Do it now, with a way back', 'confirm' => 'Change the database for ' . $x['title'] . ' ' . $x['version'] . ' now? Visitors read "Back in a minute" until it is done. GuardNgin copies the tables before, and puts them back when something is wrong.' ) ) );
+				$out[] = $t::item( $id, 'ask', 'The database step of ' . $x['title'] . ' is not done', $say . ' Press the button when few people ' . ( $shop ? 'buy' : 'visit' ) . ': the website is closed for one or two minutes.' ) + array( 'update' => array( array( 'item' => 'step|' . $file, 'text' => 'Do it now, with a way back', 'confirm' => 'Change the database for ' . $x['title'] . ' ' . $x['version'] . ' now? Visitors see your page for updates until it is done. GuardNgin copies the tables before, and puts them back when something is wrong.' ) ) );
 			}
 		}
 		return $out;

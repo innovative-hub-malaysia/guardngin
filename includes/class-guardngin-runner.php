@@ -23,6 +23,13 @@ foreach ( array( 'words', 'ignored' ) as $guardngin_name ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
 }
 
+// lane 170, for the same reason.
+foreach ( array( 'suspect', 'own-address' ) as $guardngin_name ) {
+	if ( is_file( __DIR__ . '/class-guardngin-' . $guardngin_name . '.php' ) ) {
+		require_once __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
+	}
+}
+
 /**
  * Class GuardNgin_Runner
  */
@@ -32,7 +39,7 @@ class GuardNgin_Runner {
 	 * The same as GuardNgin_Settings::FIRM. In the request of an update this file can be the new one while the settings are
 	 * still the old ones in memory, so it does not ask there.
 	 */
-	const FIRM = array( 'security-admins', 'hacked-changed' );
+	const FIRM = array( 'security-admins', 'hacked-changed', 'security-suspect' );
 
 	const RESULTS = 'guardngin_results';
 	const ROUND   = 'guardngin_round';
@@ -143,6 +150,9 @@ class GuardNgin_Runner {
 		'content.images'       => 'daily',
 		'content.year'         => 'daily', // lane copyright-year: so the first night of January finds it.
 		'errors.sent_forms'    => 'daily',
+		// lane 170
+		'security.suspect'     => 'daily',
+		'speed.own_questions'  => 'daily',
 		// How far the copies of old pictures are. Only reads the database.
 		'pictures.progress'    => 'daily',
 		'pictures.problems'    => 'weekly',
@@ -177,9 +187,9 @@ class GuardNgin_Runner {
 		),
 		'content'  => array( 'idle' => 'GuardNgin_Idle', /* lane zoom */ 'help' => 'GuardNgin_Output_Look', /* lane lost: behind all others */ 'images' => 'GuardNgin_Found_Image', /* lane copyright-year */ 'year' => 'GuardNgin_Year' ),
 		'errors'   => array( 'sent_forms' => 'GuardNgin_Sent_Form' ), // lane lost
-		'security' => array( 'copies' => 'GuardNgin_Aios_Copies' ),
+		'security' => array( 'copies' => 'GuardNgin_Aios_Copies', /* lane 170 */ 'suspect' => 'GuardNgin_Suspect' ),
 		'updates'  => array( 'update_page' => 'GuardNgin_Maintenance' ), // lane maintenance
-		'speed'    => array( 'combine' => 'GuardNgin_Rocket_Own', 'phones' => 'GuardNgin_Rocket_Own' ), // lane rocket-own
+		'speed'    => array( 'combine' => 'GuardNgin_Rocket_Own', 'phones' => 'GuardNgin_Rocket_Own', /* lane 170 */ 'own_questions' => 'GuardNgin_Own_Address' ), // lane rocket-own
 		'settings' => array( 'sells' => 'GuardNgin_Sells' ), // lane sells.
 	);
 
@@ -679,7 +689,7 @@ class GuardNgin_Runner {
 		if ( null === $out ) {
 			return null;
 		}
-		$out = array_values( array_filter( (array) $out ) );
+		$out = GuardNgin_Own_Address::calm( array_values( array_filter( (array) $out ) ) ); // lane 170: calm()
 		if ( ! $job->missed || array_filter( $out, array( __CLASS__, 'is_gap' ) ) ) {
 			return $out;
 		}

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -30,6 +30,8 @@ The dashboard says how many things there are to do: first what needs you now, th
 * What a removed plugin left behind goes with one button, after a copy and a test. Its settings and timed jobs go by themselves after 30 days. Undo works for 30 days.
 * It updates itself, only with the right signature.
 * A plugin with a known security hole gets the version that closes it, at night, with a way back. There is a button to switch this off.
+* Normal updates of plugins can go by themselves too, 7 days after they came out. This is off until somebody switches it on for the website.
+* When you think the website was hacked, one click logs everybody out and closes registration. A maintenance page closes the website for visitors for some hours, and ends by itself.
 * The email log keeps time, result and a masked address. The subject only for form tests.
 
 It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact Form 7 and Divi. Other sites work too, with fewer checks.
@@ -52,6 +54,20 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.0 =
+
+* New page "Emergency". Do you think the website was hacked? One click logs everybody out, closes registration and application passwords, and writes down what changed in the last 14 days. Nothing is deleted, and one click opens both again. The list of the logins that ended (address and browser) is kept for 90 days.
+* When GuardNgin is changing a plugin at that moment, the button asks you to click again some minutes later. It never waits longer than 30 minutes.
+* As long as the emergency is on, GuardNgin deletes nothing and changes no security or cache plugin by itself: they can be a proof.
+* Maintenance page, on the same page: for 1 to 24 hours, and it ends by itself. Visitors see a page with your logo, administrators see the website. Login, forms and payments keep working.
+* Normal updates of plugins by itself, at night and with a way back. This is off on every website until somebody switches it on there. Only plugins of wordpress.org whose files nobody has changed, only a version that is 7 days old, and not more than 3 in one night.
+* In a shop, and for a big new version, a person presses the button. A website that only shows its products is not a shop.
+* One night belongs to one big change: a new security or cache plugin and normal updates never come in the same night. A known security hole does not wait for that.
+* New versions of GuardNgin and Form Vault have the same way back: when one does not work, the version before is there again.
+* A page is too slow after an update? GuardNgin tests the old version too. When that one is slow as well, the website was the reason, and GuardNgin tries the new version again after 7 days.
+* The Activity log also has what GuardNgin does: updates, a version that was put back, and the emergency button, with the name of the person who clicked.
+* All-In-One Security can ask an outside service each time the server opens its own website, and that can take 8 seconds. GuardNgin sees it, and says which line in wp-config.php ends it.
 
 = 1.6.1 =
 

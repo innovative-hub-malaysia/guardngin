@@ -144,6 +144,30 @@ class GuardNgin_Update_Pages {
 	}
 
 	/**
+	 * 1.7.0: the pages before a change that is made in one request. Each of them has its own time, so all of them together get a limit: a
+	 * person waits, and the web server does not wait for ever. What comes too late is not compared. The home page is always the first.
+	 *
+	 * @param array $urls Name => address.
+	 * @return array Name => look(), only the usable ones.
+	 */
+	public static function before( $urls ) {
+		$out  = array();
+		$from = GuardNgin_Rules::now();
+		foreach ( $urls as $name => $url ) {
+			if ( $out && GuardNgin_Rules::now() - $from + self::WAIT > self::TOGETHER ) {
+				break;
+			}
+			$r = self::look( $name, $url );
+			if ( self::usable( $name, $r ) ) {
+				$out[ $name ] = $r;
+			} elseif ( GuardNgin_Rules::now() - $from > self::TOGETHER ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Is a page good enough to be compared later?
 	 *
 	 * @param string $name Name.

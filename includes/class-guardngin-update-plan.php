@@ -14,22 +14,15 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Update_Plan {
 
-	/** Option: holes (0 = a person has switched the closing of known holes off, see GuardNgin_Update_Holes), on (0 or 1), since, days (own days without updates, "11-11" => name), common (0 = without the days of DAYS). */
+	/** Option: holes (0 = a person has switched the closing of known holes off, see GuardNgin_Update_Holes), auto (0 or 1: normal updates by itself. Until 1.6 a trial could write "on", and that counts no more), since, days (own days without updates, "11-11" => name), common (0 = without the days of DAYS). */
 	const OPTION = 'guardngin_updates';
 
-	/** Option: "kind:name" => version, time (since when this version is offered here), is (installed version), behind (since when
-	 *  there is a newer one than that), size (bytes of the package), again (time when another package
+	/** Option: "kind:name" => version, time (since when this version is offered here), size (bytes of the package), again (time when another package
 	 *  came under the same number), unfit (why it does not fit, read from the package), around (the plugins at that time). */
 	const SEEN = 'guardngin_update_seen';
 
-	/** A normal update waits until it is so many days old. */
+	/** A normal update waits until it is so many days old, always. Each new version begins at the first day, also when there is one every week. */
 	const AGE = 7;
-
-	/** A plugin with a new version every week would wait for ever: after so many days without an update ... */
-	const LONG = 30;
-
-	/** ... so many days are enough. */
-	const FRESH = 3;
 
 	/** Normal updates in one night. Known holes have a number of their own, see GuardNgin_Update_Holes::nights(). */
 	const A_NIGHT = 3;
@@ -165,6 +158,10 @@ class GuardNgin_Update_Plan {
 		'large' => 'its tables in the database are too large for a copy, and there is no complete backup of the last 24 hours',
 	);
 
+	/** join 1.7.0: the two reasons that the page shows in a shorter way, see GuardNgin_Update_Points. */
+	const OFF   = 'GuardNgin does not install updates by itself on this website';
+	const YOUNG = 'a new version waits until it is ' . self::AGE . ' days old';
+
 	/** lane 157: nothing is wrong, the night does that before the update. */
 	const NEW_HERE = 'GuardNgin has not compared it with wordpress.org yet';
 
@@ -183,20 +180,20 @@ class GuardNgin_Update_Plan {
 	/**
 	 * What is set on this website.
 	 *
-	 * @return array on, since, days, common.
+	 * @return array auto, since, days, common.
 	 */
 	public static function settings() {
 		$all = GuardNgin_Lock::fresh( self::OPTION, array() ); // lane 157: fresh, so that nobody writes an old switch back.
-		return ( is_array( $all ) ? $all : array() ) + array( 'on' => 0, 'since' => 0, 'days' => array(), 'common' => 1 );
+		return ( is_array( $all ) ? $all : array() ) + array( 'auto' => 0, 'since' => 0, 'days' => array(), 'common' => 1 );
 	}
 
 	/**
-	 * Does this website update by itself? Not before 1.7.0, see GuardNgin_Way_Home::$all.
+	 * Does this website update by itself? Off until a person switches it on.
 	 *
 	 * @return bool
 	 */
 	public static function is_on() {
-		return GuardNgin_Way_Home::$all && ! empty( self::settings()['on'] );
+		return GuardNgin_Way_Home::$all && ! empty( self::settings()['auto'] );
 	}
 
 	/**
@@ -208,7 +205,7 @@ class GuardNgin_Update_Plan {
 		if ( self::is_on() === (bool) $on ) {
 			return;
 		}
-		update_option( self::OPTION, array( 'on' => $on ? 1 : 0, 'since' => time() ) + self::settings(), false );
+		update_option( self::OPTION, array( 'auto' => $on ? 1 : 0, 'since' => time() ) + array_diff_key( self::settings(), array( 'on' => 1 ) ), false );
 		self::look();
 		$on && 'cli' === PHP_SAPI && GuardNgin_Update_Same::round(); // Else in the next night.
 		GuardNgin_Events::add( 'update', 'updates:switch', 'info', $on ? 'GuardNgin installs updates by itself from now on' : 'GuardNgin does not install updates by itself any more', array( 'on' => (bool) $on ) );
@@ -384,7 +381,7 @@ class GuardNgin_Update_Plan {
 			return $say( 'click', 'every newer version has a known security hole of its own' );
 		}
 		if ( ! $hole && ! $site['on'] ) {
-			return $say( 'click', 'GuardNgin does not install updates by itself on this website' );
+			return $say( 'click', self::OFF );
 		}
 		if ( $site['network'] ) {
 			return $say( 'click', 'in a network of websites a person looks at each of them afterwards' );
@@ -435,10 +432,12 @@ class GuardNgin_Update_Plan {
 		if ( '' !== $site['day'] ) {
 			return $say( 'wait', 'of a day without updates: ' . $site['day'], $site['now'] + DAY_IN_SECONDS );
 		}
-		$old  = $x['since'] + self::AGE * DAY_IN_SECONDS;
-		$soon = max( $x['since'] + self::FRESH * DAY_IN_SECONDS, $x['behind'] + self::LONG * DAY_IN_SECONDS );
-		if ( $site['now'] < min( $old, $soon ) ) {
-			return $soon < $old ? $say( 'wait', 'there was no update for ' . self::LONG . ' days, and then a new version waits only until it is ' . self::FRESH . ' days old', $soon ) : $say( 'wait', 'a new version waits until it is ' . self::AGE . ' days old', $old );
+		if ( ! empty( $site['big'] ) ) { // join 1.7.0
+			return $say( 'wait', $site['big'] . ' less than 12 hours ago, and one night belongs to one big change', $site['now'] + DAY_IN_SECONDS );
+		}
+		$old = $x['since'] + self::AGE * DAY_IN_SECONDS;
+		if ( $site['now'] < $old ) {
+			return $say( 'wait', self::YOUNG, $old );
 		}
 		if ( $site['made'] >= self::A_NIGHT ) {
 			return $say( 'wait', 'there are not more than ' . self::A_NIGHT . ' updates in one night', $site['now'] + DAY_IN_SECONDS );
@@ -471,6 +470,7 @@ class GuardNgin_Update_Plan {
 			'made'    => $made,
 			'stop'    => $back >= self::STOP,
 			'slow'    => $slow,
+			'big'     => GuardNgin_Standard::tonight(), // join 1.7.0.
 			'now'     => time(),
 		);
 	}
@@ -501,6 +501,9 @@ class GuardNgin_Update_Plan {
 	public static function shop() {
 		$on = array_merge( (array) GuardNgin_Lock::fresh( 'active_plugins', array() ), is_multisite() ? array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) : array() );
 		$is = array_intersect_key( self::SHOPS, array_flip( array_map( 'dirname', $on ) ) );
+		if ( isset( $is['woocommerce'] ) && 'catalog' === GuardNgin_Sells::kind() ) {
+			unset( $is['woocommerce'] ); // join 1.7.0: it only shows products. When nobody knows that, it counts as a shop.
+		}
 		return $is ? reset( $is ) : '';
 	}
 
@@ -523,7 +526,7 @@ class GuardNgin_Update_Plan {
 	}
 
 	/**
-	 * Remember since when each version is offered, and since when the installed one is not the newest. Called by the check, once a day.
+	 * Remember since when each version is offered. Called by the check, once a day.
 	 * Only for the automatic updates: without them nothing is written.
 	 */
 	public static function look() {
@@ -545,14 +548,10 @@ class GuardNgin_Update_Plan {
 				$to  = isset( ( (array) $offer )['new_version'] ) ? (string) ( (array) $offer )['new_version'] : '';
 				$key = $kind . ':' . $name;
 				$was = isset( $old[ $key ]['version'], $old[ $key ]['time'] ) ? $old[ $key ] : array( 'version' => '', 'time' => time() );
-				$now = GuardNgin_Update::offer( $kind, $name );
-				$is  = $now ? $now['from'] : '';
-				// A new version is offered: its days begin again. Another version is installed: the days without an update begin again.
+				// A new version is offered: its days begin again.
 				$new[ $key ] = ( $was['version'] === $to ? array_intersect_key( $was, array_flip( array( 'size', 'again', 'unfit', 'around' ) ) ) : array() ) + array(
 					'version' => $to,
 					'time'    => $was['version'] === $to ? $was['time'] : time(),
-					'is'      => $is,
-					'behind'  => isset( $was['is'], $was['behind'] ) ? ( $was['is'] === $is ? $was['behind'] : time() ) : $was['time'],
 				);
 			}
 		}
@@ -734,18 +733,6 @@ class GuardNgin_Update_Plan {
 	}
 
 	/**
-	 * Since when is the installed version not the newest any more?
-	 *
-	 * @param string $key Kind:name.
-	 * @param string $is  Installed version.
-	 * @return int
-	 */
-	public static function behind( $key, $is ) {
-		$seen = get_option( self::SEEN, array() );
-		return isset( $seen[ $key ]['is'], $seen[ $key ]['behind'] ) && $seen[ $key ]['is'] === $is ? (int) $seen[ $key ]['behind'] : time();
-	}
-
-	/**
 	 * Everything that has a newer version, with what happens to it. The most dangerous first, then the oldest.
 	 *
 	 * @return array Each with kind, name, title, from, to, hole, danger, since, and how, why, from of decide() as how, why, start.
@@ -811,6 +798,7 @@ class GuardNgin_Update_Plan {
 					'alone'   => $alone,
 					'source'  => $maker ? 'maker' : self::source( $kind, (array) $raw, $org, $same ),
 					'what'    => $same ? $same['what'] : '',
+					'others'  => isset( $same['others'] ) ? $same['others'] : '', // join 1.7.0.
 					'unfit'   => '' !== $note ? $note : self::unfit( $folder, $offer['to'], isset( ( (array) $raw )['requires_plugins'] ) ? ( (array) $raw )['requires_plugins'] : array(), $closes ),
 					'paid'    => '' === $offer['package'],
 					'refused' => '' === $offer['package'] ? '' : GuardNgin_Update::misfit( $offer ),
@@ -825,7 +813,6 @@ class GuardNgin_Update_Plan {
 					'goal'    => $closes && 'plugin' === $kind ? GuardNgin_Update_Holes::state( $name, $hole ) : '',
 					'older'   => $closes && 'plugin' === $kind && ! $alone ? GuardNgin_Update_Holes::older( $name, $offer['from'] ) : '', // join holes
 					'since'   => $since,
-					'behind'  => self::behind( $kind . ':' . $name, $offer['from'] ),
 				);
 				$d      = self::decide( $x, $site );
 				$out[]  = array( 'how' => $d['how'], 'why' => $d['why'], 'start' => $d['from'] ) + $x;

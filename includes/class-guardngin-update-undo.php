@@ -80,7 +80,8 @@ class GuardNgin_Update_Undo {
 		}
 		$l    = $all[ $id ];
 		$now  = GuardNgin_Update::offer( $l['kind'], $l['name'] );
-		$stop = self::refused( $l, $now );
+		$stop = GuardNgin_Update::others(); // join 1.7.0
+		$stop = '' === $stop ? self::refused( $l, $now ) : $stop;
 		if ( '' !== $stop ) {
 			return array( 'ok' => false, 'message' => $l['title'] . ' stays at version ' . $l['to'] . ': ' . $stop . '.' );
 		}
@@ -112,14 +113,7 @@ class GuardNgin_Update_Undo {
 		}
 		chmod( $new, empty( $l['mode'] ) ? fileperms( $now['path'] ) & 0777 : $l['mode'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$urls   = GuardNgin_Update_Pages::pages( ! $now['active'] );
-		$before = array();
-		foreach ( $urls as $name => $url ) {
-			$r = GuardNgin_Update_Pages::look( $name, $url );
-			// A page that is broken now can be the reason for the click. It is not compared.
-			if ( GuardNgin_Update_Pages::usable( $name, $r ) ) {
-				$before[ $name ] = $r;
-			}
-		}
+		$before = GuardNgin_Update_Pages::before( $urls ); // A page that is broken now can be the reason for the click. It is not compared.
 		GuardNgin_Update_Pages::logout();
 		// lane 157: an older WP Rocket empties all saved pages at once too. So it gets the same care as in an update, with a copy of its data.
 		$rocket = GuardNgin_Update_Rocket::is( $now + $l );
@@ -127,7 +121,7 @@ class GuardNgin_Update_Undo {
 		$tables = $rocket ? array( 'tables' => array_sum( $tables ) > GuardNgin_Update_Data::LARGEST ? array() : array_keys( $tables ) ) : array();
 
 		GuardNgin_Update::$now = $l['kind'] . ':' . $l['name'];
-		$why                   = GuardNgin_Window::open( $tables + array( 'kind' => $l['kind'], 'name' => $l['name'], 'title' => $l['title'], 'from' => $l['to'], 'to' => $l['from'], 'by' => $by, 'undo' => true ) + array_intersect_key( $now, array_flip( array( 'path', 'main', 'active', 'network' ) ) ) );
+		$why                   = GuardNgin_Window::open( $tables + array( 'kind' => $l['kind'], 'name' => $l['name'], 'title' => $l['title'], 'from' => $l['to'], 'to' => $l['from'], 'by' => $by, 'user' => 'person' === $by ? get_current_user_id() : 0 /* join 1.7.0 */, 'undo' => true ) + array_intersect_key( $now, array_flip( array( 'path', 'main', 'active', 'network' ) ) ) );
 		if ( '' !== $why ) {
 			return $why;
 		}

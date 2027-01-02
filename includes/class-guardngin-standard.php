@@ -775,6 +775,60 @@ class GuardNgin_Standard {
 	}
 
 	/**
+	 * join 1.7.0: at_work(), and also an Undo that waits for the files of a plugin. GuardNgin_Clean has to work then, so at_work() is silent,
+	 * but the note of the change is open, and it goes on right after that.
+	 *
+	 * @return string A sentence. Empty = none.
+	 */
+	public static function half_done() {
+		$work = self::at_work();
+		return '' === $work && ( GuardNgin_Security_Swap::is_open() || GuardNgin_Cache_Swap::is_open() ) ? 'GuardNgin is still bringing a plugin back.' : $work;
+	}
+
+	/**
+	 * join 1.7.0: since when is the work of half_done() going on?
+	 *
+	 * @return int 0 = there is none, or nobody knows it.
+	 */
+	public static function since() {
+		$open = self::open();
+		if ( $open ) {
+			return isset( $open['time'] ) ? (int) $open['time'] : 0;
+		}
+		$s = GuardNgin_Security_Swap::is_open() ? GuardNgin_Security_Swap::state() : ( GuardNgin_Cache_Swap::is_open() ? GuardNgin_Cache_Swap::state() : array() );
+		return isset( $s['time'] ) ? (int) $s['time'] : 0;
+	}
+
+	/**
+	 * join 1.7.0: one night belongs to one big change. When a page is not as before in the morning, somebody must know which of them it was. A
+	 * version that closes a known hole does not wait for this, and a person who clicks does not either.
+	 *
+	 * @param bool $updates Also the normal updates that GuardNgin made by itself.
+	 * @return string What GuardNgin did in the last 12 hours, as the begin of a sentence. Empty = nothing big.
+	 */
+	public static function tonight( $updates = false ) {
+		$from = time() - 12 * HOUR_IN_SECONDS;
+		foreach ( array( 'security' => GuardNgin_Security_Swap::state(), 'cache' => GuardNgin_Cache_Swap::state() ) as $what => $s ) {
+			$s += array( 'time' => 0, 'end' => 0, 'stage' => '' );
+			if ( '' !== $s['stage'] && empty( $s['refused'] ) && ( ! $s['end'] || max( $s['time'], $s['end'] ) > $from ) ) {
+				return 'GuardNgin changed the ' . $what . ' plugin';
+			}
+		}
+		foreach ( GuardNgin_Fixes::log() as $l ) {
+			if ( GuardNgin_Security_Swap::FIRST === $l['fix'] && $l['ok'] && $l['time'] > $from ) {
+				return 'GuardNgin installed All-In-One Security';
+			}
+		}
+		$log = $updates ? get_option( 'guardngin_update_log' ) : array(); // GuardNgin_Window::LOG. That class is not always there.
+		foreach ( is_array( $log ) ? $log : array() as $l ) {
+			if ( 'night' === $l['by'] && empty( $l['hole'] ) && 'failed' !== $l['result'] && $l['end'] > $from ) {
+				return 'GuardNgin installed updates';
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * lane security-switch: GuardNgin itself has put a setting back, outside of run() and undo(). Else the next look would say that somebody
 	 * changed it.
 	 *

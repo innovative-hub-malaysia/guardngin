@@ -57,6 +57,12 @@
 .gn .gn-switch input { appearance: auto; width: 20px; height: 20px; min-width: 20px; margin: 0; accent-color: var(--gn-accent); }
 .gn .gn-switch input::before { content: none; }
 
+/* lane 170: the page Emergency. Its steps are numbered as in any text. */
+.gn-sos .gn-box ol { list-style: decimal; }
+.gn-sos .gn-box ul { list-style: disc; }
+.gn-sos .gn-box :is(ol, ul) { padding-inline-start: 22px; }
+.gn-sos .gn-box li + li { margin-top: 6px; }
+
 /* All areas: a table with two columns. Without JavaScript an open one takes the whole width. */
 .gn-table { display: grid; grid-template-columns: 1fr 1fr; }
 .gn-area { min-width: 0; }

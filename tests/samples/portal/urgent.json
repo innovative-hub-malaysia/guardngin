@@ -8,6 +8,7 @@
     "security-php-opened",
     "security-odd-content",
     "security-odd-options",
+    "security-suspect",
     "files-uploads-php",
     "files-uploads-opened",
     "files-cache-php",

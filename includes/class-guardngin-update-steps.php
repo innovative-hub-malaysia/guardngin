@@ -106,6 +106,7 @@ class GuardNgin_Update_Steps {
 		$x      = $open[ $file ];
 		$offer  = GuardNgin_Update::offer( 'plugin', $file );
 		$why    = $offer ? GuardNgin_Update_Plan::blocked() : 'its folder is not there';
+		$why    = '' === $why ? GuardNgin_Update::others() : $why; // join 1.7.0
 		$why    = '' === $why ? GuardNgin_Window::blocked( $offer['path'] ) : $why;
 		$why    = '' === $why && GuardNgin_Breaks::is_lately() ? 'the website broke off by itself in the last half hour. Try it again in an hour' : $why; // join holes
 		$tables = self::tables( $offer ? GuardNgin_Update_Data::of( $offer['path'] ) : array() );
@@ -122,12 +123,7 @@ class GuardNgin_Update_Steps {
 		$urls   = GuardNgin_Update_Pages::pages();
 		$before = array();
 		try {
-			foreach ( $urls as $name => $url ) {
-				$r = GuardNgin_Update_Pages::look( $name, $url );
-				if ( GuardNgin_Update_Pages::usable( $name, $r ) ) {
-					$before[ $name ] = $r;
-				}
-			}
+			$before = GuardNgin_Update_Pages::before( $urls );
 		} finally {
 			GuardNgin_Update_Pages::logout();
 		}

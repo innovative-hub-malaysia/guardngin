@@ -163,6 +163,28 @@ class GuardNgin_Update {
 	}
 
 	/**
+	 * join 1.7.0: is another work of GuardNgin in the middle? Then no update begins, none is taken back, and no database step is done.
+	 *
+	 * @return string Reason. Empty = no.
+	 */
+	public static function others() {
+		$busy = GuardNgin_Clean::busy(); // join holes
+		if ( '' !== $busy ) {
+			return 'GuardNgin deletes ' . $busy . ' or brings it back at this moment. Try it again in some minutes';
+		}
+		// join 160: a change over several requests compares the website with how it was before.
+		$busy = GuardNgin_Standard::half_done();
+		if ( '' !== $busy ) {
+			return rtrim( $busy, '.' ) . '. Try it again in some minutes';
+		}
+		// The same for a fix that needs several requests, and for redirects that are being tested.
+		if ( '' !== GuardNgin_Steps::going() || ( class_exists( 'GuardNgin_Redirects' ) && GuardNgin_Redirects::load() && 'now' === GuardNgin_Redirect_Move::moves() ) ) {
+			return 'GuardNgin is still testing another change. Try it again in some minutes';
+		}
+		return '';
+	}
+
+	/**
 	 * Begin an update. work() does it.
 	 *
 	 * @param string $kind plugin or theme.
@@ -180,14 +202,9 @@ class GuardNgin_Update {
 		if ( $job && $job['begun'] > time() - self::OLD ) {
 			return ''; // The same one, asked again.
 		}
-		$busy = GuardNgin_Clean::busy(); // join holes
+		$busy = self::others();
 		if ( '' !== $busy ) {
-			return 'GuardNgin deletes ' . $busy . ' or brings it back at this moment. Try it again in some minutes';
-		}
-		// join 160: a change over several requests compares the website with how it was before.
-		$busy = GuardNgin_Standard::at_work();
-		if ( '' !== $busy ) {
-			return rtrim( $busy, '.' ) . '. Try it again in some minutes';
+			return $busy;
 		}
 		$offer = self::offer( $kind, $name );
 		$why   = self::refused( $kind, $name, $offer );
@@ -196,7 +213,7 @@ class GuardNgin_Update {
 		}
 		self::drop( $job );
 		unset( $offer['package'] ); // lane 157: the address of a paid plugin has its licence in it. step_fetch() asks for it again.
-		self::save( array( 'kind' => $kind, 'name' => $name, 'by' => $by, 'hole' => $hole, 'seen' => $seen, 'begun' => time(), 'step' => 'look', 'n' => 0, 'deaths' => 0, 'id' => strtolower( wp_generate_password( 32, false ) ) ) + $offer );
+		self::save( array( 'kind' => $kind, 'name' => $name, 'by' => $by, 'hole' => $hole, 'seen' => $seen, 'user' => 'person' === $by ? get_current_user_id() : 0 /* join 1.7.0: for the Activity log */, 'begun' => time(), 'step' => 'look', 'n' => 0, 'deaths' => 0, 'id' => strtolower( wp_generate_password( 32, false ) ) ) + $offer );
 		return '';
 	}
 
@@ -517,14 +534,20 @@ class GuardNgin_Update {
 	private static function step_look( $job ) {
 		if ( ! empty( $job['slug'] ) ) {
 			// Now, not from an old answer: somebody can have changed or repaired a file since then.
-			$r   = GuardNgin_Update_Same::look( $job['name'], $job );
-			$why = GuardNgin_Update_Same::why( $r['how'], $r['what'] );
+			$r    = GuardNgin_Update_Same::look( $job['name'], $job );
+			$why  = GuardNgin_Update_Same::why( $r['how'], $r['what'] );
+			$sign = $why;
 			if ( '' !== $why && 'night' === $job['by'] ) {
 				return '' === $r['how'] ? array( 'later' => 'net', 'why' => $why ) : $why . '. A person has to decide';
 			}
 			// The question before the click has named these files. Or it has said that changes get lost, and wordpress.org does not answer now.
-			$told = ! empty( $job['seen'] ) && ( '' === $r['how'] || GuardNgin_Update_Same::mark( $why ) === $job['seen'] );
-			if ( '' !== $why && ! $told && ! GuardNgin_Update_Same::said( $job['name'], $why ) ) {
+			if ( 'person' === $job['by'] ) {
+				$more = isset( $r['others'] ) ? $r['others'] : '';
+				$sign = GuardNgin_Update_Same::sign( $r['how'], $r['what'], $more );
+				$why  = GuardNgin_Update_Same::full( $r['how'], $r['what'], $more ); // join 1.7.0: perhaps nobody knew it when the question was made. The command line says it always.
+			}
+			$told = ! empty( $job['seen'] ) && ( ( '' === $r['how'] && GuardNgin_Update_Same::mark( GuardNgin_Update_Same::sign( 'same', '', 'x' ) ) !== $job['seen'] /* that one has only said that there are other files */ ) || GuardNgin_Update_Same::mark( $sign ) === $job['seen'] );
+			if ( '' !== $why && ! $told && ! GuardNgin_Update_Same::said( $job['name'], $sign ) ) {
 				return array( 'later' => 'ask', 'why' => $why . '. Press the button again to install it all the same' );
 			}
 		}
@@ -558,7 +581,7 @@ class GuardNgin_Update {
 			GuardNgin_Runner::load( 'backup' );
 			if ( GuardNgin_Check_Backup::last_sure() < time() - DAY_IN_SECONDS ) {
 				$why = 'its tables in the database have ' . GuardNgin_Tools::mb( $bytes ) . ', too much for a copy, and there is no complete backup of the last 24 hours';
-				return empty( $job['hole'] ) ? $why : array( 'later' => 'large', 'why' => $why ); // lane 157: no fault of the new version. It waits for a backup.
+				return array( 'later' => 'large', 'why' => $why ); // lane 157: no fault of the new version. It waits for a backup. join 1.7.0: a normal update too, or a backup that is not compared yet would cost it its tries.
 			}
 			$job['tables'] = array();
 		}
@@ -877,7 +900,7 @@ class GuardNgin_Update {
 		foreach ( array( 'file', 'misc', 'plugin', 'theme', 'class-wp-upgrader' ) as $file ) {
 			require_once ABSPATH . 'wp-admin/includes/' . $file . '.php';
 		}
-		$state = array_intersect_key( $job, array_flip( array( 'kind', 'name', 'title', 'path', 'main', 'from', 'to', 'by', 'hole', 'active', 'network', 'tables', 'pack', 'sum', 'mode', 'shape' ) ) );
+		$state = array_intersect_key( $job, array_flip( array( 'kind', 'name', 'title', 'path', 'main', 'from', 'to', 'by', 'user', 'hole', 'active', 'network', 'tables', 'pack', 'sum', 'mode', 'shape' ) ) );
 		$why   = GuardNgin_Window::open( $state );
 		if ( '' !== $why ) {
 			return $why;
@@ -1034,6 +1057,9 @@ class GuardNgin_Update {
 			$say['updated'] = 'Version before put back: ' . $line['title'] . ' ' . $line['from'] . ' > ' . $line['to'];
 			$say['back']    = 'Version before not put back: ' . $line['title'] . ' stays at ' . $line['from'];
 		}
+		if ( 'updated' === $line['result'] ) { // join 1.7.0: the hooks of WordPress do not say it, because it is our own work.
+			GuardNgin_Activity::did( empty( $line['undo'] ) ? 'updated' : 'put-back', $key, $line['title'], $line['from'] . ' to ' . $line['to'], empty( $line['user'] ) ? 0 : (int) $line['user'], 'command' === $line['by'] ? 'cli' : 'self' );
+		}
 		$seen = get_option( GuardNgin_Record::SEEN, array() );
 		if ( is_array( $seen ) && $seen ) {
 			$seen[ $key ] = $now;
@@ -1062,6 +1088,19 @@ class GuardNgin_Update {
 	}
 
 	/**
+	 * Why a new version did not stay, for the message after the click. The text of the error stands in the point and in History. // join 1.7.0
+	 *
+	 * @param string $why Reason from the log.
+	 * @return string End of a sentence.
+	 */
+	private static function short( $why ) {
+		if ( 1 === preg_match( '~^(.+?) (?:ends with|shows) a PHP error~', $why, $m ) ) {
+			return 'gave an error on ' . $m[1];
+		}
+		return 0 === strpos( $why, 'it ended with a PHP error' ) ? 'gave an error' : 'did not work here: ' . preg_replace( '~: (?:Uncaught|Allowed memory|Maximum execution|Cannot|syntax error)\b.*$~s', '', $why );
+	}
+
+	/**
 	 * What became of an update, in words.
 	 *
 	 * @param array $line Line of the log.
@@ -1077,7 +1116,7 @@ class GuardNgin_Update {
 			return array( 'ok' => false, 'message' => $title . ' has version ' . $line['from'] . ' again. Version ' . $line['to'] . ' could not be tested to the end: ' . $line['why'] . '. It can be tried again after 7 days.' );
 		}
 		if ( 'updated' !== $line['result'] ) {
-			return array( 'ok' => false, 'message' => 'back' === $line['result'] ? $title . ' has version ' . $line['from'] . ' again. Version ' . $line['to'] . ' did not work here: ' . $line['why'] . '.' : $title . ' was not updated: ' . $line['why'] . '. Nothing has changed.' );
+			return array( 'ok' => false, 'message' => 'back' === $line['result'] ? $title . ' is back on ' . $line['from'] . '. The new version ' . $line['to'] . ' ' . self::short( $line['why'] ) . '.' : $title . ' was not updated: ' . $line['why'] . '. Nothing has changed.' );
 		}
 		$say = array(
 			'done'  => ' The change of its database is done too, so there is no way back to version ' . $line['from'] . ' any more, except with a backup.',

@@ -28,12 +28,16 @@ class GuardNgin_Way_Home {
 	);
 
 	/**
-	 * Normal updates, and the own updates of GuardNgin and Form Vault through this engine, come with 1.7.0. Until then only known holes are
-	 * closed with it, see GuardNgin_Update_Holes. // lane 157
+	 * Everything that this engine can do: known holes, normal updates and the own updates of GuardNgin and Form Vault. Normal updates by itself
+	 * have a switch of their own on each website, and it is off at the beginning: see GuardNgin_Update_Plan::is_on(). False = only known
+	 * holes, as before 1.7.0.
 	 *
 	 * @var bool
 	 */
-	public static $all = false;
+	public static $all = true;
+
+	/** After so many updates in which PHP was killed, WordPress tries the same version only once a week. */
+	const KILLS = 3;
 
 	/** Option: when somebody was at work in wp-admin the last time. Only while GuardNgin installs updates by itself. */
 	const ACTIVE = 'guardngin_update_active';
@@ -172,7 +176,7 @@ class GuardNgin_Way_Home {
 	public static function active( $answer = null, $handler = null, $request = null ) {
 		$on   = get_option( 'guardngin_updates' );
 		$hole = get_option( 'guardngin_update_holes' ); // lane 157: also when a known hole waits for the night.
-		if ( ( ( ! self::$all || empty( $on['on'] ) ) && empty( $hole['waits'] ) ) || isset( $_SERVER['HTTP_X_GUARDNGIN_LOOK'] ) || ( $request && 'GET' === $request->get_method() ) ) {
+		if ( ( ( ! self::$all || empty( $on['auto'] ) ) && empty( $hole['waits'] ) ) || isset( $_SERVER['HTTP_X_GUARDNGIN_LOOK'] ) || ( $request && 'GET' === $request->get_method() ) ) {
 			return $answer;
 		}
 		$do = wp_doing_ajax() && isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : ''; // phpcs:ignore WordPress.Security -- only compared.
@@ -439,7 +443,13 @@ class GuardNgin_Way_Home {
 	public static function not_again( $update, $item = null ) {
 		$all = get_option( 'guardngin_update_bad' );
 		$key = isset( $item->plugin ) ? 'plugin:' . $item->plugin : '';
-		// slow, join 1.7.0: again after a week, see GuardNgin_Update::is_bad().
-		return $update && isset( $all[ $key ]['version'], $item->new_version ) && $all[ $key ]['version'] === $item->new_version && ( $all[ $key ]['tries'] >= 99 || ( ! empty( $all[ $key ]['slow'] ) && $all[ $key ]['time'] > time() - WEEK_IN_SECONDS ) ) ? false : $update;
+		$x   = isset( $all[ $key ]['version'], $item->new_version ) && $all[ $key ]['version'] === $item->new_version ? $all[ $key ] : null;
+		if ( ! $update || ! $x ) {
+			return $update;
+		}
+		// slow, join 1.7.0: again after a week, see GuardNgin_Update::is_bad(). Killed: the server can be the reason, so WordPress tries it again
+		// in twelve hours. But each time closes the website for a moment, so after the third one it waits for a week too.
+		$week = ! empty( $x['slow'] ) || ( ! empty( $x['killed'] ) && $x['tries'] >= self::KILLS );
+		return $x['tries'] >= 99 || ( $week && $x['time'] > time() - WEEK_IN_SECONDS ) ? false : $update;
 	}
 }

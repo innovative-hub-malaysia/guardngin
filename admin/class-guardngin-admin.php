@@ -21,7 +21,7 @@ class GuardNgin_Admin {
 	 * Hooks.
 	 */
 	public static function init() {
-		foreach ( array( 'dashboard' => 'Dashboard', 'history' => 'History' ) as $tab => $title ) {
+		foreach ( array( 'dashboard' => 'Dashboard', 'history' => 'History', 'emergency' => 'Emergency' /* lane 170 */ ) as $tab => $title ) {
 			GuardNgin_UI::add( $tab, array( 'title' => $title, 'wide' => true, 'cap' => GuardNgin_Settings::cap(), 'show' => static function () use ( $tab ) {
 				require GUARDNGIN_DIR . 'admin/tab-' . $tab . '.php';
 			} ) );
@@ -39,6 +39,9 @@ class GuardNgin_Admin {
 		// lane quiet
 		add_action( 'wp_ajax_guardngin_again', array( __CLASS__, 'ajax_again' ) );
 		add_action( 'wp_ajax_guardngin_contact', array( __CLASS__, 'ajax_contact' ) ); // lane maintenance
+		// lane 170
+		add_action( 'wp_ajax_guardngin_suspect', array( __CLASS__, 'ajax_suspect' ) );
+		add_action( 'wp_ajax_guardngin_maintenance', array( __CLASS__, 'ajax_maintenance' ) );
 		// The website tells the command line which PHP it uses. Needs a key that works once.
 		add_action( 'wp_ajax_nopriv_guardngin_php', array( __CLASS__, 'php_values' ) );
 		add_action( 'wp_ajax_guardngin_php', array( __CLASS__, 'php_values' ) );
@@ -298,12 +301,67 @@ class GuardNgin_Admin {
 	public static function ajax_undo() {
 		self::allowed();
 		$lock = self::begin();
+		$was  = GuardNgin_Suspect::since(); // lane 170
 		$r    = GuardNgin_Fixes::undo( self::post( 'key' ) );
+		if ( $was && ! GuardNgin_Suspect::since() && isset( GuardNgin_Runner::results()['security'] ) ) {
+			GuardNgin_Runner::slice( 'security:suspect' );
+		}
 		if ( $r['ok'] && ! empty( $r['now'] ) && self::post( 'place' ) ) {
 			self::done( $lock, array( 'message' => $r['message'], 'now' => true ) ); // lane kill: nothing to check, see changes().
 		}
 		GuardNgin_Lock::give( $lock );
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'], 'part' => GuardNgin_Fixes::part( self::post( 'key' ) ) ) + GuardNgin_Works::undone( self::post( 'key' ), self::post( 'place' ) ) /* lane clean-progress */ ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** lane 170: the button "I think this website was hacked". */
+	public static function ajax_suspect() {
+		self::allowed();
+		$lock = self::begin();
+		$open = 'open' === self::post( 'to' );
+		$rest = $open ? 0 : GuardNgin_Suspect::rests();
+		if ( $rest ) {
+			GuardNgin_Lock::give( $lock );
+			$rest = (int) ceil( $rest / MINUTE_IN_SECONDS );
+			wp_send_json_error( 'Everybody was logged out some minutes ago. You can do it again in ' . $rest . ( 1 === $rest ? ' minute.' : ' minutes.' ) );
+		}
+		$work = $open ? '' : GuardNgin_Suspect::waits(); // join 1.7.0
+		if ( '' !== $work ) {
+			GuardNgin_Lock::give( $lock );
+			wp_send_json_error( $work . ' That ends in some minutes, and nobody was logged out yet. Click again then. You can change the passwords of the administrators now.' );
+		}
+		// The logins end before anything else is written. So when PHP is killed later, no old login works any more.
+		$open || GuardNgin_Suspect::end_logins();
+		$r = $open ? GuardNgin_Suspect::reopen() : GuardNgin_Fixes::apply( 'suspect' );
+		if ( isset( GuardNgin_Runner::results()['security'] ) ) {
+			GuardNgin_Runner::slice( 'security:suspect' );
+		}
+		GuardNgin_Lock::give( $lock );
+		if ( $open && $r['ok'] ) {
+			wp_send_json_success( array( 'message' => $r['message'], 'part' => self::emergency() ) );
+		}
+		// The login of this page is over: its other buttons would be refused.
+		// join 1.7.0: the part says all of it, so the message below only the first sentence.
+		$r['ok'] ? wp_send_json_success( array( 'message' => 'Everybody is logged out.', 'login' => true, 'part' => '<div id="gn-news" class="gn-card gn-box"><p><b>Done.</b> ' . esc_html( $r['message'] ) . '</p><p>If the login asks for a second code, wait for a new one: each code works only once.</p><p><a class="gn-btn gn-main" href="' . esc_url( wp_login_url( self::url( 'emergency' ) ) ) . '">Log in again</a></p></div>' ) ) : wp_send_json_error( $r['message'] );
+	}
+
+	/** lane 170: the maintenance page. to = hours, 0 = off. */
+	public static function ajax_maintenance() {
+		self::allowed();
+		$lock  = self::begin();
+		$hours = (int) self::post( 'to' );
+		$r     = $hours ? GuardNgin_Maintenance::on( $hours ) : GuardNgin_Maintenance::off();
+		GuardNgin_Lock::give( $lock );
+		if ( ! $r['ok'] ) {
+			wp_send_json_error( $r['message'] );
+		}
+		wp_send_json_success( array( 'message' => $r['message'], 'part' => self::emergency() ) );
+	}
+
+	/** lane 170: the page Emergency as it is now. @return string HTML. */
+	private static function emergency() {
+		ob_start();
+		require GUARDNGIN_DIR . 'admin/tab-emergency.php';
+		return ob_get_clean();
 	}
 
 	/** The question before a test: the add-ons as they are at this moment, not at the last check. */

@@ -417,6 +417,10 @@ $GLOBALS['stub_user'] = array( 'id' => 0, 'caps' => array() );
 function is_user_logged_in() {
 	return $GLOBALS['stub_user']['id'] > 0;
 }
+// join 1.7.0: who pressed the button?
+function get_current_user_id() {
+	return $GLOBALS['stub_user']['id'];
+}
 function wp_get_current_user() {
 	if ( ! empty( $GLOBALS['stub_person'] ) ) {
 		return $GLOBALS['stub_person']; // lane activity: one with rights.

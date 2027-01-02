@@ -74,7 +74,9 @@ The admin page shows a label, and the event of a new point has it in its data.
 | `includes/class-guardngin-includes.php` | `wp-includes/.htaccess`: no PHP file there opens directly. |
 | `includes/class-guardngin-memory.php` | Gives pages for visitors 256 MB of memory: a small file in mu-plugins, or lines in `.user.ini`. See "Memory". |
 | `includes/class-guardngin-values.php` | Raises PHP values that are too low (uploads, time, fields of a form) with lines in `.user.ini`, and proves it later. See "PHP values". |
-| `includes/class-guardngin-maintenance.php` | The page that visitors see while WordPress updates: `wp-content/maintenance.php`. See "The page during an update". |
+| `includes/class-guardngin-maintenance.php` | The page that visitors see while WordPress updates: `wp-content/maintenance.php`. The same page closes the website for planned work. See "The page during an update". and "Emergency". |
+| `includes/class-guardngin-suspect.php`, `admin/tab-emergency.php` | "I think this website was hacked", and the page with both buttons. See "Emergency". |
+| `includes/class-guardngin-own-address.php` | Does the server see its own requests as 127.0.0.1? See "How the server sees its own requests". |
 | `includes/class-guardngin-leftovers.php` | Files that PHP and OpenSSL left in the folders of WordPress: looks, compares with the backup, deletes. |
 | `includes/class-guardngin-logs.php` | Closes `error_log` and `debug.log` for visitors. |
 | `includes/class-guardngin-ini-rule.php` | Closes `.user.ini` and `php.ini` for visitors before PHP values are raised. |
@@ -1376,7 +1378,7 @@ The older version does not know the list, so no redirect works. Before that: His
 
 ## Known security holes are closed by themselves
 
-Only plugins with a known hole, one at a time, with a way back. Normal updates, themes, WordPress itself, and the own updates of GuardNgin and Form Vault stay as they are: `GuardNgin_Way_Home::$all` is `false`. The parts for them are in these files already and come with 1.7.0.
+Only plugins with a known hole, one at a time, with a way back. For normal updates and GuardNgin itself see "Normal updates, and GuardNgin itself". WordPress itself is updated as always: the guard needs its files.
 
 **The switch** is `holes` in `guardngin_updates`. Missing means on. "Switch off" counts until somebody switches it on again, also over later versions and whatever the switch for normal updates says: `wp guardngin updates holes off`, or the button in the point `updates-close-holes`. The first night after the update of GuardNgin may do it already. `start` in `guardngin_update_holes` is when this came to the website (`GuardNgin_Schedule::upgrade()`): from then on GuardNgin counts its nights, see `late()`. Who deletes GuardNgin and installs it again begins new: `uninstall.php` takes the switch with it, so it is on again.
 
@@ -1438,11 +1440,94 @@ The old folder is kept in `wp-content/guardngin/versions` for 14 days, or until 
 | Option | What |
 |---|---|
 | `guardngin_update_holes` | since when this is here, the version for each hole, and what waits |
-| `guardngin_updates` | the switch `holes`, and later the one for normal updates |
+| `guardngin_updates` | the switch `holes`, the switch `auto` for normal updates, and own days without updates |
+| `guardngin_update_seen` | since when a version is offered (only while `auto` is on) |
+| `guardngin_own_address` | does the server see its own requests as 127.0.0.1, and when it was asked. Never an address |
 | `guardngin_update_log` | the last 60 updates with start, end, result and reason |
 | `guardngin_update_job`, `_bad`, `_same` | the update of now, versions that did not work, and whether the installed files are the ones of wordpress.org |
 | `guardngin_update_active`, `_wait` | when somebody was at work in wp-admin the last time, and why the night waited (only while an update waits) |
 | `guardngin_update_rocket` | how far the saved pages are |
+
+## Normal updates, and GuardNgin itself (1.7.0)
+
+The way is the one of "Known security holes are closed by themselves": the same window, the same tests, the same way back. Here is only what is different. `GuardNgin_Way_Home::$all` is `true` since 1.7.0.
+
+**The switch** is `auto` in `guardngin_updates`, and it is off on every website until somebody switches it on there: `wp guardngin updates on`, `off`, `status`. There is no switch in wp-admin. Before 1.7.0 a trial could write `on`; that name counts no more, and `updates on` takes it out. With the switch off a night installs only what closes a known hole.
+
+**Which update by itself** (`GuardNgin_Update_Plan::decide()`, a table in `tests/test-update.php`):
+
+| What | Then |
+|---|---|
+| The switch is off | A button |
+| People buy, book, pay or have a membership here (WooCommerce, or a plugin in `SHOPS`) | A button. WooCommerce does not count when `GuardNgin_Sells` says that the website is only a catalog. When nobody knows it, it counts |
+| The first number of the version changes (6.2.5 > 7.0) | A button. Only Yoast SEO and Jetpack count every normal version like that and may take one step (`COUNTS`) |
+| The second number changes for WooCommerce, Divi or a page builder (`CAREFUL`) | A button |
+| The package is not from wordpress.org, the plugin is closed there, or a file of it was changed (`GuardNgin_Update_Same`) | A button, with the reason. Paid plugins too |
+| A theme | A button: wordpress.org has no lists of their files |
+| The new version is not 7 days old (`AGE`) | It waits, always. Each new version begins at its first day, also when there is one every week |
+| A day without updates: the ones of `DAYS`, and own ones of this website | It waits |
+| The security or cache plugin was changed, or All-In-One Security was installed, less than 12 hours ago (`GuardNgin_Standard::tonight()`) | It waits |
+| 3 normal updates in this night (`A_NIGHT`) | The next night |
+| Two versions did not work in this night (`STOP`) | The night is over for all |
+
+**One big change in one night, and never two at the same time.** `GuardNgin_Standard::tonight( true )` also counts the normal updates of the last 12 hours, so the change of a plugin waits then (`GuardNgin_Fixes::rests()`). A known hole and the click of a person do not wait for another night. At the same moment nothing runs beside an update: `GuardNgin_Update::others()` stops an update, its Undo and a database step while GuardNgin deletes something, changes a plugin, tests redirects or a fix in several requests. The other way round `GuardNgin_Standard::others_work()` stops the long fixes, the year in the footer too, and `GuardNgin_Clean::work()` the clean-up.
+
+**Who did it** is in the Activity log (`GuardNgin_Activity::did()`). The hooks of WordPress do not say it, because it is the own work of GuardNgin. The number of the person who clicked is kept with the update, so the name is right when the request of somebody else finishes it.
+
+**Slow is not broken** (`GuardNgin_Window::compare()`). When a page needs too long with the new version, the version before gets the same test while the website is still closed. The version before comes back in every case. Is it quick, the new version is not installed again. Is it slow too, it was the website, and the new version may be tried again after 7 days. Two such nights in 30 days are a point for the team (`updates-slow`).
+
+**GuardNgin itself** (`GuardNgin_Way_Home`). WordPress installs GuardNgin and Form Vault, and the same guard stands around it. It works from the update after 1.7.0 on, because the old version has to open the window.
+
+- Whether a package is genuine is decided before that, in `GuardNgin_Updates::download()`, see "Signature". A package that is refused there is never unpacked, and no window opens for its files.
+- A version that did not work is not installed again by WordPress. Was PHP killed in the middle, the server can be the reason: WordPress tries it again at its next time, and after the third kill of the same version only once a week (`KILLS`, `not_again()`). A newer version is tried at once.
+- WordPress' own page for updates is up before our window opens. The guard and the file `note` (the time in that page) are written first: PHP killed at any later moment, and the next request takes exactly this page away, never the one of somebody else.
+
+**The database behind after an update** (`GuardNgin_Update_Steps`): WooCommerce, Elementor and Elementor Pro. The step is done inside the window when it can be, with a copy of the tables. When a step stays unfinished for two hours, GuardNgin does it at night; in a shop, or when the switch is off, after a click. A step that broke a page is put back and not tried again for this version.
+
+## Emergency (1.7.0)
+
+### "I think this website was hacked"
+
+- Order: the logins end, with one command to the database and before anything else is written. Then the old values are noted, the logins end once more, the list is saved, registration and application passwords go off. When PHP dies after the first command, no old login works any more. From the note on, a timer finishes the rest some minutes later, and whoever has logged in between is logged out once more by that. Before the note (some milliseconds) nobody finishes it: the old logins still have the name `guardngin_ended_sessions` then, so the page says that the last click did not finish, and a person clicks again. It never goes back.
+- When a change of a plugin or of its settings is half done, the button waits and says so, before anybody is logged out (`GuardNgin_Suspect::waits()`). Its note has a seal made with the keys of wp-config.php. After a break-in people make new keys, and then nobody could bring that change to its end. It waits for 30 minutes at most. An update that is only prepared is forgotten.
+- While registration and application passwords are closed by it, nothing is deleted (`GuardNgin_Clean_Proof::alarm()`), and no security or cache plugin is changed by itself.
+- **The keys of the logins stay.** A cookie works only together with its session in the database, so an old or a forged one opens nothing after this. An own key through the filter `salt` was tried and taken out: a plugin that asks who is logged in while the plugins load, before GuardNgin, gets the answer with other keys, WordPress keeps "nobody" for the whole request, and every administrator gets a 403 in wp-admin.
+- **wp-config.php is not touched.** New keys there would make the second code of All-In-One Security useless (it is locked with `AUTH_KEY`), so administrators could not log in any more, and other plugins could not read their saved passwords.
+- What it does not do, and the page says so: somebody who knows a password of an administrator can log in again, and files, scheduled jobs and the keys of a shop stay. So the passwords come first, then the checks of GuardNgin.
+- What WordPress knew about the old logins (time, address) stays in the database for 90 days under the name `guardngin_old_sessions`, then it goes. The page says so.
+- The list comes from what GuardNgin has: History, the last results, new accounts of administrators, names of application passwords. An empty list proves nothing, and the page says so.
+- "Log everybody out again" works once in ten minutes (`GuardNgin_Suspect::rests()`), or nobody could work on the repair. The first click, and one after a click that did not finish or did not work, never waits. `wp guardngin fix suspect` does not wait either.
+- A second click, or a new try after a failure, never writes over the first list, nor over the old values. After "Open both again" a new click makes a new list, and the first one stays beside it for 90 days. "Open both again" works from these values, also when the line in History is gone. What a person has changed in between stays.
+- In a shop a customer can still get an account with an order. That is left on, because orders could fail without it, and the message says so.
+- Undo opens registration and application passwords. The logins stay ended.
+
+### Maintenance page
+
+- The page is the one of "The page during an update" (`GuardNgin_Maintenance`), with the same logo and buttons, and with the time of its end.
+- One option with a start and an end. Every request compares the end with its own clock, so it ends without a timer. A start in the future and more than 24 hours count for nothing.
+- `template_redirect` answers visitors with 503, `Retry-After` and headers that no cache may keep. The page cache is cleared at the start and at the end. GuardNgin opens the pages itself after that, and says when a cache outside WordPress still shows the old ones.
+- Everything that is not a page for a visitor goes on: login, wp-admin, admin-ajax, wp-cron, REST, robots.txt, everything that is sent with POST, and the callbacks of shops (`wc-api`, `wc-ajax`).
+- The rounds of GuardNgin wait until it is over, or they would report a closed website. A fix in which PHP died does not wait: it is finished some minutes later as always.
+
+### The page, the button and updates together
+
+None of them opens or closes the website for another one. `tests/test-together.php` has what can be tested without a website.
+
+- The page of a person is an option (`guardngin_maintenance`), the short closing during an update is the guard in wp-content with its folder. There is no second `.maintenance`. An update copies neither this option nor puts it back, so the page stays on, with the same end, when an update works, goes back or is killed.
+- During an update the guard answers first, before WordPress loads: "Back in a minute", 503, `Retry-After: 30`. After it visitors get the page of the person again, with its own `Retry-After`. Google gets 503 both times. For these seconds also the administrator, robots.txt and everything that is sent are refused.
+- At night no update begins while the page is on (`GuardNgin_Update_Calm`): somebody works on the website. A person who presses the button for an update has decided it.
+- The website gets through the page with the header `X-GuardNgin-Pass`. That is not `X-GuardNgin-Look`, which tells Elementor and WooCommerce to keep still. The tests of an update make the word fresh for each request, because somebody can switch the page on after the update began. Without that a good version would be taken back.
+- The button "I think this website was hacked" and an update never run at the same time. While an update is open, no other request gets the lock of GuardNgin, also when that is older than its 90 seconds; and an update does not open while somebody else has it. Otherwise a way back that includes the database would bring the ended logins and the open registration back. In wp-admin the button waits by itself until the update is over (`ask()` in `assets/admin.js`); the command waits up to two minutes.
+- WordPress asks nobody before it installs a new version of GuardNgin or Form Vault. Then GuardNgin waits up to ten seconds for its own work, and goes on in any case, because the website is closed already.
+- After the button was used, the packed old versions stay for 30 days and not for 14: they can be evidence. Undo of an update is still offered for 14 days. When the website was hacked, an old version can bring a changed file back, so look at it first.
+
+### How the server sees its own requests
+
+`GuardNgin_Own_Address`. All-In-One Security asks one of four outside services for the public address when a request comes from 127.0.0.1 or ::1, on every such request, and waits up to 8 seconds for each service. On a server that calls itself in this way every test of GuardNgin is slow, and visitors notice nothing.
+
+- When that plugin is active, and `AIOS_DISABLE_EXTERNAL_IP_ADDR` is not true, GuardNgin asks its own `wp-cron.php` once a day, with a key in the header `X-GuardNgin-Own` that works one time. The other end writes down only "local" or "not local", never an address. `wp-cron.php`, because the plugin does not ask the services there.
+- "local" = the point `speed-own-questions` with the line for wp-config.php. GuardNgin does not write that line by itself. No answer = the point says that it is not known.
+- Then four points that only say "slow" or "no answer in time" are a notice for the team and say that nobody knows whether visitors wait too (`calm()`, called by the runner behind every step): `content-slow`, `speed-answer`, `security-home-page`, `content-sitemap`. Another fault in them, such as 404, stays as it is.
 
 ## Later, not in 1.0
 

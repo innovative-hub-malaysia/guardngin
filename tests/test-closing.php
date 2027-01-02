@@ -600,7 +600,7 @@ group( 'closing: not everything in one night', static function () {
 	$hit = array();
 	foreach ( $many as $slug ) {
 		$i            = $all[ "updates-hole-plugin-$slug-1-1" ] + array( 'update' => array( array( 'text' => '', 'item' => '', 'confirm' => '', 'about' => '' ) ) );
-		$hit[ $slug ] = array( $i['status'], count( $i['update'] ), $i['update'][0]['text'], $i['update'][0]['item'], 0 === strpos( $i['update'][0]['confirm'], 'Install ' . $i['update'][0]['about'] . ' now? ' ) );
+		$hit[ $slug ] = array( $i['status'], count( $i['update'] ), $i['update'][0]['text'], $i['update'][0]['item'], 0 === strpos( $i['update'][0]['confirm'], $i['update'][0]['about'] . ' comes in place of ' ) );
 	}
 	$want = array();
 	foreach ( $many as $slug ) {
@@ -812,7 +812,7 @@ group( 'closing: not everything in one night', static function () {
 	unset( $GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ], $GLOBALS['options']['updraft_backup_history'] );
 	$can = $can();
 	$all = closing_points()['updates-hole-plugin-aa-1-1'];
-	same( 'now: without a backup it is the button with the reason, as before', array( 'ask', true, 'Update Aa now, with a way back', true ), array_merge( $can, array( $all['update'][0]['text'], (bool) strpos( $all['detail'], 'Why not by itself: there is no complete backup yet.' ) ) ) );
+	same( 'now: without a backup it is the button with the reason, as before', array( 'ask', true, 'Update Aa now', true ), array_merge( $can, array( $all['update'][0]['text'], (bool) strpos( $all['detail'], 'Why not by itself: there is no complete backup yet.' ) ) ) );
 	$x = array( 'goal' => '', 'why' => 'x' );
 	update_gate();
 	same( 'now: not before the version is known, and not with large tables and no new backup', array( true, false, false ), array( GuardNgin_Update_Holes::at_once( $x ), GuardNgin_Update_Holes::at_once( array( 'goal' => 'ask' ) + $x ), GuardNgin_Update_Holes::at_once( array( 'why' => GuardNgin_Update_Plan::LATER['large'] ) + $x ) ) );
@@ -1049,6 +1049,44 @@ group( 'closing: the test after an update has its own time', static function () 
 	unset( $GLOBALS['options'][ GuardNgin_Update::BAD ] );
 } );
 
+// 1.7.0: outside of the window nothing else stops the pages that have their own time.
+group( 'closing: the pages before a change have a limit together', static function () {
+	$keep = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
+	$all  = static function ( $seconds, $home = 200 ) {
+		$n = 0;
+		$GLOBALS['server'] = static function ( $url ) use ( &$n, $seconds, $home ) {
+			$GLOBALS['slept'] += $seconds;
+			return array( 'code' => 0 === $n++ ? $home : 200, 'headers' => array(), 'body' => '<html><body>' . str_repeat( 'word ', 100 ) . '</body></html>' );
+		};
+		$urls = array_fill_keys( array( 'home', 'login', 'posts-1', 'posts-2', 'posts-3', 'posts-4', 'posts-5', 'posts-6' ), home_url( '/' ) );
+		$is   = GuardNgin_Update_Pages::before( $urls );
+		return array( count( $is ), key( $is ), $n );
+	};
+	same( 'limit: a quick website, all of them', array( 8, 'home', 8 ), $all( 1 ) );
+	same( 'limit: a slow one, as many as fit in', array( 4, 'home', 4 ), $all( 10 ) );
+	same( 'limit: no page works, and that ends too', array( 0, null, 4 ), ( static function () {
+		$n = 0;
+		$GLOBALS['server'] = static function () use ( &$n ) {
+			++$n;
+			$GLOBALS['slept'] += 12;
+			return new WP_Error( 'x', 'cURL error 28: Operation timed out' );
+		};
+		$is = GuardNgin_Update_Pages::before( array_fill_keys( range( 1, 9 ), home_url( '/' ) ) );
+		return array( count( $is ), key( $is ), $n );
+	} )() );
+	// The rest that comes after an update.
+	$rest = static function ( $seconds, $cut ) {
+		rested();
+		GuardNgin_Pace::closed( true );
+		GuardNgin_Pace::answered( $seconds, $cut );
+		GuardNgin_Pace::closed( false );
+		return (int) round( GuardNgin_Pace::wait() );
+	};
+	same( 'rest after an update: short as it is, long never more than 30 seconds', array( 12, 30, 30 ), array( $rest( 12, false ), $rest( 100, false ), $rest( 70, true ) ) );
+	rested();
+	$GLOBALS['server'] = $keep;
+} );
+
 group( 'closing: the night goes on beside other work', static function () {
 	closing_site();
 	update_night();
@@ -1257,8 +1295,8 @@ group( 'closing: tables that are too large for a copy', static function () {
 	};
 	$look = new ReflectionMethod( 'GuardNgin_Update', 'step_look' );
 	PHP_VERSION_ID < 80100 && $look->setAccessible( true );
-	$is   = static function () use ( $look, $file ) {
-		GuardNgin_Update::start( 'plugin', $file, 'night', true );
+	$is   = static function ( $hole = true ) use ( $look, $file ) {
+		GuardNgin_Update::start( 'plugin', $file, 'night', $hole );
 		$job = GuardNgin_Update::job();
 		GuardNgin_Update::forget();
 		$r = $look->invoke( null, array( 'slug' => '' ) + $job ); // Its files are compared in another test.
@@ -1270,8 +1308,26 @@ group( 'closing: tables that are too large for a copy', static function () {
 	$size( 80 );
 	$r = $is();
 	same( 'large: no backup of the last 24 hours, so it waits, and that is no fault of the new version', array( 'large', true ), array( $r[0], false !== strpos( $r[1], 'too much for a copy, and there is no complete backup of the last 24 hours' ) ) );
+	same( 'large: a normal update waits in the same way', $r, $is( false ) ); // join 1.7.0
 	$backup( 23 );
 	same( 'large: with a new backup it goes, without a copy', array(), $is() );
+	// join 1.7.0: the names in the newest backup are not compared yet.
+	$was = $GLOBALS['options'];
+	$backup( 1 );
+	$zip  = GuardNgin_Tools::updraft_dir() . '/x.zip';
+	$days = GuardNgin_Backup_Names::$wait;
+	GuardNgin_Backup_Names::$wait = GuardNgin_Backup_Names::WAIT;
+	wp_mkdir_p( dirname( $zip ) );
+	file_put_contents( $zip, goes_file( false ) );
+	$time = (int) key( $GLOBALS['options']['updraft_backup_history'] );
+	$GLOBALS['options'][ GuardNgin_Backup_Names::STATE ] = array( 'night' => $time - 60 );
+	$early = GuardNgin_Check_Backup::sets()[ $time ]['names']['open'];
+	same( 'large: a backup that is not compared yet does not count, for a normal update neither', array( true, 'large', 'large' ), array( $early, $is()[0] ?? 'goes', $is( false )[0] ?? 'goes' ) );
+	$GLOBALS['options'][ GuardNgin_Backup_Names::STATE ] = array( 'night' => $time + 60 );
+	same( 'large: one night later it counts', array( array(), array() ), array( $is(), $is( false ) ) );
+	unlink( $zip );
+	GuardNgin_Backup_Names::$wait = $days;
+	$GLOBALS['options'] = $was;
 
 	// What the plan says until then.
 	$backup( 48 );

@@ -3058,7 +3058,7 @@ group( 'redirect: the page', static function () {
 	GuardNgin_UI::add( 'last', array( 'title' => 'Last', 'cap' => 'manage_options', 'show' => '__return_true', 'after' => 'nowhere' ) );
 	$GLOBALS['subs'] = array();
 	GuardNgin_UI::menu();
-	same( 'page: the order of the tabs and of the menu', array( array( 'dashboard', 'redirects', 'history', 'last' ), array( 'Dashboard', 'Redirects', 'History', 'Last' ) ), array( array_keys( GuardNgin_UI::pages() ), array_column( $GLOBALS['subs'], 2 ) ) );
+	same( 'page: the order of the tabs and of the menu', array( array( 'dashboard', 'redirects', 'history', 'emergency', 'last' ), array( 'Dashboard', 'Redirects', 'History', 'Emergency', 'Last' ) ), array( array_keys( GuardNgin_UI::pages() ), array_column( $GLOBALS['subs'], 2 ) ) );
 	same( 'page: no door for a file any more', false, isset( $GLOBALS['hooks']['admin_post_guardngin_redirects'] ) );
 	// It stands in the menu at the side of the dashboard, and not at the top. Its address and its line in the menu of WordPress stay.
 	ob_start();
@@ -3067,7 +3067,7 @@ group( 'redirect: the page', static function () {
 	GuardNgin_UI::close();
 	$html = ob_get_clean();
 	preg_match_all( '~<a class="gn-tab" href="[^"]*"( aria-current="page")?>(.*?)</a>~', $html, $m );
-	same( 'page: the tabs, and Dashboard is marked', array( array( 'Dashboard', 'History', 'Last' ), array( 1 ) ), array( $m[2], array_map( 'strlen', array_filter( $m[1] ) ) ? array( count( array_filter( $m[1] ) ) ) : 0 ) );
+	same( 'page: the tabs, and Dashboard is marked', array( array( 'Dashboard', 'History', 'Emergency', 'Last' ), array( 1 ) ), array( $m[2], array_map( 'strlen', array_filter( $m[1] ) ) ? array( count( array_filter( $m[1] ) ) ) : 0 ) );
 	same( 'page: Dashboard it is', 1, preg_match( '~aria-current="page">Dashboard</a>~', $html ) );
 	same( 'page: in the menu at the side it is marked, with its old address', 1, preg_match( '~<nav class="gn-side" aria-label="Dashboard">.*<a href="[^"]*admin\.php\?page=guardngin-redirects" aria-current="page"><svg.*?</svg><span>Redirects</span>~s', $html ) );
 	same( 'page: one is marked in each menu, and one title', array( 2, 1, 1 ), array( substr_count( $html, 'aria-current="page"' ), substr_count( $html, '<h1' ), substr_count( $html, '<div class="gn-places">' ) ) );

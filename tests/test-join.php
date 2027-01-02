@@ -624,7 +624,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 	}
 	unset( $names['guardngin_test'], $names['guardngin_word'], $names['guardngin_is_'] ); // Fields of a form.
 	unset( $names['guardngin_zoom'] ); // lane zoom: a word in the small script of a page.
-	same( 'kept: found', array( true, 12 + 1 /* lane standard */ + 1 /* lane redirect: MOVE */ + 2 /* lane back: the timer, and the one of the fonts */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ + 1 /* lane 155: DUE of GuardNgin_Output */ ), array( count( $names ) > 25, count( $hooks ) ) );
+	same( 'kept: found', array( true, 12 + 1 /* lane standard */ + 1 /* lane redirect: MOVE */ + 2 /* lane back: the timer, and the one of the fonts */ + 1 /* lane zoom: GONE */ + 1 /* lane 153: COMMENTS of the bar */ + 1 /* lane memory: MEMORY */ + 1 /* lane 155: DUE of GuardNgin_Output */ + 2 /* lane 170: the maintenance page, and the old logins */ ), array( count( $names ) > 25, count( $hooks ) ) );
 	$left = array_filter( array_keys( $names ), static function ( $name ) use ( $gone ) {
 		return ! strpos( $gone, "'$name'" ) && ! strpos( $gone, "'" . substr( $name, 10 ) . "'" );
 	} );

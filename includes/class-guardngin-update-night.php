@@ -107,6 +107,18 @@ class GuardNgin_Update_Night {
 		if ( GuardNgin_Update_Calm::waits() ) {
 			return GuardNgin_Update_Calm::AGAIN; // Until the night is over, see run(). Then the next night.
 		}
+		if ( ! $job && empty( $x['hole'] ) ) {
+			// join 1.7.0: what closes no hole has time. It begins only when nothing else is at work, and one night belongs to one big change.
+			if ( '' !== GuardNgin_Standard::others_work() ) {
+				return GuardNgin_Update_Calm::AGAIN;
+			}
+			if ( '' !== GuardNgin_Standard::tonight() ) {
+				return 0;
+			}
+		}
+		if ( ! $job && '' !== GuardNgin_Update::others() ) {
+			return GuardNgin_Update_Calm::AGAIN; // join 1.7.0: a fix in several requests, or redirects in test. start() would refuse it, and not_started() puts it off for a week.
+		}
 		if ( '' !== $step ) {
 			GuardNgin_Update_Steps::run( $step, 'night' );
 			return 0;

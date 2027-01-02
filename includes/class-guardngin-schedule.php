@@ -164,6 +164,7 @@ class GuardNgin_Schedule {
 	 * @param bool $network Switched off for the whole network.
 	 */
 	public static function deactivate( $network = false ) {
+		require_once __DIR__ . '/class-guardngin-maintenance.php'; // lane 170: a plain request has it only while the page is on.
 		self::each_site(
 			$network,
 			static function () {
@@ -198,6 +199,10 @@ class GuardNgin_Schedule {
 					wp_clear_scheduled_hook( GuardNgin_Bar::COMMENTS ); // lane 153
 					wp_clear_scheduled_hook( 'guardngin_update_night' ); // lane 157
 					wp_clear_scheduled_hook( 'guardngin_update_pages' ); // lane 157
+					wp_clear_scheduled_hook( GuardNgin_Calm::OLD ); // lane 170
+					wp_clear_scheduled_hook( GuardNgin_Maintenance::HOOK ); // lane 170
+					wp_clear_scheduled_hook( GuardNgin_Maintenance::HOOK, array( 'end' ) ); // lane 170
+					delete_option( GuardNgin_Maintenance::SWITCH ); // lane 170: nobody is there any more who ends it.
 				};
 				$timers();
 				// Nobody looks after these any more.

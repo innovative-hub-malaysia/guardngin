@@ -152,6 +152,31 @@ class GuardNgin_Activity {
 	}
 
 	/**
+	 * join 1.7.0: GuardNgin itself did something that belongs into this log, because a person clicked or by itself. No hook says it.
+	 *
+	 * @param string $act   What was done, see GuardNgin_Activity_Page::ACTS.
+	 * @param string $thing With what, such as plugin:folder/file.php.
+	 * @param string $name  Its name.
+	 * @param string $more  More about it.
+	 * @param int    $user  Number of the person who clicked. 0 = nobody.
+	 * @param string $who   Whose work it is without a person: self or cli.
+	 * @param bool   $now   Write it at once, and not at the end of the request.
+	 */
+	public static function did( $act, $thing, $name, $more, $user = 0, $who = 'self', $now = false ) {
+		if ( self::readonly() || GuardNgin_Quiet::over() ) {
+			return;
+		}
+		GuardNgin_Quiet::run(
+			static function () use ( $act, $thing, $name, $more, $user, $who, $now ) {
+				if ( GuardNgin_Quiet::load( 'noted' ) ) {
+					GuardNgin_Noted::did( $act, $thing, $name, $more, $user, $who );
+					$now && GuardNgin_Noted::write();
+				}
+			}
+		);
+	}
+
+	/**
 	 * May nothing be saved?
 	 *
 	 * @return bool

@@ -711,6 +711,11 @@ class GuardNgin_History {
 			return array( 'title' => GuardNgin_Words::plain( $e['title'] ), 'flag' => 'todo' === $e['status'] ? 'Did not work' : '', 'note' => trim( GuardNgin_Words::plain( GuardNgin_Events::more( $e ) ) ) );
 		}
 		$from = isset( $d['from'] ) ? (string) $d['from'] : '';
+		if ( empty( $d['ok'] ) && isset( $d['how'] ) && 'guardngin' === $d['how'] && $from === $d['now'] && ! empty( $d['to'] ) ) {
+			// join 1.7.0: the reason is the end of a sentence there.
+			$why = empty( $d['why'] ) ? '' : ' ' . ucfirst( rtrim( $d['why'], '.' ) ) . '.';
+			return array( 'title' => $d['name'] . ' was not updated', 'flag' => 'Did not work', 'note' => 'GuardNgin tried ' . $d['to'] . ' and kept ' . $from . '.' . $why );
+		}
 		if ( empty( $d['ok'] ) ) {
 			return array( 'title' => $d['name'] . ' was not updated', 'flag' => 'Did not work', 'note' => trim( ( $from === $d['now'] ? 'It stays at ' . $from : 'It has version ' . $d['now'] . ' now' ) . ( empty( $d['to'] ) || $d['to'] === $d['now'] ? '' : ', not ' . $d['to'] ) . self::by( $e ) . '. ' . ( isset( $d['why'] ) ? $d['why'] : '' ) ) );
 		}

@@ -2,7 +2,7 @@
 /**
  * Does somebody use the website at this moment? Then the updates of the night wait some minutes.
  *
- * While an update is open, everybody reads "Back in a minute", and what a person sends in these seconds is not saved. So GuardNgin looks
+ * While an update is open, everybody sees the page for updates, and what a person sends in these seconds is not saved. So GuardNgin looks
  * before: a page that is being edited, somebody at work in wp-admin, an enquiry, an order or an email of the last minutes. A person who presses a
  * button has decided it, and is at work in wp-admin: then nobody waits.
  *
@@ -53,8 +53,7 @@ class GuardNgin_Update_Calm {
 		global $wpdb;
 		$now = time();
 		// join 1.7.0: somebody works on the website behind this page. An update would close it for this person too.
-		// join holes: the class of 1.5.12 has the same name, and only the page for updates.
-		if ( method_exists( 'GuardNgin_Maintenance', 'until' ) && GuardNgin_Maintenance::until( GuardNgin_Lock::fresh( GuardNgin_Maintenance::OPTION ) ) ) {
+		if ( GuardNgin_Maintenance::until( GuardNgin_Lock::fresh( GuardNgin_Maintenance::SWITCH ) ) ) {
 			return 'the maintenance page was on';
 		}
 		if ( GuardNgin_Breaks::is_lately() ) { // join holes: nobody could say whether the update was the reason.

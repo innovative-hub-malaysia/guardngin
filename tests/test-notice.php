@@ -58,7 +58,7 @@ group( 'who: every point is decided', static function () {
 	$you = array(
 		'backup-complete', 'backup-incomplete', 'backup-empty-files', 'cache-bloat',
 		'updates-plugins', 'updates-hole-*',
-		'security-admins', 'security-display-name', 'security-registration', 'security-home-page', 'security-old-logins', 'security-copies', 'security-plugin',
+		'security-admins', 'security-display-name', 'security-registration', 'security-home-page', 'security-old-logins', 'security-copies', 'security-plugin', /* lane 170 */ 'security-suspect',
 		'hacked-not-compared*', 'hacked-database',
 		'speed-cache-life', 'cache-rocket-cdn', 'cache-gallery', /* lane rocket-own */ 'speed-phones',
 		'pictures-webp',

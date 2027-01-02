@@ -796,7 +796,7 @@ class GuardNgin_Clean {
 		}
 		// Before the work: when PHP is killed, this one goes on.
 		self::plan();
-		if ( GuardNgin_Standard::at_work() ) {
+		if ( GuardNgin_Standard::at_work() || GuardNgin_Way_Home::is_updating() /* join 1.7.0 */ ) {
 			return; // Lanes standard and cache: both test the website, and each one would take the change of the other for its own fault.
 		}
 		$lock = GuardNgin_Lock::take();

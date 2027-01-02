@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Update_Same {
 
-	/** Option: "kind:name" => version (the installed one), how (see look()), what (names of files), time, said (what a person has read), when. */
+	/** Option: "kind:name" => version (the installed one), how (see look()), what (names of files), others (see compare()), time, said (what a person has read), when. */
 	const OPTION = 'guardngin_update_same';
 
 	/** An answer that is older does not count. */
@@ -31,6 +31,9 @@ class GuardNgin_Update_Same {
 
 	/** Files that somebody can have made here: programs, styles and translations. */
 	const OWN = '~\.(?:php\d?|phtml|phar|js|css|po|mo)$~i';
+
+	/** Files that WordPress, the server or a computer leaves in a folder. Nobody misses them. // join 1.7.0 */
+	const DUST = '~^(?:error_log|debug\.log|\.DS_Store|Thumbs\.db|desktop\.ini)$~iD';
 
 	/** Why a person has to decide. */
 	const WHY = array(
@@ -48,7 +51,7 @@ class GuardNgin_Update_Same {
 	 *
 	 * @param string $name File of the plugin.
 	 * @param array  $x    From GuardNgin_Update::offer(): slug, from, path.
-	 * @return array how: same, changed, unlisted, closed, or empty (wordpress.org did not answer). what: names of files.
+	 * @return array how: same, changed, unlisted, closed, or empty (wordpress.org did not answer). what: names of files. others: see compare().
 	 */
 	public static function look( $name, $x ) {
 		$time = time(); // Before it reads the files: one of them can change meanwhile, see again().
@@ -73,7 +76,8 @@ class GuardNgin_Update_Same {
 	 * @param string $slug    Name on wordpress.org.
 	 * @param string $version Installed version.
 	 * @param string $dir     Folder.
-	 * @return array how, what.
+	 * @return array how, what, and others (join 1.7.0) = names of files that do not belong to the plugin and are no programs, such as a note.
+	 *               An update deletes them too.
 	 */
 	private static function compare( $slug, $version, $dir ) {
 		$say  = static function ( $how, $what = '' ) {
@@ -92,13 +96,18 @@ class GuardNgin_Update_Same {
 		if ( ! $files ) {
 			return $say( 'closed' );
 		}
-		$bad = array();
+		$bad    = array();
+		$others = array();
 		foreach ( $files as $file => $size ) {
 			if ( $size < 0 ) {
 				continue; // A folder.
 			}
 			if ( ! isset( $json['files'][ $file ] ) ) {
-				preg_match( self::OWN, $file ) && $bad[] = $file;
+				if ( preg_match( self::OWN, $file ) ) {
+					$bad[] = $file;
+				} elseif ( ! preg_match( self::DUST, basename( $file ) ) ) {
+					$others[] = $file;
+				}
 				continue;
 			}
 			$sums = isset( $json['files'][ $file ]['md5'] ) ? (array) $json['files'][ $file ]['md5'] : array();
@@ -110,7 +119,7 @@ class GuardNgin_Update_Same {
 			// Pictures and papers are missing in some packages. A program that is missing says that this is another plugin.
 			preg_match( '~\.(?:php|js|css)$~i', $file ) && $bad[] = $file;
 		}
-		return $bad ? $say( 'changed', GuardNgin_Tools::join( $bad, 3 ) ) : $say( 'same' );
+		return ( $bad ? $say( 'changed', GuardNgin_Tools::join( $bad, 3 ) ) : $say( 'same' ) ) + array( 'others' => $others ? GuardNgin_Tools::join( $others, 3 ) : '' );
 	}
 
 	/**
@@ -141,7 +150,7 @@ class GuardNgin_Update_Same {
 	 * Did a person read this in the last hour? Then the next click does it.
 	 *
 	 * @param string $name File of the plugin.
-	 * @param string $why  The reason that the person got to read.
+	 * @param string $why  The reason that the person got to read, from sign().
 	 * @return bool False = not yet. It is written down now.
 	 */
 	public static function said( $name, $why ) {
@@ -172,9 +181,49 @@ class GuardNgin_Update_Same {
 	}
 
 	/**
+	 * Other files in the folder go with an update too. // join 1.7.0
+	 *
+	 * @param string $others From compare().
+	 * @return string End of a sentence. Empty = there are none, or nobody knows.
+	 */
+	public static function others( $others ) {
+		return '' === $others ? '' : 'other files in its folder go too: ' . $others;
+	}
+
+	/**
+	 * Everything that an update deletes, for a person who decides: the changes, and the other files. // join 1.7.0
+	 *
+	 * @param string $how    See look().
+	 * @param string $what   Names of changed files.
+	 * @param string $others From compare().
+	 * @return string End of a sentence. Empty = nothing.
+	 */
+	public static function full( $how, $what, $others ) {
+		$why = self::why( $how, $what );
+		if ( '' === $why ) {
+			return self::others( $others );
+		}
+		$others = 'changed' === $how ? self::others( $others ) : 'other files in its folder go too'; // Without the list of wordpress.org nobody knows whether there are any.
+		return $why . ( '' === $others ? '' : '. ' . ucfirst( $others ) );
+	}
+
+	/**
+	 * What a person has to know before the click, without the names of the other files: a plugin can write a new one every minute, and
+	 * then the question would never be answered. // join 1.7.0
+	 *
+	 * @param string $how    See look().
+	 * @param string $what   Names of changed files.
+	 * @param string $others From compare().
+	 * @return string
+	 */
+	public static function sign( $how, $what, $others ) {
+		return self::why( $how, $what ) . ( '' === $others ? '' : '|others' );
+	}
+
+	/**
 	 * A short sign for a reason. The button carries the one that its question has said.
 	 *
-	 * @param string $why From why().
+	 * @param string $why From sign().
 	 * @return string
 	 */
 	public static function mark( $why ) {

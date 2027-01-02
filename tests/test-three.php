@@ -504,9 +504,10 @@ group( 'three: the older fixes and somebody who switches a plugin off in the sam
 group( 'three: no page cache saves a login page', static function () {
 	$GLOBALS['hooks'] = array();
 	GuardNgin_Standard_Timer::init();
-	same( 'nothing has marked this request yet', false, defined( 'DONOTCACHEPAGE' ) );
-	do_action( 'login_init' ); // WPS Hide Login loads wp-login.php of WordPress, also after an Undo of the move.
-	same( 'the login page is marked', true, defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE );
+	same( 'it waits for the login page', true, ! empty( $GLOBALS['hooks']['login_init'] ) ); // WPS Hide Login loads wp-login.php of WordPress, also after an Undo of the move.
+	// In a PHP of its own: a mark stays for the whole request, and another part can have set it here.
+	$code = 'define("ABSPATH","/x/");require ' . var_export( GUARDNGIN_DIR . 'includes/class-guardngin-standard-timer.php', true ) . ';echo (int) defined("DONOTCACHEPAGE");GuardNgin_Standard_Timer::login();echo (int) DONOTCACHEPAGE;';
+	same( 'nothing has marked that request, and then the login page is marked', '01', trim( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1' ) ) );
 } );
 $GLOBALS['options'] = array();
 $GLOBALS['cron']    = array();

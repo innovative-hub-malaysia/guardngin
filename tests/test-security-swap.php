@@ -296,11 +296,17 @@ group( 'security swap: Undo waits until the whole copy is back', static function
 		$S::go_on();
 		$is[] = array( $S::state( true )['stage'], $S::holds(), wp_next_scheduled( GuardNgin_Clean_Timer::HOOK ) < time() + 60 );
 	}
+	// join 1.7.0: with the real Undo. at_work() is silent for the clean-up, an update and the emergency button wait.
+	$open = static function () {
+		return array( GuardNgin_Standard::at_work(), GuardNgin_Standard::half_done(), GuardNgin_Suspect::waits() );
+	};
+	same( 'half done: while the files come', array( '', 'GuardNgin is still bringing a plugin back.', 'GuardNgin is still bringing a plugin back.' ), $open() );
 	same( 'it waits, and the clean-up has its turn', array( array( 'files', false, true ), array( 'files', false, true ), array( 'files', false, false ) ), $is ); // The last one waits longer and longer by itself.
 	wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK );
 	delete_option( GuardNgin_Clean_Timer::AT );
 	$steps = ssw_run();
 	same( 'then to its end', array( 'back', true, array( SSW_WF ) ), array( $steps[1], $S::state()['ok'], array_values( array_intersect( get_option( 'active_plugins' ), array( SSW_WF ) ) ) ) );
+	same( 'half done: not after the end', array( '', '', '' ), $open() );
 } );
 
 // join 160, from the kill trial.
@@ -419,6 +425,11 @@ group( 'security swap: Undo while the login address comes from All-In-One Securi
 
 	$door( false );
 	$was = ssw_keep();
+	update_option( GuardNgin_Calm::APPS, time() ); // join 1.7.0: the emergency is on.
+	$S::points();
+	same( 'in an emergency nothing begins by itself', array( true, false ), array( GuardNgin_Suspect::since() > 0, $S::is_open() ) );
+	ssw_put( $was );
+	$S::state( true );
 	$i = $S::points()[0];
 	same( 'after Undo of the login page GuardNgin finishes it', array( 'GuardNgin is switching All-In-One Security off', true ), array( $i['title'], $S::is_open() ) );
 	same( '... in these steps', array( 'back_rest', 'back_aios', 'back_test', 'back_end' ), ssw_run() );

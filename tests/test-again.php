@@ -79,7 +79,7 @@ group( 'again: what waits, also when it is calm', static function () {
 	$no = array( array(), '', false );
 	delete_option( 'updraft_backup_history' );
 	same( 'wait: a calm point alone does nothing', $no, $is( $wait( 'security-other', 'aios', null ) ) );
-	same( 'wait: each hour, and each night in its place, not at the end', array( array( 'security:aios' ), 'security:users,settings,loaders,aios,home_page,response,includes,logins,https', true ), $is( $wait( 'security-other', 'aios', true ) ) );
+	same( 'wait: each hour, and each night in its place, not at the end', array( array( 'security:aios' ), 'security:users,settings,loaders,aios,home_page,response,includes,logins,https,suspect' /* lane 170 */, true ), $is( $wait( 'security-other', 'aios', true ) ) );
 	same( 'wait: a day that has not come', $no, $is( $wait( 'security-other', 'aios', array( 'until' => time() + 600 ) ) ) );
 	same( 'wait: and then', array( 'security:aios' ), $is( $wait( 'security-other', 'aios', array( 'until' => time() ) ) )[0] );
 	same( 'wait: a step that reads many files, only in the night, and at the end', array( array(), 'housekeeping:removed', false ), $is( $wait( 'housekeeping-gone', 'removed', array( 'until' => time() ) ) ) );

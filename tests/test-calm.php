@@ -584,3 +584,294 @@ group( 'calm: plugins for which no page was found', static function () {
 		same( 'the database does not answer: nothing is said', array(), GuardNgin_Idle::idle( new GuardNgin_Job() ) );
 	} );
 } );
+
+// --- Maintenance page -----------------------------------------------------------------------------------------------------------
+
+if ( ! function_exists( 'get_posts' ) ) {
+	function get_posts() {
+		return array();
+	}
+}
+foreach ( array( 'is_robots', 'is_favicon' ) as $calm_name ) {
+	if ( ! function_exists( $calm_name ) ) {
+		eval( "function $calm_name() { return ! empty( \$GLOBALS['calm_$calm_name'] ); }" ); // phpcs:ignore Squiz.PHP.Eval
+	}
+}
+
+group( 'calm: maintenance page, until when', static function () {
+	$is  = array( 'GuardNgin_Maintenance', 'until' );
+	$now = time();
+	same( 'off', 0, $is() );
+	same( 'on', $now + 3600, $is( array( 'from' => $now, 'until' => $now + 3600 ) ) );
+	same( 'over: only the time counts, no timer has to come', 0, $is( array( 'from' => $now - 3700, 'until' => $now - 100 ) ) );
+	same( 'never more than a day, whatever is saved', $now + 86400, $is( array( 'from' => $now, 'until' => $now + 9999999 ) ) );
+	same( 'a start in the future is no start', 0, $is( array( 'from' => $now + 9000, 'until' => $now + 9900 ) ) );
+	same( 'something else is saved there', array( 0, 0, 0 ), array( $is( 'yes' ), $is( array( 'until' => $now + 60 ) ), $is( 1 ) ) );
+} );
+
+group( 'calm: maintenance page, on and off', static function () {
+	$GLOBALS['cron']   = array();
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 503, 'headers' => array(), 'body' => GuardNgin_Maintenance::MARK );
+	};
+	same( 'only the hours of the list', array( false, false, false ), array( GuardNgin_Maintenance::on( 0 )['ok'], GuardNgin_Maintenance::on( 25 )['ok'], get_option( 'guardngin_maintenance' ) ) );
+	$r = GuardNgin_Maintenance::on( 2 );
+	same( 'on and tested', array( true, true, true ), array( $r['ok'], false !== strpos( $r['message'], 'Tested on the website.' ), abs( GuardNgin_Maintenance::until() - time() - 7200 ) < 3 ) );
+	GuardNgin_Maintenance::init();
+	same( 'the page comes before everything else', true, isset( $GLOBALS['hooks']['template_redirect'][ PHP_INT_MIN ] ) );
+	$GLOBALS['cron'] = array();
+	do_action( 'guardngin_round' );
+	same( 'a round of checks waits for the end', true, $GLOBALS['cron']['guardngin_round'] > time() + 7200 );
+	same( 'a fix that was killed does not wait for the end', false, isset( $GLOBALS['hooks']['guardngin_fix_open'] ) );
+	same( 'a request of GuardNgin has the word', true, isset( GuardNgin_Maintenance::pass( array( 'headers' => array() ), 'https://www.example.com/a/' )['headers']['X-GuardNgin-Pass'] ) );
+	same( 'not to another website', array(), GuardNgin_Maintenance::pass( array( 'headers' => array() ), 'https://api.example.org/' )['headers'] );
+	same( 'off', array( true, false ), array( GuardNgin_Maintenance::off()['ok'], get_option( 'guardngin_maintenance' ) ) );
+	same( 'a second request at the same time writes no second line', array( false, 2 ), array( GuardNgin_Maintenance::over(), count( GuardNgin_Events::all() ) ) );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 200, 'headers' => array(), 'body' => 'old page' );
+	};
+	same( 'a cache in front of the website: it is said', true, false !== strpos( GuardNgin_Maintenance::on( 1 )['message'], 'a cache outside WordPress' ) );
+	$GLOBALS['server'] = static function () {
+		return array( 'code' => 0, 'headers' => array(), 'body' => '' );
+	};
+	same( 'no answer: it is said', true, false !== strpos( GuardNgin_Maintenance::on( 1 )['message'], 'could not open the website' ) );
+	update_option( 'guardngin_maintenance', array( 'from' => time() - 7200, 'until' => time() - 60 ) );
+	$GLOBALS['hooks'] = array();
+	GuardNgin_Maintenance::init();
+	same( 'over: the website is open in the same request, and the option goes', array( false, true ), array( isset( $GLOBALS['hooks']['template_redirect'] ), isset( $GLOBALS['hooks']['init'] ) ) );
+	do_action( 'init' );
+	same( 'gone', false, get_option( 'guardngin_maintenance' ) );
+} );
+
+group( 'calm: maintenance page, who gets through', static function () {
+	update_option( 'guardngin_maintenance', array( 'from' => time(), 'until' => time() + 600 ) );
+	$may = array( 'GuardNgin_Maintenance', 'may_pass' );
+	$_SERVER['REQUEST_METHOD'] = 'GET';
+	$_GET                      = array();
+	same( 'a visitor does not', false, $may() );
+	$GLOBALS['stub_user'] = array( 'id' => 3, 'caps' => array( 'edit_posts' ) );
+	same( 'nor an editor', false, $may() );
+	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
+	same( 'an administrator does', true, $may() );
+	$GLOBALS['stub_user']      = array( 'id' => 0, 'caps' => array() );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	same( 'what is sent does: an enquiry, a payment', true, $may() );
+	$_SERVER['REQUEST_METHOD'] = 'GET';
+	$_GET                      = array( 'wc-ajax' => 'x' );
+	same( 'the basket of a shop does', true, $may() );
+	$_GET                               = array();
+	$_SERVER['HTTP_X_GUARDNGIN_PASS'] = 'x';
+	same( 'a wrong word does not', false, $may() );
+	$_SERVER['HTTP_X_GUARDNGIN_PASS'] = GuardNgin_Maintenance::pass( array( 'headers' => array() ), 'https://www.example.com/' )['headers']['X-GuardNgin-Pass'];
+	same( 'the word of GuardNgin does', true, $may() );
+	unset( $_SERVER['HTTP_X_GUARDNGIN_PASS'] );
+	$GLOBALS['calm_is_robots'] = true;
+	same( 'robots.txt does', true, $may() );
+	$GLOBALS['calm_is_robots'] = false;
+} );
+
+// --- I think this website was hacked --------------------------------------------------------------------------------------------
+
+if ( ! class_exists( 'WP_Session_Tokens' ) ) {
+	class WP_Session_Tokens {
+		public static function destroy_all_for_all_users() {
+			$GLOBALS['calm_logins'] = array();
+		}
+	}
+}
+if ( ! function_exists( 'wp_cache_delete_multiple' ) ) {
+	function wp_cache_delete_multiple( $keys, $group = '' ) {
+		$GLOBALS['calm_cache'] = array( $keys, $group );
+	}
+}
+/** Logins in the database of a test: time of the login of each one. */
+function calm_people( $logins ) {
+	$GLOBALS['calm_logins'] = $logins;
+	$GLOBALS['calm_kept']   = array();
+	return array(
+		'SELECT meta_value FROM wp_usermeta WHERE meta_key = \'session_tokens\'' => static function () {
+			return array_map( static function ( $t ) {
+				return serialize( array( 'x' => array( 'login' => $t, 'ip' => '10.0.0.1' ) ) );
+			}, $GLOBALS['calm_logins'] );
+		},
+		'SELECT DISTINCT user_id'                => array( '1', '2' ),
+		"meta_key = '_application_passwords'"    => array( (object) array( 'user_login' => 'anna', 'meta_value' => serialize( array( array( 'name' => 'Phone', 'password' => '$P$secretsum', 'created' => 1700000000, 'last_used' => null, 'last_ip' => '10.0.0.9' ) ) ) ) ),
+		'u.user_registered >'                    => array( (object) array( 'user_login' => 'newboss', 'user_registered' => gmdate( 'Y-m-d H:i:s', time() - 3600 ) ) ),
+	);
+}
+
+group( 'calm: hacked, one click', static function () {
+	$GLOBALS['options'] = array( 'users_can_register' => '1' );
+	GuardNgin_Events::add( 'plugin', 'watch-plugin-installed', 'todo', 'A plugin was installed', array( 'plugin' => 'bad-one' ) );
+	GuardNgin_Events::add( 'plugin', 'watch-plugin-on', 'todo', 'A plugin was switched on', array( 'plugin' => 'own-one', 'own' => true ) );
+	calm_db( calm_people( array( 1 => time() - 500, 2 => time() - 90000 ) ), static function ( $db ) {
+		$r = GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'done', true, $r['ok'] );
+		same( 'nobody is logged in, registration and application passwords are off', array( array(), '0', true ), array( $GLOBALS['calm_logins'], get_option( 'users_can_register' ), GuardNgin_Suspect::since() > 0 ) );
+		same( 'the old logins stay as evidence under another name, for 90 days', array( 1, 90 ), array( count( preg_grep( '~UPDATE wp_usermeta SET meta_key = %s .*guardngin_old_sessions\|guardngin_ended_sessions~', $db->asked ) ), (int) round( ( $GLOBALS['cron']['guardngin_old_sessions'] - time() ) / DAY_IN_SECONDS ) ) );
+		same( 'a cache of the hosting company forgets them too', array( array( 1, 2 ), 'user_meta' ), $GLOBALS['calm_cache'] );
+		same( 'it says what comes next', true, false !== strpos( $r['message'], 'Every administrator needs a new password now' ) );
+		$kept = json_encode( get_option( 'guardngin_suspect' ) );
+		same( 'the list has the new administrator, the plugin and the application password', array( true, true, true ), array( false !== strpos( $kept, 'newboss' ), false !== strpos( $kept, 'bad-one' ), false !== strpos( $kept, 'anna, for \"Phone\"' ) ) );
+		same( 'not the own work, no password, no address', array( false, false, false ), array( strpos( $kept, 'own-one' ), strpos( $kept, 'secretsum' ), strpos( $kept, '10.0.0' ) ) );
+		GuardNgin_Calm::init();
+		same( 'application passwords are off in every request', false, apply_filters( 'wp_is_application_passwords_available', true ) );
+		same( 'the keys of the logins stay: with a new one a plugin that asks early would lock everybody out', false, isset( $GLOBALS['hooks']['salt'] ) );
+		$i = GuardNgin_Suspect::suspect()[0];
+		same( 'the dashboard has a point as long as it is so', array( 'security-suspect', 'ask' ), array( $i['id'], $i['status'] ) );
+		// Not again and again: else nobody could work on the repair.
+		$rest = static function ( $ago ) {
+			$GLOBALS['cron']['guardngin_old_sessions'] = time() - $ago + 90 * DAY_IN_SECONDS;
+			return GuardNgin_Suspect::rests();
+		};
+		same( 'a second click only after ten minutes', array( 600, 60, 0, 0 ), array( $rest( 0 ), $rest( 540 ), $rest( 600 ), $rest( 5000 ) ) );
+		// Again: a second click.
+		$GLOBALS['calm_logins'] = array( 1 => time() );
+		$since                  = GuardNgin_Suspect::since();
+		$r                      = GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'a second click logs out again, and has no Undo of its own', array( true, array(), $since, true ), array( $r['ok'], $GLOBALS['calm_logins'], GuardNgin_Suspect::since(), null === ( isset( GuardNgin_Fixes::log()[1]['new'] ) ? GuardNgin_Fixes::log()[1]['new'] : null ) ) );
+		$u = GuardNgin_Fixes::undo( GuardNgin_Fixes::log()[0]['key'] );
+		same( 'Undo: registration as before, application passwords on, logins stay ended', array( true, '1', 0, array(), array() ), array( $u['ok'], get_option( 'users_can_register' ), GuardNgin_Suspect::since(), $GLOBALS['calm_logins'], GuardNgin_Suspect::suspect() ) );
+	} );
+} );
+
+group( 'calm: hacked, the first list and the old values stay', static function () {
+	$GLOBALS['options'] = array( 'users_can_register' => '1' );
+	$people             = calm_people( array( 1 => time() - 500 ) );
+	$stuck              = true;
+	// The logins cannot be ended the first time.
+	$people['SELECT meta_value FROM wp_usermeta WHERE meta_key = \'session_tokens\''] = static function () use ( &$stuck ) {
+		return $stuck ? array( serialize( array( 'x' => array( 'login' => time() - 500 ) ) ) ) : array();
+	};
+	GuardNgin_Events::add( 'plugin', 'watch-plugin-installed', 'todo', 'A plugin was installed', array( 'plugin' => 'bad-one' ) );
+	calm_db( $people, static function () use ( &$stuck ) {
+		$r = GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'not everything worked: it says so', array( false, true ), array( $r['ok'], false !== strpos( $r['message'], 'not every login could be ended' ) ) );
+		same( 'after a click that did not work nobody waits', 0, GuardNgin_Suspect::rests() );
+		$first = GuardNgin_Suspect::kept();
+		$stuck = false;
+		GuardNgin_Events::add( 'plugin', 'watch-plugin-installed', 'todo', 'A plugin was installed', array( 'plugin' => 'later-one' ) );
+		$r = GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'the second try works, and writes nothing over the first list', array( true, $first, true ), array( $r['ok'], GuardNgin_Suspect::kept(), false !== strpos( $r['message'], 'stays as it was' ) ) );
+		same( 'the old value is still known', array( '1', '0' ), $first['doors']['users_can_register'] );
+		GuardNgin_Calm::forget();
+		same( 'also after 30 days, as long as it is off', $first, GuardNgin_Suspect::kept() );
+		$r = GuardNgin_Suspect::reopen();
+		same( 'open again, without a line in History that has an Undo', array( true, '1', 0, array() ), array( $r['ok'], get_option( 'users_can_register' ), GuardNgin_Suspect::since(), GuardNgin_Suspect::kept()['doors'] ) );
+		same( 'the list is still there', $first['lists'], GuardNgin_Suspect::kept()['lists'] );
+		$all = GuardNgin_Events::all();
+		same( 'History has it', true, false !== strpos( json_encode( $all ), 'Taken back: Everybody logged out' ) );
+		// Open again, then a new click: a new list, and the first one stays beside it.
+		$evidence = array( 'time' => $first['time'], 'lists' => $first['lists'] );
+		GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		$first = GuardNgin_Suspect::kept();
+		same( 'a new list with the later plugin, and the first list as it was', array( true, false, $evidence ), array( false !== strpos( json_encode( $first['lists'] ), 'later-one' ), strpos( json_encode( $first['first'] ), 'later-one' ), $first['first'] ) );
+		// Twice without a failure, then the button of the page.
+		GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'two clicks: the first list', $first, GuardNgin_Suspect::kept() );
+		same( 'the button takes the line of the first click', array( true, '1' ), array( GuardNgin_Suspect::reopen()['ok'], get_option( 'users_can_register' ) ) );
+		same( 'and that line has no Undo any more', array(), array_values( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
+			return $l['ok'] && null !== $l['new'] && ! $l['undone'];
+		} ) ) );
+		GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'open and closed once more: still the very first one', $evidence, GuardNgin_Suspect::kept()['first'] );
+		GuardNgin_Suspect::reopen();
+		$old          = GuardNgin_Suspect::kept();
+		$old['time']  = time() - 100 * DAY_IN_SECONDS;
+		$old['first'] = array( 'time' => $old['time'] ) + $old['first'];
+		update_option( 'guardngin_suspect', $old );
+		// A person has opened registration in between, then closed it: nothing is written over that.
+		GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'after 90 days it is another case', false, isset( GuardNgin_Suspect::kept()['first'] ) );
+		update_option( 'users_can_register', '' );
+		GuardNgin_Suspect::reopen();
+		same( 'what a person has changed stays', '', get_option( 'users_can_register' ) );
+	} );
+} );
+
+group( 'calm: hacked, PHP was killed', static function () {
+	$GLOBALS['options'] = array( 'users_can_register' => '1' );
+	$new                = array( 'since' => time(), 'doors' => array( 'users_can_register' => '0' ), 'again' => false, 'click' => 'one' );
+	$old                = array( 'doors' => array( 'users_can_register' => '1' ) );
+	calm_db( calm_people( array( 1 => time() - 500 ) ), static function () use ( $new, $old ) {
+		$r = GuardNgin_Suspect::finish( $old, $new, true );
+		same( 'after the old values were noted: it goes on until the end, also when it was tried often', array( true, array(), '0', true, true ), array( $r['ok'], $GLOBALS['calm_logins'], get_option( 'users_can_register' ), GuardNgin_Suspect::since() > 0, false !== strpos( $r['message'], 'GuardNgin wrote down' ) ) );
+		$list = GuardNgin_Suspect::kept();
+		// Killed after the list: the next request does not write another one.
+		$GLOBALS['calm_logins'] = array( 1 => time() - 500 );
+		$r                      = GuardNgin_Suspect::finish( $old, $new, false );
+		same( 'the logins end again, and the list is the same', array( true, array(), $list, true ), array( $r['ok'], $GLOBALS['calm_logins'], GuardNgin_Suspect::kept(), false !== strpos( $r['message'], 'GuardNgin wrote down' ) ) );
+	} );
+} );
+
+// join 1.7.0: found on the pictures of the new screens.
+if ( ! function_exists( 'wp_login_url' ) ) {
+	function wp_login_url( $to = '' ) {
+		return 'https://www.example.com/wp-login.php?redirect_to=' . rawurlencode( $to );
+	}
+}
+group( 'calm: hacked, how the list and the answer look', static function () {
+	$GLOBALS['options'] = array( 'users_can_register' => '1' );
+	$point              = static function ( $title, $detail, $step ) {
+		return array( 'id' => 'x-' . $step, 'status' => 'ask', 'title' => $title, 'detail' => $detail, 'step' => $step );
+	};
+	update_option( GuardNgin_Runner::RESULTS, array(
+		'security' => array( 'time' => time(), 'items' => array( $point( 'Security headers missing: Referrer-Policy', 'Ask the hosting company.', 'home_page' ) ) ),
+		'hacked'   => array( 'time' => time(), 'items' => array( $point( 'A script in a page', 'It is <b>new</b>. Look at it.', 'database' ) ) ),
+	) );
+	calm_db( calm_people( array( 1 => time() - 500 ) ), static function () {
+		$r = gn_press( array( 'GuardNgin_Admin', 'ajax_suspect' ), GuardNgin_Admin::NONCE );
+		same( 'the answer stands in the page, and the message below has one sentence', array( true, 'Everybody is logged out.', true ), array( $r[0], $r[1]['message'], false !== strpos( $r[1]['part'], 'Every administrator needs a new password now' ) ) );
+		$lists = GuardNgin_Suspect::kept()['lists'];
+		same( 'missing headers are no script in the database', array( array( 'A script in a page. It is <b>new</b>. Look at it.' ), true ), array( array_column( $lists['scripts'], 1 ), in_array( 'Security headers missing: Referrer-Policy. Ask the hosting company.', array_column( $lists['other'], 1 ), true ) ) );
+		$keep                      = get_option( 'guardngin_suspect' );
+		$keep['lists']['files'][0] = array( 0, 'No day is known. And <i>more</i>.' );
+		update_option( 'guardngin_suspect', $keep );
+		ob_start();
+		require GUARDNGIN_DIR . 'admin/tab-emergency.php';
+		$html = ob_get_clean();
+		same( 'only the title is bold, and the rest is under it, escaped', array( 1, 1, 1 ), array(
+			substr_count( $html, '<b>A script in a page</b><span>It is &lt;b&gt;new&lt;/b&gt;. Look at it.</span>' ),
+			substr_count( $html, '<b>No day is known</b><span>And &lt;i&gt;more&lt;/i&gt;.</span>' ),
+			substr_count( $html, '<b>New account of an administrator: newboss</b></div>' ),
+		) );
+	} );
+	$GLOBALS['cron'] = array();
+} );
+
+group( 'calm: hacked, a click that did not finish', static function () {
+	$say  = 'The last click did not finish. Click again, nothing is done twice.';
+	$page = static function ( $row ) {
+		return calm_db( array( 'SELECT umeta_id FROM wp_usermeta' => $row ), static function ( $db ) {
+			ob_start();
+			require GUARDNGIN_DIR . 'admin/tab-emergency.php';
+			return array( ob_get_clean(), implode( "\n", $db->asked ) );
+		} );
+	};
+	$p = $page( '7' );
+	same( 'the logins ended, and nothing was noted: the page says it, and has the button', array( 1, true, true ), array( substr_count( $p[0], $say ), false !== strpos( $p[0], 'I think this website was hacked</button>' ), false !== strpos( $p[1], 'guardngin_ended_sessions' ) ) );
+	same( 'otherwise not', false, strpos( $page( 0 )[0], $say ) );
+	update_option( 'guardngin_apps_off', time() );
+	same( 'also when a second click did not finish', 1, substr_count( $page( '7' )[0], $say ) );
+	delete_option( 'guardngin_apps_off' );
+	// In which order: the first name before the note, the last one after it.
+	$GLOBALS['options'] = array( 'users_can_register' => '1' );
+	calm_db( calm_people( array( 1 => time() - 500 ) ), static function ( $db ) {
+		$names = static function () use ( $db ) {
+			return array_values( array_map( static function ( $q ) {
+				return preg_replace( '~^.*/\*(.*)\*/$~s', '$1', $q );
+			}, preg_grep( '~^UPDATE wp_usermeta~', $db->asked ) ) );
+		};
+		GuardNgin_Suspect::end_logins();
+		same( 'killed here: they keep the name that the page looks for', array( 'guardngin_ended_sessions' ), $names() );
+		GuardNgin_Fixes::apply( 'suspect', 'somebody' );
+		same( 'the next click gives them the last name', 'guardngin_old_sessions|guardngin_ended_sessions', $names()[2] );
+	} );
+	$GLOBALS['cron'] = array();
+	calm_db( array( 'SELECT umeta_id FROM wp_usermeta' => '7' ), static function () {
+		delete_option( 'guardngin_suspect' );
+		delete_option( 'guardngin_apps_off' );
+		GuardNgin_Suspect::suspect();
+		same( 'nobody clicks again: they go after 90 days all the same', 90, (int) round( ( $GLOBALS['cron']['guardngin_old_sessions'] - time() ) / DAY_IN_SECONDS ) );
+	} );
+} );

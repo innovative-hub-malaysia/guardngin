@@ -31,7 +31,7 @@ class GuardNgin_Settings {
 	);
 
 	/** Points that nobody can ignore. They have a button of their own, and a hacker could use the list to hide. */
-	const FIRM = array( 'security-admins', 'hacked-changed' );
+	const FIRM = array( 'security-admins', 'hacked-changed', 'security-suspect' );
 
 	/** Option: such a point that this website ignored with an older version => when it came back. */
 	const BACK = 'guardngin_back';

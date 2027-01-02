@@ -709,13 +709,13 @@ group( 'look: pages from other code', static function () {
 		echo 'INSIDE';
 	} ) );
 	GuardNgin_UI::menu();
-	same( 'look: the menu has every page', array( array( 'guardngin', 'Dashboard', 'manage_options', 'guardngin' ), array( 'guardngin', 'History', 'manage_options', 'admin.php?page=guardngin&tab=history' ), array( 'guardngin', 'Letters &lt;1&gt; <span class="awaiting-mod">3</span>', 'read_letters', 'gn-letters' ) ), array_map( static function ( $s ) {
+	same( 'look: the menu has every page', array( array( 'guardngin', 'Dashboard', 'manage_options', 'guardngin' ), array( 'guardngin', 'History', 'manage_options', 'admin.php?page=guardngin&tab=history' ), array( 'guardngin', 'Emergency', 'manage_options', 'admin.php?page=guardngin&tab=emergency' ) /* lane 170 */, array( 'guardngin', 'Letters &lt;1&gt; <span class="awaiting-mod">3</span>', 'read_letters', 'gn-letters' ) ), array_map( static function ( $s ) {
 		return array( $s[0], $s[2], $s[3], $s[4] );
 	}, $GLOBALS['subs'] ) );
 	ob_start();
-	call_user_func( $GLOBALS['subs'][2][5] );
+	call_user_func( $GLOBALS['subs'][3][5] );
 	$html = ob_get_clean();
-	same( 'look: the same frame', array( 1, 1, 1, 3 ), array( preg_match( '~^<div class="wrap"><hr class="wp-header-end"><div class="gn">~', $html ), substr_count( $html, 'INSIDE' . GuardNgin_Help::button() . '</div></div>' ), preg_match( '~page=gn-letters" aria-current="page">Letters &lt;1&gt; <span class="gn-new">3</span></a>~', $html ), substr_count( $html, 'class="gn-tab"' ) ) );
+	same( 'look: the same frame', array( 1, 1, 1, 4 ), array( preg_match( '~^<div class="wrap"><hr class="wp-header-end"><div class="gn">~', $html ), substr_count( $html, 'INSIDE' . GuardNgin_Help::button() . '</div></div>' ), preg_match( '~page=gn-letters" aria-current="page">Letters &lt;1&gt; <span class="gn-new">3</span></a>~', $html ), substr_count( $html, 'class="gn-tab"' ) ) );
 	same( 'look: gets the style', array( true, true, false ), array( GuardNgin_UI::is_ours( 'guardngin_page_gn-letters' ), GuardNgin_UI::is_ours( 'toplevel_page_guardngin' ), GuardNgin_UI::is_ours( 'plugins.php' ) ) );
 	$GLOBALS['stub_user'] = array( 'id' => 2, 'caps' => array( 'read_letters' ) );
 	same( 'look: only what this person may see', array( 'letters' ), array_keys( GuardNgin_UI::pages() ) );

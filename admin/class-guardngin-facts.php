@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 class GuardNgin_Facts {
 
 	/** How a sentence starts that is a fact with its name. Every other sentence with a colon stays a sentence. */
-	const LABELS = array( 'Biggest', 'Child theme', 'Emails', 'Files and folders looked at', 'For example', 'Forms', 'Free space inside', 'Last one', 'Moved', 'Not sent', 'Number of the hole', 'Plugins', 'Public list', 'Reason', 'Sent', 'Settings', 'Tables', 'The first enquiry', 'The last one', 'The others', 'The record covers', 'Waiting', 'WordPress address' );
+	const LABELS = array( 'After 7 days', 'Biggest', 'Child theme', 'Emails', 'Files and folders looked at', 'For example', 'Forms', 'Free space inside', 'In the next night', 'Last one', 'Moved', 'Not sent', 'Number of the hole', 'Plugins', 'Public list', 'Reason', 'Sent', 'Settings', 'Tables', 'The first enquiry', 'The last one', 'The others', 'The record covers', 'Waiting', 'WordPress address' );
 
 	/** A file or an address inside a text: a folder with something in it. Not "and/or". */
 	const PLACE = '~((?<![\w.\-/])(?:https?://|(?:[\w.\-]+/){2,}|(?:wp-[a-z]+|uploads|plugins|themes)/|[\w\-]+/(?=[\w\-]+\.\w))[^\s,;"<>()\[\]]*[^\s,;:."<>()\[\]])~u';

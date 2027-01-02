@@ -224,8 +224,36 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 			// Somebody has sent a form: a page that opens again by itself would look as if it had arrived.
 			$sent = isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'];
 			$text = $sent ? 'This website gets an update. What you sent did not arrive. Please go back and send it again in a minute.' : 'This website gets an update. The page opens by itself when it is ready.';
+			$sent || self::own_page();
 			echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' . ( $sent ? '' : '<meta http-equiv="refresh" content="15">' ) . '<title>Back in a minute</title></head><body style="font:18px/1.5 sans-serif;margin:15vh auto;max-width:32em;padding:0 1em;text-align:center"><h1>Back in a minute</h1><p>' . $text . '</p></body></html>';
 			exit;
+		}
+
+		/**
+		 * join 1.7.0: the page with the logo that GuardNgin has written for WordPress, and that WordPress itself reads as early as this.
+		 * It needs nothing of WordPress. Somebody else's page can need more, so then the simple page comes, also when this one is broken.
+		 */
+		private static function own_page() {
+			$file = WP_CONTENT_DIR . '/maintenance.php';
+			$text = is_file( $file ) ? (string) @file_get_contents( $file, false, null, 0, 200 ) : ''; // phpcs:ignore WordPress -- WordPress is not loaded.
+			if ( 0 !== strpos( $text, '<?php' ) || ! strpos( $text, 'GuardNgin writes this file' ) ) {
+				return;
+			}
+			$level = ob_get_level();
+			ob_start();
+			try {
+				include $file;
+				$html = (string) ob_get_clean();
+			} catch ( Throwable $e ) {
+				$html = '';
+			}
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+			if ( strpos( $html, '</html>' ) ) {
+				echo $html; // phpcs:ignore WordPress.Security.EscapeOutput -- GuardNgin has written it.
+				exit;
+			}
 		}
 
 		/**

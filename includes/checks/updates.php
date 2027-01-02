@@ -169,6 +169,7 @@ class GuardNgin_Check_Updates {
 		require_once ABSPATH . 'wp-admin/includes/update.php';
 		// lane 157
 		GuardNgin_Way_Home::load();
+		GuardNgin_Runner::readonly() || GuardNgin_Update_Plan::look(); // lane 170: since when is each new version there?
 		GuardNgin_Runner::readonly() || GuardNgin_Sight::aside( array( 'GuardNgin_Update_Same', 'again' ) ); // Without an answer the plan says so.
 		GuardNgin_Update_Points::forget();
 		$all    = GuardNgin_Sight::plugins();
@@ -200,7 +201,10 @@ class GuardNgin_Check_Updates {
 			}
 		}
 		// Without a list of the plugins there is nothing to say about them. The runner says so.
-		$out[] = ! $all || ( $mine && ! $list && ! $late ) ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
+		$one = ! $all || ( $mine && ! $list && ! $late ) ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
+
+		$on  = GuardNgin_Way_Home::$all; // lane 170: who installs which of them.
+		$out = array_merge( $out, $on ? GuardNgin_Update_Points::offers( 'plugin', $one ) : array( $one ) );
 
 		$silent = array();
 		$known  = 0;
@@ -232,8 +236,9 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		$out[] = ! isset( $offer->response ) ? $t::item( 'updates-themes', 'info', 'It could not be checked whether themes have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
-		$out   = array_merge( $out, self::too_new( $wait ) );
+		$one = ! isset( $offer->response ) ? $t::item( 'updates-themes', 'info', 'It could not be checked whether themes have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-themes', $themes ? 'ask' : ( $late ? 'info' : 'ok' ), $themes ? 'Theme updates: ' . count( $themes ) : ( $late ? 'No theme update that fits this website' : 'Themes are up to date' ), $t::join( $themes ) . ( $themes ? '.' . self::unsaid( $wait ) : '' ) );
+		$out = array_merge( $out, $on ? GuardNgin_Update_Points::offers( 'theme', $one ) : array( $one ), $on ? GuardNgin_Update_Points::more() : array() ); // lane 170
+		$out = array_merge( $out, self::too_new( $wait ) );
 
 		$off  = array();
 		$stay = array(); // GuardNgin has switched them off, and Undo needs them.

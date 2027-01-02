@@ -58,6 +58,7 @@ class GuardNgin_Fixes {
 		'copies-close'   => array( 'GuardNgin_Aios_Copies', 'finish' ),
 		'rocket-cdn-off' => array( 'GuardNgin_Rocket_Look', 'cdn_finish' ),
 		'gallery-defer'  => array( 'GuardNgin_Rocket_Look', 'gallery_finish' ),
+		'suspect'        => array( 'GuardNgin_Suspect', 'finish' ), // lane 170
 		// lane quiet
 		'https-files'   => array( 'GuardNgin_Output_Fix', 'finish' ),
 		'still-start'   => array( 'GuardNgin_Output_Fix', 'finish' ),
@@ -97,6 +98,7 @@ class GuardNgin_Fixes {
 		'copies-close'   => 'the file .htaccess in these folders of wp-content: aiowps_backups, uploads/aios',
 		'rocket-cdn-off' => 'the CDN in WP Rocket: Settings > WP Rocket > CDN',
 		'gallery-defer'  => 'the box "Load JavaScript deferred" in the editor of the pages with a gallery',
+		'suspect'        => 'GuardNgin > Emergency: it says what is off', // lane 170
 		// lane quiet
 		'https-files'   => 'a page with images',
 		'still-start'   => 'the first part of the home page',
@@ -259,6 +261,7 @@ class GuardNgin_Fixes {
 			'copies-close'       => array( 'title' => 'Close the folder with the copies of All-In-One Security', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'rocket-cdn-off'     => array( 'title' => 'Switch RocketCDN off, which WP Rocket had switched on by itself', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'gallery-defer'      => array( 'title' => 'Pages with a gallery of Divi load their scripts at once', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'suspect'            => array( 'title' => 'Everybody logged out, registration and application passwords off', 'auto' => false, 'undo' => true ), // lane 170
 			// lane quiet
 			'https-files'        => array( 'title' => 'Load the files of this website over https', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'still-start'        => array( 'title' => 'Show the first part of the home page at once, without its animation', 'auto' => false, 'undo' => true, 'careful' => 'The first part of the home page appears at once then, without fading or sliding in. The page itself is not changed, and you can take it back with Undo.' ),
@@ -354,6 +357,9 @@ class GuardNgin_Fixes {
 				}
 				if ( self::is_long( $i['fix'] ) && '' !== GuardNgin_Standard::others_work() ) { // join 160
 					continue; // The next night does it.
+				}
+				if ( self::rests( $i['fix'] ) ) { // join 1.7.0
+					continue;
 				}
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
@@ -905,6 +911,10 @@ class GuardNgin_Fixes {
 		GuardNgin_Steps::let_go(); // lane slow
 		$going = GuardNgin_Steps::going();
 		$busy  = $going === $id ? '' : self::busy( $id );
+		if ( 'suspect' === $id ) { // join 1.7.0: it does not wait for ever, and it waits for every change that has an open note.
+			$busy = GuardNgin_Suspect::waits();
+			$busy = '' === $busy ? '' : $busy . ' Try it again in some minutes. Nothing was changed.';
+		}
 		if ( $busy ) {
 			// Every fix waits, also one that changes something else: the test of the change that goes on would count it.
 			return array( 'ok' => false, 'message' => $busy );
@@ -1067,7 +1077,21 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	private static function is_long( $id ) {
-		return ( GuardNgin_Standard::has( $id ) && ! preg_match( '~-leave$~D', $id ) ) || 0 === strpos( $id, 'cache-swap' ) || 0 === strpos( $id, GuardNgin_Security_Swap::FIX ); // lane security-switch
+		return ( GuardNgin_Standard::has( $id ) && ! preg_match( '~-leave$~D', $id ) ) || 0 === strpos( $id, 'cache-swap' ) || 0 === strpos( $id, GuardNgin_Security_Swap::FIX ) /* lane security-switch */ || GuardNgin_Year::FIX === $id; // join 1.7.0: the year is on every page.
+	}
+
+	/**
+	 * join 1.7.0: must this wait for another night? One night belongs to one big change, and a website that somebody has closed because of a
+	 * break-in keeps its plugins: they can be a proof. Only for what GuardNgin does by itself.
+	 *
+	 * @param string $id Fix.
+	 * @return bool
+	 */
+	private static function rests( $id ) {
+		if ( ! in_array( $id, array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX, GuardNgin_Security_Swap::FIRST ), true ) ) {
+			return false;
+		}
+		return ( GuardNgin_Security_Swap::FIRST !== $id && GuardNgin_Suspect::since() ) || '' !== GuardNgin_Standard::tonight( true );
 	}
 
 	/**
@@ -2018,6 +2042,11 @@ class GuardNgin_Fixes {
 				$r = 'copies-close' === $line['fix'] ? GuardNgin_Aios_Copies::open( $line['new']['folders'] ) : ( 'gallery-defer' === $line['fix'] ? GuardNgin_Rocket_Look::gallery_on( $line['old'] ) : GuardNgin_Rocket_Look::cdn_on( $line['old'] ) );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane 170
+			if ( 'suspect' === $line['fix'] ) {
+				$r = GuardNgin_Suspect::open( $line['old'], $line['new'] );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			// lane rocket-own
 			if ( isset( GuardNgin_Rocket_Own::SETS[ $line['fix'] ] ) ) {
 				$r = GuardNgin_Rocket_Own::undo( $line );
@@ -2810,6 +2839,11 @@ class GuardNgin_Fixes {
 	/** lane maintenance: the page that visitors see during an update. @param bool $auto No click. @return array */
 	private static function do_update_page( $auto = false ) {
 		return GuardNgin_Maintenance::write( $auto );
+	}
+
+	/** lane 170: the button "I think this website was hacked". @return array */
+	private static function do_suspect() {
+		return GuardNgin_Suspect::lock();
 	}
 
 	/** lane lost. @return array */

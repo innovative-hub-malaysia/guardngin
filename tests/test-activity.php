@@ -627,3 +627,47 @@ group( 'activity: a page of a visitor', static function () {
 	same( 'visitor: only the small file is loaded', array( 1, 0, 0 ), array( substr_count( $main, 'class-guardngin-activity.php' ), substr_count( $main, 'class-guardngin-noted.php' ), substr_count( $main, 'class-guardngin-activities.php' ) ) );
 	$GLOBALS['stub_person'] = null;
 } );
+
+// join 1.7.0: what GuardNgin does itself.
+foreach ( array( 'holes', 'record', 'pack', 'update-data', 'update-parts', 'update-pages', 'update-same', 'update-plan', 'update', 'update-undo', 'update-steps', 'update-calm', 'update-night', 'update-points', 'update-holes', 'update-rocket', 'window', 'guard' ) as $one_file ) {
+	is_file( GUARDNGIN_DIR . "includes/class-guardngin-$one_file.php" ) && require_once GUARDNGIN_DIR . "includes/class-guardngin-$one_file.php";
+}
+group( 'activity: what GuardNgin does itself', static function () {
+	activity_new();
+	$line = array( 'kind' => 'plugin', 'name' => 'a/a.php', 'title' => 'Akismet', 'from' => '1.0', 'to' => '1.1', 'start' => time(), 'end' => time(), 'by' => 'night', 'user' => 0, 'result' => 'updated', 'why' => '', 'undo' => false );
+	$say  = static function ( $more ) use ( $line ) {
+		GuardNgin_Events::own( static function () use ( $more, $line ) {
+			$f = new ReflectionMethod( 'GuardNgin_Update', 'event' );
+			PHP_VERSION_ID < 80100 && $f->setAccessible( true );
+			$f->invoke( null, $more + $line );
+		}, 'update' );
+		activity_end();
+	};
+	$say( array() ); // Anna is there, and GuardNgin finishes its update in her request.
+	$say( array( 'by' => 'person', 'user' => 2, 'title' => 'Ben clicked', 'name' => 'b/b.php' ) ); // And here the one of Ben.
+	$say( array( 'by' => 'person', 'user' => 2, 'undo' => true, 'from' => '1.1', 'to' => '1.0' ) );
+	$say( array( 'by' => 'command', 'name' => 'c/c.php', 'title' => 'By command' ) );
+	$say( array( 'result' => 'back' ) );
+	$say( array( 'result' => 'failed' ) );
+	$say( array( 'by' => 'wordpress' ) );
+	GuardNgin_Activity::did( 'logout-all', '', '', '', 1, 'self', true );
+	GuardNgin_Activity::did( 'logout-all', '', '', '', 0, 'self', true );
+	GuardNgin_Activity::did( 'locked', '', '', '', 1 );
+	activity_end();
+	same( 'the right name', array( 'self updated Akismet, 1.0 to 1.1', 'ben site updated Ben clicked, 1.0 to 1.1', 'ben site put-back Akismet, 1.1 to 1.0', 'cli updated By command, 1.0 to 1.1', 'anna site logout-all', 'self logout-all', 'anna site locked' ), activity_is() );
+	$words = array();
+	foreach ( array_reverse( GuardNgin_Activities::all( 0, array(), '', 0, 99 ) ) as $row ) {
+		$is      = GuardNgin_Activity_Page::say( array( $row ) );
+		$words[] = $is['title'] . ' / ' . $is['note'];
+	}
+	sort( $words );
+	same( 'in words', array(
+		'Akismet updated / 1.0 to 1.1. By GuardNgin.',
+		'Ben clicked updated / 1.0 to 1.1. By ben.',
+		'By command updated / 1.0 to 1.1. By the command line.',
+		'Emergency: registration and application passwords are off / By anna.',
+		'Everybody logged out / By GuardNgin.',
+		'Everybody logged out / By anna.',
+		'Version before put back: Akismet / 1.1 to 1.0. By ben.',
+	), $words );
+} );

@@ -220,6 +220,24 @@ group( 'cache only: when it starts by itself', static function () {
 	same( 'no files and no copy', 'There is no copy of WP Super Cache any more.', GuardNgin_Cache_Only::bring( array( SWAP_WPSC ) ) );
 } );
 
+group( 'cache only: an update and the emergency button wait for the whole Undo', static function () { // join 1.7.0
+	only_site( array( SWAP_WPSC ) );
+	GuardNgin_Cache_Swap::start( 'cache-swap' );
+	swap_run();
+	same( 'half done: not after the change', '', GuardNgin_Standard::half_done() );
+	GuardNgin_Cache_Swap::undo( get_option( GuardNgin_Cache_Swap::OLD )['time'] );
+	$is = array();
+	swap_run( '', 1, static function ( $stage ) use ( &$is ) {
+		$is[ $stage ] = array( GuardNgin_Standard::at_work(), GuardNgin_Standard::half_done(), GuardNgin_Suspect::waits() );
+	} );
+	$say = 'GuardNgin is still bringing a plugin back.';
+	same( 'half done: while the files come', array( '', $say, $say ), $is['files'] );
+	unset( $is['files'] );
+	$say = 'GuardNgin is changing the cache plugin at the moment.';
+	same( 'half done: in each step after that', array( true, array( array( $say, $say, $say ) ) ), array( count( $is ) > 2, array_values( array_unique( $is, SORT_REGULAR ) ) ) );
+	same( 'half done: not after the end', array( true, '', '' ), array( GuardNgin_Cache_Swap::state()['ok'], GuardNgin_Standard::half_done(), GuardNgin_Suspect::waits() ) );
+} );
+
 group( 'cache only: Undo, and its file is not there', static function () {
 	// Another request writes older settings back in the same moment: then the plugin takes its file away again.
 	$early = WP_CONTENT_DIR . '/advanced-cache.php';

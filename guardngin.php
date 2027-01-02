@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.6.1
+ * Version:           1.7.0
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.6.1' );
+define( 'GUARDNGIN_VERSION', '1.7.0' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -224,6 +224,18 @@ foreach ( array( GuardNgin_Schedule::HOOK, GuardNgin_Schedule::PART, GuardNgin_S
 unset( $guardngin_timer );
 // end of lane 156.
 
+// lane 170. The page for planned work: while it is off, nothing is loaded for it. WordPress has loaded these options in any case.
+if ( ! empty( wp_load_alloptions()['guardngin_maintenance'] ) ) {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-maintenance.php';
+	GuardNgin_Maintenance::init();
+}
+// The website asks itself from which address its own requests come.
+if ( isset( $_SERVER['HTTP_X_GUARDNGIN_OWN'] ) ) {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-own-address.php';
+	GuardNgin_Own_Address::init();
+}
+// end of lane 170.
+
 /**
  * Load the checks and fixes. Only the admin page, the schedule and WP-CLI need them.
  */
@@ -296,6 +308,9 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-editor-off.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-names.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-sender-look.php'; // lane sender
+	// lane 170
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-suspect.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-own-address.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-year.php'; // lane copyright-year
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-runner.php';
 }

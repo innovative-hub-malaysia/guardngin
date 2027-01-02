@@ -835,11 +835,8 @@ class GuardNgin_Update_Holes {
 		};
 		$stop = false;
 		try {
-			foreach ( $urls as $name => $url ) {
-				$r = GuardNgin_Update_Pages::look( $name, $url );
-				if ( GuardNgin_Update_Pages::usable( $name, $r ) ) {
-					$before[ $name ] = array( 'own' => 0 ) + $r; // Its own styles have to go.
-				}
+			foreach ( GuardNgin_Update_Pages::before( $urls ) as $name => $r ) {
+				$before[ $name ] = array( 'own' => 0 ) + $r; // Its own styles have to go.
 			}
 			if ( ! isset( $before['home'] ) ) {
 				return $say( false, $hole['name'] . ' is still on: the server cannot open the home page now, so nobody could see what is missing without it.' );

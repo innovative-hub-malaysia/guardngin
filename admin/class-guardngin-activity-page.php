@@ -21,6 +21,9 @@ class GuardNgin_Activity_Page {
 		'login'      => array( 'logins', 'person', 'Logged in', '' ),
 		'login-no'   => array( 'logins', 'person', 'Wrong password', '' ),
 		'logout'     => array( 'logins', 'person', 'Logged out', '' ),
+		'logout-all' => array( 'logins', 'person', 'Everybody logged out', '' ), // join 1.7.0
+		'locked'     => array( 'settings', 'settings', 'Emergency: registration and application passwords are off', '' ), // join 1.7.0
+		'unlocked'   => array( 'settings', 'settings', 'Emergency is over: registration and application passwords are as before', '' ), // join 1.7.0
 		'made'       => array( 'content', 'content', '%k added: %s', '%n %k added' ),
 		'changed'    => array( 'content', 'content', '%k changed: %s', '%n %k changed' ),
 		'published'  => array( 'content', 'content', '%k published: %s', '%n %k published' ),
@@ -38,6 +41,7 @@ class GuardNgin_Activity_Page {
 		'theme-on'   => array( 'plugins', 'changes', 'Theme switched on: %s', '%n themes switched on' ),
 		'theme-gone' => array( 'plugins', 'changes', 'Theme deleted: %s', '%n themes deleted' ),
 		'updated'    => array( 'plugins', 'updates', '%s updated', '%n updates' ),
+		'put-back'   => array( 'plugins', 'updates', 'Version before put back: %s', '%n versions put back' ), // join 1.7.0
 		'user-new'   => array( 'people', 'person', 'New user: %s', '%n new users' ),
 		'user-role'  => array( 'people', 'person', 'New role: %s', '%n new roles' ),
 		'user-email' => array( 'people', 'person', 'New email address: %s', '%n new email addresses' ),
@@ -201,6 +205,9 @@ class GuardNgin_Activity_Page {
 		$name = '' !== $row['login'] ? $row['login'] : ( $row['user'] ? 'user ' . $row['user'] : '' );
 		if ( 'cli' === $row['who'] ) {
 			return 'By the command line' . ( '' === $name ? '.' : ' as ' . $name . '.' );
+		}
+		if ( 'self' === $row['who'] ) { // join 1.7.0
+			return 'By GuardNgin.';
 		}
 		if ( 'login-no' === $row['act'] ) {
 			return 'For ' . $name . '.';

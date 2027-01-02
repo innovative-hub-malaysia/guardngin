@@ -681,7 +681,7 @@ class GuardNgin_Security_Swap {
 	 * are made, so also right after Undo of the login page. It tries it once. Then the point says that both are on.
 	 */
 	private static function rest() {
-		if ( self::is_open() || is_multisite() || GuardNgin_Runner::readonly() || '' !== GuardNgin_Standard::others_work() ) {
+		if ( self::is_open() || is_multisite() || GuardNgin_Runner::readonly() || GuardNgin_Suspect::since() /* join 1.7.0: nothing goes by itself in an emergency */ || '' !== GuardNgin_Standard::others_work() ) {
 			return;
 		}
 		foreach ( array_keys( self::notes() ) as $slug ) {

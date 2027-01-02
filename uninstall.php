@@ -36,6 +36,13 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		wp_clear_scheduled_hook( 'guardngin_update_night' );
 		wp_clear_scheduled_hook( 'guardngin_update_pages' );
 		delete_option( 'guardngin_bar' ); // lane 153
+		// lane 170
+		foreach ( array( 'apps_off', 'suspect', 'maintenance', 'maintenance_page', 'own_address' ) as $name ) {
+			delete_option( 'guardngin_' . $name );
+		}
+		foreach ( array( 'guardngin_old_sessions', 'guardngin_maintenance' ) as $hook ) {
+			wp_unschedule_hook( $hook );
+		}
 		// lane log
 		delete_option( 'guardngin_old_ini' );
 		delete_option( 'guardngin_loader' ); // lane loader
@@ -223,6 +230,10 @@ if ( ! is_file( WP_CONTENT_DIR . '/guardngin/update/open.php' ) && ! is_file( WP
 		unlink( $guardngin_file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 }
+// lane 170
+delete_site_option( 'guardngin_apps_off' );
+delete_metadata( 'user', 0, 'guardngin_old_sessions', '', true );
+delete_metadata( 'user', 0, 'guardngin_ended_sessions', '', true );
 // The proof of each site that it was looked at, see GuardNgin_Watch::proof_file().
 if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {
 	array_map( 'unlink', (array) glob( WP_CONTENT_DIR . '/guardngin/proof-*.php' ) );

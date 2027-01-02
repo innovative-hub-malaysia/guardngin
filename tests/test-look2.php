@@ -609,6 +609,10 @@ group( 'History: what changed on the website', static function () {
 	$up( $noon - 120, '5.2', '5.1', array( 'how' => 'outside' ) );
 	look2_event( $noon - 180, 'update', 'core', 'WordPress was updated' );
 	same( 'update: no, again, back, and an old event', array( '12:00 Some Plugin was not updated Did not work | It stays at 5.1, not 5.2, by ada. No licence.', '11:59 Some Plugin was installed again | Version 5.1', '11:58 Some Plugin went back to an older version | 5.2 to 5.1, from outside WordPress', '11:57 WordPress was updated' ), $see() );
+	// join 1.7.0: one that GuardNgin took back. Its reason is the end of a sentence.
+	look2_empty();
+	$up( $noon, '5.1', '5.2', array( 'now' => '5.1', 'ok' => false, 'how' => 'guardngin', 'why' => 'the home page ends with a PHP error: Uncaught Error: x in plugins/some/some.php:2' ) );
+	same( 'update: taken back by GuardNgin', array( '12:00 Some Plugin was not updated Did not work | GuardNgin tried 5.2 and kept 5.1. The home page ends with a PHP error: Uncaught Error: x in plugins/some/some.php:2.' ), $see() );
 
 	look2_empty();
 	$gone( $noon, 'one/one.php', 'Number One' );
@@ -842,6 +846,7 @@ group( 'nobody knows: no good news while something was not looked at', static fu
 		'settings-sells (no product)' => 'It was looked at. What nobody can say is what comes one day.', // join 160
 		'backup-plugin (unsure)'  => 'A question to a person, with a button. It is known that there are no backups.', // join 160
 		'standard-rocket-look'    => 'GuardNgin has tested the website. The look of a person comes on top of that.', // join 160
+		'updates-auto (no night)' => 'The setting was read. It only says why GuardNgin installs nothing by itself.', // lane 170
 		'pictures-timer'          => 'The timer was looked at. What is wrong is known, and it is work for a person.',
 	);
 	$bad  = array();

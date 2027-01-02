@@ -57,6 +57,9 @@ class GuardNgin_Pace {
 	/** When two pages in a row need so many times as long as the first ones of a round, the round stops for a while. */
 	const SLOWER = 2;
 
+	/** 1.7.0: so long the website rests at most after an update. All pages of its test together can be some minutes. */
+	const AFTER = 30;
+
 	/**
 	 * Was there a question without an answer, or no time left for one? GuardNgin_Fixes::apply() begins with "no".
 	 *
@@ -418,6 +421,9 @@ class GuardNgin_Pace {
 	 */
 	public static function closed( $is ) {
 		self::$free = (bool) $is;
+		if ( ! $is && self::wait() > self::AFTER ) {
+			self::keep( array( 'until' => GuardNgin_Htaccess::now() + self::AFTER, 'long' => self::AFTER ) + self::kept() );
+		}
 	}
 
 	/**

@@ -7,11 +7,16 @@
  * replaces that one only when it knows every word of it, and it keeps the old file: for Undo, and for the day when GuardNgin is deleted
  * (uninstall.php). A file that somebody else wrote stays.
  *
+ * The same page closes the website for planned work: a person switches it on until a time, at most 24 hours. Then WordPress shows it, with
+ * the status 503, and administrators see the website. It ends by itself: only the time in one option counts, no timer has to come. A plain
+ * request loads this file only while that option is there.
+ *
  * @package GuardNgin
  */
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-badge.php';
 
 /**
@@ -98,6 +103,33 @@ PHP;
 
 	/** Sums of all PHP of that page, and of nothing else. With other words in it, this stays. */
 	const HEADS = array( 'b7fc8c0743ea9577e18f09c8b9f4eaafbf4314c337d6fba835353d0d1c1f3e82' );
+
+	// The constants of the page for planned work, lane 170.
+
+	/** Option: from and until, two times. Loaded with all other options, and only there while the page is on. */
+	const SWITCH = 'guardngin_maintenance';
+
+	/** Option: the page for it, with TIME where the time of its end comes. */
+	const PAGE_OPTION = 'guardngin_maintenance_page';
+	const TIME        = '{until}';
+
+	/** Timer: clears the page cache once more, and writes down the end. */
+	const HOOK = 'guardngin_maintenance';
+
+	/** Hours that a person can choose. */
+	const HOURS = array( 1, 2, 4, 8, 24 );
+
+	/** Stands in the page, so that the test knows it. */
+	const MARK = '<!-- GuardNgin: maintenance page -->';
+
+	/**
+	 * Header with which this website itself sees its pages. Not "X-GuardNgin-Look": that one tells Elementor and WooCommerce to keep
+	 * still, and this one goes with every request of the website to itself, also with the ones that start their work.
+	 */
+	const PASS = 'X-GuardNgin-Pass';
+
+	/** GuardNgin looks as a visitor now. @var bool */
+	private static $visitor = false;
 
 	// ---------------------------------------------------------------- The file.
 
@@ -746,12 +778,321 @@ PHP;
 		return $ratio > 0.1 && $ratio < 20 && $dark ? array( 'type' => 'image/svg+xml', 'ratio' => $ratio ) : null;
 	}
 
+	// ---------------------------------------------------------------- Planned work, lane 170: a person closes the website until a time.
+
+	/**
+	 * Hooks. Only while it is on, or was on.
+	 */
+	public static function init() {
+		$all = wp_load_alloptions();
+		if ( empty( $all[ self::SWITCH ] ) ) {
+			return; // Costs nothing: WordPress has loaded these in any case.
+		}
+		add_action( self::HOOK, array( __CLASS__, 'timer' ) );
+		if ( ! self::until() ) {
+			add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'over' ) ) );
+			return;
+		}
+		// No cache may keep a page of this time: not the maintenance page, and not one that an administrator sees.
+		defined( 'DONOTCACHEPAGE' ) || define( 'DONOTCACHEPAGE', true );
+		add_action( 'template_redirect', array( __CLASS__, 'show' ), PHP_INT_MIN );
+		add_filter( 'http_request_args', GuardNgin_Quiet::hook( array( __CLASS__, 'pass' ) ), 10, 2 );
+		add_action( 'wp_footer', GuardNgin_Quiet::hook( array( __CLASS__, 'bar' ) ), PHP_INT_MAX );
+		add_action( 'admin_notices', GuardNgin_Quiet::hook( array( __CLASS__, 'notice' ) ) );
+		// The rounds of GuardNgin wait: somebody is working on the website. A fix that was killed never waits (FIX_OPEN).
+		foreach ( array( GuardNgin_Schedule::HOOK => 'start', GuardNgin_Schedule::PART => 'part' ) as $hook => $do ) {
+			remove_action( $hook, array( 'GuardNgin_Schedule', $do ) );
+			add_action(
+				$hook,
+				static function () use ( $hook ) {
+					wp_next_scheduled( $hook ) || wp_schedule_single_event( self::until() + 5 * MINUTE_IN_SECONDS, $hook );
+				}
+			);
+		}
+	}
+
+	/**
+	 * Until when is it on?
+	 *
+	 * @param mixed $set The option, null = as WordPress has it.
+	 * @return int Time, 0 = it is off. Never more than a day after its start, whatever is in the option.
+	 */
+	public static function until( $set = null ) {
+		$set = null === $set ? get_option( self::SWITCH ) : $set;
+		if ( ! is_array( $set ) || empty( $set['from'] ) || empty( $set['until'] ) || (int) $set['from'] > time() + MINUTE_IN_SECONDS ) {
+			return 0;
+		}
+		$end = min( (int) $set['until'], (int) $set['from'] + DAY_IN_SECONDS );
+		return $end > time() ? $end : 0;
+	}
+
+	/**
+	 * Switch it on, or give it another end. The page is made first: a visitor never waits for the logo or the numbers.
+	 *
+	 * @param int $hours One of HOURS.
+	 * @return array ok, message.
+	 */
+	public static function on( $hours ) {
+		if ( ! in_array( $hours, self::HOURS, true ) ) {
+			return array( 'ok' => false, 'message' => 'Choose how long it may take.' );
+		}
+		$set = array( 'from' => time(), 'until' => time() + $hours * HOUR_IN_SECONDS );
+		// The timers first: PHP can be killed after every line here.
+		self::forget();
+		wp_schedule_single_event( time() + 30, self::HOOK );
+		wp_schedule_single_event( $set['until'] + 5, self::HOOK, array( 'end' ) );
+		guardngin_load_checks();
+		update_option( self::PAGE_OPTION, self::closed_page(), false );
+		update_option( self::SWITCH, $set, true );
+		if ( GuardNgin_Lock::fresh( self::SWITCH ) !== $set ) {
+			return array( 'ok' => false, 'message' => 'WordPress could not save this. The maintenance page is not on.' );
+		}
+		GuardNgin_Events::add( 'guard', 'maintenance', 'info', 'The maintenance page was switched on until ' . wp_date( 'j M Y, H:i', $set['until'] ) );
+		defined( 'DONOTCACHEPAGE' ) || define( 'DONOTCACHEPAGE', true );
+		self::clear();
+		$say = 'Visitors see the maintenance page until ' . self::clock( $set['until'] ) . '. Then the website opens by itself.';
+		$is  = self::seen();
+		if ( null === $is ) {
+			return array( 'ok' => true, 'message' => $say . ' GuardNgin could not open the website from here to test it. Look at it in a private window of your browser.' );
+		}
+		return array( 'ok' => true, 'message' => $is ? $say . ' Tested on the website.' : $say . ' But some visitors still get an old page: a cache outside WordPress keeps it, at the hosting company or a service in front of the website. Clear the cache there.' );
+	}
+
+	/**
+	 * Switch it off.
+	 *
+	 * @return array ok, message.
+	 */
+	public static function off() {
+		self::forget();
+		if ( ! self::over( 'The maintenance page was switched off' ) && get_option( self::SWITCH ) ) {
+			return array( 'ok' => false, 'message' => 'WordPress could not save this. The maintenance page is still on.' );
+		}
+		return array( 'ok' => true, 'message' => 'The website is open for everybody.' );
+	}
+
+	/**
+	 * It is over. Of several requests at the same time, the one that deletes the option writes the line.
+	 *
+	 * @param string $say Line for History.
+	 * @return bool Was it this request?
+	 */
+	public static function over( $say = '' ) {
+		if ( ! delete_option( self::SWITCH ) ) {
+			return false;
+		}
+		delete_option( self::PAGE_OPTION );
+		GuardNgin_Events::add( 'guard', 'maintenance', 'info', $say ? $say : 'The maintenance page has ended by itself' );
+		return true;
+	}
+
+	/** Switched off, or a new start: no timer stays. */
+	public static function forget() {
+		wp_clear_scheduled_hook( self::HOOK );
+		wp_clear_scheduled_hook( self::HOOK, array( 'end' ) );
+	}
+
+	/** The timer. A page that was being made while somebody switched this on can have come into the cache after it was cleared. */
+	public static function timer() {
+		self::until() ? self::clear() : self::over();
+	}
+
+	/**
+	 * The time of its end, for a person: "today at 3:00 PM".
+	 *
+	 * @param int $time Time.
+	 * @return string
+	 */
+	public static function clock( $time ) {
+		$days = array( wp_date( 'Y-m-d' ) => 'today', wp_date( 'Y-m-d', time() + DAY_IN_SECONDS ) => 'tomorrow' );
+		$day  = wp_date( 'Y-m-d', $time );
+		return ( isset( $days[ $day ] ) ? $days[ $day ] : wp_date( 'j F', $time ) ) . ' at ' . wp_date( 'g:i', $time ) . ( wp_date( 'G', $time ) < 12 ? ' AM' : ' PM' ); // Not the letter A: it follows the language of the website, and the page is English.
+	}
+
+	/** Clear the page caches: they would go on showing the website. */
+	private static function clear() {
+		guardngin_load_checks();
+		GuardNgin_Events::own(
+			static function () {
+				if ( function_exists( 'rocket_clean_domain' ) ) {
+					GuardNgin_Fixes::rocket_pages();
+				}
+				foreach ( array( 'w3tc_flush_all', 'wp_cache_clear_cache', 'wpfc_clear_all_cache', 'sg_cachepress_purge_cache' ) as $do ) {
+					function_exists( $do ) && $do();
+				}
+				foreach ( array( 'litespeed_purge_all', 'cache_enabler_clear_complete_cache', 'breeze_clear_all_cache' ) as $hook ) {
+					do_action( $hook ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- hooks of cache plugins.
+				}
+			},
+			'maintenance page'
+		);
+	}
+
+	/**
+	 * Does a visitor get the maintenance page? At the real addresses: with something behind it, no cache would answer.
+	 *
+	 * @return bool|null Null = no clear answer.
+	 */
+	private static function seen() {
+		$out           = null;
+		$pages         = array_slice( GuardNgin_Tools::sample_pages(), 0, 3 );
+		self::$visitor = true;
+		try {
+			foreach ( $pages as $url ) {
+				$r = GuardNgin_Tools::get( $url, array( 'timeout' => 8, 'redirection' => 1 ) );
+				if ( 503 === $r['code'] && false !== strpos( $r['body'], self::MARK ) ) {
+					$out = null === $out ? true : $out;
+				} elseif ( 200 === $r['code'] ) {
+					$out = false;
+				}
+			}
+		} finally {
+			self::$visitor = false;
+		}
+		return $out;
+	}
+
+	/**
+	 * GuardNgin itself sees the website: else a check that a person starts now says that every page is broken.
+	 *
+	 * @param array  $args Request.
+	 * @param string $url  Address.
+	 * @return array
+	 */
+	public static function pass( $args, $url ) {
+		if ( ! self::$visitor && isset( $args['headers'] ) && is_array( $args['headers'] ) && ! isset( $args['headers'][ self::PASS ] ) && wp_parse_url( $url, PHP_URL_HOST ) === wp_parse_url( home_url(), PHP_URL_HOST ) ) {
+			$args['headers'][ self::PASS ] = self::word();
+		}
+		return $args;
+	}
+
+	/**
+	 * The word for it. Only this website can make it, and it ends together with the maintenance page.
+	 *
+	 * @param int|null $until Its end, null = as this request knows it.
+	 * @return string
+	 */
+	private static function word( $until = null ) {
+		return wp_hash( 'guardngin maintenance ' . ( null === $until ? self::until() : $until ) );
+	}
+
+	/**
+	 * The header for the tests of an update. A command can work for minutes, and somebody can switch the page on, or give it another
+	 * end, after it began: else the update would be taken back because of this page.
+	 *
+	 * @return array Empty = the page is off.
+	 */
+	public static function heads() {
+		$until = self::until( GuardNgin_Lock::fresh( self::SWITCH ) );
+		return $until ? array( self::PASS => self::word( $until ) ) : array();
+	}
+
+	/**
+	 * Does this request see the website?
+	 *
+	 * @return bool
+	 */
+	public static function may_pass() {
+		$word = isset( $_SERVER['HTTP_X_GUARDNGIN_PASS'] ) && is_string( $_SERVER['HTTP_X_GUARDNGIN_PASS'] ) ? $_SERVER['HTTP_X_GUARDNGIN_PASS'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- only compared.
+		if ( current_user_can( 'manage_options' ) || ( '' !== $word && hash_equals( self::word(), $word ) ) ) {
+			return true;
+		}
+		// What is sent is never lost: an enquiry, a payment, the answer of a payment service. The basket of a shop asks like this too.
+		if ( ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) || isset( $_GET['wc-ajax'] ) || isset( $_GET['wc-api'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- shows a page only.
+			return true;
+		}
+		// Somebody who has paid comes back to this page, and some payment services tell the shop about it only here.
+		if ( function_exists( 'is_wc_endpoint_url' ) && ( is_wc_endpoint_url( 'order-received' ) || is_wc_endpoint_url( 'order-pay' ) ) ) {
+			return true;
+		}
+		// Without robots.txt a search engine stops for days.
+		return is_robots() || is_favicon();
+	}
+
+	/** The page. Login, wp-admin, admin-ajax, wp-cron and the REST API never come here. */
+	public static function show() {
+		$end = self::until();
+		if ( ! $end ) {
+			return;
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private' );
+			header( 'CDN-Cache-Control: no-store' );
+			header( 'Surrogate-Control: no-store' );
+			header( 'X-LiteSpeed-Cache-Control: no-cache' );
+		}
+		if ( self::may_pass() ) {
+			return;
+		}
+		status_header( 503 );
+		header( 'Retry-After: ' . max( MINUTE_IN_SECONDS, $end - time() ) );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo self::filled_in( get_option( self::PAGE_OPTION ), $end ); // phpcs:ignore WordPress.Security.EscapeOutput -- made and escaped by html().
+		exit;
+	}
+
+	/**
+	 * The page for planned work: the same as for the minutes of an update, with other words. The time comes in when somebody sees it.
+	 *
+	 * @return string
+	 */
+	private static function closed_page() {
+		$text = self::text( self::TIME );
+		return '' === $text ? '' : substr( $text, strlen( self::HEAD ) );
+	}
+
+	/**
+	 * Put the time into it.
+	 *
+	 * @param mixed $page The made page. Without it: the same with the name only.
+	 * @param int   $end  Time.
+	 * @return string
+	 */
+	public static function filled_in( $page, $end ) {
+		$page = is_string( $page ) && false !== strpos( $page, self::TIME ) ? $page : self::html( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), null, array(), self::TIME );
+		return str_replace( array( self::TIME, '</body>' ), array( esc_html( self::clock( $end ) ), self::MARK . "\n</body>" ), $page );
+	}
+
+	/**
+	 * The sentence for administrators.
+	 *
+	 * @return string
+	 */
+	private static function sentence() {
+		return 'Visitors see the maintenance page until ' . self::clock( self::until() ) . '.';
+	}
+
+	/**
+	 * The link behind it, for who may use it.
+	 *
+	 * @param string $style Style, escaped.
+	 * @return string HTML.
+	 */
+	private static function change( $style = '' ) {
+		return GuardNgin_Settings::may_change() ? ' <a' . $style . ' href="' . esc_url( admin_url( 'admin.php?page=guardngin&tab=emergency' ) ) . '">Change this</a>' : '';
+	}
+
+	/** Bar on the website. */
+	public static function bar() {
+		if ( current_user_can( 'manage_options' ) && self::until() ) {
+			echo '<div style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:10px 16px;background:#1d2327;color:#fff;font:14px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif;text-align:center">' . esc_html( self::sentence() ) . self::change( ' style="color:#fff;text-decoration:underline"' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in change().
+		}
+	}
+
+	/** The same in wp-admin. */
+	public static function notice() {
+		if ( current_user_can( 'manage_options' ) && self::until() ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html( self::sentence() ) . self::change() . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in change().
+		}
+	}
+
 	// ---------------------------------------------------------------- The page.
 
 	/**
 	 * The whole file.
 	 *
-	 * @param string $until Work that was planned: when the website is back, such as "today at 3:00 PM". Nothing uses it yet.
+	 * @param string $until Work that was planned: when the website is back, such as "today at 3:00 PM". See closed_page().
 	 * @return string Empty = it is not good, and must not be written.
 	 */
 	public static function text( $until = '' ) {

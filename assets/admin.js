@@ -792,6 +792,10 @@
 				}
 				if ( r.success ) {
 					put( r.data );
+					// lane 170: the page Emergency has its news in one part.
+					if ( r.data.part && document.getElementById( 'gn-news' ) ) {
+						document.getElementById( 'gn-news' ).outerHTML = r.data.part;
+					}
 					key = r.data.key;
 					if ( 'undo' === what && ! board && r.data.row ) { // lane clean-progress
 						at = button.closest( '.gn-row' );

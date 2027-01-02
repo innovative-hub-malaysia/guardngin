@@ -135,6 +135,7 @@ security-odd-content | 'ask' | Pages with hidden code:
 security-odd-options | 'ask' | Settings with a random name or hidden code:
 security-odd-options | 'ok' | No settings with a random name or hidden code
 security-php-opened | 'ask' | Settings files of PHP that open closed functions:
+security-suspect | 'ask' | Somebody reported a break-in on
 LIST;
 
 /** Of these the ones that ask a person, and are no sign: something else has the name of a sign. */

@@ -131,6 +131,21 @@ class GuardNgin_Noted {
 		}
 	}
 
+	/**
+	 * join 1.7.0: see GuardNgin_Activity::did().
+	 *
+	 * @param string $act   What was done.
+	 * @param string $thing With what.
+	 * @param string $name  Its name.
+	 * @param string $more  More about it.
+	 * @param int    $user  Number of the person who clicked. 0 = nobody.
+	 * @param string $who   Whose work it is without a person: self or cli.
+	 */
+	public static function did( $act, $thing, $name, $more, $user, $who ) {
+		$user = $user ? get_userdata( $user ) : false;
+		self::add( $act, $thing, $name, $more, $user ? $user : null, '', '', $user ? '' : $who );
+	}
+
 	// ---------------------------------------------------------------- Kinds of changes.
 
 	/**
@@ -554,10 +569,10 @@ class GuardNgin_Noted {
 	 * @param WP_User|null $user  Who. Null = whoever is logged in.
 	 * @param string       $ip    Address, only for a login.
 	 * @param string       $mail  Sum of an email address, only for a user who is deleted.
-	 * @param string       $who   Whose work, when that is known: none = the user is only the one it is about.
+	 * @param string       $who   Whose work, when that is known: none = the user is only the one it is about, self = GuardNgin.
 	 */
 	private static function add( $act, $thing = '', $name = '', $more = '', $user = null, $ip = '', $mail = '', $who = '' ) {
-		$user = $user ? $user : self::person();
+		$user = $user || in_array( $who, array( 'self', 'cli' ), true ) /* join 1.7.0 */ ? $user : self::person();
 		if ( '' === $who && ! $user && ( wp_doing_cron() || self::is_background() ) ) {
 			$who = 'wp'; // Also when the server starts the timer on the command line.
 		} elseif ( '' === $who && defined( 'WP_CLI' ) && WP_CLI ) {
