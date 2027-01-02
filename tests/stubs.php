@@ -418,6 +418,9 @@ function is_user_logged_in() {
 	return $GLOBALS['stub_user']['id'] > 0;
 }
 function wp_get_current_user() {
+	if ( ! empty( $GLOBALS['stub_person'] ) ) {
+		return $GLOBALS['stub_person']; // lane activity: one with rights.
+	}
 	return (object) array( 'user_login' => 'user' . $GLOBALS['stub_user']['id'] );
 }
 function current_user_can( $c ) {
@@ -865,7 +868,7 @@ class Fake_Db {
 			$this->rows[ $a[1] ] = $a[0];
 			return 1;
 		}
-		if ( 0 === strpos( $sql, 'DELETE' ) && isset( $this->rows[ $a[0] ] ) && $this->rows[ $a[0] ] === $a[1] ) {
+		if ( 0 === strpos( $sql, 'DELETE' ) && isset( $this->rows[ $a[0] ] ) && ( 1 === count( $a ) /* lane quiet-wait */ || $this->rows[ $a[0] ] === $a[1] ) ) {
 			unset( $this->rows[ $a[0] ] );
 			return 1;
 		}

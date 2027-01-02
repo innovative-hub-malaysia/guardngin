@@ -508,8 +508,8 @@ function sight_direct() {
 		'Only text. The line before asks whether PHP has it'                       => 'redirects.small:mb_convert_case',
 		'What it cannot open stops it, and then the careful answer counts'          => 'forms.timer_and_mail:new RecursiveIteratorIterator|forms.timer_and_mail:new RecursiveDirectoryIterator',
 		// lane cache
-		'All of them are asked for before the first file is opened'                 => 'backup-look.zip:fopen backup-look.zip:filesize backup-look.read:fseek backup-look.read:fread backup-look.fits:inflate_init backup-look.fits:inflate_add backup-look.database:gzopen backup-look.database:gzread backup-look.database:gzeof backup-look.database:gzclose',
-		'Only with a text that it has already'                                      => 'backup-look.end_of_zip:unpack backup-look.names_in_zip:unpack backup-look.large:unpack backup-look.files_in_zip:unpack backup-look.fits:hash_init backup-look.fits:hash_update backup-look.fits:hash_final',
+		'All of them are asked for before the first file is opened'                 => 'backup-look.zip:fopen backup-look.zip:filesize backup-look.each_name:fopen backup-look.each_name:filesize backup-look.each_name:fclose backup-look.read:fseek backup-look.read:fread backup-look.fits:inflate_init backup-look.fits:inflate_add backup-look.database:gzopen backup-look.database:gzread backup-look.database:gzeof backup-look.database:gzclose',
+		'Only with a text that it has already'                                      => 'backup-look.end_of_zip:unpack backup-look.each_name:unpack backup-look.names_in_zip:unpack backup-look.large:unpack backup-look.files_in_zip:unpack backup-look.fits:hash_init backup-look.fits:hash_update backup-look.fits:hash_final',
 		// end of lane cache
 		// lane backup
 		'The line before asks for it, see $can'                                     => 'backup-space.command:proc_open backup-space.command:proc_close backup-space.command:proc_terminate backup-space.command:stream_select backup-space.command:stream_set_blocking backup-space.command:fread backup-space.command:exec backup-space.command:shell_exec',

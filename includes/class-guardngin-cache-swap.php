@@ -595,6 +595,7 @@ class GuardNgin_Cache_Swap {
 			self::soon(); // The website is asked itself.
 			return;
 		}
+		GuardNgin_Schedule::wake(); // lane quiet-wait
 		if ( GuardNgin_Way_Home::is_updating() ) { // join 160: as in the change of the security plugin.
 			self::soon( MINUTE_IN_SECONDS );
 			return;
@@ -648,6 +649,7 @@ class GuardNgin_Cache_Swap {
 			}
 		} finally {
 			GuardNgin_Lock::give( $lock );
+			GuardNgin_Schedule::wake(); // lane quiet-wait
 		}
 	}
 

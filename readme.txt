@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.0.2
+Stable tag: 1.6.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,6 +52,21 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.6.1 =
+
+* History has an Activity log: who logged in and who changed pages, plugins, themes, users or settings. It has names, never a value, and no visitors.
+* Activity, changes and repairs are kept for a year. Checks, emails and internet addresses are kept for 90 days.
+* When a part of GuardNgin stops with an error again and again, it rests for some days and is tried again. Everything else goes on.
+* After Undo of a changed security plugin GuardNgin says what came back and what is next, and switches All-In-One Security off by itself as soon as nothing needs it.
+* History says each change once, and what did not work again and again is one line. On a phone Undo is under the text.
+* What was not found about company details and privacy is one notice.
+* GuardNgin compares each backup with the files of the website. When files are missing, it keeps the last complete backup and has a new one made.
+* Really Simple Security that is used only for https stays on, and GuardNgin still changes Wordfence and others to All-In-One Security beside it.
+* A change of the security plugin or the cache plugin waits for another night when GuardNgin installs an update in this one.
+* All-In-One Security keeps its whole list of settings when GuardNgin switches it on.
+* While a change of the security plugin waits, GuardNgin calls the website much less often, and the change also ends when nobody visits.
+* When such a change is taken back half way, the old firewall runs before every page at once.
 
 = 1.6.0.2 =
 

@@ -141,12 +141,13 @@ class GuardNgin_Security_Swap {
 	 * on (was All-In-One Security on before?), first (did its firewall run first before?), boot (its file before). early (path of the old
 	 * firewall that runs before every page), every (seconds of PHP), until (when every process has read the settings file again). pairs
 	 * (settings file => old lines, and what stands there now). lines (taken out of .htaccess), waf, shim (content of files that go). probe
-	 * (answer to a bad robot before), ran (parts that were started). why, half (the way back was not complete), undo, end, ok.
+	 * (answer to a bad robot before), ran (parts that were started). why, half (the way back was not complete), undo, end, ok. left (since
+	 * when All-In-One Security is still on after Undo, because the login address comes from it), rest (only that part of Undo runs).
 	 *
 	 * @return array
 	 */
 	private static function blank() {
-		return array( 'stage' => '', 'time' => time(), 'at' => 0, 'tries' => 0, 'n' => 0, 'fix' => self::FIX, 'by' => '', 'slug' => '', 'was' => array(), 'test' => array(), 'on' => false, 'first' => false, 'boot' => null, 'early' => '', 'every' => 300, 'until' => 0, 'pairs' => array(), 'lines' => '', 'waf' => null, 'shim' => null, 'probe' => 0, 'ran' => array(), 'why' => '', 'half' => false, 'undo' => false, 'end' => 0, 'ok' => false );
+		return array( 'stage' => '', 'time' => time(), 'at' => 0, 'tries' => 0, 'n' => 0, 'fix' => self::FIX, 'by' => '', 'slug' => '', 'was' => array(), 'test' => array(), 'on' => false, 'first' => false, 'boot' => null, 'early' => '', 'every' => 300, 'until' => 0, 'pairs' => array(), 'lines' => '', 'waf' => null, 'shim' => null, 'probe' => 0, 'ran' => array(), 'why' => '', 'half' => false, 'undo' => false, 'rest' => false, 'left' => 0, 'end' => 0, 'ok' => false );
 	}
 
 	/**
@@ -408,8 +409,13 @@ class GuardNgin_Security_Swap {
 		if ( ! GuardNgin_Goes::newest( $why ) ) {
 			return 'It waits, because ' . $why . '.';
 		}
-		$others = GuardNgin_Standard_Install::unknown( self::folders() );
+		$others = self::others();
 		return $others ? 'Another security plugin is on too, and GuardNgin does not change that one: ' . implode( ', ', $others ) . '.' : '';
+	}
+
+	/** Other security plugins that are on, and that GuardNgin does not change. @return string[] Names. */
+	private static function others() {
+		return GuardNgin_Standard_Install::unknown( self::folders() );
 	}
 
 	/**
@@ -428,7 +434,7 @@ class GuardNgin_Security_Swap {
 	 */
 	private static function backup() {
 		$why = '';
-		return is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_security' ) || GuardNgin_Goes::newest( $why ) ? '' : $why;
+		return is_multisite() || ! wp_is_file_mod_allowed( 'guardngin_security' ) || GuardNgin_Goes::newest( $why ) || self::others() /* lane https-only: as in no() */ ? '' : $why;
 	}
 
 	/**
@@ -468,9 +474,13 @@ class GuardNgin_Security_Swap {
 	public static function points() {
 		$t    = 'GuardNgin_Tools';
 		$team = array( 'who' => 'team' );
+		self::rest();
 		if ( self::is_open() ) {
 			$s = self::state();
-			return array( $t::item( self::ID, 'info', $s['undo'] ? 'GuardNgin is bringing ' . self::PLUGINS[ $s['slug'] ]['name'] . ' back' : 'GuardNgin is changing the security plugin', self::goes_on() ) + array( 'at_work' => true, 'waits' => true ) );
+			if ( $s['rest'] ) {
+				return array( $t::item( self::ID, 'info', 'GuardNgin is switching All-In-One Security off', self::PLUGINS[ $s['slug'] ]['name'] . ' is back and protects the website. This takes some minutes, also when this page is closed. The result comes in History.' ) + array( 'at_work' => $s['time'], 'waits' => true ) );
+			}
+			return array( $t::item( self::ID, 'info', $s['undo'] ? 'GuardNgin is bringing ' . self::PLUGINS[ $s['slug'] ]['name'] . ' back' : 'GuardNgin is changing the security plugin', self::goes_on() ) + array( 'at_work' => $s['time'], 'waits' => true ) );
 		}
 		$on = self::active();
 		if ( ! $on ) {
@@ -491,18 +501,53 @@ class GuardNgin_Security_Swap {
 				$wait = '' !== self::backup() ? array( 'waits' => true ) : ( '' === $why && $off['until'] ? array( 'waits' => array( 'until' => $off['until'] ) ) : array() );
 				return array( $t::item( self::ID, 'info', $title, 'GuardNgin changes it to All-In-One Security by itself. Until then ' . $name . ' stays on. ' . trim( $why . $last ), '' ) + $team + $wait );
 			}
-			return array( $t::item( self::ID, 'fix', $title, 'GuardNgin changes it to All-In-One Security in the next night. ' . self::how( $name ), self::FIX ) + $team );
+			$first = GuardNgin_Fixes::hole_first(); // lane https-only
+			return array( $t::item( self::ID, 'fix', $title, 'GuardNgin changes it to All-In-One Security in ' . ( '' === $first ? 'the next night. ' : 'a night after the update of ' . $first . ', because that update closes a known hole. ' ) . self::how( $name ), self::FIX ) + $team );
 		}
 		$slug = $on[0];
 		$name = self::PLUGINS[ $slug ]['name'];
 		$ask  = self::asks( $slug );
 		if ( $ask && 'address' === $ask[0] ) {
-			return array( $t::item( self::ID, 'info', $title, $ask[1] . ' So ' . $name . ' stays.' ) + $team );
+			return array( $t::item( self::ID, 'info', $title, $ask[1] . ' So ' . $name . ' stays.' . self::both( $slug ) ) + $team );
 		}
 		$note = self::notes( $slug );
 		$say  = $ask ? $ask[1] : ( $note && $note['back'] ? 'Somebody brought ' . $name . ' back on ' . wp_date( 'j F Y', $note['back'] ) . ', so it stays.' : ( $note ? $name . ' was changed to All-In-One Security on ' . wp_date( 'j F Y', $note['done'] ) . ', and it is on again. Somebody has installed it, or the hosting company does that on its own. So it stays.' : 'Undo was pressed after an earlier change, so ' . $name . ' stays.' ) );
 		$why  = self::no( $slug );
+		$say .= self::both( $slug );
 		return array( $t::item( self::ID, $ask ? 'ask' : 'info', $ask ? 'May GuardNgin put All-In-One Security in the place of ' . $name . '?' : $title, $say . ' ' . ( '' === $why ? 'The button changes it to All-In-One Security. ' . self::how( $name ) : $why ), '' === $why ? self::ASK : '' ) + ( '' === $why && $ask ? array( 'who' => 'you', 'confirm' => $ask[1] . ' Go on?' ) : $team ) + ( '' !== self::backup() ? array( 'waits' => true ) : array() ) );
+	}
+
+	/**
+	 * After Undo: All-In-One Security is still on beside the old one. What to do?
+	 *
+	 * @param string $slug Name.
+	 * @return string With a space before it. Empty = it is not so.
+	 */
+	private static function both( $slug ) {
+		$note = self::notes( $slug );
+		if ( ! $note || ! $note['back'] || $note['on'] || ! GuardNgin_Tools::active( self::AIOS ) ) {
+			return '';
+		}
+		return ' ' . ( $note['left'] ? self::next_step() : 'All-In-One Security is on too, and one security plugin is enough: switch one of them off under Plugins.' );
+	}
+
+	/**
+	 * The login address keeps All-In-One Security on. How does it go?
+	 *
+	 * @return string
+	 */
+	private static function next_step() {
+		$fix  = GuardNgin_Standard::FIX . 'login';
+		$line = array_filter(
+			GuardNgin_Fixes::log(),
+			static function ( $line ) use ( $fix ) {
+				return $fix === $line['fix'] && $line['ok'] && ! $line['undone'] && is_array( $line['old'] );
+			}
+		);
+		$all  = GuardNgin_Fixes::all();
+		return 'All-In-One Security is still on, because the address of the login page comes from it. To finish: ' . ( $line && isset( $all[ $fix ] )
+			? 'press Undo at "' . $all[ $fix ]['title'] . '" in History.'
+			: 'switch "Rename login page" off in All-In-One Security, and tell everybody who logs in.' ) . ' Then GuardNgin switches All-In-One Security off by itself.';
 	}
 
 	/**
@@ -627,8 +672,35 @@ class GuardNgin_Security_Swap {
 			return $no( 'The database did not keep a note of GuardNgin.' );
 		}
 		// join 160: at and tries too. When PHP was killed in the last step of the change, the note still has them, and Undo would give up at once.
-		self::$s = array( 'stage' => 'files', 'undo' => true, 'time' => time(), 'at' => 0, 'tries' => 0, 'ran' => array(), 'end' => 0, 'n' => 0, 'why' => '', 'half' => false, 'was' => array(), 'seen' => false, 'test' => array(), 'from' => $time ) + self::notes( $slug );
+		self::$s = array( 'stage' => 'files', 'undo' => true, 'left' => 0, 'time' => time(), 'at' => 0, 'tries' => 0, 'ran' => array(), 'end' => 0, 'n' => 0, 'why' => '', 'half' => false, 'was' => array(), 'seen' => false, 'test' => array(), 'from' => $time ) + self::notes( $slug );
 		return self::begin() ? array( 'ok' => true, 'message' => self::PLUGINS[ $slug ]['name'] . ' comes back. ' . self::goes_on() ) : $no( 'The database did not keep a note of GuardNgin.' );
+	}
+
+	/**
+	 * The last part of an Undo that had to wait: nothing needs All-In-One Security any more, and the old plugin is on. Asked whenever its points
+	 * are made, so also right after Undo of the login page. It tries it once. Then the point says that both are on.
+	 */
+	private static function rest() {
+		if ( self::is_open() || is_multisite() || GuardNgin_Runner::readonly() || '' !== GuardNgin_Standard::others_work() ) {
+			return;
+		}
+		foreach ( array_keys( self::notes() ) as $slug ) {
+			$note = self::notes( $slug );
+			if ( ! $note || ! $note['left'] ) {
+				continue;
+			}
+			if ( ! GuardNgin_Tools::active( self::AIOS ) || ! GuardNgin_Tools::active( self::PLUGINS[ $slug ]['file'] ) || $note['left'] < time() - self::DAYS * DAY_IN_SECONDS ) {
+				self::note( $slug, array( 'left' => 0 ) ); // A person has changed something since. What they switch on later stays.
+				continue;
+			}
+			$aios = GuardNgin_Standard::profile( 'aios' );
+			if ( '' !== $aios::ready() || '' !== $aios::needed() || ! self::note( $slug, array( 'left' => 0 ) ) ) {
+				return;
+			}
+			self::$s = array( 'stage' => 'back_rest', 'undo' => true, 'rest' => true, 'on' => false, 'left' => 0, 'time' => time(), 'at' => 0, 'tries' => 0, 'end' => 0, 'n' => 0, 'why' => '', 'half' => false, 'was' => array(), 'test' => array(), 'from' => $note['time'] ) + $note;
+			self::begin();
+			return;
+		}
 	}
 
 	// ---------------------------------------------------------------- Steps.
@@ -642,6 +714,7 @@ class GuardNgin_Security_Swap {
 			self::soon(); // From the command line nobody knows what PHP loads first. The website is asked itself.
 			return;
 		}
+		GuardNgin_Schedule::wake(); // lane quiet-wait
 		if ( GuardNgin_Cache_Swap::holds() || ( self::holds() && GuardNgin_Clean::is_on() ) || GuardNgin_Way_Home::is_updating() /* join 160 */ ) {
 			self::soon( MINUTE_IN_SECONDS ); // Each of them tests the website, and would take the change of the other for its own fault.
 			return;
@@ -696,6 +769,7 @@ class GuardNgin_Security_Swap {
 			self::after();
 		} finally {
 			GuardNgin_Lock::give( $lock );
+			GuardNgin_Schedule::wake(); // lane quiet-wait
 		}
 	}
 
@@ -745,7 +819,7 @@ class GuardNgin_Security_Swap {
 		}
 		self::$s['half'] = true;
 		// Without the old firewall the new one stays: do_back_aios() asks that itself.
-		$next = array( 'back' => 'back_on', 'back_on' => 'back_line', 'back_line' => 'back_wait', 'back_wait' => 'back_test', 'back_aios' => 'back_test', 'back_test' => 'back_end' );
+		$next = array( 'back' => 'back_on', 'back_on' => 'back_line', 'back_line' => 'back_wait', 'back_wait' => 'back_test', 'back_rest' => 'back_end', 'back_aios' => 'back_test', 'back_test' => 'back_end' );
 		return self::$s['stage'] = isset( $next[ $stage ] ) ? $next[ $stage ] : 'back_end'; // phpcs:ignore Squiz.PHP.DisallowMultipleAssignments
 	}
 
@@ -1475,6 +1549,20 @@ class GuardNgin_Security_Swap {
 	}
 
 	/**
+	 * Only the rest of an Undo: how are the pages now?
+	 *
+	 * @return string|int
+	 */
+	private static function do_back_rest() {
+		$is = self::test( null );
+		if ( ! is_array( $is ) ) {
+			return null === $is ? 5 : self::bad( $is . ' So All-In-One Security stays on for now.' );
+		}
+		self::$s['was'] = $is;
+		return 'back_aios';
+	}
+
+	/**
 	 * All-In-One Security as it was before. Never without the old one.
 	 *
 	 * @return string|int
@@ -1500,9 +1588,14 @@ class GuardNgin_Security_Swap {
 		}
 		self::here( 'back_aios' );
 		if ( ! self::$s['on'] ) {
+			$aios = GuardNgin_Standard::profile( 'aios' );
+			if ( '' === $aios::ready() && 'login' === $aios::needed() ) {
+				self::$s['left'] = time(); // See rest().
+				return 'back_test';
+			}
 			$r = GuardNgin_Standard_Install::undo( 'aios' );
 			if ( ! $r['ok'] ) {
-				return self::bad( 'All-In-One Security is still on. ' . $r['message'] );
+				return self::bad( 'All-In-One Security is still on. ' . str_replace( ' Nothing was changed.', '', $r['message'] ) );
 			}
 		}
 		return 'back_test';
@@ -1523,8 +1616,15 @@ class GuardNgin_Security_Swap {
 		$s    = self::$s;
 		$name = self::old()['name'];
 		$on   = self::on( self::old()['file'] );
+		if ( $s['rest'] ) {
+			$off = ! self::on( self::AIOS );
+			$off || ! $s['left'] || self::note( $s['slug'], array( 'left' => $s['left'] ) ); // Somebody was faster, and the login address is there again.
+			self::over( $off && ! $s['half'], trim( ( $off ? "All-In-One Security is off again. $name protects the website." : "All-In-One Security and $name are both on. One is enough: switch one of them off under Plugins." ) . ' ' . $s['why'] ) );
+			return 'back_end';
+		}
 		if ( $s['undo'] ) {
-			$on && self::note( $s['slug'], array( 'back' => time() ) );
+			$on && self::note( $s['slug'], array( 'back' => time(), 'left' => $s['left'] ) );
+			$s['why'] = trim( $s['why'] . ( $on && $s['left'] ? ' ' . self::next_step() : '' ) );
 			self::over( $on && ! $s['half'], trim( ( $on ? "$name is back and switched on" . ( $s['pairs'] ? ', with its firewall' : '' ) . '.' : "$name is not on again." ) . ' ' . $s['why'] ) );
 			return 'back_end';
 		}
@@ -1551,11 +1651,16 @@ class GuardNgin_Security_Swap {
 		if ( $s['undo'] && ! $ok && self::can_undo( $s['from'] ) ) {
 			GuardNgin_Fixes::not_back( $s['fix'], $s['from'] ); // join 160
 		}
+		// The title of an event is short. What to do next comes after the first sentence, and must not be cut off.
+		$more = '';
+		if ( $s['undo'] && strlen( $say ) > GuardNgin_Events::TITLE && preg_match( '~^(.+?\.)\s+(.+)$~s', $say, $m ) ) {
+			list( , $say, $more ) = $m;
+		}
 		if ( GuardNgin_Events::has( 'fix', $s['fix'], $say, $s['time'] ) ) {
 			return; // PHP was killed after this and before the state was saved.
 		}
 		if ( $s['undo'] ) {
-			GuardNgin_Events::add( 'fix', $s['fix'], 'info', $say, array( 'ok' => $ok ) );
+			GuardNgin_Events::add( 'fix', $s['fix'], 'info', $say, array( 'ok' => $ok ) + ( '' === $more ? array() : array( 'message' => $more ) ) );
 		} else {
 			GuardNgin_Fixes::finish( $s['fix'], $ok, $say );
 		}

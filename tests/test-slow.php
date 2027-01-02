@@ -742,6 +742,8 @@ group( 'slow: a website is not closed after one error', static function () {
 	same( 'closed', array( 'security-home-page', 'The home page answers 403', 3 ), $home( $job, 403 ) );
 	same( 'one time without an answer', $opens( 2 ), $home( $job, 0, 200 ) );
 	same( 'without an answer each question takes long: two are enough', array( 'security-home-page', 2 ), array_values( array_diff_key( $home( $job, 0 ), array( 1 => 1 ) ) ) );
+	// A busy computer made the pretend "timed out" before this a real wait, and then no question is sent.
+	rested();
 	// The time of this request is over after the first question.
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
 	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );

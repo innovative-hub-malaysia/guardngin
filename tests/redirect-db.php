@@ -32,6 +32,10 @@ class Redirect_Db {
 	private $db;
 	private $list;
 
+	/** lane activity. */
+	public function get_blog_prefix() {
+		return $this->prefix;
+	}
 	/** lane 156. */
 	public function suppress_errors( $suppress = true ) {
 		return false;

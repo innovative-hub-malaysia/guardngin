@@ -361,12 +361,18 @@ class GuardNgin_Fixes {
 				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && ( ! GuardNgin_Schedule::is_night() || in_array( $i['id'], $ignored, true ) ) ) {
 					continue; // lane security-switch: many tests of the website, and somebody who ignores it wants the other plugin. lane cache-only: the same.
 				}
+				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && self::has_update() ) {
+					continue; // lane https-only: another night does it.
+				}
 				if ( ! $on && isset( self::TEXTS[ $i['fix'] ] ) && ( in_array( $i['id'], $ignored, true ) || ( $day && GuardNgin_Runner::$timed ) ) ) {
 					continue;
 				}
 				$wait = $card ? null : self::soon( $i['fix'] );
 				if ( $wait && $wait['until'] > time() ) {
 					continue; // Tried in this night already.
+				}
+				if ( ! $on && GuardNgin_Stops::out( 'fix:' . $i['fix'] ) ) {
+					continue; // lane round-dies: PHP stopped in it again and again.
 				}
 				if ( ! $on && $day && in_array( $i['fix'], self::HTTPS, true ) ) {
 					continue; // Everybody must log in once more. The next night does it.
@@ -392,6 +398,10 @@ class GuardNgin_Fixes {
 		}
 		if ( ! $id ) {
 			// The saved pages go now, one time for all repairs of this round. The checks that follow see the new ones.
+			if ( GuardNgin_Stops::out( 'pages' ) ) {
+				return null; // lane round-dies: the timer of GuardNgin_Once does it.
+			}
+			GuardNgin_Stops::at( 'pages' );
 			if ( GuardNgin_Once::end() ) {
 				return null;
 			}
@@ -406,12 +416,14 @@ class GuardNgin_Fixes {
 			$todo[ $id ][] = 'pictures:progress';
 		}
 		// A rule that this server does not follow changes the point too: then it says whom to ask.
+		GuardNgin_Stops::at( 'fix:' . $id ); // lane round-dies: when PHP stops in it, the next request knows that it was this one.
 		GuardNgin_Once::$round = true; // lane 155
 		try {
 			$r = self::apply( $id, 'automatic', $card );
 		} finally {
 			GuardNgin_Once::$round = false;
 		}
+		GuardNgin_Stops::at( 'repairs' );
 		if ( ! empty( $r['half'] ) || self::$fresh ) {
 			return array();
 		}
@@ -496,6 +508,11 @@ class GuardNgin_Fixes {
 			return $i;
 		}
 		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
+		// lane round-dies: it does not come now, and nobody may read that GuardNgin is on it.
+		$stop = 'fix' === $i['status'] && $auto && ! $off ? GuardNgin_Stops::why( $i['fix'] ) : '';
+		if ( '' !== $stop ) {
+			$i = array_merge( $i, array( 'held' => true, 'rests' => true, 'detail' => trim( $stop . ' ' . $i['detail'] ) ) );
+		}
 		// lane 155: the website breaks off by itself, so nobody can say now if this works. Or it waits for the night after the update.
 		if ( 'fix' === $i['status'] && ! $off && $auto ) {
 			$night = GuardNgin_Breaks::is_for_night( $i['fix'] );
@@ -910,6 +927,7 @@ class GuardNgin_Fixes {
 			$line = array_diff_key( $open[ $id ], array( 'half' => 1 ) ); // lane slow: with the old value.
 		}
 		$line['message'] = 'PHP stopped during this fix.';
+		'automatic' === $by || GuardNgin_Stops::again( 'fix:' . $id ); // lane round-dies: a person wants it now.
 		$off             = get_option( self::OFF, array() );
 		self::$fresh     = false;
 		self::$line      = $line;
@@ -982,6 +1000,7 @@ class GuardNgin_Fixes {
 			unset( $line['open'] );
 			$line = array_merge( $line, array( 'old' => null, 'new' => null ) );
 		}
+		empty( $r['ok'] ) || GuardNgin_Stops::good( 'fix:' . $id ); // lane round-dies: also after a click.
 		return self::close( $line, $r );
 	}
 
@@ -1009,6 +1028,35 @@ class GuardNgin_Fixes {
 		unset( $line['open'] );
 		self::write( array_merge( $line, array( 'old' => null, 'new' => null ) ) );
 		self::settled();
+	}
+
+	/**
+	 * lane https-only: does this night belong to an update? When a page is not as before in the morning, somebody must know whether the new
+	 * version did it, or the change of a plugin. A version that closes a known hole goes first, so the change waits for it, also when it is only
+	 * planned. Without a known time zone GuardNgin installs no updates at night, and then nothing waits for one.
+	 *
+	 * @return bool
+	 */
+	private static function has_update() {
+		GuardNgin_Way_Home::load();
+		foreach ( GuardNgin_Window::log() as $l ) {
+			if ( 'night' === $l['by'] && 'failed' !== $l['result'] && $l['end'] > time() - 12 * HOUR_IN_SECONDS ) {
+				return true;
+			}
+		}
+		return GuardNgin_Schedule::is_quiet() && '' !== self::hole_first();
+	}
+
+	/**
+	 * lane https-only: which update closes a known hole, and goes before the change of a plugin? One that did not go in enough nights holds nothing
+	 * back any more: a person has to look at it then.
+	 *
+	 * @return string Title. Empty = none.
+	 */
+	public static function hole_first() {
+		GuardNgin_Way_Home::load();
+		$next = GuardNgin_Update_Plan::next();
+		return $next && $next['hole'] && ! GuardNgin_Update_Holes::late( $next ) ? $next['title'] : '';
 	}
 
 	/**
@@ -1799,6 +1847,24 @@ class GuardNgin_Fixes {
 	}
 
 	/**
+	 * Was Undo of this line pressed already, and is it not at its end yet?
+	 *
+	 * @param array $line Line.
+	 * @return bool
+	 */
+	private static function is_going_back( $line ) {
+		if ( ! $line['undone'] ) {
+			return false;
+		}
+		foreach ( array( GuardNgin_Security_Swap::FIX => 'GuardNgin_Security_Swap', GuardNgin_Cache_Swap::FIX => 'GuardNgin_Cache_Swap' ) as $fix => $class ) {
+			if ( 0 === strpos( $line['fix'], $fix ) ) {
+				return $class::is_open() && $class::state()['undo'] && $line['undone'] >= $class::state()['time'] - 5 * MINUTE_IN_SECONDS;
+			}
+		}
+		return GuardNgin_Standard::has( $line['fix'] ) && GuardNgin_Standard::busy_with( $line['fix'] );
+	}
+
+	/**
 	 * The work of undo().
 	 *
 	 * @param string $key Key of the log line.
@@ -1813,6 +1879,9 @@ class GuardNgin_Fixes {
 		foreach ( $log as $n => $line ) {
 			if ( $line['key'] !== $key ) {
 				continue;
+			}
+			if ( self::is_going_back( $line ) ) {
+				return array( 'ok' => false, 'message' => 'Undo is still at work. It goes on by itself, and the result comes in History.' );
 			}
 			if ( empty( $all[ $line['fix'] ]['undo'] ) || ! $line['ok'] || $line['undone'] || ( ! is_array( $line['old'] ) && 'known-admin' !== $line['fix'] ) ) {
 				return array( 'ok' => false, 'message' => 'This line cannot be undone.' );

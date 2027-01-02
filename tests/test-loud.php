@@ -185,6 +185,7 @@ const GN_LOUD = array(
 	'settings-admin-email-waiting' => 'nobody confirms the new address',
 	// lane redirect
 	// lane backup
+	'backup-damaged'           => 'a damaged backup', // lane whole: quiet when files are missing in it, as long as GuardNgin makes a new one.
 	'backup-room'              => 'the last backup is too old',
 	'backup-account'           => 'the last backup is too old',
 	'backup-complete'          => 'the last backup is too old',

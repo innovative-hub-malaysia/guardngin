@@ -132,6 +132,10 @@
 	.gn-when { margin-left: 0; }
 	.gn-hist .gn-row { padding: 10px 16px; gap: 12px; }
 	.gn-hist .gn-lines { padding: 0 16px 14px; }
+	/* lane 161-clear: Undo under the text, so that the text has the whole width. */
+	.gn-hist .gn-row:has(> .gn-btn) { flex-wrap: wrap; }
+	.gn-hist .gn-row > .gn-who { flex-basis: calc(100% - 110px); }
+	.gn-hist .gn-row > .gn-btn { margin-left: 92px; }
 	.gn-table { grid-template-columns: 1fr; }
 	.gn-area > summary { padding: 8px 16px; }
 	.gn-pics { padding: 22px 20px; }

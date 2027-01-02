@@ -444,7 +444,7 @@ class GuardNgin_Cache_Rule {
 			return $made && $made < $time;
 		};
 		foreach ( GuardNgin_Sight::glob( self::path( $name ) . '/' . self::PROBE . '*', true ) as $old ) {
-			if ( ! in_array( $old, self::$tests, true ) && $before( $old, time() - self::LOST ) ) {
+			if ( ! in_array( $old, self::$tests, true ) && $before( $old, time() - self::LOST ) && ! self::has_foreign( $old ) ) {
 				self::drop( $old );
 			}
 		}
@@ -453,6 +453,22 @@ class GuardNgin_Cache_Rule {
 				wp_delete_file( $old );
 			}
 		}
+	}
+
+	/**
+	 * lane cache-own. Is something in this folder that our tests do not make? Then it stays as it is, whatever its name is: it can be a proof.
+	 *
+	 * @param string $dir Folder with the name of a test.
+	 * @return bool
+	 */
+	private static function has_foreign( $dir ) {
+		foreach ( array_diff( (array) GuardNgin_Sight::ask( 'scandir', $dir ), array( '.', '..', 'w.txt' ) ) as $file ) {
+			// The lines in .htaccess can be from another version of ours. Ours never let PHP open.
+			if ( 'x.php' === $file ? ! self::is_ours( "$dir/$file" ) : '.htaccess' !== $file || self::lets_in( GuardNgin_Sight::text( "$dir/$file", 100000 ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -486,6 +502,7 @@ class GuardNgin_Cache_Rule {
 		$word          = strtolower( wp_generate_password( 20, false ) );
 		self::$tests[] = $dir;
 		self::mark();
+		// lane cache-own: GuardNgin_Below::program() knows the same text, and a part of the tests compares them.
 		$files         = array( 'w.txt' => $word, 'x.php' => "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( '$word' );\n" ) + ( $rule ? array( '.htaccess' => self::with( null, true ) ) : array() );
 		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result counts.
 		if ( ! @mkdir( $dir ) ) {
@@ -1153,7 +1170,7 @@ class GuardNgin_Cache_Rule {
 				$path = wp_normalize_path( $f->getPathname() );
 				$php  = preg_match( '~\.(php[0-9]?|phtml|phar)$~i', $file );
 				// Nearly all are saved pages: their names are enough.
-				if ( ( ! $php && '.htaccess' !== $file ) || false !== strpos( $path, '/' . self::PROBE ) || ! $f->isFile() ) {
+				if ( ( ! $php && '.htaccess' !== $file ) || ! $f->isFile() || ( $php && self::tested( $name, $path ) ) ) {
 					return;
 				}
 				if ( '.htaccess' === $file ) {
@@ -1189,6 +1206,28 @@ class GuardNgin_Cache_Rule {
 			},
 			$job->data['at']
 		);
+	}
+
+	/**
+	 * lane cache-own. Has this file the content of our tests? In the request that updates GuardNgin the other class can be the old one.
+	 *
+	 * @param string $path File.
+	 * @return bool
+	 */
+	private static function is_ours( $path ) {
+		return is_callable( array( 'GuardNgin_Below', 'is_program' ) ) && GuardNgin_Below::is_program( $path );
+	}
+
+	/**
+	 * lane cache-own. Is this the PHP file of our own test in a cache folder, from now or from a request that was killed? The name of the folder
+	 * proves nothing, the whole content does. See GuardNgin_Below::is_own().
+	 *
+	 * @param string $name Cache folder.
+	 * @param string $path File.
+	 * @return bool
+	 */
+	private static function tested( $name, $path ) {
+		return 1 === preg_match( '~\A' . preg_quote( wp_normalize_path( self::path( $name ) ), '~' ) . '/' . self::PROBE . '[a-z0-9]{12}/x\.php\z~', wp_normalize_path( $path ) ) && self::is_ours( $path );
 	}
 
 	/**
@@ -1389,9 +1428,14 @@ class GuardNgin_Cache_Rule {
 			if ( preg_match_all( '~"[A-Z]+ [^"\s]*' . $dir . '(' . $path . ')[^"\s]* HTTP/[\d.]+" 200 ~i', GuardNgin_Tools::tail( $log, self::LOG ), $m ) ) {
 				// Robots open the empty index.php of every folder.
 				$seen = array_filter(
-					array_unique( preg_grep( '~/' . self::PROBE . '~', $m[1], PREG_GREP_INVERT ) ),
-					static function ( $file ) {
-						$file = WP_CONTENT_DIR . rawurldecode( $file );
+					array_unique( $m[1] ),
+					static function ( $file ) use ( $name ) {
+						$at   = rawurldecode( $file );
+						$file = WP_CONTENT_DIR . $at;
+						// lane cache-own: our own tests are in the log too. Their files are gone by now, or they are ours to the last letter.
+						if ( preg_match( '~\A/' . preg_quote( $name, '~' ) . '/' . self::PROBE . '[a-z0-9]{12}(?:/x)?\.php\z~', $at ) && ( false === GuardNgin_Sight::ask( 'file_exists', $file ) || self::tested( $name, $file ) ) ) {
+							return false;
+						}
 						return GuardNgin_Sight::is_file( $file ) ? ! self::harmless( $file ) : 'index.php' !== basename( $file );
 					}
 				);

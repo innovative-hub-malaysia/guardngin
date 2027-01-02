@@ -538,11 +538,11 @@ group( 'History: places, filters and time are in the address', static function (
 	$noon = look2_empty();
 	$url  = 'https://www.example.com/wp-admin/admin.php?page=guardngin&tab=history';
 	$html = look2_page();
-	same( 'places: all five, with their number', array( 'Everything' => '0', 'Fixes' => '0', 'Website changes' => '0', 'Checks' => '0', 'Emails' => '0' ), preg_match_all( '~<a href="[^"]*"[^>]*><svg.*?</svg><span(?: class="gn-long")?>(.*?)</span>(?:<span class="gn-short">[^<]*</span>)?<em>(\d+)</em></a>~s', $html, $m ) ? array_combine( $m[1], $m[2] ) : 0 );
-	same( 'places: on a phone only the long name is a short one', array( 1, 1, 1 ), array( substr_count( $html, 'class="gn-short"' ), substr_count( $html, 'class="gn-long"' ), preg_match( '~<a href="[^"]*place=changes[^"]*"[^>]*><svg.*?</svg><span class="gn-long">Website changes</span><span class="gn-short">Changes</span>~s', $html ) ) );
+	same( 'places: all six, with their number', array( 'Everything' => '0', 'Fixes' => '0', 'Website changes' => '0', /* lane activity */ 'Activity log' => '0', 'Checks' => '0', 'Emails' => '0' ), preg_match_all( '~<a href="[^"]*"[^>]*><svg.*?</svg><span(?: class="gn-long")?>(.*?)</span>(?:<span class="gn-short">[^<]*</span>)?<em>(\d+)</em></a>~s', $html, $m ) ? array_combine( $m[1], $m[2] ) : 0 );
+	same( 'places: on a phone only the long names are short ones', array( 2, 2, 1 ), array( substr_count( $html, 'class="gn-short"' ), substr_count( $html, 'class="gn-long"' ), preg_match( '~<a href="[^"]*place=changes[^"]*"[^>]*><svg.*?</svg><span class="gn-long">Website changes</span><span class="gn-short">Changes</span>~s', $html ) ) );
 	$css = file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' ); // The page Redirects has the menu too, and not the other file.
 	same( 'places: one of the two names is never there, also not for a screen reader', array( 1, 1, 1 ), array( substr_count( $css, '.gn-side .gn-short { display: none; }' ), substr_count( $css, '.gn-side .gn-long { display: none; }' ), substr_count( $css, '.gn-side .gn-short { display: inline; }' ) ) );
-	same( 'places: plain links, so the back button works and no script is needed', array( $url, "$url&place=fixes", "$url&place=changes", "$url&place=checks", "$url&place=emails" ), preg_match_all( '~<a href="([^"]*)"[^>]*><svg~', $html, $m ) ? $m[1] : 0 );
+	same( 'places: plain links, so the back button works and no script is needed', array( $url, "$url&place=fixes", "$url&place=changes", /* lane activity */ "$url&place=activity", "$url&place=checks", "$url&place=emails" ), preg_match_all( '~<a href="([^"]*)"[^>]*><svg~', $html, $m ) ? $m[1] : 0 );
 	same( 'places: one of them is where we are', array( 1, 1 ), array( substr_count( $html, ' aria-current="page"' ), substr_count( $html, $url . '" aria-current="page"' ) ) );
 	$chips = static function ( $get ) {
 		return preg_match_all( '~<a class="gn-chip" href="[^"]*history([^"]*)"( aria-current="true")?>(.*?)</a>~', look2_page( $get ), $m, PREG_SET_ORDER ) ? array_map( static function ( $x ) {
@@ -739,6 +739,50 @@ group( 'History: fixes, with Undo as before', static function () {
 	look2_event( $noon, 'fix', 'registration-off', 'Taken back: ' . $own, array( 'by' => 'ada' ), 'ada' );
 	same( 'fixes: taken back later than the time that is shown', array( array( "12:00 Taken back: $own | By ada." ), 1 ), array( $see( 'undone' ), count( look2_lines( look2_page( array( 'place' => 'fixes', 'time' => '30' ) ) ) ) ) );
 } );
+
+// lane 161-clear.
+group( 'History: one change is there once, and so is what fails again and again', static function () {
+	$noon = look2_empty();
+	$line = static function ( $time, $fix, $ok, $message, $more = array() ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ][] = $more + array( 'key' => 'k' . $time, 'time' => $time, 'fix' => $fix, 'by' => 'automatic', 'ok' => $ok, 'message' => $message, 'old' => array(), 'new' => array(), 'undone' => 0 );
+	};
+	$turn = static function ( $time, $id, $name, $data = array( 'own' => true ), $user = '' ) {
+		look2_event( $time, 'plugin', $id, 'A plugin changed', $data + array( 'plugin' => strtolower( $name ) . '/x.php', 'name' => $name ), $user );
+	};
+	$see  = static function ( $place ) {
+		return look2_lines( look2_page( array( 'place' => $place ) ) );
+	};
+	$line( $noon, 'registration-off', true, 'Newguard has the place of Oldguard now.', array( 'undone' => $noon + 7200 ) );
+	$turn( $noon + 600, 'watch-plugin-on', 'Newguard' );
+	$turn( $noon + 900, 'watch-plugin-off', 'Oldguard' );
+	$turn( $noon + 7800, 'watch-plugin-on', 'Oldguard' );
+	same( 'own work: only the line of the fix', array( 1, 0, 1 ), array( count( $see( 'fixes' ) ), count( $see( 'changes' ) ), count( $see( 'all' ) ) ) );
+	$line( $noon + 60, 'registration-off', true, 'All-In-One Security has the place of Wordfence now.' );
+	look2_event( $noon + 70, 'plugin', 'watch-plugin-off', 'x', array( 'own' => true, 'plugin' => 'wordfence/wordfence.php', 'name' => 'Wordfence Security' ) );
+	look2_event( $noon + 80, 'plugin', 'watch-plugin-on', 'x', array( 'own' => true, 'plugin' => 'all-in-one-wp-security-and-firewall/wp-security.php', 'name' => 'All-In-One Security (AIOS) \xE2\x80\x93 Security and Firewall' ) );
+	same( 'own work: also when the plugin calls itself something longer', 0, count( $see( 'changes' ) ) );
+	$turn( $noon + 1000, 'watch-plugin-on', 'Newguard', array(), 'ada' );
+	$turn( $noon + 1100, 'watch-plugin-off', 'Helper' );
+	$turn( $noon - 13 * HOUR_IN_SECONDS, 'watch-plugin-off', 'Oldguard' );
+	same( 'a person, a plugin that no fix names, and another day: each one stays', array( 'Plugin switched off: Helper | By GuardNgin.', 'Plugin switched on: Newguard | By ada.', 'Plugin switched off: Oldguard | By GuardNgin.' ), array_map( static function ( $l ) {
+		return substr( $l, 6 );
+	}, $see( 'changes' ) ) );
+
+	look2_empty();
+	$no = 'Form Vault was not installed: GitHub gave no complete answer.';
+	foreach ( array( 4, 3, 2 ) as $days ) {
+		$line( $noon - $days * DAY_IN_SECONDS, 'registration-off', false, $no );
+	}
+	$line( $noon - DAY_IN_SECONDS, 'registration-off', false, 'Something else.' );
+	$line( $noon - 3600, 'registration-off', false, $no );
+	$line( $noon, 'registration-off', false, $no );
+	$all = $see( 'fixes' );
+	same( 'the same again and again is one line, at its last time', array( 3, 1, 0, 1 ), array( count( $all ), preg_match( '~^12:00 .* \\| ' . preg_quote( $no . ' Tried 2 times since ' . GuardNgin_UI::date( $noon - 3600 ) . '.', '~' ) . '$~', $all[0] ), substr_count( $all[1], 'Tried' ), substr_count( $all[2], 'Tried 3 times since ' . GuardNgin_UI::date( $noon - 4 * DAY_IN_SECONDS ) ) ) );
+	$line( $noon + 60, 'registration-off', true, 'Registration is off.' );
+	$line( $noon + 120, 'registration-off', false, $no );
+	same( 'after one that worked it is a new line', array( 5, 0 ), array( count( $see( 'fixes' ) ), substr_count( $see( 'fixes' )[0], 'Tried' ) ) );
+} );
+// end of lane 161-clear.
 
 group( 'History: emails, without what is private', static function () {
 	$noon = look2_empty();

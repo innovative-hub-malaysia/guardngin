@@ -114,6 +114,7 @@ class GuardNgin_Backup_Old {
 		return array(
 			GuardNgin_Tools::item( 'backup-old-files', 'ask', 'Old backup files that UpdraftPlus does not list any more: ' . count( $note ), 'They take ' . self::mb( $sum ) . ', and UpdraftPlus never deletes them. ' . implode( '; ', $say ) . '.' . ( $more ? ' After these there are ' . $more . ' more files.' : '' ) . ' The newest complete backup is from ' . $last . '. Does somebody still need an old one? Then download it first, or let UpdraftPlus list it again with "Rescan local folder".', self::ID ) + array(
 				'who'     => 'team',
+				'fixes'   => array( self::ID ), // The row under "Notice" has its button too, not only the area.
 				'confirm' => 'Delete these ' . count( $note ) . ' old backup files for good? GuardNgin keeps no copy of them, and there is no Undo. The newest complete backup is from ' . $last . ' and stays.',
 			),
 		);

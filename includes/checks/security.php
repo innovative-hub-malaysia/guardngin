@@ -692,6 +692,10 @@ class GuardNgin_Check_Security {
 			}
 			return '' === $text || false === self::there( $real( $text ) ) || ( $deep && '' !== self::firewall_of( $real( $text ), false ) );
 		};
+		// lane fire-back: the same, while the old firewall is still on. That one must be a firewall.
+		if ( preg_match( '~^<\?php ' . $load . 'include_once\(\1\);\}$~', $code, $m ) && self::same_path( $file, self::roots()[0] . 'aios-bootstrap.php' ) && GuardNgin_Standard::profile( 'firewall' )::holds( GuardNgin_Sight::text( $file ) ) ) {
+			return $fine( $m[1] ) ? 'All-In-One Security' : '';
+		}
 		$globals = '(?:' . $load . 'include_once\(\1\);\})?\$GLOBALS\[\'aiowps_firewall_rules_path\'\]=' . $path . ';\$GLOBALS\[\'aiowps_firewall_data\'\]=array\(\'ABSPATH\'=>(\'[^\'\\\\]+\'),\);';
 		$ours    = static function ( $m ) use ( $real, $fine ) {
 			// The firewall loads wp-load.php from the folder named in ABSPATH, so that one must be ours as well.

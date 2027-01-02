@@ -254,3 +254,29 @@ group( 'area: a plugin that is away or that is changed is not "Good"', static fu
 	same( 'area: something to do comes first', array( 'todo', 'To do' ), gn_area( gn_board( $back + array( 'at_work' => true ), $t::item( 'backup-old', 'ask', 'The last complete backup is old' ) ), 'backup' ) );
 	delete_option( GuardNgin_Runner::RESULTS );
 } );
+
+group( 'notice: old backup files have their button in the row too, and once in the area', static function () {
+	$i    = GuardNgin_Tools::item( 'backup-old-files', 'ask', 'Old backup files that UpdraftPlus does not list any more: 15', 'They take 2,700 MB.', 'backup-old-files' ) + array( 'who' => 'team', 'fixes' => array( 'backup-old-files' ) );
+	$html = gn_board( $i );
+	same( 'notice: one button in the row, and it asks first', array( 1, 1 ), array( substr_count( gn_notice( $html ), 'data-fix="backup-old-files"' ), preg_match( '~data-fix="backup-old-files"[^>]*data-ask="[^"]+"~', gn_notice( $html ) ) ) );
+	same( 'area: one button', 1, substr_count( GuardNgin_Admin::card( 'backup' ), 'data-fix="backup-old-files"' ) );
+	delete_option( GuardNgin_Runner::RESULTS );
+} );
+
+// lane 161-clear.
+group( 'notice: company details and privacy are one row', static function () {
+	$t     = 'GuardNgin_Tools';
+	$sum   = array( 'sum' => 'abc' );
+	$name  = $t::item( 'law-company', 'ask', 'Company name and number: not found', 'A Sdn Bhd has to show both.' ) + $sum;
+	$rule  = $t::item( 'law-policy', 'ask', 'Privacy policy: not found', 'Nothing was found at the usual places.' ) + $sum;
+	$forms = $t::item( 'law-forms', 'ask', 'Forms where no word about privacy was found: 2', '/contact/, /offer/.' ) + $sum;
+	$old   = $t::item( 'updates-old', 'ask', 'Plugins without an update for more than 2 years: 1', 'x' );
+	$html  = gn_board( $name, $old, $rule, $forms );
+	$note  = gn_notice( $html );
+	same( 'law: one row, and the other notice stays', array( 2, 1 ), array( substr_count( $note, '<details class="gn-fold"' ), substr_count( $note, '<b>Company details and privacy: 3 things to look at</b>' ) ) );
+	same( 'law: each of the three is in it, with its own button', array( 1, 1, 1, 3, 0 ), array( substr_count( $note, '<b>Company name and number: not found</b>' ), substr_count( $note, '<b>Privacy policy: not found</b>' ), substr_count( $note, '<b>Forms where no word about privacy was found: 2</b>' ), preg_match_all( '~data-do="law" data-to="ok" data-item="law-(?:company|policy|forms)"~', $note ), substr_count( $note, 'class="gn-more"' ) ) );
+	same( 'law: its area still counts three', 1, substr_count( GuardNgin_Admin::card( 'law' ), '3 notices.' ) );
+	same( 'law: one alone keeps its own words', array( 1, 0 ), array( substr_count( gn_notice( gn_board( $name, $old ) ), 'The company name and number were not found' ), substr_count( gn_notice( gn_board( $name, $old ) ), 'things to look at' ) ) );
+	delete_option( GuardNgin_Runner::RESULTS );
+} );
+// end of lane 161-clear.

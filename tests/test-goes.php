@@ -416,12 +416,13 @@ group( 'goes: what was not in use before goes at once, the rest after 24 hours',
 		$files( $one[0] );
 		same( 'theme, first look: it came ' . $name . ' before', $one[1], $theme() );
 		$files( 48 );
-		$GLOBALS['options'][ $mods ] = array( 'sidebars_widgets' => array( 'time' => time() - $one[0] * HOUR_IN_SECONDS, 'data' => array() ) );
+		$then                        = time() - $one[0] * HOUR_IN_SECONDS;
+		$GLOBALS['options'][ $mods ] = array( 'sidebars_widgets' => array( 'time' => $then, 'data' => array() ) );
 		same( 'theme, first look: it was the active one until ' . $name . ' before', $one[1], $theme() );
 		if ( 1 === $one[0] ) {
 			same( 'theme, first look: and GuardNgin says why, and until when', 1, preg_match( '~^It does not go by itself yet: somebody put it here, updated it or used it as the theme of this website less than 24 hours ago\. It goes by itself on \d+ \w+ 20\d\d\.$~D', GuardNgin_Goes::asks( 'theme-old-look' ) ) );
 			$look( 0 );
-			same( 'theme, first look: the 24 hours begin with the change, also at the next look', time() - HOUR_IN_SECONDS, GuardNgin_Goes::watch()['units']['theme-old-look']['since'] );
+			same( 'theme, first look: the 24 hours begin with the change, also at the next look', $then, GuardNgin_Goes::watch()['units']['theme-old-look']['since'] );
 		}
 		unset( $GLOBALS['options'][ $mods ] );
 	}

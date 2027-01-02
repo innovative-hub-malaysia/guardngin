@@ -21,7 +21,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		foreach ( array_keys( (array) get_option( 'guardngin_copies', array() ) ) as $key ) {
 			delete_option( 'guardngin_copy_' . $key );
 		}
-		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'pictures_now', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email', 'chain' ) as $name ) {
+		foreach ( array( 'settings', 'events', 'results', 'round', 'history', 'alerted', 'fix_log', 'mail_log', 'form_tests', 'form_auto', 'form_token', 'update_failed', 'clearing', 'rules', 'rules_open', 'db_size', 'mail_servers', 'jobs', 'lock', 'last', 'version', 'fix_off', 'holes', 'updating', 'versions', 'offer', 'back', 'keys', 'old_pictures', 'pictures_now', 'used_css', 'closed', 'myisam', 'fix_open', 'headers', 'includes', 'htaccess_open', 'htaccess_tried', 'https', 'https_open', 'steps', 'leftovers', 'leftovers_open', 'copies', 'cache_rule', 'cache_open', 'rights', 'vault', 'unsent', 'unsent_partly', 'unsent_past', 'email', 'chain', /* lane quiet-wait */ 'turn' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		// lane connect
@@ -54,6 +54,9 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		wp_clear_scheduled_hook( 'guardngin_pages_due' ); // lane 155
 		delete_option( 'guardngin_pages_since' ); // lane 155
 		wp_clear_scheduled_hook( 'guardngin_again' );
+		// lane activity
+		delete_option( 'guardngin_activity' );
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS `' . $GLOBALS['wpdb']->prefix . 'guardngin_activity`' ); // phpcs:ignore WordPress.DB -- own table.
 		// lane redirect: the list of redirects is work of people. It stays, unless a person ticked the box for it (until 1.5.1), or the constant says that
 		// everything goes. What visitors did not find, and the rest, always goes.
 		$leave = get_option( 'guardngin_redirect_leave' ) || ( defined( 'GUARDNGIN_REMOVE_ALL' ) && GUARDNGIN_REMOVE_ALL );
@@ -105,6 +108,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		foreach ( array( 'guardngin_backup_space', 'guardngin_backup_files', 'guardngin_backup_old' ) as $name ) {
 			delete_option( $name );
 		}
+		delete_option( 'guardngin_backup_names' ); // lane whole
 		delete_option( 'guardngin_rocket_lists' ); // lane small141
 		delete_post_meta_by_key( '_guardngin_remade' ); // lane pictures-late
 		// lane missing
@@ -150,6 +154,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_sent_forms' ); // lane lost. A copy of an image that a person has chosen stays: a page shows it.
 		// lane 155
 		delete_option( 'guardngin_breaks' );
+		delete_option( 'guardngin_stops' ); // lane round-dies
 		delete_option( 'guardngin_php' );
 		delete_option( 'guardngin_missed_minute' );
 		delete_option( 'guardngin_places' ); // lane pictures-late

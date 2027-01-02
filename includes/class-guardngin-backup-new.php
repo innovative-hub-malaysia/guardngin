@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Backup_New {
 
-	/** Option: time (when it starts), was (time of the newest complete one before it), own (false = UpdraftPlus had planned it itself), keep (times of marked backups), end, bad (why it did not help). */
+	/** Option: time (when it starts), was (time of the newest complete one before it), own (false = UpdraftPlus had planned it itself), keep (times of marked backups), end, bad (why it did not help), lost (files are missing in the new one too). */
 	const STATE = 'guardngin_backup_new';
 
 	/** The fix. */
@@ -48,6 +48,15 @@ class GuardNgin_Backup_New {
 	const PROOF = 500 * MB_IN_BYTES;
 	const TIME  = 10;
 
+	// lane whole.
+	/** Setting of UpdraftPlus: MB of a zip file, and what it takes when nobody has set it. */
+	const SPLIT = 'updraft_split_every';
+	const USUAL = 400;
+
+	/** A larger backup gets zip files of 50 MB and not of 25, so that they do not become too many. */
+	const MANY = 5 * GB_IN_BYTES;
+	// end of lane whole.
+
 	/** The file of nameless(), for the short moment in which it has a name. */
 	const TMP = '/guardngin-space-new.tmp';
 
@@ -61,7 +70,7 @@ class GuardNgin_Backup_New {
 	 */
 	private static function state() {
 		$s = get_option( self::STATE );
-		return is_array( $s ) && isset( $s['time'] ) ? $s + array( 'was' => 0, 'own' => true, 'keep' => array(), 'end' => 0, 'bad' => '' ) : array();
+		return is_array( $s ) && isset( $s['time'] ) ? $s + array( 'was' => 0, 'own' => true, 'keep' => array(), 'end' => 0, 'bad' => '', 'lost' => false ) : array();
 	}
 
 	/**
@@ -109,7 +118,10 @@ class GuardNgin_Backup_New {
 		if ( $s && ! $s['end'] ) {
 			return array( 'status' => 'info', 'detail' => ( $s['own'] ? 'GuardNgin lets UpdraftPlus make a new backup: ' : 'UpdraftPlus makes the next backup by itself: ' ) . self::when( $s['time'] ) . '. ' . $then . $item['detail'] ) + $item;
 		}
-		if ( $s && $s['own'] && $s['end'] > time() - self::AGAIN ) {
+		// lane whole: two in a row in which files are missing. A third one would be the same, and it takes space. So no more by itself until there is a
+		// complete one, whoever has it made.
+		$twice = $s && $s['end'] && $s['lost'] && self::is_last_bad( true );
+		if ( $twice || ( $s && $s['own'] && $s['end'] > time() - self::AGAIN ) ) {
 			return array( 'detail' => 'GuardNgin has tried it with a new backup already (' . self::when( $s['time'] ) . '). ' . $s['bad'] . ' ' . $item['detail'] ) + $item;
 		}
 		if ( self::is_running() ) {
@@ -330,6 +342,7 @@ class GuardNgin_Backup_New {
 			self::save( $s );
 			return $no( 'UpdraftPlus did not keep the mark for the older backups, so no new one was started: it could have pushed out the last good one.' );
 		}
+		self::smaller(); // lane whole
 		$args = array( array( 'nocloud' => false ) );
 		$next = $at ? 0 : (int) wp_next_scheduled( self::CALL, $args );
 		$time = $next ? $next : ( $auto && ! $fast && ! GuardNgin_Schedule::is_quiet() ? GuardNgin_Schedule::next() : time() );
@@ -437,16 +450,76 @@ class GuardNgin_Backup_New {
 	}
 
 	/**
+	 * lane whole: is the newest backup no good one, as far as GuardNgin has looked?
+	 *
+	 * @param bool $lost  Only when files of the website are missing in it.
+	 * @param int  $since Only when it is not older than this.
+	 * @return bool
+	 */
+	public static function is_last_bad( $lost = false, $since = 0 ) {
+		GuardNgin_Runner::load( 'backup' );
+		$sets = GuardNgin_Check_Backup::sets();
+		$set  = current( $sets ); // The newest one comes first.
+		return $set && ( $set['names']['lost'] || ( ! $lost && $set['wrong'] ) ) && key( $sets ) >= $since;
+	}
+
+	/**
+	 * lane whole: two runs of UpdraftPlus wrote at the same time. It starts a new run when the one before gives no sign, and there is no sign while
+	 * a zip is closed: PHP writes the whole zip once more for each portion. Nothing else in UpdraftPlus limits that, only the size of a zip. So
+	 * smaller ones, as its own setting says it. GuardNgin never takes the number back, and a person can change it.
+	 */
+	private static function smaller() {
+		$sets = GuardNgin_Check_Backup::sets();
+		$lost = $sets ? current( $sets )['names']['lost'] : array();
+		if ( ! GuardNgin_Backup_Names::crossed( $lost ) || is_multisite() ) {
+			return;
+		}
+		$is = (int) GuardNgin_Lock::fresh( self::SPLIT, self::USUAL );
+		$to = max( defined( 'UPDRAFTPLUS_SPLIT_MIN' ) ? (int) UPDRAFTPLUS_SPLIT_MIN : 0, current( $sets )['size'] > self::MANY ? 50 : 25 );
+		if ( $is <= $to ) {
+			return;
+		}
+		// First the line: when PHP is killed in between, the next try says it again, and never is there a change without a line.
+		GuardNgin_Events::add( 'fix', self::FIX, 'info', 'GuardNgin sets the largest size of a zip file in a backup from ' . $is . ' MB to ' . $to . ' MB. Two runs of UpdraftPlus wrote at the same time, and that happens when a large zip takes long. The number is in UpdraftPlus > Settings.', array( 'ok' => true ) );
+		update_option( self::SPLIT, $to );
+	}
+
+	/**
+	 * lane whole: the newest backup is no good one. Then the last good one stays, also when UpdraftPlus is told to keep only a few, or when no new
+	 * one can start. The mark goes with the next good backup, see opened().
+	 */
+	private static function hold() {
+		if ( GuardNgin_Runner::readonly() || ! self::can() || self::is_running() || ! self::is_last_bad() ) {
+			return;
+		}
+		$last = GuardNgin_Check_Backup::last_complete();
+		$list = UpdraftPlus_Backup_History::get_history();
+		if ( ! $last || ! isset( $list[ $last ] ) || ! empty( $list[ $last ]['always_keep'] ) ) {
+			return;
+		}
+		$s         = self::state();
+		$s         = $s ? $s : array( 'time' => time(), 'was' => $last, 'own' => true, 'keep' => array(), 'end' => time() - self::AGAIN, 'bad' => '' );
+		$s['keep'] = array_values( array_unique( array_merge( $s['keep'], array( $last ) ) ) );
+		self::save( $s ); // First the note whose mark it is.
+		self::keep( array( $last ) );
+	}
+
+	/**
 	 * Did a new backup come at all? Before the points of the check are made.
 	 */
 	public static function look() {
 		self::sweep();
+		self::hold(); // lane whole
 		$s = self::state();
 		if ( ! $s || $s['end'] || GuardNgin_Runner::readonly() || time() < $s['time'] + self::WAIT || GuardNgin_Check_Backup::last_complete() > $s['was'] ) {
 			return;
 		}
 		if ( self::is_running() && time() < $s['time'] + 3 * DAY_IN_SECONDS ) {
 			return; // UpdraftPlus is still working on it.
+		}
+		if ( self::is_last_bad( true, $s['time'] - MINUTE_IN_SECONDS ) ) { // lane whole
+			self::end( array( 'lost' => true ) + $s, 'Files of the website are missing in the new one too.' );
+			return;
 		}
 		self::end( $s, $s['own'] ? 'No complete backup came of it.' : 'The planned backup of UpdraftPlus did not become complete.' );
 	}
@@ -459,7 +532,7 @@ class GuardNgin_Backup_New {
 	 */
 	private static function end( $s, $bad ) {
 		self::save( array( 'end' => time(), 'bad' => $bad ) + $s );
-		GuardNgin_Fixes::finish( self::FIX, false, $bad . ( $s['own'] ? ' A person has to look at UpdraftPlus.' : ' GuardNgin starts one itself.' ) );
+		GuardNgin_Fixes::finish( self::FIX, false, $bad . ( $s['own'] || $s['lost'] ? ' A person has to look at UpdraftPlus.' : ' GuardNgin starts one itself.' ) );
 	}
 
 	/**

@@ -46,7 +46,7 @@ class GuardNgin_Runner {
 	const DAILY = 300;
 
 	/** So long a round waits for a change that goes on with a timer of its own, see work(). Normally that takes some minutes. */
-	const WAITS = 30 * MINUTE_IN_SECONDS;
+	const WAITS = GuardNgin_Schedule::HELD;
 
 	/** Days in which GuardNgin tries again by itself when a check could not look. After that a person has to know it. */
 	const PATIENCE = 7;
@@ -994,7 +994,7 @@ class GuardNgin_Runner {
 					continue;
 				}
 				if ( isset( $i['waits']['backup'] ) ) {
-					$last = null === $last ? (int) call_user_func( array( self::load( 'backup' ), 'last_complete' ) ) : $last;
+					$last = null === $last ? self::last_backup() : $last;
 					$due  = $last && (int) $i['waits']['backup'] !== $last;
 				} else {
 					$due = true === $i['waits'] || ( isset( $i['waits']['until'] ) && $i['waits']['until'] <= time() );
@@ -1005,6 +1005,21 @@ class GuardNgin_Runner {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * The newest complete backup. Asked for each page and each look, and the answer looks at every file of every backup: once in a request is
+	 * enough, as long as the list of UpdraftPlus is the same.
+	 *
+	 * @return int Time. 0 = none.
+	 */
+	private static function last_backup() {
+		static $known = array();
+		$list = md5( serialize( get_option( 'updraft_backup_history' ) ) );
+		if ( ! isset( $known[ $list ] ) ) {
+			$known = array( $list => (int) call_user_func( array( self::load( 'backup' ), 'last_complete' ) ) );
+		}
+		return $known[ $list ];
 	}
 
 	/**
@@ -1032,6 +1047,9 @@ class GuardNgin_Runner {
 	 * @var bool
 	 */
 	public static $timed = false;
+
+	/** lane quiet-wait: did the round leave, because a change with a timer of its own is at work? @var bool */
+	public static $waits = false;
 
 	/**
 	 * join holes: did a person ask for this check, with the button or with "wp guardngin check --finish"? What goes by itself then goes right
@@ -1125,9 +1143,40 @@ class GuardNgin_Runner {
 	 * @return bool True when there is nothing left to do.
 	 */
 	public static function work() {
+		self::$waits = false;
+		GuardNgin_Stops::begin(); // lane round-dies: did PHP stop in the request before, and where?
+		try {
+			return self::go_on();
+		} catch ( Throwable $e ) {
+			self::$timed = false;
+			GuardNgin_Stops::caught( $e );
+			return false;
+		} finally {
+			GuardNgin_Stops::end();
+		}
+	}
+
+	/**
+	 * The work of this request.
+	 *
+	 * @return bool See work().
+	 */
+	private static function go_on() {
 		$round = GuardNgin_Lock::fresh( self::ROUND );
 		$going = GuardNgin_Steps::going();
+		if ( $going && GuardNgin_Fixes::is_mine( $going ) && ( GuardNgin_Stops::out( 'fix:' . $going ) || GuardNgin_Stops::out( 'repairs' ) ) ) {
+			// lane round-dies: its steps stop PHP again and again. What it has changed goes back, and the round goes on.
+			if ( GuardNgin_Stops::out( 'back' ) ) {
+				delete_option( GuardNgin_Steps::OPTION ); // Its note stays, and the timer for that puts it back.
+			} else {
+				GuardNgin_Stops::at( 'back' );
+				GuardNgin_Steps::let_go(); // One that was stopped in the middle stays an open line, and is tested and put back later.
+				GuardNgin_Steps::cancel( 'PHP stopped in it again and again.' );
+			}
+			$going = '';
+		}
 		if ( $going && GuardNgin_Fixes::is_mine( $going ) ) {
+			GuardNgin_Stops::at( 'repairs' );
 			// A change that needs several requests: it cannot wait for the checks. A person can have started it.
 			$parts = (array) GuardNgin_Fixes::next();
 			if ( GuardNgin_Steps::going() ) {
@@ -1158,6 +1207,14 @@ class GuardNgin_Runner {
 				$round['todo'] = array();
 			}
 			if ( $round['todo'] ) {
+				if ( GuardNgin_Stops::out( 'check:' . $round['todo'][0] ) ) {
+					// lane round-dies: this part keeps its last result.
+					$round['left'][] = $round['todo'][0];
+					GuardNgin_Job::clear( array_shift( $round['todo'] ) );
+					self::save( $round );
+					continue;
+				}
+				GuardNgin_Stops::at( 'check:' . $round['todo'][0] );
 				$start          = GuardNgin_Pace::clock();
 				$done           = self::slice( $round['todo'][0] );
 				$round['used'] += GuardNgin_Pace::clock() - $start;
@@ -1167,12 +1224,20 @@ class GuardNgin_Runner {
 				}
 				array_shift( $round['todo'] );
 			} elseif ( 'check' === $round['stage'] ) {
+				if ( GuardNgin_Stops::out( 'repairs' ) ) { // lane round-dies
+					$round['todo']  = array_values( array_unique( $round['again'] ) );
+					$round['stage'] = 'again';
+					self::save( $round );
+					continue;
+				}
+				GuardNgin_Stops::at( 'repairs' );
 				if ( ! GuardNgin_Standard::at_work() ) {
 					unset( $round['waits'] );
 				} elseif ( ! isset( $round['waits'] ) || $round['waits'] > time() - self::WAITS ) {
 					// Lanes standard and cache: a change with a timer of its own. Nothing else may change the website meanwhile, so the round
 					// waits for its end. Then the next one can still have its turn in this night.
-					$round += array( 'waits' => time() );
+					$round      += array( 'waits' => time() );
+					self::$waits = true;
 					update_option( self::ROUND, $round, false );
 					break;
 				}
@@ -1182,11 +1247,14 @@ class GuardNgin_Runner {
 				}
 				if ( empty( $round['goes'] ) ) {
 					$round['goes'] = 1; // lane 156: once in each round.
-					if ( class_exists( 'GuardNgin_Goes', false ) && GuardNgin_Goes::waited() ) {
+					$goes          = class_exists( 'GuardNgin_Goes', false ) && ! GuardNgin_Stops::out( 'goes' );
+					$goes && GuardNgin_Stops::at( 'goes' );
+					if ( $goes && GuardNgin_Goes::waited() ) {
 						$round['todo'] = array( 'updates:goes' );
 						self::save( $round );
 						continue;
 					}
+					GuardNgin_Stops::at( 'repairs' );
 				}
 				$parts = GuardNgin_Fixes::next();
 				if ( GuardNgin_Fixes::$fresh ) {
@@ -1200,8 +1268,13 @@ class GuardNgin_Runner {
 				}
 			} else {
 				// First forget the round, so that it can never end twice.
+				GuardNgin_Stops::at( 'end' );
 				delete_option( self::ROUND );
 				self::$timed = false;
+				if ( GuardNgin_Stops::out( 'end' ) ) { // lane round-dies: or the same round would begin again and again.
+					self::of( $round ) && GuardNgin_Schedule::ended( self::of( $round ) );
+					return true;
+				}
 				self::of( $round ) && GuardNgin_Fixes::count_round(); // lane pictures-late
 				self::finish( self::of( $round ), $round['left'] );
 				return true;

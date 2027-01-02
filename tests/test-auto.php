@@ -29,14 +29,14 @@ group( 'events', static function () {
 
 	// A flood of one kind does not push the important ones out.
 	$E::add( 'file', 'hack', 'urgent', 'Hack' );
-	for ( $i = 0; $i < $E::MAX['info'] + 20; $i++ ) {
+	for ( $i = 0; $i < $E::MAX_CHANGES['info'] + 20; $i++ ) {
 		$E::add( 'login', "l$i", 'info', 'Login' );
 	}
 	$ids = array_column( $E::all( 0, 9999 ), 'id' );
-	same( 'events: flood', array( true, true, false, $E::MAX['info'] + 2 ), array( in_array( 'hack', $ids, true ), in_array( 'php-version', $ids, true ), in_array( 'l3', $ids, true ), count( $ids ) ) );
+	same( 'events: flood', array( true, true, false, $E::MAX_CHANGES['info'] + 2 ), array( in_array( 'hack', $ids, true ), in_array( 'php-version', $ids, true ), in_array( 'l3', $ids, true ), count( $ids ) ) );
 
 	// Old ones go, also when nothing new comes.
-	$GLOBALS['options'][ $E::OPTION ][0]['time'] = time() - ( $E::DAYS + 1 ) * DAY_IN_SECONDS;
+	$GLOBALS['options'][ $E::OPTION ][0]['time'] = time() - ( $E::DAYS_CHANGES + 1 ) * DAY_IN_SECONDS;
 	same( 'events: old ones are not shown', false, in_array( 'php-version', array_column( $E::all( 0, 9999 ), 'id' ), true ) );
 	$E::add( 'guard', 'x', 'info', 'x' );
 	same( 'events: and are deleted', false, in_array( 'php-version', array_column( get_option( $E::OPTION ), 'id' ), true ) );

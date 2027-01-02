@@ -275,6 +275,9 @@ class GuardNgin_Check_Updates {
 			if ( GuardNgin_Security_Swap::knows( $folder ) ) {
 				continue; // lane security-switch: it has a point of its own, and GuardNgin does it.
 			}
+			if ( in_array( $folder, GuardNgin_Standard_Install::https_only(), true ) ) {
+				continue; // lane https-only: it is no security plugin here, and the website needs it for https.
+			}
 			foreach ( array_diff_key( $all, $stay, array_flip( $both ) ) as $file => $p ) {
 				if ( 0 === strpos( $file, $folder . '/' ) ) {
 					$say = GuardNgin_Clean_Proof::WORKER === $file ? '' : GuardNgin_Goes::says( $plan, $file, $p['Name'] ); // lane 156

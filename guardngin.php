@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.6.0.2
+ * Version:           1.6.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.6.0.2' );
+define( 'GUARDNGIN_VERSION', '1.6.1' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -199,6 +199,10 @@ unset( $guardngin_name );
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-calm.php';
 GuardNgin_Calm::init();
 
+// lane activity: who logged in, and who changed what. For History.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-activity.php';
+GuardNgin_Activity::init();
+
 // lane 156: somebody switched a plugin on or off, or changed the theme: the 24 hours until one of them goes by itself begin again.
 foreach ( array( 'activated_plugin', 'deactivated_plugin', 'switch_theme' ) as $guardngin_name ) {
 	add_action( $guardngin_name, GuardNgin_Quiet::hook( static function ( $file = '', $new = null, $old = null ) use ( $guardngin_name ) {
@@ -236,6 +240,7 @@ function guardngin_load_checks() {
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-pace.php'; // lane slow
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-stops.php'; // lane round-dies
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tidy.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-keys.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cache-rule.php';
@@ -265,6 +270,7 @@ function guardngin_load_checks() {
 	// lane backup.
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-space.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-old.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-backup-names.php'; // lane whole
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-return-work.php'; // lane back.
 	// lane calm.
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-comments.php';

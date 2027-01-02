@@ -181,6 +181,35 @@ group( 'three: the round of the night', static function () {
 	GuardNgin_Job::clock( null );
 } );
 
+/** A round that waits for a change, and wants to look again only in ten minutes. */
+function three_round() {
+	update_option( GuardNgin_Runner::ROUND, array( 'started' => time(), 'on' => time(), 'kind' => 'daily', 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array(), 'waits' => time() ) );
+	$GLOBALS['cron'][ GuardNgin_Schedule::PART ] = time() + 600;
+}
+
+/** In how many seconds does the round go on? */
+function three_in() {
+	return $GLOBALS['cron'][ GuardNgin_Schedule::PART ] - time();
+}
+
+// lane quiet-wait
+group( 'three: the end of a change wakes the round that waits for it', static function () {
+	three_long();
+	three_round();
+	GuardNgin_Schedule::wake();
+	same( 'wake: not in the middle of the change', true, three_in() > 590 );
+	std_all();
+	same( 'wake: after the settings of a plugin', array( '', true ), array( GuardNgin_Standard::at_work(), three_in() <= 0 ) );
+	three_end();
+	swap_site( array( SWAP_WPSC ), array() );
+	same( 'wake: the cache plugin begins', true, GuardNgin_Fixes::apply( 'cache-swap', 'Anna' )['ok'] );
+	three_round();
+	swap_run();
+	same( 'wake: after the change of the cache plugin', array( '', true ), array( GuardNgin_Standard::at_work(), three_in() <= 0 ) );
+	delete_option( GuardNgin_Runner::ROUND );
+	$GLOBALS['cron'] = array();
+} );
+
 group( 'three: one website of a server at a time', static function () {
 	$S    = 'GuardNgin_Schedule';
 	$O    = GuardNgin_Standard_Timer::OPEN;
@@ -326,7 +355,7 @@ group( 'three: nobody is told to delete a plugin that Undo needs', static functi
 	is_file( ABSPATH . 'wp-admin/includes/update.php' ) || file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 	$door  = 'wps-hide-login/wps-hide-login.php';
 	$cf7db = 'advanced-cf7-db/advanced-cf7-db.php';
-	$names = array( GUARDNGIN_BASENAME => 'GuardNgin', SWAP_WPSC => 'WP Super Cache', $door => 'WPS Hide Login', $cf7db => 'Advanced CF7 DB', 'left/left.php' => 'Left', 'wp-rocket/wp-rocket.php' => 'WP Rocket', GuardNgin_Redirect_Move::PLUGIN => 'Redirection' );
+	$names = array( GUARDNGIN_BASENAME => 'GuardNgin', SWAP_WPSC => 'WP Super Cache', $door => 'WPS Hide Login', $cf7db => 'Advanced CF7 DB', 'left/left.php' => 'Left', 'really-simple-ssl/rlrsssl-really-simple-ssl.php' => 'Really Simple Security', 'wp-rocket/wp-rocket.php' => 'WP Rocket', GuardNgin_Redirect_Move::PLUGIN => 'Redirection' );
 	$line  = static function ( $fix, $days, $old = array(), $more = array() ) {
 		return $more + array( 'key' => 'k' . $fix, 'time' => time() - $days * DAY_IN_SECONDS, 'fix' => $fix, 'by' => 'Anna', 'ok' => true, 'undone' => 0, 'message' => 'x', 'old' => $old, 'new' => array() );
 	};
@@ -350,6 +379,15 @@ group( 'three: nobody is told to delete a plugin that Undo needs', static functi
 	$i = $site( array( SWAP_WPSC ), $cache( 2 ) );
 	same( 'the old cache plugin: a notice with the day', array( 'info', 'Plugins that are off and kept for Undo: 1', 'WP Super Cache: kept until ' . $day( 28 ) . ', so that Undo works. Do not delete it before that day.' ), $i['updates-inactive'] );
 	same( 'and the point about plugins that are not needed says nothing against it', false, isset( $i['updates-not-needed'] ) );
+	// lane https-only: a plugin that the website needs for https.
+	$ssl   = 'really-simple-ssl/rlrsssl-really-simple-ssl.php';
+	$https = static function ( $row ) use ( $site, $ssl ) {
+		$i = $site( array( $ssl ), array( 'active_plugins' => array( GUARDNGIN_BASENAME, $ssl ), 'rsssl_options' => $row ) );
+		return isset( $i['updates-not-needed'] ) ? $i['updates-not-needed'][2] : '';
+	};
+	same( 'Really Simple Security only for https: nobody is told to remove it', '', $https( array( 'ssl_enabled' => true, 'redirect' => 'htaccess' ) ) );
+	same( '... with a firewall of its own: as before', 1, preg_match( '~Only one security plugin~', $https( array( 'ssl_enabled' => true, 'enable_firewall' => 1 ) ) ) );
+
 	$i = $site( array( SWAP_WPSC, 'left/left.php' ), $cache( 2 ) );
 	same( 'one more that nobody needs: only that one counts', array( 'ask', 'Plugins that are switched off: 1', "Left. $free Not in this number: WP Super Cache: kept until " . $day( 28 ) . ', so that Undo works. Do not delete it before that day.' ), $i['updates-inactive'] );
 	$i = $site( array( SWAP_WPSC ), $cache( 31 ) );

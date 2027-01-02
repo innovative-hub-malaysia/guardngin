@@ -353,6 +353,7 @@ class GuardNgin_Standard_Timer {
 			GuardNgin_Standard::go_on();
 		} finally {
 			GuardNgin_Lock::give( $lock );
+			GuardNgin_Schedule::wake(); // lane quiet-wait
 		}
 	}
 

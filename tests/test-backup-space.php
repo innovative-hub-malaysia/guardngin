@@ -1739,6 +1739,7 @@ group( 'backup: old files', static function () use ( $bsp_eight ) {
 	mkdir( GuardNgin_Tools::updraft_dir() . '/' . str_replace( '.zip', '9.zip', $a[1] ) );
 	$all = $dir();
 	$i   = bsp_points()['backup-old-files'];
+	same( 'its button stands under Notice too', array( 'backup-old-files' ), $i['fixes'] );
 	same( 'one point, with a button, for the team', array( 'ask', 'team', 'backup-old-files', 'Old backup files that UpdraftPlus does not list any more: 10' ), array( $i['status'], $i['who'], $i['fix'], $i['title'] ) );
 	$day = wp_date( 'Y-m-d', time() - 1800 * DAY_IN_SECONDS );
 	same( 'names, dates and sizes', array( 1, 1, 1 ), array( substr_count( $i['detail'], $day . ': ' . substr( $a[0], 0, -6 ) . ' (5 files: db, plugins, themes, uploads, others), 700 MB' ), substr_count( $i['detail'], ', 900 MB' ), substr_count( $i['detail'], '1,600 MB' ) ) );

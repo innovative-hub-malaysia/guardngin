@@ -138,6 +138,39 @@ class GuardNgin_Standard_Install {
 
 	const SAID = '.said';
 
+	/** lane https-only: Really Simple Security, free and Pro. Many websites use it only for https. Both keep their settings in the row HTTPS_ROW. */
+	const HTTPS     = array( 'really-simple-ssl', 'really-simple-ssl-pro' );
+	const HTTPS_ROW = 'rsssl_options';
+
+	/**
+	 * lane https-only: names in that row that protect nothing, whatever their value is. Read in the code of 9.0.0 to 9.8.5. First https, its redirect, mixed
+	 * content, the certificate, and its own notices. Then what only says how another function works: that one has a switch, and it is in HTTPS_OFF.
+	 */
+	const HTTPS_ANY = array(
+		'ssl_enabled', 'site_has_ssl', 'redirect', 'do_not_edit_htaccess', 'mixed_content_fixer', 'switch_mixed_content_fixer_hook', 'admin_mixed_content_fixer', 'mixedcontentscan',
+		'letsencrypt', 'accept_le_terms', 'activate_ssl', 'directories', 'dns-verification', 'domain', 'email_address', 'generation', 'installation', 'include_alias', 'store_credentials', 'verification_type', 'disable_ocsp', 'system-status',
+		'cloudways_api_key', 'cloudways_user_email', 'cpanel_host', 'cpanel_password', 'cpanel_username', 'directadmin_host', 'directadmin_password', 'directadmin_username', 'plesk_host', 'plesk_password', 'plesk_username',
+		'other_host_type', 'review_notice_shown', 'dismiss_all_notices', 'download-system-status', 'delete_data_on_uninstall', 'notifications_email_address', 'send_verification_email', 'send_notifications_email', 'premium_support', 'license',
+		'password_change_roles', 'password_change_frequency', 'new_admin_user_login',
+		'404_blocking_threshold', '404_blocking_lockout_duration', '404_blocking_captcha_trigger',
+		'enabled_captcha_provider', 'captcha_fully_enabled', 'captcha_verified', 'recaptcha_site_key', 'recaptcha_secret_key', 'hcaptcha_site_key', 'hcaptcha_secret_key',
+		'limit_login_attempts_amount', 'limit_login_attempts_duration', 'limit_login_attempts_locked_out_duration', 'limit_login_attempts_captcha', 'enable_limited_password_reset_attempts',
+		'hsts_preload', 'hsts_subdomains', 'hsts_max_age', 'permissions_policy', 'csp_frame_ancestors_urls', 'content_security_policy_source_directives', 'xmlrpc_allow_list',
+		'two_fa_forced_roles', 'two_fa_grace_period', 'two_fa_enabled_roles_email', 'two_fa_enabled_roles_totp', 'change_login_url_failure_url',
+		'vulnerabilities_intro_shown', 'enable_feedback_in_plugin', 'vulnerability_notification_dashboard', 'vulnerability_notification_sitewide', 'vulnerability_notification_email_admin', 'measures_enabled',
+	);
+
+	/** lane https-only: names in that row that protect something. They have to be off. */
+	const HTTPS_OFF = array(
+		'enable_firewall', 'event_log_enabled', 'enable_limited_login_attempts', 'login_protection_enabled', 'enable_passkey_login', 'change_login_url_enabled', 'change_login_url',
+		'enforce_password_security_enabled', 'enforce_frequent_password_change', 'login_cookie_expiration', 'hide_rememberme', 'enable_hibp_check', 'enable_vulnerability_scanner',
+		'disable_anyone_can_register', 'disable_file_editing', 'block_code_execution_uploads', 'hide_wordpress_version', 'disable_login_feedback', 'disable_indexing', 'disable_user_enumeration',
+		'disable_x_powered_by_header', 'rename_admin_user', 'disable_xmlrpc', 'block_display_is_login', 'change_debug_log_location', 'disable_application_passwords', 'block_admin_creation', 'disable_http_methods',
+		'rename_db_prefix', 'permission_detection', 'file_change_detection', 'file_change_exclusions', 'xmlrpc_status', 'xmlrpc_status_lm_enabled_once',
+		'x_xss_protection', 'x_content_type_options', 'x_frame_options', 'referrer_policy', 'hsts', 'cross_origin_opener_policy', 'cross_origin_resource_policy', 'cross_origin_embedder_policy',
+		'enable_permissions_policy', 'upgrade_insecure_requests', 'csp_frame_ancestors', 'csp_status', 'csp_status_lm_enabled_once',
+	);
+
 	/** Folders of plugins that are part of the standard, or known: no question. */
 	const KNOWN = array( 'guardngin', 'form-vault', 'all-in-one-wp-security-and-firewall', 'updraftplus', 'wps-hide-login' );
 
@@ -270,7 +303,7 @@ class GuardNgin_Standard_Install {
 	 * @return array Names.
 	 */
 	private static function others( $id ) {
-		return array_values( array_unique( array_diff_key( array_intersect_key( self::PLUGINS[ $id ]['others'], self::active() ), array_flip( GuardNgin_Security_Swap::beside( $id ) ) ) ) ); // lane security-switch
+		return array_values( array_unique( array_diff_key( array_intersect_key( self::PLUGINS[ $id ]['others'], self::active() ), array_flip( array_merge( GuardNgin_Security_Swap::beside( $id ), self::https_only() ) ) ) ) ); // lanes security-switch and https-only
 	}
 
 	/**
@@ -280,7 +313,37 @@ class GuardNgin_Standard_Install {
 	 * @return string[] Names.
 	 */
 	public static function unknown( $known ) {
-		return array_values( array_unique( array_merge( array_values( array_diff_key( array_intersect_key( self::PLUGINS['aios']['others'], self::active() ), array_flip( $known ) ) ), self::doubts( 'aios', $known )[0] ) ) );
+		return array_values( array_unique( array_merge( array_values( array_diff_key( array_intersect_key( self::PLUGINS['aios']['others'], self::active() ), array_flip( array_merge( $known, self::https_only() ) ) ) ), self::doubts( 'aios', $known )[0] ) ) );
+	}
+
+	/**
+	 * lane https-only: Really Simple Security, when it does nothing but https, its redirect, and mixed content. Then it protects nothing that
+	 * All-In-One Security protects, both can be on, and it stays. One function more that is on, or one name that is not known: it is a security
+	 * plugin like the others. A name that is not known also counts when it is off, because nobody knows what "off" is there.
+	 *
+	 * @return string[] Its folders. Empty = it is not on, or it does more.
+	 */
+	public static function https_only() {
+		$on = array_intersect( self::HTTPS, array_keys( self::active() ) );
+		if ( ! $on || is_multisite() ) {
+			return array(); // In a network it can have its settings in another place.
+		}
+		$all = get_option( self::HTTPS_ROW );
+		if ( ! is_array( $all ) || ! $all ) {
+			return array();
+		}
+		// Some are saved with the value that they have before anybody chooses one. 48 hours are what WordPress does itself. The free version never sends these headers.
+		$same = array( 'login_cookie_expiration' => '48' ) + ( in_array( 'really-simple-ssl-pro', $on, true ) ? array() : array( 'x_xss_protection' => 'zero', 'referrer_policy' => 'strict-origin-when-cross-origin', 'csp_frame_ancestors' => 'self' ) );
+		foreach ( $all as $name => $value ) {
+			if ( in_array( $name, self::HTTPS_ANY, true ) ) {
+				continue;
+			}
+			$off = ! $value || 'disabled' === $value || ( isset( $same[ $name ] ) && is_scalar( $value ) && $same[ $name ] === (string) $value );
+			if ( ! $off || ! in_array( $name, self::HTTPS_OFF, true ) ) {
+				return array();
+			}
+		}
+		return array_values( $on );
 	}
 
 	/**
@@ -292,7 +355,7 @@ class GuardNgin_Standard_Install {
 	 * @return array Names. And the folders of plugins about which wordpress.org was not asked yet.
 	 */
 	private static function doubts( $id, $skip = null ) {
-		$skip = null === $skip ? GuardNgin_Security_Swap::beside( $id ) : $skip;
+		$skip = array_merge( null === $skip ? GuardNgin_Security_Swap::beside( $id ) : $skip, 'aios' === $id ? self::https_only() : array() ); // lane https-only
 		$p    = self::PLUGINS[ $id ];
 		$said = self::said();
 		$left = array();

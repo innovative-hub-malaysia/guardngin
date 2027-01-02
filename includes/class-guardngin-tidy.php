@@ -59,7 +59,7 @@ class GuardNgin_Tidy {
 	const NIGHT = 10;
 
 	/** lane missing: the tables of GuardNgin itself. There is never a point about them. */
-	const OWN = array( 'guardngin_redirects', 'guardngin_missed', 'guardngin_copy' );
+	const OWN = array( 'guardngin_redirects', 'guardngin_missed', 'guardngin_copy', /* lane activity */ 'guardngin_activity' );
 
 	/** Files of a test that is running. They go when PHP stops. @var array */
 	private static $open = array();

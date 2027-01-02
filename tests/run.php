@@ -75,7 +75,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'sells', /* lane sells */ 'report', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', /* lane round-dies */ 'stops', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'sells', /* lane sells */ 'report', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane whole */ 'backup-names', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -83,6 +83,7 @@ foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'ma
 		require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php";
 	}
 }
+class_exists( 'GuardNgin_Backup_Names', false ) && GuardNgin_Backup_Names::$wait = 0; // lane whole, not in a request of a visitor: the websites of other parts have made-up backups. Nothing waits until they are compared.
 // lane 157: the engine for updates. A request of a visitor has only the first file.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
 foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'plugin-list', 'pack', 'update-data', 'update-parts', 'update-pages', 'window', 'update-same', 'update-plan', 'update', 'update-undo', 'update-steps', 'update-calm', 'update-night', 'update-points', 'update-holes', 'update-rocket' ) as $f ) {
@@ -95,6 +96,8 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-return.php';
 in_array( 'vault-light', $argv, true ) || require_once GUARDNGIN_DIR . 'includes/class-guardngin-return-work.php';
 // lane score.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-login-note.php';
+// lane activity.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-activity.php';
 // lane missing.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-bar.php'; // lane 153
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-new-address.php';
@@ -314,9 +317,10 @@ $parts = array_slice( $argv, 1 );
 foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
 	'notice', 'over', 'again', 'named', 'divi', /* lane divi-order */ 'divi-order', 'loud',
-	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane back */ 'return', /* lane score */ 'score',
+	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane aios-list */ 'aios-list', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane quiet-wait */ 'wait', /* lane back */ 'return', /* lane score */ 'score',
 	// lane backup.
 	'backup-space',
+	'backup-names', // lane whole.
 	// lane redirect.
 	'redirect',
 	'sells', // lane sells.
@@ -346,6 +350,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	/* lane cache-only */ 'cache-only',
 	// lane 155
 	'mailbox', 'breaks', 'once', 'did', 'gaps', 'strong',
+	// lane round-dies
+	'stops',
 	// lane look156
 	'card', 'owner',
 	// lane values
@@ -379,6 +385,8 @@ foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'se
 	'rocket-own',
 	// lane solved: brings raise, values and look2 along.
 	'solved',
+	// lane activity
+	'activity',
 	// lane missing: the last one, because WP Rocket is there from then on.
 	'address',
 	// lane 157: after it, for the same reason.

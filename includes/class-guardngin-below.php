@@ -105,8 +105,18 @@ class GuardNgin_Below {
 	public static function is_own( $file ) {
 		$base = wp_normalize_path( self::path( '' ) );
 		$file = wp_normalize_path( $file );
-		if ( 0 !== strpos( $file, $base ) || ! preg_match( '~\A' . self::PROBE . '[a-z0-9]{12}(?:/(?:in|o|require|deny|own|d\d))+/x\.php\z~', substr( $file, strlen( $base ) ) )
-			|| false !== GuardNgin_Sight::ask( 'is_link', $file ) ) {
+		return 0 === strpos( $file, $base ) && preg_match( '~\A' . self::PROBE . '[a-z0-9]{12}(?:/(?:in|o|require|deny|own|d\d))+/x\.php\z~', substr( $file, strlen( $base ) ) ) && self::is_program( $file );
+	}
+
+	/**
+	 * Is the whole content of this file the one of a test? Also for the tests in a cache folder, see GuardNgin_Cache_Rule::tested(). The caller
+	 * knows the place.
+	 *
+	 * @param string $file Path.
+	 * @return bool
+	 */
+	public static function is_program( $file ) {
+		if ( false !== GuardNgin_Sight::ask( 'is_link', $file ) ) {
 			return false;
 		}
 		clearstatcache( true, $file );

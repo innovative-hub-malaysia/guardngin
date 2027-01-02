@@ -76,9 +76,12 @@ class GuardNgin_Backup_Look {
 				update_option( self::STATE, array( 'time' => $last, 'at' => time(), 'items' => $items ), false );
 			}
 		}
+		// lane whole: nobody knows yet whether files are missing in it. The step before can also end before it has begun with that.
+		$sets = GuardNgin_Check_Backup::sets();
+		$half = GuardNgin_Backup_Names::is_at( $last ) || ! empty( $sets[ $last ]['names']['open'] );
 		foreach ( $items as $n => $i ) {
 			if ( 'backup-opens' === $i['id'] ) {
-				GuardNgin_Backup_New::opened( $last, 'ask' !== $i['status'] );
+				( $half && 'ask' !== $i['status'] ) || GuardNgin_Backup_New::opened( $last, 'ask' !== $i['status'] );
 				$items[ $n ] = 'ask' === $i['status'] ? GuardNgin_Backup_New::judge( $i ) : $i;
 			}
 		}
@@ -455,6 +458,46 @@ class GuardNgin_Backup_Look {
 			}
 		}
 		return $at['pos'] === $at['end'] ? '' : 'the list of its files is damaged';
+	}
+
+	/**
+	 * lane whole: all names in a zip, out of the list at its end. It reads the list only, a piece at a time.
+	 *
+	 * @param string   $file  Path.
+	 * @param callable $each  Gets a name as it stands in the zip.
+	 * @param float    $until Time as microtime( true ) says it.
+	 * @return bool|null False = the list cannot be read. Null = the time was up.
+	 */
+	public static function each_name( $file, $each, $until ) {
+		$h = @fopen( $file, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		if ( ! $h ) {
+			return false;
+		}
+		$at = self::end_of_zip( $h, (int) filesize( $file ) );
+		$ok = is_array( $at );
+		for ( $k = 0; $ok && $k < $at['n']; ) {
+			if ( microtime( true ) > $until ) {
+				$ok = null;
+				break;
+			}
+			$text = self::read( $h, $at['pos'], min( self::PIECE, $at['end'] - $at['pos'] ) );
+			$p    = 0;
+			$len  = strlen( $text );
+			while ( $k < $at['n'] && $len >= $p + 46 && "PK\x01\x02" === substr( $text, $p, 4 ) ) {
+				$e    = unpack( 'vname/vextra/vnote', substr( $text, $p + 28, 6 ) );
+				$next = $p + 46 + $e['name'] + $e['extra'] + $e['note'];
+				if ( $len < $next ) {
+					break;
+				}
+				$each( substr( $text, $p + 46, $e['name'] ) );
+				$p = $next;
+				++$k;
+			}
+			$at['pos'] += $p;
+			$ok         = $p > 0;
+		}
+		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return $ok;
 	}
 
 	/**

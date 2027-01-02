@@ -695,7 +695,7 @@ class GuardNgin_Return_Work {
 			GuardNgin_Return::soon();
 		}
 		$when = $s['due'] > time() + HOUR_IN_SECONDS ? 'on ' . wp_date( 'j F, H:i', $s['due'] ) : 'within an hour';
-		return array( $t::item( $point, 'info', $name . ' ' . $away . ', and GuardNgin brings it back', 'It does that ' . $when . ', tests the website, and sets it up as it was. ' . $why . ( $s['login'] ? ' Until then the login page is at the usual address of WordPress: wp-login.php. After "Leave it off" it stays there, and the address from before does not work any more.' : '' ), $fix ) + $no + array( 'at_work' => true ) ); // The area does not say "Good" for it.
+		return array( $t::item( $point, 'info', $name . ' ' . $away . ', and GuardNgin brings it back', 'It does that ' . $when . ', tests the website, and sets it up as it was. ' . $why . ( $s['login'] ? ' Until then the login page is at the usual address of WordPress: wp-login.php. After "Leave it off" it stays there, and the address from before does not work any more.' : '' ), $fix ) + $no + array( 'at_work' => $s['due'] ? $s['due'] : true ) ); // The area does not say "Good" for it.
 	}
 
 	/**

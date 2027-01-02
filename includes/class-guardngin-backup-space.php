@@ -78,6 +78,9 @@ class GuardNgin_Backup_Space {
 	/** Who knows it, in this order. The first one with its whole path: PHP often does not know where programs are. */
 	const ASK = array( '/usr/local/cpanel/bin/uapi --output=json Quota get_quota_info', 'uapi --output=json Quota get_quota_info', 'quota -w' );
 
+	/** lane whole: so many backups in which files are missing get a place of their own, beside the good ones. */
+	const LOST = 2;
+
 	/** What our team reads while GuardNgin waits. */
 	const WAITS = ' GuardNgin lowers the number one step at a time, and only when cPanel has said it in two nights, with numbers that are newer than the last backup. After one step it waits for the next backup.';
 
@@ -688,6 +691,11 @@ class GuardNgin_Backup_Space {
 		$good = array_filter( wp_list_pluck( $sets, 'complete' ) );
 		$last = $good ? max( array_keys( $good ) ) : 0;
 		$bad  = count( array_filter( wp_list_pluck( $sets, 'wrong' ) ) );
+		// lane whole: those in which files are missing too, but not without end. On a slow server every new one can be like that, and they would fill
+		// the account. The last good one stays anyway, see GuardNgin_Backup_New::hold().
+		$bad += min( self::LOST, count( array_filter( $sets, static function ( $set ) {
+			return ! $set['wrong'] && $set['names']['lost'];
+		} ) ) );
 		// The numbers were old, or one file has said that it is too much: every night, until cPanel has written new ones.
 		if ( ! $team && ! $now && $s['time'] > time() - ( $s['sure'] && ! $s['less'] ? self::AGAIN : DAY_IN_SECONDS / 2 ) && $s['last'] === $last && $s['broken'] === $bad ) {
 			return true;
@@ -935,6 +943,7 @@ class GuardNgin_Backup_Space {
 	private static function keeps( $s = null, $down = null ) {
 		$s    = null === $s ? self::state() : $s;
 		$down = null === $down ? $s['down'] && self::moved() === $s['down'] : $down;
+		$down = $down && ! GuardNgin_Backup_New::is_last_bad(); // lane whole
 		$mine = self::mine();
 		$out  = array();
 		foreach ( self::least() as $name => $least ) {

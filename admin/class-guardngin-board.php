@@ -321,11 +321,32 @@ class GuardNgin_Board {
 			}
 			$out[ $group ][] = $thing;
 		}
+		$out['note'] = $whole ? self::one_law( $out['note'] ) : $out['note'];
 		foreach ( array( 'now', 'wait', 'idea', 'note' ) as $group ) {
 			$order = array_keys( $out[ $group ] ); // PHP 7.4 does not keep the order of equal ones.
 			array_multisort( array_column( $out[ $group ], 'rank' ), $order, $out[ $group ] );
 		}
 		return $out;
+	}
+
+	/**
+	 * lane 161-clear: what was not found about company details and privacy is one notice, not one for each point. The area still counts them.
+	 *
+	 * @param array $notes Things of the group "note".
+	 * @return array
+	 */
+	private static function one_law( $notes ) {
+		$law = array_filter( $notes, static function ( $thing ) {
+			return ! preg_grep( '~^law-(?!country$)~D', array_column( $thing['parts'], 'id' ), PREG_GREP_INVERT );
+		} );
+		if ( count( $law ) < 2 ) {
+			return $notes;
+		}
+		$parts = array_merge( array(), ...array_column( $law, 'parts' ) );
+		$at    = key( $law );
+
+		$notes[ $at ] = array( 'key' => 'law', 'words' => array( 'text' => 'Company details and privacy: ' . count( $parts ) . ' things to look at', 'means' => '' ), 'parts' => $parts, 'whole' => true ) + $notes[ $at ];
+		return array_values( array_diff_key( $notes, array_diff_key( $law, array( $at => true ) ) ) );
 	}
 
 	/**
@@ -523,8 +544,11 @@ class GuardNgin_Board {
 		$n      = $rounds && isset( end( $rounds )['did'] ) ? (int) end( $rounds )['did'] : 0;
 		$waits  = 0;
 		$night  = 0;
+		$rests  = 0; // lane round-dies
 		foreach ( $own as $i ) {
-			if ( ! empty( $i['held'] ) && empty( $i['at_night'] ) ) {
+			if ( ! empty( $i['rests'] ) ) {
+				++$rests;
+			} elseif ( ! empty( $i['held'] ) && empty( $i['at_night'] ) ) {
 				++$waits;
 			} elseif ( ! empty( $i['held'] ) || GuardNgin_Fixes::question( $i['fix'] ) ) {
 				++$night;
@@ -536,6 +560,9 @@ class GuardNgin_Board {
 		}
 		if ( $waits ) {
 			$say[] = ( $n ? $waits . ( 1 === $waits ? ' waits' : ' wait' ) : self::n( $waits, 'repair waits', 'repairs wait' ) ) . ', because ' . GuardNgin_Breaks::why() . '.';
+		}
+		if ( $rests ) {
+			$say[] = ( $say ? $rests . ( 1 === $rests ? ' rests' : ' rest' ) : self::n( $rests, 'repair rests', 'repairs rest' ) ) . ', and ' . ( 1 === $rests ? 'its line says' : 'their lines say' ) . ' why.';
 		}
 		if ( $night ) {
 			$say[] = ( $say ? $night . ( 1 === $night ? ' comes' : ' come' ) : self::n( $night, 'repair comes', 'repairs come' ) ) . ' in the next night.';
@@ -1332,7 +1359,7 @@ class GuardNgin_Board {
 				$keep .= self::fix_button( $fix, $i );
 			}
 		}
-		return ( '' === $say ? '' : '<p>' . esc_html( $say ) . '</p>' ) . self::details( $thing, $used ) . ( $keep . $skip ? '<div class="gn-btns">' . $keep . $skip . '</div>' : '' );
+		return ( '' === $say ? '' : '<p>' . esc_html( $say ) . '</p>' ) . ( empty( $thing['whole'] ) ? self::details( $thing, $used ) : self::parts( $thing, $used ) ) . ( $keep . $skip ? '<div class="gn-btns">' . $keep . $skip . '</div>' : '' );
 	}
 
 	/**
@@ -1497,7 +1524,12 @@ class GuardNgin_Board {
 			return array_filter( $skip, array( __CLASS__, 'is_dark' ) ) ? array( 'open', ucfirst( $left ) ) : array( 'good', 'Good, ' . $left );
 		}
 		if ( $things['own'] || self::closes( $mine ) /* lane 157 */ || array_column( $results[ $id ]['items'], 'at_work' ) /* join 160: a plugin that comes back, or one that is changed */ ) {
-			return self::all_wait( $things['own'] ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // lane 155
+			// lane round-dies: nor when a change stands still, or when the round does.
+			$work  = array_filter( $results[ $id ]['items'], static function ( $i ) {
+				return ! empty( $i['at_work'] );
+			} );
+			$still = $work ? count( array_filter( $work, array( 'GuardNgin_Stops', 'is_still' ) ) ) === count( $work ) : '' !== GuardNgin_Stops::rests();
+			return ( $things['own'] ? self::all_wait( $things['own'] ) : $still ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // lane 155
 		}
 		if ( self::unseen( $results[ $id ] ) ) {
 			return array( 'open', 'Not looked at' ); // lane law.
@@ -1683,7 +1715,7 @@ class GuardNgin_Board {
 			return array( 'open', 'Not checked' );
 		}
 		if ( ! empty( $i['at_work'] ) ) {
-			return array( 'good', 'GuardNgin is on it' ); // join 160
+			return GuardNgin_Stops::is_still( $i ) ? array( 'open', 'GuardNgin waits' ) : array( 'good', 'GuardNgin is on it' ); // join 160
 		}
 		if ( 'tip' === $i['status'] ) {
 			return array( 'idea', 'Recommendation' );

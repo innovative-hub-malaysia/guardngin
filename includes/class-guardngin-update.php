@@ -556,7 +556,7 @@ class GuardNgin_Update {
 		$job['tables'] = array_keys( $job['inside'] ? $all : $own );
 		if ( $bytes > GuardNgin_Update_Data::LARGEST ) {
 			GuardNgin_Runner::load( 'backup' );
-			if ( GuardNgin_Check_Backup::last_complete() < time() - DAY_IN_SECONDS ) {
+			if ( GuardNgin_Check_Backup::last_sure() < time() - DAY_IN_SECONDS ) {
 				$why = 'its tables in the database have ' . GuardNgin_Tools::mb( $bytes ) . ', too much for a copy, and there is no complete backup of the last 24 hours';
 				return empty( $job['hole'] ) ? $why : array( 'later' => 'large', 'why' => $why ); // lane 157: no fault of the new version. It waits for a backup.
 			}

@@ -381,6 +381,97 @@ group( 'security swap: the watch hears each switch before', static function () {
 	same( 'Undo: the same the other way round', array( array( 'on', SSW_WF, 'on' ), array( 'off', SSW_AIOS, 'off' ) ), sin_told( 'ssw_run' ) );
 } );
 
+// lane 161-clear.
+group( 'security swap: Undo while the login address comes from All-In-One Security', static function () {
+	$S    = 'GuardNgin_Security_Swap';
+	$door = static function ( $on ) {
+		$is = array( 'aiowps_enable_rename_login_page' => $on ? '1' : '', 'aiowps_login_page_slug' => $on ? 'our-door' : '' );
+		update_option( 'aio_wp_security_configs', $is + (array) get_option( 'aio_wp_security_configs' ) );
+	};
+	$said = static function () {
+		$e = array_values( wp_list_filter( GuardNgin_Events::all(), array( 'id' => 'security-swap' ) ) )[0];
+		return trim( $e['title'] . ' ' . GuardNgin_Events::more( $e ) );
+	};
+	$both = array( SSW_AIOS, SSW_WF );
+	$go   = static function ( $line = true ) use ( $door ) {
+		ssw_site();
+		GuardNgin_Fixes::apply( 'security-swap', 'automatic' );
+		ssw_run();
+		$door( true );
+		$key = ssw_line()['key'];
+		if ( $line ) {
+			$log   = GuardNgin_Fixes::log();
+			$log[] = array( 'fix' => 'standard-login', 'key' => 'door', 'old' => array( 'enable_rename_login_page' => '' ), 'new' => array( 'enable_rename_login_page' => '1' ) ) + ssw_line();
+			update_option( GuardNgin_Fixes::LOG, $log, false );
+		}
+		$first  = GuardNgin_Fixes::undo( $key );
+		$second = GuardNgin_Fixes::undo( $key );
+		same( 'the first press begins, the second one says that it is at work', array( true, false, 'Undo is still at work. It goes on by itself, and the result comes in History.' ), array( $first['ok'], $second['ok'], $second['message'] ) );
+		ssw_run();
+	};
+	$go();
+	$title = GuardNgin_Fixes::all()['standard-login']['title'];
+	same( 'both are on, and a firewall at every visit', array( $both, 'wordfence-waf.php', array() ), array( ssw_is()[0], ssw_is()[1], array_values( array_unique( $GLOBALS['ssw_bad'] ) ) ) );
+	same( 'History says what came back and what to do next', 'Wordfence is back and switched on, with its firewall. All-In-One Security is still on, because the address of the login page comes from it. To finish: press Undo at "' . $title . '" in History. Then GuardNgin switches All-In-One Security off by itself.', $said() );
+	$i = $S::points()[0];
+	same( 'the point says it too, and nothing begins', array( true, false ), array( false !== strpos( $i['detail'], 'press Undo at "' . $title . '"' ), $S::is_open() ) );
+	same( 'a third press, when all is over', 'This line cannot be undone.', GuardNgin_Fixes::undo( ssw_line()['key'] )['message'] );
+
+	$door( false );
+	$was = ssw_keep();
+	$i = $S::points()[0];
+	same( 'after Undo of the login page GuardNgin finishes it', array( 'GuardNgin is switching All-In-One Security off', true ), array( $i['title'], $S::is_open() ) );
+	same( '... in these steps', array( 'back_rest', 'back_aios', 'back_test', 'back_end' ), ssw_run() );
+	same( 'Wordfence alone, and a firewall at every visit', array( SSW_OLD, array() ), array( ssw_is(), array_values( array_unique( $GLOBALS['ssw_bad'] ) ) ) );
+	same( 'History says it', 'All-In-One Security is off again. Wordfence protects the website.', $said() );
+	$S::points();
+	same( 'and that was all', false, $S::is_open() );
+
+	foreach ( array( 'back_aios', 'over' ) as $place ) {
+		ssw_put( $was );
+		$S::state( true );
+		$S::points();
+		$steps = ssw_run( $place );
+		same( "killed at $place: it comes to its end", array( true, SSW_OLD, true ), array( in_array( 'KILLED', $steps, true ), ssw_is(), $S::state( true )['ok'] ) );
+	}
+
+	ssw_put( $was );
+	$S::state( true );
+	$GLOBALS['options']['active_plugins'] = array_values( array_diff( $GLOBALS['options']['active_plugins'], array( SSW_AIOS ) ) );
+	$S::points();
+	$GLOBALS['options']['active_plugins'][] = SSW_AIOS;
+	$i = $S::points()[0];
+	same( 'somebody switched it off and on again: it stays, and the point says that both are on', array( false, true ), array( $S::is_open(), false !== strpos( $i['detail'], 'one security plugin is enough: switch one of them off under Plugins' ) ) );
+
+	$go( false );
+	same( 'the address is not from GuardNgin: how a person does it', true, false !== strpos( $said(), 'switch "Rename login page" off in All-In-One Security' ) );
+	$door( false );
+	$GLOBALS['ssw_worse'] = static function () {
+		return true;
+	};
+	$S::points();
+	ssw_run();
+	$GLOBALS['ssw_worse'] = null;
+	same( 'the home page is not good at that time: nothing changes, and a person reads it', array( $both, 1, false ), array( ssw_is()[0], preg_match( '~^All-In-One Security and Wordfence are both on\. One is enough~', $said() ), $S::state( true )['ok'] ) );
+	$S::points();
+	same( 'it is tried once', false, $S::is_open() );
+	$door( false );
+} );
+// end of lane 161-clear.
+
+// lane quiet-wait
+group( 'security swap: its end wakes the round of the night', static function () {
+	ssw_site();
+	GuardNgin_Fixes::apply( 'security-swap', 'automatic' );
+	update_option( GuardNgin_Runner::ROUND, array( 'started' => time(), 'on' => time(), 'kind' => 'daily', 'todo' => array(), 'stage' => 'check', 'again' => array(), 'left' => array(), 'waits' => time() ) );
+	$GLOBALS['cron'][ GuardNgin_Schedule::PART ] = time() + 9000;
+	same( 'security swap, wake: it is at work', true, '' !== GuardNgin_Standard::at_work() );
+	ssw_run();
+	same( 'security swap, wake: the round goes on right after it', array( '', true ), array( GuardNgin_Standard::at_work(), $GLOBALS['cron'][ GuardNgin_Schedule::PART ] <= time() ) );
+	delete_option( GuardNgin_Runner::ROUND );
+	unset( $GLOBALS['cron'][ GuardNgin_Schedule::PART ] );
+} );
+
 group( 'security swap: PHP is killed', static function () {
 	foreach ( array( 'installed', 'set', 'fire', 'line', 'alone', 'off', 'file', 'done' ) as $place ) {
 		ssw_site();
@@ -454,6 +545,45 @@ group( 'security swap: it does not work', static function () {
 		file_put_contents( ABSPATH . '.user.ini', "auto_prepend_file = '" . ABSPATH . "wordfence-waf.php'\n" );
 	} ) );
 } );
+
+// lane fire-back.
+group( 'swap: the early firewall goes back, and PHP still asks for its file', static function () {
+	$boot  = ABSPATH . 'aios-bootstrap.php';
+	$place = GuardNgin_Standard_Firewall::NONE . "if (file_exists('" . ABSPATH . "wordfence-waf.php')) {\n\tinclude_once('" . ABSPATH . "wordfence-waf.php');\n}\n";
+	$is    = static function () use ( $boot ) {
+		return array( GuardNgin_Check_Security::firewall_of( $boot ), GuardNgin_Standard_Firewall::there(), GuardNgin_Standard_Firewall::has( ABSPATH . 'wordfence-waf.php' ) );
+	};
+	ssw_site();
+	// The website stops when the first process of PHP has read the new line. Then that one asks for the file for 5 more minutes.
+	$GLOBALS['ssw_worse'] = static function () {
+		return preg_grep( '~aios-bootstrap~', array_column( $GLOBALS['ssw_workers'], 1 ) ) && is_file( ABSPATH . '.user.ini' ) && false !== strpos( file_get_contents( ABSPATH . '.user.ini' ), 'aios-bootstrap.php' );
+	};
+	GuardNgin_Fixes::apply( 'security-swap', 'automatic' );
+	$steps = ssw_run();
+	same( 'the change goes back from there', array( 'look', 'install', 'set', 'fire', 'back' ), array_slice( $steps, 0, 5 ) );
+	same( 'Wordfence is on and runs first, as before', array( array( SSW_WF ), 'wordfence-waf.php', true ), ssw_is() );
+	same( 'every visitor had a firewall before the page, in every process', array(), array_values( array_unique( $GLOBALS['ssw_bad'] ) ) );
+	same( 'the file that PHP can still ask for loads Wordfence', $place, file_get_contents( $boot ) );
+	update_option( 'active_plugins', array( SSW_AIOS, SSW_WF ) );
+	same( 'nobody takes it for a hack, and it is not the new firewall', array( 'All-In-One Security', false, false ), $is() );
+	same( 'the same with code behind it is', '', GuardNgin_Check_Security::firewall_of( sfi_put( $boot, $place . 'eval( $x );' ) ) );
+	same( 'and with another file in it', '', GuardNgin_Check_Security::firewall_of( sfi_put( $boot, str_replace( 'wordfence-waf.php', 'x.php', $place ) ) ) );
+	sfi_put( ABSPATH . 'other.php', $place );
+	same( 'and in another place', '', GuardNgin_Check_Security::firewall_of( ABSPATH . 'other.php' ) );
+	unlink( ABSPATH . 'other.php' );
+	sfi_put( $boot, $place );
+	GuardNgin_Standard_Firewall::write( array( 'early' => '' ) );
+	same( 'taken back once more: it stays, PHP can still ask for it', $place, file_get_contents( $boot ) );
+	// The next try.
+	$old = file_get_contents( ABSPATH . 'wordfence-waf.php' );
+	ssw_site();
+	sfi_put( $boot, $place );
+	GuardNgin_Fixes::apply( 'security-swap', 'automatic' );
+	$steps = ssw_run();
+	same( 'the next try comes to its end', array( 'done', array( SSW_AIOS ), 'aios-bootstrap.php', array() ), array( end( $steps ), ssw_is()[0], ssw_is()[1], array_values( array_unique( $GLOBALS['ssw_bad'] ) ) ) );
+	same( 'and nothing of Wordfence is in the file any more', false, strpos( file_get_contents( $boot ), 'wordfence' ) );
+} );
+// end of lane fire-back.
 
 group( 'security swap: without an early firewall', static function () {
 	ssw_site( false );
@@ -540,6 +670,36 @@ group( 'security swap: when a person decides, and when it waits', static functio
 	same( 'two of them: one after the other', array( true, 'security-swap', 'loginizer' ), array( ssw_line()['ok'], $point()[1], GuardNgin_Security_Swap::active()[0] ) );
 } );
 
+// lane https-only: two plugins that GuardNgin changes, and Really Simple Security beside them.
+group( 'security swap: Really Simple Security beside it', static function () {
+	$ssl   = 'really-simple-ssl/rlrsssl-really-simple-ssl.php';
+	$imu   = 'imunify-security/imunify-security.php';
+	$https = array( 'site_has_ssl' => true, 'ssl_enabled' => true, 'mixed_content_fixer' => 1, 'redirect' => 'htaccess' );
+	$site  = static function ( $row ) use ( $ssl, $imu ) {
+		ssw_site( true, array( SSW_WF, $imu, $ssl ) );
+		sin_plugin( $ssl, 'Really Simple Security' );
+		$GLOBALS['options']['rsssl_options'] = $row;
+	};
+	$on = static function () use ( $ssl, $imu ) {
+		return array_values( array_intersect( array( SSW_AIOS, SSW_WF, $imu, $ssl ), get_option( 'active_plugins' ) ) );
+	};
+	$site( array( 'enable_firewall' => 1 ) + $https );
+	same( 'it has a firewall: nothing is changed, and the point says why', array( false, 'info', 1 ), array( GuardNgin_Fixes::apply( 'security-swap', 'automatic' )['ok'], GuardNgin_Security_Swap::points()[0]['status'], preg_match( '~does not change that one: Really Simple Security\.~', GuardNgin_Security_Swap::points()[0]['detail'] ) ) );
+	$GLOBALS['options']['updraft_backup_history'] = array();
+	same( '... and no backup is made for it', array( '', false ), array( GuardNgin_Security_Swap::needs(), isset( GuardNgin_Security_Swap::points()[0]['waits'] ) ) );
+	$GLOBALS['options']['rsssl_options'] = $https;
+	same( 'only for https: the backup is what is missing', array( 'there is no complete backup yet', true ), array( GuardNgin_Security_Swap::needs(), isset( GuardNgin_Security_Swap::points()[0]['waits'] ) ) );
+	$site( $https );
+	$row = $GLOBALS['options']['rsssl_options'];
+	same( 'the first change begins', true, GuardNgin_Fixes::apply( 'security-swap', 'automatic' )['ok'] );
+	ssw_run();
+	same( 'Wordfence went, the others are on', array( true, array( SSW_AIOS, $imu, $ssl ) ), array( ssw_line()['ok'], $on() ) );
+	same( 'the second change', true, GuardNgin_Fixes::apply( 'security-swap', 'automatic' )['ok'] );
+	ssw_run();
+	same( 'Imunify Security went, and Really Simple Security is on as it was', array( true, array( SSW_AIOS, $ssl ), $row ), array( ssw_line()['ok'], $on(), get_option( 'rsssl_options' ) ) );
+	same( 'no page without a firewall', array(), array_values( array_unique( $GLOBALS['ssw_bad'] ) ) );
+} );
+
 group( 'security swap: it waited for a backup, and begins in the night after it', static function () {
 	$R    = 'GuardNgin_Runner';
 	$keep = static function () use ( $R ) {
@@ -581,6 +741,16 @@ group( 'security swap: it waited for a backup, and begins in the night after it'
 	same( 'by day the hourly look takes it', array( 'security:aios' ), array_keys( GuardNgin_Again::open( GuardNgin_Again::EVERY ) ) );
 	GuardNgin_Again::timer();
 	same( '... the point says that it goes in the next night, and nothing begins', array( 'fix', false, false ), array( array_column( $R::results()['security']['items'], null, 'id' )['security-other']['status'], GuardNgin_Security_Swap::is_open(), $night() ) );
+
+	// lane https-only: one night for an update, another one for this.
+	$log = static function ( $line ) use ( $night, $keep ) {
+		ssw_site();
+		$keep();
+		$GLOBALS['options'][ GuardNgin_Window::LOG ] = array( 'u1' => $line + array( 'kind' => 'plugin', 'name' => 'a/a.php', 'title' => 'A', 'start' => time() - 3 * HOUR_IN_SECONDS, 'end' => time() - 3 * HOUR_IN_SECONDS, 'by' => 'night', 'result' => 'updated', 'hole' => true ) );
+		return $night();
+	};
+	same( 'an update in this night: the next one does it', array( false, false ), array( $log( array() ), $log( array( 'result' => 'back' ) ) ) );
+	same( 'yesterday, by a person, or one that never began: it goes', array( true, true, true ), array( $log( array( 'end' => time() - 20 * HOUR_IN_SECONDS, 'start' => time() - 20 * HOUR_IN_SECONDS ) ), $log( array( 'by' => 'Ana' ) ), $log( array( 'result' => 'failed' ) ) ) );
 
 	// The last try did not work, and the next one has its day. A person who was asked has no day.
 	$off = static function ( $until ) {

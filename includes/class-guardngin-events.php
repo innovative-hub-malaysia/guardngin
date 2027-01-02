@@ -21,6 +21,13 @@ class GuardNgin_Events {
 	const MAX  = array( 'urgent' => 200, 'todo' => 200, 'info' => 300 );
 	const DAYS = 90;
 
+	/** lane activity: what was repaired or changed stays longer than what a check said. */
+	const MAX_CHANGES  = array( 'urgent' => 200, 'todo' => 200, 'info' => 500 );
+	const DAYS_CHANGES = 365;
+
+	/** The changes together, in bytes: the database reads and writes all events as one piece. The oldest changes go, never a point. */
+	const BYTES = 819200;
+
 	/** Longest title, and largest data of one event in bytes. */
 	const TITLE = 200;
 	const DATA  = 2048;
@@ -160,10 +167,9 @@ class GuardNgin_Events {
 	 */
 	public static function all( int $since = 0, int $limit = 200 ) {
 		$list = get_option( self::OPTION, array() );
-		$from = max( $since, time() - self::DAYS * DAY_IN_SECONDS );
 		$out  = array();
 		foreach ( array_reverse( is_array( $list ) ? $list : array() ) as $one ) {
-			if ( $one['time'] >= $from && ( $limit <= 0 || count( $out ) < $limit ) ) {
+			if ( $one['time'] >= max( $since, self::from( $one ) ) && ( $limit <= 0 || count( $out ) < $limit ) ) {
 				$out[] = $one;
 			}
 		}
@@ -234,14 +240,41 @@ class GuardNgin_Events {
 	 * @return array
 	 */
 	private static function keep( $list ) {
-		$n   = array_fill_keys( array_keys( self::MAX ), 0 );
-		$out = array();
+		$n    = array();
+		$out  = array();
+		$size = 0;
 		foreach ( array_reverse( $list ) as $one ) {
-			if ( $one['time'] >= time() - self::DAYS * DAY_IN_SECONDS && ++$n[ $one['status'] ] <= self::MAX[ $one['status'] ] ) {
-				$out[] = $one;
+			$max = self::is_point( $one ) ? self::MAX : self::MAX_CHANGES;
+			$key = ( self::is_point( $one ) ? 'point ' : 'change ' ) . $one['status'];
+			$n  += array( $key => 0 );
+			if ( $one['time'] >= self::from( $one ) && ++$n[ $key ] <= $max[ $one['status'] ] ) {
+				$size += self::is_point( $one ) ? 0 : strlen( serialize( $one ) ) + 10; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- as the database has it.
+				if ( self::is_point( $one ) || $size <= self::BYTES ) {
+					$out[] = $one;
+				}
 			}
 		}
 		return array_reverse( $out );
+	}
+
+	/**
+	 * lane activity: does this event say what a check found, or what is solved?
+	 *
+	 * @param array $one Event.
+	 * @return bool
+	 */
+	private static function is_point( $one ) {
+		return in_array( $one['type'], array( 'problem', 'solved' ), true );
+	}
+
+	/**
+	 * lane activity: an event like this one is kept from this time on.
+	 *
+	 * @param array $one Event.
+	 * @return int
+	 */
+	private static function from( $one ) {
+		return time() - ( self::is_point( $one ) ? self::DAYS : self::DAYS_CHANGES ) * DAY_IN_SECONDS;
 	}
 
 	/**

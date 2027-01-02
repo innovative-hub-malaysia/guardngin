@@ -611,8 +611,10 @@ group( 'portal: no title with text of the website', static function () {
 		'php-memory', // lane memory: a number.
 		'self::ID', // lane security-switch: names of security plugins out of its own list.
 		'content-images-many', 'errors-sent-forms', // lane lost: a number.
+		'errors-stopped', // lane round-dies: a number.
 		'backup-account', // lane 156, from lane backup: numbers.
 		'updates-slow', 'updates:holes', 'updates:switch', 'updates:alone', 'updates:off', "step:' . \$line['name']", // lane 157: names of plugins, versions, numbers.
+		'backup-damaged', // lane whole: a number.
 		'content-year', // lane copyright-year: only years, four digits each.
 		'GuardNgin_Redirect_Auto::ID', // lane 156: one title has a number, the others nothing.
 	);

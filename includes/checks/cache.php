@@ -57,7 +57,7 @@ class GuardNgin_Check_Cache {
 		$odd = GuardNgin_Cache_Swap::strange(); // lane cache-only.
 		if ( GuardNgin_Cache_Swap::is_open() ) {
 			$on = GuardNgin_Cache_Swap::ON === GuardNgin_Cache_Swap::state()['fix']; // lane back.
-			return array( $t::item( 'cache-others', 'info', $on ? 'GuardNgin is switching WP Rocket on again' : 'GuardNgin is changing the cache plugin', GuardNgin_Cache_Swap::goes_on() ) + array( 'at_work' => true, 'waits' => true ) );
+			return array( $t::item( 'cache-others', 'info', $on ? 'GuardNgin is switching WP Rocket on again' : 'GuardNgin is changing the cache plugin', GuardNgin_Cache_Swap::goes_on() ) + array( 'at_work' => GuardNgin_Cache_Swap::state()['time'], 'waits' => true ) );
 		}
 		GuardNgin_Cache_Swap::forget();
 		return array_merge( $odd, GuardNgin_Cache_Only::points() );

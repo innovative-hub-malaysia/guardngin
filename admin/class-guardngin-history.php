@@ -12,29 +12,34 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-guardngin-works.php'; // lane clean-progress
+require_once __DIR__ . '/class-guardngin-activity-page.php'; // lane activity
 
 /**
  * Class GuardNgin_History
  */
 class GuardNgin_History {
 
-	/** First layer, at the left. "Everything" is without the emails. */
-	const PLACES = array( 'all' => 'Everything', 'fixes' => 'Fixes', 'changes' => 'Website changes', 'checks' => 'Checks', 'emails' => 'Emails' );
+	/** First layer, at the left. "Everything" is without the emails and without the Activity log: a plugin that a person switches on is in "Website changes" already. */
+	const PLACES = array( 'all' => 'Everything', 'fixes' => 'Fixes', 'changes' => 'Website changes', /* lane activity */ 'activity' => 'Activity log', 'checks' => 'Checks', 'emails' => 'Emails' );
 
 	/** The same on a phone, where all places stand in one line. */
-	const SHORT = array( 'changes' => 'Changes' );
+	const SHORT = array( 'changes' => 'Changes', /* lane activity */ 'activity' => 'Activity' );
 
 	/** Second layer, on top. */
 	const KINDS = array(
 		'all'     => array(),
 		'fixes'   => array( 'done' => 'Done', 'failed' => 'Did not work', 'undone' => 'Taken back' ),
 		'changes' => array( 'updates' => 'Updates', 'plugins' => 'Plugins', 'people' => 'People', 'files' => 'Files' ),
+		'activity' => GuardNgin_Activity_Page::KINDS, // lane activity
 		'checks'  => array( 'found' => 'New points', 'solved' => 'Only solved' ),
 		'emails'  => array( 'sent' => 'Sent', 'bad' => 'Not sent' ),
 	);
 
 	/** How far back. The first one is for an address without it. */
 	const TIMES = array( '7' => 'Last 7 days', '30' => 'Last 30 days', 'all' => 'All' );
+
+	/** lane 161-clear: so long a change over many requests can take, in seconds. */
+	const LONG = 43200;
 
 	/** So many lines at once, and never more than that on one page. */
 	const STEP = 20;
@@ -68,9 +73,13 @@ class GuardNgin_History {
 		if ( '' !== $at['kind'] ) {
 			$lines = array_values( wp_list_filter( $lines, array( 'kind' => $at['kind'] ) ) );
 		}
+		// lane activity: only its own page reads the table. The others have the number.
+		if ( 'activity' === $at['place'] ) {
+			$lines = self::activity( $since, $at['kind'], $at['who'], $at['before'] );
+		}
 		$side  = array();
 		foreach ( self::PLACES as $place => $name ) {
-			$side[] = array( 'url' => self::url( array( 'place' => $place, 'time' => $at['time'] ) ), 'icon' => self::icon( $place ), 'name' => $name, 'short' => isset( self::SHORT[ $place ] ) ? self::SHORT[ $place ] : '', 'on' => $place === $at['place'], 'count' => count( $lists[ $place ] ) );
+			$side[] = array( 'url' => self::url( array( 'place' => $place, 'time' => $at['time'] ) ), 'icon' => self::icon( $place ), 'name' => $name, 'short' => isset( self::SHORT[ $place ] ) ? self::SHORT[ $place ] : '', 'on' => $place === $at['place'], 'count' => /* lane activity */ 'activity' === $place ? GuardNgin_Activities::count( $since ) : count( $lists[ $place ] ) );
 		}
 		echo '<h1 class="screen-reader-text">History</h1><div class="gn-places gn-hist">' . GuardNgin_UI::side( 'History', $side ) . '<div>' . self::top( $at ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped there.
 		$day = '';
@@ -85,7 +94,8 @@ class GuardNgin_History {
 		echo '' === $day ? '<div class="gn-card gn-empty"><p>' . ( 'all' === $at['time'] ? 'Nothing here.' : 'Nothing here in the last ' . (int) $at['time'] . ' days.' ) . '</p></div>' : '</div></section>';
 		$older = self::older( $at, count( $lines ), $since );
 		echo $older ? '<div class="gn-older"><a class="gn-btn" href="' . esc_url( $older ) . '#gn-older">Show older</a></div>' : '';
-		echo 'emails' === $at['place'] ? '<p class="gn-note">GuardNgin keeps the last ' . (int) GuardNgin_Maillog::MAX . ' emails, and never the text. Of an address it shows only the first letter and the domain.</p>' : '';
+		echo 'emails' === $at['place'] ? '<p class="gn-note">GuardNgin keeps the last ' . (int) GuardNgin_Maillog::MAX . ' emails for ' . (int) GuardNgin_Maillog::DAYS . ' days, and never the text. Of an address it shows only the first letter and the domain.</p>' : '';
+		echo 'activity' === $at['place'] ? '<p class="gn-note">' . esc_html( GuardNgin_Activity_Page::note() ) . '</p>' : ''; // lane activity
 		echo '</div></div>';
 	}
 
@@ -93,7 +103,7 @@ class GuardNgin_History {
 	 * What the address asks for. Everything else counts as not said.
 	 *
 	 * @param array $get $_GET.
-	 * @return array place, kind, time, show.
+	 * @return array place, kind, time, show, who, before.
 	 */
 	private static function asked( $get ) {
 		$say   = static function ( $name ) use ( $get ) {
@@ -105,18 +115,21 @@ class GuardNgin_History {
 			'kind'  => isset( self::KINDS[ $place ][ $say( 'kind' ) ] ) ? $say( 'kind' ) : '',
 			'time'  => isset( self::TIMES[ $say( 'time' ) ] ) ? $say( 'time' ) : '7',
 			'show'  => min( self::MOST, max( self::STEP, (int) $say( 'show' ) ) ),
+			// lane activity: whose work, and only until this time.
+			'who'    => 'activity' === $place && isset( GuardNgin_Activity_Page::WHO[ $say( 'who' ) ] ) ? $say( 'who' ) : '',
+			'before' => 'activity' === $place ? max( 0, (int) $say( 'before' ) ) : 0,
 		);
 	}
 
 	/**
 	 * Address of a part of History. What is as in a new visit is not in it.
 	 *
-	 * @param array $at place, kind, time, show.
+	 * @param array $at place, kind, time, show, who, before.
 	 * @return string
 	 */
 	private static function url( $at ) {
 		$url = GuardNgin_UI::url( 'history' );
-		foreach ( array( 'place' => 'all', 'kind' => '', 'time' => '7', 'show' => self::STEP ) as $name => $usual ) {
+		foreach ( array( 'place' => 'all', 'kind' => '', 'time' => '7', 'show' => self::STEP, /* lane activity */ 'who' => '', 'before' => 0 ) as $name => $usual ) {
 			$url .= isset( $at[ $name ] ) && $usual !== $at[ $name ] ? '&' . $name . '=' . $at[ $name ] : '';
 		}
 		return $url;
@@ -133,6 +146,13 @@ class GuardNgin_History {
 	private static function older( $at, $count, $since ) {
 		if ( $count > $at['show'] ) {
 			return $at['show'] < self::MOST ? self::url( array( 'show' => $at['show'] + self::STEP ) + $at ) : '';
+		}
+		// lane activity: the next part of the table, or further back.
+		if ( 'activity' === $at['place'] ) {
+			if ( GuardNgin_Activity_Page::$more ) {
+				return self::url( array( 'before' => GuardNgin_Activity_Page::$more, 'show' => self::STEP ) + $at );
+			}
+			return $since && GuardNgin_Activities::has_older( $since, GuardNgin_Activity_Page::acts( $at['kind'] ), $at['who'] ) ? self::url( array( 'time' => '7' === $at['time'] ? '30' : 'all' ) + $at ) : '';
 		}
 		$first = array( 'fixes' => GuardNgin_Fixes::LOG, 'changes' => GuardNgin_Events::OPTION, 'checks' => GuardNgin_Runner::HISTORY, 'emails' => GuardNgin_Maillog::OPTION );
 		foreach ( $since ? ( isset( $first[ $at['place'] ] ) ? array( $first[ $at['place'] ] ) : array_slice( $first, 0, 3 ) ) : array() as $option ) {
@@ -154,11 +174,19 @@ class GuardNgin_History {
 	private static function top( $at ) {
 		$html = '<h2' . ( self::KINDS[ $at['place'] ] ? ' class="screen-reader-text"' : '' ) . '>' . esc_html( self::PLACES[ $at['place'] ] ) . '</h2>';
 		foreach ( self::KINDS[ $at['place'] ] ? array( '' => 'All' ) + self::KINDS[ $at['place'] ] : array() as $kind => $name ) {
-			$html .= '<a class="gn-chip" href="' . esc_url( self::url( array( 'place' => $at['place'], 'kind' => $kind, 'time' => $at['time'] ) ) ) . '"' . ( $kind === $at['kind'] ? ' aria-current="true"' : '' ) . '>' . esc_html( $name ) . '</a>';
+			$html .= '<a class="gn-chip" href="' . esc_url( self::url( array( 'place' => $at['place'], 'kind' => $kind, 'time' => $at['time'], 'who' => $at['who'] ) ) ) . '"' . ( $kind === $at['kind'] ? ' aria-current="true"' : '' ) . '>' . esc_html( $name ) . '</a>';
 		}
 		$html .= '<form class="gn-when" method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '">';
 		foreach ( array( 'page' => GuardNgin_UI::MENU, 'tab' => 'history', 'place' => 'all' === $at['place'] ? '' : $at['place'], 'kind' => $at['kind'] ) as $name => $value ) {
 			$html .= '' === $value ? '' : '<input type="hidden" name="' . $name . '" value="' . esc_attr( $value ) . '">';
+		}
+		// lane activity
+		if ( 'activity' === $at['place'] ) {
+			$html .= '<select name="who" aria-label="Who">';
+			foreach ( GuardNgin_Activity_Page::WHO as $who => $name ) {
+				$html .= '<option value="' . $who . '"' . ( $who === $at['who'] ? ' selected' : '' ) . '>' . esc_html( $name ) . '</option>';
+			}
+			$html .= '</select>';
 		}
 		$html .= '<select name="time" aria-label="How far back">';
 		foreach ( self::TIMES as $time => $name ) {
@@ -190,11 +218,13 @@ class GuardNgin_History {
 				$changes[] = $e;
 			}
 		}
+		$done       = self::fixes( $fixes, $events, $log, $since );
 		$out        = array(
-			'fixes'   => self::fixes( $fixes, $events, $log, $since ),
-			'changes' => self::changes( $changes ),
+			'fixes'   => self::once( $done ),
+			'changes' => self::changes( self::others( $changes, $done ) ), // lane 161-clear
 			'checks'  => self::checks( $points, $since ),
 			'emails'  => self::emails( $since ),
+			'activity' => array(), // lane activity: see show().
 		);
 		$out['all'] = array_merge( $out['fixes'], $out['changes'], $out['checks'] );
 		foreach ( $out as $place => $lines ) {
@@ -260,6 +290,92 @@ class GuardNgin_History {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * lane 161-clear: a fix that switches a plugin on or off has its own line, with Undo. So the same change is not a second line under
+	 * "Website changes". Only when GuardNgin did it, and when that line names the plugin: what stands nowhere else stays.
+	 *
+	 * @param array $events Changes, newest first.
+	 * @param array $fixes  Lines of the fixes.
+	 * @return array Changes that no fix says.
+	 */
+	private static function others( $events, $fixes ) {
+		$said = array();
+		foreach ( $fixes as $f ) {
+			$d    = $f['data'];
+			$l    = isset( $d['line'] ) ? $d['line'] : array( 'fix' => $d['id'], 'message' => $d['title'] . ' ' . GuardNgin_Events::more( $d ), 'undone' => 0 );
+			$all  = GuardNgin_Fixes::all();
+			$text = $l['message'] . ' ' . ( isset( $all[ $l['fix'] ] ) ? $all[ $l['fix'] ]['title'] : '' );
+			foreach ( array_filter( array( $f['time'], (int) $l['undone'] ) ) as $time ) {
+				$said[] = array( $time, $text );
+			}
+		}
+		return array_values( array_filter( $events, static function ( $e ) use ( $said ) {
+			$names = isset( self::PLUGINS[ $e['id'] ] ) && ! empty( $e['data']['own'] ) && ! isset( $e['data']['found'] ) ? self::called( $e ) : array();
+			foreach ( $names ? $said : array() as $x ) {
+				// The line has the time of its start or of its end, and a long change takes hours.
+				if ( abs( $e['time'] - $x[0] ) <= self::LONG && str_ireplace( $names, '', $x[1] ) !== $x[1] ) {
+					return false;
+				}
+			}
+			return true;
+		} ) );
+	}
+
+	/**
+	 * lane 161-clear: how a fix can call the plugin of an event. "Wordfence Security" is Wordfence there, and nobody writes the whole name of
+	 * "All-In-One Security (AIOS) - Security and Firewall".
+	 *
+	 * @param array $e Event.
+	 * @return string[] Names.
+	 */
+	private static function called( $e ) {
+		list( $name, $folder ) = self::name( $e );
+		$out = array( $name, trim( (string) preg_replace( '~\s*(?:\(|:| [-\x{2013}\x{2014}|] ).*$~su', '', $name ) ) );
+		foreach ( array_merge( array_values( GuardNgin_Standard_Install::PLUGINS ), array_values( GuardNgin_Security_Swap::PLUGINS ) ) as $p ) {
+			if ( dirname( $p['file'] ) === $folder ) {
+				$out[] = $p['name'];
+			}
+		}
+		return array_values( array_filter( $out, 'strlen' ) );
+	}
+
+	/**
+	 * lane 161-clear: what does not work again and again for the same reason is one line, with the last time. Something else about the same
+	 * fix in between, such as one that worked, begins a new one.
+	 *
+	 * @param array $lines Lines of the fixes.
+	 * @return array
+	 */
+	private static function once( $lines ) {
+		$out  = array();
+		$last = array(); // Fix => place in $out, and what it said.
+		$n    = array_keys( $lines );
+		array_multisort( array_column( $lines, 'time' ), SORT_DESC, $n, $lines );
+		foreach ( $lines as $line ) {
+			$d   = $line['data'];
+			$id  = isset( $d['line'] ) ? $d['line']['fix'] : $d['id'];
+			$say = 'failed' === $line['kind'] ? ( isset( $d['line'] ) ? $d['line']['message'] : GuardNgin_Events::more( $d ) ) : '';
+			if ( '' !== $say && isset( $last[ $id ] ) && $last[ $id ][1] === $say ) {
+				$out[ $last[ $id ][0] ]['data']['tries'][] = $line['time'];
+				continue;
+			}
+			$last[ $id ] = array( count( $out ), $say );
+			'' === $say || $line['data']['tries'] = array( $line['time'] );
+			$out[] = $line;
+		}
+		return $out;
+	}
+
+	/**
+	 * How often something was tried, for its line.
+	 *
+	 * @param array $d Data of a line.
+	 * @return string With a space before it. Empty = once.
+	 */
+	private static function tries( $d ) {
+		return isset( $d['tries'] ) && count( $d['tries'] ) > 1 ? ' Tried ' . count( $d['tries'] ) . ' times since ' . GuardNgin_UI::date( min( $d['tries'] ) ) . '.' : '';
 	}
 
 	/**
@@ -446,6 +562,37 @@ class GuardNgin_History {
 	}
 
 	/**
+	 * lane activity: who logged in, and who changed what.
+	 *
+	 * @param int    $since  Only from this time on.
+	 * @param string $kind   Filter, may be empty.
+	 * @param string $who    Whose work, may be empty.
+	 * @param int    $before Only until this time, 0 = now.
+	 * @return array Lines.
+	 */
+	private static function activity( $since, $kind = '', $who = '', $before = 0 ) {
+		$out = array();
+		foreach ( GuardNgin_Activity_Page::lines( $since, $kind, $who, $before, self::MOST, self::NEAR ) as $l ) {
+			$out[] = self::line( $l['time'], 'activity', $l['kind'], 'say_activity', $l['data'] );
+		}
+		return $out;
+	}
+
+	/**
+	 * lane activity: the words of such a line.
+	 *
+	 * @param array $rows Lines of the table.
+	 * @return array title, note, flag, list, key.
+	 */
+	private static function say_activity( $rows ) {
+		$say = GuardNgin_Activity_Page::say( $rows );
+		foreach ( $say['rows'] as $one ) {
+			$say['list'][] = '<li>' . self::time( $one['time'] ) . '<span>' . esc_html( $one['text'] ) . '</span></li>';
+		}
+		return $say + array( 'key' => $rows[0]['id'] );
+	}
+
+	/**
 	 * One line of the page.
 	 *
 	 * @param array $line Line.
@@ -462,7 +609,7 @@ class GuardNgin_History {
 			return '<div class="gn-row"' . GuardNgin_Works::data( $x['key'], $x ) . '>' . self::time( $line['time'], $here ? ' id="gn-older"' : '' ) . GuardNgin_UI::ic( 'checks' ) . '<span class="gn-who"><b>' . ( 'all' === $at['place'] ? '<span class="screen-reader-text">' . esc_html( self::PLACES[ $line['place'] ] ) . ': </span>' : '' ) . esc_html( $say['title'] ) . GuardNgin_Works::flag( $x ) . '</b> ' . GuardNgin_Works::say( $x, $say['note'] ) . '</span>' . $say['end'] . '</div>';
 		}
 		$head = self::time( $line['time'], $here ? ' id="gn-older"' : '' ) . self::drawing( $line, $say['flag'] ) . '<span class="gn-who"><b>' . ( 'all' === $at['place'] ? '<span class="screen-reader-text">' . esc_html( self::PLACES[ $line['place'] ] ) . ': </span>' : '' ) . esc_html( $say['title'] ) . self::flag( $say['flag'] ) . '</b>' . ( '' === $say['note'] ? '' : ' <span>' . esc_html( $say['note'] ) . '</span>' ) . '</span>';
-		return $say['list'] ? GuardNgin_UI::fold( $line['place'] . '-' . $line['time'], $head, '<ul class="gn-lines">' . implode( '', $say['list'] ) . '</ul>' ) : '<div class="gn-row">' . $head . $say['end'] . '</div>';
+		return $say['list'] ? GuardNgin_UI::fold( $line['place'] . '-' . ( isset( $say['key'] ) ? $say['key'] : $line['time'] ), $head, '<ul class="gn-lines">' . implode( '', $say['list'] ) . '</ul>' ) : '<div class="gn-row">' . $head . $say['end'] . '</div>';
 	}
 
 	/**
@@ -502,7 +649,7 @@ class GuardNgin_History {
 			return array( 'title' => $own, 'flag' => 'Not finished', 'note' => ( $l['more'] ? GuardNgin_Words::plain( $l['more'] ) : $text ) . $by, 'end' => $l['ok'] ? self::undo( $l, $own ) : '' );
 		}
 		if ( ! $l['ok'] ) {
-			return array( 'title' => $own, 'flag' => 'Did not work', 'note' => $text . $by );
+			return array( 'title' => $own, 'flag' => 'Did not work', 'note' => $text . self::tries( $x ) . $by );
 		}
 		list( $title, $note ) = self::sentence( $own, $text );
 		return array( 'title' => $title, 'note' => trim( $note . $by ), 'end' => self::undo( $l, $own ) );
@@ -548,7 +695,7 @@ class GuardNgin_History {
 	private static function say_fix_event( $e ) {
 		$bad = isset( $e['data']['ok'] ) && ! $e['data']['ok'];
 		$who = isset( $e['data']['by'] ) && 'automatic' !== $e['data']['by'] ? (string) $e['data']['by'] : $e['user'];
-		return array( 'title' => GuardNgin_Words::plain( preg_replace( '~\. This did not work$~', '', $e['title'] ) ), 'flag' => $bad ? 'Did not work' : '', 'note' => trim( GuardNgin_Words::plain( GuardNgin_Events::more( $e ) ) . ( '' === $who ? '' : ' By ' . $who . '.' ) ) );
+		return array( 'title' => GuardNgin_Words::plain( preg_replace( '~\. This did not work$~', '', $e['title'] ) ), 'flag' => $bad ? 'Did not work' : '', 'note' => trim( GuardNgin_Words::plain( GuardNgin_Events::more( $e ) ) . self::tries( $e ) . ( '' === $who ? '' : ' By ' . $who . '.' ) ) );
 	}
 
 	/**
@@ -755,7 +902,7 @@ class GuardNgin_History {
 	 * @return string SVG.
 	 */
 	private static function icon( $place ) {
-		$all = array( 'emails' => 'maillog', 'changes' => 'email' ); // An envelope, and a globe for the website.
+		$all = array( 'emails' => 'maillog', 'changes' => 'email', /* lane activity */ 'activity' => 'person' ); // An envelope, and a globe for the website.
 		return GuardNgin_UI::ic( isset( $all[ $place ] ) ? $all[ $place ] : $place );
 	}
 
@@ -771,6 +918,9 @@ class GuardNgin_History {
 		$not = array( 'Did not work' => 'close', 'Not finished' => 'checks' );
 		if ( 'fixes' === $line['place'] && isset( $not[ $flag ] ) ) {
 			return GuardNgin_UI::ic( $not[ $flag ] );
+		}
+		if ( 'activity' === $line['place'] ) { // lane activity
+			return GuardNgin_Activity_Page::icon( $line['data'][0] );
 		}
 		if ( 'changes' !== $line['place'] ) {
 			return self::icon( $line['place'] );

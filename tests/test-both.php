@@ -488,6 +488,22 @@ group( 'both: never at the same time', static function () {
 	holes_round();
 	GuardNgin_Update_Holes::waits();
 	same( 'hour: WooCommerce would be next', 'woocommerce/woocommerce.php', GuardNgin_Update_Plan::next()['name'] );
+	// lane https-only: a change of the security plugin waits for it, and says so. Not for one that had its nights.
+	$keep = $GLOBALS['options'];
+	$wf   = static function () {
+		GuardNgin_Update_Holes::forget();
+		$GLOBALS['options']['active_plugins'][] = 'wordfence/wordfence.php';
+		return array( GuardNgin_Fixes::hole_first(), preg_match( '~in (the next night|a night after the update of WooCommerce, because that update closes a known hole)\. ~', GuardNgin_Security_Swap::points()[0]['detail'], $m ) ? $m[1] : GuardNgin_Security_Swap::points()[0] );
+	};
+	same( 'hour: the change of a plugin waits for it, and the point says so', array( 'WooCommerce', 'a night after the update of WooCommerce, because that update closes a known hole' ), $wf() );
+	$GLOBALS['options'] = $keep;
+	$GLOBALS['options'][ GuardNgin_Update_Holes::OPTION ]['start'] = time() - 60 * DAY_IN_SECONDS;
+	foreach ( $GLOBALS['options'][ GuardNgin_Update_Holes::OPTION ]['files'] as $f => $x ) {
+		$GLOBALS['options'][ GuardNgin_Update_Holes::OPTION ]['files'][ $f ]['first'] = time() - 60 * DAY_IN_SECONDS;
+	}
+	same( 'hour: it had many nights and did not go, so nothing waits for it', array( '', 'the next night' ), $wf() );
+	$GLOBALS['options'] = $keep;
+	GuardNgin_Update_Holes::forget();
 	both_job( array( 'state' => 'done', 'done' => time() - 50 * MINUTE_IN_SECONDS ) );
 	same( 'hour: something was deleted before it, so it waits', array( GuardNgin_Update_Calm::AGAIN, false ), $work() );
 	both_job( array( 'state' => 'done', 'done' => time() - 61 * MINUTE_IN_SECONDS ) );

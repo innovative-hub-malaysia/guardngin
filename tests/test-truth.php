@@ -638,7 +638,7 @@ group( 'truth: a person closes a sign that nobody can look at any more', static 
 	$later();
 	$round( $never );
 	// So many logins that the line about the button is not in the list any more.
-	for ( $n = 0; $n < 310; $n++ ) {
+	for ( $n = 0; $n < GuardNgin_Events::MAX_CHANGES['info'] + 10; $n++ ) {
 		GuardNgin_Events::add( 'login', 'l' . $n, 'info', 'x' );
 	}
 	same( 'close: a flood of small news', array(), $news( 'watch-repaired' ) );

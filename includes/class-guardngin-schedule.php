@@ -21,7 +21,8 @@ class GuardNgin_Schedule {
 	 * Option: day and calls = how often the website called itself on this day; usual = seconds of its usual answer, took =
 	 * of its last one, good = when that was as usual; since = another website of this server works since then, and a check waits for it;
 	 * bad = when its last answer was not good, code = that answer: 0 = none, 200 to 499 = it came, but slower than usual;
-	 * seen = when this version first saw a round that an older one began.
+	 * seen = when this version first saw a round that an older one began;
+	 * until = the slow chain sleeps until then, asked = when it called, missed = so many of its calls started nothing, see slowly().
 	 */
 	const CHAIN = 'guardngin_chain';
 
@@ -30,9 +31,26 @@ class GuardNgin_Schedule {
 
 	/**
 	 * Seconds between two parts, together with the look at the website. GuardNgin never waits longer than this in a request,
-	 * because visitors need its place. A part of the old pictures is not longer either, so half of the time is free.
+	 * because visitors need its place. The only exception is slowly(). A part of the old pictures is not longer either, so half of the time is free.
 	 */
 	const BREATH = 2;
+
+	/** lane quiet-wait: a round that waits for a change looks again after so many seconds, or later. */
+	const LOOK = 30;
+
+	/**
+	 * lane quiet-wait: seconds between two steps of the slow chain, see slowly(): at least, at least on a slow website, and at most. No request
+	 * sleeps longer than GAP: many servers end a request after 30 seconds.
+	 */
+	const GAP      = 15;
+	const GAP_SLOW = 30;
+	const GAP_MOST = 60;
+
+	/** lane quiet-wait: a request that sleeps for the slow chain is not older than this at its end, together with the work that it has done before. */
+	const GAP_AGE = 25;
+
+	/** lane quiet-wait: a round waits so long for a change, and then goes on without it. It stands here because the command line asks halted() without the checks. */
+	const HELD = 30 * MINUTE_IN_SECONDS;
 
 	/** The website is slower than usual: go on after this time. */
 	const REST = 10 * MINUTE_IN_SECONDS;
@@ -1024,6 +1042,11 @@ class GuardNgin_Schedule {
 			return;
 		}
 		self::follow();
+		$chain = self::chain();
+		if ( self::is_resting( $chain ) ) {
+			self::at( self::PART, $chain['until'] ); // lane quiet-wait: this request only sleeps for the next part of the gap.
+			return;
+		}
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
 			self::go( $lock );
@@ -1112,6 +1135,7 @@ class GuardNgin_Schedule {
 		if ( ! self::can_follow() ) {
 			return false;
 		}
+		self::heard(); // lane quiet-wait: now, because PHP can be killed in the work.
 		$call = $call ? $call : GuardNgin_Quiet::hook( array( __CLASS__, 'call' ) );
 		remove_action( 'shutdown', $call, PHP_INT_MAX );
 		add_action( 'shutdown', $call, PHP_INT_MAX );
@@ -1175,7 +1199,7 @@ class GuardNgin_Schedule {
 	 *
 	 * Nobody waits here for a part that comes later. Then it stands in the list of WordPress, and the next visitor or
 	 * the next call of wp-cron.php starts it. Every waiting request would take a place from visitors, on a small server the
-	 * only one.
+	 * only one. Only while a round waits for a change one request does that, see slowly().
 	 */
 	public static function call() {
 		$start = microtime( true );
@@ -1184,7 +1208,13 @@ class GuardNgin_Schedule {
 		$long  = ! $on && self::is_changing();
 		// may() found another request of this website at work. Is that one gone now?
 		GuardNgin_Lock::is_mine() && GuardNgin_Lock::pool();
-		$due   = $on || $long || GuardNgin_Lock::pooled() ? self::due( GuardNgin_Pace::wait() ) : array();
+		$slow  = ! $on && self::is_slowly(); // lane quiet-wait
+		$due   = $on || $long || GuardNgin_Lock::pooled() ? self::due( $slow ? 0 : GuardNgin_Pace::wait() ) : array();
+		if ( $slow && ! $due ) {
+			GuardNgin_Lock::leave_pool();
+			self::slowly();
+			return;
+		}
 		if ( ! $due || self::timer_is_busy() || ! self::one_more() ) {
 			GuardNgin_Lock::leave_pool();
 			return;
@@ -1210,6 +1240,7 @@ class GuardNgin_Schedule {
 				GuardNgin_Lock::leave_pool();
 				return;
 			}
+			$slow && GuardNgin_Lock::end_turn(); // lane quiet-wait: this one goes on at once, and the one that sleeps leaves in this breath.
 			self::nap( self::BREATH - ( microtime( true ) - $start ), true );
 			$due = self::due( GuardNgin_Pace::wait() );
 		} else {
@@ -1219,12 +1250,95 @@ class GuardNgin_Schedule {
 			GuardNgin_Lock::leave_pool();
 			return;
 		}
+		self::post( $due );
+	}
+
+	/**
+	 * Call wp-cron.php for these timers. It does not wait for the answer.
+	 *
+	 * @param array $due   Timers.
+	 * @param int   $asked lane quiet-wait: see heard().
+	 */
+	private static function post( $due, $asked = 0 ) {
 		foreach ( $due as $hook ) {
 			wp_next_scheduled( $hook ) > time() && self::at( $hook, time() );
 		}
 		// Until the next request has it, no other website gets in between.
 		GuardNgin_Lock::leave_pool( 20 );
-		wp_remote_post( site_url( 'wp-cron.php' ), array( 'timeout' => 1, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+		wp_remote_post( site_url( $asked ? 'wp-cron.php?guardngin=' . $asked : 'wp-cron.php' ), array( 'timeout' => 1, 'blocking' => false, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- a filter of WordPress.
+	}
+
+	/**
+	 * lane quiet-wait: the slow chain. A round waits for a change, and the next step of that change comes only in some seconds or minutes. At night
+	 * nobody visits most websites, and many servers have no timer of their own. Then the change would stand still in the middle until the
+	 * morning. A call at a later time needs a PHP that sleeps until then: WordPress has no other clock. That takes one place from the visitors, so
+	 * it is done only here: while a change is at work, one request at a time, at most until HELD, and with long gaps, because each call
+	 * loads all of WordPress. On a slow website the gaps are longer: there PHP has the fewest places. No request sleeps longer than GAP, because
+	 * many servers end a request after 30 seconds, and then nobody would call. In a longer gap one request after the other sleeps for a part of it.
+	 *
+	 * When the calls start nothing, the website cannot call itself. Then nobody sleeps for it, and the visitors start the steps.
+	 */
+	private static function slowly() {
+		$chain = self::chain();
+		$ago   = time() - $chain['asked'];
+		if ( $chain['asked'] && $ago >= 0 && $ago < DAY_IN_SECONDS ) {
+			// Nobody has answered this call yet, see heard(). One can go wrong, because PHP was killed in it. After two it is tried again in a day.
+			if ( $ago < 10 || $chain['missed'] ) {
+				return;
+			}
+			self::keep( array( 'missed' => 1, 'asked' => 0 ) );
+		}
+		$now   = time();
+		$weak  = GuardNgin_Pace::is_slow();
+		$until = $chain['until'];
+		if ( ! self::is_resting( $chain ) ) {
+			$hook  = self::change();
+			$next  = wp_next_scheduled( $hook );
+			$until = $now + max( $weak ? self::GAP_SLOW : self::GAP, min( self::GAP_MOST, $next ? $next - $now : 0 ) );
+			$until = max( $now + 1, min( $until, self::last_look() ) );
+		}
+		$age   = max( 0, $now - ( empty( $_SERVER['REQUEST_TIME'] ) ? $now : (int) $_SERVER['REQUEST_TIME'] ) );
+		$sleep = min( $until - $now, self::GAP, max( 1, self::GAP_AGE - $age ) ); // A step can have needed 20 seconds.
+		$turn  = GuardNgin_Lock::turn( $sleep );
+		if ( ! $turn ) {
+			return; // Another request sleeps, and that one calls.
+		}
+		if ( $until !== $chain['until'] ) {
+			self::keep( array( 'until' => $until ) );
+			$weak && $next && $next < $until && self::at( $hook, $until ); // The calls in between do not start it.
+		}
+		self::timer_is_busy(); // Takes away the mark of this request, when a job died in it.
+		for ( $left = $sleep; $left > 0; $left -= self::BREATH ) {
+			self::nap( min( self::BREATH, $left ) );
+			if ( ! GuardNgin_Lock::has_turn( $turn ) ) {
+				return; // Another request has gone on with the change.
+			}
+		}
+		GuardNgin_Lock::end_turn();
+		// This request has slept: everything that it knew is old.
+		if ( GuardNgin_Plugin_List::gone() || ! self::is_held() || self::timer_is_busy() || ! self::one_more() ) {
+			return;
+		}
+		$due   = self::due();
+		$asked = time();
+		self::keep( array( 'asked' => $asked ) );
+		self::post( $due ? $due : array( self::PART ), $asked );
+	}
+
+	/** lane quiet-wait: was this request started by a call of slowly()? Then the website can call itself. */
+	private static function heard() {
+		$asked = isset( $_GET['guardngin'] ) && is_string( $_GET['guardngin'] ) ? (int) $_GET['guardngin'] : 0; // phpcs:ignore WordPress.Security -- only compared with a time.
+		$asked && self::chain()['asked'] === $asked && self::keep( array( 'asked' => 0, 'missed' => 0 ) );
+	}
+
+	/**
+	 * lane quiet-wait: is this moment in a gap of the slow chain? Then the request that was called only sleeps for the next part of it.
+	 *
+	 * @param array $chain See chain().
+	 * @return bool
+	 */
+	private static function is_resting( $chain ) {
+		return $chain['until'] > time() && $chain['until'] <= time() + self::GAP_MOST && self::is_slowly();
 	}
 
 	/**
@@ -1303,7 +1417,7 @@ class GuardNgin_Schedule {
 	 */
 	private static function chain() {
 		$chain = GuardNgin_Lock::fresh( self::CHAIN );
-		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0, 'bad' => 0, 'code' => 0, 'seen' => 0, 'rests' => 0 );
+		return ( is_array( $chain ) ? $chain : array() ) + array( 'day' => '', 'calls' => 0, 'usual' => 0, 'took' => 0, 'good' => 0, 'since' => 0, 'alone' => 0, 'bad' => 0, 'code' => 0, 'seen' => 0, 'rests' => 0, 'until' => 0, 'asked' => 0, 'missed' => 0 );
 	}
 
 	/**
@@ -1407,7 +1521,8 @@ class GuardNgin_Schedule {
 			return '';
 		}
 		// A wait that is allowed is no standing still. What comes after it is. In the middle of a wait a part for a change can have come, see may().
-		if ( max( $on, $chain['since'] + self::WAIT ) > time() - self::STILL ) {
+		$held = isset( $round['waits'] ) ? (int) $round['waits'] + self::HELD : 0; // lane quiet-wait: so long it may wait for a change.
+		if ( max( $on, $held, $chain['since'] + self::WAIT ) > time() - self::STILL ) {
 			return '';
 		}
 		if ( $round['started'] < time() - self::HALTED ) {
@@ -1465,6 +1580,71 @@ class GuardNgin_Schedule {
 	}
 
 	/**
+	 * lane quiet-wait: does the round wait for a change that has a timer of its own?
+	 *
+	 * @return bool
+	 */
+	private static function is_held() {
+		$round = GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		return is_array( $round ) && isset( $round['waits'] );
+	}
+
+	/**
+	 * lane quiet-wait: when does a round look again that waits for a change? When the next step of that change is planned, and not sooner than
+	 * LOOK. Each look is a request of its own, and with one every two seconds a slow server had no PHP left for visitors. The timer of WordPress
+	 * starts it, or slowly(), and the end of the change does, see wake(). When that timer is gone, or PHP was killed in the change, this one
+	 * still comes.
+	 *
+	 * @return int Unix time.
+	 */
+	private static function look_at() {
+		$next = wp_next_scheduled( self::change() );
+		return max( time() + self::LOOK, min( $next ? $next : time() + 2 * MINUTE_IN_SECONDS, self::last_look() ) );
+	}
+
+	/**
+	 * lane quiet-wait: the timer of the change that is at work.
+	 *
+	 * @return string
+	 */
+	private static function change() {
+		self::read_timers();
+		return GuardNgin_Standard::busy() ? GuardNgin_Standard_Timer::OPEN : ( GuardNgin_Security_Swap::holds() ? GuardNgin_Security_Swap::HOOK : GuardNgin_Cache_Swap::HOOK );
+	}
+
+	/**
+	 * lane quiet-wait: from when on does the round wait no more?
+	 *
+	 * @return int Unix time.
+	 */
+	private static function last_look() {
+		$round = GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		return ( isset( $round['waits'] ) ? (int) $round['waits'] : time() ) + self::HELD + 1;
+	}
+
+	/**
+	 * lane quiet-wait: does the round wait at this moment, and may it wait longer?
+	 *
+	 * @return bool
+	 */
+	private static function is_slowly() {
+		return self::is_held() && self::last_look() > time() && '' !== GuardNgin_Standard::at_work();
+	}
+
+	/**
+	 * lane quiet-wait: a timed job of a change runs. When a round waits for it, the next step or the round comes after this request, also when
+	 * nobody opens the website: the change goes on with call(), and after its last step the round comes at once. Called at the start of these
+	 * jobs, because some of them leave early, and after each step, without the lock.
+	 */
+	public static function wake() {
+		if ( ! self::is_held() ) {
+			return;
+		}
+		'' === GuardNgin_Standard::at_work() && self::at( self::PART, time() );
+		self::follow();
+	}
+
+	/**
 	 * Work with the lock.
 	 *
 	 * @param string $lock Lock.
@@ -1479,11 +1659,24 @@ class GuardNgin_Schedule {
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
 		self::at( self::PART, time() + 2 * MINUTE_IN_SECONDS );
 		// lane memory: with too little of it the round breaks off again and again, so that comes before every check.
-		$done = GuardNgin_Memory::before_round() ? false : GuardNgin_Runner::work();
+		// lane round-dies: when PHP stops there again and again, the round goes on without it.
+		$room = static function () {
+			return GuardNgin_Memory::before_round();
+		};
+		$done = GuardNgin_Stops::guard( 'memory', $room, false ) ? false : GuardNgin_Runner::work();
+		GuardNgin_Stops::end();
+		if ( GuardNgin_Stops::$broke ) {
+			// An error ended the work. The next part comes at the time that was planned above, as after a request that was stopped.
+			GuardNgin_Job::clock( null );
+			GuardNgin_Lock::give( $lock );
+			return;
+		}
 		self::at( self::PART, 0 );
 		if ( ! $done && GuardNgin_Steps::going() ) {
 			// A change waits for its test.
 			wp_schedule_single_event( time(), self::PART );
+		} elseif ( ! $done && GuardNgin_Runner::$waits ) {
+			self::at( self::PART, self::look_at() ); // lane quiet-wait
 		} elseif ( ! $done ) {
 			wp_schedule_single_event( time() + self::BREATH, self::PART );
 		} elseif ( ! wp_next_scheduled( GuardNgin_Pictures::NIGHT ) ) {

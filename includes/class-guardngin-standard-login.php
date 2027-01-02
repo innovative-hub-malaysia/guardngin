@@ -67,6 +67,11 @@ class GuardNgin_Standard_Login extends GuardNgin_Standard_Profile {
 		return $why ? $why : ( is_multisite() ? 'In a network of websites a person moves the login address.' : '' );
 	}
 
+	/** Lane aios-list. */
+	public static function prepare() {
+		GuardNgin_Standard_Aios::fill();
+	}
+
 	/**
 	 * The last part of the login address, as WPS Hide Login has it.
 	 *
@@ -96,7 +101,8 @@ class GuardNgin_Standard_Login extends GuardNgin_Standard_Profile {
 	 */
 	private static function less() {
 		$all = GuardNgin_Lock::fresh( GuardNgin_Standard_Aios::OPTION );
-		if ( ! is_array( $all ) || ! array_key_exists( GuardNgin_Standard_Aios::START . self::REDIRECT, $all ) ) {
+		// lane aios-list: a list that is too short is filled right before the work, see prepare(). It says nothing about the version.
+		if ( ( ! is_array( $all ) || ! array_key_exists( GuardNgin_Standard_Aios::START . self::REDIRECT, $all ) ) && ! GuardNgin_Standard_Aios::can_fill() ) {
 			return 'This version of All-In-One Security has no setting for that page.';
 		}
 		if ( 'other' === self::read( array( 'redirect' ) )['redirect'] ) {

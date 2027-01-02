@@ -16,6 +16,7 @@ class GuardNgin_Maillog {
 
 	const OPTION = 'guardngin_mail_log';
 	const MAX    = 200;
+	const DAYS   = 90; // lane activity
 
 	/**
 	 * True while GuardNgin sends its own email.
@@ -303,6 +304,16 @@ class GuardNgin_Maillog {
 	 */
 	public static function all() {
 		$log = get_option( self::OPTION, array() );
-		return is_array( $log ) ? $log : array();
+		// lane activity: not longer than that.
+		return is_array( $log ) ? array_values( array_filter( $log, static function ( $l ) {
+			return $l['time'] >= time() - self::DAYS * DAY_IN_SECONDS;
+		} ) ) : array();
+	}
+
+	/** lane activity: the night takes out what is too old, also when no new email comes. */
+	public static function tidy() {
+		$is = get_option( self::OPTION, array() );
+		$to = self::all();
+		is_array( $is ) && count( $to ) < count( $is ) && update_option( self::OPTION, $to, false );
 	}
 }

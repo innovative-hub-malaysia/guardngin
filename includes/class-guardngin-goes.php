@@ -53,6 +53,9 @@ class GuardNgin_Goes {
 	/** A backup must be younger than this. */
 	const FRESH = 8;
 
+	/** lane whole: nobody knows yet whether the newest backup is good. No new one is needed for that, only the next check. */
+	const COMPARES = 'GuardNgin still compares the newest backup with the files of the website';
+
 	/** A point for each group: what it is => its name in the point and in the fix "Keep". */
 	const GROUPS = array( 'manager' => 'managers', 'off' => 'plugins', 'unneeded' => 'unneeded', 'theme' => 'themes', /* lane security-switch */ 'security' => 'security', /* lane cache-only */ 'cache' => 'caches' );
 
@@ -897,6 +900,10 @@ class GuardNgin_Goes {
 			if ( $time < time() - self::FRESH * DAY_IN_SECONDS ) {
 				$why = 'the newest complete backup is of ' . wp_date( 'j F Y', $time ) . ', and it must be younger than ' . self::FRESH . ' days';
 				break; // The newest one comes first.
+			}
+			if ( $set['names']['open'] ) { // lane whole
+				$bad = self::COMPARES;
+				continue;
 			}
 			$is = GuardNgin_Goes_Set::wrong( $time );
 			if ( '' === $is ) {

@@ -242,13 +242,7 @@ class GuardNgin_Goes_Set {
 		if ( GuardNgin_Clean_Files::written( $full, $all ) - GuardNgin_Goes::$older >= $time ) {
 			return 'somebody wrote into it after the backup';
 		}
-		$list = defined( 'UPDRAFT_DEFAULT_UPLOADS_EXCLUDE' ) ? UPDRAFT_DEFAULT_UPLOADS_EXCLUDE : self::OUT;
-		$list = array_filter( array_map( 'trim', explode( ',', (string) get_option( 'updraft_include_uploads_exclude', $list ) ) ), 'strlen' );
-		if ( defined( 'UPDRAFTPLUS_EXCLUDE_EXTENSIONS' ) ) {
-			foreach ( explode( ',', UPDRAFTPLUS_EXCLUDE_EXTENSIONS ) as $end ) {
-				$list[] = 'ext:' . trim( $end );
-			}
-		}
+		$list = self::rules(); // lane whole
 		// The folder itself, each folder above it, and everything in it.
 		$name  = trim( substr( $full, strlen( $base ) ), '/' );
 		$names = array();
@@ -261,18 +255,53 @@ class GuardNgin_Goes_Set {
 			}
 		}
 		foreach ( $names as $one => $is_dir ) {
-			$one = (string) $one;
-			foreach ( $list as $rule ) {
-				if ( self::fits( $rule, $one, $is_dir ) ) {
-					return 'UpdraftPlus leaves it out of the backup: ' . GuardNgin_Text::short( $rule );
-				}
-			}
-			if ( $is_dir ? is_file( $base . '/' . $one . '/.donotbackup' ) || apply_filters( 'updraftplus_exclude_directory', false, $base . '/' . $one, 'uploads/' . $one ) : apply_filters( 'updraftplus_exclude_file', false, $base . '/' . $one ) ) {
-				return 'UpdraftPlus leaves it out of the backup';
+			$why = self::skips( $list, 'uploads', $base, (string) $one, $is_dir ); // lane whole
+			if ( '' !== $why ) {
+				return $why;
 			}
 		}
 		return '';
 	}
+
+	// lane whole: rules(), skips(). Out of left_out(), also for GuardNgin_Backup_Names.
+	/**
+	 * What UpdraftPlus leaves out of a part.
+	 *
+	 * @param string $part uploads, plugins or themes. Only for uploads there is a field on its page.
+	 * @return string[]
+	 */
+	public static function rules( $part = 'uploads' ) {
+		$list = defined( 'UPDRAFT_DEFAULT_UPLOADS_EXCLUDE' ) ? UPDRAFT_DEFAULT_UPLOADS_EXCLUDE : self::OUT;
+		$list = 'uploads' === $part ? explode( ',', (string) get_option( 'updraft_include_uploads_exclude', $list ) ) : (array) apply_filters( 'updraftplus_include_' . $part . '_exclude', array() );
+		$list = array_filter( array_map( 'trim', $list ), 'strlen' );
+		if ( defined( 'UPDRAFTPLUS_EXCLUDE_EXTENSIONS' ) ) {
+			foreach ( explode( ',', UPDRAFTPLUS_EXCLUDE_EXTENSIONS ) as $end ) {
+				$list[] = 'ext:' . trim( $end );
+			}
+		}
+		return $list;
+	}
+
+	/**
+	 * Does UpdraftPlus leave this one out? Only it is asked about, not the folders above it.
+	 *
+	 * @param string[] $list   See rules().
+	 * @param string   $part   uploads, plugins or themes.
+	 * @param string   $base   Folder of this part.
+	 * @param string   $one    Path in it.
+	 * @param bool     $is_dir Is it a folder?
+	 * @return string Empty = no. Else a sentence without its end.
+	 */
+	public static function skips( $list, $part, $base, $one, $is_dir ) {
+		foreach ( $list as $rule ) {
+			if ( self::fits( $rule, $one, $is_dir ) ) {
+				return 'UpdraftPlus leaves it out of the backup: ' . GuardNgin_Text::short( $rule );
+			}
+		}
+		$full = $base . '/' . $one;
+		return ( $is_dir ? is_file( $full . '/.donotbackup' ) || apply_filters( 'updraftplus_exclude_directory', false, $full, $part . '/' . $one ) : apply_filters( 'updraftplus_exclude_file', false, $full ) ) ? 'UpdraftPlus leaves it out of the backup' : '';
+	}
+	// end of lane whole
 
 	/**
 	 * Does a rule of UpdraftPlus leave this one out? A star stands only at the start or at the end, and only for names in the same folder.

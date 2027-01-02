@@ -708,7 +708,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.mend: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
 		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
-		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.leave: Headers|schedule.leave: Htaccess|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
+		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.go: Stops|schedule.leave: Headers|schedule.leave: Htaccess|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.due: Cache_Swap|schedule.due: Security_Swap|schedule.feels: Tools|schedule.may: Lock|schedule.is_changing: Steps|schedule.is_changing: Standard|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane memory
 		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.leave: Values|schedule.leave: Ini_Rule|schedule.rested: Runner|schedule.round_soon: Lock|schedule.round_soon: Runner',
@@ -727,6 +727,8 @@ group( 'join: a plain request has every class that it uses', static function () 
 		'The comparison too, and the check of the loader files'                => 'watch.sums: Loader|watch.written_by: Loader|watch.written_by: Tools|watch.owner_of: Loader|watch.is_left: Tools',
 		// lane 155
 		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
+		// lane quiet-wait
+		'The round and the timers of these changes load the checks before' => 'schedule.is_held: Lock|schedule.is_held: Runner|schedule.change: Standard|schedule.change: Security_Swap|schedule.change: Cache_Swap|schedule.last_look: Lock|schedule.last_look: Runner|schedule.is_slowly: Standard|schedule.slowly: Lock|schedule.slowly: Pace|schedule.slowly: Plugin_List|schedule.post: Lock|schedule.wake: Standard',
 		// join holes
 		'Only a deletion asks for it, and that works with the lock'            => 'schedule.chain_on: Lock',
 		'Only GuardNgin_Goes::after_check() asks for it, and that belongs to the checks' => 'schedule.is_at_work: Lock|schedule.is_at_work: Runner',

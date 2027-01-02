@@ -61,6 +61,13 @@ class GuardNgin_Standard_Aios extends GuardNgin_Standard_Profile {
 	 */
 	public static $queries = null;
 
+	/**
+	 * Lane aios-list: fill() did not work in this request.
+	 *
+	 * @var bool
+	 */
+	private static $short = false;
+
 	/** @return string */
 	public static function name() {
 		return 'All-In-One Security';
@@ -100,8 +107,10 @@ class GuardNgin_Standard_Aios extends GuardNgin_Standard_Profile {
 	public static function arrive( $done ) {
 		if ( ! $done ) {
 			add_filter( 'aios_server_type', array( __CLASS__, 'no_htaccess' ), PHP_INT_MAX );
+			add_filter( 'pre_update_option_active_plugins', array( __CLASS__, 'set_up' ), 1 ); // lane aios-list
 			return;
 		}
+		remove_filter( 'pre_update_option_active_plugins', array( __CLASS__, 'set_up' ), 1 );
 		remove_filter( 'aios_server_type', array( __CLASS__, 'no_htaccess' ), PHP_INT_MAX );
 		if ( defined( 'AIO_WP_SECURITY_HTACCESS_VERSION' ) ) {
 			// Else it writes the file at the next visit in wp-admin.
@@ -110,9 +119,100 @@ class GuardNgin_Standard_Aios extends GuardNgin_Standard_Profile {
 		self::no_welcome();
 	}
 
+	/**
+	 * Lane aios-list: its own set-up, in the moment before it stands in the list of active plugins. GuardNgin switches plugins on without
+	 * their hooks, so else the next visitors do this, several at once. One of them can have read the empty list of settings before, and it
+	 * saves that over the full one. The set-up never runs again after that.
+	 *
+	 * Killed in the middle: the plugin is not active yet, and the next try does all of it again.
+	 *
+	 * @param mixed $plugins The list that WordPress is about to save.
+	 * @return mixed The same.
+	 */
+	public static function set_up( $plugins ) {
+		global $aio_wp_security;
+		if ( ! is_array( $plugins ) || ! in_array( self::PLUGIN, $plugins, true ) || is_multisite() || ! defined( 'AIO_WP_SECURITY_PATH' ) || ! defined( 'AIO_WP_SECURITY_DB_VERSION' )
+			|| ! is_object( $aio_wp_security ) || ! isset( $aio_wp_security->configs ) ) {
+			return $plugins;
+		}
+		remove_filter( 'pre_update_option_active_plugins', array( __CLASS__, 'set_up' ), 1 );
+		if ( GuardNgin_Lock::fresh( 'aiowpsec_db_version' ) !== AIO_WP_SECURITY_DB_VERSION ) {
+			$file = AIO_WP_SECURITY_PATH . '/classes/wp-security-installer.php';
+			is_file( $file ) && require_once $file;
+			if ( is_callable( array( 'AIOWPSecurity_Installer', 'run_installer' ) ) ) {
+				AIOWPSecurity_Installer::run_installer( false ); // As its first visitor does it.
+			}
+		}
+		self::fill();
+		return $plugins;
+	}
+
+	/**
+	 * Lane aios-list: is its list of settings so short that its set-up cannot have written it? Both names stand in every full list, also
+	 * when they are off.
+	 *
+	 * @return bool
+	 */
+	private static function is_short() {
+		$all = GuardNgin_Lock::fresh( self::OPTION );
+		return ! is_array( $all ) || ! isset( $all[ self::START . 'enable_debug' ], $all[ self::START . 'enable_rename_login_page' ] );
+	}
+
+	/**
+	 * Lane aios-list: is the list too short, and can the plugin fill it itself? Not when its set-up is still to come, or in a version that
+	 * does this in another way.
+	 *
+	 * @return bool
+	 */
+	public static function can_fill() {
+		global $aio_wp_security;
+		return ! self::$short && defined( 'AIO_WP_SECURITY_DB_VERSION' ) && GuardNgin_Lock::fresh( 'aiowpsec_db_version' ) === AIO_WP_SECURITY_DB_VERSION
+			&& is_object( $aio_wp_security ) && isset( $aio_wp_security->configs ) && is_callable( array( $aio_wp_security->configs, 'load_config' ) )
+			&& is_callable( array( 'AIOWPSecurity_Configure_Settings', 'add_option_values' ) ) && self::is_short();
+	}
+
+	/**
+	 * Lane aios-list: the plugin adds what is missing. What is in the list stays as it is, also when somebody saves something meanwhile.
+	 */
+	public static function fill() {
+		global $aio_wp_security;
+		if ( ! self::can_fill() ) {
+			return;
+		}
+		$keep = static function ( $value ) {
+			$now = GuardNgin_Lock::fresh( self::OPTION );
+			return is_array( $value ) && is_array( $now ) ? $now + $value : $value;
+		};
+		add_filter( 'pre_update_option_' . self::OPTION, $keep, PHP_INT_MAX );
+		try {
+			AIOWPSecurity_Configure_Settings::add_option_values( false );
+		} catch ( Throwable $e ) {
+			unset( $e ); // Read back below.
+		} finally {
+			remove_filter( 'pre_update_option_' . self::OPTION, $keep, PHP_INT_MAX );
+		}
+		self::$short = self::is_short();
+		$aio_wp_security->configs->load_config();
+	}
+
 	/** @return string */
 	public static function no_htaccess() {
 		return 'nginx';
+	}
+
+	/**
+	 * What of this website would not work without the plugin? It looks only. leave() asks this first.
+	 *
+	 * @return string firewall, login, or empty.
+	 */
+	public static function needed() {
+		require_once GUARDNGIN_DIR . 'includes/checks/security.php';
+		foreach ( array_keys( GuardNgin_Check_Security::prepends() ) as $path ) {
+			if ( 'aios-bootstrap.php' === basename( $path ) ) {
+				return 'firewall';
+			}
+		}
+		return empty( self::read( array( 'enable_rename_login_page' ) )['enable_rename_login_page'] ) ? '' : 'login';
 	}
 
 	/**
@@ -121,13 +221,11 @@ class GuardNgin_Standard_Aios extends GuardNgin_Standard_Profile {
 	 * @return string
 	 */
 	public static function leave() {
-		require_once GUARDNGIN_DIR . 'includes/checks/security.php';
-		foreach ( array_keys( GuardNgin_Check_Security::prepends() ) as $path ) {
-			if ( 'aios-bootstrap.php' === basename( $path ) ) {
-				return 'The firewall of All-In-One Security runs before every page. Take that back first: Undo of "Set up the firewall of All-In-One Security" in History, or in the plugin under Firewall > Advanced settings > Downgrade firewall. Nothing was changed.';
-			}
+		$is = self::needed();
+		if ( 'firewall' === $is ) {
+			return 'The firewall of All-In-One Security runs before every page. Take that back first: Undo of "Set up the firewall of All-In-One Security" in History, or in the plugin under Firewall > Advanced settings > Downgrade firewall. Nothing was changed.';
 		}
-		if ( ! empty( self::read( array( 'enable_rename_login_page' ) )['enable_rename_login_page'] ) ) {
+		if ( 'login' === $is ) {
 			return 'The login address of this website comes from All-In-One Security. Without it people do not find the login page. Nothing was changed.';
 		}
 		$file = GuardNgin_Headers::file();
@@ -267,6 +365,7 @@ class GuardNgin_Standard_Aios extends GuardNgin_Standard_Profile {
 	 * Right before a work.
 	 */
 	public static function prepare() {
+		self::fill(); // lane aios-list
 		if ( ! self::locks() ) {
 			self::ask();
 		} elseif ( self::locks( true ) ) {

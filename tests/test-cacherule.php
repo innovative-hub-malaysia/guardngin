@@ -145,6 +145,11 @@ function cache_server( $kind ) {
 	};
 }
 
+/** The PHP file of our own test. */
+function cache_own_test() {
+	return "<?php\n// Test of GuardNgin, for some seconds. It says one word.\necho strrev( 'abcdefghij0123456789' );\n";
+}
+
 /** One more file in wp-content. */
 function cache_put( $file, $text ) {
 	$file = WP_CONTENT_DIR . '/' . $file;
@@ -1087,15 +1092,77 @@ group( 'cache rule: the log of the server', static function () {
 		'not found'       => array( '/wp-content/cache/js/all.php', 404, 'fix' ),
 		'another folder'  => array( '/wp-content/plugins/x/cache/all.php', 200, 'fix' ),
 		'an empty index'  => array( '/wp-content/cache/index.php', 200, 'fix' ),
-		'our own test'    => array( '/wp-content/cache/guardngin-test-abc/x.php', 200, 'fix' ),
+		'our own test'    => array( '/wp-content/cache/guardngin-test-abcdefghij12/x.php', 200, 'fix' ),
+		'our made-up name' => array( '/wp-content/cache/guardngin-test-abcdefghij12.php', 200, 'fix' ),
+		'only our name'   => array( '/wp-content/cache/guardngin-test-abcdefghij12/shell.php', 200, 'ask' ),
+		'a short name'    => array( '/wp-content/cache/guardngin-test-abc/x.php', 200, 'ask' ),
 		'a page'          => array( '/index.php/post/', 200, 'fix' ),
 	) as $n => list( $path, $code, $want ) ) {
 		cache_site();
 		$log( array( $line( '/', 200 ), $line( $path, $code ) ) );
 		same( "log $n", $want, cache_point()[0] );
 	}
+	// lane cache-own: the file is still there, and what is in it says whose it is.
+	foreach ( array( 'ours' => array( cache_own_test(), 'fix' ), 'of somebody else' => array( '<?php eval( $_POST[1] );', 'ask' ) ) as $n => list( $text, $want ) ) {
+		cache_site( array( 'cache/guardngin-test-abcdefghij12/x.php' => $text ) );
+		$log( array( $line( '/wp-content/cache/guardngin-test-abcdefghij12/x.php', 200 ) ) );
+		same( "log: the file is there, $n", $want, cache_point()[0] );
+	}
 	GuardNgin_Cache_Rule::$logs = array();
 	unlink( ABSPATH . 'access.log' );
+} );
+
+group( 'cache rule: lane cache-own, a folder with the name of our test', static function () {
+	$own   = cache_own_test();
+	$point = static function ( $files ) {
+		cache_site( $files );
+		$all = cache_points();
+		return isset( $all['files-cache-php'] ) ? array( $all['files-cache-php']['title'], $all['files-cache-rule']['status'] ) : array( '', $all['files-cache-rule']['status'] );
+	};
+	$no    = array( '', 'fix' );
+	$yes   = array( 'PHP files in the cache folders that nobody knows: 1', 'ask' );
+	$in    = 'cache/guardngin-test-abcdefghij12/';
+	same( 'ours, left by a killed request: nothing', $no, $point( array( $in . 'x.php' => $own, $in . 'w.txt' => 'x', $in . '.htaccess' => GuardNgin_Cache_Rule::with( null, true ) ) ) );
+	same( 'ours, killed before the text was in it', $no, $point( array( $in . 'x.php' => '' ) ) );
+	foreach ( array(
+		'other code'        => array( $in . 'x.php', '<?php eval( $_POST[1] );' ),
+		'more behind it'    => array( $in . 'x.php', $own . 'eval( $_POST[1] );' ),
+		'one word changed'  => array( $in . 'x.php', str_replace( 'strrev', 'system', $own ) ),
+		'another file'      => array( $in . 'shell.php', '<?php eval( $_POST[1] );' ),
+		'deeper'            => array( $in . 'a/x.php', '<?php eval( $_POST[1] );' ),
+		'only a file'       => array( 'cache/guardngin-test-abcdefghij12.php', '<?php eval( $_POST[1] );' ),
+		'the name is short' => array( 'cache/guardngin-test-a/x.php', '<?php eval( $_POST[1] );' ),
+	) as $n => list( $file, $text ) ) {
+		same( "$n: a person looks", $yes, $point( array( $file => $text ) ) );
+	}
+	same( 'a .htaccess in it that lets PHP open counts', 'ask', $point( array( $in . '.htaccess' => "<Files x.php>\nRequire all granted\n</Files>\n" ) )[1] );
+
+	// The files that a test really makes.
+	cache_site();
+	$inner             = $GLOBALS['server'];
+	$seen              = array();
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$seen ) {
+		foreach ( glob( WP_CONTENT_DIR . '/cache/guardngin-test-*/x.php' ) as $file ) {
+			$seen[] = GuardNgin_Below::is_program( $file );
+		}
+		return $inner( $url );
+	};
+	cache_point();
+	same( 'the real test makes files that are known as ours', array( true ), array_values( array_unique( $seen ) ) );
+
+	// What the next run clears away.
+	foreach ( array( 'shell.php' => '<?php eval( $_POST[1] );', '.htaccess' => "<Files x.php>\nRequire all granted\n</Files>\n" ) as $file => $text ) {
+		cache_site( array( $in . 'x.php' => $own, $in . $file => $text ) );
+		touch( WP_CONTENT_DIR . '/cache/guardngin-test-abcdefghij12', time() - 7200 );
+		cache_point();
+		same( "with $file of somebody else beside ours: all of it stays", array( true, true ), array( is_file( WP_CONTENT_DIR . "/{$in}x.php" ), is_file( WP_CONTENT_DIR . "/$in$file" ) ) );
+	}
+	cache_site( array( $in . 'x.php' => '<?php eval( $_POST[1] );', $in . 'w.txt' => 'x', 'cache/guardngin-test-zyxwvutsrq98/x.php' => $own ) );
+	foreach ( array( 'abcdefghij12', 'zyxwvutsrq98' ) as $n ) {
+		touch( WP_CONTENT_DIR . "/cache/guardngin-test-$n", time() - 7200 );
+	}
+	cache_point();
+	same( 'ours goes, the one of somebody else stays as it is', array( array( 'cache/guardngin-test-abcdefghij12' ), true, true ), array( cache_left(), is_file( WP_CONTENT_DIR . "/{$in}x.php" ), is_file( WP_CONTENT_DIR . "/{$in}w.txt" ) ) );
 } );
 
 /** The lines that History shows. */
@@ -1278,7 +1345,7 @@ group( 'cache rule: PHP stops half-way', static function () {
 	cache_night();
 	$GLOBALS['options'] = $at;
 	mkdir( WP_CONTENT_DIR . '/cache/guardngin-test-left' );
-	file_put_contents( WP_CONTENT_DIR . '/cache/guardngin-test-left/x.php', '<?php' );
+	file_put_contents( WP_CONTENT_DIR . '/cache/guardngin-test-left/x.php', cache_own_test() );
 	touch( WP_CONTENT_DIR . '/cache/guardngin-test-left', time() - 200 );
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ]['time'] -= 100;
 	GuardNgin_Schedule::finish_cache_rule();
@@ -1312,7 +1379,7 @@ group( 'cache rule: PHP stops half-way', static function () {
 			$GLOBALS['options'] = $at[0];
 			foreach ( array_keys( $at[1] ) as $dir ) {
 				is_dir( WP_CONTENT_DIR . "/$dir" ) || mkdir( WP_CONTENT_DIR . "/$dir" );
-				file_put_contents( WP_CONTENT_DIR . "/$dir/x.php", '<?php' );
+				file_put_contents( WP_CONTENT_DIR . "/$dir/x.php", cache_own_test() );
 				touch( WP_CONTENT_DIR . "/$dir", time() - $age );
 			}
 			$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ]['time'] -= $age;
@@ -1332,7 +1399,7 @@ group( 'cache rule: PHP stops half-way', static function () {
 	};
 	cache_point();
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => '', 'time' => time() - 91 );
-	cache_put( 'cache/guardngin-test-second/x.php', '<?php' );
+	cache_put( 'cache/guardngin-test-second/x.php', cache_own_test() );
 	touch( WP_CONTENT_DIR . '/cache/guardngin-test-second', time() - 91 - $at + 3 );
 	GuardNgin_Schedule::finish_cache_rule();
 	same( 'killed: a folder that is 3 seconds younger than the mark goes with it', array(), cache_left() );
@@ -1370,7 +1437,7 @@ group( 'cache rule: PHP stops half-way', static function () {
 		file_put_contents( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", 'x' );
 		touch( WP_CONTENT_DIR . "/cache/.htaccess.$n.gn-tmp", time() - $age );
 		mkdir( WP_CONTENT_DIR . "/cache/guardngin-test-$n" );
-		file_put_contents( WP_CONTENT_DIR . "/cache/guardngin-test-$n/x.php", '<?php' );
+		file_put_contents( WP_CONTENT_DIR . "/cache/guardngin-test-$n/x.php", cache_own_test() );
 		touch( WP_CONTENT_DIR . "/cache/guardngin-test-$n", time() - $age );
 	}
 	cache_point();

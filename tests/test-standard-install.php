@@ -281,6 +281,54 @@ group( 'install: beside a plugin that does the same', static function () {
 	}
 } );
 
+// lane https-only. The names were read in the code of Really Simple Security 9.0.0 to 9.8.5.
+group( 'install: Really Simple Security only for https', static function () {
+	$free = 'really-simple-ssl/rlrsssl-really-simple-ssl.php';
+	$pro  = 'really-simple-ssl-pro/really-simple-ssl-pro.php';
+	$real = array( 'site_has_ssl' => true, 'ssl_enabled' => true, 'mixed_content_fixer' => 1, 'redirect' => 'htaccess', 'switch_mixed_content_fixer_hook' => 1, 'review_notice_shown' => '1' );
+	$is   = static function ( $row, $on = null ) use ( $free ) {
+		sin_site();
+		foreach ( $on ? $on : array( $free ) as $file ) {
+			sin_plugin( $file, 'Really Simple Security' );
+		}
+		if ( null !== $row ) {
+			$GLOBALS['options']['rsssl_options'] = $row;
+		}
+		return GuardNgin_Standard_Install::https_only();
+	};
+	same( 'https, its redirect and mixed content', array( 'really-simple-ssl' ), $is( $real ) );
+	same( 'a real website, word for word', array( 'really-simple-ssl' ), $is( json_decode( '{"site_has_ssl":"1","ssl_enabled":true,"mixed_content_fixer":true,"redirect":"htaccess","do_not_edit_htaccess":false,"dismiss_all_notices":false,"switch_mixed_content_fixer_hook":true,"send_notifications_email":1,"review_notice_shown":"1"}', true ) ) );
+	same( 'nobody is asked, and nothing is in the way', array( true, array() ), array( GuardNgin_Standard_Install::alone( 'aios' ), GuardNgin_Standard_Install::unknown( array() ) ) );
+	same( '... so All-In-One Security is installed beside it, and it stays on', array( true, true ), array( GuardNgin_Fixes::apply( SIN_FIX, 'automatic' )['ok'], in_array( $free, get_option( 'active_plugins' ), true ) ) );
+	same( 'Pro, and both at once', array( array( 'really-simple-ssl-pro' ), array( 'really-simple-ssl', 'really-simple-ssl-pro' ) ), array( $is( $real, array( $pro ) ), $is( $real, array( $free, $pro ) ) ) );
+	same( 'not on at all', array(), $is( $real, array( 'akismet/akismet.php' ) ) );
+	foreach ( array( 'no row' => null, 'an empty one' => array(), 'text' => 'x', 'an object' => (object) $real ) as $name => $row ) {
+		same( "$name: nobody knows what it does", array(), $is( $row ) );
+	}
+	$wrong = array();
+	foreach ( GuardNgin_Standard_Install::HTTPS_OFF as $name ) {
+		foreach ( array( true, 1, '1', 'on', array( 'x' ) ) as $value ) {
+			$is( array( $name => $value ) + $real ) && $wrong[] = $name;
+		}
+		foreach ( array( false, 0, '0', '', 'disabled', null, array() ) as $value ) {
+			$is( array( $name => $value ) + $real ) || $wrong[] = "$name is off";
+		}
+	}
+	same( 'each function that protects something', array(), $wrong );
+	same( 'a switch in no two lists', array(), array_intersect( GuardNgin_Standard_Install::HTTPS_OFF, GuardNgin_Standard_Install::HTTPS_ANY ) );
+	same( 'a name that nobody knows, on and off, and a number', array( array(), array(), array() ), array( $is( array( 'new_shield' => 1 ) + $real ), $is( array( 'new_shield' => 0 ) + $real ), $is( array( 7 => 0 ) + $real ) ) );
+	same( 'how a function works that is off', array( 'really-simple-ssl' ), $is( array( 'limit_login_attempts_amount' => '5', 'two_fa_enabled_roles_totp' => array( 'administrator' ), 'permissions_policy' => array( array( 'id' => 'camera', 'status' => 1 ) ) ) + $real ) );
+	$same = array( 'x_xss_protection' => 'zero', 'referrer_policy' => 'strict-origin-when-cross-origin', 'csp_frame_ancestors' => 'self' );
+	same( 'headers as they are before anybody chooses: only Pro sends them', array( array( 'really-simple-ssl' ), array() ), array( $is( $same + $real ), $is( $same + $real, array( $pro ) ) ) );
+	same( 'the login as long as WordPress has it, and shorter', array( array( 'really-simple-ssl-pro' ), array() ), array( $is( array( 'login_cookie_expiration' => '48' ) + $real, array( $pro ) ), $is( array( 'login_cookie_expiration' => '8' ) + $real, array( $pro ) ) ) );
+	$is( array( 'enable_firewall' => 1 ) + $real );
+	same( 'with a firewall: as before', array( false, array( 'Really Simple Security' ), false ), array( GuardNgin_Standard_Install::alone( 'aios' ), GuardNgin_Standard_Install::unknown( array() ), GuardNgin_Fixes::apply( SIN_FIX, 'automatic' )['ok'] ) );
+	$is( $real );
+	$GLOBALS['stub_multisite'] = true;
+	same( 'a network', array(), GuardNgin_Standard_Install::https_only() );
+	$GLOBALS['stub_multisite'] = false;
+} );
+
 group( 'install: a plugin that nobody has thought of', static function () {
 	$try = static function ( $id = 'aios' ) {
 		$fix = "standard-$id-install";

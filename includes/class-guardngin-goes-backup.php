@@ -372,6 +372,12 @@ class GuardNgin_Goes_Backup {
 		if ( GuardNgin_Runner::readonly() || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return array( 'status' => 'info' ) + $item; // The check of the backup says what is to do.
 		}
+		// lane whole.
+		$class = GuardNgin_Runner::load( 'backup' ); // comes() is asked from other places too.
+		$last  = current( $class::sets() );
+		if ( $last && $last['complete'] && $last['names']['open'] ) {
+			return array( 'status' => 'info', 'detail' => 'It waits, because ' . GuardNgin_Goes::COMPARES . '. The next check goes on with that.' ) + $item;
+		}
 		return self::rest( GuardNgin_Backup_New::judge( $item, '' === GuardNgin_Clean_Proof::alarm() ), $item );
 	}
 

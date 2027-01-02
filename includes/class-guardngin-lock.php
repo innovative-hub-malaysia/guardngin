@@ -20,6 +20,9 @@ class GuardNgin_Lock {
 	const NAME    = 'guardngin_lock';
 	const SECONDS = 90;
 
+	/** lane quiet-wait: the row of turn(). */
+	const TURN = 'guardngin_turn';
+
 	/**
 	 * The open file of pool(), while this website has it.
 	 *
@@ -67,17 +70,64 @@ class GuardNgin_Lock {
 	 * @return string
 	 */
 	private static function get() {
+		$mine = self::row( self::NAME, self::SECONDS );
+		return $mine ? self::got( $mine ) : ''; // lane 157
+	}
+
+	/**
+	 * Write a row that only one process can have.
+	 *
+	 * @param string $name    Name of the row.
+	 * @param int    $seconds After this time another one can take it over.
+	 * @return string Its value, or empty: another process has it.
+	 */
+	private static function row( $name, $seconds ) {
 		global $wpdb;
-		$mine = ( time() + self::SECONDS ) . '|' . wp_generate_password( 20, false );
-		if ( 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::NAME, $mine ) ) ) {
-			return self::got( $mine ); // lane 157
+		$mine = ( time() + $seconds ) . '|' . wp_generate_password( 20, false );
+		if ( 1 === (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, %s, 'off')", $name, $mine ) ) ) {
+			return $mine;
 		}
-		$old = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", self::NAME ) );
+		$old = (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", $name ) );
 		if ( (int) $old >= time() ) {
 			return '';
 		}
 		// Expired. The old value in the condition lets only one process take it over.
-		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, self::NAME, $old ) ) ? self::got( $mine ) : ''; // lane 157
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, $name, $old ) ) ? $mine : '';
+	}
+
+	/**
+	 * lane quiet-wait: only one request at a time may sleep until the next call, see GuardNgin_Schedule::slowly().
+	 *
+	 * @param int $seconds So long it will sleep. When PHP is killed in it, another one can have the turn soon after that.
+	 * @return string Value for has_turn(), or empty: another request sleeps.
+	 */
+	public static function turn( $seconds ) {
+		return (string) GuardNgin_Quiet::run(
+			static function () use ( $seconds ) {
+				return self::row( self::TURN, $seconds + 10 );
+			}
+		);
+	}
+
+	/**
+	 * Does this request still have the turn? A request that calls at once ends it, see end_turn().
+	 *
+	 * @param string $mine Value of turn().
+	 * @return bool
+	 */
+	public static function has_turn( $mine ) {
+		global $wpdb;
+		return $mine === (string) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM $wpdb->options WHERE option_name = %s", self::TURN ) );
+	}
+
+	/** The one who sleeps, if there is one, has no turn any more, and leaves without a call. */
+	public static function end_turn() {
+		GuardNgin_Quiet::run(
+			static function () {
+				global $wpdb;
+				$wpdb->query( $wpdb->prepare( "DELETE FROM $wpdb->options WHERE option_name = %s", self::TURN ) );
+			}
+		);
 	}
 
 	/**

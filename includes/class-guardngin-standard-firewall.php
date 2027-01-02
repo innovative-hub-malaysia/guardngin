@@ -97,7 +97,31 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 	 * @return bool False also when it only holds the place.
 	 */
 	public static function there() {
-		return GuardNgin_Sight::is_file( self::boot() ) && self::NONE !== GuardNgin_Sight::text( self::boot() );
+		return GuardNgin_Sight::is_file( self::boot() ) && ! self::holds( GuardNgin_Sight::text( self::boot() ) );
+	}
+
+	/**
+	 * Lane fire-back: what holds the place. While the security plugin is changed, it loads the old firewall: PHP asks for this file for some
+	 * more minutes, and a page out of a page cache has no other firewall.
+	 *
+	 * @param string $old The old firewall. Empty = none.
+	 * @return string
+	 */
+	private static function place( $old ) {
+		return self::NONE . ( '' === $old ? '' : "if (file_exists('$old')) {\n\tinclude_once('$old');\n}\n" );
+	}
+
+	/**
+	 * Lane fire-back: does this text only hold the place? Word for word.
+	 *
+	 * @param mixed $text Text of aios-bootstrap.php.
+	 * @return bool
+	 */
+	public static function holds( $text ) {
+		if ( ! is_string( $text ) || 0 !== strpos( $text, self::NONE ) ) {
+			return false;
+		}
+		return self::NONE === $text || ( preg_match( "~include_once\('([^'\r\n]+)'\);\n\}\n\z~", $text, $m ) && GuardNgin_Security_Swap::is_early( $m[1] ) && self::place( $m[1] ) === $text );
 	}
 
 	/**
@@ -325,7 +349,7 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 		}
 		$was  = GuardNgin_Htaccess::read( $boot );
 		$text = GuardNgin_Security_Swap::is_open() ? self::text( GuardNgin_Security_Swap::chain() ) : AIOWPSecurity_Utility_Firewall::get_bootstrap_file()->get_contents(); // lane security-switch
-		if ( is_string( $was ) && self::NONE !== $was && ! GuardNgin_Check_Security::firewall_of( $boot ) ) {
+		if ( is_string( $was ) && ! self::holds( $was ) && ! GuardNgin_Check_Security::firewall_of( $boot ) ) {
 			return 'The file aios-bootstrap.php is not as the plugin writes it.';
 		}
 		if ( $was !== $text && ! GuardNgin_Htaccess::put( $boot, $text, $was ) ) {
@@ -365,7 +389,8 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 	 * @return bool
 	 */
 	public static function has( $old ) {
-		return false !== strpos( (string) GuardNgin_Htaccess::read( self::boot() ), "include_once('$old')" );
+		$is = (string) GuardNgin_Htaccess::read( self::boot() );
+		return ! self::holds( $is ) && false !== strpos( $is, "include_once('$old')" );
 	}
 
 	/**
@@ -383,7 +408,7 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 		if ( $was === $text ) {
 			return true;
 		}
-		if ( ! is_string( $was ) || ( self::NONE !== $was && ! GuardNgin_Check_Security::firewall_of( self::boot() ) ) || ! GuardNgin_Htaccess::put( self::boot(), $text, $was ) ) {
+		if ( ! is_string( $was ) || ( ! self::holds( $was ) && ! GuardNgin_Check_Security::firewall_of( self::boot() ) ) || ! GuardNgin_Htaccess::put( self::boot(), $text, $was ) ) {
 			return false;
 		}
 		function_exists( 'opcache_invalidate' ) && opcache_invalidate( self::boot(), true );
@@ -392,7 +417,7 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 	// end of lane security-switch.
 
 	/**
-	 * Write settings. The line comes last. On the way back the firewall goes out of aios-bootstrap.php first, which counts at once. The file
+	 * Write settings. The line comes last. On the way back this firewall goes out of aios-bootstrap.php first, which counts at once. The file
 	 * itself always stays: PHP still loads it for some minutes, and every page would stop without it.
 	 *
 	 * @param array $values Name => value.
@@ -406,7 +431,11 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 		$is   = GuardNgin_Htaccess::read( $mu );
 		if ( empty( $values['early'] ) ) {
 			$was = GuardNgin_Htaccess::read( self::boot() );
-			if ( is_string( $was ) && self::NONE !== $was && GuardNgin_Check_Security::firewall_of( self::boot() ) && GuardNgin_Htaccess::put( self::boot(), self::NONE, $was ) ) {
+			$old = GuardNgin_Security_Swap::chain(); // lane fire-back
+			$new = self::place( $old );
+			// A place that loads the old firewall stays: PHP can still ask for it, and it does nothing when that one is gone.
+			$fit = self::holds( $was ) ? '' !== $old && $was !== $new : is_string( $was ) && GuardNgin_Check_Security::firewall_of( self::boot() );
+			if ( $fit && GuardNgin_Htaccess::put( self::boot(), $new, $was ) ) {
 				function_exists( 'opcache_invalidate' ) && opcache_invalidate( self::boot(), true );
 			}
 			foreach ( self::files() as $file ) {
@@ -473,7 +502,7 @@ class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 		if ( ! isset( $is['prepend'] ) ) {
 			return null;
 		}
-		// On the way back PHP can still load the file for some minutes. There is no firewall in it any more.
+		// On the way back PHP can still load the file for some minutes. This firewall is not in it any more.
 		return empty( $new['early'] ) || self::boot() === $is['prepend'] ? true : 'wait';
 	}
 }

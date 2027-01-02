@@ -792,7 +792,7 @@ class GuardNgin_Update_Plan {
 				$wait   = isset( $tried['version'], $tried['time'] ) && $tried['version'] === $offer['to'] && $tried['time'] > time() - 12 * HOUR_IN_SECONDS;
 				if ( isset( $tried['version'], $tried['later'] ) && $tried['version'] === $offer['to'] && 'large' === $tried['later'] ) { // lane 157: until there is a new backup.
 					GuardNgin_Runner::load( 'backup' );
-					$wait = GuardNgin_Check_Backup::last_complete() < time() - DAY_IN_SECONDS;
+					$wait = GuardNgin_Check_Backup::last_sure() < time() - DAY_IN_SECONDS;
 				}
 				$note   = self::told( array( 'kind' => $kind, 'name' => $name, 'to' => $offer['to'] ) );
 				$maker  = 'plugin' === $kind && GuardNgin_Update_Holes::is_maker( $name, $offer['package'] ); // lane 157

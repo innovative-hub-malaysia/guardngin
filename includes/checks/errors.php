@@ -423,7 +423,7 @@ class GuardNgin_Check_Errors {
 		$jobs = _get_cron_array();
 		if ( ! $jobs ) {
 			// WordPress always has some.
-			return array( $t::item( 'errors-timer', 'info', 'The list of timed jobs could not be read', 'WordPress always has some, so an empty list is no answer. GuardNgin tries again.' ) + array( 'unknown' => 'try' ) );
+			return array( $t::item( 'errors-timer', 'info', 'The list of timed jobs could not be read', 'WordPress always has some, so an empty list is no answer. GuardNgin tries again.' ) + array( 'unknown' => 'try' ), ...GuardNgin_Stops::points() );
 		}
 		foreach ( $jobs as $time => $hooks ) {
 			if ( $time < time() - HOUR_IN_SECONDS ) {
@@ -432,7 +432,7 @@ class GuardNgin_Check_Errors {
 			}
 		}
 		$off = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
-		return array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) . ( $old > DAY_IN_SECONDS ? ' Ask the hosting company for a cron job that opens wp-cron.php of this website every 15 minutes.' : '' ) : '' ) );
+		return array( $t::item( 'errors-timer', $old > DAY_IN_SECONDS ? 'ask' : 'ok', $old > DAY_IN_SECONDS ? 'The timer of WordPress is late: ' . round( $old / DAY_IN_SECONDS ) . ' days' : 'The timer of WordPress works', $late ? 'Waiting: ' . $t::join( array_unique( $late ), 5 ) . '.' . ( $off ? ' DISABLE_WP_CRON is on, so the server must start it.' : '' ) . ( $old > DAY_IN_SECONDS ? ' Ask the hosting company for a cron job that opens wp-cron.php of this website every 15 minutes.' : '' ) : '' ), ...GuardNgin_Stops::points() ); // lane round-dies
 	}
 
 	/**
