@@ -43,7 +43,8 @@ class GuardNgin_Mail_Why {
 	 * @param int   $since Unix time.
 	 * @param int[] $known Times of enquiries that nobody got.
 	 * @return array[] The oldest first: time, why, to (as in the email log), form (can it be the email of a form?), theirs (is it proven that
-	 *                 the owner of the form did not get it?).
+	 *                 the owner of the form did not get it?), at (the server that refused the receiver, see GuardNgin_Mail_Ask::server().
+	 *                 "record" = a mail plugin wrote it down, without the server. "other" = it refused somebody that the log does not name. Empty = not known).
 	 */
 	private static function failed( $since, $known ) {
 		$log   = array();
@@ -59,15 +60,16 @@ class GuardNgin_Mail_Why {
 				'to'   => $l['to'],
 				'form' => true,
 				'theirs' => (bool) array_intersect( explode( ', ', $l['to'] ), $masks ),
+				'at'   => isset( $l['at'] ) ? $l['at'] : '', // lane mailbox-again
 			);
 		}
 		$out = array();
 		foreach ( GuardNgin_Vault_Past::reasons( $since ) as $r ) {
-			$one = array( 'time' => $r[0], 'why' => $r[1], 'to' => '', 'form' => $r[2] > 0, 'theirs' => 2 === $r[2] );
+			$one = array( 'time' => $r[0], 'why' => $r[1], 'to' => '', 'form' => $r[2] > 0, 'theirs' => 2 === $r[2], 'at' => $r[3] ? 'record' : '' );
 			foreach ( $log as $n => $l ) {
 				if ( abs( $l['time'] - $r[0] ) <= self::NEAR && ( '' === $r[1] || in_array( $l['why'], array( '', $r[1], 'address refused' ), true ) ) ) {
 					// The log of an older GuardNgin calls a full mailbox "address refused".
-					$one = array( 'why' => $r[1] ? $r[1] : $l['why'], 'theirs' => 2 === $r[2] || $l['theirs'] ) + $l;
+					$one = array( 'why' => $r[1] ? $r[1] : $l['why'], 'theirs' => 2 === $r[2] || $l['theirs'], 'at' => $l['at'] ? $l['at'] : $one['at'] ) + $l;
 					unset( $log[ $n ] );
 					break;
 				}
@@ -104,7 +106,7 @@ class GuardNgin_Mail_Why {
 	 * Is the mailbox of the client full? Only when the newest email of a form that failed says so, and none went out to it since.
 	 *
 	 * @param array|null $all See lines(), when they were read already.
-	 * @return array|null time (of the newest one), first, n (emails that it refused), to, late (nobody wrote for a long time). Null = no, or
+	 * @return array|null time (of the newest one), first, n (emails that it refused), to, at, late (nobody wrote for a long time). Null = no, or
 	 *                    nobody knows.
 	 */
 	public static function full( $all = null ) {
@@ -158,6 +160,7 @@ class GuardNgin_Mail_Why {
 			'first' => reset( $all )['time'],
 			'n'     => count( $all ),
 			'to'    => $last['to'],
+			'at'    => $last['at'],
 			'late'  => $last['time'] < time() - self::LATELY,
 		);
 	}
@@ -216,10 +219,13 @@ class GuardNgin_Mail_Why {
 			$out[] = ( $f['late'] ? $t::item( 'vault-limit', 'ask', 'The service that sends the emails was at its limit when the last enquiry came', $text ) : $t::item( 'vault-limit', 'ask', 'New enquiries do not reach you, because the service that sends the emails has reached its limit', $text ) + array( 'now' => true ) ) + array( 'who' => 'you' );
 		}
 		$f = self::full( $all );
-		if ( ! $f ) {
+		if ( ! $f || GuardNgin_Mail_Ask::space( $f ) ) { // lane mailbox-again
 			return $out;
 		}
-		$text = 'The mail server says "mailbox full". ' . self::often( $f ) . ( $f['to'] ? ' Mailbox: ' . $f['to'] . '.' : '' ) . ' Delete old emails there, also in Sent and in the trash, or ask whoever manages the mailboxes for more space. Then press "There is space again". GuardNgin does not look into a mailbox: the next enquiry shows if it works, and this point comes back when it does not.';
+		$said = GuardNgin_Mail_Ask::said( $f['time'] );
+		$day  = $said ? 'GuardNgin asked the mail server on ' . wp_date( 'j M Y', GuardNgin_Mail_Ask::last()['at'] ) . ', without sending an email: ' : '';
+		$day  = 'full' === $said ? $day . 'the mailbox is still full. It asks again every day, and this point goes by itself when there is space. ' : ( $said ? $day . 'it takes emails for this mailbox now. This server did not say "full" to GuardNgin before, so that is no proof yet. Please look into the mailbox. Is it still full? ' : '' );
+		$text = 'The mail server says "mailbox full". ' . self::often( $f ) . ( $f['to'] ? ' Mailbox: ' . $f['to'] . '.' : '' ) . ' ' . $day . 'Delete old emails there, also in Sent and in the trash, or ask whoever manages the mailboxes for more space. Then press "There is space again". GuardNgin does not look into a mailbox: the next enquiry shows if it works, and this point comes back when it does not.';
 		$out[] = ( $f['late'] ? $t::item( 'vault-mailbox', 'ask', 'The mailbox was full when the last enquiry came', $text, 'mailbox-space' ) : $t::item( 'vault-mailbox', 'ask', 'New enquiries do not reach you, because your mailbox is full', $text, 'mailbox-space' ) + array( 'now' => true ) ) + array( 'who' => 'you' );
 		return $out;
 	}

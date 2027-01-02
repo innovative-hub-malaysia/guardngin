@@ -577,7 +577,7 @@ class GuardNgin_Tidy {
 	 * @param string $table Full name.
 	 * @return bool
 	 */
-	private static function is_own( $table ) {
+	public static function is_own( $table ) {
 		return 1 === preg_match( '~^' . preg_quote( $GLOBALS['wpdb']->base_prefix, '~' ) . '(\d+_)?(' . implode( '|', self::OWN ) . ')$~iD', $table );
 	}
 

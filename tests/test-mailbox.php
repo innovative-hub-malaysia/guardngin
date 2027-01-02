@@ -200,6 +200,310 @@ group( 'mailbox: a person made space', static function () {
 	same( 'and the next enquiry was refused again', MAILBOX_NOW, mailbox_point() );
 } );
 
+// The line of PHPMailer, as far as the clock needs it: each answer takes some seconds, and it waits as long as its limits allow.
+if ( ! class_exists( 'PHPMailer\PHPMailer\SMTP', false ) ) {
+	// phpcs:ignore Squiz.PHP.Eval -- a class in a namespace of its own, only for the test.
+	eval( 'namespace PHPMailer\PHPMailer; class SMTP { public $Timeout = 300; public $Timelimit = 300; private $open; private $on = false;
+		function connected() { return $this->on; }
+		function connect( $host, $port = null, $timeout = 30, $options = array() ) { $this->open = $timeout; return $this->on = \Mailbox_Server::wait( "open", $timeout ) && "" !== $this->get_lines(); }
+		function startTLS() { return "" !== $this->get_lines() && \Mailbox_Server::wait( "tls", $this->open ); }
+		protected function get_lines() { return \Mailbox_Server::wait( "answer", $this->Timelimit ) ? "250 ok" : ""; }
+		function client_send( $text, $name = "" ) { \Mailbox_Server::$asked[] = trim( $text ); return 1; }
+		function quit( $close = true ) { $this->client_send( "QUIT" ); $this->get_lines(); $this->close(); }
+		function close() { $this->on = false; }
+		function hello() { return "" !== $this->get_lines(); }
+		function mail( $from ) { \Mailbox_Server::$asked[] = "from"; return "" !== $this->get_lines(); }
+		function recipient( $to ) { \Mailbox_Server::$asked[] = $to; return "" !== $this->get_lines() && empty( \Mailbox_Server::$says[ $to ] ); }
+		function getError() { $e = \Mailbox_Server::$says[ end( \Mailbox_Server::$asked ) ] ?? array( "", "", "" ); return array( "error" => "RCPT TO command failed", "smtp_code" => $e[0], "smtp_code_ex" => $e[1], "detail" => $e[2] ); }
+		function __call( $name, $args ) { throw new \LogicException( "Nobody may call $name()" ); }
+	}' );
+}
+
+/** A mail server. It says this to "to whom" for each address, and it writes down what it was asked. lane mailbox-again. */
+class Mailbox_Server {
+	public $Mailer = 'mail';
+	public $Host   = 'localhost';
+	public $From   = '';
+	public $Sender = '';
+	public $SMTPDebug = 3;
+	private $line;
+	public static $says  = array();
+	public static $asked = array();
+	public static $up    = true;
+	public static $how   = array( 'Mailer' => 'smtp', 'Host' => 'mail.example.com' );
+	/** Seconds that a step takes, and the time now. */
+	public static $slow = array();
+	public static $now  = 0;
+	public static function wait( $step, $most ) {
+		$needs      = isset( self::$slow[ $step ] ) ? self::$slow[ $step ] : 0;
+		self::$now += min( $needs, $most );
+		return $needs <= $most;
+	}
+	public function setSMTPInstance( $line ) {
+		$this->line = $line;
+	}
+	public function isMail() {
+		$this->Mailer = 'mail';
+	}
+	public function setFrom( $from ) {
+		$this->From = $from;
+	}
+	public function smtpConnect() {
+		self::$asked[] = 0 === $this->SMTPDebug ? 'login' : 'It prints what it does';
+		return self::$up && $this->line->connect( 'x' ) && $this->line->hello() && $this->line->startTLS() && $this->line->hello() && $this->line->hello();
+	}
+	public function getSMTPInstance() {
+		return $this->line;
+	}
+	public function __call( $name, $args ) {
+		throw new LogicException( "Nobody may call $name()" ); // data(), send()
+	}
+}
+
+if ( ! function_exists( 'do_action_ref_array' ) ) {
+	function do_action_ref_array( $name, $args ) {
+		do_action( $name, ...$args );
+	}
+}
+
+/** One more day, and the mail server says this for the mailbox of the forms. What is the point, and what was asked? */
+function mailbox_night( $says, $days = 1 ) {
+	$GLOBALS['hooks']['phpmailer_init'] = array();
+	add_action( 'phpmailer_init', static function ( $m ) {
+		foreach ( Mailbox_Server::$how as $k => $v ) {
+			$m->$k = $v;
+		}
+	} );
+	GuardNgin_Mail_Ask::$mailer = static function () {
+		return new Mailbox_Server();
+	};
+	$a = GuardNgin_Mail_Ask::last();
+	$days && $a['time'] && GuardNgin_Vault::keep( array( 'asked' => array( 'time' => $a['time'] - $days * DAY_IN_SECONDS ) + $a ) );
+	Mailbox_Server::$says  = $says ? array( 'client@example.com' => $says ) : array();
+	Mailbox_Server::$asked = array();
+	return array( mailbox_point(), implode( ' ', Mailbox_Server::$asked ) );
+}
+
+group( 'mailbox: GuardNgin asks the mail server, without an email', static function () {
+	$is    = array( '452', '4.2.2', 'Mailbox is full' );
+	$asked = 'login from client@example.com QUIT';
+	$dns   = GuardNgin_Sight::$dns;
+	$mx    = static function ( $mail, $web = '203.0.113.5' ) {
+		GuardNgin_Sight::$dns = static function ( $name, $type ) use ( $mail, $web ) {
+			if ( DNS_MX === $type ) {
+				return array( array( 'target' => 'mx.example.com' ) );
+			}
+			return array( array( 'ip' => 'mx.example.com' === $name ? $mail : $web ) );
+		};
+	};
+	$say = static function () {
+		return vault_points( 'mailbox' )['vault-mailbox']['detail'];
+	};
+	$mx( '203.0.113.9' ); // The mailbox is at another server than the one that sends.
+
+	// It said "full" to GuardNgin, and later it does not.
+	mailbox_site();
+	mailbox_record( '452 4.2.2 Mailbox is full', 3 );
+	same( 'ask: still full', array( MAILBOX_NOW, $asked ), mailbox_night( $is ) );
+	same( 'ask: the point says so', 1, preg_match( '~on [^.]+\. GuardNgin asked the mail server on \d+ \w+ \d{4}, without sending an email: the mailbox is still full\. It asks again every day~', $say() ) );
+	same( 'ask: not again in the next hour', array( MAILBOX_NOW, '' ), mailbox_night( $is, 0 ) );
+	Mailbox_Server::$up = false;
+	same( 'ask: the server does not answer', array( MAILBOX_NOW, 'login' ), mailbox_night( null ) );
+	Mailbox_Server::$up = true;
+	same( 'ask: another refusal says nothing', array( MAILBOX_NOW, $asked ), mailbox_night( array( '451', '4.7.1', 'Greylisted, try again later' ) ) );
+	same( 'ask: what it said before is still known', 'full', GuardNgin_Mail_Ask::last()['said'] );
+	same( 'ask: there is space again, and the point goes', array( '', $asked ), mailbox_night( null ) );
+	same( 'ask: noted as with the button', array( true, GuardNgin_Mail_Ask::NOTHING ), array( abs( GuardNgin_Vault::state( 'space' ) - time() ) < 5, GuardNgin_Mail_Ask::last() ) );
+	$told = static function () {
+		return array_map( static function ( $e ) {
+			return array( $e['title'], $e['data']['by'] );
+		}, array_values( wp_list_filter( GuardNgin_Events::all( 0, 0 ), array( 'type' => 'solved', 'id' => 'vault-mailbox' ) ) ) );
+	};
+	same( 'ask: one line in History', array( array( 'There is space in the mailbox again', 'other' ) ), $told() );
+	same( 'ask: no point, no question', array( '', '' ), mailbox_night( null ) );
+	same( 'ask: and no second line', 1, count( $told() ) );
+	GuardNgin_Vault::keep( array( 'space' => time() - DAY_IN_SECONDS ) );
+	mailbox_record( '452 4.2.2 Mailbox is full', 0.1 );
+	same( 'ask: the next enquiry was refused, so it is back', MAILBOX_NOW, mailbox_night( $is )[0] );
+	$GLOBALS['fv']['status']['unsent'] = array( 'open' => 3, 'first' => time() - 5 * DAY_IN_SECONDS, 'last' => time() - 3 * DAY_IN_SECONDS );
+	mailbox_night( null );
+	same( 'ask: the enquiries that did not arrive stay', true, isset( vault_points( 'unsent' )['vault-unsent'] ) );
+
+	// The round, and the look between two rounds, know that it was said already.
+	$round = static function ( $how, $itself ) use ( $told, $is ) {
+		mailbox_site();
+		mailbox_record( '452 4.2.2 Mailbox is full', 3 );
+		update_option( GuardNgin_Events::OPTION, array() );
+		update_option( GuardNgin_Runner::HISTORY, array() );
+		// As the round does it: one step of the check, and its result is kept.
+		$keep = static function () {
+			for ( $n = 0; $n < 5 && ! GuardNgin_Runner::slice( 'vault:mailbox' ); $n++ );
+		};
+		update_option( GuardNgin_Runner::RESULTS, array() );
+		mailbox_night( $is );
+		$keep();
+		GuardNgin_Runner::finish( 'daily' );
+		$look = static function () use ( $itself, $keep ) {
+			if ( $itself ) {
+				$a = GuardNgin_Mail_Ask::last();
+				GuardNgin_Vault::keep( array( 'asked' => array( 'time' => $a['time'] - DAY_IN_SECONDS ) + $a ) );
+				Mailbox_Server::$says = array();
+			} else {
+				GuardNgin_Vault::keep( array( 'space' => time() ) );
+			}
+			$keep();
+		};
+		if ( 'between' === $how ) {
+			GuardNgin_Runner::between( $look );
+		} else {
+			$look();
+		}
+		GuardNgin_Runner::finish( 'daily' );
+		GuardNgin_Runner::finish( 'daily' ); // The night after it.
+		return array_column( $told(), 0 );
+	};
+	foreach ( array( 'between', 'night' ) as $how ) {
+		same( "history: $how, one line", array( 'There is space in the mailbox again' ), $round( $how, true ) );
+		same( "history: $how, GuardNgin did not ask", array( substr( MAILBOX_NOW, 4 ) ), $round( $how, false ) );
+	}
+
+	// "Yes" alone is no proof.
+	mailbox_site();
+	mailbox_record( MAILBOX_FULL, 3 );
+	same( 'yes: from a server that has never said "full"', array( MAILBOX_NOW, $asked ), mailbox_night( null ) );
+	same( 'yes: and the point says what is known', 1, preg_match( '~it takes emails for this mailbox now\. This server did not say "full" to GuardNgin before, so that is no proof yet\. Please look into the mailbox\. Is it still full\? Delete~', $say() ) );
+	same( 'yes: also not on the next day', MAILBOX_NOW, mailbox_night( null )[0] );
+	mailbox_night( $is );
+	Mailbox_Server::$how['Host'] = 'smtp.example.net';
+	same( 'yes: "full" came from another server', MAILBOX_NOW, mailbox_night( null )[0] );
+	Mailbox_Server::$how['Host'] = 'mail.example.com';
+	$mx( '203.0.113.5' );
+	same( 'yes: the server has the mailbox, and the record says that the receiver was refused', '', mailbox_night( null )[0] );
+	mailbox_site();
+	mailbox_record( 'SMTP Error: data not accepted. 552 5.2.2 Mailbox is full', 3 );
+	same( 'yes: refused only with the text, so this question does not show it', MAILBOX_NOW, mailbox_night( null )[0] );
+	mailbox_site();
+	mailbox_record( MAILBOX_FULL, 3 );
+	GuardNgin_Sight::$dns = static function () {
+		return false;
+	};
+	same( 'yes: DNS does not answer', MAILBOX_NOW, mailbox_night( null )[0] );
+
+	// The email log of GuardNgin knows the server.
+	mailbox_site();
+	$GLOBALS['phpmailer'] = (object) array( 'Mailer' => 'smtp', 'Host' => 'mail.example.com' );
+	GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', MAILBOX_FULL, array( 'to' => 'client@example.com' ) ) );
+	$at = GuardNgin_Mail_Ask::server( $GLOBALS['phpmailer'] );
+	same( 'log: the server, as a short sum', array( 12, $at ), array( strlen( $at ), GuardNgin_Maillog::all()[0]['at'] ) );
+	GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', 'SMTP Error: data not accepted. 552 5.2.2 Mailbox is full', array( 'to' => 'client@example.com' ) ) );
+	same( 'log: not when only the text was refused', false, isset( GuardNgin_Maillog::all()[1]['at'] ) );
+	$GLOBALS['phpmailer']->Mailer = 'mail';
+	GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', MAILBOX_FULL, array( 'to' => 'client@example.com' ) ) );
+	same( 'log: not without a mail server', false, isset( GuardNgin_Maillog::all()[2]['at'] ) );
+	unset( $GLOBALS['phpmailer'] );
+	$line = array( 'form' => 'abc', 'at' => $at, 'time' => time() - HOUR_IN_SECONDS, 'result' => 'failed (mailbox full)', 'to' => 'c***@example.com', 'subject' => '' );
+	update_option( GuardNgin_Maillog::OPTION, array( $line ) );
+	same( 'log: the same server takes it an hour later', array( '', $asked ), mailbox_night( null ) );
+
+	// The log does not name everybody, so nobody is asked.
+	$log  = static function ( $to ) use ( $line ) {
+		mailbox_site();
+		update_option( GuardNgin_Maillog::OPTION, array( array( 'to' => $to ) + $line ) );
+	};
+	$form = static function ( $to ) {
+		$GLOBALS['wpdb']->run( "UPDATE wp_posts SET post_content = '[et_pb_contact_form email=\"$to\" title=\"x\"]' WHERE ID = 7" );
+	};
+	$sent = static function ( $to, $error ) {
+		mailbox_site();
+		update_option( GuardNgin_Maillog::OPTION, array() );
+		$GLOBALS['phpmailer'] = (object) array( 'Mailer' => 'smtp', 'Host' => 'mail.example.com' );
+		GuardNgin_Maillog::failed( new WP_Error( 'wp_mail_failed', 'SMTP Error: The following recipients failed: ' . $error, array( 'to' => $to ) ) );
+		unset( $GLOBALS['phpmailer'] );
+		$one = GuardNgin_Maillog::all()[0];
+		update_option( GuardNgin_Maillog::OPTION, array( array( 'form' => 'abc', 'time' => time() - HOUR_IN_SECONDS ) + $one ) );
+		return $one;
+	};
+	$four = array( 'client@example.com', 'sales@example.com', 'info@example.com', 'boss@example.com' );
+	$no   = ': 452 4.2.2 Mailbox is full';
+	$one  = $sent( $four, 'boss@example.com' . $no );
+	$form( implode( ', ', $four ) );
+	same( 'who: 4 receivers, and the 4th is full', array( 'c***@example.com, s***@example.com, i***@example.com', array( MAILBOX_NOW, '' ) ), array( $one['to'], mailbox_night( null ) ) );
+	$log( 'c***@example.com, s***@example.com, i***@example.com' );
+	$form( implode( ', ', array_slice( $four, 0, 3 ) ) );
+	same( 'who: exactly 3 names, there can be more', array( MAILBOX_NOW, '' ), mailbox_night( null ) );
+	$log( 'c***@example.com, b***@example.com' );
+	$form( 'client@example.com' );
+	same( 'who: no form names one of them', array( MAILBOX_NOW, '' ), mailbox_night( null ) );
+	$log( 'c***@example.com, c***@example.com' );
+	$form( 'client@example.com' );
+	same( 'who: two receivers with the same letter, and the forms have one', array( MAILBOX_NOW, '' ), mailbox_night( null ) );
+	$log( 'c***@example.com' );
+	$form( 'client@example.com, care@example.com, sales@example.com' );
+	same( 'who: two addresses fit the same name, so both are asked', array( '', 'login from care@example.com client@example.com QUIT' ), mailbox_night( null ) );
+	$log( 'c***@example.com, s***@example.com' );
+	$form( 'client@example.com, sales@example.com' );
+	same( 'who: two names, and both are known', array( '', 'login from client@example.com sales@example.com QUIT' ), mailbox_night( null ) );
+	same( 'who: a copy (Bcc) was refused, which the log does not name', array( 'other', array( MAILBOX_NOW, '' ) ), array( $sent( 'client@example.com', 'boss@example.com' . $no )['at'], mailbox_night( null ) ) );
+	same( 'who: two were refused, both are receivers', $at, $sent( array( 'Client <client@example.com>', 'sales@example.com' ), "client@example.com{$no}sales@example.com$no" )['at'] );
+	same( 'who: the error names nobody', 'other', $sent( 'client@example.com', 'Mailbox is full' )['at'] );
+	same( 'who: nothing of an address is kept', 0, preg_match( '~client|boss~', wp_json_encode( array( GuardNgin_Maillog::all(), GuardNgin_Mail_Ask::last() ) ) ) );
+
+	// One clock for everything.
+	$slow = static function ( $slow ) use ( $log ) {
+		$log( 'c***@example.com' );
+		Mailbox_Server::$slow     = $slow;
+		Mailbox_Server::$now      = 1000;
+		GuardNgin_Rules::$clock   = array( static function () {
+			return Mailbox_Server::$now;
+		}, static function () {} );
+		$is                       = mailbox_night( null );
+		Mailbox_Server::$slow     = array();
+		GuardNgin_Rules::$clock   = null;
+		return array( $is[0], Mailbox_Server::$now - 1000 );
+	};
+	same( 'slow: a second for each answer', array( '', 7 ), $slow( array( 'answer' => 1 ) ) );
+	foreach ( array( 'nobody takes the call' => array( 'open' => 99 ), 'no answer' => array( 'answer' => 99 ), '7 seconds for each answer' => array( 'answer' => 7 ), 'no TLS' => array( 'answer' => 1, 'tls' => 99 ), 'every step is slow' => array( 'open' => 3, 'answer' => 3, 'tls' => 3 ), '2 seconds for each' => array( 'open' => 2, 'answer' => 2, 'tls' => 2 ) ) as $what => $steps ) {
+		$is = $slow( $steps );
+		same( "slow: $what", array( MAILBOX_NOW, true ), array( $is[0], $is[1] <= GuardNgin_Mail_Ask::ALL + 1 ) );
+	}
+	// The questions about the domain.
+	mailbox_site();
+	mailbox_record( MAILBOX_FULL, 3 );
+	$n                      = 0;
+	Mailbox_Server::$now    = 1000;
+	GuardNgin_Rules::$clock = array( static function () {
+		return Mailbox_Server::$now;
+	}, static function () {} );
+	GuardNgin_Sight::$dns   = static function ( $name, $type ) use ( &$n ) {
+		++$n;
+		Mailbox_Server::$now += 2;
+		return array( DNS_MX === $type ? array( 'target' => 'mx.example.com' ) : array( 'ip' => '203.0.113.5' ) );
+	};
+	same( 'slow: DNS, and no third question', array( MAILBOX_NOW, 2 ), array( mailbox_night( null )[0], $n ) );
+	GuardNgin_Rules::$clock = null;
+
+	// Nobody can be asked.
+	mailbox_site();
+	mailbox_record( MAILBOX_FULL, 3 );
+	$mx( '203.0.113.5' );
+	foreach ( array( 'mail', 'sendgrid' ) as $kind ) {
+		Mailbox_Server::$how['Mailer'] = $kind;
+		same( "nobody: the emails go out with $kind", array( MAILBOX_NOW, '' ), mailbox_night( null ) );
+	}
+	Mailbox_Server::$how['Mailer'] = 'smtp';
+	$GLOBALS['wpdb']->run( "UPDATE wp_posts SET post_content = '[et_pb_contact_form title=\"x\"]' WHERE ID = 7" );
+	$GLOBALS['options']['admin_email'] = '';
+	same( 'nobody: no form names an address', '', mailbox_night( null )[1] );
+	// Two mailboxes, and nobody knows which one it was.
+	mailbox_site();
+	mailbox_record( MAILBOX_FULL, 3 );
+	$GLOBALS['wpdb']->run( "UPDATE wp_posts SET post_content = '[et_pb_contact_form email=\"client@example.com, sales@example.com\" title=\"x\"]' WHERE ID = 7" );
+	same( 'two: both are asked', array( '', 'login from client@example.com sales@example.com QUIT' ), mailbox_night( null ) );
+
+	GuardNgin_Sight::$dns       = $dns;
+	GuardNgin_Mail_Ask::$mailer = null;
+} );
+
 group( 'mailbox: the points about the enquiries say why', static function () {
 	$say = static function ( $text, $days = array( 30, 20, 3 ) ) {
 		mailbox_site();

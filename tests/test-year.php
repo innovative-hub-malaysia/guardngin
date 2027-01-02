@@ -382,12 +382,21 @@ group( 'year: what a person wants', static function () {
 		$text = $db->rows[11]['post_content'];
 		$see();
 		$GLOBALS['options'][ $S::LAST ] = array( 'again' => 1, 'early' => 0 );
+		$was = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : null;
 		foreach ( array( 'UTC', 'Asia/Tokyo', 'America/Denver' ) as $zone ) { // It is day in one of them.
-			$S::is_night() && $GLOBALS['options']['timezone_string'] = $zone;
+			if ( $S::is_night() ) {
+				$GLOBALS['options']['timezone_string'] = $zone;
+				$GLOBALS['zone']                       = $zone; // wp_timezone() of the tests.
+			}
 		}
 		same( 'by day: this is such a round', true, $S::is_extra() );
 		same( 'by day: the timer waits for the night', array( null, $text ), array( $timed(), $db->rows[11]['post_content'] ) );
 		same( 'by day: a person does not have to wait', array( array( 'content:year' ), false ), array( $F::next(), $text === $db->rows[11]['post_content'] ) );
+		if ( null === $was ) {
+			unset( $GLOBALS['zone'] );
+		} else {
+			$GLOBALS['zone'] = $was;
+		}
 	} );
 	// The footer is open in an editor.
 	year_site( static function ( $db ) use ( $F ) {

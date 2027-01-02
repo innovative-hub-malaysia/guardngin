@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin from version 1.3, the list of the files to load is still the old one.
-foreach ( array( 'vault-link', 'vault', 'vault-install', 'vault-past', 'vault-work', 'way', /* lane 155 */ 'mail-why' ) as $guardngin_name ) {
+foreach ( array( 'vault-link', 'vault', 'vault-install', 'vault-past', 'vault-work', 'way', /* lane 155 */ 'mail-why', /* lane mailbox-again */ 'mail-ask' ) as $guardngin_name ) {
 	if ( is_file( __DIR__ . '/class-guardngin-' . $guardngin_name . '.php' ) ) {
 		require_once __DIR__ . '/class-guardngin-' . $guardngin_name . '.php';
 	}
@@ -1414,11 +1414,17 @@ class GuardNgin_Runner {
 	 * @return mixed Its answer.
 	 */
 	public static function between( $do ) {
+		$start  = time();
 		$before = wp_list_pluck( self::problems( self::results() ), 'title' );
 		$out    = $do();
 		$now    = self::problems( self::results() );
 		$gone   = self::gone( $before, $now, self::infos(), self::lost( false ) );
 		$gone   = array_diff_key( $gone, GuardNgin_Solved::held( $gone ) ); // lane solved
+		foreach ( $gone ? GuardNgin_Events::all( $start, 0 ) : array() as $e ) {
+			if ( 'solved' === $e['type'] ) {
+				unset( $gone[ $e['id'] ] ); // lane mailbox-again: the check has said it itself, in better words.
+			}
+		}
 		self::tell( $before, $now, $gone, array_map( array( 'GuardNgin_Solved', 'by' ), array_map( 'strval', array_keys( $gone ) ) ) );
 		return $out;
 	}

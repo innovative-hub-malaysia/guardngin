@@ -70,6 +70,9 @@ class Sai_Db extends Fake_Db {
 	public $base_prefix = 'wp_';
 	/** The log of the firewall: when it refused an address. */
 	public function get_col( $q ) {
+		if ( is_array( $q ) && strpos( $q[0], 'ip IN ( SELECT ip' ) ) { // What people who work on the website tried.
+			return array_map( 'strval', isset( $GLOBALS['sai_us'] ) ? $GLOBALS['sai_us'] : array() );
+		}
 		if ( ! is_array( $q ) || "SELECT created FROM `wp_aiowps_audit_log` WHERE event_type = 'rule_triggered' AND created > %d AND details LIKE %s ORDER BY id DESC LIMIT %d" !== $q[0] ) {
 			return parent::get_col( $q );
 		}
@@ -649,7 +652,7 @@ group( 'advertisement links', static function () {
 	$quiet   = array( 'security-ad-links', 'ok', 'Advertisement links with | or ~: no visit was refused', '', '' );
 	same( 'another firewall refuses them: for the team', $refused, $is() );
 	same( 'and what the team can do', true, $say( 'Names of campaigns use only letters, numbers, - and _' ) );
-	same( 'which address', true, $say( 'but https://www\.example\.com/\?utm_campaign=a \| b gets error 403\.' ) );
+	same( 'which address', true, $say( 'but https://www\.example\.com/\?utm_campaign=a\|b gets error 403\.' ) );
 	same( 'nobody knows whether a visitor was refused', true, $say( 'cannot see here whether it refused a visitor' ) );
 	// "Ignore" stays, also when the number is another one on the next day.
 	$sum = GuardNgin_Ad_Links::points()[0]['sum'];
@@ -679,6 +682,14 @@ group( 'advertisement links', static function () {
 	same( 'log: how many, when, and that it can have been an attacker', true, $say( 'because of their address: 2, the last one on ' . preg_quote( wp_date( 'j F Y, H:i', time() - 2 * DAY_IN_SECONDS ), '~' ) . '\. It does not keep the address, so some or all of them can be attackers' ) );
 	same( 'log: when it goes away', true, $say( 'goes away by itself when no visit was refused for 7 days' ) );
 	same( 'log: "Ignore" does not end with the number', $sum, GuardNgin_Ad_Links::points()[0]['sum'] );
+	$early();
+	$GLOBALS['sai_us'] = array_values( array_filter( $GLOBALS['sai_log'], static function ( $time ) {
+		return $time < time() - DAY_IN_SECONDS;
+	} ) );
+	same( 'log: both came from people who work on the website', array( 2, $quiet ), array( count( $GLOBALS['sai_us'] ), $is() ) );
+	array_pop( $GLOBALS['sai_us'] );
+	same( 'log: only one of them did', array( $refused, true ), array( $is(), $say( 'because of their address: 1, ' ) ) );
+	$GLOBALS['sai_us'] = array();
 	$early();
 	$GLOBALS['sai_log'] = array( time() - 8 * DAY_IN_SECONDS );
 	same( 'log: a week later it is gone', $quiet, $is() );

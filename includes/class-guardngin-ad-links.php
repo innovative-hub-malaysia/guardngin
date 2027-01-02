@@ -44,7 +44,7 @@ class GuardNgin_Ad_Links {
 			return array(
 				200 === $r['code']
 					? $t::item( self::ID, 'ok', 'Advertisement links with | or ~ work' )
-					: $t::item( self::ID, 'info', 'It could not be checked whether advertisement links work', 'GuardNgin asked for the home page with ?utm_campaign=a | b in its address: it ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' ),
+					: $t::item( self::ID, 'info', 'It could not be checked whether advertisement links work', 'GuardNgin asked for the home page with ?utm_campaign=a|b in its address: it ' . $t::answer( $r ) . '.' ) + array( 'unknown' => 'try' ),
 			);
 		}
 		self::own( $start );
@@ -53,7 +53,7 @@ class GuardNgin_Ad_Links {
 		if ( $log && ! $log['n'] ) {
 			return array( $t::item( self::ID, 'ok', 'Advertisement links with | or ~: no visit was refused', 'The firewall of All-In-One Security refuses such addresses, because attackers use these signs. In the last ' . self::DAYS . ' days it refused nobody for that. ' . $names . ', then it stays like that.' ) );
 		}
-		$say = 'The home page opens, but ' . home_url( '/?utm_campaign=a | b' ) . ' gets error ' . $r['code'] . '. Google Ads and others put the names of campaigns there. So a visitor who clicks on such an advertisement gets an error, and the click costs money. ';
+		$say = 'The home page opens, but ' . home_url( '/?utm_campaign=a|b' ) . ' gets error ' . $r['code'] . '. Google Ads and others put the names of campaigns there. So a visitor who clicks on such an advertisement gets an error, and the click costs money. ';
 		$say .= $log
 			? 'In the last ' . self::DAYS . ' days the firewall of All-In-One Security refused visits because of their address: ' . ( $log['n'] >= self::MOST ? 'more than ' : '' ) . $log['n'] . ', the last one on ' . wp_date( 'j F Y, H:i', $log['last'] ) . '. It does not keep the address, so some or all of them can be attackers. '
 			: 'It is a firewall of the hosting company or of a plugin, and GuardNgin cannot see here whether it refused a visitor. ';
@@ -79,20 +79,23 @@ class GuardNgin_Ad_Links {
 	 * How many visits has the firewall of All-In-One Security refused because of what stands behind the question mark?
 	 *
 	 * @param int $start When GuardNgin asked just now. That question has to stand in the log, or the log does not work.
-	 * @return array|null n and last, without the questions of GuardNgin. Null = nobody knows.
+	 * @return array|null n and last, without the questions of GuardNgin and without the people who work on the website. Null = nobody knows.
 	 */
 	private static function refused( $start ) {
 		global $wpdb;
 		$table = $wpdb->base_prefix . 'aiowps_audit_log';
 		$was   = $wpdb->suppress_errors( true );
 		$rows  = (array) $wpdb->get_col( $wpdb->prepare( "SELECT created FROM `$table` WHERE event_type = 'rule_triggered' AND created > %d AND details LIKE %s ORDER BY id DESC LIMIT %d", time() - self::DAYS * DAY_IN_SECONDS, '%"Block query strings"%', self::MOST + 100 ) ); // phpcs:ignore WordPress.DB
+		// Whoever works on the website from the same address tried it out, and is no visitor. Only an administrator changes plugins and themes: a
+		// customer with an account stays a visitor.
+		$us = (array) $wpdb->get_col( $wpdb->prepare( "SELECT created FROM `$table` WHERE event_type = 'rule_triggered' AND created > %d AND details LIKE %s AND ip <> '' AND ip IN ( SELECT ip FROM `$table` WHERE username <> '' AND ( event_type LIKE 'plugin%%' OR event_type LIKE 'theme%%' ) )", time() - self::DAYS * DAY_IN_SECONDS, '%"Block query strings"%' ) ); // phpcs:ignore WordPress.DB
 		$wpdb->suppress_errors( $was );
 		$rows = array_map( 'intval', $rows );
 		if ( ! $rows || max( $rows ) < $start ) {
 			return null; // No such table, no log, or another firewall has refused it.
 		}
 		$own  = (array) get_option( self::OWN, array() );
-		$rows = array_filter( $rows, static function ( $time ) use ( $own ) {
+		$rows = array_filter( array_diff( $rows, array_map( 'intval', $us ) ), static function ( $time ) use ( $own ) {
 			foreach ( $own as $one ) {
 				if ( $time >= $one[0] && $time <= $one[1] ) {
 					return false;

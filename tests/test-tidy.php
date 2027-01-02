@@ -475,6 +475,18 @@ group( 'the size of the database after a change of the type', static function ()
 	same( 'size: compared with now from then on', array( 31, array( 'ab_b' ), array( 'ok', 0 ) ), array( (int) round( get_option( $S )['size'] / $MB ), get_option( $S )['isam'], $look() ) );
 	$GLOBALS['wpdb']->size['ab_b'] = 40 * $MB;
 	same( 'size: it grows after that', array( 'ask', '31' ), $look() );
+	// lane mailbox-again: its own tables. They need space, but nobody has to find out why.
+	$mine = static function ( $size ) use ( $was, $MB ) {
+		isam( array_fill_keys( array_merge( array( 'ab_a' ), array_keys( $size ) ), 'InnoDB' ), array( 'size' => array( 'ab_a' => 22 * $MB ) + $size ) );
+		$was( 5, 20 * $MB, array() );
+		$i = array_column( GuardNgin_Check_Housekeeping::database(), null, 'id' )['house-db-size'];
+		return array( $i['status'], $i['title'], preg_replace( '~^.*Free space inside: [^.]+[.]~', '', $i['detail'] ) );
+	};
+	same( 'size: the own copies do not count, and are named', array( 'ok', 'Database: 22 MB', ' Not counted: 31 MB of GuardNgin itself, most of it copies for Undo. They go after 30 days.' ), $mine( array( 'ab_guardngin_copy' => 30 * $MB, 'ab_2_guardngin_missed' => $MB ) ) );
+	same( 'size: most of it is something else', ' Not counted: 9 MB of GuardNgin itself.', $mine( array( 'ab_guardngin_copy' => $MB, 'ab_guardngin_activity' => 8 * $MB ) )[2] );
+	same( 'size: too small to be named', '', $mine( array( 'ab_guardngin_copy' => $MB / 2 ) )[2] );
+	same( 'size: a table of others with such a name counts', array( 'ask', 'Database: 52 MB' ), array_slice( $mine( array( 'ab_x_guardngin_copy' => 30 * $MB ) ), 0, 2 ) );
+	isam( array( 'ab_a' => 'InnoDB', 'ab_b' => 'MyISAM' ), $size );
 	// Noted by a version before 1.3.8, which did not write the types down.
 	$was( 5, 20 * $MB );
 	same( 'size: older note, nothing was changed by GuardNgin', array( 'ask', '20' ), $look() );

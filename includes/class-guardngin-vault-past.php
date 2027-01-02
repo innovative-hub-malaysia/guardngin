@@ -949,7 +949,7 @@ class GuardNgin_Vault_Past {
 	 *
 	 * @param int $since Unix time.
 	 * @return array[] The oldest first: time, why (empty = nobody knows), and: 2 = it is proven to be the email of a form to its owner,
-	 *                 1 = it can be one, 0 = WordPress itself sent it.
+	 *                 1 = it can be one, 0 = WordPress itself sent it. And: was the receiver refused, before there was any text?
 	 * @throws RuntimeException When the database gives an error.
 	 */
 	public static function reasons( $since ) {
@@ -974,7 +974,7 @@ class GuardNgin_Vault_Past {
 				$time = self::when( $row[0], $r['time'][1] );
 				if ( $time >= $since ) {
 					$is    = $r['code'] ? self::code( (string) $row[2], $forms ) : array( (int) $row[2], 1 );
-					$out[] = array( $time, GuardNgin_Maillog::why( $row[1] ), $is[0] ? 2 : ( $is[1] ? 1 : 0 ) );
+					$out[] = array( $time, GuardNgin_Maillog::why( $row[1] ), $is[0] ? 2 : ( $is[1] ? 1 : 0 ), /* lane mailbox-again */ GuardNgin_Mail_Ask::at_receiver( $row[1] ) );
 				}
 			}
 		}
@@ -988,8 +988,17 @@ class GuardNgin_Vault_Past {
 	 * @return string[] See GuardNgin_Maillog::mask().
 	 */
 	public static function masks() {
+		return array_values( array_unique( array_filter( array_map( array( 'GuardNgin_Maillog', 'mask' ), self::addresses() ) ) ) );
+	}
+
+	/**
+	 * lane mailbox-again. The addresses themselves. Only to ask the mail server, never to keep or to show them.
+	 *
+	 * @return string[]
+	 */
+	public static function addresses() {
 		$forms = self::forms();
-		return array_values( array_unique( array_filter( array_map( array( 'GuardNgin_Maillog', 'mask' ), array_merge( $forms[ self::CF7 ], $forms[ self::DIVI ] ) ) ) ) );
+		return array_merge( $forms[ self::CF7 ], $forms[ self::DIVI ] );
 	}
 
 	/**

@@ -84,11 +84,14 @@ class GuardNgin_Maillog {
 		$to    = is_array( $to ) ? $to : explode( ',', (string) $to );
 		$log   = self::all();
 		$form  = self::form();
-		$names = array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 );
+		$names = array_slice( array_filter( array_map( array( __CLASS__, 'mask' ), $to ) ), 0, 3 ); // Also in GuardNgin_Mail_Ask::NAMES.
 		$more  = array();
 		if ( 'failed' === $result ) {
 			$by   = self::caller();
 			$more = ( $names ? array() : self::nobody( $to, $form, $by ) ) + array( 'visitor' => $form || self::visitor( $by ) ? 1 : 0 );
+			// lane mailbox-again: which server said "full", see GuardNgin_Mail_Ask.
+			$at   = 'mailbox full' === self::why( $error ) && isset( $GLOBALS['phpmailer'] ) && GuardNgin_Quiet::load( 'mail-ask' ) ? GuardNgin_Mail_Ask::at( $GLOBALS['phpmailer'], $error, $to ) : '';
+			$more = $more + ( $at ? array( 'at' => $at ) : array() );
 		}
 		$log[] = ( $form ? array( 'form' => $form ) : array() ) + $more + array(
 			'time'    => time(),

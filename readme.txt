@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.7.0
+Stable tag: 1.7.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,12 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.1 =
+
+* A full mailbox: GuardNgin asks the mail server once a day, without sending an email, whether there is space again. Then the point goes by itself. Enquiries that did not arrive stay on the list.
+* The size of the database does not count what GuardNgin itself keeps there, such as copies for Undo. The point says how much that is.
+* Advertisement links: a test by the people who work on the website does not count as a visitor who was refused, and the address on the screen has its sign again.
 
 = 1.7.0 =
 

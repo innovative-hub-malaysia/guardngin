@@ -18,7 +18,7 @@ class GuardNgin_Vault {
 	 * Option, loaded with every request. seen: Form Vault was here, so when it is gone a person did that. trial: since
 	 * when a new one waits for the look at the pages. import: the old enquiries are being moved. old: the plugins that were
 	 * switched off after it, for Undo. later: numbers of enquiries that Form Vault could not mark yet, because its version is too old.
-	 * space: when a person said that the full mailbox has space again.
+	 * space: when a person, or the mail server, said that the full mailbox has space again. asked: see GuardNgin_Mail_Ask::NOTHING.
 	 */
 	const OPTION = 'guardngin_vault';
 
@@ -207,7 +207,7 @@ class GuardNgin_Vault {
 	 */
 	public static function state( $key = null ) {
 		$all = get_option( self::OPTION, array() );
-		$all = ( is_array( $all ) ? $all : array() ) + array( 'seen' => 0, 'mine' => 0, 'trial' => 0, 'import' => 0, 'old' => array(), 'later' => array(), 'again' => 0, /* lane 155 */ 'space' => 0 );
+		$all = ( is_array( $all ) ? $all : array() ) + array( 'seen' => 0, 'mine' => 0, 'trial' => 0, 'import' => 0, 'old' => array(), 'later' => array(), 'again' => 0, /* lane 155 */ 'space' => 0, /* lane mailbox-again */ 'asked' => array() );
 		return null === $key ? $all : $all[ $key ];
 	}
 

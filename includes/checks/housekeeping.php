@@ -533,9 +533,17 @@ class GuardNgin_Check_Housekeeping {
 		$top  = array();
 		$inno = array();
 		$old  = array();
+		$own  = 0;
+		$undo = 0;
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%' ) );
 		foreach ( $rows as $r ) {
-			$s                 = (int) $r->Data_length + (int) $r->Index_length;
+			$s = (int) $r->Data_length + (int) $r->Index_length;
+			// lane mailbox-again: its own tables are no work for a person. In the request that updates GuardNgin the other class can be the old one.
+			if ( is_callable( array( 'GuardNgin_Tidy', 'is_own' ) ) && GuardNgin_Tidy::is_own( $r->Name ) ) {
+				$own  += $s;
+				$undo += preg_match( '~guardngin_copy$~i', $r->Name ) ? $s : 0;
+				continue;
+			}
 			$size             += $s;
 			$free             += 'InnoDB' === $r->Engine && $r->Data_free < 8 * MB_IN_BYTES ? 0 : (int) $r->Data_free;
 			$top[ $r->Name ]   = $s;
@@ -545,7 +553,7 @@ class GuardNgin_Check_Housekeeping {
 				$old[] = $r->Name;
 			}
 		}
-		if ( ! $size ) {
+		if ( ! $size && ! $own ) {
 			return array( $t::item( 'house-db-size', 'info', 'The size of the database could not be read' ) + array( 'unknown' => 'try' ) );
 		}
 		arsort( $top );
@@ -558,7 +566,7 @@ class GuardNgin_Check_Housekeeping {
 		$new    = is_array( $before ) && ( isset( $before['isam'] ) ? array_intersect( $before['isam'], $inno ) : self::changed_since( $before['time'] ) );
 		$before = $new ? null : $before;
 		$jump   = is_array( $before ) && $before['size'] > 5 * MB_IN_BYTES && $size > 1.5 * $before['size'];
-		$out[]  = $t::item( 'house-db-size', $jump ? 'ask' : 'ok', 'Database: ' . $t::mb( $size ), ( $jump ? 'It was ' . $t::mb( $before['size'] ) . ' on ' . wp_date( 'Y-m-d', $before['time'] ) . '. Find out what grows. ' : '' ) . ( $new ? 'Tables have another type now and need more space for the same data, so the comparison starts again. ' : '' ) . 'Biggest: ' . implode( ', ', $big ) . '. Free space inside: ' . $t::mb( $free ) . '.' );
+		$out[]  = $t::item( 'house-db-size', $jump ? 'ask' : 'ok', 'Database: ' . $t::mb( $size ), ( $jump ? 'It was ' . $t::mb( $before['size'] ) . ' on ' . wp_date( 'Y-m-d', $before['time'] ) . '. Find out what grows. ' : '' ) . ( $new ? 'Tables have another type now and need more space for the same data, so the comparison starts again. ' : '' ) . 'Biggest: ' . implode( ', ', $big ) . '. Free space inside: ' . $t::mb( $free ) . '.' . ( $own < MB_IN_BYTES ? '' : ' Not counted: ' . $t::mb( $own ) . ' of GuardNgin itself' . ( $undo > $own / 2 ? ', most of it copies for Undo. They go after 30 days' : '' ) . '.' ) );
 		if ( ! GuardNgin_Runner::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
 			update_option( self::SIZE, array( 'time' => time(), 'size' => $size, 'isam' => $old ), false );
 		}
