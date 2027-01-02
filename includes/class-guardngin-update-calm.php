@@ -56,6 +56,10 @@ class GuardNgin_Update_Calm {
 		if ( GuardNgin_Maintenance::until( GuardNgin_Lock::fresh( GuardNgin_Maintenance::SWITCH ) ) ) {
 			return 'the maintenance page was on';
 		}
+		// It would pack half of the old plugin and half of the new one, and a way back would put its own notes back too. A dead one does not hold the night up.
+		if ( GuardNgin_Backup_New::is_running( 2 * HOUR_IN_SECONDS ) ) {
+			return 'UpdraftPlus was making a backup';
+		}
 		if ( GuardNgin_Breaks::is_lately() ) { // join holes: nobody could say whether the update was the reason.
 			return 'the website broke off by itself';
 		}

@@ -49,7 +49,8 @@ group( '3 files of WordPress itself are no leftovers', static function () {
 	};
 	same( '3 its own files', 'ok', $look()['status'] );
 	file_put_contents( ABSPATH . '.litespeed_flag', 'x' );
-	same( '3 a real leftover', array( 'ask', 0 ), array( $look()['status'], strpos( $look()['detail'], '.litespeed_flag. ' ) ) );
+	// lane rests-self: only our team can solve it, so it is a fact for the team and no notice.
+	same( '3 a real leftover', array( 'ok', 0, array( 'house-leftovers' => 'Left behind by old plugins or the hosting: 1' ) ), array( $look()['status'], strpos( $look()['team'], '.litespeed_flag. ' ), $look()['facts'] ) );
 	array_map( 'unlink', array( ABSPATH . 'readme.html', ABSPATH . 'license.txt', ABSPATH . 'wp-config-sample.php', ABSPATH . '.litespeed_flag' ) );
 } );
 
@@ -87,7 +88,7 @@ if ( ! function_exists( 'get_plugins' ) ) {
 group( '7 a refused update of its own', static function () {
 	file_put_contents( ABSPATH . 'wp-admin/includes/update.php', '<?php' );
 	$offer              = static function ( ...$files ) {
-		$GLOBALS['site_options']['_site_transient_update_plugins'] = (object) array( 'response' => array_fill_keys( $files, (object) array( 'new_version' => '99.0' ) ) );
+		$GLOBALS['site_options']['_site_transient_update_plugins'] = (object) array( 'response' => array_fill_keys( $files, (object) array( 'new_version' => '99.0' ) ), 'no_update' => array( 'other/other.php' => (object) array() ) );
 		return array_column( GuardNgin_Check_Updates::compare(), null, 'id' );
 	};
 	$GLOBALS['plugins'] = array(

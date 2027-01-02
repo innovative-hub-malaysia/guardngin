@@ -522,12 +522,19 @@ class GuardNgin_Runner {
 	}
 
 	/**
+	 * So many seconds. Only the tests change it.
+	 *
+	 * @var int
+	 */
+	public static $patience = 120;
+
+	/**
 	 * Wait for the lock, up to two minutes. Not for requests of a browser or the timer.
 	 *
 	 * @return string
 	 */
 	public static function wait() {
-		for ( $i = 0; $i < 120; $i++ ) {
+		for ( $i = 0; $i < self::$patience; $i++ ) {
 			$lock = GuardNgin_Lock::take();
 			if ( $lock ) {
 				return $lock;

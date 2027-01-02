@@ -20,6 +20,9 @@ require_once __DIR__ . '/class-guardngin-text.php';
  */
 class GuardNgin_Clean_Copy {
 
+	/** So large a table may be when its rows are counted for a print, see mark(). */
+	const COUNTED = 50 * MB_IN_BYTES;
+
 	/** Name of the table, after the prefix of this website. */
 	const TABLE = 'guardngin_copy';
 
@@ -143,6 +146,29 @@ class GuardNgin_Clean_Copy {
 			}
 		) : array();
 		return is_array( $rows ) ? array_map( 'intval', array_column( $rows, 't', 'name' ) ) + array_fill_keys( $tables, 0 ) : null;
+	}
+
+	/**
+	 * A small print of a table, to see some days later whether somebody has written into it: how many rows, and the next number that the
+	 * database gives to a row. Nothing of what is in it. The rows of a large table are not counted, its size counts there.
+	 *
+	 * @param string $table Full name.
+	 * @return string|null Null = the database did not answer.
+	 */
+	public static function mark( $table ) {
+		global $wpdb;
+		$is   = self::of_now(
+			static function () use ( $wpdb, $table ) {
+				return $wpdb->get_row( $wpdb->prepare( 'SELECT DATA_LENGTH AS size FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ), ARRAY_A );
+			}
+		);
+		if ( ! $is ) {
+			return null; // Without its size nobody knows whether its rows can be counted.
+		}
+		$name = '`' . str_replace( '`', '``', $table ) . '`';
+		$make = $wpdb->get_row( "SHOW CREATE TABLE $name", ARRAY_N ); // phpcs:ignore WordPress.DB
+		$n    = (int) $is['size'] > self::COUNTED ? 'size ' . (int) $is['size'] : $wpdb->get_var( "SELECT COUNT(*) FROM $name" ); // phpcs:ignore WordPress.DB
+		return isset( $make[1] ) && null !== $n ? $n . ' ' . ( preg_match( '~\bAUTO_INCREMENT=(\d+)~', $make[1], $m ) ? $m[1] : '-' ) : null;
 	}
 
 	/**
@@ -327,7 +353,7 @@ class GuardNgin_Clean_Copy {
 			$n   = 0;
 			$sum = 0;
 			foreach ( $sizes as $size ) {
-				if ( $size > self::ROW ) {
+				if ( $size > self::ROW || 2 * $size + 64 * KB_IN_BYTES > self::packet() ) { // fill() sends it as hex, and that is twice as long.
 					return 'one of its rows is very large';
 				}
 				$sum += (int) $size + 16 * count( $shape['columns'] );

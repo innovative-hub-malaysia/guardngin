@@ -1511,6 +1511,9 @@ class GuardNgin_Watch {
 				if ( null === $whose || null === $text ) {
 					return null;
 				}
+				if ( WP_CONTENT_DIR === $dir && is_string( $text ) && GuardNgin_Loader::is_guard( $name, $text ) ) {
+					continue; // lane deletions-safe: it comes and goes, and it is our own.
+				}
 				$out[ $name ] = $whose ? 'known' : ( is_readable( $file ) ? ( $big ? $text : self::loader_sum( $name, (string) $text ) ) : 'closed' );
 				$owner        = WP_CONTENT_DIR === $dir && ! $whose && is_string( $text ) ? self::written_by( $name, $out[ $name ] ) : ''; // lane loader
 				$out[ $name ] = $owner ? self::BY . $owner . '|' . $out[ $name ] : $out[ $name ];

@@ -699,3 +699,31 @@ group( 'standard: somebody changes a setting', static function () use ( $std_goo
 
 GuardNgin_Standard::$more = array();
 $GLOBALS['server']        = null;
+
+group( 'standard: its timer keeps the timers of others', static function () { // lane at-once
+	$S    = 'GuardNgin_Standard_Timer';
+	$lock = $GLOBALS['wpdb']->rows;
+	foreach ( array(
+		'soon'    => static function () use ( $S ) {
+			$S::soon( 'rocket' );
+		},
+		'changed' => static function () use ( $S ) {
+			$S::changed( 1, 2, 'wp_rocket_settings' );
+		},
+		'go_on'   => static function () use ( $S ) {
+			$GLOBALS['wpdb']->rows['guardngin_lock'] = ( time() + 60 ) . '|other';
+			$S::go_on();
+		},
+	) as $what => $do ) {
+		delete_option( $S::OPEN );
+		// This request has read the list, and then the backup has planned its next step.
+		$GLOBALS['cron_seen'] = array( 'cron' => array() );
+		$GLOBALS['cron']      = array( 'updraft_backup_resume' => 5 );
+		$do();
+		unset( $GLOBALS['cron_seen'] );
+		same( "$what: the backup goes on, and the timer is planned", array( 5, true ), array( isset( $GLOBALS['cron']['updraft_backup_resume'] ) ? $GLOBALS['cron']['updraft_backup_resume'] : 0, isset( $GLOBALS['cron'][ $S::OPEN ] ) ) );
+	}
+	$GLOBALS['wpdb']->rows = $lock;
+	$GLOBALS['cron']       = array();
+	delete_option( $S::OPEN );
+} );

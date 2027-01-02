@@ -54,14 +54,15 @@ class GuardNgin_CLI {
 			$out[ $id ] = GuardNgin_Runner::run( $id );
 		}
 		if ( ! empty( $assoc['finish'] ) ) {
-			$lock  = GuardNgin_Runner::wait();
 			$again = array();
-			for ( $m = $lock ? GuardNgin_Fixes::next() : null; null !== $m; $m = GuardNgin_Fixes::next() ) {
-				$again = array_merge( $again, $m );
-			}
-			GuardNgin_Lock::give( $lock );
+			do { // lane at-once: one lock for one repair, as the page does it.
+				$lock = self::lock();
+				$m    = GuardNgin_Fixes::next();
+				GuardNgin_Lock::give( $lock );
+				$again = array_merge( $again, (array) $m );
+			} while ( null !== $m );
 			array_map( array( 'GuardNgin_Runner', 'run' ), array_unique( $again ) );
-			$lock = GuardNgin_Runner::wait();
+			$lock = self::lock();
 			GuardNgin_Runner::finish();
 			GuardNgin_Lock::give( $lock );
 			$out = array_intersect_key( GuardNgin_Results::results(), $out );
@@ -236,6 +237,20 @@ class GuardNgin_CLI {
 		WP_CLI::success( 'Form ' . (int) $args[0] . ': automatic test ' . ( 'on' === $args[1] ? 'on.' : 'off.' ) );
 	}
 
+	/** lane at-once: nothing goes on without the lock. */
+	const LOCKED = 'A check is running. Try again in two minutes.';
+
+	/**
+	 * The lock, or the command ends here. Static, so that it is no command itself.
+	 *
+	 * @return string Value to give back.
+	 */
+	public static function lock() {
+		$lock = GuardNgin_Runner::wait();
+		$lock || WP_CLI::error( self::LOCKED );
+		return $lock;
+	}
+
 	/**
 	 * Do something while no check is running.
 	 *
@@ -246,7 +261,7 @@ class GuardNgin_CLI {
 	private function locked( $do, $arg ) {
 		$lock = GuardNgin_Runner::wait();
 		if ( ! $lock ) {
-			return array( 'ok' => false, 'message' => 'A check is running. Try again in two minutes.' );
+			return array( 'ok' => false, 'message' => self::LOCKED );
 		}
 		$r = call_user_func( $do, $arg );
 		GuardNgin_Lock::give( $lock );

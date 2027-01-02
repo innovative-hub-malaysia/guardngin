@@ -712,7 +712,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	}
 	$may = array(
 		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.look_again: Site|pictures.look_again: Results|pictures.mend: Site|pictures.too_big: Tools|pictures.work: Old_Pictures',
-		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Site|rules.stuck: Site|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
+		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Site|rules.stuck: Site|rules.timed_alone: Job|rules.timed: Lock|rules.undo: Lock|rules.try_php: Parents|rules.try_webp: Parents',
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.go: Stops|schedule.leave: Headers|schedule.leave: Htaccess|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.due: Cache_Swap|schedule.due: Security_Swap|schedule.feels: Tools|schedule.may: Lock|schedule.is_changing: Steps|schedule.is_changing: Standard|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
@@ -721,7 +721,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane redirect
 		'GuardNgin_Redirects::load() comes right before it'                    => 'redirects.seen: Redirect_Care',
 		'Only a fix comes here'                                                => 'rules.try_https: Https|rules.where: Tools',
-		'Only the dashboard asks for it, and that has loaded the checks'       => 'schedule.to_come: Runner',
+		'Only the dashboard asks for it, and that has loaded the checks'       => 'schedule.to_come: Runner|schedule.is_late: Runner|schedule.late: Runner|schedule.late: Tools', // And lane at-once.
 		'Only while a step is running: without one there is nothing to tell'   => 'sight.answer: Tools|sight.closed: Tools|sight.item: Tools',
 		// lane 153
 		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Site|bar.needed: Comments',
@@ -744,10 +744,10 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane lost
 		'A step of the errors, and the checks are loaded before it'            => 'sent-form.sent_forms: Ignored',
 		// lane slow
-		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.least: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace|schedule.feels: Pace|rules.timed: Pace|schedule.nap: Pace|schedule.nap: Job|schedule.go: Pace',
+		'Only a check and a fix ask the server about a rule, and the jobs of the timer load the checks' => 'rules.ask: Pace|rules.least: Pace|rules.stops_php: Pace|rules.where: Pace|schedule.call: Pace|schedule.feels: Pace|rules.timed_alone: Pace|schedule.nap: Pace|schedule.nap: Job|schedule.go: Pace',
 		'It asks first whether the class is there'                             => 'output.fresh: Once',
 		// lane look156
-		'Only a check and a fix, or its Undo, look at the folders below uploads' => 'rules.wants_below: Below|rules.open_folders: Below|rules.file_answer: Pace|rules.timed: Below|rules.try_php: Pace|rules.try_php: Below|rules.find_way: Below|rules.close_own: Below|rules.close_own: Tools|rules.undo: Below|rules.undo: Tools',
+		'Only a check and a fix, or its Undo, look at the folders below uploads' => 'rules.wants_below: Below|rules.open_folders: Below|rules.file_answer: Pace|rules.timed_alone: Below|rules.try_php: Pace|rules.try_php: Below|rules.find_way: Below|rules.close_own: Below|rules.close_own: Tools|rules.undo_alone: Below|rules.undo_alone: Tools',
 	);
 	$may = explode( '|', str_replace( ': ', ': GuardNgin_', implode( '|', $may ) ) );
 	same( 'late: a class that a plain request does not have', array(), array_values( array_diff( $is, $may ) ) );
@@ -897,12 +897,12 @@ group( 'join: nothing of the tests for reCAPTCHA is here', static function () {
 } );
 
 // An update puts other files under a PHP that works, and WordPress takes a failed one back. What is in memory stays from the version before.
-group( 'join: this version and 1.7.3 in one request, both ways', static function () {
+group( 'join: this version and 1.7.4 in one request, both ways', static function () {
 	$dir = sys_get_temp_dir() . '/guardngin-mixed-' . getmypid();
 	mkdir( "$dir/old", 0777, true );
-	exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' archive v1.7.3 guardngin.php includes admin 2>/dev/null | tar x -C ' . escapeshellarg( "$dir/old" ) . ' 2>/dev/null' );
+	exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' archive v1.7.4 guardngin.php includes admin 2>/dev/null | tar x -C ' . escapeshellarg( "$dir/old" ) . ' 2>/dev/null' );
 	if ( ! is_file( "$dir/old/guardngin.php" ) ) {
-		echo "SKIPPED this version and 1.7.3 in one request: git does not have v1.7.3 here\n";
+		echo "SKIPPED this version and 1.7.4 in one request: git does not have v1.7.4 here\n";
 		wipe( $dir );
 		return;
 	}
@@ -977,7 +977,7 @@ group( 'join: this version and 1.7.3 in one request, both ways', static function
 		echo "END ", json_encode( $bad );
 		rename( $dir, __DIR__ . "/" . $argv[2] );'
 	);
-	foreach ( array( 'new old' => 'mixed: this version in memory, the files of 1.7.3', 'old new' => 'mixed: 1.7.3 in memory, the files of this version' ) as $way => $what ) {
+	foreach ( array( 'new old' => 'mixed: this version in memory, the files of 1.7.4', 'old new' => 'mixed: 1.7.4 in memory, the files of this version' ) as $way => $what ) {
 		$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=0 ' . escapeshellarg( "$dir/child.php" ) . " $way 2>/dev/null" );
 		same( $what, 'END []', substr( (string) strstr( $out, 'END ' ), 0, 600 ) );
 		exec( 'rm -rf ' . escapeshellarg( "$dir/site" ) );

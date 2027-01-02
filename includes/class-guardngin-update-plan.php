@@ -27,6 +27,9 @@ class GuardNgin_Update_Plan {
 	/** A normal update waits until it is so many days old, always. Each new version begins at the first day, also when there is one every week. */
 	const AGE = 7;
 
+	/** Normal updates need a complete backup that is not older than this, in days. Once a month is the rarest schedule that GuardNgin sets. */
+	const BACKED = 40;
+
 	/** Normal updates in one night. Known holes have a number of their own, see GuardNgin_Update_Holes::nights(). */
 	const A_NIGHT = 3;
 
@@ -441,7 +444,7 @@ class GuardNgin_Update_Plan {
 			return $say( 'auto', 'it closes a known security hole' );
 		}
 		if ( ! empty( $site['backup'] ) ) { // lane less-notices.
-			return $say( 'wait', 'GuardNgin needs a first complete backup of this website: ' . $site['backup'], $site['now'] + DAY_IN_SECONDS );
+			return $say( 'wait', 'GuardNgin needs a complete backup of this website first: ' . $site['backup'], $site['now'] + DAY_IN_SECONDS );
 		}
 		if ( '' !== $site['day'] ) {
 			return $say( 'wait', 'of a day without updates: ' . $site['day'], $site['now'] + DAY_IN_SECONDS );
@@ -511,17 +514,18 @@ class GuardNgin_Update_Plan {
 
 	/**
 	 * Lane less-notices: updates by themselves are on from the first day. So that a website does not change before anything of it is saved, the
-	 * normal ones wait for the first complete backup. After that each update has its own way back, as before, and this is not asked any more.
+	 * normal ones wait for the first complete backup. After that each update has its own way back, and this is asked again only when that backup is
+	 * old: then the backups have stopped.
 	 *
 	 * @return string Why there is none, to stand behind a colon. Empty = there was one.
 	 */
 	private static function first_backup() {
 		$all = self::settings();
-		if ( ! empty( $all['backed'] ) || ! self::is_on() ) {
+		if ( (int) ( $all['backed'] ?? 0 ) > time() - self::BACKED * DAY_IN_SECONDS || ! self::is_on() ) {
 			return '';
 		}
 		$why  = '';
-		$time = GuardNgin_Goes::newest( $why );
+		$time = GuardNgin_Goes::newest( $why, self::BACKED );
 		if ( ! $time ) {
 			return $why;
 		}

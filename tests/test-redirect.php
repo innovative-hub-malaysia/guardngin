@@ -3008,6 +3008,29 @@ group( 'redirect: taken over without a click', static function () {
 	same( 'auto: an older version took it over, so the check begins the test', array( null, true, array( '', 'done', true ) ), array( $say(), (bool) wp_next_scheduled( $m::TIMER ), $end() ) );
 } );
 
+group( 'redirect: a second take-over that breaks off leaves the first one alone', static function () {
+	$m = 'GuardNgin_Redirect_Move';
+	$u = 'https://www.example.com';
+	redirect_new( array( '/' => 200, '/n1/' => 200, '/n2/' => 200 ) );
+	redirect_other( array( array( 'url' => '/a/' ) ) );
+	$GLOBALS['site']['slash'] = true;
+	$GLOBALS['site']['other'] = array( '/a/?' => array( 301, "$u/n1/" ), '/a?' => array( 301, "$u/n1/" ) );
+	$m::start( array() );
+	while ( 'test' === $m::state()['phase'] ) {
+		$m::part();
+	}
+	$was = redirect_to( '/a/' );
+	// Redirection was deleted, somebody installs it again with one new redirect, and this time the change is killed every time.
+	redirect_other( array( array( 'url' => '/b/', 'action_data' => '/n2/' ) ) );
+	$GLOBALS['site']['other'] = array( '/b/?' => array( 301, "$u/n2/" ), '/b?' => array( 301, "$u/n2/" ) );
+	$m::start( array() );
+	$m::finish( array(), array(), true );
+	same( 'second: the first ones still answer', array( true, $was ), array( '' !== (string) wp_json_encode( $was ), redirect_to( '/a/' ) ) );
+	$GLOBALS['options']['active_plugins'] = array( 'redirection/redirection.php' );
+	$m::start( array() );
+	same( 'second: and a new try does not delete them', 1, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM ' . GuardNgin_Redirects::table() . " WHERE old LIKE '%/a%' AND active = 1" ) );
+} );
+
 group( 'redirect: the page', static function () {
 	$GLOBALS['stub_user'] = array( 'id' => 1, 'caps' => array( 'manage_options' ) );
 	$open                 = static function () {

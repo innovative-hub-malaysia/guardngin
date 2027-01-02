@@ -180,6 +180,8 @@ class GuardNgin_Job {
 	 * @return bool
 	 */
 	public static function more( $soft = null ) {
+		// lane at-once: also on the command line, where nothing limits the time. In the request that updates GuardNgin itself the lock of the version before is loaded.
+		class_exists( 'GuardNgin_Lock', false ) && method_exists( 'GuardNgin_Lock', 'renew' ) && GuardNgin_Lock::renew();
 		if ( ! self::$clock ) {
 			return true;
 		}

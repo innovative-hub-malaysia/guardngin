@@ -1,0 +1,155 @@
+# Exceptions of test-timers.php: who plans or clears a timer past GuardNgin_Clock::at() today, as "file method: function".
+# A number behind it, such as (2), is the second place of that kind in the same method.
+# This list may only get shorter. Nobody adds a line for new code: it uses GuardNgin_Clock::at().
+
+includes/checks/vault.php old: wp_schedule_single_event
+includes/class-guardngin-again.php plan: wp_clear_scheduled_hook
+includes/class-guardngin-again.php plan: wp_schedule_single_event
+includes/class-guardngin-backup-new.php prove: wp_schedule_single_event
+includes/class-guardngin-backup-new.php release: wp_clear_scheduled_hook
+includes/class-guardngin-backup-new.php start: wp_schedule_single_event
+includes/class-guardngin-bar.php plan: wp_schedule_single_event
+includes/class-guardngin-cache-others.php off: wp_clear_scheduled_hook
+includes/class-guardngin-cache-swap.php leave: wp_clear_scheduled_hook
+includes/class-guardngin-cache-swap.php refuse: wp_clear_scheduled_hook
+includes/class-guardngin-cache-swap.php release: wp_clear_scheduled_hook
+includes/class-guardngin-cache-swap.php way_back: wp_clear_scheduled_hook
+includes/class-guardngin-clean.php leave: wp_clear_scheduled_hook
+includes/class-guardngin-clean.php leave: wp_clear_scheduled_hook (2)
+includes/class-guardngin-clean.php work: wp_clear_scheduled_hook
+includes/class-guardngin-login-keys.php look_again: wp_clear_scheduled_hook
+includes/class-guardngin-login-keys.php settle: wp_clear_scheduled_hook
+includes/class-guardngin-maintenance.php forget: wp_clear_scheduled_hook
+includes/class-guardngin-maintenance.php forget: wp_clear_scheduled_hook (2)
+includes/class-guardngin-maintenance.php init: wp_schedule_single_event
+includes/class-guardngin-maintenance.php on: wp_schedule_single_event
+includes/class-guardngin-maintenance.php on: wp_schedule_single_event (2)
+includes/class-guardngin-new-address.php end: wp_clear_scheduled_hook
+includes/class-guardngin-new-address.php plan: wp_clear_scheduled_hook
+includes/class-guardngin-new-address.php plan: wp_schedule_single_event
+includes/class-guardngin-new-address.php pressed: wp_clear_scheduled_hook
+includes/class-guardngin-new-address.php timer: wp_clear_scheduled_hook
+includes/class-guardngin-once.php done: wp_clear_scheduled_hook
+includes/class-guardngin-once.php plan: wp_clear_scheduled_hook
+includes/class-guardngin-once.php plan: wp_schedule_single_event
+includes/class-guardngin-output-gone.php clear: wp_schedule_single_event
+includes/class-guardngin-output-gone.php emptied: wp_clear_scheduled_hook
+includes/class-guardngin-output-gone.php plugin: wp_schedule_single_event
+includes/class-guardngin-pictures.php night: wp_clear_scheduled_hook
+includes/class-guardngin-pictures.php night: wp_schedule_single_event
+includes/class-guardngin-pictures.php night: wp_schedule_single_event (2)
+includes/class-guardngin-pictures.php night: wp_schedule_single_event (3)
+includes/class-guardngin-pictures.php plan: wp_schedule_single_event
+includes/class-guardngin-portal.php answered: wp_clear_scheduled_hook
+includes/class-guardngin-portal.php deactivate: wp_clear_scheduled_hook
+includes/class-guardngin-portal.php disconnect: wp_clear_scheduled_hook
+includes/class-guardngin-portal.php send: wp_clear_scheduled_hook
+includes/class-guardngin-portal.php wake: wp_clear_scheduled_hook
+includes/class-guardngin-portal.php wake: wp_schedule_single_event
+includes/class-guardngin-redirect-move.php after: wp_clear_scheduled_hook
+includes/class-guardngin-redirect-move.php after: wp_clear_scheduled_hook (2)
+includes/class-guardngin-redirect-move.php after: wp_clear_scheduled_hook (3)
+includes/class-guardngin-redirect-move.php after: wp_clear_scheduled_hook (4)
+includes/class-guardngin-redirect-move.php clear: wp_clear_scheduled_hook
+includes/class-guardngin-redirect-move.php plan: wp_schedule_single_event
+includes/class-guardngin-return.php plan: wp_clear_scheduled_hook
+includes/class-guardngin-return.php plan: wp_schedule_single_event
+includes/class-guardngin-rocket-fonts.php want: wp_schedule_single_event
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (10)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (11)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (12)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (13)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (14)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (15)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (16)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (17)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (18)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (19)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (2)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (20)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (21)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (22)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (23)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (24)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (25)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (26)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (27)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (28)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (29)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (3)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (4)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (5)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (6)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (7)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (8)
+includes/class-guardngin-schedule.php deactivate: wp_clear_scheduled_hook (9)
+includes/class-guardngin-schedule.php finish_fix: wp_schedule_single_event
+includes/class-guardngin-schedule.php first: wp_schedule_single_event
+includes/class-guardngin-schedule.php go: wp_schedule_single_event
+includes/class-guardngin-schedule.php go: wp_schedule_single_event (2)
+includes/class-guardngin-schedule.php go: wp_schedule_single_event (3)
+includes/class-guardngin-schedule.php go_on: wp_schedule_single_event
+includes/class-guardngin-schedule.php keys_known: wp_clear_scheduled_hook
+includes/class-guardngin-schedule.php look_at_fix: wp_schedule_single_event
+includes/class-guardngin-schedule.php look_at_keys: wp_schedule_single_event
+includes/class-guardngin-schedule.php looked: wp_clear_scheduled_hook
+includes/class-guardngin-schedule.php looked: wp_schedule_single_event
+includes/class-guardngin-schedule.php new_keys: wp_schedule_single_event
+includes/class-guardngin-schedule.php new_keys: wp_schedule_single_event (2)
+includes/class-guardngin-schedule.php new_keys: wp_schedule_single_event (3)
+includes/class-guardngin-schedule.php part: wp_schedule_single_event
+includes/class-guardngin-schedule.php set: wp_clear_scheduled_hook
+includes/class-guardngin-schedule.php set: wp_schedule_single_event
+includes/class-guardngin-schedule.php start: wp_schedule_single_event
+includes/class-guardngin-schedule.php upgrade: wp_clear_scheduled_hook
+includes/class-guardngin-schedule.php upgrade: wp_schedule_single_event
+includes/class-guardngin-security-swap.php go_on: wp_clear_scheduled_hook
+includes/class-guardngin-security-swap.php go_on: wp_clear_scheduled_hook (2)
+includes/class-guardngin-security-swap.php refuse: wp_clear_scheduled_hook
+includes/class-guardngin-security-swap.php release: wp_clear_scheduled_hook
+includes/class-guardngin-standard-aios.php leave: wp_clear_scheduled_hook
+includes/class-guardngin-standard-timer.php fetch_fonts: wp_clear_scheduled_hook
+includes/class-guardngin-standard-timer.php fetch_fonts: wp_schedule_single_event
+includes/class-guardngin-standard-timer.php look: wp_schedule_single_event
+includes/class-guardngin-standard-updraft.php leave: wp_clear_scheduled_hook
+includes/class-guardngin-standard-updraft.php timer: wp_clear_scheduled_hook
+includes/class-guardngin-standard.php finish: wp_clear_scheduled_hook
+includes/class-guardngin-standard.php start: wp_clear_scheduled_hook
+includes/class-guardngin-standard.php wait: wp_clear_scheduled_hook
+includes/class-guardngin-standard.php wait: wp_schedule_single_event
+includes/class-guardngin-suspect.php end_logins: wp_clear_scheduled_hook
+includes/class-guardngin-suspect.php end_logins: wp_schedule_single_event
+includes/class-guardngin-suspect.php suspect: wp_schedule_single_event
+includes/class-guardngin-update-rocket.php again: wp_clear_scheduled_hook
+includes/class-guardngin-update-rocket.php again: wp_schedule_single_event
+includes/class-guardngin-update-rocket.php end: wp_clear_scheduled_hook
+includes/class-guardngin-updates.php remember: wp_schedule_single_event
+includes/class-guardngin-updates.php tell: wp_schedule_single_event
+includes/class-guardngin-updates.php upgraded: wp_schedule_single_event
+includes/class-guardngin-used-css.php plan: wp_schedule_single_event
+includes/class-guardngin-vault-work.php move: wp_clear_scheduled_hook
+includes/class-guardngin-vault-work.php move: wp_clear_scheduled_hook (2)
+includes/class-guardngin-vault-work.php move: wp_clear_scheduled_hook (3)
+includes/class-guardngin-vault-work.php move: wp_schedule_single_event
+includes/class-guardngin-vault-work.php undo: wp_clear_scheduled_hook
+includes/class-guardngin-vault.php go_on: wp_schedule_single_event
+includes/class-guardngin-way-home.php init: wp_clear_scheduled_hook
+includes/class-guardngin-way-home.php init: wp_clear_scheduled_hook (2)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (10)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (11)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (12)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (13)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (14)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (15)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (16)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (17)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (2)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (3)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (4)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (5)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (6)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (7)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (8)
+uninstall.php guardngin_uninstall_site: wp_clear_scheduled_hook (9)

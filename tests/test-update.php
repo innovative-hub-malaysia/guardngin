@@ -848,7 +848,7 @@ group( 'update: a database step that did not work is not tried every night', sta
 
 group( 'update: a new version every week', static function () {
 	update_website( array( 'up-week' => array( 'Weekly', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 );
 	$key  = 'plugin:up-week/up-week.php';
 	$how  = static function () {
 		return array_column( GuardNgin_Update_Plan::all(), 'how', 'folder' )['up-week'];
@@ -888,7 +888,7 @@ group( 'update: where it comes from, the same number again, and the plugins arou
 		return array_column( GuardNgin_Update_Plan::all(), $what, 'folder' )[ $folder ];
 	};
 	$on  = static function () {
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 );
 		foreach ( array( 'plugin:up-a/up-a.php' => '1.1', 'plugin:up-b/up-b.php' => '1.1', 'plugin:up-c/up-c.php' => '1.1' ) as $key => $to ) {
 			$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ][ $key ] = array( 'version' => $to, 'time' => time() - 10 * DAY_IN_SECONDS );
 		}
@@ -1023,7 +1023,7 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 			file_put_contents( "$dir/$name", $text );
 		}
 		unset( $GLOBALS['options']['guardngin_update_same'], $GLOBALS['options'][ GuardNgin_Update::BAD ] );
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 );
 		$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ]["plugin:up-gal/up-gal.php"] = array( 'version' => '1.0.1', 'time' => time() - 10 * DAY_IN_SECONDS );
 	};
 	$row              = static function () {
@@ -1259,7 +1259,7 @@ group( 'update: what is a shop?', static function () {
 		same( "shop: $name", array( $want, '' !== $want, $want ), array( GuardNgin_Update_Plan::shop(), GuardNgin_Update_Plan::is_shop(), GuardNgin_Update_Plan::site()['shop'] ) );
 	}
 	update_website( array( 'easy-digital-downloads' => array( 'EDD', '3.0', '3.0' ), 'up-two' => array( 'Second', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 );
 	$all = update_points();
 	same( 'shop: without WooCommerce, nothing by itself', array( null, 'click', 'A person installs the updates of this website', true ), array( GuardNgin_Update_Plan::next(), GuardNgin_Update_Plan::all()[0]['how'], $all['updates-auto']['title'], (bool) strpos( $all['updates-auto']['detail'], '(Easy Digital Downloads)' ) ) );
 	GuardNgin_Pack::clear( WP_PLUGIN_DIR . '/easy-digital-downloads' );
@@ -1367,7 +1367,7 @@ group( 'update: the points', static function () {
 	GuardNgin_Update_Holes::waits();
 	same( 'big version with a hole: by itself, with a button for who does not want to wait', array( 'info', 'Update now', 'elementor/elementor.php' ), array( $one['status'], $one['update'][0]['text'], GuardNgin_Update_Plan::next()['name'] ) );
 	// A person has to do it when somebody has switched that off.
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'holes' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'holes' => 0 );
 	GuardNgin_Update_Holes::forget();
 	$all = update_points();
 	$one = isset( $all['updates-hole-plugin-elementor-4-5-0'] ) ? $all['updates-hole-plugin-elementor-4-5-0'] : array( 'status' => '', 'detail' => '' );
@@ -1380,7 +1380,7 @@ group( 'update: the points', static function () {
 	// WordPress does the same.
 	unset( $GLOBALS['versions']['elementor'] );
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.8' ), 'up-two' => array( 'Second', '1.0', '1.1' ), 'up-paid' => array( 'Paid', '1.0', '2.0', '' ), 'elementor' => array( 'Elementor', '4.4.0', '4.5.0' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time() );
 	$GLOBALS['wp_auto'] = 1;
 	update_site_option( 'auto_update_plugins', array( 'up-two/up-two.php' ) );
 	$all = update_points();
@@ -1425,7 +1425,7 @@ group( 'update: a night with both switches off', static function () {
 		holes_round();
 		$GLOBALS['cron'] = array();
 		update_night();
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 ) : array( 'auto' => 0, 'since' => 1, 'holes' => 0 ); // lane 157
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 ) : array( 'auto' => 0, 'since' => 1, 'holes' => 0 ); // lane 157
 		GuardNgin_Update_Holes::forget();
 	};
 	$all   = static function () {
@@ -1509,7 +1509,7 @@ group( 'update: the night waits while somebody uses the website', static functio
 		return gmdate( 'Y-m-d H:i:s', time() - $seconds );
 	};
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.7' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => time(), 'common' => 0 );
 	$GLOBALS['wpdb'] = $fake;
 	foreach (
 		array(
@@ -1539,6 +1539,15 @@ group( 'update: the night waits while somebody uses the website', static functio
 		$fake->tables = $tables;
 		same( "calm: $name", $want, GuardNgin_Update_Calm::why() );
 	}
+	$cron = $GLOBALS['cron'] ?? array();
+	$fake->tables = array();
+	$GLOBALS['options'][ GuardNgin_Maillog::OPTION ] = array();
+	$runs = static function ( $seconds ) {
+		$GLOBALS['cron'] = array( time() + $seconds => array( 'updraft_backup_resume' => array( 'x' => array( 'args' => array( 3, 'abc123' ) ) ) ) );
+		return GuardNgin_Update_Calm::why();
+	};
+	same( 'calm: a backup is being written, and one that died hours ago holds nobody up', array( 'UpdraftPlus was making a backup', 'UpdraftPlus was making a backup', '' ), array( $runs( 300 ), $runs( -600 ), $runs( -3 * HOUR_IN_SECONDS ) ) );
+	$GLOBALS['cron'] = $cron;
 	unset( $GLOBALS['options'][ GuardNgin_Way_Home::ACTIVE ] );
 	$GLOBALS['zone'] = $zone;
 	$fake->tables = array();
@@ -1711,6 +1720,36 @@ group( 'update: Form Vault comes by itself, and nobody hears about it', static f
 	GuardNgin_Way_Home::$all = $was;
 } );
 
+// Seen whole with a real MySQL, with the same table and with one that the new version had changed.
+group( 'update: the way back keeps what a visitor and a backup wrote meanwhile', static function () {
+	$keep = $GLOBALS['wpdb'];
+	$db   = new class() extends Fake_Db {
+		public $base_prefix = 'wp_';
+		public $asked       = array();
+		public function get_col( $q ) {
+			return array( 'id', 'name' );
+		}
+		public function get_results( $q = null ) {
+			return array( (object) array( 'Field' => 'id', 'Extra' => 'auto_increment' ), (object) array( 'Field' => 'name', 'Extra' => '' ), (object) array( 'Field' => 'new', 'Extra' => '' ) );
+		}
+		public function get_var( $q ) {
+			return '2';
+		}
+		public function query( $q ) {
+			$this->asked[] = $q;
+			return 1;
+		}
+	};
+	$GLOBALS['wpdb'] = $db;
+	$carry           = new ReflectionMethod( 'GuardNgin_Update_Data', 'carry' );
+	PHP_VERSION_ID < 80100 && $carry->setAccessible( true );
+	$carry->invoke( null, 'wp_' . GuardNgin_Vault_Link::TABLE, 'copy' );
+	$carry->invoke( null, 'wp_some_cache', 'copy' );
+	$GLOBALS['wpdb'] = $keep;
+	same( 'way back: an enquiry that is newer than the copy comes into it, other tables do not', array( 'INSERT INTO `copy` ( `id`, `name` ) SELECT `id`, `name` FROM `wp_' . GuardNgin_Vault_Link::TABLE . '` WHERE `id` > 2' ), $db->asked );
+	same( 'way back: the list of the backups is not in the copy', array( 1, 1 ), array( substr_count( GuardNgin_Update_Data::NOT, "'updraft_backup_history','updraft_last_backup'" ), substr_count( GuardNgin_Update_Data::NOT, 'updraft\\_jobdata' ) ) );
+} );
+
 group( 'update: a new website waits for its first backup', static function () {
 	$was                     = GuardNgin_Way_Home::$all;
 	GuardNgin_Way_Home::$all = true;
@@ -1724,11 +1763,15 @@ group( 'update: a new website waits for its first backup', static function () {
 		GuardNgin_Update_Holes::forget();
 		return array_column( GuardNgin_Update_Plan::all(), null, 'name' )['up-two/up-two.php'];
 	};
-	same( 'first backup: there is none', array( 'wait', true, null ), array( $row()['how'], 0 === strpos( $row()['why'], 'GuardNgin needs a first complete backup of this website: ' ), GuardNgin_Update_Plan::next() ) );
+	same( 'first backup: there is none', array( 'wait', true, null ), array( $row()['how'], 0 === strpos( $row()['why'], 'GuardNgin needs a complete backup of this website first: ' ), GuardNgin_Update_Plan::next() ) );
 	$GLOBALS['options']['updraft_backup_history'] = $history;
 	same( 'first backup: now', array( 'auto', '' ), array( $row()['how'], $row()['why'] ) );
 	$GLOBALS['options']['updraft_backup_history'] = array();
-	same( 'first backup: once is enough, each update has a way back of its own', 'auto', $row()['how'] );
+	same( 'first backup: it is good for 40 days, each update has a way back of its own', 'auto', $row()['how'] );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ]['backed'] = time() - 41 * DAY_IN_SECONDS;
+	same( 'first backup: then the backups have stopped, and the normal updates wait', 'wait', $row()['how'] );
+	$GLOBALS['options']['updraft_backup_history'] = $history;
+	same( 'first backup: a new one came', array( 'auto', true ), array( $row()['how'], GuardNgin_Update_Plan::settings()['backed'] > time() - 40 * DAY_IN_SECONDS ) );
 	same( 'first backup: and nobody has touched the switch', array( true, 0 ), array( GuardNgin_Update_Plan::is_on(), GuardNgin_Update_Plan::settings()['since'] ) );
 	GuardNgin_Way_Home::$all = $was;
 } );

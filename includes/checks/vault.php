@@ -78,6 +78,9 @@ class GuardNgin_Check_Vault {
 		if ( $miss ) {
 			return array( $t::item( 'vault', 'ask', 'Form Vault does not save the forms of ' . implode( ' and ', $miss ), 'Open Form Vault in the menu of WordPress: it says what is wrong. Then press "Need help?" and tell us.' ) );
 		}
+		if ( ! $need && ! $s['leads_30_days'] ) {
+			return array( $t::item( 'vault', 'info', 'Form Vault is on, but there is no form that it can keep', 'It keeps the forms of Contact Form 7 and Divi.' ) );
+		}
 		return array( $t::item( 'vault', 'ok', 'Form Vault keeps the enquiries. In 30 days: ' . $s['leads_30_days'], ( $s['last_lead'] ? 'Last one: ' . wp_date( 'j M Y, H:i', $s['last_lead'] ) . '. ' : 'None yet. ' ) . 'Forms: ' . ( $saves ? implode( ', ', $saves ) : 'none that it knows' ) . '.' ) );
 	}
 

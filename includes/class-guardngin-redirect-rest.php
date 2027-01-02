@@ -34,6 +34,7 @@ class GuardNgin_Redirect_Rest {
 	 */
 	public static function routes() {
 		$may = array( __CLASS__, 'may' );
+		// show_in_index: visitors do not need to read in /wp-json/ that GuardNgin is here, and what it can be asked.
 		$one = array( 'id' => array( 'type' => 'integer', 'minimum' => 1 ) );
 		$new = array(
 			'old'     => array( 'type' => 'string', 'description' => 'Old address, such as /old/' ),
@@ -52,6 +53,7 @@ class GuardNgin_Redirect_Rest {
 					'methods'             => 'GET',
 					'callback'            => self::calls( 'find' ),
 					'permission_callback' => $may,
+					'show_in_index'       => false,
 					'args'                => array(
 						'page'     => array( 'type' => 'integer', 'minimum' => 1, 'default' => 1 ),
 						'per_page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 500, 'default' => 100 ),
@@ -59,10 +61,10 @@ class GuardNgin_Redirect_Rest {
 						'only'     => array( 'type' => 'string', 'enum' => array( '', 'on', 'off', 'fault', 'other', 'hand', 'slug', 'found' ), 'default' => '' ),
 					),
 				),
-				array( 'methods' => 'POST', 'callback' => self::calls( 'add' ), 'permission_callback' => $may, 'args' => array_replace_recursive( $new, array( 'old' => array( 'required' => true ), 'new' => array( 'required' => true ) ) ) ),
+				array( 'methods' => 'POST', 'callback' => self::calls( 'add' ), 'permission_callback' => $may, 'show_in_index' => false, 'args' => array_replace_recursive( $new, array( 'old' => array( 'required' => true ), 'new' => array( 'required' => true ) ) ) ),
 			)
 		);
-		register_rest_route( self::SPACE, '/redirects/missed', array( 'methods' => 'GET', 'callback' => self::calls( 'missed' ), 'permission_callback' => $may ) );
+		register_rest_route( self::SPACE, '/redirects/missed', array( 'methods' => 'GET', 'callback' => self::calls( 'missed' ), 'permission_callback' => $may, 'show_in_index' => false ) );
 		register_rest_route(
 			self::SPACE,
 			'/redirects/many',
@@ -70,6 +72,7 @@ class GuardNgin_Redirect_Rest {
 				'methods'             => 'POST',
 				'callback'            => self::calls( 'many' ),
 				'permission_callback' => $may,
+				'show_in_index'       => false,
 				'args'                => array(
 					'add'     => array( 'type' => 'array', 'items' => array( 'type' => 'object' ), 'maxItems' => self::MANY ),
 					'change'  => array( 'type' => 'array', 'items' => array( 'type' => 'object' ), 'maxItems' => self::MANY ),
@@ -83,9 +86,9 @@ class GuardNgin_Redirect_Rest {
 			self::SPACE,
 			'/redirects/(?P<id>\d+)',
 			array(
-				array( 'methods' => 'GET', 'callback' => self::calls( 'get' ), 'permission_callback' => $may, 'args' => $one ),
-				array( 'methods' => 'POST, PUT, PATCH', 'callback' => self::calls( 'change' ), 'permission_callback' => $may, 'args' => $one + $new ),
-				array( 'methods' => 'DELETE', 'callback' => self::calls( 'delete' ), 'permission_callback' => $may, 'args' => $one ),
+				array( 'methods' => 'GET', 'callback' => self::calls( 'get' ), 'permission_callback' => $may, 'show_in_index' => false, 'args' => $one ),
+				array( 'methods' => 'POST, PUT, PATCH', 'callback' => self::calls( 'change' ), 'permission_callback' => $may, 'show_in_index' => false, 'args' => $one + $new ),
+				array( 'methods' => 'DELETE', 'callback' => self::calls( 'delete' ), 'permission_callback' => $may, 'show_in_index' => false, 'args' => $one ),
 			)
 		);
 	}

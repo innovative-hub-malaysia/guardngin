@@ -642,7 +642,7 @@ group( 'the backups go to another place: those copies belong to the client', sta
 		return array_merge( bsp_keeps(), array( get_option( 'updraft_delete_local' ) ) );
 	};
 	same( 'without another place', array( '4', '4', '1' ), $go( 'none', '30', '60', '0' ) );
-	same( 'an email is no place', array( '4', '4', '1' ), $go( array( 'email' ), '30', '60', '0' ) );
+	same( 'an email is no place, but the copy here stays as it is: it is perhaps the only one', array( '4', '4', '0' ), $go( array( 'email' ), '30', '60', '0' ) );
 	same( 'the numbers stay, and so does "delete local copy"', array( '30', '60', '0' ), $go( array( 'googledrive' ), '30', '60', '0' ) );
 	same( 'also as one word', array( '30', '60', '1' ), $go( 's3', '30', '60', '1' ) );
 	same( 'the schedule is the standard', 'fortnightly fortnightly', implode( ' ', sup_is( 'updraft_interval', 'updraft_interval_database' ) ) );

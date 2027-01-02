@@ -45,6 +45,23 @@ class GuardNgin_Lock {
 	private static $held = '';
 
 	/**
+	 * lane at-once: what take() gave back => what the row says now, see renew().
+	 *
+	 * @var array
+	 */
+	private static $now = array();
+
+	/**
+	 * When the row got its time.
+	 *
+	 * @var int
+	 */
+	private static $since = 0;
+
+	/** So many seconds at least between two renew(). */
+	const RENEW = 15;
+
+	/**
 	 * Folder for this file. Only the tests change it. Null = the one for temporary files of the server.
 	 *
 	 * @var string|null
@@ -145,8 +162,31 @@ class GuardNgin_Lock {
 			self::give( $mine );
 			return '';
 		}
-		self::$held = $mine;
+		self::$held  = $mine;
+		self::$now   = array( $mine => $mine );
+		self::$since = time();
 		return self::shutdown( $mine );
+	}
+
+	/**
+	 * lane at-once: whoever still works keeps the lock for SECONDS more. For every place that is often passed: it asks the database once in
+	 * RENEW seconds at most. When another request has taken it over, it stays with that one.
+	 */
+	public static function renew() {
+		if ( '' === self::$held || time() - self::$since < self::RENEW ) {
+			return;
+		}
+		self::$since = time();
+		GuardNgin_Quiet::run(
+			static function () {
+				global $wpdb;
+				$new = ( time() + self::SECONDS ) . strstr( self::$held, '|' );
+				if ( 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE $wpdb->options SET option_value = %s WHERE option_name = %s AND option_value = %s", $new, self::NAME, self::$held ) ) ) {
+					self::$now[ key( self::$now ) ] = $new;
+					self::$held                     = $new;
+				}
+			}
+		);
 	}
 
 	/**
@@ -185,6 +225,11 @@ class GuardNgin_Lock {
 	 */
 	public static function give( $mine ) {
 		if ( $mine ) {
+			if ( isset( self::$now[ $mine ] ) ) { // lane at-once: the same lock, with a later time.
+				$mine       = self::$now[ $mine ];
+				self::$now  = array();
+				self::$held = '';
+			}
 			GuardNgin_Quiet::run(
 				static function () use ( $mine ) {
 					global $wpdb;
@@ -362,6 +407,108 @@ class GuardNgin_Lock {
 	 */
 	private static function me() {
 		return substr( hash_hmac( 'sha256', home_url(), wp_salt() ), 0, 20 );
+	}
+
+	/** lane at-once: what alone() says. */
+	const BUSY = 'GuardNgin works on another repair at this moment.';
+
+	/**
+	 * The open file of alone().
+	 *
+	 * @var resource|null
+	 */
+	private static $alone = null;
+
+	/**
+	 * How many alone() are in each other in this request.
+	 *
+	 * @var int
+	 */
+	private static $deep = 0;
+
+	/**
+	 * lane at-once: one repair that writes a rule and proves it, and no second one beside it. The row of take() ends after SECONDS, and some
+	 * ways come here without it. Then the second one takes the unproven rule of the first one for its own.
+	 *
+	 * The file stays open until the work is done, or until PHP ends: what has to go back at shutdown goes back before that. When PHP is
+	 * killed, the server gives the lock back. Where the server has no such lock, the work is done without it.
+	 *
+	 * @param callable $do   Work. It can call this again.
+	 * @param mixed    $busy Answer when another request is at work.
+	 * @return mixed What $do gives back, or $busy.
+	 */
+	public static function alone( $do, $busy ) {
+		if ( ! self::$deep && ! self::lone() ) {
+			return $busy;
+		}
+		++self::$deep;
+		try {
+			return $do();
+		} finally {
+			if ( ! --self::$deep && self::$alone ) {
+				fclose( self::$alone ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				self::$alone = null;
+			}
+		}
+	}
+
+	/**
+	 * Take the file of alone().
+	 *
+	 * @return bool False = another request has it. True also when there is no such lock here.
+	 */
+	private static function lone() {
+		if ( self::$alone ) {
+			return true; // exit() or an error in the work: this is the shutdown of the same request.
+		}
+		$dir  = WP_CONTENT_DIR . '/guardngin';
+		$file = $dir . '/repair.lock';
+		if ( ! function_exists( 'flock' ) || ! function_exists( 'fopen' ) ) {
+			return true;
+		}
+		wp_mkdir_p( $dir ); // It says no when another request makes the folder at the same moment. So only the folder itself counts.
+		clearstatcache( true, $dir );
+		if ( ! is_dir( $dir ) || is_link( $dir ) || is_link( $file ) ) {
+			return true;
+		}
+		$h = @fopen( $file, 'ce' ); // phpcs:ignore WordPress -- e: a program that PHP starts does not keep the lock.
+		if ( ! $h ) {
+			return true;
+		}
+		$busy = 0;
+		if ( flock( $h, LOCK_EX | LOCK_NB, $busy ) ) {
+			self::$alone = $h;
+			return true;
+		}
+		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		return ! $busy;
+	}
+
+	/**
+	 * Another repair is at work: the answer of one that has not begun.
+	 *
+	 * @return array ok, message, later, unsure.
+	 */
+	public static function busy() {
+		return array( 'ok' => false, 'message' => self::BUSY . ' Nothing was changed. GuardNgin tries it again later.', 'later' => true, 'unsure' => true );
+	}
+
+	/**
+	 * The same for Undo.
+	 *
+	 * @return array ok, message.
+	 */
+	public static function busy_undo() {
+		return array( 'ok' => false, 'message' => self::BUSY . ' Nothing was changed. Try again in a moment.' );
+	}
+
+	/**
+	 * The same for the test of a change that is there already: its line in History stays open, and the test follows.
+	 *
+	 * @return array ok, message, waits.
+	 */
+	public static function busy_test() {
+		return array( 'ok' => true, 'message' => self::BUSY . ' The test of this change follows in some minutes.', 'waits' => 2 * MINUTE_IN_SECONDS );
 	}
 
 	/**

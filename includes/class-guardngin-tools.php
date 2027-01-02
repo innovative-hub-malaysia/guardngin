@@ -143,7 +143,7 @@ class GuardNgin_Tools {
 	 * Lane less-notices: points that only our team can solve, and that tell a client nothing. They never stand on the screen. The command line, the
 	 * report and the facts for the team have them as before. Never in this list: a sign of a break-in, a lost enquiry, something that a visitor sees.
 	 */
-	const OURS = array( 'standard-aios-lock', 'updates-vault', 'updates-need-wordpress', 'pictures-timer', 'house-rows', 'house-db-size', 'cache-divi' );
+	const OURS = array( 'standard-aios-lock', 'updates-vault', 'updates-need-wordpress', 'pictures-timer', 'house-rows', 'house-db-size', 'cache-divi', 'security-ad-links' /* The firewall keeps no address, so it can be a robot as well as a visitor, and only who makes the advertisements can change their links. */ );
 
 	/**
 	 * Is this point only for our team? Not when it has a button, when something could not be looked at, or when GuardNgin is at work.

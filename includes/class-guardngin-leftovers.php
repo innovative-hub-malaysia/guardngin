@@ -716,6 +716,19 @@ class GuardNgin_Leftovers {
 	 * @return array ok, message.
 	 */
 	public static function delete( $fix = self::FIX, $files = null ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::delete_alone( $fix, $files ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $fix, $files ) {
+				return self::delete_alone( $fix, $files );
+			},
+			$fix === GuardNgin_Steps::going() ? array( 'half' => true ) + GuardNgin_Lock::busy_undo() : GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See delete(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function delete_alone( $fix, $files ) {
 		return GuardNgin_Htaccess::work(
 			$fix,
 			static function () use ( $files ) {
@@ -919,6 +932,19 @@ class GuardNgin_Leftovers {
 	 * @return array ok, message, open = files that are not back although their copy is still there, as in $files.
 	 */
 	public static function undo( $files ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::undo_alone( $files ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $files ) {
+				return self::undo_alone( $files );
+			},
+			GuardNgin_Lock::busy_undo() + array( 'open' => $files )
+		);
+	}
+
+	/** See undo(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function undo_alone( $files ) {
 		$back = array();
 		$open = array();
 		$lost = array();

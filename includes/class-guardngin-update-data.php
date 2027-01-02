@@ -22,7 +22,7 @@ class GuardNgin_Update_Data {
 	const NAME = 'gnup_';
 
 	/** Settings that belong to somebody else than the plugin: they are not in the copy. */
-	const NOT = "option_name LIKE 'guardngin%%' OR option_name LIKE 'external_updates-%%' OR option_name LIKE '\\_transient\\_%%' OR option_name LIKE '\\_site\\_transient\\_%%' OR option_name LIKE '%%.lock' OR option_name = 'cron'";
+	const NOT = "option_name LIKE 'guardngin%%' OR option_name LIKE 'external_updates-%%' OR option_name LIKE '\\_transient\\_%%' OR option_name LIKE '\\_site\\_transient\\_%%' OR option_name LIKE '%%.lock' OR option_name = 'cron' OR option_name LIKE 'updraft\\_jobdata\\_%%' OR option_name IN ('updraft_backup_history','updraft_last_backup')";
 
 	/** Tables of WordPress itself. Not from $wpdb->tables: plugins add their own ones there. */
 	const CORE = array( 'posts', 'postmeta', 'comments', 'commentmeta', 'links', 'options', 'terms', 'termmeta', 'term_taxonomy', 'term_relationships', 'users', 'usermeta', 'blogs', 'blogmeta', 'signups', 'site', 'sitemeta', 'registration_log' );
@@ -185,6 +185,34 @@ class GuardNgin_Update_Data {
 	}
 
 	/**
+	 * An enquiry or an order that somebody sent at the moment when the website was closed: its request went on, so it is not in the copy. It
+	 * comes into the copy before the table is put back.
+	 *
+	 * @param string $table Table.
+	 * @param string $copy  Its copy.
+	 */
+	private static function carry( $table, $copy ) {
+		global $wpdb;
+		if ( ! isset( GuardNgin_Update_Calm::TABLES[ self::bare( $table ) ] ) ) {
+			return;
+		}
+		$key   = '';
+		$names = array();
+		$there = (array) $wpdb->get_col( "SHOW COLUMNS FROM `$copy`" ); // phpcs:ignore WordPress.DB
+		foreach ( (array) $wpdb->get_results( "SHOW COLUMNS FROM `$table`" ) as $c ) { // phpcs:ignore WordPress.DB
+			if ( in_array( $c->Field, $there, true ) && ! preg_match( '~GENERATED~i', $c->Extra ) ) {
+				$names[] = '`' . str_replace( '`', '``', $c->Field ) . '`';
+				$key     = preg_match( '~auto_increment~i', $c->Extra ) ? end( $names ) : $key;
+			}
+		}
+		$last = '' === $key ? null : $wpdb->get_var( "SELECT COALESCE( MAX( $key ), 0 ) FROM `$copy`" ); // phpcs:ignore WordPress.DB
+		if ( is_numeric( $last ) ) {
+			$names = implode( ', ', $names );
+			$wpdb->query( "INSERT INTO `$copy` ( $names ) SELECT $names FROM `$table` WHERE $key > " . (int) $last ); // phpcs:ignore WordPress.DB
+		}
+	}
+
+	/**
 	 * Put the settings and the tables back. When PHP was killed in the middle, it is done again: every copy stays until its table is
 	 * right.
 	 *
@@ -208,6 +236,7 @@ class GuardNgin_Update_Data {
 			}
 			$was = self::built( $copy );
 			$is  = self::built( $table );
+			'' === $is || self::carry( $table, $copy );
 			if ( $was === $is && self::sum( $table ) === self::sum( $copy ) ) {
 				continue;
 			}

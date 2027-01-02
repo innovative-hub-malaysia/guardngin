@@ -96,6 +96,7 @@ const GN_LOUD = array(
 	'security-updraftcentral'  => 'a sign of a break-in',
 	'security-file-edit'       => 'a sign of a break-in',
 	'security-aios-on'         => 'a sign of a break-in',
+	'security-aios-off'        => 'a form gets an error', // lane true-points: the test of a form says that it is blocked
 	'security-aios-firewall'   => 'a sign of a break-in',
 	'security-odd-content'     => 'itself',
 	'security-php-look'        => 'none: one file with an empty line, and nothing else that is odd. With more it is a sign', // lane 155
@@ -155,7 +156,7 @@ const GN_LOUD = array(
 	// 1.6.0: standard settings, cache plugins, and what the law asks for.
 	'security-plugin'          => 'a sign of a break-in',
 	'security-other'           => 'none: the other plugin protects the website, and it stays until the new one is on and tested', // lane security-switch.
-	'security-ad-links'        => 'none: an enquiry can get lost, but only our team can change a campaign or the rule. So it is a point under "For Innovative Hub" (decided on 2027-01-01)',
+	'security-ad-links'        => 'none: an enquiry can get lost, but only our team can change a campaign or the rule. So it stands only in the report for our team (decided on 2027-01-02)',
 	'standard-aios-list'       => 'a sign of a break-in',
 	'standard-aios-apps'       => 'a sign of a break-in',
 	'standard-aios-unlock'     => 'none: GuardNgin takes its own lock off at once, and until then only the login page can wait',
@@ -310,7 +311,6 @@ function loud_cases() {
 		'a link that leads nowhere'   => array( $t::item( 'content-links', 'ask', 'Broken pages or links: 2' ), $todo ),
 		'hidden from Google'          => array( $t::item( 'content-robots', 'ask', 'robots.txt closes the whole site for Google' ), $todo ),
 		'forms stop with old keys'    => array( $t::item( 'security-aios-keys', 'ask', 'All-In-One Security makes new login keys every week, together with a page cache' ), $todo ),
-		'a protection blocks forms'   => array( $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: 2' ), $todo ),
 		'two addresses'               => array( $t::item( 'settings-address', 'ask', 'Site address: https://a.test', 'WordPress address: https://a.test/wp. Both should be the same.' ), $todo ),
 		'orders go to a wrong person' => array( $t::item( 'settings-admin-email', 'ask', 'The administration email has the same domain as the address for the form tests' ), $todo ),
 		'the rules of the server are damaged' => array( $t::item( 'security-htaccess', 'ask', 'The file .htaccess could not be put back after a test' ), $todo ),

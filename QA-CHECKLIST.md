@@ -259,12 +259,12 @@
 - [ ] Switch GuardNgin off while a cache plugin is being switched off (let that plugin wait some seconds in `deactivated_plugin`): GuardNgin stays off, the old plugin works again
 - [ ] While the cache plugin is changed, let the website answer none of its own requests (a rule in the firewall for its own address): the old plugin is back after a few requests, and History says that somebody has to look
 - [ ] After the night with a new WP Rocket: one point asks to look at the website. "Looked at" ends it, and the next night it stays away
-- [ ] WP Rocket new and untouched: after the night it is set as in the standard, except the two buttons (CSS, JavaScript). Undo gives every old value back
+- [ ] WP Rocket, new or set by somebody: after the night all of it is as in the standard, also CSS, JavaScript and the switches of Divi. Undo gives every old value back, and the next night leaves them alone
 - [ ] While the cache plugin changes, a click on a button of All-In-One Security or UpdraftPlus says that it has to wait, and History has no line of it
 - [ ] After the change of the cache plugin and after the move of the login address: "Plugins that are off and kept for Undo" with the right day, and no point says that the old plugin can be deleted
 - [ ] Undo of the move of the login address while WP Rocket is on: WPS Hide Login is back, the login address opened twice still lets a person log in, and no saved copy of it is in wp-content/cache/wp-rocket
-- [ ] WP Rocket set by a person: only the safe ones change, the rest is one list
-- [ ] Both WP Rocket buttons on a Divi website: menu, slider, gallery, form. The page with a gallery has its JavaScript as before
+- [ ] Somebody switches "Remove unused CSS" off in WP Rocket: the next check switches it on again, and wp-admin shows no notice about it
+- [ ] A Divi website after that night: menu, slider, gallery, form. The page with a gallery has its JavaScript as before
 - [ ] http website with a good certificate: one night both addresses, the next night the rule, HSTS not before 7 days. Test `curl -I` with http for home, a page with a question mark, an image, www: 301 to https. `/.well-known/x`, `wp-cron.php`, `xmlrpc.php` and a POST: no redirect
 - [ ] The same with a page as front page and no rule for https: after the first night `curl -I` leads only the home page to https (`X-Redirect-By: WordPress`), and the point says "only on the home page". After the second night a page, a file and www too
 - [ ] The night after `force-https`, with our rules in uploads: `curl -I` with http for an image leads to https, over https a browser that accepts WebP still gets the copy. Undo of `force-https`: `uploads/.htaccess` is as before it
@@ -330,7 +330,7 @@
 - [ ] A sign of a break-in is open: the click deletes nothing and names the sign. A point that waits for it has the link "Open that sign", and it opens the right row
 - [ ] `wp-content/php.ini` with `disable_functions = NONE` and `exec = ON`: "Settings of PHP open what the hosting company has closed" in "Needs you now", with the lines and the day of the file. Only `memory_limit` in it: nothing. Only `disable_functions =` in it, as old as the files beside it: a notice, not "Needs you now"
 - [ ] ManageWP Worker is installed, with its `mu-plugins/0-worker.php`: "Only known files in mu-plugins". Write one more line into that file: "Needs you now"
-- [ ] A plugin that is gone for 30 days: its settings go at night, one line in History. After Undo they stay, also after a click on the page of before that was refused
+- [ ] A plugin that is gone: its tables, settings, timed jobs and folders go in the next night, one line in History, whoever removed it. After Undo they stay, also after a click on the page of before that was refused
 - [ ] A table with more than 200 MB, also with a complete backup: it stays, the others go, and the point says "too large for an own copy"
 - [ ] A short code of the removed plugin in a page, in a text widget, or in a module of Divi: no button, and the point names the page
 - [ ] LiteSpeed Cache replaced by WP Rocket with GuardNgin, then deleted: its tables and settings stay as long as the option `guardngin_cache_old` names it

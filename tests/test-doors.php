@@ -22,6 +22,8 @@ function doors_all() {
 		'GuardNgin_Install::update'     => 'a new version of a plugin or a theme from a zip',
 		'GuardNgin_Rights::config_back' => 'wp-config.php has the rights from before again, after a cache plugin has written it',
 		'GuardNgin_Plugin_List::swap'   => 'switch a plugin on or off: GuardNgin_Plugin_List::change(), and this is a part of it',
+		'GuardNgin_Guard::home'         => 'the folder of a plugin or theme that GuardNgin itself has moved aside is back at its place. It overwrites nothing', // lane deletions-safe
+		'GuardNgin_Guard::names'        => 'a part of it',
 		'GuardNgin_Comments_Close::set' => 'whether old posts accept comments: one column, only after a note with the numbers, and it reads back what it wrote', // lane less-notices
 	);
 }

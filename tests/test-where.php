@@ -281,7 +281,9 @@ group( 'where: command line and page', static function () {
 	);
 	$has  = array_map( static function ( $m ) {
 		return $m->getName();
-	}, ( new ReflectionClass( 'GuardNgin_CLI' ) )->getMethods( ReflectionMethod::IS_PUBLIC ) );
+	}, array_filter( ( new ReflectionClass( 'GuardNgin_CLI' ) )->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) {
+		return ! $m->isStatic(); // WP-CLI makes no command of a static one.
+	} ) );
 	// The only one that is not: the list of redirects as a file. Its place is the page where everything is exported together, and that comes later.
 	same( 'one command is not on the page yet', true, in_array( 'redirects', $has, true ) );
 	$has = array_values( array_diff( $has, array( 'redirects' ) ) );

@@ -197,8 +197,13 @@ class GuardNgin_Check_Updates {
 				$late = true;
 			}
 		}
-		// Without a list of the plugins there is nothing to say about them. The runner says so.
-		$one = ! $all || ( $mine && ! $list && ! $late ) ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : ( $own ? 'All other plugins are up to date' : 'All ' . count( $all ) . ' plugins are up to date' ) ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : '' ) );
+		// Only what WordPress has compared. It says nothing about a paid plugin without a licence, and GuardNgin has a point of its own.
+		$seen = count( array_intersect_key( $all, $new + $same, array_diff_key( $all, array( GUARDNGIN_BASENAME => 1 ) ) ) );
+		$left = count( array_diff_key( $all, array( GUARDNGIN_BASENAME => 1 ) ) ) - $seen;
+		$fine = $left || ( 1 === $seen && ! $own ) ? $seen . ( $own ? ' other' : '' ) . ( 1 === $seen ? ' plugin is' : ' plugins are' ) . ' up to date' : ( $own ? 'All other plugins are up to date' : 'All ' . $seen . ' plugins are up to date' );
+		$rest = $left ? 'WordPress knows nothing about ' . $left . ( 1 === $left ? ' other.' : ' others.' ) : '';
+		// Without a list of the plugins there is nothing to say about them. The runner says so. None was compared: updates-unknown says it.
+		$one = ! $all || ( isset( $offers->response ) && ! $seen && ! $list && ! $late ) || ( $mine && ! $list && ! $late ) ? null : ( ! isset( $offers->response ) ? $t::item( 'updates-plugins', 'info', 'It could not be checked whether plugins have a new version', self::QUIET ) + array( 'unknown' => 'try' ) : $t::item( 'updates-plugins', $list ? 'ask' : ( $late ? 'info' : 'ok' ), $list ? 'Plugin updates: ' . count( $list ) : ( $late ? 'No plugin update that fits this website' : $fine ), $list ? $t::join( $list, 12 ) . '. Update one at a time and look at the site after each one.' . self::unsaid( $wait ) : ( $late ? '' : $rest ) ) );
 
 		$on  = GuardNgin_Way_Home::$all; // lane 170: who installs which of them.
 		$out = array_merge( $out, $on ? GuardNgin_Update_Points::offers( 'plugin', $one ) : array( $one ) );

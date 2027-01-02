@@ -190,6 +190,13 @@ group( 'clean: is the plugin gone', static function () {
 	clean_site( array(), array(), array( 'active_plugins' => array( 'wp-optimize-premium/wp-optimize.php' ) ) );
 	same( 'gone: active, but its folder is away for a moment', false, $p::gone( 'wp-optimize' ) );
 	same( 'gone: a library stays while one of its plugins is there', false, $p::gone( 'task-manager' ) );
+	// Why it stays: the true reason, not always "it is installed".
+	$why = new ReflectionMethod( 'GuardNgin_Clean', 'stays' );
+	PHP_VERSION_ID < 80100 && $why->setAccessible( true );
+	same( 'stays: it is installed', 1, preg_match( '~ or a plugin of its family is installed\.$~', $why->invoke( null, 'wp-optimize' ) ) );
+	clean_site();
+	same( 'stays: no SEO plugin, and nobody says that it is installed', array( false, 'There is no SEO plugin on this website, so what Schema Pro left stays.' ), array( $p::gone( 'schema-pro' ), $why->invoke( null, 'schema-pro' ) ) );
+	same( 'stays: and the button says it too', array( false, 0 ), array( ( $r = GuardNgin_Clean::start( 'schema-pro', false ) )['ok'], preg_match( '~is installed~', $r['message'] ) ) );
 } );
 
 group( 'clean: what is there', static function () {
@@ -334,10 +341,10 @@ group( 'clean: the points', static function () {
 	$heavy = array( 'tables' => array( 'ab_yarpp_related_cache' ) );
 	clean_site();
 	same( 'point: settings wait for their night', array( 'info', '', '' ), $look( $light ) );
-	same( 'point: tables are one click', array( 'ask', 'clean-yarpp', '' ), $look( $heavy + $light ) );
+	same( 'point: tables too, without a click', array( 'info', '', '' ), $look( $heavy + $light ) );
 	same( 'point: somebody uses it', array( 'info', '', '' ), $look( $heavy, array( 'the theme theme' ) ) );
 	same( 'point: not all could be read', array( 'info', '', 'team' ), $look( $heavy, array(), 'wp-content/plugins/x' ) );
-	same( 'point: only things that cannot be copied', array( 'info', '', 'team' ), $look( array( 'stay' => array( 'folder wp-content/x' => 'it is very large' ) ) ) );
+	same( 'point: only things that cannot be copied are no notice here', array( 'ok', '', '' ), $look( array( 'stay' => array( 'folder wp-content/x' => 'it is very large' ) ) ) );
 	GuardNgin_Clean::saw( array( 'yarpp' ) );
 	same( 'seen: today', true, GuardNgin_Clean::since( 'yarpp' ) > time() - 5 );
 	$old = $GLOBALS['options'];
@@ -353,9 +360,16 @@ group( 'clean: the points', static function () {
 	}
 	same( 'point: the test found a night', true, GuardNgin_Schedule::is_night() );
 	GuardNgin_Runner::$timed = false;
-	same( 'point: after 30 days, but a person looks at the page', array( 'info', '', '' ), $look( $light ) );
+	same( 'point: it is time, but a person looks at the page', array( 'info', '', '' ), $look( $light ) );
 	GuardNgin_Runner::$timed = true;
-	same( 'point: after 30 days at night it goes by itself', array( 'fix', 'clean-yarpp', '' ), $look( $light ) );
+	same( 'point: at night it goes by itself', array( 'fix', 'clean-yarpp', '' ), $look( $light ) );
+	same( 'point: tables and folders too', array( 'fix', 'clean-yarpp', '' ), $look( $light + $heavy + array( 'folders' => array( 'x' ) ) ) );
+	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array();
+	same( 'point: nobody knows since when, so the time is noted now, and it waits', array( array( 'info', '', '' ), true ), array( $look( $light ), GuardNgin_Clean::since( 'yarpp' ) > time() - 5 ) );
+	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'yarpp' => time() - HOUR_IN_SECONDS );
+	same( 'point: gone for an hour, and somebody changed something in the plugins today', array( 'info', '', '' ), $look( $light ) );
+	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'yarpp' => time() - 25 * HOUR_IN_SECONDS );
+	same( 'point: a day is enough', array( 'fix', 'clean-yarpp', '' ), $look( $light ) );
 	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
 	same( 'point: not while there is a sign of a break-in', array( 'info', '', '' ), $look( $light + $heavy ) );
 	GuardNgin_Runner::$timed = false;
@@ -399,6 +413,17 @@ group( 'clean: ManageWP', static function () {
 	$GLOBALS['options']['guardngin_results']['housekeeping'] = array( 'time' => time(), 'items' => GuardNgin_Clean_Look::managewp() );
 	GuardNgin_Clean::undo( array( 'fix' => 'managewp-keep', 'new' => array() ) );
 	same( 'ManageWP: Undo of that, and at once on the dashboard', array( 'ask', 'ask' ), array( GuardNgin_Clean_Look::managewp()[0]['status'], GuardNgin_Runner::results()['housekeeping']['items'][0]['status'] ) );
+} );
+
+group( 'clean: History promises only what is in the copy', static function () {
+	$say = new ReflectionMethod( 'GuardNgin_Clean', 'deleted' );
+	PHP_VERSION_ID < 80100 && $say->setAccessible( true );
+	$job = array( 'slug' => 'wordfence', 'worker' => false, 'moved' => false, 'whole' => array(), 'pages' => array(), 'done' => time(), 'plugins' => array(), 'stay' => array(), 'things' => array( array( 'kind' => 'options', 'name' => array( 'a' ), 'went' => 1 ) ) );
+	same( 'all of it comes back', 1, preg_match( '~, and Undo puts everything back\.$~', $say->invoke( null, $job ) ) );
+	$job = array_merge( $job, array( 'slug' => 'managewp', 'worker' => true ) );
+	$job['things'][] = array( 'kind' => 'secrets', 'name' => array( 'k' ), 'went' => 1 );
+	$is = $say->invoke( null, $job );
+	same( 'the keys of ManageWP do not', array( 0, 1, 1 ), array( preg_match( '~everything~', $is ), preg_match( '~and Undo puts back what is in it\.~', $is ), preg_match( '~never kept\.$~', $is ) ) );
 } );
 
 group( 'clean: folders', static function () {
@@ -508,7 +533,7 @@ group( 'clean: a table that is too large for the copy stays, also with a complet
 	$GLOBALS['options'][ GuardNgin_Fixes::OFF ]['clean-wordfence']['message'] = 'Nothing was deleted: table ab_a (too large for an own copy, Innovative Hub does it with a full copy of its own).';
 	same( 'large: and after a try of an older version', array( 'ab_a' => $no, 'ab_c' => 'goes' ), $say( 'ab_a', 'ab_c' ) );
 	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'tables' => array(), 'options' => array(), 'jobs' => array(), 'folders' => array(), 'stay' => array( 'table ab_d' => $no ) ) );
-	same( 'large: only told, and to our team', array( 'info', '', 'team', true ), array( $i['status'], $i['fix'], $i['who'], false !== strpos( $i['detail'], "table ab_d ($no)" ) ) );
+	same( 'large: only told, and to our team', array( 'ok', '', 1, true ), array( $i['status'], $i['fix'], count( $i['facts'] ), false !== strpos( $i['team'], "table ab_d ($no)" ) ) );
 } );
 
 group( 'clean: what a person took back stays so', static function () {
@@ -577,6 +602,9 @@ class Clean_Jobs extends Clean_Db {
 	public $written = array();
 	/** "job|thing|part" => n, sum, data. */
 	public $copies = array();
+	/** Table => its next number, and its size. */
+	public $next = array();
+	public $size = array();
 	/** Questions with this in them get no answer. */
 	public $mute = '';
 	/** Somebody deleted the whole table with the copies. */
@@ -640,7 +668,7 @@ class Clean_Jobs extends Clean_Db {
 			return array();
 		}
 		if ( preg_match( '~^SHOW CREATE TABLE `(\w+)`~', $sql, $m ) ) {
-			return isset( $this->tables[ $m[1] ] ) ? array( array( 't' => $m[1], 'c' => "CREATE TABLE `$m[1]` (`id` int, `t` text, PRIMARY KEY (`id`))" ) ) : array();
+			return isset( $this->tables[ $m[1] ] ) ? array( array( 't' => $m[1], 'c' => "CREATE TABLE `$m[1]` (`id` int, `t` text, PRIMARY KEY (`id`))" . ( isset( $this->next[ $m[1] ] ) ? ' ENGINE=InnoDB AUTO_INCREMENT=' . $this->next[ $m[1] ] : '' ) ) ) : array();
 		}
 		if ( 0 === strpos( $sql, 'SHOW INDEX' ) ) {
 			return array( array( 'Key_name' => 'PRIMARY', 'Column_name' => 'id', 'Non_unique' => 0, 'Sub_part' => null, 'Null' => '' ) );
@@ -650,7 +678,7 @@ class Clean_Jobs extends Clean_Db {
 			if ( false !== strpos( $sql, 'COUNT(*)' ) ) {
 				return array( array( 'c' => $is ? '1' : '0' ) );
 			}
-			return $is ? array( array( 'kind' => 'BASE TABLE', 'engine' => 'InnoDB', 'n' => 1, 'size' => 100, 't' => isset( $this->written[ $m[1] ] ) ? (string) $this->written[ $m[1] ] : null ) ) : array();
+			return $is ? array( array( 'kind' => 'BASE TABLE', 'engine' => 'InnoDB', 'n' => 1, 'size' => isset( $this->size[ $m[1] ] ) ? $this->size[ $m[1] ] : 100, 't' => isset( $this->written[ $m[1] ] ) ? (string) $this->written[ $m[1] ] : null ) ) : array();
 		}
 		if ( preg_match( '~information_schema\.TABLES .*TABLE_NAME IN \((.*)\)~', $sql, $m ) ) {
 			$out = array();
@@ -1171,41 +1199,32 @@ group( 'clean: the plugin comes back during the clean-up', static function () {
 	clean_end();
 } );
 
-group( 'clean: somebody else may use it, and a person decides', static function () {
+group( 'clean: somebody else may use it, so it waits until nobody writes any more', static function () {
 	$look = static function () {
 		return GuardNgin_Clean_Look::gone( (object) array( 'data' => array() ) )[0];
 	};
 	$since = time() - 40 * DAY_IN_SECONDS;
 	$day   = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
-	$ask   = 'Is Wordfence still installed somewhere that uses this database or this folder? Then do not delete it.';
 	$old   = array( 'ab_wfhits' => $since + DAY_IN_SECONDS - 60, 'ab_wfconfig' => $since );
-	$no_time = ' For some or all of it, the time of the last change is not known.';
 
-	$db          = clean_wordfence();
-	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
-	$i           = $look();
-	same( 'else: a table with new rows is a question with a button, and the day is in it', array( 'ask', 'clean-wordfence', true ), array( $i['status'], $i['fix'], false !== strpos( $i['detail'], "After Wordfence went: table ab_wfhits (written or moved on $day)." ) ) );
-	same( 'else: it says what to look for, once, and the question on the button does too', array( 1, 1 ), array( substr_count( $i['detail'], $ask ), substr_count( $i['confirm'], $ask ) ) );
-	$pop = GuardNgin_Words::ask( 'clean-wordfence', $i['confirm'], $i['title'] );
-	same( 'else: in the pop-up too', array( 'Delete what Wordfence left behind?', "No plugin and no design here uses it. $ask A copy stays for 30 days." ), array( $pop['ask'], preg_replace( '~ Undo is in History\.$~', '', $pop['text'] ) ) );
-	$r = GuardNgin_Clean::start( 'wordfence', false );
-	same( 'else: a person decided, so all of it goes', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
-
-	// The website was moved to another server, so every time is new.
+	// Another website with the same database, or this one was moved to another server: then every time is new.
 	$db          = clean_wordfence();
 	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS, 'ab_wfconfig' => time() - DAY_IN_SECONDS );
 	touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - DAY_IN_SECONDS );
 	$i = $look();
-	same( 'else: after a move nothing stays for ever', array( 'ask', 'clean-wordfence', false, true ), array( $i['status'], $i['fix'], strpos( $i['detail'], 'GuardNgin does not touch' ), false !== strpos( $i['detail'], "folder wp-content/wflogs (written or moved on $day)" ) ) );
-	$r = GuardNgin_Clean::start( 'wordfence', false );
-	same( 'else: and a click takes it away', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
+	same( 'else: what was written later waits, without a button', array( 'info', '', false, true ), array( $i['status'], $i['fix'], strpos( $i['detail'], 'GuardNgin does not touch' ), false !== strpos( $i['detail'], "folder wp-content/wflogs (written or moved on $day)" ) ) );
+	same( 'else: until nobody has done that for 7 days', array( true, 1 ), array( abs( $i['waits']['until'] - time() - 6 * DAY_IN_SECONDS ) < 5, substr_count( $i['detail'], 'So it waits until nobody has done that for 7 days, with a copy for 30 days.' ) ) );
+	$db->written = array( 'ab_wfhits' => time() - 8 * DAY_IN_SECONDS, 'ab_wfconfig' => time() - 8 * DAY_IN_SECONDS );
+	touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - 8 * DAY_IN_SECONDS );
+	$r = GuardNgin_Clean::start( 'wordfence', true );
+	same( 'else: then all of it goes, so after a move nothing stays for ever', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
 
 	// A file that the plugin does not write is a reason to stay, with its name.
 	clean_wordfence();
 	file_put_contents( WP_CONTENT_DIR . '/wflogs/my-photo.jpg', 'x' );
 	same( 'else: a folder with the file of somebody else is never touched', true, false !== strpos( $look()['detail'], 'GuardNgin does not touch: folder wp-content/wflogs (there is a file in it that this plugin does not write).' ) );
 
-	// At night: the settings beside such a table stay too.
+	// At night.
 	$zone = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
 	$db   = clean_wordfence();
 	for ( $h = -11; $h <= 12 && ! GuardNgin_Schedule::is_night(); $h++ ) {
@@ -1213,66 +1232,110 @@ group( 'clean: somebody else may use it, and a person decides', static function 
 	}
 	GuardNgin_Runner::$timed = true;
 	$db->written             = $old;
-	same( 'night: nobody wrote, so the settings go by themselves', array( true, 'fix' ), array( GuardNgin_Schedule::is_night(), $look()['status'] ) );
+	same( 'night: nobody wrote, so it goes by itself', array( true, 'fix' ), array( GuardNgin_Schedule::is_night(), $look()['status'] ) );
 	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
-	same( 'night: somebody wrote into a table, so a person is asked', 'ask', $look()['status'] );
+	same( 'night: somebody wrote into a table, so it waits', 'info', $look()['status'] );
 	$r = GuardNgin_Clean::start( 'wordfence', true );
-	same( 'night: and nothing goes by itself', array( false, CLEAN_ALL, true, array(), array() ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], 'A person decides.' ), $db->copies, GuardNgin_Clean::jobs() ) );
+	same( 'night: and nothing goes by itself', array( false, CLEAN_ALL, true, array(), array() ), array( $r['ok'], clean_left(), false !== strpos( $r['message'], 'It goes when nobody has written into it for 7 days.' ), $db->copies, GuardNgin_Clean::jobs() ) );
 	$db->written = $old;
 	touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - DAY_IN_SECONDS );
-	same( 'night: the same for a folder', array( 'ask', false, CLEAN_ALL ), array( $look()['status'], GuardNgin_Clean::start( 'wordfence', true )['ok'], clean_left() ) );
-	// The table itself cannot be copied. Its settings still wait for a person.
-	$has = array( 'tables' => array(), 'folders' => array(), 'options' => array( 'wordfence_version' => 4 ), 'jobs' => array(), 'stay' => array( 'table ab_wfhits' => 'x' ), 'dark' => false, 'where' => 'this database' );
-	same( 'night: also when only the settings can go', array( array( 'ask', 'clean-wordfence' ), array( 'fix', 'clean-wordfence' ) ), array_map( static function ( $late ) use ( $has ) {
-		$i = GuardNgin_Clean_Look::item( 'wordfence', $has + array( 'late' => $late ) );
+	same( 'night: the same for a folder', array( 'info', false, CLEAN_ALL ), array( $look()['status'], GuardNgin_Clean::start( 'wordfence', true )['ok'], clean_left() ) );
+	// The table itself cannot be copied. Its settings still wait.
+	$has = array( 'tables' => array(), 'folders' => array(), 'options' => array( 'wordfence_version' => 4 ), 'jobs' => array(), 'stay' => array( 'table ab_wfhits' => 'x' ), 'calm' => time() + DAY_IN_SECONDS );
+	same( 'night: also when only the settings can go', array( array( 'info', '' ), array( 'fix', 'clean-wordfence' ) ), array_map( static function ( $late ) use ( $has ) {
+		$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'late' => $late, 'calm' => $late ? $has['calm'] : 0 ) + $has );
 		return array( $i['status'], $i['fix'] );
 	}, array( array( 'table ab_wfhits (written or moved on 2026-12-30)' ), array() ) ) );
 	// The database does not say when somebody wrote.
 	$db          = clean_wordfence();
 	$db->written = array( 'ab_wfhits' => time() - DAY_IN_SECONDS ) + $old;
 	$db->mute    = 'UPDATE_TIME';
-	same( 'night: no answer is not the same as no time', array( null, null, true ), array( GuardNgin_Clean_Copy::written( array( 'ab_wfhits' ) ), GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array() ) )['late'], GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array() ) )['dark'] ) );
+	same( 'night: no answer is not the same as no time', array( null, null ), array( GuardNgin_Clean_Copy::written( array( 'ab_wfhits' ) ), GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits' ), 'folders' => array() ) )['late'] ) );
 	$i = $look();
-	same( 'night: no answer, so a person is asked', array( 'ask', 1, 1 ), array( $i['status'], substr_count( $i['detail'], $ask ), substr_count( $i['detail'], $no_time ) ) );
+	same( 'night: no answer, so nothing goes', array( 'info', '', false ), array( $i['status'], $i['fix'], isset( $i['waits'] ) ) );
 	$r = GuardNgin_Clean::start( 'wordfence', true );
-	same( 'night: and the settings wait for an answer', array( CLEAN_ALL, 'prove', array() ), array( clean_left(), $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], $db->copies ) );
+	same( 'night: and it waits for an answer', array( CLEAN_ALL, 'prove', array() ), array( clean_left(), $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ]['step'], $db->copies ) );
 	$db->mute = '';
 	GuardNgin_Clean::go();
 	same( 'night: the answer is that somebody wrote, so nothing goes', array( CLEAN_ALL, array() ), array( clean_left(), GuardNgin_Clean::jobs() ) );
 	$i = GuardNgin_Clean_Look::item( 'wordfence', $has + array( 'late' => null ) );
 	same( 'night: no answer, and only settings can go', array( 'info', false ), array( $i['status'], isset( $i['fix'] ) && $i['fix'] ) );
-	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'dark' => true ) + $has + array( 'late' => array() ) );
-	same( 'night: the times are not known, and the point says it', array( 'fix', 1 ), array( $i['status'], substr_count( $i['detail'], $no_time ) ) );
 
 	$db          = clean_wordfence();
 	$db->written = $old;
 	$r           = GuardNgin_Clean::start( 'wordfence', true );
-	same( 'night: without that only the setting goes', array( true, array( 'setting' => '' ) + CLEAN_ALL ), array( $r['ok'], array( 'setting' => clean_left()['setting'] ) + clean_left() ) );
-	GuardNgin_Runner::$timed = false;
-	$GLOBALS['zone']         = $zone;
-
+	same( 'night: without that all of it goes', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
 	// InnoDB forgets the times at each start of the database.
 	$db = clean_wordfence();
-	$i  = $look();
-	same( 'dark: no time of any table is known, and it is asked once for all of it', array( 'ask', 1, false, 1 ), array( $i['status'], substr_count( $i['detail'], $ask ), strpos( $i['detail'], 'written or moved' ), substr_count( $i['detail'], $no_time ) ) );
-	$i = GuardNgin_Clean_Look::item( 'wordfence', array( 'dark' => true ) + $has + array( 'late' => array() ) );
-	same( 'dark: by day, and only settings can go: the point says it too', array( 'info', 1 ), array( $i['status'], substr_count( $i['detail'], $no_time ) ) );
+	$go    = static function () {
+		return array( GuardNgin_Clean::start( 'wordfence', true )['ok'], clean_left() );
+	};
+	$after = static function ( $days ) {
+		// So many days go by: the notes are older.
+		foreach ( $GLOBALS['options'][ GuardNgin_Clean::PRINTS ]['wordfence'] as $table => $one ) {
+			$GLOBALS['options'][ GuardNgin_Clean::PRINTS ]['wordfence'][ $table ][1] -= $days * DAY_IN_SECONDS;
+		}
+	};
+	$in    = static function ( $i ) {
+		return array( $i['status'], (int) round( ( $i['waits']['until'] - time() ) / DAY_IN_SECONDS ) );
+	};
+	same( 'night: no time of any table is known: that is not "nobody", so it keeps a print and waits', array( array( 'info', 7 ), array( false, CLEAN_ALL ) ), array( $in( $look() ), $go() ) );
+	same( 'print: how many rows, and nothing of what is in them', array( 'ab_wfhits' => '2 -', 'ab_wfconfig' => '1 -' ), array_map( static function ( $one ) {
+		return $one[0];
+	}, $GLOBALS['options'][ GuardNgin_Clean::PRINTS ]['wordfence'] ) );
+	$after( 6 );
+	$db->rows['ab_wfhits'][] = array( 3, 'three' );
+	same( 'print: it is compared after 7 days, not before', array( 'info', 1 ), $in( $look() ) );
+	$after( 1 );
+	$i = $look();
+	same( 'print: another one: somebody wrote, and the 7 days begin again', array( array( 'info', 7 ), 1, array( false, CLEAN_ALL ) ), array( $in( $i ), preg_match( '~Somebody wrote into it after Wordfence.* table ab_wfhits \(changed after \d{4}-\d\d-\d\d\)\.~', $i['detail'] ), $go() ) );
+	$after( 7 );
+	same( 'print: the same after 7 days: it goes', array( 'fix', array( true, CLEAN_NONE ) ), array( $look()['status'], $go() ) );
+	GuardNgin_Clean::saw( array( 'yarpp' ) );
+	same( 'print: nothing is left of the plugin, so its prints go too', false, isset( $GLOBALS['options'][ GuardNgin_Clean::PRINTS ] ) );
+	$db       = clean_wordfence();
+	$db->next = array( 'ab_wfhits' => 9 );
+	$db->size = array( 'ab_wfconfig' => 60 * MB_IN_BYTES );
+	same( 'print: the next number too, because a row can come and go. A large table is not counted', array( '2 9', 'size 62914560 -', null ), array( GuardNgin_Clean_Copy::mark( 'ab_wfhits' ), GuardNgin_Clean_Copy::mark( 'ab_wfconfig' ), GuardNgin_Clean_Copy::mark( 'ab_none' ) ) );
+	// The database started again in these 7 days: the time was known at the first look, and is not any more.
+	$db          = clean_wordfence();
 	$db->written = $old;
-	$i           = $look();
-	same( 'dark: all times are known and old, so nothing is asked', array( 'ask', false, false, 0 ), array( $i['status'], strpos( $i['detail'], 'still installed' ), strpos( $i['confirm'], 'still installed' ), substr_count( $i['detail'], $no_time ) ) );
-	$db = clean_wordfence();
-	unset( $db->tables['ab_wfhits'], $db->tables['ab_wfconfig'] );
-	wipe( WP_CONTENT_DIR . '/wflogs' );
-	mkdir( WP_CONTENT_DIR . '/wflogs' );
-	same( 'dark: a folder without a file has no time either', array( 1, 1 ), array_map( static function ( $text ) {
-		return substr_count( $text, 'Is Wordfence still installed somewhere that uses this folder?' );
-	}, array( $look()['detail'], $look()['confirm'] ) ) );
+	same( 'print: none is kept while the time is known', array( 'fix', false ), array( $look()['status'], isset( $GLOBALS['options'][ GuardNgin_Clean::PRINTS ] ) ) );
+	$db->written = array();
+	same( 'print: there is none to compare with, so it waits', array( array( 'info', 7 ), array( false, CLEAN_ALL ) ), array( $in( $look() ), $go() ) );
+	$after( 7 );
+	$db->mute = 'COUNT(*) FROM `ab_wfhits`';
+	same( 'print: no answer is not "nobody" either', array( 'info', CLEAN_ALL ), array( $look()['status'], clean_left() ) );
+
+	// A second website with the same database or folder writes soon after the first look. One day was enough before.
+	$other = static function ( $since, $wrote ) {
+		$db = clean_wordfence();
+		$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'wordfence' => time() - $since );
+		$db->written = array( 'ab_wfhits' => time() - $wrote, 'ab_wfconfig' => time() - $wrote );
+		touch( WP_CONTENT_DIR . '/wflogs/ips.php', time() - $wrote );
+	};
+	$other( 25 * HOUR_IN_SECONDS, 2 * HOUR_IN_SECONDS );
+	same( 'second website: it wrote after the first look, so all of it stays', array( array( 'info', 7 ), array( false, CLEAN_ALL ) ), array( $in( $look() ), $go() ) );
+	$other( 25 * HOUR_IN_SECONDS, 30 * HOUR_IN_SECONDS );
+	$i = $look();
+	same( 'tables and folders wait for 7 days, also when nobody wrote: a write before the first look was the plugin itself', array( array( 'info', 6 ), 0, 1, array( false, CLEAN_ALL ) ), array( $in( $i ), substr_count( $i['detail'], 'Somebody wrote' ), substr_count( $i['detail'], 'Another website can use the same' ), $go() ) );
+	$other( 7 * DAY_IN_SECONDS + 60, 7 * DAY_IN_SECONDS + HOUR_IN_SECONDS );
+	same( 'and then all of it goes', array( 'fix', array( true, CLEAN_NONE ) ), array( $look()['status'], $go() ) );
+	$other( 40 * DAY_IN_SECONDS, 40 * DAY_IN_SECONDS );
+	unset( $GLOBALS['options'][ GuardNgin_Clean::SEEN ] );
+	touch( WP_PLUGIN_DIR, time() - 300 * DAY_IN_SECONDS );
+	clearstatcache();
+	same( 'gone long ago, and GuardNgin sees it for the first time: the 7 days begin now', array( array( false, CLEAN_ALL ), true, array( 'info', 7 ) ), array( $go(), GuardNgin_Clean::since( 'wordfence' ) > time() - 5, $in( $look() ) ) );
+	GuardNgin_Runner::$timed = false;
+	$GLOBALS['zone']         = $zone;
 
 	// Undo writes into the tables itself. That is nobody else.
 	$db          = clean_wordfence();
 	$db->written = $old;
 	$r           = GuardNgin_Clean::start( 'wordfence', false );
+	$GLOBALS['options'][ GuardNgin_Clean::PRINTS ] = array( 'wordfence' => array( 'ab_wfhits' => array( '9 -', time() - 9 * DAY_IN_SECONDS ) ) );
 	clean_undo( $r['new']['job'] );
+	same( 'print: Undo writes into the tables, so the old prints are gone', false, isset( $GLOBALS['options'][ GuardNgin_Clean::PRINTS ] ) );
 	same( 'else: after Undo nobody else wrote', array(), GuardNgin_Clean::late( 'wordfence', array( 'tables' => array( 'ab_wfhits', 'ab_wfconfig' ), 'folders' => array( 'wflogs' ) ) )['late'] );
 	clean_end();
 } );
@@ -1968,3 +2031,28 @@ group( 'clean: the website was moved', static function () {
 clean_empty();
 unset( $GLOBALS['main_site'] );
 GuardNgin_Clean_List::$points = false;
+
+group( 'clean: a folder with rights that are less than usual', static function () {
+	$c     = 'GuardNgin_Clean_Files';
+	$dir   = WP_CONTENT_DIR . '/plugins/locked';
+	$new   = WP_CONTENT_DIR . '/guardngin/clean/new-locked';
+	wp_mkdir_p( $dir . '/sub' );
+	wp_mkdir_p( dirname( $new ) );
+	$text = str_repeat( 'read only ', 70000 );
+	file_put_contents( $dir . '/big.pack', $text );
+	chmod( $dir . '/big.pack', 0444 );
+	$parts = array();
+	do {
+		$p       = $c::portion( $dir, $parts ? end( $parts )['last'] : array() );
+		$parts[] = $p;
+	} while ( $p['more'] );
+	$ok = array_map( static function ( $p ) use ( $c, $new ) {
+		return $c::fill( $new, $p['raw'] ) && $c::fill( $new, $p['raw'] );
+	}, $parts );
+	same( 'rights: a read-only file of several parts is built, and each part can come twice', array( array( true, true ), true, '0444' ), array( $ok, file_get_contents( $new . '/big.pack' ) === $text, substr( sprintf( '%o', fileperms( $new . '/big.pack' ) ), -4 ) ) );
+	chmod( $dir . '/sub', 0555 );
+	same( 'rights: a folder that could not be made again as it was stays', 'a folder in it is locked against changes', $c::paths( $dir ) );
+	chmod( $dir . '/sub', 0755 );
+	clearstatcache();
+	same( 'rights: an open one goes', true, is_array( $c::paths( $dir ) ) );
+} );

@@ -654,7 +654,7 @@ class GuardNgin_Cache_Swap {
 			if ( ! self::$s['end'] ) {
 				self::soon( self::$wait );
 			} else {
-				wp_clear_scheduled_hook( self::HOOK );
+				GuardNgin_Clock::at( self::HOOK, 0 ); // lane at-once: the step took seconds, and others can have planned a timer.
 				self::$s['ok'] && ! self::$s['undo'] && self::ON !== self::$s['fix'] && GuardNgin_Cache_Only::after( self::$s['old'], self::$s['by'] ); // lane cache-only.
 				self::look();
 			}
@@ -693,6 +693,9 @@ class GuardNgin_Cache_Swap {
 			self::$s['half']   = true;
 			self::$s['test']   = array();
 			return;
+		}
+		if ( in_array( self::$s['stage'], array( 'nothing', 'end' ), true ) && ++self::$s['n'] < 5 ) {
+			return; // Everything is done, or nothing was. Only the last line is missing, so that one is tried again.
 		}
 		self::bad( 'PHP stopped several times in the same step.' );
 	}
@@ -1713,6 +1716,13 @@ class GuardNgin_Cache_Swap {
 	/** The way back in one request, without the tests of the pages. */
 	private static function way_back() {
 		self::listen();
+		if ( in_array( self::$s['stage'], array( 'tidy', 'end' ), true ) ) {
+			// WP Rocket works, and that was tested. Only the last lines are missing, and the note for Undo.
+			self::do_end();
+			delete_option( self::STATE );
+			return;
+		}
+		$undo = self::$s['undo'] && 'files' !== self::$s['stage'];
 		if ( ! in_array( self::$s['stage'], array( 'look', 'files', 'nothing', 'over' ), true ) ) {
 			foreach ( array( 'back', 'back_on', 'back_set' ) as $stage ) {
 				try {
@@ -1727,6 +1737,6 @@ class GuardNgin_Cache_Swap {
 		self::$s['stage'] = 'over';
 		wp_clear_scheduled_hook( self::HOOK );
 		delete_option( self::STATE );
-		delete_option( self::OLD );
+		$undo && delete_option( self::OLD ); // Else the note is from an earlier change, and that one can still be taken back.
 	}
 }

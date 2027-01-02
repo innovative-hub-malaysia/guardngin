@@ -395,7 +395,7 @@ foreach ( GN_Share::here( $parts ? $parts : array( 'checks', 'plugin', 'review',
 	'update', 'closing', 'both',
 	// lane rocket-own
 	'rocket-own',
-	'arrows', 'doors', 'looks', // The three guards of the order of the code, see code.php.
+	'arrows', 'doors', 'looks', 'timers', // The guards of the order of the code, see code.php.
 	'upkeep',
 	'autoload',
 	// lane solved: brings raise, values and look2 along.
@@ -407,6 +407,8 @@ foreach ( GN_Share::here( $parts ? $parts : array( 'checks', 'plugin', 'review',
 	// lane missing.
 	'address',
 	// lane 157
+	// lane true-points
+	'true',
 	'saved', /* join 160: a fresh PHP for each thing */ 'loads',
 ) ) as $f ) {
 	require_once __DIR__ . "/test-$f.php";

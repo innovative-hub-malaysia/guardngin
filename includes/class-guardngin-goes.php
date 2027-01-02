@@ -884,6 +884,7 @@ class GuardNgin_Goes {
 			}
 		}
 		$why = self::backup( self::paths( $u ) );
+		$why = '' === $why ? GuardNgin_Clean_Guard::blocked() : $why; // lane deletions-safe
 		return '' === $why ? '' : self::NO . $why . '.';
 	}
 
@@ -891,9 +892,10 @@ class GuardNgin_Goes {
 	 * The newest backup that is complete, fresh, and can be opened.
 	 *
 	 * @param string $why Gets the reason when there is none, to stand behind "because".
+	 * @param int    $days Not older than this.
 	 * @return int Its time. 0 = there is none.
 	 */
-	public static function newest( &$why = '' ) {
+	public static function newest( &$why = '', $days = self::FRESH ) {
 		$why   = 'there is no complete backup yet';
 		$bad   = '';
 		foreach ( GuardNgin_Backup_Known::sets() as $time => $set ) {
@@ -901,8 +903,8 @@ class GuardNgin_Goes {
 			if ( ! $set['complete'] || ! empty( $set['dark'] ) || ! empty( $set['wrong'] ) || $time > time() ) {
 				continue;
 			}
-			if ( $time < time() - self::FRESH * DAY_IN_SECONDS ) {
-				$why = 'the newest complete backup is of ' . wp_date( 'j F Y', $time ) . ', and it must be younger than ' . self::FRESH . ' days';
+			if ( $time < time() - $days * DAY_IN_SECONDS ) {
+				$why = 'the newest complete backup is of ' . wp_date( 'j F Y', $time ) . ', and it must be younger than ' . $days . ' days';
 				break; // The newest one comes first.
 			}
 			if ( $set['names']['open'] ) { // lane whole
@@ -938,14 +940,21 @@ class GuardNgin_Goes {
 		}
 		clearstatcache();
 		foreach ( $paths as $path ) {
-			foreach ( array_merge( array( $path ), is_dir( $path ) ? GuardNgin_Sight::glob( $path . '/*.php' ) : array() ) as $one ) {
-				if ( ! file_exists( $one ) ) {
-					continue;
+			// lane deletions-safe: every file counts, not only those right in the folder: somebody can have changed a picture or a part below.
+			$all = is_dir( $path ) ? GuardNgin_Clean_Files::paths( $path ) : array();
+			$at  = array();
+			$few = array_merge( array( $path ), is_string( $all ) ? GuardNgin_Sight::glob( $path . '/*.php' ) : array() );
+			foreach ( is_array( $all ) ? $all : array() as $name => $is_dir ) {
+				$is_dir || $few[] = $path . '/' . $name;
+			}
+			foreach ( $few as $one ) {
+				if ( file_exists( $one ) ) {
+					$at[] = (int) filemtime( $one );
+					$at[] = (int) filectime( $one );
 				}
-				$at = array( (int) filemtime( $one ), (int) filectime( $one ) );
-				if ( max( $at ) - self::$older >= $last && self::changed( $path, $at ) - self::$older >= $last ) {
-					return 'the newest complete backup is older than the last change of ' . GuardNgin_Tools::short( $path );
-				}
+			}
+			if ( $at && max( $at ) - self::$older >= $last && self::changed( $path, $at ) - self::$older >= $last ) {
+				return 'the newest complete backup is older than the last change of ' . GuardNgin_Tools::short( $path );
 			}
 		}
 		return '';

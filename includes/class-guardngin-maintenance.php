@@ -1012,7 +1012,7 @@ PHP;
 			return true;
 		}
 		// What is sent is never lost: an enquiry, a payment, the answer of a payment service. The basket of a shop asks like this too.
-		if ( ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) || isset( $_GET['wc-ajax'] ) || isset( $_GET['wc-api'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- shows a page only.
+		if ( ( isset( $_SERVER['REQUEST_METHOD'] ) && 'POST' === $_SERVER['REQUEST_METHOD'] ) || ( function_exists( 'WC' ) && ( isset( $_GET['wc-ajax'] ) || isset( $_GET['wc-api'] ) ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification -- shows a page only.
 			return true;
 		}
 		// Somebody who has paid comes back to this page, and some payment services tell the shop about it only here.

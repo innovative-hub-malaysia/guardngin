@@ -65,6 +65,16 @@ group( 'vault: only a zip that is proven to be ours', static function () {
 	same( 'the key is the one of GuardNgin', false, vault_call( 'GuardNgin_Vault_Install', 'proven', 'x', base64_encode( str_repeat( 'x', 64 ) ) ) );
 } );
 
+group( 'vault: on, and there is no form that it can keep', static function () {
+	vault_site( false );
+	vault_files( 'form-vault', true );
+	$GLOBALS['fv']['status'] = array( 'sources' => array(), 'leads_30_days' => 0, 'last_lead' => 0 ) + $GLOBALS['fv']['status'];
+	$p = vault_points( 'here' )['vault'];
+	same( 'no form that it can keep', array( 'info', 'Form Vault is on, but there is no form that it can keep', 'It keeps the forms of Contact Form 7 and Divi.' ), array( $p['status'], $p['title'], $p['detail'] ) );
+	$GLOBALS['fv']['status']['leads_30_days'] = 3;
+	same( 'the form is gone, its enquiries are not', 'Form Vault keeps the enquiries. In 30 days: 3', vault_points( 'here' )['vault']['title'] );
+} );
+
 group( 'vault: when it is installed', static function () {
 	vault_site();
 	$p = vault_points( 'here' )['vault'];

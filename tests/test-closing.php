@@ -700,6 +700,7 @@ group( 'closing: not everything in one night', static function () {
 	same( 'again: the command line does not ask', array( '', true ), $press( $item, 'command' ) );
 	GuardNgin_Update::forget();
 	// But it says so, in one line. The stub has no list of wordpress.org for this plugin, so the command ends soon after that.
+	class_exists( 'GuardNgin_CLI', false ) || require GUARDNGIN_DIR . 'includes/class-guardngin-cli.php'; // lane at-once: its lock().
 	class_exists( 'GuardNgin_Update_CLI', false ) || require GUARDNGIN_DIR . 'includes/class-guardngin-update-cli.php';
 	$warns = static function ( $what = 'plugin:dd/dd.php' ) {
 		GuardNgin_Update_Points::forget();
@@ -869,6 +870,7 @@ group( 'closing: a day without updates', static function () {
 	same( 'day: the switch says it', array( 'info', true ), array( $all['updates-close-holes']['status'], (bool) strpos( $all['updates-close-holes']['detail'], ' It waits at this moment, because a person has set a day without updates: Sale.' ) ) );
 	// A person sets it on the command line, and takes it out again.
 	$day( array() );
+	class_exists( 'GuardNgin_CLI', false ) || require GUARDNGIN_DIR . 'includes/class-guardngin-cli.php'; // lane at-once: its lock().
 	class_exists( 'GuardNgin_Update_CLI', false ) || require GUARDNGIN_DIR . 'includes/class-guardngin-update-cli.php';
 	$cli = new GuardNgin_Update_CLI();
 	$is  = $here->format( 'm-d' ) . '..' . $here->modify( '+2 days' )->format( 'm-d' );

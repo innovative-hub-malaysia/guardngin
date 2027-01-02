@@ -938,3 +938,18 @@ wipe( WPMU_PLUGIN_DIR );
 $GLOBALS['server'] = null;
 $GLOBALS['ajax']   = null;
 unset( $GLOBALS['aio_wp_security'], $GLOBALS['aiowps_firewall_config'] );
+
+group( 'swap: a block goes, and the line above and the line below stay two lines', static function () {
+	$swap = GuardNgin_Security_Swap::LINES;
+	$ini  = "; Wordfence WAF\nauto_prepend_file = '/home/x/wordfence-waf.php'\n; END Wordfence WAF\n";
+	$is   = static function ( $rule, $text ) {
+		return preg_replace( $rule, '', $text );
+	};
+	foreach ( array( '.user.ini', 'php.ini' ) as $name ) {
+		same( "$name: no empty line around it", array( 'memory_limit' => '128M', 'upload_max_filesize' => '64M' ), parse_ini_string( $is( $swap[ $name ], "memory_limit = 128M\n{$ini}upload_max_filesize = 64M\n" ) ) );
+		same( "$name: an empty line above goes with it", "memory_limit = 128M\nupload_max_filesize = 64M\n", $is( $swap[ $name ], "memory_limit = 128M\n\n{$ini}upload_max_filesize = 64M\n" ) );
+	}
+	same( '.htaccess: with the line ends of Windows too', "</IfModule>\r\n<IfModule mod_rewrite.c>\r\n", $is( $swap['.htaccess'], "</IfModule>\r\n" . str_replace( "\n", "\r\n", SSW_DENY ) . "<IfModule mod_rewrite.c>\r\n" ) );
+	$own = "# Begin AIOWPSEC Firewall\nphp_value auto_prepend_file '/home/x/aios-bootstrap.php'\n# End AIOWPSEC Firewall\n";
+	same( 'the block of All-In-One Security', array( "# END WordPress\n<Files x>\n", "# END WordPress\n<Files x>\n" ), array( $is( GuardNgin_Standard_Firewall::BLOCK, "# END WordPress\n$own<Files x>\n" ), $is( GuardNgin_Standard_Firewall::BLOCK, "# END WordPress\n\n$own<Files x>\n" ) ) );
+} );

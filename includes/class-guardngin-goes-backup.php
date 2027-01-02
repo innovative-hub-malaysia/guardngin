@@ -173,7 +173,7 @@ class GuardNgin_Goes_Backup {
 		$old = array_map( 'strval', $class::read( array_keys( $to ) ) );
 		$new = array_diff_assoc( $to, $old );
 		if ( ! $new ) {
-			return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup every two weeks already. Nothing was changed.', 'old' => array(), 'new' => array() );
+			return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup every two weeks already. Nothing was changed.' );
 		}
 		$old = array_intersect_key( $old, $new );
 		if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
@@ -212,7 +212,7 @@ class GuardNgin_Goes_Backup {
 			}
 		}
 		if ( ! $new ) {
-			return array( 'ok' => true, 'message' => 'Somebody has changed the schedule of UpdraftPlus at the same time, and it stays like that.', 'old' => array(), 'new' => array() );
+			return array( 'ok' => true, 'message' => 'Somebody has changed the schedule of UpdraftPlus at the same time, and it stays like that.' );
 		}
 		$left = self::put( $old );
 		return array( 'ok' => false, 'message' => $why . ( '' === $left ? ' The old settings are back.' : ' The old settings did not come back. Look at UpdraftPlus > Settings.' ), 'later' => true );

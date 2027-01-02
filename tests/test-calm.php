@@ -281,6 +281,7 @@ group( 'calm: copies, the fix', static function () {
 		file_put_contents( $file, $text );
 		same( 'the file of somebody else stays, with ' . strlen( $text ) . ' bytes', array( false, $text ), array( $do()['ok'], file_get_contents( $file ) ) );
 		same( 'also when it came in between', array( false, $text ), array( GuardNgin_Aios_Copies::finish( array(), array( 'folders' => array( 'aiowps_backups' ) ), false )['ok'], file_get_contents( $file ) ) );
+		same( 'and it says why', true, false !== strpos( GuardNgin_Aios_Copies::finish( array(), array( 'folders' => array( 'aiowps_backups' ) ), false )['message'], 'GuardNgin could not put its rule there.' ) );
 		GuardNgin_Aios_Copies::open( array( 'aiowps_backups' ) );
 		same( 'also with Undo', array( true, $text ), array( is_file( $file ), file_get_contents( $file ) ) );
 	}
@@ -658,6 +659,10 @@ group( 'calm: maintenance page, who gets through', static function () {
 	same( 'what is sent does: an enquiry, a payment', true, $may() );
 	$_SERVER['REQUEST_METHOD'] = 'GET';
 	$_GET                      = array( 'wc-ajax' => 'x' );
+	same( 'the basket of a shop does, and without a shop it is no key', function_exists( 'WC' ), $may() );
+	if ( ! function_exists( 'WC' ) ) {
+		eval( 'function WC() { return null; }' ); // phpcs:ignore Squiz.PHP.Eval -- a shop comes.
+	}
 	same( 'the basket of a shop does', true, $may() );
 	$_GET                               = array();
 	$_SERVER['HTTP_X_GUARDNGIN_PASS'] = 'x';

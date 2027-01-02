@@ -1058,7 +1058,7 @@ class GuardNgin_Check_Hacked {
 		$bad = array();
 		$is  = array();
 		$at  = array();
-		$n   = 0;
+		$names = array(); // A job can wait for more than one time.
 		$all = _get_cron_array();
 		if ( ! $all ) {
 			// WordPress always has some.
@@ -1066,8 +1066,8 @@ class GuardNgin_Check_Hacked {
 		}
 		foreach ( $all as $hooks ) {
 			foreach ( (array) $hooks as $hook => $jobs ) {
-				++$n;
-				$files = array();
+				$names[ $hook ] = 1;
+				$files          = array();
 				$calls = isset( $wp_filter[ $hook ] ) && is_object( $wp_filter[ $hook ] ) ? (array) $wp_filter[ $hook ]->callbacks : array();
 				foreach ( $calls as $list ) {
 					foreach ( $list as $one ) {
@@ -1084,7 +1084,7 @@ class GuardNgin_Check_Hacked {
 				}
 			}
 		}
-		return array( $t::item( 'hacked-timers', $bad ? 'ask' : 'ok', $bad ? 'Doubtful timed jobs: ' . count( $bad ) : 'No doubtful timed jobs: ' . $n . ' looked at', $bad ? $t::join( $bad, 6 ) . '. A hacker uses a timed job to come back after a clean-up. The plugin WP Crontrol shows what each one does. Find its owner before you delete it.' : '' ) + GuardNgin_Ignored::exact( $is, $at ) );
+		return array( $t::item( 'hacked-timers', $bad ? 'ask' : 'ok', $bad ? 'Doubtful timed jobs: ' . count( $bad ) : 'No doubtful timed jobs: ' . count( $names ) . ' looked at', $bad ? $t::join( $bad, 6 ) . '. A hacker uses a timed job to come back after a clean-up. The plugin WP Crontrol shows what each one does. Find its owner before you delete it.' : '' ) + GuardNgin_Ignored::exact( $is, $at ) );
 	}
 
 	/** What judge_timer() says: hidden code in its values, or its code is in an odd place. */
@@ -1135,11 +1135,13 @@ class GuardNgin_Check_Hacked {
 				$f = method_exists( $call[0], $call[1] ) ? new ReflectionMethod( $call[0], $call[1] ) : new ReflectionClass( $call[0] );
 			} elseif ( is_object( $call ) && ! $call instanceof Closure ) {
 				$f = new ReflectionClass( $call );
-			} else {
+			} elseif ( is_string( $call ) || $call instanceof Closure ) {
 				$f = new ReflectionFunction( $call );
+			} else {
+				return '';
 			}
 			return (string) preg_replace( '~\(\d+\) : .*$~s', '', (string) $f->getFileName() );
-		} catch ( ReflectionException $e ) {
+		} catch ( Throwable $e ) { // Also a TypeError: another plugin can write anything there.
 			return '';
 		}
 	}
@@ -1151,6 +1153,9 @@ class GuardNgin_Check_Hacked {
 		'phone'   => array( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', '' ),
 		'search'  => array( 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', 'https://www.google.com/' ),
 	);
+
+	/** Answers of a firewall that refuses. "Not found" is none of them. */
+	const REFUSED = array( 401, 403, 406, 429, 503 );
 
 	/** What this check cannot see. */
 	const LIMIT = 'A hacker who looks at the internet address of Google itself is not found this way: the URL inspection in Google Search Console shows what Google really gets.';
@@ -1168,7 +1173,7 @@ class GuardNgin_Check_Hacked {
 			$job->data['pages'] = array_slice( GuardNgin_Tools::sample_pages(), 0, 3 );
 		}
 		$aios       = (array) get_option( 'aio_wp_security_configs', array() );
-		$job->data += array( 'got' => array(), 'bad' => array(), 'all' => array(), 'unread' => array(), 'n' => 0, 'broke' => false, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
+		$job->data += array( 'got' => array(), 'bad' => array(), 'all' => array(), 'unread' => array(), 'n' => 0, 'broke' => false, 'others' => false, 'closed' => GuardNgin_Tools::active( 'all-in-one-wp-security-and-firewall/wp-security.php' ) && ( ! empty( $aios['aiowps_block_fake_googlebots'] ) || ! empty( $aios['block_fake_googlebots'] ) ) );
 		$own        = self::own_hosts();
 		$eyes       = $job->data['closed'] ? array( 'visitor', 'phone', 'search' ) : array( 'visitor', 'phone', 'google', 'search' );
 		while ( $job->data['pages'] ) {
@@ -1189,6 +1194,10 @@ class GuardNgin_Check_Hacked {
 					$job->data['all'][] = array( $name, self::differences( $job->data['got'], PHP_INT_MAX )['bad'] );
 				} elseif ( $r['unread'] ) {
 					$job->data['unread'][] = $name . ': ' . implode( ', ', $r['unread'] );
+					$seen                  = $job->data['got'];
+					$google                = array_diff( array_column( isset( $seen['google'] ) ? $seen['google'] : array(), 'code' ), array( 200 ) );
+					// Did only the name of Google get no page, and did a firewall say so?
+					$job->data['others'] = $job->data['others'] || ! $google || array_diff( $google, self::REFUSED ) || array_diff( array_column( array_merge( ...array_values( array_diff_key( $seen, array( 'google' => 1 ) ) ) ), 'code' ), array( 200 ) );
 					$code                 = max( array_column( array_merge( ...array_values( $job->data['got'] ) ), 'code' ) ); // lane 155
 					$job->data['broke']   = $job->data['broke'] || GuardNgin_Breaks::is_itself( $code, $url );
 				}
@@ -1200,7 +1209,7 @@ class GuardNgin_Check_Hacked {
 				return null;
 			}
 		}
-		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'], $job->data['all'], $job->data['broke'] ) );
+		return array( self::judge_google( $job->data['bad'], $job->data['unread'], $job->data['closed'], $job->data['n'], $job->data['all'], $job->data['broke'], $job->data['unread'] && ! $job->data['others'] ) );
 	}
 
 	/**
@@ -1212,9 +1221,10 @@ class GuardNgin_Check_Hacked {
 	 * @param int   $n      Pages.
 	 * @param array $all    The differences, nothing left out.
 	 * @param bool  $broke  lane 155. The website itself broke off, see GuardNgin_Breaks::is_itself().
+	 * @param bool  $name   A firewall refuses only the name of Google, and everybody else got the page. That is the same every time.
 	 * @return array
 	 */
-	public static function judge_google( $bad, $unread, $closed, $n, $all = array(), $broke = false ) {
+	public static function judge_google( $bad, $unread, $closed, $n, $all = array(), $broke = false, $name = false ) {
 		$t = 'GuardNgin_Tools';
 		if ( $bad ) {
 			return $t::item( 'hacked-google', 'ask', 'The page that Google or its visitors get is not the normal one', implode( '. ', $bad ) . '. This is a usual sign of a hack. Make a backup, then look for the code that does it: changed files, mu-plugins, .htaccess. ' . self::LIMIT ) + GuardNgin_Ignored::exact( array( $bad, $all ) );
@@ -1223,7 +1233,7 @@ class GuardNgin_Check_Hacked {
 			return $t::item( 'hacked-google', 'ask', 'The website broke off, so it is not known whether Google gets the same page', implode( '. ', $unread ) . '. The website itself gave this error, not a firewall. GuardNgin looks again with the next check.' ) + array( 'unknown' => 'try' );
 		}
 		if ( $unread || ! $n ) {
-			return $t::item( 'hacked-google', 'ask', 'It could not be checked whether Google gets the same page', ( $unread ? implode( '. ', $unread ) . '. ' : '' ) . 'Often a firewall or a service in front of the website refuses this check, and that is no hack. Look in Google Search Console with the URL inspection instead.' ) + array( 'unknown' => 'try' );
+			return $t::item( 'hacked-google', $name ? 'info' : 'ask', 'It could not be checked whether Google gets the same page', ( $unread ? implode( '. ', $unread ) . '. ' : '' ) . 'Often a firewall or a service in front of the website refuses this check, and that is no hack. Look in Google Search Console with the URL inspection instead.' ) + array( 'unknown' => $name ? 'never' : 'try' );
 		}
 		if ( $closed ) {
 			// Everything else was compared. Only the page for Google itself, and that stays so.

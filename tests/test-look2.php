@@ -575,6 +575,24 @@ group( 'History: places, filters and time are in the address', static function (
 	same( 'days: today', 1, substr_count( look2_page(), '<h3>Today</h3>' ) );
 } );
 
+group( 'History: no Undo where nothing can go back', static function () {
+	look2_empty();
+	$line = static function ( $old, $new ) {
+		return array( 'key' => 'k1', 'time' => time(), 'fix' => 'default-role', 'by' => 'automatic', 'ok' => true, 'message' => 'Done.', 'old' => $old, 'new' => $new, 'undone' => 0, 'part' => '' );
+	};
+	$is = static function ( $old, $new ) use ( $line ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = array( $line( $old, $new ) );
+		$button = false !== strpos( look2_page( array( 'time' => 'all' ) ), 'data-do="undo"' );
+		$r      = GuardNgin_Fixes::undo( 'k1' );
+		return array( $button, $r['ok'], $r['message'] );
+	};
+	same( 'undo: the state from before is not known', array( false, false, 'This line cannot be undone.' ), $is( null, null ) );
+	same( 'undo: nothing was changed, and nobody says that the old value is back', array( false, 'Nothing was changed by this, so there is nothing to take back.' ), array_slice( $is( array(), array() ), 1 ) );
+	$GLOBALS['options']['default_role'] = 'subscriber';
+	same( 'undo: with the state from before', array( true, true ), array_slice( $is( array( 'default_role' => 'editor' ), array( 'default_role' => 'subscriber' ) ), 0, 2 ) );
+	look2_empty();
+} );
+
 group( 'History: 20 lines, and no work for the others', static function () {
 	$noon = look2_empty();
 	for ( $i = 0; $i < 300; $i++ ) {
@@ -847,6 +865,7 @@ group( 'nobody knows: no good news while something was not looked at', static fu
 		'backup-plugin (unsure)'  => 'A question to a person, with a button. It is known that there are no backups.', // join 160
 		'standard-rocket-look'    => 'GuardNgin has tested the website. The look of a person comes on top of that.', // join 160
 		'updates-auto (no night)' => 'The setting was read. It only says why GuardNgin installs nothing by itself.', // lane 170
+		'security-ad-links (unread)' => 'Only our team can solve it, so it is a fact for the team and no notice: GuardNgin_Tools::OURS.', // lane true-points
 		'pictures-timer'          => 'The timer was looked at. What is wrong is known, and it is work for a person.',
 	);
 	$bad  = array();

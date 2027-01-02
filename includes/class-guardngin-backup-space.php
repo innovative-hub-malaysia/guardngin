@@ -743,10 +743,11 @@ class GuardNgin_Backup_Space {
 	/**
 	 * Does UpdraftPlus send the backups to another place?
 	 *
+	 * @param bool $sure An email does not count: a large one often never arrives.
 	 * @return bool
 	 */
-	public static function far() {
-		return (bool) array_diff( array_filter( (array) get_option( 'updraft_service', array() ), 'is_string' ), array( 'none', 'email', '' ) );
+	public static function far( $sure = true ) {
+		return (bool) array_diff( array_filter( (array) get_option( 'updraft_service', array() ), 'is_string' ), $sure ? array( 'none', 'email', '' ) : array( 'none', '' ) );
 	}
 
 	/**

@@ -775,7 +775,63 @@ class GuardNgin_Schedule {
 		if ( ( ! $again && ! $on ) || ! GuardNgin_Runner::missing( $results ) ) {
 			return '';
 		}
+		if ( ! $on && self::is_late() ) { // lane at-once
+			return 'GuardNgin was updated. The complete check is late: the timer of this website does not run.';
+		}
 		return ( $again ? 'GuardNgin was updated. ' : '' ) . 'The complete check ' . ( $on ? ( self::halted() ? 'is not finished yet.' : 'is still going on.' ) : 'comes ' . self::day() . '.' );
+	}
+
+	/** lane at-once: a planned check that did not begin for so long will not begin by itself. */
+	const LATE = 2 * DAY_IN_SECONDS;
+
+	/** What late() says at the top of the page. */
+	const DEAF = 'The next check is late: the timer of this website does not run.';
+
+	/**
+	 * lane at-once: does the timer of this website not run? The point errors-timer cannot say it: it is itself a part of the round that does not
+	 * come. So the person who looks at the page asks.
+	 *
+	 * On a website that nobody visited for some days the first visitor wakes the timer, and that can be this request. So it gets some minutes
+	 * first, unless the website has switched that off.
+	 *
+	 * @param int|null $now Time.
+	 * @return bool
+	 */
+	public static function is_late( $now = null ) {
+		$now  = null === $now ? time() : $now;
+		$next = (int) wp_next_scheduled( GuardNgin_Clock::HOOK );
+		if ( ! $next || $next > $now - self::LATE || GuardNgin_Runner::place() || ( self::round() && wp_next_scheduled( GuardNgin_Clock::PART ) > $now - HOUR_IN_SECONDS ) ) {
+			return false;
+		}
+		if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) {
+			return true;
+		}
+		$seen = GuardNgin_Clock::last( 'late' );
+		if ( $seen > $next ) {
+			return $seen < $now - 5 * MINUTE_IN_SECONDS;
+		}
+		defined( 'GUARDNGIN_READONLY' ) && GUARDNGIN_READONLY ? null : self::mark( 'late', $now );
+		return false;
+	}
+
+	/**
+	 * lane at-once: the point about it, for the dashboard. None when a person has checked the website in the meantime: then errors-timer says it.
+	 *
+	 * @param int|null $now Time.
+	 * @return array|null Item.
+	 */
+	public static function late( $now = null ) {
+		$now = null === $now ? time() : $now;
+		if ( ! self::is_late( $now ) ) {
+			return null;
+		}
+		$last = max( array_merge( array( 0, GuardNgin_Clock::last( 'daily' ), GuardNgin_Clock::last( 'weekly' ) ), array_map( 'intval', array_column( GuardNgin_Runner::history(), 'time' ) ) ) );
+		$last = $last ? $last : (int) wp_next_scheduled( GuardNgin_Clock::HOOK ); // There was none yet: since the first one was planned.
+		if ( $last > $now - self::LATE ) {
+			return null;
+		}
+		$off = defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON;
+		return array( 'now' => true, 'who' => 'you', 'team' => ( $off ? 'DISABLE_WP_CRON is on, so the server must start the timer. ' : '' ) . 'Ask the hosting company for a cron job that opens wp-cron.php of this website every 15 minutes.' ) + GuardNgin_Tools::item( 'errors-timer-late', 'ask', 'GuardNgin has not checked this website since ' . wp_date( 'j F Y', $last ), 'The timer of this website does not run, so nothing is checked, repaired or updated.' );
 	}
 
 	/**
@@ -790,6 +846,9 @@ class GuardNgin_Schedule {
 		$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
 		if ( ! $next ) {
 			return $text . 'The next check is not planned. Load this page again.';
+		}
+		if ( self::is_late( $now ) ) {
+			return $text . self::DEAF;
 		}
 		if ( $next <= $now + MINUTE_IN_SECONDS ) {
 			return $text . 'The next check starts now.';

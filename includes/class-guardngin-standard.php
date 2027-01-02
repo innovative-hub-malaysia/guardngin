@@ -118,7 +118,7 @@ class GuardNgin_Standard {
 				continue;
 			}
 			$name                              = $class::name();
-			$undo                              = ! $class::firm(); // The next check would set it again.
+			$undo                              = ! $class::firm() || $class::visible(); // Else the next check would set it again.
 			// PHP killed before the first change: tried again after some days.
 			$out[ self::FIX . $id ]           = array( 'title' => $class::title(), 'auto' => true, 'undo' => $undo, 'retry' => true );
 			$out[ self::FIX . $id . '-keep' ] = array( 'title' => 'Leave ' . $name . ' as it is', 'auto' => false, 'undo' => true );
@@ -180,12 +180,13 @@ class GuardNgin_Standard {
 	 *               values that a person wants to keep. refused = name => why, time: the website did not work with it. later = why the
 	 *               last try could not work, and its time. own = values that GuardNgin has set by itself, and nobody has touched since. Also
 	 *               after a click, when the setting counts only for some time: "ends" in GuardNgin_Standard_Profile::settings().
-	 *               Only with firm(): changes = times at which somebody had changed something, said = name => when History said it last.
+	 *               Only with firm(): changes = times at which somebody had changed something, said = name => when History said it last, heard =
+	 *               when heard() has read what a person took back before that.
 	 */
 	public static function state( $id ) {
 		$all = GuardNgin_Lock::fresh( self::OPTION, array() );
 		$one = is_array( $all ) && isset( $all[ $id ] ) && is_array( $all[ $id ] ) ? $all[ $id ] : array();
-		return $one + array( 'agreed' => 0, 'first' => array(), 'seen' => array(), 'look' => 0, 'moved' => array(), 'back' => array(), 'kept' => array(), 'refused' => array(), 'later' => array(), 'own' => array(), 'changes' => array(), 'said' => array() );
+		return $one + array( 'agreed' => 0, 'first' => array(), 'seen' => array(), 'look' => 0, 'moved' => array(), 'back' => array(), 'kept' => array(), 'refused' => array(), 'later' => array(), 'own' => array(), 'changes' => array(), 'said' => array(), 'heard' => 0 );
 	}
 
 	/**
@@ -236,6 +237,45 @@ class GuardNgin_Standard {
 		}
 		self::save( $id, $new );
 		delete_option( self::HAND );
+	}
+
+	/**
+	 * Until 1.7.4 an Undo of these settings was only a note and a line in History, and firm() does not count that note. So what a person took
+	 * back then is written down once as it is today, for the settings of that line and no others. Not when somebody set them again later.
+	 *
+	 * @param string $id Id. Its plugin is ready.
+	 */
+	private static function heard( $id ) {
+		$st = self::state( $id );
+		if ( $st['heard'] ) {
+			return;
+		}
+		$class = self::profile( $id );
+		$off   = get_option( GuardNgin_Fix_Log::OFF );
+		$off   = isset( $off[ self::FIX . $id ]['why'] ) && 'undone' === $off[ self::FIX . $id ]['why'] ? $off[ self::FIX . $id ] : null;
+		$back  = array();
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
+			if ( ! self::has( $l['fix'] ) || self::parts( $l['fix'] )[0] !== $id || ! $l['ok'] || ! is_array( $l['new'] ) ) {
+				continue;
+			}
+			if ( $l['undone'] ) {
+				$back = array_fill_keys( array_keys( $l['new'] ), $l['undone'] ) + $back;
+				$off  = self::FIX . $id === $l['fix'] ? null : $off;
+				continue;
+			}
+			foreach ( $back as $name => $time ) {
+				if ( array_key_exists( $name, $l['new'] ) && $time < $l['time'] ) {
+					unset( $back[ $name ] );
+				}
+			}
+		}
+		// History has only the newest lines. Then the values that were noted at the Undo say which settings it was.
+		$back += $off ? array_fill_keys( array_keys( $st['kept'] ), $off['time'] ) : array();
+		$new   = array();
+		foreach ( array_intersect_key( $back, $class::settings() ) as $name => $time ) {
+			$new[ $name ] = array( 'time' => $time, 'why' => 'A person took it back.', 'person' => 1 );
+		}
+		self::save( $id, array( 'heard' => time(), 'refused' => $new + $st['refused'] ) );
 	}
 
 	/**
@@ -341,14 +381,15 @@ class GuardNgin_Standard {
 		if ( $why ) {
 			return $out;
 		}
+		$out['firm'] = $class::firm();
+		$out['firm'] && $class::visible() && self::heard( $id );
 		self::by_hand( $id );
 		$out['state'] = self::state( $id );
-		$out['firm']  = $class::firm();
 		if ( $out['firm'] ) {
 			// Nobody has to say yes, and a "Leave it" from before does not count. What the website refused is tried again some day.
 			$st           = $out['state'];
 			$out['state'] = array( 'agreed' => $st['agreed'] ? $st['agreed'] : time(), 'kept' => array(), 'refused' => array_filter( $st['refused'], static function ( $r ) {
-				return $r['time'] > time() - self::MONTH * DAY_IN_SECONDS;
+				return ! empty( $r['person'] ) || $r['time'] > time() - self::MONTH * DAY_IN_SECONDS;
 			} ) ) + $st;
 		}
 		$out['all']   = $class::settings();
@@ -552,12 +593,19 @@ class GuardNgin_Standard {
 			}
 		}
 		if ( $by['refused'] ) {
-			$say = array();
+			$say   = array();
+			$taken = 0;
 			foreach ( $by['refused'] as $n ) {
-				$r     = $c['state']['refused'][ $n ];
-				$say[] = ucfirst( $c['all'][ $n ]['words'] ) . ': tried on ' . self::when( $r['time'] ) . '. ' . $r['why'];
+				$r      = $c['state']['refused'][ $n ];
+				$taken += empty( $r['person'] ) ? 0 : 1;
+				$say[]  = ucfirst( $c['all'][ $n ]['words'] ) . ': tried on ' . self::when( $r['time'] ) . '. ' . $r['why'];
 			}
-			$out[] = $t::item( $fix . '-refused', 'info', 'This website does not work with some settings of the standard for ' . $name . ': ' . count( $by['refused'] ), implode( ' ', $say ) . ' The old values are back, and GuardNgin does not try it again.' ) + $note;
+			$again = ' The old values are back.' . ( $c['firm'] ? '' : ' GuardNgin does not try it again.' );
+			if ( $c['firm'] ) {
+				$again .= $taken < count( $say ) ? ' GuardNgin tries it again after ' . self::MONTH . ' days.' : '';
+				$again .= $taken ? ' GuardNgin does not set again what a person took back.' : '';
+			}
+			$out[] = $t::item( $fix . '-refused', 'info', 'This website does not work with some settings of the standard for ' . $name . ': ' . count( $by['refused'] ), implode( ' ', $say ) . $again ) + $note;
 		}
 		$kept = array_diff( $by['kept'], $c['state']['moved'] ? array_keys( $c['state']['moved'] ) : array() );
 		if ( $by['show'] || $kept ) {
@@ -578,7 +626,7 @@ class GuardNgin_Standard {
 		if ( ! array_filter( $out, static function ( $i ) {
 			return empty( $i['fact'] );
 		} ) && $c['is'] ) {
-			$out[] = $t::item( $fix, 'ok', ucfirst( $name ) . ' is set as in the standard: ' . ( count( $c['is'] ) - count( $by['strict'] ) ) . ( 1 === count( $c['is'] ) - count( $by['strict'] ) ? ' setting' : ' settings' ), $by['strict'] ? 'Stricter than the standard, and it stays like that: ' . $list( $by['strict'] ) . '.' : '' );
+			$out[] = $t::item( $fix, 'ok', ucfirst( $name ) . ' is set as in the standard: ' . ( count( $c['is'] ) - count( $c['off'] ) ) . ( 1 === count( $c['is'] ) - count( $c['off'] ) ? ' setting' : ' settings' ), $by['strict'] ? 'Stricter than the standard, and it stays like that: ' . $list( $by['strict'] ) . '.' : '' );
 		}
 		return array_merge( $out, $class::also() );
 	}
@@ -1339,6 +1387,9 @@ class GuardNgin_Standard {
 		if ( $open['undo'] ) {
 			// Values that a person has put back are the ones that this person wants.
 			$keep['kept'] = $new + $keep['kept'];
+			if ( $class && $class::firm() ) {
+				$keep['refused'] = array_fill_keys( array_keys( $new ), array( 'time' => time(), 'why' => 'A person took it back.', 'person' => 1 ) ) + $state['refused'];
+			}
 		} elseif ( $again ) {
 			// Lane back: nobody has decided anything new. What did not come back is no change of a person either.
 			$keep = array( 'seen' => $new + array_intersect_key( $open['old'], $open['bad'] ) + $state['seen'], 'kept' => $state['kept'], 'own' => $state['own'] ) + $keep;

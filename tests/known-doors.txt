@@ -9,7 +9,7 @@ includes/class-guardngin-activities.php insert: table
 includes/class-guardngin-activities.php put: table
 includes/class-guardngin-activities.php tidy: table
 includes/class-guardngin-activities.php tidy: table (2)
-includes/class-guardngin-aios-copies.php open: delete file
+includes/class-guardngin-aios-copies.php open_alone: delete file
 includes/class-guardngin-aios-copies.php write: delete file
 includes/class-guardngin-aios-copies.php write: move file
 includes/class-guardngin-backup-new.php nameless: delete file
@@ -42,7 +42,6 @@ includes/class-guardngin-clean-files.php delete: delete file (3)
 includes/class-guardngin-clean-files.php delete: rights
 includes/class-guardngin-clean-files.php fill: folder
 includes/class-guardngin-clean-files.php fill: rights
-includes/class-guardngin-clean-files.php fill: rights (2)
 includes/class-guardngin-clean-files.php fill: write file
 includes/class-guardngin-clean-files.php fill: write file (2)
 includes/class-guardngin-clean-files.php fill: write file (3)
@@ -220,6 +219,7 @@ includes/class-guardngin-suspect.php end_logins: table
 includes/class-guardngin-suspect.php finish: table
 includes/class-guardngin-tidy.php drop_downloads: delete file
 includes/class-guardngin-tidy.php turn: table
+includes/class-guardngin-update-data.php carry: table
 includes/class-guardngin-update-data.php clean: table
 includes/class-guardngin-update-data.php copy: table
 includes/class-guardngin-update-data.php copy: table (2)
@@ -273,7 +273,6 @@ includes/class-guardngin-vault-install.php put: delete file
 includes/class-guardngin-vault-install.php sweep: delete file
 includes/class-guardngin-way-home.php half: setting
 includes/class-guardngin-window.php away: delete file
-includes/class-guardngin-window.php away: delete file (2)
 includes/class-guardngin-window.php away: setting
 includes/class-guardngin-window.php copy: folder
 includes/class-guardngin-window.php copy: move file
@@ -294,7 +293,6 @@ includes/class-guardngin-window.php put_guard: delete file
 includes/class-guardngin-window.php put_guard: move file
 includes/class-guardngin-window.php put_guard: write file
 includes/class-guardngin-window.php settle: setting
-includes/class-guardngin-window.php sweep: delete file
 includes/class-guardngin-window.php write: move file
 includes/class-guardngin-window.php write: write file
 includes/guard.php forget: delete file

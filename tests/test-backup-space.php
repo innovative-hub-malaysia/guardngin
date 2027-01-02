@@ -878,3 +878,24 @@ $GLOBALS['server'] = null;
 $GLOBALS['hooks']  = array();
 $GLOBALS['zone']   = 'UTC';
 unset( $GLOBALS['updraftplus'] );
+
+group( 'backup space: a zip with exactly 65,535 files', static function () {
+	$file = tempnam( sys_get_temp_dir(), 'gn' );
+	$list = str_repeat( 'x', 100 );
+	$look = new ReflectionMethod( 'GuardNgin_Backup_Look', 'end_of_zip' );
+	PHP_VERSION_ID < 80100 && $look->setAccessible( true );
+	$ask = static function ( $end ) use ( $file, $list, $look ) {
+		file_put_contents( $file, $list . $end );
+		$h = fopen( $file, 'rb' );
+		$r = $look->invoke( null, $h, filesize( $file ) );
+		fclose( $h );
+		return is_array( $r ) ? $r['n'] : $r;
+	};
+	$is = static function ( $n, $len, $from ) {
+		return "PK\x05\x06" . pack( 'vvvvVVv', 0, 0, $n, $n, $len, $from, 0 );
+	};
+	same( 'it is whole', 65535, $ask( $is( 65535, 100, 0 ) ) );
+	same( 'a cut one is still found', 'a part of the file is missing', $ask( $is( 65535, 90, 0 ) ) );
+	same( 'and a large one without its second place too', 'the list of its files is damaged', $ask( $is( 65535, 0xFFFFFFFF, 0 ) ) );
+	unlink( $file );
+} );

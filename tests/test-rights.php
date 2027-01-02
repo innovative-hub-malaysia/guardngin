@@ -671,7 +671,7 @@ group( 'rights: copies of wp-config.php', static function () {
 	$copy = 'wp-content/aiowps_backups/x.wp-config.php';
 	$url  = 'https://www.example.com/wp-content/aiowps_backups/index.html';
 	$look = static function ( $code ) use ( $url ) {
-		$GLOBALS['http'] = array( $url => array( $code, '' ) );
+		$GLOBALS['http'] = array( $url => array( $code, '' ), 'https://www.example.com/' => array( 200, '' ) );
 		unset( $GLOBALS['server'] );
 		return GuardNgin_Fixes::judge( GuardNgin_Check_Security::config_copy()[0] );
 	};

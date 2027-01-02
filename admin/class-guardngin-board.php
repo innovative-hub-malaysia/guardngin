@@ -90,6 +90,13 @@ class GuardNgin_Board {
 				$all[ $id ]['items'][ $n ] = $i;
 			}
 		}
+		$late = $all ? GuardNgin_Schedule::late() : null; // lane at-once: no round can find this point, so the page asks. It is never kept.
+		if ( $late ) {
+			$id                  = isset( $all['errors'] ) ? 'errors' : key( $all );
+			$all[ $id ]['items'] = array_values( wp_list_filter( $all[ $id ]['items'], array( 'id' => 'errors-timer' ), 'NOT' ) );
+
+			$all[ $id ]['items'][] = $late;
+		}
 		return $all;
 	}
 

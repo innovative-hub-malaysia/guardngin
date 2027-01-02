@@ -74,7 +74,7 @@ class GuardNgin_Check_Speed {
 		}
 		// lane cache.
 		if ( self::standard() ) {
-			return array_merge( GuardNgin_Standard::points( 'rocket' ), GuardNgin_Standard_Rocket::look(), array_values( array_filter( GuardNgin_Rocket_Own::points( false ) ) ) ); // The settings of Divi are in it too. join 160: and two that have their own way.
+			return array_merge( self::for_team( array_merge( GuardNgin_Standard::points( 'rocket' ), GuardNgin_Standard_Rocket::look() ) ), array_values( array_filter( GuardNgin_Rocket_Own::points( false ) ) ) ); // The settings of Divi are in it too. join 160: and two that have their own way.
 		}
 		// end of lane cache.
 		$c     = (array) get_option( 'wp_rocket_settings', array() );
@@ -90,6 +90,31 @@ class GuardNgin_Check_Speed {
 			$out[] = $t::item( 'speed-delay', 'info', 'JavaScript is delayed', 'Menu, first slider, forms, WhatsApp and cookie notice must be excluded. Look at the page before you touch it.' );
 		}
 		return $out;
+	}
+
+	/**
+	 * What only our team has to know is no point of its own: it goes along with the first point that is one.
+	 *
+	 * @param array $items Items. fact = only for our team.
+	 * @return array Items.
+	 */
+	private static function for_team( $items ) {
+		$facts = array_filter( $items, static function ( $i ) {
+			return ! empty( $i['fact'] );
+		} );
+		$items = array_values( array_diff_key( $items, $facts ) );
+		if ( ! $items ) {
+			return array_values( $facts ); // Nothing else is known about the plugin.
+		}
+		if ( $facts ) {
+			$items[0] += array(
+				'team'  => implode( ' ', array_map( static function ( $i ) {
+					return $i['title'] . '. ' . $i['detail'];
+				}, $facts ) ),
+				'facts' => array_column( $facts, 'title', 'id' ),
+			);
+		}
+		return $items;
 	}
 
 	/**

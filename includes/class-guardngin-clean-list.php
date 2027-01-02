@@ -7,7 +7,8 @@
  * counted. Not in the list on purpose, because a person wrote it, or it is a copy or a proof:
  * - redirects of Rank Math, titles and texts for Google (Yoast, Rank Math), numbers of visitors (WP Statistics)
  * - enquiries, orders, users and files of visitors of any plugin
- * - backups (ai1wm-backups, aiowps_backups, ithemes-security), files that Defender locked away
+ * - backups (ai1wm-backups, aiowps_backups, and those in managewp/backups), files that Defender locked away. lane rests-self: old backups
+ *   of the database in uploads/ithemes-security go, because that plugin made them by itself, and only with a copy.
  * - folders in which a file manager keeps files of people (uploads/file-manager, uploads/fileorganizer, afm-private). The backups that
  *   WP File Manager makes are in the list: they are made by the plugin alone, and only what fits into a copy goes.
  * - lists of sent emails: GuardNgin looks back into them
@@ -55,12 +56,12 @@ class GuardNgin_Clean_List {
 	);
 
 	/**
-	 * lane log. Folders of this list that go by themselves, 30 days after their plugin, and why that is safe. In wp-content. The other
-	 * folders of the list wait for a click: wflogs and uploads/sucuri can be a proof after a break-in, w3tc-config holds settings of a
-	 * person, and saved pages of another plugin can still use the files in cache/autoptimize.
+	 * lane log. Folders of this list in which no PHP file may do anything, and what is in them, in words. In wp-content. Folders with files of
+	 * people never come here, see VISITORS.
 	 *
-	 * Not in the list at all: litespeed (the plugin takes it away itself, and older versions kept copies of settings in it) and
-	 * wphb-cache (it holds PHP files with settings). Folders with files of people never come here, see VISITORS.
+	 * lane rests-self: every folder of the list goes by itself now, not only these. What held the others back: wflogs and uploads/sucuri can be
+	 * a proof, and they stay while there is an open sign of a break-in, see GuardNgin_Clean_Proof::alarm(). Settings of a person, as in
+	 * w3tc-config and wphb-cache, are in the copy. Saved pages can still use the files of some, see IN_PAGES.
 	 */
 	const SAFE = array(
 		'uploads/wpo'               => 'only logs of WP-Optimize are in it',
@@ -68,7 +69,21 @@ class GuardNgin_Clean_List {
 		'wphb-logs'                 => 'only logs of Hummingbird are in it',
 		'uploads/smush'             => 'only logs of Smush are in it',
 		'uploads/really-simple-ssl' => 'only a list of known security holes is in it, which the plugin had downloaded',
+		// lane rests-self
+		'uploads/ithemes-security'        => 'only logs and old backups of the database are in it, which the plugin had made',
+		'uploads/ithemes-security-public' => 'only small maps are in it, which the plugin had downloaded',
+		'mwp-download'                    => 'only packed files for a download are in it, which ManageWP had made',
+		'managewp'                        => 'only empty folders of ManageWP are in it',
 	);
+
+	/** lane rests-self. Folders with styles and scripts that a page saved by WP Rocket can still name. When one goes, the saved pages go too. */
+	const IN_PAGES = array( 'cache/autoptimize', 'uploads/ao_ccss', 'litespeed', 'uploads/siteground-optimizer-assets' );
+
+	/**
+	 * lane rests-self. Folders that only a plugin of this list fills, although their names are in VISITORS. Only these, and nothing else that is
+	 * in them: a folder of a form in one of them still holds back all of it. The rule of file names decides what may be in them.
+	 */
+	const PLUGIN_ONLY = array( 'uploads/ithemes-security', 'uploads/ithemes-security/logs', 'uploads/ithemes-security/backups', 'managewp/backups', 'managewp/backups/mwp_db' );
 
 	/**
 	 * lane log. Folders with files or enquiries of visitors, files of members and shops, and backups. This list always wins: what is in
@@ -116,6 +131,12 @@ class GuardNgin_Clean_List {
 				'signs'   => array( 'mwp_', 'mmb_', 'worker_', 'user_hit_count' ),
 				'options' => '(?:mwp_|mmb_|_worker_)\w+|worker_migration_(?:version|lock)|user_hit_count',
 				'jobs'    => '(?:mwp_|mmb_)\w+',
+				// lane rests-self: read in ManageWP Worker 3.9.30 and the one of today. A backup in managewp/backups stays. While the plugin is
+				// here they wait, see GuardNgin_Clean_Proof::found().
+				'folders' => array(
+					'mwp-download' => 'index\.php|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.zip',
+					'managewp'     => '(?:backups/(?:mwp_db/)?)?(?:index\.(?:php|html)|\.htaccess)',
+				),
 			),
 			'exactmetrics'  => array(
 				'name'    => 'ExactMetrics',
@@ -160,12 +181,16 @@ class GuardNgin_Clean_List {
 				'by'      => array( 'better-wp-security', 'ithemes-security', 'solid-security' ),
 				'dirs'    => array( 'better-wp-security' ), // lane security-switch
 				'bare'    => 'itsec_(?:logs?|lockouts|dashboard_(?:events|lockouts)|geolocation_cache|temp|distributed_storage)',
-				'private' => array( 'uploads/ithemes-security' ),
-				'signs'   => array( 'itsec' ),
+				'signs'   => array( 'itsec', 'ithemes-security/', "/ithemes-security'", '/ithemes-security"' ),
 				'tables'  => 'itsec_(?:bans|dashboard_events|dashboard_lockouts|distributed_storage|fingerprints|firewall_rules|geolocation_cache|lockouts|log|logs|mutexes|opaque_tokens|temp|user_groups|vulnerabilities)',
 				'options' => 'itsec[_-].+',
 				'jobs'    => 'itsec_\w+',
 				'shows'   => array( '[solid_security_' ),
+				// lane rests-self: read in 5.3.7, 7.9.1 and 10.0.10.
+				'folders' => array(
+					'uploads/ithemes-security'        => '(?:(?:logs|backups)/)?(?:index\.php|\.htaccess)|itsec_away\.confg|[\w-]+\.lock|logs/event-log-[\w%-]*\.log|backups/backup-[\w%-]*-\d{8}-\d{6}-[A-Za-z0-9]{30}\.(?:sql|zip)',
+					'uploads/ithemes-security-public' => '(?:static-map/)?index\.php|static-map/[0-9a-f]{32}(?:-\d+x\d+)?\.png',
+				),
 			),
 			'litespeed'     => array(
 				'name'    => 'LiteSpeed Cache',
@@ -573,10 +598,28 @@ class GuardNgin_Clean_List {
 		if ( in_array( $path, array( '', '.', 'uploads' ), true ) || preg_match( '~(?:^|/)\.\.?(?:/|$)~', $path ) ) {
 			return true;
 		}
+		if ( in_array( $path, self::PLUGIN_ONLY, true ) ) {
+			return false; // lane rests-self
+		}
 		foreach ( self::VISITORS as $name ) {
 			$rule = str_replace( '\*', '[^/]*', preg_quote( $name, '~' ) );
 			$in   = preg_replace( '~^uploads/~', '', $path );
 			if ( preg_match( '~(?:^|/)' . $rule . '(?:/|$)~', $path ) || 0 === strpos( $name, $in . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * lane rests-self. Is one of these a folder with files that a saved page can name? See IN_PAGES.
+	 *
+	 * @param array $things Things of a job of GuardNgin_Clean.
+	 * @return bool
+	 */
+	public static function in_pages( $things ) {
+		foreach ( $things as $t ) {
+			if ( 'folder' === $t['kind'] && in_array( substr( $t['name'], strlen( WP_CONTENT_DIR . '/' ) ), self::IN_PAGES, true ) ) {
 				return true;
 			}
 		}

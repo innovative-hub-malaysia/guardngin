@@ -315,8 +315,7 @@ class GuardNgin_Standard_Timer {
 		$open = get_option( self::OPEN );
 		if ( ! $open || isset( $open['look'] ) ) {
 			update_option( self::OPEN, array( 'look' => $id, 'at' => time() + $in ), true );
-			wp_clear_scheduled_hook( self::OPEN );
-			wp_schedule_single_event( time() + $in, self::OPEN );
+			GuardNgin_Clock::at( self::OPEN, time() + $in ); // lane at-once: this can come after seconds of work, and others can have planned a timer.
 		}
 	}
 
@@ -346,7 +345,7 @@ class GuardNgin_Standard_Timer {
 		GuardNgin_Schedule::follow();
 		$lock = GuardNgin_Lock::take();
 		if ( ! $lock ) {
-			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::OPEN );
+			GuardNgin_Clock::at( self::OPEN, time() + 2 * MINUTE_IN_SECONDS );
 			return;
 		}
 		if ( ! GuardNgin_Pace::settle() ) { // join 160: the website still rests from the last question.
@@ -380,8 +379,7 @@ class GuardNgin_Standard_Timer {
 		if ( ! get_option( self::OPEN ) ) {
 			$id = 'wp_rocket_settings' === $name ? 'rocket' : ( 0 === strpos( $name, 'updraft' ) ? 'updraft' : 'aios' );
 			update_option( self::OPEN, array( 'look' => $id, 'at' => time() ), true );
-			wp_clear_scheduled_hook( self::OPEN );
-			wp_schedule_single_event( time() + self::LATER, self::OPEN );
+			GuardNgin_Clock::at( self::OPEN, time() + self::LATER );
 		}
 	}
 }

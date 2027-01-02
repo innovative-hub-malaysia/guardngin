@@ -240,7 +240,7 @@ class GuardNgin_Update_CLI {
 		GuardNgin_Update_Holes::waits();
 		$last = count( GuardNgin_Window::log() );
 		do {
-			$lock = GuardNgin_Runner::wait();
+			$lock = GuardNgin_CLI::lock();
 			$more = GuardNgin_Update_Night::work();
 			GuardNgin_Lock::give( $lock );
 		} while ( $more && $more < GuardNgin_Update_Calm::AGAIN );
@@ -259,7 +259,7 @@ class GuardNgin_Update_CLI {
 		GuardNgin_Way_Home::load();
 		do {
 			// Never two at once: a person can have pressed the button in this moment.
-			$lock = GuardNgin_Runner::wait();
+			$lock = GuardNgin_CLI::lock();
 			$r    = GuardNgin_Update_Points::press( $what, 'command' );
 			GuardNgin_Lock::give( $lock );
 			null === $r && sleep( 1 );

@@ -203,6 +203,16 @@ abstract class GuardNgin_Standard_Profile {
 	}
 
 	/**
+	 * Only with firm(): can a visitor see these settings? Then Undo stays. What a person takes back with it does not fit this website, and GuardNgin
+	 * never sets it again. A change in the plugin itself is no such word.
+	 *
+	 * @return bool
+	 */
+	public static function visible() {
+		return false;
+	}
+
+	/**
 	 * More points of this plugin, about something that is not a setting of the standard.
 	 *
 	 * @return array Items.

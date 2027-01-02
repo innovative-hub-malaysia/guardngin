@@ -70,6 +70,9 @@ class Sai_Db extends Fake_Db {
 	public $base_prefix = 'wp_';
 	/** The log of the firewall: when it refused an address. */
 	public function get_col( $q ) {
+		if ( is_array( $q ) && strpos( $q[0], 'HAVING COUNT(*) > 2' ) ) { // What robots tried.
+			return array_map( 'strval', isset( $GLOBALS['sai_bots'] ) ? $GLOBALS['sai_bots'] : array() );
+		}
 		if ( is_array( $q ) && strpos( $q[0], 'ip IN ( SELECT ip' ) ) { // What people who work on the website tried.
 			return array_map( 'strval', isset( $GLOBALS['sai_us'] ) ? $GLOBALS['sai_us'] : array() );
 		}
@@ -466,7 +469,9 @@ group( 'aios: a proxy comes later', static function () {
 	$n               = count( GuardNgin_Fixes::log() );
 	$GLOBALS['cron'] = array();
 	sai_visit( SAI_CF, false );
-	same( 'an editor comes through Cloudflare: said until it is done', array( array( 'fix', 'standard-aios-unlock' ), array( 'standard-aios-unlock' ) ), array( array( sai_point( 'standard-aios-unlock' )['status'], sai_point( 'standard-aios-unlock' )['fix'] ), $points() ) );
+	same( 'a writer can send any header: the lock stays', array( '1', array(), array() ), array( sai_is( 'enable_login_lockdown' ), $points(), $GLOBALS['cron'] ) );
+	sai_visit( SAI_CF );
+	same( 'somebody who manages the website comes through Cloudflare: said until it is done', array( array( 'fix', 'standard-aios-unlock' ), array( 'standard-aios-unlock' ) ), array( array( sai_point( 'standard-aios-unlock' )['status'], sai_point( 'standard-aios-unlock' )['fix'] ), $points() ) );
 	sai_timer();
 	$log = array_values( array_filter( GuardNgin_Fixes::log(), static function ( $l ) {
 		return 'standard-aios-ended' !== $l['fix']; // lane score: "no comments through a proxy" ends at the same moment, in a line of its own.
@@ -709,6 +714,13 @@ group( 'advertisement links', static function () {
 	array_pop( $GLOBALS['sai_us'] );
 	same( 'log: only one of them did', array( $refused, true ), array( $is(), $say( 'because of their address: 1, ' ) ) );
 	$GLOBALS['sai_us'] = array();
+	$GLOBALS['sai_bots'] = array_values( array_filter( $GLOBALS['sai_log'], static function ( $time ) {
+		return $time < time() - DAY_IN_SECONDS;
+	} ) );
+	same( 'log: both were robots', array( $quiet, true ), array( $is(), $say( 'it refused only robots for that, 2 times\.' ) ) );
+	array_pop( $GLOBALS['sai_bots'] );
+	same( 'log: one of them was a robot, the other one counts', array( $refused, true ), array( $is(), $say( 'because of their address: 1, ' ) ) );
+	$GLOBALS['sai_bots'] = array();
 	$early();
 	$GLOBALS['sai_log'] = array( time() - 8 * DAY_IN_SECONDS );
 	same( 'log: a week later it is gone', $quiet, $is() );

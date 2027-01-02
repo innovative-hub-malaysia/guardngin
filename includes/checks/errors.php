@@ -15,6 +15,9 @@ require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php'; // lane log
  */
 class GuardNgin_Check_Errors {
 
+	/** How PHP runs here. The command line can have other settings than the website. @var string */
+	public static $sapi = PHP_SAPI;
+
 	/**
 	 * The parts of the check, in order.
 	 *
@@ -50,15 +53,19 @@ class GuardNgin_Check_Errors {
 			$sum = self::all( $files );
 		}
 		$other = $sum['other'] ? ' Other errors, not counted: ' . $sum['other'] . '. They look like maintenance work on the server.' : '';
+		// Would we see a new one?
+		$deaf = 'cli' !== self::$sapi && ! filter_var( GuardNgin_Sight::ask( 'ini_get', 'log_errors' ), FILTER_VALIDATE_BOOLEAN );
 		if ( $dark && ! $sum['groups'] ) {
 			$out[] = $t::item( 'errors-php', 'info', 'The PHP error log could not be looked for', 'The hosting company has switched off ini_get, the function of PHP that says where it is. Ask them to switch it on.' . $other ) + array( 'unknown' => 'try' );
 		} elseif ( ! $sum['groups'] && ( ! $sum['read'] || $away ) ) {
 			$out[] = $t::item( 'errors-php', 'info', 'No PHP error log found', 'Either there was no error, or the hosting keeps the log in another place.' . $other ) + array( 'unknown' => 'never' );
 		} elseif ( $sum['groups'] ) {
-			// Would we see it when the error comes back? The command line can have other settings than the website.
+			// Would we see it when the error comes back?
 			$blind = $dark || $away ? 'Newer errors can be in a log that GuardNgin cannot read.' : '';
-			$blind = ! $blind && 'cli' !== PHP_SAPI && ! filter_var( GuardNgin_Sight::ask( 'ini_get', 'log_errors' ), FILTER_VALIDATE_BOOLEAN ) ? 'PHP does not write errors down now, so nobody sees whether they come back.' : $blind;
+			$blind = ! $blind && $deaf ? 'PHP does not write errors down now, so nobody sees whether they come back.' : $blind;
 			$out   = GuardNgin_Over::items( $sum, $pages, $blind, $other, GuardNgin_Again::seen_at( 'errors', 'logs' ) );
+		} elseif ( $deaf ) {
+			$out[] = $t::item( 'errors-php', 'info', 'It is not known whether there are PHP errors', 'PHP does not write errors down now.' . $other ) + array( 'unknown' => 'never' );
 		} else {
 			$out[] = $t::item( 'errors-php', 'ok', 'No serious PHP errors in 7 days', trim( ( $sum['last'] ? 'Last one on the website ' . wp_date( 'Y-m-d H:i', $sum['last'] ) . '.' : '' ) . $other ) );
 		}

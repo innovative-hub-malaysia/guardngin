@@ -690,6 +690,34 @@ group( 'swap: a website that gives no answer any more', static function () {
 	same( 'switched off without any answer: as before', array( $before, array() ), array( swap_is(), GuardNgin_Cache_Swap::state( true ) ) );
 } );
 
+group( 'swap: switched off when everything is done, or when nothing was', static function () {
+	foreach ( array( 'end', 'tidy' ) as $at ) {
+		swap_site();
+		GuardNgin_Fixes::apply( 'cache-swap', 'Anna' );
+		swap_run( '', 1, static function ( $stage ) use ( $at ) {
+			if ( $at === $stage ) {
+				GuardNgin_Cache_Swap::leave();
+			}
+		} );
+		same( "in $at: WP Rocket stays, with its Undo", array( array( SWAP_ROCKET ), array(), true ), array( swap_is()[0], GuardNgin_Cache_Swap::state( true ), is_array( GuardNgin_Sealed::read( GuardNgin_Cache_Swap::OLD ) ) ) );
+	}
+	swap_site();
+	$before = swap_is();
+	GuardNgin_Fixes::apply( 'cache-swap', 'Anna' );
+	GuardNgin_Sealed::put( GuardNgin_Cache_Swap::OLD, array( 'time' => 5, 'old' => array( 'x/x.php' ) ) );
+	swap_run( '', 1, static function ( $stage ) {
+		if ( 'look' === $stage ) {
+			GuardNgin_Cache_Swap::leave();
+		}
+	} );
+	same( 'in look: nothing was changed, and the note of an earlier change stays', array( $before, 5 ), array( swap_is(), GuardNgin_Sealed::read( GuardNgin_Cache_Swap::OLD )['time'] ?? 0 ) );
+	// PHP stopped three times in the last step: everything works, so there is no way back.
+	swap_site();
+	GuardNgin_Fixes::apply( 'cache-swap', 'Anna' );
+	$steps = swap_run( 'end', 3 );
+	same( 'killed three times in the last step: it still ends well', array( array( SWAP_ROCKET ), false ), array( swap_is()[0], in_array( 'back', $steps, true ) ) );
+} );
+
 group( 'swap: killed in every step', static function () {
 	foreach ( array( false, true ) as $half ) {
 		$GLOBALS['swap_half'] = $half; // The work of the step was done, or nothing of it.

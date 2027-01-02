@@ -1283,14 +1283,30 @@ class GuardNgin_Check_Forms {
 		global $wpdb;
 		$t   = 'GuardNgin_Tools';
 		$out = array();
-		foreach ( array( 'Divi 5 contact form' => '<!-- wp:divi/contact-form ', 'WPForms' => '[wpforms ', 'Gravity Forms' => '[gravityform ', 'Ninja Forms' => '[ninja_form ', 'Fluent Forms' => '[fluentform ', 'Forminator' => '[forminator_form ', 'Formidable' => '[formidable ' ) as $name => $code ) {
-			$n = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->posts WHERE post_status = 'publish' AND post_type IN (" . $t::sql_types( false, true ) . ") AND post_content LIKE %s", '%' . $wpdb->esc_like( $code ) . '%' ) );
+		// As a shortcode, and as a block.
+		$codes = array(
+			'Divi 5 contact form' => array( '<!-- wp:divi/contact-form ' ),
+			'WPForms'             => array( '[wpforms ', '<!-- wp:wpforms/form-selector ' ),
+			'Gravity Forms'       => array( '[gravityform ', '<!-- wp:gravityforms/form ' ),
+			'Ninja Forms'         => array( '[ninja_form ', '[ninja_forms ' ),
+			'Fluent Forms'        => array( '[fluentform ', '<!-- wp:fluentfom/guten-block ' ),
+			'Forminator'          => array( '[forminator_form ', '<!-- wp:forminator/forms ' ),
+			'Formidable'          => array( '[formidable ' ),
+		);
+		// Elementor keeps its pages in another table. Only its paid version has a form.
+		$codes += $t::active( 'elementor-pro/elementor-pro.php' ) ? array( 'Elementor' => array( '"widgetType":"form"' ) ) : array();
+		foreach ( $codes as $name => $list ) {
+			$like = array_map( static function ( $code ) use ( $wpdb ) {
+				return '%' . $wpdb->esc_like( $code ) . '%';
+			}, $list );
+			$in   = "post_status = 'publish' AND post_type IN (" . $t::sql_types( false, true ) . ')';
+			$n    = (int) $wpdb->get_var( $wpdb->prepare( 'Elementor' === $name ? "SELECT COUNT(DISTINCT ID) FROM $wpdb->posts JOIN $wpdb->postmeta ON post_id = ID WHERE $in AND meta_key = '_elementor_data' AND meta_value LIKE %s" : "SELECT COUNT(*) FROM $wpdb->posts WHERE $in AND ( " . implode( ' OR ', array_fill( 0, count( $like ), 'post_content LIKE %s' ) ) . ' )', ...$like ) ); // phpcs:ignore WordPress.DB
 			if ( $n ) {
 				$out[] = $t::item( 'forms-other-' . sanitize_key( $name ), 'info', $name . ' on ' . $n . ( 1 === $n ? ' page' : ' pages' ) . ': not tested yet by GuardNgin', 'The form test works for Contact Form 7 and for forms of Divi 4. Please test this one yourself: the email of the test comes to your mailbox for real questions.' ) + array( 'unknown' => 'never' );
 			}
 		}
 		if ( ! $out && ! GuardNgin_Divitest::all() && ! ( class_exists( 'WPCF7_ContactForm' ) && WPCF7_ContactForm::find( array( 'posts_per_page' => 1 ) ) ) ) {
-			$out[] = $t::item( 'forms-none', 'info', 'No contact form found' );
+			$out[] = $t::item( 'forms-none', 'info', 'No contact form found', 'GuardNgin knows the forms of Contact Form 7, Divi, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, Formidable and Elementor.' );
 		}
 		return $out;
 	}

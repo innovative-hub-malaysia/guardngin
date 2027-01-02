@@ -475,7 +475,7 @@ class GuardNgin_Check_Security {
 			$t::item( 'security-aios-on', $r['off'] ? 'ask' : 'ok', $r['off'] ? 'All-In-One Security, still off: ' . count( $r['off'] ) : 'All-In-One Security settings', $r['off'] ? implode( ', ', $r['off'] ) . '.' : 'All ' . count( self::aios_on() ) . ' settings of the list are on.' ),
 		);
 		if ( $r['on'] ) {
-			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' );
+			$out[] = $t::item( 'security-aios-off', 'ask', 'All-In-One Security, better off: ' . count( $r['on'] ), implode( ', ', $r['on'] ) . '.' ) + array( 'who' => 'team' );
 		}
 		// lane standard: with a button and a test for each step. The two points above stay for a version of the plugin that works in another way.
 		$out = GuardNgin_Standard::compare( 'aios' )['why'] ? $out : GuardNgin_Standard::points( 'aios' );
@@ -784,6 +784,9 @@ class GuardNgin_Check_Security {
 		// On the command line and in a timer content_url() can say http: then the answer is only a redirect.
 		$url = set_url_scheme( content_url( 'aiowps_backups/index.html' ), (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) );
 		$r   = GuardNgin_Tools::get( $url, array( 'redirection' => 0 ) );
+		if ( in_array( $r['code'], array( 401, 403 ), true ) && 200 !== GuardNgin_Tools::get( home_url( '/' ) )['code'] ) {
+			$r['code'] = 0; // The server refuses this question for every address, so it says nothing about the folder.
+		}
 		$own = ( $mode & 0077 ) && GuardNgin_Rights::copies() && 'own' === GuardNgin_Rights::by( GuardNgin_Rights::who() );
 		return array( self::judge_copy( $mode, $r['code'], GuardNgin_Sight::is_file( $dir . 'index.html' ), $own ) );
 	}

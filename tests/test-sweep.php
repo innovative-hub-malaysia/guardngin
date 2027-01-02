@@ -254,10 +254,6 @@ function get_current_network_id() {
 function doing_filter() {
 	return false;
 }
-function wp_mkdir_p( $dir ) {
-	return is_dir( $dir ) || @mkdir( $dir, 0777, true );
-}
-
 /**
  * Write one file of the website.
  *

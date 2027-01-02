@@ -355,7 +355,7 @@ class GuardNgin_Backup_Look {
 		}
 		$end = $from + $p;
 		$two = $p >= 20 && "PK\x06\x07" === substr( $tail, $p - 20, 4 );
-		if ( $two || 0xFFFF === $e['n'] || 0xFFFFFFFF === $e['len'] || 0xFFFFFFFF === $e['from'] ) {
+		if ( $two || 0xFFFFFFFF === $e['len'] || 0xFFFFFFFF === $e['from'] ) { // Not the number alone: a zip can have exactly 65,535 files.
 			// A large zip has the real numbers in another place. Some programs write that place for a small one too.
 			$two = $two ? unpack( 'Vdisk/Pat', substr( $tail, $p - 16, 12 ) ) : null;
 			$big = $two ? self::read( $h, $two['at'], 56 ) : '';

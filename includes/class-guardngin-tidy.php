@@ -122,6 +122,19 @@ class GuardNgin_Tidy {
 	 * @param string $name Name in FOLDERS.
 	 */
 	public static function ask_again( $name ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::ask_again_alone( $name ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $name ) {
+				return self::ask_again_alone( $name );
+			},
+			null
+		);
+	}
+
+	/** See ask_again(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function ask_again_alone( $name ) {
 		$known = get_option( self::CLOSED );
 		if ( ! self::is_closed( $name ) || $known[ $name ]['time'] > time() - 5 * DAY_IN_SECONDS || GuardNgin_Site::readonly() ) {
 			return;
@@ -160,6 +173,19 @@ class GuardNgin_Tidy {
 	 * @return array ok, message, old, new.
 	 */
 	public static function close( $seconds = self::START ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::close_alone( $seconds ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $seconds ) {
+				return self::close_alone( $seconds );
+			},
+			GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See close(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function close_alone( $seconds ) {
 		$done = array();
 		$no   = array();
 		$wait = array();
@@ -265,6 +291,19 @@ class GuardNgin_Tidy {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function finish_folders( $old, $new, $back ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::finish_folders_alone( $old, $new, $back ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $old, $new, $back ) {
+				return self::finish_folders_alone( $old, $new, $back );
+			},
+			GuardNgin_Lock::busy_test()
+		);
+	}
+
+	/** See finish_folders(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function finish_folders_alone( $old, $new, $back ) {
 		$in  = array();
 		$out = array();
 		foreach ( array_intersect( (array) $new['folders'], array_keys( self::FOLDERS ) ) as $name ) {
@@ -497,6 +536,19 @@ class GuardNgin_Tidy {
 	 * @return array ok, message.
 	 */
 	public static function open( $names ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::open_alone( $names ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $names ) {
+				return self::open_alone( $names );
+			},
+			GuardNgin_Lock::busy_undo()
+		);
+	}
+
+	/** See open(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function open_alone( $names ) {
 		$left = array();
 		foreach ( array_intersect( (array) $names, array_keys( self::FOLDERS ) ) as $name ) {
 			if ( self::out( self::path( $name ) . '/.htaccess' ) ) {

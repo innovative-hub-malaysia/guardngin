@@ -2098,6 +2098,9 @@ class GuardNgin_Fixes {
 				self::changed_now(); // lane kill
 				return $r + array( 'now' => true );
 			}
+			if ( ! $line['old'] && ! $line['new'] ) {
+				return array( 'ok' => false, 'message' => 'Nothing was changed by this, so there is nothing to take back.' );
+			}
 			foreach ( $line['new'] as $option => $value ) {
 				if ( (string) get_option( $option ) !== (string) $value ) {
 					return array( 'ok' => false, 'message' => 'The setting ' . $option . ' was changed again after this fix. Nothing was put back.' );

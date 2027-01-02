@@ -17,6 +17,9 @@ class GuardNgin_Check_Email {
 	/** Option: the mail servers of the last round, for each domain. */
 	const SEEN = 'guardngin_mail_servers';
 
+	/** More names that a DKIM key often has: Zoho, Mailchimp, SendGrid, hosting companies. Asked only when no usual one is there. */
+	const DKIM = array( 'zmail', 'zoho', 'k1', 's1', 'dkim', 'mail' );
+
 	/**
 	 * The check. One DNS question can take long and cannot be stopped, so every answer is kept, and a new
 	 * question is asked only in the first seconds of a request.
@@ -61,16 +64,28 @@ class GuardNgin_Check_Email {
 		$txt   = self::dns( $job, $domain, 'TXT', 'txt' );
 		$dmarc = self::dns( $job, '_dmarc.' . $domain, 'TXT', 'txt' );
 		$found = array();
-		$names = array_merge( $who['dkim'], array( 'default' ) );
+		$first = array_merge( $who['dkim'], array( 'default' ) );
 		$late  = false; // A name without an answer: the key can be there.
-		foreach ( $names as $name ) {
+		foreach ( array_merge( $first, self::DKIM ) as $name ) {
+			if ( $found && ! in_array( $name, $first, true ) ) {
+				break;
+			}
 			$key   = self::dns( $job, $name . '._domainkey.' . $domain, 'TXT', 'txt' );
 			$alias = $key ? array() : self::dns( $job, $name . '._domainkey.' . $domain, 'CNAME', 'target' );
 			if ( null === $key || null === $alias ) {
 				return null;
 			}
 			$late = $late || false === $key || false === $alias;
-			if ( preg_grep( '~\bp=\w~i', (array) $key ) || $alias ) {
+			// The name can lead to another one, and a domain can do that with every name. Only a key there counts.
+			foreach ( (array) $alias as $target ) {
+				$more = $target ? self::dns( $job, rtrim( $target, '.' ), 'TXT', 'txt' ) : array();
+				if ( null === $more ) {
+					return null;
+				}
+				$late = $late || false === $more;
+				$key  = array_merge( (array) $key, (array) $more );
+			}
+			if ( preg_grep( '~\bp=\w~i', (array) $key ) ) {
 				$found[] = $name;
 			}
 		}
@@ -89,7 +104,7 @@ class GuardNgin_Check_Email {
 			// Somebody saw that the emails of this website arrive: then no enquiry is lost by it.
 			+ ( $bad && 'ok' === GuardNgin_Way::report()['result'] ? array( 'who' => 'team' ) : array() );
 		$need  = $who['dkim'] && ! array_intersect( $who['dkim'], $found );
-		$out[] = $late && ( $need || ! $found ) ? $dark( 'email-dkim', 'DKIM' ) : $t::item( 'email-dkim', $need || ! $found ? 'ask' : 'ok', $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) );
+		$out[] = $late && ( $need || ! $found ) ? $dark( 'email-dkim', 'DKIM' ) : $t::item( 'email-dkim', ! $found ? 'info' : ( $need ? 'ask' : 'ok' ), $need ? 'DKIM: no key for ' . $who['name'] : ( $found ? 'DKIM' : 'DKIM: no key found' ), ( $found ? 'Found: ' . implode( ', ', $found ) . '. ' : '' ) . ( $need || ! $found ? 'It can have another name than the usual one, so look at the headers of a real email first. No DKIM there: the administrator of the mailboxes makes the key' . ( $need ? ' in ' . $who['name'] : '' ) . '. Then ' . lcfirst( $ask ) . 'to add it.' : '' ) ) + ( $found ? array() : array( 'where' => 'dns' ) ); // Nobody can ask for all names, so none found is no warning.
 		$no    = false === $dmarc;
 		$dmarc = array_values( preg_grep( '~^v=DMARC1~i', (array) $dmarc ) );
 		$out[] = $no ? $dark( 'email-dmarc', 'DMARC' ) : $t::item( 'email-dmarc', 1 === count( $dmarc ) ? 'ok' : 'ask', count( $dmarc ) > 1 ? 'DMARC: more than one record' : ( $dmarc ? 'DMARC' : 'DMARC: no record' ), $dmarc ? implode( ' | ', $dmarc ) . ( count( $dmarc ) > 1 ? '. ' . $ask . 'to keep only one of them.' : '' ) : $ask . 'to add a TXT record with the name _dmarc and the text v=DMARC1; p=none. Look at it again after 4 weeks.' );

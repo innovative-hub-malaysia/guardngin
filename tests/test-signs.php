@@ -720,7 +720,7 @@ group( 'signs: every point that cannot wait', static function () {
 		return false !== strpos( $code, "item( '$id'" );
 	} ) ) );
 	// Their title says everything, and another title is always shown again.
-	$plain = array( 'security-ssl', 'forms-test-*', 'pictures-space' );
+	$plain = array( 'security-ssl', 'forms-test-*', 'pictures-space', 'errors-timer-late' );
 	same( 'signs: each one has a row in signs() of this test, and its check gives GuardNgin_Ignored::exact()', array(), array_values( array_diff( $need, $news, GuardNgin_Settings::FIRM, $plain, array_keys( signs() ) ) ) );
 	same( 'signs: no row for something else', array(), array_values( array_diff( array_keys( signs() ), $need ) ) );
 	foreach ( GuardNgin_Settings::FIRM as $id ) {

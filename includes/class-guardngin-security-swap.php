@@ -82,11 +82,11 @@ class GuardNgin_Security_Swap {
 		'imunify'        => array( 'name' => 'Imunify Security', 'file' => 'imunify-security/imunify-security.php', 'shim' => 'imunify-security-bots.php' ),
 	);
 
-	/** The lines of Wordfence that load its firewall, in the settings files of the public folder. */
+	/** The lines of Wordfence that load its firewall, in the settings files of the public folder. An empty line above goes too, but never the end of the line above: that one would become one with the line below. */
 	const LINES = array(
-		'.user.ini' => '~(?:\R)?^;[ \t]*Wordfence WAF\b.*?^;[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
-		'php.ini'   => '~(?:\R)?^;[ \t]*Wordfence WAF\b.*?^;[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
-		'.htaccess' => '~(?:\R)?^#[ \t]*Wordfence WAF\b.*?^#[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
+		'.user.ini' => '~(?:(?<=\n)\R)?^;[ \t]*Wordfence WAF\b.*?^;[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
+		'php.ini'   => '~(?:(?<=\n)\R)?^;[ \t]*Wordfence WAF\b.*?^;[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
+		'.htaccess' => '~(?:(?<=\n)\R)?^#[ \t]*Wordfence WAF\b.*?^#[ \t]*END Wordfence WAF[^\r\n]*(?:\R|\z)~ms',
 	);
 
 	/** The only file that GuardNgin takes for the early firewall of Wordfence. No quote and no backslash: the path is written into a PHP file. */

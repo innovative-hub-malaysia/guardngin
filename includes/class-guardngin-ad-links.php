@@ -51,7 +51,7 @@ class GuardNgin_Ad_Links {
 		$log   = self::refused( $start );
 		$names = 'Names of campaigns use only letters, numbers, - and _';
 		if ( $log && ! $log['n'] ) {
-			return array( $t::item( self::ID, 'ok', 'Advertisement links with | or ~: no visit was refused', 'The firewall of All-In-One Security refuses such addresses, because attackers use these signs. In the last ' . self::DAYS . ' days it refused nobody for that. ' . $names . ', then it stays like that.' ) );
+			return array( $t::item( self::ID, 'ok', 'Advertisement links with | or ~: no visit was refused', 'The firewall of All-In-One Security refuses such addresses, because attackers use these signs. In the last ' . self::DAYS . ' days it refused ' . ( $log['bots'] ? 'only robots for that, ' . $log['bots'] . ' times' : 'nobody for that' ) . '. ' . $names . ', then it stays like that.' ) );
 		}
 		$say = 'The home page opens, but ' . home_url( '/?utm_campaign=a|b' ) . ' gets error ' . $r['code'] . '. Google Ads and others put the names of campaigns there. So a visitor who clicks on such an advertisement gets an error, and the click costs money. ';
 		$say .= $log
@@ -79,16 +79,21 @@ class GuardNgin_Ad_Links {
 	 * How many visits has the firewall of All-In-One Security refused because of what stands behind the question mark?
 	 *
 	 * @param int $start When GuardNgin asked just now. That question has to stand in the log, or the log does not work.
-	 * @return array|null n and last, without the questions of GuardNgin and without the people who work on the website. Null = nobody knows.
+	 * @return array|null n and last, without robots (bots), the questions of GuardNgin and the people who work on the website. Null = nobody knows.
 	 */
 	private static function refused( $start ) {
 		global $wpdb;
 		$table = $wpdb->base_prefix . 'aiowps_audit_log';
 		$was   = $wpdb->suppress_errors( true );
+		$from  = time() - self::DAYS * DAY_IN_SECONDS;
+		$like  = '%"Block query strings"%';
 		$rows  = (array) $wpdb->get_col( $wpdb->prepare( "SELECT created FROM `$table` WHERE event_type = 'rule_triggered' AND created > %d AND details LIKE %s ORDER BY id DESC LIMIT %d", time() - self::DAYS * DAY_IN_SECONDS, '%"Block query strings"%', self::MOST + 100 ) ); // phpcs:ignore WordPress.DB
 		// Whoever works on the website from the same address tried it out, and is no visitor. Only an administrator changes plugins and themes: a
 		// customer with an account stays a visitor.
 		$us = (array) $wpdb->get_col( $wpdb->prepare( "SELECT created FROM `$table` WHERE event_type = 'rule_triggered' AND created > %d AND details LIKE %s AND ip <> '' AND ip IN ( SELECT ip FROM `$table` WHERE username <> '' AND ( event_type LIKE 'plugin%%' OR event_type LIKE 'theme%%' ) )", time() - self::DAYS * DAY_IN_SECONDS, '%"Block query strings"%' ) ); // phpcs:ignore WordPress.DB
+		// Robots try many addresses: more than twice with such a sign, or something else too that the firewall refuses. A person clicks once, and perhaps again.
+		$rule   = "event_type = 'rule_triggered' AND created > %d AND details LIKE %s";
+		$robots = (array) $wpdb->get_col( $wpdb->prepare( "SELECT created FROM `$table` WHERE $rule AND ip <> '' AND ( ip IN ( SELECT ip FROM `$table` WHERE $rule GROUP BY ip HAVING COUNT(*) > 2 ) OR ip IN ( SELECT ip FROM `$table` WHERE event_type = 'rule_triggered' AND created > %d AND details NOT LIKE %s ) )", $from, $like, $from, $like, $from, $like ) ); // phpcs:ignore WordPress.DB
 		$wpdb->suppress_errors( $was );
 		$rows = array_map( 'intval', $rows );
 		if ( ! $rows || max( $rows ) < $start ) {
@@ -103,7 +108,10 @@ class GuardNgin_Ad_Links {
 			}
 			return true;
 		} );
+		$all  = count( $rows );
+		$rows = array_diff( $rows, array_map( 'intval', $robots ) );
 		return array(
+			'bots' => $all - count( $rows ),
 			'n'    => min( self::MOST, count( $rows ) ),
 			'last' => $rows ? max( $rows ) : 0,
 		);

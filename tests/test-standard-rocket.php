@@ -189,7 +189,7 @@ function srk_points() {
 	return $out;
 }
 function srk_point( $id ) {
-	return array_column( GuardNgin_Check_Speed::rocket(), null, 'id' )[ $id ];
+	return array_column( array_merge( GuardNgin_Standard::points( 'rocket' ), GuardNgin_Standard_Rocket::look() ), null, 'id' )[ $id ] ?? null; // Also what only the team reads.
 }
 /** Settings that are not as after the installation. */
 function srk_is() {
@@ -200,27 +200,26 @@ function srk_is() {
 group( 'rocket: a new one gets the standard at night', static function () {
 	srk_site();
 	same( 'untouched', true, GuardNgin_Standard_Rocket::fresh() );
-	same( 'points: GuardNgin does it, two buttons for a person', array( 'standard-rocket' => 'fix', 'standard-rocket-css' => 'ask', 'standard-rocket-js' => 'ask' ), srk_points() );
-	foreach ( GuardNgin_Standard::points( 'rocket' ) as $i ) {
-		if ( in_array( $i['id'], array( 'standard-rocket-css', 'standard-rocket-js' ), true ) ) {
-			// Only a person sees it, so one sentence says what to look at. In the point and in the question before the click.
-			$say = '~[^.]*\bmenu\b[^.]*\bforms\b[^.]*\bsliders\b[^.]*\bphone\b[^.]*\.~';
-			same( $i['id'] . ' says what to look at after the click', array( 1, 1 ), array( preg_match( $say, $i['detail'] ), preg_match( $say, $i['confirm'] ) ) );
-		}
-	}
+	same( 'points: GuardNgin does all of it, and asks nobody', array( 'standard-rocket' => 'fix' ), srk_points() );
 	$l = srk_do( 'standard-rocket' );
 	same( 'done', true, $l['ok'] );
-	same( 'set', array( 'lazyload' => 1, 'lazyload_iframes' => 1, 'host_fonts_locally' => 1 ), srk_is() );
+	same( 'set', array( 'defer_all_js' => 1, 'lazyload' => 1, 'lazyload_iframes' => 1, 'remove_unused_css' => 1, 'host_fonts_locally' => 1, 'optimize_css_delivery' => 1 ), srk_is() );
 	// When the stand-in of tests/rocket.php is there, it counts in its own list.
 	$did = array_merge( $GLOBALS['srk']['did'], in_array( 'pages', (array) $GLOBALS['steps'], true ) ? array( 'domain' ) : array() );
-	same( 'the pages were cleared, no file was rebuilt for nothing', array( 'config', 'domain' ), array_values( array_unique( $did ) ) );
+	same( 'the pages were cleared, and the CSS and JavaScript files are new', array( 'config', 'domain', 'minify', 'css' ), array_values( array_unique( $did ) ) );
 	same( 'tested with the address of visitors and with the page without WP Rocket', array( true, true ), array( in_array( 'https://www.example.com/', $GLOBALS['srk']['asked'], true ), in_array( 'https://www.example.com/?nowprocket=1', $GLOBALS['srk']['asked'], true ) ) );
-	same( 'points after it', array( 'standard-rocket-css' => 'ask', 'standard-rocket-js' => 'ask', 'standard-rocket-look' => 'ask' ), srk_points() );
+	same( 'points after it: nothing to do for the client', array( 'standard-rocket' => 'ok' ), srk_points() );
+	same( 'our team reads that somebody should look', array( array( 'standard-rocket-look' ), true ), array( array_keys( GuardNgin_Check_Speed::rocket()[0]['facts'] ), false !== strpos( GuardNgin_Check_Speed::rocket()[0]['team'], 'Look at the home page' ) ) );
 	same( 'nothing left of the test', array( 'for' ), array_keys( get_option( 'guardngin_rocket_test' ) ) );
 	$r = srk_undo();
-	same( 'Undo', array( true, array( 'host_fonts_locally' => 0 ) ), array( $r['ok'], srk_is() ) );
-	same( 'the next night leaves it alone', false, isset( srk_points()['standard-rocket'] ) );
-	same( 'after Undo nobody has to look', false, isset( srk_points()['standard-rocket-look'] ) );
+	same( 'Undo', array( true, array( 'host_fonts_locally' => 0, 'optimize_css_delivery' => 0 ) ), array( $r['ok'], srk_is() ) );
+	same( 'the next night leaves it alone', 'ok', srk_points()['standard-rocket'] );
+	same( 'and it says so', 1, preg_match( '~GuardNgin does not set again what a person took back\.$~', srk_point( 'standard-rocket-refused' )['detail'] ) );
+	$GLOBALS['options']['guardngin_standard']['rocket']['refused']['remove_unused_css']['time'] = time() - 400 * DAY_IN_SECONDS;
+	same( 'also a year later: a person took it back', 'ok', srk_points()['standard-rocket'] );
+	unset( $GLOBALS['options']['guardngin_standard']['rocket']['refused']['remove_unused_css']['person'] );
+	same( 'what only a test refused is tried again after a month', 'fix', srk_points()['standard-rocket'] );
+	same( 'after Undo nobody has to look', null, srk_point( 'standard-rocket-look' ) );
 	srk_site( array( 'cache_reject_uri' => array( '/x/(.*)' ) ) );
 	same( 'with an exception of somebody it is not new', false, GuardNgin_Standard_Rocket::fresh() );
 } );
@@ -240,61 +239,51 @@ group( 'rocket: a person looks once after the night', static function () {
 	}, $wrote ) );
 	$i = srk_point( 'standard-rocket-look' );
 	same( 'the point', array( 'ask', 'team', 'rocket-looked', 'GuardNgin has set WP Rocket: ' . wp_date( 'j F Y' ) ), array( $i['status'], $i['who'], $i['fix'], $i['title'] ) );
-	same( 'what to look at, and what is new', array( 1, 1 ), array( preg_match( '~^Look at the home page, a slider, background images and one form, on a computer and on a phone\.~', $i['detail'] ), preg_match( '~New is: load an image only when .*, load maps and videos .*, keep Google Fonts on the website itself\.~', $i['detail'] ) ) );
+	same( 'what to look at, and what is new', array( 1, 1 ), array( preg_match( '~^Look at the home page, a slider, background images and one form, on a computer and on a phone\.~', $i['detail'] ), preg_match( '~New is: load an image only when .*, load maps and videos .*, keep Google Fonts on the website itself, .*load JavaScript after the page\.~', $i['detail'] ) ) );
 	$log = GuardNgin_Fixes::log();
 	$r   = GuardNgin_Fixes::apply( 'rocket-looked', 'Robin' );
-	same( 'after the click it is gone, and the settings stay', array( true, false, 1 ), array( $r['ok'], isset( srk_points()['standard-rocket-look'] ), get_option( 'wp_rocket_settings' )['lazyload'] ) );
+	same( 'after the click it is gone, and the settings stay', array( true, null, 1 ), array( $r['ok'], srk_point( 'standard-rocket-look' ), get_option( 'wp_rocket_settings' )['lazyload'] ) );
 	// Another night sets something again.
 	$GLOBALS['options']['guardngin_rocket_looked'] = end( $log )['time'] - 60;
-	same( 'only for what came after the look', true, isset( srk_points()['standard-rocket-look'] ) );
+	same( 'only for what came after the look', true, null !== srk_point( 'standard-rocket-look' ) );
 	$GLOBALS['options']['guardngin_rocket_looked'] = 0;
 	$GLOBALS['options']['guardngin_fix_log'][0]['new'] = array( 'life' => '10 HOUR_IN_SECONDS', 'manual_preload' => 1, 'preload_links' => 1 );
-	same( 'nothing that a visitor can see: no point', false, isset( srk_points()['standard-rocket-look'] ) );
+	same( 'nothing that a visitor can see: no point', null, srk_point( 'standard-rocket-look' ) );
 	srk_site();
 	srk_do( 'standard-rocket', 'Robin' );
-	same( 'a person pressed the button, and looks anyway', false, isset( srk_points()['standard-rocket-look'] ) );
+	same( 'a person pressed the button, and looks anyway', null, srk_point( 'standard-rocket-look' ) );
 	srk_site( array( 'minify_concatenate_js' => 1, 'delay_js' => 1 ) );
 	$GLOBALS['options']['guardngin_standard'] = array( 'rocket' => array( 'agreed' => 5 ) );
 	srk_do( 'standard-rocket' );
 	same( 'what is switched off is called off', 1, preg_match( '~put all JavaScript into one file \(off\), hold JavaScript back until the visitor moves \(off\),~', srk_point( 'standard-rocket-look' )['detail'] ) );
 } );
 
-group( 'rocket: JavaScript is only for a person', static function () {
-	srk_site( array( 'minify_js' => 0 ) );
-	$GLOBALS['options']['guardngin_standard'] = array( 'rocket' => array( 'agreed' => 5 ) );
-	srk_do( 'standard-rocket' );
-	$s = get_option( 'wp_rocket_settings' );
-	same( 'the night leaves it', array( 0, 0, 1 ), array( $s['minify_js'], $s['defer_all_js'], $s['lazyload'] ) );
-	$i = srk_point( 'standard-rocket-js' );
-	same( 'both are in one point', array( 1, 1 ), array( preg_match( '~Make JavaScript files smaller: now off~', $i['detail'] ), preg_match( '~Load JavaScript after the page: now off~', $i['detail'] ) ) );
-	$l = srk_do( 'standard-rocket-js', 'Robin' );
-	$s = get_option( 'wp_rocket_settings' );
-	same( 'a click does both', array( true, 1, 1 ), array( $l['ok'], $s['minify_js'], $s['defer_all_js'] ) );
-	$all = GuardNgin_Standard_Rocket::settings();
-	same( 'no setting that switches JavaScript work on goes by itself', array(), array_keys( array_filter( $all, static function ( $s, $name ) {
-		return $s['want'] && 'click' !== $s['kind'] && preg_match( '~js|javascript~i', $name . $s['words'] );
-	}, ARRAY_FILTER_USE_BOTH ) ) );
-	same( 'each new one alone', array(), array_keys( array_filter( $all, static function ( $s ) {
-		return 'new' === $s['kind'] && isset( $s['step'] );
-	} ) ) );
-} );
-
-group( 'rocket: what somebody has set', static function () {
-	srk_site( array( 'lazyload' => 1, 'purge_cron_interval' => 0, 'minify_js' => 0, 'delay_js' => 1 ) );
-	same( 'safe ones by itself, the rest is a list for the team', array( 'standard-rocket' => 'fix', 'standard-rocket-list' => 'ask', 'standard-rocket-css' => 'ask', 'standard-rocket-js' => 'ask' ), srk_points() );
+group( 'rocket: whoever has set it, GuardNgin sets it back', static function () {
+	// As it stood on a website on 2 January 2027, and more: set by somebody else, long ago.
+	srk_site( array( 'lazyload' => 1, 'purge_cron_interval' => 0, 'minify_js' => 0, 'delay_js' => 1, 'cache_reject_uri' => array( '/x/(.*)' ) ) );
+	$GLOBALS['options']['guardngin_standard'] = array( 'rocket' => array( 'kept' => array( 'delay_js' => 1 ) ) );
+	same( 'no question, also not after "Leave it"', array( 'standard-rocket' => 'fix' ), srk_points() );
 	$l = srk_do( 'standard-rocket' );
 	$s = get_option( 'wp_rocket_settings' );
-	same( 'only the time', array( true, 10, 'HOUR_IN_SECONDS', 0, 1 ), array( $l['ok'], $s['purge_cron_interval'], $s['purge_cron_unit'], $s['minify_js'], $s['delay_js'] ) );
-	$i = srk_point( 'standard-rocket-list' );
-	same( 'the list in words', array( 'team', 0, 1 ), array( $i['who'], preg_match( '~Make JavaScript files smaller~', $i['detail'] ), preg_match( '~Hold JavaScript back until the visitor moves: now on, the standard is off~', $i['detail'] ) ) );
-	$l = srk_do( 'standard-rocket', 'Robin' );
-	$s = get_option( 'wp_rocket_settings' );
-	same( 'after a click the rest too, but nothing of the two buttons', array( true, 0, 0, 0 ), array( $l['ok'], $s['minify_js'], $s['delay_js'], $s['remove_unused_css'] ) );
+	same( 'all is set by itself, the exceptions of somebody stay', array( true, 10, 'HOUR_IN_SECONDS', 1, 1, 0, 1, array( '/x/(.*)' ) ), array( $l['ok'], $s['purge_cron_interval'], $s['purge_cron_unit'], $s['minify_js'], $s['defer_all_js'], $s['delay_js'], $s['remove_unused_css'], $s['cache_reject_uri'] ) );
+	srk_points();
+	$s['remove_unused_css'] = 0;
+	update_option( 'wp_rocket_settings', $s );
+	same( 'somebody switches one off in WP Rocket: it comes back', 'fix', srk_points()['standard-rocket'] );
+	srk_do( 'standard-rocket' );
+	same( 'and it is on again', 1, get_option( 'wp_rocket_settings' )['remove_unused_css'] );
+	$all = GuardNgin_Standard_Rocket::settings();
+	same( 'none waits for a click', array(), array_keys( array_filter( $all, static function ( $s ) {
+		return ! in_array( $s['kind'], array( 'safe', 'new', 'show' ), true ) || isset( $s['more'] );
+	} ) ) );
+	same( 'each new one alone, but those for CSS belong together', array( 'css' ), array_values( array_unique( array_column( array_filter( $all, static function ( $s ) {
+		return 'new' === $s['kind'];
+	} ), 'step' ) ) ) );
 	foreach ( array( '10 HOUR_IN_SECONDS' => true, '12 HOUR_IN_SECONDS' => true, '24 HOUR_IN_SECONDS' => false, '30 MINUTE_IN_SECONDS' => true, '1 DAY_IN_SECONDS' => false, '0 HOUR_IN_SECONDS' => false, '0 MINUTE_IN_SECONDS' => false ) as $life => $good ) {
 		same( "how long: $life", $good, GuardNgin_Standard_Rocket::settings()['life']['good']( $life ) );
 	}
 	srk_site( array( 'varnish_auto_purge' => 1 ) );
-	same( 'the add-on for Varnish is only shown', array( 'info', 'team' ), array_values( array_intersect_key( srk_point( 'standard-rocket-other' ), array( 'status' => 1, 'who' => 1 ) ) ) );
+	same( 'the add-on for Varnish is only for our team', array( 'info', 'team', false ), array( srk_point( 'standard-rocket-other' )['status'], srk_point( 'standard-rocket-other' )['who'], isset( srk_points()['standard-rocket-other'] ) ) );
 	srk_site( array(), array( 'key' => false ) );
 	$i = srk_point( 'standard-rocket' );
 	same( 'without a licence nothing is compared', array( 'info', 'try', 1 ), array( $i['status'], $i['unknown'], preg_match( '~licence~', $i['detail'] ) ) );
@@ -303,13 +292,61 @@ group( 'rocket: what somebody has set', static function () {
 	same( 'settings that cannot be read', array( 'standard-rocket-dark' ), array_keys( srk_points() ) );
 } );
 
+group( 'rocket: what a person took back before this version stays like that', static function () {
+	$log  = static function ( ...$lines ) {
+		$GLOBALS['options'][ GuardNgin_Fix_Log::LOG ] = array();
+		foreach ( $lines as $n => $l ) {
+			$GLOBALS['options'][ GuardNgin_Fix_Log::LOG ][] = $l + array( 'key' => "k$n", 'fix' => 'standard-rocket', 'by' => 'automatic', 'ok' => true, 'undone' => 0, 'time' => time() - ( 20 - $n ) * DAY_IN_SECONDS, 'message' => '', 'old' => array() );
+		}
+	};
+	$note = static function () {
+		$GLOBALS['options'][ GuardNgin_Fix_Log::OFF ] = array( 'standard-rocket' => array( 'why' => 'undone', 'time' => time() - 10 * DAY_IN_SECONDS, 'until' => 0, 'message' => '' ) );
+	};
+	$is   = static function ( ...$names ) {
+		srk_do( 'standard-rocket' );
+		return array_map( static function ( $name ) {
+			return get_option( 'wp_rocket_settings' )[ $name ];
+		}, $names );
+	};
+	$who  = static function () {
+		return array_map( static function ( $r ) {
+			return isset( $r['person'] ) ? $r['person'] : 0;
+		}, GuardNgin_Standard::state( 'rocket' )['refused'] );
+	};
+	srk_site( array( 'delay_js' => 1, 'minify_concatenate_js' => 1 ) );
+	$log( array( 'new' => array( 'delay_js' => 0, 'lazyload' => 1 ), 'undone' => time() - 10 * DAY_IN_SECONDS ) );
+	$note();
+	same( 'Undo: exactly the settings of that line stay, the others are set', array( 1, 0, 0, 1 ), $is( 'delay_js', 'lazyload', 'minify_concatenate_js', 'remove_unused_css' ) );
+	same( 'Undo: a person said it, with the time of the Undo', array( array( 'delay_js' => 1, 'lazyload' => 1 ), true ), array( $who(), GuardNgin_Standard::state( 'rocket' )['refused']['lazyload']['time'] < time() - 9 * DAY_IN_SECONDS ) );
+	same( 'Undo: nothing to do any more', 'ok', srk_points()['standard-rocket'] );
+	srk_site();
+	$log( array( 'fix' => 'standard-rocket-css', 'by' => 'Robin', 'new' => array( 'remove_unused_css' => 1 ), 'undone' => time() - 9 * DAY_IN_SECONDS ), array( 'fix' => 'standard-rocket-js', 'by' => 'Robin', 'new' => array( 'defer_all_js' => 1 ), 'undone' => time() - 9 * DAY_IN_SECONDS ) );
+	same( 'the two old buttons too', array( 0, 0, 1 ), $is( 'remove_unused_css', 'defer_all_js', 'lazyload' ) );
+	srk_site();
+	$log( array( 'fix' => 'standard-rocket-css', 'new' => array( 'remove_unused_css' => 1 ), 'undone' => time() - 19 * DAY_IN_SECONDS ), array( 'by' => 'Robin', 'new' => array( 'lazyload' => 1 ) ), array( 'fix' => 'standard-rocket-css', 'by' => 'Robin', 'new' => array( 'remove_unused_css' => 1 ) ) );
+	srk_points();
+	same( 'somebody pressed the button again after that Undo: the later word counts', array(), $who() );
+	// History has only 100 lines. Then the values that GuardNgin has noted at the Undo say which settings it was.
+	srk_site( array( 'remove_unused_css' => 0, 'delay_js' => 1 ) );
+	$GLOBALS['options']['guardngin_standard'] = array( 'rocket' => array( 'kept' => array( 'remove_unused_css' => 0, 'delay_js' => 1 ) ) );
+	$note();
+	same( 'the line is gone, the note is there', array( 1, 0, 1 ), $is( 'delay_js', 'remove_unused_css', 'lazyload' ) );
+	// Only once.
+	srk_site();
+	srk_points();
+	$log( array( 'new' => array( 'lazyload' => 1 ), 'undone' => time() - 10 * DAY_IN_SECONDS ) );
+	srk_points();
+	same( 'only once, before the first decision', array(), $who() );
+} );
+
 group( 'rocket: fonts only with https', static function () {
 	srk_site( array( 'host_fonts_locally' => 1 ) );
 	same( 'https: good', false, isset( srk_points()['standard-rocket'] ) && strpos( srk_point( 'standard-rocket' )['detail'], 'Fonts' ) );
 	update_option( 'siteurl', 'http://www.example.com' );
 	$all = GuardNgin_Standard_Rocket::settings();
 	same( 'one address with http: off', array( 0, 0 ), array( $all['host_fonts_locally']['want'], $all['auto_preload_fonts']['want'] ?? 0 ) );
-	same( 'a person reads why', 1, preg_match( '~begins with http, so browsers do not load these fonts~', srk_point( 'standard-rocket-list' )['detail'] ) );
+	srk_do( 'standard-rocket' );
+	same( 'so they go off by themselves', 0, get_option( 'wp_rocket_settings' )['host_fonts_locally'] );
 } );
 
 group( 'rocket: a page that is worse goes back', static function () {
@@ -330,13 +367,14 @@ group( 'rocket: a page that is worse goes back', static function () {
 		$s = get_option( 'wp_rocket_settings' );
 		same( "$name: this one is back, the others are set", array( 0, 1, 1 ), array( $s['lazyload'], $s['lazyload_iframes'], $s['host_fonts_locally'] ) );
 		same( "$name: the reason", 1, preg_match( "~{$one[1]}~", $l['message'] ) );
-		same( "$name: not again", 'info', srk_points()['standard-rocket-refused'] );
+		same( "$name: not again now, and only our team reads it", array( 'info', array( 'standard-rocket' => 'ok' ) ), array( srk_point( 'standard-rocket-refused' )['status'], srk_points() ) );
+		same( "$name: it says when it is tried again", array( 1, 0 ), array( preg_match( '~The old values are back\. GuardNgin tries it again after 30 days\.$~', srk_point( 'standard-rocket-refused' )['detail'] ), substr_count( srk_point( 'standard-rocket-refused' )['detail'], 'does not' ) ) );
 	}
 	srk_site( array(), array( 'answer' => static function ( $url ) {
 		return strpos( $url, 'guardngin=' ) || preg_match( '~wp-login~', $url ) ? null : 503;
 	} ) );
 	$l = srk_do( 'standard-rocket' );
-	same( 'no answer: nothing is said about the settings', array( false, false ), array( $l['ok'], isset( srk_points()['standard-rocket-refused'] ) ) );
+	same( 'no answer: nothing is said about the settings', array( false, null ), array( $l['ok'], srk_point( 'standard-rocket-refused' ) ) );
 	same( 'and all is as before', array( 0, 0 ), array( (int) get_option( 'wp_rocket_settings' )['lazyload'], (int) ( get_option( 'wp_rocket_settings' )['host_fonts_locally'] ?? 0 ) ) );
 	// A file that was missing before is not the fault of the settings.
 	srk_site( array(), array( 'answer' => static function ( $url ) {
@@ -412,9 +450,8 @@ group( 'rocket: phones, and the lines in .htaccess', static function () {
 
 group( 'rocket: Divi', static function () {
 	srk_site( array(), array( 'divi' => true, 'galleries' => array( 7, 9 ) ) );
-	same( 'its switches belong to the button for CSS', 5, preg_match_all( '~Divi: ~', srk_point( 'standard-rocket-css' )['detail'] ) + 1 );
 	same( 'the old point about Divi is gone', array(), GuardNgin_Check_Speed::divi() );
-	$l = srk_do( 'standard-rocket-css', 'Robin' );
+	$l = srk_do( 'standard-rocket' );
 	$d = get_option( 'et_divi' );
 	$s = get_option( 'wp_rocket_settings' );
 	same( 'reduced CSS made new', true, in_array( 'css', $GLOBALS['srk']['did'], true ) );
@@ -424,14 +461,15 @@ group( 'rocket: Divi', static function () {
 	$s = get_option( 'wp_rocket_settings' );
 	same( 'Undo', array( 0, 0, 'on', 'on' ), array( $s['remove_unused_css'], $s['optimize_css_delivery'], $d['divi_dynamic_css'], $d['divi_critical_css'] ) );
 
-	$l = srk_do( 'standard-rocket-js', 'Robin' );
+	srk_site( array(), array( 'divi' => true, 'galleries' => array( 7, 9 ) ) );
+	$l = srk_do( 'standard-rocket' );
 	same( 'JavaScript after the page, but not on pages with a gallery', array( true, 1, array( 7, 9 ) ), array( $l['ok'], get_option( 'wp_rocket_settings' )['defer_all_js'], array_keys( $GLOBALS['postmeta'] ) ) );
 	same( 'a page with a gallery was tested', true, in_array( 'https://www.example.com/?p=7', $GLOBALS['srk']['asked'], true ) );
 	srk_undo();
 	same( 'Undo', 0, get_option( 'wp_rocket_settings' )['defer_all_js'] );
 
 	srk_site( array(), array( 'divi' => true, 'template' => 1 ) );
-	$l = srk_do( 'standard-rocket-js', 'Robin' );
+	$l = srk_do( 'standard-rocket' );
 	same( 'a gallery in a template: refused, with the reason', array( 0, 1 ), array( get_option( 'wp_rocket_settings' )['defer_all_js'], preg_match( '~template of Divi has a gallery~', $l['message'] ) ) );
 } );
 
@@ -550,7 +588,7 @@ group( 'rocket, fonts: they are here before the setting is on', static function 
 	$l = srk_do( 'standard-rocket' );
 	same( 'set', array( true, 1, 30 ), array( $l['ok'], srf_on(), srf_files() ) );
 	same( 'every file was fetched once, and while the setting was off', array( 30, array( 0 ) ), array( count( $GLOBALS['srf']['got'] ), array_values( array_unique( $GLOBALS['srf']['set'] ) ) ) );
-	same( 'the addresses are gone with the next work', array( 'for', 'fonts' ), array_keys( get_option( 'guardngin_rocket_test' ) ) );
+	same( 'the addresses are gone with the next step', array( 'for' ), array_keys( get_option( 'guardngin_rocket_test' ) ) );
 	srf_site();
 	$s = null;
 	$n = 0;

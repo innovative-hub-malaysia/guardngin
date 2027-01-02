@@ -216,6 +216,19 @@ class GuardNgin_Aios_Copies {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function close() {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::close_alone(); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () {
+				return self::close_alone();
+			},
+			GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See close(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function close_alone() {
 		$todo = array();
 		$dark = false; // lane slow
 		foreach ( self::FOLDERS as $name ) {
@@ -244,13 +257,29 @@ class GuardNgin_Aios_Copies {
 	 * @return array ok, message, old, new, later.
 	 */
 	public static function finish( $old, $new, $back ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::finish_alone( $old, $new, $back ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $old, $new, $back ) {
+				return self::finish_alone( $old, $new, $back );
+			},
+			GuardNgin_Lock::busy_test()
+		);
+	}
+
+	/** See finish(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function finish_alone( $old, $new, $back ) {
 		$in   = array();
 		$out  = array();
 		$wait = false;
+		$no   = false;
 		foreach ( array_intersect( self::FOLDERS, (array) $new['folders'] ) as $name ) {
-			$is  = $back ? null : true;
+			$is  = null;
+			$put = false;
 			$end = GuardNgin_Rules::now() + min( self::WAIT, max( 0, GuardNgin_Job::left() - self::ROOM ) );
 			while ( ! $back && self::write( $name ) ) {
+				$put = true;
 				$is = self::opens( $name, self::files( $name ) );
 				if ( false === $is || GuardNgin_Rules::now() >= $end ) {
 					break;
@@ -261,12 +290,13 @@ class GuardNgin_Aios_Copies {
 				$in[] = $name;
 			} else {
 				$out[] = $name;
-				$wait  = $wait || null === $is;
+				$no    = $no || ! $back && ! $put;
+				$wait  = $wait || null === $is && ( $put || $back );
 				self::open( array( $name ) );
 			}
 		}
 		$say  = $in ? 'Nobody can open the copies of All-In-One Security from outside any more: wp-content/' . implode( ', wp-content/', $in ) . '. Tested on the website. No file was deleted.' : '';
-		$say .= $out ? ' Not closed: wp-content/' . implode( ', wp-content/', $out ) . '. ' . ( $wait ? 'The website gave no clear answer.' : 'The server still gives the files out with the rule, so it was taken out again. Ask the hosting company to close this folder for visitors.' ) : '';
+		$say .= $out ? ' Not closed: wp-content/' . implode( ', wp-content/', $out ) . '. ' . ( $no ? 'GuardNgin could not put its rule there.' : ( $wait ? 'The website gave no clear answer.' : 'The server still gives the files out with the rule, so it was taken out again. Ask the hosting company to close this folder for visitors.' ) ) : '';
 		if ( $in ) {
 			// The point about the copy of wp-config.php looks at the same folder.
 			foreach ( call_user_func( array( GuardNgin_Runner::load( 'security' ), 'config_copy' ) ) as $item ) {
@@ -303,6 +333,19 @@ class GuardNgin_Aios_Copies {
 	 * @return array ok, message.
 	 */
 	public static function open( $names ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::open_alone( $names ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $names ) {
+				return self::open_alone( $names );
+			},
+			GuardNgin_Lock::busy_undo()
+		);
+	}
+
+	/** See open(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function open_alone( $names ) {
 		$left = array();
 		foreach ( array_intersect( self::FOLDERS, (array) $names ) as $name ) {
 			$file = self::path( $name ) . '/.htaccess';

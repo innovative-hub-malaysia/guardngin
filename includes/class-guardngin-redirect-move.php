@@ -971,6 +971,7 @@ class GuardNgin_Redirect_Move {
 		$was   = self::state();
 		$begun = $was['begun']; // join holes: see moves().
 		self::clear();
+		self::for_good();
 		self::fresh( array( 'phase' => 'copy', 'begun' => $begun > time() - WEEK_IN_SECONDS && $begun <= time() ? $begun : time(), 'sum' => $sum, 'by' => '' !== $by ? $by : ( is_user_logged_in() ? wp_get_current_user()->user_login : 'command line' ), 'proved' => 0, 'at' => 0, 'wrong' => '', 'all' => 0, 'done' => 0, 'bad' => array(), 'nbad' => 0, 'why' => '', 'silent' => $was['sum'] === $sum ? $was['silent'] : 0 ) );
 		$n = 0;
 		foreach ( array_chunk( $list['rows'], 200 ) as $part ) {
@@ -1039,6 +1040,11 @@ class GuardNgin_Redirect_Move {
 		}
 		wp_clear_scheduled_hook( self::TIMER );
 		delete_option( self::BEFORE );
+	}
+
+	/** The redirects of an earlier take-over belong to the website for good. Else turn() would switch them off with the new ones when this one breaks off. Only the note of who made them changes. */
+	private static function for_good() {
+		$GLOBALS['wpdb']->query( 'UPDATE `' . GuardNgin_Redirects::table() . "` SET made = 'hand' WHERE made = 'move' AND active < 2" ); // phpcs:ignore WordPress.DB
 	}
 
 	/** lane 156: somebody switched Redirection on, so it does start. */

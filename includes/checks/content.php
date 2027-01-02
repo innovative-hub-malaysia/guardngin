@@ -287,15 +287,24 @@ class GuardNgin_Check_Content {
 	}
 
 	/**
-	 * Names of uploaded files in a text.
+	 * Names of uploaded files in a text. Not those of another website, such as the logo of a partner: they are not on this disk.
 	 *
 	 * @param string $text Content.
 	 * @param string $path Path of the uploads folder in an address.
 	 * @return array
 	 */
 	public static function files_in( $text, $path ) {
-		preg_match_all( '~' . preg_quote( $path, '~' ) . '/([^"\'\s<>()\\\\|\[\]?#,]+\.(?:jpe?g|png|gif|webp|svg|avif|mp4|mov|webm|pdf))~iu', $text, $m );
-		return array_values( array_unique( array_map( 'rawurldecode', isset( $m[1] ) ? $m[1] : array() ) ) );
+		preg_match_all( '~' . preg_quote( $path, '~' ) . '/([^"\'\s<>()\\\\|\[\]?#,]+\.(?:jpe?g|png|gif|webp|svg|avif|mp4|mov|webm|pdf))~iu', $text, $m, PREG_OFFSET_CAPTURE );
+		$out = array();
+		foreach ( isset( $m[1] ) ? $m[1] : array() as $n => $name ) {
+			// What stands before the path. Without a host it is this website. In JSON each slash can have a backslash.
+			$at = $m[0][ $n ][1];
+			preg_match( '~[^\s"\'<>(),;|\[\]{}]*$~D', substr( $text, max( 0, $at - 300 ), min( 300, $at ) ), $before );
+			if ( ! preg_match( '~^(?:.*https?:|(?:.*=)?)//([^/]*)~i', str_replace( '\\/', '/', $before[0] ), $host ) || GuardNgin_Tools::same_site( 'https://' . $host[1] . '/' ) ) {
+				$out[] = rawurldecode( $name[0] );
+			}
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	/**

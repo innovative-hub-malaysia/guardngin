@@ -221,7 +221,7 @@ class GuardNgin_Window {
 		self::page() || GuardNgin_Pace::rest();
 		GuardNgin_Pace::closed( true );
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		foreach ( array( 'fresh', 'errors' ) as $name ) {
+		foreach ( array( 'fresh', 'errors', 'errors.php' ) as $name ) { // "errors": its name before 1.7.5.
 			is_file( $dir . '/' . $name ) && unlink( $dir . '/' . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		}
 		self::$slow  = ''; // join 1.7.0.
@@ -310,12 +310,33 @@ class GuardNgin_Window {
 	 *
 	 * @return bool
 	 */
-	private static function put_guard() {
+	public static function put_guard() {
 		$text = (string) file_get_contents( __DIR__ . '/guard.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$new  = self::guard() . '.' . wp_generate_password( 8, false );
 		$ok   = '' !== $text && strlen( $text ) === @file_put_contents( $new, $text ) && file_get_contents( $new ) === $text && rename( $new, self::guard() ); // phpcs:ignore WordPress
 		$ok || @unlink( $new ); // phpcs:ignore WordPress
 		return $ok;
+	}
+
+	/**
+	 * lane deletions-safe: take the guard away. Not while a plugin or theme is being deleted: then it is needed for that.
+	 */
+	public static function take_guard() {
+		if ( self::ours() && ! GuardNgin_Guard::away() ) {
+			@unlink( self::guard() ); // phpcs:ignore WordPress
+		}
+	}
+
+	/**
+	 * lane deletions-safe: a deletion is over. The guard goes, when no update needs it.
+	 */
+	public static function free_guard() {
+		foreach ( array( 'open', 'back', 'undone', 'done' ) as $name ) {
+			if ( is_file( GuardNgin_Guard::file( $name ) ) ) {
+				return;
+			}
+		}
+		is_file( GuardNgin_Guard::folder() . '/note' ) || self::take_guard();
 	}
 
 	/**
@@ -639,7 +660,7 @@ class GuardNgin_Window {
 	 */
 	private static function error() {
 		$open = GuardNgin_Guard::read( 'open' );
-		foreach ( array_reverse( explode( "\n", (string) @file_get_contents( GuardNgin_Guard::folder() . '/errors' ) ) ) as $line ) { // phpcs:ignore WordPress
+		foreach ( array_reverse( explode( "\n", (string) @file_get_contents( GuardNgin_Guard::folder() . '/errors.php' ) ) ) as $line ) { // phpcs:ignore WordPress
 			$x = json_decode( $line, true );
 			// A page of the update before can still have been running.
 			if ( $open && isset( $x['text'], $x['file'], $x['id'] ) && $x['id'] === $open['id'] ) {
@@ -782,7 +803,7 @@ class GuardNgin_Window {
 	 * @param string|null $why   Null = the request of the update was killed.
 	 */
 	private static function away( $state, $done, $why ) {
-		self::ours() && @unlink( self::guard() ); // phpcs:ignore WordPress
+		self::take_guard();
 		GuardNgin_Pack::clear( GuardNgin_Guard::folder() . '/' . $state['id'] );
 		self::step( 'cleared' );
 		@unlink( GuardNgin_Guard::file( $done ? 'done' : 'undone' ) ); // phpcs:ignore WordPress
@@ -802,7 +823,7 @@ class GuardNgin_Window {
 
 	/** The folder goes too: then no request has to look into it any more. */
 	private static function sweep() {
-		self::ours() && @unlink( self::guard() ); // phpcs:ignore WordPress
+		self::take_guard();
 		GuardNgin_Pack::clear( GuardNgin_Guard::folder() );
 		GuardNgin_Guard::release( 'lock' );
 	}

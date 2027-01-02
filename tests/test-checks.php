@@ -138,7 +138,7 @@ same( 'form fields', array( 'n' => 'IHTEST', 'e' => 'a@b.co', 's' => array( 'B' 
 same( 'form needs a file', 'The form needs a file.', GuardNgin_Check_Forms::fields( array( $tag( 'file*', 'f' ) ), 'a@b.co' ) );
 
 // Content.
-same( 'files in a page', array( '2026/01/a b.jpg', 'x.png' ), GuardNgin_Check_Content::files_in( '[x src="https://e.com/wp-content/uploads/2026/01/a%20b.jpg"] url(/wp-content/uploads/x.png)', '/wp-content/uploads' ) );
+same( 'files in a page', array( '2026/01/a b.jpg', 'x.png' ), GuardNgin_Check_Content::files_in( '[x src="https://www.example.com/wp-content/uploads/2026/01/a%20b.jpg"] url(/wp-content/uploads/x.png)', '/wp-content/uploads' ) );
 $GLOBALS['uploads'] = ABSPATH . 'wp-content/uploads-copy';
 $up = wp_get_upload_dir();
 @mkdir( $up['basedir'] . '/2026', 0755, true );

@@ -2,9 +2,9 @@
 /**
  * The points about what removed plugins left behind, for "Housekeeping". One for each plugin.
  *
- * - settings and timed jobs: GuardNgin deletes them by itself at night, when the plugin has been gone for 30 days.
- * - tables and folders: a person clicks once.
- * - somebody still names it, or nobody can say it: only shown.
+ * - nobody uses it: GuardNgin deletes it by itself at night, whoever removed the plugin (lane rests-self). Tables and folders after 7 days.
+ * - somebody still names it, nobody can say it, there is an open sign of a break-in, or a person put it back: only shown.
+ * - it cannot be copied, or a file is in it that the plugin did not write: a fact for our team.
  *
  * @package GuardNgin
  */
@@ -79,7 +79,7 @@ class GuardNgin_Clean_Look {
 	 *
 	 * @param string $slug Name in the list.
 	 * @param array  $has  See GuardNgin_Clean_Proof::found().
-	 * @return array The same, and stay: what it is => why it stays, and late, dark and where, see GuardNgin_Clean::late().
+	 * @return array The same, and stay: what it is => why it stays, and late and calm, see GuardNgin_Clean::late().
 	 */
 	private static function able( $slug, $has ) {
 		$has['stay'] = array();
@@ -196,7 +196,7 @@ class GuardNgin_Clean_Look {
 		}
 		$list = ' ' . implode( ' ', $list );
 		if ( ! array_filter( $n ) ) {
-			return $t::item( $id, 'info', $p['name'] . ' is gone, but it left something that GuardNgin does not touch', trim( $list ) ) + array( 'who' => 'team' );
+			return self::ours( $slug, $list );
 		}
 		if ( GuardNgin_Clean::runs( $slug ) ) {
 			return $t::item( $id, 'info', 'GuardNgin is cleaning up after ' . $p['name'], 'It goes on by itself, and the end is in History.' );
@@ -219,37 +219,57 @@ class GuardNgin_Clean_Look {
 		if ( $off && 'undone' === $off['why'] ) {
 			return $t::item( $id, 'info', $title, 'Somebody put this back on ' . wp_date( 'Y-m-d', $off['time'] ) . ', so GuardNgin does not delete it by itself.' . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? No plugin and no design here uses it. A copy stays for 30 days.' ); // join 1517: a person still has the button.
 		}
-		$since = GuardNgin_Clean::since( $slug );
-		$from  = ( $since ? $since : time() ) + GuardNgin_Clean::WAIT * DAY_IN_SECONDS;
-		// lane log: some folders go by themselves too.
-		$own   = GuardNgin_Clean_Proof::kept( $slug, 'folders' ) ? array() : array_values( array_intersect( $has['folders'], array_keys( GuardNgin_Clean_List::SAFE ) ) );
-		$small = $has['options'] || $has['jobs'];
-		$light = $small || $own;
-		$heavy = ( $has['tables'] && ! GuardNgin_Clean_Proof::kept( $slug, 'tables' ) ) || ( array_diff( $has['folders'], $own ) && ! GuardNgin_Clean_Proof::kept( $slug, 'folders' ) );
+		if ( $off && ! $off['until'] ) {
+			// lane rests-self: the try has shown that it does not fit into a copy, and the next one would show the same.
+			return self::ours( $slug, 'GuardNgin tried it on ' . wp_date( 'Y-m-d', $off['time'] ) . ': ' . $off['message'] . $list );
+		}
+		$stays = $has['tables'] && GuardNgin_Clean_Proof::kept( $slug, 'tables' );
+		if ( $stays ) {
+			$n['tables'] = 0;
+			if ( ! array_filter( $n ) ) {
+				return $t::item( $id, 'info', $title, 'Somebody ignores the point about tables of removed plugins, so they stay.' . $list );
+			}
+		}
+		// lane rests-self: all of it goes by itself, whoever removed the plugin.
+		$from  = GuardNgin_Clean_Proof::rest( GuardNgin_Clean::since( $slug ) );
 		$blind = array_key_exists( 'late', $has ) && null === $has['late'];
 		$late  = empty( $has['late'] ) ? array() : $has['late'];
-		$dark  = empty( $has['dark'] ) ? '' : ' For some or all of it, the time of the last change is not known.';
-		$why   = '';
-		foreach ( $own as $path ) {
-			$why .= ' That is safe for wp-content/' . $path . ': ' . GuardNgin_Clean_List::SAFE[ $path ] . '.';
+		$calm  = empty( $has['calm'] ) ? 0 : $has['calm'];
+		if ( ! $from && ! $calm && ! $late && ! $blind && ! $off && self::is_night() ) {
+			$why = '';
+			foreach ( $has['folders'] as $path ) {
+				$why .= isset( GuardNgin_Clean_List::SAFE[ $path ] ) ? ' In wp-content/' . $path . ': ' . GuardNgin_Clean_List::SAFE[ $path ] . '.' : '';
+			}
+			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes ' . self::count( $n ) . ' now, with a copy for 30 days.' . $why . $list, $fix );
 		}
-		// Somebody else may use the tables. Then the settings beside them do not go by themselves either.
-		if ( $light && ! $late && ! $blind && $from <= time() && self::is_night() && ! $off ) {
-			return $t::item( $id, 'fix', $title, 'No plugin, theme or loader file names it. GuardNgin deletes ' . implode( ' and ', array_filter( array( $small ? 'the settings and timed jobs' : '', $own ? ( 1 === count( $own ) ? 'the folder' : 'the folders' ) . ' wp-content/' . implode( ' and wp-content/', $own ) : '' ) ) ) . ' now, with a copy for 30 days.' . $why . $dark . $list, $fix );
+		$when = $from ? 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' : 'the next time it looks';
+		if ( $calm ) {
+			$from = $calm;
+			$when = 'from ' . wp_date( 'Y-m-d', $from ) . ' on. Another website can use the same tables or folders, so GuardNgin looks for ' . GuardNgin_Clean::CALM . ' days if somebody still writes into them';
 		}
-		if ( $heavy || ( $light && $late ) ) {
-			// Asked once for all of it. InnoDB forgets the times at each start, so for many websites nobody knows them.
-			$ask  = $late || $dark ? ' Is ' . $p['name'] . ' still installed somewhere that uses ' . $has['where'] . '? Then do not delete it.' : '';
-			$copy = 'GuardNgin makes a copy first, compares it, tests the website, and keeps the copy for 30 days, so Undo puts everything back.';
-			$late = $late ? ' After ' . $p['name'] . ' went: ' . $t::join( $late, 6 ) . '.' : '';
-			return $t::item( $id, 'ask', $title, 'No plugin, theme or loader file names it.' . $late . $dark . $ask . ' ' . $copy . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? No plugin and no design here uses it.' . $ask . ' A copy stays for 30 days.' );
+		if ( $late ) {
+			$when = 'from ' . wp_date( 'Y-m-d', $from ) . ' on. Somebody wrote into it after ' . $p['name'] . ' went, or the website was moved: ' . $t::join( $late, 6 ) . '. So it waits until nobody has done that for ' . GuardNgin_Clean::CALM . ' days';
 		}
-		if ( ! $light ) {
-			return $t::item( $id, 'info', $title, 'Somebody ignores the point about tables or folders of removed plugins, so they stay.' . $list );
+		if ( $off ) {
+			$from = max( $from, $off['until'] );
+			$when = 'when it tries again after ' . wp_date( 'Y-m-d', $from );
 		}
 		// fix-160-wait: the night of that day looks, not only the next complete round.
-		$next = $blind || ( $off && ! $off['until'] ) ? 0 : max( $from, $off ? $off['until'] : 0 );
-		return ( $next ? array( 'waits' => array( 'until' => $next ) ) : array() ) + $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . ( $from <= time() ? ( $off ? 'when it tries again after ' . wp_date( 'Y-m-d', max( time(), $off['until'] ) ) : 'the next time it looks' ) : 'from ' . wp_date( 'Y-m-d', $from ) . ' on, because the plugin may come back until then' ) . ', with a copy for 30 days.' . $dark . $list );
+		return ( $blind ? array() : array( 'waits' => array( 'until' => $from ) ) ) + $t::item( $id, 'info', $title, 'No plugin, theme or loader file names it. GuardNgin deletes it by itself at night, ' . $when . ', with a copy for 30 days.' . $list );
+	}
+
+	/**
+	 * lane rests-self. Something stays, and only our team can do something about it. It is no notice in wp-admin: the command line has it under
+	 * "team", and the report as a fact.
+	 *
+	 * @param string $slug Name in the list.
+	 * @param string $say  What stays, and why.
+	 * @return array Item.
+	 */
+	private static function ours( $slug, $say ) {
+		$name  = GuardNgin_Clean_List::one( $slug )['name'];
+		$facts = GuardNgin_Clean_Proof::kept( $slug ) ? array() : array( 'facts' => array( self::ID . $slug => $name . ' is gone, but it left something that GuardNgin does not touch' ) );
+		return GuardNgin_Tools::item( self::ID . $slug, 'ok', $name . ' is not on this website any more' ) + array( 'team' => trim( $say ) ) + $facts;
 	}
 
 	/**

@@ -710,6 +710,10 @@ $GLOBALS['asked'] = array();
 function wp_remote_get( $url, $args = array() ) {
 	$GLOBALS['asked'][]   = $url;
 	$GLOBALS['last_args'] = $args;
+	// lane deletions-safe: a request to the website comes past the guard, and that one tells that PHP has forgotten the folder.
+	if ( empty( $GLOBALS['past_guard'] ) && 0 === strpos( $url, home_url( '/' ) ) && is_file( WP_CONTENT_DIR . '/fatal-error-handler.php' ) && is_file( WP_CONTENT_DIR . '/guardngin/clean/away.php' ) ) {
+		touch( WP_CONTENT_DIR . '/guardngin/clean/fresh' );
+	}
 	// As in WordPress: when another plugin answers, nobody is told about it.
 	$r = apply_filters( 'pre_http_request', false, $args, $url );
 	if ( false === $r ) {
@@ -926,6 +930,10 @@ class Fake_Db {
 	}
 }
 $GLOBALS['wpdb'] = new Fake_Db();
+
+function wp_mkdir_p( $dir ) { // lane at-once: every repair makes the folder of its lock.
+	return is_dir( $dir ) || @mkdir( $dir, 0777, true );
+}
 
 /**
  * Does this write fail now? WordPress prints the error when errors are shown.

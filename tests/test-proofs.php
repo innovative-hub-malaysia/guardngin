@@ -35,7 +35,11 @@ group( 'calm: how many backups', static function () {
 		$GLOBALS['options'] = array( 'active_plugins' => array( 'updraftplus/updraftplus.php' ), 'updraft_backup_history' => $list, 'updraft_retain' => 4, 'updraft_retain_db' => 4, 'updraft_interval' => 'weekly', 'updraft_interval_database' => 'weekly' );
 		return array_column( GuardNgin_Check_Backup::run(), null, 'id' )['backup-number'];
 	};
+	$dir = GuardNgin_Tools::updraft_dir(); // Their files are here. In Google Drive alone nobody has seen them, see test-true.php.
+	is_dir( $dir ) || mkdir( $dir, 0777, true );
+	file_put_contents( "$dir/x", 'x' );
 	$i = $look( $list );
+	unlink( "$dir/x" );
 	same( 'backups: one number, and the days', array( 'ok', 'Complete backups: 3', 'Of 31 December 2026, 24 December 2026, 17 December 2026.' ), array( $i['status'], $i['title'], $i['detail'] ) );
 	same( 'backups: the setting is for our team', 'UpdraftPlus is set to keep 4 of the files and 4 of the database.', $i['team'] );
 	same( 'backups: not one of them', array( 'info', 'Complete backups: 0', '' ), array( ( $i = $look( array() ) )['status'], $i['title'], $i['detail'] ) );

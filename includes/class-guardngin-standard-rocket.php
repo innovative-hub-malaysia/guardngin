@@ -9,10 +9,9 @@
  * Every step is tested with the address that visitors use, because WP Rocket leaves an address with an unknown ending as it is. The page is
  * compared with the same page without WP Rocket (?nowprocket, an address that WP Rocket itself offers).
  *
- * What a browser does with the page nobody sees here. So the settings that change how a page comes together in the browser (only the CSS
- * that a page needs, and all that is done with JavaScript) have two buttons of their own, and a person looks at the website after it. What
- * else a visitor can see GuardNgin sets by itself only on a WP Rocket that nobody has set yet, one after the other. After that one point
- * asks somebody to look at the website once.
+ * GuardNgin sets all of it on every website and looks at it in every check, whoever has set it before (the owner, 2 January 2027). What a browser
+ * does with the page nobody sees here. So each step is tested alone, the report tells our team to look at the website once, and what a person
+ * takes back with Undo stays like that on this website.
  *
  * join 160: two settings are not here, because GuardNgin_Rocket_Own sets them on every website, with a look of its own before it: one file for
  * all CSS, and the missing sizes of images.
@@ -64,8 +63,8 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 	/** Option: time of the newest work that somebody has looked at. */
 	const LOOKED = 'guardngin_rocket_looked';
 
-	/** What a visitor can see, and GuardNgin sets by itself on a new WP Rocket. */
-	const SEEN = array( 'minify_concatenate_js', 'minify_css', 'delay_js', 'lazyload', 'lazyload_iframes', 'host_fonts_locally', 'auto_preload_fonts' );
+	/** What a visitor can see, and GuardNgin sets by itself. */
+	const SEEN = array( 'minify_concatenate_js', 'minify_css', 'delay_js', 'lazyload', 'lazyload_iframes', 'host_fonts_locally', 'auto_preload_fonts', 'remove_unused_css', 'minify_js', 'defer_all_js' );
 
 	/** The mark on a page that keeps WP Rocket from loading its JavaScript after the page. */
 	const KEEP = '_rocket_exclude_defer_all_js';
@@ -73,6 +72,16 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 	/** @return string */
 	public static function name() {
 		return 'WP Rocket';
+	}
+
+	/** @return bool The owner, 2 January 2027: like UpdraftPlus, whoever has set it. */
+	public static function firm() {
+		return true;
+	}
+
+	/** @return bool */
+	public static function visible() {
+		return true;
 	}
 
 	/** @return string */
@@ -135,16 +144,16 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 			// WP Rocket writes the address of the website into the files of the fonts. A browser does not load an http address on an https page.
 			'host_fonts_locally'      => array( 'want' => $https ? 1 : 0, 'kind' => 'new', 'words' => 'keep Google Fonts on the website itself', 'why' => $https ? 'The browser of the visitor does not have to ask Google.' : 'The address under Settings > General begins with http, so browsers do not load these fonts. Change the address to https first.' ),
 			'auto_preload_fonts'      => array( 'want' => $https ? 1 : 0, 'kind' => 'new', 'words' => 'load the fonts of the first part of a page early', 'why' => $https ? 'The text appears in the right font at once.' : 'The address under Settings > General begins with http. Change it to https first.' ),
-			'remove_unused_css'       => array( 'want' => 1, 'kind' => 'click', 'more' => 'css', 'step' => 'css', 'words' => 'load only the CSS that a page needs', 'why' => 'On most websites this makes the largest difference.' ),
-			'async_css'               => array( 'want' => 0, 'kind' => 'click', 'more' => 'css', 'step' => 'css', 'words' => 'load CSS after the page', 'why' => 'It does not work together with "only the CSS that a page needs".' ),
+			'remove_unused_css'       => array( 'want' => 1, 'kind' => 'new', 'step' => 'css', 'words' => 'load only the CSS that a page needs', 'why' => 'On most websites this makes the largest difference.' ),
+			'async_css'               => array( 'want' => 0, 'kind' => 'new', 'step' => 'css', 'words' => 'load CSS after the page', 'why' => 'It does not work together with "only the CSS that a page needs".' ),
 		);
 		if ( GuardNgin_Tools::divi() ) {
 			foreach ( self::DIVI as $name => $one ) {
-				$all[ $name ] = array( 'want' => 0, 'kind' => 'click', 'more' => 'css', 'step' => 'css', 'words' => 'Divi: ' . $one[0], 'why' => 'WP Rocket does this already.' );
+				$all[ $name ] = array( 'want' => 0, 'kind' => 'new', 'step' => 'css', 'words' => 'Divi: ' . $one[0], 'why' => 'WP Rocket does this already.' );
 			}
 		}
-		$all['minify_js']    = array( 'want' => 1, 'kind' => 'click', 'more' => 'js', 'words' => 'make JavaScript files smaller', 'why' => 'Pages load faster.' );
-		$all['defer_all_js'] = array( 'want' => 1, 'kind' => 'click', 'more' => 'js', 'step' => 'js', 'words' => 'load JavaScript after the page', 'why' => 'The text of a page appears sooner.' );
+		$all['minify_js']    = array( 'want' => 1, 'kind' => 'new', 'words' => 'make JavaScript files smaller', 'why' => 'Pages load faster.' );
+		$all['defer_all_js'] = array( 'want' => 1, 'kind' => 'new', 'words' => 'load JavaScript after the page', 'why' => 'The text of a page appears sooner.' );
 		foreach ( self::SINCE as $name => $version ) {
 			if ( ! array_key_exists( $name, $s ) && defined( 'WP_ROCKET_VERSION' ) && version_compare( WP_ROCKET_VERSION, $version, '<' ) ) {
 				unset( $all[ $name ] );
@@ -174,7 +183,7 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 		return 'speed:rocket';
 	}
 
-	/** @return array */
+	/** @return array No setting has one any more. History can hold lines of them, and their Undo needs the names. */
 	public static function buttons() {
 		return array(
 			'css' => array(
@@ -221,7 +230,7 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 		foreach ( array_intersect_key( self::settings(), $names ) as $s ) {
 			$words[] = $s['words'] . ( $s['want'] ? '' : ' (off)' );
 		}
-		return array( GuardNgin_Tools::item( 'standard-rocket-look', 'ask', 'GuardNgin has set WP Rocket: ' . wp_date( 'j F Y', end( $lines )['time'] ), 'Look at the home page, a slider, background images and one form, on a computer and on a phone. GuardNgin has tested the pages, but it cannot see what a browser shows. New is: ' . implode( ', ', $words ) . '. Something looks wrong? History has an Undo.', 'rocket-looked' ) + array( 'who' => 'team' ) );
+		return array( GuardNgin_Tools::item( 'standard-rocket-look', 'ask', 'GuardNgin has set WP Rocket: ' . wp_date( 'j F Y', end( $lines )['time'] ), 'Look at the home page, a slider, background images and one form, on a computer and on a phone. GuardNgin has tested the pages, but it cannot see what a browser shows. New is: ' . implode( ', ', $words ) . '. Something looks wrong? History has an Undo.', 'rocket-looked' ) + array( 'who' => 'team', 'fact' => true ) );
 	}
 
 	/**

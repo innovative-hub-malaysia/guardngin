@@ -24,11 +24,20 @@ class GuardNgin_Clean_Proof {
 	const WORKER = 'worker/init.php';
 	const LOADER = '0-worker.php';
 
-	/** Points of before. Who ignores one of them has decided to keep what is in it. */
-	const OLD_POINTS = array( 'tables' => 'house-old-tables', 'folders' => 'house-leftovers' );
+	/**
+	 * The point of before about tables. Who ignores it has decided to keep them. lane rests-self: not the one about folders, house-leftovers. It
+	 * had no other button, so "Ignore" was the only way to get rid of a point that nobody here could solve.
+	 */
+	const OLD_POINTS = array( 'tables' => 'house-old-tables' );
 
 	/** Largest file of code that is read. */
 	const FILE = 10 * MB_IN_BYTES;
+
+	/** lane deletions-safe: from larger code comments are not taken out, because that needs a hundred times its size. */
+	const BARE = 400 * KB_IN_BYTES;
+
+	/** lane deletions-safe: largest style or script that is read. */
+	const SHOWN = 2 * MB_IN_BYTES;
 
 	/** Endings of code, and of files without PHP. With another ending, such as .module or .class, it is code when there is PHP in it. */
 	const PHP  = 'php\d?|phtml|inc';
@@ -81,6 +90,19 @@ class GuardNgin_Clean_Proof {
 	}
 
 	/**
+	 * lane rests-self. From when on may what a plugin left go by itself? Somebody can delete a plugin and install it again a moment later, so it
+	 * rests for a day. That day is over when nothing was put into the folder of the plugins or taken out of it for so long.
+	 *
+	 * @param int $since Since when it is gone, see GuardNgin_Clean::since(). Tables and folders wait longer, see GuardNgin_Clean::late().
+	 * @return int Time. 0 = now.
+	 */
+	public static function rest( $since ) {
+		$from  = $since + DAY_IN_SECONDS;
+		$last  = $from > time() ? (int) GuardNgin_Sight::ask( 'filemtime', WP_PLUGIN_DIR ) : 0;
+		return $from > time() && ( ! $last || $last > time() - DAY_IN_SECONDS ) ? $from : 0;
+	}
+
+	/**
 	 * What is there of a plugin?
 	 *
 	 * @param string $slug  Name in the list.
@@ -122,7 +144,8 @@ class GuardNgin_Clean_Proof {
 			}
 		}
 		$out['jobs'] = array_values( $out['jobs'] );
-		foreach ( array_keys( $p['folders'] ) as $path ) {
+		// lane rests-self: a folder of ManageWP that is too large for a copy would hold back the plugin itself. It goes when that one is gone.
+		foreach ( GuardNgin_Clean_List::WORKER === $slug && GuardNgin_Sight::is_file( WP_PLUGIN_DIR . '/' . self::WORKER ) ? array() : array_keys( $p['folders'] ) as $path ) {
 			// Folders belong to all websites of a network. Only the first one looks after them.
 			if ( is_main_site() && ( GuardNgin_Sight::is_dir( WP_CONTENT_DIR . '/' . $path ) || GuardNgin_Sight::is_file( WP_CONTENT_DIR . '/' . $path ) ) ) { // lane cache-only: some leave a single file.
 				$out['folders'][] = $path;
@@ -344,6 +367,10 @@ class GuardNgin_Clean_Proof {
 			return;
 		}
 		$code = $any || preg_match( '~\.(?:' . self::PHP . ')$~i', $path );
+		if ( ! $code && preg_match( '~\.(?:css|js|json)$~i', $path ) ) {
+			self::shown( $s, $path );
+			return;
+		}
 		if ( ! $code && preg_match( '~\.(?:' . self::DATA . ')$~i', $path ) ) {
 			return;
 		}
@@ -364,6 +391,54 @@ class GuardNgin_Clean_Proof {
 			}
 		}
 		self::text( $s, $text, $who );
+	}
+
+	/**
+	 * lane deletions-safe: does a style, a script or a list of the active theme or of mu-plugins show a picture or a font out of the folder
+	 * that goes? Only an address into the folder counts. A very large file is a bundle of a build, and is not read.
+	 *
+	 * @param array  $s    Place.
+	 * @param string $path File.
+	 */
+	private static function shown( &$s, $path ) {
+		$find = array_filter( $s['find'], static function ( $f ) {
+			return ! empty( $f['whole']['shown'] );
+		} );
+		$who  = '';
+		foreach ( $find ? array( get_stylesheet(), get_template() ) : array() as $name ) {
+			foreach ( array_merge( array( WP_CONTENT_DIR . '/themes' ), isset( $GLOBALS['wp_theme_directories'] ) ? (array) $GLOBALS['wp_theme_directories'] : array() ) as $dir ) {
+				$who = 0 === strpos( $path, wp_normalize_path( $dir . '/' . $name ) . '/' ) ? 'the theme ' . $name : $who;
+			}
+		}
+		$who = $find && 0 === strpos( $path, wp_normalize_path( WPMU_PLUGIN_DIR ) . '/' ) ? GuardNgin_Tools::short( $path ) : $who;
+		if ( '' === $who || (int) GuardNgin_Sight::ask( 'filesize', $path ) > self::SHOWN ) {
+			return;
+		}
+		if ( ! GuardNgin_Sight::readable( $path ) ) {
+			$s['unread'] = GuardNgin_Tools::short( $path );
+			return;
+		}
+		$text = self::no_page( GuardNgin_Sight::text( $path ) );
+		foreach ( $find as $slug => $f ) {
+			$is = self::matches( $f['whole']['shown'], $text );
+			if ( null === $is ) {
+				$s['unread'] = $who;
+				return;
+			}
+			if ( $is ) {
+				$s['used'][ $slug ][ $who ] = 1;
+			}
+		}
+	}
+
+	/**
+	 * lane cache-only: the address of its page at wordpress.org is no file here. Divi names Speed Optimizer so.
+	 *
+	 * @param string $text Code.
+	 * @return string
+	 */
+	private static function no_page( $text ) {
+		return (string) preg_replace( '~\bwordpress\.org/(?:[a-z-]+/)?(?:plugins|themes)/[\w-]+/?~i', '', $text );
 	}
 
 	/**
@@ -425,23 +500,71 @@ class GuardNgin_Clean_Proof {
 	private static function folder( &$s, $text, $who, $slug ) {
 		$f    = $s['find'][ $slug ]['whole'];
 		$has  = false;
-		$text = (string) preg_replace( '~\bwordpress\.org/(?:[a-z-]+/)?plugins/[\w-]+/?~i', '', $text ); // lane cache-only: the address of its page there is no file. Divi names Speed Optimizer so.
+		$text = self::no_page( $text );
 		foreach ( $f['signs'] as $sign ) {
 			$has = $has || false !== stripos( $text, $sign );
 		}
 		$part = 0 === strpos( $who, 'the plugin ' ) ? 'plugin' : ( 0 === strpos( $who, 'the theme ' ) ? 'theme' : 'any' );
-		foreach ( $has && ! isset( $s['used'][ $slug ][ $who ] ) ? $f[ $part ] : array() as $rule ) {
-			$is = preg_match( $rule, $text );
-			if ( false === $is ) {
-				$s['unread'] = $who;
-				return false;
-			}
-			if ( $is ) {
-				$s['used'][ $slug ][ $who ] = 1;
-				break;
-			}
+		if ( ! $has || isset( $s['used'][ $slug ][ $who ] ) ) {
+			return true;
+		}
+		// lane deletions-safe: first with the comments, because that is fast. Only what is also found without them counts.
+		$is = self::matches( $f[ $part ], $text );
+		$is = $is && strlen( $text ) <= self::BARE ? self::matches( $f[ $part ], self::bare( $text, $who ) ) : $is;
+		if ( null === $is ) {
+			$s['unread'] = $who;
+			return false;
+		}
+		if ( $is ) {
+			$s['used'][ $slug ][ $who ] = 1;
 		}
 		return true;
+	}
+
+	/**
+	 * lane deletions-safe: does one of these rules fit?
+	 *
+	 * @param array  $rules See GuardNgin_Goes_Use::find().
+	 * @param string $text  Code.
+	 * @return bool|null Null = nobody can say it.
+	 */
+	private static function matches( $rules, $text ) {
+		foreach ( $rules as $rule ) {
+			foreach ( (array) $rule as $one ) {
+				$is = preg_match( $one, $text );
+				if ( false === $is ) {
+					return null;
+				}
+				if ( ! $is ) {
+					continue 2;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * lane deletions-safe: code without its comments.
+	 *
+	 * @param string $text Code.
+	 * @param string $who  Whose code.
+	 * @return string The same text when PHP cannot say what a comment is.
+	 */
+	private static function bare( $text, $who ) {
+		$add = false === strpos( $text, '<?' ) ? '<?php ' : '';
+		if ( '' !== $add && 0 !== strpos( $who, 'a snippet ' ) ) {
+			return (string) preg_replace( '~^[ \t]*[#;].*$~m', '', $text ); // .htaccess, php.ini.
+		}
+		if ( ! function_exists( 'token_get_all' ) ) {
+			return $text;
+		}
+		$out = '';
+		foreach ( token_get_all( $add . $text ) as $one ) {
+			// PHP 7.4 takes an attribute for a comment, and there can be code behind it.
+			$out .= is_array( $one ) ? ( in_array( $one[0], array( T_COMMENT, T_DOC_COMMENT ), true ) && 0 !== strpos( $one[1], '#[' ) ? ' ' : $one[1] ) : $one;
+		}
+		return $out;
 	}
 
 	/**

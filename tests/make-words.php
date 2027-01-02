@@ -28,6 +28,8 @@ const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'updates-hole-*
 	'php-memory (full)',
 	// lane 155
 	'errors-php-now (now and then)',
+	// lane at-once
+	'errors-timer-late',
 );
 
 /** "Senior, at once", and still no sign of a break-in. Every other one is a sign. */
@@ -39,6 +41,8 @@ const GN_DARK = array( /* lane 170 */ 'security-home-page (own)', 'content-slow 
 	'hacked-google (broke)',
 	// join 160
 	'security-ad-links (unread)', 'standard-*-dark', 'law-not-read',
+	// lane true-points
+	'backup-complete (far)', 'backup-number (far)', 'errors-php (deaf)', 'files-plugins (none)',
 );
 
 /**

@@ -23,6 +23,15 @@
  *   undone.php, done.php  Closed. GuardNgin writes it into History and deletes everything here.
  *   fresh     PHP has forgotten the files of the new version.
  *
+ * The same file looks after a plugin or theme that GuardNgin deletes (lane deletions-safe). That takes several requests, and the website
+ * stays open: nobody should use the folder any more. So here it is the other way round. Nothing happens by itself, and the folder comes
+ * back when a request ends with an error before WordPress is loaded, or when the error names the folder, or after a day. Then wp-cron does not work either,
+ * and nobody else could bring it back. Files in wp-content/guardngin/clean, see GuardNgin_Clean_Guard:
+ *   away.php  The folder is moved aside, and not deleted yet. It holds the old and the new place.
+ *   home.php  This file has brought it back.
+ *   fresh     The website does not use the files any more that PHP still had in its memory. Before that, no look at a page counts.
+ *   door      Held while the folder changes its place.
+ *
  * @package GuardNgin
  */
 
@@ -36,6 +45,13 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 
 		/** Below wp-content. */
 		const FOLDER = '/guardngin/update';
+
+		/** lane deletions-safe: the same for a plugin or theme that is deleted, and before it the name of a file in it that no server runs. */
+		const CLEAN = '/guardngin/clean';
+		const SHUT  = 'gn-off-';
+
+		/** Seconds for a deletion. Then nobody works on it any more, such as when GuardNgin itself was deleted, and the folder comes back by itself. */
+		const STALE = 86400;
 
 		/** First line of a file with data: nobody can read it from outside. */
 		const HEAD = "<?php exit; ?>\n";
@@ -58,7 +74,7 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 		/**
 		 * For a test request.
 		 *
-		 * @param array $state Update.
+		 * @param array $state Update, or what away() gives.
 		 */
 		private function __construct( $state ) {
 			$this->state = $state;
@@ -80,9 +96,149 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 		 */
 		public static function start() {
 			try {
-				return self::look();
+				$is = self::look();
 			} catch ( Throwable $e ) {
+				$is = null;
+			}
+			$away = $is ? null : self::away();
+			// Who works on it holds the door. Read again behind it: it can have gone on a moment ago.
+			if ( $away && $away['time'] < time() - self::STALE && self::hold( 'clean' ) ) {
+				$away = self::away();
+				if ( $away && $away['time'] < time() - self::STALE && self::home( $away['id'] ) ) {
+					$away = null; // The next request takes this file away, see leave().
+				}
+				self::release( 'clean' );
+			}
+			$away && self::unlearn( $away );
+			return $away ? new self( $away ) : $is;
+		}
+
+		/**
+		 * lane deletions-safe: the folders of a plugin or theme that is being deleted.
+		 *
+		 * @param string $name away or home.
+		 * @return array|null id, time, things: list of: where it is, where it was.
+		 */
+		public static function away( $name = 'away' ) {
+			clearstatcache();
+			$file = WP_CONTENT_DIR . self::CLEAN . '/' . $name . '.php';
+			$text = is_file( $file ) ? (string) @file_get_contents( $file ) : ''; // phpcs:ignore WordPress
+			$all  = 0 === strpos( $text, self::HEAD ) ? json_decode( substr( $text, strlen( self::HEAD ) ), true ) : null;
+			if ( ! isset( $all['id'], $all['time'], $all['things'] ) || ! is_string( $all['id'] ) || ! preg_match( '~^\w+$~D', $all['id'] ) || ! is_array( $all['things'] ) || ! $all['things'] ) {
 				return null;
+			}
+			foreach ( $all['things'] as $x ) {
+				if ( ! isset( $x[0], $x[1] ) || ! is_string( $x[0] ) || ! is_string( $x[1] ) || '' === $x[1] || false !== strpos( $x[0] . $x[1], '..' ) || 0 !== strpos( $x[0], WP_CONTENT_DIR . self::CLEAN . '/old-' . $all['id'] . '-' ) ) {
+					return null;
+				}
+			}
+			return $all;
+		}
+
+		/**
+		 * lane deletions-safe: PHP can go on for a while with files in its memory that are not there any more, and then every page looks
+		 * good. The command line has a memory of its own, so a request to the website does it.
+		 *
+		 * @param array $x See away().
+		 */
+		private static function unlearn( $x ) {
+			$done = WP_CONTENT_DIR . self::CLEAN . '/fresh';
+			if ( 'cli' === PHP_SAPI || is_file( $done ) ) {
+				return;
+			}
+			$on   = (bool) ini_get( 'opcache.enable' );
+			$sure = ! $on || ( function_exists( 'opcache_invalidate' ) && function_exists( 'opcache_is_script_cached' ) && ! ini_get( 'opcache.restrict_api' ) );
+			$time = $x['time'];
+			foreach ( $x['things'] as $t ) {
+				if ( file_exists( $t[1] ) || ! file_exists( $t[0] ) ) {
+					return; // It is moved at this moment, and PHP could learn a file again.
+				}
+				$time = max( $time, (int) filectime( $t[0] ) );
+				$all  = $on && $sure ? ( is_dir( $t[0] ) ? new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $t[0], FilesystemIterator::SKIP_DOTS ) ) : array( $t[0] => 1 ) ) : array();
+				foreach ( $all as $path => $file ) {
+					$name = basename( $path );
+					$name = 0 === strpos( $name, self::SHUT ) ? strtr( substr( $name, strlen( self::SHUT ) ), array( '%25' => '%', '%2E' => '.' ) ) : $name;
+					$real = is_dir( $t[0] ) ? $t[1] . substr( dirname( $path ), strlen( $t[0] ) ) . '/' . $name : $t[1];
+					if ( '.php' === strtolower( substr( $real, -4 ) ) ) {
+						$sure = ( ! @opcache_is_script_cached( $real ) || @opcache_invalidate( $real, true ) ) && $sure; // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a hosting company can forbid it, and PHP 7.4 does it only for a file that is there.
+					}
+				}
+			}
+			// Else PHP looks by itself again after some seconds, when it looks at all.
+			if ( $sure || ( ini_get( 'opcache.validate_timestamps' ) && time() > $time + 2 + (int) ini_get( 'opcache.revalidate_freq' ) ) ) {
+				touch( $done );
+			}
+		}
+
+		/**
+		 * lane deletions-safe: a folder that is being deleted comes back. Can be done again when it was killed in the middle.
+		 *
+		 * @param string $id Deletion.
+		 * @return bool Is it at its place?
+		 */
+		public static function home( $id ) {
+			if ( ! self::hold( 'clean', true ) ) {
+				return false;
+			}
+			$x  = self::away();
+			$ok = true;
+			if ( $x && $id === $x['id'] ) {
+				foreach ( $x['things'] as $t ) {
+					// Is something else there now? That one stays, and a person hears of it.
+					$ok = ( ! file_exists( $t[0] ) || file_exists( $t[1] ) || ( self::names( $t[0] ) && rename( $t[0], $t[1] ) ) ) && $ok;
+				}
+				$ok = $ok && rename( WP_CONTENT_DIR . self::CLEAN . '/away.php', WP_CONTENT_DIR . self::CLEAN . '/home.php' );
+			} else {
+				$x  = self::away( 'home' ); // Another request did it a moment ago. Or GuardNgin is ready with the tests, and it goes.
+				$ok = $x && $id === $x['id'];
+			}
+			self::release( 'clean' );
+			return $ok;
+		}
+
+		/**
+		 * lane deletions-safe: the files get their real names again, as GuardNgin_Clean_Files does it.
+		 *
+		 * @param string $dir Folder, or one file.
+		 * @return bool
+		 */
+		private static function names( $dir ) {
+			foreach ( is_dir( $dir ) ? array_diff( (array) scandir( $dir ), array( '.', '..' ) ) : array() as $name ) {
+				$name = (string) $name;
+				if ( is_dir( $dir . '/' . $name ) ) {
+					if ( is_link( $dir . '/' . $name ) || ! self::names( $dir . '/' . $name ) ) {
+						return false;
+					}
+				} elseif ( 0 === strpos( $name, self::SHUT ) ) {
+					$real = strtr( substr( $name, strlen( self::SHUT ) ), array( '%25' => '%', '%2E' => '.' ) );
+					if ( file_exists( $dir . '/' . $real ) || ! rename( $dir . '/' . $name, $dir . '/' . $real ) ) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		/**
+		 * lane deletions-safe: end of a request while a plugin or theme is being deleted.
+		 */
+		private function deleted() {
+			$e = error_get_last();
+			if ( $e && in_array( $e['type'], self::FATAL, true ) ) {
+				$say    = str_replace( '\\', '/', $e['message'] . ' ' . $e['file'] );
+				$loaded = function_exists( 'did_action' ) && did_action( 'wp_loaded' ) && ! doing_action( 'wp_loaded' );
+				foreach ( $loaded ? $this->state['things'] : array() as $t ) {
+					$loaded = $loaded && false === strpos( $say, '/' . basename( dirname( $t[1] ) ) . '/' . basename( $t[1] ) . ( strpos( basename( $t[1] ), '.php' ) ? '' : '/' ) );
+				}
+				if ( ! $loaded && self::home( $this->state['id'] ) && 'cli' !== PHP_SAPI ) {
+					while ( ob_get_level() && @ob_end_clean() ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors -- a part of the page that broke.
+						continue;
+					}
+					self::close_door(); // The next request works again.
+				}
+			}
+			if ( class_exists( 'WP_Fatal_Error_Handler' ) ) {
+				( new WP_Fatal_Error_Handler() )->handle(); // For everything else WordPress does what it always does.
 			}
 		}
 
@@ -193,6 +349,10 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 
 		/** End of a test request: say when it ended with an error. No email of WordPress for it. */
 		public function handle() {
+			if ( isset( $this->state['things'] ) ) {
+				$this->deleted();
+				return;
+			}
 			$e = error_get_last();
 			if ( ! $e || ! in_array( $e['type'], self::FATAL, true ) ) {
 				return;
@@ -206,7 +366,8 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 				'line' => (int) $e['line'],
 				'own'  => 0 === strpos( $file, str_replace( '\\', '/', $this->state['path'] ) . '/' ),
 			);
-			@file_put_contents( self::folder() . '/errors', json_encode( $say, JSON_PARTIAL_OUTPUT_ON_ERROR ) . "\n", FILE_APPEND ); // phpcs:ignore WordPress -- WordPress may not be loaded.
+			$list = self::folder() . '/errors.php'; // Nobody can read it from outside, also where the server does not know .htaccess.
+			@file_put_contents( $list, ( is_file( $list ) ? '' : self::HEAD ) . json_encode( $say, JSON_PARTIAL_OUTPUT_ON_ERROR ) . "\n", FILE_APPEND ); // phpcs:ignore WordPress -- WordPress may not be loaded.
 			if ( ! headers_sent() ) {
 				header( 'X-GuardNgin-Fatal: yes' );
 				self::code( 500 );
@@ -315,7 +476,7 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 		/**
 		 * Take a lock, without waiting. It stays until this request ends, however it ends.
 		 *
-		 * @param string $name lock, door or data.
+		 * @param string $name lock, door or data. Or clean: the door of a deletion.
 		 * @param bool   $wait Wait for it?
 		 * @return bool
 		 */
@@ -323,7 +484,7 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 			if ( isset( self::$held[ $name ] ) ) {
 				return true;
 			}
-			$h = @fopen( self::folder() . '/' . $name, 'c' ); // phpcs:ignore WordPress
+			$h = @fopen( 'clean' === $name ? WP_CONTENT_DIR . self::CLEAN . '/door' : self::folder() . '/' . $name, 'c' ); // phpcs:ignore WordPress
 			if ( ! $h || ! flock( $h, $wait ? LOCK_EX : LOCK_EX | LOCK_NB ) ) {
 				return false;
 			}
@@ -472,6 +633,9 @@ if ( ! class_exists( 'GuardNgin_Guard', false ) ) {
 
 		/** Nothing is open: this file goes. Only the copy in wp-content, never the one in the plugin. */
 		private static function leave() {
+			if ( self::away() ) {
+				return; // lane deletions-safe
+			}
 			if ( WP_CONTENT_DIR . '/fatal-error-handler.php' === __FILE__ || realpath( WP_CONTENT_DIR . '/fatal-error-handler.php' ) === __FILE__ ) {
 				@unlink( __FILE__ ); // phpcs:ignore WordPress
 			}

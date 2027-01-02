@@ -1072,3 +1072,32 @@ group( 'email: another mail server', static function () {
 	same( 'mail: not more than three, and they stay small', array( 3, false ), array( count( get_option( $O ) ), isset( get_option( $O )['c.example.net']['before']['before'] ) ) );
 	unset( $GLOBALS['options'][ $O ], $GLOBALS['home'] );
 } );
+
+group( 'lock: the request in which GuardNgin updates itself', static function () {
+	// The lock of 1.7.4 is loaded, and it has no alone(). These four files are loaded after it, and they are new.
+	if ( ! class_exists( 'Small_Lock_Before', false ) ) {
+		eval( 'class Small_Lock_Before {} class Small_Lock_Now { public static function alone( $do, $busy ) { return "alone " . $do(); } public static function __callStatic( $name, $args ) { return array(); } }' ); // phpcs:ignore Squiz.PHP.Eval
+	}
+	$all = array( 'tidy' => array( 'ask_again', 'close', 'finish_folders', 'open' ), 'cache-rule' => array( 'close', 'open' ), 'aios-copies' => array( 'close', 'finish', 'open' ), 'leftovers' => array( 'delete', 'undo' ) );
+	foreach ( $all as $file => $methods ) {
+		$code = file_get_contents( GUARDNGIN_DIR . "includes/class-guardngin-$file.php" );
+		same( "lock: $file, every one that takes it", count( $methods ), substr_count( $code, 'return GuardNgin_Lock::alone(' ) );
+		foreach ( array( 'Before', 'Now' ) as $lock ) {
+			$class = 'Small_' . str_replace( '-', '_', $file ) . '_' . $lock;
+			// The same code with another lock. What it does with the lock gives back only its name.
+			$text = preg_replace( array( '~^<\?php~', '~\b__DIR__\b~', '~^class \w+ \{~m', '~private static function (\w+_alone)\(~', '~\bGuardNgin_Lock\b~' ), array( '', var_export( GUARDNGIN_DIR . 'includes', true ), "class $class { public static function __callStatic( \$name, \$args ) { return \$name; }", 'private static function real_$1(', "Small_Lock_$lock" ), $code );
+			class_exists( $class, false ) || eval( $text ); // phpcs:ignore Squiz.PHP.Eval
+			$is = array();
+			foreach ( $methods as $name ) {
+				try {
+					$is[] = $class::$name( ...( 'delete' === $name || 'close' === $name ? array() : ( 0 === strpos( $name, 'finish' ) ? array( array(), array(), false ) : array( 'ask_again' === $name ? 'x' : array() ) ) ) );
+				} catch ( Error $e ) {
+					$is[] = $e->getMessage();
+				}
+			}
+			same( "lock: $file, " . ( 'Now' === $lock ? 'with the lock' : 'without it the work is done all the same' ), array_map( static function ( $name ) use ( $lock ) {
+				return ( 'Now' === $lock ? 'alone ' : '' ) . $name . '_alone';
+			}, $methods ), $is );
+		}
+	}
+} );

@@ -198,7 +198,9 @@ function folders() {
 	for ( $n = 0; $n < 200; $n++ ) {
 		$out = GuardNgin_Check_Housekeeping::leftovers_left( $job );
 		if ( null !== $out ) {
-			return $out[0]['id'] . ' ' . $out[0]['status'] . ' ' . $out[0]['title'] . ' | ' . $out[0]['detail'];
+			// lane rests-self: what only our team can solve is a fact, and no notice.
+			$team = isset( $out[0]['team'] ) ? ' | team: ' . implode( array_keys( $out[0]['facts'] ) ) . ' ' . implode( $out[0]['facts'] ) . ' | ' . $out[0]['team'] : '';
+			return $out[0]['id'] . ' ' . $out[0]['status'] . ' ' . $out[0]['title'] . ' | ' . $out[0]['detail'] . $team;
 		}
 	}
 	return 'never ends';
@@ -223,19 +225,19 @@ group( 'folders: who uses them', static function () {
 		$make( array( $name ), array( "plugins/$plugin/a.php" => '<?php' ) );
 		same( "folders: $name of $plugin", $none, folders() );
 		$make( array( $name ) );
-		same( "folders: $name of nobody", "house-leftovers ask Left behind by old plugins or the hosting: 1 | $name. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it.", folders() );
+		same( "folders: $name of nobody", "house-leftovers ok No leftovers that GuardNgin has to clean up |  | team: house-leftovers Left behind by old plugins or the hosting: 1 | $name. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it.", folders() );
 		$drop( array( $name ) );
 	}
 
 	$two = array( 'wflogs', 'ai1wm-backups', 'themes-old' );
 	foreach ( array( 'plugins/renamed/a.php' => "WP_CONTENT_DIR . '/wflogs/'", 'mu-plugins/a.php' => '"$dir/wflogs"', 'themes/x/functions.php' => "define( 'LOGS', 'wflogs' );", 'object-cache.php' => '"{$dir}wflogs/x"' ) as $file => $text ) {
 		$make( $two, array( $file => '<?php ' . $text ) );
-		same( "folders: named in $file", 'house-leftovers ask Left behind by old plugins or the hosting: 2 | ai1wm-backups, themes-old. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. In use, because a plugin or theme here names them: wflogs.', folders() );
+		same( "folders: named in $file", 'house-leftovers info No leftovers that GuardNgin has to clean up | In use, because a plugin or theme here names them: wflogs. | team: house-leftovers Left behind by old plugins or the hosting: 2 | ai1wm-backups, themes-old. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it.', folders() );
 		$drop( $two );
 		is_file( WP_CONTENT_DIR . '/object-cache.php' ) && unlink( WP_CONTENT_DIR . '/object-cache.php' );
 	}
 	$make( array( 'wflogs' ), array( 'plugins/x/a.php' => "'my-wflogs' '/wflogs2' '/wflogs-x' WFLOGS" ) );
-	same( 'folders: another name is not this one', 0, strpos( folders(), 'house-leftovers ask ' ) );
+	same( 'folders: another name is not this one', 0, strpos( folders(), 'house-leftovers ok No leftovers that GuardNgin has to clean up |  | team: ' ) );
 	$make( array( 'wflogs' ), array( 'plugins/x/a.php' => "'wflogs'" ) );
 	same( 'folders: all are in use', 'house-leftovers info No leftovers that nothing uses | In use, because a plugin or theme here names them: wflogs.', folders() );
 
@@ -254,7 +256,7 @@ group( 'folders: who uses them', static function () {
 	$first = GuardNgin_Check_Housekeeping::leftovers_left( new GuardNgin_Job() );
 	$say   = folders();
 	GuardNgin_Job::clock( null );
-	same( 'folders: in pieces', array( null, 1 ), array( $first, preg_match( '~: 1 \| managewp\. .* names them: wflogs\.$~', $say ) ) );
+	same( 'folders: in pieces', array( null, 1 ), array( $first, preg_match( '~ names them: wflogs\. .*: 1 \| managewp\. ~', $say ) ) );
 	$drop( array( 'wflogs', 'managewp' ) );
 } );
 

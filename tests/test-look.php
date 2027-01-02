@@ -901,6 +901,58 @@ group( 'look: when the next check is', static function () {
 	$GLOBALS['cron'] = $keep;
 } );
 
+group( 'look: the timer does not run, so no check comes', static function () { // lane at-once
+	$S     = 'GuardNgin_Schedule';
+	$C     = 'GuardNgin_Clock';
+	$keep  = isset( $GLOBALS['cron'] ) ? $GLOBALS['cron'] : array();
+	$title = 'GuardNgin has not checked this website since ';
+	$begin = static function ( $days, $last, $seen = 600 ) use ( $C ) {
+		foreach ( array( GuardNgin_Runner::HISTORY, GuardNgin_Results::ROUND, $C::LAST ) as $name ) {
+			delete_option( $name );
+		}
+		$GLOBALS['cron'] = array( $C::HOOK => time() - (int) ( $days * DAY_IN_SECONDS ) );
+		update_option( $C::LAST, array_filter( array( 'daily' => $last ? time() - $last * DAY_IN_SECONDS : 0, 'late' => $seen ? time() - $seen : 0 ) ) );
+	};
+	$board = static function () {
+		$t = 'GuardNgin_Tools';
+		return gn_board( $t::item( 'errors-timer', 'ask', 'The timer of WordPress is late: 9 days' ) );
+	};
+	$begin( 3, 4 );
+	$html = $board();
+	$day  = wp_date( 'j F Y', time() - 4 * DAY_IN_SECONDS );
+	same( 'late: one point, under "Needs you now", and errors-timer is not beside it', array( 1, 1, 0 ), array( preg_match( '~>Needs you now<.*' . $title . $day . '~s', $html ), substr_count( $html, '>1 thing to do</h1>' ), substr_count( $html, 'Jobs that should run by themselves' ) ) );
+	same( 'late: what it means, and the step', array( true, true ), array( false !== strpos( $html, 'The timer of this website does not run, so nothing is checked, repaired or updated.' ), false !== strpos( $html, 'Need help?' ) ) );
+	same( 'late: its row', array( true, true, 'Press **Need help?** and tell us.' ), array( GuardNgin_Words::look( 'errors-timer-late', $title . $day )['known'], GuardNgin_Words::look( 'errors-timer-late', $title . $day )['now'], GuardNgin_Words::look( 'errors-timer-late', $title . $day )['steps'][0]['text'] ) );
+	same( 'late: nothing technical for the owner', 0, preg_match( '~DISABLE_WP_CRON|wp-cron~', $html ) );
+	same( 'late: the line at the top', array( 1, 0 ), array( substr_count( $html, 'The next check is late: the timer of this website does not run.' ), substr_count( $html, 'starts now' ) ) );
+	same( 'late: the technical part for the team', 'Ask the hosting company for a cron job that opens wp-cron.php of this website every 15 minutes.', $S::late()['team'] );
+	same( 'late: it is not kept in the results', false, strpos( serialize( get_option( GuardNgin_Runner::RESULTS ) ), 'errors-timer-late' ) );
+	$GLOBALS['cron'][ $C::HOOK ] = time() + 3600;
+	same( 'late: the timer runs again, it is gone', 0, substr_count( $board(), $title ) );
+	$begin( 1.9, 4 );
+	same( 'late: not before two days', array( null, 'The next check starts now.' ), array( $S::late(), $S::words() ) );
+	$begin( 3, 4, 0 );
+	same( 'late: nobody visited the website, and this visit wakes the timer', array( null, 'The next check starts now.', true ), array( $S::late(), $S::words(), $C::last( 'late' ) >= time() - 5 ) );
+	same( 'late: five minutes later it is true', $title . $day, $S::late( time() + 400 )['title'] );
+	$begin( 3, 4, 20 * DAY_IN_SECONDS );
+	same( 'late: the note of another time does not count', null, $S::late() );
+	$begin( 3, 0 );
+	same( 'late: there was never a check', $title . wp_date( 'j F Y', time() - 3 * DAY_IN_SECONDS ), $S::late()['title'] );
+	$begin( 0, 0 );
+	same( 'late: GuardNgin has just come', null, $S::late() );
+	$begin( 3, 4 );
+	update_option( GuardNgin_Runner::HISTORY, array( array( 'time' => time() - 3600, 'kind' => '', 'counts' => array(), 'problems' => array(), 'new' => array(), 'solved' => array() ) ) );
+	same( 'late: a person has checked it, then only the line at the top says it', array( null, $S::DEAF ), array( $S::late(), $S::words() ) );
+	$begin( 3, 4 );
+	update_option( GuardNgin_Results::ROUND, array( 'kind' => 'weekly', 'started' => time() - 60, 'on' => time() - 10, 'stage' => 'check', 'todo' => array( 'php' ), 'again' => array() ) );
+	same( 'late: a round is at work', null, $S::late() );
+	delete_option( GuardNgin_Results::ROUND );
+	delete_option( GuardNgin_Runner::HISTORY );
+	delete_option( GuardNgin_Runner::RESULTS );
+	delete_option( $C::LAST );
+	$GLOBALS['cron'] = $keep;
+} );
+
 // lane law.
 group( 'look: company details and privacy', static function () {
 	$t    = 'GuardNgin_Tools';

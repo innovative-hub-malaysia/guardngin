@@ -190,6 +190,9 @@ class GuardNgin_Clean_Files {
 			if ( ! is_array( $names ) ) {
 				return 'GuardNgin may not read all of it';
 			}
+			if ( 0700 !== ( fileperms( $dir . '/' . $in ) & 0700 ) ) {
+				return 'a folder in it is locked against changes'; // fill() could not make it again as it was.
+			}
 			foreach ( array_diff( $names, array( '.', '..' ) ) as $name ) {
 				$name = (string) $name;
 				$full = $dir . '/' . $in . $name;
@@ -295,7 +298,10 @@ class GuardNgin_Clean_Files {
 	 * @return bool
 	 */
 	public static function fill( $dir, $raw ) {
-		$all = unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$all    = unserialize( $raw, array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$rights = static function ( $path, $mode ) {
+			@chmod( $path, $mode ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+		};
 		foreach ( is_array( $all ) ? $all : array( null ) as $one ) {
 			$path = isset( $one[0] ) ? $one[0] : '..';
 			if ( preg_match( '~(?:^|/)\.\.(?:/|$)|\0~', $path ) ) {
@@ -306,13 +312,14 @@ class GuardNgin_Clean_Files {
 				if ( ! is_dir( $full ) && ! @mkdir( $full, 0755 ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 					return false;
 				}
-				// Never less than what GuardNgin needs to go on writing in it. The right value comes at the end, see rights().
-				@chmod( $full, $one[1] | 0700 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+				// Never less than what GuardNgin needs to go on writing in it. One with less is never copied, see paths().
+				$rights( $full, $one[1] | 0700 );
 				continue;
 			}
 			if ( '' !== $path && self::is_aside( $dir ) ) {
 				$full = dirname( $full ) . '/' . self::closed( basename( $full ) ); // lane 156: also while it is built for Undo.
 			}
+			is_file( $full ) && $rights( $full, $one[1] | 0200 ); // Its first part can have made it read-only.
 			$h = @fopen( $full, 'c+b' ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 			if ( ! $h ) {
 				return false;
@@ -323,7 +330,7 @@ class GuardNgin_Clean_Files {
 			if ( ! $ok ) {
 				return false;
 			}
-			@chmod( $full, $one[1] ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
+			$rights( $full, $one[1] );
 			@touch( $full, $one[2] ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
 		}
 		return is_array( $all );

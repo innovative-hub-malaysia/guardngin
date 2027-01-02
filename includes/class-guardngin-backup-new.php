@@ -171,12 +171,12 @@ class GuardNgin_Backup_New {
 	 * Is UpdraftPlus making a backup at the moment? Between its requests it has a timer. That one has values of its own (the number of the
 	 * next request and the name of the backup), so wp_next_scheduled() without them never finds it.
 	 *
+	 * @param int $old So many seconds late, and it is no sign of life any more.
 	 * @return bool
 	 */
-	public static function is_running() {
+	public static function is_running( $old = DAY_IN_SECONDS ) {
 		foreach ( (array) _get_cron_array() as $time => $hooks ) {
-			// An old one that was never called is no sign of life.
-			if ( is_array( $hooks ) && isset( $hooks['updraft_backup_resume'] ) && $time > time() - DAY_IN_SECONDS ) {
+			if ( is_array( $hooks ) && isset( $hooks['updraft_backup_resume'] ) && $time > time() - $old ) {
 				return true;
 			}
 		}

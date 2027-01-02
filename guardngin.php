@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.7.4
+ * Version:           1.7.5
  * Requires at least: 6.2
  * Requires PHP:      8.3
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.7.4' );
+define( 'GUARDNGIN_VERSION', '1.7.5' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -247,14 +247,6 @@ foreach ( array( 'activated_plugin', 'deactivated_plugin', 'switch_theme' ) as $
 	} ), 10, 3 );
 }
 unset( $guardngin_name );
-// When PHP was killed while GuardNgin measured the space for a new backup, its large file can still be there. Every timer looks first.
-foreach ( array( GuardNgin_Schedule::HOOK, GuardNgin_Schedule::PART, GuardNgin_Schedule::FIX_OPEN ) as $guardngin_timer ) {
-	add_action( $guardngin_timer, GuardNgin_Quiet::hook( static function () {
-		guardngin_load_checks();
-		GuardNgin_Backup_New::sweep();
-	} ), 1 );
-}
-unset( $guardngin_timer );
 // end of lane 156.
 
 // lane 170. The page for planned work: while it is off, nothing is loaded for it. WordPress has loaded these options in any case.

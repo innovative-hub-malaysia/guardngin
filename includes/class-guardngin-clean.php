@@ -31,7 +31,7 @@ foreach ( array( 'timer', 'list', 'copy', 'files', 'proof', 'look', 'moved' ) as
 }
 require_once __DIR__ . '/class-guardngin-clean-now.php'; // lane clean-progress
 // lane 156
-foreach ( array( 'goes', 'goes-use', 'goes-backup', 'goes-set', 'goes-own' /* lane resmush */, 'goes-page' /* lane sitemap-page */, 'redirect-auto' ) as $guardngin_file ) {
+foreach ( array( 'goes', 'goes-use', 'goes-backup', 'goes-set', 'goes-own' /* lane resmush */, 'goes-page' /* lane sitemap-page */, 'clean-guard' /* lane deletions-safe */, 'redirect-auto' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 
@@ -46,13 +46,21 @@ class GuardNgin_Clean {
 	/** Option: plugin of the list => when GuardNgin saw for the first time that it is gone. */
 	const SEEN = 'guardngin_clean_seen';
 
+	/**
+	 * Option: plugin of the list => table => print and its time. Of a table for which the database does not say when somebody wrote into it, see
+	 * marks(). So many tables for each plugin.
+	 */
+	const PRINTS = 'guardngin_clean_prints';
+	const PRINTED = 1000;
 
 	/** Option: somebody decided to keep ManageWP, and when. */
 	const KEEP = 'guardngin_managewp_keep';
 
-	/** Days until settings and timed jobs of a removed plugin go by themselves, and days that a copy stays. */
-	const WAIT = 30;
+	/** Days that a copy stays. */
 	const DAYS = 30;
+
+	/** lane rests-self: so many days tables and folders wait, and so many days nobody may have written into them. See late(). */
+	const CALM = 7;
 
 	/** The most that one job copies: before it is packed, and packed. And all copies together. */
 	const RAW    = 200 * MB_IN_BYTES;
@@ -83,6 +91,12 @@ class GuardNgin_Clean {
 
 	/** join holes: every reason that a page gave after the clean-up begins with this. */
 	const PAGE = 'After the clean-up ';
+
+	/** lane deletions-safe: the guard brought the folder back. */
+	const BROKE = self::PAGE . 'a page of the website did not open as before, so everything was put back.';
+
+	/** lane deletions-safe: no request to the website came past the guard, or PHP does not forget. */
+	const UNSURE = 'GuardNgin could not make sure that the website works without it, so everything was put back.';
 
 	/** Why the last step goes back after it began. */
 	const LESS = 'Somebody deleted the copy or a part of it during the last step, so GuardNgin stopped and put back what was still there.';
@@ -566,14 +580,19 @@ class GuardNgin_Clean {
 	}
 
 	/**
-	 * Since when is a plugin gone?
+	 * Since when is a plugin gone? When nobody knows it, the time of now is noted, and it counts from there.
 	 *
 	 * @param string $slug Name in the list.
-	 * @return int 0 = not known.
+	 * @return int
 	 */
 	public static function since( $slug ) {
 		$all = get_option( self::SEEN );
-		return is_array( $all ) && isset( $all[ $slug ] ) ? (int) $all[ $slug ] : 0;
+		$all = is_array( $all ) ? $all : array();
+		if ( empty( $all[ $slug ] ) ) {
+			$all[ $slug ] = time();
+			GuardNgin_Site::readonly() || update_option( self::SEEN, $all, false );
+		}
+		return (int) $all[ $slug ];
 	}
 
 	/**
@@ -591,6 +610,57 @@ class GuardNgin_Clean {
 		if ( $new != $old ) { // phpcs:ignore Universal.Operators.StrictComparisons -- the order does not matter.
 			$new ? update_option( self::SEEN, $new, false ) : delete_option( self::SEEN );
 		}
+		$old = get_option( self::PRINTS );
+		self::print_all( array_intersect_key( is_array( $old ) ? $old : array(), $new ) );
+	}
+
+	/**
+	 * Keep the prints, see PRINTS.
+	 *
+	 * @param array $new All of them.
+	 */
+	private static function print_all( $new ) {
+		if ( ! GuardNgin_Site::readonly() && get_option( self::PRINTS, array() ) !== $new ) {
+			$new ? update_option( self::PRINTS, $new, false ) : delete_option( self::PRINTS );
+		}
+	}
+
+	/**
+	 * Did somebody write into tables for which the database does not know the time? InnoDB forgets it at each start of the database, so no
+	 * time is not "nobody". GuardNgin keeps a small print of such a table and compares it after some days, see CALM.
+	 *
+	 * @param string   $slug   Name in the list.
+	 * @param string[] $tables Those without a time.
+	 * @param string[] $all    All tables of the plugin.
+	 * @return array|null late = table => time of the print that is not right any more. calm = until when it waits for the next look at a
+	 *                    print, 0 = all are the same as before. Null = the database did not answer.
+	 */
+	private static function marks( $slug, $tables, $all ) {
+		$kept = get_option( self::PRINTS );
+		$kept = is_array( $kept ) ? $kept : array();
+		$old  = isset( $kept[ $slug ] ) ? array_intersect_key( $kept[ $slug ], array_flip( $all ) ) : array();
+		$new  = $old;
+		$late = array();
+		$calm = 0;
+		foreach ( $tables as $table ) {
+			if ( ! isset( $old[ $table ] ) || $old[ $table ][1] <= time() - self::CALM * DAY_IN_SECONDS ) {
+				$is = GuardNgin_Clean_Copy::mark( $table );
+				if ( null === $is ) {
+					return null;
+				}
+				if ( isset( $old[ $table ] ) && $old[ $table ][0] === $is ) {
+					continue;
+				}
+				if ( isset( $old[ $table ] ) ) {
+					$late[ $table ] = $old[ $table ][1];
+				}
+				$new[ $table ] = array( $is, time() );
+			}
+			$calm = max( $calm, $new[ $table ][1] + self::CALM * DAY_IN_SECONDS );
+		}
+		$kept[ $slug ] = array_slice( $new, -self::PRINTED, null, true );
+		self::print_all( array_filter( $kept ) );
+		return array( 'late' => $late, 'calm' => $calm );
 	}
 
 	/**
@@ -649,7 +719,7 @@ class GuardNgin_Clean {
 	 * Clean up after one plugin. The caller has the lock.
 	 *
 	 * @param string $slug Name in the list.
-	 * @param bool   $auto By itself: then only settings and timed jobs, and only when the plugin is gone for 30 days.
+	 * @param bool   $auto By itself.
 	 * @return array ok, message, old, new.
 	 */
 	public static function start( $slug, $auto ) {
@@ -681,10 +751,10 @@ class GuardNgin_Clean {
 			return $no( $why );
 		}
 		if ( ! $worker && ! $moved && ! $goes && true !== GuardNgin_Clean_Proof::gone( $slug ) ) {
-			return $no( $p['name'] . ' or a plugin of its family is installed. Nothing was deleted.' );
+			return $no( self::stays( $slug ) . ' Nothing was deleted.' );
 		}
 		// lane 156: GuardNgin_Goes_Backup::worker_kept() decides about ManageWP.
-		if ( $auto && ! $goes && ( GuardNgin_Clean_Proof::kept( $slug ) || ( $worker ? GuardNgin_Goes_Backup::worker_kept() : ! self::since( $slug ) || self::since( $slug ) > time() - self::WAIT * DAY_IN_SECONDS ) ) ) {
+		if ( $auto && ! $goes && ( GuardNgin_Clean_Proof::kept( $slug ) || ( $worker ? GuardNgin_Goes_Backup::worker_kept() : GuardNgin_Clean_Proof::rest( self::since( $slug ) ) ) ) ) { // lane rests-self: a day, not 30.
 			return $no( 'This does not go by itself.' );
 		}
 		if ( GuardNgin_Clean_Copy::size() > self::ALL ) {
@@ -907,6 +977,11 @@ class GuardNgin_Clean {
 					self::unsay( $job, 'back' === $at['step'] ? 'old' : 'new' ); // fix undo-watch
 				}
 			}
+			if ( ! empty( $job['whole'] ) && empty( $job['gone'] ) && in_array( $at['step'], array( 'away', 'compare', 'light', 'test', 'drop' ), true ) && GuardNgin_Clean_Guard::is_home( $key ) ) {
+				// lane deletions-safe: the website broke without it, and the guard has brought it back. Or nobody worked on it for a day.
+				self::go_to( $at, 'back', 0, 0, array( 'why' => GuardNgin_Clean_Guard::is_old() ? self::UNSURE : self::BROKE ) );
+				$at = self::at();
+			}
 			try {
 				$more = GuardNgin_Clean_Copy::session(
 					static function () use ( $at, $job ) {
@@ -1023,15 +1098,21 @@ class GuardNgin_Clean {
 			return false;
 		}
 		if ( $job['light'] ) {
-			$late = self::late( $slug, $has )['late'];
+			$why = GuardNgin_Clean_Proof::alarm(); // lane rests-self: it can have waited, and what goes now can be a proof.
+			if ( '' !== $why ) {
+				return self::ends( $at, $job, false, $why );
+			}
+			$is   = self::late( $slug, $has );
+			$late = $is['late'];
 			if ( null === $late ) {
 				return false;
 			}
 			if ( $late ) {
-				return self::ends( $at, $job, false, 'Nothing was deleted: this does not go by itself. After ' . $p['name'] . ' went, somebody wrote into what it left, or the website was moved: ' . GuardNgin_Tools::join( $late, 4 ) . '. A person decides.' );
+				return self::ends( $at, $job, false, 'Nothing was deleted: this does not go by itself. After ' . $p['name'] . ' went, somebody wrote into what it left, or the website was moved: ' . GuardNgin_Tools::join( $late, 4 ) . '. It goes when nobody has written into it for ' . self::CALM . ' days.' );
 			}
-			$has['tables']  = array();
-			$has['folders'] = array_values( array_intersect( $has['folders'], array_keys( GuardNgin_Clean_List::SAFE ) ) ); // lane log: the others wait for a click.
+			if ( $is['calm'] ) {
+				return self::ends( $at, $job, false, 'Nothing was deleted: what ' . $p['name'] . ' left waits until ' . wp_date( 'Y-m-d', $is['calm'] ) . ', because another website can use the same tables or folders.' );
+			}
 		}
 		foreach ( array( 'tables', 'folders' ) as $what ) {
 			$has[ $what ] = ! $job['moved'] && GuardNgin_Clean_Proof::kept( $slug, $what ) ? array() : $has[ $what ];
@@ -1367,12 +1448,14 @@ class GuardNgin_Clean {
 	/**
 	 * When did somebody write into the tables and folders of a plugin that is gone? After it went, this can be another website with the
 	 * same database or the same folder that still has the plugin. Or the website was moved to another server: then all times are new.
-	 * Nobody can tell these two apart, so a person decides. One day of room, because GuardNgin sees only once a day that a plugin is gone.
+	 * lane rests-self: another website writes into them again and again, and a move happens once. So it waits until nobody has written for some
+	 * days, see CALM. The first of these days is the one on which GuardNgin sees that the plugin is gone: what was written before that, the plugin
+	 * itself can have written. Settings and timed jobs alone are only of this website.
 	 *
 	 * @param string $slug Name in the list.
 	 * @param array  $has  See GuardNgin_Clean_Proof::found(), with everything that is there.
-	 * @return array late: what was written later, with its day, or null: the database did not answer, so nothing goes by itself. dark:
-	 *               nobody knows the time of one of them. where: what another website would use together with this one.
+	 * @return array late: what was written later, with its day, or null: the database did not answer, so nothing goes by itself. calm: until
+	 *               when it waits. 0 = it does not.
 	 */
 	public static function late( $slug, $has ) {
 		$since = self::since( $slug );
@@ -1385,13 +1468,22 @@ class GuardNgin_Clean {
 			$all = GuardNgin_Clean_Files::paths( WP_CONTENT_DIR . '/' . $path );
 			$times[ 'folder wp-content/' . $path ] = is_array( $all ) ? GuardNgin_Clean_Files::written( WP_CONTENT_DIR . '/' . $path, $all ) : 0;
 		}
+		$marks = null === $told ? null : self::marks( $slug, array_keys( $told, 0, true ), $has['tables'] );
+		if ( null === $marks ) {
+			return array( 'late' => null, 'calm' => 0 );
+		}
 		$late = array();
-		foreach ( $since ? $times : array() as $what => $time ) {
-			if ( $time > $since + DAY_IN_SECONDS ) {
+		$calm = max( $marks['calm'], $has['tables'] || $has['folders'] ? $since + self::CALM * DAY_IN_SECONDS : 0 );
+		foreach ( $times as $what => $time ) {
+			if ( $time > max( $since, time() - self::CALM * DAY_IN_SECONDS ) ) {
 				$late[] = $what . ' (written or moved on ' . wp_date( 'Y-m-d', $time ) . ')';
+				$calm   = max( $calm, $time + self::CALM * DAY_IN_SECONDS );
 			}
 		}
-		return array( 'late' => null === $told ? null : $late, 'dark' => null === $told || in_array( 0, $times, true ), 'where' => implode( ' or ', array_keys( array_filter( array( 'this database' => $has['tables'], 'this folder' => $has['folders'] ) ) ) ) );
+		foreach ( $marks['late'] as $table => $time ) {
+			$late[] = 'table ' . $table . ' (changed after ' . wp_date( 'Y-m-d', $time ) . ')';
+		}
+		return array( 'late' => $late, 'calm' => $calm > time() ? $calm : 0 );
 	}
 
 	/**
@@ -1436,6 +1528,23 @@ class GuardNgin_Clean {
 	}
 
 	/**
+	 * Why what a plugin left behind stays, see GuardNgin_Clean_Proof::gone().
+	 *
+	 * @param string $slug Name in the list.
+	 * @return string
+	 */
+	private static function stays( $slug ) {
+		$name = GuardNgin_Clean_List::one( $slug )['name'];
+		if ( GuardNgin_Clean_List::ready( $slug ) && null === GuardNgin_Clean_Proof::gone( $slug ) ) {
+			return 'GuardNgin could not read the list of plugins.';
+		}
+		if ( ! GuardNgin_Clean_List::ready( $slug ) ) {
+			return GuardNgin_Goes_Own::SCHEMA === $slug ? 'There is no SEO plugin on this website, so what ' . $name . ' left stays.' : 'GuardNgin itself still needs what ' . $name . ' left.';
+		}
+		return $name . ' or a plugin of its family is installed.';
+	}
+
+	/**
 	 * Is the plugin here again? Asked right before something is deleted: a clean-up can last for hours, and a person or the hosting
 	 * company can install the plugin meanwhile.
 	 *
@@ -1451,7 +1560,7 @@ class GuardNgin_Clean {
 			return $on || array_filter( GuardNgin_Goes::paths( $job['whole'] ), 'file_exists' ) ? $name . ' was installed or switched on again meanwhile.' : '';
 		}
 		if ( ! $job['moved'] && ! GuardNgin_Clean_List::ready( $job['slug'] ) ) {
-			return 'GuardNgin itself needs what ' . $name . ' left again.';
+			return GuardNgin_Goes_Own::SCHEMA === $job['slug'] ? self::stays( $job['slug'] ) : 'GuardNgin itself needs what ' . $name . ' left again.';
 		}
 		if ( $job['worker'] ) {
 			$gone = ! self::has_worker();
@@ -1527,6 +1636,9 @@ class GuardNgin_Clean {
 			$rows = self::options( $from );
 			if ( null === $rows ) {
 				throw new RuntimeException( 'The database did not answer.' );
+			}
+			if ( $rows && 2 * max( array_map( 'strlen', array_column( $rows, 1 ) ) ) + 64 * KB_IN_BYTES > GuardNgin_Clean_Copy::packet() ) {
+				return self::ends( $at, $job, false, 'Nothing was deleted, because one of the settings is too large for the database to put it back.' ); // options_in() sends it as hex.
 			}
 			$p    = array( 'raw' => serialize( $rows ), 'n' => count( $rows ), 'last' => array() ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
 			$last = count( $t['name'] ) <= ( $part + 1 ) * 100;
@@ -1742,6 +1854,17 @@ class GuardNgin_Clean {
 				return true;
 			}
 		}
+		if ( ! empty( $job['whole'] ) ) {
+			// lane deletions-safe: from here on the guard looks after it, until the last step or until everything is back.
+			$pairs = array();
+			foreach ( $job['things'] as $n => $t ) {
+				'folder' === $t['kind'] && $pairs[] = array( self::folder( 'old', $at['key'], $n ), $t['name'] );
+			}
+			if ( $pairs && ! GuardNgin_Clean_Guard::on( $at['key'], $pairs ) ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => 'The disk is full, or GuardNgin cannot write into wp-content, so nothing was changed.' ) );
+				return true;
+			}
+		}
 		self::here( 'away' );
 		if ( $names ) {
 			$wpdb->query( 'RENAME TABLE ' . implode( ', ', $names ) ); // phpcs:ignore WordPress.DB -- all of them or none.
@@ -1762,6 +1885,7 @@ class GuardNgin_Clean {
 				self::here( 'folder moved' );
 				$shut = $bad ? false : GuardNgin_Clean_Files::shut( $old ); // lane 156: nobody can call a file in it, whatever server this is.
 				if ( null === $shut ) {
+					GuardNgin_Clean_Guard::free();
 					self::go_to( $at, 'away', 0, $at['part'] + 1 );
 					return false;
 				}
@@ -1769,12 +1893,14 @@ class GuardNgin_Clean {
 				self::here( 'folder away' );
 			}
 			if ( $bad ) {
+				GuardNgin_Clean_Guard::free();
 				clearstatcache();
 				$lost = 'table' === $t['kind'] ? ! self::is_table( $t['name'] ) : ! file_exists( $t['name'] ) && ! file_exists( self::folder( 'old', $at['key'], $n ) );
 				self::go_to( $at, 'back', 0, 0, array( 'why' => $lost ? 'Somebody deleted a part of it during the clean-up, so GuardNgin stopped, and everything is as before.' : 'WordPress may not change ' . self::what( $t ) . ', so everything is as before.' ) );
 				return true;
 			}
 		}
+		GuardNgin_Clean_Guard::free();
 		self::go_to( $at, 'compare' );
 		return true;
 	}
@@ -1890,6 +2016,17 @@ class GuardNgin_Clean {
 		if ( ! $n ) {
 			self::fresh_pages( $job ); // lane 156
 		}
+		if ( ! empty( $job['whole'] ) && ! $n && ! $at['part'] && ! GuardNgin_Clean_Guard::is_fresh() ) {
+			// lane deletions-safe: one request that does not count, see GuardNgin_Guard::unlearn().
+			self::opens( home_url( '/' ) );
+			if ( ! GuardNgin_Clean_Guard::is_fresh() && ! GuardNgin_Clean_Guard::is_home( $at['key'] ) ) {
+				if ( $at['tries'] < self::SILENT ) {
+					return false; // PHP forgets it by itself after some seconds.
+				}
+				self::go_to( $at, 'back', 0, 0, array( 'why' => self::UNSURE ) );
+				return true;
+			}
+		}
 		if ( ! isset( $job['pages'][ $n ] ) ) {
 			// lane 156: and the addresses that came from Redirection, one in each step.
 			$bad = self::address( $job, $at['part'], true );
@@ -1944,6 +2081,10 @@ class GuardNgin_Clean {
 					return false;
 				}
 				$job['things'][ $n ]['went'] = $went;
+			}
+			if ( ! empty( $job['whole'] ) && ! GuardNgin_Clean_Guard::off( $at['key'] ) ) {
+				self::go_to( $at, 'back', 0, 0, array( 'why' => self::BROKE ) ); // lane deletions-safe: a visitor was faster.
+				return true;
 			}
 			// From here on it only goes forward, and Undo brings everything back. The copy must know by itself what is in it.
 			$job['gone'] = true;
@@ -2095,7 +2236,7 @@ class GuardNgin_Clean {
 	 * @return string
 	 */
 	private static function deleted( $job ) {
-		$end = ( array_filter( array_column( $job['pages'], 'again' ) ) ? ' The website was tested.' : '' ) . ' A copy stays until ' . self::until( $job ) . ', and Undo puts everything back.';
+		$end = ( array_filter( array_column( $job['pages'], 'again' ) ) ? ' The website was tested.' : '' ) . ' A copy stays until ' . self::until( $job ) . ( self::has( $job, 'secrets' ) ? ', and Undo puts back what is in it.' : ', and Undo puts everything back.' );
 		$say = ( $job['worker'] ? 'ManageWP is gone. With the plugin went: ' : 'Deleted what ' . GuardNgin_Clean_List::one( $job['slug'] )['name'] . ' left behind: ' ) . self::say( $job ) . '.' . $end;
 		if ( ! empty( $job['whole'] ) ) {
 			// lane 156: with the version, so that a person finds the same one again, also a paid one.
@@ -2145,6 +2286,7 @@ class GuardNgin_Clean {
 	 */
 	private static function fresh_pages( $job ) {
 		$is = ! empty( $job['whole'] ) && ( $job['on'] || 'redirection' === $job['whole']['what'] );
+		$is = $is || GuardNgin_Clean_List::in_pages( $job['things'] ); // lane rests-self
 		if ( $is && function_exists( 'rocket_clean_domain' ) ) {
 			rocket_clean_domain();
 		}
@@ -2183,10 +2325,14 @@ class GuardNgin_Clean {
 			return $job['n'] . ' old ' . ( 1 === $job['n'] ? 'enquiry' : 'enquiries' ) . ( $job['plugins'] ? ' and the plugin ' : ' of the plugin ' ) . GuardNgin_Clean_List::one( $job['slug'] )['name'];
 		}
 		$n = array( 'tables' => 0, 'folders' => 0, 'options' => 0, 'jobs' => 0 );
+		$back = $all;
 		// Ended by 1.5.3 or older: that one did not write down how much went.
 		$all = $all || ! array_column( $job['things'], 'went' );
 		$own = 0;
 		foreach ( $job['things'] as $t ) {
+			if ( $back && 'secrets' === $t['kind'] ) {
+				continue; // Keys are never in the copy.
+			}
 			if ( isset( $t['own'] ) ) {
 				$own += 'rows' === $t['kind'] ? (int) $t['rows'] : 0; // lane resmush: and the licence has a sentence of its own.
 				continue;
@@ -2219,6 +2365,7 @@ class GuardNgin_Clean {
 			self::go_to( $at, 'drop' );
 			return true;
 		}
+		$home = ! empty( $job['whole'] ) && GuardNgin_Clean_Guard::hold() && GuardNgin_Clean_Guard::is_home( $at['key'] ); // lane deletions-safe
 		clearstatcache();
 		$names = array();
 		$taken = array(); // Somebody made it again meanwhile. Nothing is overwritten: the one from before stays aside.
@@ -2234,6 +2381,8 @@ class GuardNgin_Clean {
 			$there = $table ? self::is_table( $t['name'] ) : file_exists( $t['name'] );
 			if ( $aside && $there ) {
 				$taken[ $n ] = $table ? $old : GuardNgin_Tools::short( $old );
+			} elseif ( $home && $there && ! $table && self::is_known( $job, $t, $t['name'] ) ) {
+				GuardNgin_Watch::moves( $t['name'], true, isset( $t['seal'], $t['sum'] ) ? $t['sum'] : null, $t['name'] ); // The guard could not say it.
 			} elseif ( ! $aside && ! $there ) {
 				$lost[ $n ] = $n;
 			} elseif ( $aside && $table ) {
@@ -2254,6 +2403,9 @@ class GuardNgin_Clean {
 			if ( ! $open || ( $old && file_exists( $old ) && ! self::put( $old, $t, $job ) ) ) {
 				return false;
 			}
+		}
+		if ( ! empty( $job['whole'] ) && ! GuardNgin_Clean_Guard::off( $at['key'], true ) ) {
+			return false; // lane deletions-safe
 		}
 		if ( ! GuardNgin_Clean_Copy::ready() ) {
 			return false; // Somebody deleted the whole table with the copies, and nobody could ask it.
@@ -2938,6 +3090,8 @@ class GuardNgin_Clean {
 		if ( isset( $seen[ $job['slug'] ] ) ) {
 			update_option( self::SEEN, array( $job['slug'] => time() ) + $seen, false );
 		}
+		$seen = get_option( self::PRINTS );
+		self::print_all( array_diff_key( is_array( $seen ) ? $seen : array(), array( $job['slug'] => 1 ) ) );
 		// lane undo-end: first History, then the copy. When PHP is killed in between, the timer does this step again, and History has the line
 		// already. The other way round History offered an Undo for a copy that was gone.
 		GuardNgin_Fixes::taken_back( isset( $job['line'] ) ? $job['line'] : '' );

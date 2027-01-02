@@ -293,11 +293,13 @@ class GuardNgin_Check_Php {
 	 * (wp-cron.php) and for wp-admin, so these two would never see what visitors have. The text in .user.ini does not count for it: where
 	 * the hosting company does not let a website change the memory, 256M can stand there, and nobody has it.
 	 *
+	 * @param string $sapi How PHP runs here. As a module of Apache it never reads .user.ini, and then its text says nothing.
 	 * @return array Value => text. Null = nobody can ask for it, because the hosting company has switched off a function of PHP. Which
 	 *               ones: off.
 	 */
-	public static function values() {
-		$own = GuardNgin_Sight::readable( ABSPATH . '.user.ini' ) ? GuardNgin_Sight::ask( 'parse_ini_file', ABSPATH . '.user.ini', false, INI_SCANNER_RAW ) : array();
+	public static function values( $sapi = PHP_SAPI ) {
+		require_once __DIR__ . '/security.php';
+		$own = true === GuardNgin_Check_Security::reads( '.user.ini', $sapi ) && GuardNgin_Sight::readable( ABSPATH . '.user.ini' ) ? GuardNgin_Sight::ask( 'parse_ini_file', ABSPATH . '.user.ini', false, INI_SCANNER_RAW ) : array();
 		$own = is_array( $own ) ? $own : array();
 		$get = static function ( $k ) {
 			$is = GuardNgin_Sight::ask( 'ini_get', $k );

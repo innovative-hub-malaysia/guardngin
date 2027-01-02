@@ -1123,6 +1123,16 @@ class GuardNgin_Rules {
 	 * @return array
 	 */
 	private static function timed( $what ) {
+		return GuardNgin_Lock::alone(
+			static function () use ( $what ) {
+				return self::timed_alone( $what );
+			},
+			GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See timed(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function timed_alone( $what ) {
 		if ( self::stuck() ) {
 			return array( 'ok' => false, 'message' => self::STUCK );
 		}
@@ -1589,6 +1599,16 @@ class GuardNgin_Rules {
 	 * @return array ok, message.
 	 */
 	public static function undo( $rule, $why = 'undone' ) {
+		return GuardNgin_Lock::alone(
+			static function () use ( $rule, $why ) {
+				return self::undo_alone( $rule, $why );
+			},
+			'undone' === $why ? GuardNgin_Lock::busy_undo() : GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See undo(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function undo_alone( $rule, $why ) {
 		// lane look156: the line in the files of the folders goes first.
 		$own  = 'php' === $rule ? GuardNgin_Below::here() : array();
 		$left = $own ? GuardNgin_Below::undo( $own ) : array();

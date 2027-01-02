@@ -84,7 +84,8 @@ group( 'safe: the list of folders that never go', static function () {
 		same( "an empty index.php: $code", $want, $silent->invoke( null, $file ) );
 	}
 	unlink( $file );
-	same( 'what can be a proof, or a person made, waits for a click', array(), array_intersect( array( 'wflogs', 'uploads/sucuri', 'w3tc-config', 'cache/autoptimize', 'litespeed', 'wphb-cache' ), array_keys( $l::SAFE ) ) );
+	same( 'in these the plugin itself writes PHP files that do something', array(), array_intersect( array( 'wflogs', 'uploads/sucuri', 'w3tc-config', 'cache/autoptimize', 'litespeed', 'wphb-cache' ), array_keys( $l::SAFE ) ) );
+	same( 'folders with files for saved pages, and folders that only a plugin fills, are in the list', array(), array_diff( array_merge( $l::IN_PAGES, array( 'uploads/ithemes-security', 'managewp' ) ), $here ) );
 	$no = static function ( $paths ) use ( $l ) {
 		return array_values( array_filter( $paths, static function ( $path ) use ( $l ) {
 			return ! $l::is_visitors( $path );
@@ -94,9 +95,9 @@ group( 'safe: the list of folders that never go', static function () {
 		return 'uploads/' . $n;
 	}, array_keys( GuardNgin_Tidy::FOLDERS ) );
 	same( 'every folder with files of visitors that GuardNgin knows', array( true, array() ), array( count( $tidy ) > 4, $no( $tidy ) ) );
-	same( 'forms, shops, members, backups, and the copies of GuardNgin', array(), $no( array( 'uploads/wpcf7_uploads', 'uploads/wpcf7-submissions', 'uploads/wp_dndcf7_uploads', 'uploads/gravity_forms', 'uploads/formidable', 'uploads/ninja-forms', 'uploads/forminator', 'uploads/fluentform', 'uploads/form-vault-files', 'uploads/form-vault-files/new', 'uploads/everest_forms_uploads', 'uploads/woocommerce_uploads', 'uploads/ultimatemember', 'uploads/job-manager-uploads', 'ai1wm-backups', 'updraft', 'uploads/backwpup-1a2b', 'uploads/ithemes-security', 'guardngin' ) ) );
+	same( 'forms, shops, members, backups, and the copies of GuardNgin', array(), $no( array( 'uploads/wpcf7_uploads', 'uploads/wpcf7-submissions', 'uploads/wp_dndcf7_uploads', 'uploads/gravity_forms', 'uploads/formidable', 'uploads/ninja-forms', 'uploads/forminator', 'uploads/fluentform', 'uploads/form-vault-files', 'uploads/form-vault-files/new', 'uploads/everest_forms_uploads', 'uploads/woocommerce_uploads', 'uploads/ultimatemember', 'uploads/job-manager-uploads', 'ai1wm-backups', 'updraft', 'uploads/backwpup-1a2b', 'ithemes-security', 'x/ithemes-security', 'uploads/ithemes-security/wpforms', 'uploads/ithemes-security/backups/x', 'managewp/x/backups', 'guardngin' ) ) );
 	same( 'what is below it, around it, in other letters, or a way out', array(), $no( array( 'uploads/wpforms/abc/cv', 'uploads/elementor', 'uploads/Elementor/Forms', 'uploads/WPForms', 'x/wpforms/y', 'uploads/', 'uploads', '', '..', 'uploads/../wpforms', 'cache/../x' ) ) );
-	same( 'control: these can go', array( 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ), $no( array( 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ) ) );
+	same( 'control: these can go', array( 'uploads/ithemes-security', 'uploads/ithemes-security/backups', 'managewp/backups', 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ), $no( array( 'uploads/ithemes-security', 'uploads/ithemes-security/backups', 'managewp/backups', 'uploads/wpo', 'cache/wpo-cache', 'uploads/smush', 'wphb-logs', 'uploads/wpo/logs', 'uploads/my-wpforms-x' ) ) );
 } );
 
 group( 'safe: that list wins against every rule', static function () {
@@ -133,29 +134,34 @@ group( 'safe: it goes by itself, and Undo', static function () {
 	}
 	GuardNgin_Runner::$timed = true;
 	$i                       = safe_point();
-	same( 'at night it goes, and it says which folders and why', array( 'fix', 'clean-wp-optimize', 1, 1, 0 ), array( $i['status'], $i['fix'], preg_match( '~GuardNgin deletes the folders wp-content/uploads/wpo and wp-content/cache/wpo-cache now, with a copy for 30 days\.~', $i['detail'] ), substr_count( $i['detail'], 'That is safe for wp-content/cache/wpo-cache: only saved pages are in it' ), substr_count( $i['detail'], 'settings and timed jobs' ) ) );
+	same( 'at night it goes, and it says which folders and why', array( 'fix', 'clean-wp-optimize', 1, 1, 0 ), array( $i['status'], $i['fix'], preg_match( '~GuardNgin deletes 2 folders now, with a copy for 30 days\.~', $i['detail'] ), substr_count( $i['detail'], 'In wp-content/cache/wpo-cache: only saved pages are in it' ), substr_count( $i['detail'], 'setting' ) ) );
 	$r = GuardNgin_Clean::start( 'wp-optimize', true );
 	same( 'gone', array( true, array(), 1 ), array( $r['ok'], safe_left(), preg_match( '~: 2 folders\. The website was tested\.~', $r['message'] ) ) );
 	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-wp-optimize', 'key' => 'k', 'new' => $r['new'] ) );
 	same( 'Undo brings every byte back', array( true, $was ), array( $r['ok'], safe_left() ) );
-	// Less than 30 days, or written later.
+	// Less than a day, or written later.
 	safe_site();
-	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'wp-optimize' => time() - 29 * DAY_IN_SECONDS );
-	same( '29 days: the night after the last day looks', true, isset( safe_point()['waits']['until'] ) && abs( safe_point()['waits']['until'] - time() - DAY_IN_SECONDS ) < 5 );
-	same( '29 days: it stays', array( 'info', false, $was ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
+	$GLOBALS['options'][ GuardNgin_Clean::SEEN ] = array( 'wp-optimize' => time() - 23 * HOUR_IN_SECONDS );
+	same( '23 hours: the night after 7 days looks', true, isset( safe_point()['waits']['until'] ) && abs( safe_point()['waits']['until'] - time() - 6 * DAY_IN_SECONDS - HOUR_IN_SECONDS ) < 5 );
+	same( '23 hours: it stays', array( 'info', false, $was ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
 	safe_site();
 	touch( WP_CONTENT_DIR . '/uploads/wpo/logs/cron-1.log', time() - DAY_IN_SECONDS );
-	same( 'somebody wrote later: a person is asked', array( 'ask', false, $was ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
-	// "I know" on the point about folders.
+	same( 'somebody wrote later: it waits until nobody has done that for 7 days', array( true, 'info', false, $was ), array( abs( safe_point()['waits']['until'] - time() - 6 * DAY_IN_SECONDS ) < 5, safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
+	touch( WP_CONTENT_DIR . '/uploads/wpo/logs/cron-1.log', time() - 8 * DAY_IN_SECONDS );
+	same( '... and then it goes', array( 'fix', true, array() ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
+	// "Ignore" on the old point about folders. It had no other button.
 	safe_site( array(), array( 'guardngin_settings' => array( 'ignored' => array( 'house-leftovers' ) ) ) );
-	same( 'a person said that folders stay', array( 'info', true ), array( safe_point()['status'], safe_left() === $was ) );
-	GuardNgin_Clean::start( 'wp-optimize', true );
-	same( 'and they do', $was, safe_left() );
-	// The folder that can be a proof still waits for a click.
+	same( 'an old "Ignore" on the point about folders stops nothing', array( 'fix', true, array() ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
+	safe_site( array(), array( 'guardngin_settings' => array( 'ignored' => array( 'house-gone-wp-optimize' ) ) ) );
+	same( 'on the point of this plugin it does', array( 'info', false, $was ), array( safe_point()['status'], GuardNgin_Clean::start( 'wp-optimize', true )['ok'], safe_left() ) );
+	// A folder that can be a proof goes too, when there is no sign of a break-in.
 	$db          = clean_wordfence();
 	$db->written = array( 'ab_wfhits' => time() - 50 * DAY_IN_SECONDS, 'ab_wfconfig' => time() - 50 * DAY_IN_SECONDS );
 	$r           = GuardNgin_Clean::start( 'wordfence', true );
-	same( 'wflogs stays', array( true, array( 'ips.php', 'rules.php' ) ), array( $r['ok'], clean_left()['folder'] ) );
+	same( 'wflogs goes with its tables and settings', array( true, CLEAN_NONE ), array( $r['ok'], clean_left() ) );
+	$db = clean_wordfence();
+	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
+	same( 'with an open sign of a break-in it stays', array( 'info', false, CLEAN_ALL ), array( safe_point( 'wordfence' )['status'], GuardNgin_Clean::start( 'wordfence', true )['ok'], clean_left() ) );
 	GuardNgin_Runner::$timed = false;
 	$GLOBALS['zone']         = $zone;
 	clean_end();
@@ -211,6 +217,146 @@ group( 'safe: killed, and written meanwhile', static function () {
 	$r = GuardNgin_Clean::start( 'wp-optimize', true );
 	same( 'somebody writes after the copy: nothing is lost', array( false, 'one line and more', true ), array( $r['ok'], file_get_contents( WP_CONTENT_DIR . '/uploads/wpo/logs/cron-1.log' ), is_dir( WP_CONTENT_DIR . '/cache/wpo-cache' ) ) );
 	clean_end();
+} );
+
+/** Solid Security was deleted by somebody long ago. Only now GuardNgin comes to this website. */
+function safe_solid( $files = array(), $options = array() ) {
+	safe_site();
+	$db  = $GLOBALS['wpdb'];
+	$all = $files + array(
+		'uploads/ithemes-security/logs/index.php'    => "<?php\n// Silence is golden.",
+		'uploads/ithemes-security/backups/index.php' => "<?php\n// Silence is golden.",
+		'uploads/ithemes-security/backups/backup-my-website-20190102-030405-' . str_repeat( 'aB3', 10 ) . '.zip' => "PK\x03\x04 a backup",
+		'uploads/ithemes-security/logs/event-log-my-website-' . str_repeat( 'aB3', 10 ) . '.log' => 'parent_id,module',
+	);
+	clean_site( $all, array(), $options + array( GuardNgin_Clean::SEEN => array( 'solid-security' => time() - 8 * DAY_IN_SECONDS ), 'itsec_storage' => 'a:0:{}', 'itsec_cron' => '1', 'other' => 'mine' ) );
+	foreach ( array_keys( $all ) as $file ) {
+		touch( WP_CONTENT_DIR . '/' . $file, time() - 900 * DAY_IN_SECONDS );
+	}
+	$db->tables      = array( 'ab_options' => 1, 'ab_posts' => 1, 'ab_itsec_bans' => 1 );
+	$db->rows        = array( 'ab_itsec_bans' => array( array( 1, '192.0.2.1' ) ) );
+	$db->written     = array( 'ab_itsec_bans' => time() - 900 * DAY_IN_SECONDS );
+	$GLOBALS['wpdb'] = $db;
+	touch( WP_PLUGIN_DIR, time() - 300 * DAY_IN_SECONDS );
+	clearstatcache();
+	return $db;
+}
+
+/** What is there of it: folder, settings, tables. */
+function safe_solid_left() {
+	return array( safe_left( array( 'uploads/ithemes-security' ) ), isset( $GLOBALS['options']['itsec_storage'] ), isset( $GLOBALS['wpdb']->tables['ab_itsec_bans'] ) );
+}
+
+group( 'rests: gone long ago, and somebody else removed it', static function () {
+	$none = array( array(), false, false );
+	$zone = isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'UTC';
+	$is   = GuardNgin_Clean_List::one( 'solid-security' );
+	$name = 'my-website-' . str_repeat( 'aB3', 10 );
+	$fits = static function ( $files ) use ( $is ) {
+		return array_values( array_filter( $files, static function ( $f ) use ( $is ) {
+			return GuardNgin_Clean_List::fits( $is['folders']['uploads/ithemes-security'], $f );
+		} ) );
+	};
+	$good = array( 'index.php', '.htaccess', 'itsec_away.confg', 'logs/index.php', "logs/event-log-$name.log", 'logs/event-log-%e4%b8%ad-x.log', 'backups/index.php', "backups/backup-my-website-20190102-030405-" . str_repeat( 'aB3', 10 ) . '.sql' );
+	same( 'names of files', $good, $fits( array_merge( $good, array( 'backup.zip', 'backups/backup.zip', 'backups/dump.sql', 'backups/shell.php', 'logs/x.log', 'logs/event-log-x.log.php', 'photo.jpg', 'wpforms/cv.pdf', 'backups/backup-x-20190102-030405-short.sql' ) ) ) );
+
+	$db = safe_solid();
+	$was = safe_solid_left();
+	same( 'control: all of it is there', array( 7, true, true ), array( count( $was[0] ), $was[1], $was[2] ) );
+	for ( $h = -11; $h <= 12 && ! GuardNgin_Schedule::is_night(); $h++ ) {
+		$GLOBALS['zone'] = sprintf( '%s%02d:00', $h < 0 ? '-' : '+', abs( $h ) );
+	}
+	GuardNgin_Runner::$timed = true;
+	unset( $GLOBALS['options'][ GuardNgin_Clean::SEEN ] );
+	$i = safe_point( 'solid-security' );
+	same( 'the first night that sees it notes the time, and it stays for 7 days', array( 'info', true, false, $was ), array( $i['status'], abs( $i['waits']['until'] - time() - 7 * DAY_IN_SECONDS ) < 5, GuardNgin_Clean::start( 'solid-security', true )['ok'], safe_solid_left() ) );
+	$GLOBALS['options'][ GuardNgin_Clean::SEEN ]['solid-security'] -= 7 * DAY_IN_SECONDS;
+	$i = safe_point( 'solid-security' );
+	same( 'the night after that deletes it, without a click', array( 'fix', 'clean-solid-security', false ), array( $i['status'], $i['fix'], isset( $i['confirm'] ) ) );
+	$r = GuardNgin_Clean::start( 'solid-security', true );
+	same( 'folder, settings and table are gone, and nothing else', array( true, $none, 'mine' ), array( $r['ok'], safe_solid_left(), $GLOBALS['options']['other'] ) );
+	$r = GuardNgin_Clean::undo( array( 'fix' => 'clean-solid-security', 'key' => 'k', 'new' => $r['new'] ) );
+	same( 'Undo brings every byte back', array( true, $was ), array( $r['ok'], safe_solid_left() ) );
+	$GLOBALS['options'][ GuardNgin_Fixes::OFF ] = array( 'clean-solid-security' => array( 'why' => 'undone', 'time' => time(), 'message' => '', 'until' => 0 ) );
+	$i = safe_point( 'solid-security' );
+	same( 'after Undo it stays, and a person has the button', array( 'info', 'clean-solid-security' ), array( $i['status'], $i['fix'] ) );
+
+	foreach ( array( 'proved', 'copy', 'copied', 'tables away', 'folder away', 'compared', 'light', 'test', 'drop' ) as $place ) {
+		safe_solid();
+		clean_kill( $place );
+		GuardNgin_Clean::start( 'solid-security', true );
+		GuardNgin_Clean::$pause = null;
+		for ( $n = 0; $n < 9 && isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ); $n++ ) {
+			GuardNgin_Clean::go();
+		}
+		same( "killed at '$place': all of it or nothing, and nothing beside it", array( true, array() ), array( in_array( safe_solid_left(), array( $none, $was ), true ), (array) glob( WP_CONTENT_DIR . '/guardngin/clean/old-*' ) ) );
+	}
+
+	safe_solid();
+	clean_kill( 'proved' );
+	GuardNgin_Clean::start( 'solid-security', true );
+	GuardNgin_Clean::$pause = null;
+	$GLOBALS['options']['guardngin_results']['hacked']['items'][] = GuardNgin_Tools::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 1' );
+	GuardNgin_Clean::go();
+	same( 'a sign of a break-in comes while it waits: everything stays', array( $was, array() ), array( safe_solid_left(), GuardNgin_Clean::jobs() ) );
+
+	$db         = safe_solid( array(), array( GuardNgin_Clean::SEEN => array( 'solid-security' => time() ) ) );
+	$db->tables = array( 'ab_options' => 1, 'ab_posts' => 1 );
+	wipe( WP_CONTENT_DIR . '/uploads/ithemes-security' );
+	$was = safe_solid_left();
+	touch( WP_PLUGIN_DIR );
+	clearstatcache();
+	$i = safe_point( 'solid-security' );
+	same( 'only settings, and somebody deleted or installed a plugin a moment ago: it rests for a day', array( 'info', true, false, $was ), array( $i['status'], abs( $i['waits']['until'] - time() - DAY_IN_SECONDS ) < 5, GuardNgin_Clean::start( 'solid-security', true )['ok'], safe_solid_left() ) );
+
+	safe_solid( array( 'uploads/ithemes-security/backups/holiday.jpg' => 'mine' ) );
+	$i = safe_point( 'solid-security' );
+	same( 'a file that it does not write: the folder stays, the rest goes', array( 'fix', 1 ), array( $i['status'], preg_match( '~does not touch: folder wp-content/uploads/ithemes-security \\(there is a file in it that this plugin does not write\\)~', $i['detail'] ) ) );
+	$r = GuardNgin_Clean::start( 'solid-security', true );
+	$l = safe_solid_left();
+	same( '... and so it is', array( true, 8, false, false ), array( $r['ok'], count( $l[0] ), $l[1], $l[2] ) );
+	$i = safe_point( 'solid-security' );
+	same( '... and it is a fact for our team, no notice', array( 'ok', '', array( 'house-gone-solid-security' ), 1 ), array( $i['status'], $i['fix'], array_keys( $i['facts'] ), preg_match( '~there is a file in it~', $i['team'] ) ) );
+	same( '... which a client does not read', 0, preg_match( '~uploads|file~', $i['title'] . $i['detail'] ) );
+
+	safe_solid( array( 'uploads/ithemes-security/wpforms/event-log-x.log' => 'I am a visitor' ) );
+	same( 'a folder of visitors in it: all of the folder stays', 'there is a file in it that this plugin does not write', GuardNgin_Clean::folder_stays( 'solid-security', 'uploads/ithemes-security' ) );
+	safe_solid( array( 'uploads/ithemes-security/logs/index.php' => '<?php eval( $_POST["x"] );' ) );
+	same( 'an index.php that does something: it stays', 'there is a PHP file in it that does something', GuardNgin_Clean::folder_stays( 'solid-security', 'uploads/ithemes-security' ) );
+
+	safe_solid( array(), array( GuardNgin_Fixes::OFF => array( 'clean-solid-security' => array( 'why' => 'failed', 'time' => time(), 'message' => 'Nothing was deleted: folder x (' . GuardNgin_Clean::SIZE . ').', 'until' => 0 ) ) ) );
+	$i = safe_point( 'solid-security' );
+	same( 'a try has shown that it is too large for a copy: a fact for our team', array( 'ok', 1, false ), array( $i['status'], count( $i['facts'] ), isset( $i['waits'] ) ) );
+
+	safe_solid( array( 'plugins/other/more.php' => "<?php \$dir = \$up['basedir'] . '/ithemes-security/logs';" ) );
+	$i = safe_point( 'solid-security' );
+	same( 'somebody names the folder in code: it stays', array( 'info', 1 ), array( $i['status'], preg_match( '~still uses what it left~', $i['title'] ) ) );
+	GuardNgin_Runner::$timed = false;
+	$GLOBALS['zone']         = $zone;
+	clean_end();
+} );
+
+group( 'rests: folders of ManageWP', static function () {
+	$uuid = '0a1b2c3d-0a1b-4c3d-8a1b-0a1b2c3d4e5f';
+	$all  = array( 'mwp-download/index.php' => "<?php \n\n // Silence is golden. \n", "mwp-download/$uuid.zip" => 'PK', 'managewp/backups/index.php' => '', 'managewp/backups/mwp_db/index.php' => '' );
+	clean_site( $all );
+	$stays = static function () {
+		return array( GuardNgin_Clean::folder_stays( 'managewp', 'mwp-download' ), GuardNgin_Clean::folder_stays( 'managewp', 'managewp' ) );
+	};
+	same( 'both can go', array( array( 'mwp-download', 'managewp' ), array( '', '' ) ), array( GuardNgin_Clean_Proof::found( 'managewp' )['folders'], $stays() ) );
+	clean_site( $all + array( 'managewp/backups/site_x_full_2016-01-02_abc.zip' => 'PK', 'mwp-download/cv.pdf' => 'x' ) );
+	$no = 'there is a file in it that this plugin does not write';
+	same( 'a backup or a file of somebody else stays', array( $no, $no ), $stays() );
+	clean_site( $all + array( 'plugins/worker/init.php' => '<?php' ) );
+	same( 'while ManageWP is here its folders wait, so that they never hold it back', array(), GuardNgin_Clean_Proof::found( 'managewp' )['folders'] );
+	clean_end();
+} );
+
+group( 'rests: pages that WP Rocket has saved', static function () {
+	$say = static function ( $path ) {
+		return GuardNgin_Clean_List::in_pages( array( array( 'kind' => 'options', 'name' => array( 'x' ) ), array( 'kind' => 'folder', 'name' => WP_CONTENT_DIR . '/' . $path ) ) );
+	};
+	same( 'they are made new when files go that they can name, and only then', array( true, true, false ), array( $say( 'cache/autoptimize' ), $say( 'litespeed' ), $say( 'wflogs' ) ) );
 } );
 
 clean_empty();

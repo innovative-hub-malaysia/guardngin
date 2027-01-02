@@ -629,6 +629,14 @@ group( 'goes: each of these alone stops it', static function () {
 	file_put_contents( WP_PLUGIN_DIR . '/old-slider/old-slider.php', '<?php // Changed.' );
 	touch( WP_PLUGIN_DIR . '/old-slider/old-slider.php', time() - 365 * DAY_IN_SECONDS );
 	same( 'stops: changed after it, with the time of last year, as an update does', true, false !== strpos( GuardNgin_Goes::stops( GOES_OFF, true ), 'older than the last change' ) );
+	// lane deletions-safe: a file further down, and a picture.
+	foreach ( array( 'inc/slide.php', 'slide.png' ) as $name ) {
+		goes_backup( true );
+		$is = GuardNgin_Goes::stops( GOES_OFF, true );
+		file_put_contents( WP_PLUGIN_DIR . "/old-slider/$name", 'changed' );
+		touch( WP_PLUGIN_DIR . "/old-slider/$name", time() - 365 * DAY_IN_SECONDS );
+		same( "stops: $name changed after the backup", array( '', true ), array( $is, false !== strpos( GuardNgin_Goes::stops( GOES_OFF, true ), 'older than the last change' ) ) );
+	}
 	goes_ready();
 	$was     = $GLOBALS['options'];
 	$plugins = $GLOBALS['plugins'];
@@ -898,6 +906,63 @@ group( 'goes: somebody still uses it', static function () {
 		$GLOBALS['wpdb']->down = 'p.post_content';
 	} )[1] );
 
+	// lane deletions-safe: the folder and the file in it are named in two places. The five ways of the review, and who can do it.
+	$ways = array(
+		'a constant'        => "define( 'X', WP_PLUGIN_DIR . '/old-slider' ); require_once X . '/inc/slide.php';",
+		'a variable'        => "\$dir = WP_PLUGIN_DIR . '/old-slider'; if ( is_dir( \$dir ) ) { require \$dir . '/inc/slide.php'; }",
+		'pieces'            => "\$f = trailingslashit( WP_PLUGIN_DIR ) . 'old-slider' . '/inc/slide.php'; include \$f;",
+		'sprintf'           => "\$f = sprintf( '%s/%s/inc/slide.php', WP_PLUGIN_DIR, 'old-slider' ); include \$f;",
+		'a path, then load' => "\$lib = WP_PLUGIN_DIR . '/old-slider/inc/slide.php'; include \$lib;",
+		'its main file'     => "\$f = WP_PLUGIN_DIR . '/old-slider/old-slider.php'; if ( file_exists( \$f ) ) { include_once \$f; }",
+		'the folder beside' => "\$dir = dirname( __DIR__, 2 ) . '/plugins/old-slider'; require \$dir . '/inc/slide.php';",
+	);
+	$who = array(
+		'the active theme' => array( WP_CONTENT_DIR . "/themes/$own/part.php", "the theme $own" ),
+		'another plugin'   => array( WP_PLUGIN_DIR . '/other/part.php', 'the plugin other' ),
+		'mu-plugins'       => array( WPMU_PLUGIN_DIR . '/load.php', GuardNgin_Tools::short( WPMU_PLUGIN_DIR . '/load.php' ) ),
+		'a file that WordPress loads first' => array( WP_CONTENT_DIR . '/db.php', GuardNgin_Tools::short( WP_CONTENT_DIR . '/db.php' ) ),
+		'wp-config.php'    => array( ABSPATH . 'wp-config.php', 'wp-config.php' ),
+	);
+	foreach ( $who as $where => $w ) {
+		foreach ( $ways as $way => $code ) {
+			$old = is_file( $w[0] ) ? file_get_contents( $w[0] ) : null;
+			same( "use: $where, $way", array( $w[1], GOES_STAYS ), $try( $write( $w[0], "<?php\n$code\n" ) ) );
+			null === $old ? @unlink( $w[0] ) : file_put_contents( $w[0], $old );
+		}
+	}
+	foreach ( array(
+		'a path behind a variable' => "\$all = WP_PLUGIN_DIR; \$f = \$all . '/old-slider/inc/slide.php'; include \$f;",
+		'a path in one text'       => "\$all = WP_PLUGIN_DIR; \$f = \"{\$all}/old-slider/inc/slide.php\"; include \$f;",
+		'the name in a variable'   => "\$name = 'old-slider'; \$f = WP_PLUGIN_DIR . \"/\$name/inc/slide.php\"; include \$f;",
+		'the name in a constant'   => "define( 'HELPER', 'old-slider' ); \$f = WP_PLUGIN_DIR . '/' . HELPER . '/inc/slide.php'; include \$f;",
+	) as $way => $code ) {
+		same( "use: the active theme, $way", array( "the theme $own", GOES_STAYS ), $try( $write( WP_CONTENT_DIR . "/themes/$own/part.php", "<?php\n$code\n" ) ) );
+	}
+	same( 'use: a list of names in a file that loads plugins before WordPress', GOES_STAYS, $try( $write( WPMU_PLUGIN_DIR . '/load.php', "<?php foreach ( array( 'old-slider', 'other' ) as \$p ) { include WP_PLUGIN_DIR . \"/\$p/inc/slide.php\"; }" ) )[1] );
+	@unlink( WPMU_PLUGIN_DIR . '/load.php' );
+
+	// A name in a list, a question or a text. Most themes have that, and it must not keep a plugin for ever.
+	$names = array(
+		'a list of recommended plugins' => "\$all = array( array( 'name' => 'Old Slider', 'slug' => 'old-slider', 'source' => get_template_directory() . '/plugins/old-slider.zip', 'required' => true ) ); tgmpa( \$all );",
+		'is it on?'                     => "\$on = is_plugin_active( 'old-slider/old-slider.php' ) || class_exists( 'Old_Slider' ) || file_exists( WP_PLUGIN_DIR . '/old-slider/old-slider.php' );",
+		'its version'                   => "\$f = WP_PLUGIN_DIR . '/old-slider/old-slider.php'; if ( file_exists( \$f ) ) { include_once ABSPATH . 'wp-admin/includes/plugin.php'; \$v = get_plugin_data( \$f ); }",
+		'a question for the name'       => "\$all = WP_PLUGIN_DIR; if ( 'old-slider' === \$slug ) { echo __( 'Include the slider', 'old-slider' ); }",
+		'the name for a button'         => "\$slug = 'old-slider'; \$all = WP_PLUGIN_DIR; install_button( \$slug );",
+		'its address'                   => "echo 'https://wordpress.org/plugins/old-slider/';",
+		'a comment'                     => "// require WP_PLUGIN_DIR . '/old-slider/inc/slide.php';\n/* define( 'X', WP_PLUGIN_DIR . '/old-slider' ); */",
+		'another name'                  => "\$dir = WP_PLUGIN_DIR . '/old-slider-pro'; require WP_PLUGIN_DIR . '/my-old-slider/inc/slide.php';",
+	);
+	foreach ( array_slice( $who, 0, 3 ) as $where => $w ) {
+		foreach ( $names as $way => $code ) {
+			// Who loads something before WordPress can have a list of names of files, and there it counts.
+			$goes = 'mu-plugins' !== $where || ! in_array( $way, array( 'is it on?', 'its version', 'a question for the name', 'the name for a button' ), true );
+			same( "use: $where, only $way", $goes ? GOES_GONE : GOES_STAYS, $try( $write( $w[0], "<?php\n$code\n" ) )[1] );
+			'mu-plugins' === $where && @unlink( $w[0] );
+		}
+	}
+	same( 'use: a comment in .htaccess', GOES_GONE, $try( $write( ABSPATH . '.htaccess', "# BEGIN /plugins/old-slider/\n# END old-slider\n" ) )[1] );
+	@unlink( ABSPATH . '.htaccess' );
+
 	// These do not count.
 	same( 'use: another plugin only asks whether it is on', array( '', GOES_GONE ), $try( $write( WP_PLUGIN_DIR . '/other/part.php', "<?php \$is = is_plugin_active( 'old-slider/old-slider.php' ) || file_exists( WP_PLUGIN_DIR . '/old-slider/old-slider.php' );" ) ) );
 	same( 'use: a plugin that is off shows nothing, so its short code on a page loses nothing', array( '', GOES_GONE ), $try( $page( '[old_slider id="3"]' ) ) );
@@ -905,6 +970,37 @@ group( 'goes: somebody still uses it', static function () {
 	same( 'use: the list of updates names it', array( '', GOES_GONE ), $try( static function () {
 		$GLOBALS['options']['auto_update_plugins'] = array( '/plugins/old-slider/' );
 	} ) );
+
+	// lane deletions-safe: pictures and fonts in a style, a script or a list. Of the active theme, its parent and mu-plugins.
+	$css = array(
+		"themes/$own/style.css"       => array( "#header { background: url(../../plugins/old-slider/slide.png) }", "the theme $own" ),
+		"themes/$own/js/a.js"         => array( "var x = '/wp-content/plugins/old-slider/slide.png';", "the theme $own" ),
+		"themes/$own/theme.json"      => array( '{"src":"file:..\/..\/plugins\/old-slider\/slide.woff2"}', "the theme $own" ),
+		'themes/the-parent/style.css' => array( "@font-face { src: url('/wp-content/plugins/old-slider/a.woff2') }", 'the theme the-parent' ),
+		'mu-plugins/look.css'         => array( '.a { background: url(../plugins/old-slider/slide.png) }', GuardNgin_Tools::short( WPMU_PLUGIN_DIR . '/look.css' ) ),
+	);
+	$was_parent = isset( $GLOBALS['template'] ) ? $GLOBALS['template'] : null;
+	foreach ( $css as $path => list( $text, $who ) ) {
+		$is = $try( static function () use ( $write, $path, $text ) {
+			$GLOBALS['template'] = strpos( $path, 'the-parent' ) ? 'the-parent' : get_stylesheet();
+			$write( WP_CONTENT_DIR . '/' . $path, $text )();
+		} );
+		same( "use: $path shows a file of it", array( $who, GOES_STAYS ), $is );
+		strpos( $path, 'mu-plugins' ) === 0 && unlink( WP_CONTENT_DIR . '/' . $path );
+	}
+	foreach ( array(
+		"themes/$own/style.css"    => '.old-slider { color: red } /* https://wordpress.org/plugins/old-slider/ */ .b { background: url(old-slider/a.png) }',
+		"themes/$own/big.js"       => "'/plugins/old-slider/a.png'" . str_repeat( ' ', 2 * MB_IN_BYTES ),
+		'themes/old-look/b.css'    => '.a { background: url(../../plugins/old-slider/slide.png) }',
+		'plugins/other/b.css'      => '.a { background: url(../old-slider/slide.png) }',
+	) as $path => $text ) {
+		same( "use: $path does not count", array( '', GOES_GONE ), $try( $write( WP_CONTENT_DIR . '/' . $path, $text ) ) );
+	}
+	if ( null === $was_parent ) {
+		unset( $GLOBALS['template'] );
+	} else {
+		$GLOBALS['template'] = $was_parent;
+	}
 
 	// A theme.
 	same( 'use: a plugin shows this theme to some visitors', array( 'the setting mobile_theme (its name)', GOES_STAYS ), $try( static function () {
@@ -1086,6 +1182,199 @@ group( 'goes: PHP is killed at any place', static function () {
 			same( 'killed: Undo at ' . implode( ' and then ', $places ) . ', History knows it, and once', array( true, true, 1, GOES_STAYS, array() ), array( $mid, $told()[0], $told()[1], goes_is( 'plugins/old-slider' ), GuardNgin_Clean::jobs() ) );
 		}
 	}
+	goes_end();
+} );
+
+// lane deletions-safe: the folder is away, and the website needs it after all.
+group( 'goes: the guard brings the folder back', static function () {
+	$guard = WP_CONTENT_DIR . '/fatal-error-handler.php';
+	$clean = WP_CONTENT_DIR . '/guardngin/clean';
+	$whole = static function ( $path = 'plugins/old-slider' ) {
+		return is_dir( WP_CONTENT_DIR . '/' . $path ) ? goes_files( $path ) : array();
+	};
+	$state = static function () use ( $guard, $clean ) {
+		clearstatcache();
+		return array( is_file( $guard ), is_file( "$clean/away.php" ), is_file( "$clean/home.php" ) );
+	};
+	$none = array( false, false, false );
+	$log  = static function () {
+		$all = GuardNgin_Events::all();
+		return wp_json_encode( $all ? array_slice( $all, -3 ) : array() );
+	};
+
+	goes_ready();
+	$seen = array();
+	GuardNgin_Clean::$pause = static function ( $name ) use ( &$seen, $state ) {
+		$seen[ $name ] = $state();
+	};
+	$r = GuardNgin_Clean::start( GOES_OFF, true );
+	same( 'guard: there before the folder moves, until the tests are over, and then nothing of it is left', array( true, array( true, true, false ), array( true, true, false ), array( true, true, false ), $none, $none, false ), array( $r['ok'], $seen['folder moved'], $seen['compared'], $seen['test'], $seen['drop'], $state(), is_dir( $clean ) ) );
+
+	// PHP is killed, and the next request breaks: before WordPress is loaded, or later with an error that names the folder.
+	$run = <<<'RUN'
+define( 'ABSPATH', $argv[1] . '/' );
+define( 'WP_CONTENT_DIR', $argv[2] );
+function did_action( $x ) {
+	return 'wp_loaded' === $x ? (int) ( 'early' !== $GLOBALS['argv'][4] ) : 1;
+}
+function doing_action( $x ) {
+	return false;
+}
+class WP_Fatal_Error_Handler {
+	public function handle() {
+		echo 'WordPress does it';
+	}
+}
+$handler = include $argv[3];
+if ( ! is_object( $handler ) ) {
+	exit( 'no guard' );
+}
+register_shutdown_function( array( $handler, 'handle' ) );
+ob_start();
+echo 'half a page';
+if ( 'good' !== $argv[4] ) {
+	require 'other' === $argv[4] ? '/nobody/lib.php' : $argv[2] . '/' . $argv[5] . '/inc/slide.php';
+}
+RUN;
+	$file = sys_get_temp_dir() . '/gn-guard-' . getmypid() . '/fatal-error-handler.php';
+	is_dir( dirname( $file ) ) || mkdir( dirname( $file ) );
+	file_put_contents( dirname( $file ) . '/run.php', "<?php\n" . $run );
+	$ask = static function ( $how, $path = 'plugins/old-slider', $opcache = '0' ) use ( $file, $guard ) {
+		file_put_contents( $file, str_replace( 'PHP_SAPI', "'fpm-fcgi'", (string) @file_get_contents( $guard ) ) );
+		$say = (string) shell_exec( implode( ' ', array_map( 'escapeshellarg', array( PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', "opcache.enable=$opcache", '-d', 'opcache.restrict_api=' . ( $opcache ? '/nobody' : '' ), dirname( $file ) . '/run.php', rtrim( ABSPATH, '/' ), WP_CONTENT_DIR, $file, $how, $path ) ) ) );
+		clearstatcache();
+		return strpos( $say, 'Back in a minute' ) ? 'back in a minute' : $say;
+	};
+	$cases = array( 'plugins/old-slider' => array( GOES_OFF, array( 'folder moved', 'folder away', 'compared', 'test' ) ), 'themes/old-look' => array( 'theme-old-look', array( 'folder away' ) ) );
+	foreach ( $cases as $path => list( $slug, $places ) ) {
+		foreach ( $places as $place ) {
+			foreach ( array( 'early', 'late' ) as $how ) {
+				goes_ready();
+				$before = $whole( $path );
+				clean_kill( $place );
+				GuardNgin_Clean::start( $slug, true );
+				GuardNgin_Guard::release( 'clean' ); // PHP is gone, and with it its locks.
+				same( "guard: $path, killed at '$place', $how: the website breaks once, and the folder is back with all its names", array( array(), 'back in a minute', $before, array( true, false, true ) ), array( $whole( $path ), $ask( $how, $path ), $whole( $path ), $state() ) );
+				$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array();
+				GuardNgin_Clean::$pause = null;
+				goes_on();
+				same( "guard: $path, killed at '$place', $how: the clean-up puts back the rest, and says so", array( $before, $none, 0, array(), false ), array( $whole( $path ), $state(), goes_is( $path )[1], GuardNgin_Clean::jobs(), isset( $GLOBALS['options'][ GuardNgin_Clean_Timer::AT ] ) ) );
+				same( "guard: $path, killed at '$place', $how: the reason", true, false !== strpos( $log(), 'did not open as before, so everything was put back' ) );
+			}
+		}
+	}
+
+	// A good page, or an error that has nothing to do with it: the folder stays aside, and WordPress does what it always does.
+	goes_ready();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( GOES_OFF, true );
+	GuardNgin_Guard::release( 'clean' );
+	same( 'guard: a good page changes nothing', array( 'WordPress does it', array(), array( true, true, false ) ), array( str_replace( 'half a page', '', $ask( 'good' ) ), $whole(), $state() ) );
+	same( 'guard: another error after WordPress is loaded', array( 'WordPress does it', array(), array( true, true, false ) ), array( str_replace( 'half a page', '', $ask( 'other' ) ), $whole(), $state() ) );
+	GuardNgin_Window::free_guard();
+	same( 'guard: the end of an update does not take it away', array( true, true, false ), $state() );
+	same( 'guard: it is no unknown loader file', array( array( 'GuardNgin', true ), array( '', false ) ), array( GuardNgin_Loader::judge( 'fatal-error-handler.php', file_get_contents( $guard ) ), GuardNgin_Loader::judge( 'fatal-error-handler.php', file_get_contents( $guard ) . ' ' ) ) );
+	GuardNgin_Clean::$pause = null;
+	goes_on();
+	same( 'guard: and it goes', array( GOES_GONE, $none ), array( goes_is( 'plugins/old-slider' ), $state() ) );
+
+	// Nobody works on it any more, such as when GuardNgin was deleted in the middle. After a day the next request brings it back, and one later the guard goes.
+	goes_ready();
+	$before = $whole();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( GOES_OFF, true );
+	GuardNgin_Guard::release( 'clean' );
+	$ago = static function ( $seconds ) use ( $clean ) {
+		$text = file_get_contents( "$clean/away.php" );
+		file_put_contents( "$clean/away.php", preg_replace( '~"time":\d+~', '"time":' . ( time() - $seconds ), $text ) );
+	};
+	$ago( GuardNgin_Guard::STALE - 60 );
+	$ask( 'good' );
+	same( 'guard: less than a day, and it waits', array( array(), array( true, true, false ) ), array( $whole(), $state() ) );
+	$ago( GuardNgin_Guard::STALE + 60 );
+	$busy = fopen( "$clean/door", 'c' );
+	flock( $busy, LOCK_EX );
+	$ask( 'good' );
+	same( 'guard: somebody works on it, and it waits', array( array(), array( true, true, false ) ), array( $whole(), $state() ) );
+	flock( $busy, LOCK_UN );
+	fclose( $busy );
+	$ask( 'good' );
+	same( 'guard: after a day it is back', array( $before, array( true, false, true ) ), array( $whole(), $state() ) );
+	same( 'guard: and the guard is not needed any more', 'no guard', $ask( 'good' ) ); // leave() deletes only the real one in wp-content, this is a copy.
+	$GLOBALS['options'][ GuardNgin_Events::OPTION ] = array();
+	GuardNgin_Clean::$pause = null;
+	goes_on();
+	same( 'guard: GuardNgin comes back later, and says the right reason', array( $before, $none, true, false ), array( $whole(), $state(), false !== strpos( $log(), 'could not make sure that the website works without it' ), false !== strpos( $log(), 'did not open as before' ) ) );
+
+	// PHP of the website can have the files in its memory. So a look at a page counts only after a request past the guard.
+	goes_ready();
+	$before = $whole();
+	$fresh  = "$clean/fresh";
+	$GLOBALS['past_guard'] = true; // No request comes past it.
+	$r = GuardNgin_Clean::start( GOES_OFF, true );
+	for ( $i = 0; $i < 6 && GuardNgin_Clean::jobs(); $i++ ) {
+		goes_on();
+	}
+	same( 'guard: the website never comes past it, so nobody knows, and nothing goes', array( true, $before, $none, 0 ), array( false !== strpos( $log(), 'GuardNgin could not make sure that the website works without it, so everything was put back.' ), $whole(), $state(), goes_is( 'plugins/old-slider' )[1] ) );
+	goes_ready();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( GOES_OFF, true );
+	GuardNgin_Guard::release( 'clean' );
+	$was = is_file( $fresh );
+	$ask( 'good', 'plugins/old-slider', '1' );
+	same( 'guard: nobody may ask PHP what it has in its memory, so some seconds have to go by', false, is_file( $fresh ) );
+	$ask( 'good' );
+	same( 'guard: a request to the website makes PHP forget the files', array( false, true ), array( $was, is_file( $fresh ) ) );
+	unlink( $fresh );
+	$dir = WP_PLUGIN_DIR . '/old-slider';
+	mkdir( $dir );
+	$ask( 'good' );
+	same( 'guard: not while the folder is at its place, because then PHP learns it again', false, is_file( $fresh ) );
+	rmdir( $dir );
+	unset( $GLOBALS['past_guard'] );
+	GuardNgin_Clean::$pause = null;
+	goes_on();
+	same( 'guard: and then it goes', array( GOES_GONE, $none, false ), array( goes_is( 'plugins/old-slider' ), $state(), is_file( $fresh ) ) );
+
+	// A page broke between two steps, also right before the last one. Then nothing is deleted, and nobody says that it was.
+	foreach ( array( 'compared', 'test' ) as $place ) {
+		goes_ready();
+		$before = $whole();
+		clean_at( $place, static function () {
+			GuardNgin_Guard::home( GuardNgin_Guard::away()['id'] );
+		} );
+		$r = GuardNgin_Clean::start( GOES_OFF, true );
+		same( "guard: a visitor was there at '$place'", array( false, true, $before, $none, 0 ), array( $r['ok'], false !== strpos( $r['message'], 'After the clean-up a page of the website did not open as before' ), $whole(), $state(), goes_is( 'plugins/old-slider' )[1] ) );
+	}
+	goes_ready();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( GOES_OFF, true );
+	$id = GuardNgin_Guard::away()['id'];
+	same( 'guard: the last step begins, so nobody brings it back any more', array( true, false, array(), $none ), array( GuardNgin_Clean_Guard::off( $id ), GuardNgin_Guard::home( $id ), $whole(), $state() ) );
+	GuardNgin_Clean::$pause = null;
+	goes_on();
+
+	// Something else looks after fatal errors: then there is no way back, and nothing goes.
+	goes_ready();
+	file_put_contents( $guard, '<?php // Somebody else.' );
+	$r = GuardNgin_Clean::start( GOES_OFF, true );
+	same( 'guard: its place is taken', array( false, 'Nothing was deleted, because something else on this website looks after fatal errors already, so the way back has no place.', GOES_STAYS, '<?php // Somebody else.' ), array( $r['ok'], $r['message'], goes_is( 'plugins/old-slider' ), file_get_contents( $guard ) ) );
+	unlink( $guard );
+
+	// A wrong note moves nothing.
+	goes_ready();
+	clean_kill( 'compared' );
+	GuardNgin_Clean::start( GOES_OFF, true );
+	$good = file_get_contents( "$clean/away.php" );
+	foreach ( array( 'another place' => array( '/clean\/old-', '/update\/old-' ), 'a way up' => array( '/plugins\/old-slider', '/plugins\/..\/old-slider' ), 'not ours' => array( '<?php', '<?' ) ) as $name => $x ) {
+		file_put_contents( "$clean/away.php", str_replace( $x[0], $x[1], $good ) );
+		same( "guard: a wrong note, $name", array( true, null ), array( $good !== file_get_contents( "$clean/away.php" ), GuardNgin_Guard::away() ) );
+	}
+	file_put_contents( "$clean/away.php", $good );
+	GuardNgin_Clean::$pause = null;
+	goes_on();
+	array_map( 'unlink', glob( dirname( $file ) . '/*' ) );
+	rmdir( dirname( $file ) );
 	goes_end();
 } );
 
@@ -2286,7 +2575,7 @@ group( 'goes: a backup every two weeks', static function () {
 	$r = GuardNgin_Fixes::apply( 'weekly-backup', 'automatic' );
 	same( 'weekly: files and database, with 2 to 4 copies', array( true, array( 'fortnightly', 'fortnightly', $n, $n ), true, true ), array( $r['ok'], goes_schedule(), (int) $n >= 2 && (int) $n <= 4, GuardNgin_Goes_Backup::is_regular() ) );
 	same( 'weekly: nobody has said yes to the other standard settings', 0, GuardNgin_Standard::state( 'updraft' )['agreed'] );
-	same( 'weekly: a second time changes nothing', array( true, array() ), array( GuardNgin_Goes_Backup::set( true )['ok'], GuardNgin_Goes_Backup::set( true )['new'] ) );
+	same( 'weekly: a second time changes nothing, so there is no Undo', array( true, false ), array( GuardNgin_Goes_Backup::set( true )['ok'], isset( GuardNgin_Goes_Backup::set( true )['old'] ) ) );
 	$log = GuardNgin_Fixes::log();
 	$r   = GuardNgin_Fixes::undo( end( $log )['key'] );
 	same( 'weekly: Undo, and the old schedule is back', array( true, array( 'monthly', 'monthly', '2', '2' ) ), array( $r['ok'], goes_schedule() ) );

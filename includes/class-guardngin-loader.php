@@ -113,6 +113,9 @@ class GuardNgin_Loader {
 	 *               No name = a sign: nobody knows it, or there is bad code in it.
 	 */
 	public static function judge( $name, $text ) {
+		if ( self::is_guard( $name, $text ) ) {
+			return array( 'GuardNgin', true );
+		}
 		if ( self::is_empty( $text ) ) {
 			return array( 'empty', true ); // So WP Rocket and WP-Optimize leave it when somebody switches them off.
 		}
@@ -138,6 +141,18 @@ class GuardNgin_Loader {
 			return array( $one[1] . ( $one[0] && ! GuardNgin_Tools::active( $one[0] ) ? ', but that plugin is off' : ', but GuardNgin cannot match it' ), false );
 		}
 		return array( '', false );
+	}
+
+	/**
+	 * lane deletions-safe: is this our own guard, letter for letter? It lies in wp-content during an update, and while a plugin or theme is
+	 * being deleted. That can be some minutes, and a round can come in between.
+	 *
+	 * @param string $name Its name in wp-content.
+	 * @param string $text All of it.
+	 * @return bool
+	 */
+	public static function is_guard( $name, $text ) {
+		return 'fatal-error-handler.php' === $name && '' !== $text && GuardNgin_Sight::ask( 'file_get_contents', __DIR__ . '/guard.php' ) === $text;
 	}
 
 	/**

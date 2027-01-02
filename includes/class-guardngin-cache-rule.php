@@ -705,6 +705,19 @@ class GuardNgin_Cache_Rule {
 	 * @return array ok, message, old, new. quiet = only put back what somebody had cleared away with the cache.
 	 */
 	public static function close( $auto = false ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::close_alone( $auto ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $auto ) {
+				return self::close_alone( $auto );
+			},
+			GuardNgin_Lock::busy()
+		);
+	}
+
+	/** See close(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function close_alone( $auto ) {
 		self::finish();
 		if ( self::is_open() ) {
 			return array( 'ok' => false, 'later' => true, 'message' => 'An earlier test of this rule is not finished yet. Nothing was changed.' );
@@ -978,6 +991,19 @@ class GuardNgin_Cache_Rule {
 	 * @return array ok, message.
 	 */
 	public static function open( $names ) {
+		if ( class_exists( 'GuardNgin_Lock', false ) && ! method_exists( 'GuardNgin_Lock', 'alone' ) ) {
+			return self::open_alone( $names ); // In the request that updates GuardNgin itself the lock of the version before is loaded.
+		}
+		return GuardNgin_Lock::alone(
+			static function () use ( $names ) {
+				return self::open_alone( $names );
+			},
+			GuardNgin_Lock::busy_undo()
+		);
+	}
+
+	/** See open(). The caller has the lock of GuardNgin_Lock::alone(). */
+	private static function open_alone( $names ) {
 		$left = array();
 		foreach ( array_intersect( self::FOLDERS, (array) $names ) as $name ) {
 			if ( self::strip( $name ) ) {

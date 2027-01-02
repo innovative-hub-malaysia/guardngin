@@ -141,7 +141,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_transient( 'guardngin_same' ); // 1.5.18
 		delete_transient( 'guardngin_known' );
 		// lane clean: the copies of what removed plugins left behind, and the list of them.
-		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
+		foreach ( array( 'clean_jobs', 'clean_at', 'clean_seen', 'clean_prints', 'clean_meant', 'managewp_keep', 'old_managewp', 'cache_old' ) as $name ) {
 			delete_option( 'guardngin_' . $name );
 		}
 		wp_clear_scheduled_hook( 'guardngin_clean_work' );
@@ -219,9 +219,15 @@ if ( is_multisite() ) {
 } else {
 	guardngin_uninstall_site();
 }
+// lane deletions-safe: a plugin or theme that was being deleted comes back. Nobody is there any more who ends that.
+if ( is_file( WP_CONTENT_DIR . '/guardngin/clean/away.php' ) && is_file( __DIR__ . '/includes/guard.php' ) ) {
+	class_exists( 'GuardNgin_Guard', false ) || require_once __DIR__ . '/includes/guard.php';
+	$guardngin_away = class_exists( 'GuardNgin_Guard', false ) && method_exists( 'GuardNgin_Guard', 'away' ) ? GuardNgin_Guard::away() : null;
+	$guardngin_away && GuardNgin_Guard::home( $guardngin_away['id'] );
+}
 // lane 157: the copies of plugins before their updates. While an update is open, its folder and the guard stay: the guard brings the old
 // version back without GuardNgin, and removes itself.
-if ( ! is_file( WP_CONTENT_DIR . '/guardngin/update/open.php' ) && ! is_file( WP_CONTENT_DIR . '/guardngin/update/back.php' ) && is_file( __DIR__ . '/includes/class-guardngin-pack.php' ) ) {
+if ( ! is_file( WP_CONTENT_DIR . '/guardngin/update/open.php' ) && ! is_file( WP_CONTENT_DIR . '/guardngin/update/back.php' ) && ! is_file( WP_CONTENT_DIR . '/guardngin/clean/away.php' ) /* lane deletions-safe */ && is_file( __DIR__ . '/includes/class-guardngin-pack.php' ) ) {
 	class_exists( 'GuardNgin_Pack', false ) || require_once __DIR__ . '/includes/class-guardngin-pack.php';
 	GuardNgin_Pack::clear( WP_CONTENT_DIR . '/guardngin/update' );
 	GuardNgin_Pack::clear( WP_CONTENT_DIR . '/guardngin/versions' );
@@ -236,9 +242,12 @@ delete_metadata( 'user', 0, 'guardngin_old_sessions', '', true );
 delete_metadata( 'user', 0, 'guardngin_ended_sessions', '', true );
 // The proof of each site that it was looked at, see GuardNgin_Watch::proof_file().
 if ( is_dir( WP_CONTENT_DIR . '/guardngin' ) ) {
-	array_map( 'unlink', (array) glob( WP_CONTENT_DIR . '/guardngin/proof-*.php' ) );
-	if ( 2 === count( (array) scandir( WP_CONTENT_DIR . '/guardngin' ) ) ) {
-		rmdir( WP_CONTENT_DIR . '/guardngin' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	// lane at-once: repair.lock, see GuardNgin_Lock::alone().
+	array_map( 'unlink', array_merge( (array) glob( WP_CONTENT_DIR . '/guardngin/proof-*.php' ), (array) glob( WP_CONTENT_DIR . '/guardngin/repair.lock' ), is_file( WP_CONTENT_DIR . '/guardngin/clean/away.php' ) ? array() : array_filter( array( WP_CONTENT_DIR . '/guardngin/clean/home.php', WP_CONTENT_DIR . '/guardngin/clean/fresh', WP_CONTENT_DIR . '/guardngin/clean/door' ), 'is_file' ) ) );
+	foreach ( array( '/guardngin/clean', '/guardngin' ) as $guardngin_name ) {
+		if ( is_dir( WP_CONTENT_DIR . $guardngin_name ) && 2 === count( (array) scandir( WP_CONTENT_DIR . $guardngin_name ) ) ) {
+			rmdir( WP_CONTENT_DIR . $guardngin_name ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
 	}
 }
 // lane pictures: the lock for all websites of this server account goes too, unless another website needs it now.

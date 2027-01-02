@@ -714,3 +714,202 @@ group( 'PHP is killed while tables are changed', static function () {
 	}
 	same( 'tables: Undo', array( true, $I ), array( GuardNgin_Fixes::undo( $line['key'] )['ok'], $db->type['ab_a'] ) );
 } );
+
+defined( 'ARRAY_A' ) || define( 'ARRAY_A', 'ARRAY_A' );
+
+/** Another request is in alone(): the same file, opened a second time. */
+function at_once_other() {
+	wp_mkdir_p( WP_CONTENT_DIR . '/guardngin' );
+	$h = fopen( WP_CONTENT_DIR . '/guardngin/repair.lock', 'c' );
+	flock( $h, LOCK_EX | LOCK_NB );
+	return $h;
+}
+
+group( 'at once: two repairs of a folder', static function () {
+	$file  = WP_CONTENT_DIR . '/uploads/wpforms/.htaccess';
+	$left  = static function () {
+		return glob( WP_CONTENT_DIR . '/uploads/{,wpforms/}guardngin-test-*', GLOB_BRACE );
+	};
+	$begin = static function () {
+		$GLOBALS['options'] = array();
+		$GLOBALS['wpdb']    = new Fake_Db();
+		sent( array( 'wpforms/a.pdf', 'wpforms/guardngin-test-other.pdf' ) );
+		tidy_server( 'follows' );
+		$GLOBALS['asked'] = array();
+	};
+	$busy  = array( 'ok' => false, 'message' => 'GuardNgin works on another repair at this moment. Nothing was changed. GuardNgin tries it again later.', 'later' => true, 'unsure' => true );
+	$undo  = array( 'ok' => false, 'message' => 'GuardNgin works on another repair at this moment. Nothing was changed. Try again in a moment.' );
+	$calls = array(
+		'visitor-files'        => array( $busy, array( 'GuardNgin_Tidy', 'close' ), array() ),
+		'visitor-files, Undo'  => array( $undo, array( 'GuardNgin_Tidy', 'open' ), array( array( 'wpforms' ) ) ),
+		'uploads-no-php'       => array( $busy, array( 'GuardNgin_Rules', 'add_php' ), array() ),
+		'uploads-https'        => array( $busy, array( 'GuardNgin_Rules', 'add_https' ), array() ),
+		'webp-rule'            => array( $busy, array( 'GuardNgin_Rules', 'add_webp' ), array() ),
+		'uploads-no-php, Undo' => array( $undo, array( 'GuardNgin_Rules', 'undo' ), array( 'php' ) ),
+		'webp out, by itself'  => array( $busy, array( 'GuardNgin_Rules', 'undo' ), array( 'webp', 'cache' ) ),
+		'cache-no-php'         => array( $busy, array( 'GuardNgin_Cache_Rule', 'close' ), array() ),
+		'cache-no-php, Undo'   => array( $undo, array( 'GuardNgin_Cache_Rule', 'open' ), array( array( 'cache' ) ) ),
+		'copies-close'         => array( $busy, array( 'GuardNgin_Aios_Copies', 'close' ), array() ),
+		'copies-close, Undo'   => array( $undo, array( 'GuardNgin_Aios_Copies', 'open' ), array( array( 'aiowps_backups' ) ) ),
+		'known-files'          => array( $busy, array( 'GuardNgin_Leftovers', 'delete' ), array() ),
+		'known-files, Undo'    => array( $undo + array( 'open' => array( 'error_log' => array( 'x' ) ) ), array( 'GuardNgin_Leftovers', 'undo' ), array( array( 'error_log' => array( 'x' ) ) ) ),
+	);
+	$begin();
+	file_put_contents( $file, GuardNgin_Tidy::DENY ); // The unproven rule of the other one.
+	$h = at_once_other();
+	foreach ( $calls as $what => $c ) {
+		same( "$what: the other one is at work", $c[0], call_user_func_array( $c[1], $c[2] ) );
+	}
+	update_option( GuardNgin_Tidy::CLOSED, array( 'wpforms' => array( 'sum' => GuardNgin_Sight::sum( $file ), 'time' => time() - 6 * DAY_IN_SECONDS ) ) );
+	$was = $GLOBALS['options'];
+	GuardNgin_Tidy::ask_again( 'wpforms' );
+	$waits = array( 'ok' => true, 'message' => 'GuardNgin works on another repair at this moment. The test of this change follows in some minutes.', 'waits' => 120 );
+	same( 'the test after a kill waits', array( $waits, $waits ), array( GuardNgin_Tidy::finish_folders( array(), array( 'folders' => array( 'wpforms' ) ), false ), GuardNgin_Aios_Copies::finish( array(), array( 'folders' => array( 'aiowps_backups' ) ), true ) ) );
+	same( 'nothing asked, nothing written, the test file of the other one is there', array( array(), $was, 1, GuardNgin_Tidy::DENY ), array( $GLOBALS['asked'], $GLOBALS['options'], count( $left() ), file_get_contents( $file ) ) );
+	fclose( $h );
+
+	// History: no line says closed, and it comes again.
+	$begin();
+	$h = at_once_other();
+	$r = GuardNgin_Fixes::apply( 'visitor-files', 'automatic' );
+	same( 'the fix says so, and is tried again', array( false, true, false ), array( $r['ok'], GuardNgin_Fixes::off( 'visitor-files' )['until'] > time(), is_file( $file ) ) );
+	fclose( $h );
+	$GLOBALS['options'] = array();
+	same( 'then it works', array( true, true, array() ), array( GuardNgin_Fixes::apply( 'visitor-files', 'automatic' )['ok'], is_file( $file ), $left() ) );
+
+	// While it works nobody else can begin, also not between its parts, and afterwards the lock is free.
+	$begin();
+	$free   = array();
+	$inner  = $GLOBALS['server'];
+	$look   = static function () {
+		$h  = fopen( WP_CONTENT_DIR . '/guardngin/repair.lock', 'c' );
+		$is = flock( $h, LOCK_EX | LOCK_NB );
+		fclose( $h );
+		return $is;
+	};
+	$GLOBALS['server'] = static function ( $url ) use ( $inner, &$free, $look ) {
+		$free[] = $look();
+		return $inner( $url );
+	};
+	same( 'works', true, GuardNgin_Tidy::close()['ok'] );
+	same( 'held at each question, free afterwards', array( array( false ), true ), array( array_values( array_unique( $free ) ), $look() ) );
+	$n = GuardNgin_Lock::alone( static function () use ( $look ) {
+		return array( GuardNgin_Lock::alone( static function () {
+			return 'inner';
+		}, 'busy' ), $look() );
+	}, 'busy' );
+	same( 'one in another: the outer one keeps it', array( array( 'inner', false ), true ), array( $n, $look() ) );
+	try {
+		GuardNgin_Lock::alone( static function () {
+			throw new RuntimeException( 'x' );
+		}, 'busy' );
+	} catch ( RuntimeException $e ) {
+		unset( $e );
+	}
+	same( 'after an error it is free', true, $look() );
+	// No lock possible: as before.
+	wipe( WP_CONTENT_DIR . '/guardngin' );
+	file_put_contents( WP_CONTENT_DIR . '/guardngin', 'a file' );
+	same( 'the folder cannot be made: the work is done', 'did', GuardNgin_Lock::alone( static function () {
+		return 'did';
+	}, 'busy' ) );
+	unlink( WP_CONTENT_DIR . '/guardngin' );
+	$GLOBALS['server'] = null;
+} );
+
+group( 'at once: the lock of GuardNgin gets new time while somebody works', static function () {
+	$GLOBALS['options'] = array();
+	$GLOBALS['wpdb']    = new Fake_Db();
+	$rows               = &$GLOBALS['wpdb']->rows;
+	$since              = new ReflectionProperty( 'GuardNgin_Lock', 'since' );
+	$since->setAccessible( true );
+	$later = static function ( $seconds ) use ( $since ) {
+		$since->setValue( null, time() - $seconds );
+	};
+	$old   = static function ( $lock ) use ( &$rows ) { // As if it had been taken 60 seconds ago.
+		$rows['guardngin_lock'] = ( time() + 30 ) . strstr( $lock, '|' );
+		$p                      = new ReflectionProperty( 'GuardNgin_Lock', 'held' );
+		$p->setAccessible( true );
+		$p->setValue( null, $rows['guardngin_lock'] );
+		$p = new ReflectionProperty( 'GuardNgin_Lock', 'now' );
+		$p->setAccessible( true );
+		$p->setValue( null, array( $lock => $rows['guardngin_lock'] ) );
+	};
+	GuardNgin_Job::clock( null );
+	$lock = GuardNgin_Lock::take();
+	$old( $lock );
+	$later( 14 );
+	GuardNgin_Job::more();
+	same( 'not before 15 seconds', true, (int) $rows['guardngin_lock'] <= time() + 30 );
+	$later( 15 );
+	same( 'more() on the command line', true, GuardNgin_Job::more() );
+	same( 'the same lock with its whole time', array( true, strstr( $lock, '|' ), false ), array( (int) $rows['guardngin_lock'] >= time() + 89, strstr( $rows['guardngin_lock'], '|' ), GuardNgin_Lock::other() ) );
+	$old( $lock );
+	$later( 20 );
+	GuardNgin_Job::clock();
+	GuardNgin_Job::more();
+	same( 'more() in a request too', true, (int) $rows['guardngin_lock'] >= time() + 89 );
+	GuardNgin_Lock::give( $lock );
+	same( 'give() knows the new value', false, isset( $rows['guardngin_lock'] ) );
+	$later( 20 );
+	GuardNgin_Job::more();
+	same( 'given back: nobody renews it', false, isset( $rows['guardngin_lock'] ) );
+	$rows['guardngin_lock'] = ( time() + 50 ) . '|other';
+	GuardNgin_Lock::give( $lock ); // At shutdown.
+	same( 'the end of the request does not touch the lock of another one', ( time() + 50 ) . '|other', $rows['guardngin_lock'] );
+	unset( $rows['guardngin_lock'] );
+	// Taken over by another one in the meantime.
+	$lock                   = GuardNgin_Lock::take();
+	$rows['guardngin_lock'] = $is = ( time() + 80 ) . '|other';
+	$later( 20 );
+	GuardNgin_Job::more();
+	GuardNgin_Lock::give( $lock );
+	same( 'taken over: it stays with the other one', $is, $rows['guardngin_lock'] );
+	unset( $rows['guardngin_lock'] );
+} );
+
+group( 'at once: the command line', static function () {
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	$t                  = 'GuardNgin_Tools';
+	$GLOBALS['options'] = array();
+	$GLOBALS['cron']    = array();
+	sent( array( 'wpforms/a.pdf' ) );
+	$GLOBALS['wpdb'] = new class() extends Tidy_Db {
+		public $locks = array();
+		public function query( $q ) {
+			$r = parent::query( $q );
+			if ( is_array( $q ) && isset( $q[1][0] ) && 'guardngin_lock' === $q[1][0] && 1 === $r ) {
+				$this->locks[] = 0 === strpos( $q[0], 'INSERT' ) ? 'take' : 'give ' . count( GuardNgin_Fixes::log() );
+			}
+			return $r;
+		}
+	};
+	tidy_server( 'follows' );
+	$run = static function ( $do ) {
+		WP_CLI::$out = '';
+		try {
+			$do();
+			return 'went on';
+		} catch ( Exception $e ) {
+			return $e->getMessage();
+		}
+	};
+	$items = array( $t::item( 'house-visitor-files', 'fix', 'x', '', 'visitor-files' ), $t::item( 'house-files', 'fix', 'x', '', 'known-files' ) );
+	update_option( GuardNgin_Runner::RESULTS, array( 'housekeeping' => array( 'time' => time(), 'seconds' => 0, 'version' => GUARDNGIN_VERSION, 'items' => $items ) ) );
+	$check = static function () {
+		( new GuardNgin_CLI() )->check( array(), array( 'module' => 'errors', 'format' => 'json', 'finish' => true ) );
+	};
+	$said  = $run( $check );
+	$gives = preg_grep( '~^give~', $GLOBALS['wpdb']->locks );
+	same( 'check --finish: each repair has a lock of its own', array( 'went on', true, true, true ), array( $said, in_array( 'give 1', $gives, true ), in_array( 'give 2', $gives, true ), count( $gives ) === count( $GLOBALS['wpdb']->locks ) / 2 ) );
+	// Another request has the lock and does not give it back.
+	GuardNgin_Runner::$patience = 0;
+	$GLOBALS['options']         = array();
+	$no                         = 'A check is running. Try again in two minutes.';
+	same( 'check --finish: without the lock it ends', $no, $run( static function () {
+		( new GuardNgin_CLI() )->check( array(), array( 'module' => 'errors', 'format' => 'json', 'finish' => true ) );
+	} ) );
+	GuardNgin_Runner::$patience = 120;
+	$GLOBALS['server']          = null;
+} );
+$GLOBALS['wpdb'] = new Fake_Db();

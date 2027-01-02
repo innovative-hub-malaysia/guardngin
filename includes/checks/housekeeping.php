@@ -144,7 +144,10 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! $r['left'] ) {
 			return array( $t::item( 'house-leftovers', $used ? 'info' : 'ok', $used ? 'No leftovers that nothing uses' : 'No known leftovers in the website', $used ) );
 		}
-		return array( $t::item( 'house-leftovers', 'ask', 'Left behind by old plugins or the hosting: ' . count( $r['left'] ), trim( $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it. ' . $used ) ) + array( 'seen' => GuardNgin_Again::seen( preg_replace( '~^(?!wp-content/)~', 'wp-content/', $r['left'] ) ) ) );
+		// lane rests-self: what a plugin of the list left goes by itself, see removed(). The rest is of a person or of the hosting, and only our
+		// team can solve it. So it is a fact for the team and no notice here. Who ignored the point before hears nothing more of it.
+		$facts = in_array( 'house-leftovers', GuardNgin_Results::ignored(), true ) ? array() : array( 'facts' => array( 'house-leftovers' => 'Left behind by old plugins or the hosting: ' . count( $r['left'] ) ) );
+		return array( $t::item( 'house-leftovers', $used ? 'info' : 'ok', 'No leftovers that GuardNgin has to clean up', $used ) + array( 'team' => $t::join( $r['left'], 12 ) . '. No plugin or theme here names them. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $facts );
 	}
 
 	/**

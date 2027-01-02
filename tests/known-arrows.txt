@@ -35,7 +35,6 @@ rule 1: includes/checks/hacked.php sitemap > GuardNgin_Breaks
 rule 1: includes/checks/hacked.php sitemap > GuardNgin_Ignored
 rule 1: includes/checks/hacked.php timers > GuardNgin_Ignored
 rule 1: includes/checks/hacked.php uploads > GuardNgin_Runner
-rule 1: includes/checks/housekeeping.php leftovers_left > GuardNgin_Again
 rule 1: includes/checks/law.php start > GuardNgin_Runner
 rule 1: includes/checks/maillog.php run > GuardNgin_Ignored
 rule 1: includes/checks/maillog.php tell > GuardNgin_Solved
@@ -61,10 +60,10 @@ rule 1: includes/checks/vault.php unsent > GuardNgin_Ignored
 rule 1: includes/class-guardngin-activities.php export > GuardNgin_Activity_Page
 rule 1: includes/class-guardngin-activity.php init > GuardNgin_Schedule
 rule 1: includes/class-guardngin-ad-links.php points > GuardNgin_Ignored
-rule 1: includes/class-guardngin-aios-copies.php close > GuardNgin_Fixes
-rule 1: includes/class-guardngin-aios-copies.php finish > GuardNgin_Check_Security
-rule 1: includes/class-guardngin-aios-copies.php finish > GuardNgin_Rules
-rule 1: includes/class-guardngin-aios-copies.php finish > GuardNgin_Runner
+rule 1: includes/class-guardngin-aios-copies.php close_alone > GuardNgin_Fixes
+rule 1: includes/class-guardngin-aios-copies.php finish_alone > GuardNgin_Check_Security
+rule 1: includes/class-guardngin-aios-copies.php finish_alone > GuardNgin_Rules
+rule 1: includes/class-guardngin-aios-copies.php finish_alone > GuardNgin_Runner
 rule 1: includes/class-guardngin-aios-copies.php opens > GuardNgin_Rules
 rule 1: includes/class-guardngin-backup-look.php all > GuardNgin_Backup_New
 rule 1: includes/class-guardngin-backup-look.php run > GuardNgin_Backup_New
@@ -89,7 +88,7 @@ rule 1: includes/class-guardngin-cache-only.php after > GuardNgin_Fixes
 rule 1: includes/class-guardngin-cache-only.php bring > GuardNgin_Fixes
 rule 1: includes/class-guardngin-cache-only.php comes > GuardNgin_Clean_Timer
 rule 1: includes/class-guardngin-cache-rule.php (outside of a method) > GuardNgin_Schedule
-rule 1: includes/class-guardngin-cache-rule.php close > GuardNgin_Fixes
+rule 1: includes/class-guardngin-cache-rule.php close_alone > GuardNgin_Fixes
 rule 1: includes/class-guardngin-cache-rule.php forget_refusals > GuardNgin_Fixes
 rule 1: includes/class-guardngin-cache-rule.php harmless > GuardNgin_Check_Files
 rule 1: includes/class-guardngin-cache-rule.php look > GuardNgin_Check_Files
@@ -403,7 +402,7 @@ rule 1: includes/class-guardngin-stops.php rests > GuardNgin_Schedule
 rule 1: includes/class-guardngin-stops.php words > GuardNgin_Errors_Known
 rule 1: includes/class-guardngin-suspect.php lock > GuardNgin_Fixes
 rule 1: includes/class-guardngin-suspect.php reopen > GuardNgin_Fixes
-rule 1: includes/class-guardngin-tidy.php close > GuardNgin_Fixes
+rule 1: includes/class-guardngin-tidy.php close_alone > GuardNgin_Fixes
 rule 1: includes/class-guardngin-tidy.php turn > GuardNgin_Fixes
 rule 1: includes/class-guardngin-update-calm.php why > GuardNgin_Breaks
 rule 1: includes/class-guardngin-update-holes.php stops > GuardNgin_Breaks

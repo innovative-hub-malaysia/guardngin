@@ -121,7 +121,8 @@ class GuardNgin_Check_Backup {
 			list( $late, $lost ) = self::days();
 			$late                = time() - $last >= $late * DAY_IN_SECONDS;
 			$lost                = time() - $last >= $lost * DAY_IN_SECONDS;
-			$out[] = $t::item( 'backup-complete', $late ? 'ask' : 'ok', 'Last complete backup: ' . wp_date( 'Y-m-d H:i', $last ), $late ? $days . ' days old. Make a new one.' : 'All parts are there: ' . $sets[ $last ]['parts'] . ', ' . $t::mb( $sets[ $last ]['size'] ) . '.' . GuardNgin_Backup_Names::note( $sets[ $last ]['names'] ) ) + ( $late && ! $lost ? array( 'who' => 'team' ) : array() );
+			$far                 = implode( ' and ', $sets[ $last ]['far'] );
+			$out[]               = ! $late && $far ? $t::item( 'backup-complete', 'info', 'Last backup: ' . wp_date( 'Y-m-d H:i', $last ) . ', in ' . $far, 'UpdraftPlus says that all parts are in ' . $far . '. GuardNgin cannot look there.' ) + array( 'unknown' => 'never' ) : $t::item( 'backup-complete', $late ? 'ask' : 'ok', 'Last complete backup: ' . wp_date( 'Y-m-d H:i', $last ), $late ? $days . ' days old. Make a new one.' : 'All parts are there: ' . $sets[ $last ]['parts'] . ', ' . $t::mb( $sets[ $last ]['size'] ) . '.' . GuardNgin_Backup_Names::note( $sets[ $last ]['names'] ) ) + ( $late && ! $lost ? array( 'who' => 'team' ) : array() );
 			// lane cache.
 			$out[0] = $late ? GuardNgin_Backup_New::judge( $out[0] ) : $out[0];
 			$new    = max( array_keys( $sets ) );
@@ -177,12 +178,16 @@ class GuardNgin_Check_Backup {
 				$out[] = $t::item( 'backup-schedule-' . $what, 'ask', 'No automatic backup of the ' . $what, 'Set a schedule in UpdraftPlus > Settings.' );
 			}
 		}
-		$of = array();
+		$of   = array();
+		$away = array_filter( array_intersect_key( wp_list_pluck( $all, 'far' ), $good ) ); // Nobody has looked there, so they are not counted.
+		$good = array_diff_key( $good, $away );
+		$far  = implode( ' and ', array_unique( array_merge( array(), ...array_values( $away ) ) ) );
 		foreach ( array_keys( $good ) as $time ) {
 			$of[] = wp_date( 'j F Y', $time );
 		}
 		// One number for people. How many UpdraftPlus is told to keep is another number, and only for our team.
-		$out[] = $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), $of ? 'Of ' . $t::join( $of, 6 ) . '.' : '' ) + array( 'team' => 'UpdraftPlus is set to keep ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files and ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' . GuardNgin_Backup_Space::note() . implode( '', array_map( static function ( $fact ) {
+		$item  = $away && ! $good ? $t::item( 'backup-number', 'info', 'Backups in ' . $far . ': ' . count( $away ), 'UpdraftPlus says so. GuardNgin cannot look there.' ) + array( 'unknown' => 'never' ) : $t::item( 'backup-number', count( $good ) >= 2 ? 'ok' : 'info', 'Complete backups: ' . count( $good ), $of ? 'Of ' . $t::join( $of, 6 ) . '.' . ( $away ? ' ' . count( $away ) . ' more in ' . $far . '. GuardNgin cannot look there.' : '' ) : '' );
+		$out[] = $item + array( 'team' => 'UpdraftPlus is set to keep ' . (int) get_option( 'updraft_retain', 1 ) . ' of the files and ' . (int) get_option( 'updraft_retain_db', 1 ) . ' of the database.' . GuardNgin_Backup_Space::note() . implode( '', array_map( static function ( $fact ) {
 			return ' ' . $fact[0] . '. ' . $fact[1];
 		}, $facts ) ) ) + ( $facts ? array( 'facts' => array_combine( array_keys( $facts ), array_column( $facts, 0 ) ) ) : array() );
 

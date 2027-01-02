@@ -187,17 +187,21 @@ class GuardNgin_Goes_Use {
 	/**
 	 * Who would miss this folder?
 	 *
-	 * Another plugin often only names it, to know whether it is there. So in a plugin only code counts that loads a file of it. The theme
-	 * is made for this website: there every path into the folder counts. And in the files that the server or WordPress loads before
-	 * everything else every mention counts.
+	 * Every path that ends at this folder or goes into it counts, also when the file behind it is named somewhere else in the code. A name
+	 * alone does not: in a list of recommended plugins, in is_plugin_active(), in a text. Most themes name plugins like that, and nothing
+	 * could ever go. Other plugins name a folder often only to know whether it is there, so there the path has to begin at the folder of all
+	 * plugins. The theme is made for this website, so there a path behind a variable counts too. And in the files that the server or
+	 * WordPress loads before everything else also the name alone counts, when the same file knows the folder of all plugins.
+	 * GuardNgin_Clean_Proof leaves comments out.
 	 *
 	 * @param array $whole kind, what, dirs, files, on: the unit, as the job has it.
-	 * @return array signs (one of them must be in the text), plugin, theme, any (rules), paths (for the database), marks (short codes and
+	 * @return array signs (one of them must be in the text), plugin, theme, any (rules; a list of two is for files in which the
+	 *               first one is found too), shown (rules for styles and scripts), paths (for the database), marks (short codes and
 	 *               blocks), names (for the settings; with = the whole value), used (what is known already), dark (what could not be looked
 	 *               at, or empty).
 	 */
 	public static function find( $whole ) {
-		$out   = array( 'signs' => array(), 'plugin' => array(), 'theme' => array(), 'any' => array(), 'paths' => array(), 'marks' => array(), 'names' => array(), 'used' => array(), 'dark' => '' );
+		$out   = array( 'signs' => array(), 'plugin' => array(), 'theme' => array(), 'any' => array(), 'shown' => array(), 'paths' => array(), 'marks' => array(), 'names' => array(), 'used' => array(), 'dark' => '' );
 		$theme = 'theme' === $whole['kind'];
 		$root  = $theme ? 'themes' : 'plugins';
 		$from  = $theme ? 'get_theme_root(?:_uri)?|get_theme_file_\w+|WP_CONTENT_DIR|WP_CONTENT_URL|content_url' : 'WP_PLUGIN_DIR|WP_PLUGIN_URL|plugins_url|plugin_dir_path|plugin_dir_url|WP_CONTENT_DIR|WP_CONTENT_URL|content_url';
@@ -217,15 +221,35 @@ class GuardNgin_Goes_Use {
 			}
 			// 'folder/main.php' is how everybody asks whether a plugin is on.
 			$not             = $main ? '(?!(?:' . implode( '|', $main ) . ')[\'"])' : '';
-			$load            = '~\b(?:include|require)(?:_once)?\b[^;]{0,200}[/\'"]' . $q . $end . '~i';
+			// lane deletions-safe: the folder itself counts too: '/my-helper' at the end of a text, or 'my-helper' with something behind it.
+			$to              = $file ? $end : '(?:\\\\*/|[\'"])';
+			$load            = '~\b(?:include|require)(?:_once)?\b[^;]{0,200}(?:[/\'"]' . $q . $end . ( $file ? '' : '|/' . $q . '[\'"]|[\'"]' . $q . '[\'"]\s*\.' ) . ')~i';
+			$path            = '~(?<![\w-])' . $root . '\\\\*/' . $q . $to . $not . '~i';
+			$at              = '~\b(?:' . $from . ')\b[^;]{0,120}[/\'"]' . $q . $to . $not . '~i';
+			$knows           = '~\b(?:' . $from . ')\b~i';
 			$out['signs'][]  = $dir;
+			$out['shown'][]  = '~(?<![\w-])' . $root . '\\\\*/' . $q . $end . '~i';
 			$out['plugin'][] = $load;
+			$out['plugin'][] = $path;
+			$out['plugin'][] = $at;
 			$out['theme'][]  = $load;
-			$out['theme'][]  = '~\b' . $root . '\\\\*/' . $q . $end . $not . '~i';
-			$out['theme'][]  = '~\b(?:' . $from . ')\b[^;]{0,120}[/\'"]' . $q . $end . $not . '~i';
+			$out['theme'][]  = $path;
+			$out['theme'][]  = $at;
 			$out['any'][]    = $load;
-			$out['any'][]    = '~\b' . $root . '\\\\*/' . $q . $end . '~i';
-			$out['any'][]    = '~\b(?:' . $from . ')\b[^;]{0,120}[/\'"]' . $q . $end . '~i';
+			$out['any'][]    = '~(?<![\w-])' . $root . '\\\\*/' . $q . $to . '~i';
+			$out['any'][]    = '~\b(?:' . $from . ')\b[^;]{0,120}[/\'"]' . $q . $to . '~i';
+			$out['any'][]    = array( $knows, '~[\'"]/?' . $q . '/?[\'"]~i' );
+			if ( $main ) {
+				// $file = WP_PLUGIN_DIR . '/my-helper/my-helper.php'; if ( file_exists( $file ) ) { include $file; }
+				$out['plugin'][] = '~(?|(\$\w+)\s*=|\bdefine\s*\(\s*[\'"](\w+)[\'"]\s*,|\bconst\s+(\w+)\s*=)[^;]{0,200}[/\'"]' . $q . '\\\\*/(?:' . implode( '|', $main ) . ')[\'"][\s\S]{0,5000}?\b(?:include|require)(?:_once)?\b[^;]{0,200}(?<![\w$])\1\b~i';
+				$out['theme'][]  = end( $out['plugin'] );
+			}
+			foreach ( array( 'theme', 'any' ) as $part ) {
+				// $all = WP_PLUGIN_DIR; $file = $all . '/my-helper/inc/lib.php'; or "$all/my-helper/inc/lib.php"
+				$out[ $part ][] = array( $knows, '~(?:(?:\$[\w>\[\]\'"-]+|\b[A-Z][A-Z0-9_]+|\))\s*\.\s*[\'"]/?|(?:\$\w+|\})/)' . $q . $to . $not . '~' );
+				// $name = 'my-helper'; or define( 'NAME', 'my-helper' ); and later a path with $name or NAME in it.
+				$out[ $part ][] = '~(?|(\$\w+)\s*=|\bdefine\s*\(\s*[\'"](\w+)[\'"]\s*,|\bconst\s+(\w+)\s*=)\s*[\'"]/?' . $q . '/?[\'"][\s\S]{0,5000}?\b(?:' . $from . ')\b[^;]{0,120}(?<![\w$])\1\b~i';
+			}
 			$out['paths'][]  = $root . '/' . $dir . ( $file ? '' : '/' );
 			$out['paths'][]  = $root . '\\/' . $dir . ( $file ? '' : '\\/' );
 			if ( $theme ) {

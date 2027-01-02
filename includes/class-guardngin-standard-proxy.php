@@ -113,7 +113,8 @@ class GuardNgin_Standard_Proxy {
 		// and after an update. Both come from the address of the server, and no visitor does.
 		$self = isset( $server['HTTP_X_GUARDNGIN_LOOK'] ) || self::is_program( isset( $server['HTTP_USER_AGENT'] ) ? $server['HTTP_USER_AGENT'] : '' );
 		if ( ! $self && '' !== self::from( $server ) ) {
-			self::keep( self::read( $server ), $manager );
+			// Everybody can send such a header. Only somebody who may switch the lock off himself is believed: a writer could take it away for all.
+			$manager && self::keep( self::read( $server ), true );
 			$head = (bool) array_filter( array_intersect_key( $server, array_flip( self::PASSED ) ) );
 			$is   = self::kept();
 			if ( ( $head || $manager ) && $is[ $head ? 'head' : 'bare' ] < time() - DAY_IN_SECONDS ) {

@@ -21,8 +21,8 @@ require_once __DIR__ . '/class-guardngin-standard-aios.php';
  */
 class GuardNgin_Standard_Firewall extends GuardNgin_Standard_Profile {
 
-	/** The lines of the plugin in .htaccess and .user.ini. */
-	const BLOCK = '~\r?\n?# Begin AIOWPSEC Firewall.*?# End AIOWPSEC Firewall(?:\r?\n)?~is';
+	/** The lines of the plugin in .htaccess and .user.ini. An empty line above goes too, but never the end of the line above. */
+	const BLOCK = '~(?:(?<=\n)\r?\n)?# Begin AIOWPSEC Firewall.*?# End AIOWPSEC Firewall(?:\r?\n)?~is';
 
 	/** PHP files that WordPress and firewalls have in the public folder. */
 	const KNOWN = array( 'index.php', 'xmlrpc.php', 'wp-activate.php', 'wp-blog-header.php', 'wp-comments-post.php', 'wp-config.php', 'wp-config-sample.php', 'wp-cron.php', 'wp-links-opml.php', 'wp-load.php', 'wp-login.php', 'wp-mail.php', 'wp-settings.php', 'wp-signup.php', 'wp-trackback.php', 'aios-bootstrap.php', 'wordfence-waf.php' );

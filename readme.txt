@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.7.4
+Stable tag: 1.7.5
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,17 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.5 =
+
+* What removed plugins left behind goes by itself, also when somebody else removed the plugin. A copy stays for 30 days. Tables and folders wait for 7 days, until it is certain that nothing writes into them any more.
+* WP Rocket is always set to our standard, like UpdraftPlus. What a person takes back with Undo stays like that.
+* Deleting unused plugins and themes is safer: GuardNgin sees more ways in which a theme uses a plugin that is off. When the website stops working without it, the next request brings it back.
+* Updates wait for the backup to finish, and enquiries that arrive during an update are kept when the version before comes back.
+* Two repairs at the same time can no longer stop each other half-way.
+* Says when the timer of WordPress does not run.
+* Points say only what GuardNgin has looked at. Images of another website are not reported as missing, and forms made with blocks or Elementor Pro are found.
+* Points that you cannot do anything about are not shown any more.
 
 = 1.7.4 =
 

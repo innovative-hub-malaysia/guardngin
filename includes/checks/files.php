@@ -25,6 +25,9 @@ class GuardNgin_Check_Files {
 	 */
 	const FIRST = '~\.(?:(?:php\d*|phtml|phar|pht|htaccess)(?:\.[^/]*)?|phps|inc|shtml|suspected|user\.ini)$~i';
 
+	/** Official files that anybody may change or delete. */
+	const FREE = array( 'readme.html', 'license.txt', 'wp-config-sample.php' );
+
 	/** So many names of extra files in the folders of WordPress are kept. The others are counted. */
 	const MANY = 2000;
 
@@ -49,12 +52,14 @@ class GuardNgin_Check_Files {
 		if ( ! $sums ) {
 			return array( $t::item( 'files-core', 'info', 'WordPress files could not be compared', 'wordpress.org did not answer. Try again later.' ) + array( 'unknown' => 'try' ) );
 		}
-		$job->data += array( 'n' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'more' => 0, 'other' => array(), 'others' => 0, 'cut' => array(), 'rest' => '', 'wp-admin' => '', 'wp-includes' => '' );
+		$job->data += array( 'n' => 0, 'seen' => 0, 'changed' => array(), 'missing' => array(), 'extra' => array(), 'more' => 0, 'other' => array(), 'others' => 0, 'cut' => array(), 'rest' => '', 'wp-admin' => '', 'wp-includes' => '' );
 		$names      = array_keys( $sums );
 		for ( $max = count( $names ); $job->data['n'] < $max; ) {
 			$name = $names[ $job->data['n']++ ];
 			$is   = 0 === strpos( $name, 'wp-content/' ) ? null : GuardNgin_Sight::sum( ABSPATH . $name );
 			$what = null === $is ? '' : self::judge( $name, $is, $sums[ $name ] );
+
+			$job->data['seen'] += null === $is || in_array( $name, self::FREE, true ) ? 0 : 1;
 			if ( $what ) {
 				$job->data[ $what ][] = $name;
 			}
@@ -111,7 +116,7 @@ class GuardNgin_Check_Files {
 		if ( $r['extra'] || $r['others'] ) {
 			$out[] = $t::item( 'files-core-extra', 'ask', 'Files that do not belong to WordPress: ' . ( count( $r['extra'] ) + $r['more'] + $r['others'] ), self::say_extra( $r ) . '. Ask the hosting company for a copy and look inside. Only then let them delete it.' ) + $extra + array( 'seen' => GuardNgin_Again::seen( $named ) );
 		}
-		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', count( $sums ) . ' files compared.' ) ) );
+		return count( $out ) > ( $fire ? 1 : 0 ) ? $out : array_merge( $out, array( $t::item( 'files-core', 'ok', 'WordPress files are the official ones', $r['seen'] . ( 1 === $r['seen'] ? ' file compared.' : ' files compared.' ) ) ) );
 	}
 
 	/**
@@ -241,7 +246,7 @@ class GuardNgin_Check_Files {
 	 * @return string changed, missing, or empty.
 	 */
 	public static function judge( $name, $is, $sum ) {
-		if ( $is === $sum || in_array( $name, array( 'readme.html', 'license.txt', 'wp-config-sample.php' ), true ) ) {
+		if ( $is === $sum || in_array( $name, self::FREE, true ) ) {
 			return '';
 		}
 		return false === $is ? 'missing' : 'changed';
@@ -290,6 +295,7 @@ class GuardNgin_Check_Files {
 				} elseif ( empty( $json['files'] ) ) {
 					// Only "not found" means that wordpress.org does not have it. Everything else is no answer.
 					GuardNgin_Sight::miss( 'net', 'downloads.wordpress.org' );
+					$job->data['mute'] = true;
 				} else {
 					GuardNgin_Loader::learn( $slug, $all[ $file ]['Version'], $json['files'] ); // lane loader
 					$done = self::plugin_diff( WP_PLUGIN_DIR . '/' . $slug, $json['files'], $job );
@@ -317,7 +323,8 @@ class GuardNgin_Check_Files {
 		}
 		$bad  = $job->data['bad'];
 		$none = $job->data['none'];
-		$out  = array( $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) + GuardNgin_Ignored::exact( $job->data['sums'] ) + ( $bad ? array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) : array() ) );
+		// None was compared. Without an answer of wordpress.org the runner says so, and it can work the next time.
+		$out  = ! $bad && ! $job->data['good'] && ! empty( $job->data['mute'] ) ? array() : array( ! $bad && ! $job->data['good'] ? $t::item( 'files-plugins', 'info', 'No plugin could be compared with its original' ) + array( 'unknown' => 'never' ) : $t::item( 'files-plugins', $bad ? 'ask' : 'ok', $bad ? 'Plugins with changed or extra files: ' . count( $bad ) : 'Plugin files are the official ones: ' . $job->data['good'], $bad ? implode( ' | ', $bad ) . '. Somebody changed the plugin on purpose, or it is a hack. Ask the hosting company for a copy of these files before you update, because an update puts the official files back and hides it.' : '' ) + GuardNgin_Ignored::exact( $job->data['sums'] ) + ( $bad ? array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) : array() ) );
 		// Never in silence: nobody compares the files of the known ones either.
 		$known = $job->data['known'] ? 'There is also no official list for ' . $t::known( $job->data['known'] ) . ', so changes in their files are not seen here.' : '';
 		if ( $none ) {
@@ -679,10 +686,16 @@ class GuardNgin_Check_Files {
 	public static function open_files( $job ) {
 		$t     = 'GuardNgin_Tools';
 		$open  = array();
+		$shut  = array(); // Apache and LiteSpeed send no file whose name starts with .ht to a visitor.
+		$safe  = isset( $_SERVER['SERVER_SOFTWARE'] ) && preg_match( '~apache|litespeed~i', (string) $_SERVER['SERVER_SOFTWARE'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- only compared.
 		$paths = array();
 		foreach ( array( ABSPATH, WP_CONTENT_DIR . '/', WP_CONTENT_DIR . '/uploads/' ) as $dir ) {
 			foreach ( GuardNgin_Sight::names( $dir ) as $name ) {
 				if ( GuardNgin_Sight::is_file( $dir . $name ) && self::is_open_copy( $name ) ) {
+					if ( $safe && 0 === strpos( $name, '.ht' ) ) {
+						$shut[] = $t::short( $dir . $name );
+						continue;
+					}
 					$open[]  = $t::short( $dir . $name );
 					$paths[] = $dir . $name;
 				}
@@ -692,7 +705,7 @@ class GuardNgin_Check_Files {
 		if ( null === $sum ) {
 			return null;
 		}
-		$known = '~^(\.htaccess(\.guardngin)?|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|.*\.php)$~i';
+		$known = '~^(\.htaccess(\.guardngin)?|\.htpasswd|\.user\.ini|php\.ini|robots\.txt|favicon\.ico|llms\.txt|ads\.txt|app-ads\.txt|site\.webmanifest|error_log|\.ftpquota|\.litespeed_flag|readme\.html|license\.txt|.*\.php)$~i';
 		$other = array();
 		$proof = array();
 		foreach ( GuardNgin_Sight::names( ABSPATH ) as $name ) {
@@ -707,7 +720,8 @@ class GuardNgin_Check_Files {
 		}
 		$more = $other ? array( $t::item( 'files-public-other', 'info', 'Other files in the public folder: ' . count( $other ), $t::join( $other ) . '. Often the proof for a service that the domain is yours. Ask the hosting company to delete what is not needed any more.' ) ) : array();
 		$proof ? $more[] = $t::item( 'files-public-proof', 'ok', 'Proofs that the domain is yours: ' . count( $proof ), $t::join( $proof ) . '. Keep them: without its file a service can stop to work.' ) : null;
-		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies in the public folder', $open ? $t::join( $open ) . '. Anybody can download them. Ask the hosting company to send you a copy, and then to delete them on the server.' : '' ) + $sum ) );
+		$shut = $shut ? 'Visitors cannot open these: ' . $t::join( $shut ) . '.' : '';
+		return array_merge( $more, array( $t::item( 'files-open-copies', $open ? 'ask' : 'ok', $open ? 'Old copies in the public folder: ' . count( $open ) : 'No old copies that anybody can download', trim( ( $open ? $t::join( $open ) . '. Anybody can download them. Ask the hosting company to send you a copy, and then to delete them on the server. ' : '' ) . $shut ) ) + $sum ) );
 	}
 
 	/**
@@ -745,7 +759,7 @@ class GuardNgin_Check_Files {
 				$odd[] = $t::short( $f ) . ' (' . ( $u ? $u['name'] : $o ) . ')';
 			}
 		}
-		return array( $t::item( 'files-owner', $odd ? 'ask' : 'ok', $odd ? 'Files that belong to another user: ' . count( $odd ) : 'All files belong to the hosting account', $odd ? $t::join( $odd ) . '. Ask the hosting company to correct the owner.' : '' ) );
+		return array( $t::item( 'files-owner', $odd ? 'ask' : 'ok', $odd ? 'Files that belong to another user: ' . count( $odd ) : 'No files of another user found', $odd ? $t::join( $odd ) . '. Ask the hosting company to correct the owner.' : 'Looked at: the public folder and the first two levels of wp-content.' ) );
 	}
 
 	/**

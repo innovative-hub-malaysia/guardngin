@@ -59,6 +59,7 @@ const GN_UNKNOWN = '~could not|cannot|not checked|not read\b|not tested|not know
 
 /** These say that something is wrong here. They were found, so they are no gap in what GuardNgin knows. Beginnings of titles. */
 const GN_FOUND = array(
+	'GuardNgin has not checked this website since ', // lane at-once: that is the finding.
 	'GuardNgin cannot install updates here', // lane 157
 	'GuardNgin cannot close known security holes by itself here', // lane 157
 	'GuardNgin could not update itself',
@@ -96,13 +97,14 @@ files-core-changed | 'ask' | WordPress files were changed:
 files-core-extra | 'ask' | Files that do not belong to WordPress:
 files-plugin-folders | 'ask' | In the plugins folder, but not a plugin:
 files-plugins | $bad ? 'ask' : 'ok' | Plugins with changed or extra files:
+files-plugins | 'info' | No plugin could be compared with its original | unknown
 files-uploads-opened | 'ask' | Rules in uploads that let files run as programs:
 files-uploads-php | $php ? 'ask' : 'ok' | PHP files in uploads:
 files-uploads-php | 'ok' | Only known PHP files in uploads:
 hacked-changed | 'ask' | Changes made outside WordPress:
 hacked-changed | 'info' | First look at administrators, plugins and files
 hacked-changed | 'ok' | No changes made outside WordPress
-hacked-google | 'ask' | It could not be checked whether Google gets the same page | unknown
+hacked-google | $name ? 'info' : 'ask' | It could not be checked whether Google gets the same page | unknown
 hacked-google | 'ask' | The page that Google or its visitors get is not the normal one
 hacked-google | 'ask' | The website broke off, so it is not known whether Google gets the same page | unknown
 hacked-google | 'info' | The security plugin blocks this check, so it is not known whether Google gets the same page | unknown
@@ -253,7 +255,7 @@ group( 'truth: no answer is not "nothing found"', static function () {
 		}
 		return $out;
 	};
-	same( 'dns: no record is a finding', array( 'email-mx' => 'info Email of example.com: the mail server of the hosting, or another company', 'email-spf' => 'ask SPF: no record', 'email-dkim' => 'ask DKIM: no key found', 'email-dmarc' => 'ask DMARC: no record' ), $dns( array() ) );
+	same( 'dns: no record is a finding', array( 'email-mx' => 'info Email of example.com: the mail server of the hosting, or another company', 'email-spf' => 'ask SPF: no record', 'email-dkim' => 'info DKIM: no key found', 'email-dmarc' => 'ask DMARC: no record' ), $dns( array() ) );
 	same( 'dns: no answer is none', array( 'email-spf' => 'info SPF could not be read try', 'email-dkim' => 'info DKIM could not be read try', 'email-dmarc' => 'info DMARC could not be read try' ), array_slice( $dns( array( 'TXT example.com' => false, 'TXT _dmarc.example.com' => false, 'TXT default._domainkey.example.com' => false ) ), 1, null, true ) );
 	same( 'dns: nobody knows the mail server', array( 'email-mx' => 'info The mail server of example.com could not be read try', 'email-spf' => 'info SPF could not be read try', 'email-dkim' => 'info DKIM could not be read try', 'email-dmarc' => 'info DMARC could not be read try' ), $dns( array( 'MX example.com' => false ) ) );
 	same( 'dns: a domain without email', array( 'email-mx' => 'info No mail server found for example.com' ), $dns( array( 'MX example.com' => array() ) ) );
@@ -273,7 +275,7 @@ group( 'truth: no answer is not "nothing found"', static function () {
 	$asked              = (object) array( 'last_checked' => time() );
 	$none               = (object) array( 'last_checked' => time(), 'response' => array(), 'no_update' => array( 'other/other.php' => (object) array() ) );
 	$core               = 'WordPress ' . get_bloginfo();
-	same( 'updates: all have an answer', array( 'updates-core' => 'ok ' . $core, 'updates-plugins' => 'ok All 1 plugins are up to date', 'updates-themes' => 'ok Themes are up to date' ), $new( (object) array( 'updates' => array( (object) array( 'response' => 'latest', 'current' => get_bloginfo() ) ) ), $none, $none ) );
+	same( 'updates: all have an answer', array( 'updates-core' => 'ok ' . $core, 'updates-plugins' => 'ok 1 plugin is up to date', 'updates-themes' => 'ok Themes are up to date' ), $new( (object) array( 'updates' => array( (object) array( 'response' => 'latest', 'current' => get_bloginfo() ) ) ), $none, $none ) );
 	$dark = array( 'updates-core' => 'info It could not be checked whether ' . $core . ' is the newest version try', 'updates-plugins' => 'info It could not be checked whether plugins have a new version try', 'updates-themes' => 'info It could not be checked whether themes have a new version try' );
 	same( 'updates: nobody answered', $dark, $new( (object) array( 'updates' => array() ), $asked, $asked ) );
 	same( 'updates: nobody was asked', $dark, $new( false, false, false ) );

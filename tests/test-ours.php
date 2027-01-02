@@ -34,7 +34,7 @@ group( 'ours: what only the team can solve', static function () {
 		$t::team_only( array( 'at_work' => 5 ) + $lock ),
 		$t::team_only( array( 'id' => 'hacked-spam' ) + $lock ),
 	) );
-	same( 'nothing about a break-in or an enquiry is in the list', array(), preg_grep( '~^(hacked|security|files|law|forms|email|maillog|vault|errors|backup)-~', $t::OURS ) );
+	same( 'nothing about a break-in or an enquiry is in the list', array(), preg_grep( '~^(hacked|security|files|law|forms|email|maillog|vault|errors|backup)-~', array_diff( $t::OURS, array( 'security-ad-links' ) ) ) ); // That one is about the names of campaigns, and nobody here can change them (decided on 2027-01-02).
 	same( 'and nothing that is loud', array(), array_intersect( $t::OURS, $t::LOUD ) );
 
 	// History: the events stay, the screen does not say them.

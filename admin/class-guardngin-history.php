@@ -731,7 +731,8 @@ class GuardNgin_History {
 	private static function undo( $l, $title ) {
 		$all = GuardNgin_Fixes::all();
 		// join 160: a deletion can be stopped in the middle, and say_fix() has asked whether now. The other long ones only when they are over.
-		if ( empty( $all[ $l['fix'] ]['undo'] ) || ( '' === GuardNgin_Clean_List::slug( $l['fix'] ) && GuardNgin_Fixes::unfinished( $l ) ) || GuardNgin_Fixes::is_over( $l ) ) {
+		// The same question as GuardNgin_Fixes::put_back(): without the state from before there is nothing to go back to.
+		if ( empty( $all[ $l['fix'] ]['undo'] ) || ( ! is_array( $l['old'] ) && 'known-admin' !== $l['fix'] ) || ( '' === GuardNgin_Clean_List::slug( $l['fix'] ) && GuardNgin_Fixes::unfinished( $l ) ) || GuardNgin_Fixes::is_over( $l ) ) {
 			return '';
 		}
 		return '<button type="button" class="gn-btn gn-small" data-do="undo"' . GuardNgin_UI::data( array( 'key' => $l['key'] ) + GuardNgin_Words::back( $l['fix'] ) ) . '>Undo<span class="screen-reader-text">: ' . esc_html( $title . ', ' . GuardNgin_UI::date( $l['time'] ) ) . '</span></button>';

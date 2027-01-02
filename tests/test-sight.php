@@ -361,7 +361,7 @@ group( 'sight: only "not found" means that a plugin is not on wordpress.org', st
 	$GLOBALS['plugins_now'] = isset( $GLOBALS['plugins'] ) ? $GLOBALS['plugins'] : null;
 	$GLOBALS['plugins']     = array( 'sightone/sightone.php' => array( 'Name' => 'One', 'Version' => '1.0' ) );
 	$gap                    = 'files-not-seen-plugins try';
-	same( 'not found', 'files-plugins ok, files-plugins-unknown never', $ask( 404 ) );
+	same( 'not found', 'files-plugins never, files-plugins-unknown never', $ask( 404 ) );
 	same( 'no answer, refused, broken, a page that is no list', array( $gap, $gap, $gap, $gap ), array( $ask( 0 ), $ask( 403 ), $ask( 503 ), $ask( 200, '<html>Please wait</html>' ) ) );
 	same( 'the official file', 'files-plugins ok', $ask( 200, json_encode( array( 'files' => array( 'sightone.php' => array( 'md5' => md5_file( WP_PLUGIN_DIR . '/sightone/sightone.php' ) ) ) ) ) ) );
 	$GLOBALS['plugins'] = $GLOBALS['plugins_now'];
@@ -848,7 +848,8 @@ group( 'sight: a server without a function of PHP', static function () {
 	$none = array_keys( array_filter( $gaps, static function ( $n ) {
 		return ! $n;
 	} ) );
-	same( 'these are not used in a check, or it says so in its own words', array( 'readlink', 'hash_file', 'glob', 'dns_get_record', 'openssl_x509_parse' ), $none );
+	// parse_ini_file: only where PHP reads .user.ini, and the PHP of this test does not.
+	same( 'these are not used in a check, or it says so in its own words', array( 'parse_ini_file', 'readlink', 'hash_file', 'glob', 'dns_get_record', 'openssl_x509_parse' ), $none );
 	// Without errors in the other files it is not "no log" when PHP may not say where the log is.
 	same( 'without ini_get: the log could not be looked for', array( array( array( 'errors-php', 'info', 'The PHP error log could not be looked for', 'try' ) ), array( array( 'errors-php', 'ok', 'No serious PHP errors in 7 days', '' ) ) ), array( sight_sweep( 'light', 'ini_get' )['steps']['errors.logs'], sight_sweep( 'light', 'readlink' )['steps']['errors.logs'] ) );
 } );

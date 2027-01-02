@@ -617,6 +617,8 @@ group( 'portal: no title with text of the website', static function () {
 		'updates-vault', // lane less-notices: two versions.
 		'updates-slow', 'updates:holes', 'updates:switch', 'updates:alone', 'updates:off', "step:' . \$line['name']", // lane 157: names of plugins, versions, numbers.
 		'backup-damaged', // lane whole: a number.
+		'errors-timer-late', // lane at-once: a date.
+		'backup-number', // lane true-points: names of storage out of our own list, and a number.
 		'content-year', // lane copyright-year: only years, four digits each.
 		'maintenance', 'suspect', 'security-suspect', // lane 170: a time, a title of ours, a date.
 		'GuardNgin_Redirect_Auto::ID', // lane 156: one title has a number, the others nothing.

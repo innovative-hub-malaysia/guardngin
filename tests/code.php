@@ -43,8 +43,12 @@ class GN_Code {
 		'GuardNgin_Cache_Rule::make'           => array( 4, 'its own test folder' ),
 		'GuardNgin_Cache_Rule::sweep'          => array( 1, 'its own test folder and half files that a killed PHP left' ),
 		'GuardNgin_Clean_Copy::put'            => array( 1, 'its own table for copies' ),
+		'GuardNgin_Clean_Guard::off'           => array( 2, 'its own notes about a deletion, in its own folder' ), // lane deletions-safe
+		'GuardNgin_Clean_Guard::on'            => array( 3, 'its own note about a deletion, in its own folder' ),
+		'GuardNgin_Guard::unlearn'             => array( 1, 'its own note about a deletion, in its own folder' ), // lane deletions-safe
 		'GuardNgin_Htaccess::sweep'            => array( 2, 'its own test folder' ),
 		'GuardNgin_Lock::leave_pool'           => array( 1, 'its own lock' ),
+		'GuardNgin_Lock::lone'                 => array( 2, 'its own lock, in the folder of GuardNgin' ),
 		'GuardNgin_Lock::open'                 => array( 2, 'its own lock' ),
 		'GuardNgin_Lock::row'                  => array( 2, 'its own lock' ),
 		'GuardNgin_Lock::write'                => array( 1, 'its own lock' ),
@@ -52,12 +56,14 @@ class GN_Code {
 		'GuardNgin_Old_Pictures::release'      => array( 1, 'its own file that proves how much space is free' ),
 		'GuardNgin_Redirect_Care::drop'        => array( 1, 'its own list of addresses that were not found' ),
 		'GuardNgin_Redirect_Care::one'         => array( 1, 'when a redirect was tested, and how it went' ),
+		'GuardNgin_Redirect_Move::for_good'    => array( 1, 'who made a redirect, in its own table, and no redirect changes' ),
 		'GuardNgin_Tidy::clear'                => array( 1, 'its own test files' ),
 		'GuardNgin_Tidy::with_files'           => array( 2, 'its own test files' ),
 		'GuardNgin_Tools::make_table'          => array( 2, 'its own tables' ),
 		'GuardNgin_Update::folder'             => array( 3, 'its own folder for the version before' ),
 		'GuardNgin_Watch::keep'                => array( 1, 'its own sealed notes' ),
 		'GuardNgin_Watch::write_proof'         => array( 2, 'its own file with the number of its notes' ),
+		'GuardNgin_Window::take_guard'         => array( 1, 'its own guard in wp-content, after a look that it is this one' ), // lane deletions-safe
 	);
 
 	/** Helpers that write a note whose name comes from the caller. So the name is looked at there. */

@@ -96,6 +96,7 @@ includes/class-guardngin-cache-swap.php
 includes/class-guardngin-calm.php
 includes/class-guardngin-clean-copy.php
 includes/class-guardngin-clean-files.php
+includes/class-guardngin-clean-guard.php
 includes/class-guardngin-clean-moved.php
 includes/class-guardngin-clean-now.php
 includes/class-guardngin-clean.php

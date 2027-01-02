@@ -56,7 +56,8 @@ class GuardNgin_Check_Settings {
 
 		$zone  = (string) get_option( 'timezone_string' );
 		$gmt   = (float) get_option( 'gmt_offset' );
-		$out[] = $t::item( 'settings-timezone', $zone && 'UTC' !== $zone || $gmt ? 'ok' : 'ask', 'Time zone: ' . wp_timezone_string(), $zone && 'UTC' !== $zone || $gmt ? '' : 'This looks like the first setting. Wrong time = wrong times for posts and backups.' );
+		$set   = $zone && 'UTC' !== $zone || $gmt;
+		$out[] = $t::item( 'settings-timezone', $set ? 'ok' : 'ask', 'Time zone: ' . wp_timezone_string(), $set ? '' : 'This looks like the first setting. Wrong time = wrong times for posts and backups. Choose your city in Settings > General.' ) + ( $set ? array() : GuardNgin_Edit_Links::at( 'options-general.php', 'Open the settings' ) );
 
 		$front = (int) get_option( 'page_on_front' );
 		if ( 'page' === get_option( 'show_on_front' ) ) {

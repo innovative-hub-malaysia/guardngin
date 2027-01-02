@@ -916,3 +916,31 @@ group( 'record: found by the round', static function () {
 
 // The other files have their own small website.
 $GLOBALS['server'] = null;
+
+group( 'holes: the command line without the lock', static function () { // lane at-once
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-cli.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-update-cli.php';
+	$GLOBALS['wpdb']->rows['guardngin_lock'] = ( time() + 60 ) . '|other';
+	GuardNgin_Runner::$patience              = 0;
+	update_option( GuardNgin_Update_Plan::OPTION, array( 'holes' => true ) + (array) get_option( GuardNgin_Update_Plan::OPTION, array() ) );
+	$press = new ReflectionMethod( 'GuardNgin_Update_CLI', 'press' );
+	$press->setAccessible( true );
+	foreach ( array(
+		'night' => static function () {
+			( new GuardNgin_Update_CLI() )->night();
+		},
+		'press' => static function () use ( $press ) {
+			$press->invoke( new GuardNgin_Update_CLI(), 'plugin:dd/dd.php' );
+		},
+	) as $what => $do ) {
+		try {
+			$do();
+			$said = 'went on';
+		} catch ( Exception $e ) {
+			$said = $e->getMessage();
+		}
+		same( "$what: it ends", 'A check is running. Try again in two minutes.', $said );
+	}
+	GuardNgin_Runner::$patience = 120;
+	unset( $GLOBALS['wpdb']->rows['guardngin_lock'] );
+} );

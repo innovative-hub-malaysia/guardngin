@@ -14,6 +14,23 @@ require_once __DIR__ . '/class-guardngin-backup-names.php'; // As the check does
  */
 class GuardNgin_Backup_Known {
 
+	/** Names of the other places where UpdraftPlus can keep a backup. */
+	const PLACES = array(
+		'googledrive'  => 'Google Drive',
+		'googlecloud'  => 'Google Cloud',
+		'dropbox'      => 'Dropbox',
+		'onedrive'     => 'OneDrive',
+		's3'           => 'Amazon S3',
+		's3generic'    => 'an S3 storage',
+		'updraftvault' => 'UpdraftVault',
+		'azure'        => 'Microsoft Azure',
+		'backblaze'    => 'Backblaze',
+		'pcloud'       => 'pCloud',
+		'ftp'          => 'FTP',
+		'sftp'         => 'FTP',
+		'webdav'       => 'WebDAV',
+	);
+
 	/**
 	 * Time of the newest complete backup, 0 when there is none.
 	 *
@@ -42,7 +59,7 @@ class GuardNgin_Backup_Known {
 	/**
 	 * Every backup set in the list, compared with the files on the disk. The list alone proves nothing.
 	 *
-	 * @return array Time => complete, why, parts, size, dark (nobody can see its files), wrong (names of files with another size than noted, or damaged), cut (name => what is wrong, when it was opened), names (see GuardNgin_Backup_Names::of()).
+	 * @return array Time => complete, why, parts, size, dark (nobody can see its files), far (names of the other places, when a file is not here: only UpdraftPlus says that it is there, nobody has looked), wrong (names of files with another size than noted, or damaged), cut (name => what is wrong, when it was opened), names (see GuardNgin_Backup_Names::of()).
 	 */
 	public static function sets() {
 		$need = array( 'db' );
@@ -86,6 +103,7 @@ class GuardNgin_Backup_Known {
 		$cut     = array(); // lane backup.
 		$size    = 0;
 		$dark    = false;
+		$away    = false;
 		foreach ( $need as $part ) {
 			if ( empty( $b[ $part ] ) ) {
 				$missing[] = $part . ' missing';
@@ -102,6 +120,7 @@ class GuardNgin_Backup_Known {
 				}
 				$is     = (int) $is;
 				$dark   = $dark || ( $is < 0 && ! $remote && ! GuardNgin_Sight::gone( $file ) );
+				$away   = $away || ( $is < 0 && $remote );
 				$size  += max( $is, $should );
 				if ( $is < 0 && ! $remote ) {
 					$missing[] = $part . ' file not on the server';
@@ -122,6 +141,9 @@ class GuardNgin_Backup_Known {
 			'parts'    => count( $need ),
 			'size'     => $size,
 			'dark'     => $dark,
+			'far'      => $away ? array_values( array_unique( array_map( static function ( $s ) {
+				return isset( self::PLACES[ $s ] ) ? self::PLACES[ $s ] : 'another place';
+			}, $remote ) ) ) : array(),
 			'wrong'    => $wrong,
 			'cut'      => $cut,
 		);

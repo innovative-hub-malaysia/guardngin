@@ -205,13 +205,14 @@ group( 'watch: the copy of wp-config.php', static function () {
 	put( WP_CONTENT_DIR . '/aiowps_backups/index.html' );
 	chmod( $f, 0600 );
 	$url              = 'https://www.example.com/wp-content/aiowps_backups/index.html';
-	$GLOBALS['http']  = array( $url => array( 403, '' ) );
+	$home             = 'https://www.example.com/'; // It opens, so the 403 is about the folder.
+	$GLOBALS['http']  = array( $url => array( 403, '' ), $home => array( 200, '' ) );
 	$GLOBALS['asked'] = array();
 	same( 'copy: safe', 'ok', GuardNgin_Check_Security::config_copy()[0]['status'] );
-	same( 'copy: the copy itself is never opened', array( $url ), $GLOBALS['asked'] );
+	same( 'copy: the copy itself is never opened', array( $url, $home ), $GLOBALS['asked'] );
 	$GLOBALS['content_http'] = true;
 	$GLOBALS['asked']        = array();
-	same( 'copy: the command line says http, the website is https', array( 'ok', array( $url ) ), array( GuardNgin_Check_Security::config_copy()[0]['status'], $GLOBALS['asked'] ) );
+	same( 'copy: the command line says http, the website is https', array( 'ok', array( $url, $home ) ), array( GuardNgin_Check_Security::config_copy()[0]['status'], $GLOBALS['asked'] ) );
 	unset( $GLOBALS['content_http'] );
 	chmod( $f, 0644 );
 	same( 'copy: rights', 1, preg_match( '~rights 644~', GuardNgin_Check_Security::config_copy()[0]['detail'] ) );
@@ -1513,7 +1514,7 @@ group( 'hacked: the page that Google gets', static function () {
 		$i = as_google( static function ( $who ) use ( $page, $code ) {
 			return 'google' === $who ? array( 'code' => $code, 'headers' => array(), 'body' => 'no' ) : $page;
 		} );
-		same( "google: refused with $code", array( 'ask', 'It could not be checked whether Google gets the same page', 1 ), array( $i['status'], $i['title'], preg_match( "~gets the answer $code~", $i['detail'] ) ) );
+		same( "google: refused with $code", array( 'info', 'It could not be checked whether Google gets the same page', 1 ), array( $i['status'], $i['title'], preg_match( "~gets the answer $code~", $i['detail'] ) ) );
 	}
 	$i = as_google( static function () {
 		return new WP_Error( 'x', 'timeout' );
