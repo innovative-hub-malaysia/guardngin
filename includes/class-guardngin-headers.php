@@ -305,7 +305,7 @@ class GuardNgin_Headers {
 		if ( null === $text ) {
 			return 'There is no file .htaccess in the public folder.';
 		}
-		if ( GuardNgin_Htaccess::stuck() ) {
+		if ( GuardNgin_Lock::fresh( GuardNgin_Htaccess::OPEN ) ) {
 			return 'An earlier change of the file .htaccess is not finished yet.';
 		}
 		if ( ! self::has_pair( $text ) ) {
@@ -711,6 +711,7 @@ class GuardNgin_Headers {
 	 * @return array text, want, was, or ok and message: then nothing is changed.
 	 */
 	private static function plan( $change ) {
+		GuardNgin_Htaccess::stuck(); // Tries to finish it first.
 		$no   = self::blocked();
 		$text = GuardNgin_Htaccess::read( self::file() );
 		if ( $no || ! is_string( $text ) ) {
@@ -979,6 +980,7 @@ class GuardNgin_Headers {
 	 * @return bool Is it in the file, and does the website not answer with an error?
 	 */
 	private static function forget() {
+		GuardNgin_Htaccess::stuck();
 		$text = GuardNgin_Htaccess::read( self::file() );
 		return ! self::blocked() && is_string( $text )
 			&& GuardNgin_Htaccess::put( self::file(), self::with( $text, array( 'hsts' => 0 ) + self::here( $text ) ), $text )

@@ -35,7 +35,6 @@ rule 1: includes/checks/hacked.php sitemap > GuardNgin_Breaks
 rule 1: includes/checks/hacked.php sitemap > GuardNgin_Ignored
 rule 1: includes/checks/hacked.php timers > GuardNgin_Ignored
 rule 1: includes/checks/hacked.php uploads > GuardNgin_Runner
-rule 1: includes/checks/housekeeping.php database > GuardNgin_Again
 rule 1: includes/checks/housekeeping.php leftovers_left > GuardNgin_Again
 rule 1: includes/checks/law.php start > GuardNgin_Runner
 rule 1: includes/checks/maillog.php run > GuardNgin_Ignored
@@ -45,7 +44,6 @@ rule 1: includes/checks/php.php memory > GuardNgin_Runner
 rule 1: includes/checks/php.php memory > GuardNgin_Schedule
 rule 1: includes/checks/php.php room > GuardNgin_Ignored
 rule 1: includes/checks/php.php run > GuardNgin_Runner
-rule 1: includes/checks/pictures.php served > GuardNgin_Fixes
 rule 1: includes/checks/security.php home_page > GuardNgin_Ignored
 rule 1: includes/checks/security.php judge_admins > GuardNgin_Ignored
 rule 1: includes/checks/security.php judge_firewall > GuardNgin_Ignored
@@ -100,8 +98,8 @@ rule 1: includes/class-guardngin-cache-rule.php read_folder > GuardNgin_Ignored
 rule 1: includes/class-guardngin-cache-swap.php go_on > GuardNgin_Schedule
 rule 1: includes/class-guardngin-cache-swap.php look > GuardNgin_Runner
 rule 1: includes/class-guardngin-cache-swap.php over > GuardNgin_Fixes
+rule 1: includes/class-guardngin-cache-swap.php refuse > GuardNgin_Fixes
 rule 1: includes/class-guardngin-cache-swap.php soon > GuardNgin_Schedule
-rule 1: includes/class-guardngin-cache-swap.php strange > GuardNgin_Fixes
 rule 1: includes/class-guardngin-clean-list.php fixes > GuardNgin_Clean_Moved
 rule 1: includes/class-guardngin-clean-list.php fixes > GuardNgin_Goes
 rule 1: includes/class-guardngin-clean-list.php one > GuardNgin_Clean_Moved
@@ -261,7 +259,6 @@ rule 1: includes/class-guardngin-output-gone.php emptied > GuardNgin_Once
 rule 1: includes/class-guardngin-output-look.php help > GuardNgin_Again
 rule 1: includes/class-guardngin-output-look.php help > GuardNgin_Output_Gone
 rule 1: includes/class-guardngin-output-look.php look > GuardNgin_Fixes
-rule 1: includes/class-guardngin-output-look.php look > GuardNgin_Output
 rule 1: includes/class-guardngin-output-look.php look > GuardNgin_Output_Fix
 rule 1: includes/class-guardngin-output-look.php look > GuardNgin_Output_Robot
 rule 1: includes/class-guardngin-output-look.php may > GuardNgin_Output
@@ -287,10 +284,10 @@ rule 1: includes/class-guardngin-record.php open > GuardNgin_Update
 rule 1: includes/class-guardngin-redirect-auto.php mark > GuardNgin_Fixes
 rule 1: includes/class-guardngin-redirect-care.php away > GuardNgin_Ignored
 rule 1: includes/class-guardngin-redirect-care.php begin > GuardNgin_Fixes
+rule 1: includes/class-guardngin-redirect-care.php found > GuardNgin_Fixes
 rule 1: includes/class-guardngin-redirect-care.php look > GuardNgin_Again
-rule 1: includes/class-guardngin-redirect-care.php look > GuardNgin_Fixes
+rule 1: includes/class-guardngin-redirect-care.php mend > GuardNgin_Fixes
 rule 1: includes/class-guardngin-redirect-care.php new_keys > GuardNgin_Runner
-rule 1: includes/class-guardngin-redirect-care.php not_found > GuardNgin_Fixes
 rule 1: includes/class-guardngin-redirect-care.php repairs > GuardNgin_Again
 rule 1: includes/class-guardngin-redirect-care.php tidy > GuardNgin_Fixes
 rule 1: includes/class-guardngin-redirect-move.php after > GuardNgin_Fixes
@@ -444,15 +441,14 @@ rule 1: includes/class-guardngin-way.php again > GuardNgin_Vault
 rule 1: includes/class-guardngin-way.php dns > GuardNgin_Check_Email
 rule 1: includes/class-guardngin-way.php dns > GuardNgin_Runner
 rule 1: includes/class-guardngin-year.php change > GuardNgin_Fixes
-rule 2: includes/checks/pictures.php served > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-cache-only.php after > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-maintenance.php fill > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-memory.php work > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-old-ini.php delete > GuardNgin_Leftovers::delete
 rule 2: includes/class-guardngin-output-look.php look > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-pictures.php run > GuardNgin_Fixes::apply
-rule 2: includes/class-guardngin-redirect-care.php look > GuardNgin_Fixes::apply
-rule 2: includes/class-guardngin-redirect-care.php not_found > GuardNgin_Fixes::apply
+rule 2: includes/class-guardngin-redirect-care.php found > GuardNgin_Fixes::apply
+rule 2: includes/class-guardngin-redirect-care.php mend > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-redirect-move.php part > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-return-work.php one > GuardNgin_Fixes::apply
 rule 2: includes/class-guardngin-return-work.php settings > GuardNgin_Fixes::apply

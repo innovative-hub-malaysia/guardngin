@@ -482,7 +482,7 @@ group( 'tables: the change', static function () {
 
 group( 'tables: the point', static function () {
 	$point = static function () {
-		foreach ( GuardNgin_Check_Housekeeping::database() as $i ) {
+		foreach ( GuardNgin_Runner::step( 'housekeeping', 'database', new GuardNgin_Job() ) as $i ) {
 			if ( 'house-myisam' === $i['id'] ) {
 				return $i;
 			}
@@ -498,6 +498,8 @@ group( 'tables: the point', static function () {
 	// lane missing: the tables of GuardNgin itself. It changes them without a word, or they stay without a word.
 	$own = array( 'ab_guardngin_redirects' => 'MyISAM', 'ab_guardngin_missed' => 'MyISAM', 'ab_guardngin_copy' => 'MyISAM', 'ab_2_guardngin_missed' => 'MyISAM' );
 	$db  = isam( $own );
+	GuardNgin_Check_Housekeeping::database();
+	same( 'point: the check alone changes no table', $own, $db->type );
 	same( 'point: not about the own tables', array( null, array_fill_keys( array_keys( $own ), 'InnoDB' ), null ), array( $point(), $db->type, $point() ) );
 	$db = isam( $own + array( 'ab_a' => 'MyISAM', 'ab_x_guardngin_missed' => 'MyISAM' ) );
 	same( 'point: only the others count', array( 'Tables of the old type MyISAM: 2', 'MyISAM', 'InnoDB' ), array( $point()['title'], $db->type['ab_a'], $db->type['ab_guardngin_missed'] ) );

@@ -326,9 +326,11 @@ group( 'cache only: what somebody writes into the database does nothing', static
 	same( 'a plugin that GuardNgin does not know: not switched on', false, in_array( 'evil/evil.php', get_option( 'active_plugins' ), true ) );
 	$s['end'] = 0;
 	update_option( $S::STATE, $s );
-	$i = GuardNgin_Check_Cache::others();
-	same( 'a calm point for our team', array( 'cache-note-changed', 'info', 'team' ), array( $i[0]['id'], $i[0]['status'], $i[0]['who'] ) );
 	GuardNgin_Check_Cache::others();
+	same( 'the check alone leaves the note as it is', $s, get_option( $S::STATE ) );
+	$i = GuardNgin_Runner::step( 'cache', 'others', new GuardNgin_Job() );
+	same( 'a calm point for our team', array( 'cache-note-changed', 'info', 'team' ), array( $i[0]['id'], $i[0]['status'], $i[0]['who'] ) );
+	GuardNgin_Runner::step( 'cache', 'others', new GuardNgin_Job() );
 	$said = static function ( $text ) {
 		return count( array_filter( GuardNgin_Events::all(), static function ( $e ) use ( $text ) {
 			return false !== strpos( $e['title'], $text );

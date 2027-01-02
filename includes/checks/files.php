@@ -487,10 +487,9 @@ class GuardNgin_Check_Files {
 	 */
 	public static function uploads_rule() {
 		// In the request that updates GuardNgin the class of the version before is still in memory.
-		if ( class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Rules::stuck() && GuardNgin_Rules::settling() ) {
+		if ( class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && ! GuardNgin_Lock::fresh( GuardNgin_Rules::OPEN ) && GuardNgin_Rules::settling() ) {
 			return null;
 		}
-		class_exists( 'GuardNgin_Below', false ) && GuardNgin_Below::mend(); // lane look156
 		$out    = self::php_rule();
 		$missed = GuardNgin_Rules::missed();
 		if ( $missed ) {
@@ -506,7 +505,7 @@ class GuardNgin_Check_Files {
 	 */
 	private static function php_rule() {
 		$t = 'GuardNgin_Tools';
-		if ( GuardNgin_Rules::stuck() ) {
+		if ( GuardNgin_Lock::fresh( GuardNgin_Rules::OPEN ) ) {
 			return array( $t::item( 'files-htaccess', 'ask', 'uploads/.htaccess could not be put back after a test', 'GuardNgin keeps the old content and tries again with every check. The disk may be full, or PHP may not write in uploads any more. Ask the hosting company to look at both, then check again. When images do not open, ask them to take the lines between "BEGIN GuardNgin" and "END GuardNgin" out of that file.' ) );
 		}
 		$works = GuardNgin_Rules::stops_php( $half );

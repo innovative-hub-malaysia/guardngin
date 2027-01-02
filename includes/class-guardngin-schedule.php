@@ -921,7 +921,7 @@ class GuardNgin_Schedule {
 	private static function looked() {
 		// Forgotten first: when PHP stops in the test, the next night goes on as always.
 		self::mark( 'look', 0 );
-		if ( GuardNgin_Rules::older_fails() ) {
+		if ( ! GuardNgin_Rules::stuck() && GuardNgin_Rules::older_fails() ) {
 			self::mark( 'again' );
 			wp_clear_scheduled_hook( GuardNgin_Clock::HOOK );
 			wp_schedule_single_event( time() + 10, GuardNgin_Clock::HOOK );

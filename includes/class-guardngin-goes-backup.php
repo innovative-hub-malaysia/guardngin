@@ -294,21 +294,8 @@ class GuardNgin_Goes_Backup {
 
 	// ---------------------------------------------------------------- The points.
 
-	/**
-	 * Is the new backup that GuardNgin asked for there? Asked in every round, so that the marks on the older ones go again.
-	 */
+	/** Nothing any more. In the request that updates GuardNgin from 1.7.2, the class that is there from before still asks for it. */
 	public static function settle() {
-		// From 1.6.0 on the check of the backup does this itself, after it has opened the files.
-		if ( GuardNgin_Site::readonly() || ( class_exists( 'GuardNgin_Backup_Look', false ) && method_exists( 'GuardNgin_Backup_Look', 'run' ) ) || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
-			return;
-		}
-		GuardNgin_Backup_New::look();
-		$last = GuardNgin_Backup_Known::last_complete();
-		$is   = $last ? GuardNgin_Goes_Set::wrong( $last ) : '';
-		if ( $last && ( '' === $is || ! GuardNgin_Goes_Set::dark( $last ) ) ) {
-			// Nobody knows it yet when it lies somewhere else, and UpdraftPlus has not come to its end.
-			GuardNgin_Backup_New::opened( $last, '' === $is );
-		}
 	}
 
 	/**

@@ -128,14 +128,11 @@ class GuardNgin_Cache_Swap {
 	}
 
 	/**
-	 * lane cache-only: the point when somebody has changed the note of GuardNgin in the database. GuardNgin does nothing with such a note, puts
-	 * an ended one in its place, and says it once.
-	 *
-	 * @return array Items.
+	 * lane cache-only: somebody has changed the note of GuardNgin in the database. GuardNgin does nothing with such a note, puts
+	 * an ended one in its place, and says it once. Right before the check.
 	 */
-	public static function strange() {
-		$t = 'GuardNgin_Tools';
-		if ( GuardNgin_Sealed::is_strange( self::STATE ) && ! GuardNgin_Site::readonly() ) {
+	public static function refuse() {
+		if ( GuardNgin_Sealed::is_strange( self::STATE ) ) {
 			wp_clear_scheduled_hook( self::HOOK );
 			$say     = 'GuardNgin found a note about a change of the cache plugin in the database that it did not write. It did nothing with it.';
 			self::$s = array( 'stage' => 'over', 'end' => time(), 'refused' => time(), 'why' => $say ) + self::blank();
@@ -146,6 +143,15 @@ class GuardNgin_Cache_Swap {
 			}
 			$open ? GuardNgin_Fixes::finish( $open, false, $say ) : GuardNgin_Events::add( 'guard', 'cache-others', 'info', $say );
 		}
+	}
+
+	/**
+	 * lane cache-only: the point about that, for some days.
+	 *
+	 * @return array Items.
+	 */
+	public static function strange() {
+		$t = 'GuardNgin_Tools';
 		$s = self::state();
 		return ! empty( $s['refused'] ) && $s['refused'] > time() - self::DAYS * DAY_IN_SECONDS ? array( $t::item( 'cache-note-changed', 'info', 'A note of GuardNgin in the database was changed', $s['why'] . ' That was on ' . wp_date( 'j F Y', $s['refused'] ) . '. New security keys in wp-config.php do this too. When nobody has changed them, look who can write into the database.' ) + array( 'who' => 'team' ) ) : array();
 	}

@@ -1006,7 +1006,6 @@ class GuardNgin_Cache_Rule {
 		GuardNgin_Runner::load( 'files' ); // For harmless(). A fix from the command line comes here before any check.
 		if ( ! isset( $job->data['todo'] ) ) {
 			if ( ! GuardNgin_Site::readonly() ) {
-				self::finish();
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}
 			$state     = self::state();

@@ -180,6 +180,9 @@ group( 'values: what is high enough stays', static function () {
 	values_later();
 	$GLOBALS['values']['has'] = array( 'upload_max_filesize' => '512M', 'post_max_size' => '512M' ) + VALUES_LOW;
 	raise_request();
+	$text = values_text();
+	GuardNgin_Check_Php::run();
+	same( 'enough: the check alone takes no line away', $text, values_text() );
 	raise_look( 'php' );
 	same( 'enough: the server gives more, so these lines go and the others stay', array( '512M', '300', 'ok' ), array( values_now()['upload_max_filesize'], values_now()['max_input_time'], values_point()[0] ) );
 	$GLOBALS['values']['has'] = array_fill_keys( array( 'max_execution_time', 'max_input_time' ), '600' ) + array( 'max_input_vars' => '6000' ) + $GLOBALS['values']['has'];

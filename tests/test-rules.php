@@ -137,7 +137,7 @@ function htaccess( $text = false ) {
 /** The point about PHP in uploads: status, fix and place. @return array */
 function uploads_point() {
 	do {
-		$list = GuardNgin_Check_Files::uploads_rule();
+		$list = GuardNgin_Runner::step( 'files', 'uploads_rule', new GuardNgin_Job() );
 	} while ( null === $list );
 	$i = GuardNgin_Tools::place( array( 'items' => $list ) )['items'][0];
 	return array( $i['status'], $i['fix'], isset( $i['where'] ) ? $i['where'] : '' );
@@ -319,7 +319,7 @@ function block_before( $rules = array( 'php' ) ) {
 /** The whole point, when the server had time to follow the file. */
 function below_point() {
 	do {
-		$list = GuardNgin_Check_Files::uploads_rule();
+		$list = GuardNgin_Runner::step( 'files', 'uploads_rule', new GuardNgin_Job() );
 	} while ( null === $list );
 	return $list[0];
 }
@@ -482,7 +482,9 @@ rules( 'the ways: PHP was killed', static function () {
 	GuardNgin_Below::mend();
 	same( 'killed: a test that still runs is left alone', 1, substr_count( file_get_contents( "$up/own/.htaccess" ), 'BEGIN' ) );
 	GuardNgin_Rules::remember( 'trying', array( time() - 200, array( 'own' ) ) );
-	GuardNgin_Below::mend();
+	GuardNgin_Check_Files::uploads_rule();
+	same( 'killed: a check alone leaves the line there', 1, substr_count( file_get_contents( "$up/own/.htaccess" ), 'BEGIN' ) );
+	GuardNgin_Runner::step( 'files', 'uploads_rule', new GuardNgin_Job() );
 	same( 'killed: the next check takes the line and the folder of the test away', array( "RewriteEngine On\n", false, true ), array( file_get_contents( "$up/own/.htaccess" ), is_dir( "$up/guardngin-test-abcdefghij12" ), is_dir( "$up/guardngin-test-ABC" ) ) );
 } );
 
@@ -747,7 +749,7 @@ webp_rules( 'PHP stops', static function () {
 function webp_point() {
 	$job = new GuardNgin_Job( array() );
 	do {
-		$list = GuardNgin_Check_Pictures::uploads( $job );
+		$list = GuardNgin_Runner::step( 'pictures', 'uploads', $job );
 	} while ( null === $list );
 	foreach ( GuardNgin_Tools::place( array( 'items' => $list ) )['items'] as $i ) {
 		if ( in_array( $i['id'], array( 'pictures-rule', 'pictures-not-sent', 'pictures-cdn' ), true ) ) {
@@ -902,7 +904,19 @@ rules( 'the disk is full', static function () {
 	same( 'full: five tries, then visitors are left alone', 5, $tries() );
 	rmdir( $full );
 	server( 'follow' );
+	$with = htaccess();
+	GuardNgin_Check_Files::uploads_rule();
+	GuardNgin_Check_Pictures::uploads( new GuardNgin_Job() );
+	same( 'full: a check alone writes nothing', array( $with, 5 ), array( htaccess(), $tries() ) );
+	$keep = get_option( GuardNgin_Rules::OPEN );
 	same( 'full: the next check puts it back', array( 'ask', $was, false ), array( uploads_point()[0], htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+	// The look of the timer after an update asks about the older lines, and ends a killed change first.
+	htaccess( $with );
+	update_option( GuardNgin_Rules::OPEN, $keep );
+	$looked = new ReflectionMethod( 'GuardNgin_Schedule', 'looked' );
+	PHP_VERSION_ID < 80100 && $looked->setAccessible( true );
+	$looked->invoke( null );
+	same( 'full: the look after an update puts it back too', array( $was, false ), array( htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
 } );
 
 rules( 'two at the same time', static function () {
@@ -1085,14 +1099,39 @@ webp_rules( 'a cache that comes later', static function () {
 	$served->invoke( null, $file );
 	same( 'later: one wrong answer changes nothing', array( array( 'webp' ), 3 ), array( GuardNgin_Rules::here(), $n ) );
 	mixing();
-	$answer = $served->invoke( null, $file );
-	$log    = GuardNgin_Fixes::log();
+	$points = static function ( $alone ) {
+		$job = new GuardNgin_Job();
+		do {
+			$out = $alone ? GuardNgin_Check_Pictures::uploads( $job ) : GuardNgin_Runner::step( 'pictures', 'uploads', $job );
+		} while ( null === $out );
+		return array_column( $out, null, 'id' );
+	};
+	$n = count( GuardNgin_Fixes::log() );
+	$points( true );
+	same( 'later: the check alone takes nothing out', array( array( 'webp' ), $n ), array( GuardNgin_Rules::here(), count( GuardNgin_Fixes::log() ) ) );
+	$i   = $points( false )['pictures-cdn'];
+	$log = GuardNgin_Fixes::log();
 	same( 'later: our rule is out by itself, and in History', array( null, 'cache', 'webp-out', 'automatic', true ), array( htaccess(), GuardNgin_Rules::why_not( 'webp' ), end( $log )['fix'], end( $log )['by'], end( $log )['ok'] ) );
-	$i = GuardNgin_Check_Pictures::copies( $answer, 1 );
 	same( 'later: the point says to clear the cache', array( 'pictures-cdn', 'ask', '', true, 'no' ), array( $i['id'], $i['status'], $i['fix'], false !== strpos( $i['detail'], 'Clear that cache once' ), GuardNgin_Rules::sending() ) );
 	$n = count( $log );
-	$served->invoke( null, $file );
+	$points( false );
 	same( 'later: done once', $n, count( GuardNgin_Fixes::log() ) );
+} );
+
+webp_rules( 'a cache that comes later, and another plugin works on the pictures', static function () {
+	server( 'follow' );
+	GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
+	$file = $GLOBALS['uploads'] . '/2026/a b.jpg.webp';
+	is_file( $file ) || file_put_contents( $file, 'copy' );
+	mixing();
+	$GLOBALS['options']['active_plugins'] = array( 'resmushit-image-optimizer/resmushit.php' );
+	$had = GuardNgin_Rules::here();
+	$job = new GuardNgin_Job();
+	do {
+		$out = GuardNgin_Runner::step( 'pictures', 'uploads', $job );
+	} while ( null === $out );
+	$log = GuardNgin_Fixes::log();
+	same( 'others: our rule is out there too, and the point says what is wrong', array( array( 'webp' ), array(), 'webp-out', 'Old browsers get a WebP picture too, and cannot show it' ), array( $had, GuardNgin_Rules::here(), end( $log )['fix'], array_column( $out, 'title', 'id' )['pictures-rule'] ) );
 } );
 
 rules( 'a file that PHP may not read', static function () {

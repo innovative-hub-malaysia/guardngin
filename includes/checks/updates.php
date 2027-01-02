@@ -143,10 +143,6 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function record() {
 		GuardNgin_Record::look();
-		if ( ! GuardNgin_Site::readonly() ) { // lane 157
-			GuardNgin_Way_Home::load();
-			GuardNgin_Sight::aside( array( 'GuardNgin_Update_Night', 'plan' ) ); // What it cannot read is no gap in this check.
-		}
 		return array();
 	}
 

@@ -897,12 +897,12 @@ group( 'join: nothing of the tests for reCAPTCHA is here', static function () {
 } );
 
 // An update puts other files under a PHP that works, and WordPress takes a failed one back. What is in memory stays from the version before.
-group( 'join: this version and 1.7.2 in one request, both ways', static function () {
+group( 'join: this version and 1.7.3 in one request, both ways', static function () {
 	$dir = sys_get_temp_dir() . '/guardngin-mixed-' . getmypid();
 	mkdir( "$dir/old", 0777, true );
-	exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' archive v1.7.2 guardngin.php includes admin 2>/dev/null | tar x -C ' . escapeshellarg( "$dir/old" ) . ' 2>/dev/null' );
+	exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' archive v1.7.3 guardngin.php includes admin 2>/dev/null | tar x -C ' . escapeshellarg( "$dir/old" ) . ' 2>/dev/null' );
 	if ( ! is_file( "$dir/old/guardngin.php" ) ) {
-		echo "SKIPPED this version and 1.7.2 in one request: git does not have v1.7.2 here\n";
+		echo "SKIPPED this version and 1.7.3 in one request: git does not have v1.7.3 here\n";
 		wipe( $dir );
 		return;
 	}
@@ -931,9 +931,15 @@ group( 'join: this version and 1.7.2 in one request, both ways', static function
 		preg_match( "~^function guardngin_load_checks\(\) \{.*?^\}~ms", $main, $load );
 		file_put_contents( __DIR__ . "/stubs.php", str_replace( "function guardngin_load_checks() {}", $load[0], file_get_contents( ' . var_export( __DIR__ . '/stubs.php', true ) . ' ) ) );
 		require __DIR__ . "/stubs.php";
+		defined( "ARRAY_A" ) || define( "ARRAY_A", "ARRAY_A" );
+		if ( ! function_exists( "get_bloginfo" ) ) { function get_bloginfo() { return "6.8"; } }
+		if ( ! function_exists( "get_plugins" ) ) { function get_plugins() { return array(); } }
+		if ( ! function_exists( "wp_get_themes" ) ) { function wp_get_themes() { return array(); } }
 		eval( $auto[0] );
 		preg_match_all( "~^require_once GUARDNGIN_DIR \. .(includes/[a-z/-]+\.php).;~m", $main, $light );
 		foreach ( $light[1] as $f ) { require_once GUARDNGIN_DIR . $f; }
+		file_put_contents( ABSPATH . ".htaccess", "# WordPress\n" );
+		GuardNgin_Htaccess::stuck(); // The rule in uploads, or a change that was killed, brings this class along before the update.
 		rename( $dir, __DIR__ . "/" . $argv[1] );
 		rename( __DIR__ . "/" . $argv[2], $dir );
 		clearstatcache();
@@ -945,6 +951,23 @@ group( 'join: this version and 1.7.2 in one request, both ways', static function
 		$try( "again", static function () { GuardNgin_Again::mark(); } );
 		$try( "at work", static function () { GuardNgin_Schedule::is_at_work(); } );
 		$try( "checks", "guardngin_load_checks" );
+		foreach ( array( "GuardNgin_Headers", "GuardNgin_Https" ) as $c ) {
+			$try( $c, static function () use ( $c, &$bad ) {
+				$m = new ReflectionMethod( $c, "blocked" );
+				PHP_VERSION_ID < 80100 && $m->setAccessible( true );
+				$why = $m->invoke( null );
+				"" === $why || $bad[] = "$c did not get to the end: $why"; // Without that this proves nothing.
+			} );
+		}
+		if ( method_exists( "GuardNgin_Runner", "upkeep" ) ) {
+			$m = new ReflectionMethod( "GuardNgin_Runner", "upkeep" );
+			PHP_VERSION_ID < 80100 && $m->setAccessible( true );
+			preg_match_all( "~case \x27([a-z_]+\.[a-z_]+)\x27:~", file_get_contents( $m->getFileName() ), $all );
+			$all[1] || $bad[] = "no upkeep to try";
+			foreach ( $all[1] as $what ) {
+				$try( "upkeep $what", static function () use ( $m, $what ) { $m->invoke( null, $what, new GuardNgin_Job() ); } );
+			}
+		}
 		$try( "log", static function () { GuardNgin_Fixes::log(); GuardNgin_Fixes::off( "x" ); } );
 		$try( "round", static function () { GuardNgin_Schedule::start(); } );
 		foreach ( ' . var_export( $names, true ) . ' as $n ) {
@@ -954,7 +977,7 @@ group( 'join: this version and 1.7.2 in one request, both ways', static function
 		echo "END ", json_encode( $bad );
 		rename( $dir, __DIR__ . "/" . $argv[2] );'
 	);
-	foreach ( array( 'new old' => 'mixed: this version in memory, the files of 1.7.2', 'old new' => 'mixed: 1.7.2 in memory, the files of this version' ) as $way => $what ) {
+	foreach ( array( 'new old' => 'mixed: this version in memory, the files of 1.7.3', 'old new' => 'mixed: 1.7.3 in memory, the files of this version' ) as $way => $what ) {
 		$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=0 ' . escapeshellarg( "$dir/child.php" ) . " $way 2>/dev/null" );
 		same( $what, 'END []', substr( (string) strstr( $out, 'END ' ), 0, 600 ) );
 		exec( 'rm -rf ' . escapeshellarg( "$dir/site" ) );

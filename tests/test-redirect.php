@@ -967,10 +967,10 @@ function redirect_gone( $deleted ) {
 
 /** The step of the check, in as many requests as it needs. */
 function redirect_missed() {
-	$job = (object) array( 'data' => array() );
+	$job = new GuardNgin_Job();
 	do {
 		GuardNgin_Job::clock();
-		$r = GuardNgin_Redirect_Care::not_found( $job );
+		$r = GuardNgin_Runner::step( 'content', 'not_found', $job );
 	} while ( null === $r );
 	return $r;
 }
@@ -978,10 +978,10 @@ function redirect_missed() {
 /** The step of the check about the list itself. */
 function redirect_look() {
 	GuardNgin_Redirect_Test::fresh();
-	$job = (object) array( 'data' => array() );
+	$job = new GuardNgin_Job();
 	do {
 		GuardNgin_Job::clock();
-		$r = GuardNgin_Redirect_Care::look( $job );
+		$r = GuardNgin_Runner::step( 'content', 'redirects', $job );
 	} while ( null === $r );
 	return $r;
 }
@@ -1054,9 +1054,12 @@ group( 'redirect: the points about addresses that are not found', static functio
 	$clock = new ReflectionProperty( 'GuardNgin_Job', 'clock' );
 	PHP_VERSION_ID < 80100 && $clock->setAccessible( true );
 	$clock->setValue( null, array( microtime( true ) - 7, 10 ) );
-	$job = (object) array( 'data' => array() );
-	same( 'no time left: later', array( null, '404' ), array( $c::not_found( $job ), redirect_to( '/old/about/' ) ) );
+	$job = new GuardNgin_Job();
+	same( 'no time left: later', array( null, '404' ), array( GuardNgin_Runner::step( 'content', 'not_found', $job ), redirect_to( '/old/about/' ) ) );
 	same( 'and it knows what it wanted', array( '/old/about/' => '/company/about/' ), $job->data['todo'] );
+	GuardNgin_Job::clock();
+	$c::not_found( new GuardNgin_Job() );
+	same( 'the check alone repairs nothing', '404', redirect_to( '/old/about/' ) );
 	$is();
 	$log = GuardNgin_Fixes::log();
 	same( 'made at night', array( 'redirect-found', true, 'automatic', '302 https://www.example.com/company/about/' ), array( end( $log )['fix'], end( $log )['ok'], end( $log )['by'], redirect_to( '/old/about/' ) ) );
@@ -1075,13 +1078,14 @@ group( 'redirect: the list at night', static function () {
 		return array_column( $items, 'status', 'id' );
 	};
 	// Every look as a new night: what was tested a week ago is tested again.
-	$look = static function () use ( $c, $db ) {
+	$job  = null;
+	$look = static function ( $alone = false ) use ( $c, $db, &$job ) {
 		$db->query( "UPDATE wp_guardngin_redirects SET tested = '2020-01-01 00:00:00' WHERE tested IS NOT NULL" );
 		GuardNgin_Redirect_Test::fresh();
 		GuardNgin_Job::clock();
-		$job = (object) array( 'data' => array() );
+		$job = new GuardNgin_Job();
 		do {
-			$r = $c::look( $job );
+			$r = $alone ? $c::look( $job ) : GuardNgin_Runner::step( 'content', 'redirects', $job );
 		} while ( null === $r );
 		return $r;
 	};
@@ -1095,8 +1099,13 @@ group( 'redirect: the list at night', static function () {
 	$GLOBALS['site']['pages']['/n1/'] = 200;
 	same( 'it is back', array( 'redirect-list' => 'ok' ), $ids( $look() ) );
 	$GLOBALS['site']['pages']['/moved/'] = 'https://www.example.com/n2/';
+	$look( true );
+	same( 'the check alone changes nothing in the list', '/moved/', $l::get( 2 )->new );
 	$look();
 	same( 'a chain is made short', '/n2/', $l::get( 2 )->new );
+	$n = count( GuardNgin_Fixes::log() );
+	GuardNgin_Runner::step( 'content', 'redirects', $job );
+	same( 'PHP was killed right after it: it is not done and not written down a second time', array( array( 2 => '/n2/' ), $n ), array( $job->data['chain'], count( GuardNgin_Fixes::log() ) ) );
 	$log = GuardNgin_Fixes::log();
 	same( 'written down', array( 'redirect-tidy', true, 'automatic' ), array( end( $log )['fix'], end( $log )['ok'], end( $log )['by'] ) );
 	$r = GuardNgin_Fixes::undo( end( $log )['key'] );

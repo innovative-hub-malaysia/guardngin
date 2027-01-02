@@ -65,7 +65,6 @@ class GuardNgin_Check_Php {
 		$v['firewall'] = $v['prepend'] ? $security::firewall_of( $v['prepend'] ) : $v['prepend'];
 		'cli' === PHP_SAPI && set_transient( self::TOLD, self::said( $v ), HOUR_IN_SECONDS ); // lane memory
 		$v['since'] = GuardNgin_Phpwas::look( $v ); // lane 155
-		GuardNgin_Values::trim( $v ); // lane values
 		return array_merge( $files, self::judge( $v ) );
 	}
 

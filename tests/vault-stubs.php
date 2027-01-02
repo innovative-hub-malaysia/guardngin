@@ -462,7 +462,7 @@ function vault_points( ...$steps ) {
 	foreach ( $steps ? $steps : array( 'here', 'unsent', 'past', 'old' ) as $s ) {
 		$job = new GuardNgin_Job();
 		do {
-			$items = GuardNgin_Check_Vault::$s( $job );
+			$items = GuardNgin_Runner::step( 'vault', $s, $job );
 		} while ( null === $items );
 		foreach ( $items as $i ) {
 			$out[ $i['id'] ] = $i;

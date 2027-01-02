@@ -611,6 +611,72 @@ class GuardNgin_Runner {
 	}
 
 	/**
+	 * The upkeep: what a check must not do itself, because a check only looks. What was not finished ends here, what is too old goes, and the
+	 * small repairs that belong to one check are done. It runs right before its check, so the check sees what is there now. Every way to a check
+	 * goes through step(): the round, a click, the command line and the look of every hour. So none of them can forget it.
+	 *
+	 * @param string        $what "module.step".
+	 * @param GuardNgin_Job $job  Place of the check. Without data it is the first request of this check.
+	 * @return bool False = it goes on in the next request, and the check waits for that.
+	 */
+	private static function upkeep( $what, $job ) {
+		if ( GuardNgin_Site::readonly() ) {
+			return true;
+		}
+		switch ( $what ) {
+			case 'backup.run': // lane cache.
+				GuardNgin_Tools::active( 'updraftplus/updraftplus.php' ) && GuardNgin_Backup_New::look();
+				break;
+			case 'cache.others': // lane cache-only. In the request that updates GuardNgin the class can be the old one.
+				class_exists( 'GuardNgin_Cache_Swap', false ) && is_callable( array( 'GuardNgin_Cache_Swap', 'refuse' ) ) && GuardNgin_Cache_Swap::refuse();
+				break;
+			case 'content.help': // A form that uses the spam check of Google came in another way, such as from a backup.
+				if ( ! isset( $job->data['todo'] ) && ! GuardNgin_Again::$now && GuardNgin_Output::on( 'robot' ) && false === GuardNgin_Sight::aside( array( 'GuardNgin_Output_Robot', 'free' ) ) ) {
+					GuardNgin_Output_Robot::back();
+				}
+				break;
+			case 'content.not_found': // When WordPress takes a failed update of GuardNgin back, this class can be the one of before.
+				return ! ( class_exists( 'GuardNgin_Redirect_Care', false ) && is_callable( array( 'GuardNgin_Redirect_Care', 'found' ) ) ) || GuardNgin_Redirect_Care::found( $job );
+			case 'content.redirects':
+				isset( $job->data['ends'] ) && class_exists( 'GuardNgin_Redirect_Care', false ) && is_callable( array( 'GuardNgin_Redirect_Care', 'mend' ) ) && GuardNgin_Redirect_Care::mend( $job );
+				break;
+			case 'files.cache_rule':
+				isset( $job->data['todo'] ) || GuardNgin_Cache_Rule::finish();
+				break;
+			case 'files.uploads_rule':
+				GuardNgin_Rules::stuck();
+				GuardNgin_Below::mend(); // lane look156
+				break;
+			case 'housekeeping.database':
+				GuardNgin_Again::$now || GuardNgin_Tidy::own(); // lane missing
+				break;
+			case 'housekeeping.removed':
+				isset( $job->data['clean'] ) || GuardNgin_Clean::expire();
+				break;
+			case 'php.run': // lane values. On the command line the website itself has to say it.
+				$php = self::load( 'php' );
+				GuardNgin_Values::keys() && GuardNgin_Values::trim( 'cli' === PHP_SAPI ? $php::ask() : array( 'values' => GuardNgin_Values::here() ) );
+				break;
+			case 'pictures.uploads':
+				GuardNgin_Sight::aside( array( 'GuardNgin_Rules', 'stuck' ) ); // The check asks the database itself when it needs to know.
+				isset( $job->data['served'] ) && in_array( 'webp', GuardNgin_Rules::here(), true ) && GuardNgin_Fixes::apply( 'webp-out', 'automatic' );
+				break;
+			case 'security.response':
+			case 'security.https':
+				GuardNgin_Sight::aside( array( 'GuardNgin_Htaccess', 'stuck' ) );
+				break;
+			case 'updates.record': // lane 157
+				GuardNgin_Way_Home::load();
+				GuardNgin_Sight::aside( array( 'GuardNgin_Update_Night', 'plan' ) ); // What it cannot read is no gap in this check.
+				break;
+			case 'vault.here':
+				class_exists( 'GuardNgin_Vault_Install', false ) && GuardNgin_Vault_Install::sweep();
+				break;
+		}
+		return true;
+	}
+
+	/**
 	 * One step of a module, or the next piece of it.
 	 *
 	 * "Could not look" is never a good answer. When something that the step needs could not be read, and the step does not say so
@@ -627,6 +693,9 @@ class GuardNgin_Runner {
 		$end = null;
 		GuardNgin_Sight::start( $job->missed );
 		try {
+			if ( ! self::upkeep( "$id.$step", $job ) ) {
+				return null;
+			}
 			// Only the forms do something by themselves: the test that is due.
 			$out = 'forms' === $id ? GuardNgin_Events::own(
 				static function () use ( $do, $job ) {

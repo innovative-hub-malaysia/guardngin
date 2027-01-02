@@ -946,7 +946,7 @@ class GuardNgin_Rules {
 	 * @return bool
 	 */
 	public static function older_fails( $file = '' ) {
-		if ( ! self::is_behind() || self::stuck() || GuardNgin_Pictures::others() ) {
+		if ( ! self::is_behind() || self::kept() || GuardNgin_Pictures::others() ) {
 			return false;
 		}
 		$list = $file ? array( $file ) : array_values( array_filter( self::pictures(), array( __CLASS__, 'has_copy' ) ) );

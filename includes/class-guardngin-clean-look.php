@@ -32,7 +32,6 @@ class GuardNgin_Clean_Look {
 	 */
 	public static function gone( $job ) {
 		if ( ! isset( $job->data['clean'] ) ) {
-			GuardNgin_Site::readonly() || GuardNgin_Clean::expire();
 			$there = array();
 			$dark  = false;
 			foreach ( array_keys( GuardNgin_Clean_List::all() ) as $slug ) {

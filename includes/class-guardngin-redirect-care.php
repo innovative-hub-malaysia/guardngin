@@ -966,6 +966,24 @@ class GuardNgin_Redirect_Care {
 	}
 
 	/**
+	 * Right before look() goes on: what it has found is put right.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 */
+	public static function mend( $job ) {
+		self::$do = array_intersect_key( $job->data, array( 'chain' => 1, 'better' => 1, 'circle' => 1, 'loop' => 1 ) ) + array( 'firm' => GuardNgin_Redirects::other() ? array() : self::firm() );
+		foreach ( array( 'chain', 'better' ) as $kind ) {
+			foreach ( self::$do[ $kind ] as $id => $new ) {
+				$row = GuardNgin_Redirect_List::get( $id );
+				if ( $row && $row->new === $new ) {
+					unset( self::$do[ $kind ][ $id ] ); // PHP was killed right after this was done. Once is enough, also in History.
+				}
+			}
+		}
+		array_filter( array_diff_key( self::$do, array( 'loop' => 1 ) ) ) && GuardNgin_Fixes::apply( 'redirect-tidy', 'automatic' );
+	}
+
+	/**
 	 * Step of the check "Content": the list itself.
 	 *
 	 * @param GuardNgin_Job $job Place.
@@ -985,6 +1003,9 @@ class GuardNgin_Redirect_Care {
 			return array( $t::item( 'redirect-list', 'info', 'The list of redirects could not be read', 'The database did not answer.' ) + array( 'unknown' => 'try', 'who' => 'team' ) );
 		}
 		$n = (int) $n;
+		if ( isset( $job->data['ends'] ) ) {
+			return array_merge( self::two( $g::other() ), self::items( ...$job->data['ends'] ) ); // The upkeep has done what was found below.
+		}
 		if ( ! $n ) {
 			return array( $t::item( 'redirect-list', 'ok', $g::other() ? 'The redirects are in the plugin Redirection' : 'No redirects', $g::other() ? 'GuardNgin can take them over: GuardNgin > Redirects.' : 'When the address of a page changes, GuardNgin makes one by itself.' ) );
 		}
@@ -992,13 +1013,13 @@ class GuardNgin_Redirect_Care {
 		if ( null === $left ) {
 			return null;
 		}
-		$ids      = array_merge( array_keys( $job->data['chain'] + $job->data['better'] ), $job->data['circle'] );
-		self::$do = array_intersect_key( $job->data, array( 'chain' => 1, 'better' => 1, 'circle' => 1, 'loop' => 1 ) ) + array( 'firm' => $g::other() ? array() : self::firm() );
+		$ids = array_merge( array_keys( $job->data['chain'] + $job->data['better'] ), $job->data['circle'] );
 		if ( self::repairs() && count( $ids ? $ids : $job->data['loop'] ) > self::few( $n ) ) {
 			// One wrong redirect, a plugin for languages or a closed website makes them all look wrong. They wait for a person.
 			GuardNgin_Redirect_List::set( array_merge( $ids, $job->data['loop'] ), array( 'fault' => 'many' ) );
-		} elseif ( self::repairs() && array_filter( array_diff_key( self::$do, array( 'loop' => 1 ) ) ) ) {
-			GuardNgin_Fixes::apply( 'redirect-tidy', 'automatic' );
+		} elseif ( self::repairs() && ( $ids || ( ! $g::other() && self::firm() ) ) ) {
+			$job->data['ends'] = array( $n, $left['left'] );
+			return null; // See mend().
 		}
 		return array_merge( self::two( $g::other() ), self::items( $n, $left['left'] ) );
 	}
@@ -1270,6 +1291,36 @@ class GuardNgin_Redirect_Care {
 	}
 
 	/**
+	 * Right before not_found(): redirects that were too exact, and new ones for addresses that visitors asked for.
+	 *
+	 * @param GuardNgin_Job $job Place.
+	 * @return bool False = the time of this request is up.
+	 */
+	public static function found( $job ) {
+		if ( ! self::repairs() || '' !== GuardNgin_Redirect_Move::here() || ( GuardNgin_Redirects::TABLES !== GuardNgin_Redirects::state()['v'] && ! GuardNgin_Redirect_List::ready() ) ) {
+			return true;
+		}
+		$d = &$job->data;
+		if ( ! isset( $d['todo'] ) ) {
+			self::$do = array_filter( array( 'loose' => self::loose() ) );
+			self::$do && GuardNgin_Fixes::apply( 'redirect-tidy', 'automatic' );
+			self::$do  = array();
+			$d['todo'] = self::wanted();
+		}
+		if ( $d['todo'] ) {
+			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
+				return false; // Every new one is tested. That needs time.
+			}
+			self::$todo = $d['todo'];
+			$d['todo']  = array();
+			$r          = GuardNgin_Fixes::apply( 'redirect-found', 'automatic' );
+			$d['made']  = $r['ok'] ? ' ' . $r['message'] : '';
+			self::$todo = null;
+		}
+		return true;
+	}
+
+	/**
 	 * Step of the check "Content": addresses that visitors do not find, from the own list.
 	 *
 	 * @param GuardNgin_Job $job Place.
@@ -1282,23 +1333,7 @@ class GuardNgin_Redirect_Care {
 		$t = 'GuardNgin_Tools';
 		$g = 'GuardNgin_Redirects';
 		$d = &$job->data;
-		if ( ! isset( $d['todo'] ) ) {
-			self::$do = self::repairs() ? array_filter( array( 'loose' => self::loose() ) ) : array();
-			self::$do && GuardNgin_Fixes::apply( 'redirect-tidy', 'automatic' );
-			self::$do  = array();
-			$d['todo'] = self::repairs() ? self::wanted() : array();
-		}
 		$d += array( 'made' => '', 'there' => array() );
-		if ( $d['todo'] ) {
-			if ( ! GuardNgin_Job::more( GuardNgin_Job::HARD - 12 ) ) {
-				return null; // Every new one is tested. That needs time.
-			}
-			self::$todo = $d['todo'];
-			$d['todo']  = array();
-			$r          = GuardNgin_Fixes::apply( 'redirect-found', 'automatic' );
-			$d['made']  = $r['ok'] ? ' ' . $r['message'] : '';
-			self::$todo = null;
-		}
 		$since = (int) $g::state()['since'];
 		$days  = max( 1, min( self::DAYS, (int) ceil( ( time() - $since ) / DAY_IN_SECONDS ) ) );
 		$link  = array();

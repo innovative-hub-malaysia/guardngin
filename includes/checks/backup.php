@@ -100,7 +100,6 @@ class GuardNgin_Check_Backup {
 		}
 		// lane back.
 		GuardNgin_Return_Work::seen( 'updraft' );
-		GuardNgin_Backup_New::look(); // lane cache.
 		GuardNgin_Backup_Space::look(); // lane backup.
 		$sets = GuardNgin_Backup_Known::sets();
 		$all  = $sets;

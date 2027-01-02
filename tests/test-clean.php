@@ -959,8 +959,11 @@ group( 'clean: a copy never goes because the list of jobs is not there', static 
 	GuardNgin_Clean::expire();
 	same( 'copy: not in a request that finds another one without a job', $all + 2, count( $db->copies ) );
 	unset( $db->copies['cx|0|0'], $db->copies['cx|1000000|0'], $GLOBALS['options'][ GuardNgin_Clean::JOBS ]['cx'] );
-	clean_over();
-	same( 'copy: after its 30 days it goes', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
+	$GLOBALS['options'][ GuardNgin_Clean::JOBS ][ $key ]['seen'] = time() - 2 * DAY_IN_SECONDS;
+	GuardNgin_Clean_Look::gone( new GuardNgin_Job() );
+	same( 'copy: the check alone deletes nothing', $all, count( $db->copies ) );
+	GuardNgin_Runner::step( 'housekeeping', 'removed', new GuardNgin_Job() );
+	same( 'copy: after its 30 days it goes, in the upkeep before the check', array( array(), array() ), array( $db->copies, GuardNgin_Clean::jobs() ) );
 
 	// Undo on the last day, and PHP was killed in the middle of it.
 	list( $db, $key, $line ) = $made( 31 );

@@ -19,3 +19,12 @@ group( 'the look back, only reading', static function () {
 	same( 'Form Vault hears nothing', array( array(), array(), array() ), array( $GLOBALS['fv']['marked'], $GLOBALS['fv']['sent'], $GLOBALS['fv']['checked'] ) );
 	same( 'nothing is saved', $before, $GLOBALS['options'] );
 } );
+
+group( 'the upkeep before the check, only reading', static function () {
+	vault_site();
+	$file = ABSPATH . 'form-vault-aB3dE6.tmp';
+	touch( $file, time() - 25 * HOUR_IN_SECONDS );
+	GuardNgin_Runner::step( 'vault', 'here', new GuardNgin_Job() );
+	same( 'nothing is done', true, is_file( $file ) );
+	unlink( $file );
+} );

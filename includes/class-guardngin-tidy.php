@@ -588,12 +588,11 @@ class GuardNgin_Tidy {
 	/**
 	 * lane missing: the tables of GuardNgin itself that an earlier version made with the old type get the new one, without a word. In a
 	 * network also those of the other websites.
-	 *
-	 * @param array $status Rows of SHOW TABLE STATUS.
 	 */
-	public static function own( $status ) {
+	public static function own() {
+		global $wpdb;
 		$old = array();
-		foreach ( $status as $r ) {
+		foreach ( (array) $wpdb->get_results( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $wpdb->base_prefix ) . '%guardngin%' ) ) as $r ) {
 			if ( 'MyISAM' === $r->Engine && self::is_own( $r->Name ) && (int) $r->Data_length + (int) $r->Index_length <= self::LARGE ) {
 				$old[] = $r->Name;
 			}

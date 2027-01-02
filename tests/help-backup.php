@@ -107,7 +107,7 @@ function bsp_json( $limit, $used ) {
 
 /** All points of the part Backup. id => item. */
 function bsp_points() {
-	return array_column( GuardNgin_Check_Backup::run(), null, 'id' );
+	return array_column( GuardNgin_Runner::step( 'backup', 'run', new GuardNgin_Job() ), null, 'id' );
 }
 /** What the next night does: check, then what runs by itself, and check again. */
 function bsp_night() {

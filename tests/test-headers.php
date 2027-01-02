@@ -239,7 +239,7 @@ function site( $name, $run ) {
 /** The two points: id => status and fix. */
 function heads() {
 	$out = array();
-	foreach ( GuardNgin_Check_Security::response() as $i ) {
+	foreach ( GuardNgin_Runner::step( 'security', 'response', new GuardNgin_Job() ) as $i ) {
 		$i                 = GuardNgin_Fixes::judge( $i );
 		$out[ substr( $i['id'], 9 ) ] = $i['status'] . ( 'fix' === $i['status'] ? ' ' . $i['fix'] : '' );
 	}
@@ -656,6 +656,24 @@ site( 'PHP is killed between the change and the test', static function () {
 	root( root() . "# new\n" );
 	GuardNgin_Rules::finish();
 	same( 'killed: a change of others stays', ROOT . "# new\n", root() );
+	// After five tries no request of a visitor tries it any more. The checks and the repairs still do.
+	$tired = static function () use ( $killed ) {
+		$killed();
+		$GLOBALS['options']['guardngin_htaccess_open'] += array( 'tries' => 5, 'next' => time() - 1 );
+		GuardNgin_Rules::finish();
+	};
+	foreach ( array( 'response', 'https' ) as $step ) {
+		$tired();
+		GuardNgin_Check_Security::$step();
+		same( "killed: the check $step alone writes nothing", array( ROOT . H1, 5 ), array( root(), get_option( 'guardngin_htaccess_open' )['tries'] ) );
+		GuardNgin_Runner::step( 'security', $step, new GuardNgin_Job() );
+		same( "killed: the upkeep before $step puts it back", array( ROOT, false ), array( root(), get_option( 'guardngin_htaccess_open' ) ) );
+	}
+	$GLOBALS['options'] = array();
+	GuardNgin_Fixes::apply( 'hide-php', 'automatic' );
+	$want = root();
+	$tired();
+	same( 'killed: a repair puts it back first, and then works as always', array( true, true, $want, false ), array( GuardNgin_Fixes::apply( 'hide-php', 'automatic' )['ok'], $want !== ROOT, root(), get_option( 'guardngin_htaccess_open' ) ) );
 	if ( function_exists( 'posix_geteuid' ) && posix_geteuid() ) {
 		$killed();
 		chmod( rtrim( ABSPATH, '/' ), 0555 );

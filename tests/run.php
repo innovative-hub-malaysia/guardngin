@@ -396,6 +396,7 @@ foreach ( GN_Share::here( $parts ? $parts : array( 'checks', 'plugin', 'review',
 	// lane rocket-own
 	'rocket-own',
 	'arrows', 'doors', 'looks', // The three guards of the order of the code, see code.php.
+	'upkeep',
 	'autoload',
 	// lane solved: brings raise, values and look2 along.
 	'solved',

@@ -573,9 +573,6 @@ class GuardNgin_Check_Housekeeping {
 		if ( ! GuardNgin_Site::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
 			update_option( self::SIZE, array( 'time' => time(), 'size' => $size, 'isam' => $old ), false );
 		}
-		if ( ! GuardNgin_Site::readonly() && ! GuardNgin_Again::$now ) {
-			GuardNgin_Tidy::own( $rows ); // lane missing
-		}
 		$isam = GuardNgin_Tidy::tables( $rows );
 		if ( $isam['change'] ) {
 			$out[] = $t::item( 'house-myisam', 'fix', 'Tables of the old type MyISAM: ' . count( $isam['change'] ), $t::join( $isam['change'], 6 ) . '. InnoDB is safer after a crash. GuardNgin changes them, the small ones first, some seconds each night. The website works as before.', 'innodb' );

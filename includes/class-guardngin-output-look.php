@@ -61,8 +61,6 @@ class GuardNgin_Output_Look {
 			if ( self::may( 'robot' ) && GuardNgin_Output_Robot::has_key() ) {
 				$free               = GuardNgin_Output_Robot::free();
 				$d['todo']['robot'] = $free ? array_values( array_unique( array_merge( array( home_url( '/' ) ), $free['forms'] ) ) ) : array();
-			} elseif ( GuardNgin_Output::on( 'robot' ) && false === GuardNgin_Output_Robot::free() ) {
-				GuardNgin_Output_Robot::back(); // A form that uses it came in another way, such as from a backup.
 			}
 			$d['seen'] = array();
 		}

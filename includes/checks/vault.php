@@ -50,9 +50,6 @@ class GuardNgin_Check_Vault {
 	 */
 	public static function here() {
 		$t     = 'GuardNgin_Tools';
-		if ( class_exists( 'GuardNgin_Vault_Install', false ) && ! GuardNgin_Site::readonly() ) {
-			GuardNgin_Vault_Install::sweep();
-		}
 		$forms = GuardNgin_Vault_Work::forms();
 		$need  = $forms['cf7'] || $forms['divi'];
 		$away  = GuardNgin_Vault_Link::there() ? null : GuardNgin_Vault_Install::missing( $need );

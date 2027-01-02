@@ -305,6 +305,14 @@ group( 'closing: the night', static function () {
 		return array( GuardNgin_Update_Holes::at_work(), isset( $GLOBALS['cron'][ GuardNgin_Update_Night::HOOK ] ) );
 	};
 	same( 'night: there is a hole, so it is planned', array( true, true ), $plan() );
+	$cron = static function () {
+		return isset( $GLOBALS['cron'][ GuardNgin_Update_Night::HOOK ] );
+	};
+	$GLOBALS['cron'] = array();
+	GuardNgin_Check_Updates::record();
+	$alone = $cron();
+	GuardNgin_Runner::step( 'updates', 'record', new GuardNgin_Job() );
+	same( 'night: the check alone plans nothing, the upkeep before it does', array( false, true ), array( $alone, $cron() ) );
 	same( 'night: only the hole, and no normal update', array( CLOSING_CF7, 'click' ), array( GuardNgin_Update_Plan::next()['name'], closing_row( 'up-two/up-two.php' )[0] ) );
 	$r = GuardNgin_Update_Points::press( 'install|plugin:up-two/up-two.php' );
 	same( 'normal updates come later: also not with a button', array( false, 'This version closes no known security hole. Install it under Plugins, after a backup.', null ), array( $r['ok'], $r['message'], GuardNgin_Update::job() ) );

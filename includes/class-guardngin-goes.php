@@ -1194,7 +1194,6 @@ class GuardNgin_Goes {
 	public static function items( $job = null, $now = null ) {
 		$t    = 'GuardNgin_Tools';
 		$now  = null === $now ? time() : $now;
-		GuardNgin_Goes_Backup::settle();
 		$plan = self::plan( $now );
 		if ( null === $plan ) {
 			// The check before this one says that nobody can look. join holes: a known hole can need a backup all the same.

@@ -353,7 +353,7 @@ function zoom_look() {
 	$n   = 0;
 	$job = new GuardNgin_Job();
 	do {
-		$out       = GuardNgin_Output_Look::help( $job );
+		$out       = GuardNgin_Runner::step( 'content', 'help', $job );
 		$job->data = json_decode( json_encode( $job->data ), true );
 	} while ( null === $out && ++$n < 20 );
 	same( 'the look makes no point for the dashboard', array(), $out );
@@ -658,6 +658,8 @@ group( 'zoom: the spam check goes, and comes back', static function () {
 	}
 	$start( $one + array( 9 => array( $on, 'page', 'publish' ) ) );
 	update_option( 'guardngin_out_robot', '1' );
+	GuardNgin_Output_Look::help( new GuardNgin_Job() );
+	same( 'robot: the check alone leaves it on', array( '1', 0 ), array( (string) get_option( 'guardngin_out_robot' ), count( zoom_events() ) ) );
 	zoom_look();
 	same( 'robot: it is on, and a form came past WordPress', array( '', 1 ), array( (string) get_option( 'guardngin_out_robot' ), count( zoom_events() ) ) );
 	$start( $one );

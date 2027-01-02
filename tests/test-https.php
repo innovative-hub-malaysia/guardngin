@@ -1066,6 +1066,13 @@ web( 'somebody writes into the part with the rule', static function () {
 	same( 'into: it cannot be told, so it is kept and said', array( false, 1, true, true ), array( $r[0], preg_match( '~could not come back~', $r[1] ), isset( get_option( 'guardngin_htaccess_open' )['tries'] ), $damage() ) );
 	unset( $GLOBALS['options']['guardngin_htaccess_open'] );
 	@unlink( ABSPATH . '.htaccess.guardngin' );
+	// An earlier change that was killed, and no request of a visitor tries it any more: the repair puts it back first.
+	half_way();
+	$was = rootfile();
+	file_put_contents( ABSPATH . '.htaccess', $was . "# killed\n" );
+	$GLOBALS['options']['guardngin_htaccess_open'] = array( 'time' => (int) GuardNgin_Htaccess::now() - 61, 'key' => 'other', 'file' => ABSPATH . '.htaccess', 'was' => base64_encode( $was ), 'sum' => md5( $was . "# killed\n" ), 'tries' => 5, 'next' => (int) GuardNgin_Htaccess::now() - 1 );
+	$r = run_https( 'force-https' );
+	same( 'into: a repair ends the killed change first', array( true, 'rule', 0, false ), array( $r[0], $left(), substr_count( rootfile(), '# killed' ), get_option( 'guardngin_htaccess_open' ) ) );
 	// GuardNgin leaves, and somebody has a line there.
 	half_way();
 	run_https( 'force-https' );

@@ -101,12 +101,25 @@ class GuardNgin_Check_Pictures {
 			}
 		}
 		// In the request that updates GuardNgin the class of the version before is still in memory.
-		if ( $d['pair'] && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && GuardNgin_Rules::settling() ) {
+		if ( $d['pair'] && ! isset( $d['served'] ) && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'settling' ) && GuardNgin_Rules::settling() ) {
 			return null;
 		}
+		$ours   = GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others();
+		$served = isset( $d['served'] ) ? $d['served'] : null;
+		$older  = $ours && ! $served && $d['pair'] && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] );
+		if ( ! $served && ! $older && $d['pair'] ) {
+			$served = self::served( $d['pair'] );
+			if ( ! empty( $served['old'] ) && in_array( 'webp', GuardNgin_Rules::here(), true ) && ! GuardNgin_Rules::blocked() && ! GuardNgin_Lock::fresh( GuardNgin_Rules::OPEN ) ) {
+				// Our own rule does harm here: out, without waiting for a person. The upkeep does it, and then this goes on.
+				$d['served'] = $served;
+				return null;
+			}
+		}
 		$rule = array();
-		if ( GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others() ) {
-			$rule = $d['pair'] && class_exists( 'GuardNgin_Rules', false ) && method_exists( 'GuardNgin_Rules', 'older_fails' ) && GuardNgin_Rules::older_fails( $d['pair'] ) ? $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the images and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' ) : self::copies( $d['pair'] ? self::served( $d['pair'] ) : null, $d['n'] );
+		if ( $older ) {
+			$rule = $t::item( 'pictures-rule', 'fix', 'The rule for WebP copies needs its newer lines', 'This server mixes up the types of the images and their copies. GuardNgin writes the newer lines, tests them on the website, and puts the old ones back when they do not work.', 'webp-rule' );
+		} elseif ( $ours ) {
+			$rule = self::copies( $served, $d['n'] );
 		}
 		$out  = array();
 		// After the test: now it is known whether browsers get the copies. When they do, progress() says how far it is.
@@ -116,7 +129,7 @@ class GuardNgin_Check_Pictures {
 		if ( $rule ) {
 			$out[] = $rule;
 		} elseif ( $d['pair'] ) {
-			$out[] = self::served( $d['pair'] );
+			$out[] = $served;
 		} elseif ( ! self::rule() ) {
 			$out[] = $t::item( 'pictures-rule', 'info', 'No rule for WebP copies in .htaccess', 'Not needed before there are copies.' );
 		}
@@ -248,7 +261,7 @@ class GuardNgin_Check_Pictures {
 		if ( in_array( $why, array( 'cdn', 'cache' ), true ) ) {
 			return $t::item( 'pictures-cdn', 'ask', 'cache' === $why ? 'GuardNgin took its rule for WebP out: browsers that cannot show WebP got it too' : 'New pictures get no WebP copy: a cache or CDN in front could mix up the two kinds', ( 'cache' === $why ? GuardNgin_Rules::MIXED . ' Clear that cache once. ' : '' ) . 'The images work as before. Ask the hosting company, or whoever looks after the CDN, whether it keeps two versions of one address (Vary: Accept), or let the CDN make WebP itself.' );
 		}
-		if ( GuardNgin_Rules::stuck() ) {
+		if ( GuardNgin_Lock::fresh( GuardNgin_Rules::OPEN ) ) {
 			return $t::item( 'pictures-rule', 'info', 'The rule for WebP copies waits: uploads/.htaccess is not in order yet', 'See the part Files.' );
 		}
 		$lost = 'server' === $why || GuardNgin_Rules::here() ? array() : GuardNgin_Parents::lost();
@@ -304,10 +317,6 @@ class GuardNgin_Check_Pictures {
 				$webp = 1 === preg_match( '~^RIFF....WEBP~s', $r['body'] );
 			}
 			$is[ min( 1, $n ) ] = 200 === $r['code'] ? ( $webp ? 'webp' : 'other' ) : 'error';
-		}
-		if ( 'webp' === $is[1] && in_array( 'webp', GuardNgin_Rules::here(), true ) && ! GuardNgin_Rules::blocked() && ! GuardNgin_Rules::stuck() ) {
-			// Our own rule does harm here: out, without waiting for a person.
-			GuardNgin_Fixes::apply( 'webp-out', 'automatic' );
 		}
 		return self::judge_served( $is[0], $is[1], self::rule() );
 	}

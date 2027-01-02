@@ -1323,6 +1323,12 @@ group( 'cache rule: PHP stops half-way', static function () {
 		GuardNgin_Schedule::finish_cache_rule();
 		same( "stops: $age seconds later", array( $want, $want === $with ), array( cache_htaccess(), (bool) get_option( GuardNgin_Cache_Rule::OPEN ) ) );
 	}
+	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() - 100 );
+	GuardNgin_Cache_Rule::look( new GuardNgin_Job() );
+	same( 'stops: the check alone takes nothing out', array( $with, true ), array( cache_htaccess(), (bool) get_option( GuardNgin_Cache_Rule::OPEN ) ) );
+	GuardNgin_Runner::step( 'files', 'cache_rule', new GuardNgin_Job() );
+	same( 'stops: the upkeep before the check does', array( $was, array() ), array( cache_htaccess(), cache_left() ) );
 	// The cache plugin works with the file at this moment: the mark stays, and the next request takes the rule out.
 	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() - 100 );

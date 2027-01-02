@@ -349,7 +349,7 @@ group( 'opens: a new backup by itself', static function () {
 		$GLOBALS['cron']               = array();
 	};
 	$run   = static function ( $id = 'backup-opens' ) {
-		$items = 'backup-opens' === $id ? GuardNgin_Check_Backup::opens( new GuardNgin_Job() ) : GuardNgin_Check_Backup::run();
+		$items = GuardNgin_Runner::step( 'backup', 'backup-opens' === $id ? 'opens' : 'run', new GuardNgin_Job() );
 		foreach ( $items as $i ) {
 			if ( $id === $i['id'] ) {
 				return $i;
@@ -428,6 +428,9 @@ group( 'opens: a new backup by itself', static function () {
 	$GLOBALS['cron'][ time() + 60 ] = $resume;
 	same( 'old: UpdraftPlus still works on it', 'info', $run( 'backup-complete' )['status'] );
 	$GLOBALS['cron'] = array();
+	$s               = get_option( $N::STATE );
+	GuardNgin_Check_Backup::run();
+	same( 'old: the check alone ends nothing', $s, get_option( $N::STATE ) );
 	$i               = $run( 'backup-complete' );
 	same( 'old: nothing came, now a person', array( 'ask', 1 ), array( $i['status'], substr_count( $i['detail'], 'No complete backup came of it.' ) ) );
 	// The first backup of a new UpdraftPlus still works when the round begins: no second one beside it.

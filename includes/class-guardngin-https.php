@@ -364,7 +364,7 @@ class GuardNgin_Https {
 		if ( null === $text ) {
 			return 'There is no file .htaccess in the public folder.';
 		}
-		if ( GuardNgin_Htaccess::stuck() ) {
+		if ( GuardNgin_Lock::fresh( GuardNgin_Htaccess::OPEN ) ) {
 			return 'An earlier change of the file .htaccess is not finished yet.';
 		}
 		if ( self::is_damaged( $text ) ) {
@@ -1340,6 +1340,7 @@ class GuardNgin_Https {
 	 * @return array text, was, renewal, both, way, or ok and message: then nothing is changed.
 	 */
 	public static function plan() {
+		GuardNgin_Htaccess::stuck(); // Tries to finish it first.
 		$text = GuardNgin_Htaccess::read( GuardNgin_Headers::file() );
 		$no   = self::is_on() ? self::person() : 'The addresses of the website do not start with https yet.';
 		$no   = $no ? $no : self::blocked();
