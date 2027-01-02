@@ -3,9 +3,9 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.7.2
+ * Version:           1.7.2.1
  * Requires at least: 6.2
- * Requires PHP:      7.4
+ * Requires PHP:      8.3
  * Author:            Innovative Hub
  * Author URI:        https://www.innovativehub.com.my/
  * License:           GPL-2.0-or-later
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.7.2' );
+define( 'GUARDNGIN_VERSION', '1.7.2.1' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -275,6 +275,8 @@ function guardngin_load_checks() {
 		throw new RuntimeException( 'The files of GuardNgin are not there.' );
 	}
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-tools.php';
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-attribute.php'; // lane less-notices
+	require_once GUARDNGIN_DIR . 'includes/class-guardngin-edit-links.php'; // lane less-notices
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-lock.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-job.php';
 	require_once GUARDNGIN_DIR . 'includes/class-guardngin-pace.php'; // lane slow

@@ -1701,8 +1701,8 @@ group( 'goes: the backup must open', static function () {
 	same( 'again: none that can be used is there any more, so it does not wait', array( 'fix', 'backup-new', false ), $made( 3 ) );
 	goes_backup();
 	same( 'again: one that it asked for 3 days ago was good, so no other one now', array( 'info', '', true ), $made( 3 ) );
-	same( 'again: nor after 7 days, because the weekly one comes first', array( 'info', '', true ), $made( 7 ) );
-	same( 'again: after 8 days', array( 'fix', 'backup-new', false ), $made( 8 ) );
+	same( 'again: nor after 14 days, because the one of every two weeks comes first', array( 'info', '', true ), $made( 14 ) );
+	same( 'again: after 15 days', array( 'fix', 'backup-new', false ), $made( 15 ) );
 	same( 'again: one that came to nothing does not count here', array( 'fix', 'backup-new', false ), $made( 3, false ) );
 	same( 'again: what is no start stays as it is', 'ask', GuardNgin_Goes_Backup::rest( array( 'status' => 'ask', 'detail' => '' ), array() )['status'] );
 	$GLOBALS['options'][ GuardNgin_Fixes::LOG ] = $log;
@@ -2277,13 +2277,14 @@ group( 'goes: ManageWP asks for the schedule and the backup in one round', stati
 	goes_end();
 } );
 
-group( 'goes: a backup every week', static function () {
+// Until 1.7.2 every week, with 4 to 8 copies. The owner has decided on 2 January 2027: every two weeks, with 2 to 4.
+group( 'goes: a backup every two weeks', static function () {
 	goes_weekly();
 	$item = goes_point( 'updates-goes-weekly' );
 	same( 'weekly: the schedule is rarer, so GuardNgin sets it', array( 'fix', 'weekly-backup', 'team' ), array( $item['status'], $item['fix'], $item['who'] ) );
 	$n = (string) GuardNgin_Backup_Space::plan()['number']['updraft_retain'];
 	$r = GuardNgin_Fixes::apply( 'weekly-backup', 'automatic' );
-	same( 'weekly: files and database, with 4 to 8 copies', array( true, array( 'weekly', 'weekly', $n, $n ), true, true ), array( $r['ok'], goes_schedule(), (int) $n >= 4 && (int) $n <= 8, GuardNgin_Goes_Backup::is_weekly() ) );
+	same( 'weekly: files and database, with 2 to 4 copies', array( true, array( 'fortnightly', 'fortnightly', $n, $n ), true, true ), array( $r['ok'], goes_schedule(), (int) $n >= 2 && (int) $n <= 4, GuardNgin_Goes_Backup::is_regular() ) );
 	same( 'weekly: nobody has said yes to the other standard settings', 0, GuardNgin_Standard::state( 'updraft' )['agreed'] );
 	same( 'weekly: a second time changes nothing', array( true, array() ), array( GuardNgin_Goes_Backup::set( true )['ok'], GuardNgin_Goes_Backup::set( true )['new'] ) );
 	$log = GuardNgin_Fixes::log();
@@ -2295,11 +2296,11 @@ group( 'goes: a backup every week', static function () {
 	// What a person has chosen.
 	goes_weekly( array( 'updraft_interval' => 'daily', 'updraft_retain' => '30' ) );
 	GuardNgin_Goes_Backup::set( true );
-	same( 'weekly: more often and more copies stay as they are', array( 'daily', 'daily', '30' ), array_slice( goes_schedule(), 0, 3 ) );
+	same( 'weekly: one more often becomes the standard. The number of copies is set with all the other settings', array( 'fortnightly', 'fortnightly', '30' ), array_slice( goes_schedule(), 0, 3 ) );
 	goes_weekly( array( 'updraft_interval' => 'weekly', 'updraft_interval_database' => 'weekly' ) );
-	same( 'weekly: it is so already, so the number is not touched', array( true, false ), array( GuardNgin_Goes_Backup::is_weekly(), isset( goes_points()['updates-goes-weekly'] ) ) );
+	same( 'weekly: it is so already, so the number is not touched', array( true, false ), array( GuardNgin_Goes_Backup::is_regular(), isset( goes_points()['updates-goes-weekly'] ) ) );
 	unset( $GLOBALS['cron']['updraft_backup'] );
-	same( 'weekly: a schedule without its timer is none', false, GuardNgin_Goes_Backup::is_weekly() );
+	same( 'weekly: a schedule without its timer is none', false, GuardNgin_Goes_Backup::is_regular() );
 
 	// Where GuardNgin leaves it alone.
 	goes_weekly( array(), array( 1000, 990 ) );
@@ -2321,16 +2322,16 @@ group( 'goes: a backup every week', static function () {
 	same( 'weekly: UpdraftPlus stops with an error, and it says so', array( false, true ), array( $r['ok'], false !== strpos( $r['message'], 'Something is wrong' ) ) );
 	goes_weekly();
 	$old = array( 'updraft_retain' => '2', 'updraft_retain_db' => '2', 'updraft_interval' => 'monthly', 'updraft_interval_database' => 'monthly' );
-	$new = array( 'updraft_retain' => '8', 'updraft_retain_db' => '8', 'updraft_interval' => 'weekly', 'updraft_interval_database' => 'weekly' );
-	update_option( 'updraft_retain', '8' );
+	$new = array( 'updraft_retain' => '4', 'updraft_retain_db' => '4', 'updraft_interval' => 'fortnightly', 'updraft_interval_database' => 'fortnightly' );
+	update_option( 'updraft_retain', '4' );
 	$r = GuardNgin_Goes_Backup::finish( $old, $new );
-	same( 'weekly: killed after the first number, and a later request ends it', array( true, array( 'weekly', 'weekly', '8', '8' ) ), array( $r['ok'], goes_schedule() ) );
+	same( 'weekly: killed after the first number, and a later request ends it', array( true, array( 'fortnightly', 'fortnightly', '4', '4' ) ), array( $r['ok'], goes_schedule() ) );
 	goes_weekly();
-	update_option( 'updraft_retain', '5' );
+	update_option( 'updraft_retain', '7' );
 	$r = GuardNgin_Goes_Backup::finish( $old, $new );
-	same( 'weekly: killed, and a person chose another number meanwhile. That one stays', array( true, array( 'weekly', 'weekly', '5', '8' ) ), array( $r['ok'], goes_schedule() ) );
+	same( 'weekly: killed, and a person chose another number meanwhile. That one stays', array( true, array( 'fortnightly', 'fortnightly', '7', '4' ) ), array( $r['ok'], goes_schedule() ) );
 	goes_weekly();
-	update_option( 'updraft_retain', '8' );
+	update_option( 'updraft_retain', '4' );
 	$r = GuardNgin_Goes_Backup::finish( $old, $new, true );
 	same( 'weekly: killed again and again, so the old settings come back', array( false, array( 'monthly', 'monthly', '2', '2' ) ), array( $r['ok'], goes_schedule() ) );
 	goes_end();

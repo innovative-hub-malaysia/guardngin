@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi divi-order loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi divi-order loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space backup-standard sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
  *
  * Without names: all of them. Each part runs in a PHP of its own, so none needs another one before it, see share.php.
  * SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -75,7 +75,7 @@ if ( ! function_exists( 'sodium_crypto_box' ) && getenv( 'SODIUM_COMPAT' ) ) {
 	require getenv( 'SODIUM_COMPAT' ) . '/autoload.php';
 }
 require __DIR__ . '/stubs.php';
-foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'lock', 'job', /* lane slow */ 'pace', /* lane round-dies */ 'stops', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'sells', /* lane sells */ 'report', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane whole */ 'backup-names', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', /* lane 170 */ 'suspect', 'own-address', 'runner' ) as $f ) {
+foreach ( array( 'quiet', 'text', 'sight', 'settings', 'events', 'formtest', 'maillog', 'schedule', 'pictures', 'rules', 'record', /* lane names */ 'editor', 'watch', 'vault-link', 'vault', /* lane lost */ 'sent-form', 'updates', 'calm', 'portal', 'clean-timer', 'again', 'output', /* lane sender */ 'sender', 'tools', 'attribute', 'edit-links', 'lock', 'job', /* lane slow */ 'pace', /* lane round-dies */ 'stops', 'tidy', 'login-keys', 'htaccess', 'headers', 'https', 'includes', 'logins', 'cache-rule', 'loader', 'rights', 'clean-list', 'clean-copy', 'clean-files', 'clean-proof', 'clean-look', 'clean-moved', 'clean', 'fixes', 'parents', 'old-pictures', 'used-css', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places', 'memory', /* lane values */ 'values', /* lane maintenance */ 'maintenance', /* lane look156 */ 'below', 'words', 'comments', 'aios-copies', 'rocket-look', 'idle', /* lane calm */ 'sells', /* lane sells */ 'report', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-smaller', 'backup-old', /* lane whole */ 'backup-names', /* lane lost */ 'found-image', /* lane names */ 'editor-off', 'names', /* lane sender */ 'sender-look', /* lane 170 */ 'suspect', 'own-address', 'runner' ) as $f ) {
 	if ( 'tools' === $f && in_array( 'vault-light', $argv, true ) ) {
 		break; // A request of a visitor: guardngin.php loads only the ones before.
 	}
@@ -188,6 +188,9 @@ if ( ! in_array( 'sweep', $argv, true ) ) {
 		// lane redirect: its tests have a real table of posts.
 		if ( isset( $GLOBALS['redirect_stub']['get_post'], $GLOBALS['wpdb']->posts ) && $GLOBALS['wpdb'] instanceof Redirect_Db ) {
 			return $GLOBALS['redirect_stub']['get_post']( $id );
+		}
+		if ( isset( $GLOBALS['stub_full'] ) ) { // lane less-notices: with title and kind.
+			return isset( $GLOBALS['stub_full'][ $id ] ) ? $GLOBALS['stub_full'][ $id ] : null;
 		}
 		return isset( $GLOBALS['stub_posts'][ $id ] ) ? (object) array( 'ID' => $id, 'post_status' => 'publish', 'post_modified_gmt' => $GLOBALS['stub_posts'][ $id ] ) : null;
 	}
@@ -327,6 +330,7 @@ foreach ( GN_Share::here( $parts ? $parts : array( 'checks', 'plugin', 'review',
 	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane aios-list */ 'aios-list', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane quiet-wait */ 'wait', /* lane back */ 'return', /* lane score */ 'score',
 	// lane backup.
 	'backup-space',
+	'backup-standard', // lane backup-standard.
 	'backup-names', // lane whole.
 	// lane redirect.
 	'redirect',

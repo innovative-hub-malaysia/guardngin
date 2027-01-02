@@ -128,7 +128,7 @@ class GuardNgin_Tools {
 			'redirect-two', // lane redirect.
 			'standard-aios-waiting', 'standard-aios-ended', // lane score.
 			'security-other', // lane security-switch.
-			'backup-room', 'backup-account', 'backup-old-files', // lane backup.
+			'backup-account', // lane backup. Too little space is for a person here: only there somebody can ask for more.
 			'content-404-page', 'redirect-suggest', 'redirect-many', // lane missing
 			'pictures-timer', // lane pictures-late
 			'updates-goes-*', // lane 156
@@ -138,6 +138,22 @@ class GuardNgin_Tools {
 		),
 		'client' => array( 'settings-waiting-comments', 'settings-admin-email-waiting' ),
 	);
+
+	/**
+	 * Lane less-notices: points that only our team can solve, and that tell a client nothing. They never stand on the screen. The command line, the
+	 * report and the facts for the team have them as before. Never in this list: a sign of a break-in, a lost enquiry, something that a visitor sees.
+	 */
+	const OURS = array( 'standard-aios-lock', 'updates-vault', 'updates-need-wordpress', 'pictures-timer', 'house-rows', 'house-db-size', 'cache-divi' );
+
+	/**
+	 * Is this point only for our team? Not when it has a button, when something could not be looked at, or when GuardNgin is at work.
+	 *
+	 * @param array $i Item.
+	 * @return bool
+	 */
+	public static function team_only( $i ) {
+		return in_array( $i['id'], self::OURS, true ) && in_array( $i['status'], array( 'ask', 'info' ), true ) && ! $i['fix'] && empty( $i['fixes'] ) && empty( $i['update'] ) && ! isset( $i['unknown'] ) && empty( $i['at_work'] );
+	}
 
 	/**
 	 * Points of WHERE that are "To do" all the same: an enquiry, an order, money or the backup can get lost while nobody reads

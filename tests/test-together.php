@@ -106,7 +106,7 @@ group( 'together: somebody switches the page on or off while an update is prepar
 
 group( 'together: the updates of the night wait for the end of the page', static function () {
 	$quiet                          = $GLOBALS['options'];
-	$GLOBALS['options']             = array( 'timezone_string' => 'UTC', GuardNgin_Update_Plan::OPTION => array( 'auto' => 1, 'since' => time() ) );
+	$GLOBALS['options']             = array( 'timezone_string' => 'UTC', GuardNgin_Update_Plan::OPTION => array( 'auto' => 1, 'since' => time(), 'backed' => 1 ) );
 	$GLOBALS['wpdb']->rows          = array();
 	$job                            = array( 'kind' => 'plugin', 'name' => 'x/x.php', 'title' => 'X', 'step' => 'look', 'begun' => time(), 'by' => 'night', 'path' => '/x', 'from' => '1', 'to' => '2', 'id' => 'abcdefghijkl', 'deaths' => 0 );
 	$night                          = GuardNgin_Schedule::is_quiet();

@@ -106,7 +106,7 @@ class GuardNgin_Page_Css {
 	 * @return string
 	 */
 	private static function value( $tag, $name ) {
-		return preg_match( '~(?:^|\s)' . $name . '\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))~i', $tag, $m ) ? trim( html_entity_decode( end( $m ), ENT_QUOTES, 'UTF-8' ) ) : '';
+		return (string) GuardNgin_Attribute::get( $tag, $name );
 	}
 
 	/**
@@ -257,7 +257,7 @@ class GuardNgin_Page_Css {
 	 */
 	private static function names( $html ) {
 		$out = array();
-		preg_match_all( '~\s(class|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')~i', $html, $all, PREG_SET_ORDER );
+		preg_match_all( '~\s(class|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')~i', GuardNgin_Attribute::plain( $html ), $all, PREG_SET_ORDER );
 		foreach ( $all as $m ) {
 			foreach ( preg_split( '~\s+~', end( $m ), -1, PREG_SPLIT_NO_EMPTY ) as $one ) {
 				$out[ ( 'id' === strtolower( $m[1] ) ? '#' : '.' ) . $one ] = true;

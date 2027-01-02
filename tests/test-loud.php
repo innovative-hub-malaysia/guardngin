@@ -186,11 +186,9 @@ const GN_LOUD = array(
 	// lane redirect
 	// lane backup
 	'backup-damaged'           => 'a damaged backup', // lane whole: quiet when files are missing in it, as long as GuardNgin makes a new one.
-	'backup-room'              => 'the last backup is too old',
 	'backup-account'           => 'the last backup is too old',
 	'backup-complete'          => 'the last backup is too old',
 	'backup-incomplete'        => 'the last backup is too old',
-	'backup-old-files'         => 'none: they only take space. When the backups do not fit because of it, backup-room says so',
 	'redirect-list'            => 'none: the list could not be read once. The redirects themselves go on, and a page that is missing is content-404-page',
 	'redirect-two'             => 'none: Redirection answers too, so every old address still leads to its page',
 );
@@ -249,14 +247,14 @@ function loud_cases() {
 	$b                                    = GuardNgin_Check_Backup::run();
 	$out['a backup without all parts']    = array( $one( $b, 'backup-complete' ), $todo );
 	$out['nobody starts the backup']      = array( $one( $b, 'backup-schedule-database' ), $todo );
-	// lane backup: GuardNgin has tried it for a week, and our team knows it since 8 days.
+	// lane backup: GuardNgin has tried it for a week, and our team knows it since 9 days. Until 1.7.2 it was late after 8 days and here after 15; now a backup comes every 14 days.
 	$set                                  = array( 'nonce' => 'abcdef123456' );
 	foreach ( array( 'db', 'plugins', 'themes', 'uploads', 'others' ) as $part ) {
 		$set[ $part ] = 'loud-' . $part . '.zip';
 		is_dir( GuardNgin_Tools::updraft_dir() ) || mkdir( GuardNgin_Tools::updraft_dir(), 0777, true );
 		file_put_contents( GuardNgin_Tools::updraft_dir() . '/' . $set[ $part ], 'x' );
 	}
-	$GLOBALS['options']['updraft_backup_history'] = array( time() - 16 * DAY_IN_SECONDS => $set );
+	$GLOBALS['options']['updraft_backup_history'] = array( time() - 31 * DAY_IN_SECONDS => $set );
 	$out['the last backup is too old']    = array( $one( GuardNgin_Check_Backup::run(), 'backup-complete' ), $todo );
 	array_map( 'unlink', glob( GuardNgin_Tools::updraft_dir() . '/loud-*' ) );
 	unset( $GLOBALS['options']['updraft_backup_history'] );
@@ -303,7 +301,7 @@ function loud_cases() {
 		'a damaged backup'            => array( $t::item( 'backup-damaged', 'ask', 'Damaged files in the newest backup: 2' ), $todo ),
 		'a backup that cannot be opened' => array( $t::item( 'backup-opens', 'ask', 'Damaged files in the newest backup: 2' ), $todo ),
 		'a backup with less in it'    => array( $t::item( 'backup-smaller', 'ask', 'The newest backup is much smaller than the one before' ), $todo ),
-		'no schedule for the backup'  => array( $t::item( 'standard-updraft-list', 'ask', 'Settings of UpdraftPlus that are not as in the standard: 2', '', 'standard-updraft' ), $todo ),
+		'too little storage for 2 backups' => array( $t::item( 'backup-room', 'ask', 'There is too little storage for the backups' ), $todo ),
 		'customers wait for an approval' => array( $t::item( 'standard-aios-approval', 'ask', 'New customers must wait for an approval before they can log in', '', 'standard-aios-approval' ) + array( 'now' => true ), $now ),
 		'a known hole'                => array( $t::item( 'updates-hole-plugin-some-gallery-2-1', 'ask', 'Known security hole: Some Gallery 2.0' ), $now ),
 		'a sign of a break-in'        => array( $t::item( 'files-uploads-php', 'ask', 'PHP files in uploads: 2' ), $now ),

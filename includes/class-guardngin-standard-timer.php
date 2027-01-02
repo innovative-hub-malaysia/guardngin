@@ -54,6 +54,11 @@ class GuardNgin_Standard_Timer {
 		'updraft_retain_db',
 		'updraft_delete_local',
 		'updraft_service',
+		'updraft_split_every',
+		'updraft_include_plugins',
+		'updraft_include_themes',
+		'updraft_include_uploads',
+		'updraft_include_others',
 		'wp_rocket_settings',
 	);
 

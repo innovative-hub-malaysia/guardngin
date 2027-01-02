@@ -112,7 +112,7 @@ if ( ! function_exists( 'guardngin_uninstall_site' ) ) {
 		delete_option( 'guardngin_security_old' );
 		wp_clear_scheduled_hook( 'guardngin_security_swap' );
 		// lane backup.
-		foreach ( array( 'guardngin_backup_space', 'guardngin_backup_files', 'guardngin_backup_old' ) as $name ) {
+		foreach ( array( 'guardngin_backup_space', 'guardngin_backup_files', 'guardngin_backup_old', 'guardngin_backup_smaller', 'guardngin_backup_zip' ) as $name ) {
 			delete_option( $name );
 		}
 		delete_option( 'guardngin_backup_names' ); // lane whole

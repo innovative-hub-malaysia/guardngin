@@ -81,17 +81,6 @@ if ( ! function_exists( 'get_bloginfo' ) ) {
 	}
 }
 
-if ( ! function_exists( 'url_to_postid' ) ) {
-	/** As WordPress: 0 for an address that is no post, page or product. $GLOBALS['law']['ids'] = path => number, $GLOBALS['posts'] has the type. */
-	function url_to_postid( $url ) {
-		if ( isset( $GLOBALS['links'] ) ) {
-			return (int) array_search( $url, $GLOBALS['links'], true ); // test-redirect.php.
-		}
-		$path = preg_replace( '~^https?://[^/]+~', '', $url );
-		return isset( $GLOBALS['law']['ids'][ $path ] ) ? $GLOBALS['law']['ids'][ $path ] : 0;
-	}
-}
-
 /** A database without pages with a form. $GLOBALS['law']['product'] = number of a product with a price. */
 class Law_Db extends Fake_Db {
 	public function get_col( $q ) {
@@ -119,7 +108,7 @@ function law_look( $pages, $more = array() ) {
 	$was                = isset( $GLOBALS['pages'] ) ? $GLOBALS['pages'] : null;
 	$GLOBALS['pages']   = isset( $more['law']['get_posts'] ) ? $more['law']['get_posts'] : array();
 	$links              = isset( $GLOBALS['links'] ) ? $GLOBALS['links'] : null;
-	$GLOBALS['links']   = null; // See url_to_postid() above.
+	$GLOBALS['links']   = null; // See url_to_postid() in stubs.php.
 	$GLOBALS['asked']   = array();
 	$GLOBALS['server']  = static function ( $url ) use ( $pages, $more ) {
 		$path = 0 === strpos( $url, $more['home'] ) ? substr( $url, strlen( $more['home'] ) ) : $url;

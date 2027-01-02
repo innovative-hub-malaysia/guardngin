@@ -477,7 +477,8 @@ class GuardNgin_Goes_Page {
 		}
 		// Here GuardNgin changes nothing, and only says it.
 		foreach ( (array) $wpdb->get_results( "SELECT option_name AS name, option_value AS text FROM $wpdb->options WHERE option_name NOT LIKE '\\_%' AND option_name NOT LIKE 'guardngin%' AND option_name NOT LIKE 'widget\\_%' AND option_name NOT LIKE 'theme\\_mods\\_%' AND option_name NOT IN ( 'rewrite_rules', 'cron', 'et_divi' ) AND option_value LIKE '%href%' AND " . self::like( 'option_value', $words ) . ' LIMIT 30', ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB -- escaped in like().
-			preg_match_all( '~href\s*=\s*["\']([^"\']+)~i', str_replace( array( '\\/', '\\"' ), array( '/', '"' ), $row['text'] ), $all );
+			// Not always a whole tag: it can be a piece of one, in a list that PHP or a script has written.
+			preg_match_all( '~href\s*=\s*["\']?\s*([^"\'\s>]+)~i', str_replace( array( '\\/', '\\"' ), array( '/', '"' ), $row['text'] ), $all );
 			array_filter( $all[1], $is ) && $stays( 'address', 'the setting ' . $row['name'] );
 		}
 		foreach ( (array) $wpdb->get_results( "SELECT p.ID AS id, p.post_type AS type, p.post_title AS title, m.meta_value AS text FROM $wpdb->postmeta m JOIN $wpdb->posts p ON p.ID = m.post_id AND p.post_status = 'publish' WHERE m.meta_key IN ( '" . implode( "','", self::BUILDERS ) . "' ) AND " . self::like( 'm.meta_value', $words ) . ' LIMIT 30', ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB -- escaped above.

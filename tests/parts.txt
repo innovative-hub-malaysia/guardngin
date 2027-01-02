@@ -2,7 +2,9 @@
 # A new file: write it into the lowest floor where it still needs nobody from above.
 
 [ground: base questions, locks, notes, the doors. Everybody asks it, and it asks nobody above]
+includes/class-guardngin-attribute.php
 includes/class-guardngin-copies.php
+includes/class-guardngin-edit-links.php
 includes/class-guardngin-events.php
 includes/class-guardngin-htaccess.php
 includes/class-guardngin-job.php
@@ -78,6 +80,7 @@ includes/class-guardngin-way.php
 [repairs: changes the website]
 includes/class-guardngin-backup-new.php
 includes/class-guardngin-backup-old.php
+includes/class-guardngin-backup-smaller.php
 includes/class-guardngin-backup-space.php
 includes/class-guardngin-cache-only.php
 includes/class-guardngin-cache-others.php
@@ -105,6 +108,7 @@ includes/class-guardngin-login-keys.php
 includes/class-guardngin-logs.php
 includes/class-guardngin-maintenance.php
 includes/class-guardngin-memory.php
+includes/class-guardngin-comments-close.php
 includes/class-guardngin-names.php
 includes/class-guardngin-old-ini.php
 includes/class-guardngin-old-pictures.php

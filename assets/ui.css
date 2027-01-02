@@ -98,7 +98,17 @@
 .gn-top h1 { font-size: 32px; }
 .gn-top p { font-size: 17px; color: var(--gn-text-2); text-wrap: pretty; }
 .gn-top p.gn-did { color: var(--gn-text); }
+/* lane less-notices: a link with an arrow. No line below it: the arrow moves a little instead. */
+.gn a.gn-go, .gn a.gn-go:hover, .gn a.gn-go:focus { font-weight: 600; text-decoration: none; white-space: nowrap; }
+.gn-go .gn-arrow { display: inline-block; margin-inline-start: 2px; vertical-align: -2px; transition: transform var(--gn-base), color var(--gn-base); }
+.gn-go:hover .gn-arrow, .gn-go:focus-visible .gn-arrow { transform: translateX(3px); color: var(--gn-text); }
+.gn a.gn-go:focus-visible { border-radius: 4px; }
 .gn-top .gn-btn { margin-top: 6px; }
+/* lane less-notices: pages, posts and files of a point. Each name is a place to press. */
+.gn .gn-posts { margin: 0; padding: 0; list-style: none; }
+.gn .gn-posts li { margin: 0; }
+.gn .gn-posts a { display: inline-block; padding: 5px 0; overflow-wrap: anywhere; }
+.gn .gn-posts span { margin-inline-start: 6px; font-size: var(--gn-size-small); color: var(--gn-text-2); }
 /* lane look156: beside the button of the card, and quieter: only its edge. */
 .gn .gn-btn.gn-see { background: none; box-shadow: inset 0 0 0 1px var(--gn-track); }
 .gn .gn-btn.gn-see:hover { background: var(--gn-soft); }

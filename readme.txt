@@ -3,8 +3,8 @@ Contributors: innovativehub
 Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
-Requires PHP: 7.4
-Stable tag: 1.7.2
+Requires PHP: 8.3
+Stable tag: 1.7.2.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,17 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.2.1 =
+
+* Backups: GuardNgin always keeps UpdraftPlus in its standard. A backup every two weeks at night, and the last 4 are kept, 3 or 2 where there is less space.
+* Backups are smaller: the other files of wp-content are only in them when something unknown is there. A backup that is smaller because GuardNgin cleaned up is no point any more.
+* Old backup files that UpdraftPlus forgot are deleted by GuardNgin itself, when a newer complete backup is there.
+* Updates by themselves are on, until a person switches them off on a website. The first ones come after the first complete backup. New versions of Form Vault come by themselves too.
+* Recommendations name the pages, posts and files, each with a link to the place where you change it.
+* New button: close comments under old posts, pages and files, with Undo.
+* Points that you can do nothing about are not on the screen any more. Small clean-ups are one line a day in History.
+* GuardNgin needs PHP 8.3 or newer.
 
 = 1.7.2 =
 

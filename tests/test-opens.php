@@ -680,7 +680,7 @@ group( 'opens: a new backup by itself', static function () {
 	file_put_contents( WP_CONTENT_DIR . '/updraft/later_5_uploads.zip', str_repeat( 'x', strlen( $zip ) ) );
 	GuardNgin_Runner::$timed = true;
 	$a = $run()['status'];
-	update_option( 'guardngin_backup_look', array( 'at' => time() - 7 * DAY_IN_SECONDS ) + get_option( 'guardngin_backup_look' ) );
+	update_option( 'guardngin_backup_look', array( 'at' => time() - 11 * DAY_IN_SECONDS ) + get_option( 'guardngin_backup_look' ) );
 	$b = $run()['status'];
 	GuardNgin_Runner::$timed = false;
 	same( 'again after some days', array( 'ok', 'fix' ), array( $a, $b ) );
@@ -696,9 +696,18 @@ group( 'opens: much smaller than before', static function () {
 			return $n * MB_IN_BYTES;
 		}, (array) $uploads ) );
 	};
-	$say = static function ( $new, $old, $older = null ) {
+	// Since 1.7.3 another step says it, and only when GuardNgin is there for longer than 30 days. See also test-backup-standard.php.
+	$look = static function () {
+		$GLOBALS['options'][ GuardNgin_Backup_Smaller::OPTION ] = array( 'first' => time() - 100 * DAY_IN_SECONDS );
+		$out = array();
+		foreach ( GuardNgin_Backup_Smaller::look( GuardNgin_Check_Backup::sets() )['items'] as $i ) {
+			$out[ $i['id'] ] = array( $i['status'], $i['title'], $i['detail'] );
+		}
+		return $out;
+	};
+	$say = static function ( $new, $old, $older = null ) use ( $look ) {
 		opens_site( array( 1 => $new, 8 => $old ) + ( $older ? array( 15 => $older ) : array() ) );
-		$i = opens_look();
+		$i = $look();
 		return isset( $i['backup-smaller'] ) ? preg_replace( '~\. The one before.*$~s', '', $i['backup-smaller'][2] ) : '';
 	};
 	same( 'the same', '', $say( $set( 20, 400 ), $set( 21, 410 ) ) );
@@ -708,8 +717,8 @@ group( 'opens: much smaller than before', static function () {
 	same( 'a small one says nothing', '', $say( $set( 1, 400 ), $set( 3, 400 ) ) );
 	same( 'only the one before counts', '', $say( $set( 6, 400 ), $set( 6, 400 ), $set( 20, 400 ) ) );
 	opens_site( array( 1 => $set( 6, 400 ) ) );
-	same( 'the first one', false, isset( opens_look()['backup-smaller'] ) );
+	same( 'the first one', false, isset( $look()['backup-smaller'] ) );
 	opens_site( array( 1 => $set( 6, 400 ), 8 => $set( 20, 400 ) ) );
-	$i = opens_look()['backup-smaller'];
+	$i = $look()['backup-smaller'];
 	same( 'status and title', array( 'ask', 'The newest backup is much smaller than the one before' ), array( $i[0], $i[1] ) );
 } );

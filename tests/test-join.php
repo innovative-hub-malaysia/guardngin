@@ -858,7 +858,7 @@ group( 'join: a plain request really does it', static function () {
 	$t = json_decode( WP_CLI::$out, true ); echo $t["from"], " ", $t["space"], " ", $t["used"], " ", $t["fit"], " ";
 	echo json_encode( $GLOBALS["options"] ) === $was ? "SAME " : json_encode( $GLOBALS["options"] );';
 	$old = array( 'updraft_backup_history' => array(), 'updraft_interval' => 'weekly', 'updraft_interval_database' => 'weekly', 'guardngin_backup_space' => array( 'time' => time(), 'from' => 'cpanel', 'asked' => time(), 'quota' => 5000, 'used' => 800, 'rest' => 800, 'set' => 1, 'fits' => 8, 'plans' => array( 'updraft_interval' => 'monthly', 'updraft_interval_database' => 'monthly' ) ) );
-	same( 'plain: wp guardngin backup --dry-run asks now, and writes nothing', 'cpanel 10240 900 6 SAME ALIVE 01', $do( $old, $dry ) );
+	same( 'plain: wp guardngin backup --dry-run asks now, and writes nothing', 'cpanel 10240 900 4 SAME ALIVE 01', $do( $old, $dry ) );
 	// lane law: PHP follows the early firewall only after minutes. So its way back is in such a request too, or GuardNgin is switched off there.
 	$aios = 'class AIOWPSecurity_Utility_Firewall {
 		public static function get_bootstrap_path() { return ABSPATH . "aios-bootstrap.php"; }

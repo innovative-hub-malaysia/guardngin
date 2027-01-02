@@ -138,7 +138,7 @@ class GuardNgin_Check_Law {
 		foreach ( $page['links'] as $l ) {
 			if ( preg_match( '~^#([\w-]{1,80})$~D', $l['href'], $m ) ) {
 				// A website of one page has a menu that goes to its own parts.
-				if ( count( $marks ) < 3 && ( false !== strpos( $html, 'id="' . $m[1] . '"' ) || false !== strpos( $html, "id='" . $m[1] . "'" ) ) ) {
+				if ( count( $marks ) < 3 && preg_match( '~\bid\s*=\s*["\']?\s*' . preg_quote( $m[1], '~' ) . '(?![\w-])~', $html ) ) {
 					$marks[ $m[1] ] = true;
 				}
 				continue;
@@ -160,7 +160,7 @@ class GuardNgin_Check_Law {
 			return true;
 		}
 		return count( $own ) + count( $marks ) < 3 && (
-			( $words < 150 && preg_match( '~<input\b[^>]{0,500}type=["\']?password~i', $html ) )
+			( $words < 150 && preg_match( '~<input\b[^>]{0,500}type\s*=\s*["\']?\s*password~i', $html ) )
 			|| ( $words < 250 && preg_match( self::DOOR, $page['text'] ) )
 			|| ( $words < 150 && preg_match( '~' . self::SITE . '[^\n.!?]{0,60}' . self::SOON . '|' . self::SOON . '[^\n.!?]{0,60}' . self::SITE . '~iu', $page['text'] ) )
 			|| ( $words < 80 && preg_match( '~' . self::SOON . '~iu', $page['text'] ) )

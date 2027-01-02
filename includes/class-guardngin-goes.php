@@ -1492,7 +1492,7 @@ class GuardNgin_Goes {
 				$gone = self::is( $unit ) ? GuardNgin_Clean_List::one( $unit )['name'] : $name; // join holes: also what went before this one.
 				$say  = array(
 					self::ID . ( self::is( $unit ) ? $unit : $slug ) => $gone . ' is not on this website any more',
-					self::ID . 'weekly' => 'UpdraftPlus makes a backup every week',
+					self::ID . 'weekly' => 'UpdraftPlus makes a backup every two weeks',
 					self::ID . 'backup' => 'No new backup is needed before something is deleted or updated',
 				);
 				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'ok', isset( $say[ $id ] ) ? $say[ $id ] : 'Nothing is left here that goes by itself' ) );

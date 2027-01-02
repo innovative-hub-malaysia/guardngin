@@ -433,7 +433,9 @@ class GuardNgin_Site_Text {
 		};
 		preg_match_all( '~<(a|img)\s(?:[^>"\']|"[^"]*"|\'[^\']*\')*>~i', $html, $all, PREG_SET_ORDER );
 		foreach ( $all as $m ) {
-			$url = preg_match( 'a' === strtolower( $m[1] ) ? '~\shref\s*=\s*["\']?([^"\'\s>?]+)~i' : '~\ssrc\s*=\s*["\']?([^"\'\s>?]+)~i', $m[0], $u ) ? $u[1] : '';
+			$has = GuardNgin_Attribute::all( $m[0], false ) + array( 'href' => '', 'src' => '' );
+			$url = trim( $has[ 'a' === strtolower( $m[1] ) ? 'href' : 'src' ] );
+			$url = substr( $url, 0, strcspn( $url, "? \t\r\n" ) );
 			'' === $url || 0 === strpos( $url, 'data:' ) || $mark( $m[1] . ' ' . $url );
 		}
 		// The signs between links belong to no text.

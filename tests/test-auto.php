@@ -548,7 +548,8 @@ group( 'fixes are always on', static function () {
 	$F::apply( 'empty-temp-files', 'automatic' );
 	unlink( ABSPATH . 'temp-write-test-auto' );
 	same( 'fixes: no backup yet is such a reason', true, $F::off( 'empty-temp-files' )['until'] > time() + 5 * DAY_IN_SECONDS );
-	same( 'fixes: own work', 1, substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php' ), "'fix ' . \$id" ) );
+	// Two places start a repair: apply(), and since 1.7.2.1 old_backups(), for a deletion that PHP did not live to the end. Both say that it is work of ours.
+	same( 'fixes: own work', 2, substr_count( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-fixes.php' ), "'fix ' . \$id" ) );
 } );
 
 group( 'own work in fixes', static function () {

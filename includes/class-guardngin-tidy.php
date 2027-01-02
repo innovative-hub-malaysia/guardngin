@@ -498,6 +498,7 @@ class GuardNgin_Tidy {
 	/**
 	 * Old downloads of WP-CLI: copies of plugins and WordPress that it loads again when it needs them. Not those of today,
 	 * a command can still be running.
+	 * Packages of GuardNgin and Form Vault go after an hour: each update of them leaves one, and they can be loaded again at any time.
 	 *
 	 * @param string|null $home Home folder. Null = look for it.
 	 * @param int|null    $now  Time.
@@ -513,7 +514,7 @@ class GuardNgin_Tidy {
 		$out = array();
 		try {
 			foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD ) as $f ) {
-				if ( $f->isFile() && ! $f->isLink() && max( $f->getMTime(), $f->getCTime() ) < $now - DAY_IN_SECONDS ) {
+				if ( $f->isFile() && ! $f->isLink() && max( $f->getMTime(), $f->getCTime() ) < $now - ( preg_match( '~^(?:guardngin|(?:divi-)?form-vault)[-.].*\.zip$~Di', $f->getFilename() ) ? HOUR_IN_SECONDS : DAY_IN_SECONDS ) ) {
 					$out[ $f->getPathname() ] = $f->getSize();
 				}
 				if ( count( $out ) >= 2000 ) {
@@ -548,7 +549,7 @@ class GuardNgin_Tidy {
 				$size += $s;
 			}
 		}
-		return array( 'ok' => (bool) $n, 'message' => $n ? 'Deleted ' . $n . ' old downloads in the home folder, ' . GuardNgin_Tools::mb( $size ) . '. They were old copies of plugins and WordPress.' : 'No file could be deleted. Another user of the server may own them.' );
+		return array( 'ok' => (bool) $n, 'message' => $n ? 'Deleted ' . $n . ( 1 === $n ? ' old download' : ' old downloads' ) . ' in the home folder, ' . GuardNgin_Tools::mb( $size ) . ( 1 === $n ? '. It was an old copy of a plugin or of WordPress.' : '. They were old copies of plugins and WordPress.' ) : 'No file could be deleted. Another user of the server may own them.' );
 	}
 
 	// ---------------------------------------------------------------- Tables.

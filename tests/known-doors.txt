@@ -233,10 +233,10 @@ includes/class-guardngin-standard-rocket.php write: setting
 includes/class-guardngin-standard-timer.php broken_off: setting
 includes/class-guardngin-standard-updraft.php arrive: setting
 includes/class-guardngin-standard-updraft.php leave: timer
-includes/class-guardngin-standard-updraft.php write: setting
-includes/class-guardngin-standard-updraft.php write: setting (2)
-includes/class-guardngin-standard-updraft.php write: setting (3)
-includes/class-guardngin-standard-updraft.php write: timer
+includes/class-guardngin-standard-updraft.php put: setting
+includes/class-guardngin-standard-updraft.php put: setting (2)
+includes/class-guardngin-standard-updraft.php put: setting (3)
+includes/class-guardngin-standard-updraft.php timer: timer
 includes/class-guardngin-suspect.php door: setting
 includes/class-guardngin-suspect.php door: setting (2)
 includes/class-guardngin-suspect.php end_logins: table

@@ -3,7 +3,7 @@
  * Comments and pingbacks for new posts. A website where no reader has ever written a comment does not need them, so they are
  * switched off by themselves. Where readers write, a person decides. Pingbacks are no comments of readers: they always go.
  *
- * Comments that are there, and the posts that accept some today, stay as they are.
+ * Comments that are there stay. The posts that accept some today stay as they are until a person presses the button for them.
  *
  * @package GuardNgin
  */
@@ -14,6 +14,9 @@ defined( 'ABSPATH' ) || exit;
  * Class GuardNgin_Comments
  */
 class GuardNgin_Comments {
+
+	/** Lane less-notices: what the point and the button mean. Products are not in it: their comments are reviews. */
+	const OPEN = "comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')";
 
 	/** The comment that WordPress itself writes under the first post. */
 	const SAMPLE = 'wapuu@wordpress.example';
@@ -109,6 +112,42 @@ class GuardNgin_Comments {
 		}
 		// Pingbacks go by themselves. What people use is no work for anybody, but the button is there.
 		return $t::item( 'settings-comments', array( 'comments' ) === $on ? 'info' : 'fix', $title, $only . 'Comments stay on: ' . $why . '.' . $wait . ' A person can turn them off with the button.', 'comments-off' );
+	}
+
+	/**
+	 * The point about what is here already. A person decides: a blog can want comments.
+	 *
+	 * The links open the edit screen, and there is a button too. The setting "Discussion" is easy to miss: in the classic editor, in Divi with that
+	 * editor and for a file, WordPress hides its box until somebody ticks it in "Screen Options", and where a plugin took the comments away from a
+	 * kind of post it is not there at all.
+	 *
+	 * @return array Item.
+	 */
+	public static function old() {
+		global $wpdb;
+		$t = 'GuardNgin_Tools';
+		$n = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE " . self::OPEN ); // phpcs:ignore WordPress.DB.PreparedSQL -- a constant.
+		if ( ! $n ) {
+			return $t::item( 'settings-open-comments', 'ok', 'No old post accepts comments' );
+		}
+		return $t::tip(
+			'settings-open-comments',
+			'Old posts, pages and files that still accept comments: ' . $n,
+			'The button closes them all. Comments that are there stay. To close only some, open them here: the setting is called "Discussion". When you do not see it, tick it under "Screen Options" at the top.',
+			'Visitors can still write comments there, and this attracts spam.',
+			'comments-close'
+		) + GuardNgin_Edit_Links::to( self::open( GuardNgin_Edit_Links::MOST + 1 ), $n );
+	}
+
+	/**
+	 * What accepts comments, pages first.
+	 *
+	 * @param int $most So many.
+	 * @return array Numbers of posts.
+	 */
+	public static function open( $most ) {
+		global $wpdb;
+		return array_map( 'intval', (array) $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE " . self::OPEN . " ORDER BY FIELD(post_type,'page','post','project','attachment'), ID DESC LIMIT " . (int) $most ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- a constant and a number.
 	}
 
 	/**

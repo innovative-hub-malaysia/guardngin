@@ -598,6 +598,31 @@ class GuardNgin_Vault_Install {
 	}
 
 	/**
+	 * Lane less-notices, for an update: is this zip the version that it says, from our own place and signed with our key? An older Form Vault, or one
+	 * that is switched off, does not look at that itself.
+	 *
+	 * @param string $zip     File.
+	 * @param string $file    Folder/file.php of the plugin: the older form for Divi has another name and its own package.
+	 * @param string $version Version.
+	 * @param string $package Address it came from.
+	 * @return bool
+	 */
+	public static function is_ours( $zip, $file, $version, $package ) {
+		if ( ! GuardNgin_Sight::can( 'hash_file' ) ) {
+			return false; // The hosting company has switched it off: nothing can prove the file.
+		}
+		$slug = dirname( $file );
+		$at   = substr( self::ZIP, 0, strpos( self::ZIP, 'form-vault/' ) );
+		$v    = preg_quote( $version, '~' );
+		if ( ! preg_match( '~^' . preg_quote( $at, '~' ) . '[\w.-]+/releases/download/v?' . $v . '/' . preg_quote( $slug, '~' ) . '-' . $v . '\.zip$~D', (string) $package ) ) {
+			return false;
+		}
+		$url = $at . 'form-vault/releases/download/v' . $version . '/' . $slug . '-' . $version . '.zip.sig';
+		$sig = wp_safe_remote_get( $url, array( 'timeout' => 15, 'limit_response_size' => 1024 ) );
+		return 200 === (int) wp_remote_retrieve_response_code( $sig ) && static::proven( $slug . " release\n" . $version . "\n" . hash_file( 'sha256', $zip ), wp_remote_retrieve_body( $sig ) );
+	}
+
+	/**
 	 * Signed with our key?
 	 *
 	 * @param string $text      Text.

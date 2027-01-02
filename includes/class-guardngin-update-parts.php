@@ -47,6 +47,7 @@ class GuardNgin_Update_Parts {
 	 */
 	public static function read( $body ) {
 		$body  = (string) preg_replace( '~<(script|style|template)\b.*?</\1>|<!--.*?-->~is', '', $body );
+		$body  = GuardNgin_Attribute::plain( $body );
 		$forms = array();
 		preg_match_all( '~<form\b([^>]*)>(.*?)</form>~is', $body, $all, PREG_SET_ORDER );
 		foreach ( $all as $f ) {
@@ -153,7 +154,7 @@ class GuardNgin_Update_Parts {
 		if ( strlen( $css ) >= self::SHEET ) {
 			return true;
 		}
-		preg_match_all( '~\s(?:class|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')~i', (string) preg_replace( '~<(script|style)\b.*?</\1>|<link\b[^>]*>~is', '', $body ), $m );
+		preg_match_all( '~\s(?:class|id)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')~i', GuardNgin_Attribute::plain( (string) preg_replace( '~<(script|style)\b.*?</\1>|<link\b[^>]*>~is', '', $body ) ), $m );
 		$there = array_flip( preg_split( '~\s+~', html_entity_decode( implode( ' ', array_merge( $m[1], $m[2] ) ), ENT_QUOTES ) ) );
 		// What stands before the brackets. Inside of @media and others there are more of them.
 		$css = preg_replace( array( '~/\*.*?\*/~s', '~@(?:import|charset)\b[^;]*;~i', '~\{[^{}]*\}~', '~\((?:[^()]++|(?R))*+\)~' ), array( '', '', ',', '' ), $css );
@@ -176,11 +177,15 @@ class GuardNgin_Update_Parts {
 	 */
 	private static function named( $body ) {
 		$body = (string) preg_replace( '~<!--.*?-->~s', '', $body );
-		preg_match_all( '~<link\b[^>]*?\bhref\s*=\s*["\']([^"\']+)~i', $body, $css );
-		preg_match_all( '~<script\b[^>]*?\bsrc\s*=\s*["\']([^"\']+)~i', $body, $js );
+		$all  = array( 'link' => array(), 'script' => array() );
+		preg_match_all( '~<(link|script)\s[^>]*>~i', $body, $m, PREG_SET_ORDER );
+		foreach ( $m as $tag ) {
+			$kind           = strtolower( $tag[1] );
+			$all[ $kind ][] = (string) GuardNgin_Attribute::get( $tag[0], 'link' === $kind ? 'href' : 'src' );
+		}
 		$out = array();
-		foreach ( array_merge( $css[1], $js[1] ) as $url ) {
-			$url = WP_Http::make_absolute_url( html_entity_decode( trim( $url ), ENT_QUOTES ), home_url( '/' ) );
+		foreach ( array_filter( array_merge( $all['link'], $all['script'] ), 'strlen' ) as $url ) {
+			$url = WP_Http::make_absolute_url( $url, home_url( '/' ) );
 			if ( preg_match( '~\.(css|js)$~i', (string) wp_parse_url( $url, PHP_URL_PATH ) ) && GuardNgin_Tools::same_site( $url ) ) {
 				$out[ $url ] = 1;
 			}

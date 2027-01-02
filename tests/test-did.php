@@ -12,7 +12,7 @@ defined( 'GN_CHECK' ) || require_once __DIR__ . '/make-words.php';
 
 /** The sentence of the card about repairs, and where its link leads. Empty = there is none. */
 function did_say( $html ) {
-	return preg_match( '~<p class="gn-did">(.*?)(?: <a href="([^"]*)">([^<]*)</a>)?</p>~', $html, $m ) ? html_entity_decode( $m[1] ) . ( isset( $m[2] ) ? ' | ' . preg_replace( '~^.*\?~', '', html_entity_decode( $m[2] ) ) . ' | ' . $m[3] : '' ) : '';
+	return preg_match( '~<p class="gn-did">(.*?)(?: <a class="gn-go" href="([^"]*)">([^<]*)<svg class="gn-arrow"[^>]*>.*?</svg></a>)?</p>~', $html, $m ) ? html_entity_decode( $m[1] ) . ( isset( $m[2] ) ? ' | ' . preg_replace( '~^.*\?~', '', html_entity_decode( $m[2] ) ) . ' | ' . $m[3] : '' ) : '';
 }
 
 /** A website that had a round with so many repairs, and with these points now. */
@@ -52,6 +52,8 @@ group( 'did: the card at the top', static function () {
 	same( 'its point: no button, why, and no promise for the next check', array( 1, 1, 1 ), array( substr_count( $card, 'No button needed.</p>' ), substr_count( $card, 'GuardNgin waits with this until the next night, because' ), substr_count( $card, 'after the next check' ) ) );
 	$GLOBALS['zone'] = $zone;
 	same( 'a round of an older version', '', did_say( did_site( null ) ) );
+	$css = file_get_contents( GUARDNGIN_DIR . 'assets/ui.css' );
+	same( 'the link: bold, and no line below it, also not under the mouse', 1, substr_count( $css, '.gn a.gn-go, .gn a.gn-go:hover, .gn a.gn-go:focus { font-weight: 600; text-decoration: none;' ) );
 	$GLOBALS['options'] = array();
 	same( 'never checked: no sentence', '', did_say( GuardNgin_Board::board() ) );
 } );

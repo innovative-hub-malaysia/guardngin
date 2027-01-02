@@ -43,7 +43,7 @@ class GuardNgin_Check_Settings {
 			$empty[] = 'site icon';
 		}
 		$out[] = $empty
-			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '.' )
+			? $t::tip( 'settings-identity', 'Not filled in: ' . implode( ', ', $empty ), 'Settings > General, or the theme.', 'Google and the browser tab show the name, the short description and the small icon of your website. This is still empty: ' . implode( ', ', $empty ) . '.' ) + GuardNgin_Edit_Links::at( 'options-general.php', 'Open the settings' )
 			: $t::item( 'settings-identity', 'ok', 'Site title, tagline and icon' );
 
 		$out[] = self::address();
@@ -59,12 +59,12 @@ class GuardNgin_Check_Settings {
 		$front = (int) get_option( 'page_on_front' );
 		if ( 'page' === get_option( 'show_on_front' ) ) {
 			$fine  = $front && 'publish' === get_post_status( $front );
-			$out[] = $t::item( 'settings-home', $fine ? 'ok' : 'ask', $fine ? 'Home page: ' . get_the_title( $front ) : 'The home page is not a published page' );
+			$out[] = $t::item( 'settings-home', $fine ? 'ok' : 'ask', $fine ? 'Home page: ' . get_the_title( $front ) : 'The home page is not a published page' ) + ( $fine ? array() : GuardNgin_Edit_Links::at( 'options-reading.php', 'Choose the home page' ) );
 		}
 
 		$seen  = (bool) get_option( 'blog_public' );
 		$r     = $t::get( home_url( '/' ) );
-		$no    = 200 === $r['code'] && (bool) ( preg_match( '~<meta[^>]+name=["\']robots["\'][^>]*noindex~i', $r['body'] ) || false !== stripos( (string) wp_json_encode( isset( $r['headers']['x-robots-tag'] ) ? $r['headers']['x-robots-tag'] : '' ), 'noindex' ) );
+		$no    = 200 === $r['code'] && ( self::says_no( $r['body'] ) || false !== stripos( (string) wp_json_encode( isset( $r['headers']['x-robots-tag'] ) ? $r['headers']['x-robots-tag'] : '' ), 'noindex' ) );
 		$out[] = self::judge_search( $seen, 200 === $r['code'], $no );
 
 		$out[] = self::judge_form( (string) get_option( 'permalink_structure' ) );
@@ -73,19 +73,32 @@ class GuardNgin_Check_Settings {
 		$fine  = $pp && 'publish' === get_post_status( $pp );
 		$out[] = $fine
 			? $t::item( 'settings-privacy', 'ok', 'Privacy policy page is published' )
-			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it.' ) );
+			: ( GuardNgin_Privacy::item() ?? $t::tip( 'settings-privacy', 'No published privacy policy page is chosen', 'Settings > Privacy. The page must also be linked in the footer.', 'There seems to be no privacy policy page on your website. Visitors who fill in a form expect one, and the law can ask for it.' ) + GuardNgin_Edit_Links::at( 'options-privacy.php', 'Choose the page' ) );
 
 		$out[] = GuardNgin_Comments::point(); // lane calm: with comments of readers a person decides.
 		GuardNgin_Bar::save(); // lane 153
-		$open  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->posts WHERE comment_status = 'open' AND post_status IN ('publish','inherit') AND post_type IN ('post','page','attachment','project')" );
 		$wait  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_approved = '0' AND comment_type IN ('','comment')" );
-		$out[] = $open
-			? $t::tip( 'settings-open-comments', 'Old posts, pages and files that still accept comments: ' . $open, 'The comment form is part of the page, so look at these pages first. The setting for new posts does not change these.', 'Visitors can still write comments under ' . $open . ' older posts or pages, and this attracts spam. You can close the comments there.' )
-			: $t::item( 'settings-open-comments', 'ok', 'No old post accepts comments' );
+		$out[] = GuardNgin_Comments::old(); // lane less-notices
 		if ( $wait ) {
-			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Look at them before you delete anything.' );
+			$out[] = $t::item( 'settings-waiting-comments', 'ask', 'Comments waiting for approval: ' . $wait, 'Usually spam. Look at them before you delete anything.' ) + GuardNgin_Edit_Links::at( 'edit-comments.php?comment_status=moderated', 'Open these comments' );
 		}
 		return $out;
+	}
+
+	/**
+	 * Does a page tell search engines to stay away? In whatever order its tag says it.
+	 *
+	 * @param string $html Page.
+	 * @return bool
+	 */
+	public static function says_no( $html ) {
+		preg_match_all( '~<meta\s[^>]*robots[^>]*>~i', (string) $html, $all );
+		foreach ( $all[0] as $tag ) {
+			if ( 'robots' === strtolower( (string) GuardNgin_Attribute::get( $tag, 'name' ) ) && false !== stripos( (string) GuardNgin_Attribute::get( $tag, 'content' ), 'noindex' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

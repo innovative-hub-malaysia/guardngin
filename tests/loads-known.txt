@@ -14,7 +14,6 @@ GuardNgin_Backup_New::look GuardNgin_Check_Backup
 GuardNgin_Backup_New::older GuardNgin_Check_Backup
 GuardNgin_Backup_New::size GuardNgin_Check_Backup
 GuardNgin_Backup_New::smaller GuardNgin_Check_Backup
-GuardNgin_Backup_Old::points GuardNgin_Check_Backup
 GuardNgin_Bar::needed GuardNgin_Comments
 GuardNgin_Bar::save GuardNgin_Runner
 GuardNgin_Cache_Rule::harmless GuardNgin_Check_Files

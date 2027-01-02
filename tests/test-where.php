@@ -70,7 +70,7 @@ group( 'where: every point is decided', static function () {
 	$inside = array(
 		'backup-plugin', 'backup-complete', 'backup-incomplete', 'backup-number', 'backup-space', 'backup-empty-files', 'backup-schedule-',
 		// lane cache
-		'backup-opens', 'backup-smaller', 'backup-damaged', 'cache-others',
+		'backup-opens', 'backup-damaged', 'cache-others',
 		// end of lane cache
 		'cache-works', 'cache-bloat', 'cache-divi',
 		'updates-core', 'updates-itself', 'updates-plugins', 'updates-unknown', 'updates-themes', 'updates-inactive', 'updates-not-needed', 'updates-extra-themes',
@@ -118,10 +118,10 @@ group( 'where: every point is decided', static function () {
 		'law-company', 'law-number', 'law-policy', 'law-policy-closed', 'law-policy-link', 'law-policy-language', 'law-policy-parts', 'law-policy-template', 'law-policy-name', 'law-forms', 'law-tracking', 'law-shop', 'law-shop-language', 'law-note', 'law-not-read', 'law-door',
 		// lanes standard and cache.
 		'standard-aios', 'standard-aios-list', 'standard-aios-approval', 'standard-aios-lock', 'standard-aios-unlock', 'standard-aios-apps', 'standard-firewall', 'standard-firewall-list', 'standard-firewall-files', 'standard-login', 'standard-login-list', 'standard-login-anyway',
-		'standard-updraft', 'standard-updraft-list', 'standard-rocket', 'standard-rocket-list', 'standard-rocket-css', 'standard-rocket-js', 'standard-rocket-look', 'security-ad-links',
+		'standard-updraft', 'standard-updraft-list', 'standard-updraft-number' /* only in lines of History since 1.7.3 */, 'standard-rocket', 'standard-rocket-list', 'standard-rocket-css', 'standard-rocket-js', 'standard-rocket-look', 'security-ad-links',
 		'standard-aios-ended', 'standard-aios-waiting', // lane score.
-		// lane backup. It is the package of the customer: our team sells a larger one, or finds what takes the space.
-		'backup-room', 'backup-account', 'backup-old-files', 'standard-updraft-number',
+		// lane backup. It is the package of the customer, and its words say how to get a larger one.
+		'backup-room', 'backup-account',
 		// lane redirect.
 		'redirect-list', 'redirect-other', 'redirect-dead', 'redirect-circle', 'redirect-page', 'redirect-dark', 'redirect-suggest', 'redirect-two',
 		'redirect-many', // lane missing

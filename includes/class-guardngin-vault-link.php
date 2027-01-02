@@ -521,4 +521,13 @@ class GuardNgin_Vault_Link {
 		}
 		return $out;
 	}
+
+	/**
+	 * Lane less-notices: does a line in wp-config.php say that Form Vault gets no updates by itself?
+	 *
+	 * @return string The reason. Empty = no.
+	 */
+	public static function no_updates() {
+		return defined( 'DFV_DISABLE_AUTO_UPDATE' ) && DFV_DISABLE_AUTO_UPDATE ? 'a line in wp-config.php stops its automatic updates (DFV_DISABLE_AUTO_UPDATE)' : '';
+	}
 }

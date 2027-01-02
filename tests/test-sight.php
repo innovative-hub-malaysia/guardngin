@@ -371,7 +371,7 @@ group( 'sight: only "not found" means that a plugin is not on wordpress.org', st
 
 group( 'sight: the page of WP Toolkit is known', static function () {
 	$mark = "<?php\n/* do not modify this file */\n\$template = WP_CONTENT_DIR . '/maintenance/template.phtml';\nrequire \$template;";
-	same( 'its own mark', array( true, true, false, false ), array( GuardNgin_Check_Security::is_toolkit( $mark ), GuardNgin_Check_Security::is_toolkit( '<?php // WP Toolkit' ), GuardNgin_Check_Security::is_toolkit( '<?php echo "Back soon";' ), GuardNgin_Check_Security::is_toolkit( '' ) ) );
+	same( 'its own mark', array( true, true, false, false ), array( GuardNgin_Maintenance::is_toolkit( $mark ), GuardNgin_Maintenance::is_toolkit( '<?php // WP Toolkit' ), GuardNgin_Maintenance::is_toolkit( '<?php echo "Back soon";' ), GuardNgin_Maintenance::is_toolkit( '' ) ) );
 } );
 
 group( 'sight: mu-plugins that cannot be read', static function () use ( $sight_root ) {
@@ -514,8 +514,9 @@ function sight_direct() {
 		// lane backup
 		'The line before asks for it, see $can'                                     => 'backup-space.command:proc_open backup-space.command:proc_close backup-space.command:proc_terminate backup-space.command:stream_select backup-space.command:stream_set_blocking backup-space.command:fread backup-space.command:exec backup-space.command:shell_exec',
 		'Only with a program that runs already. WordPress does not start without them' => 'backup-space.command:is_resource backup-space.command:feof backup-space.command:fclose',
-		'Only text, or a number for a person'                                       => 'backup-space.cpanel:strstr backup-space.wrote:array_intersect_assoc backup-space.mb:number_format backup-old.files:gmmktime',
+		'Only text, or a number for a person'                                       => 'backup-space.cpanel:strstr backup-space.mb:number_format backup-old.sorted:gmmktime backup-old.sorted:checkdate',
 		'What it cannot open stops it, and then nobody knows how large the files are' => 'backup-space.files:new RecursiveCallbackFilterIterator|backup-space.files:new RecursiveDirectoryIterator|backup-space.files:new RecursiveIteratorIterator',
+		'GuardNgin_Backup_Old::why_not() asks for it before the first file'         => 'backup-old.delete:unlink',
 		// end of lane backup
 	);
 }

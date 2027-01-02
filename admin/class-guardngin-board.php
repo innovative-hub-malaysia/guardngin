@@ -70,6 +70,11 @@ class GuardNgin_Board {
 		$all   = GuardNgin_Runner::results();
 		foreach ( $all as $id => $r ) {
 			foreach ( $r['items'] as $n => $i ) {
+				if ( GuardNgin_Tools::team_only( $i ) ) { // lane less-notices: a client can do nothing with it.
+					unset( $all[ $id ]['items'][ $n ] );
+					$all[ $id ]['apart'] = true;
+					continue;
+				}
 				if ( ! in_array( $i['status'], array( 'ok', 'info', 'tip', 'fix', 'ask' ), true ) ) {
 					$i = array( 'status' => 'info', 'unknown' => 'try' ) + $i;
 				}
@@ -557,7 +562,7 @@ class GuardNgin_Board {
 		if ( $night ) {
 			$say[] = ( $say ? $night . ( 1 === $night ? ' comes' : ' come' ) : self::n( $night, 'repair comes', 'repairs come' ) ) . ' in the next night.';
 		}
-		return $say ? '<p class="gn-did">' . esc_html( implode( ' ', $say ) ) . ( $n ? ' <a href="' . esc_url( GuardNgin_UI::url( 'history' ) . '&place=fixes' ) . '">See what it did</a>' : '' ) . '</p>' : '';
+		return $say ? '<p class="gn-did">' . esc_html( implode( ' ', $say ) ) . ( $n ? ' <a class="gn-go" href="' . esc_url( GuardNgin_UI::url( 'history' ) . '&place=fixes' ) . '">See what it did' . GuardNgin_UI::arrow( 15 ) . '</a>' : '' ) . '</p>' : '';
 	}
 
 	/**
@@ -1004,6 +1009,7 @@ class GuardNgin_Board {
 		$html .= $back ? '<p>' . esc_html( $back ) . '</p>' : '';
 		$html .= empty( $i['stop'] ) || $skip ? '' : '<p><a href="' . esc_url( self::url( 'overview', $i['stop'] ) ) . '">Open that sign</a></p>'; // lane 155
 		$html .= GuardNgin_Found_Image::show( $i ); // lane lost
+		$html .= GuardNgin_Edit_Links::html( $i ); // lane less-notices
 		$html .= empty( $i['contact'] ) ? '' : self::contact(); // lane maintenance
 		$html .= empty( $i['rule'] ) ? '' : '<p>The rule for .htaccess:</p><pre tabindex="0">' . esc_html( $i['rule'] ) . '</pre>';
 		$seen  = isset( $used['seen'] ) ? '' : self::seen( $i );
@@ -1317,7 +1323,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function idea( $i ) {
-		return ( empty( $i['say'] ) ? '' : '<p>' . esc_html( $i['say'] ) . '</p>' ) . '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p><div class="gn-btns">' . ( $i['fix'] ? self::fix_button( $i['fix'], $i ) : '' ) . self::ignore( $i ) . '</div>';
+		return ( empty( $i['say'] ) ? '' : '<p>' . esc_html( $i['say'] ) . '</p>' ) . '<p>' . esc_html( GuardNgin_Words::plain( $i['detail'] ) ) . '</p>' . GuardNgin_Edit_Links::html( $i ) . '<div class="gn-btns">' . ( $i['fix'] ? self::fix_button( $i['fix'], $i ) : '' ) . self::ignore( $i ) . '</div>';
 	}
 
 	/**
@@ -1526,6 +1532,9 @@ class GuardNgin_Board {
 		}
 		// What nobody can check on this website is no work, but it is said.
 		$never = count( self::never( $mine ) );
+		if ( ! empty( $results[ $id ]['apart'] ) && ! $never ) {
+			return array( 'good', 'Checked' ); // lane less-notices: "Good" would not be the whole truth.
+		}
 		return array( 'good', 'Good' . ( $never ? ', ' . $never . ' not checked' : '' ) );
 	}
 

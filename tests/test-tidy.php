@@ -323,6 +323,19 @@ group( 'downloads in the home folder', static function () {
 	symlink( "$home/outside.zip", "$home/.wp-cli/cache/link.zip" );
 	// The time of the last change of a file cannot be set back in a test, so the clock of the list is asked with a fake one.
 	same( 'files of today stay', array(), old_downloads( $home, 0 ) );
+	// lane less-notices: our own packages go after an hour, all at once.
+	foreach ( array( 'guardngin-1.7.1.zip', 'guardngin-1.7.2.zip', 'form-vault-2.4.0.zip', 'divi-form-vault-1.2.0.zip', 'guardnginx-1.0.zip', 'form-vault-notes.txt' ) as $name ) {
+		file_put_contents( "$home/.wp-cli/cache/plugin/$name", 'x' );
+	}
+	$ours = array( '/.wp-cli/cache/plugin/divi-form-vault-1.2.0.zip', '/.wp-cli/cache/plugin/form-vault-2.4.0.zip', '/.wp-cli/cache/plugin/guardngin-1.7.1.zip', '/.wp-cli/cache/plugin/guardngin-1.7.2.zip' );
+	same( 'our packages: not in the first hour', array(), old_downloads( $home, HOUR_IN_SECONDS - 60 ) );
+	same( 'our packages: after an hour, and nothing of others', $ours, old_downloads( $home, HOUR_IN_SECONDS + 60 ) );
+	$r = GuardNgin_Tidy::drop_downloads( $home, time() + HOUR_IN_SECONDS + 60 );
+	same( 'our packages: together', array( true, 1, array() ), array( $r['ok'], preg_match( '~^Deleted 4 old downloads in~', $r['message'] ), old_downloads( $home, HOUR_IN_SECONDS + 60 ) ) );
+	file_put_contents( "$home/.wp-cli/cache/plugin/guardngin-1.7.3.zip", 'x' );
+	same( 'one', 1, preg_match( '~^Deleted 1 old download in the home folder, .* It was an old copy of a plugin or of WordPress\.$~', GuardNgin_Tidy::drop_downloads( $home, time() + HOUR_IN_SECONDS + 60 )['message'] ) );
+	unlink( "$home/.wp-cli/cache/plugin/guardnginx-1.0.zip" );
+	unlink( "$home/.wp-cli/cache/plugin/form-vault-notes.txt" );
 	same( 'only the files in the cache, no link', array( '/.wp-cli/cache/core/b.zip', '/.wp-cli/cache/new.zip', '/.wp-cli/cache/plugin/a.zip' ), old_downloads( $home, 2 * DAY_IN_SECONDS ) );
 	rename( "$home/.wp-cli/cache", "$home/real" );
 	symlink( "$home/real", "$home/.wp-cli/cache" );

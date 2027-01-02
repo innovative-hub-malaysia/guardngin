@@ -394,7 +394,7 @@ class GuardNgin_Sells {
 			}
 		);
 		// A login, "coming soon" or the home page in its place is not the product.
-		if ( 200 !== $r['code'] || ! preg_match( '~\bpostid-' . (int) $id . '\b|\bid=["\']product-' . (int) $id . '["\']~', $r['body'] ) ) {
+		if ( 200 !== $r['code'] || ! preg_match( '~\bpostid-' . (int) $id . '\b|\bid\s*=\s*["\']?\s*product-' . (int) $id . '(?![\w-])~', $r['body'] ) ) {
 			++$d['shut'];
 			return $d;
 		}
@@ -420,7 +420,7 @@ class GuardNgin_Sells {
 				return GuardNgin_Tools::get( home_url( '/' ) );
 			}
 		);
-		return 200 === $r['code'] ? 1 === preg_match( '~class=["\'][^"\'>]*\bet-cart-info\b~', $r['body'] ) : null;
+		return 200 === $r['code'] ? 1 === preg_match( '~\bclass\s*=\s*(?:["\'][^"\'>]*)?\bet-cart-info\b~i', $r['body'] ) : null;
 	}
 
 	/**
@@ -570,7 +570,7 @@ class GuardNgin_Sells {
 				return self::page( 'checkout' ) > 0;
 			}
 		);
-		return false === $is ? array( GuardNgin_Tools::item( self::CHECKOUT, 'ask', 'The checkout page of the shop is missing', 'WooCommerce has no published page for the checkout, so nobody can pay. Is there one under Pages that is a draft, or private? Publish it. Is there another one? Choose it in WooCommerce > Settings > Advanced. Is there none? WooCommerce > Status > Tools > "Create default WooCommerce pages" makes the missing ones, and the others stay.' ) + array( 'who' => 'you' ) ) : array();
+		return false === $is ? array( GuardNgin_Tools::item( self::CHECKOUT, 'ask', 'The checkout page of the shop is missing', 'WooCommerce has no published page for the checkout, so nobody can pay. Is there one under Pages that is a draft, or private? Publish it. Is there another one? Choose it in WooCommerce > Settings > Advanced. Is there none? WooCommerce > Status > Tools > "Create default WooCommerce pages" makes the missing ones, and the others stay.' ) + GuardNgin_Edit_Links::at( 'admin.php?page=wc-settings&tab=advanced', 'Choose the checkout page' ) + array( 'who' => 'you' ) ) : array();
 	}
 
 	/**

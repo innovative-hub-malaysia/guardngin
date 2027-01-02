@@ -76,5 +76,5 @@ group( 'only one file knows Form Vault', static function () {
 	}
 	sort( $installs );
 	same( 'its functions, constants, hooks and table', array( 'includes/class-guardngin-vault-link.php' ), $knows );
-	same( 'the lines that go together with the installation', array( 'includes/checks/vault.php', 'includes/class-guardngin-fixes.php', /* lane back */ 'includes/class-guardngin-return-work.php', 'includes/class-guardngin-vault-install.php', 'includes/class-guardngin-vault-work.php', 'includes/class-guardngin-vault.php' ), $installs );
+	same( 'the lines that go together with the installation', array( 'includes/checks/vault.php', 'includes/class-guardngin-fixes.php', /* lane back */ 'includes/class-guardngin-return-work.php', /* lane less-notices: looks at the signature of an update */ 'includes/class-guardngin-update.php', 'includes/class-guardngin-vault-install.php', 'includes/class-guardngin-vault-work.php', 'includes/class-guardngin-vault.php' ), $installs );
 } );

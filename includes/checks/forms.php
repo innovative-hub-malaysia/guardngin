@@ -308,7 +308,7 @@ class GuardNgin_Check_Forms {
 	 * @return string Problem, or empty.
 	 */
 	public static function page_problem( $html ) {
-		if ( ! preg_match( '~class=["\'][^"\']*wpcf7-form~', $html ) ) {
+		if ( ! preg_match( '~\bclass\s*=\s*(?:["\'][^"\']*)?wpcf7-form~i', $html ) ) {
 			return 'the form is not on the page';
 		}
 		if ( ! preg_match( '~contact-form-7/includes/js/index(\.min)?\.js~', $html ) ) {

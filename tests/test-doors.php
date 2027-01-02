@@ -17,6 +17,7 @@ function doors_all() {
 	return array(
 		'GuardNgin_Htaccess::put'     => '.htaccess and files with settings',
 		'GuardNgin_Htaccess::write'   => 'a part of it',
+		'GuardNgin_Comments_Close::set'=> 'whether old posts accept comments: one column, only after a note with the numbers, and it reads back what it wrote', // lane less-notices
 		'GuardNgin_Plugin_List::swap' => 'switch a plugin on or off: GuardNgin_Plugin_List::change(), and this is a part of it',
 	);
 }

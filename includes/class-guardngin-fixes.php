@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
-foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'standard', 'copies', 'leftovers', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', 'backup-old', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once', /* lane solved */ 'solved' ) as $guardngin_file ) {
+foreach ( array( 'steps', 'htaccess', 'headers', 'https', 'includes', 'logins', 'standard', 'copies', 'leftovers', /* lane cache */ 'backup-look', 'backup-new', 'plugin-list', 'cache-others', 'page-test', 'cache-swap', /* lane security-switch */ 'security-swap', /* lane backup */ 'backup-space', /* lane backup-standard */ 'backup-smaller', 'backup-old', /* lane log */ 'logs', 'old-ini', 'ini-rule', /* lane 155 */ 'breaks', 'once', /* lane solved */ 'solved' ) as $guardngin_file ) {
 	require_once __DIR__ . '/class-guardngin-' . $guardngin_file . '.php';
 }
 require_once __DIR__ . '/class-guardngin-clean.php'; // lane clean.
@@ -25,6 +25,7 @@ require_once __DIR__ . '/class-guardngin-redirects.php';
 GuardNgin_Redirects::load();
 
 require_once __DIR__ . '/class-guardngin-found-image.php'; // lane lost
+require_once __DIR__ . '/class-guardngin-comments-close.php'; // lane less-notices
 require_once __DIR__ . '/class-guardngin-sent-form.php'; // lane lost
 require_once __DIR__ . '/class-guardngin-values.php'; // lane values: it brings the memory along.
 require_once __DIR__ . '/class-guardngin-maintenance.php'; // lane maintenance
@@ -75,6 +76,7 @@ class GuardNgin_Fixes {
 		// lane names
 		'editor-off'     => array( 'GuardNgin_Editor_Off', 'finish' ),
 		'public-name'    => array( 'GuardNgin_Names', 'finish' ),
+		'comments-close' => array( 'GuardNgin_Comments_Close', 'finish' ), // lane less-notices
 		// lane lost
 		'image-use'      => array( 'GuardNgin_Found_Image', 'finish' ),
 		'raise-values'   => array( 'GuardNgin_Values', 'finish' ), // lane values
@@ -115,6 +117,7 @@ class GuardNgin_Fixes {
 		// lane names
 		'editor-off'     => 'Plugins > Plugin File Editor: is it there?',
 		'public-name'    => 'the names under Users',
+		'comments-close' => 'the setting "Discussion" of old posts', // lane less-notices
 		// lane lost
 		'image-use'      => 'the image in the media library, and the page that shows it',
 		'raise-values'   => 'the lines of GuardNgin in the file .user.ini', // lane values
@@ -225,6 +228,7 @@ class GuardNgin_Fixes {
 			'end-old-logins'     => array( 'title' => 'End old logins of administrators', 'auto' => true, 'undo' => false ),
 			'webp-rule'          => array( 'title' => 'Send the WebP copies to browsers that can read them', 'auto' => true, 'undo' => true ),
 			'webp-out'           => array( 'title' => 'Take the rule for WebP copies out again', 'auto' => false, 'undo' => false ),
+			'comments-close'     => array( 'title' => 'Close comments under old posts, pages and files', 'auto' => false, 'undo' => true ), // lane less-notices
 			'comments-off'       => array( 'title' => 'Turn off comments and pingbacks for new posts', 'auto' => true, 'undo' => true ),
 			'resmushit-off'      => array( 'title' => 'Switch reSmush.it off', 'auto' => false, 'undo' => false ),
 			'registration-off'   => array( 'title' => 'Turn off open registration', 'auto' => false, 'undo' => true ),
@@ -292,7 +296,7 @@ class GuardNgin_Fixes {
 			'raise-values'       => array( 'title' => 'Raise PHP values that are too low', 'auto' => true, 'undo' => true, 'retry' => true ),
 			'sender-own'         => array( 'title' => 'Send the emails as the own domain of the website', 'auto' => true, 'undo' => true ), // lane sender
 			// lane 156: what must be there before something goes by itself.
-			'weekly-backup'      => array( 'title' => 'UpdraftPlus makes a backup every week', 'auto' => true, 'undo' => true, 'retry' => true ),
+			'weekly-backup'      => array( 'title' => 'UpdraftPlus makes a backup every two weeks', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane maintenance
 			'update-page'        => array( 'title' => 'Put your own page there for the minutes of an update', 'auto' => true, 'undo' => true, 'retry' => true ),
 			// lane rocket-own
@@ -403,6 +407,7 @@ class GuardNgin_Fixes {
 			return array(); // The next request knows the answer, and has all its time for the fix.
 		}
 		if ( ! $id ) {
+			in_array( $card, array( '', 'backup' ), true ) && self::old_backups();
 			// The saved pages go now, one time for all repairs of this round. The checks that follow see the new ones.
 			if ( GuardNgin_Stops::out( 'pages' ) ) {
 				return null; // lane round-dies: the timer of GuardNgin_Once does it.
@@ -434,6 +439,28 @@ class GuardNgin_Fixes {
 			return array();
 		}
 		return ( $r['ok'] || isset( self::RULES[ $id ] ) || in_array( $id, self::FILES, true ) ) && isset( $todo[ $id ] ) ? $todo[ $id ] : array();
+	}
+
+	/**
+	 * lane backup-standard: old backup files go by themselves, and there is no point about them. First the line of a try that PHP did not live
+	 * to the end gets its real end.
+	 */
+	private static function old_backups() {
+		GuardNgin_Runner::load( 'backup' );
+		$id  = GuardNgin_Backup_Old::ID;
+		$was = GuardNgin_Backup_Old::plan();
+		if ( ! $was && ! GuardNgin_Backup_Old::waits() || GuardNgin_Stops::out( 'fix:' . $id ) || GuardNgin_Runner::readonly() || GuardNgin_Lock::other() ) {
+			return;
+		}
+		GuardNgin_Stops::at( 'fix:' . $id );
+		if ( $was && ! GuardNgin_Events::has( 'fix', $id, self::all()[ $id ]['title'], $was['time'] ) ) {
+			$r = GuardNgin_Events::own( array( 'GuardNgin_Backup_Old', 'delete' ), 'fix ' . $id );
+			empty( $r['ok'] ) || self::finish( $id, true, $r['message'] );
+		} elseif ( ! $was ) {
+			self::apply( $id, 'automatic' );
+		}
+		GuardNgin_Backup_Old::plan() && GuardNgin_Backup_Old::done();
+		GuardNgin_Stops::at( 'repairs' );
 	}
 
 	/**
@@ -635,6 +662,7 @@ class GuardNgin_Fixes {
 	private static function waits( $id ) {
 		$all = get_option( self::OFF, array() );
 		$off = is_array( $all ) && isset( $all[ $id ] ) ? $all[ $id ] : null;
+		$off = $off && 'undone' === $off['why'] && GuardNgin_Standard::is_firm( $id ) ? null : $off; // lane backup-standard: taken back before 1.7.3.
 		if ( $off && ! isset( $off['first'] ) && $off['until'] && ! empty( self::all()[ $id ]['night'] ) ) {
 			$off['first'] = $off['time'];
 			$off['until'] = min( $off['until'], $off['time'] + 6 * HOUR_IN_SECONDS );
@@ -2081,6 +2109,11 @@ class GuardNgin_Fixes {
 				$r = GuardNgin_Names::undo( $line );
 				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
 			}
+			// lane less-notices
+			if ( GuardNgin_Comments_Close::FIX === $line['fix'] ) {
+				$r = GuardNgin_Comments_Close::undo( $line );
+				return $r['ok'] ? self::undone( $n, $r['message'] ) : $r;
+			}
 			if ( 'known-admin' === $line['fix'] ) {
 				$out  = array_map( 'strtolower', (array) $line['new']['login'] );
 				$list = array();
@@ -2271,7 +2304,7 @@ class GuardNgin_Fixes {
 
 	// lane 156.
 
-	/** UpdraftPlus makes a backup every week. @return array */
+	/** UpdraftPlus makes a backup every two weeks. @return array */
 	private static function do_weekly_backup( $auto ) {
 		return GuardNgin_Goes_Backup::set( $auto );
 	}
@@ -2463,6 +2496,11 @@ class GuardNgin_Fixes {
 	 */
 	private static function do_comments_off( $auto ) {
 		return self::options( ...GuardNgin_Comments::off( $auto ) ); // lane calm: by itself only where nobody uses them.
+	}
+
+	/** lane less-notices. A person closes comments under what is here already. @return array */
+	private static function do_comments_close() {
+		return GuardNgin_Comments_Close::close( array( __CLASS__, 'note' ) );
 	}
 
 	/** lane calm. Copies of All-In-One Security. @return array */
@@ -2815,7 +2853,7 @@ class GuardNgin_Fixes {
 	}
 	// end of lane cache.
 
-	/** lane backup: old backup files that stood in the list. @return array */
+	/** lane backup: old backup files. Only old_backups() starts this. @return array */
 	private static function do_backup_old_files() {
 		GuardNgin_Runner::load( 'backup' );
 		return GuardNgin_Backup_Old::delete();

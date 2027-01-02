@@ -633,7 +633,9 @@ group( 'return: UpdraftPlus as it was', static function () {
 	same( 'the page says it', array( 'info', 'UpdraftPlus was deleted, and GuardNgin brings it back', array( 'standard-updraft-install', 'standard-updraft-leave' ), '' ), rtn_point( 'updraft' ) );
 	rtn_later( HOUR_IN_SECONDS );
 	rtn_timer();
-	same( 'installed again, with its timers and numbers', array( true, 'daily', 'daily', '9', '9', true ), array( is_plugin_active( RTN_UPDRAFT ), get_option( 'updraft_interval' ), get_option( 'updraft_interval_database' ), (string) get_option( 'updraft_retain' ), (string) get_option( 'updraft_retain_db' ), isset( $GLOBALS['cron']['updraft_backup'] ) ) );
+	// Until 1.7.2 with the numbers of before. Now with our standard, whatever somebody had set.
+	// The number stays, because these backups go to another place too.
+	same( 'installed again, with its timers and the standard', array( true, 'fortnightly', 'fortnightly', '9', '9', true ), array( is_plugin_active( RTN_UPDRAFT ), get_option( 'updraft_interval' ), get_option( 'updraft_interval_database' ), (string) get_option( 'updraft_retain' ), (string) get_option( 'updraft_retain_db' ), isset( $GLOBALS['cron']['updraft_backup'] ) ) );
 	same( 'it finds the old backups again', 1, $GLOBALS['rtn_rebuilt'] );
 	$i = GuardNgin_Return_Work::places();
 	same( 'the access to the other place did not come back: a loud point with its name', array( 'backup-place', 'ask', 1, false ), array( $i[0]['id'], $i[0]['status'], preg_match( '~sent them to: Amazon S3\.~', $i[0]['detail'] ), get_option( 'updraft_s3' ) ) );

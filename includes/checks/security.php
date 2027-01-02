@@ -324,7 +324,7 @@ class GuardNgin_Check_Security {
 				continue;
 			}
 			$text  = GuardNgin_Sight::text( $f );
-			$owner = 'maintenance.php' === $name && self::is_toolkit( substr( $text, 0, 20000 ) ) && ! GuardNgin_Loader::is_bad( $text ) ? 'WP Toolkit of the hosting panel' : '';
+			$owner = 'maintenance.php' === $name && GuardNgin_Maintenance::is_toolkit( substr( $text, 0, 20000 ) ) && ! GuardNgin_Loader::is_bad( $text ) ? 'WP Toolkit of the hosting panel' : '';
 			// lane maintenance: our own page, only as we wrote it.
 			$owner = 'maintenance.php' === $name && class_exists( 'GuardNgin_Maintenance', false ) && GuardNgin_Maintenance::is_written( $text ) ? 'GuardNgin' : $owner;
 			$owner = $owner ? $owner : GuardNgin_Watch::owner_of( $name ); // lane loader
@@ -453,17 +453,6 @@ class GuardNgin_Check_Security {
 		}
 		// As CGI it can look into the folder of the file that it runs. The others have one php.ini for all.
 		return in_array( $sapi, array( 'fpm-fcgi', 'apache2handler' ), true ) ? false : ( 'cgi-fcgi' === $sapi ? true : null );
-	}
-
-	/**
-	 * WP Toolkit of cPanel and Plesk leaves wp-content/maintenance.php there, also when the maintenance is over. It shows the page
-	 * in the folder beside it, and names that page.
-	 *
-	 * @param string $text Text of the file.
-	 * @return bool
-	 */
-	public static function is_toolkit( $text ) {
-		return 1 === preg_match( '~maintenance[\s\\\\/\'".]{1,12}template\.phtml|WP Toolkit|WordPress Toolkit~i', $text );
 	}
 
 	/**

@@ -613,6 +613,8 @@ group( 'portal: no title with text of the website', static function () {
 		'content-images-many', 'errors-sent-forms', // lane lost: a number.
 		'errors-stopped', // lane round-dies: a number.
 		'backup-account', // lane 156, from lane backup: numbers.
+		'backup-room', // lane backup-standard: one of two sentences without anything in them.
+		'updates-vault', // lane less-notices: two versions.
 		'updates-slow', 'updates:holes', 'updates:switch', 'updates:alone', 'updates:off', "step:' . \$line['name']", // lane 157: names of plugins, versions, numbers.
 		'backup-damaged', // lane whole: a number.
 		'content-year', // lane copyright-year: only years, four digits each.

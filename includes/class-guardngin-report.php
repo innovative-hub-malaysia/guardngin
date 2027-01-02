@@ -378,7 +378,30 @@ class GuardNgin_Report {
 			}
 			$urgent ? $first[] = $row : $then[] = $row;
 		}
-		return array_merge( $first, $then );
+		return array_merge( $first, $then, self::facts( $results, $now, array_column( array_merge( $first, $then ), 'id' ) ) );
+	}
+
+	/**
+	 * lane backup-standard: what is no point in wp-admin, because nobody there can do anything with it, and our team has to know it. A check keeps it
+	 * in an item of its own as "facts": id => title.
+	 *
+	 * @param array $results Module => result.
+	 * @param int   $now     Time of the report.
+	 * @param array $open    Ids of the points.
+	 * @return array Rows as in points().
+	 */
+	private static function facts( $results, $now, $open ) {
+		$out = array();
+		foreach ( $results as $module => $r ) {
+			foreach ( array_filter( array_column( $r['items'], 'facts' ) ) as $facts ) {
+				foreach ( $facts as $id => $title ) {
+					if ( ! in_array( self::id( $id ), $open, true ) ) {
+						$out[] = array( 'id' => self::id( $id ), 'module' => $module, 'status' => 'ask', 'title' => self::title( $id, $title ), 'level' => 'todo', 'where' => '', 'time' => min( $now, (int) $r['time'] ), 'who' => 'team' );
+					}
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**

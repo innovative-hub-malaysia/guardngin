@@ -54,15 +54,30 @@ class Sup_Plugin {
 		return $this->plan( 'updraft_backup_database', 'updraftplus_schedule_firsttime_db', $every );
 	}
 	private function plan( $timer, $filter, $every ) {
+		$is   = 'updraft_backup' === $timer ? 'updraft_interval' : 'updraft_interval_database';
+		$time = $every === get_option( $is ) && ! empty( $GLOBALS['cron'][ $timer ] ) ? $GLOBALS['cron'][ $timer ] : ( $GLOBALS['sup_own'] ?? time() + 8 * HOUR_IN_SECONDS );
 		unset( $GLOBALS['cron'][ $timer ] );
 		if ( 'manual' !== $every ) {
-			$GLOBALS['cron'][ $timer ] = apply_filters( $filter, time() + 8 * HOUR_IN_SECONDS );
+			$GLOBALS['cron'][ $timer ] = apply_filters( $filter, $time );
 		}
 		return $every;
 	}
 	public function get_backupable_file_entities() {
-		return array_fill_keys( array_merge( array( 'plugins', 'themes', 'uploads', 'others' ), $GLOBALS['sup_paid'] ? array( 'wpcore' ) : array() ), 'x' );
+		return array_fill_keys( array_merge( array( 'plugins', 'themes', 'uploads', 'mu-plugins', 'others' ), $GLOBALS['sup_paid'] ? array( 'wpcore' ) : array() ), 'x' );
 	}
+}
+
+/** A request of wp-admin: there UpdraftPlus plans once more whenever its schedule is saved, at a time of its own. See register_setting() in its options.php. */
+function sup_admin( $own ) {
+	$GLOBALS['sup_own'] = $own;
+	foreach ( array( 'updraft_interval' => 'schedule_backup', 'updraft_interval_database' => 'schedule_backup_database' ) as $name => $plans ) {
+		add_filter( 'pre_update_option_' . $name, array( $GLOBALS['updraftplus'], $plans ) ); // WordPress asks sanitize_option() a moment earlier.
+	}
+}
+
+/** In the next night of the website but not in the next hours, at whatever time the tests run. */
+function sup_night() {
+	return ( new DateTimeImmutable( '@' . ( time() + 12 * HOUR_IN_SECONDS ) ) )->setTimezone( new DateTimeZone( 'Asia/Kuala_Lumpur' ) )->modify( '+1 day' )->setTime( 2, 10 )->getTimestamp();
 }
 
 /**
@@ -77,11 +92,12 @@ function sup_site( $options = array(), $timers = array(), $agree = false ) {
 	$GLOBALS['wpdb']          = new Sup_Db();
 	$GLOBALS['sup_tables']    = '5000000';
 	$GLOBALS['hooks']         = array();
-	$GLOBALS['cron']          = array_fill_keys( $timers, time() + DAY_IN_SECONDS );
+	$GLOBALS['cron']          = array_fill_keys( $timers, sup_night() );
 	$GLOBALS['asked']         = array();
 	$GLOBALS['stub_multisite'] = false;
 	$GLOBALS['main_site']     = true;
 	$GLOBALS['sup_paid']      = false;
+	$GLOBALS['sup_own']       = null;
 	$GLOBALS['zone']          = 'Asia/Kuala_Lumpur'; // What wp_timezone() says here.
 	$GLOBALS['updraftplus']   = new Sup_Plugin();
 	$GLOBALS['server']        = static function () {

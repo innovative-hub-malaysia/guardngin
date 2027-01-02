@@ -8,6 +8,8 @@
  * of it. When somebody changes a setting later, a safe one goes back by itself once. After that, and for all others, it stays as that person
  * wants it, and a notice says what was changed, and when.
  *
+ * A plugin whose class says firm() is another case: there GuardNgin decides about all settings, everywhere, and sets them back each time.
+ *
  * One step can take longer than one request, and PHP can be killed at any moment. So the work is a note in the database, and every
  * change is written down before it is made. A later request goes on from there: GuardNgin_Standard_Timer.
  *
@@ -68,6 +70,10 @@ class GuardNgin_Standard {
 	/** So many days a notice about a change of somebody else is shown. History keeps it. */
 	const DAYS = 7;
 
+	/** firm(): one line in History about the same setting in so many days. And when settings were changed so often in them, it is no person any more. */
+	const MONTH = 30;
+	const MANY  = 3;
+
 	/** Only for tests: more plugins, id => class. @var array */
 	public static $more = array();
 
@@ -108,18 +114,19 @@ class GuardNgin_Standard {
 				continue;
 			}
 			$name                              = $class::name();
+			$undo                              = ! $class::firm(); // The next check would set it again.
 			// PHP killed before the first change: tried again after some days.
-			$out[ self::FIX . $id ]           = array( 'title' => $class::title(), 'auto' => true, 'undo' => true, 'retry' => true );
+			$out[ self::FIX . $id ]           = array( 'title' => $class::title(), 'auto' => true, 'undo' => $undo, 'retry' => true );
 			$out[ self::FIX . $id . '-keep' ] = array( 'title' => 'Leave ' . $name . ' as it is', 'auto' => false, 'undo' => true );
-			$out[ self::FIX . $id . '-back' ] = array( 'title' => 'Set the changed settings of ' . $name . ' back to the standard', 'auto' => false, 'undo' => true );
+			$out[ self::FIX . $id . '-back' ] = array( 'title' => 'Set the changed settings of ' . $name . ' back to the standard', 'auto' => false, 'undo' => $undo );
 			if ( 'rocket' === $id ) {
 				$out[ GuardNgin_Return_Work::no( $id ) ] = array( 'title' => 'Leave WP Rocket off', 'auto' => false, 'undo' => true ); // lane back.
 			}
 			if ( 'login' !== $id ) { // lane back: GuardNgin_Return_Work brings the login address back.
-				$out[ self::FIX . $id . '-again' ] = array( 'title' => 'Set ' . $name . ' up as it was before it was removed', 'auto' => true, 'undo' => true );
+				$out[ self::FIX . $id . '-again' ] = array( 'title' => 'Set ' . $name . ' up as it was before it was removed', 'auto' => true, 'undo' => $undo );
 			}
 			foreach ( $class::buttons() as $more => $b ) {
-				$out[ self::FIX . $id . '-' . $more ] = array( 'title' => $b['title'], 'auto' => ! empty( $b['auto'] ), 'undo' => true ) + ( empty( $b['auto'] ) ? array() : array( 'retry' => true ) );
+				$out[ self::FIX . $id . '-' . $more ] = array( 'title' => $b['title'], 'auto' => ! empty( $b['auto'] ), 'undo' => $undo ) + ( empty( $b['auto'] ) ? array() : array( 'retry' => true ) );
 			}
 		}
 		return $out + GuardNgin_Standard_Install::fixes();
@@ -133,6 +140,17 @@ class GuardNgin_Standard {
 	 */
 	public static function has( $fix ) {
 		return 0 === strpos( $fix, self::FIX );
+	}
+
+	/**
+	 * Is this an action of a plugin about which GuardNgin decides? Then an Undo or a "Leave it" from before does not hold it up.
+	 *
+	 * @param string $fix Name.
+	 * @return bool
+	 */
+	public static function is_firm( $fix ) {
+		$class = self::has( $fix ) ? self::profile( self::parts( $fix )[0] ) : null;
+		return $class && '' === self::parts( $fix )[1] && $class::firm();
 	}
 
 	/**
@@ -158,11 +176,12 @@ class GuardNgin_Standard {
 	 *               values that a person wants to keep. refused = name => why, time: the website did not work with it. later = why the
 	 *               last try could not work, and its time. own = values that GuardNgin has set by itself, and nobody has touched since. Also
 	 *               after a click, when the setting counts only for some time: "ends" in GuardNgin_Standard_Profile::settings().
+	 *               Only with firm(): changes = times at which somebody had changed something, said = name => when History said it last.
 	 */
 	public static function state( $id ) {
 		$all = GuardNgin_Lock::fresh( self::OPTION, array() );
 		$one = is_array( $all ) && isset( $all[ $id ] ) && is_array( $all[ $id ] ) ? $all[ $id ] : array();
-		return $one + array( 'agreed' => 0, 'first' => array(), 'seen' => array(), 'look' => 0, 'moved' => array(), 'back' => array(), 'kept' => array(), 'refused' => array(), 'later' => array(), 'own' => array() );
+		return $one + array( 'agreed' => 0, 'first' => array(), 'seen' => array(), 'look' => 0, 'moved' => array(), 'back' => array(), 'kept' => array(), 'refused' => array(), 'later' => array(), 'own' => array(), 'changes' => array(), 'said' => array() );
 	}
 
 	/**
@@ -309,17 +328,25 @@ class GuardNgin_Standard {
 	 *
 	 * @param string $id Id.
 	 * @return array why = it cannot be looked at. all = the settings. is = values. off = names that are not as we want them, dark = names that cannot
-	 *               be read, state = see state().
+	 *               be read, state = see state(), firm = see GuardNgin_Standard_Profile::firm().
 	 */
 	public static function compare( $id ) {
 		$class = self::profile( $id );
 		$why   = $class ? $class::ready() : 'This version of GuardNgin has no standard for this plugin.';
-		$out   = array( 'why' => $why, 'all' => array(), 'is' => array(), 'off' => array(), 'dark' => array(), 'state' => self::state( $id ) );
+		$out   = array( 'why' => $why, 'all' => array(), 'is' => array(), 'off' => array(), 'dark' => array(), 'state' => self::state( $id ), 'firm' => false );
 		if ( $why ) {
 			return $out;
 		}
 		self::by_hand( $id );
 		$out['state'] = self::state( $id );
+		$out['firm']  = $class::firm();
+		if ( $out['firm'] ) {
+			// Nobody has to say yes, and a "Leave it" from before does not count. What the website refused is tried again some day.
+			$st           = $out['state'];
+			$out['state'] = array( 'agreed' => $st['agreed'] ? $st['agreed'] : time(), 'kept' => array(), 'refused' => array_filter( $st['refused'], static function ( $r ) {
+				return $r['time'] > time() - self::MONTH * DAY_IN_SECONDS;
+			} ) ) + $st;
+		}
 		$out['all']   = $class::settings();
 		$is         = $class::read( array_keys( $out['all'] ) );
 		foreach ( $out['all'] as $name => $s ) {
@@ -362,12 +389,27 @@ class GuardNgin_Standard {
 				continue; // Another good value, or it has a point anyway.
 			}
 			// A safe one goes back by itself once. Who changes it again wants it so. One with "stays" never does.
-			$stays = 'safe' !== $c['all'][ $name ]['kind'] || ! empty( $c['all'][ $name ]['stays'] ) || isset( $was['back'][ $name ] );
+			$stays = ! $c['firm'] && ( 'safe' !== $c['all'][ $name ]['kind'] || ! empty( $c['all'][ $name ]['stays'] ) || isset( $was['back'][ $name ] ) );
 			if ( $stays ) {
 				$new['kept'][ $name ] = $is;
 			}
 			$new['moved'][ $name ] = array( 'old' => $was['seen'][ $name ], 'new' => $is, 'from' => $was['look'], 'to' => $sure ? $last : time(), 'sure' => $sure, 'stays' => $stays );
-			$say[]                 = self::moved( $c['all'][ $name ], $new['moved'][ $name ] );
+			$say[ $name ]          = self::moved( $c['all'][ $name ], $new['moved'][ $name ] );
+		}
+		if ( $c['firm'] ) {
+			$since          = time() - self::MONTH * DAY_IN_SECONDS;
+			$later          = static function ( $time ) use ( $since ) {
+				return $time > $since;
+			};
+			$say            = array_filter( $say, static function ( $name ) use ( $c ) {
+				return 'show' !== $c['all'][ $name ]['kind']; // That one does not go back.
+			}, ARRAY_FILTER_USE_KEY );
+			$new['changes'] = array_values( array_filter( $was['changes'], $later ) );
+			$say && $new['changes'][] = time();
+			$said           = array_filter( $was['said'], $later );
+			$say            = array_diff_key( $say, $said );
+			$new['said']    = $said + array_fill_keys( array_keys( $say ), time() );
+			$say && $say[]  = 'GuardNgin sets it back, and says it only once in ' . self::MONTH . ' days.';
 		}
 		foreach ( $new['moved'] as $name => $m ) {
 			if ( ! isset( $c['all'][ $name ] ) || $m['to'] < time() - self::DAYS * DAY_IN_SECONDS ) {
@@ -375,7 +417,7 @@ class GuardNgin_Standard {
 			}
 		}
 		self::save( $id, $new );
-		$say && GuardNgin_Events::add( 'plugin', self::FIX . $id . '-changed', 'info', 'Somebody changed settings of ' . $class::name() . ': ' . count( $say ), array( 'what' => implode( ' ', $say ) ) );
+		$say && GuardNgin_Events::add( 'plugin', self::FIX . $id . '-changed', 'info', 'Somebody changed settings of ' . $class::name() . ': ' . ( count( $say ) - ( $c['firm'] ? 1 : 0 ) ), array( 'what' => implode( ' ', $say ) ) );
 		return $new + $was;
 	}
 
@@ -433,7 +475,7 @@ class GuardNgin_Standard {
 	 * The points about one plugin, for a check.
 	 *
 	 * @param string $id Id.
-	 * @return array Items.
+	 * @return array Items. fact = it is only for our team, and the check makes no point of it.
 	 */
 	public static function points( $id ) {
 		$t = 'GuardNgin_Tools';
@@ -480,15 +522,15 @@ class GuardNgin_Standard {
 		$team = 'updraft' === $id ? array() : $note;
 		$last = $later ? 'The last try did not work: ' . $later['why'] . ' ' : '';
 		if ( $by['auto'] ) {
-			$many  = isset( $later['tries'] ) && $later['tries'] >= self::TRIES;
+			$many  = ! $c['firm'] && isset( $later['tries'] ) && $later['tries'] >= self::TRIES;
 			$own   = $class::point();
 			$own   = $own ? $own : array( 'Settings of ' . $name . ' that GuardNgin sets: ' . count( $by['auto'] ), ucfirst( $list( $by['auto'], true ) ) . '. It sets them in small steps, tests the website after each one, and goes back when something is not as before.' );
-			$out[] = $t::item( $fix, $many ? 'ask' : 'fix', $own[0], $last . $own[1], $fix ) + ( $many ? $team : array() );
+			$out[] = $t::item( $fix, $many ? 'ask' : 'fix', $own[0], $last . $own[1], $fix ) + ( $many ? $team : ( $c['firm'] ? $note : array() ) );
 		}
 		if ( $by['ask'] ) {
 			$out[] = $t::item( $fix . '-list', 'ask', 'Settings of ' . $name . ' that are not as in the standard: ' . count( $by['ask'] ), ( $by['auto'] ? '' : $last ) . 'Somebody else has set this plugin, so a person decides. The button sets them in small steps, tests the website after each one, and goes back when something is not as before. ' . $lines( $by['ask'] ), $fix ) + array( 'fixes' => array( $fix . '-keep' ) ) + $team;
 		}
-		if ( $c['state']['moved'] ) {
+		if ( $c['state']['moved'] && ! $c['firm'] ) {
 			$theirs = self::theirs( $c, $by );
 			$say    = array();
 			foreach ( $c['state']['moved'] as $n => $m ) {
@@ -520,7 +562,18 @@ class GuardNgin_Standard {
 		if ( $c['dark'] ) {
 			$out[] = $t::item( $fix . '-dark', 'info', 'Settings of ' . $name . ' that could not be read: ' . count( $c['dark'] ), $list( $c['dark'] ) . '. Nobody knows how they are set. Often this version of the plugin has another name for them.' ) + array( 'unknown' => 'never' ) + $note;
 		}
-		if ( ! $out && $c['is'] ) {
+		if ( $c['firm'] ) {
+			$n = count( $c['state']['changes'] );
+			foreach ( $out as $k => $i ) {
+				$out[ $k ] += $i['id'] === $fix ? array() : array( 'fact' => true );
+			}
+			if ( $n > self::MANY ) {
+				$out[] = $t::item( $fix . '-changed', 'info', 'Somebody, or another plugin, changes the settings of ' . $name . ' again and again: ' . $n, 'So often in ' . self::MONTH . ' days. GuardNgin sets them back with each check. What changes them? History says what was changed first.' ) + array( 'fact' => true );
+			}
+		}
+		if ( ! array_filter( $out, static function ( $i ) {
+			return empty( $i['fact'] );
+		} ) && $c['is'] ) {
 			$out[] = $t::item( $fix, 'ok', ucfirst( $name ) . ' is set as in the standard: ' . ( count( $c['is'] ) - count( $by['strict'] ) ) . ( 1 === count( $c['is'] ) - count( $by['strict'] ) ? ' setting' : ' settings' ), $by['strict'] ? 'Stricter than the standard, and it stays like that: ' . $list( $by['strict'] ) . '.' : '' );
 		}
 		return array_merge( $out, $class::also() );
@@ -1315,7 +1368,7 @@ class GuardNgin_Standard {
 		$stay        = '';
 		if ( $class && ! empty( $open['theirs'] ) ) {
 			$words = array_intersect_key( $class::settings(), array_flip( $open['theirs'] ) );
-			$stay  = ' Somebody has changed this in ' . $name . ' at the same time, and it stays like that: ' . implode( ', ', array_map( array( __CLASS__, 'words' ), $words ) ) . '.';
+			$stay  = ' Somebody has changed this in ' . $name . ' at the same time, and ' . ( $class::firm() ? 'the next check sets it again: ' : 'it stays like that: ' ) . implode( ', ', array_map( array( __CLASS__, 'words' ), $words ) ) . '.';
 			if ( ! $n && ! $open['bad'] && ! $why && ! $open['undo'] ) {
 				return array( 'ok' => true, 'message' => 'GuardNgin has changed nothing in ' . $name . '.' . $stay );
 			}
@@ -1351,8 +1404,10 @@ class GuardNgin_Standard {
 				return $r;
 			}
 		}
+		// Only put back what somebody had changed: History has said it, see watch().
+		$none = $class && $class::firm() && $open['auto'] && ! $open['bad'] && ! $why && ! $stay && isset( $keep['back'] ) && ! array_diff_key( $new, $keep['back'] ) && ! array_diff_key( $new, $state['moved'] );
 		// What was set before a stop stays, and it has its Undo.
-		return array( 'ok' => true, 'message' => $say, 'old' => $old, 'new' => $new );
+		return array( 'ok' => true, 'message' => $say, 'old' => $old, 'new' => $new ) + ( $none ? array( 'none' => true ) : array() );
 	}
 
 	/**

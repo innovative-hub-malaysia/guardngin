@@ -196,7 +196,7 @@ class GuardNgin_Output_Fix {
 		}
 		if ( 'still' === $what ) {
 			// Only parts of the page. The styles of Divi have this name too, sometimes in the page and sometimes in a file.
-			return (int) preg_match_all( '~\sclass\s*=\s*["\'][^"\']*\bet_animated\b~', $html );
+			return (int) preg_match_all( '~\sclass\s*=\s*(?:["\'][^"\']*)?\bet_animated\b~i', $html );
 		}
 		return 'https' === $what ? count( GuardNgin_Output::plain( $html )['own'] ) : GuardNgin_Output::waiting( $html );
 	}

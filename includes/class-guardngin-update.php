@@ -642,7 +642,12 @@ class GuardNgin_Update {
 			return 'the new version cannot be saved, the disk can be full';
 		}
 		$night = 'night' === $job['by'];
-		if ( $night && ! GuardNgin_Update_Plan::is_home( $now['package'] ) && ( empty( $job['hole'] ) || ! GuardNgin_Update_Holes::is_maker( $job['name'], $now['package'] ) ) ) { // maker: lane 157.
+		// lane less-notices: our own plugin comes from our own place, and our signature says so. Also after a click.
+		$vault = 'plugin' === $job['kind'] && GuardNgin_Way_Home::is_vault( $job['name'] );
+		if ( $vault && ! GuardNgin_Vault_Install::is_ours( $to, $job['name'], $job['to'], $now['package'] ) ) {
+			return function_exists( 'hash_file' ) ? 'its package is not signed with the key of its maker' : 'the hosting company has switched off hash_file() in PHP, so nothing can prove its package';
+		}
+		if ( $night && ! $vault && ! GuardNgin_Update_Plan::is_home( $now['package'] ) && ( empty( $job['hole'] ) || ! GuardNgin_Update_Holes::is_maker( $job['name'], $now['package'] ) ) ) { // maker: lane 157.
 			return 'its package does not come from wordpress.org any more';
 		}
 		if ( $night && ! GuardNgin_Update_Plan::same_package( $job, (int) filesize( $to ) ) ) {

@@ -118,13 +118,11 @@ rule 1: includes/class-guardngin-backup-new.php start > GuardNgin_Check_Backup
 rule 1: includes/class-guardngin-backup-new.php start > GuardNgin_Runner
 rule 1: includes/class-guardngin-backup-new.php start > GuardNgin_Schedule
 rule 1: includes/class-guardngin-backup-new.php sweep > GuardNgin_Runner
-rule 1: includes/class-guardngin-backup-old.php files > GuardNgin_Check_Backup
-rule 1: includes/class-guardngin-backup-old.php files > GuardNgin_Runner
-rule 1: includes/class-guardngin-backup-old.php points > GuardNgin_Check_Backup
-rule 1: includes/class-guardngin-backup-old.php points > GuardNgin_Runner
+rule 1: includes/class-guardngin-backup-old.php why_not > GuardNgin_Check_Backup
+rule 1: includes/class-guardngin-backup-old.php why_not > GuardNgin_Runner
 rule 1: includes/class-guardngin-backup-space.php first > GuardNgin_Check_Backup
 rule 1: includes/class-guardngin-backup-space.php first > GuardNgin_Runner
-rule 1: includes/class-guardngin-backup-space.php first > GuardNgin_Schedule
+rule 1: includes/class-guardngin-backup-space.php night > GuardNgin_Schedule
 rule 1: includes/class-guardngin-backup-space.php lack > GuardNgin_Check_Backup
 rule 1: includes/class-guardngin-backup-space.php lack > GuardNgin_Runner
 rule 1: includes/class-guardngin-backup-space.php look > GuardNgin_Check_Backup
@@ -616,6 +614,7 @@ rule 1: includes/class-guardngin-standard-rocket.php unseen > GuardNgin_Fixes
 rule 1: includes/class-guardngin-standard-timer.php fetch_fonts > GuardNgin_Schedule
 rule 1: includes/class-guardngin-standard-timer.php go_on > GuardNgin_Schedule
 rule 1: includes/class-guardngin-standard-updraft.php soon > GuardNgin_Fixes
+rule 1: includes/class-guardngin-standard-updraft.php zone > GuardNgin_Schedule
 rule 1: includes/class-guardngin-standard.php at_once > GuardNgin_Fixes
 rule 1: includes/class-guardngin-standard.php by_hand > GuardNgin_Runner
 rule 1: includes/class-guardngin-standard.php go_on > GuardNgin_Fixes

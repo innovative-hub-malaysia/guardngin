@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-backup-smaller.php';
+
 /**
  * Class GuardNgin_Backup_New
  */
@@ -53,7 +55,15 @@ class GuardNgin_Backup_New {
 	const SPLIT = 'updraft_split_every';
 	const USUAL = 400;
 
-	/** A larger backup gets zip files of 50 MB and not of 25, so that they do not become too many. */
+	/** MB: the standard. */
+	const ZIP = 50;
+
+	/** MB, where two runs of UpdraftPlus wrote at the same time, and the option that remembers it. So the line in History begins that says it. */
+	const LESS  = 25;
+	const SMALL = 'guardngin_backup_zip';
+	const SAYS  = 'GuardNgin sets the largest size of a zip file in a backup from ';
+
+	/** A larger backup keeps zip files of 50 MB, so that they do not become too many. */
 	const MANY = 5 * GB_IN_BYTES;
 	// end of lane whole.
 
@@ -150,7 +160,7 @@ class GuardNgin_Backup_New {
 	 *
 	 * @return bool
 	 */
-	private static function can() {
+	public static function can() {
 		return has_action( self::CALL ) && is_callable( array( 'UpdraftPlus_Backup_History', 'get_history' ) ) && is_callable( array( 'UpdraftPlus_Backup_History', 'save_history' ) );
 	}
 
@@ -383,7 +393,7 @@ class GuardNgin_Backup_New {
 	 * @param int[] $times Times.
 	 * @return bool Were the marks kept?
 	 */
-	private static function keep( $times ) {
+	public static function keep( $times ) {
 		if ( ! $times ) {
 			return true;
 		}
@@ -406,7 +416,7 @@ class GuardNgin_Backup_New {
 	 *
 	 * @param int[] $times Times.
 	 */
-	private static function let_go( $times ) {
+	public static function let_go( $times ) {
 		if ( ! $times || ! self::can() ) {
 			return;
 		}
@@ -426,6 +436,7 @@ class GuardNgin_Backup_New {
 	 * many it keeps. While UpdraftPlus is working on it the marks stay: that backup could push out the last good one.
 	 */
 	public static function release() {
+		GuardNgin_Backup_Smaller::release();
 		$s = self::state();
 		if ( ! $s ) {
 			return;
@@ -450,7 +461,8 @@ class GuardNgin_Backup_New {
 	}
 
 	/**
-	 * lane whole: is the newest backup no good one, as far as GuardNgin has looked?
+	 * lane whole: is the newest backup no good one, as far as GuardNgin has looked? Damaged, or its run died and parts are missing. Not one that
+	 * is only half a backup because files and database have two schedules.
 	 *
 	 * @param bool $lost  Only when files of the website are missing in it.
 	 * @param int  $since Only when it is not older than this.
@@ -460,13 +472,39 @@ class GuardNgin_Backup_New {
 		GuardNgin_Runner::load( 'backup' );
 		$sets = GuardNgin_Check_Backup::sets();
 		$set  = current( $sets ); // The newest one comes first.
-		return $set && ( $set['names']['lost'] || ( ! $lost && $set['wrong'] ) ) && key( $sets ) >= $since;
+		return $set && ( $set['names']['lost'] || ( ! $lost && ! $set['complete'] && ! GuardNgin_Backup_Space::half( $set ) ) ) && key( $sets ) >= $since;
+	}
+
+	/**
+	 * How large may a zip be, in MB? The standard, or the small one where GuardNgin has found a reason for it.
+	 *
+	 * @return int
+	 */
+	public static function split() {
+		return max( defined( 'UPDRAFTPLUS_SPLIT_MIN' ) ? (int) UPDRAFTPLUS_SPLIT_MIN : 0, get_option( self::SMALL ) || self::was_small() ? self::LESS : self::ZIP );
+	}
+
+	/**
+	 * Before 1.7.3 only a line in History said that the small number is from GuardNgin.
+	 *
+	 * @return bool
+	 */
+	private static function was_small() {
+		if ( self::LESS !== (int) GuardNgin_Lock::fresh( self::SPLIT, self::USUAL ) ) {
+			return false;
+		}
+		foreach ( GuardNgin_Events::all( 0, 0 ) as $e ) {
+			if ( isset( $e['title'] ) && 0 === strpos( $e['title'], self::SAYS ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
 	 * lane whole: two runs of UpdraftPlus wrote at the same time. It starts a new run when the one before gives no sign, and there is no sign while
 	 * a zip is closed: PHP writes the whole zip once more for each portion. Nothing else in UpdraftPlus limits that, only the size of a zip. So
-	 * smaller ones, as its own setting says it. GuardNgin never takes the number back, and a person can change it.
+	 * smaller ones, as its own setting says it.
 	 */
 	private static function smaller() {
 		$sets = GuardNgin_Check_Backup::sets();
@@ -475,20 +513,21 @@ class GuardNgin_Backup_New {
 			return;
 		}
 		$is = (int) GuardNgin_Lock::fresh( self::SPLIT, self::USUAL );
-		$to = max( defined( 'UPDRAFTPLUS_SPLIT_MIN' ) ? (int) UPDRAFTPLUS_SPLIT_MIN : 0, current( $sets )['size'] > self::MANY ? 50 : 25 );
+		current( $sets )['size'] > self::MANY || update_option( self::SMALL, 1, false ); // First the note: the standard is the small one now.
+		$to = self::split();
 		if ( $is <= $to ) {
 			return;
 		}
 		// First the line: when PHP is killed in between, the next try says it again, and never is there a change without a line.
-		GuardNgin_Events::add( 'fix', self::FIX, 'info', 'GuardNgin sets the largest size of a zip file in a backup from ' . $is . ' MB to ' . $to . ' MB. Two runs of UpdraftPlus wrote at the same time, and that happens when a large zip takes long. The number is in UpdraftPlus > Settings.', array( 'ok' => true ) );
+		GuardNgin_Events::add( 'fix', self::FIX, 'info', self::SAYS . $is . ' MB to ' . $to . ' MB. Two runs of UpdraftPlus wrote at the same time, and that happens when a large zip takes long. The number is in UpdraftPlus > Settings.', array( 'ok' => true ) );
 		update_option( self::SPLIT, $to );
 	}
 
 	/**
 	 * lane whole: the newest backup is no good one. Then the last good one stays, also when UpdraftPlus is told to keep only a few, or when no new
-	 * one can start. The mark goes with the next good backup, see opened().
+	 * one can start. The mark goes with the next good backup, see opened(). Asked in each check, and right before UpdraftPlus begins.
 	 */
-	private static function hold() {
+	public static function hold() {
 		if ( GuardNgin_Runner::readonly() || ! self::can() || self::is_running() || ! self::is_last_bad() ) {
 			return;
 		}
@@ -509,6 +548,7 @@ class GuardNgin_Backup_New {
 	 */
 	public static function look() {
 		self::sweep();
+		GuardNgin_Runner::readonly() || get_option( self::SMALL ) || ! self::was_small() || update_option( self::SMALL, 1, false ); // History does not keep its lines for ever.
 		self::hold(); // lane whole
 		$s = self::state();
 		if ( ! $s || $s['end'] || GuardNgin_Runner::readonly() || time() < $s['time'] + self::WAIT || GuardNgin_Check_Backup::last_complete() > $s['was'] ) {

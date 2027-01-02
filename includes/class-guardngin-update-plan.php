@@ -2,7 +2,7 @@
 /**
  * Which update is made by itself, and when? One table of rules, see decide(). Nothing is updated here.
  *
- * The switch is off at the beginning. The owner decides website by website: "wp guardngin updates on".
+ * The switch is on, until a person says no on a website: "wp guardngin updates off".
  *
  * @package GuardNgin
  */
@@ -184,11 +184,16 @@ class GuardNgin_Update_Plan {
 	 */
 	public static function settings() {
 		$all = GuardNgin_Lock::fresh( self::OPTION, array() ); // lane 157: fresh, so that nobody writes an old switch back.
-		return ( is_array( $all ) ? $all : array() ) + array( 'auto' => 0, 'since' => 0, 'days' => array(), 'common' => 1 );
+		$auto = GuardNgin_Way_Home::is_auto( $all ) ? 1 : 0; // lane less-notices: on, until a person says no.
+		$all  = ( is_array( $all ) ? $all : array() ) + array( 'since' => 0, 'days' => array(), 'common' => 1 );
+
+		$all['since'] = isset( $all['on'] ) ? 0 : $all['since'];
+		$all['auto']  = $auto;
+		return $all;
 	}
 
 	/**
-	 * Does this website update by itself? Off until a person switches it on.
+	 * Does this website update by itself? On until a person switches it off: the owner has decided that for all websites (2027-01-02).
 	 *
 	 * @return bool
 	 */
@@ -202,7 +207,7 @@ class GuardNgin_Update_Plan {
 	 * @param bool $on On?
 	 */
 	public static function turn( $on ) {
-		if ( self::is_on() === (bool) $on ) {
+		if ( self::is_on() === (bool) $on && self::settings()['since'] ) {
 			return;
 		}
 		update_option( self::OPTION, array( 'auto' => $on ? 1 : 0, 'since' => time() ) + array_diff_key( self::settings(), array( 'on' => 1 ) ), false );
@@ -327,13 +332,13 @@ class GuardNgin_Update_Plan {
 	/**
 	 * The rules. Everything that they need comes in, so that they can be tried one by one.
 	 *
-	 * @param array $x    own, alone (one file without a folder), refused (why it cannot be installed), paid, bad (why it did not work
+	 * @param array $x    vault (is it Form Vault?), own, alone (one file without a folder), refused (why it cannot be installed), paid, bad (why it did not work
 	 *                    here), unfit (why it does not fit the other plugins), source (see source()), folder, title, from, to, tried (why it did
 	 *                    not begin in the last night),
 	 *                    hole (does it close a known hole?), since (time since when this version is known), behind (time since when
 	 *                    the installed one is not the newest), unready (so often its own work after the update was not ready in time), goal (is the version that closes the hole known? See GuardNgin_Update_Holes::state()),
 	 *                    older (why it waits for a backup with the last change of the plugin, see GuardNgin_Update_Holes::older()).
-	 * @param array $site on, network, blocked (why there is no way back here), shop (name of the plugin that makes it one), day (name of a day without updates), made
+	 * @param array $site backup (why there is none yet on a new website), mine (name of a day without updates that a person has set), on, network, blocked (why there is no way back here), shop (name of the plugin that makes it one), day (name of a day without updates), made
 	 *                    (normal updates of this night), stop (too many did not work tonight), now, holes (see GuardNgin_Update_Holes::gate()).
 	 * @return array how: own, cannot, paid, bad, click, wait or auto. why: end of a sentence. from: time when it can start, for wait.
 	 */
@@ -368,6 +373,9 @@ class GuardNgin_Update_Plan {
 		}
 		if ( '' !== $x['unfit'] ) {
 			return $say( 'click', $x['unfit'] );
+		}
+		if ( ! empty( $x['vault'] ) ) {
+			return self::vault( $x, $site );
 		}
 		if ( 'changed' === $x['source'] ) {
 			return $say( 'click', GuardNgin_Update_Same::WHY['changed'] );
@@ -429,6 +437,9 @@ class GuardNgin_Update_Plan {
 		if ( $x['hole'] ) { // Before the days of DAYS, on purpose. A day that a person has set is in $site['holes'], and nights() shares them out.
 			return $say( 'auto', 'it closes a known security hole' );
 		}
+		if ( ! empty( $site['backup'] ) ) { // lane less-notices.
+			return $say( 'wait', 'GuardNgin needs a first complete backup of this website: ' . $site['backup'], $site['now'] + DAY_IN_SECONDS );
+		}
 		if ( '' !== $site['day'] ) {
 			return $say( 'wait', 'of a day without updates: ' . $site['day'], $site['now'] + DAY_IN_SECONDS );
 		}
@@ -443,6 +454,76 @@ class GuardNgin_Update_Plan {
 			return $say( 'wait', 'there are not more than ' . self::A_NIGHT . ' updates in one night', $site['now'] + DAY_IN_SECONDS );
 		}
 		return $say( 'auto' );
+	}
+
+	/**
+	 * Lane less-notices. The same for Form Vault. It belongs to GuardNgin, and every version of it was tried with GuardNgin: so it needs no switch and
+	 * no 7 days, and a shop gets it too. What speaks against any change at this moment counts for it as well.
+	 *
+	 * @param array $x    See decide().
+	 * @param array $site See decide().
+	 * @return array See decide().
+	 */
+	private static function vault( $x, $site ) {
+		$say = static function ( $how, $why, $from = 0 ) {
+			return array( 'how' => $how, 'why' => $why, 'from' => $from );
+		};
+		$day = $site['now'] + DAY_IN_SECONDS;
+		if ( $site['network'] ) {
+			return $say( 'own', 'WordPress installs it by itself, with a way back' );
+		}
+		if ( '' !== GuardNgin_Vault_Link::no_updates() ) {
+			return $say( 'click', GuardNgin_Vault_Link::no_updates() );
+		}
+		if ( ! empty( $x['slow'] ) ) {
+			return $say( 'wait', 'the website was too slow to test it. GuardNgin tries again after 7 days', $x['slow'] );
+		}
+		if ( ! empty( $site['slow'] ) ) {
+			return $say( 'wait', 'the website was slow in the last night', $day );
+		}
+		if ( $x['tried'] ) {
+			return $say( 'wait', $x['tried'], $day );
+		}
+		if ( $site['stop'] ) {
+			return $say( 'wait', 'other updates did not work in the last night', $day );
+		}
+		if ( ! empty( $site['mine'] ) ) {
+			return $say( 'wait', 'a person has set a day without updates: ' . $site['mine'], $day );
+		}
+		if ( ! empty( $site['big'] ) ) {
+			return $say( 'wait', $site['big'] . ' less than 12 hours ago, and one night belongs to one big change', $day );
+		}
+		return $say( 'auto', 'it belongs to GuardNgin' );
+	}
+
+	/**
+	 * Lane less-notices: has Form Vault a new version? Then the night has work, also when everything else is switched off.
+	 *
+	 * @return bool
+	 */
+	public static function has_vault() {
+		$all = get_site_transient( 'update_plugins' );
+		return ! is_multisite() && array() !== array_filter( array_keys( isset( $all->response ) ? (array) $all->response : array() ), array( 'GuardNgin_Way_Home', 'is_vault' ) );
+	}
+
+	/**
+	 * Lane less-notices: updates by themselves are on from the first day. So that a website does not change before anything of it is saved, the
+	 * normal ones wait for the first complete backup. After that each update has its own way back, as before, and this is not asked any more.
+	 *
+	 * @return string Why there is none, to stand behind a colon. Empty = there was one.
+	 */
+	private static function first_backup() {
+		$all = self::settings();
+		if ( ! empty( $all['backed'] ) || ! self::is_on() ) {
+			return '';
+		}
+		$why  = '';
+		$time = GuardNgin_Goes::newest( $why );
+		if ( ! $time ) {
+			return $why;
+		}
+		update_option( self::OPTION, array( 'backed' => $time ) + self::settings(), false );
+		return '';
 	}
 
 	/**
@@ -463,6 +544,8 @@ class GuardNgin_Update_Plan {
 		}
 		return array(
 			'on'      => self::is_on(),
+			'backup'  => self::first_backup(), // lane less-notices.
+			'mine'    => self::no_day( (array) self::settings()['days'], ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Schedule::here() )->format( 'Y-m-d' ) ), // lane less-notices.
 			'network' => is_multisite(),
 			'blocked' => self::blocked(),
 			'shop'    => self::shop(),
@@ -794,7 +877,8 @@ class GuardNgin_Update_Plan {
 					'title'   => $offer['title'],
 					'from'    => $offer['from'],
 					'to'      => $offer['to'],
-					'own'     => in_array( $name, GuardNgin_Way_Home::OWN, true ),
+					'own'     => GUARDNGIN_BASENAME === $name,
+					'vault'   => GuardNgin_Way_Home::is_vault( $name ), // lane less-notices.
 					'alone'   => $alone,
 					'source'  => $maker ? 'maker' : self::source( $kind, (array) $raw, $org, $same ),
 					'what'    => $same ? $same['what'] : '',
@@ -834,7 +918,7 @@ class GuardNgin_Update_Plan {
 	 */
 	public static function next() {
 		$last = null;
-		foreach ( self::is_on() || GuardNgin_Update_Holes::at_work() ? self::all() : array() as $x ) {
+		foreach ( self::is_on() || GuardNgin_Update_Holes::at_work() || self::has_vault() ? self::all() : array() as $x ) {
 			if ( 'auto' !== $x['how'] ) {
 				continue;
 			}

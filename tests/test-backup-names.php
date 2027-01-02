@@ -556,21 +556,17 @@ group( 'backup names: fewer copies never while the newest one is bad', static fu
 		$time = max( array_keys( $list ) );
 		update_option( GuardNgin_Backup_Names::STATE, array( 'sets' => array( $time => array( 'id' => $id->invoke( null, $list[ $time ] ), 'parts' => array( 'uploads' => array( 'end' => true, 'n' => $n, 'bytes' => $n, 'late' => 0, 'where' => '', 'twins' => 0 ) ), 'dark' => '' ) ), 'work' => array() ) );
 	};
+	// Since 2 January 2027 there is no going down step by step any more: what fits is set at once, and that is 2 here.
 	$run = static function ( $n ) use ( $note ) {
-		bsp_eight( array( 1 => 100, 8 => 90 ) );
+		bsp_four( array( 1 => 100, 15 => 90 ) );
 		$note( $n );
-		bsp_cpanel_mb( 10000, 8600 );
+		bsp_cpanel_mb( 10000, 8800 );
 		bsp_week();
-		bsp_night();
-		bsp_hours( 13 );
-		$note( $n );
-		bsp_cpanel_mb( 10000, 8600, 0.01 );
-		GuardNgin_Backup_Space::look( null, true );
 		bsp_night();
 		return bsp_keeps();
 	};
-	same( 'the newest one is good: one step down', array( '6', '6' ), $run( 0 ) );
-	same( 'files are missing in it: the number stays', array( '8', '8' ), $run( 500 ) );
+	same( 'the newest one is good: only as many as fit', array( '2', '2' ), $run( 0 ) );
+	same( 'files are missing in it: the number stays', array( '4', '4' ), $run( 500 ) );
 } );
 
 group( 'backup names: half compared', static function () {

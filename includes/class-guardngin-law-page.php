@@ -81,7 +81,7 @@ class GuardNgin_Law_Page {
 		foreach ( array( 'script', 'style', 'noscript', 'template', 'svg', 'select', 'head' ) as $tag ) {
 			$clean = self::without( $clean, $tag );
 		}
-		$clean = self::tidy( $clean );
+		$clean = GuardNgin_Attribute::plain( self::tidy( $clean ) ); // All patterns below find an attribute, however it is written.
 		$at    = self::foot( $clean );
 		$text  = self::ends( self::text( $clean ) );
 		if ( null === $text ) {
@@ -100,7 +100,7 @@ class GuardNgin_Law_Page {
 			'forms'    => self::forms( $clean, $at ),
 			'trackers' => self::trackers( $html ),
 			'frames'   => array_values( array_unique( self::frames( $html ) ) ),
-			'others'   => self::others( self::tidy( $html ) ),
+			'others'   => self::others( GuardNgin_Attribute::plain( self::tidy( $html ) ) ),
 			'widget'   => 1 === preg_match( '~gtranslate|google_translate_element|translate\.google\.com/translate_a|weglot~i', $html ),
 			'buy'      => 1 === preg_match( self::BUY, $clean ),
 		);
@@ -117,7 +117,7 @@ class GuardNgin_Law_Page {
 		foreach ( array( 'script', 'style', 'noscript', 'template', 'head' ) as $tag ) {
 			$clean = self::without( $clean, $tag );
 		}
-		return 1 === preg_match( self::BUY, $clean );
+		return 1 === preg_match( self::BUY, GuardNgin_Attribute::plain( $clean ) );
 	}
 
 	/**
@@ -343,8 +343,9 @@ class GuardNgin_Law_Page {
 		$out = array();
 		preg_match_all( '~<(?:a|link)\b[^>]*\bhreflang=[^>]*>~i', $html, $m );
 		foreach ( $m[0] as $tag ) {
-			if ( preg_match( '~\bhreflang=["\']([a-z]{2})\b~i', $tag, $l ) && preg_match( '~\bhref=["\']([^"\']+)~i', $tag, $h ) ) {
-				$out += array( strtolower( $l[1] ) => html_entity_decode( $h[1], ENT_QUOTES, 'UTF-8' ) );
+			$href = (string) GuardNgin_Attribute::get( $tag, 'href' );
+			if ( '' !== $href && preg_match( '~^([a-z]{2})\b~i', (string) GuardNgin_Attribute::get( $tag, 'hreflang' ), $l ) ) {
+				$out += array( strtolower( $l[1] ) => $href );
 			}
 		}
 		return $out;
@@ -364,7 +365,8 @@ class GuardNgin_Law_Page {
 		foreach ( self::some( self::tags( $low, 'a' ), self::LINKS ) as $at ) {
 			$from = strpos( $low, '>', $at ) + 1;
 			$tag  = substr( $html, $at, min( 5000, $from - $at ) );
-			if ( ! preg_match( '~\shref=(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))~i', $tag, $href ) ) {
+			$href = GuardNgin_Attribute::get( $tag, 'href' );
+			if ( null === $href ) {
 				continue;
 			}
 			// The next "</a", looked for again only when it is behind us.
@@ -374,7 +376,7 @@ class GuardNgin_Law_Page {
 			if ( '' === $text && preg_match( '~\b(?:aria-label|title|alt)=["\']([^"\']+)~i', $tag . ( false === $end ? '' : $in ), $t ) ) {
 				$text = $t[1];
 			}
-			$out[] = array( 'href' => html_entity_decode( trim( substr( end( $href ), 0, 2000 ) ), ENT_QUOTES, 'UTF-8' ), 'text' => str_replace( "\n", ' ', $text ), 'foot' => null !== $foot && $at >= $foot );
+			$out[] = array( 'href' => self::whole( substr( $href, 0, 2000 ) ), 'text' => str_replace( "\n", ' ', $text ), 'foot' => null !== $foot && $at >= $foot );
 		}
 		return $out;
 	}

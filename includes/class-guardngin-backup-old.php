@@ -1,10 +1,19 @@
 <?php
 /**
  * Old files in the folder of UpdraftPlus that it does not list any more, such as backups from before its list was lost. It never deletes
- * them, and nobody sees them. Some websites have gigabytes of them, from years ago.
+ * them, and nobody sees them. Some websites have them from years ago.
  *
- * GuardNgin shows them with their names, dates and sizes, and a person deletes them with one click. Never by itself: an old backup can
- * be the only copy of something.
+ * GuardNgin deletes them by itself as soon as they are of no use any more. There is no copy of them and no Undo, so every rule below has to
+ * say yes, for all files together and once more right before each file:
+ * - the newest backup in the list has the database, the plugins, the themes and the uploads, GuardNgin has opened it, and nothing is wrong with it,
+ * - no backup and no restore is running, and GuardNgin does not suspect a break-in: then an old file can be evidence,
+ * - the folder is one of this website, and not one that it shares with a copy of itself,
+ * - the file has exactly a name that UpdraftPlus gives, with the name of this website as it stands in the files of the list,
+ * - it is a file and no link, its backup is not in the list, and it is older than the oldest one there and older than 30 days,
+ * - it is from more than 90 days before GuardNgin came. The last state from before its clean-up is often there only once.
+ * Backups of other plugins have other names. They stay.
+ *
+ * When a rule says no, the files stay, and only our team reads why.
  *
  * @package GuardNgin
  */
@@ -16,149 +25,288 @@ defined( 'ABSPATH' ) || exit;
  */
 class GuardNgin_Backup_Old {
 
-	/** The point, and its button. */
+	/** The line in History, and the fact for our team. */
 	const ID = 'backup-old-files';
 
-	/** Option: the files that a person has read about: name => size, time. Only these are deleted. */
-	const SHOWN = 'guardngin_backup_old';
+	/**
+	 * Option, only there while files are deleted: time, files (name => size, time). When PHP is killed in the middle, the next check reads in it
+	 * what was deleted already. Before 1.7.3 the files that a person had read about were in it, without these two names.
+	 */
+	const PLAN = 'guardngin_backup_old';
 
 	/** Days. A younger file can belong to a backup that is not in the list yet. */
 	const AGE = 30;
 
-	/** So many backups are shown at a time, the oldest first. */
-	const MOST = 20;
+	/**
+	 * Days before GuardNgin came, and the day of its first version. No website had it before that day. What GuardNgin knows of its own first day
+	 * can be too late: old lines of History go, and it can have been deleted and installed again. So the earlier one of both counts.
+	 */
+	const BEFORE = 90;
+	const BORN   = '2026-12-30';
 
-	/** How UpdraftPlus names its files: time, name of the website, code of the backup, part, number. */
-	const NAME = '~^(backup_(\d{4})-(\d\d)-(\d\d)-\d{4}_.*_([0-9a-f]{12}))-([a-z\-]+?)(\d*)(?:\.(?:zip|gz|gz\.crypt))$~iD';
+	/** So many files at a time, the oldest first, and so many seconds. The next check goes on. */
+	const MOST    = 200;
+	const SECONDS = 5;
+
+	/** All of them must be in the newest backup. The other files of wp-content are only in it where they are needed: GuardNgin_Standard_Updraft. */
+	const PARTS = array( 'db', 'plugins', 'themes', 'uploads' );
+
+	/** How UpdraftPlus names its files: time, name of the website, code of the backup, part, number. Nothing else, and small letters. */
+	const NAME = '~^backup_(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)_([^/\\\\]{1,100})_([0-9a-f]{12})-(?:(?:plugins|themes|uploads|others|mu-plugins|wpcore|more)\d{0,4}\.zip|db\d{0,3}\.gz(?:\.crypt)?)$~D';
+
+	/** For tests: is called with the name of each file, before the last questions and right after it is gone. @var callable|null */
+	public static $pause = null;
+
+	/** The newest backup in the list has to be opened first. That is no fact for our team: the next check does it. */
+	const LATER = 'later';
 
 	/**
-	 * The files, as they are now.
+	 * Is there something to delete, and does nothing stop it? GuardNgin_Fixes::old_backups() asks it, at the end of the repairs of a round.
 	 *
-	 * @return array Name => size, time, part, set (name of its backup without the part). The oldest first. Empty also when nobody can say what
-	 *               is old: then no list of UpdraftPlus is there to compare with.
+	 * @return bool
+	 */
+	public static function waits() {
+		return '' === self::why_not() && self::files();
+	}
+
+	/** The work has its line in History. */
+	public static function done() {
+		delete_option( self::PLAN );
+		GuardNgin_Backup_Space::again();
+	}
+
+	/**
+	 * The note of files that are deleted at the moment.
+	 *
+	 * @return array Empty = there is none. See PLAN.
+	 */
+	public static function plan() {
+		$is = GuardNgin_Lock::fresh( self::PLAN );
+		return isset( $is['time'], $is['files'] ) && is_array( $is['files'] ) ? $is : array();
+	}
+
+	/**
+	 * The fix: delete the files, and count also those that a killed request has deleted.
+	 *
+	 * @return array ok, message. none = there was nothing to do.
+	 */
+	public static function delete() {
+		$none = array( 'ok' => false, 'none' => true, 'message' => 'Nothing was deleted.' );
+		$plan = self::plan();
+		$can  = '' === self::why_not();
+		if ( ! $plan ) {
+			$plan = array( 'time' => time(), 'files' => $can ? array_slice( self::files(), 0, self::MOST, true ) : array() );
+			// First the note: what is gone after this is counted, also when PHP is killed.
+			$plan['files'] && update_option( self::PLAN, $plan, false );
+			if ( ! $plan['files'] || self::plan() !== $plan ) {
+				return $none; // Nothing is old, or the database did not take the note.
+			}
+		}
+		$until = microtime( true ) + self::SECONDS;
+		$gone  = array();
+		$stop  = ! $can;
+		foreach ( $plan['files'] as $name => $f ) {
+			$file = self::folder() . '/' . $name;
+			clearstatcache( true, $file );
+			if ( ! GuardNgin_Sight::gone( $file ) ) {
+				self::$pause && call_user_func( self::$pause, $name );
+				// Everything once more, with what is in the database at this moment.
+				if ( $stop || microtime( true ) > $until || '' !== self::why_not() ) {
+					$stop = true;
+					continue;
+				}
+				$now = self::files();
+				if ( ! isset( $now[ $name ] ) || $now[ $name ] !== $f ) {
+					continue; // It is listed again, or it is another file now.
+				}
+				@unlink( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- not wp_delete_file(): a plugin can change the name there.
+				clearstatcache( true, $file );
+				self::$pause && call_user_func( self::$pause, '' );
+			}
+			if ( GuardNgin_Sight::gone( $file ) ) {
+				$gone[ $name ] = $f[0];
+			}
+		}
+		if ( ! $gone ) {
+			return $none;
+		}
+		$n     = count( $gone );
+		$first = self::day( (string) key( $gone ) );
+		end( $gone );
+		$last = self::day( (string) key( $gone ) );
+		$new  = '' === self::why_not() ? max( array_keys( self::listed() ) ) : 0;
+		return array( 'ok' => true, 'message' => 'Deleted ' . $n . ( 1 === $n ? ' old backup file, ' : ' old backup files, ' ) . GuardNgin_Tools::mb( array_sum( $gone ) ) . ', from ' . ( $first === $last ? $first : $first . ' to ' . $last ) . '. UpdraftPlus did not list ' . ( 1 === $n ? 'it' : 'them' ) . ' any more.' . ( $new ? ' The newest complete backup is from ' . wp_date( 'j F Y', $new ) . ' and stays.' : '' ) );
+	}
+
+	/**
+	 * What stops everything? Asked before the work, and again right before each file.
+	 *
+	 * @return string For our team. LATER = the next check knows more. Empty = nothing.
+	 */
+	private static function why_not() {
+		GuardNgin_Runner::load( 'backup' );
+		if ( is_multisite() ) {
+			return 'This is a network of websites.';
+		}
+		if ( ! GuardNgin_Sight::can( 'filesize', 'filemtime', 'realpath', 'unlink' ) || '' === self::folder() ) {
+			return 'The folder of the backups is not in the folder wp-content of this website, or PHP may not look at it.';
+		}
+		if ( ! GuardNgin_Sight::ask( 'is_writable', self::folder() ) ) {
+			return 'PHP may not delete anything in the folder of the backups.';
+		}
+		$list = self::listed();
+		$sets = GuardNgin_Check_Backup::sets();
+		$new  = $list ? max( array_keys( $list ) ) : 0;
+		if ( ! $new || ! isset( $sets[ $new ] ) ) {
+			return 'UpdraftPlus lists no backup, so these can be the only ones.';
+		}
+		foreach ( self::PARTS as $part ) {
+			if ( empty( $list[ $new ][ $part ] ) ) {
+				return 'The newest backup does not have all parts.';
+			}
+		}
+		if ( ! $sets[ $new ]['complete'] || $sets[ $new ]['dark'] || $sets[ $new ]['wrong'] || $sets[ $new ]['names']['lost'] ) {
+			return 'The newest backup is not complete.';
+		}
+		if ( $sets[ $new ]['names']['open'] ) {
+			return self::LATER;
+		}
+		$look = get_option( GuardNgin_Backup_Look::STATE );
+		if ( ! isset( $look['time'], $look['items'] ) || $look['time'] !== $new ) {
+			return self::LATER;
+		}
+		if ( 'ok' !== implode( array_column( wp_list_filter( $look['items'], array( 'id' => 'backup-opens' ) ), 'status' ) ) ) {
+			return 'GuardNgin could not open the whole newest backup.';
+		}
+		GuardNgin_Lock::fresh( 'cron' );
+		if ( GuardNgin_Backup_New::is_running() ) {
+			return self::LATER;
+		}
+		if ( GuardNgin_Lock::fresh( 'updraft_restore_in_progress' ) ) {
+			return 'UpdraftPlus is bringing a backup back, or it stopped in the middle of that.';
+		}
+		$alarm = GuardNgin_Clean_Proof::alarm( true );
+		return GuardNgin_Clean_Proof::UNKNOWN === $alarm ? self::LATER : $alarm;
+	}
+
+	/**
+	 * The list of UpdraftPlus, as it is in the database now.
+	 *
+	 * @return array Time => entry.
+	 */
+	private static function listed() {
+		$list = GuardNgin_Lock::fresh( 'updraft_backup_history' );
+		$out  = array();
+		foreach ( is_array( $list ) ? $list : array() as $time => $b ) {
+			is_numeric( $time ) && is_array( $b ) && $out[ (int) $time ] = $b;
+		}
+		return $out;
+	}
+
+	/**
+	 * The folder of the backups, when it belongs to this website alone. A copy of the website has a copy of its settings too: when the whole path
+	 * stands there, it is the folder of the other one.
+	 *
+	 * @return string Real path, empty = no.
+	 */
+	private static function folder() {
+		$dir  = GuardNgin_Sight::ask( 'realpath', GuardNgin_Tools::updraft_dir() );
+		$home = GuardNgin_Sight::ask( 'realpath', WP_CONTENT_DIR );
+		return is_string( $dir ) && is_string( $home ) && 0 === strpos( $dir, $home . '/' ) ? $dir : '';
+	}
+
+	/**
+	 * The files that may go.
+	 *
+	 * @return array Name => size, time. The oldest first.
 	 */
 	private static function files() {
-		GuardNgin_Runner::load( 'backup' );
-		$list = GuardNgin_Lock::fresh( 'updraft_backup_history' );
-		// Without one good backup in the list, the list itself can be what is lost, and these files the only backups.
-		if ( ! is_array( $list ) || ! GuardNgin_Check_Backup::last_complete() || GuardNgin_Backup_New::is_running() || ! GuardNgin_Sight::can( 'filesize', 'filemtime' ) ) {
-			return array();
+		return self::sorted()['old'];
+	}
+
+	/**
+	 * All files that UpdraftPlus does not list and that are older than AGE.
+	 *
+	 * @return array old = they may go. other = they stay: the name of another website, or not old enough. Both name => size, time.
+	 */
+	private static function sorted() {
+		$out  = array( 'old' => array(), 'other' => array() );
+		$dir  = self::folder();
+		$list = self::listed();
+		if ( '' === $dir || ! $list ) {
+			return $out;
 		}
-		$known = strtolower( (string) wp_json_encode( $list ) );
-		$old   = time() - self::AGE * DAY_IN_SECONDS;
-		$out   = array();
-		foreach ( GuardNgin_Sight::glob( GuardNgin_Tools::updraft_dir() . '/backup_*' ) as $file ) {
-			$name = basename( $file );
-			if ( ! preg_match( self::NAME, $name, $m ) || false !== GuardNgin_Sight::ask( 'is_link', $file ) || ! GuardNgin_Sight::is_file( $file ) ) {
-				continue;
+		$known = strtolower( serialize( $list ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- only to look for a name in it.
+		$sites = array();
+		foreach ( $list as $b ) {
+			foreach ( GuardNgin_Backup_Look::files( $b ) as $one ) {
+				if ( preg_match( self::NAME, $one[1], $m ) ) {
+					$sites[ $m[6] ] = true;
+				}
 			}
-			// The code of a backup that is in the list, also when only this one file is missing there.
-			if ( false !== strpos( $known, strtolower( $m[5] ) ) || gmmktime( 0, 0, 0, (int) $m[3], (int) $m[4], (int) $m[2] ) > $old ) {
+		}
+		$old   = time() - self::AGE * DAY_IN_SECONDS;
+		$came  = min( GuardNgin_Backup_Smaller::first(), (int) strtotime( self::BORN . ' 00:00 UTC' ) ) - self::BEFORE * DAY_IN_SECONDS;
+		$first = min( $old, $came, min( array_keys( $list ) ) ) - DAY_IN_SECONDS; // The name has the time of the website, and somebody can have changed its time zone.
+		foreach ( GuardNgin_Sight::names( $dir ) as $name ) {
+			$name = (string) $name;
+			$file = $dir . '/' . $name;
+			if ( ! preg_match( self::NAME, $name, $m ) || false !== strpos( $known, $m[7] ) || false !== GuardNgin_Sight::ask( 'is_link', $file ) || ! GuardNgin_Sight::is_file( $file ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
 				continue;
 			}
 			clearstatcache( true, $file );
 			$size = GuardNgin_Sight::ask( 'filesize', $file );
 			$time = GuardNgin_Sight::ask( 'filemtime', $file );
-			if ( is_int( $size ) && is_int( $time ) && $time < $old ) {
-				$out[ $name ] = array( $size, $time, strtolower( $m[6] ), $m[1] );
+			$made = gmmktime( (int) $m[4], (int) $m[5], 0, (int) $m[2], (int) $m[3], (int) $m[1] );
+			// The time of the file can be newer, such as after the website was moved. So it may stop a deletion only for the 30 days.
+			if ( is_int( $size ) && is_int( $time ) && $time < $old && $made < $old ) {
+				$out[ isset( $sites[ $m[6] ] ) && $made < $first ? 'old' : 'other' ][ $name ] = array( $size, $time );
 			}
 		}
-		ksort( $out ); // The name begins with the date.
+		ksort( $out['old'], SORT_STRING ); // The name begins with the date.
 		return $out;
 	}
 
 	/**
-	 * How much space do they take?
+	 * How much space do they take, those that stay too?
 	 *
 	 * @return int MB.
 	 */
 	public static function size() {
-		return (int) round( array_sum( array_column( self::files(), 0 ) ) / MB_IN_BYTES );
+		return (int) round( array_sum( array_map( static function ( $files ) {
+			return array_sum( array_column( $files, 0 ) );
+		}, self::sorted() ) ) / MB_IN_BYTES );
 	}
 
 	/**
-	 * The point.
+	 * For our team, and for nobody else: files that stay, and why.
 	 *
-	 * @return array Items.
+	 * @return array Id => title, text. Empty = nothing stays.
 	 */
-	public static function points() {
-		$all  = self::files();
-		$sets = array();
-		foreach ( $all as $name => $f ) {
-			$sets[ $f[3] ][ $name ] = $f;
-		}
-		$show = array_slice( $sets, 0, self::MOST, true );
-		$note = array();
-		$say  = array();
-		$sum  = 0;
-		foreach ( $show as $set => $files ) {
-			$parts = array_unique( array_column( $files, 2 ) );
-			$is    = array_sum( array_column( $files, 0 ) );
-			$sum  += $is;
-			// In the order of UpdraftPlus.
-			$parts = array_merge( array_intersect( array_keys( GuardNgin_Backup_Look::NAMES ), $parts ), array_diff( $parts, array_keys( GuardNgin_Backup_Look::NAMES ) ) );
-			$parts = array_merge( array_intersect( array( 'db' ), $parts ), array_diff( $parts, array( 'db' ) ) );
-			$say[] = substr( $set, 7, 10 ) . ': ' . $set . ' (' . count( $files ) . ( 1 === count( $files ) ? ' file: ' : ' files: ' ) . implode( ', ', $parts ) . '), ' . self::mb( $is );
-			foreach ( $files as $name => $f ) {
-				$note[ $name ] = array( $f[0], $f[1] );
-			}
-		}
-		if ( ! GuardNgin_Runner::readonly() && get_option( self::SHOWN, array() ) !== $note ) {
-			$note ? update_option( self::SHOWN, $note, false ) : delete_option( self::SHOWN );
-		}
-		if ( ! $note ) {
+	public static function facts() {
+		$all = self::sorted();
+		$why = self::why_not();
+		$n   = count( $all['other'] ) + ( '' === $why || self::LATER === $why ? 0 : count( $all['old'] ) );
+		if ( ! $n ) {
 			return array();
 		}
-		$more = count( $all ) - count( $note );
-		$last = wp_date( 'Y-m-d', GuardNgin_Check_Backup::last_complete() );
-		return array(
-			GuardNgin_Tools::item( 'backup-old-files', 'ask', 'Old backup files that UpdraftPlus does not list any more: ' . count( $note ), 'They take ' . self::mb( $sum ) . ', and UpdraftPlus never deletes them. ' . implode( '; ', $say ) . '.' . ( $more ? ' After these there are ' . $more . ' more files.' : '' ) . ' The newest complete backup is from ' . $last . '. Does somebody still need an old one? Then download it first, or let UpdraftPlus list it again with "Rescan local folder".', self::ID ) + array(
-				'who'     => 'team',
-				'fixes'   => array( self::ID ), // The row under "Notice" has its button too, not only the area.
-				'confirm' => 'Delete these ' . count( $note ) . ' old backup files for good? GuardNgin keeps no copy of them, and there is no Undo. The newest complete backup is from ' . $last . ' and stays.',
-			),
-		);
+		$say = array( 'They take ' . GuardNgin_Tools::mb( array_sum( array_column( $all['old'], 0 ) ) + array_sum( array_column( $all['other'], 0 ) ) ) . '.' );
+		if ( '' !== $why && self::LATER !== $why && $all['old'] ) {
+			$say[] = 'GuardNgin does not delete them: ' . $why;
+		}
+		if ( $all['other'] ) {
+			$say[] = count( $all['other'] ) . ' of them stay in any case: they have the name of another website, or they are not older than every backup in the list, or they are from less than ' . self::BEFORE . ' days before GuardNgin came.';
+		}
+		return array( self::ID => array( 'Old backup files that UpdraftPlus does not list any more: ' . $n, implode( ' ', $say ) ) );
 	}
 
 	/**
-	 * The button: delete what stood in the list, and is still the same.
+	 * The day in the name of a file, for a person.
 	 *
-	 * @return array ok, message.
-	 */
-	public static function delete() {
-		$shown = GuardNgin_Lock::fresh( self::SHOWN );
-		$gone  = array();
-		$sum   = 0;
-		$left  = 0;
-		delete_option( self::SHOWN ); // Once for each time that somebody has read it.
-		foreach ( array_intersect_key( self::files(), is_array( $shown ) ? $shown : array() ) as $name => $f ) {
-			if ( $shown[ $name ] !== array( $f[0], $f[1] ) ) {
-				continue;
-			}
-			$file = GuardNgin_Tools::updraft_dir() . '/' . $name;
-			wp_delete_file( $file );
-			clearstatcache( true, $file );
-			if ( ! GuardNgin_Sight::gone( $file ) ) {
-				++$left;
-				continue;
-			}
-			$gone[] = substr( $name, 7, 10 ); // Its day. 20 names of files are a wall that nobody reads, and they stood in the point.
-			$sum   += $f[0];
-		}
-		if ( ! $gone ) {
-			return array( 'ok' => false, 'message' => $left ? 'No file could be deleted. The hosting company may own them.' : 'Nothing was deleted: the files are not the same any more, or UpdraftPlus lists them again. Check this card again and read the new list.', 'later' => true );
-		}
-		GuardNgin_Backup_Space::again();
-		return array( 'ok' => true, 'message' => 'Deleted ' . count( $gone ) . ' old backup files, ' . self::mb( $sum ) . ', from: ' . GuardNgin_Tools::join( array_values( array_unique( $gone ) ), 20 ) . '.' . ( $left ? ' Not deleted, the hosting company may own them: ' . $left . '.' : '' ) );
-	}
-
-	/**
-	 * Bytes as MB, like all numbers about the space.
-	 *
-	 * @param int $bytes Bytes.
+	 * @param string $name Name.
 	 * @return string
 	 */
-	private static function mb( $bytes ) {
-		return GuardNgin_Backup_Space::mb( (int) round( $bytes / MB_IN_BYTES ) );
+	private static function day( $name ) {
+		return gmdate( 'j F Y', (int) strtotime( substr( $name, 7, 10 ) . ' 12:00 UTC' ) );
 	}
 }

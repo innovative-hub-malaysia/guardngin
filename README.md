@@ -1281,7 +1281,7 @@ All-In-One Security, UpdraftPlus and Form Vault come back by themselves, because
   not rule out that two runs cross. GuardNgin never takes the number back. Left `.tmp` files need nothing: UpdraftPlus deletes them itself twice a day when they are older than 12 hours (`updraftplus_clean_temporary_files`, tried with 1.26.17).
 - **How old:** after 8 days without a complete backup GuardNgin has a new one made; that does not help = a point for the team. After 15 days a person in WordPress sees it too (`GuardNgin_Check_Backup::LATE`, `LOST`).
   A person wants one backup a month: 31 and 61 days.
-- **Old files** that UpdraftPlus does not list any more (`backup-old-files`): older than 30 days, with names, dates and sizes. Only a click deletes them, only what stood in the list, without a copy and without Undo. Not when
+- **Old files** that UpdraftPlus does not list any more: since 1.7.2.1 they go by themselves at the end of a round, without a point and without a button, with one line in History. Only when every rule of `GuardNgin_Backup_Old::why_not()` is met, asked again before each file: older than 90 days before GuardNgin came, older than every listed backup, and the newest listed backup is complete and was opened. What stays is only a fact for the team.
   there is no complete backup in the list: then the list itself can be what is lost.
 - The free version cannot save wp-admin and wp-includes. The paid one can, and then it is in the standard too.
 
@@ -1453,7 +1453,7 @@ The old folder is kept in `wp-content/guardngin/versions` for 14 days, or until 
 
 The way is the one of "Known security holes are closed by themselves": the same window, the same tests, the same way back. Here is only what is different. `GuardNgin_Way_Home::$all` is `true` since 1.7.0.
 
-**The switch** is `auto` in `guardngin_updates`, and it is off on every website until somebody switches it on there: `wp guardngin updates on`, `off`, `status`. There is no switch in wp-admin. Before 1.7.0 a trial could write `on`; that name counts no more, and `updates on` takes it out. With the switch off a night installs only what closes a known hole.
+**The switch** is `auto` in `guardngin_updates`. Since 1.7.2.1 it is on everywhere until a person switches it off: `wp guardngin updates on`, `off`, `status`. There is no switch in wp-admin. Normal updates wait until one complete backup of the website was seen. With the switch off a night installs only what closes a known hole, and Form Vault, which has our signature and comes without a wait.
 
 **Which update by itself** (`GuardNgin_Update_Plan::decide()`, a table in `tests/test-update.php`):
 

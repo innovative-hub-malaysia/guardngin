@@ -45,6 +45,9 @@ class GuardNgin_History {
 	const STEP = 20;
 	const MOST = 1000;
 
+	/** Lane less-notices: small clean-ups without Undo that GuardNgin repeats: one of them, several. See tidied(). */
+	const SMALL = array( 'old-downloads' => array( '%d old download', '%d old downloads' ), 'expired-transients' => array( '%d expired entry', '%d expired entries' ), 'empty-temp-files' => array( '%d empty file', '%d empty files' ), 'rocket-bloat' => array( 'the cache', 'the cache, %d times' ) );
+
 	/** What happened within these seconds after each other belongs together. */
 	const NEAR = 300;
 
@@ -220,7 +223,7 @@ class GuardNgin_History {
 		}
 		$done       = self::fixes( $fixes, $events, $log, $since );
 		$out        = array(
-			'fixes'   => self::once( $done ),
+			'fixes'   => self::tidied( self::once( $done ) ), // lane less-notices: small clean-ups of a day are one line.
 			'changes' => self::changes( self::others( $changes, $done ) ), // lane 161-clear
 			'checks'  => self::checks( $points, $since ),
 			'emails'  => self::emails( $since ),
@@ -369,6 +372,60 @@ class GuardNgin_History {
 	}
 
 	/**
+	 * Lane less-notices: small clean-ups that come again and again and have no Undo are one line a day, with the sum. The log keeps each of them, and
+	 * the line opens to a list of them. What a person pressed, and what did not work, has its own line.
+	 *
+	 * @param array $lines Lines of the fixes.
+	 * @return array
+	 */
+	private static function tidied( $lines ) {
+		$days = array();
+		foreach ( $lines as $k => $line ) {
+			$d = $line['data'];
+			// What is out of the log by now is an event, see fixes().
+			$l = isset( $d['line'] ) ? $d['line'] : array( 'fix' => $d['id'], 'time' => $d['time'], 'by' => isset( $d['data']['by'] ) ? $d['data']['by'] : $d['user'], 'message' => isset( $d['data']['message'] ) ? $d['data']['message'] : $d['title'] );
+			if ( 'done' === $line['kind'] && in_array( (string) $l['by'], array( '', 'automatic' ), true ) && isset( self::SMALL[ $l['fix'] ] ) && preg_match( '~^(?:Deleted \d+ |The cache is cleared\b)~', (string) $l['message'] ) ) {
+				$days[ self::day( $line['time'] ) ][ $k ] = $l;
+			}
+		}
+		foreach ( $days as $all ) {
+			if ( count( $all ) < 2 ) {
+				continue;
+			}
+			$lines = array_diff_key( $lines, $all );
+			usort( $all, static function ( $a, $b ) {
+				return $b['time'] - $a['time'];
+			} );
+			$lines[] = self::line( $all[0]['time'], 'fixes', 'done', 'say_small', $all );
+		}
+		return array_values( $lines );
+	}
+
+	/**
+	 * Lane less-notices: the small clean-ups of one day, with the sum.
+	 *
+	 * @param array $all Lines of the log, newest first.
+	 * @return array title, note, list.
+	 */
+	private static function say_small( $all ) {
+		$sum  = array();
+		$size = array();
+		$list = array();
+		foreach ( $all as $l ) {
+			$fix          = $l['fix'];
+			$n            = 'rocket-bloat' !== $fix && preg_match( '~^Deleted (\d+) ~', $l['message'], $m ) ? (int) $m[1] : 1;
+			$sum[ $fix ]  = ( isset( $sum[ $fix ] ) ? $sum[ $fix ] : 0 ) + $n;
+			$size[ $fix ] = ( isset( $size[ $fix ] ) ? $size[ $fix ] : 0 ) + ( preg_match( '~, (\d+(?:\.\d+)?) ([KMG])B\b~', $l['message'], $m ) ? $m[1] * array( 'K' => 1024, 'M' => 1048576, 'G' => 1073741824 )[ $m[2] ] : 0 );
+			$list[]       = '<li>' . self::time( $l['time'] ) . '<span>' . esc_html( GuardNgin_Words::plain( $l['message'] ) ) . '</span></li>';
+		}
+		$say = array();
+		foreach ( array_intersect_key( self::SMALL, $sum ) as $fix => $words ) {
+			$say[] = sprintf( $words[ 1 === $sum[ $fix ] ? 0 : 1 ], $sum[ $fix ] ) . ( $size[ $fix ] >= 1024 ? ', ' . GuardNgin_Tools::mb( $size[ $fix ] ) : '' );
+		}
+		return array( 'title' => 'Cleaned up: ' . implode( ', ', $say ), 'note' => 'GuardNgin did this by itself, ' . count( $all ) . ' times' . ( self::day( $all[0]['time'] ) === self::day( time() ) ? ' today' : '' ) . '.', 'list' => $list, 'key' => 'small-' . self::day( $all[0]['time'] ) );
+	}
+
+	/**
 	 * How often something was tried, for its line.
 	 *
 	 * @param array $d Data of a line.
@@ -471,9 +528,14 @@ class GuardNgin_History {
 				}
 			}
 		}
+		// Lane less-notices: what only our team can solve is in the log and not on the screen.
+		$ours   = static function ( $e ) {
+			return in_array( $e['id'], GuardNgin_Tools::OURS, true );
+		};
+		$titles = array_column( array_filter( $events, $ours ), 'title' );
 		foreach ( $rounds as $k => $r ) {
 			$news = array();
-			$told = array();
+			$told = array_fill_keys( preg_replace( '~^~', 'solved ', $titles ), true );
 			foreach ( $r['time'] >= $since ? $events : array() as $n => $e ) {
 				if ( $e['time'] <= $before - self::NEAR || $e['time'] > $r['time'] + self::NEAR || ( isset( $near[ $n ] ) && $near[ $n ][0] > $k ) ) {
 					continue;
@@ -481,14 +543,17 @@ class GuardNgin_History {
 				$told[ $e['type'] . ' ' . ( 'solved' === $e['type'] ? $e['title'] : $e['id'] ) ] = true;
 				if ( isset( $near[ $n ] ) && $near[ $n ][0] === $k ) {
 					$used[ $n ] = true;
-					$news[]     = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'], self::solver( $e ) ); // lane solved
+					if ( $ours( $e ) ) {
+						continue;
+					}
+					$news[] = array( $e['type'], $e['id'], $e['title'], 'urgent' === $e['status'], self::solver( $e ) ); // lane solved
 				}
 			}
 			$before = $r['time'];
 			if ( $r['time'] < $since ) {
 				continue;
 			}
-			foreach ( $r['new'] as $id ) {
+			foreach ( array_diff( $r['new'], GuardNgin_Tools::OURS ) as $id ) {
 				isset( $told[ 'problem ' . $id ] ) || ! isset( $r['problems'][ $id ] ) || ( $news[] = array( 'problem', $id, $r['problems'][ $id ], false ) );
 			}
 			foreach ( array_values( $r['solved'] ) as $n => $title ) {
@@ -509,7 +574,7 @@ class GuardNgin_History {
 			$out[] = self::check( $r['time'], $data );
 		}
 		$between = array();
-		foreach ( array_diff_key( $events, $used ) as $e ) {
+		foreach ( array_diff_key( $events, $used, array_filter( $events, $ours ) ) as $e ) {
 			$at = count( $between ) - 1;
 			if ( $at < 0 || $between[ $at ]['last'] - $e['time'] > self::NEAR || self::day( $between[ $at ]['time'] ) !== self::day( $e['time'] ) ) {
 				$between[ ++$at ] = array( 'time' => $e['time'], 'news' => array() );

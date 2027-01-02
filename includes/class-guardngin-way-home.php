@@ -19,7 +19,7 @@ require_once __DIR__ . '/class-guardngin-quiet.php';
 class GuardNgin_Way_Home {
 
 	/** Plugins of our own. */
-	const OWN = array( GUARDNGIN_BASENAME, 'form-vault/form-vault.php' );
+	const OWN = array( GUARDNGIN_BASENAME, 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php' );
 
 	/** Work that Elementor and Elementor Pro do on their data by themselves. Plugin => name. */
 	const WORK = array(
@@ -29,7 +29,7 @@ class GuardNgin_Way_Home {
 
 	/**
 	 * Everything that this engine can do: known holes, normal updates and the own updates of GuardNgin and Form Vault. Normal updates by itself
-	 * have a switch of their own on each website, and it is off at the beginning: see GuardNgin_Update_Plan::is_on(). False = only known
+	 * have a switch of their own on each website, and it is on until a person switches it off: see GuardNgin_Update_Plan::is_on(). False = only known
 	 * holes, as before 1.7.0.
 	 *
 	 * @var bool
@@ -176,7 +176,7 @@ class GuardNgin_Way_Home {
 	public static function active( $answer = null, $handler = null, $request = null ) {
 		$on   = get_option( 'guardngin_updates' );
 		$hole = get_option( 'guardngin_update_holes' ); // lane 157: also when a known hole waits for the night.
-		if ( ( ( ! self::$all || empty( $on['auto'] ) ) && empty( $hole['waits'] ) ) || isset( $_SERVER['HTTP_X_GUARDNGIN_LOOK'] ) || ( $request && 'GET' === $request->get_method() ) ) {
+		if ( ( ( ! self::$all || ! self::is_auto( $on ) ) && empty( $hole['waits'] ) ) || isset( $_SERVER['HTTP_X_GUARDNGIN_LOOK'] ) || ( $request && 'GET' === $request->get_method() ) ) {
 			return $answer;
 		}
 		$do = wp_doing_ajax() && isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : ''; // phpcs:ignore WordPress.Security -- only compared.
@@ -451,5 +451,29 @@ class GuardNgin_Way_Home {
 		// in twelve hours. But each time closes the website for a moment, so after the third one it waits for a week too.
 		$week = ! empty( $x['slow'] ) || ( ! empty( $x['killed'] ) && $x['tries'] >= self::KILLS );
 		return $x['tries'] >= 99 || ( $week && $x['time'] > time() - WEEK_IN_SECONDS ) ? false : $update;
+	}
+
+	/**
+	 * Lane less-notices: is the switch for normal updates on? It is, until a person says no: then there is the time of that beside it. Older versions
+	 * wrote auto = 0 beside other settings, and "on" is the switch of a trial before 1.7.0.
+	 *
+	 * @param mixed $all What is saved. False = nothing.
+	 * @return bool
+	 */
+	public static function is_auto( $all ) {
+		if ( ! is_array( $all ) ) {
+			return false === $all; // Something that nobody can read is not a yes.
+		}
+		return empty( $all['since'] ) || isset( $all['on'] ) || ! isset( $all['auto'] ) || ! empty( $all['auto'] );
+	}
+
+	/**
+	 * Lane less-notices: is this Form Vault, in one of its two forms? GuardNgin updates it by itself on every website.
+	 *
+	 * @param string $file Folder/file.php.
+	 * @return bool
+	 */
+	public static function is_vault( $file ) {
+		return GUARDNGIN_BASENAME !== $file && in_array( $file, self::OWN, true );
 	}
 }

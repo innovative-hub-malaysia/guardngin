@@ -1007,6 +1007,15 @@ class WP_Automatic_Updater {
 	}
 }
 
+/** As WordPress: 0 for an address that is no post, page or product. One for all parts. $GLOBALS['links'] = number => address, else $GLOBALS['law']['ids'] = path => number. */
+function url_to_postid( $url ) {
+	if ( isset( $GLOBALS['links'] ) ) {
+		return (int) array_search( $url, $GLOBALS['links'], true );
+	}
+	$path = preg_replace( '~^https?://[^/]+~', '', $url );
+	return isset( $GLOBALS['law']['ids'][ $path ] ) ? $GLOBALS['law']['ids'][ $path ] : 0;
+}
+
 // Posts and pictures.
 $GLOBALS['postmeta'] = array();
 $GLOBALS['posts']    = array();

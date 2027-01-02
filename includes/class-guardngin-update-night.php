@@ -36,7 +36,7 @@ class GuardNgin_Update_Night {
 	 * @return bool
 	 */
 	private static function on() {
-		return GuardNgin_Update_Plan::is_on() || GuardNgin_Update_Holes::at_work();
+		return GuardNgin_Update_Plan::is_on() || GuardNgin_Update_Holes::at_work() || GuardNgin_Update_Plan::has_vault(); // lane less-notices.
 	}
 
 	/**

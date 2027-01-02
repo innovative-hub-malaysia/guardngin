@@ -185,6 +185,6 @@ class GuardNgin_Output_Robot {
 	 * @return bool
 	 */
 	public static function is_idle( $html ) {
-		return preg_match( '~<script\b[^>]*\sid=["\']' . self::SCRIPT . '-js["\']~i', $html ) && false === strpos( preg_replace( '~<style\b[^>]*>.*?</style\s*>|<script\b[^>]*>.*?</script\s*>~is', '', $html ), self::FORM );
+		return preg_match( '~<script\b[^>]*\sid\s*=\s*["\']?\s*' . self::SCRIPT . '-js(?![\w-])~i', $html ) && false === strpos( preg_replace( '~<style\b[^>]*>.*?</style\s*>|<script\b[^>]*>.*?</script\s*>~is', '', $html ), self::FORM );
 	}
 }

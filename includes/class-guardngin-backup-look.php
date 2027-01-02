@@ -30,9 +30,6 @@ class GuardNgin_Backup_Look {
 	const PIECE  = 262144;
 	const PACKED = 8192;
 
-	/** Much smaller than the backup before: less than half of it, and at least so much is gone. */
-	const LOST = 2 * MB_IN_BYTES;
-
 	/** Tables without which WordPress has nothing to show. */
 	const TABLES = array( 'options', 'posts', 'postmeta', 'users', 'usermeta', 'terms' );
 
@@ -43,7 +40,7 @@ class GuardNgin_Backup_Look {
 	const STATE = 'guardngin_backup_look';
 
 	/** In a round by itself the same backup is opened again after so many days, a new one always. */
-	const DAYS = 6;
+	const DAYS = 10;
 
 	// lane backup.
 	/** Option: what is known about each file of the backups in the list: name => size, time, what is wrong (empty = nothing). */
@@ -66,7 +63,7 @@ class GuardNgin_Backup_Look {
 		$last = GuardNgin_Check_Backup::last_complete();
 		$seen = get_option( self::STATE );
 		if ( $last && ! $job->data && GuardNgin_Runner::$timed && is_array( $seen ) && $seen['time'] === $last && $seen['at'] > time() - self::DAYS * DAY_IN_SECONDS ) {
-			$items = $seen['items'];
+			$items = array_values( wp_list_filter( $seen['items'], array( 'id' => 'backup-opens' ) ) ); // Before 1.7.3 another point was kept with it.
 		} else {
 			$items = self::open( $job );
 			if ( null === $items ) {
@@ -244,7 +241,7 @@ class GuardNgin_Backup_Look {
 				return null;
 			}
 		}
-		return array_merge( self::say( $job->data, count( $files ) ), self::smaller( $time, $good, $list ) );
+		return self::say( $job->data, count( $files ) );
 	}
 
 	/**
@@ -280,54 +277,6 @@ class GuardNgin_Backup_Look {
 			return array( $t::item( 'backup-opens', 'info', $d['whole'] ? 'A part of the newest backup could not be opened here' : 'The newest backup could not be opened here', $day . $whole . $base . implode( ' ', $left ) ) + array( 'unknown' => 'never' ) );
 		}
 		return array( $t::item( 'backup-opens', 'ok', 'The newest complete backup can be opened', $day . $whole . $base . 'GuardNgin reads the list of files in every part and a few of the files, not all of them.' ) );
-	}
-
-	/**
-	 * Is a part suddenly much smaller than in the complete backup before?
-	 *
-	 * @param int   $time Newest complete backup.
-	 * @param array $good Times of all complete ones.
-	 * @param array $list List of UpdraftPlus.
-	 * @return array Items.
-	 */
-	private static function smaller( $time, $good, $list ) {
-		$t      = 'GuardNgin_Tools';
-		$before = array_diff( $good, array( $time ) );
-		if ( ! $before ) {
-			return array();
-		}
-		$before = max( $before );
-		$old    = self::sizes( $list[ $before ] );
-		$less   = array();
-		foreach ( self::sizes( $list[ $time ] ) as $part => $size ) {
-			if ( $size && isset( $old[ $part ] ) && $size < $old[ $part ] / 2 && $old[ $part ] - $size > self::LOST ) {
-				$less[] = self::name( $part ) . ' ' . $t::mb( $size ) . ', before ' . $t::mb( $old[ $part ] );
-			}
-		}
-		if ( ! $less ) {
-			return array();
-		}
-		return array( $t::item( 'backup-smaller', 'ask', 'The newest backup is much smaller than the one before', $t::join( $less ) . '. The one before is from ' . wp_date( 'Y-m-d', $before ) . '. Did somebody clean up or delete much since then? Then all is well, and this point goes with the next backup. If nobody did, something is missing on the website or in the backup: keep the older backup and find out what.' ) );
-	}
-
-	/**
-	 * Size of each part, all its files together.
-	 *
-	 * @param array $b Entry of UpdraftPlus.
-	 * @return array Part => bytes, 0 = nobody knows.
-	 */
-	private static function sizes( $b ) {
-		$out = array();
-		foreach ( self::NAMES as $part => $name ) {
-			$sum = 0;
-			foreach ( isset( $b[ $part ] ) ? array_values( (array) $b[ $part ] ) : array() as $n => $file ) {
-				$key  = $part . ( $n ? $n : '' ) . '-size';
-				$size = isset( $b[ $key ] ) ? (int) $b[ $key ] : 0;
-				$sum  = $size && null !== $sum ? $sum + $size : null;
-			}
-			$out[ $part ] = (int) $sum;
-		}
-		return $out;
 	}
 
 	/**

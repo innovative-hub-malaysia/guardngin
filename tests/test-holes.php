@@ -520,6 +520,7 @@ group( 'updates that do not fit', static function () {
 	$cf7   = $GLOBALS['holes_cf7'];
 	$other = 'other/other.php';
 	holes_site( array( $cf7 => array( 'Contact Form 7', '6.2.4', 'org', '6.2.7' ), $other => array( 'Other', '1', 'own', '2' ) ) );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 0, 'since' => 1 ); // lane less-notices: somebody has switched it off.
 	$needs = static function ( $file, $php, $wp ) {
 		$o = $GLOBALS['site_options']['_site_transient_update_plugins']->response[ $file ];
 		$o->requires_php = $php;

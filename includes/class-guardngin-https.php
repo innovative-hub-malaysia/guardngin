@@ -389,12 +389,14 @@ class GuardNgin_Https {
 		preg_match_all( '~<(script|iframe|embed|object|link|form)\b[^>]*>~i', $html, $tags, PREG_SET_ORDER );
 		foreach ( $tags as $tag ) {
 			$name = strtolower( $tag[1] );
-			if ( 'link' === $name && ! preg_match( '~\brel\s*=\s*["\']?[^"\'>]*\b(stylesheet|preload|modulepreload|manifest)\b~i', $tag[0] ) ) {
+			$has  = GuardNgin_Attribute::all( $tag[0] ) + array( 'rel' => '', 'as' => '' );
+			if ( 'link' === $name && ( ! preg_match( '~\b(stylesheet|preload|modulepreload|manifest)\b~i', $has['rel'] ) || 0 === stripos( $has['as'], 'image' ) ) ) {
 				continue;
 			}
 			$key = array( 'link' => 'href', 'object' => 'data', 'form' => 'action' );
-			if ( preg_match( '~\s' . ( isset( $key[ $name ] ) ? $key[ $name ] : 'src' ) . '\s*=\s*["\']?(http://[^"\'\s>]+)~i', $tag[0], $m ) && ! ( 'link' === $name && preg_match( '~\bas\s*=\s*["\']?image~i', $tag[0] ) ) ) {
-				$out[] = html_entity_decode( $m[1] );
+			$key = isset( $key[ $name ] ) ? $key[ $name ] : 'src';
+			if ( isset( $has[ $key ] ) && preg_match( '~^\s*(http://[^\s>]+)~i', $has[ $key ], $m ) ) {
+				$out[] = $m[1];
 			}
 		}
 		// In styles: also the ones in a page. A link in a comment, for example to a licence, is no file.
@@ -420,7 +422,8 @@ class GuardNgin_Https {
 		$own = 'http:(?:\\\\?/){2}(?:www\.)?' . preg_quote( preg_replace( '~^www\.~', '', self::host() ), '~' ) . '(?![\w.-])[^"\'\s>]*';
 		preg_match_all( '~<(?:link|meta)\b[^>]*>~i', $html, $tags );
 		foreach ( $tags[0] as $tag ) {
-			if ( preg_match( '~\b(?:rel|property)\s*=\s*["\']?(canonical|og:url)\b~i', $tag, $name ) && preg_match( '~\b(?:href|content)\s*=\s*["\']?(' . $own . ')~i', $tag, $m ) ) {
+			$has = GuardNgin_Attribute::all( $tag ) + array( 'rel' => '', 'property' => '', 'href' => '', 'content' => '' );
+			if ( preg_match( '~^(canonical|og:url)$~i', trim( $has['rel'] . $has['property'] ), $name ) && preg_match( '~^\s*(' . $own . ')~i', $has['href'] . $has['content'], $m ) ) {
 				return strtolower( $name[1] ) . ' ' . $m[1];
 			}
 		}
@@ -442,12 +445,18 @@ class GuardNgin_Https {
 	 * @return array title, class, keys.
 	 */
 	private static function face( $r ) {
-		preg_match_all( '~<input\b[^>]*\bname\s*=\s*["\']([^"\']*(?:nonce|_wpcf7)[^"\']*)~i', $r['body'], $keys );
-		$keys = array_unique( $keys[1] );
+		preg_match_all( '~<input\s[^>]*(?:nonce|_wpcf7)[^>]*>~i', $r['body'], $keys );
+		$keys = array_map(
+			static function ( $tag ) {
+				return (string) GuardNgin_Attribute::get( $tag, 'name' );
+			},
+			$keys[0]
+		);
+		$keys = array_unique( preg_grep( '~nonce|_wpcf7~i', $keys ) );
 		sort( $keys );
 		return array(
 			'title' => preg_match( '~<title[^>]*>(.*?)</title>~is', $r['body'], $m ) ? trim( $m[1] ) : '',
-			'class' => preg_match( '~<body\b[^>]*\bclass\s*=\s*["\']([^"\']*)~i', $r['body'], $m ) ? trim( $m[1] ) : '',
+			'class' => preg_match( '~<body\s[^>]*>~i', $r['body'], $m ) ? (string) GuardNgin_Attribute::get( $m[0], 'class' ) : '',
 			'keys'  => $keys,
 		);
 	}
@@ -648,7 +657,13 @@ class GuardNgin_Https {
 		$r = GuardNgin_Htaccess::page(
 			self::with_scheme( wp_login_url() ),
 			static function ( $r ) {
-				return preg_match( '~<form\b[^>]*\baction\s*=\s*["\'](https?):~i', $r['body'], $m ) ? strtolower( $m[1] ) : '';
+				preg_match_all( '~<form\s[^>]*>~i', $r['body'], $all );
+				foreach ( $all[0] as $tag ) {
+					if ( preg_match( '~^(https?):~i', (string) GuardNgin_Attribute::get( $tag, 'action' ), $m ) ) {
+						return strtolower( $m[1] );
+					}
+				}
+				return '';
 			}
 		);
 		// The login page can be hidden here. WordPress writes the addresses of its own files in the same way.

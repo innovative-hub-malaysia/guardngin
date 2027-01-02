@@ -643,7 +643,7 @@ class GuardNgin_Update_Holes {
 		}
 		self::forget();
 		if ( self::from() > time() ) {
-			return ''; // In the first day nothing is updated. Until the night after it there is time enough, and perhaps the weekly one comes before.
+			return ''; // In the first day nothing is updated. Until the night after it there is time enough, and perhaps the one of the schedule comes before.
 		}
 		foreach ( GuardNgin_Update_Plan::all() as $x ) {
 			if ( ! $x['hole'] || 'plugin' !== $x['kind'] || $x['goes'] || ! in_array( $x['how'], array( 'auto', 'wait', 'click' ), true ) ) {

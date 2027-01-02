@@ -66,9 +66,9 @@ class GuardNgin_Check_Content {
 		if ( strpos( $base, '://' ) ) {
 			return array(); // On another server: every file would be a request.
 		}
-		$job->data += array( 'last' => 0, 'n' => 0, 'bad' => array(), 'bad_n' => 0, 'closed' => 0, 'seen' => array() );
+		$job->data += array( 'last' => 0, 'n' => 0, 'bad' => array(), 'bad_n' => 0, 'closed' => 0, 'seen' => array(), 'posts' => array() );
 		do {
-			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_id > %d ORDER BY meta_id LIMIT 500", $job->data['last'] ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, meta_value, post_id FROM $wpdb->postmeta WHERE meta_key = '_wp_attached_file' AND meta_id > %d ORDER BY meta_id LIMIT 500", $job->data['last'] ) );
 			foreach ( $rows as $at => $r ) {
 				if ( $at && 0 === $at % 100 && ! GuardNgin_Job::more() ) {
 					return null;
@@ -89,13 +89,16 @@ class GuardNgin_Check_Content {
 						$job->data['bad'][]  = basename( $r->meta_value );
 						$job->data['seen'][] = $t::short( $base . $r->meta_value );
 					}
+					if ( isset( $r->post_id ) && count( $job->data['posts'] ) <= GuardNgin_Edit_Links::MOST ) { // lane less-notices.
+						$job->data['posts'][] = (int) $r->post_id;
+					}
 				}
 			}
 			if ( count( $rows ) < 500 ) {
 				$n      = $job->data['bad_n'];
 				$closed = $job->data['closed'] ? 'Files that could not be read: ' . $job->data['closed'] . '.' : '';
 				if ( $n ) {
-					return array( $t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: ' . $n, implode( ', ', $job->data['bad'] ) . ( $n > 5 ? ' and ' . ( $n - 5 ) . ' more' : '' ) . '. Something else is in them, such as a saved error page, so browsers and Google show nothing there. Look for each name in the media library and upload the right image. GuardNgin changes nothing here. ' . $closed ) + array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) );
+					return array( $t::item( 'content-no-picture', 'ask', 'Picture files that are no pictures: ' . $n, implode( ', ', $job->data['bad'] ) . ( $n > 5 ? ' and ' . ( $n - 5 ) . ' more' : '' ) . '. Something else is in them, such as a saved error page, so browsers and Google show nothing there. Look for each name in the media library and upload the right image. GuardNgin changes nothing here. ' . $closed ) + GuardNgin_Edit_Links::to( $job->data['posts'], $n ) + array( 'seen' => GuardNgin_Again::seen( $job->data['seen'] ) ) );
 				}
 				return $job->data['n'] ? array( $t::item( 'content-no-picture', 'ok', 'The pictures in the media library are pictures', $closed ) ) : array();
 			}
@@ -126,7 +129,7 @@ class GuardNgin_Check_Content {
 		$t          = 'GuardNgin_Tools';
 		$up         = wp_get_upload_dir();
 		$path       = wp_parse_url( $up['baseurl'], PHP_URL_PATH );
-		$job->data += array( 'last' => 0, 'gone' => array(), 'posts' => array() );
+		$job->data += array( 'last' => 0, 'gone' => array(), 'posts' => array(), 'at' => array() );
 		do {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_type, post_content FROM $wpdb->posts WHERE ID > %d AND post_status = 'publish' AND post_type IN (" . $t::sql_types() . ") AND post_content LIKE %s ORDER BY ID LIMIT 50", $job->data['last'], '%' . $wpdb->esc_like( $path . '/' ) . '%' ) );
 			foreach ( $rows as $p ) {
@@ -134,6 +137,7 @@ class GuardNgin_Check_Content {
 				$title = $p->post_title ? $p->post_title : $p->post_type . ' ' . $p->ID;
 				foreach ( self::gone_in( $p->post_content, $path, $up['basedir'] ) as $f ) {
 					$job->data['gone'][ $f ] = $title;
+					$job->data['at'][ $f ]   = (int) $p->ID; // lane less-notices.
 					$job->data['posts'][]    = (int) $p->ID;
 				}
 			}
@@ -145,7 +149,7 @@ class GuardNgin_Check_Content {
 					$list[]     = basename( $f ) . ' (' . $title . ')';
 					$lost[ $f ] = 'the page "' . $title . '"';
 				}
-				return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ), $lost, count( $list ) ) + ( $list ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $job->data['gone'] ) ) ), array_unique( $job->data['posts'] ) ) ) : array() ) );
+				return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-pictures', $list ? 'ask' : 'ok', $list ? 'Pages that show a missing file: ' . count( $list ) : 'No missing pictures in the pages', $list ? $t::join( $list, 8 ) : '' ), $lost, count( $list ) ) + GuardNgin_Edit_Links::to( array_intersect_key( $job->data['at'], $lost ) ) + ( $list ? array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $job->data['gone'] ) ) ), array_unique( $job->data['posts'] ) ) ) : array() ) );
 			}
 		} while ( GuardNgin_Job::more() );
 		return null;
@@ -234,7 +238,9 @@ class GuardNgin_Check_Content {
 		if ( ! $list ) {
 			return $job->data['open'] ? array( $t::item( 'content-parts', 'info', 'Headers, footers and saved parts: not checked for missing files', $more ) + array( 'unknown' => 'try' ) ) : array();
 		}
-		return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-parts', 'ask', 'Missing files in headers, footers and other parts: ' . count( $list ), rtrim( $t::join( $list, 8 ), '.' ) . '.' . ( $more ? ' ' . $more : '' ) ), $lost, count( $list ) ) + array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $gone ) ) ), array_keys( $job->data['parts'] ) ) ) );
+		return array( GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-parts', 'ask', 'Missing files in headers, footers and other parts: ' . count( $list ), rtrim( $t::join( $list, 8 ), '.' ) . '.' . ( $more ? ' ' . $more : '' ) ), $lost, count( $list ) ) + GuardNgin_Edit_Links::to( array_keys( array_filter( $job->data['parts'], static function ( $part ) use ( $lost ) {
+			return array() !== array_intersect( $part[1], array_keys( $lost ) );
+		} ) ) ) + array( 'seen' => GuardNgin_Again::seen( array_map( array( $t, 'short' ), preg_filter( '~^~', $up['basedir'] . '/', array_keys( $gone ) ) ), array_keys( $job->data['parts'] ) ) ) );
 	}
 
 	/**
@@ -405,14 +411,14 @@ class GuardNgin_Check_Content {
 			return array( 'look' => array_slice( array_fill_keys( array_unique( array_values( $pages ) ), '' ), 0, 21 ) );
 		};
 		$text = empty( $d['again'] ) ? $d['n'] . ' of ' . count( $d['pages'] ) . ' pages opened, ' . $d['l'] . ' other links tested.' : 'GuardNgin opened the pages with a problem again. All pages have their turn once a week.';
-		$out  = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( array_keys( $bad ), 6 ) . '. ' : '' ) . $text ) + ( $bad ? array( 'look' => array_slice( array_column( $bad, 1, 0 ), 0, 21 ) ) : array() ) );
+		$out  = array( $t::item( 'content-links', $bad ? 'ask' : 'ok', $bad ? 'Broken pages or links: ' . count( $bad ) : 'No broken pages or links', ( $bad ? $t::join( array_keys( $bad ), 6 ) . '. ' : '' ) . $text ) + ( $bad ? array( 'look' => array_slice( array_column( $bad, 1, 0 ), 0, 21 ) ) + GuardNgin_Edit_Links::to( GuardNgin_Edit_Links::of( array_column( $bad, 1 ) ) ) : array() ) ); // lane less-notices: the pages with such a link in them.
 		$out  = array_merge( $out, isset( $d['keep'] ) ? $d['keep'] : array() );
 		if ( ! empty( $d['slow'] ) ) {
 			$out[] = $t::item( 'content-slow', 'ask', 'Pages that give no answer within 12 seconds: ' . count( $d['slow'] ), $t::join( $d['slow'], 6 ) . '. These are slow, not broken. Look at the cache and at the newest plugins first, then ask the hosting company.' ) + array( 'look' => array_slice( array_merge( array_fill_keys( $d['slow'], '' ), isset( $d['from'] ) ? $d['from'] : array() ), 0, 21 ) );
 		}
 		if ( $list ) {
 			$lost  = array_diff_key( $d['gone'], array_flip( $copy ) );
-			$out[] = GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) ) + $look( $lost ), preg_filter( '~^~', 'the page ', $lost ), count( $list ) );
+			$out[] = GuardNgin_Found_Image::mark( /* lane lost */ $t::item( 'content-shown', 'ask', 'Visitors see a missing file: ' . count( $list ), $t::join( $list, 6 ) ) + $look( $lost ) + GuardNgin_Edit_Links::to( GuardNgin_Edit_Links::of( array_values( $lost ) ) ), preg_filter( '~^~', 'the page ', $lost ), count( $list ) );
 		}
 		if ( $copy ) {
 			$out[] = $t::item( 'content-webp-only', 'info', 'Pictures of which only the WebP copy is left: ' . count( $copy ), $t::join( array_map( 'basename', $copy ), 6 ) . '. Visitors see them. Never delete these copies.' );
@@ -466,10 +472,11 @@ class GuardNgin_Check_Content {
 		$root = preg_match( '~^https?://[^/?#:]+(:\d+)?~i', $from, $m ) ? $m[0] : 'https://' . $host;
 		$port = isset( $m[1] ) ? $m[1] : ''; // Another port is another website.
 		$bare = preg_replace( '~^www\.~', '', $host );
-		preg_match_all( '~<a\b[^>]*\shref=["\']([^"\'#?]+)["\'#?]~i', $html, $m );
+		preg_match_all( '~<a\s[^>]*>~i', $html, $m );
 		$out = array();
-		foreach ( $m[1] as $l ) {
-			$l = html_entity_decode( trim( $l ) );
+		foreach ( $m[0] as $tag ) {
+			$l = (string) GuardNgin_Attribute::get( $tag, 'href' );
+			$l = (string) preg_replace( '~[#?].*~s', '', $l );
 			if ( 0 === strpos( $l, '/' ) && 0 !== strpos( $l, '//' ) ) {
 				$l = $root . $l;
 			}
@@ -856,14 +863,16 @@ class GuardNgin_Check_Content {
 		global $wpdb;
 		$t    = 'GuardNgin_Tools';
 		$list = array();
-		foreach ( $wpdb->get_results( "SELECT post_title, post_type FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . $t::sql_types( true ) . ") AND ( post_title LIKE '%test%' OR post_title LIKE '%sample page%' OR post_title LIKE '%hello world%' OR post_title LIKE '%dummy%' OR post_title LIKE '%lorem%' ) LIMIT 100" ) as $p ) {
+		$ids  = array(); // lane less-notices.
+		foreach ( $wpdb->get_results( "SELECT post_title, post_type, ID FROM $wpdb->posts WHERE post_status = 'publish' AND post_password = '' AND post_type IN (" . $t::sql_types( true ) . ") AND ( post_title LIKE '%test%' OR post_title LIKE '%sample page%' OR post_title LIKE '%hello world%' OR post_title LIKE '%dummy%' OR post_title LIKE '%lorem%' ) LIMIT 100" ) as $p ) {
 			if ( self::is_test( $p->post_title ) ) {
 				$list[] = $p->post_title . ' (' . $p->post_type . ')';
+				$ids[]  = isset( $p->ID ) ? (int) $p->ID : 0;
 			}
 		}
 		return array(
 			$list
-				? $t::tip( 'content-tests', 'Test pages that visitors can see: ' . count( $list ), $t::join( $list ) . '. Set them to draft, do not delete them.', 'Your website still has pages that look like a test: ' . $t::join( $list, 5 ) . '. Visitors and Google can see them.' )
+				? $t::tip( 'content-tests', 'Test pages that visitors can see: ' . count( $list ), 'Open each one. Is it only a test? Set it to draft, do not delete it.', 'Your website still has pages that look like a test. Visitors and Google can see them.' ) + GuardNgin_Edit_Links::to( $ids )
 				: $t::item( 'content-tests', 'ok', 'No test pages in public' ),
 		);
 	}
@@ -918,11 +927,11 @@ class GuardNgin_Check_Content {
 			$wait       += 200 === $r['code'] ? GuardNgin_Output::waiting( $r['body'] ) : 0;
 		}
 		if ( $wait ) {
-			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. The button changes nothing on the page itself. Or upload the video to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. GuardNgin can load it only when somebody presses play. A video without a cover image shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) );
+			return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. The button changes nothing on the page itself. Or upload the video to YouTube or Vimeo, and put that player on the page.', 'Your website loads a large video from its own server before anybody plays it: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. GuardNgin can load it only when somebody presses play. A video without a cover image shows an empty box until then.', 'videos-later' ) + array( 'pages' => array_values( $seen ) ) + GuardNgin_Edit_Links::to( array_keys( $seen ) ) );
 		}
 		if ( $seen && GuardNgin_Output::on( 'videos' ) ) {
-			return array( $t::item( 'content-videos', 'info', $title, $t::join( $list ) . '. GuardNgin loads a video that waits for a click only when somebody plays it.' ) );
+			return array( $t::item( 'content-videos', 'info', $title, $t::join( $list ) . '. GuardNgin loads a video that waits for a click only when somebody plays it.' ) + GuardNgin_Edit_Links::to( array_keys( $seen ) ) );
 		}
-		return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. Upload it to YouTube or Vimeo, and put that player on the page.', 'Your website plays a large video from its own server: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. It can play from YouTube or Vimeo instead. The player looks a little different.' ) );
+		return array( $t::tip( 'content-videos', $title, $t::join( $list ) . '. Upload it to YouTube or Vimeo, and put that player on the page.', 'Your website plays a large video from its own server: ' . $t::join( $list, 3 ) . '. On a phone this is slow and uses a lot of data. It can play from YouTube or Vimeo instead. The player looks a little different.' ) + GuardNgin_Edit_Links::to( array_keys( $seen ) ) );
 	}
 }

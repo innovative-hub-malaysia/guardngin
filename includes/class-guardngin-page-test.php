@@ -229,10 +229,12 @@ class GuardNgin_Page_Test {
 		preg_match_all( '~<(?:link|script)\b[^>]*>~i', $b, $m );
 		foreach ( $m[0] as $tag ) {
 			$is_link = 'l' === strtolower( $tag[1] );
-			if ( ( $is_link && ! preg_match( '~\brel=["\']?[^"\'>]*\bstylesheet~i', $tag ) ) || ! preg_match( $is_link ? '~\shref=["\']([^"\']+)~i' : '~\s(?:data-rocket-)?src=["\']([^"\']+)~i', $tag, $a ) ) {
+			$a       = GuardNgin_Attribute::all( $tag ) + array( 'rel' => '', 'href' => '', 'src' => '', 'data-rocket-src' => '' );
+			$file    = trim( $is_link ? $a['href'] : ( '' === $a['src'] ? $a['data-rocket-src'] : $a['src'] ) );
+			if ( ( $is_link && ! preg_match( '~\bstylesheet~i', $a['rel'] ) ) || '' === $file ) {
 				continue;
 			}
-			$url = WP_Http::make_absolute_url( html_entity_decode( $a[1], ENT_QUOTES ), home_url( '/' ) );
+			$url = WP_Http::make_absolute_url( $file, home_url( '/' ) );
 			if ( preg_match( '~^https?:~', $url ) && GuardNgin_Tools::same_site( $url ) ) {
 				$out[] = $url;
 			}

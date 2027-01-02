@@ -174,6 +174,17 @@ PHP;
 	}
 
 	/**
+	 * WP Toolkit of cPanel and Plesk leaves wp-content/maintenance.php there, also when the maintenance is over. It shows the page
+	 * in the folder beside it, and names that page.
+	 *
+	 * @param string $text Text of the file.
+	 * @return bool
+	 */
+	public static function is_toolkit( $text ) {
+		return 1 === preg_match( '~maintenance[\s\\\\/\'".]{1,12}template\.phtml|WP Toolkit|WordPress Toolkit~i', $text );
+	}
+
+	/**
 	 * Is this exactly what GuardNgin has written? Somebody can put words into our page and leave its PHP as it is.
 	 *
 	 * @param string $text Text of the file.
@@ -547,7 +558,7 @@ PHP;
 		$html = (string) preg_replace( '~<(script|style|template|noscript)\b.*?</\1\s*>|<!--.*?-->~is', '', $html ); // An error gives no links.
 		preg_match_all( '~<(/?)([a-z][a-z0-9-]*)((?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+)>~i', $html, $tags, PREG_SET_ORDER );
 		$value = static function ( $name, $in ) {
-			return preg_match( '~\s' . $name . '\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))~i', $in, $m ) ? trim( html_entity_decode( end( $m ), ENT_QUOTES, 'UTF-8' ) ) : '';
+			return (string) GuardNgin_Attribute::get( $in, $name );
 		};
 		$open = array();
 		$out  = array();

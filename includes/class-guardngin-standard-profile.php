@@ -193,6 +193,16 @@ abstract class GuardNgin_Standard_Profile {
 	public static function prepare() {}
 
 	/**
+	 * Does GuardNgin decide about all settings of this plugin, whoever has set it? Then there is no question and no "Leave it", a change of somebody
+	 * goes back with the next check, and what cannot be set is only for our team.
+	 *
+	 * @return bool
+	 */
+	public static function firm() {
+		return false;
+	}
+
+	/**
 	 * More points of this plugin, about something that is not a setting of the standard.
 	 *
 	 * @return array Items.

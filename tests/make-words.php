@@ -18,7 +18,7 @@
 const GN_NOT_HERE = array( 'down', 'title', 'blocked', 'updating', 'maintenance_on', 'maintenance_over', 'one_failed', 'not_looked', 'off', 'no_report', 'no_guard', 'late', 'events_left', 'events_stuck', 'first_report', 'not_connected', 'two_copies', 'ignored_unknown', 'clock', 'unread', 'ignored:* (gone)', 'ignored:*' );
 
 /** Events and the endings of fixes: only a line in History, so they have no steps here. */
-const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values|backup-new|cache-swap|security-swap) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
+const GN_EVENTS = '~^(watch-|known-admin$|(hide-php|hsts|hsts-end|close-includes|close-logs|end-old-logins|aios-keys|cache-keys|cache-no-php|config-rights|file-rights|https-address|force-https|known-files|old-php-ini|more-memory|raise-values|backup-new|backup-old-files|cache-swap|security-swap) \(|rights-open$|left$|left-includes$|left-logs$|left-logs-over$|left-memory$|left-values$|left-https$|https$|point-kept$|others$|new-address$|new-address-not$|maillog-login \(over\)$)~';
 
 /** From "Points that move to Needs you now": the plugin calls them "to do", on the page they need somebody now. */
 const GN_NOW = array( 'forms-test-* (failed)', 'updates-hole-*', 'updates-hole-* (licence of WP Rocket)', 'updates-hole-* (not offered)', 'files-open-copies', 'security-ssl (ended)', 'security-ssl (today)', 'security-ssl (bad)', 'maillog-enquiries',
@@ -163,6 +163,7 @@ const GN_LINE = array(
 const GN_BUTTONS = array(
 	'registration-off'   => 'Turn off',
 	'comments-off'       => 'Turn off',
+	'comments-close'     => 'Close comments there', // lane less-notices
 	'resmushit-off'      => 'Turn off',
 	'rocket-bloat'       => 'Clear',
 	'empty-temp-files'   => 'Clean up',
@@ -212,13 +213,8 @@ const GN_BUTTONS = array(
 	'standard-firewall-files'   => 'Fix',
 	'standard-updraft'          => 'Fix',
 	'standard-updraft-install'  => 'Fix',
-	'standard-updraft-keep'     => 'Leave it',
-	'standard-updraft-back'     => 'Set back',
 	// lane cache.
 	'backup-new'         => 'Fix',
-	// lane backup.
-	'backup-old-files'        => 'Clean up',
-	'standard-updraft-number' => 'Fix',
 	'cache-swap'         => 'Fix',
 	// lane security-switch
 	'security-swap'      => 'Fix',
@@ -295,11 +291,12 @@ const GN_ASKS = array(
 	'standard-login-keep' => array( 'ask' => 'Leave the login page as it is?', 'text' => 'GuardNgin does not change it any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at the login page again.' ),
 	'standard-login-back' => array( 'ask' => 'Set the login page back to the standard?', 'text' => 'Somebody changed it. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The login page is as somebody changed it.' ),
 	'standard-login-anyway' => array( 'ask' => 'Move the login address all the same?', 'text' => 'The address stays the same. Who opens wp-admin without a login can see another page than now.', 'yes' => 'Move it', 'back' => 'The old plugin takes care of the login address again. The address stays the same.' ),
-	'standard-updraft' => array( 'ask' => 'Set up UpdraftPlus?', 'text' => 'It makes backups by itself then. What somebody chose on purpose stays.', 'yes' => 'Set it up', 'back' => 'UpdraftPlus has its settings from before again. All backups stay.' ),
-	'standard-updraft-keep' => array( 'ask' => 'Leave UpdraftPlus as it is?', 'text' => 'GuardNgin does not change these settings any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at these settings again.' ),
-	'standard-updraft-back' => array( 'ask' => 'Set UpdraftPlus back to the standard?', 'text' => 'Somebody changed these settings. All backups stay.', 'yes' => 'Set it back', 'back' => 'The settings are as somebody changed them.' ),
-	'standard-updraft-again' => array( 'ask' => 'Set up UpdraftPlus as it was?', 'text' => 'It gets the settings that it had before it was removed. All backups stay.', 'yes' => 'Set it up', 'back' => 'UpdraftPlus has its settings from before again. All backups stay.' ),
-	'standard-updraft-number' => array( 'ask' => 'Change how many backups are kept?', 'text' => 'When the number is smaller, UpdraftPlus deletes the oldest ones after its next backup. Those do not come back.', 'yes' => 'Change it', 'back' => 'UpdraftPlus keeps as many backups as before. Backups that are deleted do not come back.' ),
+	'standard-updraft' => array( 'ask' => 'Set up UpdraftPlus?', 'text' => 'It makes a backup every two weeks by itself then. The place where the backups go stays as it is.', 'yes' => 'Set it up' ),
+	// GuardNgin decides about UpdraftPlus since 1.7.2.1: no point offers these any more, but a line in History can have the name.
+	'standard-updraft-keep' => array( 'ask' => 'Leave UpdraftPlus as it is?', 'text' => 'GuardNgin sets the backup to its standard with each check, so this changes nothing any more.', 'yes' => 'Leave it', 'back' => 'Nothing changes: GuardNgin sets the backup to its standard with each check.' ),
+	'standard-updraft-back' => array( 'ask' => 'Set UpdraftPlus back to the standard?', 'text' => 'Somebody changed these settings. All backups stay.', 'yes' => 'Set it back' ),
+	'standard-updraft-number' => array( 'ask' => 'Change how many backups are kept?', 'text' => 'When the number is smaller, UpdraftPlus deletes the oldest ones after its next backup. Those do not come back.', 'yes' => 'Change it' ),
+	'standard-updraft-again' => array( 'ask' => 'Set up UpdraftPlus as it was?', 'text' => 'It gets the settings that it had before it was removed. All backups stay.', 'yes' => 'Set it up' ),
 	'standard-rocket' => array( 'ask' => 'Set up WP Rocket?', 'text' => 'GuardNgin tests the website and goes back when something does not work. What somebody chose on purpose stays.', 'yes' => 'Set it up', 'back' => 'WP Rocket has its settings from before again.' ),
 	'standard-rocket-keep' => array( 'ask' => 'Leave WP Rocket as it is?', 'text' => 'GuardNgin does not change these settings any more, and does not ask again.', 'yes' => 'Leave it', 'back' => 'GuardNgin looks at these settings again.' ),
 	'standard-rocket-back' => array( 'ask' => 'Set WP Rocket back to the standard?', 'text' => 'Somebody changed these settings. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Set it back', 'back' => 'The settings are as somebody changed them.' ),
@@ -316,7 +313,6 @@ const GN_ASKS = array(
 	'sells-no' => array( 'ask' => 'Does this website only show products?', 'text' => 'GuardNgin leaves out what is only for shops. Nothing on the website changes.', 'yes' => 'Yes, it only shows them', 'back' => 'GuardNgin forgets your answer.' ),
 	'cache-swap-on' => array( 'ask' => 'Turn on WP Rocket again?', 'text' => 'GuardNgin goes in small steps and tests the website after each one. It takes some minutes.', 'yes' => 'Turn it on' ),
 	'rocket-looked' => array( 'ask' => 'Did you look at the website?', 'text' => 'Say yes only when the menu, the sliders and the forms are right, on a computer and on a phone.', 'yes' => 'Yes, all is well' ),
-	'backup-old-files' => array( 'ask' => 'Delete the old backup files?', 'text' => 'UpdraftPlus does not know them any more. The newest complete backup stays. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete them', 'red' => 1 ),
 	'expired-transients' => array( 'ask' => 'Delete the old temporary data?', 'text' => 'WordPress does not need it any more. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete it', 'red' => 1 ),
 	'rocket-bloat'       => array( 'ask' => 'Clear the saved pages?', 'text' => 'Pages are slower for some minutes, then normal. The website makes them again by itself.', 'yes' => 'Clear them' ),
 	'cache-keys'         => array( 'ask' => 'Clear the saved pages?', 'text' => 'The login keys changed, so forms on saved pages do not work. The website makes the pages again by itself.', 'yes' => 'Clear them' ),
@@ -338,6 +334,10 @@ const GN_ASKS = array(
 	'end-old-logins'     => array( 'ask' => 'End the old logins of administrators?', 'text' => 'These people have to log in again. Nothing else changes.', 'yes' => 'End them' ),
 	'webp-rule'          => array( 'ask' => 'Send the small images to visitors?', 'text' => 'The images themselves stay as they are. GuardNgin tests the website and goes back when something does not work.', 'yes' => 'Send them', 'back' => 'Visitors get the big images again. All small copies stay on the server.' ),
 	'webp-out'           => array( 'ask' => 'Stop sending the small images?', 'text' => 'Visitors get the big images again. All small copies stay on the server.', 'yes' => 'Stop it' ),
+	// GuardNgin deletes them by itself, and its point has no button.
+	'backup-old-files' => array( 'ask' => 'Delete the old backup files?', 'text' => 'UpdraftPlus does not know them any more. The newest complete backup stays. GuardNgin keeps no copy. This cannot be undone.', 'yes' => 'Delete them', 'red' => 1 ),
+	// lane less-notices
+	'comments-close'     => array( 'ask' => 'Close comments under old posts, pages and files?', 'text' => 'Visitors cannot write new comments there. Comments that are there stay, and new posts do not change.', 'yes' => 'Close them', 'back' => 'Visitors can write comments there again.' ),
 	'comments-off'       => array( 'ask' => 'Turn off comments for new posts?', 'text' => 'Posts that are here already stay as they are, with their comments.', 'yes' => 'Turn them off', 'back' => 'The setting for new posts is as it was before.' ),
 	'resmushit-off'      => array( 'ask' => 'Turn off the plugin reSmush.it?', 'text' => 'It is not deleted, and no image changes. You can turn it on again under Plugins.', 'yes' => 'Turn it off' ),
 	'registration-off'   => array( 'ask' => 'Turn off new accounts?', 'text' => 'Strangers cannot make an account here any more. Accounts that are here already stay.', 'yes' => 'Turn them off', 'back' => 'Everybody can make an account on this website again.' ),

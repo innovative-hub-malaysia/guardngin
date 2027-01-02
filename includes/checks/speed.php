@@ -138,7 +138,7 @@ class GuardNgin_Check_Speed {
 				'The button changes nothing on the page itself. By hand: Divi > home page > first section, and the rows and modules in it > Design > Animation > None.',
 				'The first image on your home page fades or slides in. On a phone it stays empty until the whole page is loaded, so the page feels slow. GuardNgin can show it at once, without the animation. The rest of the page stays as it is.',
 				'still-start'
-			),
+			) + GuardNgin_Edit_Links::to( $page->ID ),
 		);
 	}
 

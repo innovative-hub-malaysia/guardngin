@@ -888,9 +888,9 @@ group( 'notice: nothing there asks the reader to do something', static function 
 	$items = array(
 		$t::item( 'house-files-log', 'ask', 'PHP writes errors into the folders of WordPress: 1', 'wp-content/error_log. The last one: Call to undefined function x(). Update the plugin or theme that is named there, or ask who made it. Visitors cannot read the file. GuardNgin deletes it by itself when it has no new line for 7 days.' ),
 		$t::item( 'updates-old', 'ask', 'Plugins without an update for two years: 1', 'Old One 1.2. Look for a plugin that somebody still looks after.' ),
-		$t::item( 'cache-divi', 'ask', 'Divi CSS files: 210 MB', '9 folders belong to pages that are gone. Clear it in Divi > Theme Options > Builder > Advanced, then clear WP Rocket. Never delete the folder of a page that exists.' ),
+		$t::item( 'cache-works', 'ask', 'Divi CSS files: 210 MB', '9 folders belong to pages that are gone. Clear it in Divi > Theme Options > Builder > Advanced, then clear WP Rocket. Never delete the folder of a page that exists.' ),
 		$t::item( 'php-version', 'ask', 'PHP 7.4 is too old', 'It gets no security updates. Ask the hosting company for PHP 8.3.' ),
-		$t::item( 'house-db-size', 'ask', 'Database: 900 MB', 'It was 200 MB on 2026-12-01. Find out what grows.' ),
+		$t::item( 'house-files-backup', 'ask', 'Database: 900 MB', 'It was 200 MB on 2026-12-01. Find out what grows.' ),
 	);
 	$task  = '~\b(?:Update the plugin|Look for a plugin|Clear it in|Ask the hosting|Find out|then clear)\b|<dt>Needs</dt>|<b>Need help\?</b>|\b(?:our|the) team\b~';
 	$html  = gn_board( ...$items );
@@ -993,4 +993,36 @@ group( 'small things of the page', static function () {
 	};
 	same( 'menu: History is marked on its page, and nothing else changes', array( 'admin.php?page=guardngin&tab=history', 'guardngin', 'guardngin', 'guardngin', 'guardngin' ), array( $is( array( 'page' => 'guardngin', 'tab' => 'history' ) ), $is( array( 'page' => 'guardngin' ) ), $is( array( 'page' => 'guardngin', 'tab' => 'dashboard' ) ), $is( array( 'page' => 'guardngin', 'tab' => array( 'history' ) ) ), $is( array( 'page' => 'other', 'tab' => 'history' ) ) ) );
 	$_GET = $keep;
+} );
+
+group( 'History: small clean-ups of a day are one line', static function () {
+	$noon = look2_empty();
+	$fix  = static function ( $time, $fix, $message, $more = array() ) {
+		$GLOBALS['options'][ GuardNgin_Fixes::LOG ][] = $more + array( 'key' => 'k' . $time, 'time' => $time, 'fix' => $fix, 'by' => 'automatic', 'ok' => true, 'message' => $message, 'old' => array(), 'new' => array(), 'undone' => 0 );
+	};
+	$see  = static function () {
+		return look2_lines( look2_page( array( 'place' => 'fixes', 'kind' => '' ) ) );
+	};
+	$old  = ' in the home folder, 1 MB. It was an old copy of a plugin or of WordPress.';
+	$fix( $noon - 7200, 'old-downloads', 'Deleted 1 old downloads' . $old );
+	same( 'one alone is as it was', array( '10:00 Deleted 1 old downloads in the home folder, 1 MB | It was an old copy of a plugin or of WordPress.' ), $see() );
+	$fix( $noon - 3600, 'old-downloads', 'Deleted 6 old downloads in the home folder, 7 MB. They were old copies of plugins and WordPress.' );
+	same( 'two: one line with the sum, and each of them in it', array( '11:00 Cleaned up: 7 old downloads, 8 MB | GuardNgin did this by itself, 2 times. | 11:00 Deleted 6 old downloads in the home folder, 7 MB. They were old copies of plugins and WordPress. | 10:00 Deleted 1 old downloads' . $old ), $see() );
+	$fix( $noon, 'expired-transients', 'Deleted 210 expired entries.' );
+	$fix( $noon + 60, 'empty-temp-files', 'Deleted 1 empty files: a.tmp' );
+	$fix( $noon + 120, 'rocket-bloat', 'The cache is cleared. It fills again by itself.' );
+	same( 'all kinds', '12:02 Cleaned up: 7 old downloads, 8 MB, 210 expired entries, 1 empty file, the cache | GuardNgin did this by itself, 5 times.', strstr( $see()[0], ' | 12:02', true ) );
+	$fix( $noon + 180, 'old-downloads', 'Deleted 2 old downloads in the home folder, 2 MB. They were old copies of plugins and WordPress.', array( 'by' => 'ada' ) );
+	$fix( $noon + 240, 'old-downloads', 'No file could be deleted. Another user of the server may own them.', array( 'ok' => false ) );
+	$fix( $noon + 300, 'comments-off', 'New posts do not accept comments.' );
+	same( 'a person, what did not work, and what has Undo: a line of its own', 4, count( $see() ) );
+	$fix( $noon - DAY_IN_SECONDS, 'old-downloads', 'Deleted 1 old downloads' . $old );
+	$fix( $noon - DAY_IN_SECONDS - 60, 'old-downloads', 'Deleted 1 old downloads' . $old );
+	same( 'the day before has its own', array( 5, 1 ), array( count( $see() ), substr_count( implode( "\n", $see() ), 'Cleaned up: 2 old downloads, 2 MB' ) ) );
+	same( 'the log has all of them', 10, count( GuardNgin_Fixes::log() ) );
+	look2_empty();
+	look2_event( $noon, 'fix', 'old-downloads', 'Deleted 1 old downloads' . $old );
+	look2_event( $noon - 60, 'fix', 'old-downloads', 'Delete old downloads in the home folder', array( 'ok' => true, 'by' => 'automatic', 'message' => 'Deleted 2 old downloads in the home folder, 300 KB. x' ) );
+	same( 'what the log has no more', '12:00 Cleaned up: 3 old downloads, 1 MB', strstr( implode( '', $see() ), ' | ', true ) );
+	look2_empty();
 } );

@@ -3,8 +3,8 @@
  * The backup that has to be there before something goes by itself.
  *
  * - No complete backup that is fresh: UpdraftPlus makes a new one (GuardNgin_Backup_New), and the next night goes on.
- * - ManageWP goes only when UpdraftPlus makes a backup every week by itself. Where its schedule is rarer, or where it has none, GuardNgin
- *   sets it to every week: the last 8 are kept, or 6, or 4 where the hosting account has little space (GuardNgin_Backup_Space).
+ * - ManageWP goes only when UpdraftPlus makes a backup every two weeks by itself. Where its schedule is rarer, or where it has none,
+ *   GuardNgin sets it, and the last 4 are kept, or 3 or 2 where the hosting account has less space (GuardNgin_Backup_Space).
  *
  * @package GuardNgin
  */
@@ -23,7 +23,7 @@ require_once __DIR__ . '/class-guardngin-standard-updraft.php';
  */
 class GuardNgin_Goes_Backup {
 
-	/** The fix that sets UpdraftPlus to every week. */
+	/** The fix that sets UpdraftPlus to every two weeks. Its name is from the time of one every week, and it stands in History. */
 	const WEEKLY = 'weekly-backup';
 
 	/** Id of its state in the option of GuardNgin_Standard. */
@@ -39,11 +39,11 @@ class GuardNgin_Goes_Backup {
 	public static function worker() {
 		GuardNgin_Runner::load( 'backup' );
 		if ( ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
-			return GuardNgin_Goes::NO . 'UpdraftPlus is not switched on, so this website has no backup every week.';
+			return GuardNgin_Goes::NO . 'UpdraftPlus is not switched on, so this website has no backup of its own.';
 		}
-		if ( ! self::is_weekly() ) {
+		if ( ! self::is_regular() ) {
 			$why = self::why_not();
-			return GuardNgin_Goes::NO . 'UpdraftPlus does not make a backup every week yet. ' . ( '' === $why ? 'GuardNgin sets that by itself.' : $why );
+			return GuardNgin_Goes::NO . 'UpdraftPlus does not make a backup every two weeks yet. ' . ( '' === $why ? 'GuardNgin sets that by itself.' : $why );
 		}
 		$why = self::worker_needs();
 		$dir = WP_PLUGIN_DIR . '/' . dirname( GuardNgin_Clean_Proof::WORKER );
@@ -80,12 +80,12 @@ class GuardNgin_Goes_Backup {
 	/**
 	 * After a good new backup that GuardNgin asked for: no other one for a deletion before this time. A server can touch the files every
 	 * night, and then no backup is ever newer than they are. Each new one also keeps the older ones, so the account would become full.
-	 * Longer than a week: the weekly one comes in between, and with it UpdraftPlus takes the old ones away again.
+	 * Longer than two weeks: the one of the schedule comes in between, and with it UpdraftPlus takes the old ones away again.
 	 */
-	const REST = 8 * DAY_IN_SECONDS;
+	const REST = 15 * DAY_IN_SECONDS;
 
 	/**
-	 * Is ManageWP here, and does it go by itself? Only then GuardNgin sets UpdraftPlus to every week.
+	 * Is ManageWP here, and does it go by itself? Only then it needs a backup by the schedule.
 	 *
 	 * @return bool
 	 */
@@ -94,14 +94,14 @@ class GuardNgin_Goes_Backup {
 		return GuardNgin_Clean::has_worker() && ! self::worker_kept() && ! ( $off && 'undone' === $off['why'] );
 	}
 
-	// ---------------------------------------------------------------- A backup every week.
+	// ---------------------------------------------------------------- A backup every two weeks.
 
 	/**
-	 * Does UpdraftPlus save files and database at least every week by itself? A schedule without its timer is none.
+	 * Does UpdraftPlus save files and database at least every two weeks by itself? A schedule without its timer is none.
 	 *
 	 * @return bool
 	 */
-	public static function is_weekly() {
+	public static function is_regular() {
 		foreach ( GuardNgin_Standard_Updraft::TIMERS as $name => $timer ) {
 			if ( ! GuardNgin_Backup_Space::often( (string) GuardNgin_Lock::fresh( $name, 'manual' ) ) || ! wp_next_scheduled( $timer ) ) {
 				return false;
@@ -137,8 +137,8 @@ class GuardNgin_Goes_Backup {
 		if ( $plan['leave'] ) {
 			return $plan['leave'];
 		}
-		if ( $plan['much'] ) {
-			return 'There is too little space in the hosting account for the number of backups that UpdraftPlus keeps.';
+		if ( $plan['full'] ) {
+			return 'There is too little space in the hosting account for a backup every two weeks, or nobody knows how much there is.';
 		}
 		return GuardNgin_Backup_Space::far() ? 'The backups go to another place too, and GuardNgin cannot see how much space is left there.' : '';
 	}
@@ -153,7 +153,7 @@ class GuardNgin_Goes_Backup {
 		GuardNgin_Runner::load( 'backup' );
 		$class = 'GuardNgin_Standard_Updraft';
 		$why   = $class::ready();
-		$why   = '' === $why && $auto ? self::no_room() : $why;
+		$why   = '' === $why && ( $auto || GuardNgin_Backup_Space::is_full() ) ? self::no_room() : $why;
 		if ( '' !== $why ) {
 			return array( 'ok' => false, 'message' => 'Nothing was changed. ' . $why, 'later' => true );
 		}
@@ -171,7 +171,7 @@ class GuardNgin_Goes_Backup {
 		$old = array_map( 'strval', $class::read( array_keys( $to ) ) );
 		$new = array_diff_assoc( $to, $old );
 		if ( ! $new ) {
-			return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup every week already. Nothing was changed.', 'old' => array(), 'new' => array() );
+			return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup every two weeks already. Nothing was changed.', 'old' => array(), 'new' => array() );
 		}
 		$old = array_intersect_key( $old, $new );
 		if ( ! GuardNgin_Fixes::note( $old, $new ) ) {
@@ -207,7 +207,7 @@ class GuardNgin_Goes_Backup {
 			if ( '' === $why ) {
 				self::remember( $new, false );
 				$n = (int) GuardNgin_Lock::fresh( 'updraft_retain', 0 );
-				return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup of the files and the database every week now, and keeps the last ' . $n . '. The next one comes on ' . wp_date( 'j F Y', (int) wp_next_scheduled( 'updraft_backup' ) ) . '.', 'old' => $old, 'new' => $new );
+				return array( 'ok' => true, 'message' => 'UpdraftPlus makes a backup of the files and the database every two weeks now, and keeps the last ' . $n . '. The next one comes on ' . wp_date( 'j F Y', (int) wp_next_scheduled( 'updraft_backup' ) ) . '.', 'old' => $old, 'new' => $new );
 			}
 		}
 		if ( ! $new ) {
@@ -244,7 +244,7 @@ class GuardNgin_Goes_Backup {
 			return array( 'ok' => false, 'message' => $why . ' Look at UpdraftPlus > Settings.' );
 		}
 		self::remember( $old, true );
-		return array( 'ok' => true, 'message' => 'UpdraftPlus has its old settings again. GuardNgin does not change them by itself any more.' );
+		return array( 'ok' => true, 'message' => 'UpdraftPlus has its old settings again. GuardNgin keeps UpdraftPlus as in the standard, so the next check sets them once more.' );
 	}
 
 	/**
@@ -326,7 +326,7 @@ class GuardNgin_Goes_Backup {
 		$out  = array();
 		$goes = self::worker_goes();
 		if ( $goes && GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
-			if ( ! self::is_weekly() ) {
+			if ( ! self::is_regular() ) {
 				$out[] = self::weekly();
 			}
 			if ( '' === $need && ( ! $out || 'fix' === $out[0]['status'] ) ) {
@@ -356,9 +356,9 @@ class GuardNgin_Goes_Backup {
 		$why = self::why_not();
 		if ( '' === $why ) {
 			$n = $space::plan()['number']['updraft_retain'];
-			return GuardNgin_Tools::item( 'updates-goes-weekly', 'fix', 'GuardNgin sets the backup to every week', 'Before ManageWP goes, this website needs a backup of its own every week. UpdraftPlus saves files and database together then, at night, and keeps the last ' . $n . '.' . $now . ' Undo puts the old settings back.', self::WEEKLY ) + array( 'who' => 'team' );
+			return GuardNgin_Tools::item( 'updates-goes-weekly', 'fix', 'GuardNgin sets the backup to every two weeks', 'Before ManageWP goes, this website needs a backup of its own every two weeks. UpdraftPlus saves files and database together then, at night, and keeps the last ' . $n . '.' . $now . ' Undo puts the old settings back.', self::WEEKLY ) + array( 'who' => 'team' );
 		}
-		return GuardNgin_Tools::item( 'updates-goes-weekly', 'ask', 'ManageWP stays until there is a backup every week', $why . $now . ' Set both to weekly in UpdraftPlus > Settings, when there is enough space. Then ManageWP goes by itself after the next complete backup.' ) + array( 'who' => 'team' );
+		return GuardNgin_Tools::item( 'updates-goes-weekly', 'ask', 'ManageWP stays until there is a backup every two weeks', $why . $now . ' GuardNgin sets it as soon as there is enough space. Then ManageWP goes by itself after the next complete backup.' ) + array( 'who' => 'team' );
 	}
 
 	/**

@@ -313,10 +313,10 @@ class GuardNgin_Standard_Login extends GuardNgin_Standard_Profile {
 			if ( ! $r['code'] ) {
 				return null;
 			}
-			if ( 200 !== $r['code'] || ! preg_match( '~<form[^>]*\sid=.loginform.[^>]*>~i', $r['body'], $form ) ) {
+			if ( 200 !== $r['code'] || ! preg_match( '~<form\s[^>]*\bid\s*=\s*["\']?\s*loginform\b[^>]*>~i', $r['body'], $form ) ) {
 				return 'The login address does not show the login page.';
 			}
-			if ( ! preg_match( '~\saction=(["\'])(.*?)\1~i', $form[0], $to ) || false === strpos( html_entity_decode( $to[2] ), $slug ) ) {
+			if ( false === strpos( (string) GuardNgin_Attribute::get( $form[0], 'action' ), $slug ) ) {
 				return 'The login page sends the password to another address.';
 			}
 		}

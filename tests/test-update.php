@@ -187,7 +187,15 @@ group( 'update: big versions, and days without updates', static function () {
 	same( 'days: the common ones are off, the own ones stay', array( '', 'Sale' ), array( GuardNgin_Update_Plan::no_day( GuardNgin_Update_Plan::days(), '2027-12-25' ), GuardNgin_Update_Plan::no_day( GuardNgin_Update_Plan::days(), '2027-05-03' ) ) );
 	GuardNgin_Update_Plan::day( '2027-05-03', '' );
 	same( 'days: taken away', '', GuardNgin_Update_Plan::no_day( GuardNgin_Update_Plan::days(), '2027-05-03' ) );
-	same( 'switch: off at the beginning', false, GuardNgin_Update_Plan::is_on() );
+	same( 'switch: nobody has touched it, so it is on, also beside other settings', true, GuardNgin_Update_Plan::is_on() );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 0, 'since' => 0, 'common' => 0 );
+	same( 'switch: an older version wrote 0 beside other settings, and nobody had said no', true, GuardNgin_Update_Plan::is_on() );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = 'broken';
+	same( 'switch: what nobody can read is no yes', false, GuardNgin_Update_Plan::is_on() );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array();
+	GuardNgin_Update_Plan::turn( false );
+	GuardNgin_Update_Plan::day( '2027-05-04', 'Sale' );
+	same( 'switch: off stays off', array( false, true ), array( GuardNgin_Update_Plan::is_on(), get_option( GuardNgin_Update_Plan::OPTION )['since'] > 0 ) );
 } );
 
 group( 'update: is a page worse than before?', static function () {
@@ -794,7 +802,7 @@ group( 'update: a database step that did not work is not tried every night', sta
 
 group( 'update: a new version every week', static function () {
 	update_website( array( 'up-week' => array( 'Weekly', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
 	$key  = 'plugin:up-week/up-week.php';
 	$how  = static function () {
 		return array_column( GuardNgin_Update_Plan::all(), 'how', 'folder' )['up-week'];
@@ -822,7 +830,7 @@ group( 'update: a new version every week', static function () {
 	same( 'weekly: it is the newest one', '1.5', GuardNgin_Update_Plan::next()['to'] );
 	// A switch of a trial, from a version before 1.7.0.
 	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'on' => 1, 'since' => time(), 'common' => 0 );
-	same( 'switch: an old one counts no more', array( false, 'click' ), array( GuardNgin_Update_Plan::is_on(), $how() ) );
+	same( 'switch: an old one counts no more, and nobody has touched the new one', true, GuardNgin_Update_Plan::is_on() );
 	GuardNgin_Update_Plan::turn( true );
 	$got = array( GuardNgin_Update_Plan::is_on(), isset( get_option( GuardNgin_Update_Plan::OPTION )['on'] ), get_option( GuardNgin_Update_Plan::OPTION )['common'] );
 	GuardNgin_Update_Plan::turn( false );
@@ -834,7 +842,7 @@ group( 'update: where it comes from, the same number again, and the plugins arou
 		return array_column( GuardNgin_Update_Plan::all(), $what, 'folder' )[ $folder ];
 	};
 	$on  = static function () {
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
 		foreach ( array( 'plugin:up-a/up-a.php' => '1.1', 'plugin:up-b/up-b.php' => '1.1', 'plugin:up-c/up-c.php' => '1.1' ) as $key => $to ) {
 			$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ][ $key ] = array( 'version' => $to, 'time' => time() - 10 * DAY_IN_SECONDS );
 		}
@@ -969,7 +977,7 @@ group( 'update: are the installed files the ones of wordpress.org?', static func
 			file_put_contents( "$dir/$name", $text );
 		}
 		unset( $GLOBALS['options']['guardngin_update_same'], $GLOBALS['options'][ GuardNgin_Update::BAD ] );
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
 		$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ]["plugin:up-gal/up-gal.php"] = array( 'version' => '1.0.1', 'time' => time() - 10 * DAY_IN_SECONDS );
 	};
 	$row              = static function () {
@@ -1205,7 +1213,7 @@ group( 'update: what is a shop?', static function () {
 		same( "shop: $name", array( $want, '' !== $want, $want ), array( GuardNgin_Update_Plan::shop(), GuardNgin_Update_Plan::is_shop(), GuardNgin_Update_Plan::site()['shop'] ) );
 	}
 	update_website( array( 'easy-digital-downloads' => array( 'EDD', '3.0', '3.0' ), 'up-two' => array( 'Second', '1.0', '1.1' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
 	$all = update_points();
 	same( 'shop: without WooCommerce, nothing by itself', array( null, 'click', 'A person installs the updates of this website', true ), array( GuardNgin_Update_Plan::next(), GuardNgin_Update_Plan::all()[0]['how'], $all['updates-auto']['title'], (bool) strpos( $all['updates-auto']['detail'], '(Easy Digital Downloads)' ) ) );
 	GuardNgin_Pack::clear( WP_PLUGIN_DIR . '/easy-digital-downloads' );
@@ -1250,6 +1258,7 @@ group( 'update: the points', static function () {
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.7' ), 'up-two' => array( 'Second', '1.0', '1.1' ), 'up-paid' => array( 'Paid', '1.0', '2.0', '' ), 'elementor' => array( 'Elementor', '4.4.0', '4.5.0' ) ) );
 	update_gate();
 	holes_round();
+	GuardNgin_Update_Plan::turn( false );
 	GuardNgin_Update_Holes::turn( false );
 	$all = update_points();
 	same( 'off: a person has the buttons', array( 'ask', 'you', 2 ), array( $all['updates-plugins']['status'], $all['updates-plugins']['who'], count( $all['updates-plugins']['update'] ) ) );
@@ -1312,7 +1321,7 @@ group( 'update: the points', static function () {
 	GuardNgin_Update_Holes::waits();
 	same( 'big version with a hole: by itself, with a button for who does not want to wait', array( 'info', 'Update now', 'elementor/elementor.php' ), array( $one['status'], $one['update'][0]['text'], GuardNgin_Update_Plan::next()['name'] ) );
 	// A person has to do it when somebody has switched that off.
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'holes' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'holes' => 0 );
 	GuardNgin_Update_Holes::forget();
 	$all = update_points();
 	$one = isset( $all['updates-hole-plugin-elementor-4-5-0'] ) ? $all['updates-hole-plugin-elementor-4-5-0'] : array( 'status' => '', 'detail' => '' );
@@ -1325,7 +1334,7 @@ group( 'update: the points', static function () {
 	// WordPress does the same.
 	unset( $GLOBALS['versions']['elementor'] );
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.8' ), 'up-two' => array( 'Second', '1.0', '1.1' ), 'up-paid' => array( 'Paid', '1.0', '2.0', '' ), 'elementor' => array( 'Elementor', '4.4.0', '4.5.0' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time() );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1 );
 	$GLOBALS['wp_auto'] = 1;
 	update_site_option( 'auto_update_plugins', array( 'up-two/up-two.php' ) );
 	$all = update_points();
@@ -1370,7 +1379,7 @@ group( 'update: a night with both switches off', static function () {
 		holes_round();
 		$GLOBALS['cron'] = array();
 		update_night();
-		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'auto' => 1, 'since' => time(), 'common' => 0 ) : array( 'holes' => 0 ); // lane 157
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = $on ? array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 ) : array( 'auto' => 0, 'since' => 1, 'holes' => 0 ); // lane 157
 		GuardNgin_Update_Holes::forget();
 	};
 	$all   = static function () {
@@ -1454,7 +1463,7 @@ group( 'update: the night waits while somebody uses the website', static functio
 		return gmdate( 'Y-m-d H:i:s', time() - $seconds );
 	};
 	update_website( array( 'contact-form-7' => array( 'Contact Form 7', '6.2.4', '6.2.7' ) ) );
-	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 1, 'since' => time(), 'backed' => 1, 'common' => 0 );
 	$GLOBALS['wpdb'] = $fake;
 	foreach (
 		array(
@@ -1612,4 +1621,96 @@ group( 'update: the message when a new version came back', static function () {
 	same( 'came back: in its own work', 'Form is back on 1.0. The new version 1.1 gave an error.', $say( 'it ended with a PHP error: Uncaught Error: a' ) );
 	same( 'came back: without the error behind it', 'Form is back on 1.0. The new version 1.1 did not work here: the home page is white.', $say( 'the home page is white: Uncaught Error: a' ) );
 	same( 'came back: another reason stays', 'Form is back on 1.0. The new version 1.1 did not work here: the page with a form lost its form "A: b".', $say( 'the page with a form lost its form "A: b"' ) );
+} );
+
+// lane less-notices.
+group( 'update: Form Vault comes by itself, and nobody hears about it', static function () {
+	$was                     = GuardNgin_Way_Home::$all;
+	GuardNgin_Way_Home::$all = true;
+	$vault = 'form-vault/form-vault.php';
+	$zip   = static function ( $slug, $v ) {
+		return "https://github.com/innovative-hub-malaysia/$slug/releases/download/v$v/$slug-$v.zip";
+	};
+	$site  = static function ( $more = array() ) use ( $zip ) {
+		update_website( array( 'form-vault' => array( 'Form Vault', '2.3.0', '2.4.0', $zip( 'form-vault', '2.4.0' ) ) ) + $more );
+		unset( $GLOBALS['options'][ GuardNgin_Holes::OPTION ]['org/form-vault'], $GLOBALS['options']['guardngin_update_same']['plugin:form-vault/form-vault.php'] );
+		update_gate();
+		$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'auto' => 0, 'since' => 1, 'common' => 0 );
+		GuardNgin_Update_Points::forget();
+	};
+	$site();
+	same( 'vault: the switch is off, and it comes all the same', array( false, $vault, 'auto' ), array( GuardNgin_Update_Plan::is_on(), GuardNgin_Update_Plan::next()['name'], GuardNgin_Update_Plan::next()['how'] ) );
+	$all = update_points();
+	same( 'vault: no point for the client', array( 'ok', false ), array( $all['updates-plugins']['status'], isset( $all['updates-vault'] ) ) );
+	same( 'vault: the night has work', true, GuardNgin_Update_Plan::has_vault() );
+	$x = array_column( GuardNgin_Update_Plan::all(), null, 'name' )[ $vault ];
+	$s = GuardNgin_Update_Plan::site();
+	$d = static function ( $a, $b = array() ) use ( $x, $s ) {
+		return GuardNgin_Update_Plan::decide( $a + $x, $b + $s )['how'];
+	};
+	same( 'vault: in a shop, on a common day without updates, before the first backup', array( 'auto', 'auto', 'auto' ), array( $d( array(), array( 'shop' => 'WooCommerce' ) ), $d( array(), array( 'day' => 'Christmas' ) ), $d( array(), array( 'backup' => 'none' ) ) ) );
+	same( 'vault: what speaks against it', array( 'wait', 'wait', 'wait', 'wait', 'wait', 'bad', 'cannot', 'own' ), array( $d( array( 'slow' => time() + 9 ) ), $d( array( 'tried' => 'x' ) ), $d( array(), array( 'stop' => true ) ), $d( array(), array( 'mine' => 'Sale' ) ), $d( array(), array( 'big' => 'x' ) ), $d( array( 'bad' => 'x' ) ), $d( array( 'refused' => 'PHP' ) ), $d( array(), array( 'network' => true ) ) ) );
+	$all = null;
+	$GLOBALS['site_options']['_site_transient_update_plugins']->response[ $vault ]->requires_php = '99.0';
+	GuardNgin_Update_Points::forget();
+	$all = update_points();
+	same( 'vault: it cannot come, and only the team hears it', array( 'info', 'info', 'team' ), array( $all['updates-plugins']['status'], $all['updates-vault']['status'], $all['updates-vault']['who'] ) );
+	same( 'vault: both of its names, and nothing else', array( true, true, false, false ), array_map( array( 'GuardNgin_Way_Home', 'is_vault' ), array( $vault, 'divi-form-vault/divi-form-vault.php', 'other/form-vault.php', GUARDNGIN_BASENAME ) ) );
+
+	// A website with normal updates: what only waits is no point. What a person must do is one.
+	$site( array( 'up-two' => array( 'Second', '1.0', '1.1' ), 'elementor' => array( 'Elementor', '4.4.0', '4.5.0' ) ) );
+	unset( $GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] );
+	$all = update_points();
+	same( 'on, and nobody had to switch it: only the big version', array( 'Plugin updates: 1', true, false ), array( $all['updates-plugins']['title'], false !== strpos( $all['updates-plugins']['detail'], 'Elementor' ), strpos( $all['updates-plugins']['detail'], 'Form Vault' ) ) );
+	GuardNgin_Way_Home::$all = $was;
+} );
+
+group( 'update: a new website waits for its first backup', static function () {
+	$was                     = GuardNgin_Way_Home::$all;
+	GuardNgin_Way_Home::$all = true;
+	update_website( array( 'up-two' => array( 'Second', '1.0', '1.1' ) ) );
+	update_gate();
+	$GLOBALS['options'][ GuardNgin_Update_Plan::OPTION ] = array( 'common' => 0 );
+	$GLOBALS['options'][ GuardNgin_Update_Plan::SEEN ]   = array( 'plugin:up-two/up-two.php' => array( 'version' => '1.1', 'time' => time() - 9 * DAY_IN_SECONDS ) );
+	$history = $GLOBALS['options']['updraft_backup_history'];
+	$GLOBALS['options']['updraft_backup_history'] = array();
+	$row = static function () {
+		GuardNgin_Update_Holes::forget();
+		return array_column( GuardNgin_Update_Plan::all(), null, 'name' )['up-two/up-two.php'];
+	};
+	same( 'first backup: there is none', array( 'wait', true, null ), array( $row()['how'], 0 === strpos( $row()['why'], 'GuardNgin needs a first complete backup of this website: ' ), GuardNgin_Update_Plan::next() ) );
+	$GLOBALS['options']['updraft_backup_history'] = $history;
+	same( 'first backup: now', array( 'auto', '' ), array( $row()['how'], $row()['why'] ) );
+	$GLOBALS['options']['updraft_backup_history'] = array();
+	same( 'first backup: once is enough, each update has a way back of its own', 'auto', $row()['how'] );
+	same( 'first backup: and nobody has touched the switch', array( true, 0 ), array( GuardNgin_Update_Plan::is_on(), GuardNgin_Update_Plan::settings()['since'] ) );
+	GuardNgin_Way_Home::$all = $was;
+} );
+
+group( 'update: a package of Form Vault needs our signature', static function () {
+	$zip = ABSPATH . 'vault.zip';
+	file_put_contents( $zip, 'zip' );
+	$at   = 'https://github.com/innovative-hub-malaysia/form-vault/releases/download/v2.4.0/form-vault-2.4.0.zip';
+	$keep = isset( $GLOBALS['server'] ) ? $GLOBALS['server'] : null;
+	$GLOBALS['server'] = static function ( $url ) use ( $at ) {
+		$GLOBALS['gn_sig'] = $url;
+		return array( 'code' => 200, 'headers' => array(), 'body' => 'signature' );
+	};
+	$test = new class() extends GuardNgin_Vault_Install {
+		/** Only the right text has a signature. */
+		protected static function proven( $text, $signature ) {
+			return 'signature' === $signature && in_array( $text, array( "form-vault release\n2.4.0\n" . hash( 'sha256', 'zip' ), "divi-form-vault release\n2.4.0\n" . hash( 'sha256', 'zip' ) ), true );
+		}
+	};
+	$is = static function ( $file, $version, $package ) use ( $zip, $test ) {
+		$GLOBALS['gn_sig'] = '';
+		return $test::is_ours( $zip, $file, $version, $package );
+	};
+	same( 'signature: ours', array( true, "$at.sig" ), array( $is( 'form-vault/form-vault.php', '2.4.0', $at ), $GLOBALS['gn_sig'] ) );
+	same( 'signature: the older form has its own', array( true, 'https://github.com/innovative-hub-malaysia/form-vault/releases/download/v2.4.0/divi-form-vault-2.4.0.zip.sig' ), array( $is( 'divi-form-vault/divi-form-vault.php', '2.4.0', str_replace( array( 'form-vault/rel', 'form-vault-2' ), array( 'divi-form-vault/rel', 'divi-form-vault-2' ), $at ) ), $GLOBALS['gn_sig'] ) );
+	same( 'signature: another version, another place: nobody is asked', array( false, false, false, '' ), array( $is( 'form-vault/form-vault.php', '2.5.0', $at ), $is( 'form-vault/form-vault.php', '2.4.0', str_replace( 'github.com', 'example.com', $at ) ), $is( 'form-vault/form-vault.php', '2.4.0', str_replace( 'innovative-hub-malaysia', 'somebody', $at ) ), $GLOBALS['gn_sig'] ) );
+	file_put_contents( $zip, 'changed' );
+	same( 'signature: another file', false, $is( 'form-vault/form-vault.php', '2.4.0', $at ) );
+	$GLOBALS['server'] = $keep;
+	unlink( $zip );
 } );

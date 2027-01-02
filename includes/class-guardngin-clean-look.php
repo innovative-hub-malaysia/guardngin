@@ -127,7 +127,7 @@ class GuardNgin_Clean_Look {
 		if ( get_option( GuardNgin_Clean::KEEP ) ) {
 			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody decided to keep it', $what . 'The decision is in History, with Undo.' ) );
 		}
-		// lane 156: it goes by itself, as soon as this website has a backup of its own every week, and one that is fresh.
+		// lane 156: it goes by itself, as soon as this website has a backup of its own every two weeks, and one that is fresh.
 		if ( ! GuardNgin_Goes_Backup::worker_kept() ) {
 			$say   = $what . 'Who has the account there can log in here, update and delete. GuardNgin removes it by itself: the plugin, its loader file, its timed jobs and its settings. A copy stays for 30 days, but its keys are deleted and never kept.';
 			$keep  = array( 'who' => 'team', 'fixes' => array( 'managewp-keep' ) );

@@ -184,16 +184,15 @@ class GuardNgin_Update_Points {
 		$else = 0;
 		$hole = 0;
 		foreach ( self::rows( $kind ) as $x ) {
-			if ( 'click' === $x['how'] && $x['hole'] ) {
+			if ( $x['vault'] || $x['own'] ) {
+				++$else; // lane less-notices: GuardNgin and Form Vault are our work, never one for the reader. See more().
+			} elseif ( 'click' === $x['how'] && $x['hole'] ) {
 				++$hole; // It has a point of its own with the same button, under "Needs you now".
 			} elseif ( 'click' === $x['how'] ) {
 				$why[ $x['why'] ][] = self::line( $x );
 				$more[]             = self::button( $x );
 				++$left;
 			} elseif ( 'cannot' === $x['how'] && '' === $x['refused'] ) {
-				$why[ $x['why'] ][] = self::line( $x );
-				++$left;
-			} elseif ( 'own' === $x['how'] && GUARDNGIN_BASENAME !== $x['name'] ) {
 				$why[ $x['why'] ][] = self::line( $x );
 				++$left;
 			} else {
@@ -210,8 +209,16 @@ class GuardNgin_Update_Points {
 			$say[] = $t::join( $names, 12 ) . '.' . ( GuardNgin_Update_Plan::OFF === $reason ? '' : ' Why not by itself: ' . $reason . '.' ); // join 1.7.0: updates-auto says it once.
 		}
 		$say[] = $more ? 'GuardNgin tests the website after each update and takes it back when something is missing.' : 'Update one at a time and look at the site after each one.';
-		// The makers that do not say what they need are named by the check itself.
+		// The makers that do not say what they need are named by the check itself. Lane less-notices: only for what is still in this point.
 		$note = strpos( $item['detail'], ' Not known which PHP' );
+		if ( false !== $note && preg_match( '~^(.*?: )(.*)\.$~s', substr( $item['detail'], $note ), $m ) ) {
+			$text  = implode( ' ', $say );
+			$names = array_filter( explode( ', ', $m[2] ), static function ( $name ) use ( $text ) {
+				return false !== strpos( $text, substr( $name, 0, (int) strrpos( $name, ' ' ) ) . ' ' );
+			} );
+			$item['detail'] = substr( $item['detail'], 0, $note ) . ( $names ? $m[1] . implode( ', ', $names ) . '.' : '' );
+			$note           = $names ? $note : false;
+		}
 		return array( array( 'title' => ucfirst( $name ) . ' updates: ' . $left, 'detail' => implode( ' ', $say ) . ( false === $note ? '' : substr( $item['detail'], $note ) ), 'update' => array_slice( $more, 0, self::BUTTONS ) ) + ( $more ? array( 'who' => 'you' ) : array() ) + $item );
 	}
 
@@ -414,6 +421,9 @@ class GuardNgin_Update_Points {
 		$team = array( 'who' => 'team' );
 		$by   = array( 'auto' => array(), 'wait' => array(), 'bad' => array(), 'paid' => array() );
 		foreach ( $rows as $x ) {
+			if ( $x['vault'] && in_array( $x['how'], array( 'click', 'cannot' ), true ) ) { // lane less-notices.
+				$out[] = $t::item( 'updates-vault', 'info', 'The update of Form Vault waits for a person: ' . $x['from'] . ' > ' . $x['to'], 'The reason: ' . $x['why'] . '.' ) + $team;
+			}
 			$by[ $x['how'] ][] = in_array( $x['how'], array( 'auto', 'wait' ), true ) ? $x : self::line( $x ) . ( 'bad' === $x['how'] ? ': ' . $x['why'] : '' );
 		}
 		$others = GuardNgin_Update_Plan::others();
@@ -425,7 +435,7 @@ class GuardNgin_Update_Points {
 			$out[] = $t::item( 'updates-way-back', 'info', 'GuardNgin cannot install updates here', 'The reason: ' . $block . '. Updates are installed under Plugins, one by one, after a backup.' ) + $team;
 		} elseif ( ! $on ) {
 			$wp    = array_merge( $others['list'], $others['forced'] );
-			$out[] = $t::item( 'updates-auto', 'info', GuardNgin_Update_Plan::OFF, 'The switch for it is off. ' . ( $wp ? 'WordPress installs these by itself, without a way back: ' . $t::join( array_values( $wp ), 12 ) . '.' : 'A person installs them with a button of GuardNgin.' ) ) + $back + $team;
+			$out[] = $t::item( 'updates-auto', 'info', GuardNgin_Update_Plan::OFF, 'Somebody has switched it off. ' . ( $wp ? 'WordPress installs these by itself, without a way back: ' . $t::join( array_values( $wp ), 12 ) . '.' : 'A person installs them with a button of GuardNgin.' ) ) + $back + $team;
 		} elseif ( ! GuardNgin_Update_Plan::knows_night() ) {
 			$out[] = $t::item( 'updates-auto', 'info', 'Nobody knows when it is night at this website', 'So GuardNgin installs no updates by itself. Choose the city: Settings > General > Timezone.' ) + $team;
 		} elseif ( $soon ) {
