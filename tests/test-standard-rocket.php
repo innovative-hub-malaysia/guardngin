@@ -368,6 +368,46 @@ group( 'rocket: phones, and the lines in .htaccess', static function () {
 	$is = file_get_contents( ABSPATH . '.htaccess' );
 	same( 'new lines, and the rest of the file stays', array( true, true, false, 1 ), array( $l['ok'], false !== strpos( $is, 'AddDefaultCharset UTF-8' ), strpos( $is, 'old' ), preg_match( '~# END WP Rocket\n# BEGIN WordPress\nRewriteEngine On\n# END WordPress\n$~', $is ) ) );
 	same( 'the test waits until the server surely follows', true, $GLOBALS['slept'] - $at >= 12 );
+
+	// PHP is killed while it writes one of these files. A server shows a file with another end as text, and runs this one.
+	same( 'the new file beside it ends with .php, and no other file does', array( 1, 1 ), array( preg_match( '~^\.[0-9a-f]{12}\.gn-tmp$~D', GuardNgin_Rules::tail() ), preg_match( '~^\.[0-9a-f]{12}\.gn-tmp\.php$~D', GuardNgin_Rules::tail( '.php' ) ) ) );
+	GuardNgin_Rules::tail( '' );
+	srk_site( array( 'cache_mobile' => 0, 'do_caching_mobile_files' => 0 ) );
+	$left = WP_CONTENT_DIR . '/advanced-cache.php.0123456789a';
+	file_put_contents( $left . 'b.gn-tmp.php', '<?php // half' );
+	file_put_contents( $left . 'c.gn-tmp.php', '<?php // half' );
+	touch( $left . 'b.gn-tmp.php', time() - 2 * HOUR_IN_SECONDS );
+	srk_do( 'standard-rocket' );
+	same( 'an old half file goes, a new one can belong to a PHP that works', array( false, true ), array( is_file( $left . 'b.gn-tmp.php' ), is_file( $left . 'c.gn-tmp.php' ) ) );
+	unlink( $left . 'c.gn-tmp.php' );
+	same( 'and .htaccess files have the usual end again', 1, preg_match( '~\.gn-tmp$~D', GuardNgin_Rules::tail() ) );
+
+	// Another program has the file at this moment, or it is a link to the file of somebody else: nothing is written there, and the settings are as before.
+	foreach ( array( 'locked', 'link' ) as $kind ) {
+		srk_site( array( 'cache_mobile' => 0, 'do_caching_mobile_files' => 0 ) );
+		$file = WP_CONTENT_DIR . '/advanced-cache.php';
+		$was  = '<?php // WP_ROCKET';
+		file_put_contents( $file, $was ); // As WP Rocket has it with these settings.
+		$h = null;
+		if ( 'link' === $kind ) {
+			rename( $file, WP_CONTENT_DIR . '/theirs.php' );
+			symlink( WP_CONTENT_DIR . '/theirs.php', $file );
+		} else {
+			$h = fopen( $file, 'rb' );
+			flock( $h, LOCK_EX );
+		}
+		$l = srk_do( 'standard-rocket' );
+		same( "$kind: not written, and the setting is as before", array( $was, 'link' === $kind, 0 ), array( file_get_contents( $file ), is_link( $file ), get_option( 'wp_rocket_settings' )['cache_mobile'] ) );
+		same( "$kind: the small file with the settings too", 1, preg_match( '~"cache_mobile":0~', file_get_contents( WP_ROCKET_CONFIG_PATH . 'www.example.com.php' ) ) );
+		same( "$kind: no half file stays", array(), array_merge( glob( WP_CONTENT_DIR . '/*.gn-tmp*' ), glob( WP_ROCKET_CONFIG_PATH . '*.gn-tmp*' ) ) );
+		if ( $h ) {
+			flock( $h, LOCK_UN );
+			fclose( $h );
+		} else {
+			unlink( $file );
+			unlink( WP_CONTENT_DIR . '/theirs.php' );
+		}
+	}
 } );
 
 group( 'rocket: Divi', static function () {

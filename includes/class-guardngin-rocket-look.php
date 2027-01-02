@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Rocket_Look
  */
@@ -264,7 +266,7 @@ class GuardNgin_Rocket_Look {
 		if ( empty( $s['secret_key'] ) ) {
 			return 'The licence data are missing.';
 		}
-		if ( GuardNgin_Runner::readonly() || ! function_exists( 'rocket_valid_key' ) ) {
+		if ( GuardNgin_Site::readonly() || ! function_exists( 'rocket_valid_key' ) ) {
 			return null; // A "no" of WP Rocket writes into the database, so a read-only run does not ask.
 		}
 		$was = get_transient( 'rocket_check_key_errors' );

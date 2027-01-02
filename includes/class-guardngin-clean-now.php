@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Clean_Now
  */
@@ -123,7 +125,7 @@ class GuardNgin_Clean_Now {
 	/** The page that shows it is open: when the next step is due and nobody has started it, start it. */
 	public static function push() {
 		$next = wp_next_scheduled( GuardNgin_Clean_Timer::HOOK );
-		if ( $next && $next <= time() && ! GuardNgin_Runner::readonly() && self::all() ) {
+		if ( $next && $next <= time() && ! GuardNgin_Site::readonly() && self::all() ) {
 			spawn_cron();
 		}
 	}

@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Vault_Past
  */
@@ -131,7 +133,7 @@ class GuardNgin_Vault_Past {
 		if ( ! $p && isset( $old['whole'] ) && ! array_diff( $can, $old['marked'] ) && $moved <= $old['moved'] ) {
 			return $old;
 		}
-		$can = GuardNgin_Runner::readonly() ? array() : $can;
+		$can = GuardNgin_Site::readonly() ? array() : $can;
 		if ( ! $p ) {
 			// What GuardNgin itself counts since then comes on top, never twice.
 			$live = GuardNgin_Vault::unsent();
@@ -227,7 +229,7 @@ class GuardNgin_Vault_Past {
 			// Somebody deleted enquiries or a record meanwhile. What was found stays found.
 			$new = array_intersect_key( $old, array_flip( array( 'n', 'first', 'last' ) ) ) + $new;
 		}
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $new, false );
 		}
 		return $new;

@@ -22,6 +22,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Standard_Rocket
  */
@@ -194,7 +196,7 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 	private static function unseen() {
 		$looked = (int) get_option( self::LOOKED );
 		return array_filter(
-			GuardNgin_Fixes::log(),
+			GuardNgin_Fix_Log::log(),
 			static function ( $l ) use ( $looked ) {
 				return 'standard-rocket' === $l['fix'] && 'automatic' === $l['by'] && $l['ok'] && ! $l['undone'] && $l['time'] > $looked && array_intersect_key( (array) $l['new'], array_flip( self::SEEN ) );
 			}
@@ -573,25 +575,33 @@ class GuardNgin_Standard_Rocket extends GuardNgin_Standard_Profile {
 	}
 
 	/**
-	 * Write a PHP file in one step. A killed PHP leaves the old one or the new one, never half of it.
+	 * Write a PHP file in one step, see GuardNgin_Htaccess::put(). A killed PHP leaves the old one or the new one, never half of it.
 	 *
 	 * @param string $file Path.
 	 * @param string $text Content.
 	 * @return bool
 	 */
 	private static function put( $file, $text ) {
-		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-		clearstatcache();
-		if ( is_file( $file ) && @file_get_contents( $file ) === $text ) {
+		$was = GuardNgin_Htaccess::read( $file );
+		if ( $was === $text ) {
 			return true;
 		}
-		$new    = WP_ROCKET_CONFIG_PATH . 'guardngin-new.php'; // What a killed PHP leaves there, the next one writes over.
-		$rights = is_file( $file ) ? fileperms( $file ) & 0777 : 0644;
-		if ( strlen( $text ) !== @file_put_contents( $new, $text ) || ! @chmod( $new, $rights ) || ! @rename( $new, $file ) ) {
-			is_file( $new ) && @unlink( $new );
+		// A link: the file behind it can belong to another website.
+		if ( false === $was || GuardNgin_Sight::ask( 'is_link', $file ) ) {
 			return false;
 		}
-		// phpcs:enable
+		GuardNgin_Rules::tail( '.php' );
+		try {
+			if ( ! GuardNgin_Htaccess::put( $file, $text, $was ) ) {
+				return false;
+			}
+		} finally {
+			GuardNgin_Rules::tail( '' );
+		}
+		foreach ( GuardNgin_Sight::glob( $file . '.*.gn-tmp.php' ) as $left ) {
+			// Of a PHP that was killed.
+			GuardNgin_Sight::ask( 'filemtime', $left ) < time() - HOUR_IN_SECONDS && GuardNgin_Htaccess::put( $left, null, GuardNgin_Htaccess::read( $left ) );
+		}
 		function_exists( 'wp_opcache_invalidate' ) && wp_opcache_invalidate( $file, true );
 		return true;
 	}

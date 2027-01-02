@@ -16,6 +16,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Clean_Moved
  */
@@ -140,8 +143,7 @@ class GuardNgin_Clean_Moved {
 		if ( $end > time() - self::DAYS * DAY_IN_SECONDS ) {
 			return 'soon';
 		}
-		$c = GuardNgin_Runner::load( 'backup' );
-		return $c::last_complete() > $end ? 'go' : 'backup';
+		return GuardNgin_Backup_Known::last_complete() > $end ? 'go' : 'backup';
 	}
 
 	// ---------------------------------------------------------------- Compare.
@@ -767,7 +769,7 @@ class GuardNgin_Clean_Moved {
 			return $t::item( $id, 'info', 'GuardNgin is deleting the old enquiries of ' . $name, 'It goes on by itself, and the end is in History.' );
 		}
 		if ( 'backup' === $state ) {
-			return $t::item( $id, 'info', 'The old enquiries of ' . $name . ' are here twice', 'All of them were moved into Form Vault. A button to delete the old ones comes here after the next complete backup, so that one more copy of the website from after the move is there. GuardNgin does not look for the enquiries in that backup: it compares each one with Form Vault and makes a copy of its own.' ) + array( 'waits' => array( 'backup' => (int) call_user_func( array( GuardNgin_Runner::load( 'backup' ), 'last_complete' ) ) ) );
+			return $t::item( $id, 'info', 'The old enquiries of ' . $name . ' are here twice', 'All of them were moved into Form Vault. A button to delete the old ones comes here after the next complete backup, so that one more copy of the website from after the move is there. GuardNgin does not look for the enquiries in that backup: it compares each one with Form Vault and makes a copy of its own.' ) + array( 'waits' => array( 'backup' => (int) GuardNgin_Backup_Known::last_complete() ) );
 		}
 		if ( 'stays' === $state ) {
 			$list = array();
@@ -848,7 +850,7 @@ class GuardNgin_Clean_Moved {
 		if ( preg_match( '~@|\d(?:[\s().+/-]*\d){6}~', $why ) ) {
 			return $no( 'Write the reason without an address or a number of a person: it stays in History. Nothing was saved.' );
 		}
-		$all  = GuardNgin_Runner::results();
+		$all  = GuardNgin_Results::results();
 		$item = null;
 		foreach ( isset( $all['housekeeping']['items'] ) ? $all['housekeeping']['items'] : array() as $i ) {
 			$item = self::ID . $slug === $i['id'] ? $i : $item;

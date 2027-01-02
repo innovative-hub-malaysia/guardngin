@@ -34,7 +34,7 @@ function arrows_repairs( $code, $floors ) {
 		}
 	}
 	// These three only answer a question.
-	unset( $out['GuardNgin_Pictures::others'], $out['GuardNgin_Standard::profile'], $out['GuardNgin_Check_Backup::last_complete'] );
+	unset( $out['GuardNgin_Pictures::others'], $out['GuardNgin_Standard::profile'], $out['GuardNgin_Backup_Known::last_complete'] );
 	return $out;
 }
 

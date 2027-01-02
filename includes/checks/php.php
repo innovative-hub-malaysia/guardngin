@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+
 // In the request that updates GuardNgin the list of classes is still the one of the version before.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rights.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-sight.php';
@@ -344,7 +346,7 @@ class GuardNgin_Check_Php {
 		if ( 'cli' !== PHP_SAPI ) {
 			return self::values() + array( 'values' => GuardNgin_Values::here() ); // lane values
 		}
-		return GuardNgin_Runner::readonly() ? array() : self::ask();
+		return GuardNgin_Site::readonly() ? array() : self::ask();
 	}
 
 	/** lane slow: the code of the last answer to ask(). 0 = none in that time. @var int */

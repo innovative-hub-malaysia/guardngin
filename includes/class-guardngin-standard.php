@@ -20,6 +20,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 require_once __DIR__ . '/class-guardngin-standard-timer.php';
 require_once __DIR__ . '/class-guardngin-standard-profile.php';
@@ -191,7 +195,7 @@ class GuardNgin_Standard {
 	 * @param array  $new Parts that are new.
 	 */
 	private static function save( $id, $new ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$was        = self::state( $id );
@@ -217,7 +221,7 @@ class GuardNgin_Standard {
 	 */
 	private static function by_hand( $id ) {
 		$all = get_option( self::HAND );
-		if ( ! isset( $all[ $id ] ) || ! is_array( $all[ $id ] ) || GuardNgin_Runner::readonly() ) {
+		if ( ! isset( $all[ $id ] ) || ! is_array( $all[ $id ] ) || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$class = self::profile( $id );
@@ -867,7 +871,7 @@ class GuardNgin_Standard {
 				return 'GuardNgin changed the ' . $what . ' plugin';
 			}
 		}
-		foreach ( GuardNgin_Fixes::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( GuardNgin_Security_Swap::FIRST === $l['fix'] && $l['ok'] && $l['time'] > $from ) {
 				return 'GuardNgin installed All-In-One Security';
 			}
@@ -1000,7 +1004,7 @@ class GuardNgin_Standard {
 		foreach ( $class && ! $class::ready() ? $class::buttons() : array() as $more => $b ) {
 			$fix = self::FIX . $id . '-' . $more;
 			$in  = self::hurry( $fix );
-			$c   = empty( $b['auto'] ) || ( GuardNgin_Fixes::off( $fix ) && ! $in ) ? array() : self::compare( $id );
+			$c   = empty( $b['auto'] ) || ( GuardNgin_Fix_Log::off( $fix ) && ! $in ) ? array() : self::compare( $id );
 			if ( ! $c ) {
 				continue;
 			}
@@ -1031,12 +1035,12 @@ class GuardNgin_Standard {
 	 * @return int Seconds until the next try, 1 = now. 0 = it did not fail, a person took it back, or it was tried often enough.
 	 */
 	private static function hurry( $fix ) {
-		$off = '-ended' === substr( $fix, -6 ) ? GuardNgin_Fixes::off( $fix ) : null;
+		$off = '-ended' === substr( $fix, -6 ) ? GuardNgin_Fix_Log::off( $fix ) : null;
 		if ( ! $off || 'failed' !== $off['why'] ) {
 			return 0;
 		}
 		$n = 0;
-		foreach ( GuardNgin_Fixes::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			$n += $l['fix'] === $fix && ! $l['ok'] && $l['time'] > time() - DAY_IN_SECONDS ? 1 : 0;
 		}
 		return $n < 6 ? max( 1, $off['time'] + 45 * MINUTE_IN_SECONDS - time() ) : 0;
@@ -1050,8 +1054,8 @@ class GuardNgin_Standard {
 	private static function look( $id ) {
 		$class = self::profile( $id );
 		$part  = $class ? $class::part() : '';
-		$all   = GuardNgin_Lock::fresh( GuardNgin_Runner::RESULTS );
-		if ( '' === $part || GuardNgin_Runner::readonly() || ! isset( $all[ explode( ':', $part )[0] ] ) ) {
+		$all   = GuardNgin_Lock::fresh( GuardNgin_Results::RESULTS );
+		if ( '' === $part || GuardNgin_Site::readonly() || ! isset( $all[ explode( ':', $part )[0] ] ) ) {
 			return;
 		}
 		GuardNgin_Job::clock();
@@ -1100,7 +1104,7 @@ class GuardNgin_Standard {
 				if ( $open['slices'] > 1 || self::$slow ) {
 					// Another step only when it can come to its end.
 					if ( self::left() < 2 * self::$slow + 2 ) {
-						return self::wait( $open, GuardNgin_Schedule::BREATH );
+						return self::wait( $open, GuardNgin_Clock::BREATH );
 					}
 				}
 				$names       = array_shift( $open['todo'] );

@@ -534,7 +534,17 @@ class GuardNgin_Rules {
 		if ( array_diff( self::ours( $text ), self::lines( array( 'php', 'webp' ) ), self::DENY, self::BELOW, array_keys( self::OLDER ) ) ) {
 			return 'The part between "BEGIN GuardNgin" and "END GuardNgin" in uploads/.htaccess has lines of somebody else. GuardNgin leaves them alone.';
 		}
-		return is_writable( dirname( self::file() ) ) && ( ! is_file( self::file() ) || is_writable( self::file() ) ) ? '' : 'PHP may not write uploads/.htaccess.'; // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( ! is_writable( dirname( self::file() ) ) || ( is_file( self::file() ) && ! is_writable( self::file() ) ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+			return 'PHP may not write uploads/.htaccess.';
+		}
+		require_once __DIR__ . '/class-guardngin-htaccess.php';
+		// Not callable: an update is taken back right now, and the file on the disk is one of 1.7.2, where this question is private.
+		if ( class_exists( 'GuardNgin_Htaccess', false ) && is_callable( array( 'GuardNgin_Htaccess', 'is_able' ) ) && ! GuardNgin_Htaccess::is_able() ) {
+			return 'The hosting company has switched off functions of PHP that a safe change of uploads/.htaccess needs.';
+		}
+		// PHP can write it, because others may. But a new file would belong to PHP, and its owner could not change it any more.
+		$owner = is_file( self::file() ) && function_exists( 'posix_geteuid' ) ? GuardNgin_Sight::ask( 'fileowner', self::file() ) : false;
+		return false === $owner || posix_geteuid() === $owner ? '' : 'uploads/.htaccess belongs to another user of the server. GuardNgin leaves it alone.';
 	}
 
 	/**
@@ -544,53 +554,34 @@ class GuardNgin_Rules {
 	 * @return bool
 	 */
 	private static function write( $rules ) {
-		return self::put( self::with( self::read(), $rules ) );
+		$was = self::read();
+		return self::put( self::with( $was, $rules ), $was );
 	}
 
 	/**
 	 * End of the name of the file beside it. Every process has its own. No function for it that a server can switch off.
 	 *
+	 * @param string|null $more What comes after it from now on: ".php" for a PHP file, which a server must run and never show as text.
 	 * @return string
 	 */
-	public static function tail() {
-		static $tail = '';
+	public static function tail( $more = null ) {
+		static $tail = '', $end = '';
 		$tail = $tail ? $tail : '.' . bin2hex( random_bytes( 6 ) ) . '.gn-tmp';
-		return $tail;
+		$end  = null === $more ? $end : $more;
+		return $tail . $end;
 	}
 
 	/**
-	 * Write the file, or delete it. The new content goes in a file beside it, is read again, and takes the place in one
-	 * step: on a full disk the file is never empty or cut off.
+	 * Write the file, or delete it, and only over the content that is expected: see GuardNgin_Htaccess::put().
 	 *
-	 * @param string|null $text Content.
-	 * @return bool Does the file have this content now?
+	 * @param string|null $text   Content.
+	 * @param string|null $expect Content of now.
+	 * @return bool Does the file have the new content now?
 	 */
-	private static function put( $text ) {
-		$file = self::file();
-		$tmp  = $file . self::tail();
-		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
-		foreach ( (array) GuardNgin_Sight::ask( 'scandir', dirname( $file ) ) as $name ) {
-			$left = dirname( $file ) . '/' . $name;
-			// Left by a process that was killed. A new one can belong to a process that works at this moment.
-			if ( preg_match( '~^\.htaccess(\.\w+)?\.gn-tmp$~', (string) $name ) && is_file( $left ) && filemtime( $left ) < time() - HOUR_IN_SECONDS ) {
-				@unlink( $left );
-			}
-		}
-		if ( null !== $text ) {
-			$n = @file_put_contents( $tmp, $text );
-			if ( strlen( $text ) === $n && file_get_contents( $tmp ) === $text ) {
-				@chmod( $tmp, is_file( $file ) ? fileperms( $file ) & 0777 : 0644 );
-				@rename( $tmp, $file );
-			}
-		} elseif ( is_file( $file ) ) {
-			@unlink( $file );
-		}
-		clearstatcache();
-		if ( is_file( $tmp ) ) {
-			@unlink( $tmp );
-		}
-		// phpcs:enable
-		if ( self::read() !== $text ) {
+	private static function put( $text, $expect ) {
+		// finish() comes with every request, also with the one of a visitor. The checks are not loaded then.
+		require_once __DIR__ . '/class-guardngin-htaccess.php';
+		if ( ! GuardNgin_Htaccess::put( self::file(), $text, $expect ) ) {
 			return false;
 		}
 		self::remember( 'changed', (int) self::now() );
@@ -615,7 +606,7 @@ class GuardNgin_Rules {
 	 */
 	public static function stuck() {
 		$keep = self::kept();
-		if ( ! $keep || GuardNgin_Runner::readonly() ) {
+		if ( ! $keep || GuardNgin_Site::readonly() ) {
 			return (bool) $keep;
 		}
 		return ( isset( $keep['next'] ) || $keep['time'] < self::now() - self::WAIT ) ? ! self::back() : true;
@@ -693,7 +684,7 @@ class GuardNgin_Rules {
 		self::$below = self::way( self::ours( $was ) );
 		$goal        = self::with( $was, array() ) === self::with( $now, array() ) ? $was : self::with( $now, self::here( $was ), $was );
 		self::$below = $below;
-		if ( ! self::closed() && ( $now === $goal || self::put( $goal ) ) ) {
+		if ( ! self::closed() && ( $now === $goal || self::put( $goal, $now ) ) ) {
 			delete_option( self::OPEN );
 			return true;
 		}
@@ -747,7 +738,7 @@ class GuardNgin_Rules {
 	 * @param mixed  $value Null = forget.
 	 */
 	public static function remember( $key, $value ) { // lane look156: public
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$all         = (array) get_option( self::STATE, array() );

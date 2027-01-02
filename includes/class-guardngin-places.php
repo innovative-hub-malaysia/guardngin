@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Places
  */
@@ -465,7 +467,7 @@ class GuardNgin_Places {
 	 * @return array
 	 */
 	private static function all() {
-		$all = GuardNgin_Runner::readonly() ? self::$memory : GuardNgin_Lock::fresh( self::OPTION, array() );
+		$all = GuardNgin_Site::readonly() ? self::$memory : GuardNgin_Lock::fresh( self::OPTION, array() );
 		return is_array( $all ) ? $all : array();
 	}
 
@@ -483,7 +485,7 @@ class GuardNgin_Places {
 			$new[ $key ] = array( 'time' => time() ) + $row;
 		}
 		$all = array_slice( $new + self::all(), 0, max( self::KEEP, count( $new ) ), true );
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			self::$memory = $all;
 		} else {
 			update_option( self::OPTION, $all, false );
@@ -496,7 +498,7 @@ class GuardNgin_Places {
 	 * @return array
 	 */
 	private static function parts() {
-		$at = GuardNgin_Runner::readonly() ? self::$parts : GuardNgin_Lock::fresh( self::PARTS, array() );
+		$at = GuardNgin_Site::readonly() ? self::$parts : GuardNgin_Lock::fresh( self::PARTS, array() );
 		return ( is_array( $at ) ? $at : array() ) + self::NONE;
 	}
 
@@ -507,7 +509,7 @@ class GuardNgin_Places {
 	 */
 	private static function store( $at ) {
 		$at['time'] = time();
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			self::$parts = $at;
 		} else {
 			update_option( self::PARTS, $at, false );

@@ -11,6 +11,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Clean_Look
  */
@@ -27,7 +32,7 @@ class GuardNgin_Clean_Look {
 	 */
 	public static function gone( $job ) {
 		if ( ! isset( $job->data['clean'] ) ) {
-			GuardNgin_Runner::readonly() || GuardNgin_Clean::expire();
+			GuardNgin_Site::readonly() || GuardNgin_Clean::expire();
 			$there = array();
 			$dark  = false;
 			foreach ( array_keys( GuardNgin_Clean_List::all() ) as $slug ) {
@@ -120,7 +125,7 @@ class GuardNgin_Clean_Look {
 		if ( GuardNgin_Clean::runs( GuardNgin_Clean_List::WORKER ) ) {
 			return array( $t::item( $id, 'info', 'GuardNgin is removing ManageWP', 'It goes on by itself, and the end is in History.' ) );
 		}
-		$off = GuardNgin_Fixes::off( $fix );
+		$off = GuardNgin_Fix_Log::off( $fix );
 		if ( $off && 'undone' === $off['why'] ) {
 			return array( $t::item( $id, 'info', 'ManageWP is installed, and somebody brought it back', $what . 'That was on ' . wp_date( 'Y-m-d', $off['time'] ) . '. When nobody uses it, delete the plugin under Plugins.' ) );
 		}
@@ -151,7 +156,7 @@ class GuardNgin_Clean_Look {
 	 * @return bool
 	 */
 	private static function is_night() {
-		return GuardNgin_Runner::$timed && GuardNgin_Schedule::is_night();
+		return GuardNgin_Runner::$timed && GuardNgin_Clock::is_night();
 	}
 
 	/**
@@ -211,7 +216,7 @@ class GuardNgin_Clean_Look {
 			$sign = GuardNgin_Clean_Proof::sign(); // lane 155: the page has a link to it.
 			return $t::item( $id, 'info', $title, $alarm . $list ) + ( $sign ? array( 'stop' => $sign['id'] ) : array() );
 		}
-		$off = GuardNgin_Fixes::off( $fix );
+		$off = GuardNgin_Fix_Log::off( $fix );
 		if ( $off && 'undone' === $off['why'] ) {
 			return $t::item( $id, 'info', $title, 'Somebody put this back on ' . wp_date( 'Y-m-d', $off['time'] ) . ', so GuardNgin does not delete it by itself.' . $list, $fix ) + array( 'confirm' => 'Delete what ' . $p['name'] . ' left behind? No plugin and no design here uses it. A copy stays for 30 days.' ); // join 1517: a person still has the button.
 		}
@@ -306,9 +311,9 @@ class GuardNgin_Clean_Look {
 	 * @param array  $item Item.
 	 */
 	private static function replace( $id, $item ) {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		if ( isset( $all['housekeeping']['items'] ) && in_array( $id, array_column( $all['housekeeping']['items'], 'id' ), true ) ) {
-			GuardNgin_Runner::replace( 'housekeeping', $item );
+			GuardNgin_Results::replace( 'housekeeping', $item );
 		}
 	}
 }

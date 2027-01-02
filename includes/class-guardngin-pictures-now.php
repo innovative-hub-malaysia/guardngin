@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Pictures_Now
  */
@@ -74,13 +76,13 @@ class GuardNgin_Pictures_Now {
 	public static function start() {
 		GuardNgin_Old_Pictures::by_hand();
 		update_option( self::OPTION, array( 'on' => time() ), false );
-		GuardNgin_Schedule::at( GuardNgin_Pictures::NIGHT, time() );
+		GuardNgin_Clock::at( GuardNgin_Pictures::NIGHT, time() );
 	}
 
 	/** A person stops it, also at night: it goes on after the next round. The part that works at this moment ends after some seconds. */
 	public static function stop() {
 		self::over( 'hand' );
-		GuardNgin_Schedule::at( GuardNgin_Pictures::NIGHT, 0 );
+		GuardNgin_Clock::at( GuardNgin_Pictures::NIGHT, 0 );
 	}
 
 	/**
@@ -96,7 +98,7 @@ class GuardNgin_Pictures_Now {
 	public static function push() {
 		$next = wp_next_scheduled( GuardNgin_Pictures::NIGHT );
 		if ( ! $next ) {
-			GuardNgin_Schedule::at( GuardNgin_Pictures::NIGHT, time() );
+			GuardNgin_Clock::at( GuardNgin_Pictures::NIGHT, time() );
 		}
 		if ( ! $next || $next <= time() ) {
 			spawn_cron();

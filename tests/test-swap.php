@@ -577,6 +577,20 @@ group( 'swap: it goes back by itself', static function () {
 	swap_run( '', 1, static function ( $stage ) { 'back_on' === $stage && $GLOBALS['swap']['no_start'] = SWAP_WPSC; } );
 	$why = GuardNgin_Cache_Swap::state( true )['why'];
 	same( 'it cannot come back', array( true, false ), array( false !== strpos( $why, 'is not on again' ), strpos( $why, 'as before' ) ) );
+	// Another program has the file of WP Rocket at the moment when it has to go: it stays, and that is said.
+	swap_site( array( 'sg-cachepress/sg-cachepress.php' ), array( 'worse' => array( 'text' => 'x' ) ) );
+	GuardNgin_Fixes::apply( 'cache-swap', 'Anna' );
+	$h = null;
+	swap_run( '', 1, static function ( $stage ) use ( &$h ) {
+		if ( 'back_on' === $stage && ! $h ) {
+			file_put_contents( WP_CONTENT_DIR . '/advanced-cache.php', '<?php // WP_ROCKET' );
+			$h = fopen( WP_CONTENT_DIR . '/advanced-cache.php', 'rb' );
+			flock( $h, LOCK_EX );
+		}
+	} );
+	$h && fclose( $h );
+	$why = GuardNgin_Cache_Swap::state( true )['why'];
+	same( 'the file of WP Rocket is locked: it stays, and it is said', array( true, 1, false, array( 'sg-cachepress/sg-cachepress.php' ) ), array( is_file( WP_CONTENT_DIR . '/advanced-cache.php' ), substr_count( $why, 'advanced-cache.php of WP Rocket could not be deleted' ), strpos( $why, 'as before' ), swap_is()[0] ) );
 } );
 
 group( 'swap: a website that gives no answer any more', static function () {

@@ -13,7 +13,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-text.php';
+require_once __DIR__ . '/class-guardngin-install.php';
 require_once __DIR__ . '/class-guardngin-return-work.php'; // lane back.
 
 /**
@@ -200,7 +202,7 @@ class GuardNgin_Vault_Install {
 		}
 		$whose = self::whose( $now['file'] );
 		$seen  = GuardNgin_Vault::state( 'seen' ) || ( $now['file'] && 'other' === $whose ) || ( GuardNgin_Vault_Link::was_here() && ! GuardNgin_Vault::state( 'mine' ) );
-		if ( $seen && ! GuardNgin_Runner::readonly() ) {
+		if ( $seen && ! GuardNgin_Site::readonly() ) {
 			GuardNgin_Vault::keep( array( 'seen' => 1 ) );
 		}
 		if ( ! $need ) {
@@ -222,7 +224,7 @@ class GuardNgin_Vault_Install {
 			if ( $r['bad'] >= self::TRIES ) {
 				return array( GuardNgin_Tools::item( 'vault', 'ask', 'Form Vault could not be installed: ' . $r['bad'] . ' tries did not work', 'The website works as before, but nobody keeps a copy of the enquiries. GuardNgin does not try it again by itself. Press "Need help?" and tell us. Often the disk is full, or the hosting company stops PHP too early.', 'vault-install' ) );
 			}
-			if ( $r['time'] < time() - 20 * HOUR_IN_SECONDS && ! GuardNgin_Runner::readonly() ) {
+			if ( $r['time'] < time() - 20 * HOUR_IN_SECONDS && ! GuardNgin_Site::readonly() ) {
 				GuardNgin_Fixes::try_again( 'vault-install' ); // Once a night.
 			}
 		}
@@ -455,15 +457,9 @@ class GuardNgin_Vault_Install {
 		}
 		$new = array( 'version' => self::$version, 'files' => $files, 'before' => $was ? $was['files'] + $was['before'] : array(), 'done' => 0, 'bad' => $was && ( $half || ! $was['done'] ) ? $was['bad'] : 1, 'time' => time() );
 		update_site_option( self::FILES, $new ); // Before the work: a folder that is only half there is ours, too.
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		$skin      = new Automatic_Upgrader_Skin();
-		$installer = new Plugin_Upgrader( $skin );
-		$r         = $installer->install( $zip, array( 'overwrite_package' => $half ) );
-		wp_delete_file( $zip );
-		if ( true !== $r || 'own' !== self::whose( '' ) ) {
-			// WordPress often gives back nothing, and leaves the reason in its skin.
-			$r = is_wp_error( $r ) || empty( $skin->result ) ? $r : $skin->result;
-			return 'WordPress could not unpack Form Vault' . ( is_wp_error( $r ) ? ': ' . rtrim( GuardNgin_Text::short( wp_strip_all_tags( $r->get_error_message() ) ), '. ' ) : '. Often the disk is full' ) . '.';
+		$r = GuardNgin_Install::add( $zip, 'form-vault', $files, $half );
+		if ( true !== $r ) {
+			return 'WordPress could not unpack Form Vault' . ( '' === $r ? '. Often the disk is full' : ': ' . $r ) . '.';
 		}
 		update_site_option( self::FILES, array( 'before' => array(), 'done' => 1 ) + $new );
 		return '';
@@ -476,37 +472,7 @@ class GuardNgin_Vault_Install {
 	 * @return array Name in the folder form-vault => size. Empty = it cannot be read, or something is outside this folder.
 	 */
 	protected static function listed( $zip ) {
-		$all = array();
-		if ( class_exists( 'ZipArchive' ) ) {
-			$z = new ZipArchive();
-			if ( true !== $z->open( $zip ) ) {
-				return array();
-			}
-			for ( $i = 0; $i < $z->numFiles; $i++ ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName
-				$one                 = $z->statIndex( $i );
-				$all[ $one['name'] ] = (int) $one['size'];
-			}
-			$z->close();
-		} else {
-			// As WordPress does it on a server without that.
-			require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
-			$z = new PclZip( $zip );
-			foreach ( (array) $z->listContent() as $one ) {
-				if ( is_array( $one ) ) {
-					$all[ $one['filename'] ] = (int) $one['size'];
-				}
-			}
-		}
-		$out = array();
-		foreach ( $all as $name => $size ) {
-			if ( 0 !== strpos( $name, 'form-vault/' ) || false !== strpos( $name, '..' ) ) {
-				return array();
-			}
-			if ( '/' !== substr( $name, -1 ) ) {
-				$out[ substr( $name, 11 ) ] = $size;
-			}
-		}
-		return $out;
+		return GuardNgin_Install::listed( $zip, 'form-vault' );
 	}
 
 	/**

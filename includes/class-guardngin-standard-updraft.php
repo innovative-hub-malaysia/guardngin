@@ -18,6 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
 require_once __DIR__ . '/class-guardngin-backup-space.php';
 require_once __DIR__ . '/class-guardngin-backup-smaller.php';
 
@@ -78,7 +79,7 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 	 */
 	public static function soon() {
 		$is = array();
-		foreach ( GuardNgin_Fixes::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( $l['ok'] && ! $l['undone'] && $l['time'] > time() - 2 * DAY_IN_SECONDS ) {
 				$is[ $l['fix'] ] = $l['new'];
 			}
@@ -286,7 +287,7 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 
 	/** The time zone of the website. @return DateTimeZone */
 	private static function zone() {
-		return GuardNgin_Schedule::here();
+		return GuardNgin_Clock::here();
 	}
 
 	/**
@@ -484,6 +485,7 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 			$names = array_intersect( $names, array_keys( GuardNgin_Backup_Space::HALVES ) );
 			return $names && isset( $open['new'] ) ? self::theirs( self::read( $names ), $open ) : array();
 		};
+		$wish = array(); // Setting of a new schedule => when GuardNgin wants its first backup.
 		if ( preg_grep( '~^updraft_include_others~', array_keys( $values ) ) ) {
 			GuardNgin_Backup_Smaller::parts_changed(); // First the note: the next backup has other files in it.
 		}
@@ -516,6 +518,7 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 				};
 				// Early: when a person has set a time of the day in the paid version, that one comes after it and counts.
 				self::timer( $name, $value, $new ? $first : null );
+				$wish[ $name ] = $new ? $first() : 0;
 			}
 		}
 		// Read back what came of it: another plugin, or the paid version, can have given it a time by day. Not when somebody takes that time back.
@@ -526,6 +529,17 @@ class GuardNgin_Standard_Updraft extends GuardNgin_Standard_Profile {
 					self::move( self::hour( GuardNgin_Backup_Space::night( time() ) ) );
 					break;
 				}
+			}
+		}
+		// The paid version knows only the time of the day, so it begins the next day, also when the last good backup is new. Then one backup too many
+		// comes, and a full account has no room for it. The time of the day stays, the day is the one of GuardNgin.
+		foreach ( array_filter( $wish ) as $name => $want ) {
+			$at = (int) wp_next_scheduled( self::TIMERS[ $name ] );
+			if ( $at && $at < $want - DAY_IN_SECONDS ) {
+				$at += (int) ceil( ( $want - DAY_IN_SECONDS - $at ) / DAY_IN_SECONDS ) * DAY_IN_SECONDS;
+				self::timer( $name, $values[ $name ], static function () use ( $at ) {
+					return $at;
+				}, PHP_INT_MAX );
 			}
 		}
 	}

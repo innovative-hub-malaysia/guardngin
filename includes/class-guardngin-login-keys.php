@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Login_Keys
  */
@@ -211,7 +213,7 @@ class GuardNgin_Login_Keys {
 	 * For the next rounds: a request that ran at the same time as the change can have planned the timer once more.
 	 */
 	public static function look_again() {
-		$off = GuardNgin_Fixes::off( 'aios-keys' );
+		$off = GuardNgin_Fix_Log::off( 'aios-keys' );
 		if ( $off && 'done' === $off['why'] && self::is_here() && ! self::is_on() && wp_next_scheduled( self::TIMER ) ) {
 			wp_clear_scheduled_hook( self::TIMER );
 		}

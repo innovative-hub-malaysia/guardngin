@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Cache_Only
  */
@@ -197,7 +200,7 @@ class GuardNgin_Cache_Only {
 	public static function copy( $file ) {
 		$slug = (string) array_search( $file, self::PLUGINS, true );
 		$jobs = GuardNgin_Clean::jobs();
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( GuardNgin_Clean_List::FIX . $slug === $line['fix'] && ! $line['undone'] && isset( $line['new']['job'], $jobs[ $line['new']['job'] ] ) && ! empty( $jobs[ $line['new']['job'] ]['whole'] ) ) {
 				return $line;
 			}
@@ -214,10 +217,10 @@ class GuardNgin_Cache_Only {
 	 */
 	public static function comes() {
 		if ( GuardNgin_Clean::is_on() ) {
-			GuardNgin_Schedule::read_timers();
+			GuardNgin_Clock::read_timers();
 			$next = wp_next_scheduled( GuardNgin_Clean_Timer::HOOK );
 			if ( ! $next || $next > time() + 5 * MINUTE_IN_SECONDS ) {
-				GuardNgin_Schedule::at( GuardNgin_Clean_Timer::HOOK, time() + 10 );
+				GuardNgin_Clock::at( GuardNgin_Clean_Timer::HOOK, time() + 10 );
 			}
 			return true;
 		}
@@ -337,7 +340,7 @@ class GuardNgin_Cache_Only {
 	 */
 	public static function after( $files, $by ) {
 		$auto = 'automatic' === $by;
-		if ( $auto && ! GuardNgin_Schedule::is_night() ) {
+		if ( $auto && ! GuardNgin_Clock::is_night() ) {
 			return; // By itself things are deleted only at night.
 		}
 		GuardNgin_Goes::look();
@@ -359,7 +362,7 @@ class GuardNgin_Cache_Only {
 	public static function needs() {
 		$why  = '';
 		$list = self::going();
-		return ! $list || GuardNgin_Cache_Swap::no( $list ) || GuardNgin_Cache_Swap::is_shop( $list ) || self::again() || GuardNgin_Fixes::off( GuardNgin_Cache_Swap::FIX ) || GuardNgin_Goes::newest( $why ) ? '' : $why;
+		return ! $list || GuardNgin_Cache_Swap::no( $list ) || GuardNgin_Cache_Swap::is_shop( $list ) || self::again() || GuardNgin_Fix_Log::off( GuardNgin_Cache_Swap::FIX ) || GuardNgin_Goes::newest( $why ) ? '' : $why;
 	}
 
 	/**
@@ -369,7 +372,7 @@ class GuardNgin_Cache_Only {
 	 */
 	public static function again() {
 		$n = 0;
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			$n += GuardNgin_Cache_Swap::FIX === $line['fix'] && 'automatic' === $line['by'] && $line['ok'] && ! $line['undone'] && $line['time'] > time() - 30 * DAY_IN_SECONDS ? 1 : 0;
 		}
 		return $n >= self::MOST;
@@ -410,7 +413,7 @@ class GuardNgin_Cache_Only {
 		if ( $swap::is_shop( $old ) ) {
 			return array( $t::item( $id, 'ask', $title, 'This is a shop, and its object cache belongs to the old plugin: it goes too. Without it a large shop can be slower. ' . self::how( $name ), $swap::SHOP ) );
 		}
-		$off = GuardNgin_Fixes::off( $swap::FIX );
+		$off = GuardNgin_Fix_Log::off( $swap::FIX );
 		if ( $off && 'undone' === $off['why'] ) {
 			return array( $t::item( $id, 'info', $title, 'Somebody took the change back on ' . wp_date( 'j F Y', $off['time'] ) . ', so GuardNgin does not do it again by itself. The button does it: ' . self::how( $name ), $swap::FIX ) + $team );
 		}

@@ -17,6 +17,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 /**
@@ -870,7 +872,7 @@ class GuardNgin_Redirect_Move {
 			self::keep( array( 'time' => $is['time'], 'wrong' => '', 'why' => rtrim( GuardNgin_Goes::bare( $r['message'] ), '.' ), 'rest' => time() . '/' . self::mine(), 'silent' => self::silent( array( 'bad' => array(), 'why' => $is['wrong'] ) ) ) );
 			return false;
 		}
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( 'redirect-move' === $line['fix'] && $line['ok'] && ! $line['undone'] ) {
 				GuardNgin_Fixes::taken_back( $line['key'] );
 				break;
@@ -1068,7 +1070,7 @@ class GuardNgin_Redirect_Move {
 		if ( $lock && ! GuardNgin_Pace::settle() ) {
 			// join 1517: the website still rests from the last question. The next request looks again, as in a round.
 			GuardNgin_Lock::give( $lock );
-			GuardNgin_Schedule::at( self::TIMER, time() + (int) ceil( GuardNgin_Pace::wait() ) );
+			GuardNgin_Clock::at( self::TIMER, time() + (int) ceil( GuardNgin_Pace::wait() ) );
 			return;
 		}
 		if ( $lock ) {
@@ -1086,7 +1088,7 @@ class GuardNgin_Redirect_Move {
 				GuardNgin_Job::clock( null );
 				GuardNgin_Lock::give( $lock );
 			}
-			wp_next_scheduled( self::TIMER ) && GuardNgin_Schedule::at( self::TIMER, time() + ( $pause ? 2 * MINUTE_IN_SECONDS : GuardNgin_Schedule::BREATH ) ); // lane 156
+			wp_next_scheduled( self::TIMER ) && GuardNgin_Clock::at( self::TIMER, time() + ( $pause ? 2 * MINUTE_IN_SECONDS : GuardNgin_Clock::BREATH ) ); // lane 156
 		}
 	}
 
@@ -1571,7 +1573,7 @@ class GuardNgin_Redirect_Move {
 		$tags  = (int) $GLOBALS['wpdb']->get_var( "SELECT COUNT(*) FROM `$table` WHERE active = 1 AND made = 'move' AND query = 'track'" ); // phpcs:ignore WordPress.DB
 		// See over(). Without this line in the database nothing is lost: the tables of Redirection only stay.
 		self::keep( array( 'phase' => 'done', 'bad' => array(), 'why' => '', 'proved' => 0, 'at' => 0, 'dumb' => 0, 'wrong' => '' ) );
-		GuardNgin_Schedule::at( self::TIMER, time() + GuardNgin_Schedule::BREATH ); // lane 156: after()
+		GuardNgin_Clock::at( self::TIMER, time() + GuardNgin_Clock::BREATH ); // lane 156: after()
 		return array(
 			'ok'      => true,
 			'message' => self::has( (int) $new['redirects'], isset( $new['off'] ) ? (int) $new['off'] : 0 ) . ' Every address answers as before, and Redirection is off.' . ( $tags ? ' ' . $tags . ( 1 === $tags ? ' redirect works' : ' redirects work' ) . ' for visitors from advertisements too now (gclid, utm_source and other such tags). They found nothing there before.' : '' ) . ' GuardNgin tests its addresses once more, and then the plugin goes by itself, with a copy.',
@@ -1624,7 +1626,7 @@ class GuardNgin_Redirect_Move {
 	 * @return bool Is there something to do at the end of the request?
 	 */
 	public static function release() {
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( 'redirect-move' === $line['fix'] && isset( $line['open'] ) ) {
 				register_shutdown_function( array( __CLASS__, 'leave' ) );
 				return true;

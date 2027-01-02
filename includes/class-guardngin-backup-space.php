@@ -17,6 +17,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Backup_Space
  */
@@ -181,7 +185,7 @@ class GuardNgin_Backup_Space {
 	 * With two different schedules: has this set only the files, or only the database, and nothing of that is missing? It belongs to another one
 	 * and is no damaged backup. UpdraftPlus counts and deletes each half for itself.
 	 *
-	 * @param array $set See GuardNgin_Check_Backup::one().
+	 * @param array $set See GuardNgin_Backup_Known::one().
 	 * @return bool
 	 */
 	public static function half( $set ) {
@@ -534,7 +538,11 @@ class GuardNgin_Backup_Space {
 	 */
 	public static function state() {
 		$s = null === self::$memory ? get_option( self::OPTION ) : self::$memory;
-		return ( is_array( $s ) ? $s : array() ) + array( 'time' => 0, 'last' => 0, 'broken' => 0, 'from' => '', 'asked' => 0, 'sure' => true, 'quota' => null, 'used' => null, 'rest' => null, 'files' => null, 'files_most' => null, 'limit' => null, 'set' => null, 'larger' => false, 'fits' => null, 'copies' => self::COPIES, 'why' => '', 'parts' => array(), 'stop' => array() );
+		$s = is_array( $s ) ? $s : array();
+		if ( ! isset( $s['copies'] ) ) {
+			$s['time'] = 0; // Counted with the rule of a version before 1.7.2.1: what did not fit then can fit now. The next check counts again.
+		}
+		return $s + array( 'time' => 0, 'last' => 0, 'broken' => 0, 'from' => '', 'asked' => 0, 'sure' => true, 'quota' => null, 'used' => null, 'rest' => null, 'files' => null, 'files_most' => null, 'limit' => null, 'set' => null, 'larger' => false, 'fits' => null, 'copies' => self::COPIES, 'why' => '', 'parts' => array(), 'stop' => array() );
 	}
 
 	/**
@@ -572,7 +580,7 @@ class GuardNgin_Backup_Space {
 	 */
 	private static function save( $new ) {
 		$new += self::state();
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			self::$memory = $new;
 			return;
 		}
@@ -596,9 +604,8 @@ class GuardNgin_Backup_Space {
 	 * @return bool False = nobody can see the backups now.
 	 */
 	public static function look( $team = null, $now = false ) {
-		GuardNgin_Runner::load( 'backup' );
 		$s    = self::state();
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$good = array_filter( wp_list_pluck( $sets, 'complete' ) );
 		$last = $good ? max( array_keys( $good ) ) : 0;
 		$bad  = count( array_filter( wp_list_pluck( $sets, 'wrong' ) ) );
@@ -701,7 +708,7 @@ class GuardNgin_Backup_Space {
 	 * The backups that take space now and go away by themselves one day. Not one that is damaged, that a person keeps for ever, or that was
 	 * brought here from another place: UpdraftPlus does not delete these, or later than the others. See also half().
 	 *
-	 * @param array $sets  See GuardNgin_Check_Backup::sets().
+	 * @param array $sets  See GuardNgin_Backup_Known::sets().
 	 * @param int   $until Only files that are not newer than this. 0 = all.
 	 * @return int MB.
 	 */
@@ -760,7 +767,7 @@ class GuardNgin_Backup_Space {
 	 * Size of one backup with everything in it, also what a complete one does not need, such as WordPress itself.
 	 *
 	 * @param int   $time Time.
-	 * @param array $set  See GuardNgin_Check_Backup::one().
+	 * @param array $set  See GuardNgin_Backup_Known::one().
 	 * @return int Bytes.
 	 */
 	private static function whole( $time, $set ) {
@@ -878,8 +885,7 @@ class GuardNgin_Backup_Space {
 	 * @return int
 	 */
 	public static function first( $every = self::EVERY ) {
-		GuardNgin_Runner::load( 'backup' ); // The settings go on in a request in which no check has run.
-		$last = GuardNgin_Check_Backup::last_complete();
+		$last = GuardNgin_Backup_Known::last_complete();
 		$from = max( time() + 5 * MINUTE_IN_SECONDS, $last ? $last + self::every( $every ) - DAY_IN_SECONDS / 2 : 0 );
 		return self::night( $from );
 	}
@@ -891,7 +897,7 @@ class GuardNgin_Backup_Space {
 	 * @return int
 	 */
 	public static function night( $from ) {
-		return GuardNgin_Schedule::next( $from + HOUR_IN_SECONDS ) - HOUR_IN_SECONDS;
+		return GuardNgin_Clock::next( $from + HOUR_IN_SECONDS ) - HOUR_IN_SECONDS;
 	}
 
 	/**
@@ -915,12 +921,11 @@ class GuardNgin_Backup_Space {
 	 * @return array|null need, free, in MB. Null = there is enough, or nobody knows.
 	 */
 	public static function lack( $files = true, $moved = null ) {
-		GuardNgin_Runner::load( 'backup' );
-		$last = GuardNgin_Check_Backup::last_complete();
+		$last = GuardNgin_Backup_Known::last_complete();
 		if ( ! $last ) {
 			return null;
 		}
-		$set  = self::whole( $last, GuardNgin_Check_Backup::sets()[ $last ] );
+		$set  = self::whole( $last, GuardNgin_Backup_Known::sets()[ $last ] );
 		$list = get_option( 'updraft_backup_history' );
 		$need = (int) ceil( ( $files ? $set : ( isset( $list[ $last ]['db-size'] ) ? $list[ $last ]['db-size'] : 0 ) ) / MB_IN_BYTES );
 		$free = self::free();
@@ -953,7 +958,7 @@ class GuardNgin_Backup_Space {
 	 */
 	public static function may_start( $go, $files = null, $base = null ) {
 		$timer = doing_action( 'updraft_backup' ) || doing_action( 'updraft_backup_database' );
-		if ( ! $go || ! $timer || ( true !== $files && true !== $base ) || GuardNgin_Runner::readonly() ) {
+		if ( ! $go || ! $timer || ( true !== $files && true !== $base ) || GuardNgin_Site::readonly() ) {
 			return $go;
 		}
 		$stop  = self::state()['stop'];

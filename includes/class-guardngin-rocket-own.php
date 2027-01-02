@@ -17,6 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
 require_once __DIR__ . '/class-guardngin-page-css.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
@@ -446,7 +447,7 @@ class GuardNgin_Rocket_Own {
 		$hook = 'update_option_' . self::OPTION;
 		// When PHP is killed before the saved pages are gone, a later request deletes them. First of all, because another plugin can stop it here,
 		// and then no filter below may be left.
-		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		update_option( GuardNgin_Clock::CLEARING, time() . '|0', true );
 		add_filter( 'pre_update_option_' . self::OPTION, $only, PHP_INT_MAX );
 		// In wp-admin WP Rocket looks at its licence when it is saved, and asks its own server when it does not like it. The values are its own
 		// ones from the database, so they need no cleaning.
@@ -467,7 +468,7 @@ class GuardNgin_Rocket_Own {
 			$has && add_action( $hook, 'rocket_after_save_options', 10, 2 );
 		}
 		GuardNgin_Fixes::rocket_pages();
-		delete_option( GuardNgin_Schedule::CLEARING );
+		delete_option( GuardNgin_Clock::CLEARING );
 		if ( isset( $values['async_css'] ) && class_exists( 'GuardNgin_Standard', false ) ) {
 			GuardNgin_Standard::saw( 'rocket', array( 'async_css' => $values['async_css'] ) ); // join 160: else it says that somebody has changed it.
 		}

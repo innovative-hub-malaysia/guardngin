@@ -12,6 +12,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 // Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
 require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-rocket-lists.php';
@@ -1038,7 +1041,7 @@ class GuardNgin_Https {
 
 	/** In the next request after PHP was killed: GuardNgin_Rules::finish(). */
 	public static function finish() {
-		if ( ! GuardNgin_Runner::readonly() && self::finished() ) {
+		if ( ! GuardNgin_Site::readonly() && self::finished() ) {
 			delete_option( self::OPEN ); // Also one that says nothing.
 		}
 	}
@@ -1533,7 +1536,7 @@ class GuardNgin_Https {
 		if ( ! $was ) {
 			return $t::item( 'security-https-address', 'info', $title, 'It could not be tested now, because the website gave no clear answer. GuardNgin looks again next night.' ) + array( 'unknown' => 'try' );
 		}
-		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. ' . ( GuardNgin_Fixes::off( 'https-address' ) ? 'The button changes this' : 'GuardNgin changes this tonight' ) . ' and tests the website. After that everybody must log in once more.', 'https-address' );
+		return $t::item( 'security-https-address', 'fix', $title, 'Others can read what visitors write in a form. ' . ( GuardNgin_Fix_Log::off( 'https-address' ) ? 'The button changes this' : 'GuardNgin changes this tonight' ) . ' and tests the website. After that everybody must log in once more.', 'https-address' );
 	}
 
 	/**
@@ -1567,7 +1570,7 @@ class GuardNgin_Https {
 		if ( null === $is ) {
 			return $t::item( 'security-https-redirect', 'info', 'Does http lead to https? It could not be tested', 'The website gave no answer over http to its own server.' ) + array( 'unknown' => 'try' );
 		}
-		$off  = GuardNgin_Fixes::off( 'force-https' );
+		$off  = GuardNgin_Fix_Log::off( 'force-https' );
 		// The server does all pages. For the files alone nobody has to do anything when the rule does not work here.
 		$files = 'no' === $is && ( $rule || ( $off && 'failed' === $off['why'] ) ) && true === $all['home'] && ( ! isset( $all['page'] ) || true === $all['page'] );
 		if ( 'no' !== $is || $files ) {

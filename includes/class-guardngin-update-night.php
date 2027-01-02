@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Update_Night
  */
@@ -24,7 +26,7 @@ class GuardNgin_Update_Night {
 	public static function plan() {
 		GuardNgin_Update::old();
 		GuardNgin_Update_Holes::waits(); // lane 157: for at_work(), here and in the pages of wp-admin.
-		if ( self::on() && GuardNgin_Schedule::is_quiet() && ! wp_next_scheduled( self::HOOK ) ) {
+		if ( self::on() && GuardNgin_Clock::is_quiet() && ! wp_next_scheduled( self::HOOK ) ) {
 			// The checks come first, and the backup of the night has a chance to end.
 			self::again( 5 * MINUTE_IN_SECONDS );
 		}
@@ -43,7 +45,7 @@ class GuardNgin_Update_Night {
 	 * One piece of work.
 	 */
 	public static function run() {
-		if ( ! self::on() || ! GuardNgin_Schedule::is_quiet() ) {
+		if ( ! self::on() || ! GuardNgin_Clock::is_quiet() ) {
 			self::stop();
 			return;
 		}
@@ -62,7 +64,7 @@ class GuardNgin_Update_Night {
 		$more = GuardNgin_Events::own( array( __CLASS__, 'work' ), 'updates of the night' );
 		GuardNgin_Job::clock( null );
 		GuardNgin_Lock::give( $lock );
-		$more ? self::again( $more ) : GuardNgin_Schedule::at( self::HOOK, 0 );
+		$more ? self::again( $more ) : GuardNgin_Clock::at( self::HOOK, 0 );
 		$more || GuardNgin_Again::plan(); // join holes: the page still says what was open before the updates.
 	}
 
@@ -139,7 +141,7 @@ class GuardNgin_Update_Night {
 	 * The night is over.
 	 */
 	private static function stop() {
-		GuardNgin_Schedule::at( self::HOOK, 0 );
+		GuardNgin_Clock::at( self::HOOK, 0 );
 		$job = GuardNgin_Update::job();
 		if ( $job && 'night' === $job['by'] ) {
 			GuardNgin_Update::forget();
@@ -152,6 +154,6 @@ class GuardNgin_Update_Night {
 	 * @param int $seconds From now.
 	 */
 	private static function again( $seconds ) {
-		GuardNgin_Schedule::at( self::HOOK, time() + $seconds );
+		GuardNgin_Clock::at( self::HOOK, time() + $seconds );
 	}
 }

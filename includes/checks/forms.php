@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Check_Forms
  */
@@ -351,7 +353,7 @@ class GuardNgin_Check_Forms {
 		$name = 'Form "' . $form->title() . '"';
 		$also = self::integrations( $form );
 		$list = $also ? 'The entry also goes to: ' . $t::join( self::titles( $also ) ) . '.' : '';
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return $t::item( $id, 'info', $name . ': not tested', trim( 'This is a read-only run. ' . $list ) ) + array( 'unknown' => 'never' );
 		}
 		$why = self::refuse( $form );
@@ -583,7 +585,7 @@ class GuardNgin_Check_Forms {
 	 */
 	public static function automate( $id, $on ) {
 		list( $form, $page ) = self::find( $id );
-		if ( ! $form || GuardNgin_Runner::readonly() ) {
+		if ( ! $form || GuardNgin_Site::readonly() ) {
 			return null;
 		}
 		$also = self::integrations( $form );
@@ -622,7 +624,7 @@ class GuardNgin_Check_Forms {
 	 */
 	public static function send( $id ) {
 		list( $form, $page ) = self::find( $id );
-		if ( ! $form || GuardNgin_Runner::readonly() ) {
+		if ( ! $form || GuardNgin_Site::readonly() ) {
 			return null;
 		}
 		$why = self::refuse( $form );

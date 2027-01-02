@@ -18,6 +18,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Rights
  */
@@ -125,7 +127,7 @@ class GuardNgin_Rights {
 	private static function known( $d ) {
 		$was   = self::state();
 		$taken = isset( $was['taken'] ) ? (int) $was['taken'] : 0;
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			$sum = $d['open'] ? md5( $d['open'] . implode( '|', $d['names'] ) ) : '';
 			if ( $sum && ( ! isset( $was['seen'] ) || $was['seen'] !== $sum ) ) {
 				GuardNgin_Events::add( 'file', 'rights-open', 'info', 'Files and folders that everybody on the server could change: ' . $d['open'], array( 'what' => self::names( $d['names'] ), 'found' => 'check' ) );
@@ -431,6 +433,26 @@ class GuardNgin_Rights {
 	}
 
 	/**
+	 * Other code has written wp-config.php, with the usual rights of files: it gets the ones from before. Also through a link, because that
+	 * code went through it too.
+	 *
+	 * @param int $mode Rights before, as fileperms() gives them.
+	 * @return bool Does it have them now?
+	 */
+	public static function config_back( $mode ) {
+		$is = static function () use ( $mode ) {
+			clearstatcache(); // PHP 7.4 remembers the rights from before its own chmod().
+			$now = GuardNgin_Sight::ask( 'fileperms', self::full( self::config() ) );
+			return $now && ( $now & 0777 ) === ( $mode & 0777 );
+		};
+		if ( '' === self::config() || $is() ) {
+			return '' !== self::config();
+		}
+		function_exists( 'chmod' ) && @chmod( self::full( self::config() ), $mode & 0777 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+		return $is();
+	}
+
+	/**
 	 * Does it have these rights? Only the right to read, write and open counts: a server can take the other signs away.
 	 *
 	 * @param array $s    See stat().
@@ -672,7 +694,7 @@ class GuardNgin_Rights {
 	 * @return array|null See me(). Null = no answer.
 	 */
 	public static function who() {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return null;
 		}
 		GuardNgin_Runner::load( 'php' );

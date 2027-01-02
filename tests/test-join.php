@@ -623,7 +623,7 @@ group( 'join: what GuardNgin keeps, and its timers', static function () {
 		preg_match_all( "~const (\w+)\s*= '(_?guardngin_\w+)';~", $text, $all, PREG_SET_ORDER );
 		foreach ( $all as $one ) {
 			$names[ $one[2] ] = true;
-			if ( strpos( $text, 'add_action( self::' . $one[1] . ',' ) ) {
+			if ( strpos( $text, 'add_action( self::' . $one[1] . ',' ) || 'GuardNgin_Clock' === $class && strpos( file_get_contents( GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php' ), 'add_action( GuardNgin_Clock::' . $one[1] . ',' ) ) {
 				$hooks[ $one[2] ] = 'GuardNgin_Schedule' === $class ? 'self::' . $one[1] : $class . '::' . $one[1];
 			}
 		}
@@ -711,20 +711,20 @@ group( 'join: a plain request has every class that it uses', static function () 
 		$is = array_merge( $is, late_classes( GUARDNGIN_DIR . "includes/class-guardngin-$f.php", $loaded ) );
 	}
 	$may = array(
-		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.mend: Runner|pictures.too_big: Tools|pictures.work: Old_Pictures',
-		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Runner|rules.stuck: Runner|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
+		'The timer of the pictures loads the checks before it begins'          => 'pictures.is_full: Old_Pictures|pictures.look_again: Job|pictures.look_again: Lock|pictures.look_again: Runner|pictures.look_again: Site|pictures.look_again: Results|pictures.mend: Site|pictures.too_big: Tools|pictures.work: Old_Pictures',
+		'A check, a fix, or finish(), which loads the checks'                  => 'rules.add: Parents|rules.ask: Tools|rules.missed: Parents|rules.remember: Site|rules.stuck: Site|rules.timed: Job|rules.try_php: Parents|rules.try_webp: Parents',
 		'The jobs of the timer load the checks before, and without them it asks nothing' => 'schedule.is_busy_time: Pictures_Now',
 		'The round and switching off load the checks before'                   => 'schedule.go: Job|schedule.go: Lock|schedule.go: Runner|schedule.go: Steps|schedule.go: Stops|schedule.leave: Headers|schedule.leave: Htaccess|schedule.leave: Https|schedule.leave: Includes|schedule.leave: Logs',
 		'The jobs of the timer load the checks, then ask may(), and follow() comes after it' => 'schedule.call: Lock|schedule.call: Steps|schedule.chain: Lock|schedule.due: Cache_Swap|schedule.due: Security_Swap|schedule.feels: Tools|schedule.may: Lock|schedule.is_changing: Steps|schedule.is_changing: Standard|schedule.seconds: Lock|schedule.timer_is_busy: Lock',
 		// lane memory
-		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.leave: Values|schedule.leave: Ini_Rule|schedule.rested: Runner|schedule.round_soon: Lock|schedule.round_soon: Runner',
+		'Switching off and a round load the checks before, and only a fix asks for a round or ends its rest' => 'schedule.go: Memory|schedule.leave: Memory|schedule.leave: Values|schedule.leave: Ini_Rule|schedule.rested: Runner|schedule.rested: Results|schedule.round_soon: Lock|schedule.round_soon: Results',
 		// lane redirect
 		'GuardNgin_Redirects::load() comes right before it'                    => 'redirects.seen: Redirect_Care',
 		'Only a fix comes here'                                                => 'rules.try_https: Https|rules.where: Tools',
 		'Only the dashboard asks for it, and that has loaded the checks'       => 'schedule.to_come: Runner',
 		'Only while a step is running: without one there is nothing to tell'   => 'sight.answer: Tools|sight.closed: Tools|sight.item: Tools',
 		// lane 153
-		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Runner|bar.needed: Comments',
+		'The check of the settings, or timer(), which loads the checks'        => 'bar.save: Site|bar.needed: Comments',
 		// lane 157
 		'begin() has loaded everything before, and own() and open() ask whether the class is there' => 'way-home.own: Update|way-home.inside: Guard|way-home.left: Guard|way-home.begin: Window|way-home.before: Lock|way-home.before: Update|way-home.before: Update_Data|way-home.before: Window|way-home.unlock: Lock|way-home.after: Window|record.open: Update',
 		'Only other changes ask for it, and they belong to the checks'         => 'way-home.is_updating: Lock', // join 160
@@ -732,12 +732,12 @@ group( 'join: a plain request has every class that it uses', static function () 
 		// lane loader
 		'The comparison too, and the check of the loader files'                => 'watch.sums: Loader|watch.written_by: Loader|watch.written_by: Tools|watch.owner_of: Loader|watch.is_left: Tools',
 		// lane 155
-		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Runner',
+		'Only GuardNgin_Breaks asks for it, and that comes with the fixes'     => 'schedule.round_soon: Lock|schedule.round_soon: Results',
 		// lane quiet-wait
-		'The round and the timers of these changes load the checks before' => 'schedule.is_held: Lock|schedule.is_held: Runner|schedule.change: Standard|schedule.change: Security_Swap|schedule.change: Cache_Swap|schedule.last_look: Lock|schedule.last_look: Runner|schedule.is_slowly: Standard|schedule.slowly: Lock|schedule.slowly: Pace|schedule.slowly: Plugin_List|schedule.post: Lock|schedule.wake: Standard',
+		'The round and the timers of these changes load the checks before' => 'schedule.is_held: Lock|schedule.is_held: Results|schedule.change: Standard|schedule.change: Security_Swap|schedule.change: Cache_Swap|schedule.last_look: Lock|schedule.last_look: Results|schedule.is_slowly: Standard|schedule.slowly: Lock|schedule.slowly: Pace|schedule.slowly: Plugin_List|schedule.post: Lock|schedule.wake: Standard',
 		// join holes
 		'Only a deletion asks for it, and that works with the lock'            => 'schedule.chain_on: Lock',
-		'Only GuardNgin_Goes::after_check() asks for it, and that belongs to the checks' => 'schedule.is_at_work: Lock|schedule.is_at_work: Runner',
+		'Only GuardNgin_Goes::after_check() asks for it, and that belongs to the checks' => 'schedule.is_at_work: Lock|schedule.is_at_work: Results',
 		'There are roles to compare only when look() has loaded it'            => 'watch.do_compare: Strong',
 		// lane maintenance
 		'Only the comparison, and the page for updates itself, come here'      => 'watch.loader_sum: Maintenance',
@@ -754,7 +754,7 @@ group( 'join: a plain request has every class that it uses', static function () 
 	same( 'late: stands in the list, but nobody uses it', array(), array_values( array_diff( $may, $is ) ) );
 	// And the checks bring all others: every class file is loaded by one of the lists, or by the pages in the administration.
 	$lists = $main;
-	foreach ( array( 'includes/class-guardngin-cache-swap.php', 'includes/class-guardngin-year.php', /* join 160 */ 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-goes-page.php' /* lane sitemap-page */, 'includes/class-guardngin-standard-rocket.php' /* lane back */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */, /* 1.6.0 */ 'includes/class-guardngin-standard.php', 'includes/checks/law.php', 'includes/checks/security.php' ) as $f ) {
+	foreach ( array( 'includes/class-guardngin-cache-swap.php', 'includes/class-guardngin-year.php', /* join 160 */ 'includes/class-guardngin-redirects.php' /* lane redirect */, 'includes/class-guardngin-goes-page.php' /* lane sitemap-page */, 'includes/class-guardngin-standard-rocket.php' /* lane back */, 'includes/class-guardngin-fixes.php', 'includes/class-guardngin-output-fix.php' /* lane zoom */, 'includes/class-guardngin-runner.php', 'includes/class-guardngin-update.php' /* refactor */, 'includes/class-guardngin-https.php', 'includes/checks/files.php', 'includes/checks/php.php' /* lane 155 */, 'includes/checks/updates.php', 'includes/checks/speed.php', 'includes/class-guardngin-portal.php', 'includes/class-guardngin-clean.php', 'includes/class-guardngin-goes-backup.php' /* lane 156 */, 'includes/class-guardngin-old-pictures.php', 'admin/class-guardngin-ui.php', 'includes/class-guardngin-way-home.php' /* lane 157 */, /* 1.6.0 */ 'includes/class-guardngin-standard.php', 'includes/checks/law.php', 'includes/checks/security.php', 'includes/class-guardngin-stops.php' ) as $f ) {
 		$lists .= file_get_contents( GUARDNGIN_DIR . $f );
 	}
 	// lane standard: GuardNgin_Standard::profile() loads the file of a plugin by its name.
@@ -894,4 +894,70 @@ group( 'join: nothing of the tests for reCAPTCHA is here', static function () {
 		}
 	}
 	same( 'no class, option, secret, point or question to Google', array( true, array() ), array( $known > 1, $found ) );
+} );
+
+// An update puts other files under a PHP that works, and WordPress takes a failed one back. What is in memory stays from the version before.
+group( 'join: this version and 1.7.2 in one request, both ways', static function () {
+	$dir = sys_get_temp_dir() . '/guardngin-mixed-' . getmypid();
+	mkdir( "$dir/old", 0777, true );
+	exec( 'git -C ' . escapeshellarg( GUARDNGIN_DIR ) . ' archive v1.7.2 guardngin.php includes admin 2>/dev/null | tar x -C ' . escapeshellarg( "$dir/old" ) . ' 2>/dev/null' );
+	if ( ! is_file( "$dir/old/guardngin.php" ) ) {
+		echo "SKIPPED this version and 1.7.2 in one request: git does not have v1.7.2 here\n";
+		wipe( $dir );
+		return;
+	}
+	mkdir( "$dir/new" );
+	exec( 'cp -R ' . escapeshellarg( GUARDNGIN_DIR . 'includes' ) . ' ' . escapeshellarg( GUARDNGIN_DIR . 'admin' ) . ' ' . escapeshellarg( GUARDNGIN_DIR . 'guardngin.php' ) . ' ' . escapeshellarg( "$dir/new" ) );
+	// What other files ask the classes that came with 1.7.3. The three files out of which most of it came load them in their first lines.
+	$names = array();
+	foreach ( array_merge( glob( GUARDNGIN_DIR . '{includes,includes/checks,admin}/*.php', GLOB_BRACE ) ) as $f ) {
+		if ( ! preg_match( '~/class-guardngin-(?:runner|fixes|schedule)\.php$~', $f ) ) {
+			preg_match_all( '~GuardNgin_(?:Site|Results|Fix_Log|Clock|Backup_Known|Errors_Known)::\$?\w+~', file_get_contents( $f ), $m );
+			$names = array_merge( $names, $m[0] );
+		}
+	}
+	$names = array_values( array_unique( $names ) );
+	same( 'mixed: control, there are such names', true, count( $names ) > 30 );
+	file_put_contents(
+		"$dir/child.php",
+		'<?php
+		$dir = __DIR__ . "/live";
+		rename( __DIR__ . "/" . $argv[1], $dir );
+		foreach ( array( "GUARDNGIN_DIR" => "$dir/", "ABSPATH" => __DIR__ . "/site/", "WP_CONTENT_DIR" => __DIR__ . "/site/wp-content", "WP_PLUGIN_DIR" => __DIR__ . "/site/wp-content/plugins", "WPMU_PLUGIN_DIR" => __DIR__ . "/site/wp-content/mu-plugins", "WPINC" => "wp-includes", "GUARDNGIN_VERSION" => "9.0.0", "GUARDNGIN_URL" => "http://www.example.com/", "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800, "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824 ) as $k => $v ) { define( $k, $v ); }
+		mkdir( WP_CONTENT_DIR . "/uploads", 0777, true );
+		ini_set( "log_errors", "0" );
+		$main = file_get_contents( "$dir/guardngin.php" );
+		preg_match( "~^spl_autoload_register\( static function.*?^\} \);~ms", $main, $auto );
+		preg_match( "~^function guardngin_load_checks\(\) \{.*?^\}~ms", $main, $load );
+		file_put_contents( __DIR__ . "/stubs.php", str_replace( "function guardngin_load_checks() {}", $load[0], file_get_contents( ' . var_export( __DIR__ . '/stubs.php', true ) . ' ) ) );
+		require __DIR__ . "/stubs.php";
+		eval( $auto[0] );
+		preg_match_all( "~^require_once GUARDNGIN_DIR \. .(includes/[a-z/-]+\.php).;~m", $main, $light );
+		foreach ( $light[1] as $f ) { require_once GUARDNGIN_DIR . $f; }
+		rename( $dir, __DIR__ . "/" . $argv[1] );
+		rename( __DIR__ . "/" . $argv[2], $dir );
+		clearstatcache();
+		$bad = array();
+		$try = static function ( $name, $do ) use ( &$bad ) { ob_start(); try { $do(); } catch ( Throwable $e ) { $bad[] = "$name: " . $e->getMessage(); } ob_end_clean(); };
+		$try( "a rule", static function () { GuardNgin_Rules::remember( "php", 1 ); } );
+		$try( "pictures", static function () { GuardNgin_Pictures::mend(); } );
+		$try( "blocked", static function () { $why = GuardNgin_Rules::blocked(); if ( "" !== $why ) { throw new Exception( "stopped before the last question: $why" ); } } );
+		$try( "again", static function () { GuardNgin_Again::mark(); } );
+		$try( "at work", static function () { GuardNgin_Schedule::is_at_work(); } );
+		$try( "checks", "guardngin_load_checks" );
+		$try( "log", static function () { GuardNgin_Fixes::log(); GuardNgin_Fixes::off( "x" ); } );
+		$try( "round", static function () { GuardNgin_Schedule::start(); } );
+		foreach ( ' . var_export( $names, true ) . ' as $n ) {
+			list( $c, $m ) = explode( "::", $n );
+			( "$" === $m[0] ? class_exists( $c ) && array_key_exists( substr( $m, 1 ), get_class_vars( $c ) ) : is_callable( array( $c, $m ) ) || ( class_exists( $c ) && defined( $n ) ) ) || $bad[] = "$n is not there";
+		}
+		echo "END ", json_encode( $bad );
+		rename( $dir, __DIR__ . "/" . $argv[2] );'
+	);
+	foreach ( array( 'new old' => 'mixed: this version in memory, the files of 1.7.2', 'old new' => 'mixed: 1.7.2 in memory, the files of this version' ) as $way => $what ) {
+		$out = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=0 ' . escapeshellarg( "$dir/child.php" ) . " $way 2>/dev/null" );
+		same( $what, 'END []', substr( (string) strstr( $out, 'END ' ), 0, 600 ) );
+		exec( 'rm -rf ' . escapeshellarg( "$dir/site" ) );
+	}
+	wipe( $dir );
 } );

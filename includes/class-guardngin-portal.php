@@ -435,7 +435,7 @@ class GuardNgin_Portal {
 		$state = self::state( $id );
 		$new   = array( 'code' => $code, 'tries' => 0 );
 		$next  = self::night();
-		$later = time() + HOUR_IN_SECONDS + GuardNgin_Schedule::share( 'portal', 600 );
+		$later = time() + HOUR_IN_SECONDS + GuardNgin_Clock::share( 'portal', 600 );
 		if ( 200 === $code ) {
 			$new += array( 'sent' => max( $sent, $state['sent'] ), 'event' => max( $plan['mark'], $state['event'] ) );
 			$new['why'] = $state['why'] === $plan['was'] ? '' : $state['why'];
@@ -473,7 +473,7 @@ class GuardNgin_Portal {
 	 * @return int
 	 */
 	private static function night() {
-		return GuardNgin_Schedule::next() + 3 * HOUR_IN_SECONDS;
+		return GuardNgin_Clock::next() + 3 * HOUR_IN_SECONDS;
 	}
 
 	/**

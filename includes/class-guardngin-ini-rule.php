@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Ini_Rule
  */
@@ -323,7 +325,7 @@ class GuardNgin_Ini_Rule {
 	 * @return bool Is the rule still there?
 	 */
 	public static function rest() {
-		if ( GuardNgin_Runner::readonly() || ( is_multisite() && ! is_main_site() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_multisite() && ! is_main_site() ) ) {
 			return false;
 		}
 		$has  = self::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );

@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Words
  */
@@ -399,7 +401,7 @@ class GuardNgin_Words {
 	 * @return string
 	 */
 	public static function area( $module ) {
-		$all  = GuardNgin_Runner::modules();
+		$all  = GuardNgin_Results::modules();
 		$name = self::table( 'areas' );
 		return isset( $name[ $module ] ) ? $name[ $module ] : ( isset( $all[ $module ] ) ? $all[ $module ] : $module );
 	}

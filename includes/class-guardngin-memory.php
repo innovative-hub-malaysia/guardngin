@@ -14,6 +14,12 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-errors-known.php';
+
 // uninstall.php loads this class without the others.
 require_once __DIR__ . '/class-guardngin-sight.php';
 require_once __DIR__ . '/class-guardngin-rules.php';
@@ -157,7 +163,7 @@ PHP;
 		if ( is_multisite() && ! is_main_site() ) {
 			return 'main';
 		}
-		return $locked ? 'locked' : ( GuardNgin_Fixes::off( self::FIX ) ? 'off' : 'fix' );
+		return $locked ? 'locked' : ( GuardNgin_Fix_Log::off( self::FIX ) ? 'off' : 'fix' );
 	}
 
 	/**
@@ -244,7 +250,7 @@ PHP;
 		}
 		$has = isset( $v['memory_limit'] ) ? (string) $v['memory_limit'] : null;
 		if ( ! $v ) {
-			$full = call_user_func( array( GuardNgin_Runner::load( 'errors' ), 'full' ), GuardNgin_Tools::bytes( self::MUCH ) );
+			$full = GuardNgin_Errors_Known::full( GuardNgin_Tools::bytes( self::MUCH ) );
 			$has  = $full['n'] && $full['last'] > time() - DAY_IN_SECONDS ? (string) $full['size'] : null;
 		}
 		return array( 'has' => $has ) + ( isset( $v['memory']['ini'] ) ? $v['memory'] : array( 'locked' => false, 'can' => true, 'ini' => array() ) );
@@ -290,8 +296,8 @@ PHP;
 	 */
 	public static function plan() {
 		$next = wp_next_scheduled( GuardNgin_Schedule::MEMORY );
-		if ( ! GuardNgin_Runner::readonly() && ! GuardNgin_Fixes::is_open( self::FIX ) && ( ! $next || $next > time() ) ) {
-			GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, time() );
+		if ( ! GuardNgin_Site::readonly() && ! GuardNgin_Fixes::is_open( self::FIX ) && ( ! $next || $next > time() ) ) {
+			GuardNgin_Clock::at( GuardNgin_Schedule::MEMORY, time() );
 		}
 	}
 
@@ -301,7 +307,7 @@ PHP;
 	 * @return bool
 	 */
 	private static function is_free() {
-		return ! GuardNgin_Runner::readonly() && ! ( is_multisite() && ! is_main_site() ) && ! self::is_in();
+		return ! GuardNgin_Site::readonly() && ! ( is_multisite() && ! is_main_site() ) && ! self::is_in();
 	}
 
 	/**
@@ -311,7 +317,7 @@ PHP;
 	 * @return bool Did this request try it? Then the round goes on in the next one, and that one has more when it worked.
 	 */
 	public static function before_round() {
-		$off = GuardNgin_Fixes::off( self::FIX );
+		$off = GuardNgin_Fix_Log::off( self::FIX );
 		if ( ! self::is_low( self::mine() ) || self::is_locked() || ! self::is_free() || GuardNgin_Fixes::is_open( self::FIX ) ) {
 			return false;
 		}
@@ -332,14 +338,14 @@ PHP;
 		if ( ! self::is_free() ) {
 			return;
 		}
-		$off = GuardNgin_Fixes::off( self::FIX );
+		$off = GuardNgin_Fix_Log::off( self::FIX );
 		if ( $off && ( ! $off['until'] || ! get_transient( self::TRIES ) ) ) {
 			return;
 		}
 		// Other timers can have used this request up. And a change of something else that is being tested comes first.
 		$lock = GuardNgin_Job::left() < self::ROOM || GuardNgin_Steps::going() ? '' : GuardNgin_Lock::take();
 		if ( ! $lock ) {
-			GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, time() + 2 * MINUTE_IN_SECONDS );
+			GuardNgin_Clock::at( GuardNgin_Schedule::MEMORY, time() + 2 * MINUTE_IN_SECONDS );
 			return;
 		}
 		try {
@@ -358,17 +364,17 @@ PHP;
 		$tries = 1 + (int) get_transient( self::TRIES );
 		$more  = $tries < self::MOST;
 		set_transient( self::TRIES, $tries, HOUR_IN_SECONDS );
-		GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, $more ? time() + 10 * MINUTE_IN_SECONDS : 0 );
+		GuardNgin_Clock::at( GuardNgin_Schedule::MEMORY, $more ? time() + 10 * MINUTE_IN_SECONDS : 0 );
 		$is = self::now();
 		$r  = $is['locked'] || false === self::is_low( $is['has'] ) ? array() : GuardNgin_Fixes::apply( self::FIX, 'automatic' );
 		$over = empty( $r['unsure'] ) || ! empty( $r['seldom'] );
 		if ( $over ) {
-			GuardNgin_Schedule::at( GuardNgin_Schedule::MEMORY, 0 );
+			GuardNgin_Clock::at( GuardNgin_Schedule::MEMORY, 0 );
 		}
 		if ( $over || ! $more ) {
 			delete_transient( self::TRIES );
 		}
-		return ! empty( $r['ok'] ) || ( $r && GuardNgin_Fixes::off( self::FIX ) );
+		return ! empty( $r['ok'] ) || ( $r && GuardNgin_Fix_Log::off( self::FIX ) );
 	}
 
 	// ---------------------------------------------------------------- The change.
@@ -513,7 +519,7 @@ PHP;
 	 */
 	public static function pages() { // lane values: public
 		$out   = array();
-		$shaky = 0 < call_user_func( array( GuardNgin_Runner::load( 'errors' ), 'full' ), GuardNgin_Tools::bytes( self::MUCH ) )['n'];
+		$shaky = 0 < GuardNgin_Errors_Known::full( GuardNgin_Tools::bytes( self::MUCH ) )['n'];
 		$first = true;
 		foreach ( array_unique( array_merge( array_slice( array_values( GuardNgin_Tools::sample_pages() ), 0, 2 ), array( wp_login_url() ) ) ) as $url ) {
 			for ( $n = 0; $n < self::ASKS && ( $first || GuardNgin_Htaccess::left() >= self::ROOM ); $n++ ) {
@@ -636,7 +642,7 @@ PHP;
 	 */
 	private static function was_so( $why ) {
 		$is = false;
-		foreach ( GuardNgin_Fixes::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( self::FIX === $l['fix'] && 'automatic' === $l['by'] && $l['time'] > time() - 2 * WEEK_IN_SECONDS ) {
 				$is = ! $l['ok'] && ( $is || ( $l['time'] < time() - 12 * HOUR_IN_SECONDS && false !== strpos( $l['message'], $why ) ) );
 			}
@@ -676,7 +682,7 @@ PHP;
 	public static function look() {
 		GuardNgin_Runner::load( 'php' );
 		foreach ( GuardNgin_Check_Php::memory() as $item ) {
-			GuardNgin_Runner::replace( 'php', $item, true );
+			GuardNgin_Results::replace( 'php', $item, true );
 		}
 	}
 

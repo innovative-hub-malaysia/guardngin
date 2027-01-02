@@ -193,6 +193,11 @@ group( 'backup: 4, 3, 2, or nothing more than now', static function () {
 	$n = count( $GLOBALS['bsp_asked'] );
 	bsp_night();
 	same( 'cPanel is not asked every night', $n, count( $GLOBALS['bsp_asked'] ) );
+	// Counted by a version before 1.7.2.1, a minute ago: its rule wanted more room, so its answer does not count.
+	unset( $GLOBALS['options'][ GuardNgin_Backup_Space::OPTION ]['copies'] );
+	$GLOBALS['options'][ GuardNgin_Backup_Space::OPTION ] = array( 'fits' => 0 ) + $GLOBALS['options'][ GuardNgin_Backup_Space::OPTION ];
+	bsp_night();
+	same( 'an answer of the old rule is counted again at once', array( 4, 4 ), array( bsp_note( 'copies' ), bsp_note( 'fits' ) ) );
 	$at = bsp_note( 'time' );
 	bsp_set( 0.005, 100 );
 	$GLOBALS['options'][ GuardNgin_Backup_Space::OPTION ]['time'] -= 60;

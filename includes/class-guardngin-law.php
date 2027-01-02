@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Law
  */
@@ -59,7 +62,7 @@ class GuardNgin_Law {
 	 * @param array $new country, ok or week.
 	 */
 	public static function save( $new ) {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $new + self::all(), false );
 		}
 	}
@@ -113,7 +116,7 @@ class GuardNgin_Law {
 		if ( 'AUTO' !== $code && ! preg_match( '~^[A-Z]{2}$~D', $code ) ) {
 			return array( 'ok' => false, 'message' => 'A country has two letters, such as MY for Malaysia. "auto" = GuardNgin guesses.' );
 		}
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin may not change anything at the moment.' );
 		}
 		self::save( array( 'country' => 'AUTO' === $code ? '' : $code, 'week' => array() ) );
@@ -184,12 +187,12 @@ class GuardNgin_Law {
 		if ( ! $i || 'info' === $i['status'] || ( '' !== $sum && ! hash_equals( $i['sum'], $sum ) ) ) {
 			return array( 'ok' => false, 'message' => 'This point is different now. Load the page again and look once more.' );
 		}
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin may not change anything at the moment.' );
 		}
 		$is = array( 'sum' => $i['sum'], 'why' => $why, 'time' => time() );
 		self::save( array( 'ok' => array( $id => $is ) + self::all()['ok'] ) );
-		GuardNgin_Runner::replace( 'law', self::looked_at( $i, $is ) );
+		GuardNgin_Results::replace( 'law', self::looked_at( $i, $is ) );
 		GuardNgin_Events::add( 'guard', $id, 'info', 'Somebody looked at a point and said that it is all right', array( 'what' => $i['title'] . ' Reason: ' . $why ) );
 		return array( 'ok' => true, 'message' => 'Saved. The point comes back when the text of the page changes.' );
 	}
@@ -227,7 +230,7 @@ class GuardNgin_Law {
 		if ( ! $i || ( '' !== $key && ! hash_equals( md5( implode( ',', $i['doors'] ) ), $key ) ) ) {
 			return array( 'ok' => false, 'message' => 'This point is different now. Load the page again and look once more.' );
 		}
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin may not change anything at the moment.' );
 		}
 		$ok    = self::all()['ok'];
@@ -246,7 +249,7 @@ class GuardNgin_Law {
 	 */
 	public static function again( $id ) {
 		$ok = self::all()['ok'];
-		if ( ! isset( $ok[ $id ] ) || GuardNgin_Runner::readonly() ) {
+		if ( ! isset( $ok[ $id ] ) || GuardNgin_Site::readonly() ) {
 			return array( 'ok' => false, 'message' => 'Nobody has said about this point that it is all right.' );
 		}
 		unset( $ok[ $id ] );
@@ -263,7 +266,7 @@ class GuardNgin_Law {
 	 * @return array|null Item.
 	 */
 	private static function point( $id, $need = 'sum' ) {
-		$all = GuardNgin_Lock::fresh( GuardNgin_Runner::RESULTS, array() );
+		$all = GuardNgin_Lock::fresh( GuardNgin_Results::RESULTS, array() );
 		foreach ( isset( $all['law']['items'] ) ? $all['law']['items'] : array() as $i ) {
 			if ( $i['id'] === $id && ! empty( $i[ $need ] ) ) {
 				return $i;

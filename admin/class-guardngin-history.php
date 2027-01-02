@@ -11,6 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-fix-log.php';
 require_once __DIR__ . '/class-guardngin-works.php'; // lane clean-progress
 require_once __DIR__ . '/class-guardngin-activity-page.php'; // lane activity
 
@@ -157,7 +158,7 @@ class GuardNgin_History {
 			}
 			return $since && GuardNgin_Activities::has_older( $since, GuardNgin_Activity_Page::acts( $at['kind'] ), $at['who'] ) ? self::url( array( 'time' => '7' === $at['time'] ? '30' : 'all' ) + $at ) : '';
 		}
-		$first = array( 'fixes' => GuardNgin_Fixes::LOG, 'changes' => GuardNgin_Events::OPTION, 'checks' => GuardNgin_Runner::HISTORY, 'emails' => GuardNgin_Maillog::OPTION );
+		$first = array( 'fixes' => GuardNgin_Fix_Log::LOG, 'changes' => GuardNgin_Events::OPTION, 'checks' => GuardNgin_Runner::HISTORY, 'emails' => GuardNgin_Maillog::OPTION );
 		foreach ( $since ? ( isset( $first[ $at['place'] ] ) ? array( $first[ $at['place'] ] ) : array_slice( $first, 0, 3 ) ) : array() as $option ) {
 			$list = get_option( $option, array() );
 			$one  = is_array( $list ) ? reset( $list ) : false;
@@ -206,7 +207,7 @@ class GuardNgin_History {
 	 */
 	private static function lists( $since ) {
 		$events      = GuardNgin_Events::all( $since, 0 );
-		$log         = GuardNgin_Fixes::log();
+		$log         = GuardNgin_Fix_Log::log();
 		self::$names = self::names( $events );
 		$points      = array();
 		$changes     = array();

@@ -9,13 +9,15 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Schedule
  */
 class GuardNgin_Schedule {
 
-	const HOOK = 'guardngin_round';
-	const PART = 'guardngin_round_part';
+	const HOOK = GuardNgin_Clock::HOOK; // The old name.
+	const PART = GuardNgin_Clock::PART; // The old name.
 
 	/**
 	 * Option: day and calls = how often the website called itself on this day; usual = seconds of its usual answer, took =
@@ -29,11 +31,7 @@ class GuardNgin_Schedule {
 	/** Calls on one day at most. A whole night has time for about 3,500. */
 	const CALLS = 4000;
 
-	/**
-	 * Seconds between two parts, together with the look at the website. GuardNgin never waits longer than this in a request,
-	 * because visitors need its place. The only exception is slowly(). A part of the old pictures is not longer either, so half of the time is free.
-	 */
-	const BREATH = 2;
+	const BREATH = GuardNgin_Clock::BREATH; // The old name.
 
 	/** lane quiet-wait: a round that waits for a change looks again after so many seconds, or later. */
 	const LOOK = 30;
@@ -77,19 +75,15 @@ class GuardNgin_Schedule {
 	 */
 	public static $nap = null;
 
-	/** Option: when a round of each kind ended by itself, kind => time. "again" = the next one is a complete one, "look" = first
-	 * test the older rule for WebP copies, "soon" = when a round by day was planned that did not begin yet. */
-	const LAST = 'guardngin_last';
+	const LAST = GuardNgin_Clock::LAST; // The old name.
 
 	/** Option: version that has put its timers and settings in order. */
 	const VERSION = 'guardngin_version';
 
-	/** The night: from this hour on, for so many minutes, in the time zone of the website. */
-	const HOUR    = 1;
-	const MINUTES = 240;
+	const HOUR = GuardNgin_Clock::HOUR; // The old name.
+	const MINUTES = GuardNgin_Clock::MINUTES; // The old name.
 
-	/** Option: "time|tries" while the page cache is being cleared together with its CSS files. */
-	const CLEARING = 'guardngin_clearing';
+	const CLEARING = GuardNgin_Clock::CLEARING; // The old name.
 
 	/** Option while the rule for PHP files stands in a cache folder and is not proven yet, see GuardNgin_Cache_Rule. */
 	const CACHE_OPEN = 'guardngin_cache_open';
@@ -97,8 +91,7 @@ class GuardNgin_Schedule {
 	/** Option: sum of the login keys that the saved pages were made with. Also the name of the timer that clears them. */
 	const KEYS = 'guardngin_keys';
 
-	/** Option: time of a change that is not tested yet, see GuardNgin_Fixes::note(). Also the name of the timer that tests it. */
-	const FIX_OPEN = 'guardngin_fix_open';
+	const FIX_OPEN = GuardNgin_Clock::FIX_OPEN; // The old name.
 
 	/** A fix comes to its end in this time. After it, PHP was killed. */
 	const FIX_TIME = 90;
@@ -119,8 +112,8 @@ class GuardNgin_Schedule {
 	 * Hooks.
 	 */
 	public static function init() {
-		add_action( self::HOOK, array( __CLASS__, 'start' ) );
-		add_action( self::PART, array( __CLASS__, 'part' ) );
+		add_action( GuardNgin_Clock::HOOK, array( __CLASS__, 'start' ) );
+		add_action( GuardNgin_Clock::PART, array( __CLASS__, 'part' ) );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'upgrade' ) ), 1 );
 		add_action( 'init', array( __CLASS__, 'finish_clearing' ), PHP_INT_MAX );
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'finish_cache_rule' ) ), PHP_INT_MAX );
@@ -128,7 +121,7 @@ class GuardNgin_Schedule {
 		add_action( 'init', GuardNgin_Quiet::hook( array( __CLASS__, 'look_at_fix' ) ), PHP_INT_MAX );
 		add_filter( 'upgrader_source_selection', GuardNgin_Quiet::hook( array( __CLASS__, 'new_version' ) ), 5 );
 		add_action( self::KEYS, array( __CLASS__, 'new_keys' ) );
-		add_action( self::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
+		add_action( GuardNgin_Clock::FIX_OPEN, array( __CLASS__, 'finish_fix' ) );
 		add_action( self::CSS, array( __CLASS__, 'used_css' ) );
 		add_action( self::MEMORY, array( __CLASS__, 'more_memory' ) ); // lane memory
 		add_action( 'updraftplus_prune_retained_backups_finished', GuardNgin_Quiet::hook( array( __CLASS__, 'backup_made' ) ) ); // lane 156
@@ -150,8 +143,8 @@ class GuardNgin_Schedule {
 	 * Plan the first round. Known results are not made again at once.
 	 */
 	public static function first() {
-		if ( ! wp_next_scheduled( self::HOOK ) && ! get_option( 'guardngin_results' ) ) {
-			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+		if ( ! wp_next_scheduled( GuardNgin_Clock::HOOK ) && ! get_option( 'guardngin_results' ) ) {
+			wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, GuardNgin_Clock::HOOK );
 		}
 		GuardNgin_Bar::plan(); // lane 153: what was saved before it was switched off can be old.
 		self::set();
@@ -169,10 +162,10 @@ class GuardNgin_Schedule {
 			$network,
 			static function () {
 				$timers = static function () {
-					wp_clear_scheduled_hook( self::HOOK );
-					wp_clear_scheduled_hook( self::PART );
+					wp_clear_scheduled_hook( GuardNgin_Clock::HOOK );
+					wp_clear_scheduled_hook( GuardNgin_Clock::PART );
 					wp_clear_scheduled_hook( self::KEYS );
-					wp_clear_scheduled_hook( self::FIX_OPEN );
+					wp_clear_scheduled_hook( GuardNgin_Clock::FIX_OPEN );
 					wp_clear_scheduled_hook( self::CSS );
 					wp_clear_scheduled_hook( self::MEMORY ); // lane memory
 					wp_clear_scheduled_hook( GuardNgin_Pictures::HOOK );
@@ -371,10 +364,10 @@ class GuardNgin_Schedule {
 	 */
 	public static function finish_clearing() {
 		$all = wp_load_alloptions();
-		if ( empty( $all[ self::CLEARING ] ) ) {
+		if ( empty( $all[ GuardNgin_Clock::CLEARING ] ) ) {
 			return;
 		}
-		list( $since, $tries ) = array_map( 'intval', explode( '|', $all[ self::CLEARING ] . '|0' ) );
+		list( $since, $tries ) = array_map( 'intval', explode( '|', $all[ GuardNgin_Clock::CLEARING ] . '|0' ) );
 		if ( $since > time() - 30 ) {
 			return;
 		}
@@ -382,7 +375,7 @@ class GuardNgin_Schedule {
 			// Not all visitors of this moment do it. When PHP stops again, the mark is still there for the next one.
 			$marked = GuardNgin_Quiet::run(
 				static function () use ( $tries ) {
-					return update_option( self::CLEARING, time() . '|' . ( $tries + 1 ), true );
+					return update_option( GuardNgin_Clock::CLEARING, time() . '|' . ( $tries + 1 ), true );
 				}
 			);
 			if ( ! $marked ) {
@@ -399,7 +392,7 @@ class GuardNgin_Schedule {
 		}
 		GuardNgin_Quiet::run(
 			static function () {
-				delete_option( self::CLEARING );
+				delete_option( GuardNgin_Clock::CLEARING );
 			}
 		);
 	}
@@ -455,7 +448,7 @@ class GuardNgin_Schedule {
 		try {
 			$cache = GuardNgin_Tools::page_cache();
 			$done  = array();
-			foreach ( GuardNgin_Fixes::log() as $l ) {
+			foreach ( GuardNgin_Fix_Log::log() as $l ) {
 				if ( 'cache-keys' === $l['fix'] && $l['time'] > time() - DAY_IN_SECONDS ) {
 					$done[] = $l['time'];
 				}
@@ -497,8 +490,8 @@ class GuardNgin_Schedule {
 			return;
 		}
 		$all = wp_load_alloptions();
-		if ( ! empty( $all[ self::FIX_OPEN ] ) && (int) $all[ self::FIX_OPEN ] <= time() - self::FIX_TIME && ! wp_next_scheduled( self::FIX_OPEN ) ) {
-			wp_schedule_single_event( time(), self::FIX_OPEN );
+		if ( ! empty( $all[ GuardNgin_Clock::FIX_OPEN ] ) && (int) $all[ GuardNgin_Clock::FIX_OPEN ] <= time() - self::FIX_TIME && ! wp_next_scheduled( GuardNgin_Clock::FIX_OPEN ) ) {
+			wp_schedule_single_event( time(), GuardNgin_Clock::FIX_OPEN );
 		}
 	}
 
@@ -515,7 +508,7 @@ class GuardNgin_Schedule {
 			$lock = '';
 		}
 		if ( ! $lock ) {
-			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::FIX_OPEN );
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, GuardNgin_Clock::FIX_OPEN );
 			return;
 		}
 		try {
@@ -552,7 +545,7 @@ class GuardNgin_Schedule {
 	private static function look_at_memory() {
 		$is = defined( 'GUARDNGIN_MEMORY' ) ? (int) wp_convert_hr_to_bytes( (string) GUARDNGIN_MEMORY ) : 0;
 		if ( ( 'cli' === PHP_SAPI || ( $is > 0 && $is < 256 * MB_IN_BYTES ) ) && ( ! is_multisite() || is_main_site() ) ) {
-			self::at( self::MEMORY, time() - 10 * MINUTE_IN_SECONDS );
+			GuardNgin_Clock::at( self::MEMORY, time() - 10 * MINUTE_IN_SECONDS );
 		}
 	}
 
@@ -570,7 +563,7 @@ class GuardNgin_Schedule {
 			foreach ( array( 'guardngin_round', 'guardngin_jobs', 'guardngin_alerted' ) as $name ) {
 				delete_option( $name );
 			}
-			wp_clear_scheduled_hook( self::PART );
+			wp_clear_scheduled_hook( GuardNgin_Clock::PART );
 			self::finish_change();
 			GuardNgin_Settings::upgrade();
 			GuardNgin_Updates::upgraded();
@@ -615,12 +608,12 @@ class GuardNgin_Schedule {
 			GuardNgin_Bar::plan(); // lane 153
 			// lane divi-order: the saved pages have the old order of the scripts. Once, in some minutes, or at the end of the round that comes now.
 			if ( version_compare( $was, '1.6.0.2', '<' ) && GuardNgin_Divi_Order::is_divi() && ! wp_next_scheduled( GuardNgin_Output::DUE ) ) {
-				wp_schedule_single_event( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ), GuardNgin_Output::DUE );
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS + GuardNgin_Clock::share( 'update', 2 * MINUTE_IN_SECONDS ), GuardNgin_Output::DUE );
 			}
 			// After the mark: when PHP stops here, it does not stop in every request.
-			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
+			if ( ! GuardNgin_Watch::first_look() || GuardNgin_Clock::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().
-				self::soon( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ) );
+				self::soon( time() + MINUTE_IN_SECONDS + GuardNgin_Clock::share( 'update', 2 * MINUTE_IN_SECONDS ) );
 			}
 		}
 		self::set();
@@ -652,106 +645,40 @@ class GuardNgin_Schedule {
 	 * Plan the next night, when it is not planned yet.
 	 */
 	public static function set() {
-		if ( wp_get_schedule( self::HOOK ) ) {
+		if ( wp_get_schedule( GuardNgin_Clock::HOOK ) ) {
 			// Until 1.1 the timer repeated itself every week or month.
-			wp_clear_scheduled_hook( self::HOOK );
+			wp_clear_scheduled_hook( GuardNgin_Clock::HOOK );
 		}
-		if ( ! wp_next_scheduled( self::HOOK ) ) {
+		if ( ! wp_next_scheduled( GuardNgin_Clock::HOOK ) ) {
 			// Not repeated by WordPress: "every 24 hours" leaves the night when the clocks change.
-			wp_schedule_single_event( self::next(), self::HOOK );
+			wp_schedule_single_event( GuardNgin_Clock::next(), GuardNgin_Clock::HOOK );
 		}
 		self::lost();
 	}
 
-	/**
-	 * A fixed number for this website, from its address.
-	 *
-	 * @param string $what Which number.
-	 * @param int    $max  From 0 up to one less than this.
-	 * @return int
-	 */
+	/** The old name of GuardNgin_Clock::share(). */
 	public static function share( $what, $max ) {
-		$address = untrailingslashit( preg_replace( '~^https?://(www\.)?~', '', strtolower( home_url() ) ) );
-		return hexdec( substr( md5( $what . '|' . $address ), 0, 7 ) ) % $max;
+		return GuardNgin_Clock::share( $what, $max );
 	}
 
-	/**
-	 * Time of the round in the night of a day.
-	 *
-	 * @param DateTimeImmutable $day Any time on that day, in the time zone of here().
-	 * @return DateTimeImmutable
-	 */
-	private static function night( $day ) {
-		$minute = self::share( 'minute', self::MINUTES );
-		return $day->setTime( self::HOUR + intdiv( $minute, 60 ), $minute % 60 );
-	}
-
-	/**
-	 * Is it night at the website? Until an hour after the last minute at which a round can start. Slow work stops then.
-	 *
-	 * @param int|null $now Time.
-	 * @return bool
-	 */
+	/** The old name of GuardNgin_Clock::is_night(). */
 	public static function is_night( $now = null ) {
-		$hour = (int) ( new DateTimeImmutable( '@' . ( null === $now ? time() : $now ) ) )->setTimezone( self::here() )->format( 'G' );
-		return $hour >= self::HOUR && $hour <= self::HOUR + intdiv( self::MINUTES, 60 );
+		return GuardNgin_Clock::is_night( $now );
 	}
 
-	/**
-	 * Is it night for the people of this website? For a change that they notice. Stricter than is_night(): when nobody knows
-	 * the time zone, the night of WordPress is the one of London, and that can be the middle of the day here.
-	 *
-	 * @param int|null $now Time.
-	 * @return bool False also when nobody knows it.
-	 */
+	/** The old name of GuardNgin_Clock::is_quiet(). */
 	public static function is_quiet( $now = null ) {
-		return self::zone() && self::is_night( $now );
+		return GuardNgin_Clock::is_quiet( $now );
 	}
 
-	/**
-	 * The time zone for the round, for slow work and for days of the week.
-	 *
-	 * @return DateTimeZone The one of WordPress when nobody knows a better one.
-	 */
-	public static function here() { // lane 157: public, for the days without updates.
-		$zone = self::zone();
-		return $zone ? $zone : wp_timezone();
+	/** The old name of GuardNgin_Clock::here(). */
+	public static function here() {
+		return GuardNgin_Clock::here();
 	}
 
-	/**
-	 * The time zone of WordPress when somebody has set it: a city, or a number of hours. Else the one of the server, when
-	 * that is not UTC: PHP says it, or the database. Often PHP says UTC on a server that has another one.
-	 *
-	 * @return DateTimeZone|null Null = nobody knows it.
-	 */
-	private static function zone() {
-		global $wpdb;
-		if ( get_option( 'timezone_string' ) || (float) get_option( 'gmt_offset' ) ) {
-			return wp_timezone();
-		}
-		$name = (string) GuardNgin_Sight::ask( 'ini_get', 'date.timezone' );
-		if ( $name && ! preg_match( '~^(Etc/)?(UTC|UCT|GMT([+-]?0)?|Greenwich|Universal|Zulu)$~i', $name ) ) {
-			try {
-				return new DateTimeZone( $name );
-			} catch ( Exception $e ) {
-				$name = '';
-			}
-		}
-		$minutes = (int) $wpdb->get_var( 'SELECT TIMESTAMPDIFF( MINUTE, UTC_TIMESTAMP(), NOW() )' );
-		return $minutes && abs( $minutes ) <= 14 * 60 ? new DateTimeZone( sprintf( '%s%02d:%02d', $minutes < 0 ? '-' : '+', intdiv( abs( $minutes ), 60 ), abs( $minutes ) % 60 ) ) : null;
-	}
-
-	/**
-	 * The next night.
-	 *
-	 * @param int|null $now Time.
-	 * @return int
-	 */
+	/** The old name of GuardNgin_Clock::next(). */
 	public static function next( $now = null ) {
-		$now = null === $now ? time() : $now;
-		$day = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() );
-		$at  = self::night( $day )->getTimestamp();
-		return $at > $now ? $at : self::night( $day->setTime( 12, 0 )->modify( '+1 day' ) )->getTimestamp();
+		return GuardNgin_Clock::next( $now );
 	}
 
 	/**
@@ -763,11 +690,11 @@ class GuardNgin_Schedule {
 	 */
 	public static function kind( $now = null ) {
 		$now  = null === $now ? time() : $now;
-		$last = self::last( 'again' ) ? 0 : self::last( 'weekly' );
-		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( self::here() )->setTime( 12, 0 );
+		$last = GuardNgin_Clock::last( 'again' ) ? 0 : GuardNgin_Clock::last( 'weekly' );
+		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( GuardNgin_Clock::here() )->setTime( 12, 0 );
 		for ( $n = 0; $n < 8; $n++ ) {
-			$at = self::night( $day )->getTimestamp();
-			if ( $at <= $now && self::share( 'weekday', 7 ) === (int) $day->format( 'w' ) ) {
+			$at = GuardNgin_Clock::night( $day )->getTimestamp();
+			if ( $at <= $now && GuardNgin_Clock::share( 'weekday', 7 ) === (int) $day->format( 'w' ) ) {
 				return $last < $at ? 'weekly' : 'daily';
 			}
 			$day = $day->modify( '-1 day' );
@@ -775,15 +702,9 @@ class GuardNgin_Schedule {
 		return 'weekly';
 	}
 
-	/**
-	 * When did a round of this kind end?
-	 *
-	 * @param string $kind daily or weekly.
-	 * @return int 0 = never.
-	 */
+	/** The old name of GuardNgin_Clock::last(). */
 	public static function last( $kind ) {
-		$all = get_option( self::LAST, array() );
-		return isset( $all[ $kind ] ) ? (int) $all[ $kind ] : 0;
+		return GuardNgin_Clock::last( $kind );
 	}
 
 	/**
@@ -792,7 +713,7 @@ class GuardNgin_Schedule {
 	 * @param string $kind daily or weekly.
 	 */
 	public static function ended( $kind ) {
-		$all          = get_option( self::LAST, array() );
+		$all          = get_option( GuardNgin_Clock::LAST, array() );
 		$all          = is_array( $all ) ? $all : array();
 		$all[ $kind ] = time();
 		unset( $all['soon'] );
@@ -801,13 +722,13 @@ class GuardNgin_Schedule {
 		}
 		if ( isset( $all['early'] ) ) {
 			// join 1517: that round has run, so a late one by day is not taken for another. Only when it still comes, the mark stays.
-			self::read_timers();
-			$next = wp_next_scheduled( self::HOOK );
+			GuardNgin_Clock::read_timers();
+			$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
 			if ( ! $next || $next > max( (int) $all['early'], time() ) + self::SOON ) {
 				unset( $all['early'] );
 			}
 		}
-		update_option( self::LAST, $all, false );
+		update_option( GuardNgin_Clock::LAST, $all, false );
 	}
 
 	/**
@@ -819,7 +740,7 @@ class GuardNgin_Schedule {
 	 */
 	public static function day( $now = null ) {
 		$now  = null === $now ? time() : $now;
-		$next = wp_next_scheduled( self::HOOK );
+		$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
 		if ( ! $next ) {
 			return 'with the next check';
 		}
@@ -849,7 +770,7 @@ class GuardNgin_Schedule {
 	 * @return string One sentence, empty when nothing is to come.
 	 */
 	public static function to_come( $results ) {
-		$again = self::last( 'again' );
+		$again = GuardNgin_Clock::last( 'again' );
 		$on    = GuardNgin_Runner::is_on();
 		if ( ( ! $again && ! $on ) || ! GuardNgin_Runner::missing( $results ) ) {
 			return '';
@@ -866,7 +787,7 @@ class GuardNgin_Schedule {
 	public static function words( $now = null ) {
 		$now  = null === $now ? time() : $now;
 		$text = self::halted();
-		$next = wp_next_scheduled( self::HOOK );
+		$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
 		if ( ! $next ) {
 			return $text . 'The next check is not planned. Load this page again.';
 		}
@@ -886,8 +807,8 @@ class GuardNgin_Schedule {
 	 * @param int    $is   0 = forget it.
 	 */
 	private static function mark( $what, $is = 1 ) {
-		$all = get_option( self::LAST, array() );
-		update_option( self::LAST, array_filter( array( $what => $is ) + ( is_array( $all ) ? $all : array() ) ), false );
+		$all = get_option( GuardNgin_Clock::LAST, array() );
+		update_option( GuardNgin_Clock::LAST, array_filter( array( $what => $is ) + ( is_array( $all ) ? $all : array() ) ), false );
 	}
 
 	/**
@@ -898,12 +819,12 @@ class GuardNgin_Schedule {
 		// lane slow: what the full memory stopped before is over. A round that is busy looks at the errors once more.
 		$round = GuardNgin_Runner::$timed ? null : self::round();
 		if ( $round && ! in_array( 'errors', $round['again'], true ) ) {
-			update_option( GuardNgin_Runner::ROUND, array( 'again' => array_values( array_unique( array_merge( $round['again'], array( 'errors:logs' ) ) ) ) ) + $round, false );
+			update_option( GuardNgin_Results::ROUND, array( 'again' => array_values( array_unique( array_merge( $round['again'], array( 'errors:logs' ) ) ) ) ) + $round, false );
 		}
-		self::read_timers();
+		GuardNgin_Clock::read_timers();
 		// In a request of the round itself this timer is only for the case that PHP stops.
-		if ( ! GuardNgin_Runner::$timed && wp_next_scheduled( self::PART ) > time() ) {
-			self::at( self::PART, time() );
+		if ( ! GuardNgin_Runner::$timed && wp_next_scheduled( GuardNgin_Clock::PART ) > time() ) {
+			GuardNgin_Clock::at( GuardNgin_Clock::PART, time() );
 		}
 	}
 
@@ -913,14 +834,14 @@ class GuardNgin_Schedule {
 	 * started, or one without a timer, does not get to them by itself.
 	 */
 	public static function round_soon() {
-		GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
-		self::read_timers();
+		GuardNgin_Lock::fresh( GuardNgin_Results::ROUND );
+		GuardNgin_Clock::read_timers();
 		$round = self::round();
 		if ( $round && 'check' !== $round['stage'] ) {
-			update_option( GuardNgin_Runner::ROUND, array( 'stage' => 'check' ) + $round, false );
+			update_option( GuardNgin_Results::ROUND, array( 'stage' => 'check' ) + $round, false );
 		}
-		$next = wp_next_scheduled( self::HOOK );
-		if ( ! ( $round && wp_next_scheduled( self::PART ) ) && ( ! $next || $next > time() + self::SOON ) ) {
+		$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
+		if ( ! ( $round && wp_next_scheduled( GuardNgin_Clock::PART ) ) && ( ! $next || $next > time() + self::SOON ) ) {
 			self::mark( 'again' );
 			self::soon( time() + MINUTE_IN_SECONDS );
 		}
@@ -936,11 +857,11 @@ class GuardNgin_Schedule {
 			return;
 		}
 		guardngin_load_checks();
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
-		self::read_timers();
-		self::early( wp_next_scheduled( self::PART ) ? 30 : 5 );
+		GuardNgin_Clock::read_timers();
+		self::early( wp_next_scheduled( GuardNgin_Clock::PART ) ? 30 : 5 );
 	}
 
 	/**
@@ -949,9 +870,9 @@ class GuardNgin_Schedule {
 	 * @param int $minutes Minutes.
 	 */
 	public static function early( $minutes ) {
-		self::read_timers();
+		GuardNgin_Clock::read_timers();
 		$at   = time() + $minutes * MINUTE_IN_SECONDS;
-		$next = wp_next_scheduled( self::HOOK );
+		$next = wp_next_scheduled( GuardNgin_Clock::HOOK );
 		if ( ! $next || $next > $at ) {
 			self::mark( 'early', $at );
 			self::soon( $at );
@@ -966,19 +887,19 @@ class GuardNgin_Schedule {
 	 */
 	private static function soon( $at ) {
 		self::mark( 'soon', $at );
-		self::at( self::HOOK, $at );
+		GuardNgin_Clock::at( GuardNgin_Clock::HOOK, $at );
 	}
 
 	/**
 	 * Was a round planned for these minutes, and its timer is gone? Then it comes again. Asked in the timed jobs only, not for a visitor.
 	 */
 	private static function lost() {
-		if ( ! wp_doing_cron() || wp_next_scheduled( self::HOOK ) <= time() + self::SOON ) {
+		if ( ! wp_doing_cron() || wp_next_scheduled( GuardNgin_Clock::HOOK ) <= time() + self::SOON ) {
 			return;
 		}
-		$soon = self::last( 'soon' );
+		$soon = GuardNgin_Clock::last( 'soon' );
 		if ( $soon && $soon <= time() + self::SOON ) {
-			self::at( self::HOOK, max( $soon, time() + MINUTE_IN_SECONDS ) );
+			GuardNgin_Clock::at( GuardNgin_Clock::HOOK, max( $soon, time() + MINUTE_IN_SECONDS ) );
 		}
 	}
 
@@ -989,7 +910,7 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	public static function is_extra() {
-		return ( self::last( 'again' ) || self::last( 'early' ) > time() - 12 * HOUR_IN_SECONDS ) && ! self::is_night();
+		return ( GuardNgin_Clock::last( 'again' ) || GuardNgin_Clock::last( 'early' ) > time() - 12 * HOUR_IN_SECONDS ) && ! GuardNgin_Clock::is_night();
 	}
 
 	/**
@@ -1002,12 +923,12 @@ class GuardNgin_Schedule {
 		self::mark( 'look', 0 );
 		if ( GuardNgin_Rules::older_fails() ) {
 			self::mark( 'again' );
-			wp_clear_scheduled_hook( self::HOOK );
-			wp_schedule_single_event( time() + 10, self::HOOK );
+			wp_clear_scheduled_hook( GuardNgin_Clock::HOOK );
+			wp_schedule_single_event( time() + 10, GuardNgin_Clock::HOOK );
 			return false;
 		}
 		// All is well. This timer can also be the one of a night that was missed.
-		return max( self::last( 'daily' ), self::last( 'weekly' ) ) < time() - 20 * HOUR_IN_SECONDS;
+		return max( GuardNgin_Clock::last( 'daily' ), GuardNgin_Clock::last( 'weekly' ) ) < time() - 20 * HOUR_IN_SECONDS;
 	}
 
 	/**
@@ -1015,18 +936,18 @@ class GuardNgin_Schedule {
 	 */
 	public static function start() {
 		guardngin_load_checks();
-		if ( ! self::may( self::HOOK ) ) {
+		if ( ! self::may( GuardNgin_Clock::HOOK ) ) {
 			return;
 		}
 		self::follow();
-		self::last( 'soon' ) && self::mark( 'soon', 0 );
+		GuardNgin_Clock::last( 'soon' ) && self::mark( 'soon', 0 );
 		// First the next night: whatever happens now, the timer goes on.
 		self::set();
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
 			GuardNgin_Pictures::mend();
 			GuardNgin_New_Address::look(); // lane missing
-			if ( self::last( 'look' ) && ! self::looked() ) {
+			if ( GuardNgin_Clock::last( 'look' ) && ! self::looked() ) {
 				GuardNgin_Lock::give( $lock );
 				return;
 			}
@@ -1035,7 +956,7 @@ class GuardNgin_Schedule {
 			return;
 		}
 		// Somebody is checking by hand. Try again soon.
-		wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, self::HOOK );
+		wp_schedule_single_event( time() + 5 * MINUTE_IN_SECONDS, GuardNgin_Clock::HOOK );
 	}
 
 	/**
@@ -1043,20 +964,20 @@ class GuardNgin_Schedule {
 	 */
 	public static function part() {
 		guardngin_load_checks();
-		if ( ! self::may( self::PART ) ) {
+		if ( ! self::may( GuardNgin_Clock::PART ) ) {
 			return;
 		}
 		self::follow();
 		$chain = self::chain();
 		if ( self::is_resting( $chain ) ) {
-			self::at( self::PART, $chain['until'] ); // lane quiet-wait: this request only sleeps for the next part of the gap.
+			GuardNgin_Clock::at( GuardNgin_Clock::PART, $chain['until'] ); // lane quiet-wait: this request only sleeps for the next part of the gap.
 			return;
 		}
 		$lock = GuardNgin_Lock::take();
 		if ( $lock ) {
 			self::go( $lock );
-		} elseif ( ! wp_next_scheduled( self::PART ) ) {
-			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, self::PART );
+		} elseif ( ! wp_next_scheduled( GuardNgin_Clock::PART ) ) {
+			wp_schedule_single_event( time() + 2 * MINUTE_IN_SECONDS, GuardNgin_Clock::PART );
 		}
 	}
 
@@ -1064,8 +985,8 @@ class GuardNgin_Schedule {
 	 * A change goes on in the next request. The page of a person asks for it, but it can be closed: then the timer does it.
 	 */
 	public static function go_on() {
-		if ( ! wp_next_scheduled( self::PART ) ) {
-			wp_schedule_single_event( time() + 30, self::PART );
+		if ( ! wp_next_scheduled( GuardNgin_Clock::PART ) ) {
+			wp_schedule_single_event( time() + 30, GuardNgin_Clock::PART );
 		}
 	}
 
@@ -1091,8 +1012,8 @@ class GuardNgin_Schedule {
 		if ( GuardNgin_Lock::is_mine() ) {
 			// WordPress started this for a visitor, while the request before breathes or still works. The part stays due, and
 			// one of the two calls the next request: the other one, or this one when the other one is gone at the end.
-			self::at( $hook, time() + self::BREATH );
-			if ( self::HOOK === $hook || self::PART === $hook || self::is_busy_time() ) {
+			GuardNgin_Clock::at( $hook, time() + GuardNgin_Clock::BREATH );
+			if ( GuardNgin_Clock::HOOK === $hook || GuardNgin_Clock::PART === $hook || self::is_busy_time() ) {
 				self::follow();
 			}
 			return false;
@@ -1103,7 +1024,7 @@ class GuardNgin_Schedule {
 			$old && self::alone( $chain['alone'] );
 			return true;
 		}
-		self::at( $hook, time() + wp_rand( 2 * MINUTE_IN_SECONDS, 5 * MINUTE_IN_SECONDS ) );
+		GuardNgin_Clock::at( $hook, time() + wp_rand( 2 * MINUTE_IN_SECONDS, 5 * MINUTE_IN_SECONDS ) );
 		return false;
 	}
 
@@ -1176,7 +1097,7 @@ class GuardNgin_Schedule {
 	 * @return int Seconds. A file that has begun is always finished.
 	 */
 	public static function seconds() {
-		return self::can_follow() && self::is_busy_time() && GuardNgin_Lock::pooled() ? self::BREATH : GuardNgin_Pictures::SECONDS;
+		return self::can_follow() && self::is_busy_time() && GuardNgin_Lock::pooled() ? GuardNgin_Clock::BREATH : GuardNgin_Pictures::SECONDS;
 	}
 
 	/**
@@ -1187,11 +1108,11 @@ class GuardNgin_Schedule {
 	 * @return array Timers.
 	 */
 	private static function due( $more = 0 ) {
-		self::read_timers();
+		GuardNgin_Clock::read_timers();
 		$out = array();
-		foreach ( array( self::HOOK, self::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK, GuardNgin_Standard_Timer::OPEN, GuardNgin_Cache_Swap::HOOK, GuardNgin_Security_Swap::HOOK, /* lane back */ GuardNgin_Return::OPTION, GuardNgin_Standard_Timer::FONTS ) as $hook ) {
+		foreach ( array( GuardNgin_Clock::HOOK, GuardNgin_Clock::PART, /* lane 156 */ GuardNgin_Redirects::MOVE, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK, GuardNgin_Pictures::NIGHT, GuardNgin_Pictures::HOOK, GuardNgin_Standard_Timer::OPEN, GuardNgin_Cache_Swap::HOOK, GuardNgin_Security_Swap::HOOK, /* lane back */ GuardNgin_Return::OPTION, GuardNgin_Standard_Timer::FONTS ) as $hook ) {
 			$next = wp_next_scheduled( $hook );
-			if ( $next && $next <= time() + self::BREATH + $more ) {
+			if ( $next && $next <= time() + GuardNgin_Clock::BREATH + $more ) {
 				$out[] = $hook;
 			}
 		}
@@ -1240,16 +1161,16 @@ class GuardNgin_Schedule {
 				self::keep( array( 'rests' => $n + 1 ) );
 				// When it never answered, it cannot call itself at all: the visitors start the parts, as always.
 				foreach ( 'site' === $feels || self::chain()['usual'] ? $due : array() as $hook ) {
-					self::at( $hook, time() + ( in_array( $hook, array( self::HOOK, self::PART, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK ), true ) ? $rest : self::REST ) );
+					GuardNgin_Clock::at( $hook, time() + ( in_array( $hook, array( GuardNgin_Clock::HOOK, GuardNgin_Clock::PART, /* lane clean-progress */ GuardNgin_Clean_Timer::HOOK ), true ) ? $rest : self::REST ) );
 				}
 				GuardNgin_Lock::leave_pool();
 				return;
 			}
 			$slow && GuardNgin_Lock::end_turn(); // lane quiet-wait: this one goes on at once, and the one that sleeps leaves in this breath.
-			self::nap( self::BREATH - ( microtime( true ) - $start ), true );
+			self::nap( GuardNgin_Clock::BREATH - ( microtime( true ) - $start ), true );
 			$due = self::due( GuardNgin_Pace::wait() );
 		} else {
-			self::nap( GuardNgin_Pace::is_slow() ? self::BREATH : 0, true ); // lane slow: the questions of a test follow each other, and visitors need a place in between.
+			self::nap( GuardNgin_Pace::is_slow() ? GuardNgin_Clock::BREATH : 0, true ); // lane slow: the questions of a test follow each other, and visitors need a place in between.
 		}
 		if ( ! $due || self::timer_is_busy() ) {
 			GuardNgin_Lock::leave_pool();
@@ -1266,7 +1187,7 @@ class GuardNgin_Schedule {
 	 */
 	private static function post( $due, $asked = 0 ) {
 		foreach ( $due as $hook ) {
-			wp_next_scheduled( $hook ) > time() && self::at( $hook, time() );
+			wp_next_scheduled( $hook ) > time() && GuardNgin_Clock::at( $hook, time() );
 		}
 		// Until the next request has it, no other website gets in between.
 		GuardNgin_Lock::leave_pool( 20 );
@@ -1310,11 +1231,11 @@ class GuardNgin_Schedule {
 		}
 		if ( $until !== $chain['until'] ) {
 			self::keep( array( 'until' => $until ) );
-			$weak && $next && $next < $until && self::at( $hook, $until ); // The calls in between do not start it.
+			$weak && $next && $next < $until && GuardNgin_Clock::at( $hook, $until ); // The calls in between do not start it.
 		}
 		self::timer_is_busy(); // Takes away the mark of this request, when a job died in it.
-		for ( $left = $sleep; $left > 0; $left -= self::BREATH ) {
-			self::nap( min( self::BREATH, $left ) );
+		for ( $left = $sleep; $left > 0; $left -= GuardNgin_Clock::BREATH ) {
+			self::nap( min( GuardNgin_Clock::BREATH, $left ) );
 			if ( ! GuardNgin_Lock::has_turn( $turn ) ) {
 				return; // Another request has gone on with the change.
 			}
@@ -1327,7 +1248,7 @@ class GuardNgin_Schedule {
 		$due   = self::due();
 		$asked = time();
 		self::keep( array( 'asked' => $asked ) );
-		self::post( $due ? $due : array( self::PART ), $asked );
+		self::post( $due ? $due : array( GuardNgin_Clock::PART ), $asked );
 	}
 
 	/** lane quiet-wait: was this request started by a call of slowly()? Then the website can call itself. */
@@ -1346,25 +1267,14 @@ class GuardNgin_Schedule {
 		return $chain['until'] > time() && $chain['until'] <= time() + self::GAP_MOST && self::is_slowly();
 	}
 
-	/**
-	 * Plan a timer for another time.
-	 *
-	 * @param string $hook Timer.
-	 * @param int    $time Unix time, 0 = take it away.
-	 */
+	/** The old name of GuardNgin_Clock::at(). */
 	public static function at( $hook, $time ) {
-		self::read_timers();
-		wp_clear_scheduled_hook( $hook );
-		$time && wp_schedule_single_event( $time, $hook );
+		GuardNgin_Clock::at( $hook, $time );
 	}
 
-	/**
-	 * Read the list of timers again. WordPress keeps all of them in one option, and writes the whole list as this request
-	 * knows it. After some seconds of work that would throw away what others have planned meanwhile.
-	 */
+	/** The old name of GuardNgin_Clock::read_timers(). */
 	public static function read_timers() {
-		class_exists( 'GuardNgin_Lock', false ) || require_once __DIR__ . '/class-guardngin-lock.php';
-		GuardNgin_Lock::fresh( 'cron' );
+		GuardNgin_Clock::read_timers();
 	}
 
 	/**
@@ -1472,7 +1382,7 @@ class GuardNgin_Schedule {
 	 * @param bool  $rest    lane gentle: or until the website has rested from the last question, but no longer than GuardNgin_Pace::HOLD.
 	 */
 	private static function nap( $seconds, $rest = false ) {
-		$seconds = max( min( self::BREATH, $seconds ), $rest ? min( GuardNgin_Pace::wait(), GuardNgin_Pace::HOLD, GuardNgin_Job::left() - 1 ) : 0 );
+		$seconds = max( min( GuardNgin_Clock::BREATH, $seconds ), $rest ? min( GuardNgin_Pace::wait(), GuardNgin_Pace::HOLD, GuardNgin_Job::left() - 1 ) : 0 );
 		if ( $seconds <= 0 ) {
 			return;
 		}
@@ -1500,10 +1410,10 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	public static function is_at_work( $seconds = 0 ) {
-		GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
-		self::read_timers();
+		GuardNgin_Lock::fresh( GuardNgin_Results::ROUND );
+		GuardNgin_Clock::read_timers();
 		$round = self::round();
-		return $round && wp_next_scheduled( self::PART ) && ( ! $seconds || $round['started'] > time() - $seconds );
+		return $round && wp_next_scheduled( GuardNgin_Clock::PART ) && ( ! $seconds || $round['started'] > time() - $seconds );
 	}
 
 	/**
@@ -1581,7 +1491,7 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	private static function is_busy_time() {
-		return self::is_night() || ( class_exists( 'GuardNgin_Pictures_Now', false ) && GuardNgin_Pictures_Now::is_on() );
+		return GuardNgin_Clock::is_night() || ( class_exists( 'GuardNgin_Pictures_Now', false ) && GuardNgin_Pictures_Now::is_on() );
 	}
 
 	/**
@@ -1590,7 +1500,7 @@ class GuardNgin_Schedule {
 	 * @return bool
 	 */
 	private static function is_held() {
-		$round = GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		$round = GuardNgin_Lock::fresh( GuardNgin_Results::ROUND );
 		return is_array( $round ) && isset( $round['waits'] );
 	}
 
@@ -1613,7 +1523,7 @@ class GuardNgin_Schedule {
 	 * @return string
 	 */
 	private static function change() {
-		self::read_timers();
+		GuardNgin_Clock::read_timers();
 		return GuardNgin_Standard::busy() ? GuardNgin_Standard_Timer::OPEN : ( GuardNgin_Security_Swap::holds() ? GuardNgin_Security_Swap::HOOK : GuardNgin_Cache_Swap::HOOK );
 	}
 
@@ -1623,7 +1533,7 @@ class GuardNgin_Schedule {
 	 * @return int Unix time.
 	 */
 	private static function last_look() {
-		$round = GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		$round = GuardNgin_Lock::fresh( GuardNgin_Results::ROUND );
 		return ( isset( $round['waits'] ) ? (int) $round['waits'] : time() ) + self::HELD + 1;
 	}
 
@@ -1645,7 +1555,7 @@ class GuardNgin_Schedule {
 		if ( ! self::is_held() ) {
 			return;
 		}
-		'' === GuardNgin_Standard::at_work() && self::at( self::PART, time() );
+		'' === GuardNgin_Standard::at_work() && GuardNgin_Clock::at( GuardNgin_Clock::PART, time() );
 		self::follow();
 	}
 
@@ -1656,13 +1566,13 @@ class GuardNgin_Schedule {
 	 */
 	private static function go( $lock ) {
 		if ( ! GuardNgin_Pace::settle() ) { // lane gentle: before the clock starts. This is when the next part may begin, see call().
-			self::at( self::PART, time() + (int) ceil( GuardNgin_Pace::wait() ) );
+			GuardNgin_Clock::at( GuardNgin_Clock::PART, time() + (int) ceil( GuardNgin_Pace::wait() ) );
 			GuardNgin_Lock::give( $lock );
 			return;
 		}
 		GuardNgin_Job::clock();
 		// Planned before the work starts: when PHP is stopped half-way, the round still goes on.
-		self::at( self::PART, time() + 2 * MINUTE_IN_SECONDS );
+		GuardNgin_Clock::at( GuardNgin_Clock::PART, time() + 2 * MINUTE_IN_SECONDS );
 		// lane memory: with too little of it the round breaks off again and again, so that comes before every check.
 		// lane round-dies: when PHP stops there again and again, the round goes on without it.
 		$room = static function () {
@@ -1676,17 +1586,17 @@ class GuardNgin_Schedule {
 			GuardNgin_Lock::give( $lock );
 			return;
 		}
-		self::at( self::PART, 0 );
+		GuardNgin_Clock::at( GuardNgin_Clock::PART, 0 );
 		if ( ! $done && GuardNgin_Steps::going() ) {
 			// A change waits for its test.
-			wp_schedule_single_event( time(), self::PART );
+			wp_schedule_single_event( time(), GuardNgin_Clock::PART );
 		} elseif ( ! $done && GuardNgin_Runner::$waits ) {
-			self::at( self::PART, self::look_at() ); // lane quiet-wait
+			GuardNgin_Clock::at( GuardNgin_Clock::PART, self::look_at() ); // lane quiet-wait
 		} elseif ( ! $done ) {
-			wp_schedule_single_event( time() + self::BREATH, self::PART );
+			wp_schedule_single_event( time() + GuardNgin_Clock::BREATH, GuardNgin_Clock::PART );
 		} elseif ( ! wp_next_scheduled( GuardNgin_Pictures::NIGHT ) ) {
 			// The checks come first, then the old pictures have the rest of the night.
-			wp_schedule_single_event( time() + self::BREATH, GuardNgin_Pictures::NIGHT );
+			wp_schedule_single_event( time() + GuardNgin_Clock::BREATH, GuardNgin_Pictures::NIGHT );
 		}
 		GuardNgin_Job::clock( null );
 		GuardNgin_Lock::give( $lock );

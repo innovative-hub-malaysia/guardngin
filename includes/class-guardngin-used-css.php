@@ -14,6 +14,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 // Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
 require_once __DIR__ . '/class-guardngin-quiet.php';
 
@@ -155,7 +158,7 @@ class GuardNgin_Used_Css {
 	 * @return array
 	 */
 	private static function state() {
-		$s = GuardNgin_Runner::readonly() ? array() : GuardNgin_Lock::fresh( self::STATE, array() );
+		$s = GuardNgin_Site::readonly() ? array() : GuardNgin_Lock::fresh( self::STATE, array() );
 		return ( is_array( $s ) ? $s : array() ) + array( 'pages' => array(), 'good' => 0, 'since' => 0, 'last' => 0 );
 	}
 
@@ -271,7 +274,7 @@ class GuardNgin_Used_Css {
 	 * @param int $seconds From now.
 	 */
 	private static function plan( $seconds ) {
-		if ( ! GuardNgin_Runner::readonly() && ! wp_next_scheduled( self::HOOK ) ) {
+		if ( ! GuardNgin_Site::readonly() && ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time() + $seconds, self::HOOK );
 		}
 	}
@@ -363,7 +366,7 @@ class GuardNgin_Used_Css {
 			self::plan( $fresh ? 10 * MINUTE_IN_SECONDS : 3 * HOUR_IN_SECONDS );
 		}
 		foreach ( GuardNgin_Tools::place( array( 'items' => self::point() ) )['items'] as $item ) {
-			GuardNgin_Runner::replace( 'speed', $item );
+			GuardNgin_Results::replace( 'speed', $item );
 		}
 	}
 

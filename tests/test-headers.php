@@ -1284,6 +1284,20 @@ site( 'the way back when a step is missing', static function () {
 	GuardNgin_Htaccess::back();
 	$r = whole( 'hide-php' );
 	same( 'missing: nobody goes on with a change that is gone', array( false, true, 1 ), array( $r['ok'], untouched(), preg_match( '~no clear answer~', $r['message'] ) ) );
+	// put() also writes other files. What is in those, or was written into an old one, never comes into this one.
+	$other = ABSPATH . 'wp-content/other.htaccess';
+	foreach ( array( 'refused' => "seen\n", 'written' => "Deny from all\n" ) as $kind => $seen ) {
+		again();
+		each_takes( 8 );
+		until_open( 'hide-php' );
+		file_put_contents( $other, "Deny from all\n" );
+		$h = fopen( $other, 'r+' );
+		same( "another file, $kind", 'written' === $kind, GuardNgin_Htaccess::put( $other, "# new\n", $seen ) );
+		'written' === $kind && fwrite( $h, 'Somebody' );
+		fclose( $h );
+		same( "another file, $kind: this one comes back as it was", array( true, true, false ), array( GuardNgin_Htaccess::back(), untouched(), get_option( 'guardngin_htaccess_open' ) ) );
+		unlink( $other );
+	}
 	// Between two requests somebody writes into the file.
 	again();
 	each_takes( 8 );

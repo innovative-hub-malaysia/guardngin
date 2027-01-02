@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Check_Email
  */
@@ -117,7 +119,7 @@ class GuardNgin_Check_Email {
 		} else {
 			$is = array( 'mx' => $mx, 'since' => $now, 'last' => $now, 'before' => array_diff_key( $was, array( 'before' => 1 ) ) );
 		}
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			unset( $all[ $domain ] );
 			update_option( self::SEEN, array_slice( array( $domain => $is ) + $all, 0, 3, true ), false );
 		}

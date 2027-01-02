@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Holes
  */
@@ -65,9 +67,9 @@ class GuardNgin_Holes {
 	 * @return array
 	 */
 	public static function kept() {
-		if ( null === self::$kept || ! GuardNgin_Runner::readonly() ) {
+		if ( null === self::$kept || ! GuardNgin_Site::readonly() ) {
 			$all        = GuardNgin_Lock::fresh( self::OPTION, array() );
-			self::$kept = GuardNgin_Runner::readonly() || ! is_array( $all ) ? array() : $all;
+			self::$kept = GuardNgin_Site::readonly() || ! is_array( $all ) ? array() : $all;
 		}
 		return self::$kept;
 	}
@@ -87,7 +89,7 @@ class GuardNgin_Holes {
 			}
 		}
 		self::$kept = array_intersect_key( $all, $names );
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, self::$kept, false );
 		}
 	}

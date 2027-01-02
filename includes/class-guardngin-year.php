@@ -14,6 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
 require_once __DIR__ . '/class-guardngin-site-text.php';
 require_once __DIR__ . '/class-guardngin-year-text.php';
 
@@ -61,7 +62,7 @@ class GuardNgin_Year {
 	 */
 	private static function is_early() {
 		$now   = (int) GuardNgin_Htaccess::now();
-		$round = GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND );
+		$round = GuardNgin_Lock::fresh( GuardNgin_Results::ROUND );
 		return is_array( $round ) && isset( $round['started'] ) && '01-01' === wp_date( 'm-d', $now ) && (int) wp_date( 'G', $now ) < 6 && wp_date( 'Y', $round['started'] ) !== wp_date( 'Y', $now );
 	}
 

@@ -15,6 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-results.php';
 require_once __DIR__ . '/class-guardngin-facts.php';
 require_once __DIR__ . '/class-guardngin-works.php'; // lane clean-progress
 
@@ -67,7 +68,7 @@ class GuardNgin_Board {
 	 */
 	private static function results() {
 		$fixes = GuardNgin_Fixes::all();
-		$all   = GuardNgin_Runner::results();
+		$all   = GuardNgin_Results::results();
 		foreach ( $all as $id => $r ) {
 			foreach ( $r['items'] as $n => $i ) {
 				if ( GuardNgin_Tools::team_only( $i ) ) { // lane less-notices: a client can do nothing with it.
@@ -103,7 +104,7 @@ class GuardNgin_Board {
 		$out = array();
 		foreach ( $results as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( GuardNgin_Runner::is_gap( $i ) && GuardNgin_Runner::is_stuck( $i ) === $long && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+				if ( GuardNgin_Runner::is_gap( $i ) && GuardNgin_Runner::is_stuck( $i ) === $long && ! in_array( $i['id'], GuardNgin_Results::ignored(), true ) ) {
 					$out[] = array( 'module' => $module ) + $i;
 				}
 			}
@@ -136,7 +137,7 @@ class GuardNgin_Board {
 		$out = array();
 		foreach ( $results as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( self::is_dark( $i ) && ! GuardNgin_Runner::is_gap( $i ) && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+				if ( self::is_dark( $i ) && ! GuardNgin_Runner::is_gap( $i ) && ! in_array( $i['id'], GuardNgin_Results::ignored(), true ) ) {
 					$out[] = array( 'module' => $module ) + $i;
 				}
 			}
@@ -485,10 +486,10 @@ class GuardNgin_Board {
 			return array( self::count( $n ), ( $now ? ( 1 === $n ? 'It is urgent. ' : self::n( $now, 'of them is urgent. ', 'of them are urgent. ' ) ) : '' ) . $why . $last, $n );
 		}
 		$skip   = self::skipped( $all );
-		$signs  = count( array_filter( $skip, array( 'GuardNgin_Runner', 'is_sign' ) ) );
+		$signs  = count( array_filter( $skip, array( 'GuardNgin_Results', 'is_sign' ) ) );
 		$urgent = 0;
 		foreach ( $skip as $i ) {
-			$urgent += ! GuardNgin_Runner::is_sign( $i ) && ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) ? 1 : 0;
+			$urgent += ! GuardNgin_Results::is_sign( $i ) && ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) ? 1 : 0;
 		}
 		// Also those that wait for more than a week: they are a notice, and nobody has looked at them all the same.
 		$gaps  = array_unique( array_column( array_merge( self::gaps( $all, false ), self::gaps( $all, true ) ), 'module' ) );
@@ -816,7 +817,7 @@ class GuardNgin_Board {
 			$more         .= $meant;
 			$used['meant'] = true;
 		}
-		$kept = array_filter( $thing['parts'], array( 'GuardNgin_Runner', 'is_kept' ) );
+		$kept = array_filter( $thing['parts'], array( 'GuardNgin_Results', 'is_kept' ) );
 		if ( 1 === count( $kept ) ) {
 			$more            .= self::repaired( reset( $kept ) );
 			$used['repaired'] = true; // Two of them stand each at its own sign, with the details.
@@ -978,7 +979,7 @@ class GuardNgin_Board {
 		if ( ! $quiet && isset( $i['where'], $needs[ $i['where'] ] ) ) {
 			$say['facts'][] = array( 'Needs', array( $needs[ $i['where'] ] ), false );
 		}
-		if ( isset( $why[ $i['id'] ] ) && in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+		if ( isset( $why[ $i['id'] ] ) && in_array( $i['id'], GuardNgin_Results::ignored(), true ) ) {
 			$say['facts'][] = array( 'Why ignored', array( $why[ $i['id'] ] ), false );
 		}
 		return array(
@@ -1000,7 +1001,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function part( $i, $used = array(), $plain = '', $means = '', $quiet = false ) {
-		$skip  = in_array( $i['id'], GuardNgin_Runner::ignored(), true );
+		$skip  = in_array( $i['id'], GuardNgin_Results::ignored(), true );
 		$html  = '' === $plain ? '<p><b>' . esc_html( GuardNgin_Words::plain( $i['title'] ) ) . '</b></p>' : '';
 		$html .= GuardNgin_Facts::html( ...self::facts( $i, $plain, $means, $quiet ) );
 		$html .= GuardNgin_Works::point( $i['id'] ); // lane clean-progress
@@ -1125,7 +1126,7 @@ class GuardNgin_Board {
 	 * @return string HTML, escaped.
 	 */
 	private static function repaired( $i ) {
-		return GuardNgin_Runner::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'ask' => 'Did somebody look at this?', 'text' => 'Say yes only when it is really repaired.', 'yes' => 'Yes, it is repaired', 'care' => 1 ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
+		return GuardNgin_Results::is_kept( $i ) ? self::button( 'repaired', 'It is repaired', array( 'item' => GuardNgin_Fixes::mark( $i ), 'key' => $i['id'], 'module' => $i['module'], 'ask' => 'Did somebody look at this?', 'text' => 'Say yes only when it is really repaired.', 'yes' => 'Yes, it is repaired', 'care' => 1 ), '', GuardNgin_Words::plain( $i['title'] ) ) : '';
 	}
 
 	/**
@@ -1388,7 +1389,7 @@ class GuardNgin_Board {
 		$out = array();
 		foreach ( $results as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
-				if ( ( in_array( $i['status'], array( 'fix', 'ask' ), true ) || GuardNgin_Runner::is_stuck( $i ) ) && in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+				if ( ( in_array( $i['status'], array( 'fix', 'ask' ), true ) || GuardNgin_Runner::is_stuck( $i ) ) && in_array( $i['id'], GuardNgin_Results::ignored(), true ) ) {
 					$out[] = array_merge( $i, array( 'module' => $module ) );
 				}
 			}
@@ -1413,8 +1414,8 @@ class GuardNgin_Board {
 		$items = array();
 		$signs = array();
 		foreach ( array_merge( array_values( GuardNgin_Runner::problems( $results ) ), self::skipped( $results ) ) as $i ) {
-			$own = self::by_itself( $i ) && ! GuardNgin_Fixes::failed( $i['fix'] ) && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true );
-			if ( $i['module'] === $id ? ! $own : 'hacked' === $id && GuardNgin_Runner::is_sign( $i ) ) {
+			$own = self::by_itself( $i ) && ! GuardNgin_Fixes::failed( $i['fix'] ) && ! in_array( $i['id'], GuardNgin_Results::ignored(), true );
+			if ( $i['module'] === $id ? ! $own : 'hacked' === $id && GuardNgin_Results::is_sign( $i ) ) {
 				$items[] = $i;
 				if ( $i['module'] !== $id ) {
 					$signs[] = $i['module'];
@@ -1452,7 +1453,7 @@ class GuardNgin_Board {
 	 */
 	private static function never( $results ) {
 		return array_filter( array_merge( array(), ...array_values( array_column( $results, 'items' ) ) ), static function ( $i ) {
-			return isset( $i['unknown'] ) && 'never' === $i['unknown'] && 'info' === $i['status'] && ! in_array( $i['id'], GuardNgin_Runner::ignored(), true );
+			return isset( $i['unknown'] ) && 'never' === $i['unknown'] && 'info' === $i['status'] && ! in_array( $i['id'], GuardNgin_Results::ignored(), true );
 		} );
 	}
 
@@ -1489,7 +1490,7 @@ class GuardNgin_Board {
 		$skip = self::skipped( $mine );
 		$left = count( $skip ) . ' ignored';
 		$loud = array_filter( $skip, static function ( $i ) {
-			return GuardNgin_Runner::is_sign( $i ) || ( ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) );
+			return GuardNgin_Results::is_sign( $i ) || ( ! GuardNgin_Runner::is_gap( $i ) && self::is_urgent( $i ) );
 		} );
 		if ( $things['now'] || $loud || isset( $why['signs'] ) ) {
 			return array( 'now', GuardNgin_UI::STATES['now'] . ( $things['now'] || ! $loud ? '' : ', ' . $left ) );
@@ -1554,7 +1555,7 @@ class GuardNgin_Board {
 			}
 		}
 		$html = '';
-		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
+		foreach ( array_keys( GuardNgin_Results::modules() ) as $id ) {
 			$html .= self::card( $id, $above, isset( $states[ $id ] ) ? $states[ $id ] : '' );
 		}
 		$old = array_intersect( GuardNgin_Runner::missing( $results ), array_keys( $results ) );
@@ -1707,7 +1708,7 @@ class GuardNgin_Board {
 	 * @return array As state().
 	 */
 	private static function tag( $i ) {
-		if ( in_array( $i['id'], GuardNgin_Runner::ignored(), true ) ) {
+		if ( in_array( $i['id'], GuardNgin_Results::ignored(), true ) ) {
 			return array( '', 'Ignored' );
 		}
 		if ( isset( $i['unknown'] ) && ( 'info' === $i['status'] || GuardNgin_Runner::is_gap( $i ) ) ) {
@@ -1754,7 +1755,7 @@ class GuardNgin_Board {
 		$lines   = array_fill_keys( array_keys( $order ), '' );
 		foreach ( $r ? $r['items'] : array() as $i ) {
 			$i    += array( 'module' => $id );
-			$skip  = in_array( $i['id'], GuardNgin_Runner::ignored(), true );
+			$skip  = in_array( $i['id'], GuardNgin_Results::ignored(), true );
 			if ( 'ok' === $i['status'] && '' === $i['title'] ) {
 				continue;
 			}

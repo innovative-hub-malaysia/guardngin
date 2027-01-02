@@ -20,6 +20,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Backup_Old
  */
@@ -144,7 +147,6 @@ class GuardNgin_Backup_Old {
 	 * @return string For our team. LATER = the next check knows more. Empty = nothing.
 	 */
 	private static function why_not() {
-		GuardNgin_Runner::load( 'backup' );
 		if ( is_multisite() ) {
 			return 'This is a network of websites.';
 		}
@@ -155,7 +157,7 @@ class GuardNgin_Backup_Old {
 			return 'PHP may not delete anything in the folder of the backups.';
 		}
 		$list = self::listed();
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$new  = $list ? max( array_keys( $list ) ) : 0;
 		if ( ! $new || ! isset( $sets[ $new ] ) ) {
 			return 'UpdraftPlus lists no backup, so these can be the only ones.';

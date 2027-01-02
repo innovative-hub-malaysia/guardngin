@@ -10,8 +10,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-backup-known.php';
 require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-text.php';
+require_once __DIR__ . '/class-guardngin-install.php';
 
 /**
  * Class GuardNgin_Update
@@ -578,8 +580,7 @@ class GuardNgin_Update {
 		}
 		$job['tables'] = array_keys( $job['inside'] ? $all : $own );
 		if ( $bytes > GuardNgin_Update_Data::LARGEST ) {
-			GuardNgin_Runner::load( 'backup' );
-			if ( GuardNgin_Check_Backup::last_sure() < time() - DAY_IN_SECONDS ) {
+			if ( GuardNgin_Backup_Known::last_sure() < time() - DAY_IN_SECONDS ) {
 				$why = 'its tables in the database have ' . GuardNgin_Tools::mb( $bytes ) . ', too much for a copy, and there is no complete backup of the last 24 hours';
 				return array( 'later' => 'large', 'why' => $why ); // lane 157: no fault of the new version. It waits for a backup. join 1.7.0: a normal update too, or a backup that is not compared yet would cost it its tries.
 			}
@@ -942,20 +943,7 @@ class GuardNgin_Update {
 	 * @return string Reason why it did not work.
 	 */
 	private static function install( $job ) {
-		$zip     = self::zip( $job );
-		$options = static function ( $o ) use ( $job ) {
-			if ( isset( $o['hook_extra'][ $job['kind'] ] ) && $job['name'] === $o['hook_extra'][ $job['kind'] ] ) {
-				unset( $o['hook_extra']['temp_backup'] ); // We have our own.
-			}
-			return $o;
-		};
-		$load    = static function ( $reply, $package = '', $upgrader = null, $extra = array() ) use ( $job, $zip ) {
-			return isset( $extra[ $job['kind'] ] ) && $job['name'] === $extra[ $job['kind'] ] ? $zip : $reply;
-		};
-		$source  = static function ( $source, $remote = '', $upgrader = null, $extra = array() ) use ( $job ) {
-			if ( is_wp_error( $source ) || ! isset( $extra[ $job['kind'] ] ) || $job['name'] !== $extra[ $job['kind'] ] ) {
-				return $source;
-			}
+		$last = static function ( $source ) use ( $job ) {
 			if ( basename( $source ) !== basename( $job['path'] ) || ! is_file( $source . basename( 'plugin' === $job['kind'] ? $job['name'] : 'style.css' ) ) ) {
 				return new WP_Error( 'guardngin_folder', 'the new version has another folder or another main file' );
 			}
@@ -971,35 +959,18 @@ class GuardNgin_Update {
 			return $all;
 		};
 		add_filter( 'site_transient_update_plugins', $offer, PHP_INT_MAX );
-		add_filter( 'upgrader_package_options', $options, 5 );
-		add_filter( 'upgrader_pre_download', $load, 5, 4 );
-		add_filter( 'upgrader_source_selection', $source, PHP_INT_MAX, 4 );
 		// Asking wordpress.org and loading translations have time until the website is open again.
 		foreach ( array( 'wp_version_check', 'wp_update_plugins', 'wp_update_themes' ) as $f ) {
 			remove_action( 'upgrader_process_complete', $f, 10 );
 		}
 		remove_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
-		$skin = new WP_Ajax_Upgrader_Skin();
-		$up   = 'plugin' === $job['kind'] ? new Plugin_Upgrader( $skin ) : new Theme_Upgrader( $skin );
-		ob_start();
 		try {
-			$all = $up->bulk_upgrade( array( $job['name'] ), array( 'clear_update_cache' => false ) );
+			$why = GuardNgin_Install::update( $job['kind'], $job['name'], self::zip( $job ), $last );
 		} finally {
-			ob_end_clean();
 			remove_filter( 'site_transient_update_plugins', $offer, PHP_INT_MAX );
-			remove_filter( 'upgrader_package_options', $options, 5 );
-			remove_filter( 'upgrader_pre_download', $load, 5 );
-			remove_filter( 'upgrader_source_selection', $source, PHP_INT_MAX );
 		}
-		$one = isset( $all[ $job['name'] ] ) ? $all[ $job['name'] ] : false;
-		if ( ! is_array( $one ) ) {
-			$errors = is_wp_error( $one ) ? $one : $skin->get_errors();
-			$say    = is_wp_error( $errors ) && $errors->has_errors() ? GuardNgin_Text::short( $errors->get_error_message() ) : 'WordPress could not install it';
-			// The reason itself is often in the data, such as "needs PHP 9".
-			$more   = is_wp_error( $errors ) ? $errors->get_error_data() : '';
-			$say    = is_string( $more ) && strpos( $more, ' ' ) && false === strpos( $say, $more ) ? $more : $say;
-			$say    = rtrim( GuardNgin_Text::short( wp_strip_all_tags( $say ) ), '. ' );
-			return 'the installation did not work: ' . ( '' === $say ? 'the new files could not be written, the disk can be full' : $say );
+		if ( '' !== $why ) {
+			return 'the installation did not work: ' . $why;
 		}
 		$now = self::offer( $job['kind'], $job['name'] );
 		return $now && $now['from'] === $job['to'] ? '' : 'the new files say another version (' . ( $now ? $now['from'] : 'none' ) . ')';

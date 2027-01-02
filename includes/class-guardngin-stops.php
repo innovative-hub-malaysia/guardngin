@@ -16,6 +16,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-errors-known.php';
+
 /**
  * Class GuardNgin_Stops
  */
@@ -98,7 +102,7 @@ class GuardNgin_Stops {
 	 * @param array $s See state().
 	 */
 	private static function save( $s ) {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			$s['at'] || $s['all'] ? update_option( self::OPTION, $s, false ) : delete_option( self::OPTION );
 		}
 	}
@@ -108,7 +112,7 @@ class GuardNgin_Stops {
 	 * was stopped.
 	 */
 	public static function begin() {
-		if ( self::$on || GuardNgin_Runner::readonly() ) {
+		if ( self::$on || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		self::$broke = false;
@@ -118,7 +122,6 @@ class GuardNgin_Stops {
 			self::died( $s['at'], $s['said'] );
 		}
 		if ( null === self::$room ) {
-			GuardNgin_Runner::load( 'errors' ); // For mask(): when PHP stops there may be no room for it.
 			register_shutdown_function( array( __CLASS__, 'stopped' ) );
 		}
 		self::$room = str_repeat( 'x', 256 * KB_IN_BYTES );
@@ -226,7 +229,7 @@ class GuardNgin_Stops {
 		$text = (string) preg_replace( '~@anonymous\x00?[^\s:]*~', '', $text );
 		$text = (string) preg_replace( '~ in (?:[a-z]:)?[\\\\/].*:\d+$~i', '', $text );
 		// A name that somebody else gave to a class can have a path in it, and a message any text.
-		$text = class_exists( 'GuardNgin_Check_Errors', false ) ? GuardNgin_Check_Errors::mask( $text ) : 'PHP stopped with an error';
+		$text = class_exists( 'GuardNgin_Errors_Known', false ) ? GuardNgin_Errors_Known::mask( $text ) : 'PHP stopped with an error';
 		$text = (string) preg_replace( '~(?:wp-content|wp-includes|wp-admin|\.\.\.)/(?:[^\s:"\'()<>]+/)?([^/\s:"\'()<>]+)~i', '$1', $text );
 		$text = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 200 ) : substr( $text, 0, 200 );
 		return rtrim( $text, '. ' ) . ', in ' . ( 0 === strpos( $file, $own ) ? substr( $file, strlen( $own ) ) : basename( $file ) ) . ', line ' . (int) $line;
@@ -277,7 +280,7 @@ class GuardNgin_Stops {
 		}
 		GuardNgin_Events::add( 'guard', self::ID, 'info', 'PHP stopped ' . self::MOST . ' times at the same place of the check, so GuardNgin leaves it out for a ' . ( $week ? 'week' : 'day' ) . '. Everything else goes on.', array( 'what' => self::line( $place, $e ) ) );
 		foreach ( self::points() as $i ) {
-			GuardNgin_Runner::replace( 'errors', $i + array( 'step' => 'timer' ), true ); // The check of this part came before the repairs.
+			GuardNgin_Results::replace( 'errors', $i + array( 'step' => 'timer' ), true ); // The check of this part came before the repairs.
 		}
 	}
 
@@ -338,7 +341,7 @@ class GuardNgin_Stops {
 		if ( $until ) {
 			return 'PHP stopped again and again when GuardNgin began its repairs, so they wait until ' . wp_date( 'j F Y', $until ) . '. The checks go on.';
 		}
-		$round = get_option( GuardNgin_Runner::ROUND );
+		$round = get_option( GuardNgin_Results::ROUND );
 		$began = is_array( $round ) && ! empty( $round['started'] ) ? (int) $round['started'] : 0;
 		if ( $began > time() - GuardNgin_Schedule::HALTED ) {
 			return ''; // It has just begun.
@@ -392,7 +395,7 @@ class GuardNgin_Stops {
 			$name = 'The repair "' . ( isset( $all[ $id ]['title'] ) ? $all[ $id ]['title'] : $id ) . '"';
 		} elseif ( 0 === strpos( $place, 'check:' ) ) {
 			$id   = explode( ':', substr( $place, 6 ) )[0];
-			$all  = GuardNgin_Runner::modules();
+			$all  = GuardNgin_Results::modules();
 			$name = 'The check "' . ( isset( $all[ $id ] ) ? $all[ $id ] : $id ) . '"';
 		} else {
 			$name = isset( self::PLACES[ $place ] ) ? self::PLACES[ $place ] : 'A part of the check';

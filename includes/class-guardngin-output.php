@@ -415,10 +415,10 @@ class GuardNgin_Output {
 		try {
 			if ( function_exists( 'rocket_clean_domain' ) ) {
 				// When PHP stops half-way, a later request does it: GuardNgin_Schedule::finish_clearing().
-				update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+				update_option( GuardNgin_Clock::CLEARING, time() . '|0', true );
 				require_once __DIR__ . '/class-guardngin-fixes.php';
 				GuardNgin_Fixes::rocket_pages();
-				delete_option( GuardNgin_Schedule::CLEARING );
+				delete_option( GuardNgin_Clock::CLEARING );
 			}
 			do_action( 'litespeed_purge_all' );
 			foreach ( self::CACHES as $clear ) {

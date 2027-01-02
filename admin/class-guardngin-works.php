@@ -9,6 +9,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Works
  */
@@ -135,7 +137,7 @@ class GuardNgin_Works {
 	 * @return array|null
 	 */
 	private static function line( $key, $id = '' ) {
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( '' === $id ? isset( $line['new']['job'] ) && $key === (string) $line['new']['job'] : $id === $line['key'] ) {
 				return $line;
 			}

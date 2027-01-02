@@ -541,7 +541,7 @@ class GuardNgin_Updates {
 	 */
 	private static function start( $o ) {
 		// A time in the future, from a wrong clock, counts from the first look.
-		return ( $o['time'] ? min( $o['time'], $o['seen'] ) : $o['seen'] ) + GuardNgin_Schedule::share( 'update', self::SPREAD );
+		return ( $o['time'] ? min( $o['time'], $o['seen'] ) : $o['seen'] ) + GuardNgin_Clock::share( 'update', self::SPREAD );
 	}
 
 	/**

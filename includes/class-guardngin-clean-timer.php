@@ -33,14 +33,14 @@ class GuardNgin_Clean_Timer {
 		// job waited for it. A job that is tried again waits 6 hours at most.
 		$next = wp_next_scheduled( self::HOOK );
 		if ( ! $next || $next > time() + 7 * HOUR_IN_SECONDS ) {
-			GuardNgin_Schedule::at( self::HOOK, time() + MINUTE_IN_SECONDS );
+			GuardNgin_Clock::at( self::HOOK, time() + MINUTE_IN_SECONDS );
 		}
 	}
 
 	/** Go on with the job. */
 	public static function work() {
 		guardngin_load_checks();
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		if ( GuardNgin_Clean::is_half() ) {

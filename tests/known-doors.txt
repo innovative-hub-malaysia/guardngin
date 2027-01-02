@@ -23,22 +23,10 @@ includes/class-guardngin-backup-new.php release: timer
 includes/class-guardngin-backup-new.php smaller: setting
 includes/class-guardngin-backup-new.php start: timer
 includes/class-guardngin-backup-old.php delete: delete file
-includes/class-guardngin-below.php put: delete file
-includes/class-guardngin-below.php put: move file
-includes/class-guardngin-below.php put: rights
-includes/class-guardngin-below.php put: write file
 includes/class-guardngin-cache-only.php sweep: delete file
 includes/class-guardngin-cache-only.php sweep: delete file (2)
 includes/class-guardngin-cache-others.php off: install
 includes/class-guardngin-cache-others.php off: timer
-includes/class-guardngin-cache-rule.php put: delete file
-includes/class-guardngin-cache-rule.php put: delete file (2)
-includes/class-guardngin-cache-rule.php put: move file
-includes/class-guardngin-cache-rule.php put: rights
-includes/class-guardngin-cache-rule.php put: write file
-includes/class-guardngin-cache-swap.php do_back_on: delete file
-includes/class-guardngin-cache-swap.php do_back_set: delete file
-includes/class-guardngin-cache-swap.php rights: rights
 includes/class-guardngin-cache-swap.php rules: setting
 includes/class-guardngin-calm.php forget: table
 includes/class-guardngin-calm.php forget: table (2)
@@ -110,7 +98,6 @@ includes/class-guardngin-leftovers.php back: rights
 includes/class-guardngin-leftovers.php back: write file
 includes/class-guardngin-leftovers.php back: write file (2)
 includes/class-guardngin-leftovers.php back: write file (3)
-includes/class-guardngin-leftovers.php drop: delete file
 includes/class-guardngin-lock.php remove: delete file
 includes/class-guardngin-lock.php updating: write file
 includes/class-guardngin-login-keys.php back: timer
@@ -193,12 +180,6 @@ includes/class-guardngin-rocket-look.php restore: content
 includes/class-guardngin-rocket-look.php restore: content (2)
 includes/class-guardngin-rocket-own.php write: setting
 includes/class-guardngin-rules.php back: delete file
-includes/class-guardngin-rules.php put: delete file
-includes/class-guardngin-rules.php put: delete file (2)
-includes/class-guardngin-rules.php put: delete file (3)
-includes/class-guardngin-rules.php put: move file
-includes/class-guardngin-rules.php put: rights
-includes/class-guardngin-rules.php put: write file
 includes/class-guardngin-schedule.php deactivate: setting
 includes/class-guardngin-schedule.php deactivate: timer
 includes/class-guardngin-schedule.php timer_is_busy: setting
@@ -223,10 +204,6 @@ includes/class-guardngin-standard-install.php put: delete file
 includes/class-guardngin-standard-install.php put: delete file (2)
 includes/class-guardngin-standard-install.php put: install
 includes/class-guardngin-standard-login.php write: table
-includes/class-guardngin-standard-rocket.php put: delete file
-includes/class-guardngin-standard-rocket.php put: move file
-includes/class-guardngin-standard-rocket.php put: rights
-includes/class-guardngin-standard-rocket.php put: write file
 includes/class-guardngin-standard-rocket.php save: setting
 includes/class-guardngin-standard-rocket.php write: content
 includes/class-guardngin-standard-rocket.php write: setting
@@ -241,9 +218,7 @@ includes/class-guardngin-suspect.php door: setting
 includes/class-guardngin-suspect.php door: setting (2)
 includes/class-guardngin-suspect.php end_logins: table
 includes/class-guardngin-suspect.php finish: table
-includes/class-guardngin-tidy.php close_one: write file
 includes/class-guardngin-tidy.php drop_downloads: delete file
-includes/class-guardngin-tidy.php open: delete file
 includes/class-guardngin-tidy.php turn: table
 includes/class-guardngin-update-data.php clean: table
 includes/class-guardngin-update-data.php copy: table
@@ -280,9 +255,6 @@ includes/class-guardngin-update-undo.php swap: move file
 includes/class-guardngin-update-undo.php swap: rights
 includes/class-guardngin-update.php drop: delete file
 includes/class-guardngin-update.php drop: delete file (2)
-includes/class-guardngin-update.php install: install
-includes/class-guardngin-update.php install: install (2)
-includes/class-guardngin-update.php install: install (3)
 includes/class-guardngin-update.php old: delete file
 includes/class-guardngin-update.php step_fetch: delete file
 includes/class-guardngin-update.php step_fetch: write file
@@ -298,8 +270,6 @@ includes/class-guardngin-vault-install.php download: delete file
 includes/class-guardngin-vault-install.php download: delete file (2)
 includes/class-guardngin-vault-install.php download: write file
 includes/class-guardngin-vault-install.php put: delete file
-includes/class-guardngin-vault-install.php put: delete file (2)
-includes/class-guardngin-vault-install.php put: install
 includes/class-guardngin-vault-install.php sweep: delete file
 includes/class-guardngin-way-home.php half: setting
 includes/class-guardngin-window.php away: delete file

@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-results.php';
+
 // In the request that updates GuardNgin the main file of the version before is in memory, and that one does not know these classes.
 require_once dirname( __DIR__ ) . '/class-guardngin-law.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-law-page.php';
@@ -103,7 +105,7 @@ class GuardNgin_Check_Law {
 	 */
 	private static function start() {
 		$week  = GuardNgin_Law::all()['week'];
-		$round = GuardNgin_Runner::$timed ? GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND ) : false;
+		$round = GuardNgin_Runner::$timed ? GuardNgin_Lock::fresh( GuardNgin_Results::ROUND ) : false;
 		if ( $week && isset( $round['kind'] ) && 'daily' === $round['kind'] && $week['time'] > time() - 7 * DAY_IN_SECONDS && $week['version'] === GUARDNGIN_VERSION ) {
 			return array( 'todo' => $week['dark'], 'dark' => array(), 'again' => true ) + $week + array( 'door' => array(), 'anyway' => array() );
 		}

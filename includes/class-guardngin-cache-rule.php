@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Cache_Rule
  */
@@ -193,7 +195,7 @@ class GuardNgin_Cache_Rule {
 	 * @return array
 	 */
 	private static function state() {
-		$all = GuardNgin_Runner::readonly() ? self::$memory : get_option( self::STATE );
+		$all = GuardNgin_Site::readonly() ? self::$memory : get_option( self::STATE );
 		return is_array( $all ) ? $all : array();
 	}
 
@@ -207,7 +209,7 @@ class GuardNgin_Cache_Rule {
 		$all          = self::state();
 		$all[ $name ] = null === $what ? null : $what + ( isset( $all[ $name ] ) ? $all[ $name ] : array() );
 		$all          = array_filter( $all );
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			self::$memory = $all;
 		} else {
 			update_option( self::STATE, $all, false );
@@ -341,41 +343,21 @@ class GuardNgin_Cache_Rule {
 	}
 
 	/**
-	 * Write the file, or delete it. The new content goes in a file beside it and takes the place in one step: on a full
-	 * disk the file is never empty or cut off.
-	 *
-	 * @param string      $name Folder.
-	 * @param string|null $text Content.
-	 * @return bool Does the file have this content now?
-	 */
-	private static function put( $name, $text ) {
-		$file = self::file( $name );
-		$tmp  = $file . GuardNgin_Rules::tail();
-		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
-		if ( null === $text ) {
-			is_file( $file ) && @unlink( $file );
-		} else {
-			if ( strlen( $text ) === @file_put_contents( $tmp, $text ) ) {
-				$mode = is_file( $file ) ? GuardNgin_Sight::ask( 'fileperms', $file ) : 0;
-				@chmod( $tmp, $mode ? $mode & 0777 : 0644 );
-				@rename( $tmp, $file );
-			}
-			clearstatcache();
-			is_file( $tmp ) && @unlink( $tmp );
-		}
-		// phpcs:enable
-		return self::read( $name ) === $text;
-	}
-
-	/**
 	 * Take the rule out.
 	 *
 	 * @param string $name Folder.
 	 * @return bool Is it out?
 	 */
 	private static function strip( $name ) {
+		$file = self::file( $name );
 		$text = self::read( $name );
-		return null === $text || GuardNgin_Sight::ask( 'is_link', self::file( $name ) ) || self::with( $text, false ) === $text || self::put( $name, self::with( $text, false ) );
+		$new  = self::with( $text, false );
+		if ( null === $text || GuardNgin_Sight::ask( 'is_link', $file ) || $new === $text || GuardNgin_Htaccess::put( $file, $new, $text ) ) {
+			return true;
+		}
+		// The cache plugin can have cleared the folder at this moment, or written the file again without the rule.
+		$text = GuardNgin_Htaccess::read( $file );
+		return null === $text || '' === $text || ( $text && self::with( $text, false ) === $text );
 	}
 
 	/**
@@ -615,7 +597,7 @@ class GuardNgin_Cache_Rule {
 	 * @return bool|null Null when it cannot be said.
 	 */
 	private static function runs( $name ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			// Nothing may be written. With a rule the server refuses a name that does not exist too.
 			$code = self::ask( self::url( $name . '/' . self::PROBE . strtolower( wp_generate_password( 12, false ) ) . '.php' ) )['code'];
 			return $code && $code < 500 ? 403 !== $code : null;
@@ -946,7 +928,8 @@ class GuardNgin_Cache_Rule {
 		}
 		update_option( self::OPEN, array( 'name' => $name, 'time' => time() ), true );
 		self::$open = $name;
-		if ( ! self::put( $name, self::with( self::read( $name ), true ) ) ) {
+		$text       = self::read( $name );
+		if ( ! GuardNgin_Htaccess::put( self::file( $name ), self::with( $text, true ), $text ) ) {
 			return 'WordPress may not write ' . self::names( array( $name ) ) . '/.htaccess.';
 		}
 		// PHP can have a last second. The other folder has shown that the server follows the rule, so this is only the wait.
@@ -1022,7 +1005,7 @@ class GuardNgin_Cache_Rule {
 	public static function look( $job ) {
 		GuardNgin_Runner::load( 'files' ); // For harmless(). A fix from the command line comes here before any check.
 		if ( ! isset( $job->data['todo'] ) ) {
-			if ( ! GuardNgin_Runner::readonly() ) {
+			if ( ! GuardNgin_Site::readonly() ) {
 				self::finish();
 				array_map( array( __CLASS__, 'sweep' ), self::folders() );
 			}

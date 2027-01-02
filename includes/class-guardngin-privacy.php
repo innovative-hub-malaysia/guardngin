@@ -10,6 +10,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Privacy
  */
@@ -89,7 +91,7 @@ class GuardNgin_Privacy {
 		if ( count( $pages ) > 1 ) {
 			return $t::item( 'settings-privacy', 'info', 'Privacy policy pages, and none is chosen in the settings: ' . count( $pages ), 'The first one is ' . $name . '. More than one fits, so GuardNgin does not choose. Settings > Privacy.' );
 		}
-		$off = GuardNgin_Fixes::off( 'privacy-page' );
+		$off = GuardNgin_Fix_Log::off( 'privacy-page' );
 		if ( $off && 'undone' === $off['why'] ) {
 			return $t::item( 'settings-privacy', 'info', 'The privacy policy page is not chosen in the settings', 'It is ' . $name . '. GuardNgin has chosen it once, and somebody took that back.' );
 		}

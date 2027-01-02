@@ -124,9 +124,9 @@ class GuardNgin_Pictures {
 	 */
 	public static function night() {
 		guardngin_load_checks();
-		GuardNgin_Schedule::at( self::NIGHT, 0 );
+		GuardNgin_Clock::at( self::NIGHT, 0 );
 		$hand = GuardNgin_Pictures_Now::is_on();
-		$day  = ! $hand && ! GuardNgin_Schedule::is_night();
+		$day  = ! $hand && ! GuardNgin_Clock::is_night();
 		if ( $day && ! GuardNgin_Old_Pictures::by_day() ) {
 			// PHP can be killed while the file is there. With the lock: nobody else is testing the disk now.
 			$lock = GuardNgin_Lock::take();
@@ -146,7 +146,7 @@ class GuardNgin_Pictures {
 		// Planned before the work: when PHP is stopped half-way, the night still goes on.
 		wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, self::NIGHT );
 		$more = self::old( time() + 45 );
-		GuardNgin_Schedule::read_timers();
+		GuardNgin_Clock::read_timers();
 		if ( ! $more && ! self::look_again() ) {
 			// Somebody is checking. The next call is planned already.
 			return;
@@ -161,12 +161,12 @@ class GuardNgin_Pictures {
 			GuardNgin_Pictures_Now::over( GuardNgin_Old_Pictures::may() ? $stop : 'off' );
 		}
 		if ( $more ) {
-			$pause = $day ? 5 * MINUTE_IN_SECONDS : ( GuardNgin_Lock::pooled() ? GuardNgin_Schedule::BREATH : self::PAUSE );
+			$pause = $day ? 5 * MINUTE_IN_SECONDS : ( GuardNgin_Lock::pooled() ? GuardNgin_Clock::BREATH : self::PAUSE );
 			wp_schedule_single_event( max( time() + $pause, GuardNgin_Old_Pictures::state()['again'] ), self::NIGHT );
 		} elseif ( ! $day && GuardNgin_Old_Pictures::state()['wait'] < time() && self::queue( 1 ) ) {
 			// New uploads of the evening: perhaps nobody comes before the morning. Their own timer can also be lost, for example
 			// in a copy of the website.
-			GuardNgin_Schedule::at( self::HOOK, time() + GuardNgin_Schedule::BREATH );
+			GuardNgin_Clock::at( self::HOOK, time() + GuardNgin_Clock::BREATH );
 		}
 	}
 
@@ -176,7 +176,7 @@ class GuardNgin_Pictures {
 	 * @return bool False = later again, somebody has the lock or the time is up.
 	 */
 	private static function look_again() {
-		if ( GuardNgin_Runner::readonly() || ! isset( GuardNgin_Runner::results()['pictures'] ) ) {
+		if ( GuardNgin_Site::readonly() || ! isset( GuardNgin_Results::results()['pictures'] ) ) {
 			return true;
 		}
 		$lock = GuardNgin_Lock::take();
@@ -545,7 +545,7 @@ class GuardNgin_Pictures {
 	 * @param int $seconds From now.
 	 */
 	public static function plan( $seconds ) {
-		GuardNgin_Schedule::read_timers();
+		GuardNgin_Clock::read_timers();
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
 			wp_schedule_single_event( time() + $seconds, self::HOOK );
 		}
@@ -558,7 +558,7 @@ class GuardNgin_Pictures {
 	 * @return bool False = pictures wait, and WordPress does not take a timer for them.
 	 */
 	public static function mend() {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return true;
 		}
 		$wait = self::rows( self::QUEUE, 20 );
@@ -624,8 +624,8 @@ class GuardNgin_Pictures {
 			return;
 		}
 		$pause = MINUTE_IN_SECONDS;
-		if ( GuardNgin_Schedule::is_night() && GuardNgin_Lock::pooled() ) {
-			$pause = GuardNgin_Schedule::BREATH;
+		if ( GuardNgin_Clock::is_night() && GuardNgin_Lock::pooled() ) {
+			$pause = GuardNgin_Clock::BREATH;
 			GuardNgin_Schedule::follow();
 		}
 		$lock = GuardNgin_Lock::take();
@@ -634,7 +634,7 @@ class GuardNgin_Pictures {
 			return;
 		}
 		// Planned before the work: when PHP is stopped half-way, the pictures still get their turn.
-		GuardNgin_Schedule::at( self::HOOK, time() + 3 * MINUTE_IN_SECONDS );
+		GuardNgin_Clock::at( self::HOOK, time() + 3 * MINUTE_IN_SECONDS );
 		$start             = microtime( true );
 		self::$did['full'] = false;
 		wp_raise_memory_limit( 'image' );
@@ -646,7 +646,7 @@ class GuardNgin_Pictures {
 				GuardNgin_Fixes::apply( 'webp-rule', 'automatic' );
 				if ( 'yes' === GuardNgin_Rules::sending() ) {
 					// The test took its time. The pictures come in the next run.
-					GuardNgin_Schedule::at( self::HOOK, time() + $pause );
+					GuardNgin_Clock::at( self::HOOK, time() + $pause );
 					return;
 				}
 			}
@@ -662,7 +662,7 @@ class GuardNgin_Pictures {
 			GuardNgin_Lock::give( $lock );
 		}
 		// First away, then the question: an upload between the two plans it itself.
-		GuardNgin_Schedule::at( self::HOOK, 0 );
+		GuardNgin_Clock::at( self::HOOK, 0 );
 		if ( self::queue( 1 ) ) {
 			self::plan( self::$did['full'] ? HOUR_IN_SECONDS : $pause );
 		}

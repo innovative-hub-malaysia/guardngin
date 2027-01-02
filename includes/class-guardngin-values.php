@@ -14,6 +14,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 // uninstall.php loads this class without the others.
 require_once __DIR__ . '/class-guardngin-memory.php';
 require_once __DIR__ . '/class-guardngin-ini-rule.php';
@@ -239,7 +243,7 @@ class GuardNgin_Values {
 		$mine = array_diff( array_keys( $low ), array( self::LEAVE ) );
 		$not  = isset( $low[ self::LEAVE ] ) ? 'GuardNgin does not raise ' . self::LEAVE . ', because a page that hangs would keep the server busy for longer.' : '';
 		$can  = isset( $v['values']['can'] ) ? array_diff( array_intersect( $mine, $v['values']['can'] ), $own, array_keys( self::kept() ) ) : array();
-		$off  = GuardNgin_Fixes::off( self::FIX );
+		$off  = GuardNgin_Fix_Log::off( self::FIX );
 		$soon = $off && ! empty( $off['first'] ) && $off['first'] > time() - WEEK_IN_SECONDS; // It is tried every night, and GuardNgin_Fixes::judge() says so.
 		$day  = $off ? wp_date( 'Y-m-d', $off['time'] ) : '';
 		$keep = 'The hosting company keeps ' . ( $not ? implode( ', ', $mine ) : ( 1 === count( $mine ) ? 'this value' : 'these values' ) ) . ', so GuardNgin cannot raise ' . ( 1 === count( $mine ) ? 'it.' : 'them.' );
@@ -270,7 +274,7 @@ class GuardNgin_Values {
 	 */
 	public static function look() {
 		$item = self::$now ? self::point( self::$now ) : null;
-		$item && GuardNgin_Runner::replace( 'php', $item, true );
+		$item && GuardNgin_Results::replace( 'php', $item, true );
 		self::$now = null;
 	}
 
@@ -281,7 +285,7 @@ class GuardNgin_Values {
 	 * @param array $v See point().
 	 */
 	public static function trim( $v ) {
-		$keys = isset( $v['values']['server'] ) && ! GuardNgin_Runner::readonly() && ! ( is_multisite() && ! is_main_site() ) && ! GuardNgin_Fixes::is_open( self::FIX ) ? self::keys() : array();
+		$keys = isset( $v['values']['server'] ) && ! GuardNgin_Site::readonly() && ! ( is_multisite() && ! is_main_site() ) && ! GuardNgin_Fixes::is_open( self::FIX ) ? self::keys() : array();
 		$rest = array();
 		foreach ( $keys as $k ) {
 			$is = $v['values']['server'][ $k ];

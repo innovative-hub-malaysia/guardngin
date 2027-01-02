@@ -8,6 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Update_Points
  */
@@ -106,7 +108,7 @@ class GuardNgin_Update_Points {
 	 * @return string
 	 */
 	public static function night( $time ) {
-		return $time <= ( GuardNgin_Schedule::is_quiet() ? time() : GuardNgin_Schedule::next() ) ? 'tonight' : 'in the night of ' . self::day( $time );
+		return $time <= ( GuardNgin_Clock::is_quiet() ? time() : GuardNgin_Clock::next() ) ? 'tonight' : 'in the night of ' . self::day( $time );
 	}
 
 	/**

@@ -9,6 +9,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Way
  */
@@ -86,7 +88,7 @@ class GuardNgin_Way {
 				$s = array( 'tested' => $l['time'], 'accepted' => $ok ? 1 : 0, 'said' => '', 'said_at' => 0, 'free' => $ok || 'website' !== $way ? $s['free'] : 0 ) + $s;
 			}
 		}
-		if ( $s !== $old && ! GuardNgin_Runner::readonly() ) {
+		if ( $s !== $old && ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $s, false );
 		}
 		return $s;
@@ -127,7 +129,7 @@ class GuardNgin_Way {
 		$kept  = (int) GuardNgin_Vault::state( 'again' );
 		$since = $kept > max( $last, $broke ) ? $kept : $since;
 		$since = 'nothing' === self::state()['said'] ? 0 : $since; // Somebody looked: the test did not arrive.
-		if ( $keep && ! GuardNgin_Runner::readonly() ) {
+		if ( $keep && ! GuardNgin_Site::readonly() ) {
 			GuardNgin_Vault::keep( array( 'again' => $since ) );
 		}
 		return $since;

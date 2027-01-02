@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Report
  */
@@ -80,7 +83,7 @@ class GuardNgin_Report {
 	public static function make( $head, $state ) {
 		self::$logins = null;
 		$now          = $head['sent'];
-		$results      = GuardNgin_Runner::results();
+		$results      = GuardNgin_Results::results();
 		$software     = self::software( $state['php'] );
 		$points       = self::points( $results, $now );
 		$ignored      = self::ignored();
@@ -94,7 +97,7 @@ class GuardNgin_Report {
 				array( 'format' => GuardNgin_Portal::FORMAT ) + $head + array(
 					'guardngin'      => GUARDNGIN_VERSION,
 					'software'       => $software,
-					'groups'         => array_keys( GuardNgin_Runner::modules() ),
+					'groups'         => array_keys( GuardNgin_Results::modules() ),
 					'modules'        => self::modules( $results, $now ),
 					'points'         => $points,
 					'ignored'        => min( 1000, count( $ignored ) ),
@@ -305,7 +308,7 @@ class GuardNgin_Report {
 	 */
 	private static function modules( $results, $now ) {
 		$out = array();
-		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
+		foreach ( array_keys( GuardNgin_Results::modules() ) as $id ) {
 			$counts = array( 'ok' => 0, 'info' => 0, 'tip' => 0, 'fix' => 0, 'ask' => 0 );
 			foreach ( isset( $results[ $id ]['items'] ) ? $results[ $id ]['items'] : array() as $i ) {
 				if ( isset( $counts[ $i['status'] ] ) ) {
@@ -428,7 +431,7 @@ class GuardNgin_Report {
 		if ( ! GuardNgin_Tools::active( 'updraftplus/updraftplus.php' ) ) {
 			return null;
 		}
-		$time = (int) call_user_func( array( GuardNgin_Runner::load( 'backup' ), 'last_complete' ) );
+		$time = (int) GuardNgin_Backup_Known::last_complete();
 		return $time > 0 && $time <= $now ? $time : null;
 	}
 

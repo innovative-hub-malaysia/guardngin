@@ -12,6 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-quiet.php';
 
 /**
@@ -141,7 +142,7 @@ class GuardNgin_Below {
 			$ready = true;
 			register_shutdown_function( array( __CLASS__, 'clear' ) );
 		}
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return array();
 		}
 		self::sweep();
@@ -540,16 +541,16 @@ class GuardNgin_Below {
 	/** PHP stopped while our line was tried in some folders: take it out again. */
 	public static function mend() {
 		$try = GuardNgin_Rules::state( 'trying' );
-		if ( is_array( $try ) && ( self::$trying || $try[0] < time() - self::LOST ) && ! GuardNgin_Runner::readonly() ) {
+		if ( is_array( $try ) && ( self::$trying || $try[0] < time() - self::LOST ) && ! GuardNgin_Site::readonly() ) {
 			self::$trying = false;
 			$left = self::out( (array) $try[1] );
 			GuardNgin_Rules::remember( 'trying', $left ? array( 1, $left ) : null );
 		}
-		GuardNgin_Runner::readonly() || self::sweep();
+		GuardNgin_Site::readonly() || self::sweep();
 	}
 
 	/**
-	 * Write the .htaccess of a folder in one step: the new content goes in a file beside it, is read again, and takes its place.
+	 * Write the .htaccess of a folder. Never through a link.
 	 *
 	 * @param string $dir  Folder.
 	 * @param string $was  What must be in it now.
@@ -558,18 +559,6 @@ class GuardNgin_Below {
 	 */
 	private static function put( $dir, $was, $text ) {
 		$file = self::path( $dir . '/.htaccess' );
-		$tmp  = $file . GuardNgin_Rules::tail();
-		// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- the result is read again.
-		$ok = false;
-		if ( strlen( $text ) === @file_put_contents( $tmp, $text ) && file_get_contents( $tmp ) === $text && file_get_contents( $file ) === $was ) {
-			@chmod( $tmp, fileperms( $file ) & 0777 );
-			$ok = @rename( $tmp, $file );
-		}
-		clearstatcache();
-		if ( is_file( $tmp ) ) {
-			@unlink( $tmp );
-		}
-		return $ok && file_get_contents( $file ) === $text;
-		// phpcs:enable
+		return false === GuardNgin_Sight::ask( 'is_link', $file ) && GuardNgin_Htaccess::put( $file, $text, $was );
 	}
 }

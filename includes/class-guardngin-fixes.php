@@ -7,6 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
@@ -36,14 +41,13 @@ require_once __DIR__ . '/class-guardngin-year.php'; // lane copyright-year
  */
 class GuardNgin_Fixes {
 
-	const LOG = 'guardngin_fix_log';
-	const MAX = 100;
+	const LOG = GuardNgin_Fix_Log::LOG; // The old name.
+	const MAX = GuardNgin_Fix_Log::MAX; // The old name.
 
 	/** So long a plugin that GuardNgin switched off stays for Undo, see kept(). The change of the cache plugin has the same 30 days. */
 	const KEPT = 30 * DAY_IN_SECONDS;
 
-	/** Option: automatic fixes that a person took back, or that did not work here. Fix => why, time, message, until. */
-	const OFF = 'guardngin_fix_off';
+	const OFF = GuardNgin_Fix_Log::OFF; // The old name.
 
 	/** Fixes that write a rule in uploads/.htaccess. */
 	const RULES = array( 'uploads-no-php' => 'php', 'uploads-https' => 'https', 'webp-rule' => 'webp' );
@@ -345,11 +349,11 @@ class GuardNgin_Fixes {
 		$ids   = array();
 		$id    = $going;
 		// Also without a card a person can have started this.
-		$night   = GuardNgin_Runner::$timed && GuardNgin_Schedule::is_quiet();
-		$ignored = GuardNgin_Runner::ignored();
+		$night   = GuardNgin_Runner::$timed && GuardNgin_Clock::is_quiet();
+		$ignored = GuardNgin_Results::ignored();
 		// The round after an update of GuardNgin comes at any time.
 		$day = GuardNgin_Schedule::is_extra(); // lane 156
-		foreach ( GuardNgin_Runner::results() as $module => $r ) {
+		foreach ( GuardNgin_Results::results() as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				// The point of the one that goes on has no button now, see judge().
 				$on = $going && isset( $i['goes'] ) && $going === $i['goes'];
@@ -368,7 +372,7 @@ class GuardNgin_Fixes {
 				if ( self::question( $i['fix'] ) && ( ! $night || in_array( $i['id'], $ignored, true ) ) ) {
 					continue;
 				}
-				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && ( ! GuardNgin_Schedule::is_night() || in_array( $i['id'], $ignored, true ) ) ) {
+				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && ( ! GuardNgin_Clock::is_night() || in_array( $i['id'], $ignored, true ) ) ) {
 					continue; // lane security-switch: many tests of the website, and somebody who ignores it wants the other plugin. lane cache-only: the same.
 				}
 				if ( in_array( $i['fix'], array( GuardNgin_Security_Swap::FIX, GuardNgin_Cache_Swap::FIX ), true ) && self::has_update() ) {
@@ -449,7 +453,7 @@ class GuardNgin_Fixes {
 		GuardNgin_Runner::load( 'backup' );
 		$id  = GuardNgin_Backup_Old::ID;
 		$was = GuardNgin_Backup_Old::plan();
-		if ( ! $was && ! GuardNgin_Backup_Old::waits() || GuardNgin_Stops::out( 'fix:' . $id ) || GuardNgin_Runner::readonly() || GuardNgin_Lock::other() ) {
+		if ( ! $was && ! GuardNgin_Backup_Old::waits() || GuardNgin_Stops::out( 'fix:' . $id ) || GuardNgin_Site::readonly() || GuardNgin_Lock::other() ) {
 			return;
 		}
 		GuardNgin_Stops::at( 'fix:' . $id );
@@ -471,7 +475,7 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	private static function tried_after( $id, $time ) {
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( $l['fix'] === $id && 'automatic' === $l['by'] && $l['time'] >= $time ) {
 				return true;
 			}
@@ -488,7 +492,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function done_for( $card, $time ) {
 		$out = array();
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( isset( $l['card'] ) && $l['card'] === $card && $l['ok'] && ! $l['undone'] && empty( $l['quiet'] ) && $l['time'] > $time - 10 * MINUTE_IN_SECONDS ) {
 				$out[] = $l['message'];
 			}
@@ -507,7 +511,7 @@ class GuardNgin_Fixes {
 			return null;
 		}
 		$last = null;
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			$last = $l['fix'] === $id ? $l : $last;
 		}
 		return $last && 'automatic' === $last['by'] && ! $last['ok'] ? $last : null;
@@ -540,7 +544,7 @@ class GuardNgin_Fixes {
 			$i['detail'] = 'GuardNgin tried this on ' . wp_date( 'Y-m-d', $soon['time'] ) . ', and it did not work: ' . $soon['message'] . ' It tries again every night. ' . $i['detail'];
 			return $i;
 		}
-		$off = 'fix' === $i['status'] ? self::off( $i['fix'] ) : null;
+		$off = 'fix' === $i['status'] ? GuardNgin_Fix_Log::off( $i['fix'] ) : null;
 		// lane round-dies: it does not come now, and nobody may read that GuardNgin is on it.
 		$stop = 'fix' === $i['status'] && $auto && ! $off ? GuardNgin_Stops::why( $i['fix'] ) : '';
 		if ( '' !== $stop ) {
@@ -609,16 +613,16 @@ class GuardNgin_Fixes {
 	public static function count_round() {
 		// Right after an update a round comes at any time. What people notice waits for the night, so this round says nothing about it.
 		$day     = GuardNgin_Schedule::is_extra(); // lane 156
-		$ignored = GuardNgin_Runner::ignored();
+		$ignored = GuardNgin_Results::ignored();
 		$was     = get_option( self::ROUNDS, array() );
 		$was     = is_array( $was ) ? $was : array();
 		$now     = array();
-		foreach ( GuardNgin_Runner::results() as $r ) {
+		foreach ( GuardNgin_Results::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
 				if ( ! $i['fix'] || empty( self::all()[ $i['fix'] ]['auto'] ) || in_array( $i['id'], $ignored, true ) || self::soon( $i['fix'] ) || GuardNgin_Breaks::waits( $i['fix'] ) /* lane 155 */ ) {
 					continue;
 				}
-				$off = self::off( $i['fix'] );
+				$off = GuardNgin_Fix_Log::off( $i['fix'] );
 				if ( 'fix' !== $i['status'] && ! ( 'ask' === $i['status'] && $off && self::comes_back( $off ) ) ) {
 					continue;
 				}
@@ -640,34 +644,18 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Why does this automatic fix not run here?
-	 *
-	 * The rules in uploads/.htaccess are here only when PHP was killed in an Undo: GuardNgin_Rules remembers that itself, and the point says it.
+	 * Does GuardNgin decide about this one, whatever was said before?
 	 *
 	 * @param string $id Fix.
-	 * @return array|null why (undone, failed, done = a careful one that worked), time, message. Null = it runs.
+	 * @return bool
 	 */
-	public static function off( $id ) {
-		$off = self::waits( $id );
-		return $off && ( ! $off['until'] || $off['until'] > time() ) ? $off : null;
+	public static function is_firm( $id ) {
+		return GuardNgin_Standard::is_firm( $id );
 	}
 
-	/**
-	 * What is remembered of a fix that does not run here. Until 1.4.0 one that is tried every night now waited for six days,
-	 * and a person was asked at once: such a note has no "first", and its week begins with that try.
-	 *
-	 * @param string $id Fix.
-	 * @return array|null
-	 */
-	private static function waits( $id ) {
-		$all = get_option( self::OFF, array() );
-		$off = is_array( $all ) && isset( $all[ $id ] ) ? $all[ $id ] : null;
-		$off = $off && 'undone' === $off['why'] && GuardNgin_Standard::is_firm( $id ) ? null : $off; // lane backup-standard: taken back before 1.7.3.
-		if ( $off && ! isset( $off['first'] ) && $off['until'] && ! empty( self::all()[ $id ]['night'] ) ) {
-			$off['first'] = $off['time'];
-			$off['until'] = min( $off['until'], $off['time'] + 6 * HOUR_IN_SECONDS );
-		}
-		return $off;
+	/** The old name of GuardNgin_Fix_Log::off(). */
+	public static function off( $id ) {
+		return GuardNgin_Fix_Log::off( $id );
 	}
 
 	/**
@@ -677,7 +665,7 @@ class GuardNgin_Fixes {
 	 * @return array|null why, time, message, until, first = time of the first try that did not work.
 	 */
 	public static function soon( $id ) {
-		$off = self::waits( $id );
+		$off = GuardNgin_Fix_Log::waits( $id );
 		return $off && ! empty( $off['first'] ) && $off['until'] && $off['first'] > time() - WEEK_IN_SECONDS ? $off : null;
 	}
 
@@ -688,7 +676,7 @@ class GuardNgin_Fixes {
 	 * @return int Now, when it is the first try.
 	 */
 	private static function first( $id ) {
-		$off = self::waits( $id );
+		$off = GuardNgin_Fix_Log::waits( $id );
 		return $off && ! empty( $off['first'] ) && $off['time'] > time() - 2 * WEEK_IN_SECONDS ? $off['first'] : time();
 	}
 
@@ -724,7 +712,7 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 */
 	public static function try_again( $id ) {
-		$off = self::off( $id );
+		$off = GuardNgin_Fix_Log::off( $id );
 		if ( $off && 'failed' === $off['why'] ) {
 			self::stop( $id, '' );
 		}
@@ -745,7 +733,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function died() {
 		$out = array();
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			$out[ $l['fix'] ] = self::DIED === $l['message'] && 'automatic' === $l['by'] && ! $l['ok'] && empty( $l['room'] ) && $l['time'] > time() - DAY_IN_SECONDS ? $l['time'] : 0;
 		}
 		return array_filter( $out );
@@ -759,7 +747,7 @@ class GuardNgin_Fixes {
 	 */
 	private static function excused( $id ) {
 		$n = 0;
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( $l['fix'] === $id ) {
 				$n = $l['ok'] ? 0 : $n + ( empty( $l['room'] ) ? 0 : 1 );
 			}
@@ -775,7 +763,7 @@ class GuardNgin_Fixes {
 	 * @return bool False = it is not tried again soon, or its last try ended in another way.
 	 */
 	public static function excuse( $id ) {
-		$log  = self::log();
+		$log  = GuardNgin_Fix_Log::log();
 		$last = null;
 		$old  = false;
 		foreach ( $log as $n => $l ) {
@@ -787,13 +775,13 @@ class GuardNgin_Fixes {
 		if ( null === $last || $log[ $last ]['ok'] || $log[ $last ]['undone'] || isset( $log[ $last ]['open'] ) || ! empty( $log[ $last ]['room'] ) ) {
 			return false;
 		}
-		$off = self::waits( $id );
+		$off = GuardNgin_Fix_Log::waits( $id );
 		if ( self::excused( $id ) >= GuardNgin_Breaks::TRIES - 1 || ( $off && ! $off['until'] && ! empty( self::all()[ $id ]['night'] ) ) ) {
 			return false; // The second one: see only_a_person().
 		}
 		// room = it does not count as tried, see next(). again = one such line in History is enough.
 		$log[ $last ] = array_merge( $log[ $last ], array( 'room' => true, 'message' => rtrim( $log[ $last ]['message'] ) . ' The website gives an error without this change too, so GuardNgin tries it again later.' ), $old ? array( 'again' => true ) : array() );
-		update_option( self::LOG, $log, false );
+		update_option( GuardNgin_Fix_Log::LOG, $log, false );
 		self::forget( $id );
 		return true;
 	}
@@ -806,13 +794,13 @@ class GuardNgin_Fixes {
 	 * @return string[] These fixes.
 	 */
 	public static function free() {
-		$log  = self::log();
+		$log  = GuardNgin_Fix_Log::log();
 		$last = array();
 		foreach ( $log as $n => $l ) {
 			$last[ $l['fix'] ] = $n;
 		}
 		$ids = array();
-		$off = get_option( self::OFF, array() );
+		$off = get_option( GuardNgin_Fix_Log::OFF, array() );
 		$off = is_array( $off ) ? $off : array();
 		foreach ( $off as $id => $o ) {
 			if ( 'failed' === $o['why'] && $o['until'] && ! in_array( $id, GuardNgin_Breaks::FIRST, true ) && self::excused( $id ) < GuardNgin_Breaks::TRIES && preg_match( GuardNgin_Breaks::SAID, $o['message'] ) ) {
@@ -830,7 +818,7 @@ class GuardNgin_Fixes {
 			}
 		}
 		if ( $ids ) {
-			update_option( self::LOG, $log, false );
+			update_option( GuardNgin_Fix_Log::LOG, $log, false );
 			$ids = array_values( array_unique( $ids ) );
 			array_map( array( __CLASS__, 'forget' ), $ids );
 		}
@@ -843,7 +831,7 @@ class GuardNgin_Fixes {
 	 * @param string $id Fix.
 	 */
 	private static function forget( $id ) {
-		$off = self::waits( $id );
+		$off = GuardNgin_Fix_Log::waits( $id );
 		if ( $off && 'failed' === $off['why'] ) {
 			self::stop( $id, '' );
 		}
@@ -866,7 +854,7 @@ class GuardNgin_Fixes {
 		if ( empty( self::all()[ $id ]['auto'] ) || ( isset( self::RULES[ $id ] ) && ! in_array( $why, array( 'undone', '' ), true ) ) ) {
 			return;
 		}
-		$all = get_option( self::OFF, array() );
+		$all = get_option( GuardNgin_Fix_Log::OFF, array() );
 		$all = is_array( $all ) ? $all : array();
 		$was = $all;
 		// lane clean: what a person took back stays so until it worked once more. A click that was refused, or a clean-up that only
@@ -881,7 +869,7 @@ class GuardNgin_Fixes {
 			$all[ $id ] = $off;
 		}
 		if ( $all !== $was ) {
-			update_option( self::OFF, $all, false );
+			update_option( GuardNgin_Fix_Log::OFF, $all, false );
 		}
 	}
 
@@ -894,7 +882,7 @@ class GuardNgin_Fixes {
 		$history = GuardNgin_Runner::history();
 		$key     = $history && isset( end( $history )['log'] ) ? end( $history )['log'] : '';
 		$out     = array();
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( 'automatic' === $l['by'] && empty( $l['card'] ) ) {
 				$out[] = $l;
 			}
@@ -930,7 +918,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function apply( $id, $by = '', $card = '' ) {
 		$all = self::all();
-		if ( ! isset( $all[ $id ] ) || self::sleeps( $id ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Runner::readonly() ) { // lane clean: MEANT, see meant().
+		if ( ! isset( $all[ $id ] ) || self::sleeps( $id ) || 'known-admin' === $id || GuardNgin_Clean_Moved::MEANT === $id || GuardNgin_Site::readonly() ) { // lane clean: MEANT, see meant().
 			return array( 'ok' => false, 'message' => 'Unknown fix, or this is a read-only run.' );
 		}
 		if ( '' === $by && is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
@@ -953,12 +941,12 @@ class GuardNgin_Fixes {
 			return self::end_line( $open[ $id ], self::KILLED );
 		}
 		$line = self::line( $id, $by ) + ( $card ? array( 'card' => $card ) : array() ) + array( 'points' => GuardNgin_Solved::points( $id ) ); // lane solved
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( ! empty( $l['half'] ) && $l['fix'] === $id && $going === $id ) {
 				// The next request of the same change. A person can have started it.
 				$line  = array_diff_key( $l, array( 'half' => 1 ) );
 			} elseif ( ! empty( $l['half'] ) && $l['fix'] !== $going && ! isset( $l['open'] ) /* lane slow */ ) {
-				self::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+				GuardNgin_Fix_Log::write( array( 'message' => 'The test was interrupted. ' . self::AGAIN ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 			}
 		}
 		if ( isset( $open[ $id ] ) ) {
@@ -966,14 +954,14 @@ class GuardNgin_Fixes {
 		}
 		$line['message'] = 'PHP stopped during this fix.';
 		'automatic' === $by || GuardNgin_Stops::again( 'fix:' . $id ); // lane round-dies: a person wants it now.
-		$off             = get_option( self::OFF, array() );
+		$off             = get_option( GuardNgin_Fix_Log::OFF, array() );
 		self::$fresh     = false;
 		self::$line      = $line;
 		GuardNgin_Tools::$broke = 0; // lane 155
 		// Written before the work: when PHP dies, both stay, and the fix is not tried for ever.
-		self::write( $line );
+		GuardNgin_Fix_Log::write( $line );
 		$night = ! empty( $all[ $id ]['night'] );
-		$first = $night || ! empty( self::waits( $id )['first'] ); // lane slow: since when it gets no answer.
+		$first = $night || ! empty( GuardNgin_Fix_Log::waits( $id )['first'] ); // lane slow: since when it gets no answer.
 		self::stop( $id, 'failed', $line['message'], self::until( $id, $night ? 'night' : ! empty( $all[ $id ]['retry'] ) ), $first );
 		GuardNgin_Pace::$silent = false; // lane slow
 		add_filter( 'http_request_args', array( 'GuardNgin_Job', 'last' ), PHP_INT_MAX );
@@ -1009,14 +997,14 @@ class GuardNgin_Fixes {
 		if ( ! empty( $r['fresh'] ) ) {
 			// Nothing was changed, and nothing is said. The caller does it once more in another request.
 			self::$fresh = true;
-			update_option( self::OFF, $off, false );
-			update_option( self::LOG, array_values( wp_list_filter( self::log(), array( 'key' => $line['key'] ), 'NOT' ) ), false );
+			update_option( GuardNgin_Fix_Log::OFF, $off, false );
+			update_option( GuardNgin_Fix_Log::LOG, array_values( wp_list_filter( GuardNgin_Fix_Log::log(), array( 'key' => $line['key'] ), 'NOT' ) ), false );
 			return $r;
 		}
 		if ( ! empty( $r['half'] ) && GuardNgin_Standard::has( $id ) ) {
 			// lane standard: its own timer goes on with it, and end_work() writes the end.
 			unset( $r['later'] );
-			self::write( array_merge( $line, $r ) );
+			GuardNgin_Fix_Log::write( array_merge( $line, $r ) );
 			self::stop( $id, '' );
 			return $r;
 		}
@@ -1028,7 +1016,7 @@ class GuardNgin_Fixes {
 			// Counts as not working until it ends: when the next steps never come, it is not tried every night.
 			unset( $r['later'] );
 			$open = self::open_lines(); // lane slow: with the old value, when the change was made in this request.
-			self::write( array_merge( isset( $open[ $id ] ) ? $open[ $id ] : $line, $r ) );
+			GuardNgin_Fix_Log::write( array_merge( isset( $open[ $id ] ) ? $open[ $id ] : $line, $r ) );
 			self::stop( $id, 'failed', 'The test was interrupted. ' . self::AGAIN, time() + 6 * DAY_IN_SECONDS, $first );
 			GuardNgin_Breaks::after( $id, null ); // lane 155
 			GuardNgin_Schedule::go_on();
@@ -1064,7 +1052,7 @@ class GuardNgin_Fixes {
 			return; // The line stays open, and the timer does it: GuardNgin_Schedule::finish_fix().
 		}
 		unset( $line['open'] );
-		self::write( array_merge( $line, array( 'old' => null, 'new' => null ) ) );
+		GuardNgin_Fix_Log::write( array_merge( $line, array( 'old' => null, 'new' => null ) ) );
 		self::settled();
 	}
 
@@ -1082,7 +1070,7 @@ class GuardNgin_Fixes {
 				return true;
 			}
 		}
-		return GuardNgin_Schedule::is_quiet() && '' !== self::hole_first();
+		return GuardNgin_Clock::is_quiet() && '' !== self::hole_first();
 	}
 
 	/**
@@ -1172,7 +1160,7 @@ class GuardNgin_Fixes {
 		$title = self::all()[ $id ]['title'];
 		$say   = $again || $same ? array() : array( array( $title . ( $r['ok'] ? '' : '. This did not work' ), array( 'ok' => $r['ok'], 'by' => $by, 'message' => $r['message'] ) ) );
 		foreach ( $each as $n => $one ) { // lane names
-			self::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
+			GuardNgin_Fix_Log::write( array_merge( $line, $one, array( 'ok' => true, 'key' => $line['key'] . '-' . ( $n + 1 ) ) ) );
 			$say[] = array( $title, array( 'ok' => true, 'by' => $by, 'message' => $one['message'] ) );
 		}
 		if ( $r['ok'] && 'automatic' !== $by && isset( self::TEXTS[ $id ] ) ) {
@@ -1198,10 +1186,10 @@ class GuardNgin_Fixes {
 	 * @param array $log  The log, when other lines of it change too. Null = as it is.
 	 */
 	private static function end( $line, $off, $say, $log = null ) {
-		get_option( GuardNgin_Schedule::FIX_OPEN ) || update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
+		get_option( GuardNgin_Clock::FIX_OPEN ) || update_option( GuardNgin_Clock::FIX_OPEN, time(), true );
 		$line['end']  = array( 'time' => time(), 'off' => $off, 'say' => $say );
 		$line['over'] = time(); // lane solved
-		self::write( $line, $log );
+		GuardNgin_Fix_Log::write( $line, $log );
 		self::stop( $line['fix'], ...$off );
 	}
 
@@ -1212,7 +1200,7 @@ class GuardNgin_Fixes {
 	 * @param bool   $later Is this another request? Then PHP can have been killed right after one of them, and it is there already.
 	 */
 	private static function tell( $key, $later = false ) {
-		$line = current( wp_list_filter( self::log(), array( 'key' => $key ) ) );
+		$line = current( wp_list_filter( GuardNgin_Fix_Log::log(), array( 'key' => $key ) ) );
 		if ( ! $line || empty( $line['end'] ) ) {
 			return;
 		}
@@ -1225,7 +1213,7 @@ class GuardNgin_Fixes {
 		}
 		// Something between both can have changed the line.
 		unset( $line['end'] );
-		self::write( $line );
+		GuardNgin_Fix_Log::write( $line );
 		self::settled();
 	}
 
@@ -1233,7 +1221,7 @@ class GuardNgin_Fixes {
 	 * lane kill: PHP was killed after the end of a fix was written. Do what follows from it. The caller has the lock.
 	 */
 	private static function complete() {
-		foreach ( self::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( ! empty( $line['end'] ) ) {
 				self::stop( $line['fix'], ...$line['end']['off'] );
 				self::tell( $line['key'], true );
@@ -1263,7 +1251,7 @@ class GuardNgin_Fixes {
 	 */
 	public static function so_far( $message, $new ) {
 		if ( self::$line ) {
-			self::write( array_merge( self::$line, array( 'ok' => true, 'message' => $message, 'old' => array(), 'new' => $new ) ) );
+			GuardNgin_Fix_Log::write( array_merge( self::$line, array( 'ok' => true, 'message' => $message, 'old' => array(), 'new' => $new ) ) );
 		}
 	}
 
@@ -1282,10 +1270,10 @@ class GuardNgin_Fixes {
 			return true;
 		}
 		$line = array_merge( self::$line, array( 'message' => 'PHP stopped during this fix. GuardNgin tests it again in some minutes.', 'old' => $old, 'new' => $new, 'open' => 0 ) );
-		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
-		self::write( $line );
+		update_option( GuardNgin_Clock::FIX_OPEN, time(), true );
+		GuardNgin_Fix_Log::write( $line );
 		$open = self::open_lines();
-		return isset( $open[ $line['fix'] ] ) && $open[ $line['fix'] ]['new'] === $new && GuardNgin_Lock::fresh( GuardNgin_Schedule::FIX_OPEN );
+		return isset( $open[ $line['fix'] ] ) && $open[ $line['fix'] ]['new'] === $new && GuardNgin_Lock::fresh( GuardNgin_Clock::FIX_OPEN );
 	}
 
 	/**
@@ -1294,7 +1282,7 @@ class GuardNgin_Fixes {
 	 * @return array Fix => line.
 	 */
 	private static function open_lines() {
-		$log = GuardNgin_Lock::fresh( self::LOG );
+		$log = GuardNgin_Lock::fresh( GuardNgin_Fix_Log::LOG );
 		$out = array();
 		foreach ( is_array( $log ) ? $log : array() as $l ) {
 			if ( isset( $l['open'], self::FINISH[ $l['fix'] ] ) ) {
@@ -1315,7 +1303,7 @@ class GuardNgin_Fixes {
 		if ( GuardNgin_Standard::has( $id ) ) {
 			return GuardNgin_Standard::busy_with( $id );
 		}
-		foreach ( isset( self::FINISH[ $id ] ) ? self::log() : array() as $l ) {
+		foreach ( isset( self::FINISH[ $id ] ) ? GuardNgin_Fix_Log::log() : array() as $l ) {
 			if ( $l['fix'] === $id && isset( $l['open'] ) ) {
 				return true;
 			}
@@ -1355,8 +1343,8 @@ class GuardNgin_Fixes {
 			return self::close( array_merge( $line, array( 'old' => null, 'new' => null ) ), array( 'ok' => false, 'message' => 'The test stopped every time, and GuardNgin could not put the old value back. Look at ' . sprintf( self::LOOK[ $line['fix'] ], implode( ', ', $names ) ) . '. And open the website once.' ) );
 		}
 		// Again a time from which nobody disturbs this, and one try more: PHP can be killed here too.
-		update_option( GuardNgin_Schedule::FIX_OPEN, time(), true );
-		self::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );
+		update_option( GuardNgin_Clock::FIX_OPEN, time(), true );
+		GuardNgin_Fix_Log::write( array_merge( $line, array( 'open' => $tries + 1 ) ) );
 		try {
 			$r = GuardNgin_Events::own(
 				static function () use ( $line, $tries ) {
@@ -1388,16 +1376,16 @@ class GuardNgin_Fixes {
 	private static function wait( $line, $r ) {
 		$open = self::open_lines();
 		$line = isset( $open[ $line['fix'] ] ) ? $open[ $line['fix'] ] : $line;
-		self::write( array_merge( $line, array( 'open' => 0, 'waits' => true, 'message' => $r['message'] ), isset( $r['new'] ) ? array( 'new' => $r['new'] ) : array() ) );
-		update_option( GuardNgin_Schedule::FIX_OPEN, time() + $r['waits'] - GuardNgin_Schedule::FIX_TIME, true );
-		GuardNgin_Schedule::at( GuardNgin_Schedule::FIX_OPEN, time() + $r['waits'] );
+		GuardNgin_Fix_Log::write( array_merge( $line, array( 'open' => 0, 'waits' => true, 'message' => $r['message'] ), isset( $r['new'] ) ? array( 'new' => $r['new'] ) : array() ) );
+		update_option( GuardNgin_Clock::FIX_OPEN, time() + $r['waits'] - GuardNgin_Schedule::FIX_TIME, true );
+		GuardNgin_Clock::at( GuardNgin_Clock::FIX_OPEN, time() + $r['waits'] );
 		return array( 'ok' => true, 'message' => $r['message'] );
 	}
 
 	/** No line is open any more, and nothing has to follow: the mark for it goes. */
 	private static function settled() {
-		if ( get_option( GuardNgin_Schedule::FIX_OPEN ) && ! self::open_lines() && ! array_filter( array_column( self::log(), 'end' ) ) ) {
-			delete_option( GuardNgin_Schedule::FIX_OPEN );
+		if ( get_option( GuardNgin_Clock::FIX_OPEN ) && ! self::open_lines() && ! array_filter( array_column( GuardNgin_Fix_Log::log(), 'end' ) ) ) {
+			delete_option( GuardNgin_Clock::FIX_OPEN );
 		}
 	}
 
@@ -1410,12 +1398,12 @@ class GuardNgin_Fixes {
 		$history = GuardNgin_Runner::history();
 		$key     = $history && isset( end( $history )['log'] ) ? end( $history )['log'] : '';
 		$log     = array_filter(
-			self::log(),
+			GuardNgin_Fix_Log::log(),
 			static function ( $l ) use ( $id, $key ) {
 				return $l['fix'] !== $id || empty( $l['quiet'] ) || $l['key'] === $key;
 			}
 		);
-		update_option( self::LOG, array_values( $log ), false );
+		update_option( GuardNgin_Fix_Log::LOG, array_values( $log ), false );
 	}
 
 	/**
@@ -1426,7 +1414,7 @@ class GuardNgin_Fixes {
 	 * @return bool
 	 */
 	private static function has_undo( $id, $key ) {
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( $l['fix'] === $id && $l['key'] !== $key && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
 				return true;
 			}
@@ -1447,7 +1435,7 @@ class GuardNgin_Fixes {
 			return preg_replace( '~\d+ seconds?~', '', $text );
 		};
 		$last = array();
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			$last = $l['fix'] === $id && $l['key'] !== $key ? $l : $last;
 		}
 		return ! empty( $last['unsure'] ) && $same( $last['message'] ) === $same( $message );
@@ -1482,7 +1470,7 @@ class GuardNgin_Fixes {
 	 * @return string "module:step". Empty = no point has it now.
 	 */
 	private static function part_of( $id ) {
-		foreach ( GuardNgin_Runner::results() as $module => $r ) {
+		foreach ( GuardNgin_Results::results() as $module => $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				if ( isset( $i['fix'] ) && $id === $i['fix'] ) {
 					return $module . ( empty( $i['step'] ) ? '' : ':' . $i['step'] );
@@ -1499,7 +1487,7 @@ class GuardNgin_Fixes {
 	 * @return string "module:step". Empty = nobody knows: a line from before 1.5.17.
 	 */
 	public static function part( $key ) {
-		foreach ( self::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( $line['key'] === $key ) {
 				return isset( $line['part'] ) ? $line['part'] : '';
 			}
@@ -1550,7 +1538,7 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	private static function confirm( $logins ) {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$list = (array) GuardNgin_Settings::get( 'approved_admins' );
@@ -1576,7 +1564,7 @@ class GuardNgin_Fixes {
 		$one = 1 === count( $logins );
 		$who = implode( ', ', $logins );
 		// Without an old value version 1.2 says that it cannot undo this line. It would stop at a list of names.
-		self::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => $one ? array() : null, 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
+		GuardNgin_Fix_Log::write( array_merge( $line, array( 'ok' => true, 'message' => $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ), 'old' => $one ? array() : null, 'new' => array( 'login' => $one ? $logins[0] : $logins ) ) ) );
 		GuardNgin_Events::add( 'user', 'known-admin', $odd ? 'urgent' : 'info', $self ? 'An administrator confirmed their own account as known' : ( $one ? 'An administrator was confirmed as known' : 'Administrators were confirmed as known: ' . count( $logins ) ), array( 'login' => $who, 'by' => $line['by'] ) );
 		self::changed_now();
 		return array( 'ok' => true, 'message' => 'Saved. ' . $who . ( $one ? ' is a known administrator now.' : ' are known administrators now.' ) . ' Undo is in History.' );
@@ -1606,7 +1594,7 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	public static function accept_changes( $seen ) {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$item = self::changes();
@@ -1632,7 +1620,7 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	public static function repaired( $module, $id, $mark ) {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$sign = GuardNgin_Runner::close( $module, $id, $mark );
@@ -1665,7 +1653,7 @@ class GuardNgin_Fixes {
 	 * @return array ok, message.
 	 */
 	public static function drop_names() {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$out  = self::droppable();
@@ -1731,9 +1719,9 @@ class GuardNgin_Fixes {
 		// lane kill
 		$class = GuardNgin_Runner::load( 'security' );
 		foreach ( $class::admins() as $i ) {
-			'security-admins' === $i['id'] && GuardNgin_Runner::replace( 'security', $i );
+			'security-admins' === $i['id'] && GuardNgin_Results::replace( 'security', $i );
 		}
-		GuardNgin_Runner::replace( 'hacked', self::changes() );
+		GuardNgin_Results::replace( 'hacked', self::changes() );
 	}
 
 	/**
@@ -1747,23 +1735,6 @@ class GuardNgin_Fixes {
 	}
 
 	/**
-	 * Add a line to the log, or replace the line with the same key.
-	 *
-	 * @param array $line Line.
-	 * @param array $log  The log, when other lines of it change too.
-	 */
-	private static function write( $line, $log = null ) {
-		$log = null === $log ? self::log() : $log;
-		$n   = array_search( $line['key'], array_column( $log, 'key' ), true );
-		if ( false === $n ) {
-			$log[] = $line;
-		} else {
-			$log[ $n ] = $line;
-		}
-		update_option( self::LOG, array_values( array_slice( $log, -self::MAX ) ), false );
-	}
-
-	/**
 	 * The timer brought a fix to its end. Its line in the log says how it went, also when PHP was killed during the click:
 	 * then nobody could write that, and there would be no Undo.
 	 *
@@ -1774,7 +1745,7 @@ class GuardNgin_Fixes {
 	 * @param bool   $night   lane 156: when it did not work, the next night tries it again, for a week.
 	 */
 	public static function finish( $id, $ok, $message, $new = null, $night = false ) {
-		$log = self::log();
+		$log = GuardNgin_Fix_Log::log();
 		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
 			if ( $id === $log[ $n ]['fix'] ) {
 				if ( ! $log[ $n ]['undone'] ) {
@@ -1806,7 +1777,7 @@ class GuardNgin_Fixes {
 	 * @param bool   $undo The work was the Undo of this line.
 	 */
 	public static function end_work( $key, $r, $undo ) {
-		foreach ( self::log() as $n => $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $n => $line ) {
 			if ( $line['key'] !== $key ) {
 				continue;
 			}
@@ -1835,7 +1806,7 @@ class GuardNgin_Fixes {
 				self::$before = null;
 				$r            = self::put_back( $key );
 				if ( ! $r['ok'] && null !== self::$before ) {
-					update_option( self::OFF, self::$before, false ); // Nothing was taken back, so nothing is remembered.
+					update_option( GuardNgin_Fix_Log::OFF, self::$before, false ); // Nothing was taken back, so nothing is remembered.
 				}
 				return $r;
 			},
@@ -1871,9 +1842,9 @@ class GuardNgin_Fixes {
 	 */
 	public static function broke_off( $id, $why ) {
 		$message = $why . ' ' . self::AGAIN;
-		foreach ( self::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( ! empty( $l['half'] ) && $l['fix'] === $id ) {
-				self::write( array( 'message' => $message ) + array_diff_key( $l, array( 'half' => 1 ) ) );
+				GuardNgin_Fix_Log::write( array( 'message' => $message ) + array_diff_key( $l, array( 'half' => 1 ) ) );
 				self::stop( $id, 'failed', $message, time() + 6 * DAY_IN_SECONDS );
 			}
 		}
@@ -1926,7 +1897,7 @@ class GuardNgin_Fixes {
 		if ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
-		$log = self::log();
+		$log = GuardNgin_Fix_Log::log();
 		$all = self::all();
 		foreach ( $log as $n => $line ) {
 			if ( $line['key'] !== $key ) {
@@ -1944,7 +1915,7 @@ class GuardNgin_Fixes {
 			}
 			// lane kill: a person does not want this. That is written before the first change: when PHP is killed in the middle, GuardNgin would
 			// do it again by itself. Not for the names: each of them has its turn only once, and the others still get another one.
-			$off = get_option( self::OFF, array() );
+			$off = get_option( GuardNgin_Fix_Log::OFF, array() );
 			foreach ( GuardNgin_Names::FIX === $line['fix'] ? array() : ( in_array( $line['fix'], self::HTTPS, true ) ? self::HTTPS : array( $line['fix'] ) ) as $id ) {
 				self::stop( $id, 'undone' );
 			}
@@ -2150,7 +2121,7 @@ class GuardNgin_Fixes {
 	 */
 	private static function undone( $n, $message, $log = null ) {
 		if ( null === $log ) {
-			$log = self::log();
+			$log = GuardNgin_Fix_Log::log();
 			if ( ! empty( $log[ $n ]['undone'] ) ) {
 				return array( 'ok' => true, 'message' => $message ); // lane undo-end: taken_back() wrote it down already, right before the copy went.
 			}
@@ -2172,11 +2143,11 @@ class GuardNgin_Fixes {
 	 * @param int    $time When was the change?
 	 */
 	public static function not_back( $id, $time ) {
-		$log = self::log();
+		$log = GuardNgin_Fix_Log::log();
 		foreach ( array_reverse( array_keys( $log ) ) as $n ) {
 			if ( $id === $log[ $n ]['fix'] && $log[ $n ]['undone'] && abs( $log[ $n ]['time'] - $time ) <= 5 * MINUTE_IN_SECONDS ) {
 				$log[ $n ]['undone'] = 0;
-				update_option( self::LOG, $log, false );
+				update_option( GuardNgin_Fix_Log::LOG, $log, false );
 				return;
 			}
 		}
@@ -2191,7 +2162,7 @@ class GuardNgin_Fixes {
 	 * @return array ok, message, key of the line in History.
 	 */
 	public static function meant( $slug, $mark, $why ) {
-		if ( GuardNgin_Runner::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_user_logged_in() && ! GuardNgin_Settings::may_change() ) ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$r = GuardNgin_Clean_Moved::confirm( $slug, $mark, $why );
@@ -2199,7 +2170,7 @@ class GuardNgin_Fixes {
 			return $r;
 		}
 		$line = array_merge( self::line( GuardNgin_Clean_Moved::MEANT ), array( 'ok' => true, 'message' => $r['say'], 'old' => array(), 'new' => $r['new'] ) );
-		self::write( $line );
+		GuardNgin_Fix_Log::write( $line );
 		GuardNgin_Events::add( 'fix', $line['fix'], 'info', self::all()[ $line['fix'] ]['title'], array( 'ok' => true, 'by' => $line['by'], 'message' => $r['say'] ) );
 		return array( 'ok' => true, 'message' => $r['message'], 'key' => $line['key'] );
 	}
@@ -2210,7 +2181,7 @@ class GuardNgin_Fixes {
 	 * @param string $key Key of the line.
 	 */
 	public static function taken_back( $key ) {
-		$n = array_search( $key, array_column( self::log(), 'key' ), true );
+		$n = array_search( $key, array_column( GuardNgin_Fix_Log::log(), 'key' ), true );
 		false === $n || self::undone( $n, '' );
 	}
 
@@ -2279,7 +2250,7 @@ class GuardNgin_Fixes {
 				$out[ $file ] = max( isset( $out[ $file ] ) ? $out[ $file ] : 0, $time + self::KEPT );
 			}
 		};
-		foreach ( self::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( ! $line['ok'] || $line['undone'] ) {
 				continue;
 			}
@@ -2310,14 +2281,9 @@ class GuardNgin_Fixes {
 	}
 	// end of lane 156.
 
-	/**
-	 * Fixes done, oldest first.
-	 *
-	 * @return array
-	 */
+	/** The old name of GuardNgin_Fix_Log::log(). */
 	public static function log() {
-		$log = get_option( self::LOG, array() );
-		return is_array( $log ) ? $log : array();
+		return GuardNgin_Fix_Log::log();
 	}
 
 	/**
@@ -2376,7 +2342,7 @@ class GuardNgin_Fixes {
 			return array( 'ok' => false, 'message' => 'WP Rocket is not active.' );
 		}
 		// Saved pages link these files. When PHP stops half-way, a later request clears the pages: GuardNgin_Schedule::finish_clearing().
-		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		update_option( GuardNgin_Clock::CLEARING, time() . '|0', true );
 		self::rocket_pages();
 		if ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'do_remove_static_resources' ) ) {
 			ET_Core_PageResource::do_remove_static_resources( 'all', 'all' );
@@ -2389,7 +2355,7 @@ class GuardNgin_Fixes {
 		$lost = $look && GuardNgin_Job::left() > 12 && self::lost_file();
 		// Seen on a real website: saved pages named files that were gone. Without them a page has no look, and each one costs seconds.
 		$lost && self::rocket_pages();
-		delete_option( GuardNgin_Schedule::CLEARING );
+		delete_option( GuardNgin_Clock::CLEARING );
 		return array( 'ok' => true, 'message' => 'The cache is cleared. It fills again by itself.' . ( $lost ? ' The new home page named a file that was not there, so the saved pages were cleared once more.' : '' ) );
 	}
 
@@ -2855,7 +2821,6 @@ class GuardNgin_Fixes {
 
 	/** lane backup: old backup files. Only old_backups() starts this. @return array */
 	private static function do_backup_old_files() {
-		GuardNgin_Runner::load( 'backup' );
 		return GuardNgin_Backup_Old::delete();
 	}
 
@@ -2905,8 +2870,7 @@ class GuardNgin_Fixes {
 		if ( ! $list ) {
 			return array( 'ok' => false, 'message' => 'GuardNgin found no empty leftover files. Nothing was deleted.', 'later' => true );
 		}
-		GuardNgin_Runner::load( 'backup' );
-		if ( GuardNgin_Check_Backup::last_complete() < time() - 40 * DAY_IN_SECONDS ) {
+		if ( GuardNgin_Backup_Known::last_complete() < time() - 40 * DAY_IN_SECONDS ) {
 			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so nothing was deleted.', 'later' => true );
 		}
 		$gone = array();

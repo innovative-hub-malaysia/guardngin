@@ -718,6 +718,52 @@ group( 'update: WordPress installs GuardNgin, and its page goes away last', stat
 	$GLOBALS['hooks']   = array();
 } );
 
+group( 'update: the door for a new version', static function () {
+	if ( ! class_exists( 'Plugin_Upgrader', false ) ) {
+		// What WordPress asks on its way, in its order. $GLOBALS['upgrade']: what bulk_upgrade() gives back for a plugin, or null = as the last filter says.
+		eval( 'class WP_Ajax_Upgrader_Skin { public $e; public function get_errors() { return $this->e ? $this->e : new WP_Error(); } }
+			class Plugin_Upgrader {
+				private $skin;
+				public function __construct( $skin ) { $this->skin = $skin; }
+				public function bulk_upgrade( $names, $args ) {
+					echo "noise";
+					$out = array();
+					foreach ( array_merge( array( "other/other.php" ), $names ) as $name ) {
+						$extra = apply_filters( "upgrader_package_options", array( "hook_extra" => array( "plugin" => $name, "temp_backup" => array( 1 ) ) ) )["hook_extra"];
+						$file  = apply_filters( "upgrader_pre_download", false, "https://x", $this, $extra );
+						$from  = apply_filters( "upgrader_source_selection", "/tmp/$name/", "", $this, $extra );
+						$GLOBALS["upgraded"][ $name ] = array( isset( $extra["temp_backup"] ), $file, is_wp_error( $from ) ? "stopped" : $from );
+						$this->skin->e = is_wp_error( $from ) ? $from : ( $GLOBALS["upgrade"] instanceof WP_Error ? $GLOBALS["upgrade"] : null );
+						$out[ $name ]  = $this->skin->e || false === $GLOBALS["upgrade"] ? false : array( "destination" => "x" );
+					}
+					return $out;
+				}
+			}' );
+	}
+	$go = static function ( $upgrade, $last = null ) {
+		$GLOBALS['upgrade']  = $upgrade;
+		$GLOBALS['upgraded'] = array();
+		ob_start();
+		$why = GuardNgin_Install::update( 'plugin', 'one/one.php', '/new.zip', $last ? $last : static function ( $source ) {
+			return $source;
+		} );
+		return array( $why, ob_get_clean() );
+	};
+	$GLOBALS['hooks'] = array();
+	same( 'door: it works, and WordPress says nothing on the page', array( '', '' ), $go( null ) );
+	same( 'door: our zip and no second backup, only for this one plugin', array( 'other/other.php' => array( true, false, '/tmp/other/other.php/' ), 'one/one.php' => array( false, '/new.zip', '/tmp/one/one.php/' ) ), $GLOBALS['upgraded'] );
+	same( 'door: no filter stays', array(), array_filter( array_map( static function ( $h ) {
+		return array_filter( $h );
+	}, $GLOBALS['hooks'] ) ) );
+	same( 'door: what the caller finds in the new folder stops it', array( 'the old folder cannot be moved', '' ), $go( null, static function () {
+		return new WP_Error( 'guardngin_move', 'the old folder cannot be moved.' );
+	} ) );
+	same( 'door: the reason of WordPress', 'Could not copy file. one.php', $go( new WP_Error( 'copy_failed', 'Could not copy file. ' . ABSPATH . 'wp-content/one.php' ) )[0] );
+	same( 'door: the reason in the data', 'This needs PHP 9', $go( new WP_Error( 'x', 'The package could not be installed.', 'This needs PHP 9.' ) )[0] );
+	same( 'door: no reason', 'WordPress could not install it', $go( false )[0] );
+	$GLOBALS['hooks'] = array();
+} );
+
 group( 'update: nobody rests while the website is closed', static function () {
 	// join 1517
 	$GLOBALS['options'] = array();

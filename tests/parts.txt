@@ -1,12 +1,15 @@
 # The floors of GuardNgin, the lowest one first. A file may use the floors below it and its own one, and never one above. test-arrows.php compares.
 # A new file: write it into the lowest floor where it still needs nobody from above.
 
-[ground: base questions, locks, notes, the doors. Everybody asks it, and it asks nobody above]
+[ground: base questions, locks, notes, the doors. Everybody asks it. It should ask nobody above: known-arrows.txt has the lines where it still does]
+includes/class-guardngin-clock.php
 includes/class-guardngin-attribute.php
 includes/class-guardngin-copies.php
 includes/class-guardngin-edit-links.php
 includes/class-guardngin-events.php
+includes/class-guardngin-fix-log.php
 includes/class-guardngin-htaccess.php
+includes/class-guardngin-install.php
 includes/class-guardngin-job.php
 includes/class-guardngin-lock.php
 includes/class-guardngin-own-visit.php
@@ -14,9 +17,11 @@ includes/class-guardngin-pace.php
 includes/class-guardngin-pack.php
 includes/class-guardngin-plugin-list.php
 includes/class-guardngin-quiet.php
+includes/class-guardngin-results.php
 includes/class-guardngin-sealed.php
 includes/class-guardngin-settings.php
 includes/class-guardngin-sight.php
+includes/class-guardngin-site.php
 includes/class-guardngin-steps.php
 includes/class-guardngin-stops.php
 includes/class-guardngin-text.php
@@ -38,6 +43,7 @@ includes/class-guardngin-watch.php
 [look: looks at the website, for the checks and the repairs. Some files change a little too: that stands in known-doors.txt]
 includes/class-guardngin-ad-links.php
 includes/class-guardngin-aios-copies.php
+includes/class-guardngin-backup-known.php
 includes/class-guardngin-backup-look.php
 includes/class-guardngin-backup-names.php
 includes/class-guardngin-below.php
@@ -46,6 +52,7 @@ includes/class-guardngin-clean-look.php
 includes/class-guardngin-clean-proof.php
 includes/class-guardngin-comments.php
 includes/class-guardngin-divitest.php
+includes/class-guardngin-errors-known.php
 includes/class-guardngin-found-image.php
 includes/class-guardngin-goes-set.php
 includes/class-guardngin-goes-use.php

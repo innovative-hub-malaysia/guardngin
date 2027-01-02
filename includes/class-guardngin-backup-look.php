@@ -15,6 +15,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Backup_Look
  */
@@ -60,7 +63,7 @@ class GuardNgin_Backup_Look {
 	 * @return array|null
 	 */
 	public static function run( $job ) {
-		$last = GuardNgin_Check_Backup::last_complete();
+		$last = GuardNgin_Backup_Known::last_complete();
 		$seen = get_option( self::STATE );
 		if ( $last && ! $job->data && GuardNgin_Runner::$timed && is_array( $seen ) && $seen['time'] === $last && $seen['at'] > time() - self::DAYS * DAY_IN_SECONDS ) {
 			$items = array_values( wp_list_filter( $seen['items'], array( 'id' => 'backup-opens' ) ) ); // Before 1.7.3 another point was kept with it.
@@ -69,12 +72,12 @@ class GuardNgin_Backup_Look {
 			if ( null === $items ) {
 				return null;
 			}
-			if ( $items && ! GuardNgin_Runner::readonly() ) {
+			if ( $items && ! GuardNgin_Site::readonly() ) {
 				update_option( self::STATE, array( 'time' => $last, 'at' => time(), 'items' => $items ), false );
 			}
 		}
 		// lane whole: nobody knows yet whether files are missing in it. The step before can also end before it has begun with that.
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$half = GuardNgin_Backup_Names::is_at( $last ) || ! empty( $sets[ $last ]['names']['open'] );
 		foreach ( $items as $n => $i ) {
 			if ( 'backup-opens' === $i['id'] ) {
@@ -105,7 +108,7 @@ class GuardNgin_Backup_Look {
 	 * @param array $new Path => what is wrong.
 	 */
 	private static function remember( $new ) {
-		if ( ! $new || GuardNgin_Runner::readonly() ) {
+		if ( ! $new || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$all = get_option( self::FILES );
@@ -128,7 +131,7 @@ class GuardNgin_Backup_Look {
 	 */
 	public static function all( $job ) {
 		$start = microtime( true );
-		if ( GuardNgin_Runner::readonly() || GuardNgin_Backup_New::is_running() || ! self::can() ) {
+		if ( GuardNgin_Site::readonly() || GuardNgin_Backup_New::is_running() || ! self::can() ) {
 			return array();
 		}
 		$job->data += array( 'spent' => 0, 'file' => '', 'at' => array(), 'list' => 1 );
@@ -200,7 +203,7 @@ class GuardNgin_Backup_Look {
 	 */
 	private static function open( $job ) {
 		$t    = 'GuardNgin_Tools';
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$good = array_keys( array_filter( wp_list_pluck( $sets, 'complete' ) ) );
 		if ( ! $good || array_filter( wp_list_pluck( $sets, 'dark' ) ) || ! self::can() ) {
 			return array(); // backup-complete says that there is none. The runner says what could not be read.

@@ -8,6 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Editor_Off
  */
@@ -30,7 +32,7 @@ class GuardNgin_Editor_Off {
 		if ( is_multisite() && ! is_main_site() ) {
 			return $t::item( 'security-file-edit', 'ask', 'Files can be edited in wp-admin', 'The main website of this network turns it off for all of them, when GuardNgin is on there.' );
 		}
-		$off = GuardNgin_Fixes::off( GuardNgin_Editor::FIX );
+		$off = GuardNgin_Fix_Log::off( GuardNgin_Editor::FIX );
 		if ( $off && 'undone' === $off['why'] ) {
 			return $t::item( 'security-file-edit', 'info', 'Files can be edited in wp-admin, as somebody wanted', 'GuardNgin had turned it off, and somebody took that back.' );
 		}

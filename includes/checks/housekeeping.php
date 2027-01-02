@@ -7,6 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+require_once dirname( __DIR__ ) . '/class-guardngin-fix-log.php';
+
 // In the request that updates GuardNgin, guardngin_load_checks() is still the one of the version before.
 require_once dirname( __DIR__ ) . '/class-guardngin-leftovers.php';
 require_once dirname( __DIR__ ) . '/class-guardngin-clean.php'; // lane clean: also in the request that updates GuardNgin.
@@ -511,7 +514,7 @@ class GuardNgin_Check_Housekeeping {
 	 * @return bool
 	 */
 	private static function changed_since( $time ) {
-		foreach ( GuardNgin_Fixes::log() as $l ) {
+		foreach ( GuardNgin_Fix_Log::log() as $l ) {
 			if ( 'innodb' === $l['fix'] && $l['ok'] && $l['time'] >= $time ) {
 				return true;
 			}
@@ -567,10 +570,10 @@ class GuardNgin_Check_Housekeeping {
 		$before = $new ? null : $before;
 		$jump   = is_array( $before ) && $before['size'] > 5 * MB_IN_BYTES && $size > 1.5 * $before['size'];
 		$out[]  = $t::item( 'house-db-size', $jump ? 'ask' : 'ok', 'Database: ' . $t::mb( $size ), ( $jump ? 'It was ' . $t::mb( $before['size'] ) . ' on ' . wp_date( 'Y-m-d', $before['time'] ) . '. Find out what grows. ' : '' ) . ( $new ? 'Tables have another type now and need more space for the same data, so the comparison starts again. ' : '' ) . 'Biggest: ' . implode( ', ', $big ) . '. Free space inside: ' . $t::mb( $free ) . '.' . ( $own < MB_IN_BYTES ? '' : ' Not counted: ' . $t::mb( $own ) . ' of GuardNgin itself' . ( $undo > $own / 2 ? ', most of it copies for Undo. They go after 30 days' : '' ) . '.' ) );
-		if ( ! GuardNgin_Runner::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
+		if ( ! GuardNgin_Site::readonly() && ( ! is_array( $before ) || $before['time'] < time() - 20 * DAY_IN_SECONDS ) ) {
 			update_option( self::SIZE, array( 'time' => time(), 'size' => $size, 'isam' => $old ), false );
 		}
-		if ( ! GuardNgin_Runner::readonly() && ! GuardNgin_Again::$now ) {
+		if ( ! GuardNgin_Site::readonly() && ! GuardNgin_Again::$now ) {
 			GuardNgin_Tidy::own( $rows ); // lane missing
 		}
 		$isam = GuardNgin_Tidy::tables( $rows );

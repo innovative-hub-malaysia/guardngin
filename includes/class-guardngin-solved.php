@@ -15,6 +15,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Solved
  */
@@ -51,7 +55,7 @@ class GuardNgin_Solved {
 		if ( $unit ) {
 			$out = array_fill_keys( array_keys( self::LISTS, $unit['kind'], true ), true );
 		}
-		foreach ( GuardNgin_Runner::whole( get_option( GuardNgin_Runner::RESULTS, array() ) ) as $r ) {
+		foreach ( GuardNgin_Results::whole( get_option( GuardNgin_Results::RESULTS, array() ) ) as $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				if ( $fix === $i['fix'] || ( $unit && isset( $i['fixes'] ) && in_array( GuardNgin_Goes::FIX . $slug, (array) $i['fixes'], true ) ) ) {
 					$out[ $i['id'] ] = true;
@@ -91,7 +95,7 @@ class GuardNgin_Solved {
 	 * @return array Line of the log, empty = none.
 	 */
 	private static function newest( $id ) {
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( isset( $line['points'] ) && in_array( $id, $line['points'], true ) && '' !== self::state( $line ) ) {
 				return $line;
 			}
@@ -117,10 +121,10 @@ class GuardNgin_Solved {
 	 */
 	public static function tests( $id ) {
 		$going = GuardNgin_Steps::going( false ); // This is asked for each point of a page, so it costs one question to the database at most.
-		if ( '' === $going && ! get_option( GuardNgin_Schedule::FIX_OPEN ) ) {
+		if ( '' === $going && ! get_option( GuardNgin_Clock::FIX_OPEN ) ) {
 			return false;
 		}
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( isset( $line['points'] ) && ! $line['undone'] && in_array( $id, $line['points'], true ) && ( isset( $line['open'] ) || $going === $line['fix'] ) ) {
 				return true;
 			}
@@ -137,7 +141,7 @@ class GuardNgin_Solved {
 	 */
 	public static function held( $gone, $held = array() ) {
 		$items = array();
-		foreach ( $gone ? GuardNgin_Runner::results() : array() as $r ) {
+		foreach ( $gone ? GuardNgin_Results::results() : array() as $r ) {
 			$items += array_column( $r['items'], null, 'id' );
 		}
 		$goes = array(); // What GuardNgin still has to delete.
@@ -241,7 +245,7 @@ class GuardNgin_Solved {
 				return self::OTHER; // At least one of them was deleted by somebody else.
 			}
 		}
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( self::over( $line ) <= $since || 'good' !== self::state( $line ) ) {
 				continue;
 			}
@@ -316,7 +320,7 @@ class GuardNgin_Solved {
 	 */
 	private static function deleted( $id, $since ) {
 		$jobs = get_option( GuardNgin_Clean::JOBS );
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			$key = isset( $line['new']['job'] ) ? (string) $line['new']['job'] : '';
 			if ( '' === $key || empty( $jobs[ $key ] ) || ! empty( $jobs[ $key ]['moved'] ) || self::over( $line ) <= $since || 'good' !== self::state( $line ) ) {
 				continue;

@@ -191,7 +191,7 @@ if ( class_exists( 'GuardNgin_Vault_Install', false ) ) {
 /** The first step of a fix, for a test that lets PHP die in the second one. */
 class Vault_Fixes extends GuardNgin_Fixes {
 	public static function __callStatic( $name, $args ) {
-		return vault_call( 'GuardNgin_Fixes', $name, ...$args );
+		return vault_call( method_exists( 'GuardNgin_Fixes', $name ) ? 'GuardNgin_Fixes' : 'GuardNgin_Fix_Log', $name, ...$args );
 	}
 }
 

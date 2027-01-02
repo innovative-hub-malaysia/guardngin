@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Job
  */
@@ -308,7 +310,7 @@ class GuardNgin_Job {
 	 * @return array
 	 */
 	private static function all() {
-		$all = GuardNgin_Runner::readonly() ? self::$memory : GuardNgin_Lock::fresh( self::OPTION, array() );
+		$all = GuardNgin_Site::readonly() ? self::$memory : GuardNgin_Lock::fresh( self::OPTION, array() );
 		return is_array( $all ) ? $all : array();
 	}
 
@@ -318,7 +320,7 @@ class GuardNgin_Job {
 	 * @param array $all Jobs.
 	 */
 	private static function store( $all ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			self::$memory = $all;
 		} else {
 			update_option( self::OPTION, $all, false );

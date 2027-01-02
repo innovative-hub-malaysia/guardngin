@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 // uninstall.php loads this class without the others.
 require_once __DIR__ . '/class-guardngin-sight.php';
 require_once __DIR__ . '/class-guardngin-logs.php'; // lane log
@@ -171,7 +173,7 @@ class GuardNgin_Htaccess {
 	 * @return bool False = somebody wrote into the old file in the meantime. Then the change went back.
 	 */
 	public static function hold() {
-		if ( self::$mine && null !== self::lost() ) {
+		if ( self::$mine && null !== self::lost( self::stuck_file() ) ) {
 			self::end();
 			return false;
 		}
@@ -365,7 +367,7 @@ class GuardNgin_Htaccess {
 			}
 		);
 		$key = md5( implode( "\n", $lines ) );
-		if ( null !== $is && ! GuardNgin_Runner::readonly() ) {
+		if ( null !== $is && ! GuardNgin_Site::readonly() ) {
 			$all[ $key ] = array( time(), $is );
 			update_option( self::TRIED, $all, false );
 		}
@@ -538,7 +540,7 @@ class GuardNgin_Htaccess {
 	 *
 	 * @return bool
 	 */
-	private static function is_able() {
+	public static function is_able() {
 		$need = array( 'file_get_contents', 'file_put_contents', 'fopen', 'flock', 'chmod', 'rename', 'unlink', 'stat', 'is_link', 'fileperms', 'fileowner', 'filegroup', 'base64_encode', 'base64_decode' );
 		return array_filter( $need, 'function_exists' ) === $need;
 	}
@@ -621,7 +623,7 @@ class GuardNgin_Htaccess {
 		}
 		// The same process still has the old content, and nobody has written into the file that is gone now.
 		$keep = self::kept();
-		if ( ! $keep || $keep['key'] !== self::$mine || null !== self::lost() ) {
+		if ( ! $keep || $keep['key'] !== self::$mine || null !== self::lost( $keep['file'] ) ) {
 			return self::stop( 'busy' );
 		}
 		self::forget( $keep );
@@ -782,6 +784,7 @@ class GuardNgin_Htaccess {
 			$h && fclose( $h );
 			return false;
 		}
+		$done = false;
 		if ( null !== $text ) {
 			$ok = self::write( $tmp, $text, 0600 ) && file_get_contents( $tmp ) === $text && @chmod( $tmp, $h ? fileperms( $file ) & 0777 : 0644 );
 			// A file with another owner is one that the server may refuse, or that its owner cannot change any more.
@@ -792,17 +795,19 @@ class GuardNgin_Htaccess {
 					// Before the step: PHP can stop right after it.
 					self::$wrote = array( 'file' => $file, 'was' => $expect, 'sum' => md5( $text ), 'set' => self::set( $file, $expect, $text ) );
 				}
-				if ( ! @rename( $tmp, $file ) && $mine ) {
+				$done = @rename( $tmp, $file );
+				if ( ! $done && $mine ) {
 					self::$wrote = array();
 				}
 			}
 			is_file( $tmp ) && @unlink( $tmp );
 		} elseif ( self::read( $file ) === $expect && null !== $expect ) {
-			@unlink( $file );
+			$done = @unlink( $file );
 		}
 		if ( $h ) {
 			flock( $h, LOCK_UN );
-			self::$old = array( $h, $expect );
+			self::$old = array( $h, $expect, $file );
+			$done || self::shut(); // The file is still the same one: what is in it now was not written into an old one.
 		}
 		// phpcs:enable
 		return self::read( $file ) === $text;
@@ -811,10 +816,11 @@ class GuardNgin_Htaccess {
 	/**
 	 * What another program wrote into the old file, after the new one had taken its place.
 	 *
+	 * @param string $file The file that is asked about. put() also writes other ones.
 	 * @return string|null Null = nothing.
 	 */
-	private static function lost() {
-		if ( ! self::$old ) {
+	private static function lost( $file ) {
+		if ( ! self::$old || self::$old[2] !== $file ) {
 			return null;
 		}
 		rewind( self::$old[0] );
@@ -858,7 +864,7 @@ class GuardNgin_Htaccess {
 	 */
 	public static function stuck() {
 		$keep = self::kept();
-		if ( ! $keep || GuardNgin_Runner::readonly() ) {
+		if ( ! $keep || GuardNgin_Site::readonly() ) {
 			return (bool) $keep;
 		}
 		return isset( $keep['next'] ) || ( $keep['time'] < self::now() - self::WAIT && ! GuardNgin_Steps::holds( $keep['key'] ) ) ? ! self::back() : true;
@@ -875,7 +881,7 @@ class GuardNgin_Htaccess {
 			return true;
 		}
 		$was  = null === $keep['was'] ? null : base64_decode( $keep['was'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
-		$lost = self::lost();
+		$lost = self::lost( $keep['file'] );
 		$now  = self::read( $keep['file'] );
 		$goal = null !== $lost && is_string( $now ) && md5( $now ) === $keep['sum'] ? $lost : self::before( array( 'was' => $was ) + $keep, $now );
 		// A file that was there before is never deleted.

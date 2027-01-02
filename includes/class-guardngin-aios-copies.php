@@ -11,6 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Aios_Copies
  */
@@ -46,7 +49,7 @@ class GuardNgin_Aios_Copies {
 			if ( ! $files ) {
 				continue;
 			}
-			GuardNgin_Runner::readonly() || self::sweep( $name );
+			GuardNgin_Site::readonly() || self::sweep( $name );
 			$is = self::opens( $name, $files );
 			if ( null === $is ) {
 				$dark[] = 'wp-content/' . $name;
@@ -134,7 +137,7 @@ class GuardNgin_Aios_Copies {
 		}
 		if ( ! $all ) {
 			// Only PHP files there. A small file of its own shows whether the folder is open.
-			$file = GuardNgin_Runner::readonly() ? '' : self::own( $name, 'test' );
+			$file = GuardNgin_Site::readonly() ? '' : self::own( $name, 'test' );
 			if ( '' === $file ) {
 				return null;
 			}
@@ -267,7 +270,7 @@ class GuardNgin_Aios_Copies {
 		if ( $in ) {
 			// The point about the copy of wp-config.php looks at the same folder.
 			foreach ( call_user_func( array( GuardNgin_Runner::load( 'security' ), 'config_copy' ) ) as $item ) {
-				GuardNgin_Runner::replace( 'security', $item );
+				GuardNgin_Results::replace( 'security', $item );
 			}
 		}
 		return array( 'ok' => (bool) $in, 'message' => trim( $say ) ) + ( $in ? array( 'old' => array(), 'new' => array( 'folders' => $in ) ) : array() ) + ( $wait ? array( 'later' => true, 'unsure' => true /* lane slow */ ) : array() );

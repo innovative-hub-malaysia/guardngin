@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Headers
  */
@@ -392,7 +395,7 @@ class GuardNgin_Headers {
 	 * @param array $new Key => time, 0 = forget.
 	 */
 	private static function remember( $new ) {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			$all = get_option( self::STATE );
 			update_option( self::STATE, array_filter( array_merge( is_array( $all ) ? $all : array(), $new ) ), false );
 		}
@@ -530,7 +533,7 @@ class GuardNgin_Headers {
 		if ( ! self::shows_php( $home ) ) {
 			return $t::item( 'security-php-version', 'ok', 'The website does not show its PHP version', $here['php'] ? 'GuardNgin takes it out of every answer, with two lines in the file .htaccess.' : '' );
 		}
-		$off = GuardNgin_Fixes::off( 'hide-php' );
+		$off = GuardNgin_Fix_Log::off( 'hide-php' );
 		$why = $here['php'] ? 'GuardNgin has lines against it in the file .htaccess, but the server does not follow them.' : ( $no ? $no : ( $off && 'failed' === $off['why'] ? $off['message'] : '' ) );
 		if ( $why ) {
 			return $t::item( 'security-php-version', 'ask', 'The website shows its PHP version', $why . ' Ask the hosting company to switch off "expose_php" in the settings of PHP.' );
@@ -571,7 +574,7 @@ class GuardNgin_Headers {
 			if ( $wait ) {
 				return $t::item( 'security-hsts', 'info', 'HSTS is not on yet', $what . 'GuardNgin does not switch it on now: ' . $wait );
 			}
-			$off = GuardNgin_Fixes::off( 'hsts' );
+			$off = GuardNgin_Fix_Log::off( 'hsts' );
 			if ( ! $no && $off && 'failed' === $off['why'] && 0 === strpos( $off['message'], self::UNSAFE ) ) {
 				return $t::item( 'security-hsts', 'info', 'This server does not let GuardNgin switch HSTS on safely', $what . self::UNSAFE . ' So GuardNgin leaves it off. The website works without it.' );
 			}
@@ -605,7 +608,7 @@ class GuardNgin_Headers {
 		}
 		$wait = self::not_ready( $home );
 		$due  = self::due( $age ); // A problem of now has moved it.
-		$off  = GuardNgin_Fixes::off( 'hsts' );
+		$off  = GuardNgin_Fix_Log::off( 'hsts' );
 		$why  = $wait ? $wait : ( $no ? $no : ( $off && 'failed' === $off['why'] ? $off['message'] : '' ) );
 		if ( $due > time() || $why ) {
 			return $t::item( 'security-hsts', 'ok', $say, $what . 'GuardNgin makes it longer after ' . wp_date( 'Y-m-d', max( $due, time() ) ) . ', when there is no problem.' . ( $why ? ' Now there is one: ' . $why : '' ) );

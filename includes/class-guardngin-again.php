@@ -73,7 +73,7 @@ class GuardNgin_Again {
 		guardngin_load_checks();
 		$done = get_option( self::OPTION, array() );
 		$out  = array();
-		$all  = GuardNgin_Runner::results();
+		$all  = GuardNgin_Results::results();
 		foreach ( GuardNgin_Runner::problems( $all ) + GuardNgin_Runner::waiting( $all ) as $i ) {
 			$id   = $i['module'];
 			$step = isset( $i['step'] ) ? $i['step'] : 'run';
@@ -125,7 +125,7 @@ class GuardNgin_Again {
 	 */
 	public static function seen_at( $id, $step ) {
 		guardngin_load_checks();
-		$all  = GuardNgin_Lock::fresh( GuardNgin_Runner::RESULTS, array() );
+		$all  = GuardNgin_Lock::fresh( GuardNgin_Results::RESULTS, array() );
 		$done = GuardNgin_Lock::fresh( self::OPTION, array() );
 		$time = max( isset( $all[ $id ]['time'] ) ? (int) $all[ $id ]['time'] : 0, isset( $done[ "$id:$step" ] ) ? (int) $done[ "$id:$step" ] : 0 );
 		return $time > time() ? 0 : $time;
@@ -209,13 +209,13 @@ class GuardNgin_Again {
 		GuardNgin_Pictures::mend(); // lane pictures-late
 		GuardNgin_New_Address::look(); // lane missing
 		$more = false;
-		if ( ! is_array( GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND ) ) ) {
+		if ( ! is_array( GuardNgin_Lock::fresh( GuardNgin_Results::ROUND ) ) ) {
 			GuardNgin_Job::clock();
 			$more = self::look( self::EVERY );
 			GuardNgin_Job::clock( null );
 		}
 		GuardNgin_Lock::give( $lock );
-		GuardNgin_Schedule::read_timers(); // lane pictures-late: others have planned something meanwhile.
+		GuardNgin_Clock::read_timers(); // lane pictures-late: others have planned something meanwhile.
 		self::plan( $more );
 	}
 
@@ -228,7 +228,7 @@ class GuardNgin_Again {
 	public static function look( $age ) {
 		guardngin_load_checks();
 		$todo = array_keys( self::open( $age ) );
-		if ( ! $todo || GuardNgin_Runner::readonly() ) {
+		if ( ! $todo || GuardNgin_Site::readonly() ) {
 			return false;
 		}
 		self::$now = true;
@@ -272,7 +272,7 @@ class GuardNgin_Again {
 	 */
 	public static function mark() {
 		guardngin_load_checks();
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		return md5( serialize( wp_list_pluck( GuardNgin_Runner::problems( $all ) + GuardNgin_Runner::waiting( $all ), 'title' ) ) );
 	}
 }

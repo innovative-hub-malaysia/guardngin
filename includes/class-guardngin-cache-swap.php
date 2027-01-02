@@ -14,6 +14,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 // Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know them.
 require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-text.php';
@@ -130,13 +135,13 @@ class GuardNgin_Cache_Swap {
 	 */
 	public static function strange() {
 		$t = 'GuardNgin_Tools';
-		if ( GuardNgin_Sealed::is_strange( self::STATE ) && ! GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Sealed::is_strange( self::STATE ) && ! GuardNgin_Site::readonly() ) {
 			wp_clear_scheduled_hook( self::HOOK );
 			$say     = 'GuardNgin found a note about a change of the cache plugin in the database that it did not write. It did nothing with it.';
 			self::$s = array( 'stage' => 'over', 'end' => time(), 'refused' => time(), 'why' => $say ) + self::blank();
 			self::save();
 			$open = null;
-			foreach ( GuardNgin_Fixes::log() as $line ) {
+			foreach ( GuardNgin_Fix_Log::log() as $line ) {
 				$open = 0 === strpos( $line['fix'], self::FIX ) && $line['ok'] && ! $line['undone'] && null === $line['old'] ? $line['fix'] : $open;
 			}
 			$open ? GuardNgin_Fixes::finish( $open, false, $say ) : GuardNgin_Events::add( 'guard', 'cache-others', 'info', $say );
@@ -180,7 +185,7 @@ class GuardNgin_Cache_Swap {
 	 * @param int $seconds 0 = at once. Then the website is asked for it at the end of this request, so that it does not need a visitor.
 	 */
 	private static function soon( $seconds = 0 ) {
-		GuardNgin_Schedule::at( self::HOOK, time() + $seconds ); // lane cache-only: it reads the list of timers again first.
+		GuardNgin_Clock::at( self::HOOK, time() + $seconds ); // lane cache-only: it reads the list of timers again first.
 		// In a timed job the next request is called like the ones of the round, and keeps the lock of the server.
 		if ( ! $seconds && ! self::$kick && ! GuardNgin_Schedule::follow() ) {
 			self::$kick = true;
@@ -208,7 +213,7 @@ class GuardNgin_Cache_Swap {
 			return;
 		}
 		add_filter( 'rocket_disable_htaccess', '__return_true' );
-		GuardNgin_Runner::readonly() || wp_next_scheduled( self::HOOK ) || self::state()['at'] > time() - self::AGAIN || self::soon();
+		GuardNgin_Site::readonly() || wp_next_scheduled( self::HOOK ) || self::state()['at'] > time() - self::AGAIN || self::soon();
 	}
 
 	// ---------------------------------------------------------------- Does the website answer?
@@ -399,7 +404,7 @@ class GuardNgin_Cache_Swap {
 			if ( GuardNgin_Security_Swap::is_open() ) {
 				return $no( 'GuardNgin is changing the security plugin at the moment. Nothing was changed.' );
 			}
-			if ( $auto && ! GuardNgin_Schedule::is_night() ) {
+			if ( $auto && ! GuardNgin_Clock::is_night() ) {
 				return $no( 'This goes by itself only at night. Nothing was changed.' );
 			}
 			if ( $auto && $old && ! GuardNgin_Goes::newest( $late ) ) {
@@ -542,7 +547,7 @@ class GuardNgin_Cache_Swap {
 	 */
 	public static function forget() {
 		$old = self::note();
-		if ( ! is_array( $old ) || empty( $old['old'] ) || self::is_open() || GuardNgin_Runner::readonly() ) {
+		if ( ! is_array( $old ) || empty( $old['old'] ) || self::is_open() || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$ended = self::ended( $old );
@@ -588,7 +593,7 @@ class GuardNgin_Cache_Swap {
 
 	/** The timer: do the next step. */
 	public static function go_on() {
-		if ( GuardNgin_Runner::readonly() || ! self::is_open() ) {
+		if ( GuardNgin_Site::readonly() || ! self::is_open() ) {
 			return;
 		}
 		if ( ! self::is_web() ) {
@@ -658,7 +663,7 @@ class GuardNgin_Cache_Swap {
 	 * page is right, and the next night can set WP Rocket. Also at the plugins that are off: the old one is there for Undo.
 	 */
 	private static function look() {
-		$all = GuardNgin_Lock::fresh( GuardNgin_Runner::RESULTS );
+		$all = GuardNgin_Lock::fresh( GuardNgin_Results::RESULTS );
 		GuardNgin_Job::clock();
 		foreach ( array( 'cache:plugin,others', 'speed:rocket', 'updates:compare', 'updates:goes' ) as $part ) {
 			isset( $all[ explode( ':', $part )[0] ] ) && GuardNgin_Runner::slice( $part );
@@ -1024,10 +1029,7 @@ class GuardNgin_Cache_Swap {
 		try {
 			return $do();
 		} finally {
-			clearstatcache();
-			if ( $rights && GuardNgin_Sight::ask( 'fileperms', self::config() ) !== $rights && function_exists( 'chmod' ) ) {
-				@chmod( self::config(), $rights & 0777 ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-			}
+			$rights && GuardNgin_Rights::config_back( $rights );
 		}
 	}
 
@@ -1356,7 +1358,11 @@ class GuardNgin_Cache_Swap {
 		$file = WP_CONTENT_DIR . '/advanced-cache.php';
 		if ( ! self::on( GuardNgin_Cache_Others::ROCKET ) && in_array( GuardNgin_Cache_Others::owner( 'advanced-cache.php' ), array( '', GuardNgin_Cache_Others::ROCKET ), true ) && GuardNgin_Sight::is_file( $file ) ) {
 			// WP Rocket is off and leaves this file behind, empty. Some old plugins do not write their own one then.
-			wp_delete_file( $file );
+			$text = GuardNgin_Htaccess::read( $file );
+			if ( ! is_string( $text ) || ! GuardNgin_Htaccess::put( $file, null, $text ) ) {
+				self::$s['why']  = trim( self::$s['why'] . ' The file advanced-cache.php of WP Rocket could not be deleted.' );
+				self::$s['half'] = true;
+			}
 		}
 		foreach ( self::$s['old'] as $file ) {
 			if ( self::on( $file ) ) {
@@ -1446,7 +1452,7 @@ class GuardNgin_Cache_Swap {
 			// There was none before, and nothing is in it now. WordPress puts its two marks into a file that is there, also without lines.
 			$now = self::$s['no_file'] ? GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) : null;
 			if ( is_string( $now ) && '' === trim( preg_replace( '~^# BEGIN WordPress\R(?:[ \t]*(?:#[^\r\n]*)?\R)*?# END WordPress[ \t]*(?:\R|\z)~m', '', $now ) ) ) {
-				wp_delete_file( GuardNgin_Headers::file() );
+				GuardNgin_Htaccess::put( GuardNgin_Headers::file(), null, $now );
 			}
 		}
 		return 'back_test';

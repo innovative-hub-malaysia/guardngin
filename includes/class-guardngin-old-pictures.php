@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
 require_once __DIR__ . '/class-guardngin-pictures-now.php';
 
 /**
@@ -77,7 +79,7 @@ class GuardNgin_Old_Pictures {
 	 * @return bool More to do tonight?
 	 */
 	public static function run( $until ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			// From before it was switched to this.
 			self::release();
 			return false;
@@ -108,7 +110,7 @@ class GuardNgin_Old_Pictures {
 	 */
 	private static function save( &$s ) {
 		$s['last'] = time();
-		$s['seen'] = GuardNgin_Schedule::is_night() ? $s['last'] : $s['seen'];
+		$s['seen'] = GuardNgin_Clock::is_night() ? $s['last'] : $s['seen'];
 		update_option( self::STATE, $s, false );
 	}
 
@@ -127,7 +129,7 @@ class GuardNgin_Old_Pictures {
 	 * @return bool
 	 */
 	public static function may() {
-		return ! GuardNgin_Runner::readonly() && 'yes' === GuardNgin_Rules::sending() && GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others();
+		return ! GuardNgin_Site::readonly() && 'yes' === GuardNgin_Rules::sending() && GuardNgin_Pictures::engine() && ! GuardNgin_Pictures::others();
 	}
 
 	/**
@@ -314,7 +316,7 @@ class GuardNgin_Old_Pictures {
 		$s['each']   = $s['done'] > 2 ? (int) ( $s['total'] / $s['done'] ) : $s['each'];
 		$s['stop']   = $s['stop'] ? $s['stop'] : self::slow( $s, $did );
 		if ( $next && ! $s['stop'] && ( $s['bytes'] >= $s['limit'] || $s['need'] / 2 > $s['limit'] - $s['bytes'] ) ) {
-			if ( $s['hand'] || ( GuardNgin_Schedule::is_night() && $s['proofs'] < self::PROOFS ) ) {
+			if ( $s['hand'] || ( GuardNgin_Clock::is_night() && $s['proofs'] < self::PROOFS ) ) {
 				$s['limit'] = 0;
 				$s['bytes'] = 0;
 			} else {
@@ -434,7 +436,7 @@ class GuardNgin_Old_Pictures {
 	 */
 	public static function nights( $left, $s ) {
 		$s   += self::state();
-		$over = $s['stop'] || $s['last'] < time() - self::PAUSE || ( $s['last'] === $s['seen'] && ! GuardNgin_Schedule::is_night() );
+		$over = $s['stop'] || $s['last'] < time() - self::PAUSE || ( $s['last'] === $s['seen'] && ! GuardNgin_Clock::is_night() );
 		$all  = $over ? self::finished( $s ) : (array) $s['nights'];
 		$done = array_sum( array_column( $all, 0 ) );
 		if ( ! $done || $left < 1 ) {
@@ -636,7 +638,7 @@ class GuardNgin_Old_Pictures {
 		if ( $free > 0 && $free <= $all && $free < self::SMALL ) {
 			return true;
 		}
-		if ( $s['wait'] <= time() || GuardNgin_Runner::readonly() || ! is_writable( $dir ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
+		if ( $s['wait'] <= time() || GuardNgin_Site::readonly() || ! is_writable( $dir ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
 			return false;
 		}
 		return false === self::prove( 10 * MB_IN_BYTES, 10 * MB_IN_BYTES, 3, 3 );

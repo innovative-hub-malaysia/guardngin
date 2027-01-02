@@ -486,6 +486,30 @@ rules( 'the ways: PHP was killed', static function () {
 	same( 'killed: the next check takes the line and the folder of the test away', array( "RewriteEngine On\n", false, true ), array( file_get_contents( "$up/own/.htaccess" ), is_dir( "$up/guardngin-test-abcdefghij12" ), is_dir( "$up/guardngin-test-ABC" ) ) );
 } );
 
+rules( 'the ways: somebody else has the file', static function () {
+	$file = $GLOBALS['uploads'] . '/own/.htaccess';
+	$line = implode( "\n", GuardNgin_Below::OWN ) . "\n";
+	htaccess( block_before() );
+	own_rules( 'own', $line . "RewriteEngine On\n" );
+	chmod( $file, 0640 );
+	$h = fopen( $file, 'rb' );
+	flock( $h, LOCK_EX );
+	same( 'locked: nothing is written, and it is said', array( array( 'own' ), $line . "RewriteEngine On\n" ), array( GuardNgin_Below::out( array( 'own' ) ), file_get_contents( $file ) ) );
+	GuardNgin_Rules::remember( 'trying', array( time() - 200, array( 'own' ) ) );
+	GuardNgin_Below::mend();
+	same( 'locked: it stays written down', array( 1, array( 'own' ) ), GuardNgin_Rules::state( 'trying' ) );
+	flock( $h, LOCK_UN );
+	fclose( $h );
+	GuardNgin_Below::mend();
+	clearstatcache();
+	same( 'locked: then it goes, with the rights as before', array( null, "RewriteEngine On\n", 0640, 0 ), array( GuardNgin_Rules::state( 'trying' ), file_get_contents( $file ), fileperms( $file ) & 0777, left_over() ) );
+	// A link: the file behind it belongs to somebody else.
+	rename( $file, dirname( $file ) . '/real' );
+	file_put_contents( dirname( $file ) . '/real', $line . "RewriteEngine On\n" );
+	symlink( dirname( $file ) . '/real', $file );
+	same( 'link: not written', array( array( 'own' ), true, $line . "RewriteEngine On\n" ), array( GuardNgin_Below::out( array( 'own' ) ), is_link( $file ), file_get_contents( $file ) ) );
+} );
+
 rules( 'the ways: no answer', static function () {
 	$up = $GLOBALS['uploads'];
 	htaccess( block_before() );
@@ -500,6 +524,21 @@ rules( 'the ways: no answer', static function () {
 	same( 'no answer: not sure, and everything is as before', array( false, true, "RewriteEngine On\n", block_before(), 0 ), array( $r['ok'], ! empty( $r['unsure'] ), file_get_contents( "$up/own/.htaccess" ), htaccess(), left_over() ) );
 	$GLOBALS['server'] = $real;
 	same( 'no answer: the next one does it', array( true, 403 ), array( GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'], GuardNgin_Rules::file_answer( 'own/x.php' )['code'] ) );
+} );
+
+group( 'rules: the hosting company switched a function off', static function () {
+	$dir = sys_get_temp_dir() . '/guardngin-off-' . getmypid();
+	$code = 'foreach ( array( "ABSPATH" => ' . var_export( "$dir/", true ) . ', "WP_CONTENT_DIR" => ' . var_export( "$dir/wp-content", true ) . ', "WP_PLUGIN_DIR" => "/nowhere", "WPMU_PLUGIN_DIR" => "/nowhere", "WPINC" => "wp-includes", "GUARDNGIN_VERSION" => "9.0.0", "GUARDNGIN_BASENAME" => "guardngin/guardngin.php", "GUARDNGIN_URL" => "http://www.example.com/", "GUARDNGIN_DIR" => ' . var_export( GUARDNGIN_DIR, true ) . ', "MINUTE_IN_SECONDS" => 60, "HOUR_IN_SECONDS" => 3600, "DAY_IN_SECONDS" => 86400, "WEEK_IN_SECONDS" => 604800, "KB_IN_BYTES" => 1024, "MB_IN_BYTES" => 1048576, "GB_IN_BYTES" => 1073741824 ) as $k => $v ) { define( $k, $v ); }
+		require ' . var_export( __DIR__ . '/stubs.php', true ) . ';
+		foreach ( array( "quiet", "text", "sight", "rules" ) as $f ) { require_once GUARDNGIN_DIR . "includes/class-guardngin-$f.php"; }
+		echo "SAYS ", GuardNgin_Rules::blocked();';
+	$say  = static function ( $off ) use ( $code, $dir ) {
+		is_dir( "$dir/wp-content/uploads" ) || mkdir( "$dir/wp-content/uploads", 0777, true ); // The stubs tidy up at the end.
+		return (string) strstr( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=0 -d disable_functions=' . $off . ' -r ' . escapeshellarg( $code ) . ' 2>/dev/null' ), 'SAYS ' );
+	};
+	same( 'off: nothing that it needs', 'SAYS ', $say( 'popen' ) );
+	same( 'off: flock, and the reason has a name', 'SAYS The hosting company has switched off functions of PHP that a safe change of uploads/.htaccess needs.', $say( 'flock' ) );
+	is_dir( $dir ) && exec( 'rm -rf ' . escapeshellarg( $dir ) );
 } );
 
 group( 'rules of a folder in uploads', static function () {
@@ -1216,7 +1255,38 @@ rules( 'files of other processes', static function () {
 		touch( "$up/$name", time() - $age );
 	}
 	same( 'temp: the rule is written', true, GuardNgin_Fixes::apply( 'uploads-no-php', 'x' )['ok'] );
-	same( 'temp: only an old leftover goes', array( '.htaccess', '.htaccess.2.gn-tmp', '.htaccess.old', 'a b.jpg', 'x.gn-tmp' ), array_values( array_diff( scandir( $up ), array( '.', '..' ) ) ) );
+	same( 'temp: only an old leftover goes', array( '.htaccess', '.htaccess.2.gn-tmp', '.htaccess.gn-tmp', '.htaccess.old', 'a b.jpg', 'x.gn-tmp' ), array_values( array_diff( scandir( $up ), array( '.', '..' ) ) ) );
+} );
+
+rules( 'another program has uploads/.htaccess', static function () {
+	$file = $GLOBALS['uploads'] . '/.htaccess';
+	$F    = 'GuardNgin_Fixes';
+	$was  = "Options -Indexes\n";
+	htaccess( $was );
+	$h = fopen( $file, 'rb' );
+	flock( $h, LOCK_EX );
+	$r = $F::apply( 'uploads-no-php', 'x' );
+	same( 'locked: nothing is written, nothing waits, it can be tried again', array( false, true, $was, false ), array( $r['ok'], ! empty( $r['unsure'] ), htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+	flock( $h, LOCK_UN );
+	fclose( $h );
+	same( 'locked: then it works', true, $F::apply( 'uploads-no-php', 'x' )['ok'] );
+
+	// Undo while it is locked: the rule stays, and the old content is not forgotten.
+	$with = htaccess();
+	$h    = fopen( $file, 'rb' );
+	flock( $h, LOCK_EX );
+	$r = GuardNgin_Rules::undo( 'php' );
+	same( 'locked: Undo says it', array( false, 'uploads/.htaccess could not be written. Nothing was changed.', $with, false ), array( $r['ok'], $r['message'], htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
+
+	// PHP was killed in a test, and another program has the file when the next request puts it back: later again.
+	update_option( GuardNgin_Rules::OPEN, array( 'time' => time() - 1000, 'key' => 'k', 'was' => base64_encode( $was ), 'copy' => '' ) );
+	GuardNgin_Rules::finish();
+	same( 'locked: the way back waits', array( $with, 1, true ), array( htaccess(), get_option( GuardNgin_Rules::OPEN )['tries'], get_option( GuardNgin_Rules::OPEN )['next'] > time() ) );
+	flock( $h, LOCK_UN );
+	fclose( $h );
+	update_option( GuardNgin_Rules::OPEN, array( 'next' => time() - 1 ) + get_option( GuardNgin_Rules::OPEN ) );
+	GuardNgin_Rules::finish();
+	same( 'locked: then it is as before', array( $was, false ), array( htaccess(), get_option( GuardNgin_Rules::OPEN ) ) );
 } );
 
 rules( 'folders with a name like a PHP file', static function () {

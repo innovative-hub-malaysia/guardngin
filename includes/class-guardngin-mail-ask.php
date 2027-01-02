@@ -15,6 +15,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Mail_Ask
  */
@@ -48,7 +50,7 @@ class GuardNgin_Mail_Ask {
 	 */
 	public static function space( $full ) {
 		$old = self::last();
-		if ( GuardNgin_Runner::readonly() || ( $old['time'] > time() - self::EVERY && $old['time'] <= time() ) || 'other' === $full['at'] || GuardNgin_Job::left() < self::ALL + self::DNS || ! GuardNgin_Job::more( 5 ) ) {
+		if ( GuardNgin_Site::readonly() || ( $old['time'] > time() - self::EVERY && $old['time'] <= time() ) || 'other' === $full['at'] || GuardNgin_Job::left() < self::ALL + self::DNS || ! GuardNgin_Job::more( 5 ) ) {
 			return false;
 		}
 		$to = self::receivers( $full['to'] );

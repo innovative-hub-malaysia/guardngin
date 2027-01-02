@@ -10,6 +10,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Tidy
  */
@@ -64,6 +67,9 @@ class GuardNgin_Tidy {
 	/** Files of a test that is running. They go when PHP stops. @var array */
 	private static $open = array();
 
+	/** The .htaccess that this request has written and not proven yet. It goes when PHP stops. @var string */
+	private static $rule = '';
+
 	// ---------------------------------------------------------------- Files of visitors.
 
 	/**
@@ -83,7 +89,8 @@ class GuardNgin_Tidy {
 	 * @return bool
 	 */
 	public static function is_ours( $name ) {
-		return in_array( $name, array( 'index.php', 'index.html', '.htaccess' ), true ) || 0 === strpos( $name, self::PROBE );
+		// The last one: PHP was killed while the .htaccess was written.
+		return in_array( $name, array( 'index.php', 'index.html', '.htaccess' ), true ) || 0 === strpos( $name, self::PROBE ) || 1 === preg_match( '~^\.htaccess\.[0-9a-f]{12}\.gn-tmp$~D', $name );
 	}
 
 	/**
@@ -116,7 +123,7 @@ class GuardNgin_Tidy {
 	 */
 	public static function ask_again( $name ) {
 		$known = get_option( self::CLOSED );
-		if ( ! self::is_closed( $name ) || $known[ $name ]['time'] > time() - 5 * DAY_IN_SECONDS || GuardNgin_Runner::readonly() ) {
+		if ( ! self::is_closed( $name ) || $known[ $name ]['time'] > time() - 5 * DAY_IN_SECONDS || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$is = self::with_files(
@@ -285,48 +292,66 @@ class GuardNgin_Tidy {
 		$say  = static function ( $why, $unsure = false, $new = false ) {
 			return array( 'why' => $why, 'new' => $new, 'unsure' => $unsure );
 		};
-		$r = self::with_files(
-			$name,
-			static function ( $ask ) use ( $name, $file, $say ) {
-				$had  = is_file( $file );
-				$mine = $had && self::DENY === file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-				$is   = $ask();
-				if ( false === $is ) {
-					self::know( $name, self::sum( $name ) );
-					return $say( '', false, $mine );
-				}
-				if ( null === $is ) {
-					// An own rule from before stays: it worked when it was tested, and the files of visitors are behind it.
-					return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'the website gave no clear answer.', true );
-				}
-				if ( $had && ! $mine ) {
-					return $say( 'there is a .htaccess of somebody else, and it does not close the folder. GuardNgin does not change it.' );
-				}
-				if ( ! $mine ) {
-					// Until it is proven, the file goes when PHP stops.
-					self::$open[] = $file;
-				}
-				if ( ! $mine && strlen( self::DENY ) !== @file_put_contents( $file, self::DENY, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors
-					return $say( 'WordPress may not write there.' );
-				}
-				$end = GuardNgin_Rules::now() + self::WAIT;
-				do {
-					$is = $ask();
-					if ( false === $is ) {
-						self::$open = array_diff( self::$open, array( $file ) );
-						self::know( $name, self::sum( $name ) );
-						return $say( '', false, true );
-					}
-					GuardNgin_Rules::pause( 1 );
-				} while ( GuardNgin_Rules::now() < $end );
-				if ( null === $is ) {
-					return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'with the new rule the website gave no clear answer, so it was taken out again.', true );
-				}
-				self::$open[] = $file;
-				return $say( 'the website still gives the files out with the rule, so it was taken out again. Ask the hosting company to close the folder.' );
+		static $ready = false;
+		if ( ! $ready ) {
+			$ready = true;
+			register_shutdown_function( array( __CLASS__, 'take_back' ) );
+		}
+		$test = static function ( $ask ) use ( $name, $file, $say ) {
+			$had  = is_file( $file );
+			$mine = $had && self::DENY === file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$is   = $ask();
+			if ( false === $is ) {
+				self::know( $name, self::sum( $name ) );
+				return $say( '', false, $mine );
 			}
-		);
+			if ( null === $is ) {
+				// An own rule from before stays: it worked when it was tested, and the files of visitors are behind it.
+				return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'the website gave no clear answer.', true );
+			}
+			if ( $had && ! $mine ) {
+				return $say( 'there is a .htaccess of somebody else, and it does not close the folder. GuardNgin does not change it.' );
+			}
+			if ( ! $mine ) {
+				// Until it is proven, the file goes when PHP stops.
+				self::$rule = $file;
+			}
+			// Another request can have written one while the website was asked, perhaps with the same words: that one is not ours to take away.
+			if ( ! $mine && ( null !== GuardNgin_Htaccess::read( $file ) || ! GuardNgin_Htaccess::put( $file, self::DENY, null ) ) ) {
+				self::$rule = '';
+				return $say( 'WordPress may not write there.' );
+			}
+			$end = GuardNgin_Rules::now() + self::WAIT;
+			do {
+				$is = $ask();
+				if ( false === $is ) {
+					self::$rule = '';
+					self::know( $name, self::sum( $name ) );
+					return $say( '', false, true );
+				}
+				GuardNgin_Rules::pause( 1 );
+			} while ( GuardNgin_Rules::now() < $end );
+			if ( null === $is ) {
+				return $say( $mine ? 'the rule is there, but the website gave no clear answer whether it still works.' : 'with the new rule the website gave no clear answer, so it was taken out again.', true );
+			}
+			self::$rule = $file;
+			return $say( 'the website still gives the files out with the rule, so it was taken out again. Ask the hosting company to close the folder.' );
+		};
+		try {
+			$r = self::with_files( $name, $test );
+		} finally {
+			self::take_back();
+		}
 		return $r ? $r : $say( 'WordPress may not write there.' );
+	}
+
+	/**
+	 * Take the .htaccess away that this request has written and that was not proven.
+	 */
+	public static function take_back() {
+		$file       = self::$rule;
+		self::$rule = '';
+		'' === $file || self::out( $file );
 	}
 
 	/**
@@ -399,6 +424,17 @@ class GuardNgin_Tidy {
 	}
 
 	/**
+	 * Take the own .htaccess away. One that somebody else has written in the meantime stays.
+	 *
+	 * @param string $file Path.
+	 * @return bool Is there none now?
+	 */
+	private static function out( $file ) {
+		$is = GuardNgin_Htaccess::read( $file );
+		return null === $is || ( self::DENY === $is && GuardNgin_Htaccess::put( $file, null, $is ) );
+	}
+
+	/**
 	 * The folder itself and its subfolders that have an own .htaccess.
 	 *
 	 * @param string $dir Folder.
@@ -463,15 +499,10 @@ class GuardNgin_Tidy {
 	public static function open( $names ) {
 		$left = array();
 		foreach ( array_intersect( (array) $names, array_keys( self::FOLDERS ) ) as $name ) {
-			$file = self::path( $name ) . '/.htaccess';
-			if ( is_file( $file ) && self::DENY === file_get_contents( $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
-				wp_delete_file( $file );
-				clearstatcache( true, $file );
-			}
-			if ( is_file( $file ) ) {
-				$left[] = 'uploads/' . $name;
-			} else {
+			if ( self::out( self::path( $name ) . '/.htaccess' ) ) {
 				self::know( $name, '' );
+			} else {
+				$left[] = 'uploads/' . $name;
 			}
 		}
 		return $left
@@ -657,8 +688,7 @@ class GuardNgin_Tidy {
 	 */
 	public static function to_innodb( $backup = null ) {
 		if ( null === $backup ) {
-			GuardNgin_Runner::load( 'backup' );
-			$backup = GuardNgin_Check_Backup::last_complete();
+			$backup = GuardNgin_Backup_Known::last_complete();
 		}
 		if ( $backup < time() - 40 * DAY_IN_SECONDS ) {
 			return array( 'ok' => false, 'message' => 'No complete backup of the last 40 days, so no table was changed.', 'later' => true );

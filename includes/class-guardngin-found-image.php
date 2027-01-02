@@ -12,6 +12,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Found_Image
  */
@@ -148,7 +150,7 @@ class GuardNgin_Found_Image {
 	 */
 	public static function images( $job ) {
 		$t     = 'GuardNgin_Tools';
-		$was   = GuardNgin_Runner::results();
+		$was   = GuardNgin_Results::results();
 		$was   = isset( $was['content']['items'] ) ? $was['content']['items'] : array();
 		$steps = array_column( $job->items, 'step' );
 		// Only some of the steps ran now: what the others have found is still in the results. Every file is looked at again below.
@@ -160,7 +162,7 @@ class GuardNgin_Found_Image {
 			$files += isset( $i['lost'] ) && is_array( $i['lost'] ) ? $i['lost'] : array();
 		}
 		self::$names = array();
-		$skip        = GuardNgin_Runner::ignored();
+		$skip        = GuardNgin_Results::ignored();
 		$open        = array();
 		$out         = array();
 		$many        = array();
@@ -224,9 +226,9 @@ class GuardNgin_Found_Image {
 		self::$seen  = null;
 		self::$names = array();
 		$offer       = null;
-		$all         = GuardNgin_Runner::results();
+		$all         = GuardNgin_Results::results();
 		foreach ( isset( $all['content']['items'] ) ? $all['content']['items'] : array() as $i ) {
-			if ( self::FIX === $i['fix'] && isset( $i['offer']['file'] ) && ( null === $seen ? ! in_array( $i['id'], GuardNgin_Runner::ignored(), true ) : $seen === $i['offer']['key'] ) ) {
+			if ( self::FIX === $i['fix'] && isset( $i['offer']['file'] ) && ( null === $seen ? ! in_array( $i['id'], GuardNgin_Results::ignored(), true ) : $seen === $i['offer']['key'] ) ) {
 				$offer = $i['offer'];
 				break;
 			}

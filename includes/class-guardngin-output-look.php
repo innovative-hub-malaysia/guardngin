@@ -8,6 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
 require_once __DIR__ . '/class-guardngin-quiet.php';
 
 /**
@@ -31,7 +33,7 @@ class GuardNgin_Output_Look {
 	 * @return array|null No points.
 	 */
 	public static function help( $job ) {
-		if ( GuardNgin_Runner::readonly() || GuardNgin_Again::$now ) {
+		if ( GuardNgin_Site::readonly() || GuardNgin_Again::$now ) {
 			return array();
 		}
 		GuardNgin_Quiet::load( 'output-gone' ) && GuardNgin_Output_Gone::tidy();
@@ -106,7 +108,7 @@ class GuardNgin_Output_Look {
 	 * @return bool
 	 */
 	private static function may( $what ) {
-		return ! GuardNgin_Output::on( $what ) && ! GuardNgin_Fixes::off( self::FIXES[ $what ] );
+		return ! GuardNgin_Output::on( $what ) && ! GuardNgin_Fix_Log::off( self::FIXES[ $what ] );
 	}
 
 	/**

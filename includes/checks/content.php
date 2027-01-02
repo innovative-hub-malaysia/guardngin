@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Check_Content
  */
@@ -439,7 +441,7 @@ class GuardNgin_Check_Content {
 	 * @return array Start of the work, see links(): again = there is something to open, keep = points that stay as they are.
 	 */
 	private static function found() {
-		$all  = GuardNgin_Runner::results();
+		$all  = GuardNgin_Results::results();
 		$old  = array_filter( isset( $all['content']['items'] ) ? $all['content']['items'] : array(), static function ( $i ) {
 			return isset( $i['step'] ) && 'links' === $i['step'];
 		} );
@@ -552,7 +554,7 @@ class GuardNgin_Check_Content {
 		$over  = array();
 		$since = array();
 		$lost  = array(); // lane lost
-		foreach ( $broken ? GuardNgin_Runner::results() : array() as $id => $r ) {
+		foreach ( $broken ? GuardNgin_Results::results() : array() as $id => $r ) {
 			foreach ( 'content' === $id && isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				$since += isset( $i['over'] ) ? $i['over'] : array();
 			}

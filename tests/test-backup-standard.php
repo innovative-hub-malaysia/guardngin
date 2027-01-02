@@ -603,6 +603,26 @@ group( 'the time of the next backup, in a request of wp-admin', static function 
 	same( 'another plugin gives it a time by day: it is set again, to a night', array( true, true ), array_map( static function ( $timer ) use ( $hour ) {
 		return $hour( $GLOBALS['cron'][ $timer ] ) < 7 || $hour( $GLOBALS['cron'][ $timer ] ) >= 21;
 	}, array( 'updraft_backup', 'updraft_backup_database' ) ) );
+	// The paid version: a time of the day that a person has set, always the next one. The last good backup is one day old.
+	bsp_site( array( 1 => 100 ), array( 100000, 9000 ), bsp_plan( 'weekly', 'weekly', '4' ) );
+	$next = ( new DateTimeImmutable( '@' . time() ) )->setTimezone( new DateTimeZone( 'Asia/Kuala_Lumpur' ) )->setTime( 3, 29 )->modify( '+1 day' )->getTimestamp();
+	foreach ( array( 'files', 'db' ) as $half ) {
+		add_filter( 'updraftplus_schedule_firsttime_' . $half, static function () use ( $next ) {
+			return $next;
+		}, 20 );
+	}
+	GuardNgin_Standard_Updraft::write( $new );
+	$is = array( $GLOBALS['cron']['updraft_backup'], $GLOBALS['cron']['updraft_backup_database'] );
+	same( 'the paid version: its time of the day, and two weeks after the last good backup', array( 3, 1, true ), array( $hour( $is[0] ), count( array_unique( $is ) ), abs( $is[0] - GuardNgin_Backup_Space::first( 'fortnightly' ) ) <= DAY_IN_SECONDS ) );
+	// Without a good backup it does not wait.
+	bsp_site( array(), array( 100000, 9000 ), bsp_plan( 'weekly', 'weekly', '4' ) );
+	foreach ( array( 'files', 'db' ) as $half ) {
+		add_filter( 'updraftplus_schedule_firsttime_' . $half, static function () use ( $next ) {
+			return $next;
+		}, 20 );
+	}
+	GuardNgin_Standard_Updraft::write( $new );
+	same( 'no good backup yet: the next night', $next, $GLOBALS['cron']['updraft_backup'] );
 	// The same schedule keeps its time, also there.
 	bsp_site( array( 1 => 100 ), array( 100000, 9000 ), bsp_plan( 'fortnightly', 'fortnightly', '4' ) );
 	$is = $GLOBALS['cron']['updraft_backup'];

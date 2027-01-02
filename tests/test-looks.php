@@ -16,6 +16,11 @@ function looks_round() {
 	return array_fill_keys( array( 'GuardNgin_Fixes::apply', 'GuardNgin_Fixes::undo', 'GuardNgin_Fixes::next', 'GuardNgin_Fixes::finish', 'GuardNgin_Fixes::finish_open', 'GuardNgin_Runner::work', 'GuardNgin_Runner::run', 'GuardNgin_Runner::slice', 'GuardNgin_Steps::run', 'GuardNgin_Steps::cancel' ), 1 );
 }
 
+/** The doors for files. Who calls one changes the file: the line has the name of the caller. With the name of the door every new caller would be hidden behind the first one. */
+function looks_doors() {
+	return array( 'GuardNgin_Htaccess::put' => 1 );
+}
+
 /**
  * What can these steps change?
  *
@@ -29,6 +34,12 @@ function looks_reach( $code, $steps ) {
 	$does  = array();
 	foreach ( $code->writes as $w ) {
 		isset( GN_Code::OWN[ $w[1] ] ) || $does[ $w[1] ][ $w[3] ] = 1;
+	}
+	foreach ( $calls as $at => $all ) {
+		if ( array_intersect_key( $all, looks_doors() ) ) {
+			$calls[ $at ]                     = array_diff_key( $all, looks_doors() );
+			$does[ $at ]['file through a door'] = 1;
+		}
 	}
 	$out = array();
 	foreach ( $steps as $name => $first ) {
@@ -81,6 +92,11 @@ group( 'looks: does this test see it?', static function () {
 	same( 'its own note', array(), $is( 'GuardNgin_B::three();' ) );
 	same( 'directly', array( 'x.step > check.php step' => 'rights: Check_X::step' ), $is( "chmod( 'x', 0644 );" ) );
 	same( 'two calls behind it', array( 'x.step > b.php two' => 'delete file: Check_X::step > B::one > B::two' ), $is( 'return GuardNgin_B::one();' ) );
+	same( 'through a door: the name of the caller, not of the door', array( 'x.step > c.php back' => 'file through a door: Check_X::step > C::back' ), looks_reach( new GN_Code( '/nowhere/', array(
+		'check.php' => "<?php\nclass GuardNgin_Check_X {\n\tpublic static function step() {\n\t\tGuardNgin_C::back();\n\t}\n}\n",
+		'c.php'     => "<?php\nclass GuardNgin_C {\n\tpublic static function back() {\n\t\treturn GuardNgin_Htaccess::put( 'x', 'a', 'b' );\n\t}\n}\n",
+		'door.php'  => "<?php\nclass GuardNgin_Htaccess {\n\tpublic static function put( \$file, \$text, \$expect ) {\n\t\tunlink( \$file );\n\t}\n}\n",
+	) ), array( 'x.step' => 'GuardNgin_Check_X::step' ) ) );
 	same( 'the same as a callback', array( 'x.step > b.php two' ), array_keys( $is( "return array_map( array( 'GuardNgin_B', 'one' ), array() );" ) ) );
 	same( 'a repair: that one line, and not everything that it does', array( 'x.step > fixes.php apply' => 'starts a repair: Check_X::step > Fixes::apply' ), $is( "GuardNgin_Fixes::apply( 'x' );" ) );
 	same( 'two that call each other have an end', array(), $is( 'GuardNgin_B::three();', 'self::three();' ) );

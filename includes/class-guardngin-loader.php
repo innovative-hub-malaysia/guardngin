@@ -16,6 +16,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Loader
  */
@@ -266,7 +268,7 @@ class GuardNgin_Loader {
 				}
 			}
 		}
-		if ( ! $keep || GuardNgin_Runner::readonly() ) {
+		if ( ! $keep || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$all          = get_option( self::OPTION );

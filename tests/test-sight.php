@@ -481,10 +481,11 @@ function sight_direct() {
 		'A name for the number of a user. Without it the number stands there'       => 'files.owners:posix_getpwuid',
 		'A folder that cannot be opened stops it, and that is caught. It works also where scandir() and glob() are switched off' => 'vault-install.seek:new DirectoryIterator|vault-install.sweep:new DirectoryIterator|vault-install.whose:new RecursiveDirectoryIterator|vault-install.whose:new RecursiveIteratorIterator',
 		'Each function is asked for before the download begins, and the answer names it' => 'vault-install.download:filesize vault-install.message:hash_file',
-		'Without it WordPress unpacks the zip itself'                               => 'vault-install.listed:new ZipArchive',
+		'Without it WordPress unpacks the zip itself'                               => 'install.listed:new ZipArchive',
+		'WordPress itself installs nothing without them'                            => 'install.update:ob_start install.update:ob_end_clean',
 		'Right before WordPress reads the same file'                                => 'vault.installer:is_file vault-work.undo:is_file vault-work.start:is_file',
 		'Only when it is there. Otherwise the names decide'                         => 'vault-link.inside:realpath',
-		'A list or an error in the memory of this request'                          => 'vault-past.zone:new DateTime|vault-past.texts:new RecursiveIteratorIterator|vault-past.texts:new RecursiveArrayIterator|vault-past.answered:new RuntimeException|vault-link.counts:new RuntimeException|formtest.only_us:new RuntimeException|schedule.is_night:new DateTimeImmutable|schedule.next:new DateTimeImmutable|schedule.kind:new DateTimeImmutable|schedule.zone:new DateTimeZone',
+		'A list or an error in the memory of this request'                          => 'vault-past.zone:new DateTime|vault-past.texts:new RecursiveIteratorIterator|vault-past.texts:new RecursiveArrayIterator|vault-past.answered:new RuntimeException|vault-link.counts:new RuntimeException|formtest.only_us:new RuntimeException|clock.is_night:new DateTimeImmutable|clock.next:new DateTimeImmutable|schedule.kind:new DateTimeImmutable|clock.zone:new DateTimeZone',
 		'It writes. Without it there is no proof, as in a folder that is closed'    => 'watch.write_proof:file_put_contents',
 		// lane sender
 		'The same function asks for it with function_exists() before'               => 'sender.host:gethostname sender.hindered:ini_get forms.without_filters:token_get_all',
@@ -539,7 +540,7 @@ group( 'sight: every function of PHP that is called without a question has a rea
 	same( 'the files of every request are found', array( true, true, true ), array( in_array( 'quiet', $m[1], true ), in_array( 'watch', $m[1], true ), count( $m[1] ) > 12 ) );
 	foreach ( array_merge( glob( GUARDNGIN_DIR . 'includes/checks/*.php' ), array_map( static function ( $name ) {
 		return GUARDNGIN_DIR . "includes/class-guardngin-$name.php";
-	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', /* lane cache */ 'backup-look', /* lane backup */ 'backup-space', 'backup-old', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places' ) ) ) ) ) as $file ) {
+	}, array_unique( array_merge( array_diff( $m[1], array( 'sight', 'pictures', 'rules' ) ), array( 'tools', /* lane cache */ 'backup-look', /* lane backup */ 'backup-space', 'backup-old', /* refactor */ 'install', 'vault-install', 'vault-past', 'vault-work', 'way', 'over', 'privacy', 'output-fix', 'named', 'divitest', 'places' ) ) ) ) ) as $file ) {
 		foreach ( sight_calls( $file ) as $name => $places ) {
 			foreach ( $places as $in ) {
 				$fits   = array_intersect( array( $name, "$in:$name" ), $may );
@@ -578,7 +579,7 @@ group( 'sight: the checks read files only with this class', static function () {
 	}
 	// The text of a .htaccess between two steps needs base64_decode(), and is_able() asks for that too. The leftover files and their copies
 	// stand behind can() at the start of their check.
-	same( 'the points that a class of its own makes', array( 'htaccess' => 4, 'headers' => 1, 'https' => 1, 'copies' => 3, 'leftovers' => 17 ), array_filter( $more ) );
+	same( 'the points that a class of its own makes', array( 'htaccess' => 4, 'headers' => 1, 'https' => 1, 'copies' => 4, 'leftovers' => 16 ), array_filter( $more ) );
 	same( 'the class itself asks PHP only at one place: these three are of WordPress', 3, count( $found( GUARDNGIN_DIR . 'includes/class-guardngin-sight.php', $never . '|is_readable|is_file|is_dir|file_exists|realpath' ) ) );
 } );
 

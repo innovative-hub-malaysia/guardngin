@@ -179,6 +179,56 @@ group( 'visitors: it does not work', static function () {
 	same( 'old test file is not counted', 'Files sent by visitors, not closed yet: 1', visitor_point()['title'] );
 	GuardNgin_Tidy::close();
 	same( 'old test file is gone', array( '.', '..', '.htaccess', 'a.pdf' ), scandir( $dir ) );
+
+	// PHP was killed while the .htaccess was written. The half file is not one of a visitor, and it goes when it is older than an hour.
+	$GLOBALS['options'] = array();
+	$half               = '.htaccess.0123456789ab.gn-tmp';
+	sent( array( 'cfdb7_uploads/a.pdf' => 'x', "cfdb7_uploads/$half" => '# Guard', 'cfdb7_uploads/.htaccess.old' => 'x' ) );
+	touch( "$dir/$half", time() - 2 * HOUR_IN_SECONDS );
+	tidy_server( 'follows' );
+	same( 'half file: not counted, one with another name is', 'Files sent by visitors, not closed yet: 2', visitor_point()['title'] );
+	GuardNgin_Tidy::close();
+	same( 'half file: gone', array( '.', '..', '.htaccess', '.htaccess.old', 'a.pdf' ), scandir( $dir ) );
+
+	// Somebody else writes a .htaccess while the website is asked: it is not overwritten, and not taken away at the end.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	tidy_server( 'deaf' );
+	$real              = $GLOBALS['server'];
+	$GLOBALS['server'] = static function ( $url ) use ( $real, $dir ) {
+		is_file( "$dir/.htaccess" ) || file_put_contents( "$dir/.htaccess", '# of somebody else' );
+		return $real( $url );
+	};
+	$r = GuardNgin_Tidy::close();
+	same( 'two at once: the other file stays', array( false, '# of somebody else', array( '.', '..', '.htaccess', 'a.pdf' ) ), array( $r['ok'], file_get_contents( "$dir/.htaccess" ), scandir( $dir ) ) );
+	// The same with our own words: another request closes the folder at this moment.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	$GLOBALS['server'] = static function ( $url ) use ( $real, $dir ) {
+		$r = $real( $url );
+		is_file( "$dir/.htaccess" ) || file_put_contents( "$dir/.htaccess", GuardNgin_Tidy::DENY );
+		return $r;
+	};
+	GuardNgin_Tidy::close();
+	same( 'two at once: the rule of the other request stays', GuardNgin_Tidy::DENY, is_file( "$dir/.htaccess" ) ? file_get_contents( "$dir/.htaccess" ) : '' );
+	// And after ours was written: it is changed by somebody while it is tested.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	$GLOBALS['server'] = static function ( $url ) use ( $real, $dir ) {
+		is_file( "$dir/.htaccess" ) && file_put_contents( "$dir/.htaccess", '# of somebody else' );
+		return $real( $url );
+	};
+	$r = GuardNgin_Tidy::close();
+	same( 'changed in the test: the other file stays', array( false, '# of somebody else' ), array( $r['ok'], file_get_contents( "$dir/.htaccess" ) ) );
+
+	// A link that leads nowhere, and a folder where nobody may write: nothing is written.
+	$GLOBALS['options'] = array();
+	sent( array( 'cfdb7_uploads/a.pdf' ) );
+	tidy_server( 'deaf' );
+	symlink( WP_CONTENT_DIR . '/nowhere', "$dir/.htaccess" );
+	$r = GuardNgin_Tidy::close();
+	same( 'link to nowhere: nothing is written behind it', array( false, false ), array( $r['ok'], file_exists( WP_CONTENT_DIR . '/nowhere' ) ) );
+	@unlink( "$dir/.htaccess" );
 } );
 
 group( 'visitors: subfolders, a new server, the time', static function () {
@@ -255,6 +305,7 @@ group( 'visitors: subfolders, a new server, the time', static function () {
 		if ( is_file( "$dir/.htaccess" ) && null === $left ) {
 			$was = count( scandir( $dir ) );
 			GuardNgin_Tidy::clear();
+			GuardNgin_Tidy::take_back();
 			$left = array( $was, scandir( $dir ), scandir( WP_CONTENT_DIR . '/uploads' ) );
 		}
 		return $real( $url );
@@ -308,6 +359,15 @@ group( 'visitors: Undo', static function () {
 	$log = GuardNgin_Fixes::log();
 	GuardNgin_Fixes::undo( end( $log )['key'] );
 	same( 'undo: not again by itself', 'ask', GuardNgin_Fixes::judge( visitor_point() )['status'] );
+	// Another program works with the file at this moment: it stays, and Undo says so. Then it works.
+	file_put_contents( $file, GuardNgin_Tidy::DENY );
+	$h = fopen( $file, 'rb' );
+	flock( $h, LOCK_EX );
+	$r = GuardNgin_Tidy::open( array( 'wpforms' ) );
+	same( 'undo: locked, it stays and it is said', array( false, true, 1 ), array( $r['ok'], is_file( $file ), substr_count( $r['message'], 'uploads/wpforms' ) ) );
+	flock( $h, LOCK_UN );
+	fclose( $h );
+	same( 'undo: then it goes', array( true, false ), array( GuardNgin_Tidy::open( array( 'wpforms' ) )['ok'], is_file( $file ) ) );
 	same( 'undo: a name from nowhere does nothing', array( true, true ), array( GuardNgin_Tidy::open( array( '../../plugins/hello' ) )['ok'], is_file( WP_PLUGIN_DIR . '/hello/hello.php' ) ) );
 } );
 unset( $GLOBALS['server'] );

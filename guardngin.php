@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.7.2.1
+ * Version:           1.7.3
  * Requires at least: 6.2
  * Requires PHP:      8.3
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.7.2.1' );
+define( 'GUARDNGIN_VERSION', '1.7.3' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -56,6 +56,12 @@ spl_autoload_register( static function ( $class ) {
 			return;
 		}
 	}
+	// The version before 1.7.3 has no file for these. It comes back under this code when WordPress takes a failed update back. The class that they came out of has the
+	// same names there.
+	$from = array( 'site' => 'Runner', 'results' => 'Runner', 'fix-log' => 'Fixes', 'clock' => 'Schedule', 'backup-known' => 'Check_Backup', 'errors-known' => 'Check_Errors' );
+	if ( isset( $from[ $name ] ) && class_exists( 'GuardNgin_' . $from[ $name ] ) ) {
+		class_alias( 'GuardNgin_' . $from[ $name ], $class );
+	}
 } );
 
 // Loaded on every request, so kept small: no errors for visitors, texts, what could not be read, settings, events, self-update, form test,
@@ -68,6 +74,7 @@ require_once GUARDNGIN_DIR . 'includes/class-guardngin-events.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-updates.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-formtest.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-maillog.php';
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-clock.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-schedule.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-pictures.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-rules.php';

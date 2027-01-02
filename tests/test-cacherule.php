@@ -1323,6 +1323,21 @@ group( 'cache rule: PHP stops half-way', static function () {
 		GuardNgin_Schedule::finish_cache_rule();
 		same( "stops: $age seconds later", array( $want, $want === $with ), array( cache_htaccess(), (bool) get_option( GuardNgin_Cache_Rule::OPEN ) ) );
 	}
+	// The cache plugin works with the file at this moment: the mark stays, and the next request takes the rule out.
+	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
+	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() - 100 );
+	$h                                                = fopen( WP_CONTENT_DIR . '/cache/.htaccess', 'rb' );
+	flock( $h, LOCK_EX );
+	GuardNgin_Cache_Rule::finish();
+	same( 'stops: locked, the mark stays', array( $with, true ), array( cache_htaccess(), get_option( GuardNgin_Cache_Rule::OPEN )['time'] > time() ) );
+	same( 'stops: locked, Undo says it', array( false, 1 ), array( GuardNgin_Cache_Rule::open( array( 'cache' ) )['ok'], substr_count( GuardNgin_Cache_Rule::open( array( 'cache' ) )['message'], 'The rule is still there' ) ) );
+	flock( $h, LOCK_UN );
+	fclose( $h );
+	GuardNgin_Cache_Rule::finish( true );
+	same( 'stops: then it goes', array( $was, array() ), array( cache_htaccess(), cache_left() ) );
+	// Only our rule was in the file: then the file goes.
+	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', CACHE_PART );
+	same( 'stops: a file with nothing else goes', array( true, null ), array( GuardNgin_Cache_Rule::open( array( 'cache' ) )['ok'], cache_htaccess() ) );
 	file_put_contents( WP_CONTENT_DIR . '/cache/.htaccess', $with );
 	$GLOBALS['options'][ GuardNgin_Cache_Rule::OPEN ] = array( 'name' => 'cache', 'time' => time() );
 	same( 'stops: another test is running, no second one', array( false, $with ), array( cache_night()['ok'], cache_htaccess() ) );

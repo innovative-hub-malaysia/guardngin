@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 // Loaded late: in the request that updates GuardNgin itself, the version of before has started and does not know it.
 require_once __DIR__ . '/class-guardngin-quiet.php';
 
@@ -239,7 +241,7 @@ class GuardNgin_Rocket_Lists {
 		$try = array( 'n' => self::tried()['n'] + 1, 'time' => time(), 'ok' => false );
 		update_option( self::STATE, $try, false );
 		// The pages have the old addresses too. When PHP stops half-way, a later request clears them: GuardNgin_Schedule::finish_clearing().
-		update_option( GuardNgin_Schedule::CLEARING, time() . '|0', true );
+		update_option( GuardNgin_Clock::CLEARING, time() . '|0', true );
 		self::clear( $hosts );
 		$r    = GuardNgin_Fixes::do_rocket_bloat();
 		$left = array_sum( self::old( $hosts ) );

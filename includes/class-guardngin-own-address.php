@@ -11,6 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-quiet.php';
 
 /**
@@ -107,7 +108,7 @@ class GuardNgin_Own_Address {
 	 * are silent. An answer that comes later than WAIT is kept too, and counts the next time.
 	 */
 	private static function ask() {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$key = wp_generate_password( 40, false );

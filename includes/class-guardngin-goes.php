@@ -15,6 +15,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 /**
@@ -193,7 +198,7 @@ class GuardNgin_Goes {
 		}
 		// A line in History needs its title, also when the copy is gone.
 		$keep = array();
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			$slugs[] = 0 === strpos( (string) $line['fix'], GuardNgin_Clean_List::FIX ) ? substr( $line['fix'], strlen( GuardNgin_Clean_List::FIX ) ) : '';
 			$keep[]  = 0 === strpos( (string) $line['fix'], self::FIX ) ? substr( $line['fix'], strlen( self::FIX ) ) : '';
 		}
@@ -415,7 +420,7 @@ class GuardNgin_Goes {
 	 * @param array $is See watch().
 	 */
 	private static function save( $is ) {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::WATCH, $is, false );
 		}
 	}
@@ -438,7 +443,7 @@ class GuardNgin_Goes {
 		}
 		$first = ! $is['from'];
 		if ( $first ) {
-			$is['from'] = GuardNgin_Schedule::last( 'weekly' ) || GuardNgin_Schedule::last( 'daily' ) ? 1 : $now;
+			$is['from'] = GuardNgin_Clock::last( 'weekly' ) || GuardNgin_Clock::last( 'daily' ) ? 1 : $now;
 		}
 		// Noted by a version with other rules: the folders are read again, and themes do not wait for a day that no rule asks for any more.
 		$other      = self::RULE !== $is['rule'];
@@ -636,7 +641,7 @@ class GuardNgin_Goes {
 	 * @return int
 	 */
 	private static function night( $u, $now ) {
-		return GuardNgin_Schedule::next( max( $now, self::over( $u ) ) );
+		return GuardNgin_Clock::next( max( $now, self::over( $u ) ) );
 	}
 
 	/**
@@ -684,7 +689,7 @@ class GuardNgin_Goes {
 			return 'the database did not say what went already';
 		}
 		$is = self::watch()['halt'];
-		return $is && $is['time'] <= time() && time() < GuardNgin_Schedule::next( $is['time'] ) ? 'GuardNgin put ' . $is['name'] . ' back: without it a page was not as before. The others go in the next night' : '';
+		return $is && $is['time'] <= time() && time() < GuardNgin_Clock::next( $is['time'] ) ? 'GuardNgin put ' . $is['name'] . ' back: without it a page was not as before. The others go in the next night' : '';
 	}
 
 	/**
@@ -712,7 +717,7 @@ class GuardNgin_Goes {
 			if ( ( empty( $u['since'] ) && ! $any ) || $u['last'] <= $now - self::GAP * DAY_IN_SECONDS || ( empty( $u['on'] ) && ! $any && self::on( $u['files'] ) ) ) {
 				return false; // Nobody knows it, or somebody switched it on again.
 			}
-			$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+			$off = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $slug );
 			if ( '' !== self::why( $u ) || ( $off && 'failed' === $off['why'] && empty( $off['first'] ) ) ) {
 				return false; // As in plan(): it stays.
 			}
@@ -800,10 +805,10 @@ class GuardNgin_Goes {
 		if ( isset( $keep[ $u['slug'] ] ) ) {
 			return 'somebody decided on ' . wp_date( 'j F Y', (int) $keep[ $u['slug'] ] ) . ' to keep it';
 		}
-		if ( array_intersect( self::points( $u ), GuardNgin_Runner::ignored() ) ) {
+		if ( array_intersect( self::points( $u ), GuardNgin_Results::ignored() ) ) {
 			return 'somebody ignores the point about it';
 		}
-		$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $u['slug'] );
+		$off = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $u['slug'] );
 		return $off && 'undone' === $off['why'] ? 'somebody brought it back on ' . wp_date( 'j F Y', $off['time'] ) : '';
 	}
 
@@ -889,10 +894,9 @@ class GuardNgin_Goes {
 	 * @return int Its time. 0 = there is none.
 	 */
 	public static function newest( &$why = '' ) {
-		$class = GuardNgin_Runner::load( 'backup' );
 		$why   = 'there is no complete backup yet';
 		$bad   = '';
-		foreach ( $class::sets() as $time => $set ) {
+		foreach ( GuardNgin_Backup_Known::sets() as $time => $set ) {
 			// One that nobody could look at is no proof.
 			if ( ! $set['complete'] || ! empty( $set['dark'] ) || ! empty( $set['wrong'] ) || $time > time() ) {
 				continue;
@@ -995,7 +999,7 @@ class GuardNgin_Goes {
 		$sums = is_array( $sums ) ? $sums : array();
 		if ( ! isset( $sums[ $key ] ) ) {
 			$sums[ $key ] = GuardNgin_Pack::sum( $dir ); // Empty = it cannot be read, and no line has that.
-			GuardNgin_Runner::readonly() || set_transient( 'guardngin_same', $sums, 10 * MINUTE_IN_SECONDS );
+			GuardNgin_Site::readonly() || set_transient( 'guardngin_same', $sums, 10 * MINUTE_IN_SECONDS );
 		}
 		return isset( $all[ $sums[ $key ] ] ) ? $all[ $sums[ $key ] ] : array();
 	}
@@ -1139,7 +1143,7 @@ class GuardNgin_Goes {
 	 * @return string What was in the way and when, to stand behind "because". Empty = nothing.
 	 */
 	private static function failed( $slug ) {
-		$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+		$off = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $slug );
 		return $off && 'failed' === $off['why'] && empty( $off['first'] ) ? self::bare( $off['message'] ) . '. GuardNgin looked at it on ' . wp_date( 'j F Y', $off['time'] ) : '';
 	}
 
@@ -1204,8 +1208,8 @@ class GuardNgin_Goes {
 			self::waits_for_backup( $out && '' === GuardNgin_Clean_Proof::alarm() );
 			return array_values( $out );
 		}
-		$timer = GuardNgin_Runner::$timed && ! GuardNgin_Runner::readonly();
-		$asked = GuardNgin_Runner::$asked && ! GuardNgin_Runner::$timed && ! GuardNgin_Runner::readonly(); // join holes
+		$timer = GuardNgin_Runner::$timed && ! GuardNgin_Site::readonly();
+		$asked = GuardNgin_Runner::$asked && ! GuardNgin_Runner::$timed && ! GuardNgin_Site::readonly(); // join holes
 		$alarm = GuardNgin_Clean_Proof::alarm();
 		$out   = array();
 		$halt  = self::halt(); // join holes
@@ -1278,7 +1282,7 @@ class GuardNgin_Goes {
 	 * @return bool
 	 */
 	private static function is_ready( $u, $now ) {
-		return '' === $u['stays'] && self::is_due( $u, $now ) && ! GuardNgin_Clean::runs( $u['slug'] ) && ! GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $u['slug'] ) && '' === self::stops( $u['slug'], true );
+		return '' === $u['stays'] && self::is_due( $u, $now ) && ! GuardNgin_Clean::runs( $u['slug'] ) && ! GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $u['slug'] ) && '' === self::stops( $u['slug'], true );
 	}
 
 	/**
@@ -1286,7 +1290,7 @@ class GuardNgin_Goes {
 	 * once, and not some hours later. Pressed twice, it is still one round. A round that is at work comes to its end first.
 	 */
 	public static function after_check() {
-		if ( GuardNgin_Runner::readonly() || GuardNgin_Runner::$timed || '' !== GuardNgin_Clean_Proof::alarm() || '' !== self::halt() ) {
+		if ( GuardNgin_Site::readonly() || GuardNgin_Runner::$timed || '' !== GuardNgin_Clean_Proof::alarm() || '' !== self::halt() ) {
 			return;
 		}
 		$now = time();
@@ -1318,7 +1322,7 @@ class GuardNgin_Goes {
 	 * @return bool
 	 */
 	public static function waited() {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		foreach ( isset( $all['updates']['items'] ) ? $all['updates']['items'] : array() as $i ) {
 			if ( 0 === strpos( $i['id'], self::ID ) && strpos( $i['detail'], GuardNgin_Clean_Proof::UNKNOWN ) ) {
 				return '' === GuardNgin_Clean_Proof::alarm();
@@ -1384,7 +1388,7 @@ class GuardNgin_Goes {
 		}
 		$same = 1 === count( array_unique( $days ) ); // Then the title says the day, and not every name again.
 		foreach ( $units as $slug => $u ) {
-			$off    = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+			$off    = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $slug );
 			$list[] = trim( $u['name'] . ' ' . $u['version'] ) . ( $same || '' === $days[ $slug ] ? '' : ' (' . $days[ $slug ] . ')' ) . ( $off ? ' (the last try was on ' . wp_date( 'j F Y', $off['time'] ) . ': ' . self::bare( $off['message'] ) . ')' : '' );
 			$waits  = '' === $waits && isset( $u['waits'] ) ? $u['waits'] : $waits;
 		}
@@ -1461,7 +1465,7 @@ class GuardNgin_Goes {
 	 * @param string $slug Name.
 	 */
 	public static function refresh( $slug ) {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		$has = isset( $all['updates']['items'] ) ? array_column( $all['updates']['items'], 'id' ) : array();
 		if ( ! preg_grep( '~^updates-~', $has ) ) {
 			return;
@@ -1479,15 +1483,15 @@ class GuardNgin_Goes {
 		foreach ( $mine as $id ) {
 			$unit = (string) substr( $id, strlen( self::ID ) );
 			if ( isset( $now[ $id ] ) ) {
-				GuardNgin_Runner::replace( 'updates', $now[ $id ] );
+				GuardNgin_Results::replace( 'updates', $now[ $id ] );
 			} elseif ( 0 === strpos( $id, self::ID ) && ( isset( $here[ $unit ] ) || ( null === $here && $unit === $slug ) ) ) {
-				$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $unit );
+				$off = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $unit );
 				if ( $off && 'undone' === $off['why'] && '' === $halt ) {
 					// join 1517: a person stopped it or took it back. GuardNgin does not begin again by itself, and the button is there at once.
-					GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' stays for now', 'Somebody took this back on ' . wp_date( 'j F Y', $off['time'] ) . ', so GuardNgin does not delete it by itself. The button deletes it: GuardNgin makes a copy first and tests the website. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $unit ) );
+					GuardNgin_Results::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' stays for now', 'Somebody took this back on ' . wp_date( 'j F Y', $off['time'] ) . ', so GuardNgin does not delete it by itself. The button deletes it: GuardNgin makes a copy first and tests the website. Undo works for ' . GuardNgin_Clean::DAYS . ' days.', GuardNgin_Clean_List::FIX . $unit ) );
 					continue;
 				}
-				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' is still on this website', '' !== $halt ? ucfirst( $halt ) . '.' : ( $off && 'failed' === $off['why'] ? $off['message'] : 'The reason is in History. GuardNgin looks at it again with the next check.' ) ) );
+				GuardNgin_Results::replace( 'updates', GuardNgin_Tools::item( $id, 'info', ( isset( $here[ $unit ] ) ? $here[ $unit ]['name'] : $name ) . ' is still on this website', '' !== $halt ? ucfirst( $halt ) . '.' : ( $off && 'failed' === $off['why'] ? $off['message'] : 'The reason is in History. GuardNgin looks at it again with the next check.' ) ) );
 			} else {
 				$gone = self::is( $unit ) ? GuardNgin_Clean_List::one( $unit )['name'] : $name; // join holes: also what went before this one.
 				$say  = array(
@@ -1495,11 +1499,11 @@ class GuardNgin_Goes {
 					self::ID . 'weekly' => 'UpdraftPlus makes a backup every two weeks',
 					self::ID . 'backup' => 'No new backup is needed before something is deleted or updated',
 				);
-				GuardNgin_Runner::replace( 'updates', GuardNgin_Tools::item( $id, 'ok', isset( $say[ $id ] ) ? $say[ $id ] : 'Nothing is left here that goes by itself' ) );
+				GuardNgin_Results::replace( 'updates', GuardNgin_Tools::item( $id, 'ok', isset( $say[ $id ] ) ? $say[ $id ] : 'Nothing is left here that goes by itself' ) );
 			}
 		}
 		foreach ( self::GROUPS as $group ) {
-			isset( $now[ self::ID . $group ] ) && GuardNgin_Runner::replace( 'updates', $now[ self::ID . $group ], true );
+			isset( $now[ self::ID . $group ] ) && GuardNgin_Results::replace( 'updates', $now[ self::ID . $group ], true );
 		}
 	}
 }

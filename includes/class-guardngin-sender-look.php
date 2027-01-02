@@ -9,6 +9,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Sender_Look
  */
@@ -272,7 +274,7 @@ class GuardNgin_Sender_Look {
 			}
 		}
 		$s['box'] = self::choose( strtolower( substr( (string) strrchr( self::from(), '@' ), 1 ) ), $s['box'] );
-		if ( $s !== $old && ! GuardNgin_Runner::readonly() ) {
+		if ( $s !== $old && ! GuardNgin_Site::readonly() ) {
 			update_option( GuardNgin_Sender::OPTION, $s, false );
 		}
 		return $s;

@@ -52,7 +52,7 @@ class GuardNgin_Bar {
 
 	/** Save the answer. */
 	public static function save() {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::COMMENTS, self::needed() ? 'needed' : 'quiet', true );
 		}
 	}

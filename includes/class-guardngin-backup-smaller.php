@@ -96,7 +96,7 @@ class GuardNgin_Backup_Smaller {
 	/**
 	 * Look, and keep the older backup when that is right.
 	 *
-	 * @param array $sets See GuardNgin_Check_Backup::sets().
+	 * @param array $sets See GuardNgin_Backup_Known::sets().
 	 * @return array items = points for a person, facts = id => title, text: only for our team.
 	 */
 	public static function look( $sets ) {

@@ -11,6 +11,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 require_once __DIR__ . '/class-guardngin-backup-space.php';
@@ -37,7 +41,6 @@ class GuardNgin_Goes_Backup {
 	 * @return string Empty = it can. Else a sentence.
 	 */
 	public static function worker() {
-		GuardNgin_Runner::load( 'backup' );
 		if ( ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return GuardNgin_Goes::NO . 'UpdraftPlus is not switched on, so this website has no backup of its own.';
 		}
@@ -74,7 +77,7 @@ class GuardNgin_Goes_Backup {
 	 * @return bool
 	 */
 	public static function worker_kept() {
-		return is_multisite() || get_option( GuardNgin_Clean::KEEP ) || in_array( 'house-managewp', GuardNgin_Runner::ignored(), true );
+		return is_multisite() || get_option( GuardNgin_Clean::KEEP ) || in_array( 'house-managewp', GuardNgin_Results::ignored(), true );
 	}
 
 	/**
@@ -90,7 +93,7 @@ class GuardNgin_Goes_Backup {
 	 * @return bool
 	 */
 	private static function worker_goes() {
-		$off = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . GuardNgin_Clean_List::WORKER );
+		$off = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . GuardNgin_Clean_List::WORKER );
 		return GuardNgin_Clean::has_worker() && ! self::worker_kept() && ! ( $off && 'undone' === $off['why'] );
 	}
 
@@ -120,7 +123,7 @@ class GuardNgin_Goes_Backup {
 		if ( '' !== $why ) {
 			return $why;
 		}
-		$off = GuardNgin_Fixes::off( self::WEEKLY );
+		$off = GuardNgin_Fix_Log::off( self::WEEKLY );
 		if ( $off ) {
 			return 'undone' === $off['why'] ? 'Somebody took that back on ' . wp_date( 'j F Y', $off['time'] ) . '.' : 'GuardNgin tried to set it on ' . wp_date( 'j F Y', $off['time'] ) . ': ' . $off['message'];
 		}
@@ -150,7 +153,6 @@ class GuardNgin_Goes_Backup {
 	 * @return array ok, message, old, new.
 	 */
 	public static function set( $auto ) {
-		GuardNgin_Runner::load( 'backup' );
 		$class = 'GuardNgin_Standard_Updraft';
 		$why   = $class::ready();
 		$why   = '' === $why && ( $auto || GuardNgin_Backup_Space::is_full() ) ? self::no_room() : $why;
@@ -189,7 +191,6 @@ class GuardNgin_Goes_Backup {
 	 * @return array ok, message, old, new.
 	 */
 	public static function finish( $old, $new, $back = false ) {
-		GuardNgin_Runner::load( 'backup' );
 		$class = 'GuardNgin_Standard_Updraft';
 		$why   = $class::ready();
 		if ( '' !== $why ) {
@@ -224,7 +225,6 @@ class GuardNgin_Goes_Backup {
 	 * @return array ok, message.
 	 */
 	public static function undo( $line ) {
-		GuardNgin_Runner::load( 'backup' );
 		$class = 'GuardNgin_Standard_Updraft';
 		$why   = $class::ready();
 		if ( '' !== $why ) {
@@ -299,12 +299,11 @@ class GuardNgin_Goes_Backup {
 	 */
 	public static function settle() {
 		// From 1.6.0 on the check of the backup does this itself, after it has opened the files.
-		if ( GuardNgin_Runner::readonly() || ( class_exists( 'GuardNgin_Backup_Look', false ) && method_exists( 'GuardNgin_Backup_Look', 'run' ) ) || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
+		if ( GuardNgin_Site::readonly() || ( class_exists( 'GuardNgin_Backup_Look', false ) && method_exists( 'GuardNgin_Backup_Look', 'run' ) ) || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return;
 		}
-		$class = GuardNgin_Runner::load( 'backup' );
 		GuardNgin_Backup_New::look();
-		$last = $class::last_complete();
+		$last = GuardNgin_Backup_Known::last_complete();
 		$is   = $last ? GuardNgin_Goes_Set::wrong( $last ) : '';
 		if ( $last && ( '' === $is || ! GuardNgin_Goes_Set::dark( $last ) ) ) {
 			// Nobody knows it yet when it lies somewhere else, and UpdraftPlus has not come to its end.
@@ -319,8 +318,7 @@ class GuardNgin_Goes_Backup {
 	 * @return array Items.
 	 */
 	public static function items( $need ) {
-		$class = GuardNgin_Runner::load( 'backup' );
-		if ( array_filter( wp_list_pluck( $class::sets(), 'dark' ) ) ) {
+		if ( array_filter( wp_list_pluck( GuardNgin_Backup_Known::sets(), 'dark' ) ) ) {
 			return array(); // Nobody can see the backups now. The check of the backup says so.
 		}
 		$out  = array();
@@ -369,12 +367,11 @@ class GuardNgin_Goes_Backup {
 	 */
 	private static function newer( $need ) {
 		$item = GuardNgin_Tools::item( 'updates-goes-backup', 'ask', 'GuardNgin needs a new backup before it deletes or updates something', 'It waits, because ' . $need . '. Without a complete backup it deletes nothing and closes no known security hole.' ) + array( 'who' => 'team' );
-		if ( GuardNgin_Runner::readonly() || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
+		if ( GuardNgin_Site::readonly() || ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) ) {
 			return array( 'status' => 'info' ) + $item; // The check of the backup says what is to do.
 		}
 		// lane whole.
-		$class = GuardNgin_Runner::load( 'backup' ); // comes() is asked from other places too.
-		$last  = current( $class::sets() );
+		$last  = current( GuardNgin_Backup_Known::sets() );
 		if ( $last && $last['complete'] && $last['names']['open'] ) {
 			return array( 'status' => 'info', 'detail' => 'It waits, because ' . GuardNgin_Goes::COMPARES . '. The next check goes on with that.' ) + $item;
 		}
@@ -387,11 +384,10 @@ class GuardNgin_Goes_Backup {
 	 * @return bool
 	 */
 	public static function comes() {
-		$class = GuardNgin_Runner::load( 'backup' );
-		if ( ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) || array_filter( wp_list_pluck( $class::sets(), 'dark' ) ) ) {
+		if ( ! GuardNgin_Tools::active( GuardNgin_Standard_Updraft::PLUGIN ) || array_filter( wp_list_pluck( GuardNgin_Backup_Known::sets(), 'dark' ) ) ) {
 			return false;
 		}
-		return GuardNgin_Runner::readonly() || 'ask' !== self::newer( '' )['status'];
+		return GuardNgin_Site::readonly() || 'ask' !== self::newer( '' )['status'];
 	}
 
 	/**
@@ -405,7 +401,7 @@ class GuardNgin_Goes_Backup {
 		if ( 'fix' !== $is['status'] || ! GuardNgin_Goes::newest() ) {
 			return $is; // With no fresh one at all, nothing was changed after it.
 		}
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( GuardNgin_Backup_New::FIX === $line['fix'] && $line['ok'] ) {
 				$from = $line['time'] + self::REST;
 				return $from <= time() ? $is : array( 'status' => 'info', 'detail' => 'GuardNgin let UpdraftPlus make a backup on ' . wp_date( 'j F Y', $line['time'] ) . ', and the files were changed after it. It waits for the next one of UpdraftPlus, or lets it make one from ' . wp_date( 'j F Y', $from ) . ' on. ' . $item['detail'] ) + $item;

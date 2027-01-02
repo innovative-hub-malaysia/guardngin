@@ -19,6 +19,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 // In the request that updates GuardNgin, the list of the files to load is still the one of the version before.
 require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-text.php'; // lane 156
@@ -578,7 +582,7 @@ class GuardNgin_Clean {
 	 * @param array $slugs Those that are gone now and left something.
 	 */
 	public static function saw( $slugs ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$old = get_option( self::SEEN );
@@ -756,7 +760,7 @@ class GuardNgin_Clean {
 	 * @param int $seconds From now.
 	 */
 	private static function plan( $seconds = 120 ) {
-		GuardNgin_Schedule::at( GuardNgin_Clean_Timer::HOOK, time() + $seconds ); // lane clean-progress: it reads the list of timers again first.
+		GuardNgin_Clock::at( GuardNgin_Clean_Timer::HOOK, time() + $seconds ); // lane clean-progress: it reads the list of timers again first.
 	}
 
 	/**
@@ -776,7 +780,7 @@ class GuardNgin_Clean {
 		$slow = $rest || GuardNgin_Pace::is_slow();
 		// $pause is set only by the tests: they stop PHP at a certain place, and no second request may go on behind that.
 		$goes = ! self::$pause && ! $slow && self::spot() !== $was && ( ! $at || ! $at['tries'] );
-		self::plan( $goes && GuardNgin_Schedule::chain_on() ? GuardNgin_Schedule::BREATH : ( $slow ? max( self::NEXT, $else, $rest ) : $else ) );
+		self::plan( $goes && GuardNgin_Schedule::chain_on() ? GuardNgin_Clock::BREATH : ( $slow ? max( self::NEXT, $else, $rest ) : $else ) );
 	}
 
 	/**
@@ -791,7 +795,7 @@ class GuardNgin_Clean {
 
 	/** Go on, from the timer. */
 	public static function work() {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		// Before the work: when PHP is killed, this one goes on.
@@ -844,7 +848,7 @@ class GuardNgin_Clean {
 		} else {
 			wp_clear_scheduled_hook( GuardNgin_Clean_Timer::HOOK );
 		}
-		if ( ! $open && self::ended() > time() - 10 * MINUTE_IN_SECONDS && GuardNgin_Schedule::is_quiet() ) {
+		if ( ! $open && self::ended() > time() - 10 * MINUTE_IN_SECONDS && GuardNgin_Clock::is_quiet() ) {
 			// 1.5.18: the updates of this night have waited for this deletion, or the last round has not planned them because of it.
 			GuardNgin_Way_Home::load();
 			GuardNgin_Update_Night::plan();
@@ -1339,7 +1343,7 @@ class GuardNgin_Clean {
 	 * @return array Name => see GuardNgin_Clean_Copy::shape(), or why this one stays.
 	 */
 	public static function shapes( $slug, $tables ) {
-		$off  = GuardNgin_Fixes::off( GuardNgin_Clean_List::FIX . $slug );
+		$off  = GuardNgin_Fix_Log::off( GuardNgin_Clean_List::FIX . $slug );
 		$size = 0;
 		$out  = array();
 		$list = GuardNgin_Clean_List::one( $slug );
@@ -3235,7 +3239,7 @@ class GuardNgin_Clean {
 	 * @return bool
 	 */
 	private static function in_history( $key ) {
-		foreach ( GuardNgin_Fixes::log() as $line ) {
+		foreach ( GuardNgin_Fix_Log::log() as $line ) {
 			if ( isset( $line['new']['job'] ) && $line['new']['job'] === $key && ! empty( $line['ok'] ) && empty( $line['undone'] ) ) {
 				return true;
 			}

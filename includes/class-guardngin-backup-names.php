@@ -17,6 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-goes-set.php';
 require_once __DIR__ . '/class-guardngin-backup-look.php';
 
@@ -159,7 +160,7 @@ class GuardNgin_Backup_Names {
 	 * A round is through with the step. What is not compared now had its night.
 	 */
 	public static function night() {
-		if ( GuardNgin_Runner::$timed && ! GuardNgin_Runner::readonly() && ! GuardNgin_Backup_New::is_running() ) {
+		if ( GuardNgin_Runner::$timed && ! GuardNgin_Site::readonly() && ! GuardNgin_Backup_New::is_running() ) {
 			update_option( self::STATE, array( 'night' => time() ) + self::state(), false );
 		}
 	}
@@ -286,7 +287,7 @@ class GuardNgin_Backup_Names {
 	 * @return array|null No items: GuardNgin_Check_Backup::run() says what was found.
 	 */
 	public static function all( $job ) {
-		if ( GuardNgin_Runner::readonly() || GuardNgin_Backup_New::is_running() || ! self::can() ) {
+		if ( GuardNgin_Site::readonly() || GuardNgin_Backup_New::is_running() || ! self::can() ) {
 			return array();
 		}
 		$job->data += array( 'names' => 0 );

@@ -13,6 +13,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 /**
@@ -293,7 +296,7 @@ class GuardNgin_Suspect {
 	 * @return int Seconds, 0 = now.
 	 */
 	public static function rests() {
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $l ) {
 			if ( 'suspect' === $l['fix'] ) {
 				if ( ! $l['ok'] ) {
 					return 0;
@@ -352,7 +355,7 @@ class GuardNgin_Suspect {
 	 * @return array ok, message.
 	 */
 	public static function reopen() {
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $l ) {
 			if ( 'suspect' === $l['fix'] && $l['ok'] && ! $l['undone'] && null !== $l['new'] ) {
 				return GuardNgin_Fixes::undo( $l['key'] );
 			}
@@ -371,7 +374,7 @@ class GuardNgin_Suspect {
 	 */
 	public static function suspect() {
 		$list = self::kept();
-		if ( ! wp_next_scheduled( GuardNgin_Calm::OLD ) && ! GuardNgin_Runner::readonly() && ( $list || self::unfinished() ) ) {
+		if ( ! wp_next_scheduled( GuardNgin_Calm::OLD ) && ! GuardNgin_Site::readonly() && ( $list || self::unfinished() ) ) {
 			// GuardNgin was off in between, and its timers went with it. Or PHP was killed before the timer was set.
 			wp_schedule_single_event( max( time() + 60, ( $list ? $list['time'] : time() ) + self::KEEP * DAY_IN_SECONDS ), GuardNgin_Calm::OLD );
 		}
@@ -409,7 +412,7 @@ class GuardNgin_Suspect {
 		}
 		// join 1.7.0: what the home page is asked for are settings, such as missing headers, and no scripts.
 		$steps = array( 'timers' => 'timers', 'database' => 'scripts', 'home_page' => 'other', 'users' => 'users', 'hidden' => 'users', 'picture' => 'other', 'google' => 'other', 'sitemap' => 'other' );
-		foreach ( array_intersect_key( GuardNgin_Runner::results(), array( 'hacked' => 1, 'files' => 1, 'security' => 1 ) ) as $module => $r ) {
+		foreach ( array_intersect_key( GuardNgin_Results::results(), array( 'hacked' => 1, 'files' => 1, 'security' => 1 ) ) as $module => $r ) {
 			foreach ( $r['items'] as $i ) {
 				$step = isset( $i['step'] ) ? $i['step'] : '';
 				if ( ! in_array( $i['status'], array( 'ask', 'fix' ), true ) || ( 'security' === $module && ! in_array( $step, array( 'users', 'hidden', 'home_page', 'loaders' ), true ) ) ) {

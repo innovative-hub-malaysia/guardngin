@@ -7,6 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 require_once __DIR__ . '/class-guardngin-output.php';
 // lane zoom.
@@ -157,7 +158,7 @@ class GuardNgin_Output_Fix {
 	 */
 	private static function item( $id ) {
 		$item = array();
-		foreach ( GuardNgin_Runner::results() as $r ) {
+		foreach ( GuardNgin_Results::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
 				$item = $id === $i['id'] ? $i : $item;
 			}

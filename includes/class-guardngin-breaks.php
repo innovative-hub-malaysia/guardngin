@@ -17,6 +17,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-errors-known.php';
+
 /**
  * Class GuardNgin_Breaks
  */
@@ -187,8 +192,7 @@ class GuardNgin_Breaks {
 	 * @return bool
 	 */
 	private static function is_full( $since ) {
-		$errors = GuardNgin_Runner::load( 'errors' );
-		return $errors::full( PHP_INT_MAX )['last'] > max( $since, self::state( 'over' ) );
+		return GuardNgin_Errors_Known::full( PHP_INT_MAX )['last'] > max( $since, self::state( 'over' ) );
 	}
 
 	// ---------------------------------------------------------------- After a fix.
@@ -315,7 +319,7 @@ class GuardNgin_Breaks {
 	 * @return bool
 	 */
 	private static function is_low() {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		foreach ( isset( $all['php'] ) ? $all['php']['items'] : array() as $i ) {
 			if ( 'php-memory' === $i['id'] ) {
 				return in_array( $i['status'], array( 'fix', 'ask' ), true ) || ! empty( $i['goes'] );
@@ -339,7 +343,7 @@ class GuardNgin_Breaks {
 	 * @param bool $soon Perhaps there is no round now: then one comes in a minute.
 	 */
 	public static function over( $soon = false ) {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$waits = self::state( 'held' );
@@ -368,7 +372,7 @@ class GuardNgin_Breaks {
 	 */
 	public static function is_for_night( $id ) {
 		$all = self::state( 'night' );
-		return isset( $all[ $id ] ) && $all[ $id ] > time() - WEEK_IN_SECONDS && ! GuardNgin_Schedule::is_night();
+		return isset( $all[ $id ] ) && $all[ $id ] > time() - WEEK_IN_SECONDS && ! GuardNgin_Clock::is_night();
 	}
 
 	// ---------------------------------------------------------------- The option.
@@ -399,7 +403,7 @@ class GuardNgin_Breaks {
 		$was = get_option( self::OPTION );
 		$was = is_array( $was ) ? $was : array();
 		$all = array_filter( $new + $was );
-		if ( $all != $was && ! GuardNgin_Runner::readonly() ) { // phpcs:ignore Universal.Operators.StrictComparisons -- the order does not count.
+		if ( $all != $was && ! GuardNgin_Site::readonly() ) { // phpcs:ignore Universal.Operators.StrictComparisons -- the order does not count.
 			update_option( self::OPTION, $all, false );
 		}
 	}

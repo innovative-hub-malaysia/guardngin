@@ -7,6 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-holes.php';
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-record.php';
 
@@ -68,7 +69,7 @@ class GuardNgin_Check_Updates {
 	 * the middle of a round can replace the files of GuardNgin itself. The timer of WordPress does the updates as always.
 	 */
 	public static function ask_core() {
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return array();
 		}
 		$hook = 'wp_maybe_auto_update';
@@ -86,7 +87,7 @@ class GuardNgin_Check_Updates {
 
 	/** Plugins. */
 	public static function ask_plugins() {
-		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::PLUGINS ) ) {
+		if ( ! GuardNgin_Site::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::PLUGINS ) ) {
 			wp_update_plugins();
 		}
 		return array();
@@ -94,7 +95,7 @@ class GuardNgin_Check_Updates {
 
 	/** Themes. */
 	public static function ask_themes() {
-		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::THEMES ) ) {
+		if ( ! GuardNgin_Site::readonly() && GuardNgin_Sight::can( ...GuardNgin_Sight::THEMES ) ) {
 			wp_update_themes();
 		}
 		return array();
@@ -142,7 +143,7 @@ class GuardNgin_Check_Updates {
 	 */
 	public static function record() {
 		GuardNgin_Record::look();
-		if ( ! GuardNgin_Runner::readonly() ) { // lane 157
+		if ( ! GuardNgin_Site::readonly() ) { // lane 157
 			GuardNgin_Way_Home::load();
 			GuardNgin_Sight::aside( array( 'GuardNgin_Update_Night', 'plan' ) ); // What it cannot read is no gap in this check.
 		}
@@ -169,8 +170,8 @@ class GuardNgin_Check_Updates {
 		require_once ABSPATH . 'wp-admin/includes/update.php';
 		// lane 157
 		GuardNgin_Way_Home::load();
-		GuardNgin_Runner::readonly() || GuardNgin_Update_Plan::look(); // lane 170: since when is each new version there?
-		GuardNgin_Runner::readonly() || GuardNgin_Sight::aside( array( 'GuardNgin_Update_Same', 'again' ) ); // Without an answer the plan says so.
+		GuardNgin_Site::readonly() || GuardNgin_Update_Plan::look(); // lane 170: since when is each new version there?
+		GuardNgin_Site::readonly() || GuardNgin_Sight::aside( array( 'GuardNgin_Update_Same', 'again' ) ); // Without an answer the plan says so.
 		GuardNgin_Update_Points::forget();
 		$all    = GuardNgin_Sight::plugins();
 		$offers = get_site_transient( 'update_plugins' );

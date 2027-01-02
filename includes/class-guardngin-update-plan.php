@@ -9,6 +9,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+
 /**
  * Class GuardNgin_Update_Plan
  */
@@ -545,11 +548,11 @@ class GuardNgin_Update_Plan {
 		return array(
 			'on'      => self::is_on(),
 			'backup'  => self::first_backup(), // lane less-notices.
-			'mine'    => self::no_day( (array) self::settings()['days'], ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Schedule::here() )->format( 'Y-m-d' ) ), // lane less-notices.
+			'mine'    => self::no_day( (array) self::settings()['days'], ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Clock::here() )->format( 'Y-m-d' ) ), // lane less-notices.
 			'network' => is_multisite(),
 			'blocked' => self::blocked(),
 			'shop'    => self::shop(),
-			'day'     => self::no_day( self::days(), ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Schedule::here() )->format( 'Y-m-d' ) ),
+			'day'     => self::no_day( self::days(), ( new DateTimeImmutable( '@' . time() ) )->setTimezone( GuardNgin_Clock::here() )->format( 'Y-m-d' ) ),
 			'made'    => $made,
 			'stop'    => $back >= self::STOP,
 			'slow'    => $slow,
@@ -564,7 +567,7 @@ class GuardNgin_Update_Plan {
 	 * @return bool
 	 */
 	public static function knows_night() {
-		return GuardNgin_Schedule::is_quiet( GuardNgin_Schedule::next() );
+		return GuardNgin_Clock::is_quiet( GuardNgin_Clock::next() );
 	}
 
 	/**
@@ -861,8 +864,7 @@ class GuardNgin_Update_Plan {
 				$late   = isset( $tried['later'] ) && isset( self::LATER[ $tried['later'] ] ) ? self::LATER[ $tried['later'] ] : 'it could not be installed in the last night, GuardNgin tries once more';
 				$wait   = isset( $tried['version'], $tried['time'] ) && $tried['version'] === $offer['to'] && $tried['time'] > time() - 12 * HOUR_IN_SECONDS;
 				if ( isset( $tried['version'], $tried['later'] ) && $tried['version'] === $offer['to'] && 'large' === $tried['later'] ) { // lane 157: until there is a new backup.
-					GuardNgin_Runner::load( 'backup' );
-					$wait = GuardNgin_Check_Backup::last_sure() < time() - DAY_IN_SECONDS;
+					$wait = GuardNgin_Backup_Known::last_sure() < time() - DAY_IN_SECONDS;
 				}
 				$note   = self::told( array( 'kind' => $kind, 'name' => $name, 'to' => $offer['to'] ) );
 				$maker  = 'plugin' === $kind && GuardNgin_Update_Holes::is_maker( $name, $offer['package'] ); // lane 157

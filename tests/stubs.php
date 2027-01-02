@@ -699,6 +699,9 @@ class WP_Error {
 	public function get_error_data() {
 		return $this->d;
 	}
+	public function has_errors() {
+		return '' !== $this->c;
+	}
 }
 
 // A small website: address => code and Location.

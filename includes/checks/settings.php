@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+
 // lane 153. In the request that updates GuardNgin, guardngin.php is still the one of the version before.
 require_once dirname( __DIR__ ) . '/class-guardngin-bar.php';
 
@@ -163,7 +165,7 @@ class GuardNgin_Check_Settings {
 		$t   = 'GuardNgin_Tools';
 		$new = (string) get_option( 'new_admin_email' );
 		if ( '' === $new || get_option( 'admin_email' ) === $new ) {
-			get_option( self::WAITING ) && ! GuardNgin_Runner::readonly() ? delete_option( self::WAITING ) : null;
+			get_option( self::WAITING ) && ! GuardNgin_Site::readonly() ? delete_option( self::WAITING ) : null;
 			return null;
 		}
 		// WordPress makes a new link each time the address is typed in: then the days start again.
@@ -172,7 +174,7 @@ class GuardNgin_Check_Settings {
 		$seen = get_option( self::WAITING );
 		if ( ! isset( $seen['is'], $seen['since'] ) || $seen['is'] !== $is || $seen['since'] > time() ) {
 			$seen = array( 'is' => $is, 'since' => time() );
-			GuardNgin_Runner::readonly() || update_option( self::WAITING, $seen, false );
+			GuardNgin_Site::readonly() || update_option( self::WAITING, $seen, false );
 		}
 		$long = time() - $seen['since'];
 		$who  = 'Whoever reads the emails of ' . GuardNgin_Maillog::mask( $new ) . ' has the email of WordPress with the link. It works for everybody who can log in as an administrator, so that person can also send you the link.';

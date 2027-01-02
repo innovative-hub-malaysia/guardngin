@@ -16,6 +16,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
+require_once __DIR__ . '/class-guardngin-errors-known.php';
 require_once __DIR__ . '/class-guardngin-old-ini.php'; // lane log
 
 /**
@@ -269,8 +273,7 @@ class GuardNgin_Leftovers {
 	 * @return bool False also when the text does not go back so far.
 	 */
 	private static function is_command( $end, $since ) {
-		$errors = GuardNgin_Runner::load( 'errors' );
-		$r      = $errors::messages( $end, $since );
+		$r      = GuardNgin_Errors_Known::messages( $end, $since );
 		return $r['n'] && '' === $r['text'] && ( $r['from'] <= $since || strlen( $end ) < self::END );
 	}
 
@@ -400,8 +403,7 @@ class GuardNgin_Leftovers {
 		if ( ! preg_match( '~^PHP [A-Z][\w ]*:\s+(.+)$~s', $line, $m ) ) {
 			return 0 === strpos( $line, 'WordPress database error' ) ? 'an error of the database (its text is left out)' : 'other messages (their text is left out)';
 		}
-		$errors = GuardNgin_Runner::load( 'errors' );
-		return rtrim( substr( $errors::mask( $m[1] ), 0, 160 ), '. ' );
+		return rtrim( substr( GuardNgin_Errors_Known::mask( $m[1] ), 0, 160 ), '. ' );
 	}
 
 	/**
@@ -425,8 +427,7 @@ class GuardNgin_Leftovers {
 	 * @return array why = reason when not (none, without, away, zip), time, zips = paths.
 	 */
 	public static function backup() {
-		$backup = GuardNgin_Runner::load( 'backup' );
-		$time   = $backup::last_complete();
+		$time   = GuardNgin_Backup_Known::last_complete();
 		if ( ! $time ) {
 			return array( 'why' => 'none' );
 		}
@@ -591,7 +592,7 @@ class GuardNgin_Leftovers {
 		// Is there any log? Without one the rule against visitors can go after some time.
 		GuardNgin_Logs::saw( (bool) array_filter( array_keys( array_merge( array(), ...array_values( array_diff_key( $found, array( 'none' => 1 ) ) ) ) ), array( __CLASS__, 'is_log' ) ) );
 		$go = isset( $found['go'] ) ? array_slice( $found['go'], 0, self::MOST, true ) : array();
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			$go ? update_option( self::OPTION, array( 'time' => time(), 'files' => $go ), false ) : delete_option( self::OPTION );
 		}
 		return array_merge( $go ? array( self::point( $found['go'], $job->data['says'] ) ) : array(), self::points( $found, $job->data['open'], isset( $job->data['odd'] ) ? $job->data['odd'] : array() ) );
@@ -605,7 +606,7 @@ class GuardNgin_Leftovers {
 	 * @return array
 	 */
 	private static function point( $files, $says ) {
-		$off  = GuardNgin_Fixes::off( self::FIX );
+		$off  = GuardNgin_Fix_Log::off( self::FIX );
 		$text = GuardNgin_Tools::join( array_keys( $files ), 6 ) . '. Nothing needs them. GuardNgin makes a copy of each file in the database, deletes the files one by one and tests the website. ' . ( $off ? 'It does not do this by itself now, a click does it.' : 'It does this by itself in the next night.' ) . ' The copies stay for 30 days, with Undo in History.';
 		foreach ( array_filter( $says ) as $name => $say ) {
 			$text .= ' ' . $name . ': ' . $say;
@@ -679,7 +680,7 @@ class GuardNgin_Leftovers {
 			}
 		}
 		// fix-160-wait: this step reads many files, so only when there is another backup than now.
-		$next = $list( 'later' ) ? array( 'waits' => array( 'backup' => (int) call_user_func( array( GuardNgin_Runner::load( 'backup' ), 'last_complete' ) ) ) ) : array();
+		$next = $list( 'later' ) ? array( 'waits' => array( 'backup' => (int) GuardNgin_Backup_Known::last_complete() ) ) : array();
 		$wait = array();
 		foreach ( array( 'new' => 'its last line is younger than 30 days', 'large' => 'larger than GuardNgin can copy', 'later' => 'waits for the next complete backup', 'full' => 'waits until older copies are deleted', 'used' => '', 'named' => 'a PHP file here names it', 'unread' => 'not all PHP files could be read, so it is not known whether something uses it' ) as $is => $why ) {
 			foreach ( $list( $is ) as $name => $say ) {
@@ -699,9 +700,8 @@ class GuardNgin_Leftovers {
 	 * @return string
 	 */
 	private static function last_error( $name ) {
-		$errors = GuardNgin_Runner::load( 'errors' );
 		$text   = GuardNgin_Tools::tail( ABSPATH . $name, self::END );
-		$r      = $errors::messages( $text, 0 ); // Not one of a command on the server.
+		$r      = GuardNgin_Errors_Known::messages( $text, 0 ); // Not one of a command on the server.
 		if ( $r['php'] ) {
 			return self::words( $r['php'] ) . ' (' . wp_date( 'Y-m-d', $r['time'] ) . ').';
 		}
@@ -820,12 +820,7 @@ class GuardNgin_Leftovers {
 			return $no( $look['why'] ? $look['why'] : 'changed since the check' );
 		}
 		$was = array( 'size' => $look['size'], 'time' => $look['time'], 'sum' => $sum, 'mode' => fileperms( $path ) & 0777, 'key' => '', 'zip' => '' );
-		if ( ! GuardNgin_Copies::why_not( $path, $look['size'] ) ) {
-			$was['key'] = GuardNgin_Copies::save( $name, $was );
-			if ( ! $was['key'] ) {
-				return $no( 'its copy in the database could not be proven' );
-			}
-		} else {
+		if ( GuardNgin_Copies::why_not( $path, $look['size'] ) ) {
 			$backup     = self::backup();
 			$was['zip'] = $backup['why'] ? '' : self::held( $name, $look, $backup['zips'] );
 			if ( ! $was['zip'] ) {
@@ -834,19 +829,22 @@ class GuardNgin_Leftovers {
 		}
 		$was['text'] = $name . ' (' . array( 'log' => 'log of PHP errors', 'random' => 'random data of OpenSSL', 'ini' => 'settings file of PHP' )[ self::kind( $name ) ] . ', ' . number_format( $look['size'] ) . ' bytes, of ' . wp_date( 'Y-m-d', $look['time'] ) . ( $was['zip'] ? ', in the backup ' . $was['zip'] : ', copy in the database' ) . ')';
 		$was['say']  = 'log' === self::kind( $name ) ? self::tell( $name ) : '';
-		// Before it goes: when PHP is killed now, or the next steps never come, finish() puts it back.
-		GuardNgin_Steps::open( self::NOTE );
-		update_option( self::OPEN, array( 'time' => GuardNgin_Htaccess::now(), 'files' => $note + array( $name => $was ) ), true );
-		if ( ! isset( self::note()[ $name ] ) ) {
-			return $no( 'the database did not keep the note about it' );
-		}
-		clearstatcache( true, $path );
-		// Not wp_delete_file(): a plugin can change the name there.
-		$still = ! is_link( $path ) && is_file( $path ) && filesize( $path ) === $look['size'] && filemtime( $path ) === $look['time'];
-		if ( ! $still || ! @unlink( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
-			$note ? update_option( self::OPEN, array( 'time' => GuardNgin_Htaccess::now(), 'files' => $note ), true ) : delete_option( self::OPEN );
-			$was['key'] && GuardNgin_Copies::forget( array( $was['key'] ) );
-			return $no( $still ? 'the server did not allow it' : 'it changes just now' );
+		$r = GuardNgin_Copies::delete(
+			$name,
+			$was,
+			static function ( $key ) use ( $name, $note, &$was ) {
+				// Before it goes: when PHP is killed now, or the next steps never come, finish() puts it back.
+				$was['key'] = $key;
+				GuardNgin_Steps::open( self::NOTE );
+				update_option( self::OPEN, array( 'time' => GuardNgin_Htaccess::now(), 'files' => $note + array( $name => $was ) ), true );
+				return isset( self::note()[ $name ] );
+			},
+			static function () use ( $note ) {
+				$note ? update_option( self::OPEN, array( 'time' => GuardNgin_Htaccess::now(), 'files' => $note ), true ) : delete_option( self::OPEN );
+			}
+		);
+		if ( '' !== $r ) {
+			return $no( $r );
 		}
 		$say = array( 'ok' => true, 'by' => GuardNgin_Fixes::by(), 'message' => rtrim( 'Deleted ' . $was['text'] . '. ' . $was['say'] ) );
 		if ( 'ini' === self::kind( $name ) ) {
@@ -872,7 +870,7 @@ class GuardNgin_Leftovers {
 	 */
 	public static function finish() {
 		$note = GuardNgin_Lock::fresh( self::OPEN );
-		if ( GuardNgin_Runner::readonly() || ( is_array( $note ) && isset( $note['time'] ) && ( $note['time'] > GuardNgin_Htaccess::now() - GuardNgin_Htaccess::WAIT || GuardNgin_Steps::holds( self::NOTE ) ) ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_array( $note ) && isset( $note['time'] ) && ( $note['time'] > GuardNgin_Htaccess::now() - GuardNgin_Htaccess::WAIT || GuardNgin_Steps::holds( self::NOTE ) ) ) ) {
 			return;
 		}
 		$lock = GuardNgin_Lock::take();

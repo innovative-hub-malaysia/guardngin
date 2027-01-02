@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
 require_once __DIR__ . '/class-guardngin-lock.php';
 
 /**
@@ -78,7 +80,7 @@ class GuardNgin_Ignored {
 	 */
 	private static function ids() {
 		GuardNgin_Lock::fresh( GuardNgin_Settings::OPTION );
-		return GuardNgin_Runner::ignored();
+		return GuardNgin_Results::ignored();
 	}
 
 	/**
@@ -101,7 +103,7 @@ class GuardNgin_Ignored {
 		if ( ! in_array( $i['status'], array( 'fix', 'ask' ), true ) ) {
 			return '';
 		}
-		if ( GuardNgin_Runner::is_sign( $i ) ) {
+		if ( GuardNgin_Results::is_sign( $i ) ) {
 			return 'sign';
 		}
 		$say = GuardNgin_Words::look( $i['id'], $i['title'], $i['detail'] );
@@ -274,7 +276,7 @@ class GuardNgin_Ignored {
 	 * @return array Ids that are not ignored any more. What was said about them before does not count.
 	 */
 	public static function look( $module, $items ) {
-		if ( GuardNgin_Runner::readonly() || ! GuardNgin_Runner::ignored() ) {
+		if ( GuardNgin_Site::readonly() || ! GuardNgin_Results::ignored() ) {
 			return array();
 		}
 		$list = self::ids();
@@ -312,7 +314,7 @@ class GuardNgin_Ignored {
 		if ( $ends ) {
 			GuardNgin_Settings::save( array( 'ignored' => array_values( array_diff( $list, array_map( 'strval', array_keys( $ends ) ) ) ) ) );
 		}
-		$was = array_column( isset( GuardNgin_Runner::results()[ $module ]['items'] ) ? GuardNgin_Runner::results()[ $module ]['items'] : array(), 'title', 'id' ); // lane 156
+		$was = array_column( isset( GuardNgin_Results::results()[ $module ]['items'] ) ? GuardNgin_Results::results()[ $module ]['items'] : array(), 'title', 'id' ); // lane 156
 		foreach ( $ends as $id => $why ) {
 			unset( $rows[ $id ] );
 			if ( 'gone' !== $why ) {
@@ -364,7 +366,7 @@ class GuardNgin_Ignored {
 	 */
 	private static function now() {
 		$out = array();
-		foreach ( GuardNgin_Runner::whole( get_option( GuardNgin_Runner::RESULTS, array() ) ) as $module => $r ) {
+		foreach ( GuardNgin_Results::whole( get_option( GuardNgin_Results::RESULTS, array() ) ) as $module => $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
 				if ( self::is_open( $i ) || GuardNgin_Runner::is_stuck( $i ) ) {
 					$out[ $i['id'] ] = array( 'module' => (string) $module ) + $i;
@@ -394,7 +396,7 @@ class GuardNgin_Ignored {
 	 * @return array ok, message.
 	 */
 	public static function press( $module, $id, $shown, $to ) {
-		if ( GuardNgin_Runner::readonly() || ! GuardNgin_Settings::may_change() ) {
+		if ( GuardNgin_Site::readonly() || ! GuardNgin_Settings::may_change() ) {
 			return array( 'ok' => false, 'message' => 'Not allowed. In a network only its administrator can do this.' );
 		}
 		$list = self::ids();
@@ -403,8 +405,8 @@ class GuardNgin_Ignored {
 			$is && GuardNgin_Settings::save( array( 'ignored' => array_values( array_diff( $list, array( $id ) ) ) ) );
 			return array( 'ok' => true, 'message' => 'GuardNgin shows this point again.' );
 		}
-		GuardNgin_Lock::fresh( GuardNgin_Runner::RESULTS );
-		$results = GuardNgin_Runner::results();
+		GuardNgin_Lock::fresh( GuardNgin_Results::RESULTS );
+		$results = GuardNgin_Results::results();
 		foreach ( 'ignore' === $to && isset( $results[ $module ] ) ? $results[ $module ]['items'] : array() as $i ) {
 			if ( $i['id'] === $id && ! in_array( $id, GuardNgin_Settings::FIRM, true ) && ( self::is_open( $i ) || GuardNgin_Runner::is_stuck( $i ) ) && hash_equals( self::shown( $i ), $shown ) ) {
 				$is || GuardNgin_Settings::save( array( 'ignored' => array_merge( $list, array( $id ) ) ) );
@@ -436,7 +438,7 @@ class GuardNgin_Ignored {
 		$rows = self::rows();
 		$now  = self::now();
 		$out  = array();
-		foreach ( GuardNgin_Runner::ignored() as $id ) {
+		foreach ( GuardNgin_Results::ignored() as $id ) {
 			$row   = isset( $rows[ $id ] ) ? $rows[ $id ] : array();
 			$out[] = array(
 				'id'     => (string) $id,

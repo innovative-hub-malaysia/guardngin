@@ -14,6 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 /**
@@ -127,7 +128,7 @@ class GuardNgin_Goes_Set {
 		} elseif ( preg_match( '~\.gz$~i', $name ) ) {
 			$is = self::database( $file );
 		}
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			// Only files that are still there are remembered.
 			$keep = array();
 			foreach ( $all as $old => $one ) {

@@ -17,6 +17,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /** The time of this request is over. */
 class GuardNgin_Later extends Exception {}
 
@@ -350,6 +352,6 @@ class GuardNgin_Steps {
 	/** Keep it. */
 	private static function save() {
 		self::$work['last'] = GuardNgin_Htaccess::now();
-		GuardNgin_Runner::readonly() || update_option( self::OPTION, self::$work, false );
+		GuardNgin_Site::readonly() || update_option( self::OPTION, self::$work, false );
 	}
 }

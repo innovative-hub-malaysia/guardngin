@@ -105,7 +105,7 @@ class GuardNgin_Admin {
 		wp_enqueue_style( 'guardngin', GUARDNGIN_URL . 'assets/admin.css', array( 'guardngin-ui' ), GUARDNGIN_VERSION );
 		wp_enqueue_script( 'guardngin', GUARDNGIN_URL . 'assets/admin.js', array( 'guardngin-pop' ), GUARDNGIN_VERSION, true );
 		$names = array();
-		foreach ( array_keys( GuardNgin_Runner::modules() ) as $id ) {
+		foreach ( array_keys( GuardNgin_Results::modules() ) as $id ) {
 			$names[ $id ] = GuardNgin_Words::area( $id );
 		}
 		wp_localize_script( 'guardngin', 'guardngin', array( 'going' => GuardNgin_Board::GOING, 'fixing' => GuardNgin_Board::FIXING, /* lane 155 */ 'ending' => GuardNgin_Board::ENDING, 'run' => array( 'card' => GuardNgin_Board::running(), 'now' => GuardNgin_Board::turn( true ), 'wait' => GuardNgin_Board::turn( false ) ), /* lane look156 */ 'url' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( self::NONCE ), 'modules' => $names, 'clock' => GuardNgin_UI::ic( 'checks', 56 ), 'was' => GuardNgin_UI::state( 'open', 'Was good' ), 'again' => GuardNgin_Again::open( GuardNgin_Again::FRESH ) ? '1' : '' ) );
@@ -168,7 +168,7 @@ class GuardNgin_Admin {
 		self::allowed();
 		$id                    = self::post( 'module' );
 		list( $module, $only ) = GuardNgin_Runner::split( $id ); // lane loader: after Undo in History only one step.
-		if ( ! isset( GuardNgin_Runner::modules()[ $module ] ) || ( $only && array_diff( $only, GuardNgin_Runner::steps( $module ) ) ) ) {
+		if ( ! isset( GuardNgin_Results::modules()[ $module ] ) || ( $only && array_diff( $only, GuardNgin_Runner::steps( $module ) ) ) ) {
 			wp_send_json_error( 'Unknown module.', 400 );
 		}
 		$lock = self::begin();
@@ -190,7 +190,7 @@ class GuardNgin_Admin {
 	public static function ajax_fixes() {
 		self::allowed();
 		$id = self::post( 'module' );
-		if ( $id && ! isset( GuardNgin_Runner::modules()[ $id ] ) ) {
+		if ( $id && ! isset( GuardNgin_Results::modules()[ $id ] ) ) {
 			wp_send_json_error( 'Unknown module.', 400 );
 		}
 		$lock  = self::begin();
@@ -206,7 +206,7 @@ class GuardNgin_Admin {
 		if ( ! $id ) {
 			$data['done'] = GuardNgin_Fixes::did(); // lane 155
 		} else {
-			$log = GuardNgin_Fixes::log();
+			$log = GuardNgin_Fix_Log::log();
 			if ( $data['more'] && ! GuardNgin_Fixes::$fresh && end( $log )['ok'] && empty( end( $log )['quiet'] ) ) {
 				$data['message'] = 'Fixed by itself: ' . end( $log )['message'];
 			}
@@ -219,7 +219,7 @@ class GuardNgin_Admin {
 		self::allowed();
 		$lock  = self::begin();
 		$fixes = GuardNgin_Fixes::since();
-		GuardNgin_Runner::finish( '', array_values( array_intersect( array_keys( GuardNgin_Runner::modules() ), explode( ',', self::post( 'left' ) ) ) ) );
+		GuardNgin_Runner::finish( '', array_values( array_intersect( array_keys( GuardNgin_Results::modules() ), explode( ',', self::post( 'left' ) ) ) ) );
 		self::done( $lock, array( 'fixes' => implode( ' ', wp_list_pluck( wp_list_filter( $fixes, array( 'ok' => true ) ), 'message' ) ) ) );
 	}
 
@@ -227,7 +227,7 @@ class GuardNgin_Admin {
 	public static function ajax_again() {
 		self::allowed();
 		$lock = self::begin();
-		if ( is_array( GuardNgin_Lock::fresh( GuardNgin_Runner::ROUND ) ) ) {
+		if ( is_array( GuardNgin_Lock::fresh( GuardNgin_Results::ROUND ) ) ) {
 			GuardNgin_Lock::give( $lock );
 			wp_send_json_success( array( 'more' => false ) ); // The round looks at everything.
 		}
@@ -260,7 +260,7 @@ class GuardNgin_Admin {
 		$half  = ! empty( $r['half'] ) && ! GuardNgin_Standard::has( $fix ); // The page asks for the next step. The standard settings have a timer of their own.
 		if ( $r['ok'] || ! empty( $r['half'] ) || $fresh ) {
 			// With the line of History, so that the page can offer "Undo" at once. Not while a test in several requests goes on.
-			$log  = GuardNgin_Fixes::log();
+			$log  = GuardNgin_Fix_Log::log();
 			$last = $log ? end( $log ) : array();
 			$key  = $r['ok'] && $last && ! isset( $last['open'] ) /* lane memory: not tested yet */ && $fix === $last['fix'] && ! empty( GuardNgin_Fixes::all()[ $fix ]['undo'] ) ? $last['key'] : '';
 			self::done( $lock, array( 'message' => $r['message'], 'key' => $key, 'more' => $half || $fresh, 'fresh' => $fresh ) );
@@ -303,7 +303,7 @@ class GuardNgin_Admin {
 		$lock = self::begin();
 		$was  = GuardNgin_Suspect::since(); // lane 170
 		$r    = GuardNgin_Fixes::undo( self::post( 'key' ) );
-		if ( $was && ! GuardNgin_Suspect::since() && isset( GuardNgin_Runner::results()['security'] ) ) {
+		if ( $was && ! GuardNgin_Suspect::since() && isset( GuardNgin_Results::results()['security'] ) ) {
 			GuardNgin_Runner::slice( 'security:suspect' );
 		}
 		if ( $r['ok'] && ! empty( $r['now'] ) && self::post( 'place' ) ) {
@@ -332,7 +332,7 @@ class GuardNgin_Admin {
 		// The logins end before anything else is written. So when PHP is killed later, no old login works any more.
 		$open || GuardNgin_Suspect::end_logins();
 		$r = $open ? GuardNgin_Suspect::reopen() : GuardNgin_Fixes::apply( 'suspect' );
-		if ( isset( GuardNgin_Runner::results()['security'] ) ) {
+		if ( isset( GuardNgin_Results::results()['security'] ) ) {
 			GuardNgin_Runner::slice( 'security:suspect' );
 		}
 		GuardNgin_Lock::give( $lock );
@@ -385,7 +385,7 @@ class GuardNgin_Admin {
 			'form test'
 		);
 		if ( $item ) {
-			GuardNgin_Runner::replace( 'forms', $item );
+			GuardNgin_Results::replace( 'forms', $item );
 			$every && GuardNgin_Runner::slice( 'forms:divi' ); // The other forms do not wait any more.
 			self::done( $lock, array( 'message' => $item['title'] . '. ' . $item['detail'] ) );
 		}
@@ -399,7 +399,7 @@ class GuardNgin_Admin {
 		$lock = self::begin();
 		$item = call_user_func( array( GuardNgin_Runner::load( 'forms' ), 'automate' ), (int) self::post( 'form' ), 'on' === self::post( 'to' ) );
 		if ( $item ) {
-			GuardNgin_Runner::replace( 'forms', $item );
+			GuardNgin_Results::replace( 'forms', $item );
 			self::done( $lock, array( 'message' => 'on' === self::post( 'to' ) ? 'This form is tested by itself from now on.' : 'This form is not tested by itself any more.' ) );
 		}
 		GuardNgin_Lock::give( $lock );
@@ -537,7 +537,6 @@ class GuardNgin_Admin {
 	public static function ajax_space() {
 		self::allowed();
 		$lock = self::begin();
-		GuardNgin_Runner::load( 'backup' );
 		$r = GuardNgin_Backup_Space::said( self::post( 'why' ) );
 		GuardNgin_Lock::give( $lock );
 		$r['ok'] ? wp_send_json_success( array( 'message' => $r['message'] ) ) : wp_send_json_error( $r['message'] );

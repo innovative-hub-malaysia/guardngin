@@ -609,7 +609,7 @@ class GuardNgin_Watch {
 	 */
 	private static function was_there() {
 		self::load();
-		return isset( GuardNgin_Runner::results()['hacked'] ) || self::has_proof();
+		return isset( GuardNgin_Results::results()['hacked'] ) || self::has_proof();
 	}
 
 	/**
@@ -1645,7 +1645,7 @@ class GuardNgin_Watch {
 			$start = time();
 			$r     = self::compare( self::look(), $start );
 			foreach ( $class::admins() as $i ) {
-				'security-admins' === $i['id'] && GuardNgin_Runner::replace( 'security', $i );
+				'security-admins' === $i['id'] && GuardNgin_Results::replace( 'security', $i );
 			}
 			return ! array_intersect( array( 'admins', 'approved' ), $r['unread'] );
 		} catch ( Throwable $e ) {

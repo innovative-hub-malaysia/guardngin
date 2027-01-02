@@ -16,6 +16,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Sells
  */
@@ -122,7 +125,7 @@ class GuardNgin_Sells {
 	 */
 	private static function save( $new ) {
 		$new += self::state( true );
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $new, false );
 		}
 		return $new;
@@ -611,7 +614,7 @@ class GuardNgin_Sells {
 		$made = $order->get_date_created();
 		if ( $made && $made->getTimestamp() > $s['time'] ) { // An old order that is only finished now says nothing new.
 			$s = self::reopen( $made->getTimestamp() );
-			GuardNgin_Runner::replace( 'settings', self::question( $s ) + array( 'step' => 'sells' ), true );
+			GuardNgin_Results::replace( 'settings', self::question( $s ) + array( 'step' => 'sells' ), true );
 		}
 	}
 
@@ -624,7 +627,7 @@ class GuardNgin_Sells {
 	private static function reopen( $order ) {
 		$s = self::state( true );
 		$s = self::save( array( 'answer' => '', 'time' => 0, 'order' => $order, 'said' => $s['time'] ) );
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			GuardNgin_Law::save( array( 'week' => array() ) );
 			GuardNgin_Events::add( 'guard', self::POINT, 'info', 'A customer paid for an order, so this website counts as a shop again' );
 		}

@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Check_Vault
  */
@@ -48,7 +50,7 @@ class GuardNgin_Check_Vault {
 	 */
 	public static function here() {
 		$t     = 'GuardNgin_Tools';
-		if ( class_exists( 'GuardNgin_Vault_Install', false ) && ! GuardNgin_Runner::readonly() ) {
+		if ( class_exists( 'GuardNgin_Vault_Install', false ) && ! GuardNgin_Site::readonly() ) {
 			GuardNgin_Vault_Install::sweep();
 		}
 		$forms = GuardNgin_Vault_Work::forms();
@@ -57,7 +59,7 @@ class GuardNgin_Check_Vault {
 		if ( null !== $away ) {
 			return $away;
 		}
-		if ( ! GuardNgin_Vault::state( 'trial' ) && ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Vault::state( 'trial' ) && ! GuardNgin_Site::readonly() ) {
 			// From now on it is the decision of a person when it is not there.
 			GuardNgin_Vault::keep( array( 'seen' => 1 ) );
 			GuardNgin_Return_Work::seen( 'vault' ); // lane back.
@@ -94,7 +96,7 @@ class GuardNgin_Check_Vault {
 		GuardNgin_Vault_Work::hand_over();
 		$counts = GuardNgin_Vault_Link::counts();
 		if ( $counts ) {
-			if ( ( $u['n'] || $u['maybe'] ) && ! GuardNgin_Runner::readonly() ) {
+			if ( ( $u['n'] || $u['maybe'] ) && ! GuardNgin_Site::readonly() ) {
 				update_option( GuardNgin_Vault::UNSENT, '0|0|0', false ); // Form Vault has them. Never two counts.
 			}
 			$u = array( 'n' => $counts['open'] - $counts['maybe'] ) + $counts;
@@ -291,7 +293,7 @@ class GuardNgin_Check_Vault {
 			return array();
 		}
 		if ( GuardNgin_Vault::state( 'import' ) ) {
-			if ( ! wp_next_scheduled( GuardNgin_Vault::TIMER ) && ! GuardNgin_Runner::readonly() ) {
+			if ( ! wp_next_scheduled( GuardNgin_Vault::TIMER ) && ! GuardNgin_Site::readonly() ) {
 				// PHP died before it could plan the next piece.
 				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, GuardNgin_Vault::TIMER );
 			}

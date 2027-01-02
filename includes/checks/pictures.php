@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Check_Pictures
  */
@@ -376,7 +378,7 @@ class GuardNgin_Check_Pictures {
 		if ( wp_doing_cron() ) {
 			// The timer works now, but perhaps nobody opened the website for days, and the others come after this one. A timer that
 			// was due before the last round had its chance.
-			$day = min( $day, max( GuardNgin_Schedule::last( 'daily' ), GuardNgin_Schedule::last( 'weekly' ) ) - HOUR_IN_SECONDS );
+			$day = min( $day, max( GuardNgin_Clock::last( 'daily' ), GuardNgin_Clock::last( 'weekly' ) ) - HOUR_IN_SECONDS );
 		}
 		// On a full disk they wait for space, and progress() says so.
 		if ( ! $next || $next > $day || GuardNgin_Old_Pictures::state()['wait'] >= time() ) {

@@ -13,6 +13,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Redirect_Care
  */
@@ -959,7 +962,7 @@ class GuardNgin_Redirect_Care {
 	 * @return bool
 	 */
 	private static function repairs() {
-		return ! GuardNgin_Runner::readonly() && ! GuardNgin_Again::$now;
+		return ! GuardNgin_Site::readonly() && ! GuardNgin_Again::$now;
 	}
 
 	/**
@@ -1028,7 +1031,7 @@ class GuardNgin_Redirect_Care {
 	 * @return array
 	 */
 	private static function ready_or_say() {
-		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Redirect_List::ready() ) {
+		if ( ! GuardNgin_Site::readonly() && GuardNgin_Redirect_List::ready() ) {
 			return array( GuardNgin_Tools::item( 'redirect-list', 'ok', 'No redirects', 'When the address of a page changes, GuardNgin makes one by itself.' ) );
 		}
 		return array( GuardNgin_Tools::item( 'redirect-list', 'info', 'The list of redirects could not be made', 'The database did not take the new table.' ) + array( 'unknown' => 'try', 'who' => 'team' ) );
@@ -1047,7 +1050,7 @@ class GuardNgin_Redirect_Care {
 	public static function new_keys() {
 		$g   = 'GuardNgin_Redirects';
 		$had = '' !== $g::state()['keys'];
-		if ( GuardNgin_Runner::readonly() ) {
+		if ( GuardNgin_Site::readonly() ) {
 			return;
 		}
 		if ( $had ) {
@@ -1058,7 +1061,7 @@ class GuardNgin_Redirect_Care {
 				}
 			}
 			// One that nobody had confirmed before is a sign of a break-in. Then nobody can tell it from the others any more: all stay a sign.
-			$seen  = GuardNgin_Runner::results();
+			$seen  = GuardNgin_Results::results();
 			$signs = array_filter(
 				isset( $seen['content'] ) ? $seen['content']['items'] : array(),
 				static function ( $i ) {
@@ -1273,7 +1276,7 @@ class GuardNgin_Redirect_Care {
 	 * @return array|null Items. Null = the time of this request is up.
 	 */
 	public static function not_found( $job ) {
-		if ( GuardNgin_Redirects::TABLES !== GuardNgin_Redirects::state()['v'] && ( GuardNgin_Runner::readonly() || ! GuardNgin_Redirect_List::ready() ) ) {
+		if ( GuardNgin_Redirects::TABLES !== GuardNgin_Redirects::state()['v'] && ( GuardNgin_Site::readonly() || ! GuardNgin_Redirect_List::ready() ) ) {
 			return array(); // The step after this one says it.
 		}
 		$t = 'GuardNgin_Tools';

@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Phpwas
  */
@@ -49,7 +51,7 @@ class GuardNgin_Phpwas {
 		}
 		$was = $last && ! $same ? $last : ( isset( $all['was']['version'] ) ? $all['was'] : array() );
 		$new = array( 'now' => $now ) + ( $was ? array( 'was' => $was ) : array() );
-		if ( $new !== $all && ! GuardNgin_Runner::readonly() ) {
+		if ( $new !== $all && ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $new, false );
 		}
 		return $was ? self::say( $was, $now ) : '';

@@ -61,7 +61,7 @@ class GN_Code {
 	);
 
 	/** Helpers that write a note whose name comes from the caller. So the name is looked at there. */
-	const NAMED = array( 'GuardNgin_Sealed::put' => 'setting', 'GuardNgin_Schedule::at' => 'timer' );
+	const NAMED = array( 'GuardNgin_Sealed::put' => 'setting', 'GuardNgin_Clock::at' => 'timer', 'GuardNgin_Schedule::at' => 'timer' );
 
 	/** Path => tokens without spaces and comments, each [ id or 0, text, line ]. */
 	public $files = array();

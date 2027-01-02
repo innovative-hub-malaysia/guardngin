@@ -351,7 +351,7 @@ class GuardNgin_Standard_Timer {
 		}
 		if ( ! GuardNgin_Pace::settle() ) { // join 160: the website still rests from the last question.
 			GuardNgin_Lock::give( $lock );
-			GuardNgin_Schedule::at( self::OPEN, time() + (int) ceil( GuardNgin_Pace::wait() ) );
+			GuardNgin_Clock::at( self::OPEN, time() + (int) ceil( GuardNgin_Pace::wait() ) );
 			return;
 		}
 		try {

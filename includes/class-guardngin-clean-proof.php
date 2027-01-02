@@ -11,6 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 require_once __DIR__ . '/class-guardngin-return.php'; // lane back.
 
@@ -155,7 +156,7 @@ class GuardNgin_Clean_Proof {
 		if ( GuardNgin_Calm::value( GuardNgin_Calm::APPS ) ) { // join 1.7.0
 			return 'Somebody pressed "I think this website was hacked" under GuardNgin > Emergency. Until registration and application passwords are open again there, GuardNgin deletes nothing, because it can be a proof.';
 		}
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		if ( empty( $all['hacked']['items'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
 			return self::UNKNOWN;
 		}
@@ -183,10 +184,10 @@ class GuardNgin_Clean_Proof {
 	 */
 	public static function sign( $all_of_them = false ) {
 		$all_of_them = $all_of_them || get_option( GuardNgin_Old_Ini::OPTION );
-		$ignored = GuardNgin_Runner::ignored();
-		foreach ( GuardNgin_Runner::results() as $r ) {
+		$ignored = GuardNgin_Results::ignored();
+		foreach ( GuardNgin_Results::results() as $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
-				if ( GuardNgin_Runner::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) && ( $all_of_them || ! in_array( $i['id'], self::BESIDE, true ) ) ) {
+				if ( GuardNgin_Results::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) && ( $all_of_them || ! in_array( $i['id'], self::BESIDE, true ) ) ) {
 					return $i;
 				}
 			}

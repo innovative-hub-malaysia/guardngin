@@ -42,7 +42,7 @@ class GuardNgin_CLI {
 	 */
 	public function check( $args, $assoc ) {
 		guardngin_load_checks();
-		$all  = GuardNgin_Runner::modules();
+		$all  = GuardNgin_Results::modules();
 		$want = empty( $assoc['module'] ) ? array_keys( $all ) : explode( ',', $assoc['module'] );
 		$out  = array();
 		$rows = array();
@@ -64,7 +64,7 @@ class GuardNgin_CLI {
 			$lock = GuardNgin_Runner::wait();
 			GuardNgin_Runner::finish();
 			GuardNgin_Lock::give( $lock );
-			$out = array_intersect_key( GuardNgin_Runner::results(), $out );
+			$out = array_intersect_key( GuardNgin_Results::results(), $out );
 		}
 		foreach ( $out as $id => $r ) {
 			foreach ( $r['items'] as $n => $i ) {
@@ -151,7 +151,7 @@ class GuardNgin_CLI {
 			WP_CLI::error( 'Nobody can ignore this point: a hacker could hide that way. It has its own button on the dashboard.' );
 		}
 		$is = null;
-		foreach ( GuardNgin_Runner::results() as $r ) {
+		foreach ( GuardNgin_Results::results() as $r ) {
 			foreach ( $r['items'] as $i ) {
 				$is = $id === $i['id'] && ( in_array( $i['status'], array( 'fix', 'ask', 'tip' ), true ) || GuardNgin_Runner::is_stuck( $i ) ) ? $i : $is;
 			}
@@ -200,7 +200,7 @@ class GuardNgin_CLI {
 		if ( empty( $item['id'] ) ) {
 			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'This form is on no page.' );
 		}
-		GuardNgin_Runner::replace( 'forms', $item );
+		GuardNgin_Results::replace( 'forms', $item );
 		WP_CLI::line( strtoupper( $item['status'] ) . ' ' . $item['title'] . '. ' . $item['detail'] );
 	}
 
@@ -232,7 +232,7 @@ class GuardNgin_CLI {
 		if ( empty( $item['id'] ) ) {
 			WP_CLI::error( isset( $item['message'] ) ? $item['message'] : 'Not possible for this form. Send a test first. Only a form whose add-ons are known to be quiet can have it.' );
 		}
-		GuardNgin_Runner::replace( 'forms', $item );
+		GuardNgin_Results::replace( 'forms', $item );
 		WP_CLI::success( 'Form ' . (int) $args[0] . ': automatic test ' . ( 'on' === $args[1] ? 'on.' : 'off.' ) );
 	}
 
@@ -286,7 +286,7 @@ class GuardNgin_CLI {
 		GuardNgin_Schedule::halted() && WP_CLI::warning( trim( GuardNgin_Schedule::halted() ) );
 		guardngin_load_checks();
 		$rows = array();
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $l ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $l ) {
 			if ( ( isset( $assoc['since'] ) && $l['time'] < (int) $assoc['since'] ) || ( ! empty( $assoc['limit'] ) && count( $rows ) >= (int) $assoc['limit'] ) ) {
 				break;
 			}
@@ -470,10 +470,9 @@ class GuardNgin_CLI {
 	public function backup( $args, $assoc ) {
 		guardngin_load_checks();
 		$dry = ! empty( $assoc['dry-run'] );
-		if ( $dry && ! GuardNgin_Runner::readonly() ) {
+		if ( $dry && ! GuardNgin_Site::readonly() ) {
 			define( 'GUARDNGIN_READONLY', true ); // Only this command runs in this PHP.
 		}
-		GuardNgin_Runner::load( 'backup' );
 		if ( isset( $assoc['space'] ) || isset( $assoc['used'] ) ) {
 			// An option without a number behind it is true.
 			$mb = array_filter( $assoc, 'is_string' ) + array( 'space' => '', 'used' => '' );

@@ -11,6 +11,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-errors-known.php';
+
 /**
  * Class GuardNgin_Update_Holes
  */
@@ -94,7 +99,7 @@ class GuardNgin_Update_Holes {
 	 */
 	private static function save( $all ) {
 		self::$all = $all;
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			GuardNgin_Lock::fresh( self::OPTION ); // WordPress compares with the old value, and that must be the one of now.
 			update_option( self::OPTION, $all, true );
 		}
@@ -278,7 +283,7 @@ class GuardNgin_Update_Holes {
 				$list[] = array( 'how' => 'auto', 'night' => 0 ) + $x;
 			}
 		}
-		$from = GuardNgin_Schedule::is_quiet() ? time() : GuardNgin_Schedule::next();
+		$from = GuardNgin_Clock::is_quiet() ? time() : GuardNgin_Clock::next();
 		$out  = array();
 		foreach ( self::nights( $list ) as $x ) {
 			$out[ $x['name'] ] = $x['night'] ? $x['start'] : $from;
@@ -329,7 +334,7 @@ class GuardNgin_Update_Holes {
 		}
 		$used = $all ? array( '' === $own ? $made : self::A_NIGHT ) : array(); // Night => holes in it.
 		// When does night 1 begin? During this night, its own round can still be to come. During the day, the night that has ended is night 0.
-		$next = GuardNgin_Schedule::is_quiet() ? GuardNgin_Schedule::next( time() + 12 * HOUR_IN_SECONDS ) : GuardNgin_Schedule::next() + ( $all ? 0 : DAY_IN_SECONDS );
+		$next = GuardNgin_Clock::is_quiet() ? GuardNgin_Clock::next( time() + 12 * HOUR_IN_SECONDS ) : GuardNgin_Clock::next() + ( $all ? 0 : DAY_IN_SECONDS );
 		$todo = array_keys( wp_list_filter( $rows, array( 'how' => 'auto', 'hole' => true ) ) );
 		$last = array();
 		foreach ( $todo as $n => $i ) {
@@ -366,7 +371,7 @@ class GuardNgin_Update_Holes {
 	 * @return bool|null Is something new known? Null = the time is over, and there is more to ask.
 	 */
 	public static function look() {
-		if ( GuardNgin_Runner::readonly() || GuardNgin_Update::job() ) {
+		if ( GuardNgin_Site::readonly() || GuardNgin_Update::job() ) {
 			return false; // While an update is prepared, its version must not change.
 		}
 		self::forget();
@@ -601,8 +606,8 @@ class GuardNgin_Update_Holes {
 	 * @return string End of a sentence. Empty = no.
 	 */
 	private static function day() {
-		$at  = GuardNgin_Schedule::is_quiet() ? time() : GuardNgin_Schedule::next();
-		$day = GuardNgin_Update_Plan::no_day( (array) GuardNgin_Update_Plan::settings()['days'], ( new DateTimeImmutable( '@' . $at ) )->setTimezone( GuardNgin_Schedule::here() )->format( 'Y-m-d' ) );
+		$at  = GuardNgin_Clock::is_quiet() ? time() : GuardNgin_Clock::next();
+		$day = GuardNgin_Update_Plan::no_day( (array) GuardNgin_Update_Plan::settings()['days'], ( new DateTimeImmutable( '@' . $at ) )->setTimezone( GuardNgin_Clock::here() )->format( 'Y-m-d' ) );
 		return '' === $day ? '' : 'a person has set a day without updates: ' . $day;
 	}
 
@@ -702,7 +707,7 @@ class GuardNgin_Update_Holes {
 	 * @return string End of a sentence. Empty = yes.
 	 */
 	private static function memory() {
-		$r = GuardNgin_Runner::results();
+		$r = GuardNgin_Results::results();
 		$r = array_column( isset( $r['php']['items'] ) ? $r['php']['items'] : array(), null, 'id' );
 		if ( ! isset( $r['php-memory'] ) ) {
 			return 'GuardNgin does not know yet whether PHP has enough memory on this website';
@@ -724,13 +729,12 @@ class GuardNgin_Update_Holes {
 		if ( ! $last ) {
 			return '';
 		}
-		GuardNgin_Runner::load( 'errors' );
 		$old = array();
 		$new = array();
-		foreach ( GuardNgin_Sight::aside( array( 'GuardNgin_Check_Errors', 'files' ) )[0] as $file ) {
+		foreach ( GuardNgin_Sight::aside( array( 'GuardNgin_Errors_Known', 'files' ) )[0] as $file ) {
 			$list = GuardNgin_Sight::aside(
 				static function () use ( $file ) {
-					return GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::readable( $file ) ? GuardNgin_Check_Errors::read( GuardNgin_Tools::tail( $file, 3 * MB_IN_BYTES ), time() )['list'] : array();
+					return GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::readable( $file ) ? GuardNgin_Errors_Known::read( GuardNgin_Tools::tail( $file, 3 * MB_IN_BYTES ), time() )['list'] : array();
 				}
 			);
 			foreach ( $list as $e ) {

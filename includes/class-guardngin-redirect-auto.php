@@ -14,6 +14,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Redirect_Auto
  */
@@ -98,7 +101,7 @@ class GuardNgin_Redirect_Auto {
 	 */
 	private static function is_kept( $is ) {
 		$keep = get_option( GuardNgin_Goes::KEEP );
-		return in_array( $is['phase'], array( 'undone', 'stopped' ), true ) || isset( $keep['redirection'] ) || array_intersect( array( self::ID, GuardNgin_Goes::ID . 'redirection' ), GuardNgin_Runner::ignored() );
+		return in_array( $is['phase'], array( 'undone', 'stopped' ), true ) || isset( $keep['redirection'] ) || array_intersect( array( self::ID, GuardNgin_Goes::ID . 'redirection' ), GuardNgin_Results::ignored() );
 	}
 
 	/**
@@ -151,7 +154,7 @@ class GuardNgin_Redirect_Auto {
 
 	/** Undo is done: its line in History says so. */
 	private static function mark() {
-		foreach ( array_reverse( GuardNgin_Fixes::log() ) as $line ) {
+		foreach ( array_reverse( GuardNgin_Fix_Log::log() ) as $line ) {
 			if ( 'redirect-move' === $line['fix'] && $line['ok'] ) {
 				$line['undone'] || GuardNgin_Fixes::taken_back( $line['key'] );
 				break;

@@ -4,7 +4,7 @@ Tags: maintenance, health check, security, backup, performance
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 8.3
-Stable tag: 1.7.2.1
+Stable tag: 1.7.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,13 @@ It is made for sites with UpdraftPlus, WP Rocket, All-In-One Security, Contact F
 For the form test, in wp-config.php: `define( 'GUARDNGIN_TEST_EMAIL', 'you@example.com' );`
 
 == Changelog ==
+
+= 1.7.3 =
+
+* Tidied up inside: every part of GuardNgin has its own place now. Nothing changes on your website or on the pages of GuardNgin.
+* Two repairs that write into .htaccess in the same second can no longer undo each other.
+* Backups: where an older version found too little storage, GuardNgin counts again with the smaller backups of today, and does not wait for a week.
+* Backups with UpdraftPlus Premium: after a new schedule the next backup comes two weeks after the last good one, and not in the next night.
 
 = 1.7.2.1 =
 

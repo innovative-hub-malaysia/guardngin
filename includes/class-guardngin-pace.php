@@ -15,6 +15,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+
 /**
  * Class GuardNgin_Pace
  */
@@ -125,7 +127,7 @@ class GuardNgin_Pace {
 		// What the server itself says, such as "refused", comes at once, and says nothing about a page. Without an answer only one thing is
 		// known: it takes longer than that.
 		$is = $r['slow'] ? $seconds > self::usual() : 200 === $r['code'] && false !== stripos( $r['body'], '</html>' );
-		if ( ! $is || GuardNgin_Runner::readonly() ) {
+		if ( ! $is || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		update_option( self::OPTION, array_slice( array_merge( self::all(), array( round( $seconds, 1 ) ) ), -self::KEEP ), false );
@@ -194,7 +196,7 @@ class GuardNgin_Pace {
 	 */
 	private static function keep( $is ) {
 		self::$rest = $is;
-		GuardNgin_Runner::readonly() || update_option( self::REST, $is, false );
+		GuardNgin_Site::readonly() || update_option( self::REST, $is, false );
 	}
 
 	/**
@@ -436,7 +438,7 @@ class GuardNgin_Pace {
 		self::$felt = null;
 		self::$free = false;
 		self::$owed = 0;
-		self::$rest = GuardNgin_Runner::readonly() ? self::$rest : null; // The command line makes many of them in one process.
+		self::$rest = GuardNgin_Site::readonly() ? self::$rest : null; // The command line makes many of them in one process.
 		if ( self::is_long() ) {
 			return false;
 		}

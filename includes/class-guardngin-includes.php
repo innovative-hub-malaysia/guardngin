@@ -8,6 +8,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Includes
  */
@@ -123,7 +126,7 @@ class GuardNgin_Includes {
 
 	/** Nothing opened. */
 	private static function remember() {
-		if ( ! GuardNgin_Runner::readonly() ) {
+		if ( ! GuardNgin_Site::readonly() ) {
 			update_option( self::STATE, array( 'time' => time(), 'sum' => self::sum() ), false );
 		}
 	}
@@ -147,7 +150,7 @@ class GuardNgin_Includes {
 		if ( null === $is ) {
 			return array( $t::item( 'security-includes', 'info', 'Can somebody open the PHP files of WordPress directly? It could not be tested', 'The website gave no clear answer to its own server. GuardNgin asks again next night.' ) + array( 'unknown' => 'try' ) );
 		}
-		$off = GuardNgin_Fixes::off( 'close-includes' );
+		$off = GuardNgin_Fix_Log::off( 'close-includes' );
 		$why = GuardNgin_Htaccess::blocked( self::file() );
 		if ( self::is_ours() ) {
 			$why = 'GuardNgin has a rule against it in wp-includes, but the server does not follow it.';

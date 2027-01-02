@@ -9,6 +9,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Logs
  */
@@ -85,7 +88,7 @@ class GuardNgin_Logs {
 	 */
 	public static function why_not() {
 		$why = self::stops();
-		$off = $why ? null : GuardNgin_Fixes::off( self::FIX );
+		$off = $why ? null : GuardNgin_Fix_Log::off( self::FIX );
 		return $off && 'failed' === $off['why'] ? $off['message'] : $why;
 	}
 
@@ -251,7 +254,7 @@ class GuardNgin_Logs {
 	 * @param bool $any Is there one?
 	 */
 	public static function saw( $any ) {
-		if ( GuardNgin_Runner::readonly() || ( is_multisite() && ! is_main_site() ) ) {
+		if ( GuardNgin_Site::readonly() || ( is_multisite() && ! is_main_site() ) ) {
 			return;
 		}
 		$since = get_option( self::NONE );
@@ -276,7 +279,7 @@ class GuardNgin_Logs {
 	/** At the end of a round: no log for 30 days, and nobody is told to write one, so the rule goes too. */
 	public static function rest() {
 		$since = (int) get_option( self::NONE );
-		if ( ! $since || $since > time() - self::DAYS * DAY_IN_SECONDS || GuardNgin_Runner::readonly() || self::is_told() || false !== get_option( GuardNgin_Htaccess::OPEN ) || GuardNgin_Steps::going() ) {
+		if ( ! $since || $since > time() - self::DAYS * DAY_IN_SECONDS || GuardNgin_Site::readonly() || self::is_told() || false !== get_option( GuardNgin_Htaccess::OPEN ) || GuardNgin_Steps::going() ) {
 			return;
 		}
 		$had = self::has( GuardNgin_Htaccess::read( GuardNgin_Headers::file() ) );

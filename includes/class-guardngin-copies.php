@@ -152,6 +152,41 @@ class GuardNgin_Copies {
 	}
 
 	/**
+	 * The door for deleting a file that GuardNgin has not made itself. First a copy of it that is proven, then the note of the caller, then a last
+	 * look whether it is still the same file. The line in History is written by the caller, who knows why it went.
+	 * A file whose whole content is known, and is ours, needs no copy: GuardNgin_Htaccess::put() with null deletes it.
+	 *
+	 * @param string   $name File, from the folder of WordPress.
+	 * @param array    $was  size, sum, time, mode, as the caller has seen them. zip: a backup that has this file, proven by the caller. Then
+	 *                       no copy is made here.
+	 * @param callable $note Gets the key of the copy, and writes down what is needed to bring the file back. True = it is kept.
+	 * @param callable $off  The file did not go: take the note away again.
+	 * @return string Empty = it is gone, else why not.
+	 */
+	public static function delete( $name, $was, $note, $off ) {
+		$path = ABSPATH . $name;
+		$key  = '';
+		if ( empty( $was['zip'] ) ) {
+			$key = self::save( $name, $was );
+			if ( ! $key ) {
+				return 'its copy in the database could not be proven';
+			}
+		}
+		if ( ! $note( $key ) ) {
+			return 'the database did not keep the note about it';
+		}
+		clearstatcache( true, $path );
+		// Not wp_delete_file(): a plugin can change the name there.
+		$still = ! is_link( $path ) && is_file( $path ) && filesize( $path ) === $was['size'] && filemtime( $path ) === $was['time'];
+		if ( ! $still || ! @unlink( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+			$off();
+			$key && self::forget( array( $key ) );
+			return $still ? 'the server did not allow it' : 'it changes just now';
+		}
+		return '';
+	}
+
+	/**
 	 * Does the database give this file back?
 	 *
 	 * @param string $key Key.

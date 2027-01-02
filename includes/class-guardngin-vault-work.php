@@ -9,6 +9,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
 require_once __DIR__ . '/class-guardngin-text.php';
 
 /**
@@ -299,7 +300,7 @@ class GuardNgin_Vault_Work {
 	/** Form Vault was updated and can mark enquiries now: those that waited for it. */
 	public static function hand_over() {
 		$later = GuardNgin_Vault::state( 'later' );
-		if ( $later && GuardNgin_Vault_Link::marks_unsent() && ! GuardNgin_Runner::readonly() ) {
+		if ( $later && GuardNgin_Vault_Link::marks_unsent() && ! GuardNgin_Site::readonly() ) {
 			foreach ( $later as $id ) {
 				GuardNgin_Vault_Link::unsent( array(), $id );
 			}

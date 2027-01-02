@@ -12,6 +12,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
+require_once __DIR__ . '/class-guardngin-backup-known.php';
 require_once __DIR__ . '/class-guardngin-backup-smaller.php';
 
 /**
@@ -120,7 +123,7 @@ class GuardNgin_Backup_New {
 	 * @return array Item: fix = a new backup starts by itself, info = it is on its way, ask = a person is needed.
 	 */
 	public static function judge( $item, $fast = false ) {
-		if ( GuardNgin_Runner::readonly() || ! self::can() ) {
+		if ( GuardNgin_Site::readonly() || ! self::can() ) {
 			return $item;
 		}
 		$then = $fast ? 'Then GuardNgin looks whether it is good. ' : 'The next night GuardNgin looks whether it is good. ';
@@ -186,7 +189,7 @@ class GuardNgin_Backup_New {
 	 * @return int 0 = there is none to compare with.
 	 */
 	private static function size() {
-		$size = wp_list_pluck( GuardNgin_Check_Backup::sets(), 'size' );
+		$size = wp_list_pluck( GuardNgin_Backup_Known::sets(), 'size' );
 		return (int) ( 1.2 * ( $size ? max( $size ) : 0 ) );
 	}
 
@@ -221,8 +224,8 @@ class GuardNgin_Backup_New {
 		if ( ! $f ) {
 			// Here the file keeps its name until the end. When PHP stops with an error it goes too, and when PHP is killed sweep() takes it
 			// away. First the timer for that, then the work.
-			if ( ! wp_next_scheduled( GuardNgin_Schedule::FIX_OPEN ) ) {
-				wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, GuardNgin_Schedule::FIX_OPEN );
+			if ( ! wp_next_scheduled( GuardNgin_Clock::FIX_OPEN ) ) {
+				wp_schedule_single_event( time() + 3 * MINUTE_IN_SECONDS, GuardNgin_Clock::FIX_OPEN );
 			}
 			register_shutdown_function( array( __CLASS__, 'stopped' ) );
 			self::$open = true;
@@ -316,7 +319,6 @@ class GuardNgin_Backup_New {
 	 * @return array ok, message.
 	 */
 	public static function start( $auto ) {
-		GuardNgin_Runner::load( 'backup' ); // From the command line this can come before any check.
 		$no = static function ( $why ) {
 			return array( 'ok' => false, 'message' => $why, 'later' => true );
 		};
@@ -341,7 +343,7 @@ class GuardNgin_Backup_New {
 		$room = $at ? true : ( GuardNgin_Backup_Space::lack() ? false : self::room() ); // UpdraftPlus makes its own one anyway. lane backup: lack().
 		if ( false === $room ) {
 			// Noted as a try that did not help, so the point asks a person, and nobody measures again every night.
-			self::save( array( 'time' => time(), 'was' => (int) GuardNgin_Check_Backup::last_complete(), 'own' => true, 'end' => time(), 'bad' => 'There is not enough space left for it in this hosting account.' ) + $s );
+			self::save( array( 'time' => time(), 'was' => (int) GuardNgin_Backup_Known::last_complete(), 'own' => true, 'end' => time(), 'bad' => 'There is not enough space left for it in this hosting account.' ) + $s );
 			return $no( 'GuardNgin did not start a new backup by itself: there is not enough space left for it in this hosting account.' );
 		}
 		$todo = self::older();
@@ -355,8 +357,8 @@ class GuardNgin_Backup_New {
 		self::smaller(); // lane whole
 		$args = array( array( 'nocloud' => false ) );
 		$next = $at ? 0 : (int) wp_next_scheduled( self::CALL, $args );
-		$time = $next ? $next : ( $auto && ! $fast && ! GuardNgin_Schedule::is_quiet() ? GuardNgin_Schedule::next() : time() );
-		$new  = array( 'time' => $at ? $at : $time, 'was' => (int) GuardNgin_Check_Backup::last_complete(), 'own' => ! $at, 'keep' => $keep, 'end' => 0, 'bad' => '' );
+		$time = $next ? $next : ( $auto && ! $fast && ! GuardNgin_Clock::is_quiet() ? GuardNgin_Clock::next() : time() );
+		$new  = array( 'time' => $at ? $at : $time, 'was' => (int) GuardNgin_Backup_Known::last_complete(), 'own' => ! $at, 'keep' => $keep, 'end' => 0, 'bad' => '' );
 		self::save( $new );
 		if ( GuardNgin_Lock::fresh( self::STATE ) !== $new ) {
 			return $no( 'The database did not keep a note of GuardNgin, so no backup was started.' );
@@ -379,7 +381,7 @@ class GuardNgin_Backup_New {
 	private static function older() {
 		$list = UpdraftPlus_Backup_History::get_history();
 		$out  = array();
-		foreach ( GuardNgin_Check_Backup::sets() as $time => $set ) {
+		foreach ( GuardNgin_Backup_Known::sets() as $time => $set ) {
 			if ( $set['complete'] && isset( $list[ $time ] ) && empty( $list[ $time ]['always_keep'] ) ) {
 				$out[] = $time;
 			}
@@ -455,7 +457,7 @@ class GuardNgin_Backup_New {
 	 */
 	public static function sweep() {
 		$file = wp_get_upload_dir()['basedir'] . GuardNgin_Old_Pictures::TMP;
-		if ( ! GuardNgin_Runner::readonly() && GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::ask( 'filemtime', $file ) < time() - 2 * MINUTE_IN_SECONDS ) {
+		if ( ! GuardNgin_Site::readonly() && GuardNgin_Sight::is_file( $file ) && GuardNgin_Sight::ask( 'filemtime', $file ) < time() - 2 * MINUTE_IN_SECONDS ) {
 			GuardNgin_Old_Pictures::release();
 		}
 	}
@@ -469,8 +471,7 @@ class GuardNgin_Backup_New {
 	 * @return bool
 	 */
 	public static function is_last_bad( $lost = false, $since = 0 ) {
-		GuardNgin_Runner::load( 'backup' );
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$set  = current( $sets ); // The newest one comes first.
 		return $set && ( $set['names']['lost'] || ( ! $lost && ! $set['complete'] && ! GuardNgin_Backup_Space::half( $set ) ) ) && key( $sets ) >= $since;
 	}
@@ -507,7 +508,7 @@ class GuardNgin_Backup_New {
 	 * smaller ones, as its own setting says it.
 	 */
 	private static function smaller() {
-		$sets = GuardNgin_Check_Backup::sets();
+		$sets = GuardNgin_Backup_Known::sets();
 		$lost = $sets ? current( $sets )['names']['lost'] : array();
 		if ( ! GuardNgin_Backup_Names::crossed( $lost ) || is_multisite() ) {
 			return;
@@ -528,10 +529,10 @@ class GuardNgin_Backup_New {
 	 * one can start. The mark goes with the next good backup, see opened(). Asked in each check, and right before UpdraftPlus begins.
 	 */
 	public static function hold() {
-		if ( GuardNgin_Runner::readonly() || ! self::can() || self::is_running() || ! self::is_last_bad() ) {
+		if ( GuardNgin_Site::readonly() || ! self::can() || self::is_running() || ! self::is_last_bad() ) {
 			return;
 		}
-		$last = GuardNgin_Check_Backup::last_complete();
+		$last = GuardNgin_Backup_Known::last_complete();
 		$list = UpdraftPlus_Backup_History::get_history();
 		if ( ! $last || ! isset( $list[ $last ] ) || ! empty( $list[ $last ]['always_keep'] ) ) {
 			return;
@@ -548,10 +549,10 @@ class GuardNgin_Backup_New {
 	 */
 	public static function look() {
 		self::sweep();
-		GuardNgin_Runner::readonly() || get_option( self::SMALL ) || ! self::was_small() || update_option( self::SMALL, 1, false ); // History does not keep its lines for ever.
+		GuardNgin_Site::readonly() || get_option( self::SMALL ) || ! self::was_small() || update_option( self::SMALL, 1, false ); // History does not keep its lines for ever.
 		self::hold(); // lane whole
 		$s = self::state();
-		if ( ! $s || $s['end'] || GuardNgin_Runner::readonly() || time() < $s['time'] + self::WAIT || GuardNgin_Check_Backup::last_complete() > $s['was'] ) {
+		if ( ! $s || $s['end'] || GuardNgin_Site::readonly() || time() < $s['time'] + self::WAIT || GuardNgin_Backup_Known::last_complete() > $s['was'] ) {
 			return;
 		}
 		if ( self::is_running() && time() < $s['time'] + 3 * DAY_IN_SECONDS ) {
@@ -583,7 +584,7 @@ class GuardNgin_Backup_New {
 	 */
 	public static function opened( $time, $good ) {
 		$s = self::state();
-		if ( ! $s || GuardNgin_Runner::readonly() || $time <= $s['was'] ) {
+		if ( ! $s || GuardNgin_Site::readonly() || $time <= $s['was'] ) {
 			return;
 		}
 		if ( $good ) {

@@ -93,7 +93,7 @@ class GuardNgin_Activity {
 			}
 		} ), 10, 0 );
 		// The table, when GuardNgin was installed or updated. Later the nights take out what is too old.
-		foreach ( array( 'add_option_' . GuardNgin_Schedule::VERSION, 'update_option_' . GuardNgin_Schedule::VERSION, GuardNgin_Schedule::HOOK ) as $name ) {
+		foreach ( array( 'add_option_' . GuardNgin_Schedule::VERSION, 'update_option_' . GuardNgin_Schedule::VERSION, GuardNgin_Clock::HOOK ) as $name ) {
 			add_action( $name, GuardNgin_Quiet::hook( static function () {
 				if ( ! self::readonly() && GuardNgin_Quiet::load( 'activities' ) ) {
 					GuardNgin_Maillog::tidy();

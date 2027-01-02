@@ -15,10 +15,14 @@ require_once __DIR__ . '/code.php';
 /** The doors that there are. A new one comes here, with one line that says for what. */
 function doors_all() {
 	return array(
-		'GuardNgin_Htaccess::put'     => '.htaccess and files with settings',
-		'GuardNgin_Htaccess::write'   => 'a part of it',
-		'GuardNgin_Comments_Close::set'=> 'whether old posts accept comments: one column, only after a note with the numbers, and it reads back what it wrote', // lane less-notices
-		'GuardNgin_Plugin_List::swap' => 'switch a plugin on or off: GuardNgin_Plugin_List::change(), and this is a part of it',
+		'GuardNgin_Htaccess::put'       => '.htaccess and files with settings',
+		'GuardNgin_Htaccess::write'     => 'a part of it',
+		'GuardNgin_Copies::delete'      => 'delete a file that somebody else has made: a proven copy first',
+		'GuardNgin_Install::add'        => 'a new plugin from a zip',
+		'GuardNgin_Install::update'     => 'a new version of a plugin or a theme from a zip',
+		'GuardNgin_Rights::config_back' => 'wp-config.php has the rights from before again, after a cache plugin has written it',
+		'GuardNgin_Plugin_List::swap'   => 'switch a plugin on or off: GuardNgin_Plugin_List::change(), and this is a part of it',
+		'GuardNgin_Comments_Close::set' => 'whether old posts accept comments: one column, only after a note with the numbers, and it reads back what it wrote', // lane less-notices
 	);
 }
 

@@ -11,6 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-results.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+
 /**
  * Class GuardNgin_Old_Ini
  */
@@ -79,10 +82,10 @@ class GuardNgin_Old_Ini {
 	 * @return array|null Item.
 	 */
 	public static function other( $all = false ) {
-		$ignored = $all ? array() : GuardNgin_Runner::ignored();
-		foreach ( GuardNgin_Runner::results() as $r ) {
+		$ignored = $all ? array() : GuardNgin_Results::ignored();
+		foreach ( GuardNgin_Results::results() as $r ) {
 			foreach ( isset( $r['items'] ) ? $r['items'] : array() as $i ) {
-				if ( self::SIGN !== $i['id'] && GuardNgin_Runner::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) ) {
+				if ( self::SIGN !== $i['id'] && GuardNgin_Results::is_sign( $i ) && ! in_array( $i['id'], $ignored, true ) ) {
 					return $i;
 				}
 			}
@@ -96,7 +99,7 @@ class GuardNgin_Old_Ini {
 	 * @return bool
 	 */
 	private static function is_clean() {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		foreach ( array( 'hacked', 'security', 'files' ) as $id ) {
 			if ( empty( $all[ $id ]['items'] ) || empty( $all[ $id ]['time'] ) || $all[ $id ]['time'] < time() - 2 * DAY_IN_SECONDS ) {
 				return false;
@@ -131,11 +134,11 @@ class GuardNgin_Old_Ini {
 			return false;
 		}
 		// It is here again after GuardNgin had deleted it: somebody writes it now, and that is a sign.
-		if ( get_option( self::OPTION ) || in_array( self::SIGN, GuardNgin_Runner::ignored(), true ) || GuardNgin_Fixes::off( self::FIX ) ) {
+		if ( get_option( self::OPTION ) || in_array( self::SIGN, GuardNgin_Results::ignored(), true ) || GuardNgin_Fix_Log::off( self::FIX ) ) {
 			return false;
 		}
 		// Without a look for other signs in the last days nobody knows whether this one stands alone.
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		if ( empty( $all['hacked']['items'] ) || empty( $all['hacked']['time'] ) || $all['hacked']['time'] < time() - 9 * DAY_IN_SECONDS ) {
 			return false;
 		}

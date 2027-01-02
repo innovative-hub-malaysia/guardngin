@@ -16,6 +16,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-fix-log.php';
+require_once __DIR__ . '/class-guardngin-clock.php';
 require_once __DIR__ . '/class-guardngin-quiet.php';
 require_once __DIR__ . '/class-guardngin-badge.php';
 
@@ -250,7 +253,7 @@ PHP;
 		}
 		$text  = GuardNgin_Htaccess::read( self::file() );
 		$whose = self::whose( $text );
-		$off   = GuardNgin_Fixes::off( self::FIX );
+		$off   = GuardNgin_Fix_Log::off( self::FIX );
 		$keep  = 'The button puts the page of GuardNgin there, with your name or logo. The old page is kept, with Undo in History.';
 		if ( 'closed' === $whose ) {
 			return array( $t::item( self::ITEM . '-closed', 'info', 'GuardNgin may not read the page that visitors see during an update', 'It is wp-content/' . self::NAME . '. The page works as it is.' ) + array( 'who' => 'team', 'unknown' => 'never' ) );
@@ -601,7 +604,7 @@ PHP;
 	private static function look( $now = false ) {
 		$is = self::saved();
 		$of = self::filled();
-		if ( ( $of['phone'] && $of['whatsapp'] ) || ( ! $now && $is['looked'] > time() - self::OFTEN ) || GuardNgin_Runner::readonly() ) {
+		if ( ( $of['phone'] && $of['whatsapp'] ) || ( ! $now && $is['looked'] > time() - self::OFTEN ) || GuardNgin_Site::readonly() ) {
 			return;
 		}
 		$r = GuardNgin_Tools::get( home_url( '/' ) );
@@ -811,7 +814,7 @@ PHP;
 		add_action( 'wp_footer', GuardNgin_Quiet::hook( array( __CLASS__, 'bar' ) ), PHP_INT_MAX );
 		add_action( 'admin_notices', GuardNgin_Quiet::hook( array( __CLASS__, 'notice' ) ) );
 		// The rounds of GuardNgin wait: somebody is working on the website. A fix that was killed never waits (FIX_OPEN).
-		foreach ( array( GuardNgin_Schedule::HOOK => 'start', GuardNgin_Schedule::PART => 'part' ) as $hook => $do ) {
+		foreach ( array( GuardNgin_Clock::HOOK => 'start', GuardNgin_Clock::PART => 'part' ) as $hook => $do ) {
 			remove_action( $hook, array( 'GuardNgin_Schedule', $do ) );
 			add_action(
 				$hook,

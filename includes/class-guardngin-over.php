@@ -13,6 +13,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-site.php';
+require_once __DIR__ . '/class-guardngin-results.php';
+
 /**
  * Class GuardNgin_Over
  */
@@ -243,7 +246,7 @@ class GuardNgin_Over {
 	 * @return string Sentence.
 	 */
 	private static function unseen() {
-		$all  = GuardNgin_Runner::results();
+		$all  = GuardNgin_Results::results();
 		$none = in_array( 'forms-none', array_column( isset( $all['forms']['items'] ) ? $all['forms']['items'] : array(), 'id' ), true );
 		$list = array_merge( array( 'a page for people who are logged in' ), self::has_shop() ? array( 'the cart' ) : array(), $none ? array() : array( 'a form that somebody sends' ) );
 		$last = array_pop( $list );
@@ -435,7 +438,7 @@ class GuardNgin_Over {
 	 * @return array Time until which an error is from before, 0 = nothing was raised, and bytes that a page has now.
 	 */
 	private static function raised() {
-		$all = GuardNgin_Runner::results();
+		$all = GuardNgin_Results::results();
 		$is  = array_column( isset( $all['php']['items'] ) ? $all['php']['items'] : array(), null, 'id' );
 		$is  = isset( $is['php-memory'] ) ? $is['php-memory'] : array();
 		if ( empty( $is['own'] ) || empty( $is['fine'] ) || empty( $is['has'] ) ) {
@@ -482,7 +485,7 @@ class GuardNgin_Over {
 		} );
 		$rows = array_slice( $rows, 0, self::ERRORS, true );
 		ksort( $rows, SORT_STRING );
-		if ( self::kept() !== $rows && ! GuardNgin_Runner::readonly() ) {
+		if ( self::kept() !== $rows && ! GuardNgin_Site::readonly() ) {
 			update_option( self::OPTION, $rows, false );
 		}
 	}

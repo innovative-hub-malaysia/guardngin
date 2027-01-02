@@ -19,6 +19,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/class-guardngin-clock.php';
+
 /**
  * Class GuardNgin_Rocket_Fonts
  */
@@ -326,7 +328,7 @@ class GuardNgin_Rocket_Fonts {
 		} else {
 			$set( '' === $why ? null : array( 'bad' => time(), 'dead' => 0, 'work' => null ) );
 		}
-		return $wait() ? GuardNgin_Schedule::BREATH : 0;
+		return $wait() ? GuardNgin_Clock::BREATH : 0;
 	}
 
 	/**
