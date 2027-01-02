@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
+ * Unit tests without WordPress: php tests/run.php [checks plugin review pictures second third where fourth parents rules keys auto watch join house cacherule rights quiet site trial usedcss headers https small leftovers calm chain proofs output fresh clean moved vault look truth sight portal ignored signs notice over again named divi divi-order loud law standard standard-install standard-updraft standard-login standard-firewall standard-aios opens pluginlist swap standard-rocket three return backup-space sells redirect missing late stays look2 image lost goes security-swap address update closing both saved loads]
  *
  * A few need another one before them: watch ignored signs, headers house leftovers logs, holes goes both.
  * Without names: all of them. SODIUM_COMPAT=<wp-includes/sodium_compat> tests the signature on a PHP without sodium.
@@ -104,6 +104,8 @@ in_array( 'vault-light', $argv, true ) || GuardNgin_Redirects::load(); // Not in
 foreach ( in_array( 'vault-light', $argv, true ) ? array() : array( 'backup', 'php', 'security', 'hacked', 'files', 'speed', 'pictures', 'housekeeping', 'email', 'forms', 'content', 'errors', 'maillog', 'vault' ) as $f ) {
 	require GUARDNGIN_DIR . "includes/checks/$f.php";
 }
+
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-divi-order.php'; // lane divi-order
 
 // lane backup: no test asks a program of this computer how much space there is.
 if ( class_exists( 'GuardNgin_Backup_Space', false ) ) {
@@ -311,7 +313,7 @@ function request( $post = array(), $fields = null ) {
 $parts = array_slice( $argv, 1 );
 foreach ( $parts ? $parts : array( 'checks', 'plugin', 'review', 'pictures', 'second', 'third', 'where', 'holes', 'fourth', 'parents', 'rules', 'oldpics', 'keys', 'auto', 'watch', 'join', 'house', 'tidy', 'cacherule', 'rights', 'quiet', 'site', 'trial', 'usedcss', 'headers', 'https', 'small', 'leftovers', 'calm', 'chain', 'proofs', 'output', /* lane zoom */ 'zoom', 'fresh', 'vault', 'look', 'truth', 'sight', 'portal', 'ignored', 'signs', 'clean', 'moved',
 	// lane quiet
-	'notice', 'over', 'again', 'named', 'divi', 'loud',
+	'notice', 'over', 'again', 'named', 'divi', /* lane divi-order */ 'divi-order', 'loud',
 	/* lane law */ 'law', /* lane standard */ 'standard', 'standard-install', 'standard-updraft', 'standard-login', 'standard-firewall', 'standard-aios', /* lane cache */ 'opens', 'pluginlist', 'swap', 'standard-rocket', /* the three together */ 'three', /* lane back */ 'return', /* lane score */ 'score',
 	// lane backup.
 	'backup-space',

@@ -428,8 +428,9 @@ group( 'cache only: saved pages', static function () {
 		file_put_contents( "$dir/$path", $text );
 	};
 	$id = str_repeat( 'a1', 16 );
-	$put( "db/remaining/a1/$id.php", pack( 'L', time() ) . '<?php exit; ?>a:1:{i:0;s:1:"x";}' );
-	$put( "object/posts/a1/$id.php", pack( 'L', time() ) . '<?php exit; ?>x' );
+	// Not time(): once in 65,536 seconds the four bytes begin with "<?", and such a file stays.
+	$put( "db/remaining/a1/$id.php", pack( 'L', 1798700000 ) . '<?php exit; ?>a:1:{i:0;s:1:"x";}' );
+	$put( "object/posts/a1/$id.php", pack( 'L', 1798700000 ) . '<?php exit; ?>x' );
 	$put( "object/posts/a2/$id.php", '<?php eval( $_POST["a"] );' );
 	$put( "object/posts/a3/$id.php", '<?php eval( $_POST["a"] ); exit; ?>' );
 	$put( 'page_enhanced/www.example.com/_index.html_gzip' );

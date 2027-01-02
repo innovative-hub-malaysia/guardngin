@@ -590,6 +590,10 @@ class GuardNgin_Schedule {
 			$look && self::mark( 'look' );
 			update_option( self::VERSION, GUARDNGIN_VERSION, true );
 			GuardNgin_Bar::plan(); // lane 153
+			// lane divi-order: the saved pages have the old order of the scripts. Once, in some minutes, or at the end of the round that comes now.
+			if ( version_compare( $was, '1.6.0.2', '<' ) && GuardNgin_Divi_Order::is_divi() && ! wp_next_scheduled( GuardNgin_Output::DUE ) ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS + self::share( 'update', 2 * MINUTE_IN_SECONDS ), GuardNgin_Output::DUE );
+			}
 			// After the mark: when PHP stops here, it does not stop in every request.
 			if ( ! GuardNgin_Watch::first_look() || self::last( 'again' ) || $look ) {
 				// Not all websites of a server at the same moment. A change that people notice waits for the night: GuardNgin_Fixes::next().

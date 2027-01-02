@@ -118,6 +118,8 @@ class GN_Share {
 					$name::$$key = $value;
 				}
 			}
+			$GLOBALS['themes'] = array();
+			unset( $GLOBALS['template'] );
 			if ( function_exists( 'vault_state' ) ) {
 				$GLOBALS['fv'] = vault_state(); // Its functions stay, and some parts take away what they answer with.
 			}

@@ -333,6 +333,7 @@ group( 'three: nobody is told to delete a plugin that Undo needs', static functi
 	$site  = static function ( $has, $options = array() ) use ( $names ) {
 		$GLOBALS['options'] = $options + array( 'active_plugins' => array( GUARDNGIN_BASENAME ) );
 		$GLOBALS['plugins'] = array();
+		$GLOBALS['themes']  = array(); // Another part leaves one behind, and then the plan of deletions has its say too.
 		foreach ( array_merge( array( GUARDNGIN_BASENAME ), $has ) as $file ) {
 			$GLOBALS['plugins'][ $file ] = array( 'Name' => $names[ $file ], 'Version' => '1' );
 		}

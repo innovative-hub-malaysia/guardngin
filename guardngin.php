@@ -3,7 +3,7 @@
  * Plugin Name:       GuardNgin
  * Plugin URI:        https://www.innovativehub.com.my/
  * Description:       Your website, cared for every day. GuardNgin watches over security, backups, speed and enquiry forms, and quietly fixes small problems, so you can focus on your business.
- * Version:           1.6.0.1
+ * Version:           1.6.0.2
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -22,7 +22,7 @@ if ( defined( 'GUARDNGIN_VERSION' ) ) {
 	return;
 }
 
-define( 'GUARDNGIN_VERSION', '1.6.0.1' );
+define( 'GUARDNGIN_VERSION', '1.6.0.2' );
 define( 'GUARDNGIN_FILE', __FILE__ );
 define( 'GUARDNGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GUARDNGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -93,6 +93,9 @@ GuardNgin_New_Address::init();
 GuardNgin_Bar::init();
 // lane names
 GuardNgin_Editor::init();
+// lane divi-order: the libraries of Divi come before the script that needs them.
+require_once GUARDNGIN_DIR . 'includes/class-guardngin-divi-order.php';
+GuardNgin_Divi_Order::init();
 // lane 157: what is left of an update when PHP was killed, and updates that close a known hole.
 require_once GUARDNGIN_DIR . 'includes/class-guardngin-way-home.php';
 GuardNgin_Way_Home::init();

@@ -204,7 +204,8 @@ function sells_later( $days ) {
 if ( 'readonly' === getenv( 'GN_SELLS' ) ) {
 	// As tests/readonly-run.php: on a website without GuardNgin nothing may be written.
 	define( 'GUARDNGIN_READONLY', true );
-	group( 'sells: a check that may not write', static function () {
+	unset( $GLOBALS['template'] ); // Another part can leave Divi behind, and then the header is looked at too.
+group( 'sells: a check that may not write', static function () {
 		foreach ( array( 'catalog' => array(), 'shop' => array( 'answer' => 'no', 'time' => 5 ) ) as $name => $was ) {
 			sells_site( array( 'orders' => 'shop' === $name ? array( 31 => array( 'completed', time(), 'checkout' ) ) : array() ), array( 'guardngin_sells' => $was ) );
 			$before = $GLOBALS['options'];

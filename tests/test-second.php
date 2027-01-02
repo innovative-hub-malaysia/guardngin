@@ -669,6 +669,7 @@ group( 'A1 scripts', static function () {
 	$z->addFile( ABSPATH . 'late.php', 'guardngin/guardngin.php' );
 	$z->addFromString( 'guardngin/includes/class-guardngin-updates.php', "<?php const PUBLIC_KEY = '$public';" );
 	$z->close();
+	unlink( ABSPATH . 'late.php' ); // The firewall of a later part counts PHP files in this folder.
 	$r = $run( $sign . escapeshellarg( $late ), $key );
 	same( 'S5 sign refuses: the clock is behind', array( 1, 1, false ), array( $r[0], substr_count( $r[2], 'the clock of this computer' ), is_file( "$late.sig" ) ) );
 	copy( $zip, ABSPATH . 'guardngin-9.2.0.zip' );

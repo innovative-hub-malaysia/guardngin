@@ -98,7 +98,7 @@ class GuardNgin_Output {
 	 *
 	 * @return bool
 	 */
-	private static function skip() {
+	public static function skip() {
 		if ( is_admin() || is_feed() || is_robots() || is_trackback() || is_preview() || is_customize_preview() ) {
 			return true;
 		}

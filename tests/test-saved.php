@@ -9,6 +9,7 @@
  * @package GuardNgin
  */
 
+$GLOBALS['people'] = array(); // Accounts of another part: its pages would be opened with a login, and nothing here has that.
 defined( 'WP_ROCKET_VERSION' ) || define( 'WP_ROCKET_VERSION', '3.24.5' );
 defined( 'WP_ROCKET_CONFIG_PATH' ) || define( 'WP_ROCKET_CONFIG_PATH', WP_CONTENT_DIR . '/wp-rocket-config/' );
 defined( 'WP_ROCKET_CACHE_ROOT_PATH' ) || define( 'WP_ROCKET_CACHE_ROOT_PATH', WP_CONTENT_DIR . '/cache/' );
